@@ -1,14 +1,23 @@
 import type { Module, OperatorDefinition } from "../../ast";
+import { type LetOwners, noteLetOwners } from "../../dependencies";
 import type { ModuleTexts, PreparedModule } from "../../tlc/order";
-import { layOutStoredModule } from "./code-tree";
-import { type CodeNode, getCodeStore } from "./code-store";
+import {
+  layOutLazyModule,
+  layOutStoredModule,
+  printStoredModule,
+  type ShippedLayout,
+} from "./code-tree";
+import { type CodeNode, type CodeRows, getCodeStore, installCodeStore } from "./code-store";
 
 // A scope of its own, so that V8's closure context for getText doesn't hold compileToJsTla's files.
 const getProgramCode = (
   module: Module,
   texts: ModuleTexts,
   getText: () => string,
-  facts: Pick<PreparedModule, "hasLetInstances" | "checkedLiterals" | "layout">,
+  facts: Pick<
+    PreparedModule,
+    "hasLetInstances" | "checkedLiterals" | "isStoredLiteralsChecked" | "layout" | "letOwners"
+  >,
 ) => {
   const programCode: PreparedModule = {
     name: "ProgramCode",
@@ -29,19 +38,45 @@ const getProgramCode = (
 
 export const getCodeFacts = (
   parts: readonly (string | number)[],
-  trees: readonly OperatorDefinition[],
+  _trees: readonly OperatorDefinition[],
 ) => ({
   hasLetInstances: parts.some((part) => typeof part === "string" && /\bINSTANCE\b/.test(part)),
-  checkedLiterals: getCodeStore().isEveryNumberTlc() ? new Set(trees) : undefined,
+  isStoredLiteralsChecked: getCodeStore().isEveryNumberTlc() ? true : undefined,
 });
 
-export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
-  const laidOut = layOutStoredModule("ProgramCode", parts);
+export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKey?: string) => {
+  const letOwners: LetOwners = new WeakMap();
+  const laidOut = layOutStoredModule("ProgramCode", parts, (definition) => {
+    noteLetOwners(definition, letOwners);
+  });
   return {
     laidOut,
     ...getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
       ...getCodeFacts(parts, laidOut.trees),
-      layout: { rows: getCodeStore().getRows(), parts, shipped: laidOut.shipped },
+      layout: { rows: getCodeStore().getRowsView(), parts, shipped: laidOut.shipped, cacheKey },
+      letOwners,
     }),
   };
+};
+
+export const layOutLazyProgramCode = (
+  rows: CodeRows,
+  parts: readonly (string | CodeNode)[],
+  shipped: ShippedLayout,
+  texts: ModuleTexts,
+  cacheKey?: string,
+) => {
+  const store = installCodeStore(rows);
+  const letOwners: LetOwners = new WeakMap();
+  const laidOut = layOutLazyModule("ProgramCode", parts, shipped, (definition) => {
+    noteLetOwners(definition, letOwners);
+  });
+  const getText = () => printStoredModule("ProgramCode", store, parts);
+  const codeFacts = getCodeFacts(parts, laidOut.trees);
+  installCodeStore();
+  return getProgramCode(laidOut.module, texts, getText, {
+    ...codeFacts,
+    layout: { rows, parts, shipped, cacheKey },
+    letOwners,
+  });
 };

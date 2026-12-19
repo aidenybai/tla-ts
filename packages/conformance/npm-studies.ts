@@ -28,6 +28,73 @@ export interface NpmStudy {
 
 const STUDIES_1: NpmStudy[] = [
   {
+    name: "ejs",
+    version: "7.0.2",
+    slug: "ejs-include-escape",
+    file: "lib/esm/ejs.js",
+    line: 114,
+    project: "EJS",
+    title: "An include escaped the template root in EJS",
+    summary:
+      "`include('/../outside')` resolved outside the template root, so EJS read and compiled a file the root was supposed to protect.",
+    example:
+      "`root` names the directory an absolute include resolves against. `resolveInclude` joined the name to that directory with `path.resolve`, which normalises `..` and never checks where the result landed, so `/../outside` left the root. EJS then read the file and compiled its text with `new Function`, so template syntax in a file outside the root ran. A page that derives the include name from a request therefore renders any file on the server, and runs it. The same gap sits in pug's `basedir`, in nunjucks' `FileSystemLoader` and in express's `views` lookup, which each name a directory as the template root and none of which checks that a resolved name stayed inside it; 1064 public JavaScript files call `res.render` with a request-derived value, and express's own security guide warns about `res.render(req.query.view)` where `view` is not allowlisted.",
+    cause: "The fix rejects a resolved include path that is not under the base directory.",
+    action: "resolve(true)",
+    observation: "escaped",
+    actual: true,
+    expected: false,
+    invariant: "servesOnlyInside",
+    property:
+      "`resolve` resolves a plain name and an escaping name against `views`. `servesOnlyInside` requires both to land inside it.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ escaped = FALSE
+
+State 2: <resolve(TRUE)>
+/\ tested = TRUE
+/\ escaped = TRUE`,
+    states: 2,
+    model: `import ejs from "./package/lib/esm/ejs.js";
+
+let tested = false;
+let escaped = false;
+
+export const resolve = (attemptEscape: boolean) => {
+  tested = true;
+  try {
+    const path = ejs.resolveInclude(attemptEscape ? "../outside" : "inside", "views", true);
+    escaped = path.indexOf("/views/") === -1;
+  } catch {
+    escaped = false;
+  }
+};
+
+export const servesOnlyInside = () => !tested || !escaped;`,
+    patch: `diff --git a/lib/esm/ejs.js b/lib/esm/ejs.js
+index dad77e3a..758737cc 100644
+--- a/lib/esm/ejs.js
++++ b/lib/esm/ejs.js
+@@ -115,11 +115,15 @@ ejs.resolveInclude = function(name, filename, isDir) {
+   let dirname = path.dirname;
+   let extname = path.extname;
+   let resolve = path.resolve;
+-  let includePath = resolve(isDir ? filename : dirname(filename), name);
++  let base = resolve(isDir ? filename : dirname(filename));
++  let includePath = resolve(base, name);
+   let ext = extname(name);
+   if (!ext) {
+     includePath += '.ejs';
+   }
++  if (includePath !== base && includePath.indexOf(base + '/') !== 0) {
++    throw new Error('include "' + name + '" escapes ' + base);
++  }
+   return includePath;
+ };
+
+`,
+  },
+  {
     name: "eventemitter3",
     version: "5.0.4",
     file: "index.js",
@@ -605,7 +672,7 @@ index d053472..3f18d84 100644
     file: "pkgs/core/src/isExists/index.ts",
     line: 26,
     project: "date-fns",
-    title: "isExists rejected January 1 in date-fns",
+    title: "isExists rejected every date in years 0 through 99 in date-fns",
     summary:
       "`isExists(1, 0, 1)` returned `false` because the date constructor changed year 1 to 1901.",
     example:
@@ -769,69 +836,6 @@ index 6f2d0f8..6d0cdad 100644
 `,
   },
   {
-    name: "async-mutex",
-    version: "0.5.0",
-    file: "src/Semaphore.ts",
-    line: 84,
-    project: "async-mutex",
-    title: "Cancellation left a waiter blocked in async-mutex",
-    summary:
-      "After `cancel()` cleared the queue, a new caller acquired the semaphore while `waitForUnlock()` stayed pending.",
-    example:
-      "A semaphore had one free permit. A request for two permits blocked a caller waiting for one. Canceling the request cleared the queue without waking the waiter. A new caller could acquire the permit while the earlier promise stayed pending.",
-    cause:
-      "The fix checks the waiters after clearing the queue, just as `release()` does after returning a permit.",
-    action: "cancel(0)",
-    observation: "didWake",
-    actual: false,
-    expected: true,
-    invariant: "waiterResumes",
-    property:
-      "`cancel` queues the request for two permits, then calls `waitForUnlock()` with equal or higher priority. `waiterResumes` checks that the request rejects, the waiter wakes and a new caller gets the permit.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ didStart = FALSE
-/\ didCancel = FALSE
-/\ didWake = FALSE
-/\ didAcquire = FALSE
-
-State 2: <cancel(0)>
-/\ didStart = TRUE
-/\ didCancel = TRUE
-/\ didWake = FALSE
-/\ didAcquire = TRUE`,
-    states: 3,
-    bundle: "browser",
-    model: `import Semaphore from "./module.js";
-
-let didStart = false;
-let didCancel = false;
-let didWake = false;
-let didAcquire = false;
-
-export const cancel = (priority: 0 | 1) => {
-  if (didStart) return;
-  didStart = true;
-  const gate = new Semaphore(1);
-  gate.acquire(2).catch(() => { didCancel = true; });
-  gate.waitForUnlock(1, priority).then(() => { didWake = true; });
-  gate.cancel();
-  gate.acquire().then(() => { didAcquire = true; });
-};
-
-export const waiterResumes = () => !didStart || (didCancel && didAcquire && didWake);`,
-    patch: `diff --git a/src/Semaphore.ts b/src/Semaphore.ts
-index b912f2d..8e4d3bd 100644
---- a/src/Semaphore.ts
-+++ b/src/Semaphore.ts
-@@ -83,4 +83,5 @@ class Semaphore implements SemaphoreInterface {
-         this._queue.forEach((entry) => entry.reject(this._cancelError));
-         this._queue = [];
-+        this._drainUnlockWaiters();
-     }
-\x20
-`,
-  },
-  {
     name: "eventemitter2",
     version: "6.4.9",
     file: "lib/eventemitter2.js",
@@ -903,7 +907,7 @@ index 7c2e550..50a9b60 100644
     observation: "after",
     actual: 1901,
     expected: 1,
-    invariant: "keepsSameYear",
+    invariant: "keepsYear",
     property:
       "`start` moves June 15 to the start of the month or year. It tries years 1, 99 and 100. `keepsYear` compares the year before and after each call.",
     trace: String.raw`State 1: <Initial predicate>
@@ -1664,7 +1668,7 @@ index 5c05d1e..5a298e2 100644
     project: "Immutable.js",
     title: "Immutable.js treated one copy and two copies as equal",
     summary:
-      '`Repeat("red", 1).equals(Repeat("red", 2))` returned `true`. An empty sequence also reported that it contained `"red"`.',
+      '`Repeat("red", 1).equals(Repeat("red", 2))` returned `true`. An empty sequence also reported that it contained `"red"` (the value of the first empty Repeat created, which all empty Repeats share).',
     example:
       "A list grows from one red row to two. A caller that uses `equals()` to decide when to redraw would miss the new row. Both sequences stored the same value, and the comparison skipped the repetition count. The membership check also skipped the count when it was zero.",
     cause:
@@ -6048,7 +6052,7 @@ index e52a3d5..09f7401 100644
     summary:
       "At 995 milliseconds, `ss.SS` printed `00.100`. Reading that as a decimal makes the time look almost nine tenths of a second early.",
     example:
-      "A stopwatch displays hundredths of a second. At 995 milliseconds the field grew from two digits to three. The [format table](https://github.com/taylorhakes/fecha/blob/2aa169dea2746dca03187abbfcceecf9002f9dd4/README.md#L290-L305) gives `SS` a range of 00 to 99. A single `S` also produced 10.",
+      "A stopwatch displays hundredths of a second. At 995 milliseconds the field grew from two digits to three. The [format table](https://github.com/taylorhakes/fecha/blob/2aa169dea2746dca03187abbfcceecf9002f9dd4/README.md#L290-L305) gives `SS` a range of 0 to 99. A single `S` also produced 10.",
     cause:
       "The formatter rounded the fraction on its own, leaving the seconds field unchanged. The patch takes the first one or two digits of the milliseconds. It updates the source and both module builds. The minified build and source maps need regeneration before release.",
     action: "show(995, false)",
@@ -7207,7 +7211,7 @@ index 9407dd8..e7ae411 100644
     project: "date-fns-tz",
     title: "A timestamp of zero picked today's time zone offset",
     summary:
-      "For Kathmandu, `getTimezoneOffset` returned 345 minutes for `0` and 330 minutes for `new Date(0)`.",
+      "For Kathmandu, `getTimezoneOffset` returned 20700000 milliseconds (345 minutes) for `0` and 19800000 milliseconds (330 minutes) for `new Date(0)`.",
     example:
       "Both inputs refer to the start of 1970. Kathmandu used an offset of five hours and 30 minutes then. Passing the timestamp as a number added 15 minutes to the result. The two forms agreed one millisecond later.",
     cause:
@@ -7404,7 +7408,7 @@ index 08da5a1..cf16d99 100644
     example:
       "Schedule a one-hour meeting at 09:00. Add a calendar marker at 09:30 with the same start and end time. Luxon says the marker is empty and the intersection is `null`. Yet `overlaps` returns `true` in both directions.",
     cause:
-      "Luxon checked whether each interval started before the other ended. A marker inside the meeting passes both checks. The patch requires both intervals to have length. When merging sorted intervals, it still absorbs markers inside a longer interval.",
+      "Luxon checked whether each interval started before the other ended. A marker inside the meeting passes both checks. The patch requires both intervals to have length. This changes behaviour: a caller that uses a zero-length interval as a point-in-range check gets `false` where it got `true`. When merging sorted intervals, it still absorbs markers inside a longer interval.",
     action: "check(0, false)",
     observation: "overlaps",
     actual: true,
@@ -8515,7 +8519,7 @@ index 8835801..d999fc0 100644
     observation: "year",
     actual: 1901,
     expected: 1,
-    invariant: "keepsSameYear",
+    invariant: "keepsYear",
     property:
       "The model round-trips timestamps for years 1, 99, 2001 and 10000 through the date-fns JSON parser. Each UTC timestamp must survive unchanged.",
     trace: String.raw`State 1: <Initial predicate>
@@ -8907,11 +8911,11 @@ index 962bf62..a253186 100644
     project: "Day.js",
     title: "A quarterly meeting moved an hour late in Day.js",
     summary:
-      "Adding one quarter to noon on January 31 in New York gave April 30 at noon with January's UTC offset. The saved meeting started at 1 p.m. local time.",
+      "Adding one quarter to noon on January 31 in New York gave April 30 at noon with January's UTC offset. On a machine set to UTC, the saved meeting started at 1 p.m. local time.",
     example:
-      "With the UTC, Timezone and QuarterOfYear plugins, Day.js gets April 30 right. New York changes from UTC−5 to UTC−4 between those two dates. Day.js kept UTC−5. Saving the result gave `17:00Z`, an hour after noon in New York.",
+      "With the UTC, Timezone and QuarterOfYear plugins, Day.js gets April 30 right. New York changes from UTC−5 to UTC−4 between those two dates. Day.js kept UTC−5. On a machine set to UTC, saving the result gave `17:00Z`, an hour after noon in New York. On a Los Angeles host the saved instant is `16:00Z`.",
     cause:
-      "Day.js did calendar arithmetic with the starting offset. The patch adds calendar units to the local clock reading and looks up the offset for the resulting date in the original time zone. Adding a fixed number of hours still measures elapsed time.",
+      "Day.js did calendar arithmetic with the starting offset. The same happens when adding days, weeks, months or years. The patch adds calendar units to the local clock reading and looks up the offset for the resulting date in the original time zone. Adding a fixed number of hours still measures elapsed time.",
     action: "schedule(false, 1)",
     observation: "saved",
     actual: "2024-04-30T17:00:00.000Z",
@@ -9793,9 +9797,9 @@ index 75ff163..3fad56b 100644
     project: "Day.js",
     title: "Changing the display offset changed the Unix timestamp",
     summary:
-      "At the Unix epoch, `format('X')` printed 7200 with a two-hour offset. The same Day.js object returned zero from `unix()`.",
+      "At the Unix epoch, `format('X')` printed 7200 with a two-hour offset on a machine set to UTC. The same Day.js object returned zero from `unix()`.",
     example:
-      "An event starts at midnight UTC on January 1, 1970. A calendar shows 2 a.m. to someone two hours ahead. The instant is still zero seconds after the epoch. Exporting the timestamp with the AdvancedFormat plugin added those two hours again.",
+      "An event starts at midnight UTC on January 1, 1970. A calendar shows 2 a.m. to someone two hours ahead. The instant is still zero seconds after the epoch. On a machine set to UTC, exporting the timestamp with the AdvancedFormat plugin added those two hours again.",
     cause:
       "The formatter read the internal Date that Day.js shifts to display local time. The patch asks `unix()` for seconds and `valueOf()` for milliseconds. Both methods account for the display offset.",
     action: "display(false, false)",
@@ -13759,7 +13763,7 @@ console.log(JSON.stringify({ weekday: parse(text, "EEEE", reference, { locale: k
     name: "date-fns",
     version: "4.4.0",
     file: "pkgs/core/src/locale/kk/_lib/match/index.ts",
-    line: 39,
+    line: 66,
     project: "date-fns",
     slug: "date-fns-kazakh-month-parse",
     title: "parse read the Kazakh June as May",
@@ -14439,7 +14443,7 @@ console.log(
     name: "date-fns",
     version: "4.4.0",
     file: "pkgs/core/src/locale/hr/_lib/match/index.ts",
-    line: 71,
+    line: 85,
     project: "date-fns",
     slug: "date-fns-croatian-weekday-parse",
     title: "parse could not read the Croatian day names",
@@ -15328,7 +15332,7 @@ console.log(JSON.stringify({ valid }));`,
     name: "date-fns",
     version: "4.4.0",
     file: "pkgs/core/src/locale/hi/_lib/match/index.ts",
-    line: 75,
+    line: 88,
     project: "date-fns",
     slug: "date-fns-hindi-period-parse",
     title: "parse could not read the Hindi day periods its formatter writes",
@@ -15395,7 +15399,7 @@ console.log(JSON.stringify({ valid }));`,
     name: "date-fns",
     version: "4.4.0",
     file: "pkgs/core/src/locale/bg/_lib/match/index.ts",
-    line: 75,
+    line: 71,
     project: "date-fns",
     slug: "date-fns-bulgarian-period-parse",
     title: "parse could not read the Bulgarian day periods its formatter writes",
@@ -16289,7 +16293,7 @@ console.log(JSON.stringify({ valid }));`,
     summary:
       '`parse("наутро", "B", reference, { locale: mk })` failed, though the Macedonian formatter writes it for the morning.',
     example:
-      "The match pattern listed prefixes (`претп`, `попл`, `утро`, `вечер`, `ноќ`) that stopped inside the words the formatter writes (`претпладне`, `попладне`, `наутро`, `напладне`, `навечер`, `ноќе`). Every period failed to parse.",
+      "The match pattern listed stems (`претп`, `попл`, `ноќ`) that stopped inside the words the formatter writes, and `утро`, `пладне`, `вечер` without the leading `на` (`претпладне`, `попладне`, `наутро`, `напладне`, `навечер`, `ноќе`). Every period except midnight (`полноќ`) failed to parse.",
     cause: "The fix lists the full words.",
     action: "checkMacedonianPeriod()",
     observation: "parsesPeriod",
@@ -17290,7 +17294,7 @@ console.log(
     title: "parse could not read the Hungarian abbreviated quarter",
     summary: "`parse` failed on `I. n.év`, the Hungarian abbreviation for the first quarter.",
     example:
-      "The abbreviated match pattern only allowed a digit before `n.év`, so the roman numeral the formatter writes never matched. The parse patterns were also anchored to the end of the text, which `negyedév` never satisfies.",
+      "The abbreviated match pattern only allowed a digit before `n.év`, so the roman numeral the formatter writes never matched. The parse patterns for the first and second quarter were also anchored to the end of the text, which `negyedév` never satisfies, so `I. negyedév` and `II. negyedév` failed while III and IV parsed.",
     cause:
       "The fix accepts the roman numerals in the abbreviation and matches them at the start, with lookaheads so `I` cannot claim `IV`.",
     action: "checkHungarianQuarter()",
@@ -17441,7 +17445,7 @@ console.log(
     title: "parse could not read the Azerbaijani quarter suffix",
     summary: "`parse` failed on `3cü kvartal`, the Azerbaijani name of the third quarter.",
     example:
-      "The wide pattern allowed `ci` after the digit, but the locale writes `cü` (`3cü kvartal`). The wide quarter never matched.",
+      "The wide pattern allowed `ci` after the digit, but the locale writes `cü` (`3cü kvartal`). The third and fourth wide quarters never matched (`1ci kvartal` and `2ci kvartal` parsed).",
     cause: "The fix accepts the `cü` suffix.",
     action: "checkAzerbaijaniQuarter()",
     observation: "parsedQuarter",
@@ -18154,7 +18158,7 @@ console.log(
     summary:
       "`parse` returned year -2022 for `ك 2023`, the Uyghur way to write 2023 in the current era.",
     example:
-      "The era table had no abbreviated pattern, and its parse patterns knew only the wide phrases (`مىيلادىدىن بۇرۇن`, `مىيلادىدىن كىيىن`), so the abbreviated letter `ك` was not recognised and the year was turned into its BC counterpart.",
+      "The era table had no abbreviated pattern, and its parse patterns looked for the second word of each wide phrase at the start of the text (`/^بۇرۇن/`, `/^كىيىن/`), so they claimed neither the letters nor the phrases (the wide `GGGG y` form also returned -2022), so the abbreviated letter `ك` was not recognised and the year was turned into its BC counterpart.",
     cause: "The fix adds the abbreviated letter and parses both the letters and the phrases.",
     action: "checkUyghurEra()",
     observation: "parsedYear",
@@ -18555,7 +18559,7 @@ console.log(
     title: "parse could not read the Polish era followed by a year",
     summary: "`parse` failed on `n.e. 2023`, the Polish way to write 2023 in the current era.",
     example:
-      "The era pattern ended with `s*`, so it swallowed the space that the format's separator needed, and the year after it could not be read. The era alone parsed, but `G y` did not.",
+      "The era pattern ended with `\\s*`, so it swallowed the space that the format's separator needed, and the year after it could not be read. The era alone parsed, but `G y` did not.",
     cause: "The fix stops the era pattern at the last letter of the abbreviation.",
     action: "checkPolishEra()",
     observation: "parsedYear",
@@ -19237,7 +19241,7 @@ console.log(
     summary:
       "`parse` returned year -2022 for `ಕ್ರಿ.ಶ 2023`, the Kannada abbreviation for the current era.",
     example:
-      "The era matched, but the parse patterns expected the text to begin with `ಪೂ` or `ಪ್ರ`, while the abbreviation begins with `ಕ್ರಿ`. The era was not claimed and the year became its BC counterpart.",
+      "The era matched, but the parse patterns expected the text to begin with `ಪೂ`, `ಶ` or `ಪ್ರ`, while the abbreviation begins with `ಕ್ರಿ`. The era was not claimed and the year became its BC counterpart.",
     cause: "The fix looks for the era markers anywhere in the matched text.",
     action: "checkKannadaEra()",
     observation: "parsedYear",
@@ -19972,7 +19976,7 @@ console.log(
     title: "parse could not read the Esperanto earlier era",
     summary: "`parse` failed on `antaŭ Komuna Erao 2`, the Esperanto name of the earlier era.",
     example:
-      "The pattern spelled the prefix `antaǔ` with a breve on the u, while the locale writes `antaŭ` with a breve on the u as a different letter, so the prefix never matched.",
+      "The pattern spelled the prefix `antaǔ` with a caron on the u (U+01D4), while the locale writes `antaŭ` with a breve (U+016D), so the prefix never matched.",
     cause: "The fix spells the prefix the way the locale writes it.",
     action: "checkEsperantoEra()",
     observation: "parsedYear",
@@ -22083,7 +22087,7 @@ console.log(
     title: "parse could not read the accented Spanish Saturday",
     summary: "`parse` failed on `sáb`, the Spanish abbreviation for Saturday.",
     example:
-      "The abbreviation carries the accent (`sáb`), while the parse pattern expected `sa` without it, so Saturday never matched at any width.",
+      "The abbreviation carries the accent (`sáb`), while the parse pattern expected `sa` without it, so the accented Saturday did not parse at the short, abbreviated or wide width (the narrow `s` and the unaccented `sab` parsed).",
     cause: "The fix accepts the accented letter.",
     action: "checkSpanishWeekday()",
     observation: "parsedDay",
@@ -22808,7 +22812,7 @@ console.log(
     line: 24,
     project: "date-fns",
     slug: "date-fns-kannada-weeks",
-    title: "formatDuration threw when the duration had weeks",
+    title: "formatDuration threw in the Kannada locale when the duration had weeks",
     summary:
       "`formatDuration({ weeks: 3 }, { locale: kn })` threw, because the Kannada distance table has no week entries.",
     example:
@@ -23150,7 +23154,7 @@ console.log(JSON.stringify({ value }));`,
     title: "subset said a range with an upper bound was not inside `*`",
     summary: '`subset("<2.0.0", "*")` returned false, though `*` matches every version.',
     example:
-      "The wildcard super range matches every version, so any subrange is a subset of it. The code replaced `*` with the synthetic `>=0.0.0` comparator and then applied its one-sided-range rule. That rule treats a lower bound with no matching upper bound in the subrange as an escape. So it reported a subrange with only an upper bound, such as `<2.0.0` or `<=1.2.3`, as not contained.",
+      "The wildcard super range matches every version, so any subrange is a subset of it. The code replaced `*` with the synthetic `>=0.0.0` comparator and then applied its one-sided-range rule. That rule treats a lower bound in the super range as an escape when the subrange has no lower bound of its own. So it reported a subrange with only an upper bound, such as `<2.0.0` or `<=1.2.3`, as not contained.",
     cause:
       "The fix remembers that the super range was the wildcard and skips the one-sided check for it.",
     action: "checkWildcardSuperset()",
@@ -41695,12 +41699,12 @@ console.log(JSON.stringify({ isEqual, error }));`,
     line: 55,
     project: "Day.js",
     slug: "dayjs-localized-meridiem-parse",
-    title: "Strict parse read the afternoon meridiem as morning",
+    title: "Day.js parsed the Japanese afternoon marker as morning",
     summary: "`customParseFormat` rejected the localized afternoon text that `format` produced.",
     example:
       "Formatting 15:30 in Japanese gave `3 午後`. Parsing that text back strictly failed, and the lenient parse returned 03:00.",
     cause:
-      "The parser scanned hours 1 through 24. It marked a meridiem as afternoon only when the first match came after hour 12. So a form that first appears at hour 12 (`午後`, `오후`, `PM`) was read as morning. The fix treats hour 12 as afternoon.",
+      "The parser scanned hours 1 through 24. It marked a meridiem as afternoon only when the first match came after hour 12. So a form that first appears at hour 12 (`午後`, `오후`) was read as morning. The fix treats hour 12 as afternoon.",
     action: "checkMeridiem()",
     observation: "parsesAfternoon",
     actual: false,
@@ -241265,6 +241269,4773 @@ console.log(
   },
 ];
 
+const STUDIES_12: NpmStudy[] = [
+  {
+    name: "accept-language-parser",
+    version: "1.5.0",
+    slug: "accept-language-parser-weight-whitespace",
+    file: "index.js",
+    line: 1,
+    project: "accept-language-parser",
+    title: "parse read the q of a spaced weight as a language",
+    summary:
+      "`parse('fr; q=0.9, en;q=0.8')` returned three languages: `fr` with quality 1, a language named `q` with quality 1, and `en` with quality 0.8. The header lists two languages, and `fr` has quality 0.9.",
+    example:
+      'A client sends `Accept-Language: fr; q=0.9, en;q=0.8`. The parser drops the weight of `fr`, so `fr` ranks as a full preference, and it reports a language called `q`. `pick([\'q\'], \'de, fr; q=0.2\')` then returns `q`. The README appeals to the HTTP spec for how it reads quality values ("as per the http spec, omitting the quality value implies 1.0") (https://github.com/opentable/accept-language-parser/blob/3a1133a42889482e768f01d0b4e4384bb14aa762/README.md?plain=1#L44). RFC 9110 defines the weight as `OWS ";" OWS "q=" qvalue`, so spaces around the semicolon are valid (https://www.rfc-editor.org/rfc/rfc9110.html#section-12.4.2). No upstream issue reports it.',
+    cause:
+      "The token regex accepted `;q=` only when it touched the language tag. A space ended the match, and the next match started at `q`. The fix lets the regex take spaces and tabs around the semicolon and trims the tag before splitting it.",
+    action: "checkSpacedWeight()",
+    observation: "readsWeight",
+    actual: false,
+    expected: true,
+    invariant: "readsSpacedWeight",
+    property:
+      "`checkSpacedWeight` parses `fr; q=0.9, en;q=0.8`. `readsSpacedWeight` requires the codes `fr,en` with qualities `0.9,0.8`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ readsWeight = FALSE\n\nState 2: <checkSpacedWeight>\n/\\ tested = TRUE\n/\\ readsWeight = FALSE",
+    states: 2,
+    record:
+      'import parser from "./package/index.js";\n\nconst languages = parser.parse("fr; q=0.9, en;q=0.8");\nconsole.log(\n  JSON.stringify({\n    codes: languages.map((language) => language.code).join(","),\n    qualities: languages.map((language) => language.quality).join(","),\n  }),\n);\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet readsWeight = false;\n\nexport const checkSpacedWeight = () => {\n  tested = true;\n  readsWeight = outputs.codes === "fr,en" && outputs.qualities === "0.9,0.8";\n};\n\nexport const readsSpacedWeight = () => !tested || readsWeight;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 5a9c186..8aebb47 100644\n--- a/index.js\n+++ b/index.js\n@@ -1,4 +1,4 @@\n-var regex = /((([a-zA-Z]+(-[a-zA-Z0-9]+){0,2})|\\*)(;q=[0-1](\\.[0-9]+)?)?)*/g;\n+var regex = /((([a-zA-Z]+(-[a-zA-Z0-9]+){0,2})|\\*)([ \\t]*;[ \\t]*q=[0-1](\\.[0-9]+)?)?)*/g;\n \n var isString = function(s){\n     return typeof(s) === 'string';\n@@ -12,7 +12,7 @@ function parse(al){\n         }\n \n         var bits = m.split(';');\n-        var ietf = bits[0].split('-');\n+        var ietf = bits[0].trim().split('-');\n         var hasScript = ietf.length === 3;\n \n         return {\n",
+  },
+  {
+    name: "fast-querystring",
+    dependencies: ["fast-decode-uri-component"],
+    version: "1.1.2",
+    slug: "fast-querystring-stringify-empty-array",
+    file: "lib/stringify.js",
+    line: 42,
+    project: "fast-querystring",
+    title: "stringify left a stray separator for an empty array",
+    summary:
+      "`stringify({ a: [], b: 1 })` returned `&b=1` and `stringify({ a: 1, b: [] })` returned `a=1&`. Node's `querystring.stringify` returns `b=1` and `a=1`.",
+    example:
+      "A caller that builds a query from an object with an empty list gets a string that starts or ends with `&`. The README says the package replaces the legacy `node:querystring` module (https://github.com/anonrig/fast-querystring/blob/ecf9c8a2d1aa34a0aef903e4a568d4dc6544e5fd/README.md?plain=1#L7), and its own Node test table maps `{ a: 1, b: [] }` to `a=1` (https://github.com/anonrig/fast-querystring/blob/ecf9c8a2d1aa34a0aef903e4a568d4dc6544e5fd/test/node.ts#L133). Upstream merged a fix in https://github.com/anonrig/fast-querystring/pull/91 after the 1.1.2 release, and no release contains it.",
+    cause:
+      "The loop appended `&` before every key after the first, even when the key was an empty array that wrote no pair. The fix skips empty arrays and appends the separator only when the result already holds a pair.",
+    action: "checkEmptyArray()",
+    observation: "matchesNode",
+    actual: false,
+    expected: true,
+    invariant: "skipsEmptyArray",
+    property:
+      "`checkEmptyArray` stringifies an object with an empty array before and after a plain key. `skipsEmptyArray` requires `b=1` and `a=1`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ matchesNode = FALSE\n\nState 2: <checkEmptyArray>\n/\\ tested = TRUE\n/\\ matchesNode = FALSE",
+    states: 2,
+    record:
+      'import qs from "./package/lib/index.js";\n\nconsole.log(\n  JSON.stringify({\n    leading: qs.stringify({ a: [], b: 1 }),\n    trailing: qs.stringify({ a: 1, b: [] }),\n  }),\n);\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet matchesNode = false;\n\nexport const checkEmptyArray = () => {\n  tested = true;\n  matchesNode = outputs.leading === "b=1" && outputs.trailing === "a=1";\n};\n\nexport const skipsEmptyArray = () => !tested || matchesNode;',
+    patch:
+      'diff --git a/lib/stringify.js b/lib/stringify.js\nindex afd970b..c462b43 100644\n--- a/lib/stringify.js\n+++ b/lib/stringify.js\n@@ -41,12 +41,14 @@ function stringify(input) {\n     const value = input[key];\n     const encodedKey = encodeString(key) + "=";\n \n-    if (i) {\n-      result += separator;\n-    }\n-\n     if (Array.isArray(value)) {\n       valueLength = value.length;\n+      if (valueLength === 0) {\n+        continue;\n+      }\n+      if (result.length > 0) {\n+        result += separator;\n+      }\n       for (let j = 0; j < valueLength; j++) {\n         if (j) {\n           result += separator;\n@@ -58,6 +60,9 @@ function stringify(input) {\n         result += getAsPrimitive(value[j]);\n       }\n     } else {\n+      if (result.length > 0) {\n+        result += separator;\n+      }\n       result += encodedKey;\n       result += getAsPrimitive(value);\n     }\n',
+  },
+  {
+    name: "front-matter",
+    dependencies: ["js-yaml@3"],
+    version: "4.0.2",
+    slug: "front-matter-test-mid-document",
+    file: "index.js",
+    line: 4,
+    project: "front-matter",
+    title: "test and the extractor accepted a YAML block in the middle of a document",
+    summary:
+      "`fm.test('text\\n\\n---\\nfoo: bar\\n---\\nrest')` returned `true`. For a document whose first line is `# Intro --- notes`, `fm` returned `{ foo: 'bar' }` from a block five lines down and cut that block out of the body.",
+    example:
+      "A Markdown file starts with a heading that contains three dashes and later holds two horizontal rules with a `key: value` line between them. The extractor reports that text as front matter and removes it from the body. The README says YAML is extracted from the top of a file and that valid front matter has the starting separator on the first line (https://github.com/jxson/front-matter/blob/af61f89f5aa17cc848ba5a6796e1221c7c26cf96/README.md?plain=1#L37-L38). Upstream issue: https://github.com/jxson/front-matter/issues/92.",
+    cause:
+      "The pattern starts with `^` and is compiled with the `m` flag, so the opening separator could match at the start of any line. The fix replaces the leading `^` with a lookbehind that matches only at the start of the string.",
+    action: "checkMidDocument()",
+    observation: "isTopOnly",
+    actual: false,
+    expected: true,
+    invariant: "readsOnlyTop",
+    property:
+      "`checkMidDocument` calls `test` on a document with a YAML block after two lines of text, and extracts from a document whose first line only contains `---`. `readsOnlyTop` requires `test` to return `false`, no attributes and an unchanged body.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isTopOnly = FALSE\n\nState 2: <checkMidDocument>\n/\\ tested = TRUE\n/\\ isTopOnly = FALSE",
+    states: 2,
+    record:
+      'import fm from "./package/index.js";\n\nconst document = "# Intro --- notes\\n\\ntext\\n\\n---\\nfoo: bar\\n---\\nrest";\nconst parsed = fm(document);\nconsole.log(\n  JSON.stringify({\n    isDetected: fm.test("text\\n\\n---\\nfoo: bar\\n---\\nrest"),\n    attributeKeys: Object.keys(parsed.attributes).join(","),\n    bodyIsWhole: parsed.body === document,\n  }),\n);\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isTopOnly = false;\n\nexport const checkMidDocument = () => {\n  tested = true;\n  isTopOnly = outputs.isDetected === false && outputs.attributeKeys === "" && outputs.bodyIsWhole === true;\n};\n\nexport const readsOnlyTop = () => !tested || isTopOnly;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex d518f1d..feb75e1 100644\n--- a/index.js\n+++ b/index.js\n@@ -1,7 +1,7 @@\n var parser = require('js-yaml')\n var optionalByteOrderMark = '\\\\ufeff?'\n var platform = typeof process !== 'undefined' ? process.platform : ''\n-var pattern = '^(' +\n+var pattern = '(?<![\\\\s\\\\S])(' +\n   optionalByteOrderMark +\n   '(= yaml =|---)' +\n   '$([\\\\s\\\\S]*?)' +\n",
+  },
+  {
+    name: "glob-to-regexp",
+    version: "0.4.1",
+    slug: "glob-to-regexp-class-star",
+    file: "index.js",
+    line: 87,
+    project: "glob-to-regexp",
+    title: "globToRegExp expanded a star inside a character class",
+    summary:
+      "`globToRegExp('fo[oO*]bar', { extended: true })` returned `/^fo[oO.*]bar$/`, which matches `fo.bar`. The class lists `o`, `O` and `*` only.",
+    example:
+      "A caller lists a star among the characters of a bracket expression. The glob `fo[oO*]bar` then also matches `fo.bar`, because the class gained a dot. A question mark in a class turns into a dot the same way. The README says `extended` matches bash-like globs with `[a-z]` character ranges (https://github.com/fitzgen/glob-to-regexp/blob/2abf65a834259c6504ed3b80e85f893f8cd99127/README.md?plain=1#L8-L10). In bash a star or question mark inside brackets is an ordinary character (https://www.gnu.org/software/bash/manual/html_node/Pattern-Matching.html). Upstream issue: https://github.com/fitzgen/glob-to-regexp/issues/23.",
+    cause:
+      "The converter did not track whether it was inside a bracket expression, so it translated `*` to `.*` and `?` to `.` there as well. The fix records when a class opens and closes and copies `*` and `?` unchanged inside it.",
+    action: "checkClassStar()",
+    observation: "isClassLiteral",
+    actual: false,
+    expected: true,
+    invariant: "keepsClassLiteral",
+    property:
+      "`checkClassStar` converts `fo[oO*]bar` in extended mode and tests it against `fo*bar` and `fo.bar`. `keepsClassLiteral` requires a match for the first and no match for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isClassLiteral = FALSE\n\nState 2: <checkClassStar>\n/\\ tested = TRUE\n/\\ isClassLiteral = FALSE",
+    states: 2,
+    record:
+      'import globToRegExp from "./package/index.js";\n\nconst pattern = globToRegExp("fo[oO*]bar", { extended: true });\nconsole.log(\n  JSON.stringify({\n    source: pattern.source,\n    matchesStar: pattern.test("fo*bar"),\n    matchesDot: pattern.test("fo.bar"),\n  }),\n);\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isClassLiteral = false;\n\nexport const checkClassStar = () => {\n  tested = true;\n  isClassLiteral = outputs.matchesStar === true && outputs.matchesDot === false;\n};\n\nexport const keepsClassLiteral = () => !tested || isClassLiteral;',
+    patch:
+      'diff --git a/index.js b/index.js\nindex 365cf22..54eb390 100644\n--- a/index.js\n+++ b/index.js\n@@ -28,6 +28,10 @@ module.exports = function (glob, opts) {\n   // a group (eg {*.html,*.js}), and false otherwise.\n   var inGroup = false;\n \n+  // If we are doing extended matching, this boolean is true when we are inside\n+  // a character class (eg [a-z]), and false otherwise.\n+  var inClass = false;\n+\n   // RegExp flags (eg "i" ) to pass in to RegExp constructor.\n   var flags = opts && typeof( opts.flags ) === "string" ? opts.flags : "";\n \n@@ -35,6 +39,11 @@ module.exports = function (glob, opts) {\n   for (var i = 0, len = str.length; i < len; i++) {\n     c = str[i];\n \n+    if (inClass && (c === "*" || c === "?")) {\n+      reStr += c;\n+      continue;\n+    }\n+\n     switch (c) {\n     case "/":\n     case "$":\n@@ -58,6 +67,7 @@ module.exports = function (glob, opts) {\n     case "[":\n     case "]":\n       if (extended) {\n+        inClass = c === "[";\n         reStr += c;\n \t    break;\n       }\n',
+  },
+  {
+    name: "glob-to-regexp",
+    version: "0.4.1",
+    slug: "glob-to-regexp-escaped-star",
+    file: "index.js",
+    line: 119,
+    project: "glob-to-regexp",
+    title: "globToRegExp turned an escaped star into a run of dots",
+    summary:
+      "`globToRegExp('foo\\\\*bar')` returned `/^foo\\.*bar$/`. That pattern rejects `foo*bar` and accepts `foo..bar`.",
+    example:
+      "A caller escapes a star to match a file name that contains one. The glob `foo\\*bar` does not match `foo*bar`, and it matches `foobar` and `foo..bar`. The package's own test expects a backslash to escape the next character: the glob `\\\\` must match one backslash (https://github.com/fitzgen/glob-to-regexp/blob/2abf65a834259c6504ed3b80e85f893f8cd99127/test.js#L50-L55). The README says the package matches bash-like globs, where `\\*` is a literal star (https://github.com/fitzgen/glob-to-regexp/blob/2abf65a834259c6504ed3b80e85f893f8cd99127/README.md?plain=1#L8). Upstream issue: https://github.com/fitzgen/glob-to-regexp/issues/22.",
+    cause:
+      "The converter copied a backslash into the regular expression and then translated the next character as if nothing preceded it. The backslash ended up escaping the dot of the `.*` that the star produced. The fix consumes the character after a backslash and writes it as a literal.",
+    action: "checkEscapedStar()",
+    observation: "isLiteral",
+    actual: false,
+    expected: true,
+    invariant: "matchesLiteralStar",
+    property:
+      "`checkEscapedStar` converts the glob `foo\\*bar` and tests it against `foo*bar` and `foo..bar`. `matchesLiteralStar` requires a match for the first and no match for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isLiteral = FALSE\n\nState 2: <checkEscapedStar>\n/\\ tested = TRUE\n/\\ isLiteral = FALSE",
+    states: 2,
+    record:
+      'import globToRegExp from "./package/index.js";\n\nconst pattern = globToRegExp("foo\\\\*bar");\nconsole.log(\n  JSON.stringify({\n    source: pattern.source,\n    matchesStar: pattern.test("foo*bar"),\n    matchesDots: pattern.test("foo..bar"),\n  }),\n);\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isLiteral = false;\n\nexport const checkEscapedStar = () => {\n  tested = true;\n  isLiteral = outputs.matchesStar === true && outputs.matchesDots === false;\n};\n\nexport const matchesLiteralStar = () => !tested || isLiteral;',
+    patch:
+      'diff --git a/index.js b/index.js\nindex 365cf22..60b1a35 100644\n--- a/index.js\n+++ b/index.js\n@@ -36,6 +36,16 @@ module.exports = function (glob, opts) {\n     c = str[i];\n \n     switch (c) {\n+    case "\\\\":\n+      // A backslash makes the next character literal.\n+      i++;\n+      if (i < len) {\n+        reStr += /[!-\\/:-@\\[-`{-~]/.test(str[i]) ? "\\\\" + str[i] : str[i];\n+      } else {\n+        reStr += "\\\\\\\\";\n+      }\n+      break;\n+\n     case "/":\n     case "$":\n     case "^":\n',
+  },
+  {
+    name: "globrex",
+    version: "0.1.2",
+    slug: "globrex-escaped-star",
+    file: "index.js",
+    line: 56,
+    project: "globrex",
+    title: "globrex matched a backslash where the glob escaped a star",
+    summary:
+      "`globrex('foo\\\\*bar').regex` was `/^foo\\\\.*bar$/`. It rejects `foo*bar` and accepts `foo\\xbar`.",
+    example:
+      "A caller escapes a star to match a file name that contains one. The glob `foo\\*bar` does not match `foo*bar`. It matches any name that has a backslash after `foo` instead. The README says a backslash is always an escape character (https://github.com/terkelg/globrex/blob/9f6521b4a97664b2270b01de1f44a371a425e298/readme.md?plain=1#L165-L166). No upstream issue reports it.",
+    cause:
+      "The converter wrote a backslash as a literal backslash and then translated the next character as usual, so the star still became `.*`. The fix consumes the character after a backslash and writes it as a literal.",
+    action: "checkEscapedStar()",
+    observation: "isLiteral",
+    actual: false,
+    expected: true,
+    invariant: "matchesLiteralStar",
+    property:
+      "`checkEscapedStar` converts the glob `foo\\*bar` and tests it against `foo*bar` and `foo\\xbar`. `matchesLiteralStar` requires a match for the first and no match for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isLiteral = FALSE\n\nState 2: <checkEscapedStar>\n/\\ tested = TRUE\n/\\ isLiteral = FALSE",
+    states: 2,
+    record:
+      'import globrex from "./package/index.js";\n\nconst pattern = globrex("foo\\\\*bar").regex;\nconsole.log(\n  JSON.stringify({\n    source: pattern.source,\n    matchesStar: pattern.test("foo*bar"),\n    matchesBackslash: pattern.test("foo\\\\xbar"),\n  }),\n);\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isLiteral = false;\n\nexport const checkEscapedStar = () => {\n  tested = true;\n  isLiteral = outputs.matchesStar === true && outputs.matchesBackslash === false;\n};\n\nexport const matchesLiteralStar = () => !tested || isLiteral;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 10d1aad..a212690 100644\n--- a/index.js\n+++ b/index.js\n@@ -53,7 +53,15 @@ function globrex(glob, {extended = false, globstar = false, strict = false, file\n         c = glob[i];\n         n = glob[i + 1];\n \n-        if (['\\\\', '$', '^', '.', '='].includes(c)) {\n+        if (c === '\\\\') {\n+            // A backslash makes the next character literal.\n+            i++;\n+            if (n === undefined) add('\\\\\\\\');\n+            else add(/[!-\\/:-@\\[-`{-~]/.test(n) ? `\\\\${n}` : n);\n+            continue;\n+        }\n+\n+        if (['$', '^', '.', '='].includes(c)) {\n             add(`\\\\${c}`);\n             continue;\n         }\n",
+  },
+  {
+    name: "gray-matter",
+    dependencies: ["js-yaml@3", "kind-of", "section-matter", "strip-bom-string"],
+    version: "4.0.3",
+    slug: "gray-matter-cache-drops-matter",
+    file: "index.js",
+    line: 39,
+    project: "gray-matter",
+    title: "A second matter call on the same text lost matter, language and stringify",
+    summary:
+      "`matter('---\\ntitle: Home\\n---\\nbody').matter` was `'\\ntitle: Home'` on the first call and `undefined` on the second. `language` and `stringify` were also `undefined` on the second call.",
+    example:
+      "A program parses the same document twice and calls `file.stringify()` or reads `file.language` on the second result. The call fails because the property is missing. The README lists `file.language`, `file.matter` and `file.stringify` as properties of the returned object (https://github.com/jonschlinkert/gray-matter/blob/e54a33b394e14a1808b88f939507f374552906e4/README.md?plain=1#L149-L151). Upstream issues: https://github.com/jonschlinkert/gray-matter/issues/174 and https://github.com/jonschlinkert/gray-matter/issues/124.",
+    cause:
+      "On a cache hit `matter` copied the cached file with `Object.assign`, which copies enumerable properties only. `matter`, `language` and `stringify` are defined as non-enumerable. The fix copies all own property descriptors.",
+    action: "checkSecondCall()",
+    observation: "isComplete",
+    actual: false,
+    expected: true,
+    invariant: "keepsFileProperties",
+    property:
+      "`checkSecondCall` parses one document twice and reads the non-enumerable properties of the second result. `keepsFileProperties` requires `matter` to equal the first result's value, `language` to be `yaml` and `stringify` to be a function.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isComplete = FALSE\n\nState 2: <checkSecondCall>\n/\\ tested = TRUE\n/\\ isComplete = FALSE",
+    states: 2,
+    record:
+      'import matter from "./package/index.js";\n\nconst source = "---\\ntitle: Home\\n---\\nbody";\nconst first = matter(source);\nconst second = matter(source);\nconsole.log(\n  JSON.stringify({\n    firstMatter: first.matter ?? null,\n    secondMatter: second.matter ?? null,\n    secondLanguage: second.language ?? null,\n    secondStringify: typeof second.stringify,\n  }),\n);\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isComplete = false;\n\nexport const checkSecondCall = () => {\n  tested = true;\n  isComplete = outputs.secondMatter === outputs.firstMatter && outputs.secondLanguage === "yaml" && outputs.secondStringify === "function";\n};\n\nexport const keepsFileProperties = () => !tested || isComplete;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 7d49331..9fc8fce 100644\n--- a/index.js\n+++ b/index.js\n@@ -36,8 +36,7 @@ function matter(input, options) {\n \n   if (!options) {\n     if (cached) {\n-      file = Object.assign({}, cached);\n-      file.orig = cached.orig;\n+      file = Object.defineProperties({}, Object.getOwnPropertyDescriptors(cached));\n       return file;\n     }\n \n",
+  },
+  {
+    name: "gray-matter",
+    dependencies: ["js-yaml@3", "kind-of", "section-matter", "strip-bom-string"],
+    version: "4.0.3",
+    slug: "gray-matter-cache-failed-parse",
+    file: "index.js",
+    line: 47,
+    project: "gray-matter",
+    title: "matter threw on invalid front matter once and then returned a result",
+    summary:
+      "The first `matter('---\\ntitle: [\\n---\\nbody')` threw a YAML error. The second call with the same string returned `{ content: '---\\ntitle: [\\n---\\nbody', data: {} }`.",
+    example:
+      "A build tool parses a file with broken YAML twice, for example on a rebuild. The first pass reports the error. The second pass reports nothing and treats the raw front matter as page content with empty data. The same input must give the same outcome. Upstream issues: https://github.com/jonschlinkert/gray-matter/issues/121 and https://github.com/jonschlinkert/gray-matter/issues/166. The README says `matter` parses the front matter into `file.data` (https://github.com/jonschlinkert/gray-matter/blob/e54a33b394e14a1808b88f939507f374552906e4/README.md?plain=1#L138-L139).",
+    cause:
+      "`matter` stored the file object in the cache before it parsed the front matter. When the parser threw, the half-built object stayed in the cache and the next call returned it. The fix stores the object only after parsing succeeds.",
+    action: "checkFailedParse()",
+    observation: "throwsAgain",
+    actual: false,
+    expected: true,
+    invariant: "throwsEveryTime",
+    property:
+      "`checkFailedParse` parses the same invalid document twice. `throwsEveryTime` requires both calls to throw.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ throwsAgain = FALSE\n\nState 2: <checkFailedParse>\n/\\ tested = TRUE\n/\\ throwsAgain = FALSE",
+    states: 2,
+    record:
+      'import matter from "./package/index.js";\n\nconst source = "---\\ntitle: [\\n---\\nbody";\nconst outcomes = [];\nfor (let attempt = 0; attempt < 2; attempt++) {\n  try {\n    matter(source);\n    outcomes.push("returns");\n  } catch {\n    outcomes.push("throws");\n  }\n}\nconsole.log(JSON.stringify({ first: outcomes[0], second: outcomes[1] }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet throwsAgain = false;\n\nexport const checkFailedParse = () => {\n  tested = true;\n  throwsAgain = outputs.first === "throws" && outputs.second === "throws";\n};\n\nexport const throwsEveryTime = () => !tested || throwsAgain;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 7d49331..63b258c 100644\n--- a/index.js\n+++ b/index.js\n@@ -44,7 +44,10 @@ function matter(input, options) {\n     // only cache if there are no options passed. if we cache when options\n     // are passed, we would need to also cache options values, which would\n     // negate any performance benefits of caching\n-    matter.cache[file.content] = file;\n+    const key = file.content;\n+    parseMatter(file, options);\n+    matter.cache[key] = file;\n+    return file;\n   }\n \n   return parseMatter(file, options);\n",
+  },
+  {
+    name: "gray-matter",
+    dependencies: ["js-yaml@3", "kind-of", "section-matter", "strip-bom-string"],
+    version: "4.0.3",
+    slug: "gray-matter-cache-prototype-key",
+    file: "index.js",
+    line: 35,
+    project: "gray-matter",
+    title: "matter returned an empty object for a document that reads toString",
+    summary:
+      "`matter('toString')` returned `{}`, with no `content` and no `data`. `matter('plain')` returns `{ content: 'plain', data: {}, ... }`.",
+    example:
+      "A file whose whole text is `toString`, `constructor` or `__proto__` parses to an object without `content` or `data`, so code that reads `file.content` gets `undefined`. The README says the returned object has `file.data` and `file.content` (https://github.com/jonschlinkert/gray-matter/blob/e54a33b394e14a1808b88f939507f374552906e4/README.md?plain=1#L138-L139). Upstream issue: https://github.com/jonschlinkert/gray-matter/issues/196.",
+    cause:
+      "The cache was a plain object keyed by the input text, so a lookup for `toString` found the function inherited from `Object.prototype` and treated it as a cached file. The fix creates the cache with `Object.create(null)`, so it has no inherited keys.",
+    action: "checkPrototypeKey()",
+    observation: "hasContent",
+    actual: false,
+    expected: true,
+    invariant: "returnsContent",
+    property:
+      "`checkPrototypeKey` parses the document `toString`. `returnsContent` requires `content` to be `toString` and `data` to be an object.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ hasContent = FALSE\n\nState 2: <checkPrototypeKey>\n/\\ tested = TRUE\n/\\ hasContent = FALSE",
+    states: 2,
+    record:
+      'import matter from "./package/index.js";\n\nconst file = matter("toString");\nconsole.log(JSON.stringify({ content: file.content ?? null, hasData: typeof file.data === "object" }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet hasContent = false;\n\nexport const checkPrototypeKey = () => {\n  tested = true;\n  hasContent = outputs.content === "toString" && outputs.hasData === true;\n};\n\nexport const returnsContent = () => !tested || hasContent;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 7d49331..33e259c 100644\n--- a/index.js\n+++ b/index.js\n@@ -221,8 +221,8 @@ matter.language = function(str, options) {\n  * Expose `matter`\n  */\n \n-matter.cache = {};\n+matter.cache = Object.create(null);\n matter.clearCache = function() {\n-  matter.cache = {};\n+  matter.cache = Object.create(null);\n };\n module.exports = matter;\n",
+  },
+  {
+    name: "hjson",
+    version: "3.2.2",
+    slug: "hjson-stringify-carriage-return",
+    file: "lib/hjson-stringify.js",
+    line: 166,
+    project: "Hjson",
+    title: "stringify dropped carriage returns from a string",
+    summary:
+      "`Hjson.stringify({ k: 'x\\ry' })` wrote `k: '''xy'''`. `Hjson.parse` reads that text back as `xy`, so the carriage return is gone.",
+    example:
+      "A program saves a value that holds a carriage return, such as text with Windows line endings. The saved file holds the text without any carriage return, and no error is raised. The README says `stringify` produces Hjson text from a JavaScript value (https://github.com/hjson/hjson-js/blob/be47262264c76e3658f0c6242be33ad2b8a4444c/README.md?plain=1#L108). The text it produces stands for a different value. Upstream issue: https://github.com/hjson/hjson-js/issues/73.",
+    cause:
+      "`quote` chose the `'''` form for a string with a carriage return, because `needsEscapeML` left `\\r` out of its control character range. `mlString` then deleted every `\\r` before writing. The fix adds `\\r` to the range, so such a string is written in double quotes with a `\\r` escape.",
+    action: "checkCarriageReturn()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsCarriageReturn",
+    property:
+      "`checkCarriageReturn` stringifies an object whose value is `x`, a carriage return and `y`, then parses the text. `keepsCarriageReturn` requires the parsed value to equal the original.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ roundTrips = FALSE\n\nState 2: <checkCarriageReturn>\n/\\ tested = TRUE\n/\\ roundTrips = FALSE",
+    states: 2,
+    record:
+      'import Hjson from "./package/lib/hjson.js";\n\nHjson.setEndOfLine("\\n");\nconst text = Hjson.stringify({ k: "x\\ry" });\nconsole.log(JSON.stringify({ text, reread: Hjson.parse(text).k }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet roundTrips = false;\n\nexport const checkCarriageReturn = () => {\n  tested = true;\n  roundTrips = outputs.reread === "x\\ry";\n};\n\nexport const keepsCarriageReturn = () => !tested || roundTrips;',
+    patch:
+      "diff --git a/lib/hjson-stringify.js b/lib/hjson-stringify.js\nindex 6d800af..b8ff61e 100644\n--- a/lib/hjson-stringify.js\n+++ b/lib/hjson-stringify.js\n@@ -98,7 +98,7 @@ module.exports = function(data, opt) {\n   // needsQuotes tests if the string can be written as a quoteless string (like needsEscape but without \\\\ and \\\")\n   var needsQuotes = new RegExp('^\\\\s|^\"|^\\'|^#|^\\\\/\\\\*|^\\\\/\\\\/|^\\\\{|^\\\\}|^\\\\[|^\\\\]|^:|^,|\\\\s$|[\\x00-\\x1f'+commonRange+']', 'g');\n   // needsEscapeML tests if the string can be written as a multiline string (like needsEscape but without \\n, \\r, \\\\, \\\", \\t unless multines is 'std')\n-  var needsEscapeML = new RegExp('\\'\\'\\'|^[\\\\s]+$|[\\x00-'+(multiline === 2 ? '\\x09' : '\\x08')+'\\x0b\\x0c\\x0e-\\x1f'+commonRange+']', 'g');\n+  var needsEscapeML = new RegExp('\\'\\'\\'|^[\\\\s]+$|[\\x00-'+(multiline === 2 ? '\\x09' : '\\x08')+'\\x0b-\\x1f'+commonRange+']', 'g');\n   // starts with a keyword and optionally is followed by a comment\n   var startsWithKeyword = new RegExp('^(true|false|null)\\\\s*((,|\\\\]|\\\\}|#|//|/\\\\*).*)?$');\n   var meta = {\n",
+  },
+  {
+    name: "hjson",
+    version: "3.2.2",
+    slug: "hjson-stringify-trailing-quote",
+    file: "lib/hjson-stringify.js",
+    line: 101,
+    project: "Hjson",
+    title: "stringify wrote text that parse rejected for a string ending in a single quote",
+    summary:
+      "`Hjson.stringify({ k: \"'C:\\\\temp'\" })` wrote `k: ''''C:\\temp''''`. `Hjson.parse` throws on that text.",
+    example:
+      "A program saves a value that contains a backslash and ends with a single quote. The file it writes cannot be loaded again: `Hjson.parse` throws `Bad string containing newline`. The README says `stringify` produces Hjson text from a JavaScript value (https://github.com/hjson/hjson-js/blob/be47262264c76e3658f0c6242be33ad2b8a4444c/README.md?plain=1#L108). Upstream issue: https://github.com/hjson/hjson-js/issues/68.",
+    cause:
+      "`quote` chose the `'''` form for any string that needed an escape and held no `'''`. When the string ended with a single quote, that quote joined the closing `'''`, and the parser closed the string one character early. The fix makes `needsEscapeML` reject a string that ends with a single quote, so it is written in double quotes.",
+    action: "checkTrailingQuote()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "readsBackOwnOutput",
+    property:
+      "`checkTrailingQuote` stringifies an object whose value contains a backslash and ends with a single quote, then parses the text. `readsBackOwnOutput` requires the parsed value to equal the original.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ roundTrips = FALSE\n\nState 2: <checkTrailingQuote>\n/\\ tested = TRUE\n/\\ roundTrips = FALSE",
+    states: 2,
+    record:
+      'import Hjson from "./package/lib/hjson.js";\n\nHjson.setEndOfLine("\\n");\nconst value = "\'C:\\\\temp\'";\nconst text = Hjson.stringify({ k: value });\nlet reread = null;\ntry {\n  reread = Hjson.parse(text).k;\n} catch (error) {\n  reread = "throws: " + String(error.message).split("\\n")[0].slice(0, 40);\n}\nconsole.log(JSON.stringify({ text, reread }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet roundTrips = false;\n\nexport const checkTrailingQuote = () => {\n  tested = true;\n  roundTrips = outputs.reread === "\'C:\\\\temp\'";\n};\n\nexport const readsBackOwnOutput = () => !tested || roundTrips;',
+    patch:
+      "diff --git a/lib/hjson-stringify.js b/lib/hjson-stringify.js\nindex 6d800af..577eb1e 100644\n--- a/lib/hjson-stringify.js\n+++ b/lib/hjson-stringify.js\n@@ -98,7 +98,7 @@ module.exports = function(data, opt) {\n   // needsQuotes tests if the string can be written as a quoteless string (like needsEscape but without \\\\ and \\\")\n   var needsQuotes = new RegExp('^\\\\s|^\"|^\\'|^#|^\\\\/\\\\*|^\\\\/\\\\/|^\\\\{|^\\\\}|^\\\\[|^\\\\]|^:|^,|\\\\s$|[\\x00-\\x1f'+commonRange+']', 'g');\n   // needsEscapeML tests if the string can be written as a multiline string (like needsEscape but without \\n, \\r, \\\\, \\\", \\t unless multines is 'std')\n-  var needsEscapeML = new RegExp('\\'\\'\\'|^[\\\\s]+$|[\\x00-'+(multiline === 2 ? '\\x09' : '\\x08')+'\\x0b\\x0c\\x0e-\\x1f'+commonRange+']', 'g');\n+  var needsEscapeML = new RegExp('\\'\\'\\'|\\'$|^[\\\\s]+$|[\\x00-'+(multiline === 2 ? '\\x09' : '\\x08')+'\\x0b\\x0c\\x0e-\\x1f'+commonRange+']', 'g');\n   // starts with a keyword and optionally is followed by a comment\n   var startsWithKeyword = new RegExp('^(true|false|null)\\\\s*((,|\\\\]|\\\\}|#|//|/\\\\*).*)?$');\n   var meta = {\n",
+  },
+  {
+    name: "iso8601-duration",
+    version: "2.2.0",
+    slug: "iso8601-duration-parse-trailing-units",
+    file: "src/index.ts",
+    line: 54,
+    project: "iso8601-duration",
+    title: "parse accepted a duration with units out of order and dropped the rest",
+    summary:
+      "`parse('P1Y2D3M')` returned 1 year, 2 days and 0 months. The `3M` after the days was dropped without an error. `parse('xP1Dy')` also returned 1 day.",
+    example:
+      "A caller passes a duration whose units are in the wrong order, or a string with text around a duration. `parse` returns the part it could match and ignores the rest, so the result is shorter than what was written. The README gives the format as `PnYnMnWnDTnHnMnS` (https://github.com/tolu/ISO8601-duration/blob/78354359466aba871e1e1e04cb1f184074f8fc21/README.md?plain=1#L15). The package's tests require `parse` to throw wherever `Temporal.Duration.from` throws (https://github.com/tolu/ISO8601-duration/blob/78354359466aba871e1e1e04cb1f184074f8fc21/test/iso8601-tests.mjs#L57-L69), and Temporal rejects `P1Y2D3M`. No upstream issue reports it.",
+    cause:
+      "`parse` matched the input against a pattern with no start or end anchor, so any substring that looked like a duration was enough. The fix matches against the same pattern anchored to the whole string. The exported `pattern` is unchanged.",
+    action: "checkUnitOrder()",
+    observation: "isRejected",
+    actual: false,
+    expected: true,
+    invariant: "rejectsTrailingUnits",
+    property: "`checkUnitOrder` parses `P1Y2D3M`. `rejectsTrailingUnits` requires a `RangeError`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isRejected = FALSE\n\nState 2: <checkUnitOrder>\n/\\ tested = TRUE\n/\\ isRejected = FALSE",
+    states: 2,
+    record:
+      'import { parse } from "./package/src/index.ts";\n\nlet outcome = null;\ntry {\n  const duration = parse("P1Y2D3M");\n  outcome = "years=" + duration.years + " months=" + duration.months + " days=" + duration.days;\n} catch (error) {\n  outcome = "throws " + error.name;\n}\nconsole.log(JSON.stringify({ outcome }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isRejected = false;\n\nexport const checkUnitOrder = () => {\n  tested = true;\n  isRejected = outputs.outcome === "throws RangeError";\n};\n\nexport const rejectsTrailingUnits = () => !tested || isRejected;',
+    patch:
+      'diff --git a/src/index.ts b/src/index.ts\nindex 4182f70..e3bd25c 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -49,9 +49,11 @@ const defaultDuration: Required<Duration> = Object.freeze({\n  */\n export const pattern: RegExp = new RegExp(iso8601);\n \n+const wholeStringPattern = new RegExp(`^${iso8601}$`);\n+\n /** Parse PnYnMnDTnHnMnS format to object */\n export const parse = (durationString: string): Duration => {\n-  const matches = durationString.replace(/,/g, ".").match(pattern);\n+  const matches = durationString.replace(/,/g, ".").match(wholeStringPattern);\n   if (!matches) {\n     throw new RangeError(`invalid duration: ${durationString}`);\n   }\n',
+  },
+  {
+    name: "json-bigint",
+    dependencies: ["bignumber.js"],
+    version: "1.0.0",
+    slug: "json-bigint-native-float",
+    file: "lib/parse.js",
+    line: 215,
+    project: "json-bigint",
+    title: "parse threw on a long decimal number with useNativeBigInt",
+    summary:
+      "`JSONbig({ useNativeBigInt: true }).parse('{\"sum\":0.30000000000000004}')` threw `Cannot convert 0.30000000000000004 to a BigInt`. The value is an ordinary double.",
+    example:
+      "A service parses JSON it does not control with `useNativeBigInt`. Any number written with more than 15 characters that has a fraction or an exponent makes the whole parse throw, including the usual text of `0.1 + 0.2`. The README says the option only selects native BigInt instead of bignumber.js for big numbers (https://github.com/sidorares/json-bigint/blob/390482a8b6b460f98c61c3b65915dbd91fc8e7b2/README.md?plain=1#L125-L127). Without the option the same text parses. Upstream issue: https://github.com/sidorares/json-bigint/issues/49.",
+    cause:
+      "The number parser sent every numeric text longer than 15 characters to `BigInt(string)`, and `BigInt` rejects text with a fraction or an exponent. The fix calls `BigInt` only for integer text and returns the parsed double otherwise.",
+    action: "checkLongDecimal()",
+    observation: "parsesDecimal",
+    actual: false,
+    expected: true,
+    invariant: "parsesLongDecimal",
+    property:
+      "`checkLongDecimal` parses an object whose value is `0.30000000000000004` with `useNativeBigInt`. `parsesLongDecimal` requires the number `0.30000000000000004`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ parsesDecimal = FALSE\n\nState 2: <checkLongDecimal>\n/\\ tested = TRUE\n/\\ parsesDecimal = FALSE",
+    states: 2,
+    record:
+      'import JSONbig from "./package/index.js";\n\nconst parser = JSONbig({ useNativeBigInt: true });\nlet value = null;\ntry {\n  value = parser.parse(\'{"sum":0.30000000000000004}\').sum;\n} catch (error) {\n  value = "throws: " + error.message;\n}\nconsole.log(JSON.stringify({ value }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet parsesDecimal = false;\n\nexport const checkLongDecimal = () => {\n  tested = true;\n  parsesDecimal = outputs.value === 0.30000000000000004;\n};\n\nexport const parsesLongDecimal = () => !tested || parsesDecimal;',
+    patch:
+      "diff --git a/lib/parse.js b/lib/parse.js\nindex bb4e5eb..b67ec92 100644\n--- a/lib/parse.js\n+++ b/lib/parse.js\n@@ -212,7 +212,9 @@ var json_parse = function (options) {\n           return _options.storeAsString\n             ? string\n             : _options.useNativeBigInt\n-            ? BigInt(string)\n+            ? /^-?\\d+$/.test(string)\n+              ? BigInt(string)\n+              : number\n             : new BigNumber(string);\n         else\n           return !_options.alwaysParseAsBig\n",
+  },
+  {
+    name: "json-bigint",
+    dependencies: ["bignumber.js"],
+    version: "1.0.0",
+    slug: "json-bigint-reviver-bignumber",
+    file: "lib/parse.js",
+    line: 427,
+    project: "json-bigint",
+    title: "parse passed the internal fields of a BigNumber to the reviver",
+    summary:
+      '`JSONbig.parse(\'{"big":20000000000000000000,"n":1}\', reviver)` with a reviver that adds 1 to every number returned `big` as `200001000000000000000`. The input value is `20000000000000000000`.',
+    example:
+      "A caller passes a reviver that changes plain numbers. The parser also calls it for the sign, exponent and digit array inside each BigNumber, so the big value comes back wrong and no error is raised. The README describes the package as `JSON.parse` with bigint support (https://github.com/sidorares/json-bigint/blob/390482a8b6b460f98c61c3b65915dbd91fc8e7b2/README.md?plain=1#L6). `JSON.parse` calls the reviver once for each parsed JSON value, and a JSON number has no members (https://tc39.es/ecma262/#sec-internalizejsonproperty). Upstream pull request: https://github.com/sidorares/json-bigint/pull/101.",
+    cause:
+      "`walk` recursed into every object it found, and a parsed BigNumber is an object with the own keys `s`, `e` and `c`. The fix stops `walk` from recursing into a BigNumber, so the reviver receives it as one value.",
+    action: "checkReviver()",
+    observation: "isIntact",
+    actual: false,
+    expected: true,
+    invariant: "keepsBigNumber",
+    property:
+      "`checkReviver` parses an object with one big integer and one small integer, using a reviver that adds 1 to plain numbers. `keepsBigNumber` requires the big value to print as `20000000000000000000` and the small value to be 2.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isIntact = FALSE\n\nState 2: <checkReviver>\n/\\ tested = TRUE\n/\\ isIntact = FALSE",
+    states: 2,
+    record:
+      'import JSONbig from "./package/index.js";\n\nconst result = JSONbig.parse(\'{"big":20000000000000000000,"n":1}\', (key, value) =>\n  typeof value === "number" ? value + 1 : value,\n);\nconsole.log(JSON.stringify({ big: result.big.toString(), n: result.n }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isIntact = false;\n\nexport const checkReviver = () => {\n  tested = true;\n  isIntact = outputs.big === "20000000000000000000" && outputs.n === 2;\n};\n\nexport const keepsBigNumber = () => !tested || isIntact;',
+    patch:
+      "diff --git a/lib/parse.js b/lib/parse.js\nindex bb4e5eb..4d5dd20 100644\n--- a/lib/parse.js\n+++ b/lib/parse.js\n@@ -424,7 +424,14 @@ var json_parse = function (options) {\n           var k,\n             v,\n             value = holder[key];\n-          if (value && typeof value === 'object') {\n+          // Do not recurse into a parsed BigNumber: it is a numeric leaf,\n+          // not a JSON container. Walking it would hand the reviver the\n+          // BigNumber's internal fields (s, e, c) and corrupt the value.\n+          if (\n+            value &&\n+            typeof value === 'object' &&\n+            !(BigNumber && value instanceof BigNumber)\n+          ) {\n             Object.keys(value).forEach(function (k) {\n               v = walk(value, k);\n               if (v !== undefined) {\n",
+  },
+  {
+    name: "jsonpointer",
+    version: "5.0.1",
+    slug: "jsonpointer-set-fraction-token",
+    file: "jsonpointer.js",
+    line: 34,
+    project: "jsonpointer",
+    title: "set created an array for a token that is not an array index",
+    summary:
+      "`jsonpointer.set({}, '/a/1.5/b', 1)` created `a` as an array and stored the value under the property `1.5`. `JSON.stringify` of the document gives `{\"a\":[]}`, so the value is lost.",
+    example:
+      "A caller sets a nested value whose path has a token such as `1.5`, `-1` or `01`. The missing container becomes an array, the value hangs off a named property of that array, and it disappears when the document is serialized. The README says the package implements RFC 6901 (https://github.com/janl/node-jsonpointer/blob/4a253c0d8f0d4d7f4c01f566bf8bf16f775dcdca/README.md?plain=1#L3). RFC 6901 allows only `0`, digits without a leading zero, or `-` as an array index (https://www.rfc-editor.org/rfc/rfc6901#section-4). Upstream issue: https://github.com/janl/node-jsonpointer/issues/68.",
+    cause:
+      "The setter chose an array whenever the next token compared less than `Infinity` as a number, which is true for fractions, negative numbers, hex and exponent forms. The fix creates an array only when the token matches the RFC index grammar or is `-`.",
+    action: "checkFractionToken()",
+    observation: "isObject",
+    actual: false,
+    expected: true,
+    invariant: "createsObject",
+    property:
+      '`checkFractionToken` sets `/a/1.5/b` on an empty object. `createsObject` requires the serialized document to be `{"a":{"1.5":{"b":1}}}`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isObject = FALSE\n\nState 2: <checkFractionToken>\n/\\ tested = TRUE\n/\\ isObject = FALSE",
+    states: 2,
+    record:
+      'import jsonpointer from "./package/jsonpointer.js";\n\nconst document = {};\njsonpointer.set(document, "/a/1.5/b", 1);\nconsole.log(JSON.stringify({ json: JSON.stringify(document), isArray: Array.isArray(document.a) }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isObject = false;\n\nexport const checkFractionToken = () => {\n  tested = true;\n  isObject = outputs.json === "{\\"a\\":{\\"1.5\\":{\\"b\\":1}}}" && outputs.isArray === false;\n};\n\nexport const createsObject = () => !tested || isObject;',
+    patch:
+      "diff --git a/jsonpointer.js b/jsonpointer.js\nindex dad907d..36718fa 100644\n--- a/jsonpointer.js\n+++ b/jsonpointer.js\n@@ -31,7 +31,7 @@ function setter (obj, pointer, value) {\n \n       // support nested objects/array when setting values\n       if (hasNextPart) {\n-        if ((pointer[p] !== '' && pointer[p] < Infinity) || pointer[p] === '-') obj[part] = []\n+        if (/^(0|[1-9][0-9]*|-)$/.test(pointer[p])) obj[part] = []\n         else obj[part] = {}\n       }\n     }\n",
+  },
+  {
+    name: "jsonpointer",
+    version: "5.0.1",
+    slug: "jsonpointer-set-root",
+    file: "jsonpointer.js",
+    line: 82,
+    project: "jsonpointer",
+    title: "set with the empty pointer added a property named undefined",
+    summary:
+      "`jsonpointer.set({ foo: 1 }, '', 5)` returned without an error and left the object as `{ foo: 1, undefined: 5 }`.",
+    example:
+      "A caller passes the empty pointer to `set`. The document gains a key spelled `undefined`, and nothing reports a problem. The README says the package implements RFC 6901 (https://github.com/janl/node-jsonpointer/blob/4a253c0d8f0d4d7f4c01f566bf8bf16f775dcdca/README.md?plain=1#L3). In RFC 6901 the empty pointer refers to the whole document, not to a member of it (https://www.rfc-editor.org/rfc/rfc6901#section-5). `set` already has a guard that throws `Invalid JSON pointer for set.` for a pointer with no target member, but the guard never fires for a string (https://github.com/janl/node-jsonpointer/blob/4a253c0d8f0d4d7f4c01f566bf8bf16f775dcdca/jsonpointer.js#L82). No upstream issue reports it.",
+    cause:
+      "The guard tested for a compiled pointer of length 0, but the empty string compiles to an array of length 1. The setter loop then ran zero times and wrote to `obj[undefined]`. The fix makes the guard reject any compiled pointer with fewer than two parts.",
+    action: "checkRootSet()",
+    observation: "isRejected",
+    actual: false,
+    expected: true,
+    invariant: "rejectsRootSet",
+    property:
+      "`checkRootSet` calls `set` with the empty pointer on `{ foo: 1 }`. `rejectsRootSet` requires an error and requires the object to keep the single key `foo`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isRejected = FALSE\n\nState 2: <checkRootSet>\n/\\ tested = TRUE\n/\\ isRejected = FALSE",
+    states: 2,
+    record:
+      'import jsonpointer from "./package/jsonpointer.js";\n\nconst document = { foo: 1 };\nlet error = null;\ntry {\n  jsonpointer.set(document, "", 5);\n} catch (caught) {\n  error = caught.message;\n}\nconsole.log(JSON.stringify({ keys: Object.keys(document).join(","), error }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isRejected = false;\n\nexport const checkRootSet = () => {\n  tested = true;\n  isRejected = outputs.keys === "foo" && outputs.error === "Invalid JSON pointer for set.";\n};\n\nexport const rejectsRootSet = () => !tested || isRejected;',
+    patch:
+      "diff --git a/jsonpointer.js b/jsonpointer.js\nindex dad907d..24def00 100644\n--- a/jsonpointer.js\n+++ b/jsonpointer.js\n@@ -79,7 +79,7 @@ function get (obj, pointer) {\n function set (obj, pointer, value) {\n   if (typeof obj !== 'object') throw new Error('Invalid input object.')\n   pointer = compilePointer(pointer)\n-  if (pointer.length === 0) throw new Error('Invalid JSON pointer for set.')\n+  if (pointer.length < 2) throw new Error('Invalid JSON pointer for set.')\n   return setter(obj, pointer, value)\n }\n \n",
+  },
+  {
+    name: "parse-link-header",
+    dependencies: ["xtend"],
+    version: "2.0.0",
+    slug: "parse-link-header-param-equals",
+    file: "index.js",
+    line: 26,
+    project: "parse-link-header",
+    title: "parse split a link parameter at the last equals sign",
+    summary:
+      'Parsing `<https://example.com/items?page=2>; rel="next"; title="page=2"` returned a parameter named `title="page` with the value `2`. It returned no `title`.',
+    example:
+      'A server sends a `Link` header whose `title` holds an equals sign. The parsed `next` link has no `title` key. It has a key `title="page` instead. The package says it parses a link header (https://github.com/thlorenz/parse-link-header/blob/a7d59b6b44819a261c936b2374b792aa10ce3f2e/README.md?plain=1#L5). RFC 8288 defines a link parameter as `token BWS [ "=" BWS ( token / quoted-string ) ]`, so the name ends at the first equals sign and a quoted value may hold more of them (https://www.rfc-editor.org/rfc/rfc8288.html#section-3). The same greedy match drops `rel ="next"`, where a space comes before the equals sign. No upstream issue reports it.',
+    cause:
+      "`createObjects` matched the name with a greedy `(.+)`, which ran to the last equals sign in the parameter. The fix matches the name with `([^=]+?)`, so it stops at the first equals sign.",
+    action: "checkTitle()",
+    observation: "hasTitle",
+    actual: false,
+    expected: true,
+    invariant: "keepsTitle",
+    property:
+      "`checkTitle` parses a link whose quoted `title` contains an equals sign. `keepsTitle` requires the keys `page,rel,title,url` and the title `page=2`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ hasTitle = FALSE\n\nState 2: <checkTitle>\n/\\ tested = TRUE\n/\\ hasTitle = FALSE",
+    states: 2,
+    record:
+      'import parse from "./package/index.js";\n\nconst links = parse(\'<https://example.com/items?page=2>; rel="next"; title="page=2"\');\nconsole.log(\n  JSON.stringify({\n    keys: Object.keys(links.next).sort().join(","),\n    title: links.next.title ?? null,\n  }),\n);\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet hasTitle = false;\n\nexport const checkTitle = () => {\n  tested = true;\n  hasTitle = outputs.keys === "page,rel,title,url" && outputs.title === "page=2";\n};\n\nexport const keepsTitle = () => !tested || hasTitle;',
+    patch:
+      'diff --git a/index.js b/index.js\nindex 3bb1c3d..187739c 100644\n--- a/index.js\n+++ b/index.js\n@@ -23,7 +23,7 @@ function intoRels (acc, x) {\n \n function createObjects (acc, p) {\n   // rel="next" => 1: rel 2: next\n-  var m = p.match(/\\s*(.+)\\s*=\\s*"?([^"]+)"?/)\n+  var m = p.match(/\\s*([^=]+?)\\s*=\\s*"?([^"]+)"?/)\n   if (m) acc[m[1]] = m[2];\n   return acc;\n }\n',
+  },
+  {
+    name: "properties-parser",
+    version: "0.6.0",
+    slug: "properties-parser-editor-backslash",
+    file: "index.js",
+    line: 249,
+    project: "properties-parser",
+    title: "The editor wrote a backslash in a value without escaping it",
+    summary:
+      "After `editor.set('dir', 'C:\\\\temp\\\\new')`, `editor.toString()` returned `dir=C:\\temp\\new`. The package's own `parse` reads that text back as a `C:`, a tab, `emp`, a line feed and `ew`.",
+    example:
+      "A program stores a Windows path with the editor and saves the file. Any `.properties` reader, including this package's `parse`, treats each backslash as the start of an escape, so the path comes back with a tab and a line feed in it. The README says `set` associates the key with the value and that `toString` returns the text that `save` writes (https://github.com/xavi-/node-properties-parser/blob/948cfe3108a516db58d8c2c63635a7c74a0f5926/README.md?plain=1#L32). The README's own format example shows that a backslash starts an escape (https://github.com/xavi-/node-properties-parser/blob/948cfe3108a516db58d8c2c63635a7c74a0f5926/README.md?plain=1#L10). No upstream issue reports it.",
+    cause:
+      "The escape tables for keys and values had no entry for the backslash, so the editor copied it as it was. The fix maps a backslash to two backslashes in both tables.",
+    action: "checkBackslash()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsBackslash",
+    property:
+      "`checkBackslash` sets a value that contains backslashes, serializes the editor and parses the text again. `keepsBackslash` requires the parsed value to equal the value that was set.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ roundTrips = FALSE\n\nState 2: <checkBackslash>\n/\\ tested = TRUE\n/\\ roundTrips = FALSE",
+    states: 2,
+    record:
+      'import parser from "./package/index.js";\n\nconst editor = parser.createEditor();\neditor.set("dir", "C:\\\\temp\\\\new");\nconst text = editor.toString();\nconsole.log(JSON.stringify({ text, reread: parser.parse(text).dir }));\n',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet roundTrips = false;\n\nexport const checkBackslash = () => {\n  tested = true;\n  roundTrips = outputs.reread === "C:\\\\temp\\\\new";\n};\n\nexport const keepsBackslash = () => !tested || roundTrips;',
+    patch:
+      'diff --git a/index.js b/index.js\nindex c51d14f..4b34287 100644\n--- a/index.js\n+++ b/index.js\n@@ -245,8 +245,8 @@ function escapeMaker(escapes) {\n \t};\n }\n \n-var escapeKey = escapeMaker({ " ": "\\\\ ", "\\n": "\\\\n", ":": "\\\\:", "=": "\\\\=" });\n-var escapeVal = escapeMaker({ "\\n": "\\\\n" });\n+var escapeKey = escapeMaker({ "\\\\": "\\\\\\\\", " ": "\\\\ ", "\\n": "\\\\n", ":": "\\\\:", "=": "\\\\=" });\n+var escapeVal = escapeMaker({ "\\\\": "\\\\\\\\", "\\n": "\\\\n" });\n \n function Editor(text, options) {\n     if (typeof text === \'object\') {\n',
+  },
+  {
+    name: "accounting",
+    version: "0.4.1",
+    slug: "accounting-tofixed-binary-rounding",
+    file: "accounting.js",
+    line: 221,
+    project: "accounting.js",
+    title: "accounting.toFixed rounded 1.005 down to 1.00",
+    summary: '`accounting.toFixed(1.005, 2)` returned `"1.00"` instead of `"1.01"`.',
+    example:
+      'Rounding 1.005 to two places gave `1.00`. The source comment says `toFixed` treats floats more like decimals and fixes binary rounding issues such as `(0.615).toFixed(2) === "0.61"` (https://github.com/openexchangerates/accounting.js/blob/9b73d760f20fb5bd87a570f7b7ecf9af9cf5b76c/accounting.js#L211-L214). Its test expects 0.615 to round to `0.62` (https://github.com/openexchangerates/accounting.js/blob/9b73d760f20fb5bd87a570f7b7ecf9af9cf5b76c/tests/qunit/methods.js#L19). Upstream issue: https://github.com/openexchangerates/accounting.js/issues/169.',
+    cause:
+      "`toFixed` multiplied the value by a power of ten before rounding. In binary floating point 1.005 * 100 is 100.49999999999999, so `Math.round` gave 100. The fix trims the product to 15 significant digits before it rounds.",
+    action: "checkRounding()",
+    observation: "roundsHalfUp",
+    actual: false,
+    expected: true,
+    invariant: "roundsLikeDecimal",
+    property:
+      "`checkRounding` rounds 1.005 and 0.615 to two places. `roundsLikeDecimal` requires `1.01` and `0.62`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ roundsHalfUp = FALSE\n\nState 2: <checkRounding>\n/\\ tested = TRUE\n/\\ roundsHalfUp = FALSE",
+    states: 2,
+    record:
+      'import accounting from "./package/accounting.js";\n\nconsole.log(JSON.stringify({ a: accounting.toFixed(1.005, 2), b: accounting.toFixed(0.615, 2) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet roundsHalfUp = false;\n\nexport const checkRounding = () => {\n  tested = true;\n  roundsHalfUp = outputs.a === "1.01" && outputs.b === "0.62";\n};\n\nexport const roundsLikeDecimal = () => !tested || roundsHalfUp;',
+    patch:
+      "diff --git a/accounting.js b/accounting.js\nindex a869238..a61b63d 100644\n--- a/accounting.js\n+++ b/accounting.js\n@@ -218,7 +218,8 @@\n \t\tvar power = Math.pow(10, precision);\n \n \t\t// Multiply up by precision, round accurately, then divide and use native toFixed():\n-\t\treturn (Math.round(lib.unformat(value) * power) / power).toFixed(precision);\n+\t\t// The product is trimmed to 15 significant digits so 1.005 * 100 is 100.5, not 100.49999999999999:\n+\t\treturn (Math.round(Number((lib.unformat(value) * power).toPrecision(15))) / power).toFixed(precision);\n \t};\n \n \n",
+  },
+  {
+    name: "big-rational",
+    dependencies: ["big-integer"],
+    version: "0.10.9",
+    slug: "big-rational-floor-negative-fraction",
+    file: "BigRational.js",
+    line: 71,
+    project: "BigRational.js",
+    title: "BigRational floor returned 0 for -1/2",
+    summary:
+      "`bigRat(-1, 2).floor()` returned 0 instead of -1, `bigRat(-1, 2).ceil()` returned 1 instead of 0, and `bigRat('-0.7').round()` returned 0 instead of -1.",
+    example:
+      "Rounding -1/2 down gave 0, which is above the input. The README says `floor` rounds down to the nearest integer (https://github.com/peterolson/BigRational.js/blob/a5f89e27df2fa53d4a8eb0d3927a435cc41f6edf/README.md?plain=1#L163) and `ceil` rounds up to the nearest integer (https://github.com/peterolson/BigRational.js/blob/a5f89e27df2fa53d4a8eb0d3927a435cc41f6edf/README.md?plain=1#L121). `round` is built on `floor`, so -0.7 rounded to 0. No upstream issue was found.",
+    cause:
+      "`floor` and `ceil` decided whether to step by the sign of the truncated quotient. For a value between -1 and 0 the quotient is zero, which is not negative, so `floor` kept 0 and `ceil` stepped up to 1. The fix uses the sign of the rational itself.",
+    action: "checkFloor()",
+    observation: "roundsDown",
+    actual: false,
+    expected: true,
+    invariant: "floorNeverExceedsValue",
+    property:
+      "`checkFloor` takes the floor and ceiling of -1/2 and rounds -0.7. `floorNeverExceedsValue` requires -1, 0 and -1.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ roundsDown = FALSE\n\nState 2: <checkFloor>\n/\\ tested = TRUE\n/\\ roundsDown = FALSE",
+    states: 2,
+    record:
+      'import bigRat from "./package/BigRational.js";\n\nconsole.log(\n  JSON.stringify({\n    floor: bigRat(-1, 2).floor().toString(),\n    ceil: bigRat(-1, 2).ceil().toString(),\n    round: bigRat("-0.7").round().toString(),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet roundsDown = false;\n\nexport const checkFloor = () => {\n  tested = true;\n  roundsDown = outputs.floor === "-1/1" && outputs.ceil === "0/1" && outputs.round === "-1/1";\n};\n\nexport const floorNeverExceedsValue = () => !tested || roundsDown;',
+    patch:
+      "diff --git a/BigRational.js b/BigRational.js\nindex 760e894..6aa7716 100644\n--- a/BigRational.js\n+++ b/BigRational.js\n@@ -68,7 +68,7 @@\n     BigRational.prototype.floor = function (toBigInt) {\r\n         var divmod = this.num.divmod(this.denom),\r\n             floor;\r\n-        if (divmod.remainder.isZero() || !divmod.quotient.isNegative()) {\r\n+        if (divmod.remainder.isZero() || !this.isNegative()) {\r\n             floor = divmod.quotient;\r\n         }\r\n         else floor = divmod.quotient.prev();\r\n@@ -78,7 +78,7 @@\n     BigRational.prototype.ceil = function (toBigInt) {\r\n         var divmod = this.num.divmod(this.denom),\r\n             ceil;\r\n-        if (divmod.remainder.isZero() || divmod.quotient.isNegative()) {\r\n+        if (divmod.remainder.isZero() || this.isNegative()) {\r\n             ceil = divmod.quotient;\r\n         }\r\n         else ceil = divmod.quotient.next();\r\n",
+  },
+  {
+    name: "big-rational",
+    dependencies: ["big-integer"],
+    version: "0.10.9",
+    slug: "big-rational-reciprocate-negative-denominator",
+    file: "BigRational.js",
+    line: 55,
+    project: "BigRational.js",
+    title: "BigRational reciprocate left a negative denominator and broke compare",
+    summary:
+      "`bigRat(-1, 2).reciprocate().compare(bigRat(-1, 3).reciprocate())` returned -1, so -2 compared as less than -3. The reciprocals printed as `2/-1` and `3/-1`.",
+    example:
+      "The reciprocal of -1/2 is -2 and the reciprocal of -1/3 is -3, so the first is greater. `compare` returned -1. The README says `reciprocate` returns the reciprocal of a number (https://github.com/peterolson/BigRational.js/blob/a5f89e27df2fa53d4a8eb0d3927a435cc41f6edf/README.md?plain=1#L275) and `compare` returns -1 only when the number is less than the argument (https://github.com/peterolson/BigRational.js/blob/a5f89e27df2fa53d4a8eb0d3927a435cc41f6edf/README.md?plain=1#L135). No upstream issue was found.",
+    cause:
+      "`reciprocate` swapped numerator and denominator without normalising the sign, so the denominator became negative. `compare` assumes positive denominators and compared the numerators 2 and 3. The fix builds the result with `reduce`, which moves the sign to the numerator.",
+    action: "checkReciprocal()",
+    observation: "ordersReciprocals",
+    actual: false,
+    expected: true,
+    invariant: "reciprocalsCompareByValue",
+    property:
+      "`checkReciprocal` compares the reciprocals of -1/2 and -1/3 and prints the first. `reciprocalsCompareByValue` requires the comparison to be 1 and the text to be `-2/1`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ordersReciprocals = FALSE\n\nState 2: <checkReciprocal>\n/\\ tested = TRUE\n/\\ ordersReciprocals = FALSE",
+    states: 2,
+    record:
+      'import bigRat from "./package/BigRational.js";\n\nconst half = bigRat(-1, 2).reciprocate();\nconst third = bigRat(-1, 3).reciprocate();\nconsole.log(JSON.stringify({ compare: half.compare(third), text: half.toString() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ordersReciprocals = false;\n\nexport const checkReciprocal = () => {\n  tested = true;\n  ordersReciprocals = outputs.compare === 1 && outputs.text === "-2/1";\n};\n\nexport const reciprocalsCompareByValue = () => !tested || ordersReciprocals;',
+    patch:
+      "diff --git a/BigRational.js b/BigRational.js\nindex 760e894..761d60c 100644\n--- a/BigRational.js\n+++ b/BigRational.js\n@@ -52,7 +52,7 @@\n     BigRational.prototype.over = BigRational.prototype.divide;\r\n \r\n     BigRational.prototype.reciprocate = function () {\r\n-        return new BigRational(this.denom, this.num);\r\n+        return reduce(this.denom, this.num);\r\n     };\r\n     BigRational.prototype.mod = function (n, d) {\r\n         var v = interpret(n, d);\r\n",
+  },
+  {
+    name: "bytes-iec",
+    version: "3.1.1",
+    slug: "bytes-iec-thousands-separator-decimals",
+    file: "index.js",
+    line: 246,
+    project: "bytes-iec",
+    title: "bytes-iec put a thousands separator inside the decimals",
+    summary:
+      "`bytes.format(1234.5678, {unit: 'B', decimalPlaces: 4, thousandsSeparator: ','})` returned `1,234.5,678B` instead of `1,234.5678B`.",
+    example:
+      "Formatting 1234.5678 bytes with four decimal places and a comma separator printed `1,234.5,678B`. The README says `thousandsSeparator` is what to separate large numbers with (https://github.com/Saevon/bytes.js/blob/4aace8ab8164f8ed9ca84cf3613a113b50f7f997/Readme.md?plain=1#L120). The digits after the decimal point are not thousands. The repository has issues disabled, so no upstream issue exists. The parent project, bytes, later fixed the same fault in its own copy of this code.",
+    cause:
+      "`format` ran the grouping regex over the whole number string, so it also grouped the digits after the decimal point. The fix applies the regex only to the part before the point.",
+    action: "checkSeparator()",
+    observation: "keepsDecimals",
+    actual: false,
+    expected: true,
+    invariant: "separatorSkipsDecimals",
+    property:
+      "`checkSeparator` formats 1234.5678 bytes with four decimal places and a comma separator. `separatorSkipsDecimals` requires `1,234.5678B`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsDecimals = FALSE\n\nState 2: <checkSeparator>\n/\\ tested = TRUE\n/\\ keepsDecimals = FALSE",
+    states: 2,
+    record:
+      'import bytes from "./package/index.js";\n\nconsole.log(\n  JSON.stringify({\n    text: bytes.format(1234.5678, { unit: "B", decimalPlaces: 4, thousandsSeparator: "," }),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsDecimals = false;\n\nexport const checkSeparator = () => {\n  tested = true;\n  keepsDecimals = outputs.text === "1,234.5678B";\n};\n\nexport const separatorSkipsDecimals = () => !tested || keepsDecimals;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex e278b74..35a65ab 100644\n--- a/index.js\n+++ b/index.js\n@@ -243,7 +243,9 @@ function format(value, options) {\n   }\n \n   if (thousandsSeparator) {\n-    str = str.replace(formatThousandsRegExp, thousandsSeparator);\n+    str = str.split('.').map(function (part, index) {\n+      return index === 0 ? part.replace(formatThousandsRegExp, thousandsSeparator) : part;\n+    }).join('.');\n   }\n \n   return str + unitSeparator + unit;\n",
+  },
+  {
+    name: "filesize-parser",
+    version: "1.5.2",
+    slug: "filesize-parser-gigabit-constant",
+    file: "index.js",
+    line: 17,
+    project: "filesize-parser",
+    title: "filesize-parser returned 134200000 bytes for one gigabit",
+    summary:
+      "`filesizeParser('8Gb')` returned 1073600000, which differs from `filesizeParser('1GB')` at 1073741824.",
+    example:
+      "Eight gigabits are one gigabyte, but the two inputs gave values 141824 bytes apart. The README says the module gives the byte representation of a size string and shows `200Kb` as 25600, one eighth of `200KB` (https://github.com/patrickkettner/filesize-parser/blob/a18552db4c6ed19214828e3ba7087d4750844283/README.md?plain=1#L9-L16). The test suite expects `1Kb` to be exactly 128 (https://github.com/patrickkettner/filesize-parser/blob/a18552db4c6ed19214828e3ba7087d4750844283/test.js#L19). No upstream issue was found.",
+    cause:
+      "The base 2 table stored the bit units from `Gb` up as constants rounded to four digits, such as `1.342e+8` in place of 134217728. The fix computes each one as the matching power of 1024 divided by 8.",
+    action: "checkGigabit()",
+    observation: "matchesBytes",
+    actual: false,
+    expected: true,
+    invariant: "eightBitsMakeOneByte",
+    property:
+      "`checkGigabit` parses `8Gb` and `1GB`, and `8Tb` and `1TB`. `eightBitsMakeOneByte` requires each pair to be equal.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ matchesBytes = FALSE\n\nState 2: <checkGigabit>\n/\\ tested = TRUE\n/\\ matchesBytes = FALSE",
+    states: 2,
+    record:
+      'import filesizeParser from "./package/index.js";\n\nconsole.log(\n  JSON.stringify({\n    gigabits: filesizeParser("8Gb"),\n    gigabyte: filesizeParser("1GB"),\n    terabits: filesizeParser("8Tb"),\n    terabyte: filesizeParser("1TB"),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet matchesBytes = false;\n\nexport const checkGigabit = () => {\n  tested = true;\n  matchesBytes = outputs.gigabits === outputs.gigabyte && outputs.terabits === outputs.terabyte;\n};\n\nexport const eightBitsMakeOneByte = () => !tested || matchesBytes;',
+    patch:
+      'diff --git a/index.js b/index.js\nindex b8f8b38..5b3ffd5 100644\n--- a/index.js\n+++ b/index.js\n@@ -14,13 +14,13 @@ var incrementBases = {\n     [["k", "K", "kb", "kB", "KB", "KiB", "Ki", "ki"], 1024],\n     [["Mb"], 131072],\n     [["m", "M", "mb", "mB", "MB", "MiB", "Mi", "mi"], Math.pow(1024, 2)],\n-    [["Gb"], 1.342e+8],\n+    [["Gb"], Math.pow(1024, 3) / 8],\n     [["g", "G", "gb", "gB", "GB", "GiB", "Gi", "gi"], Math.pow(1024, 3)],\n-    [["Tb"], 1.374e+11],\n+    [["Tb"], Math.pow(1024, 4) / 8],\n     [["t", "T", "tb", "tB", "TB", "TiB", "Ti", "ti"], Math.pow(1024, 4)],\n-    [["Pb"], 1.407e+14],\n+    [["Pb"], Math.pow(1024, 5) / 8],\n     [["p", "P", "pb", "pB", "PB", "PiB", "Pi", "pi"], Math.pow(1024, 5)],\n-    [["Eb"], 1.441e+17],\n+    [["Eb"], Math.pow(1024, 6) / 8],\n     [["e", "E", "eb", "eB", "EB", "EiB", "Ei", "ei"], Math.pow(1024, 6)]\n   ],\n   10: [\n',
+  },
+  {
+    name: "js-quantities",
+    bundle: "node",
+    entry: "src/quantities.js",
+    version: "1.9.0",
+    slug: "js-quantities-gross-base-units",
+    file: "src/quantities/definitions.js",
+    line: 278,
+    project: "JS-quantities",
+    title: "toBase turned one gross into 144 square dozens in JS-quantities",
+    summary:
+      "`Qty('1 gross').toBase().toString()` returned `144 doz2`, and converting that result to `each` gave 20736 instead of 144.",
+    example:
+      "A gross is 144 items. `Qty('1 gross').toBase()` returned `144 doz2`, which is not a base unit and is worth 20736 items. The README says `toBase` converts to SI units (https://github.com/gentooboontoo/js-quantities/blob/4a6666d1048766d2fefcf0c11f16f6f51132993a/README.md?plain=1#L153). Every other counting unit in the table reduces to `each` (https://github.com/gentooboontoo/js-quantities/blob/4a6666d1048766d2fefcf0c11f16f6f51132993a/src/quantities/definitions.js#L272). No upstream issue was found for this.",
+    cause:
+      "The unit table gave the gross a scalar of 144 and also the numerator dozen times dozen, so the factor was applied twice. The fix makes the numerator `each`, like the dozen.",
+    action: "checkGross()",
+    observation: "isBaseCount",
+    actual: false,
+    expected: true,
+    invariant: "grossIs144Each",
+    property:
+      "`checkGross` converts one gross to base units and then to `each`. `grossIs144Each` requires `144 each` both times.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isBaseCount = FALSE\n\nState 2: <checkGross>\n/\\ tested = TRUE\n/\\ isBaseCount = FALSE",
+    states: 2,
+    record:
+      'import Qty from "./module.js";\n\nconst base = Qty("1 gross").toBase();\nconsole.log(JSON.stringify({ base: base.toString(), each: base.to("each").toString() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isBaseCount = false;\n\nexport const checkGross = () => {\n  tested = true;\n  isBaseCount = outputs.base === "144 each" && outputs.each === "144 each";\n};\n\nexport const grossIs144Each = () => !tested || isBaseCount;',
+    patch:
+      'diff --git a/src/quantities/definitions.js b/src/quantities/definitions.js\nindex 8543716..4248c04 100644\n--- a/src/quantities/definitions.js\n+++ b/src/quantities/definitions.js\n@@ -275,7 +275,7 @@ export var UNITS = {\n   "<ppb>" :  [["ppb"],1e-9, "prefix_only", ["<1>"]],\n   "<ppt>" :  [["ppt"],1e-12, "prefix_only", ["<1>"]],\n   "<ppq>" :  [["ppq"],1e-15, "prefix_only", ["<1>"]],\n-  "<gross>" :  [["gr","gross"],144.0, "prefix_only", ["<dozen>","<dozen>"]],\n+  "<gross>" :  [["gr","gross"],144.0, "prefix_only", ["<each>"]],\n   "<decibel>"  : [["dB","decibel","decibels"], 1.0, "logarithmic", ["<decibel>"]]\n };\n \n',
+  },
+  {
+    name: "js-quantities",
+    bundle: "node",
+    entry: "src/quantities.js",
+    version: "1.9.0",
+    slug: "js-quantities-point-pint-base-cache",
+    file: "src/quantities/conversion.js",
+    line: 89,
+    project: "JS-quantities",
+    title: "toBase returned a pint volume for a typographic point in JS-quantities",
+    summary:
+      "After `Qty('1 pint').toBase()` ran once, `Qty('1 point').toBase().toString()` returned `0.000473176473 m3` instead of `0.000352777778 m`.",
+    example:
+      "A program converts one pint to base units and later converts one point. The second call returns a volume in cubic metres. The README says `toBase` converts to SI units (https://github.com/gentooboontoo/js-quantities/blob/4a6666d1048766d2fefcf0c11f16f6f51132993a/README.md?plain=1#L153). The unit table defines a point as a length of 0.000352777778 m (https://github.com/gentooboontoo/js-quantities/blob/4a6666d1048766d2fefcf0c11f16f6f51132993a/src/quantities/definitions.js#L55). Upstream pull request https://github.com/gentooboontoo/js-quantities/pull/111 (2020, closed unmerged) reports the same symptom. Issue https://github.com/gentooboontoo/js-quantities/issues/26 covers the shared `pt` alias.",
+    cause:
+      "`toBase` cached the base conversion under the display string from `units()`. The point and the pint both display as `pt`, so they shared one cache entry. The fix builds the cache key from the internal unit names.",
+    action: "checkPoint()",
+    observation: "keepsLength",
+    actual: false,
+    expected: true,
+    invariant: "pointStaysLength",
+    property:
+      "`checkPoint` converts one pint and then one point to base units. `pointStaysLength` requires the point to come back as `0.000352777778 m`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsLength = FALSE\n\nState 2: <checkPoint>\n/\\ tested = TRUE\n/\\ keepsLength = FALSE",
+    states: 2,
+    record:
+      'import Qty from "./module.js";\n\nconst pint = Qty("1 pint").toBase().toString();\nconst point = Qty("1 point").toBase().toString();\nconsole.log(JSON.stringify({ pint, point }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsLength = false;\n\nexport const checkPoint = () => {\n  tested = true;\n  keepsLength = outputs.point === "0.000352777778 m";\n};\n\nexport const pointStaysLength = () => !tested || keepsLength;',
+    patch:
+      'diff --git a/src/quantities/conversion.js b/src/quantities/conversion.js\nindex 0a46ec1..0be1813 100644\n--- a/src/quantities/conversion.js\n+++ b/src/quantities/conversion.js\n@@ -86,10 +86,11 @@ assign(Qty.prototype, {\n       return toTempK(this);\n     }\n \n-    var cached = baseUnitCache[this.units()];\n+    var cacheKey = this.numerator.join("*") + "/" + this.denominator.join("*");\n+    var cached = baseUnitCache[cacheKey];\n     if (!cached) {\n       cached = toBaseUnits(this.numerator,this.denominator);\n-      baseUnitCache[this.units()] = cached;\n+      baseUnitCache[cacheKey] = cached;\n     }\n     return cached.mul(this.scalar);\n   },\n',
+  },
+  {
+    name: "numbro",
+    dependencies: ["bignumber.js"],
+    version: "2.5.0",
+    slug: "numbro-thousands-exponent",
+    file: "src/formatting.js",
+    line: 792,
+    project: "numbro",
+    title: "numbro put a thousands separator inside the exponent of 1e21",
+    summary: "`numbro(1e21).format({thousandSeparated: true})` returned `1e,+21`.",
+    example:
+      "Formatting 1e21 with thousands separators printed `1e,+21`. The same call with `mantissa: 0` prints `1,000,000,000,000,000,000,000`. The type declaration documents `thousandSeparated` as a plain grouping option (https://github.com/BenjaminVanRyseghem/numbro/blob/0e58867a98bc84cb309c772cbd1d642c047c8405/numbro.d.ts#L82). Upstream issue: https://github.com/BenjaminVanRyseghem/numbro/issues/778.",
+    cause:
+      "With no mantissa set, `formatNumber` started from `value.toString()`, which is `1e+21` for large values. `replaceDelimiters` then grouped the characters of that string. The fix expands a positive exponent with `toFixedLarge` before grouping. It also changes output that has no separator: `numbro(1e21).format()` goes from `1e+21` to `1000000000000000000000`.",
+    action: "checkLarge()",
+    observation: "groupsDigits",
+    actual: false,
+    expected: true,
+    invariant: "separatorsGroupDigits",
+    property:
+      "`checkLarge` formats 1e21 with `thousandSeparated`. `separatorsGroupDigits` requires `1,000,000,000,000,000,000,000`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ groupsDigits = FALSE\n\nState 2: <checkLarge>\n/\\ tested = TRUE\n/\\ groupsDigits = FALSE",
+    states: 2,
+    record:
+      'import numbro from "./package/src/numbro.js";\n\nconsole.log(JSON.stringify({ text: numbro(1e21).format({ thousandSeparated: true }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet groupsDigits = false;\n\nexport const checkLarge = () => {\n  tested = true;\n  groupsDigits = outputs.text === "1,000,000,000,000,000,000,000";\n};\n\nexport const separatorsGroupDigits = () => !tested || groupsDigits;',
+    patch:
+      'diff --git a/src/formatting.js b/src/formatting.js\nindex 3f47740..3694d37 100644\n--- a/src/formatting.js\n+++ b/src/formatting.js\n@@ -789,7 +789,8 @@ function formatNumber({ instance, providedFormat, state = globalState, decimalSe\n         abbreviation = data.abbreviation + abbreviation;\n     }\n \n-    let output = setMantissaPrecision(value.toString(), value, optionalMantissa, mantissaPrecision, trimMantissa, roundingFunction);\n+    let plainValue = value.toString().indexOf("e+") !== -1 ? toFixedLarge(value, 0) : value.toString();\n+    let output = setMantissaPrecision(plainValue, value, optionalMantissa, mantissaPrecision, trimMantissa, roundingFunction);\n     output = setCharacteristicPrecision(output, value, optionalCharacteristic, characteristicPrecision);\n     output = replaceDelimiters(output, value, thousandSeparated, state, decimalSeparator);\n \n',
+  },
+  {
+    name: "numbro",
+    dependencies: ["bignumber.js"],
+    version: "2.5.0",
+    slug: "numbro-time-negative-borrow",
+    file: "src/formatting.js",
+    line: 259,
+    project: "numbro",
+    title: "numbro formatted -3661 seconds as -2:58:59",
+    summary: "`numbro(-3661).format({output: 'time'})` returned `-2:58:59` instead of `-1:01:01`.",
+    example:
+      "Minus one hour, one minute and one second printed as `-2:58:59`. numbro's own test expects a negative duration to mirror the positive one: -86400 gives `-24:00:00` (https://github.com/BenjaminVanRyseghem/numbro/blob/0e58867a98bc84cb309c772cbd1d642c047c8405/tests/src/formatting-tests.js#L833). No upstream issue was found.",
+    cause:
+      "`formatTime` used `Math.floor` on the negative value. That rounded the hours down to -2 and left positive minutes and seconds as the remainder. The fix splits the absolute value and puts the sign in front.",
+    action: "checkNegativeTime()",
+    observation: "mirrorsPositive",
+    actual: false,
+    expected: true,
+    invariant: "negativeTimeMirrors",
+    property:
+      "`checkNegativeTime` formats -3661 seconds as a time. `negativeTimeMirrors` requires `-1:01:01`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ mirrorsPositive = FALSE\n\nState 2: <checkNegativeTime>\n/\\ tested = TRUE\n/\\ mirrorsPositive = FALSE",
+    states: 2,
+    record:
+      'import numbro from "./package/src/numbro.js";\n\nconsole.log(JSON.stringify({ time: numbro(-3661).format({ output: "time" }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet mirrorsPositive = false;\n\nexport const checkNegativeTime = () => {\n  tested = true;\n  mirrorsPositive = outputs.time === "-1:01:01";\n};\n\nexport const negativeTimeMirrors = () => !tested || mirrorsPositive;',
+    patch:
+      'diff --git a/src/formatting.js b/src/formatting.js\nindex 3f47740..e33df8e 100644\n--- a/src/formatting.js\n+++ b/src/formatting.js\n@@ -256,10 +256,12 @@ function formatOrdinal(instance, providedFormat, state) {\n  * @return {string}\n  */\n function formatTime(instance) {\n-    let hours = Math.floor(instance._value / 60 / 60);\n-    let minutes = Math.floor((instance._value - (hours * 60 * 60)) / 60);\n-    let seconds = Math.round(instance._value - (hours * 60 * 60) - (minutes * 60));\n-    return `${hours}:${(minutes < 10) ? "0" : ""}${minutes}:${(seconds < 10) ? "0" : ""}${seconds}`;\n+    let sign = instance._value < 0 ? "-" : "";\n+    let value = Math.abs(instance._value);\n+    let hours = Math.floor(value / 60 / 60);\n+    let minutes = Math.floor((value - (hours * 60 * 60)) / 60);\n+    let seconds = Math.round(value - (hours * 60 * 60) - (minutes * 60));\n+    return `${sign}${hours}:${(minutes < 10) ? "0" : ""}${minutes}:${(seconds < 10) ? "0" : ""}${seconds}`;\n }\n \n /**\n',
+  },
+  {
+    name: "numbro",
+    dependencies: ["bignumber.js"],
+    version: "2.5.0",
+    slug: "numbro-time-sixty-seconds",
+    file: "src/formatting.js",
+    line: 261,
+    project: "numbro",
+    title: "numbro formatted 3599.6 seconds as 0:59:60",
+    summary: "`numbro(3599.6).format({output: 'time'})` returned `0:59:60` instead of `1:00:00`.",
+    example:
+      "A duration of 3599.6 seconds printed as `0:59:60`. A clock never shows 60 in the seconds field. numbro's own test expects whole fields such as `24:00:00` and `0:10:10` (https://github.com/BenjaminVanRyseghem/numbro/blob/0e58867a98bc84cb309c772cbd1d642c047c8405/tests/src/formatting-tests.js#L832). Upstream issue: https://github.com/BenjaminVanRyseghem/numbro/issues/584.",
+    cause:
+      "`formatTime` split the value into hours and minutes with `Math.floor` and rounded only the leftover seconds. A leftover of 59.6 rounded up to 60 with no carry. The fix rounds the total to whole seconds before it splits the fields.",
+    action: "checkTime()",
+    observation: "carriesSeconds",
+    actual: false,
+    expected: true,
+    invariant: "secondsBelowSixty",
+    property:
+      "`checkTime` formats 3599.6 seconds as a time. `secondsBelowSixty` requires `1:00:00`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ carriesSeconds = FALSE\n\nState 2: <checkTime>\n/\\ tested = TRUE\n/\\ carriesSeconds = FALSE",
+    states: 2,
+    record:
+      'import numbro from "./package/src/numbro.js";\n\nconsole.log(JSON.stringify({ time: numbro(3599.6).format({ output: "time" }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet carriesSeconds = false;\n\nexport const checkTime = () => {\n  tested = true;\n  carriesSeconds = outputs.time === "1:00:00";\n};\n\nexport const secondsBelowSixty = () => !tested || carriesSeconds;',
+    patch:
+      'diff --git a/src/formatting.js b/src/formatting.js\nindex 3f47740..88ffdbb 100644\n--- a/src/formatting.js\n+++ b/src/formatting.js\n@@ -256,9 +256,10 @@ function formatOrdinal(instance, providedFormat, state) {\n  * @return {string}\n  */\n function formatTime(instance) {\n-    let hours = Math.floor(instance._value / 60 / 60);\n-    let minutes = Math.floor((instance._value - (hours * 60 * 60)) / 60);\n-    let seconds = Math.round(instance._value - (hours * 60 * 60) - (minutes * 60));\n+    let total = Math.round(instance._value);\n+    let hours = Math.floor(total / 60 / 60);\n+    let minutes = Math.floor((total - (hours * 60 * 60)) / 60);\n+    let seconds = total - (hours * 60 * 60) - (minutes * 60);\n     return `${hours}:${(minutes < 10) ? "0" : ""}${minutes}:${(seconds < 10) ? "0" : ""}${seconds}`;\n }\n \n',
+  },
+  {
+    name: "romans",
+    version: "3.1.0",
+    slug: "romans-deromanize-out-of-range",
+    file: "romans.js",
+    line: 147,
+    project: "romans",
+    title: "deromanize returned 5900 for the malformed numeral MMMCMMM",
+    summary:
+      "`deromanize('MMMCMMM')` returned 5900, and `deromanize('IIV')` returned 5, instead of throwing.",
+    example:
+      "`deromanize('MMMCMMM')` returned 5900. The type declaration says the result is in 1 to 3999 and that the function throws when valid characters come in an invalid sequence (https://github.com/qbunt/romans/blob/0a006956879d8a805571016d70a40164c71aaa1f/romans.d.ts#L94-L96). The test suite requires every accepted string to give a value below 4000 (https://github.com/qbunt/romans/blob/0a006956879d8a805571016d70a40164c71aaa1f/test/main.test.js#L383-L384). No upstream issue was found.",
+    cause:
+      "`isValidRoman` only rejected a fixed list of bad substrings. A string that repeated a decimal place, such as thousands after `CM`, passed the list. The fix also requires the standard shape of one group per decimal place in descending order.",
+    action: "checkMalformed()",
+    observation: "rejectsMalformed",
+    actual: false,
+    expected: true,
+    invariant: "malformedNumeralsThrow",
+    property:
+      "`checkMalformed` passes `MMMCMMM` and `IIV` to `deromanize` and checks that `MCMXCIV` still gives 1994. `malformedNumeralsThrow` requires both malformed strings to throw.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsMalformed = FALSE\n\nState 2: <checkMalformed>\n/\\ tested = TRUE\n/\\ rejectsMalformed = FALSE",
+    states: 2,
+    record:
+      'import romans from "./package/romans.js";\n\nconst run = (text) => {\n  try {\n    return romans.deromanize(text);\n  } catch {\n    return "throws";\n  }\n};\nconsole.log(JSON.stringify({ large: run("MMMCMMM"), small: run("IIV"), valid: run("MCMXCIV") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsMalformed = false;\n\nexport const checkMalformed = () => {\n  tested = true;\n  rejectsMalformed = outputs.large === "throws" && outputs.small === "throws" && outputs.valid === 1994;\n};\n\nexport const malformedNumeralsThrow = () => !tested || rejectsMalformed;',
+    patch:
+      "diff --git a/romans.js b/romans.js\nindex 32ae86d..d7eea60 100644\n--- a/romans.js\n+++ b/romans.js\n@@ -148,7 +148,8 @@ function isValidRoman(str) {\n     if (INVALID_PATTERNS[i].test(str)) return false\n   }\n \n-  return true\n+  // Each decimal place may appear once, in descending order\n+  return /^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/.test(str)\n }\n \n /**\n",
+  },
+  {
+    name: "tinyduration",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "3.4.1",
+    slug: "tinyduration-parse-unanchored",
+    file: "src/index.ts",
+    line: 37,
+    project: "tinyduration",
+    title: "tinyduration parsed P1M1Y as one month and dropped the year",
+    summary:
+      "`parse('P1M1Y')` returned `{months: 1}` and `parse('P1Dfoo')` returned `{days: 1}` instead of throwing `InvalidDurationError`.",
+    example:
+      "`P1M1Y` puts the units in the wrong order, so it is not an ISO 8601 duration. `parse` returned one month and ignored the rest of the string. The README says `parse` throws `InvalidDurationError` if an invalid duration string is supplied (https://github.com/MelleB/tinyduration/blob/7662842254abd0bed44d74f3f5189b156a671e22/README.md?plain=1#L84). Upstream issue: https://github.com/MelleB/tinyduration/issues/202.",
+    cause:
+      "The duration regex had no start or end anchor, so `exec` accepted any string that contained a valid duration somewhere. The fix anchors the regex at both ends.",
+    action: "checkInvalid()",
+    observation: "rejectsInvalid",
+    actual: false,
+    expected: true,
+    invariant: "invalidDurationsThrow",
+    property:
+      "`checkInvalid` parses `P1M1Y` and `P1Dfoo` and checks that `P1Y1M` still parses. `invalidDurationsThrow` requires both invalid strings to throw.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsInvalid = FALSE\n\nState 2: <checkInvalid>\n/\\ tested = TRUE\n/\\ rejectsInvalid = FALSE",
+    states: 2,
+    record:
+      'import { parse } from "./module.js";\n\nconst run = (text) => {\n  try {\n    return JSON.stringify(parse(text));\n  } catch {\n    return "throws";\n  }\n};\nconsole.log(JSON.stringify({ order: run("P1M1Y"), trailing: run("P1Dfoo"), valid: parse("P1Y1M").months }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsInvalid = false;\n\nexport const checkInvalid = () => {\n  tested = true;\n  rejectsInvalid = outputs.order === "throws" && outputs.trailing === "throws" && outputs.valid === 1;\n};\n\nexport const invalidDurationsThrow = () => !tested || rejectsInvalid;',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex 78a6d8d..c558a65 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -34,7 +34,7 @@ const units: Array<{ unit: keyof DurationValues; symbol: string }> = [\n const r = (name: string, unit: string): string => `((?<${name}>-?\\\\d*[\\\\.,]?\\\\d+)${unit})?`\n const durationRegex = new RegExp(\n     [\n-        '(?<negative>-)?P',\n+        '^(?<negative>-)?P',\n         r('years', 'Y'),\n         r('months', 'M'),\n         r('weeks', 'W'),\n@@ -43,7 +43,7 @@ const durationRegex = new RegExp(\n         r('hours', 'H'),\n         r('minutes', 'M'),\n         r('seconds', 'S'),\n-        ')?', // end optional time\n+        ')?$', // end optional time\n     ].join(''),\n )\n \n",
+  },
+  {
+    name: "tinyduration",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "3.4.1",
+    slug: "tinyduration-serialize-small-exponent",
+    file: "src/index.ts",
+    line: 105,
+    project: "tinyduration",
+    title: "tinyduration serialized 1e-7 seconds as zero",
+    summary: "`serialize({seconds: 1e-7})` returned `PT0.000000S` instead of `PT0.0000001S`.",
+    example:
+      "A duration of 0.0000001 seconds serialized as `PT0.000000S`, which reads back as zero seconds. The same call with 1.5e-7 gives `PT0.00000015S`. The property test in the repository requires `serialize(parse(text))` to return the serialized text again (https://github.com/MelleB/tinyduration/blob/7662842254abd0bed44d74f3f5189b156a671e22/src/index.test.ts#L49-L53), and `PT0.000000S` comes back as `PT0S`. No upstream issue was found.",
+    cause:
+      "For a number in exponent notation, `s` computed the decimal places as the exponent plus the position of `e` minus 2. That assumes a mantissa with a decimal point. For `1e-7` it gave 6 places, one too few. The fix counts the digits after the mantissa's decimal point.",
+    action: "checkSmall()",
+    observation: "keepsDigit",
+    actual: false,
+    expected: true,
+    invariant: "smallSecondsSurvive",
+    property:
+      "`checkSmall` serializes 1e-7 seconds and 1.5e-7 seconds. `smallSecondsSurvive` requires `PT0.0000001S` and `PT0.00000015S`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsDigit = FALSE\n\nState 2: <checkSmall>\n/\\ tested = TRUE\n/\\ keepsDigit = FALSE",
+    states: 2,
+    record:
+      'import { serialize } from "./module.js";\n\nconsole.log(JSON.stringify({ whole: serialize({ seconds: 1e-7 }), fraction: serialize({ seconds: 1.5e-7 }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsDigit = false;\n\nexport const checkSmall = () => {\n  tested = true;\n  keepsDigit = outputs.whole === "PT0.0000001S" && outputs.fraction === "PT0.00000015S";\n};\n\nexport const smallSecondsSurvive = () => !tested || keepsDigit;',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex 78a6d8d..3907e30 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -102,7 +102,8 @@ const s = (number: number | undefined, component: string): string | undefined =>\n     const exponentIndex = numberAsString.indexOf('e')\n     if (exponentIndex > -1) {\n         const magnitude = parseInt(numberAsString.slice(exponentIndex + 2), 10)\n-        numberAsString = number.toFixed(magnitude + exponentIndex - 2)\n+        const mantissaDecimals = numberAsString.slice(0, exponentIndex).split('.')[1]?.length ?? 0\n+        numberAsString = number.toFixed(magnitude + mantissaDecimals)\n     }\n \n     return numberAsString + component\n",
+  },
+  {
+    name: "ansi-to-html",
+    dependencies: ["entities@2.2.0"],
+    version: "0.7.2",
+    slug: "ansi-to-html-combined-256-color",
+    file: "lib/ansi_to_html.js",
+    line: 356,
+    project: "ansi-to-html",
+    title: "toHtml rendered a bold 256-color sequence as blinking text",
+    summary:
+      '`toHtml("\\x1b[1;38;5;208mx\\x1b[0m")` returned `<b><blink>x</blink></b>`. The expected output is bold text in the color `#ff8700`.',
+    example:
+      "Tools such as `ls` and compilers send one sequence that sets bold and a 256-color foreground. The color was lost and the text blinked. The tests show that the library renders `38;5;n` on its own as a color (https://github.com/rburns/ansi-to-html/blob/52ccc4fc83110208e390ee9d0d7b3e44352c9323/test/ansi_to_html.js#L178). Upstream issue https://github.com/rburns/ansi-to-html/issues/114 reports it and is open.",
+    cause:
+      "The tokenizer only knew the extended color codes when they filled a whole sequence. In a longer sequence it split on `;` and handled `38`, `5` and `208` as three separate codes, and `5` means blink. The fix reads `38;5;n`, `48;5;n`, `38;2;r;g;b` and `48;2;r;g;b` as one unit inside a combined sequence.",
+    action: "checkCombinedColor()",
+    observation: "rendersColor",
+    actual: false,
+    expected: true,
+    invariant: "keepsColorInCombinedSequence",
+    property:
+      "`checkCombinedColor` converts a sequence that sets bold and foreground color 208 and records whether the HTML is bold text with the color `#ff8700`. `keepsColorInCombinedSequence` requires that HTML.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rendersColor = FALSE\n\nState 2: <checkCombinedColor>\n/\\ tested = TRUE\n/\\ rendersColor = FALSE",
+    states: 2,
+    record:
+      'import Convert from "./package/lib/ansi_to_html.js";\n\nconsole.log(JSON.stringify({ html: new Convert().toHtml("\\x1b[1;38;5;208mx\\x1b[0m") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rendersColor = false;\n\nexport const checkCombinedColor = () => {\n  tested = true;\n  rendersColor = outputs.html === "<b><span style=\\"color:#ff8700\\">x</span></b>";\n};\n\nexport const keepsColorInCombinedSequence = () => !tested || rendersColor;',
+    patch:
+      "diff --git a/lib/ansi_to_html.js b/lib/ansi_to_html.js\nindex 7859112..afb6635 100644\n--- a/lib/ansi_to_html.js\n+++ b/lib/ansi_to_html.js\n@@ -353,8 +353,18 @@ function tokenize(text, options, callback) {\n \n         g1 = g1.trimRight(';').split(';');\n \n-        for (const g of g1) {\n-            callback('display', g);\n+        for (let i = 0; i < g1.length; i++) {\n+            const g = g1[i];\n+            const isExtendedColor = g === '38' || g === '48';\n+            if (isExtendedColor && g1[i + 1] === '5' && i + 2 < g1.length) {\n+                callback(g === '38' ? 'xterm256Foreground' : 'xterm256Background', g1[i + 2]);\n+                i += 2;\n+            } else if (isExtendedColor && g1[i + 1] === '2' && i + 4 < g1.length) {\n+                callback('rgb', '\\x1b[' + g1.slice(i, i + 5).join(';') + 'm');\n+                i += 4;\n+            } else {\n+                callback('display', g);\n+            }\n         }\n \n         return '';\n",
+  },
+  {
+    name: "cssesc",
+    version: "3.0.0",
+    slug: "cssesc-escape-everything-leading-digit",
+    file: "cssesc.js",
+    line: 77,
+    project: "cssesc",
+    title: 'cssesc escaped the identifier "1" to text that means "131"',
+    summary:
+      '`cssesc("1", { isIdentifier: true, escapeEverything: true })` returned `\\31 31 `. A CSS parser reads that as the identifier `131`.',
+    example:
+      'With both options on, an identifier that starts with a digit came back with extra characters, so the selector no longer matched the original name. The README says `escapeEverything` means "all the symbols in the output will be escaped" (https://github.com/mathiasbynens/cssesc/blob/cb894eb42f27c8d3cd793f16afe35b3ab38000a1/README.md?plain=1#L134). It does not say the value changes.',
+    cause:
+      "The loop had already turned the digit into `\\31 `. The identifier fix-up then tested the first input character and replaced only the first output character with `\\31 `, which left the `31 ` of the first escape behind. The fix applies the fix-up only when the output still starts with a plain digit.",
+    action: "checkLeadingDigit()",
+    observation: "keepsValue",
+    actual: false,
+    expected: true,
+    invariant: "escapesDigitOnce",
+    property:
+      "`checkLeadingDigit` escapes `1` with `isIdentifier` and `escapeEverything` and records whether the result is the single escape `\\31`. `escapesDigitOnce` requires that result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsValue = FALSE\n\nState 2: <checkLeadingDigit>\n/\\ tested = TRUE\n/\\ keepsValue = FALSE",
+    states: 2,
+    record:
+      'import cssesc from "./package/cssesc.js";\n\nconsole.log(JSON.stringify({ text: cssesc("1", { isIdentifier: true, escapeEverything: true }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsValue = false;\n\nexport const checkLeadingDigit = () => {\n  tested = true;\n  keepsValue = outputs.text === "\\\\31";\n};\n\nexport const escapesDigitOnce = () => !tested || keepsValue;',
+    patch:
+      "diff --git a/cssesc.js b/cssesc.js\nindex 1c0928e..edf0acd 100644\n--- a/cssesc.js\n+++ b/cssesc.js\n@@ -74,7 +74,7 @@ var cssesc = function cssesc(string, options) {\n \tif (isIdentifier) {\n \t\tif (/^-[-\\d]/.test(output)) {\n \t\t\toutput = '\\\\-' + output.slice(1);\n-\t\t} else if (/\\d/.test(firstChar)) {\n+\t\t} else if (/^\\d/.test(output)) {\n \t\t\toutput = '\\\\3' + firstChar + ' ' + output.slice(1);\n \t\t}\n \t}\ndiff --git a/src/cssesc.js b/src/cssesc.js\nindex adeac60..e12dc69 100644\n--- a/src/cssesc.js\n+++ b/src/cssesc.js\n@@ -85,7 +85,7 @@ const cssesc = (string, options) => {\n \tif (isIdentifier) {\n \t\tif (/^-[-\\d]/.test(output)) {\n \t\t\toutput = '\\\\-' + output.slice(1);\n-\t\t} else if (/\\d/.test(firstChar)) {\n+\t\t} else if (/^\\d/.test(output)) {\n \t\t\toutput = '\\\\3' + firstChar + ' ' + output.slice(1);\n \t\t}\n \t}\n",
+  },
+  {
+    name: "cssesc",
+    version: "3.0.0",
+    slug: "cssesc-lone-hyphen-identifier",
+    file: "cssesc.js",
+    line: 75,
+    project: "cssesc",
+    title: "cssesc returned a lone hyphen unescaped as an identifier",
+    summary:
+      '`cssesc("-", { isIdentifier: true })` returned `-`. A single hyphen is not a CSS identifier, so `.-` is not a valid selector.',
+    example:
+      'A class or id whose whole name is `-` produced a selector that the browser rejects. The README says to set `isIdentifier` "If you want to use the result as a CSS identifier instead (in a selector, for example)" (https://github.com/mathiasbynens/cssesc/blob/cb894eb42f27c8d3cd793f16afe35b3ab38000a1/README.md?plain=1#L74). The CSSOM rule for serializing an identifier escapes a first hyphen that has no second character (https://drafts.csswg.org/cssom/#serialize-an-identifier), and `CSS.escape("-")` returns `\\-`.',
+    cause:
+      "The identifier fix-up escaped a leading hyphen only when a second hyphen or a digit followed it. The fix also escapes the hyphen when it is the whole output.",
+    action: "checkLoneHyphen()",
+    observation: "escapesHyphen",
+    actual: false,
+    expected: true,
+    invariant: "returnsValidIdentifier",
+    property:
+      "`checkLoneHyphen` escapes `-` with `isIdentifier` and records whether the result is the escaped hyphen. `returnsValidIdentifier` requires the escaped hyphen.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ escapesHyphen = FALSE\n\nState 2: <checkLoneHyphen>\n/\\ tested = TRUE\n/\\ escapesHyphen = FALSE",
+    states: 2,
+    record:
+      'import cssesc from "./package/cssesc.js";\n\nconsole.log(JSON.stringify({ text: cssesc("-", { isIdentifier: true }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet escapesHyphen = false;\n\nexport const checkLoneHyphen = () => {\n  tested = true;\n  escapesHyphen = outputs.text === "\\\\-";\n};\n\nexport const returnsValidIdentifier = () => !tested || escapesHyphen;',
+    patch:
+      "diff --git a/cssesc.js b/cssesc.js\nindex 1c0928e..fd57fb8 100644\n--- a/cssesc.js\n+++ b/cssesc.js\n@@ -72,7 +72,7 @@ var cssesc = function cssesc(string, options) {\n \t}\n \n \tif (isIdentifier) {\n-\t\tif (/^-[-\\d]/.test(output)) {\n+\t\tif (/^-(?:[-\\d]|$)/.test(output)) {\n \t\t\toutput = '\\\\-' + output.slice(1);\n \t\t} else if (/\\d/.test(firstChar)) {\n \t\t\toutput = '\\\\3' + firstChar + ' ' + output.slice(1);\ndiff --git a/src/cssesc.js b/src/cssesc.js\nindex adeac60..a7d06c7 100644\n--- a/src/cssesc.js\n+++ b/src/cssesc.js\n@@ -83,7 +83,7 @@ const cssesc = (string, options) => {\n \t}\n \n \tif (isIdentifier) {\n-\t\tif (/^-[-\\d]/.test(output)) {\n+\t\tif (/^-(?:[-\\d]|$)/.test(output)) {\n \t\t\toutput = '\\\\-' + output.slice(1);\n \t\t} else if (/\\d/.test(firstChar)) {\n \t\t\toutput = '\\\\3' + firstChar + ' ' + output.slice(1);\n",
+  },
+  {
+    name: "inflected",
+    bundle: "node",
+    entry: "src/index.js",
+    version: "2.1.0",
+    slug: "inflected-parameterize-plus-separator",
+    file: "src/parameterize.js",
+    line: 18,
+    project: "Inflected",
+    title: 'parameterize threw for the separator "+" that its README shows',
+    summary:
+      '`parameterize("Donald E. Knuth", { separator: "+" })` threw `Invalid regular expression: /+/: Nothing to repeat`. The README gives `donald+e+knuth` as the result.',
+    example:
+      "The README example `Inflector.parameterize('Donald E. Knuth', { separator: '+' })  // => 'donald+e+knuth'` throws a SyntaxError when run (https://github.com/martinandert/inflected/blob/57f0b4b5bae67a0996f280fba25090d1d7b17cb9/README.md?plain=1#L330). Separators such as `*`, `|` and `$` fail the same way, and `.` matches every character.",
+    cause:
+      "The function passed the separator text to `new RegExp` without escaping it, so `+` was read as a quantifier. The fix escapes the regular expression characters in the separator before it builds the patterns.",
+    action: "checkPlusSeparator()",
+    observation: "joinsWithPlus",
+    actual: false,
+    expected: true,
+    invariant: "acceptsDocumentedSeparator",
+    property:
+      "`checkPlusSeparator` calls parameterize on `Donald E. Knuth` with the separator `+` and records whether the result is `donald+e+knuth`. `acceptsDocumentedSeparator` requires that result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ joinsWithPlus = FALSE\n\nState 2: <checkPlusSeparator>\n/\\ tested = TRUE\n/\\ joinsWithPlus = FALSE",
+    states: 2,
+    record:
+      'import { parameterize } from "./module.js";\n\nconst run = () => {\n  try {\n    return parameterize("Donald E. Knuth", { separator: "+" });\n  } catch (error) {\n    return "threw " + error.name;\n  }\n};\nconsole.log(JSON.stringify({ text: run() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet joinsWithPlus = false;\n\nexport const checkPlusSeparator = () => {\n  tested = true;\n  joinsWithPlus = outputs.text === "donald+e+knuth";\n};\n\nexport const acceptsDocumentedSeparator = () => !tested || joinsWithPlus;',
+    patch:
+      'diff --git a/src/parameterize.js b/src/parameterize.js\nindex 8811e66..5738b18 100644\n--- a/src/parameterize.js\n+++ b/src/parameterize.js\n@@ -15,7 +15,9 @@ export default function parameterize(string, options = {}) {\n   result = result.replace(/[^a-z0-9\\-_]+/ig, options.separator);\n \n   if (options.separator.length) {\n-    const separatorRegex = new RegExp(options.separator);\n+    const separatorRegex = new RegExp(\n+      options.separator.replace(/[\\\\^$.*+?()[\\]{}|]/g, "\\\\$&")\n+    );\n \n     // no more than one of the separator in a row\n     result = result.replace(\n',
+  },
+  {
+    name: "inflected",
+    bundle: "node",
+    entry: "src/index.js",
+    version: "2.1.0",
+    slug: "inflected-parameterize-trailing-separator",
+    file: "src/parameterize.js",
+    line: 22,
+    project: "Inflected",
+    title: 'parameterize left a trailing separator on "(Donald)"',
+    summary: '`parameterize("(Donald)")` returned `"donald-"`. The expected slug is `"donald"`.',
+    example:
+      'A title wrapped in brackets or quotes produced a slug that ends in a dash, and `parameterize("a - b - c")` returned `a-b---c`. The source says it allows "no more than one of the separator in a row" and that it will "remove leading/trailing separator" (https://github.com/martinandert/inflected/blob/57f0b4b5bae67a0996f280fba25090d1d7b17cb9/src/parameterize.js#L20). The README calls the package "A port of ActiveSupport\'s inflector" (https://github.com/martinandert/inflected/blob/57f0b4b5bae67a0996f280fba25090d1d7b17cb9/README.md?plain=1#L8), and ActiveSupport returns `donald`.',
+    cause:
+      "The two cleanup patterns had no global flag, so each replaced only its first match. With a separator at both ends only the leading one went away, and only the first run of separators was squeezed. The fix adds the global flag to both patterns.",
+    action: "checkCleanup()",
+    observation: "cleansBothEnds",
+    actual: false,
+    expected: true,
+    invariant: "removesEverySeparatorRun",
+    property:
+      "`checkCleanup` calls parameterize on `(Donald)` and on `a - b - c` and records whether the results are `donald` and `a-b-c`. `removesEverySeparatorRun` requires both.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ cleansBothEnds = FALSE\n\nState 2: <checkCleanup>\n/\\ tested = TRUE\n/\\ cleansBothEnds = FALSE",
+    states: 2,
+    record:
+      'import { parameterize } from "./module.js";\n\nconsole.log(\n  JSON.stringify({\n    wrapped: parameterize("(Donald)"),\n    spaced: parameterize("a - b - c"),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet cleansBothEnds = false;\n\nexport const checkCleanup = () => {\n  tested = true;\n  cleansBothEnds = outputs.wrapped === "donald" && outputs.spaced === "a-b-c";\n};\n\nexport const removesEverySeparatorRun = () => !tested || cleansBothEnds;',
+    patch:
+      'diff --git a/src/parameterize.js b/src/parameterize.js\nindex 8811e66..b2fda89 100644\n--- a/src/parameterize.js\n+++ b/src/parameterize.js\n@@ -19,7 +19,7 @@ export default function parameterize(string, options = {}) {\n \n     // no more than one of the separator in a row\n     result = result.replace(\n-      new RegExp(separatorRegex.source + "{2,}"),\n+      new RegExp(separatorRegex.source + "{2,}", "g"),\n       options.separator\n     );\n \n@@ -27,7 +27,7 @@ export default function parameterize(string, options = {}) {\n     result = result.replace(\n       new RegExp(\n         "^" + separatorRegex.source + "|" + separatorRegex.source + "$",\n-        "i"\n+        "gi"\n       ),\n       ""\n     );\n',
+  },
+  {
+    name: "jsesc",
+    version: "3.1.0",
+    slug: "jsesc-negative-hexadecimal-number",
+    file: "jsesc.js",
+    line: 221,
+    project: "jsesc",
+    title: "jsesc wrote the number -10 in hexadecimal mode as 0x-A",
+    summary:
+      '`jsesc(-10, { numbers: "hexadecimal" })` returned `0x-A`. That text is not a JavaScript number literal.',
+    example:
+      'Code generated with the `numbers: "hexadecimal"` option failed to parse when the data held a negative number, because `0x-A` is a syntax error. The README says the option results in "hexadecimal integer literals" (https://github.com/mathiasbynens/jsesc/blob/819f534875fd87c9033bb72148ab6a6ad1219ca0/README.md?plain=1#L111). Upstream issue https://github.com/mathiasbynens/jsesc/issues/79 reports it and is open.',
+    cause:
+      "The number branch put the `0x`, `0b` or `0o` prefix in front of `argument.toString(radix)`, which already starts with the minus sign. The fix formats the magnitude and writes the sign before the prefix.",
+    action: "checkNegativeHex()",
+    observation: "writesLiteral",
+    actual: false,
+    expected: true,
+    invariant: "keepsSignBeforePrefix",
+    property:
+      '`checkNegativeHex` escapes -10 with `numbers: "hexadecimal"` and records whether the text is `-0xA`. `keepsSignBeforePrefix` requires `-0xA`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ writesLiteral = FALSE\n\nState 2: <checkNegativeHex>\n/\\ tested = TRUE\n/\\ writesLiteral = FALSE",
+    states: 2,
+    record:
+      'import jsesc from "./package/jsesc.js";\n\nconsole.log(JSON.stringify({ text: jsesc(-10, { numbers: "hexadecimal" }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet writesLiteral = false;\n\nexport const checkNegativeHex = () => {\n  tested = true;\n  writesLiteral = outputs.text === "-0xA";\n};\n\nexport const keepsSignBeforePrefix = () => !tested || writesLiteral;',
+    patch:
+      "diff --git a/jsesc.js b/jsesc.js\nindex 3456ede..ccb1e23 100644\n--- a/jsesc.js\n+++ b/jsesc.js\n@@ -213,16 +213,20 @@ const jsesc = (argument, options) => {\n       let result;\n \t\t\tif (useDecNumbers) {\n \t\t\t\tresult = String(argument);\n-\t\t\t} else if (useHexNumbers) {\n-\t\t\t\tlet hexadecimal = argument.toString(16);\n-\t\t\t\tif (!lowercaseHex) {\n-\t\t\t\t\thexadecimal = hexadecimal.toUpperCase();\n+\t\t\t} else {\n+\t\t\t\tconst sign = argument < 0 ? '-' : '';\n+\t\t\t\tconst magnitude = argument < 0 ? -argument : argument;\n+\t\t\t\tif (useHexNumbers) {\n+\t\t\t\t\tlet hexadecimal = magnitude.toString(16);\n+\t\t\t\t\tif (!lowercaseHex) {\n+\t\t\t\t\t\thexadecimal = hexadecimal.toUpperCase();\n+\t\t\t\t\t}\n+\t\t\t\t\tresult = sign + '0x' + hexadecimal;\n+\t\t\t\t} else if (useBinNumbers) {\n+\t\t\t\t\tresult = sign + '0b' + magnitude.toString(2);\n+\t\t\t\t} else if (useOctNumbers) {\n+\t\t\t\t\tresult = sign + '0o' + magnitude.toString(8);\n \t\t\t\t}\n-\t\t\t\tresult = '0x' + hexadecimal;\n-\t\t\t} else if (useBinNumbers) {\n-\t\t\t\tresult = '0b' + argument.toString(2);\n-\t\t\t} else if (useOctNumbers) {\n-\t\t\t\tresult = '0o' + argument.toString(8);\n \t\t\t}\n \n       if (isBigInt(argument)) {\ndiff --git a/src/jsesc.js b/src/jsesc.js\nindex 290d568..345cddd 100644\n--- a/src/jsesc.js\n+++ b/src/jsesc.js\n@@ -213,16 +213,20 @@ const jsesc = (argument, options) => {\n       let result;\n \t\t\tif (useDecNumbers) {\n \t\t\t\tresult = String(argument);\n-\t\t\t} else if (useHexNumbers) {\n-\t\t\t\tlet hexadecimal = argument.toString(16);\n-\t\t\t\tif (!lowercaseHex) {\n-\t\t\t\t\thexadecimal = hexadecimal.toUpperCase();\n+\t\t\t} else {\n+\t\t\t\tconst sign = argument < 0 ? '-' : '';\n+\t\t\t\tconst magnitude = argument < 0 ? -argument : argument;\n+\t\t\t\tif (useHexNumbers) {\n+\t\t\t\t\tlet hexadecimal = magnitude.toString(16);\n+\t\t\t\t\tif (!lowercaseHex) {\n+\t\t\t\t\t\thexadecimal = hexadecimal.toUpperCase();\n+\t\t\t\t\t}\n+\t\t\t\t\tresult = sign + '0x' + hexadecimal;\n+\t\t\t\t} else if (useBinNumbers) {\n+\t\t\t\t\tresult = sign + '0b' + magnitude.toString(2);\n+\t\t\t\t} else if (useOctNumbers) {\n+\t\t\t\t\tresult = sign + '0o' + magnitude.toString(8);\n \t\t\t\t}\n-\t\t\t\tresult = '0x' + hexadecimal;\n-\t\t\t} else if (useBinNumbers) {\n-\t\t\t\tresult = '0b' + argument.toString(2);\n-\t\t\t} else if (useOctNumbers) {\n-\t\t\t\tresult = '0o' + argument.toString(8);\n \t\t\t}\n \n       if (isBigInt(argument)) {\n",
+  },
+  {
+    name: "jsesc",
+    version: "3.1.0",
+    slug: "jsesc-proto-key-lost",
+    file: "jsesc.js",
+    line: 256,
+    project: "jsesc",
+    title: "jsesc wrote an own __proto__ key as a prototype assignment",
+    summary:
+      "`jsesc(JSON.parse('{\"__proto__\":[1]}'))` returned `{'__proto__':[1]}`. Evaluating that text sets the prototype and creates no own `__proto__` property.",
+    example:
+      'An object parsed from JSON had an own property named `__proto__`. The JavaScript that jsesc wrote for it produced an object without that property and with a changed prototype. The README says "Given some data, jsesc returns a stringified representation of that data" (https://github.com/mathiasbynens/jsesc/blob/819f534875fd87c9033bb72148ab6a6ad1219ca0/README.md?plain=1#L3). Upstream issue https://github.com/mathiasbynens/jsesc/issues/81 reports it and is open.',
+    cause:
+      "The object branch wrote every key as a quoted property name. In an object literal the name `__proto__` followed by a colon sets the prototype. The fix writes that key as a computed name, `['__proto__']`, outside JSON mode.",
+    action: "checkProtoKey()",
+    observation: "keepsOwnKey",
+    actual: false,
+    expected: true,
+    invariant: "roundTripsProtoKey",
+    property:
+      "`checkProtoKey` escapes an object with an own `__proto__` key, evaluates the text and records whether the result has that own key. `roundTripsProtoKey` requires the own key.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsOwnKey = FALSE\n\nState 2: <checkProtoKey>\n/\\ tested = TRUE\n/\\ keepsOwnKey = FALSE",
+    states: 2,
+    record:
+      'import jsesc from "./package/jsesc.js";\n\nconst text = jsesc(JSON.parse(\'{"__proto__":[1]}\'));\nconst value = (0, eval)("(" + text + ")");\nconsole.log(JSON.stringify({ text, hasOwnKey: Object.hasOwn(value, "__proto__") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsOwnKey = false;\n\nexport const checkProtoKey = () => {\n  tested = true;\n  keepsOwnKey = outputs.hasOwnKey === true;\n};\n\nexport const roundTripsProtoKey = () => !tested || keepsOwnKey;',
+    patch:
+      "diff --git a/jsesc.js b/jsesc.js\nindex 3456ede..1b56b09 100644\n--- a/jsesc.js\n+++ b/jsesc.js\n@@ -253,7 +253,7 @@ const jsesc = (argument, options) => {\n \t\t\t\tisEmpty = false;\n \t\t\t\tresult.push(\n \t\t\t\t\t(compact ? '' : indent) +\n-\t\t\t\t\tjsesc(key, options) + ':' +\n+\t\t\t\t\t(key === '__proto__' && !json ? '[' + jsesc(key, options) + ']' : jsesc(key, options)) + ':' +\n \t\t\t\t\t(compact ? '' : ' ') +\n \t\t\t\t\tjsesc(value, options)\n \t\t\t\t);\ndiff --git a/src/jsesc.js b/src/jsesc.js\nindex 290d568..bb9d3d5 100644\n--- a/src/jsesc.js\n+++ b/src/jsesc.js\n@@ -253,7 +253,7 @@ const jsesc = (argument, options) => {\n \t\t\t\tisEmpty = false;\n \t\t\t\tresult.push(\n \t\t\t\t\t(compact ? '' : indent) +\n-\t\t\t\t\tjsesc(key, options) + ':' +\n+\t\t\t\t\t(key === '__proto__' && !json ? '[' + jsesc(key, options) + ']' : jsesc(key, options)) + ':' +\n \t\t\t\t\t(compact ? '' : ' ') +\n \t\t\t\t\tjsesc(value, options)\n \t\t\t\t);\n",
+  },
+  {
+    name: "printf",
+    version: "0.6.1",
+    slug: "printf-d-small-number",
+    file: "lib/printf.js",
+    line: 296,
+    project: "node-printf",
+    title: "printf formatted 0.0000001 with %d as 1",
+    summary: '`printf("%d", 0.0000001)` returned `"1"`. The integer part of the number is 0.',
+    example:
+      'A tiny fraction printed with `%d` showed `1` and not `0`, while `printf("%d", 0.000001)` printed `0`. The README calls the package "A complete implementation of the printf C functions family" (https://github.com/adaltas/node-printf/blob/5d11e642922fe1a125a141d4becfee00f29c67ce/README.md?plain=1#L3), and `%d` prints an integer.',
+    cause:
+      '`formatInt` called `parseInt` on the number. `parseInt` converts the number to the string `"1e-7"` first and then reads the leading `1`. The fix truncates a finite numeric argument with `Math.trunc` and keeps `parseInt` for strings.',
+    action: "checkSmallNumber()",
+    observation: "printsZero",
+    actual: false,
+    expected: true,
+    invariant: "truncatesToInteger",
+    property:
+      "`checkSmallNumber` formats 0.0000001 with `%d` and records whether the text is `0`. `truncatesToInteger` requires `0`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ printsZero = FALSE\n\nState 2: <checkSmallNumber>\n/\\ tested = TRUE\n/\\ printsZero = FALSE",
+    states: 2,
+    record:
+      'import printf from "./package/lib/printf.js";\n\nconsole.log(JSON.stringify({ text: printf("%d", 0.0000001) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet printsZero = false;\n\nexport const checkSmallNumber = () => {\n  tested = true;\n  printsZero = outputs.text === "0";\n};\n\nexport const truncatesToInteger = () => !tested || printsZero;',
+    patch:
+      "diff --git a/lib/printf.js b/lib/printf.js\nindex feb5173..e9cf90c 100755\n--- a/lib/printf.js\n+++ b/lib/printf.js\n@@ -293,7 +293,7 @@ Formatter.prototype.format = function(/*mixed...*/ filler){\n Formatter.prototype._zeros10 = '0000000000';\n Formatter.prototype._spaces10 = '          ';\n Formatter.prototype.formatInt = function(token) {\n-  var i = parseInt(token.arg);\n+  var i = (typeof token.arg == 'number' && isFinite(token.arg)) ? Math.trunc(token.arg) : parseInt(token.arg);\n   if(!isFinite(i)){ // isNaN(f) || f == Number.POSITIVE_INFINITY || f == Number.NEGATIVE_INFINITY)\n     // allow this only if arg is number\n     if(typeof token.arg != 'number'){\n",
+  },
+  {
+    name: "printf",
+    version: "0.6.1",
+    slug: "printf-g-keeps-trailing-zeros",
+    file: "lib/printf.js",
+    line: 379,
+    project: "node-printf",
+    title: "printf formatted 1.5 with %g as 1.50000",
+    summary: '`printf("%g", 1.5)` returned `"1.50000"`. C prints `1.5`.',
+    example:
+      'Numbers printed with `%g` kept their padding zeros, so 1.5 came out as `1.50000` and 100 as `100.000`. The README calls the package "A complete implementation of the printf C functions family" (https://github.com/adaltas/node-printf/blob/5d11e642922fe1a125a141d4becfee00f29c67ce/README.md?plain=1#L3). The source comment at this spot says "In C, unlike \'f\', \'gG\' removes trailing 0s from fractional part" and "So remove trailing 0s" (https://github.com/adaltas/node-printf/blob/5d11e642922fe1a125a141d4becfee00f29c67ce/lib/printf.js#L374).',
+    cause:
+      "The two patterns that strip zeros only matched text with an exponent, apart from one case for a single `.0`. Output of `toPrecision` in plain notation kept all its zeros. The fix lets both patterns also match at the end of the text.",
+    action: "checkGeneralFormat()",
+    observation: "stripsZeros",
+    actual: false,
+    expected: true,
+    invariant: "removesTrailingZeros",
+    property:
+      "`checkGeneralFormat` formats 1.5 with `%g` and records whether the text is `1.5`. `removesTrailingZeros` requires `1.5`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ stripsZeros = FALSE\n\nState 2: <checkGeneralFormat>\n/\\ tested = TRUE\n/\\ stripsZeros = FALSE",
+    states: 2,
+    record:
+      'import printf from "./package/lib/printf.js";\n\nconsole.log(JSON.stringify({ text: printf("%g", 1.5) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet stripsZeros = false;\n\nexport const checkGeneralFormat = () => {\n  tested = true;\n  stripsZeros = outputs.text === "1.5";\n};\n\nexport const removesTrailingZeros = () => !tested || stripsZeros;',
+    patch:
+      "diff --git a/lib/printf.js b/lib/printf.js\nindex feb5173..4055c1c 100755\n--- a/lib/printf.js\n+++ b/lib/printf.js\n@@ -376,9 +376,9 @@ Formatter.prototype.formatDouble = function(token) {\n       // But ECMAScript formats toPrecision as 0.00100000. So remove trailing 0s.\n       if(!token.alternative){\n         //print('replacing trailing 0 in \\'' + s + '\\'');\n-        token.arg = token.arg.replace(/(\\..*[^0])0*e/, '$1e');\n+        token.arg = token.arg.replace(/(\\.\\d*[1-9])0*(e|$)/, '$1$2');\n         // if fractional part is entirely 0, remove it and decimal point\n-        token.arg = token.arg.replace(/\\.0*e/, 'e').replace(/\\.0$/,'');\n+        token.arg = token.arg.replace(/\\.0*(e|$)/, '$1');\n       }\n       break;\n     }\n",
+  },
+  {
+    name: "speakingurl",
+    version: "14.0.1",
+    slug: "speakingurl-custom-array-replaces-digits",
+    file: "lib/speakingurl.js",
+    line: 1463,
+    project: "SpeakingURL",
+    title: "getSlug replaced the digit 0 when custom was an array",
+    summary: '`getSlug("50", { custom: ["."] })` returned `"5."`. The expected slug is `"50"`.',
+    example:
+      'The array form of `custom` is documented as a list of extra characters to allow. With `custom: ["."]` every `0` in the input turned into a dot, so a price or a year came out wrong. The README lists `custom` as `{object|array}` (https://github.com/pid/speakingurl/blob/d4b7a23985308d0c1f32eaa242f9ff99c5567a04/README.md?plain=1#L135). Upstream issue https://github.com/pid/speakingurl/issues/124 reports it and is open.',
+    cause:
+      'The option check `typeof opts.custom === "object"` is also true for an array, so the array itself became the replacement map. Its index `0` was then read as the instruction to replace the character `0` with the first element. The fix uses `custom` as the map only when it is not an array.',
+    action: "checkCustomArray()",
+    observation: "keepsDigits",
+    actual: false,
+    expected: true,
+    invariant: "treatsArrayAsAllowedCharacters",
+    property:
+      '`checkCustomArray` slugs `50` with `custom: ["."]` and records whether the result is `50`. `treatsArrayAsAllowedCharacters` requires `50`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsDigits = FALSE\n\nState 2: <checkCustomArray>\n/\\ tested = TRUE\n/\\ keepsDigits = FALSE",
+    states: 2,
+    record:
+      'import getSlug from "./package/lib/speakingurl.js";\n\nconsole.log(JSON.stringify({ text: getSlug("50", { custom: ["."] }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsDigits = false;\n\nexport const checkCustomArray = () => {\n  tested = true;\n  keepsDigits = outputs.text === "50";\n};\n\nexport const treatsArrayAsAllowedCharacters = () => !tested || keepsDigits;',
+    patch:
+      "diff --git a/lib/speakingurl.js b/lib/speakingurl.js\nindex 4a62bc0..5051c01 100644\n--- a/lib/speakingurl.js\n+++ b/lib/speakingurl.js\n@@ -1460,7 +1460,7 @@\n \n         if (typeof opts === 'object') {\n             maintainCase = opts.maintainCase || false;\n-            customReplacements = (opts.custom && typeof opts.custom === 'object') ? opts.custom : customReplacements;\n+            customReplacements = (opts.custom && typeof opts.custom === 'object' && !Array.isArray(opts.custom)) ? opts.custom : customReplacements;\n             truncate = (+opts.truncate > 1 && opts.truncate) || false;\n             uricFlag = opts.uric || false;\n             uricNoSlashFlag = opts.uricNoSlash || false;\n",
+  },
+  {
+    name: "speakingurl",
+    version: "14.0.1",
+    slug: "speakingurl-truncate-long-first-word",
+    file: "lib/speakingurl.js",
+    line: 1617,
+    project: "SpeakingURL",
+    title: "getSlug cut a long first word one character short of the limit",
+    summary:
+      '`getSlug("abcdef ghi", { truncate: 3 })` returned `"ab"`. That breaks the word and is also shorter than the limit.',
+    example:
+      'When the first word is longer than the limit, the slug held the limit minus one characters of that word. The README says `truncate` will "trim to max length while not breaking any words" (https://github.com/pid/speakingurl/blob/d4b7a23985308d0c1f32eaa242f9ff99c5567a04/README.md?plain=1#L127). The result `ab` does neither.',
+    cause:
+      "After the cut the code removes the last partial word with `result.slice(0, result.lastIndexOf(separator))`. With no separator left `lastIndexOf` returns -1, and `slice(0, -1)` drops one character. The fix treats a missing separator as position 0, so no broken word remains.",
+    action: "checkLongFirstWord()",
+    observation: "keepsWordRule",
+    actual: false,
+    expected: true,
+    invariant: "neverLeavesBrokenWord",
+    property:
+      "`checkLongFirstWord` slugs `abcdef ghi` with `truncate: 3` and records whether the result is empty. `neverLeavesBrokenWord` requires the empty slug, because no whole word fits in three characters.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsWordRule = FALSE\n\nState 2: <checkLongFirstWord>\n/\\ tested = TRUE\n/\\ keepsWordRule = FALSE",
+    states: 2,
+    record:
+      'import getSlug from "./package/lib/speakingurl.js";\n\nconsole.log(JSON.stringify({ text: getSlug("abcdef ghi", { truncate: 3 }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsWordRule = false;\n\nexport const checkLongFirstWord = () => {\n  tested = true;\n  keepsWordRule = outputs.text === "";\n};\n\nexport const neverLeavesBrokenWord = () => !tested || keepsWordRule;',
+    patch:
+      "diff --git a/lib/speakingurl.js b/lib/speakingurl.js\nindex 4a62bc0..668b6f3 100644\n--- a/lib/speakingurl.js\n+++ b/lib/speakingurl.js\n@@ -1614,7 +1614,7 @@\n             result = result.slice(0, truncate);\n \n             if (!lucky) {\n-                result = result.slice(0, result.lastIndexOf(separator));\n+                result = result.slice(0, Math.max(result.lastIndexOf(separator), 0));\n             }\n         }\n \n",
+  },
+  {
+    name: "speakingurl",
+    version: "14.0.1",
+    slug: "speakingurl-truncate-one-ignored",
+    file: "lib/speakingurl.js",
+    line: 1464,
+    project: "SpeakingURL",
+    title: "getSlug ignored a truncate length of 1",
+    summary: '`getSlug("a bcd", { truncate: 1 })` returned `"a-bcd"`. The expected slug is `"a"`.',
+    example:
+      'A caller that asked for a slug of at most one character got the whole slug back. The README says of `truncate`: "0 -> don\'t trim length" and ">= 1 -> trim to max length while not breaking any words" (https://github.com/pid/speakingurl/blob/d4b7a23985308d0c1f32eaa242f9ff99c5567a04/README.md?plain=1#L127).',
+    cause:
+      "The option was read with `+opts.truncate > 1`, which turns the length 1 into `false`. The comparison was strict so that the boolean `true` stays off, as the tests require. The fix accepts every number from 1 up and still rejects `true`.",
+    action: "checkTruncateOne()",
+    observation: "trimsToOne",
+    actual: false,
+    expected: true,
+    invariant: "honorsLengthOne",
+    property:
+      "`checkTruncateOne` slugs `a bcd` with `truncate: 1` and records whether the result is `a`. `honorsLengthOne` requires `a`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ trimsToOne = FALSE\n\nState 2: <checkTruncateOne>\n/\\ tested = TRUE\n/\\ trimsToOne = FALSE",
+    states: 2,
+    record:
+      'import getSlug from "./package/lib/speakingurl.js";\n\nconsole.log(JSON.stringify({ text: getSlug("a bcd", { truncate: 1 }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet trimsToOne = false;\n\nexport const checkTruncateOne = () => {\n  tested = true;\n  trimsToOne = outputs.text === "a";\n};\n\nexport const honorsLengthOne = () => !tested || trimsToOne;',
+    patch:
+      "diff --git a/lib/speakingurl.js b/lib/speakingurl.js\nindex 4a62bc0..fcb528d 100644\n--- a/lib/speakingurl.js\n+++ b/lib/speakingurl.js\n@@ -1461,7 +1461,7 @@\n         if (typeof opts === 'object') {\n             maintainCase = opts.maintainCase || false;\n             customReplacements = (opts.custom && typeof opts.custom === 'object') ? opts.custom : customReplacements;\n-            truncate = (+opts.truncate > 1 && opts.truncate) || false;\n+            truncate = (opts.truncate !== true && +opts.truncate >= 1 && opts.truncate) || false;\n             uricFlag = opts.uric || false;\n             uricNoSlashFlag = opts.uricNoSlash || false;\n             markFlag = opts.mark || false;\n",
+  },
+  {
+    name: "sprintf-js",
+    version: "1.1.3",
+    slug: "sprintf-js-small-number-integer",
+    file: "src/sprintf.js",
+    line: 78,
+    project: "sprintf-js",
+    title: "sprintf formatted 0.0000001 with %d as 1",
+    summary: '`sprintf("%d", 0.0000001)` returned `"1"`. The integer part of the number is 0.',
+    example:
+      'A caller that prints a tiny fraction such as 0.0000001 with `%d` saw `1` and not `0`. The README says `d` "yields an integer as a signed decimal number" (https://github.com/alexei/sprintf.js/blob/3a0d8c26d291b5bd9f1974877ecc50739921d6f5/README.md?plain=1#L67). Upstream issue https://github.com/alexei/sprintf.js/issues/103 reports it and is open.',
+    cause:
+      'The `d` branch called `parseInt(arg, 10)` on a number. `parseInt` converts the number to the string `"1e-7"` first and then reads the leading `1`. The fix truncates a numeric argument with `Math.trunc` and keeps `parseInt` for strings.',
+    action: "checkSmallNumber()",
+    observation: "printsZero",
+    actual: false,
+    expected: true,
+    invariant: "truncatesToInteger",
+    property:
+      "`checkSmallNumber` formats 0.0000001 with `%d` and records whether the text is `0`. `truncatesToInteger` requires `0`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ printsZero = FALSE\n\nState 2: <checkSmallNumber>\n/\\ tested = TRUE\n/\\ printsZero = FALSE",
+    states: 2,
+    record:
+      'import sprintfJs from "./package/src/sprintf.js";\n\nconsole.log(JSON.stringify({ text: sprintfJs.sprintf("%d", 0.0000001) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet printsZero = false;\n\nexport const checkSmallNumber = () => {\n  tested = true;\n  printsZero = outputs.text === "0";\n};\n\nexport const truncatesToInteger = () => !tested || printsZero;',
+    patch:
+      "diff --git a/src/sprintf.js b/src/sprintf.js\nindex 65d6324..55cf056 100644\n--- a/src/sprintf.js\n+++ b/src/sprintf.js\n@@ -75,7 +75,7 @@\n                         break\n                     case 'd':\n                     case 'i':\n-                        arg = parseInt(arg, 10)\n+                        arg = typeof arg === 'number' ? Math.trunc(arg) : parseInt(arg, 10)\n                         break\n                     case 'j':\n                         arg = JSON.stringify(arg, null, ph.width ? parseInt(ph.width) : 0)\n",
+  },
+  {
+    name: "underscore.string",
+    version: "3.3.6",
+    slug: "underscore-string-natural-cmp-leading-zero",
+    file: "naturalCmp.js",
+    line: 19,
+    project: "underscore.string",
+    title: 'naturalCmp ordered "a1" before "a01" and "a01" before "a1"',
+    summary:
+      '`naturalCmp("a1", "a01")` and `naturalCmp("a01", "a1")` both returned `-1`. A comparator must give opposite signs for swapped arguments.',
+    example:
+      'The README says of naturalCmp: "Just past it to `Array#sort`" (https://github.com/esamattis/underscore.string/blob/a1bc91a5891010c96b73dfebdbf4b23263166382/README.markdown?plain=1#L738). With names such as `a1` and `a01` the function says each one sorts before the other, so the sorted order depends on the input order and on the engine.',
+    cause:
+      "When two number tokens differ as text but are equal as numbers, the code returned `num1 > num2 ? 1 : -1`, which is `-1` in both directions. The fix skips such a pair, so the later tokens and the final string comparison decide the order.",
+    action: "checkLeadingZero()",
+    observation: "isAntisymmetric",
+    actual: false,
+    expected: true,
+    invariant: "givesOppositeSigns",
+    property:
+      "`checkLeadingZero` compares `a1` with `a01` in both directions and records whether the two results are opposite and not zero. `givesOppositeSigns` requires that.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isAntisymmetric = FALSE\n\nState 2: <checkLeadingZero>\n/\\ tested = TRUE\n/\\ isAntisymmetric = FALSE",
+    states: 2,
+    record:
+      'import naturalCmp from "./package/naturalCmp.js";\n\nconsole.log(\n  JSON.stringify({\n    forward: naturalCmp("a1", "a01"),\n    backward: naturalCmp("a01", "a1"),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isAntisymmetric = false;\n\nexport const checkLeadingZero = () => {\n  tested = true;\n  isAntisymmetric = outputs.forward === -outputs.backward && outputs.forward !== 0;\n};\n\nexport const givesOppositeSigns = () => !tested || isAntisymmetric;',
+    patch:
+      "diff --git a/naturalCmp.js b/naturalCmp.js\nindex 7cb94e6..4253648 100644\n--- a/naturalCmp.js\n+++ b/naturalCmp.js\n@@ -16,6 +16,7 @@ module.exports = function naturalCmp(str1, str2) {\n       var num1 = +a;\n       var num2 = +b;\n       if (num1 === num1 && num2 === num2) {\n+        if (num1 === num2) continue;\n         return num1 > num2 ? 1 : -1;\n       }\n       return a < b ? -1 : 1;\n",
+  },
+  {
+    name: "underscore.string",
+    version: "3.3.6",
+    slug: "underscore-string-replace-all-regex-find",
+    file: "replaceAll.js",
+    line: 5,
+    project: "underscore.string",
+    title: 'replaceAll treated the search text "." as a pattern',
+    summary:
+      '`replaceAll("1.2.3", ".", "-")` returned `"-----"`. The expected result is `"1-2-3"`.',
+    example:
+      'Replacing every dot in a version string replaced every character. The README documents `replaceAll(string, find, replace)` with the plain text example `replaceAll("foo", "o", "a")` (https://github.com/esamattis/underscore.string/blob/a1bc91a5891010c96b73dfebdbf4b23263166382/README.markdown?plain=1#L255). The owner wrote that replaceAll exists because without it "You have escape it" (https://github.com/esamattis/underscore.string/issues/398). Upstream issue https://github.com/esamattis/underscore.string/issues/461 reports it and is open.',
+    cause:
+      "The function passed `find` straight to `new RegExp`, so regular expression characters in the text kept their special meaning. The fix escapes a string `find` with the `escapeRegExp` helper first.",
+    action: "checkReplaceAll()",
+    observation: "replacesDots",
+    actual: false,
+    expected: true,
+    invariant: "matchesFindLiterally",
+    property:
+      "`checkReplaceAll` replaces `.` with `-` in `1.2.3` and records whether the result is `1-2-3`. `matchesFindLiterally` requires that result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ replacesDots = FALSE\n\nState 2: <checkReplaceAll>\n/\\ tested = TRUE\n/\\ replacesDots = FALSE",
+    states: 2,
+    record:
+      'import replaceAll from "./package/replaceAll.js";\n\nconsole.log(JSON.stringify({ text: replaceAll("1.2.3", ".", "-") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet replacesDots = false;\n\nexport const checkReplaceAll = () => {\n  tested = true;\n  replacesDots = outputs.text === "1-2-3";\n};\n\nexport const matchesFindLiterally = () => !tested || replacesDots;',
+    patch:
+      "diff --git a/replaceAll.js b/replaceAll.js\nindex 93f6c0d..d8d6e5b 100644\n--- a/replaceAll.js\n+++ b/replaceAll.js\n@@ -1,8 +1,9 @@\n var makeString = require('./helper/makeString');\n+var escapeRegExp = require('./helper/escapeRegExp');\n \n module.exports = function replaceAll(str, find, replace, ignorecase) {\n   var flags = (ignorecase === true)?'gi':'g';\n-  var reg = new RegExp(find, flags);\n+  var reg = new RegExp(typeof find === 'string' ? escapeRegExp(find) : find, flags);\n \n   return makeString(str).replace(reg, replace);\n };\n",
+  },
+  {
+    name: "underscore.string",
+    version: "3.3.6",
+    slug: "underscore-string-trim-hyphen-range",
+    file: "helper/escapeRegExp.js",
+    line: 4,
+    project: "underscore.string",
+    title: 'trim removed digits when the character list was "+-="',
+    summary: '`trim("+1-555-0100+", "+-=")` returned `""`. The expected result is `"1-555-0100"`.',
+    example:
+      'A caller asked to trim the three characters `+`, `-` and `=` from both ends of a phone number and got an empty string. The README says trim "Trims defined characters from begining and ending of the string" and shows `trim("_-foobar-_", "_-")` (https://github.com/esamattis/underscore.string/blob/a1bc91a5891010c96b73dfebdbf4b23263166382/README.markdown?plain=1#L461).',
+    cause:
+      "The helper builds the character class `[\\+-\\=]` from the list. `escapeRegExp` does not escape the hyphen, so the class is the range from `+` to `=`, which holds the digits. The fix adds the hyphen to the characters that `escapeRegExp` escapes.",
+    action: "checkTrim()",
+    observation: "keepsDigits",
+    actual: false,
+    expected: true,
+    invariant: "trimsOnlyListedCharacters",
+    property:
+      "`checkTrim` trims `+`, `-` and `=` from `+1-555-0100+` and records whether the result is `1-555-0100`. `trimsOnlyListedCharacters` requires that result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsDigits = FALSE\n\nState 2: <checkTrim>\n/\\ tested = TRUE\n/\\ keepsDigits = FALSE",
+    states: 2,
+    record:
+      'import trim from "./package/trim.js";\n\nconsole.log(JSON.stringify({ text: trim("+1-555-0100+", "+-=") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsDigits = false;\n\nexport const checkTrim = () => {\n  tested = true;\n  keepsDigits = outputs.text === "1-555-0100";\n};\n\nexport const trimsOnlyListedCharacters = () => !tested || keepsDigits;',
+    patch:
+      "diff --git a/helper/escapeRegExp.js b/helper/escapeRegExp.js\nindex 01097fb..efeb803 100644\n--- a/helper/escapeRegExp.js\n+++ b/helper/escapeRegExp.js\n@@ -1,5 +1,5 @@\n var makeString = require('./makeString');\n \n module.exports = function escapeRegExp(str) {\n-  return makeString(str).replace(/([.*+?^=!:${}()|[\\]\\/\\\\])/g, '\\\\$1');\n+  return makeString(str).replace(/([.*+?^=!:${}()|[\\]\\/\\\\-])/g, '\\\\$1');\n };\n",
+  },
+  {
+    name: "underscore.string",
+    version: "3.3.6",
+    slug: "underscore-string-unescape-html-astral",
+    file: "unescapeHTML.js",
+    line: 12,
+    project: "underscore.string",
+    title: "unescapeHTML decoded &#x1F600; to the wrong character",
+    summary:
+      '`unescapeHTML("&#x1F600;")` returned the single code unit U+F600. The reference names the code point U+1F600.',
+    example:
+      'Text with a numeric character reference above U+FFFF, such as an emoji, came back as an unrelated private use character. The README says unescapeHTML "Converts entity characters to HTML equivalents" (https://github.com/esamattis/underscore.string/blob/a1bc91a5891010c96b73dfebdbf4b23263166382/README.markdown?plain=1#L240). Upstream issue https://github.com/esamattis/underscore.string/issues/218 reports it and is open.',
+    cause:
+      "Both numeric branches called `String.fromCharCode`, which keeps only the low 16 bits of the number. The fix calls `String.fromCodePoint` in the hexadecimal and the decimal branch.",
+    action: "checkAstralReference()",
+    observation: "decodesCodePoint",
+    actual: false,
+    expected: true,
+    invariant: "decodesAstralReference",
+    property:
+      "`checkAstralReference` unescapes `&#x1F600;` and `&#128512;` and records whether both give the code point U+1F600. `decodesAstralReference` requires U+1F600 for both.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ decodesCodePoint = FALSE\n\nState 2: <checkAstralReference>\n/\\ tested = TRUE\n/\\ decodesCodePoint = FALSE",
+    states: 2,
+    record:
+      'import unescapeHTML from "./package/unescapeHTML.js";\n\nconsole.log(\n  JSON.stringify({\n    hex: unescapeHTML("&#x1F600;").codePointAt(0),\n    decimal: unescapeHTML("&#128512;").codePointAt(0),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet decodesCodePoint = false;\n\nexport const checkAstralReference = () => {\n  tested = true;\n  decodesCodePoint = outputs.hex === 0x1f600 && outputs.decimal === 0x1f600;\n};\n\nexport const decodesAstralReference = () => !tested || decodesCodePoint;',
+    patch:
+      "diff --git a/unescapeHTML.js b/unescapeHTML.js\nindex df1d18e..e7c242f 100644\n--- a/unescapeHTML.js\n+++ b/unescapeHTML.js\n@@ -9,10 +9,10 @@ module.exports = function unescapeHTML(str) {\n       return htmlEntities[entityCode];\n     /*eslint no-cond-assign: 0*/\n     } else if (match = entityCode.match(/^#x([\\da-fA-F]+)$/)) {\n-      return String.fromCharCode(parseInt(match[1], 16));\n+      return String.fromCodePoint(parseInt(match[1], 16));\n     /*eslint no-cond-assign: 0*/\n     } else if (match = entityCode.match(/^#(\\d+)$/)) {\n-      return String.fromCharCode(~~match[1]);\n+      return String.fromCodePoint(~~match[1]);\n     } else {\n       return entity;\n     }\n",
+  },
+  {
+    name: "underscore.string",
+    version: "3.3.6",
+    slug: "underscore-string-unescape-html-prototype",
+    file: "unescapeHTML.js",
+    line: 8,
+    project: "underscore.string",
+    title: "unescapeHTML replaced &toString; with function source text",
+    summary:
+      '`unescapeHTML("&toString;")` returned `"function toString() { [native code] }"`. It should leave the unknown entity as it is.',
+    example:
+      'Input that held `&toString;` or `&valueOf;` came back with the source text of a built-in function in its place. The README lists the supported names as "cent, yen, euro, pound, lt, gt, copy, reg, quote, amp, apos, nbsp" (https://github.com/esamattis/underscore.string/blob/a1bc91a5891010c96b73dfebdbf4b23263166382/README.markdown?plain=1#L241), and the function returns any other entity unchanged.',
+    cause:
+      "The lookup used `entityCode in htmlEntities`. The `in` operator also finds names inherited from `Object.prototype`. The fix checks for an own property.",
+    action: "checkInheritedName()",
+    observation: "leavesEntity",
+    actual: false,
+    expected: true,
+    invariant: "ignoresInheritedNames",
+    property:
+      "`checkInheritedName` unescapes `&toString;` and records whether the text is unchanged. `ignoresInheritedNames` requires the unchanged text.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ leavesEntity = FALSE\n\nState 2: <checkInheritedName>\n/\\ tested = TRUE\n/\\ leavesEntity = FALSE",
+    states: 2,
+    record:
+      'import unescapeHTML from "./package/unescapeHTML.js";\n\nconsole.log(JSON.stringify({ text: unescapeHTML("&toString;") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet leavesEntity = false;\n\nexport const checkInheritedName = () => {\n  tested = true;\n  leavesEntity = outputs.text === "&toString;";\n};\n\nexport const ignoresInheritedNames = () => !tested || leavesEntity;',
+    patch:
+      "diff --git a/unescapeHTML.js b/unescapeHTML.js\nindex df1d18e..9084dee 100644\n--- a/unescapeHTML.js\n+++ b/unescapeHTML.js\n@@ -5,7 +5,7 @@ module.exports = function unescapeHTML(str) {\n   return makeString(str).replace(/\\&([^;]{1,10});/g, function(entity, entityCode) {\n     var match;\n \n-    if (entityCode in htmlEntities) {\n+    if (Object.prototype.hasOwnProperty.call(htmlEntities, entityCode)) {\n       return htmlEntities[entityCode];\n     /*eslint no-cond-assign: 0*/\n     } else if (match = entityCode.match(/^#x([\\da-fA-F]+)$/)) {\n",
+  },
+  {
+    name: "voca",
+    version: "1.4.1",
+    slug: "voca-sprintf-d-small-number",
+    file: "src/helper/format/type_format/integer_decimal.js",
+    line: 14,
+    project: "Voca",
+    title: "sprintf formatted 0.0000001 with %d as 1",
+    summary: '`v.sprintf("%d", 0.0000001)` returned `"1"`. The integer part of the number is 0.',
+    example:
+      'A tiny fraction printed with `%d` showed `1` and not `0`. The documentation of `d` says "The integer argument is converted to signed decimal notation" (https://github.com/panzerdp/voca/blob/64dabcd3eb5e6f0917ee83fb4e7a15cfb9c2e7fa/src/format/sprintf.js#L75).',
+    cause:
+      'The integer formats called `parseInt` on the number. `parseInt` converts the number to the string `"1e-7"` first and then reads the leading `1`. The fix truncates a numeric argument with `Math.trunc` and keeps `parseInt` for strings.',
+    action: "checkSmallNumber()",
+    observation: "printsZero",
+    actual: false,
+    expected: true,
+    invariant: "truncatesToInteger",
+    property:
+      "`checkSmallNumber` formats 0.0000001 with `%d` and records whether the text is `0`. `truncatesToInteger` requires `0`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ printsZero = FALSE\n\nState 2: <checkSmallNumber>\n/\\ tested = TRUE\n/\\ printsZero = FALSE",
+    states: 2,
+    record:
+      'import voca from "./package/dist/voca.js";\n\nconsole.log(JSON.stringify({ text: voca.sprintf("%d", 0.0000001) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet printsZero = false;\n\nexport const checkSmallNumber = () => {\n  tested = true;\n  printsZero = outputs.text === "0";\n};\n\nexport const truncatesToInteger = () => !tested || printsZero;',
+    patch:
+      "diff --git a/dist/voca.js b/dist/voca.js\nindex 4857365..9571465 100644\n--- a/dist/voca.js\n+++ b/dist/voca.js\n@@ -1756,7 +1756,7 @@\n    */\n \n   function integerBase(replacement, conversion) {\n-    var integer = parseInt(replacement);\n+    var integer = Number.isFinite(replacement) ? Math.trunc(replacement) : parseInt(replacement);\n \n     if (isNaN(integer)) {\n       integer = 0;\n@@ -1799,7 +1799,7 @@\n    */\n \n   function integerDecimal(replacement, conversion) {\n-    var integer = parseInt(replacement);\n+    var integer = Number.isFinite(replacement) ? Math.trunc(replacement) : parseInt(replacement);\n \n     if (isNaN(integer)) {\n       integer = 0;\ndiff --git a/src/helper/format/type_format/integer_base.js b/src/helper/format/type_format/integer_base.js\nindex d2a9091..f26d71d 100644\n--- a/src/helper/format/type_format/integer_base.js\n+++ b/src/helper/format/type_format/integer_base.js\n@@ -20,7 +20,7 @@ import toString from 'helper/string/coerce_to_string';\n  */\n \n export default function integerBase(replacement, conversion) {\n-  let integer = parseInt(replacement);\n+  let integer = Number.isFinite(replacement) ? Math.trunc(replacement) : parseInt(replacement);\n   if (isNaN(integer)) {\n     integer = 0;\n   }\ndiff --git a/src/helper/format/type_format/integer_decimal.js b/src/helper/format/type_format/integer_decimal.js\nindex e31ddb2..4290176 100644\n--- a/src/helper/format/type_format/integer_decimal.js\n+++ b/src/helper/format/type_format/integer_decimal.js\n@@ -11,7 +11,7 @@ import toString from 'helper/string/to_string';\n  */\n \n export default function integerDecimal(replacement, conversion) {\n-  let integer = parseInt(replacement);\n+  let integer = Number.isFinite(replacement) ? Math.trunc(replacement) : parseInt(replacement);\n   if (isNaN(integer)) {\n     integer = 0;\n   }\n",
+  },
+  {
+    name: "voca",
+    version: "1.4.1",
+    slug: "voca-sprintf-g-strips-integer-zeros",
+    file: "src/helper/format/type_format/float.js",
+    line: 62,
+    project: "Voca",
+    title: "sprintf formatted 100000 with %g as 1",
+    summary: '`v.sprintf("%g", 100000)` returned `"1"`. The expected text is `"100000"`.',
+    example:
+      'A number that ends in zeros lost them with the `g` conversion, so 100000 printed as 1 and 1e20 printed as `1.00000e+2`. The documentation of `g` says "Trailing zeros are removed from the fractional part of the result" (https://github.com/panzerdp/voca/blob/64dabcd3eb5e6f0917ee83fb4e7a15cfb9c2e7fa/src/format/sprintf.js#L123). The zeros of 100000 are not in a fractional part.',
+    cause:
+      "The short float format removed everything that matched `/\\.?0+$/` from the output of `toPrecision`. That pattern also matches the zeros of an integer and the zeros of an exponent. The fix removes zeros only after a decimal point and before the exponent or the end.",
+    action: "checkShortFloat()",
+    observation: "keepsIntegerZeros",
+    actual: false,
+    expected: true,
+    invariant: "stripsOnlyFractionZeros",
+    property:
+      "`checkShortFloat` formats 100000 with `%g` and records whether the text is `100000`. `stripsOnlyFractionZeros` requires `100000`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsIntegerZeros = FALSE\n\nState 2: <checkShortFloat>\n/\\ tested = TRUE\n/\\ keepsIntegerZeros = FALSE",
+    states: 2,
+    record:
+      'import voca from "./package/dist/voca.js";\n\nconsole.log(JSON.stringify({ text: voca.sprintf("%g", 100000) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsIntegerZeros = false;\n\nexport const checkShortFloat = () => {\n  tested = true;\n  keepsIntegerZeros = outputs.text === "100000";\n};\n\nexport const stripsOnlyFractionZeros = () => !tested || keepsIntegerZeros;',
+    patch:
+      "diff --git a/dist/voca.js b/dist/voca.js\nindex 4857365..cc5852a 100644\n--- a/dist/voca.js\n+++ b/dist/voca.js\n@@ -422,7 +422,7 @@\n    * @ignore\n    */\n \n-  var REGEXP_TRAILING_ZEROS = /\\.?0+$/g;\n+  var REGEXP_TRAILING_ZEROS = /\\.0+(?=e|$)|(\\.\\d*[1-9])0+(?=e|$)/;\n   /**\n    * Regular expression to match a list of tags.\n    *\n@@ -1737,7 +1737,7 @@\n     }\n \n     var nonZeroPrecision = precision === 0 ? 1 : precision;\n-    var formattedReplacement = replacementNumber.toPrecision(nonZeroPrecision).replace(REGEXP_TRAILING_ZEROS, '');\n+    var formattedReplacement = replacementNumber.toPrecision(nonZeroPrecision).replace(REGEXP_TRAILING_ZEROS, '$1');\n \n     if (conversion.typeSpecifier === TYPE_FLOAT_SHORT_UPPERCASE) {\n       formattedReplacement = formattedReplacement.toUpperCase();\ndiff --git a/src/helper/format/type_format/float.js b/src/helper/format/type_format/float.js\nindex 76d7d84..2a70eb2 100644\n--- a/src/helper/format/type_format/float.js\n+++ b/src/helper/format/type_format/float.js\n@@ -59,7 +59,7 @@ function formatFloatAsShort(replacementNumber, precision, conversion) {\n     return '0';\n   }\n   const nonZeroPrecision = precision === 0 ? 1 : precision;\n-  let formattedReplacement = replacementNumber.toPrecision(nonZeroPrecision).replace(REGEXP_TRAILING_ZEROS, '');\n+  let formattedReplacement = replacementNumber.toPrecision(nonZeroPrecision).replace(REGEXP_TRAILING_ZEROS, '$1');\n   if (conversion.typeSpecifier === TYPE_FLOAT_SHORT_UPPERCASE) {\n     formattedReplacement = formattedReplacement.toUpperCase();\n   }\ndiff --git a/src/helper/reg_exp/const.js b/src/helper/reg_exp/const.js\nindex c2ae129..c374017 100644\n--- a/src/helper/reg_exp/const.js\n+++ b/src/helper/reg_exp/const.js\n@@ -188,7 +188,7 @@ export const REGEXP_CONVERSION_SPECIFICATION = /(%{1,2})(?:(\\d+)\\$)?(\\+)?([ 0]|'\n  * @type {RegExp}\n  * @ignore\n  */\n-export const REGEXP_TRAILING_ZEROS = /\\.?0+$/g;\n+export const REGEXP_TRAILING_ZEROS = /\\.0+(?=e|$)|(\\.\\d*[1-9])0+(?=e|$)/;\n \n /**\n  * Regular expression to match flags from a regular expression.\n",
+  },
+  {
+    name: "word-wrap",
+    version: "1.2.5",
+    slug: "word-wrap-cut-drops-blank-lines",
+    file: "index.js",
+    line: 39,
+    project: "word-wrap",
+    title: "wrap with cut removed the blank line between two paragraphs",
+    summary:
+      '`wrap("a\\n\\nb", { indent: "", cut: true })` returned `"a\\nb"`. Without `cut` the same call returns `"a\\n\\nb"`.',
+    example:
+      'Text with paragraphs lost its blank lines as soon as the `cut` option was on, even when no word was long enough to cut. The README says `cut` will "Break a word between any two letters when the word is longer than the specified width" (https://github.com/jonschlinkert/word-wrap/blob/207044ebda1dd3809d15b6000a48409266536771/README.md?plain=1#L118). It names no effect on line breaks. Upstream issue https://github.com/jonschlinkert/word-wrap/issues/23 reports it and is open.',
+    cause:
+      "In cut mode the line pattern was only `.{1,width}`. The dot does not match a newline, so every newline fell between matches and was dropped, and an empty line produced no match at all. The fix lets a chunk take the newline that ends it and matches a lone newline as an empty line.",
+    action: "checkBlankLine()",
+    observation: "keepsBlankLine",
+    actual: false,
+    expected: true,
+    invariant: "preservesParagraphBreaks",
+    property:
+      "`checkBlankLine` wraps two one-letter paragraphs with `cut: true` and records whether the blank line between them is still there. `preservesParagraphBreaks` requires the blank line.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsBlankLine = FALSE\n\nState 2: <checkBlankLine>\n/\\ tested = TRUE\n/\\ keepsBlankLine = FALSE",
+    states: 2,
+    record:
+      'import wrap from "./package/index.js";\n\nconsole.log(JSON.stringify({ text: wrap("a\\n\\nb", { indent: "", cut: true }) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsBlankLine = false;\n\nexport const checkBlankLine = () => {\n  tested = true;\n  keepsBlankLine = outputs.text === "a\\n\\nb";\n};\n\nexport const preservesParagraphBreaks = () => !tested || keepsBlankLine;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 08f1e41..8ba7572 100644\n--- a/index.js\n+++ b/index.js\n@@ -39,6 +39,8 @@ module.exports = function(str, options) {\n   var regexString = '.{1,' + width + '}';\n   if (options.cut !== true) {\n     regexString += '([\\\\s\\u200B]+|$)|[^\\\\s\\u200B]+?([\\\\s\\u200B]+|$)';\n+  } else {\n+    regexString += '\\\\n?|\\\\n';\n   }\n \n   var re = new RegExp(regexString, 'g');\n",
+  },
+  {
+    name: "dot-object",
+    version: "2.1.5",
+    slug: "dot-object-remove-nested-array-paths",
+    file: "index.js",
+    line: 292,
+    project: "dot-object",
+    title: "remove threw for a list of paths into a nested array",
+    summary:
+      '`dot.remove(["nested.array[0]", "nested.array[2]"], obj)` threw `TypeError: ret[keys[0]].filter is not a function`. It should leave `nested.array` as `["Vidi"]`.',
+    example:
+      "The call comes from the README, which shows it as the way to remove multiple paths at once (https://github.com/rhalff/dot-object/blob/a95a7fc88c55a82bae785c0dd1791d5e40156957/README.md#L224-L225). It works only when the array sits at the top level of the object. No upstream issue reports this.",
+    cause:
+      "`_cleanup` computes the parent path with `keys.splice(0, -1)`, which always returns an empty list, so it looks for the array at the first path segment of the root object. The fix picks the array by its full path before it filters out the removed slots.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      '`check` runs the README call on `{nested: {array: ["Veni", "Vidi", "Vici"]}}` and joins the array that remains. `holds` requires `Vidi`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import dot from "./package/index.js";\n\nconst target = { nested: { array: ["Veni", "Vidi", "Vici"] } };\nlet result;\ntry {\n  dot.remove(["nested.array[0]", "nested.array[2]"], target);\n  result = target.nested.array.join(",");\n} catch (error) {\n  result = "threw " + error.name;\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.result === "Vidi";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 0cadf78..50e1405 100644\n--- a/index.js\n+++ b/index.js\n@@ -288,10 +288,7 @@ DotObject.prototype._cleanup = function (obj) {\n   var root\n   if (this.cleanup.length) {\n     for (i = 0; i < this.cleanup.length; i++) {\n-      keys = this.cleanup[i].split('.')\n-      root = keys.splice(0, -1).join('.')\n-      ret = root ? this.pick(root, obj) : obj\n-      ret = ret[keys[0]].filter(function (v) {\n+      ret = this.pick(this.cleanup[i], obj).filter(function (v) {\n         return v !== undefined\n       })\n       this.set(this.cleanup[i], ret, obj)\ndiff --git a/src/dot-object.js b/src/dot-object.js\nindex 1129746..b90d02d 100644\n--- a/src/dot-object.js\n+++ b/src/dot-object.js\n@@ -288,10 +288,7 @@ DotObject.prototype._cleanup = function (obj) {\n   var root\n   if (this.cleanup.length) {\n     for (i = 0; i < this.cleanup.length; i++) {\n-      keys = this.cleanup[i].split('.')\n-      root = keys.splice(0, -1).join('.')\n-      ret = root ? this.pick(root, obj) : obj\n-      ret = ret[keys[0]].filter(function (v) {\n+      ret = this.pick(this.cleanup[i], obj).filter(function (v) {\n         return v !== undefined\n       })\n       this.set(this.cleanup[i], ret, obj)\n",
+  },
+  {
+    name: "dset",
+    version: "3.1.4",
+    slug: "dset-empty-key-creates-array",
+    file: "src/index.js",
+    line: 7,
+    project: "dset",
+    title: "dset created an array for an empty-string key",
+    summary:
+      '`dset(target, ["a", ""], 1)` made `target.a` an array with a property named `""`. `JSON.stringify(target)` then printed `{"a":[]}` without the value.',
+    example:
+      "A value stored under an empty key disappears when the object is serialised. The README says arrays are created only when integers are encountered (https://github.com/lukeed/dset/blob/05b1ec0f8cebe3b5d5667285bc7da90f38a7215e/readme.md#L161). Upstream issue: https://github.com/lukeed/dset/issues/35.",
+    cause:
+      "`dset` picks an array when `key * 0` is `0`, and the empty string converts to `0`. The fix picks an object for the empty key.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      '`check` calls `dset({}, ["a", ""], 1)` and serialises the object. `holds` requires `{"a":{"":1}}`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { dset } from "./package/src/index.js";\n\nconst target = {};\ndset(target, ["a", ""], 1);\nconsole.log(JSON.stringify({ result: JSON.stringify(target) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.result === \'{"a":{"":1}}\';\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex 85fd6a7..cb6cad3 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -4,6 +4,6 @@ export function dset(obj, keys, val) {\n \twhile (i < l) {\n \t\tk = ''+keys[i++];\n \t\tif (k === '__proto__' || k === 'constructor' || k === 'prototype') break;\n-\t\tt = t[k] = (i === l) ? val : (typeof(x=t[k])===typeof(keys)) ? x : (keys[i]*0 !== 0 || !!~(''+keys[i]).indexOf('.')) ? {} : [];\n+\t\tt = t[k] = (i === l) ? val : (typeof(x=t[k])===typeof(keys)) ? x : (keys[i] === '' || keys[i]*0 !== 0 || !!~(''+keys[i]).indexOf('.')) ? {} : [];\n \t}\n }\ndiff --git a/src/merge.js b/src/merge.js\nindex 4b5f0dc..65716a0 100644\n--- a/src/merge.js\n+++ b/src/merge.js\n@@ -21,6 +21,6 @@ export function dset(obj, keys, val) {\n \twhile (i < l) {\n \t\tk = ''+keys[i++];\n \t\tif (k === '__proto__' || k === 'constructor' || k === 'prototype') break;\n-\t\tt = t[k] = (i === l) ? merge(t[k],val) : (typeof(x=t[k])===typeof keys) ? x : (keys[i]*0 !== 0 || !!~(''+keys[i]).indexOf('.')) ? {} : [];\n+\t\tt = t[k] = (i === l) ? merge(t[k],val) : (typeof(x=t[k])===typeof keys) ? x : (keys[i] === '' || keys[i]*0 !== 0 || !!~(''+keys[i]).indexOf('.')) ? {} : [];\n \t}\n }\n",
+  },
+  {
+    name: "dset",
+    version: "3.1.4",
+    slug: "dset-merge-drops-keys-after-constructor",
+    file: "src/merge.js",
+    line: 9,
+    project: "dset",
+    title: "dset/merge dropped every key after one named constructor",
+    summary:
+      'With `target = {item: {}}`, `dset(target, "item", {id: 1, constructor: "x", name: "n"})` from `dset/merge` left `{item: {id: 1}}`. The key `name` was lost.',
+    example:
+      "Merging a record that has a field named `constructor` loses all fields listed after it, and which fields those are depends on key order. The README says `dset/merge` merges the value into the key path (https://github.com/lukeed/dset/blob/05b1ec0f8cebe3b5d5667285bc7da90f38a7215e/readme.md#L91-L112). Upstream issue: https://github.com/lukeed/dset/issues/55.",
+    cause:
+      "`merge` leaves its key loop with `break` when it meets a blocked key. The fix skips the blocked key with `continue` and keeps copying the rest.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      '`check` merges `{id: 1, constructor: "x", name: "n"}` into the existing object at `item` and serialises the target. `holds` requires `{"item":{"id":1,"name":"n"}}`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { dset } from "./package/src/merge.js";\n\nconst target = { item: {} };\ndset(target, "item", { id: 1, constructor: "x", name: "n" });\nconsole.log(JSON.stringify({ result: JSON.stringify(target) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.result === \'{"item":{"id":1,"name":"n"}}\';\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/src/merge.js b/src/merge.js\nindex 4b5f0dc..294673e 100644\n--- a/src/merge.js\n+++ b/src/merge.js\n@@ -6,7 +6,7 @@ export function merge(a, b, k) {\n \t\t\t}\n \t\t} else {\n \t\t\tfor (k in b) {\n-\t\t\t\tif (k === '__proto__' || k === 'constructor' || k === 'prototype') break;\n+\t\t\t\tif (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;\n \t\t\t\ta[k] = merge(a[k], b[k]);\n \t\t\t}\n \t\t}\n",
+  },
+  {
+    name: "dset",
+    version: "3.1.4",
+    slug: "dset-null-segment-throws",
+    file: "src/index.js",
+    line: 7,
+    project: "dset",
+    title: "dset threw when a path segment held null",
+    summary:
+      '`dset({a: null}, "a.b", 1)` threw `TypeError: Cannot set properties of null`. The result should be `{a: {b: 1}}`.',
+    example:
+      'A JSON document with `"a": null` cannot receive a nested value under `a`. The README says new objects are created at each segment if there is not an existing structure, and its example replaces the number at `abc` with an object (https://github.com/lukeed/dset/blob/05b1ec0f8cebe3b5d5667285bc7da90f38a7215e/readme.md#L161). Upstream issue: https://github.com/lukeed/dset/issues/36.',
+    cause:
+      "`dset` keeps an existing segment when `typeof` reports `object`, and `typeof null` is `object`. The fix also requires the segment to be truthy.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      '`check` calls `dset({a: null}, "a.b", 1)` and serialises the object. `holds` requires `{"a":{"b":1}}`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { dset } from "./package/src/index.js";\n\nconst target = { a: null };\nlet result;\ntry {\n  dset(target, "a.b", 1);\n  result = JSON.stringify(target);\n} catch (error) {\n  result = "threw " + error.name;\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.result === \'{"a":{"b":1}}\';\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex 85fd6a7..ecc8f33 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -4,6 +4,6 @@ export function dset(obj, keys, val) {\n \twhile (i < l) {\n \t\tk = ''+keys[i++];\n \t\tif (k === '__proto__' || k === 'constructor' || k === 'prototype') break;\n-\t\tt = t[k] = (i === l) ? val : (typeof(x=t[k])===typeof(keys)) ? x : (keys[i]*0 !== 0 || !!~(''+keys[i]).indexOf('.')) ? {} : [];\n+\t\tt = t[k] = (i === l) ? val : ((x=t[k]) && typeof x===typeof(keys)) ? x : (keys[i]*0 !== 0 || !!~(''+keys[i]).indexOf('.')) ? {} : [];\n \t}\n }\ndiff --git a/src/merge.js b/src/merge.js\nindex 4b5f0dc..201a7a1 100644\n--- a/src/merge.js\n+++ b/src/merge.js\n@@ -21,6 +21,6 @@ export function dset(obj, keys, val) {\n \twhile (i < l) {\n \t\tk = ''+keys[i++];\n \t\tif (k === '__proto__' || k === 'constructor' || k === 'prototype') break;\n-\t\tt = t[k] = (i === l) ? merge(t[k],val) : (typeof(x=t[k])===typeof keys) ? x : (keys[i]*0 !== 0 || !!~(''+keys[i]).indexOf('.')) ? {} : [];\n+\t\tt = t[k] = (i === l) ? merge(t[k],val) : ((x=t[k]) && typeof x===typeof keys) ? x : (keys[i]*0 !== 0 || !!~(''+keys[i]).indexOf('.')) ? {} : [];\n \t}\n }\n",
+  },
+  {
+    name: "fast-json-patch",
+    version: "3.2.0",
+    slug: "fast-json-patch-compare-dates",
+    file: "commonjs/duplex.js",
+    line: 134,
+    project: "fast-json-patch",
+    title: "compare emitted one add per character for two equal dates",
+    summary:
+      "`compare({at: new Date(5)}, {at: new Date(5)})` returned 24 `add` operations with paths `/at/0` to `/at/23`. Equal documents should give an empty patch.",
+    example:
+      "Any document with a `Date` field produces a patch that adds characters under the date, and applying that patch to the JSON form of the document fails because a string has no members. The README says `compare` returns the difference between two object trees as patches (https://github.com/Starcounter-Jack/JSON-Patch/blob/647fe6d716393aa6945240496d83277e8dd24abd/README.md#L286-L298), and the package's own tests require `toJSON` to be respected in nested objects (https://github.com/Starcounter-Jack/JSON-Patch/blob/647fe6d716393aa6945240496d83277e8dd24abd/test/spec/duplexSpec.mjs#L709-L731). Upstream issue: https://github.com/Starcounter-Jack/JSON-Patch/issues/325.",
+    cause:
+      "`_generate` calls `toJSON` on the new value only after it has walked into it, so it compares the keys of a `Date`, which has none, with the characters of an ISO string. The fix converts both child values with `toJSON` before it decides whether to walk into them.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` compares two objects whose `at` fields are equal dates and counts the operations. `holds` requires zero.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import jsonpatch from "./package/index.js";\n\nconst patch = jsonpatch.compare({ at: new Date(5) }, { at: new Date(5) });\nconsole.log(JSON.stringify({ operations: patch.length }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.operations === 0;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      'diff --git a/commonjs/duplex.js b/commonjs/duplex.js\nindex 88975c6..932e638 100644\n--- a/commonjs/duplex.js\n+++ b/commonjs/duplex.js\n@@ -131,6 +131,12 @@ function _generate(mirror, obj, patches, path, invertible) {\n         var oldVal = mirror[key];\n         if (helpers_js_1.hasOwnProperty(obj, key) && !(obj[key] === undefined && oldVal !== undefined && Array.isArray(obj) === false)) {\n             var newVal = obj[key];\n+            if (oldVal != null && typeof oldVal.toJSON === "function") {\n+                oldVal = oldVal.toJSON();\n+            }\n+            if (newVal != null && typeof newVal.toJSON === "function") {\n+                newVal = newVal.toJSON();\n+            }\n             if (typeof oldVal == "object" && oldVal != null && typeof newVal == "object" && newVal != null && Array.isArray(oldVal) === Array.isArray(newVal)) {\n                 _generate(oldVal, newVal, patches, path + "/" + helpers_js_1.escapePathComponent(key), invertible);\n             }\ndiff --git a/module/duplex.mjs b/module/duplex.mjs\nindex d27618e..5a7c51f 100644\n--- a/module/duplex.mjs\n+++ b/module/duplex.mjs\n@@ -127,6 +127,12 @@ function _generate(mirror, obj, patches, path, invertible) {\n         var oldVal = mirror[key];\n         if (hasOwnProperty(obj, key) && !(obj[key] === undefined && oldVal !== undefined && Array.isArray(obj) === false)) {\n             var newVal = obj[key];\n+            if (oldVal != null && typeof oldVal.toJSON === "function") {\n+                oldVal = oldVal.toJSON();\n+            }\n+            if (newVal != null && typeof newVal.toJSON === "function") {\n+                newVal = newVal.toJSON();\n+            }\n             if (typeof oldVal == "object" && oldVal != null && typeof newVal == "object" && newVal != null && Array.isArray(oldVal) === Array.isArray(newVal)) {\n                 _generate(oldVal, newVal, patches, path + "/" + escapePathComponent(key), invertible);\n             }\ndiff --git a/src/duplex.ts b/src/duplex.ts\nindex 078419c..f70d87b 100644\n--- a/src/duplex.ts\n+++ b/src/duplex.ts\n@@ -162,6 +162,12 @@ function _generate(mirror, obj, patches, path, invertible) {\n \n     if (hasOwnProperty(obj, key) && !(obj[key] === undefined && oldVal !== undefined && Array.isArray(obj) === false)) {\n       var newVal = obj[key];\n+      if (oldVal != null && typeof oldVal.toJSON === "function") {\n+        oldVal = oldVal.toJSON();\n+      }\n+      if (newVal != null && typeof newVal.toJSON === "function") {\n+        newVal = newVal.toJSON();\n+      }\n \n       if (typeof oldVal == "object" && oldVal != null && typeof newVal == "object" && newVal != null && Array.isArray(oldVal) === Array.isArray(newVal)) {\n         _generate(oldVal, newVal, patches, path + "/" + escapePathComponent(key), invertible);\n',
+  },
+  {
+    name: "fast-json-patch",
+    version: "3.2.0",
+    slug: "fast-json-patch-compare-null-document",
+    file: "commonjs/duplex.js",
+    line: 178,
+    project: "fast-json-patch",
+    title: "compare threw when the second document was null",
+    summary:
+      "`compare({a: 1}, null)` threw `TypeError: Cannot read properties of null (reading 'toJSON')`. The result should be one `replace` operation at the root path with the value `null`.",
+    example:
+      "A document that becomes `null` cannot be diffed. The README declares both arguments of `compare` as `Jsonable`, a type that includes `null`, strings, numbers and booleans (https://github.com/Starcounter-Jack/JSON-Patch/blob/647fe6d716393aa6945240496d83277e8dd24abd/README.md#L265-L273). Upstream issue: https://github.com/Starcounter-Jack/JSON-Patch/issues/337.",
+    cause:
+      "`compare` passes both documents to `_generate`, which reads `toJSON` and the keys of each one without checking for `null` or a primitive. The fix returns a root `replace` when either document is not an object.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      '`check` calls `compare({a: 1}, null)` and serialises the patch, or records the error name. `holds` requires `[{"op":"replace","path":"","value":null}]`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import jsonpatch from "./package/index.js";\n\nlet result;\ntry {\n  result = JSON.stringify(jsonpatch.compare({ a: 1 }, null));\n} catch (error) {\n  result = "threw " + error.name;\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.result === \'[{"op":"replace","path":"","value":null}]\';\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      'diff --git a/commonjs/duplex.js b/commonjs/duplex.js\nindex 88975c6..3471c91 100644\n--- a/commonjs/duplex.js\n+++ b/commonjs/duplex.js\n@@ -175,6 +175,15 @@ function _generate(mirror, obj, patches, path, invertible) {\n function compare(tree1, tree2, invertible) {\n     if (invertible === void 0) { invertible = false; }\n     var patches = [];\n+    if (tree1 === null || tree2 === null || typeof tree1 !== "object" || typeof tree2 !== "object") {\n+        if (tree1 !== tree2) {\n+            if (invertible) {\n+                patches.push({ op: "test", path: "", value: helpers_js_1._deepClone(tree1) });\n+            }\n+            patches.push({ op: "replace", path: "", value: helpers_js_1._deepClone(tree2) });\n+        }\n+        return patches;\n+    }\n     _generate(tree1, tree2, patches, \'\', invertible);\n     return patches;\n }\ndiff --git a/module/duplex.mjs b/module/duplex.mjs\nindex d27618e..ae5c25b 100644\n--- a/module/duplex.mjs\n+++ b/module/duplex.mjs\n@@ -171,6 +171,15 @@ function _generate(mirror, obj, patches, path, invertible) {\n export function compare(tree1, tree2, invertible) {\n     if (invertible === void 0) { invertible = false; }\n     var patches = [];\n+    if (tree1 === null || tree2 === null || typeof tree1 !== "object" || typeof tree2 !== "object") {\n+        if (tree1 !== tree2) {\n+            if (invertible) {\n+                patches.push({ op: "test", path: "", value: _deepClone(tree1) });\n+            }\n+            patches.push({ op: "replace", path: "", value: _deepClone(tree2) });\n+        }\n+        return patches;\n+    }\n     _generate(tree1, tree2, patches, \'\', invertible);\n     return patches;\n }\ndiff --git a/src/duplex.ts b/src/duplex.ts\nindex 078419c..7284f80 100644\n--- a/src/duplex.ts\n+++ b/src/duplex.ts\n@@ -207,6 +207,15 @@ function _generate(mirror, obj, patches, path, invertible) {\n  */\n export function compare(tree1: Object | Array<any>, tree2: Object | Array<any>, invertible = false): Operation[] {\n   var patches = [];\n+  if (tree1 === null || tree2 === null || typeof tree1 !== "object" || typeof tree2 !== "object") {\n+    if (tree1 !== tree2) {\n+      if (invertible) {\n+        patches.push({ op: "test", path: "", value: _deepClone(tree1) });\n+      }\n+      patches.push({ op: "replace", path: "", value: _deepClone(tree2) });\n+    }\n+    return patches;\n+  }\n   _generate(tree1, tree2, patches, \'\', invertible);\n   return patches;\n }\n',
+  },
+  {
+    name: "@fastify/deepmerge",
+    version: "4.0.0",
+    slug: "fastify-deepmerge-date-into-object",
+    file: "index.js",
+    line: 148,
+    project: "@fastify/deepmerge",
+    title: "deepmerge dropped a source Date when the target held an object",
+    summary:
+      "`deepmerge({at: {year: 2020}}, {at: new Date(5)})` returned `{at: {year: 2020}}`. The source date should replace the target object.",
+    example:
+      "An update that turns a field from an object into a `Date` or a `RegExp` is ignored, and the old value stays. The README says the module merges all objects except native `Date` and `RegExp` objects (https://github.com/fastify/deepmerge/blob/df35b3343f71031f4766bd437f8242af1792175d/README.md#L148), and the package's own test says dates are treated like primitives (https://github.com/fastify/deepmerge/blob/df35b3343f71031f4766bd437f8242af1792175d/test/index.test.js#L398-L417). No upstream issue reports this.",
+    cause:
+      "`_deepmerge` checks whether the target is mergeable but not the source, so it walks the keys of a `Date` and finds none. The fix returns the source when the source is not mergeable.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` merges `{at: new Date(5)}` into `{at: {year: 2020}}` and tests whether `at` is a `Date`. `holds` requires a `Date`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import deepmergeFactory from "./package/index.js";\n\nconst deepmerge = deepmergeFactory();\nconst merged = deepmerge({ at: { year: 2020 } }, { at: new Date(5) });\nconsole.log(JSON.stringify({ isDate: merged.at instanceof Date }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.isDate === true;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex b2d5020..0d1816f 100644\n--- a/index.js\n+++ b/index.js\n@@ -145,7 +145,7 @@ function deepmergeConstructor (options) {\n \n     if (isPrimitive(source)) {\n       return source\n-    } else if (!isMergeableObject(target)) {\n+    } else if (!isMergeableObject(target) || !isMergeableObject(source)) {\n       return clone(source)\n     } else if (sourceIsArray && targetIsArray) {\n       return mergeArray(target, source)\n",
+  },
+  {
+    name: "fastpriorityqueue",
+    version: "0.8.0",
+    slug: "fastpriorityqueue-ksmallest-misses-third-level",
+    file: "FastPriorityQueue.js",
+    line: 290,
+    project: "FastPriorityQueue.js",
+    title: "kSmallest skipped an item on the third level of the heap",
+    summary:
+      "After adding 1, 4, 2, 5, 6 and 3, `kSmallest(3)` returned `[1, 2, 4]`. The three smallest items are 1, 2 and 3.",
+    example:
+      "A caller that asks for the top three items gets 4 in place of 3. The source comment says `kSmallest` returns the k smallest elements of the queue (https://github.com/lemire/FastPriorityQueue.js/blob/b4167c2033eedd01597682cd8a138c861782219f/FastPriorityQueue.js#L284-L287), and the package's own test compares `kSmallest(i)` with the first `i` items in poll order (https://github.com/lemire/FastPriorityQueue.js/blob/b4167c2033eedd01597682cd8a138c861782219f/unit/basictests.js#L336). No upstream issue reports this.",
+    cause:
+      "`kSmallest` copies the first `2 ** (k - 1) + 1` heap slots, but the k smallest items can sit anywhere in the first k levels, which hold `2 ** k - 1` slots. The fix copies that many.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` adds 1, 4, 2, 5, 6 and 3 to a queue and joins `kSmallest(3)`. `holds` requires `1,2,3`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import FastPriorityQueue from "./package/FastPriorityQueue.js";\n\nconst queue = new FastPriorityQueue();\nfor (const value of [1, 4, 2, 5, 6, 3]) queue.add(value);\nconsole.log(JSON.stringify({ smallest: queue.kSmallest(3).join(",") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.smallest === "1,2,3";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/FastPriorityQueue.js b/FastPriorityQueue.js\nindex cefeb96..8fd71b8 100644\n--- a/FastPriorityQueue.js\n+++ b/FastPriorityQueue.js\n@@ -287,7 +287,7 @@ FastPriorityQueue.prototype.forEach = function(callback) {\n FastPriorityQueue.prototype.kSmallest = function(k) {\n   if ((this.size == 0) || (k<=0)) return [];\n   k = Math.min(this.size, k);\n-  const newSize = Math.min(this.size, (2 ** (k - 1)) + 1);\n+  const newSize = Math.min(this.size, (2 ** k) - 1);\n   if (newSize < 2) { return [this.peek()] }\n \n   const fpq = new FastPriorityQueue(this.compare);\n",
+  },
+  {
+    name: "heap",
+    version: "0.2.7",
+    slug: "heap-clone-loses-comparator",
+    file: "lib/heap.js",
+    line: 340,
+    project: "heap.js",
+    title: "clone returned a heap that ignored the comparator",
+    summary:
+      "A max-heap built with `new Heap((a, b) => b - a)` holding 1, 2 and 3 was cloned and 4 was pushed onto the clone. `clone.pop()` returned 3 instead of 4.",
+    example:
+      "A cloned max-heap or a heap of objects orders new items with the default numeric comparison, so later pops come out in the wrong order. The README says `clone()` returns a clone of the heap (https://github.com/qiao/heap.js/blob/21701c0b9c22039de6f948ed5f6d44e53ae79231/README.md#L151-L153). Upstream issue: https://github.com/qiao/heap.js/issues/21.",
+    cause:
+      "`clone` calls `new Heap()` with no argument, so the copy gets the default comparator. The fix passes the comparator of the original heap.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` clones a max-heap of 1, 2 and 3, pushes 4 onto the clone and pops once. `holds` requires 4.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import Heap from "./package/lib/heap.js";\n\nconst heap = new Heap((left, right) => right - left);\nheap.push(1);\nheap.push(2);\nheap.push(3);\nconst clone = heap.clone();\nclone.push(4);\nconsole.log(JSON.stringify({ popped: clone.pop() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.popped === 4;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/lib/heap.js b/lib/heap.js\nindex e185c6f..3b416d5 100644\n--- a/lib/heap.js\n+++ b/lib/heap.js\n@@ -337,7 +337,7 @@\n \n     Heap.prototype.clone = function() {\n       var heap;\n-      heap = new Heap();\n+      heap = new Heap(this.cmp);\n       heap.nodes = this.nodes.slice(0);\n       return heap;\n     };\ndiff --git a/src/heap.coffee b/src/heap.coffee\nindex 8d60473..c28cc5e 100644\n--- a/src/heap.coffee\n+++ b/src/heap.coffee\n@@ -191,7 +191,7 @@ class Heap\n     @nodes.length\n \n   clone: ->\n-    heap = new Heap()\n+    heap = new Heap(@cmp)\n     heap.nodes = @nodes.slice(0)\n     heap\n \n",
+  },
+  {
+    name: "heap",
+    version: "0.2.7",
+    slug: "heap-nsmallest-mutates-input",
+    file: "lib/heap.js",
+    line: 223,
+    project: "heap.js",
+    title: "nsmallest removed the returned items from the input array",
+    summary:
+      "After `Heap.nsmallest(array, 3)` on `[1, 3, 4, 2, 5]`, `array` held two items. The call should leave all five in place.",
+    example:
+      "The README runs `Heap.nlargest(array, 3)` and then `Heap.nsmallest(array, 3)` on one array to find items in it (https://github.com/qiao/heap.js/blob/21701c0b9c22039de6f948ed5f6d44e53ae79231/README.md#L58-L64). After the second call the array has lost its three smallest items, so a third query returns wrong answers. `nlargest` and the small-`n` path of `nsmallest` leave the array untouched. Upstream issue: https://github.com/qiao/heap.js/issues/18.",
+    cause:
+      "When `n * 10` exceeds the array length, `nsmallest` heapifies the caller's array and pops the results off it. The fix works on a copy.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` calls `Heap.nsmallest` with `n = 3` on a five-item array and reads the array length afterwards. `holds` requires 5.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import Heap from "./package/lib/heap.js";\n\nconst array = [1, 3, 4, 2, 5];\nHeap.nsmallest(array, 3);\nconsole.log(JSON.stringify({ length: array.length }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.length === 5;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/lib/heap.js b/lib/heap.js\nindex e185c6f..7177a74 100644\n--- a/lib/heap.js\n+++ b/lib/heap.js\n@@ -220,6 +220,7 @@\n       }\n       return result;\n     }\n+    array = array.slice(0);\n     heapify(array, cmp);\n     _results = [];\n     for (i = _j = 0, _ref1 = min(n, array.length); 0 <= _ref1 ? _j < _ref1 : _j > _ref1; i = 0 <= _ref1 ? ++_j : --_j) {\ndiff --git a/src/heap.coffee b/src/heap.coffee\nindex 8d60473..0bfd2d8 100644\n--- a/src/heap.coffee\n+++ b/src/heap.coffee\n@@ -114,6 +114,7 @@ nsmallest = (array, n, cmp=defaultCmp) ->\n         los = result[result.length - 1]\n     return result\n \n+  array = array.slice(0)\n   heapify(array, cmp)\n   (heappop(array, cmp) for i in [0...min(n, array.length)])\n \n",
+  },
+  {
+    name: "just-compare",
+    version: "2.3.0",
+    slug: "just-compare-date-milliseconds",
+    file: "packages/collection-compare/index.mjs",
+    line: 61,
+    project: "just-compare",
+    title: "compare reported two dates one millisecond apart as equal",
+    summary:
+      "`compare(new Date(1), new Date(2))` returned `true`, although the two dates hold different times.",
+    example:
+      "A change check that compares two records with `compare` misses an edit that moves a timestamp by less than a second. The package's own test `unalike dates return false` requires `false` for dates that differ (https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/test/collection-compare/index.cjs#L180-L184). No upstream issue reports this.",
+    cause:
+      "`compareNativeSubtypes` compares dates by `toString()`, and that text stops at whole seconds. The fix compares the time values of two dates.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` compares `new Date(1)` with `new Date(2)`. `holds` requires the result to be `false`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import compare from "./package/packages/collection-compare/index.mjs";\n\nconsole.log(JSON.stringify({ equal: compare(new Date(1), new Date(2)) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.equal === false;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/packages/collection-compare/index.cjs b/packages/collection-compare/index.cjs\nindex a829e78d..1b52e44b 100644\n--- a/packages/collection-compare/index.cjs\n+++ b/packages/collection-compare/index.cjs\n@@ -49,6 +49,10 @@ function compare(value1, value2) {\n     return compareArrays(Array.from(value1), Array.from(value2));\n   }\n \n+  if ({}.toString.call(value1) == '[object Date]') {\n+    return compare(value1.getTime(), value2.getTime());\n+  }\n+\n   if ({}.toString.call(value1) == '[object Object]') {\n     return compareObjects(value1, value2);\n   }\ndiff --git a/packages/collection-compare/index.mjs b/packages/collection-compare/index.mjs\nindex a23af9a7..9e1c900f 100644\n--- a/packages/collection-compare/index.mjs\n+++ b/packages/collection-compare/index.mjs\n@@ -49,6 +49,10 @@ function compare(value1, value2) {\n     return compareArrays(Array.from(value1), Array.from(value2));\n   }\n \n+  if ({}.toString.call(value1) == '[object Date]') {\n+    return compare(value1.getTime(), value2.getTime());\n+  }\n+\n   if ({}.toString.call(value1) == '[object Object]') {\n     return compareObjects(value1, value2);\n   }\n",
+  },
+  {
+    name: "just-diff-apply",
+    version: "5.5.0",
+    slug: "just-diff-apply-nested-move",
+    file: "packages/collection-diff-apply/index.mjs",
+    line: 120,
+    project: "just-diff-apply",
+    title: "diffApply moved a nested value to the wrong object",
+    summary:
+      '`diffApply({a: 1, b: {c: 2}}, [{op: "move", from: ["b", "c"], path: ["d"]}])` produced `{a: 1, b: {d: 2}}`. The value belongs at the top-level key `d`.',
+    example:
+      "A `move` whose source and target have different parents writes the value next to the source. When the target path is nested, the call throws `Cannot use 'in' operator to search for 'b' in undefined`. The README documents `move` as moving the value at `from` to `path` (https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/README.md#L253-L259). Upstream pull request https://github.com/angus-c/just/pull/599 reported the same fault and was closed by its author without a merge.",
+    cause:
+      "`diffApply` never sets `subToObject` to the root before it walks the target path, and it writes the moved value into the parent of the source. The fix starts the walk at the root and writes into the parent of the target.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      '`check` moves `b.c` to `d` and serialises the object. `holds` requires `{"a":1,"b":{},"d":2}`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { diffApply } from "./package/packages/collection-diff-apply/index.mjs";\n\nconst target = { a: 1, b: { c: 2 } };\ndiffApply(target, [{ op: "move", from: ["b", "c"], path: ["d"] }]);\nconsole.log(JSON.stringify({ result: JSON.stringify(target) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.result === \'{"a":1,"b":{},"d":2}\';\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/packages/collection-diff-apply/index.cjs b/packages/collection-diff-apply/index.cjs\nindex c5d2c326..2948a7fb 100644\n--- a/packages/collection-diff-apply/index.cjs\n+++ b/packages/collection-diff-apply/index.cjs\n@@ -73,6 +73,7 @@ function diffApply(obj, diff, pathConverter) {\n       toPath = thisPath;\n       thisPath = thisFromPath;\n \n+      subToObject = obj;\n       toPathCopy = toPath.slice();\n       lastToProp = toPathCopy.pop();\n       prototypeCheck(lastToProp);\n@@ -122,7 +123,7 @@ function diffApply(obj, diff, pathConverter) {\n     }\n \n     if (thisOp === MOVE) {\n-      subObject[lastToProp] = valueToMove;\n+      subToObject[lastToProp] = valueToMove;\n     }\n   }\n   return subObject;\ndiff --git a/packages/collection-diff-apply/index.mjs b/packages/collection-diff-apply/index.mjs\nindex adc5f46e..54c28353 100644\n--- a/packages/collection-diff-apply/index.mjs\n+++ b/packages/collection-diff-apply/index.mjs\n@@ -68,6 +68,7 @@ function diffApply(obj, diff, pathConverter) {\n       toPath = thisPath;\n       thisPath = thisFromPath;\n \n+      subToObject = obj;\n       toPathCopy = toPath.slice();\n       lastToProp = toPathCopy.pop();\n       prototypeCheck(lastToProp);\n@@ -117,7 +118,7 @@ function diffApply(obj, diff, pathConverter) {\n     }\n \n     if (thisOp === MOVE) {\n-      subObject[lastToProp] = valueToMove;\n+      subToObject[lastToProp] = valueToMove;\n     }\n   }\n   return subObject;\n",
+  },
+  {
+    name: "just-diff",
+    version: "6.0.2",
+    slug: "just-diff-date-milliseconds",
+    file: "packages/collection-diff/index.mjs",
+    line: 170,
+    project: "just-diff",
+    title: "diff returned no change for two dates one millisecond apart",
+    summary:
+      "`diff({at: new Date(1)}, {at: new Date(2)})` returned `[]`, although the `at` values hold different times.",
+    example:
+      "A sync job that sends only the result of `diff` drops an edit that moves a timestamp by less than a second. The package's own test expects a `replace` operation when a date property changes (https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/test/collection-diff/index.cjs#L507-L539). No upstream issue reports this.",
+    cause:
+      "`pushReplaces` compares two objects without own keys by `String()`, and the text of a date stops at whole seconds. The fix compares two dates by their time values.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` diffs two objects whose `at` dates differ by one millisecond. `holds` requires one `replace` operation.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { diff } from "./package/packages/collection-diff/index.mjs";\n\nconst changes = diff({ at: new Date(1) }, { at: new Date(2) });\nconsole.log(JSON.stringify({ operations: changes.filter((change) => change.op === "replace").length }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.operations === 1;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/packages/collection-diff/index.cjs b/packages/collection-diff/index.cjs\nindex b74099de..0cf91d7a 100644\n--- a/packages/collection-diff/index.cjs\n+++ b/packages/collection-diff/index.cjs\n@@ -169,6 +169,10 @@ function diff(obj1, obj2, pathConverter) {\n         Object(obj2AtKey) !== obj2AtKey || differentTypes(obj1AtKey, obj2AtKey)\n       ) {\n         pushReplace(path, diffs, obj2AtKey);\n+      } else if (obj1AtKey instanceof Date) {\n+        if (obj1AtKey.getTime() !== obj2AtKey.getTime()) {\n+          pushReplace(path, diffs, obj2AtKey);\n+        }\n       } else {\n         if(!Object.keys(obj1AtKey).length &&\n           !Object.keys(obj2AtKey).length &&\ndiff --git a/packages/collection-diff/index.mjs b/packages/collection-diff/index.mjs\nindex 4a847874..914165bf 100644\n--- a/packages/collection-diff/index.mjs\n+++ b/packages/collection-diff/index.mjs\n@@ -164,6 +164,10 @@ function diff(obj1, obj2, pathConverter) {\n         Object(obj2AtKey) !== obj2AtKey || differentTypes(obj1AtKey, obj2AtKey)\n       ) {\n         pushReplace(path, diffs, obj2AtKey);\n+      } else if (obj1AtKey instanceof Date) {\n+        if (obj1AtKey.getTime() !== obj2AtKey.getTime()) {\n+          pushReplace(path, diffs, obj2AtKey);\n+        }\n       } else {\n         if(!Object.keys(obj1AtKey).length &&\n           !Object.keys(obj2AtKey).length &&\n",
+  },
+  {
+    name: "just-diff",
+    version: "6.0.2",
+    slug: "just-diff-json-pointer-escape",
+    file: "packages/collection-diff/index.mjs",
+    line: 194,
+    project: "just-diff",
+    title: "jsonPatchPathConverter left a slash in a key unescaped",
+    summary:
+      '`diff({}, {"a/b": 1}, jsonPatchPathConverter)` returned the path `/a/b`, which JSON Pointer reads as key `b` inside key `a`. The correct path is `/a~1b`.',
+    example:
+      "A JSON Patch consumer that receives this patch adds `b` under `a` and never creates the key `a/b`. The README says the converter generates JSON Patch standard paths (https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/README.md#L180-L182), and RFC 6901 section 3 requires `~` to be written as `~0` and `/` as `~1` (https://www.rfc-editor.org/rfc/rfc6901#section-3). Upstream issue: https://github.com/angus-c/just/issues/631.",
+    cause:
+      "`jsonPatchPathConverter` joins the keys with `/` and escapes nothing. The fix escapes `~` and `/` in each key before the join.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` diffs `{}` against an object with the key `a/b` and reads the path of the `add` operation. `holds` requires `/a~1b`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { diff, jsonPatchPathConverter } from "./package/packages/collection-diff/index.mjs";\n\nconst changes = diff({}, { "a/b": 1 }, jsonPatchPathConverter);\nconsole.log(JSON.stringify({ path: changes[0].path }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.path === "/a~1b";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/packages/collection-diff/index.cjs b/packages/collection-diff/index.cjs\nindex b74099de..e97d3e72 100644\n--- a/packages/collection-diff/index.cjs\n+++ b/packages/collection-diff/index.cjs\n@@ -196,7 +196,9 @@ function diff(obj1, obj2, pathConverter) {\n }\n \n function jsonPatchPathConverter(arrayPath) {\n-  return [''].concat(arrayPath).join('/');\n+  return [''].concat(arrayPath.map(function(key) {\n+    return String(key).replace(/~/g, '~0').replace(/\\//g, '~1');\n+  })).join('/');\n }\n \n function differentTypes(a, b) {\ndiff --git a/packages/collection-diff/index.mjs b/packages/collection-diff/index.mjs\nindex 4a847874..07802694 100644\n--- a/packages/collection-diff/index.mjs\n+++ b/packages/collection-diff/index.mjs\n@@ -191,7 +191,9 @@ function diff(obj1, obj2, pathConverter) {\n }\n \n function jsonPatchPathConverter(arrayPath) {\n-  return [''].concat(arrayPath).join('/');\n+  return [''].concat(arrayPath.map(function(key) {\n+    return String(key).replace(/~/g, '~0').replace(/\\//g, '~1');\n+  })).join('/');\n }\n \n function differentTypes(a, b) {\n",
+  },
+  {
+    name: "just-flatten-it",
+    version: "5.2.0",
+    slug: "just-flatten-it-depth-shared",
+    file: "packages/array-flatten/index.mjs",
+    line: 17,
+    project: "just-flatten-it",
+    title: "flatten with depth 1 left the first nested array in place",
+    summary:
+      "`flatten([[1], [2], 3], 1)` returned `[[1], 2, 3]`. Every element sits one level deep, so the result should be `[1, 2, 3]`.",
+    example:
+      "A caller that flattens a list of rows by one level gets the first row back as an array. The package's own test says `flatten` concatenates sub-arrays up to the given depth (https://github.com/angus-c/just/blob/d8c5dd18941062d8db7e9310ecc8f53fd607df54/test/array-flatten/index.cjs#L39-L51). Upstream issue: https://github.com/angus-c/just/issues/564.",
+    cause:
+      "`flattenHelper` keeps one `depth` counter for the whole input and lowers it each time it opens any array, so the budget runs out after the first few arrays. The fix stores the remaining depth next to each stacked item.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` flattens `[[1], [2], 3]` with depth 1 and serialises the result. `holds` requires `[1,2,3]`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import flatten from "./package/packages/array-flatten/index.mjs";\n\nconsole.log(JSON.stringify({ result: JSON.stringify(flatten([[1], [2], 3], 1)) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.result === "[1,2,3]";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/packages/array-flatten/index.cjs b/packages/array-flatten/index.cjs\nindex 78f05336..94224374 100644\n--- a/packages/array-flatten/index.cjs\n+++ b/packages/array-flatten/index.cjs\n@@ -7,14 +7,21 @@ module.exports = flatten;\n \n function flattenHelper(arr, depth) {\n   var stack = arr.slice();\n+  var depths = [];\n+  for (var i = 0; i < stack.length; i++) {\n+    depths.push(depth);\n+  }\n   var result = [];\n \n   while (stack.length) {\n     var item = stack.pop();\n+    var itemDepth = depths.pop();\n \n-    if (Array.isArray(item) && depth > 0) {\n-      stack.push.apply(stack, item);\n-      depth--;\n+    if (Array.isArray(item) && itemDepth > 0) {\n+      for (var j = 0; j < item.length; j++) {\n+        stack.push(item[j]);\n+        depths.push(itemDepth - 1);\n+      }\n     } else {\n       result.push(item);\n     }\ndiff --git a/packages/array-flatten/index.mjs b/packages/array-flatten/index.mjs\nindex f109b5d9..0b38727e 100644\n--- a/packages/array-flatten/index.mjs\n+++ b/packages/array-flatten/index.mjs\n@@ -7,14 +7,21 @@ var arrayFlatten = flatten;\n \n function flattenHelper(arr, depth) {\n   var stack = arr.slice();\n+  var depths = [];\n+  for (var i = 0; i < stack.length; i++) {\n+    depths.push(depth);\n+  }\n   var result = [];\n \n   while (stack.length) {\n     var item = stack.pop();\n+    var itemDepth = depths.pop();\n \n-    if (Array.isArray(item) && depth > 0) {\n-      stack.push.apply(stack, item);\n-      depth--;\n+    if (Array.isArray(item) && itemDepth > 0) {\n+      for (var j = 0; j < item.length; j++) {\n+        stack.push(item[j]);\n+        depths.push(itemDepth - 1);\n+      }\n     } else {\n       result.push(item);\n     }\n",
+  },
+  {
+    name: "microdiff",
+    bundle: "node",
+    version: "1.6.0",
+    slug: "microdiff-boxed-string-coercion",
+    file: "index.ts",
+    line: 95,
+    project: "Microdiff",
+    title: "diff reported no change between the boxed strings 1 and 1.0",
+    summary:
+      '`diff({id: new String("1")}, {id: new String("1.0")})` returned `[]`, although the two strings differ.',
+    example:
+      'Two `String` objects whose text parses to the same number compare as equal, so a change from `"1"` to `"1.0"` or from `""` to `" "` goes unreported. The package\'s own tests compare boxed primitives by value. Equal string classes give no difference and unequal number classes give a `CHANGE` (https://github.com/AsyncBanana/microdiff/blob/0949d1c556d45fda23f567f33f91cb838b88bfb2/tests/class-primitives.js#L5-L31). Upstream pull request: https://github.com/AsyncBanana/microdiff/pull/63.',
+    cause:
+      "`diff` compares rich types as numbers unless the old value converts to `NaN`, and a numeric-looking `String` object converts to a number. The fix compares `String` objects as text.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      '`check` diffs two objects whose `id` values are `new String("1")` and `new String("1.0")` and counts the `CHANGE` entries. `holds` requires one.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import diff from "./module.js";\n\nconst changes = diff({ id: new String("1") }, { id: new String("1.0") });\nconsole.log(JSON.stringify({ changed: changes.filter((change) => change.type === "CHANGE").length }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.changed === 1;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      'diff --git a/index.ts b/index.ts\nindex 76b5862..ab28953 100644\n--- a/index.ts\n+++ b/index.ts\n@@ -89,7 +89,9 @@ export default function diff(\n \t\t\t\t(temporalTypes.includes(objConstructor) &&\n \t\t\t\t\tString(value) === String(newValue)) ||\n \t\t\t\t(richTypes.includes(objConstructor) &&\n-\t\t\t\t\t(isNaN(value) ? value + "" === newValue + "" : +value === +newValue))\n+\t\t\t\t\t(objConstructor === "String" || isNaN(value)\n+\t\t\t\t\t\t? value + "" === newValue + ""\n+\t\t\t\t\t\t: +value === +newValue))\n \t\t\t)\n \t\t) {\n \t\t\tdiffs.push({\n',
+  },
+  {
+    name: "microdiff",
+    bundle: "node",
+    version: "1.6.0",
+    slug: "microdiff-object-to-date",
+    file: "index.ts",
+    line: 66,
+    project: "Microdiff",
+    title: "diff reported no change when an empty object became a date",
+    summary:
+      "`diff({at: {}}, {at: new Date(5)})` returned `[]`. The reverse call reports a `CHANGE` at `at`.",
+    example:
+      "A record whose `at` field goes from `{}` to a date looks unchanged. The README promises full support for objects like `new Date()` (https://github.com/AsyncBanana/microdiff/blob/0949d1c556d45fda23f567f33f91cb838b88bfb2/README.md#L21), and the package's own test expects a `CHANGE` in both directions when only one side is a date (https://github.com/AsyncBanana/microdiff/blob/0949d1c556d45fda23f567f33f91cb838b88bfb2/tests/dates.js#L19-L36). Pull request https://github.com/AsyncBanana/microdiff/pull/58 proposed a fix and was closed without a maintainer reply.",
+    cause:
+      "`diff` looks up the constructor of the old value only. When the old value is a plain object it walks into the new value, and a date has no enumerable keys. The fix also reads the constructor of the new value and stops the walk when it names a rich type.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` diffs `{at: {}}` against `{at: new Date(5)}` and counts the `CHANGE` entries. `holds` requires one.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import diff from "./module.js";\n\nconst changes = diff({ at: {} }, { at: new Date(5) });\nconsole.log(JSON.stringify({ changed: changes.filter((change) => change.type === "CHANGE").length }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.changed === 1;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/index.ts b/index.ts\nindex 76b5862..ad190bb 100644\n--- a/index.ts\n+++ b/index.ts\n@@ -60,12 +60,19 @@ export default function diff(\n \t\t\t\t? Object.getPrototypeOf(value)?.constructor?.name\n \t\t\t\t: undefined;\n \n+\t\tconst newObjConstructor =\n+\t\t\tareCompatibleObjects && newValue\n+\t\t\t\t? Object.getPrototypeOf(newValue)?.constructor?.name\n+\t\t\t\t: undefined;\n+\n \t\tif (\n \t\t\tvalue &&\n \t\t\tnewValue &&\n \t\t\tareCompatibleObjects &&\n \t\t\t!richTypes.includes(objConstructor) &&\n \t\t\t!temporalTypes.includes(objConstructor) &&\n+\t\t\t!richTypes.includes(newObjConstructor) &&\n+\t\t\t!temporalTypes.includes(newObjConstructor) &&\n \t\t\t(!options.cyclesFix || !_stack.includes(value))\n \t\t) {\n \t\t\t// Recurse into objects and arrays\n",
+  },
+  {
+    name: "microdiff",
+    bundle: "node",
+    version: "1.6.0",
+    slug: "microdiff-prototype-named-key",
+    file: "index.ts",
+    line: 105,
+    project: "Microdiff",
+    title: "diff reported no change when a key named toString was added",
+    summary:
+      "`diff({}, {toString: 1})` returned `[]`. The new object has one more key, so the result should hold one `CREATE` entry.",
+    example:
+      "A form state that gains a field named `toString` or `constructor` looks unchanged. The README says a property that exists only in the new object produces a `CREATE` difference (https://github.com/AsyncBanana/microdiff/blob/0949d1c556d45fda23f567f33f91cb838b88bfb2/README.md#L34-L47). Upstream pull request: https://github.com/AsyncBanana/microdiff/pull/60.",
+    cause:
+      "`diff` tests for a key with the `in` operator, which also finds the methods every object inherits from `Object.prototype`. The fix tests for own properties on both sides.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` diffs `{}` against `{toString: 1}` and counts the `CREATE` entries. `holds` requires one.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import diff from "./module.js";\n\nconst changes = diff({}, { toString: 1 });\nconsole.log(JSON.stringify({ created: changes.filter((change) => change.type === "CREATE").length }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.created === 1;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      'diff --git a/index.ts b/index.ts\nindex 76b5862..acb1e66 100644\n--- a/index.ts\n+++ b/index.ts\n@@ -27,6 +27,9 @@ const richTypes = ["Date", "RegExp", "String", "Number"];\n \n const temporalTypes = Object.getOwnPropertyNames(globalThis.Temporal || {});\n \n+const hasOwn = (obj: object, key: string) =>\n+\tObject.prototype.hasOwnProperty.call(obj, key);\n+\n export default function diff(\n \tobj: Record<string, any> | any[],\n \tnewObj: Record<string, any> | any[],\n@@ -39,7 +42,8 @@ export default function diff(\n \tfor (const key in obj) {\n \t\tconst value = obj[key];\n \t\tconst path = isObjArray ? +key : key;\n-\t\tif (!(key in newObj)) {\n+\t\tif (!hasOwn(obj, key)) continue;\n+\t\tif (!hasOwn(newObj, key)) {\n \t\t\tdiffs.push({\n \t\t\t\ttype: "REMOVE",\n \t\t\t\tpath: [path],\n@@ -103,7 +107,7 @@ export default function diff(\n \n \tconst isNewObjArray = Array.isArray(newObj);\n \tfor (const key in newObj) {\n-\t\tif (!(key in obj)) {\n+\t\tif (hasOwn(newObj, key) && !hasOwn(obj, key)) {\n \t\t\tdiffs.push({\n \t\t\t\ttype: "CREATE",\n \t\t\t\tpath: [isNewObjArray ? +key : key],\n',
+  },
+  {
+    name: "natural-compare-lite",
+    version: "1.4.1",
+    slug: "natural-compare-lite-large-integers-equal",
+    file: "index.js",
+    line: 24,
+    project: "natural-compare-lite",
+    title: "naturalCompare reported two different large integers as equal",
+    summary:
+      '`naturalCompare("file9007199254740992", "file9007199254740993")` returned `0`. The first name holds the smaller number, so the result should be `-1`.',
+    example:
+      "File names that carry 64-bit ids keep their input order instead of sorting by id. The README says the function returns whether a string comes before, after, or is the same as the other (https://github.com/litejs/natural-compare-lite/blob/a8e1e32c85713ba7d079445207a808ce6f4852f9/README.md#L26-L29), and these two strings are not the same. Upstream issue: https://github.com/litejs/natural-compare-lite/issues/15.",
+    cause:
+      "`getCode` converts each digit run to a JavaScript number, and runs above 2^53 round to the same value. The fix keeps the digit runs as strings and compares them by length and then by text.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` compares `file9007199254740992` with `file9007199254740993`. `holds` requires `-1`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import naturalCompare from "./package/index.js";\n\nconsole.log(JSON.stringify({ order: naturalCompare("file9007199254740992", "file9007199254740993") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.order === -1;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 93a0744..2213fbe 100644\n--- a/index.js\n+++ b/index.js\n@@ -21,7 +21,7 @@ var naturalCompare = function(a, b) {\n \tfunction getCode(str, pos, code) {\n \t\tif (code) {\n \t\t\tfor (i = pos; code = getCode(str, i), code < 76 && code > 65;) ++i;\n-\t\t\treturn +str.slice(pos - 1, i)\n+\t\t\treturn str.slice(pos - 1, i)\n \t\t}\n \t\tcode = alphabet && pos < str.length ? alphabet.indexOf(str.charAt(pos)) : -1\n \t\tif (code > -1) return code + 76    // alphabet sits right after 0-9\n@@ -46,6 +46,7 @@ var naturalCompare = function(a, b) {\n \t\t\tcodeA = getCode(a, posA, posA)\n \t\t\tcodeB = getCode(b, posB, posA = i)\n \t\t\tposB = i\n+\t\t\tif (codeA.length != codeB.length) return (codeA.length < codeB.length) ? -1 : 1\n \t\t}\n \n \t\tif (codeA != codeB) return (codeA < codeB) ? -1 : 1\n",
+  },
+  {
+    name: "natural-orderby",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "5.0.0",
+    slug: "natural-orderby-underscore-parsed-as-zero",
+    file: "src/utils/parseNumber.ts",
+    line: 5,
+    project: "natural-orderby",
+    title: "orderBy returned two different orders for the same three strings",
+    summary:
+      '`orderBy(["1", ".", "_"])` returned `1 . _` and `orderBy(["_", "1", "."])` returned `_ 1 .`. The same values must sort to the same order.',
+    example:
+      "A list that contains a lone underscore sorts differently depending on its input order, because `_` compares below `1`, `1` below `.` and `.` below `_`. The README says `compare()` defines the natural sort order and may be passed to `Array.prototype.sort()` (https://github.com/yobacca/natural-orderby/blob/0d4f0d30d7d50a3fded04b28af8b7eea4619d273/README.md#L352), which needs a consistent order. Upstream issue: https://github.com/yobacca/natural-orderby/issues/289.",
+    cause:
+      "`parseNumber` strips every underscore before `Number()`, so `_` becomes the empty string and parses as 0. The fix strips an underscore only between two digits.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` sorts two orderings of `1`, `.` and `_` with `orderBy` and compares the results. `holds` requires the same result for both.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { orderBy } from "./module.js";\n\nconsole.log(\n  JSON.stringify({\n    first: orderBy(["1", ".", "_"]).join(" "),\n    second: orderBy(["_", "1", "."]).join(" "),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.first === outputs.second;\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/src/utils/parseNumber.ts b/src/utils/parseNumber.ts\nindex cce8e44..6ef9e74 100644\n--- a/src/utils/parseNumber.ts\n+++ b/src/utils/parseNumber.ts\n@@ -2,7 +2,7 @@ import type { ParsedNumber } from '../types';\n \n export const parseNumber = (value: string): ParsedNumber | void => {\n   if (value.length !== 0) {\n-    const parsedNumber = Number(value.replace(/_/g, ''));\n+    const parsedNumber = Number(value.replace(/(?<=\\d)_(?=\\d)/g, ''));\n     if (!Number.isNaN(parsedNumber)) {\n       return parsedNumber;\n     }\n",
+  },
+  {
+    name: "yallist",
+    bundle: "node",
+    version: "5.0.0",
+    slug: "yallist-splice-inserts-after-tail",
+    file: "src/index.ts",
+    line: 377,
+    project: "yallist",
+    title: "splice inserted new items after the tail instead of before it",
+    summary:
+      'On a list of `a`, `b`, `c`, `splice(1, 1, "x")` left `a, c, x`. `Array.prototype.splice` leaves `a, x, c`.',
+    example:
+      "Replacing or inserting an item next to the last node moves it to the end of the list, so the order of the list is wrong. The README says `splice` works like `Array.splice` (https://github.com/isaacs/yallist/blob/a082c2dd872bb3cd8fb92359ed66605064957cd4/README.md#L141-L143). Upstream issue: https://github.com/isaacs/yallist/issues/45.",
+    cause:
+      "`splice` steps back one node to find the insertion point, but it skips that step when the walker is the tail. The fix always steps back, so new items go before the node at `start`.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      '`check` runs `splice(1, 1, "x")` on a list of `a`, `b`, `c` and joins the list. `holds` requires `a,x,c`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { Yallist } from "./module.js";\n\nconst list = Yallist.create(["a", "b", "c"]);\nlist.splice(1, 1, "x");\nconsole.log(JSON.stringify({ items: list.toArray().join(",") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.items === "a,x,c";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex 0152c5e..c821967 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -374,7 +374,7 @@ export class Yallist<T = unknown> {\n     }\n     if (!walker) {\n       walker = this.tail\n-    } else if (walker !== this.tail) {\n+    } else {\n       walker = walker.prev\n     }\n \n",
+  },
+  {
+    name: "yallist",
+    bundle: "node",
+    version: "5.0.0",
+    slug: "yallist-splice-start-past-end",
+    file: "src/index.ts",
+    line: 358,
+    project: "yallist",
+    title: "splice with a start past the end deleted the last item",
+    summary:
+      "On a list of `a`, `b`, `c`, `splice(5, 1)` removed `c`. `Array.prototype.splice` removes nothing when `start` is past the end.",
+    example:
+      "A caller that passes an index beyond the list loses the last item. The README says `splice` works like `Array.splice` (https://github.com/isaacs/yallist/blob/a082c2dd872bb3cd8fb92359ed66605064957cd4/README.md#L141-L143). Upstream issue: https://github.com/isaacs/yallist/issues/45.",
+    cause:
+      "`splice` clamps a `start` above the length to `length - 1`, which points at the last node. The fix clamps to `length`.",
+    action: "check()",
+    observation: "ok",
+    actual: false,
+    expected: true,
+    invariant: "holds",
+    property:
+      "`check` runs `splice(5, 1)` on a list of `a`, `b`, `c` and joins the list. `holds` requires `a,b,c`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ ok = FALSE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ ok = FALSE",
+    states: 2,
+    record:
+      'import { Yallist } from "./module.js";\n\nconst list = Yallist.create(["a", "b", "c"]);\nlist.splice(5, 1);\nconsole.log(JSON.stringify({ items: list.toArray().join(",") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet ok = false;\n\nexport const check = () => {\n  tested = true;\n  ok = outputs.items === "a,b,c";\n};\n\nexport const holds = () => !tested || ok;',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex 0152c5e..18d3b59 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -355,7 +355,7 @@ export class Yallist<T = unknown> {\n \n   splice(start: number, deleteCount: number = 0, ...nodes: T[]) {\n     if (start > this.length) {\n-      start = this.length - 1\n+      start = this.length\n     }\n     if (start < 0) {\n       start = this.length + start\n",
+  },
+  {
+    name: "date-format",
+    version: "4.0.14",
+    slug: "date-format-parse-day-before-month",
+    file: "lib/index.js",
+    line: 195,
+    project: "date-format",
+    title: "parse returned January 3 for a string that says January 31",
+    summary:
+      '`parse("dd MM yyyy hh:mm:ss.SSSO", "31 01 2020 12:00:00.000Z", base)` returned 2020-01-03 when `base` was a date in February.',
+    example:
+      "A caller parses `31 01 2020 12:00:00.000Z` with a day-first pattern and passes a February date for the missing values. The result is 2020-01-03T12:00:00.000Z instead of 2020-01-31T12:00:00.000Z. With no third argument the same happens whenever the current month has fewer than 31 days. The package's own `DATETIME_FORMAT` is day-first, and the README says `parse` can convert strings created using its format patterns: https://github.com/nomiddlename/date-format/blob/2bacc2fce473e39be33d40d4b18bc7ea18fe35d3/README.md?plain=1#L63. Issue https://github.com/nomiddlename/date-format/issues/67 fixed the same overflow for month-first patterns only. No open upstream issue found for the day-first case.",
+    cause:
+      "`extractDateParts` applies the fields in the order they appear in the pattern. A day-first pattern sets day 31 while the date still holds the base month. February has no day 31, so the date rolls into March and keeps day 3 after the month is set. The patch stores each matched value and then applies the fields in the fixed order year, month, day, time, offset.",
+    action: "checkParse()",
+    observation: "keepsDay",
+    actual: false,
+    expected: true,
+    invariant: "parsesDayFirst",
+    property:
+      "`checkParse` parses `31 01 2020 12:00:00.000Z` with the pattern `dd MM yyyy hh:mm:ss.SSSO` over the base date 2021-02-15T12:00:00Z and records the ISO string. `parsesDayFirst` requires 2020-01-31T12:00:00.000Z.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsDay = FALSE\n\nState 2: <checkParse>\n/\\ tested = TRUE\n/\\ keepsDay = FALSE",
+    states: 2,
+    record:
+      'import format from "./package/lib/index.js";\n\nconst date = format.parse(\n  "dd MM yyyy hh:mm:ss.SSSO",\n  "31 01 2020 12:00:00.000Z",\n  new Date("2021-02-15T12:00:00Z"),\n);\nconsole.log(JSON.stringify({ iso: date.toISOString() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsDay = false;\n\nexport const checkParse = () => {\n  tested = true;\n  keepsDay = outputs.iso === "2020-01-31T12:00:00.000Z";\n};\n\nexport const parsesDayFirst = () => !tested || keepsDay;',
+    patch:
+      "diff --git a/lib/index.js b/lib/index.js\nindex 08cd699..c35897f 100644\n--- a/lib/index.js\n+++ b/lib/index.js\n@@ -193,7 +193,13 @@ function extractDateParts(pattern, str, missingValuesDate) {\n   if (matches) {\n     var date = missingValuesDate || module.exports.now();\n     dateFns.forEach(function(f, i) {\n-      f.fn(date, matches[i + 1]);\n+      f.value = matches[i + 1];\n+    });\n+    // apply the fields from largest to smallest, whatever their order in the pattern\n+    matchers.forEach(function(m) {\n+      if (m.index > -1) {\n+        m.fn(date, m.value);\n+      }\n     });\n \n     return date;\n",
+  },
+  {
+    name: "rrule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.8.1",
+    slug: "rrule-byhour-duplicate-values",
+    file: "src/parseoptions.ts",
+    line: 181,
+    project: "rrule",
+    title: "all returned a date twice when BYHOUR listed the same hour twice",
+    summary:
+      '`rrulestr("DTSTART:20191028T060700Z\\nRRULE:FREQ=DAILY;BYHOUR=8,15,8;COUNT=3").all()` returned 08:07 on October 28 twice and never reached October 29.',
+    example:
+      "A daily rule with `BYHOUR=8,15,8` and `COUNT=3` returns 2019-10-28T08:07, 2019-10-28T08:07 and 2019-10-28T15:07. The repeated hour yields a repeated date, and the duplicate uses up one of the three `COUNT` slots. python-dateutil returns October 28 at 08:07 and 15:07, then October 29 at 08:07. The README says rrule.js supports the iCalendar RFC recurrence rules and is a port of python-dateutil: https://github.com/jkbrzt/rrule/blob/9f2061febeeb363d03352efe33d30c33073a0242/README.md?plain=1#L12-L16. RFC 5545 section 3.8.5.3 says the recurrence set holds each instance once: https://datatracker.ietf.org/doc/html/rfc5545#section-3.8.5.3. Upstream issue: https://github.com/jkbrzt/rrule/issues/671.",
+    cause:
+      "`parseOptions` keeps the `byhour`, `byminute` and `bysecond` arrays as given. The time set gets one entry per array element, so a repeated value produces the same time twice. python-dateutil stores these options as sets. The patch removes repeated values from the three arrays.",
+    action: "checkHours()",
+    observation: "hasUniqueDates",
+    actual: false,
+    expected: true,
+    invariant: "returnsEachInstanceOnce",
+    property:
+      "`checkHours` expands a daily rule with `BYHOUR=8,15,8` and `COUNT=3` from 2019-10-28T06:07Z and records the dates. `returnsEachInstanceOnce` requires 08:07 and 15:07 on October 28, then 08:07 on October 29.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ hasUniqueDates = FALSE\n\nState 2: <checkHours>\n/\\ tested = TRUE\n/\\ hasUniqueDates = FALSE",
+    states: 2,
+    record:
+      'import { rrulestr } from "./module.js";\n\nconst dates = rrulestr("DTSTART:20191028T060700Z\\nRRULE:FREQ=DAILY;BYHOUR=8,15,8;COUNT=3")\n  .all((_date, index) => index < 8)\n  .map((date) => date.toISOString());\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet hasUniqueDates = false;\n\nexport const checkHours = () => {\n  tested = true;\n  hasUniqueDates = outputs.dates === "2019-10-28T08:07:00.000Z 2019-10-28T15:07:00.000Z 2019-10-29T08:07:00.000Z";\n};\n\nexport const returnsEachInstanceOnce = () => !tested || hasUniqueDates;',
+    patch:
+      "diff --git a/src/parseoptions.ts b/src/parseoptions.ts\nindex 60e2567..ab9b75c 100644\n--- a/src/parseoptions.ts\n+++ b/src/parseoptions.ts\n@@ -180,6 +180,10 @@ export function parseOptions(options: Partial<Options>) {\n     opts.byhour = opts.freq < RRule.HOURLY ? [opts.dtstart.getUTCHours()] : null\n   } else if (isNumber(opts.byhour)) {\n     opts.byhour = [opts.byhour]\n+  } else {\n+    opts.byhour = opts.byhour.filter(\n+      (value, index, list) => list.indexOf(value) === index\n+    )\n   }\n \n   // byminute\n@@ -188,6 +192,10 @@ export function parseOptions(options: Partial<Options>) {\n       opts.freq < RRule.MINUTELY ? [opts.dtstart.getUTCMinutes()] : null\n   } else if (isNumber(opts.byminute)) {\n     opts.byminute = [opts.byminute]\n+  } else {\n+    opts.byminute = opts.byminute.filter(\n+      (value, index, list) => list.indexOf(value) === index\n+    )\n   }\n \n   // bysecond\n@@ -196,6 +204,10 @@ export function parseOptions(options: Partial<Options>) {\n       opts.freq < RRule.SECONDLY ? [opts.dtstart.getUTCSeconds()] : null\n   } else if (isNumber(opts.bysecond)) {\n     opts.bysecond = [opts.bysecond]\n+  } else {\n+    opts.bysecond = opts.bysecond.filter(\n+      (value, index, list) => list.indexOf(value) === index\n+    )\n   }\n \n   return { parsedOptions: opts as ParsedOptions }\n",
+  },
+  {
+    name: "rrule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.8.1",
+    slug: "rrule-byhour-unsorted-order",
+    file: "src/parseoptions.ts",
+    line: 211,
+    project: "rrule",
+    title: "all returned dates out of order for a BYHOUR list that was not sorted",
+    summary:
+      '`rrulestr("DTSTART:20210101T000000Z\\nRRULE:FREQ=DAILY;BYHOUR=18,6;COUNT=4").all()` returned 18:00 before 06:00 on each day.',
+    example:
+      "A daily rule with `BYHOUR=18,6` returns 2021-01-01T18:00, 2021-01-01T06:00, 2021-01-02T18:00, 2021-01-02T06:00. The dates go backwards in time. `after` and `between` also scan in that order, so `COUNT` and `UNTIL` cut the wrong instances. python-dateutil returns 06:00 before 18:00. The README says rrule.js supports the iCalendar RFC recurrence rules and is a port of python-dateutil: https://github.com/jkbrzt/rrule/blob/9f2061febeeb363d03352efe33d30c33073a0242/README.md?plain=1#L12-L16. The sub-daily time sets in the same code base are sorted: https://github.com/jkbrzt/rrule/blob/9f2061febeeb363d03352efe33d30c33073a0242/src/iterinfo/index.ts#L131-L147. No upstream issue found for the ordering.",
+    cause:
+      "`buildTimeset` builds the times of day in the order the `byhour`, `byminute` and `bysecond` options list them and never sorts the result. python-dateutil sorts this time set. The patch sorts it.",
+    action: "checkOrder()",
+    observation: "isChronological",
+    actual: false,
+    expected: true,
+    invariant: "returnsDatesInOrder",
+    property:
+      "`checkOrder` expands a daily rule with `BYHOUR=18,6` and `COUNT=4` from 2021-01-01 and records the dates. `returnsDatesInOrder` requires 06:00 and 18:00 on January 1, then 06:00 and 18:00 on January 2.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isChronological = FALSE\n\nState 2: <checkOrder>\n/\\ tested = TRUE\n/\\ isChronological = FALSE",
+    states: 2,
+    record:
+      'import { rrulestr } from "./module.js";\n\nconst dates = rrulestr("DTSTART:20210101T000000Z\\nRRULE:FREQ=DAILY;BYHOUR=18,6;COUNT=4")\n  .all((_date, index) => index < 8)\n  .map((date) => date.toISOString());\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isChronological = false;\n\nexport const checkOrder = () => {\n  tested = true;\n  isChronological = outputs.dates === "2021-01-01T06:00:00.000Z 2021-01-01T18:00:00.000Z 2021-01-02T06:00:00.000Z 2021-01-02T18:00:00.000Z";\n};\n\nexport const returnsDatesInOrder = () => !tested || isChronological;',
+    patch:
+      "diff --git a/src/parseoptions.ts b/src/parseoptions.ts\nindex 60e2567..3ed06a0 100644\n--- a/src/parseoptions.ts\n+++ b/src/parseoptions.ts\n@@ -8,7 +8,7 @@ import {\n   isWeekdayStr,\n } from './helpers'\n import { RRule, defaultKeys, DEFAULT_OPTIONS } from './rrule'\n-import { getWeekday, isDate, isValidDate } from './dateutil'\n+import { getWeekday, isDate, isValidDate, sort } from './dateutil'\n import { Weekday } from './weekday'\n import { Time } from './datetime'\n \n@@ -216,5 +216,7 @@ export function buildTimeset(opts: ParsedOptions) {\n     })\n   })\n \n+  sort(timeset)\n+\n   return timeset\n }\n",
+  },
+  {
+    name: "rrule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.8.1",
+    slug: "rrule-bysetpos-duplicate-dates",
+    file: "src/iter/poslist.ts",
+    line: 48,
+    project: "rrule",
+    title: "all returned the same date twice when two BYSETPOS values named one instance",
+    summary:
+      '`rrulestr("DTSTART:20210104T090000Z\\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;BYSETPOS=1,-2;COUNT=4").all()` returned each Monday twice and stopped after two weeks.',
+    example:
+      "Each week of the rule holds Monday and Wednesday. Position 1 and position -2 both name Monday. `all()` returns 2021-01-04, 2021-01-04, 2021-01-11, 2021-01-11. Each duplicate also uses up one of the four `COUNT` slots. python-dateutil returns the four Mondays January 4, 11, 18 and 25. The README says rrule.js supports the iCalendar RFC recurrence rules and is a port of python-dateutil: https://github.com/jkbrzt/rrule/blob/9f2061febeeb363d03352efe33d30c33073a0242/README.md?plain=1#L12-L16. RFC 5545 section 3.3.10 defines BYSETPOS as selecting the nth occurrence within the set of instances for one interval, and a set holds an instance once: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10. No upstream issue found.",
+    cause:
+      "`buildPoslist` checks for a duplicate with `includes(poslist, res)`, which compares `Date` objects by identity. A new `Date` is never identical to one already in the list, so the check never fires. The code carries a comment that asks whether to compare the actual date. The patch compares the time values.",
+    action: "checkSetPositions()",
+    observation: "hasUniqueDates",
+    actual: false,
+    expected: true,
+    invariant: "returnsEachInstanceOnce",
+    property:
+      "`checkSetPositions` expands a weekly rule on Monday and Wednesday with `BYSETPOS=1,-2` and `COUNT=4` from 2021-01-04 and records the dates. `returnsEachInstanceOnce` requires the four Mondays January 4, 11, 18 and 25.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ hasUniqueDates = FALSE\n\nState 2: <checkSetPositions>\n/\\ tested = TRUE\n/\\ hasUniqueDates = FALSE",
+    states: 2,
+    record:
+      'import { rrulestr } from "./module.js";\n\nconst dates = rrulestr("DTSTART:20210104T090000Z\\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;BYSETPOS=1,-2;COUNT=4")\n  .all((_date, index) => index < 8)\n  .map((date) => date.toISOString());\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet hasUniqueDates = false;\n\nexport const checkSetPositions = () => {\n  tested = true;\n  hasUniqueDates = outputs.dates === "2021-01-04T09:00:00.000Z 2021-01-11T09:00:00.000Z 2021-01-18T09:00:00.000Z 2021-01-25T09:00:00.000Z";\n};\n\nexport const returnsEachInstanceOnce = () => !tested || hasUniqueDates;',
+    patch:
+      "diff --git a/src/iter/poslist.ts b/src/iter/poslist.ts\nindex 6abf7e5..1f9c6a2 100644\n--- a/src/iter/poslist.ts\n+++ b/src/iter/poslist.ts\n@@ -1,6 +1,6 @@\n import { combine, fromOrdinal, sort } from '../dateutil'\n import Iterinfo from '../iterinfo/index'\n-import { pymod, isPresent, includes } from '../helpers'\n+import { pymod, isPresent } from '../helpers'\n import { Time } from '../datetime'\n \n export function buildPoslist(\n@@ -42,9 +42,9 @@ export function buildPoslist(\n     const time = timeset[timepos]\n     const date = fromOrdinal(ii.yearordinal + i)\n     const res = combine(date, time)\n-    // XXX: can this ever be in the array?\n-    // - compare the actual date instead?\n-    if (!includes(poslist, res)) poslist.push(res)\n+    if (!poslist.some((date) => date.getTime() === res.getTime())) {\n+      poslist.push(res)\n+    }\n   }\n \n   sort(poslist)\n",
+  },
+  {
+    name: "rrule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.8.1",
+    slug: "rrule-bysetpos-negative-out-of-range",
+    file: "src/iter/poslist.ts",
+    line: 38,
+    project: "rrule",
+    title: "all returned the first instance for a negative BYSETPOS beyond the size of the set",
+    summary:
+      '`rrulestr("DTSTART:20210101T090000Z\\nRRULE:FREQ=MONTHLY;BYMONTHDAY=15,31;BYSETPOS=-2;COUNT=3").all()` returned February 15, a month whose set has one instance only.',
+    example:
+      "The rule asks for the second to last of the 15th and the 31st in each month. January has both days, so January 15 is right. February has no 31st, so its set holds one instance and has no second to last. `all()` still returns 2021-02-15 and gives January 15, February 15, March 15. python-dateutil returns January 15, March 15, May 15. The README says rrule.js supports the iCalendar RFC recurrence rules and is a port of python-dateutil: https://github.com/jkbrzt/rrule/blob/9f2061febeeb363d03352efe33d30c33073a0242/README.md?plain=1#L12-L16. RFC 5545 section 3.3.10 defines each BYSETPOS value as the nth occurrence within the set of instances: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10. A positive position beyond the set already yields nothing. No upstream issue found.",
+    cause:
+      "`buildPoslist` resolves a negative position with `tmp.slice(daypos)[0]`. `slice` clamps a start index that lies before the array, so a position beyond the set returns the first element. The patch indexes from the end with `tmp[tmp.length + daypos]` and skips a position that has no element.",
+    action: "checkSetPositions()",
+    observation: "skipsShortMonths",
+    actual: false,
+    expected: true,
+    invariant: "ignoresMissingPositions",
+    property:
+      "`checkSetPositions` expands a monthly rule on days 15 and 31 with `BYSETPOS=-2` and `COUNT=3` from 2021-01-01 and records the dates. `ignoresMissingPositions` requires January 15, March 15 and May 15.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ skipsShortMonths = FALSE\n\nState 2: <checkSetPositions>\n/\\ tested = TRUE\n/\\ skipsShortMonths = FALSE",
+    states: 2,
+    record:
+      'import { rrulestr } from "./module.js";\n\nconst dates = rrulestr("DTSTART:20210101T090000Z\\nRRULE:FREQ=MONTHLY;BYMONTHDAY=15,31;BYSETPOS=-2;COUNT=3")\n  .all((_date, index) => index < 8)\n  .map((date) => date.toISOString());\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet skipsShortMonths = false;\n\nexport const checkSetPositions = () => {\n  tested = true;\n  skipsShortMonths = outputs.dates === "2021-01-15T09:00:00.000Z 2021-03-15T09:00:00.000Z 2021-05-15T09:00:00.000Z";\n};\n\nexport const ignoresMissingPositions = () => !tested || skipsShortMonths;',
+    patch:
+      "diff --git a/src/iter/poslist.ts b/src/iter/poslist.ts\nindex 6abf7e5..5e8dc3f 100644\n--- a/src/iter/poslist.ts\n+++ b/src/iter/poslist.ts\n@@ -32,12 +32,8 @@ export function buildPoslist(\n       if (!isPresent(val)) continue\n       tmp.push(val)\n     }\n-    let i: number\n-    if (daypos < 0) {\n-      i = tmp.slice(daypos)[0]\n-    } else {\n-      i = tmp[daypos]\n-    }\n+    const i = daypos < 0 ? tmp[tmp.length + daypos] : tmp[daypos]\n+    if (!isPresent(i)) continue\n \n     const time = timeset[timepos]\n     const date = fromOrdinal(ii.yearordinal + i)\n",
+  },
+  {
+    name: "rrule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.8.1",
+    slug: "rrule-fully-convertible-early-return",
+    file: "src/nlp/totext.ts",
+    line: 142,
+    project: "rrule",
+    title: "isFullyConvertibleToText returned true for a rule that toText cannot describe in full",
+    summary:
+      '`RRule.fromString("FREQ=DAILY;BYHOUR=9;BYMINUTE=30").isFullyConvertibleToText()` returned `true`, and `toText()` returned `every day at 9` with no hint that it dropped the minutes.',
+    example:
+      "A caller checks `isFullyConvertibleToText()` before it shows `toText()` to a user. For a daily rule at 09:30 the check returns `true` and the text reads `every day at 9`. The minutes are missing and the text has no `(~ approximate)` suffix. The README says the method tells whether all the options the rule has are convertible to text: https://github.com/jkbrzt/rrule/blob/9f2061febeeb363d03352efe33d30c33073a0242/README.md?plain=1#L596-L599. The `toString` comment says omitted options add `(~ approximate)`: https://github.com/jkbrzt/rrule/blob/9f2061febeeb363d03352efe33d30c33073a0242/src/nlp/totext.ts#L153-L159. Upstream issue: https://github.com/jkbrzt/rrule/issues/678.",
+    cause:
+      "`ToText.isFullyConvertible` loops over the rule's options. For the keys `dtstart`, `tzid`, `wkst` and `freq` it runs `return true`, which ends the whole check at the first such key. Every rule has `freq`, so options after it are never checked. The patch replaces `return true` with `continue`.",
+    action: "checkConvertible()",
+    observation: "reportsApproximate",
+    actual: false,
+    expected: true,
+    invariant: "flagsDroppedOptions",
+    property:
+      "`checkConvertible` builds the rule `FREQ=DAILY;BYHOUR=9;BYMINUTE=30` and records `isFullyConvertibleToText()` and `toText()`. `flagsDroppedOptions` requires `false` and the text `every day at 9 (~ approximate)`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ reportsApproximate = FALSE\n\nState 2: <checkConvertible>\n/\\ tested = TRUE\n/\\ reportsApproximate = FALSE",
+    states: 2,
+    record:
+      'import { RRule } from "./module.js";\n\nconst rule = RRule.fromString("FREQ=DAILY;BYHOUR=9;BYMINUTE=30");\nconsole.log(JSON.stringify({ result: rule.isFullyConvertibleToText() + " " + rule.toText() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet reportsApproximate = false;\n\nexport const checkConvertible = () => {\n  tested = true;\n  reportsApproximate = outputs.result === "false every day at 9 (~ approximate)";\n};\n\nexport const flagsDroppedOptions = () => !tested || reportsApproximate;',
+    patch:
+      "diff --git a/src/nlp/totext.ts b/src/nlp/totext.ts\nindex e77fd12..029f2c0 100644\n--- a/src/nlp/totext.ts\n+++ b/src/nlp/totext.ts\n@@ -139,7 +139,7 @@ export default class ToText {\n     if (rrule.origOptions.until && rrule.origOptions.count) return false\n \n     for (const key in rrule.origOptions) {\n-      if (contains(['dtstart', 'tzid', 'wkst', 'freq'], key)) return true\n+      if (contains(['dtstart', 'tzid', 'wkst', 'freq'], key)) continue\n       if (!contains(ToText.IMPLEMENTED[rrule.options.freq], key)) return false\n     }\n \n",
+  },
+  {
+    name: "rrule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.8.1",
+    slug: "rrule-minutely-byhour-skips-days",
+    file: "src/datetime.ts",
+    line: 177,
+    project: "rrule",
+    title: "all skipped matching days for a MINUTELY rule with BYDAY and BYHOUR",
+    summary:
+      '`rrulestr("DTSTART:20210104T190000Z\\nRRULE:FREQ=MINUTELY;INTERVAL=60;BYDAY=TU;BYHOUR=1;COUNT=3").all()` returned 2021-03-16 as the first date instead of 2021-01-05.',
+    example:
+      "The rule fires every 60 minutes on Tuesdays during hour 1, from Monday 2021-01-04 at 19:00 UTC. The first three dates should be the Tuesdays January 5, 12 and 19 at 01:00. `all()` returns March 16, May 25 and August 3 and skips ten Tuesdays in between. python-dateutil returns January 5, 12 and 19. The README says rrule.js supports the iCalendar RFC recurrence rules and is a port of python-dateutil: https://github.com/jkbrzt/rrule/blob/9f2061febeeb363d03352efe33d30c33073a0242/README.md?plain=1#L12-L16. Upstream issues: https://github.com/jkbrzt/rrule/issues/600 and https://github.com/jkbrzt/rrule/issues/674.",
+    cause:
+      "When the minute counter overflows, `addMinutes` carries into the hour with `addHours(hourDiv, false, byhour)`. That call keeps adding `hourDiv` hours until the hour is in `byhour`. After a filtered day the carry is several hours, so the loop jumps in steps of that size and passes over whole days. `addSeconds` carries into `addMinutes` the same way. python-dateutil carries once and lets the outer loop test `byhour`. The patch passes empty filters to the carry calls so they add the carry once.",
+    action: "checkMinutely()",
+    observation: "findsEveryTuesday",
+    actual: false,
+    expected: true,
+    invariant: "visitsEachMatchingDay",
+    property:
+      "`checkMinutely` expands a minutely rule with `INTERVAL=60`, `BYDAY=TU`, `BYHOUR=1` and `COUNT=3` from Monday 2021-01-04T19:00Z and records the dates. `visitsEachMatchingDay` requires 01:00 on January 5, 12 and 19.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ findsEveryTuesday = FALSE\n\nState 2: <checkMinutely>\n/\\ tested = TRUE\n/\\ findsEveryTuesday = FALSE",
+    states: 2,
+    record:
+      'import { rrulestr } from "./module.js";\n\nconst dates = rrulestr("DTSTART:20210104T190000Z\\nRRULE:FREQ=MINUTELY;INTERVAL=60;BYDAY=TU;BYHOUR=1;COUNT=3")\n  .all((_date, index) => index < 8)\n  .map((date) => date.toISOString());\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet findsEveryTuesday = false;\n\nexport const checkMinutely = () => {\n  tested = true;\n  findsEveryTuesday = outputs.dates === "2021-01-05T01:00:00.000Z 2021-01-12T01:00:00.000Z 2021-01-19T01:00:00.000Z";\n};\n\nexport const visitsEachMatchingDay = () => !tested || findsEveryTuesday;',
+    patch:
+      "diff --git a/src/datetime.ts b/src/datetime.ts\nindex a542047..1f2753d 100644\n--- a/src/datetime.ts\n+++ b/src/datetime.ts\n@@ -174,7 +174,7 @@ export class DateTime extends Time {\n       const { div: hourDiv, mod: minuteMod } = divmod(this.minute, 60)\n       if (hourDiv) {\n         this.minute = minuteMod\n-        this.addHours(hourDiv, false, byhour)\n+        this.addHours(hourDiv, false, [])\n       }\n \n       if (\n@@ -207,7 +207,7 @@ export class DateTime extends Time {\n       const { div: minuteDiv, mod: secondMod } = divmod(this.second, 60)\n       if (minuteDiv) {\n         this.second = secondMod\n-        this.addMinutes(minuteDiv, false, byhour, byminute)\n+        this.addMinutes(minuteDiv, false, [], [])\n       }\n \n       if (\n",
+  },
+  {
+    name: "strftime",
+    version: "0.10.3",
+    slug: "strftime-day-of-year-midnight",
+    file: "strftime.js",
+    line: 558,
+    project: "strftime",
+    title: "The %j specifier returned 000 for midnight on January 1",
+    summary:
+      '`strftime.utc()("%j", new Date("2021-01-01T00:00:00Z"))` returned `000` instead of `001`.',
+    example:
+      "A caller formats midnight UTC on 2021-01-01 with `%j` and gets `000`. One millisecond later the result is `001`. Midnight on December 31 gives `364` instead of `365`. When the system time zone has no daylight saving time, every date at exactly 00:00:00.000 is one day short. The README says `%j` is the day of the year in the range 001-366: https://github.com/samsonjs/strftime/blob/8db2211a2f700e7a99933959da88df0ea72b9851/Readme.md?plain=1#L127. No upstream issue found.",
+    cause:
+      "The `%j` case rounds the time elapsed since the start of the year up with `Math.ceil`. At exactly midnight the elapsed time is a whole number of days, so nothing rounds up and the result is one short. The start of the year also comes from `new Date(year, 0, 1)`, which maps years 0 to 99 to 1900 to 1999. The patch counts whole calendar days between the date and January 1 of the same year and adds one.",
+    action: "checkDayOfYear()",
+    observation: "isFirstDay",
+    actual: false,
+    expected: true,
+    invariant: "countsDaysFromOne",
+    property:
+      "`checkDayOfYear` formats 2021-01-01T00:00:00Z with `%j` in UTC mode and records the text. `countsDaysFromOne` requires `001`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isFirstDay = FALSE\n\nState 2: <checkDayOfYear>\n/\\ tested = TRUE\n/\\ isFirstDay = FALSE",
+    states: 2,
+    record:
+      'import strftime from "./package/strftime.js";\n\nconst text = strftime.utc()("%j", new Date("2021-01-01T00:00:00Z"));\nconsole.log(JSON.stringify({ text }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isFirstDay = false;\n\nexport const checkDayOfYear = () => {\n  tested = true;\n  isFirstDay = outputs.text === "001";\n};\n\nexport const countsDaysFromOne = () => !tested || isFirstDay;',
+    patch:
+      "diff --git a/strftime.js b/strftime.js\nindex de354eb..ba75726 100644\n--- a/strftime.js\n+++ b/strftime.js\n@@ -554,8 +554,11 @@\n                         // '000'\n                         // case 'j':\n                         case 106:\n-                            var y = new Date(date.getFullYear(), 0, 1);\n-                            var day = Math.ceil((date.getTime() - y.getTime()) / (1000 * 60 * 60 * 24));\n+                            var startOfDay = new Date(0);\n+                            startOfDay.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());\n+                            var startOfYear = new Date(0);\n+                            startOfYear.setUTCFullYear(date.getFullYear(), 0, 1);\n+                            var day = Math.round((startOfDay.getTime() - startOfYear.getTime()) / (1000 * 60 * 60 * 24)) + 1;\n                             resultString += padTill3(day);\n                             break;\n \n",
+  },
+  {
+    name: "strftime",
+    version: "0.10.3",
+    slug: "strftime-milliseconds-before-epoch",
+    file: "strftime.js",
+    line: 449,
+    project: "strftime",
+    title: "The %L specifier returned a negative number for dates before 1970",
+    summary:
+      '`strftime.utc()("%L", new Date("1969-12-31T23:59:59.999Z"))` returned `00-1` instead of `999`.',
+    example:
+      "A caller formats 1969-12-31T23:59:59.999Z with `%S.%L` and gets `59.00-1`. The seconds are right and the milliseconds are not. Every date before 1970 with a fractional second gives a negative value. The README says `%L` is the milliseconds, padded to 3 digits: https://github.com/samsonjs/strftime/blob/8db2211a2f700e7a99933959da88df0ea72b9851/Readme.md?plain=1#L132. No upstream issue found.",
+    cause:
+      "The `%L` case computes `timestamp % 1000`. The remainder of a negative timestamp is negative in JavaScript. The patch reads the milliseconds from the date object, as the other fields do.",
+    action: "checkMilliseconds()",
+    observation: "isPadded",
+    actual: false,
+    expected: true,
+    invariant: "formatsMilliseconds",
+    property:
+      "`checkMilliseconds` formats 1969-12-31T23:59:59.999Z with `%L` in UTC mode and records the text. `formatsMilliseconds` requires `999`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isPadded = FALSE\n\nState 2: <checkMilliseconds>\n/\\ tested = TRUE\n/\\ isPadded = FALSE",
+    states: 2,
+    record:
+      'import strftime from "./package/strftime.js";\n\nconst text = strftime.utc()("%L", new Date("1969-12-31T23:59:59.999Z"));\nconsole.log(JSON.stringify({ text }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isPadded = false;\n\nexport const checkMilliseconds = () => {\n  tested = true;\n  isPadded = outputs.text === "999";\n};\n\nexport const formatsMilliseconds = () => !tested || isPadded;',
+    patch:
+      "diff --git a/strftime.js b/strftime.js\nindex de354eb..3a21e50 100644\n--- a/strftime.js\n+++ b/strftime.js\n@@ -446,7 +446,7 @@\n                         // '000'\n                         // case 'L':\n                         case 76:\n-                            resultString += padTill3(Math.floor(timestamp % 1000));\n+                            resultString += padTill3(date.getMilliseconds());\n                             break;\n \n                         // '00'\n",
+  },
+  {
+    name: "card-validator",
+    bundle: "node",
+    entry: "src/postal-code.ts",
+    version: "10.0.4",
+    slug: "card-validator-postal-code-counts-whitespace",
+    file: "src/postal-code.ts",
+    line: 25,
+    project: "card-validator",
+    title: "postalCode counted surrounding spaces toward the minimum length",
+    summary:
+      '`postalCode("1   ", { minLength: 3 })` returned `isValid: true`. The value holds one character besides white space, so it is shorter than the minimum.',
+    example:
+      'A form field holds a single digit followed by spaces. `valid.postalCode("1   ", { minLength: 3 })` reports a valid postal code. The README says the check "ignores leading/trailing whitespace" and that `minLength` verifies "that the characters for the specified length are all alphanumeric": https://github.com/braintree/card-validator/blob/13349415e31d53e72029db96cc279570612ffd42/README.md?plain=1#L348-L357',
+    cause:
+      "The length check used the raw string and the character check used the trimmed string. Padding spaces met the length, and the one remaining character met the alphanumeric test. The patch trims once and uses the trimmed string for both checks.",
+    action: "checkPaddedPostalCode()",
+    observation: "rejectsPadded",
+    actual: false,
+    expected: true,
+    invariant: "ignoresPaddingInLength",
+    property:
+      '`checkPaddedPostalCode` validates `"1   "` with `minLength` 3. `ignoresPaddingInLength` requires `isValid` to be false.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsPadded = FALSE\n\nState 2: <checkPaddedPostalCode>\n/\\ tested = TRUE\n/\\ rejectsPadded = FALSE",
+    states: 2,
+    record:
+      'import { postalCode } from "./module.js";\n\nconsole.log(JSON.stringify({ isValid: postalCode("1   ", { minLength: 3 }).isValid }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsPadded = false;\n\nexport const checkPaddedPostalCode = () => {\n  tested = true;\n  rejectsPadded = outputs.isValid === false;\n};\n\nexport const ignoresPaddingInLength = () => !tested || rejectsPadded;',
+    patch:
+      'diff --git a/src/postal-code.ts b/src/postal-code.ts\nindex 8bbd2c5..2fbe7b8 100644\n--- a/src/postal-code.ts\n+++ b/src/postal-code.ts\n@@ -22,9 +22,13 @@ export function postalCode(\n \n   if (typeof value !== "string") {\n     return verification(false, false);\n-  } else if (value.length < minLength) {\n+  }\n+\n+  const trimmed = value.trim();\n+\n+  if (trimmed.length < minLength) {\n     return verification(false, true);\n-  } else if (!ALPHANUM.test(value.trim().slice(0, minLength))) {\n+  } else if (!ALPHANUM.test(trimmed.slice(0, minLength))) {\n     return verification(false, true);\n   }\n \n',
+  },
+  {
+    name: "cbor",
+    dependencies: ["nofilter@3.1.0"],
+    version: "11.0.1",
+    slug: "cbor-decode-empty-bignum",
+    file: "packages/cbor/lib/utils.js",
+    line: 202,
+    project: "node-cbor",
+    title: "cbor.decodeFirstSync failed to convert an empty bignum to zero",
+    summary:
+      '`cbor.decodeFirstSync(Buffer.from("c240", "hex"))` returned a `Tagged` object with the error `Cannot convert 0x to a BigInt`. The correct result is `0n`.',
+    example:
+      'The bytes `c2 40` are tag 2 around an empty byte string, which is the bignum zero. node-cbor returns an unconverted `Tagged` value with `err` set. The README says the package implements RFC 8949: https://github.com/hildjj/node-cbor/blob/ac9404b46c1d67e1a8e22c9db3777ca659dd11a3/packages/cbor/README.md?plain=1#L3 . RFC 8949 section 3.4.3 says that leaving out leading zeroes "yields a zero-length byte string for the bignum value 0": https://www.rfc-editor.org/rfc/rfc8949.html#section-3.4.3',
+    cause:
+      "`bufferToBigInt` builds the string `0x` plus the hex digits and passes it to `BigInt`. An empty buffer gives the string `0x`, which `BigInt` rejects. The patch returns zero for an empty buffer.",
+    action: "checkEmptyBignum()",
+    observation: "decodesZero",
+    actual: false,
+    expected: true,
+    invariant: "readsEmptyBignumAsZero",
+    property:
+      "`checkEmptyBignum` decodes the bytes `c2 40`. `readsEmptyBignumAsZero` requires the bigint zero.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ decodesZero = FALSE\n\nState 2: <checkEmptyBignum>\n/\\ tested = TRUE\n/\\ decodesZero = FALSE",
+    states: 2,
+    record:
+      'import cbor from "./package/packages/cbor/lib/cbor.js";\n\nconst value = cbor.decodeFirstSync(Buffer.from("c240", "hex"));\nconsole.log(JSON.stringify({ decoded: typeof value + " " + String(value) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet decodesZero = false;\n\nexport const checkEmptyBignum = () => {\n  tested = true;\n  decodesZero = outputs.decoded === "bigint 0";\n};\n\nexport const readsEmptyBignumAsZero = () => !tested || decodesZero;',
+    patch:
+      "diff --git a/packages/cbor/lib/utils.js b/packages/cbor/lib/utils.js\nindex fe94e31..3b4d808 100644\n--- a/packages/cbor/lib/utils.js\n+++ b/packages/cbor/lib/utils.js\n@@ -199,6 +199,9 @@ exports.arrayEqual = function arrayEqual(a, b) {\n };\n \n exports.bufferToBigInt = function bufferToBigInt(buf) {\n+  if (buf.length === 0) {\n+    return BigInt(0);\n+  }\n   return BigInt(`0x${buf.toString('hex')}`);\n };\n \n",
+  },
+  {
+    name: "email-addresses",
+    version: "5.0.0",
+    slug: "email-addresses-local-part-comment-space",
+    file: "lib/email-addresses.js",
+    line: 776,
+    project: "email-addresses",
+    title: "parseOneAddress put a space in the local part where a comment stood",
+    summary:
+      '`parseOneAddress("a(x).b@c.d").address` returned `"a .b@c.d"`. The comment `(x)` became a space inside the address.',
+    example:
+      'RFC 5322 allows a comment between the words of a local part, so `a(x).b@c.d` names the mailbox `a.b@c.d`. The parser reports the address `a .b@c.d`, which no mail system accepts. The same comment in the domain, as in `a.b@c(x).d`, is removed. The README says the helper values work at "excluding RFC 5322 comments": https://github.com/jackbearheart/email-addresses/blob/35e28805503ed71899a4bea09bde41cb86380e43/README.md?plain=1#L177 . A comment in the test file admits the gap: https://github.com/jackbearheart/email-addresses/blob/35e28805503ed71899a4bea09bde41cb86380e43/test/email-addresses.js#L208-L209',
+    cause:
+      "`obs-local-part` reuses the `atom` rule, which turns comments and folding white space around an atom into one space. That suits display names but not addresses. The patch gives the local part its own atom rule that drops comments and white space.",
+    action: "checkLocalPartComment()",
+    observation: "dropsComment",
+    actual: false,
+    expected: true,
+    invariant: "excludesCommentFromAddress",
+    property:
+      "`checkLocalPartComment` parses `a(x).b@c.d` and reads `address`. `excludesCommentFromAddress` requires `a.b@c.d`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ dropsComment = FALSE\n\nState 2: <checkLocalPartComment>\n/\\ tested = TRUE\n/\\ dropsComment = FALSE",
+    states: 2,
+    record:
+      'import addrs from "./package/lib/email-addresses.js";\n\nconsole.log(JSON.stringify({ address: addrs.parseOneAddress("a(x).b@c.d").address }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet dropsComment = false;\n\nexport const checkLocalPartComment = () => {\n  tested = true;\n  dropsComment = outputs.address === "a.b@c.d";\n};\n\nexport const excludesCommentFromAddress = () => !tested || dropsComment;',
+    patch:
+      "diff --git a/lib/email-addresses.js b/lib/email-addresses.js\nindex b0602d3..827493d 100644\n--- a/lib/email-addresses.js\n+++ b/lib/email-addresses.js\n@@ -773,7 +773,13 @@ function parse5322(opts) {\n \n     // obs-local-part = word *(\".\" word)\n     function obsLocalPart() {\n-        return opts.strict ? null : wrap('obs-local-part', and(word, star(and(literal('.'), word)))());\n+        var localAtom = function localAtomFunc() {\n+            return wrap('atom', and(invis(opt(cfws)), star(atext, 1), invis(opt(cfws)))());\n+        };\n+        var localWord = function localWordFunc() {\n+            return wrap('word', or(localAtom, quotedString)());\n+        };\n+        return opts.strict ? null : wrap('obs-local-part', and(localWord, star(and(literal('.'), localWord)))());\n     }\n \n     // obs-domain       = atom *(\".\" atom)\n",
+  },
+  {
+    name: "fast-text-encoding",
+    version: "1.0.6",
+    slug: "fast-text-encoding-decode-keeps-bom",
+    file: "src/o-decoder.js",
+    line: 80,
+    project: "fast-text-encoding",
+    title: "TextDecoder.decode kept the UTF-8 byte order mark",
+    summary:
+      '`new TextDecoder().decode(Uint8Array.of(0xEF, 0xBB, 0xBF, 0x41))` returned `"\\uFEFFA"`. The native decoder returns `"A"`.',
+    example:
+      "A file that starts with a UTF-8 byte order mark decodes to text that starts with the invisible character U+FEFF. A later `JSON.parse` or string comparison then fails. The polyfill sets `ignoreBOM` to `false` on every decoder, which in the Encoding Standard means the decoder removes the mark: https://github.com/samthor/fast-text-encoding/blob/60d0a6cc787da13c2799c11cae48eba037f74548/src/o-decoder.js#L52 . The standard strips the mark unless `ignoreBOM` is true: https://encoding.spec.whatwg.org/#dom-textdecoder-decode",
+    cause:
+      "`decode` passed all bytes to the decoding routine and never looked for the mark. The patch skips the three bytes `EF BB BF` at the start of UTF-8 input.",
+    action: "checkByteOrderMark()",
+    observation: "stripsMark",
+    actual: false,
+    expected: true,
+    invariant: "removesByteOrderMark",
+    property:
+      '`checkByteOrderMark` decodes the bytes `EF BB BF 41`. `removesByteOrderMark` requires the result `"A"`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ stripsMark = FALSE\n\nState 2: <checkByteOrderMark>\n/\\ tested = TRUE\n/\\ stripsMark = FALSE",
+    states: 2,
+    record:
+      'import { FastTextDecoder } from "./package/src/o-decoder.js";\n\nconst decoded = new FastTextDecoder().decode(Uint8Array.of(0xef, 0xbb, 0xbf, 0x41));\nconsole.log(JSON.stringify({ decoded }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet stripsMark = false;\n\nexport const checkByteOrderMark = () => {\n  tested = true;\n  stripsMark = outputs.decoded === "A";\n};\n\nexport const removesByteOrderMark = () => !tested || stripsMark;',
+    patch:
+      "diff --git a/src/o-decoder.js b/src/o-decoder.js\nindex 88cc0dc..2807d71 100644\n--- a/src/o-decoder.js\n+++ b/src/o-decoder.js\n@@ -77,5 +77,10 @@ FastTextDecoder.prototype.decode = function (buffer, options) {\n     bytes = new Uint8Array(/** @type {any} */(buffer));\n   }\n \n+  var isUtf8 = validUtfLabels.indexOf(this.encoding.toLowerCase()) !== -1;\n+  if (isUtf8 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {\n+    bytes = bytes.subarray(3);\n+  }\n+\n   return decodeImpl(bytes, this.encoding);\n };\n",
+  },
+  {
+    name: "fast-text-encoding",
+    version: "1.0.6",
+    slug: "fast-text-encoding-decode-view-offset",
+    file: "src/o-decoder.js",
+    line: 72,
+    project: "fast-text-encoding",
+    title: "TextDecoder.decode read the whole buffer behind a DataView",
+    summary:
+      '`decode(new DataView(buffer, 1, 1))` over the bytes of `"ABC"` returned `"ABC"`. The view covers one byte, so the correct result is `"B"`.',
+    example:
+      "A caller wraps one byte of a three-byte buffer in a `DataView` and decodes it. The polyfill returns the text of all three bytes. The same happens for a `Uint16Array` or any other non-`Uint8Array` view that starts past the first byte or ends early. The README calls the package a polyfill for `TextDecoder`: https://github.com/samthor/fast-text-encoding/blob/60d0a6cc787da13c2799c11cae48eba037f74548/README.md?plain=1#L3 . The Encoding Standard decodes the bytes that the view holds: https://encoding.spec.whatwg.org/#dom-textdecoder-decode",
+    cause:
+      "For a view that is not a `Uint8Array`, `decode` built `new Uint8Array(view.buffer)`. That covers the whole `ArrayBuffer` and drops the offset and length of the view. The patch passes `byteOffset` and `byteLength` too.",
+    action: "checkViewOffset()",
+    observation: "decodesViewOnly",
+    actual: false,
+    expected: true,
+    invariant: "respectsViewBounds",
+    property:
+      '`checkViewOffset` decodes a one-byte `DataView` at offset 1 of the bytes `41 42 43`. `respectsViewBounds` requires the result `"B"`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ decodesViewOnly = FALSE\n\nState 2: <checkViewOffset>\n/\\ tested = TRUE\n/\\ decodesViewOnly = FALSE",
+    states: 2,
+    record:
+      'import { FastTextDecoder } from "./package/src/o-decoder.js";\n\nconst buffer = Uint8Array.of(0x41, 0x42, 0x43).buffer;\nconsole.log(JSON.stringify({ decoded: new FastTextDecoder().decode(new DataView(buffer, 1, 1)) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet decodesViewOnly = false;\n\nexport const checkViewOffset = () => {\n  tested = true;\n  decodesViewOnly = outputs.decoded === "B";\n};\n\nexport const respectsViewBounds = () => !tested || decodesViewOnly;',
+    patch:
+      'diff --git a/src/o-decoder.js b/src/o-decoder.js\nindex 88cc0dc..b481b00 100644\n--- a/src/o-decoder.js\n+++ b/src/o-decoder.js\n@@ -69,7 +69,8 @@ FastTextDecoder.prototype.decode = function (buffer, options) {\n     // Look for ArrayBufferView, which isn\'t a real type, but basically\n     // represents all the valid TypedArray types plus DataView. They all have\n     // ".buffer" as an instance of ArrayBuffer.\n-    bytes = new Uint8Array(/** @type {ArrayBufferView} */(buffer).buffer);\n+    var view = /** @type {ArrayBufferView} */(buffer);\n+    bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);\n   } else {\n     // The only other valid argument here is that "buffer" is an ArrayBuffer.\n     // We also try to convert anything else passed to a Uint8Array, as this\n',
+  },
+  {
+    name: "ip-cidr",
+    dependencies: ["ip-address@9.0.5"],
+    version: "4.0.2",
+    slug: "ip-cidr-contains-cross-family",
+    file: "index.js",
+    line: 35,
+    project: "ip-cidr",
+    title: "IPCIDR.contains reported an IPv6 address inside an IPv4 range",
+    summary:
+      '`new IPCIDR("10.0.0.0/8").contains("a00::1")` returned `true`. An IPv6 address is not part of an IPv4 range.',
+    example:
+      'An allow list holds the private range `10.0.0.0/8`. The check `contains("a00::1")` passes, because the first eight bits of the IPv6 address `a00::1` equal the first eight bits of `10.0.0.0`. The README says `contains` exists "to check the address belongs to the range": https://github.com/ortexx/ip-cidr/blob/703dbceff6221a490ed7737485938515a6f5e70e/readme.md?plain=1#L59-L60 . The address `a00::1` is not one of the addresses that `toArray` lists for that range.',
+    cause:
+      "`contains` passed any parsed address to `isInSubnet`, which compares the leading bits as strings and ignores the address family. The patch returns false when the family of the address differs from the family of the range.",
+    action: "checkCrossFamily()",
+    observation: "rejectsOtherFamily",
+    actual: false,
+    expected: true,
+    invariant: "keepsFamiliesApart",
+    property:
+      "`checkCrossFamily` asks whether the range `10.0.0.0/8` contains `a00::1`. `keepsFamiliesApart` requires `false`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsOtherFamily = FALSE\n\nState 2: <checkCrossFamily>\n/\\ tested = TRUE\n/\\ rejectsOtherFamily = FALSE",
+    states: 2,
+    record:
+      'import IPCIDR from "./package/index.js";\n\nconsole.log(JSON.stringify({ contains: new IPCIDR("10.0.0.0/8").contains("a00::1") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsOtherFamily = false;\n\nexport const checkCrossFamily = () => {\n  tested = true;\n  rejectsOtherFamily = outputs.contains === false;\n};\n\nexport const keepsFamiliesApart = () => !tested || rejectsOtherFamily;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 2fbc00b..4359438 100644\n--- a/index.js\n+++ b/index.js\n@@ -32,6 +32,10 @@ class IPCIDR {\n         }\n       }\n \n+      if(address.constructor !== this.ipAddressType) {\n+        return false;\n+      }\n+\n       return address.isInSubnet(this.address);\n     }\n     catch(err) {\n",
+  },
+  {
+    name: "ip-cidr",
+    dependencies: ["ip-address@9.0.5"],
+    version: "4.0.2",
+    slug: "ip-cidr-to-array-from-address-offset",
+    file: "index.js",
+    line: 121,
+    project: "ip-cidr",
+    title: "IPCIDR.toArray returned the wrong addresses for a from and to given as addresses",
+    summary:
+      '`new IPCIDR("1.2.3.4/29").toArray({ from: "1.2.3.5", to: "1.2.3.7" })` returned `["1.2.3.1", "1.2.3.2"]`. The correct result is `["1.2.3.5", "1.2.3.6"]`.',
+    example:
+      "The range `1.2.3.4/29` runs from `1.2.3.0` to `1.2.3.7`. Asking for the slice from `1.2.3.5` to `1.2.3.7` gives `1.2.3.1` and `1.2.3.2`. The README shows `from` and `to` as addresses that select that part of the range: https://github.com/ortexx/ip-cidr/blob/703dbceff6221a490ed7737485938515a6f5e70e/readme.md?plain=1#L35-L37 . The README example works only because its range is written with the network address.",
+    cause:
+      "`getChunkInfo` turned an address into an offset by subtracting the address written in the CIDR string. The loop then adds that offset to the start of the range. The two differ when the CIDR string holds host bits. The patch subtracts the start address of the range.",
+    action: "checkAddressSlice()",
+    observation: "returnsRequestedSlice",
+    actual: false,
+    expected: true,
+    invariant: "slicesFromGivenAddress",
+    property:
+      "`checkAddressSlice` lists `1.2.3.4/29` from `1.2.3.5` to `1.2.3.7`. `slicesFromGivenAddress` requires `1.2.3.5` and `1.2.3.6`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ returnsRequestedSlice = FALSE\n\nState 2: <checkAddressSlice>\n/\\ tested = TRUE\n/\\ returnsRequestedSlice = FALSE",
+    states: 2,
+    record:
+      'import IPCIDR from "./package/index.js";\n\nconst slice = new IPCIDR("1.2.3.4/29").toArray({ from: "1.2.3.5", to: "1.2.3.7" });\nconsole.log(JSON.stringify({ slice: slice.join(",") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet returnsRequestedSlice = false;\n\nexport const checkAddressSlice = () => {\n  tested = true;\n  returnsRequestedSlice = outputs.slice === "1.2.3.5,1.2.3.6";\n};\n\nexport const slicesFromGivenAddress = () => !tested || returnsRequestedSlice;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 2fbc00b..b4f0ae7 100644\n--- a/index.js\n+++ b/index.js\n@@ -118,7 +118,7 @@ class IPCIDR {\n     let limit = options.limit;\n     let to = options.to;\n     let maxLength;\n-    const addressBigInteger = this.constructor.formatIP(this.address, { type: 'bigInteger' });\n+    const addressBigInteger = this.constructor.formatIP(this.addressStart, { type: 'bigInteger' });\n \n     const getBigInteger = (val) => {\n       if(typeof val == 'string' && val.match(/:|\\./)) {\n",
+  },
+  {
+    name: "is-my-json-valid",
+    dependencies: [
+      "generate-function@2.3.1",
+      "generate-object-property@1.2.0",
+      "is-my-ip-valid@1.0.1",
+      "jsonpointer@5.0.1",
+      "xtend@4.0.2",
+    ],
+    version: "2.20.6",
+    slug: "is-my-json-valid-multiple-of-large-integer",
+    file: "index.js",
+    line: 98,
+    project: "is-my-json-valid",
+    title: "The validator rejected a large integer as a multiple of 0.5",
+    summary:
+      "`validator({ multipleOf: 0.5 })(3000000000)` returned `false`. 3000000000 is 6000000000 times 0.5.",
+    example:
+      'A schema requires a multiple of 0.5. The values 2 and 2000000000 pass, but 3000000000 and every other integer from 2^31 up fail with "has a remainder". The README says the validator passes the JSON Schema v4 test suite apart from two named exceptions: https://github.com/mafintosh/is-my-json-valid/blob/58d30cbf99a22d8a3ff36771bc8e588e68f3847e/README.md?plain=1#L5 . The specification says a number is valid when dividing it by `multipleOf` gives an integer. An open pull request adds a failing test for this case: https://github.com/mafintosh/is-my-json-valid/pull/192',
+    cause:
+      "`isMultipleOf` used `(name | 0) !== name` to ask whether the value has a fraction. The bitwise operator wraps at 32 bits, so the test is true for every integer from 2^31 up. The code then counted the digits of the integer as decimal places and declared a remainder. The patch uses `Math.floor` for the integer test.",
+    action: "checkLargeMultiple()",
+    observation: "acceptsMultiple",
+    actual: false,
+    expected: true,
+    invariant: "acceptsLargeMultiple",
+    property:
+      "`checkLargeMultiple` validates 3000000000 against `multipleOf: 0.5`. `acceptsLargeMultiple` requires the result to be valid.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ acceptsMultiple = FALSE\n\nState 2: <checkLargeMultiple>\n/\\ tested = TRUE\n/\\ acceptsMultiple = FALSE",
+    states: 2,
+    record:
+      'import validator from "./package/index.js";\n\nconsole.log(JSON.stringify({ valid: validator({ multipleOf: 0.5 })(3000000000) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet acceptsMultiple = false;\n\nexport const checkLargeMultiple = () => {\n  tested = true;\n  acceptsMultiple = outputs.valid === true;\n};\n\nexport const acceptsLargeMultiple = () => !tested || acceptsMultiple;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 26c516d..8c8bc4f 100644\n--- a/index.js\n+++ b/index.js\n@@ -93,9 +93,9 @@ var unique = function(array, len) {\n \n var isMultipleOf = function(name, multipleOf) {\n   var res;\n-  var factor = ((multipleOf | 0) !== multipleOf) ? Math.pow(10, multipleOf.toString().split('.').pop().length) : 1\n+  var factor = (Math.floor(multipleOf) !== multipleOf) ? Math.pow(10, multipleOf.toString().split('.').pop().length) : 1\n   if (factor > 1) {\n-    var factorName = ((name | 0) !== name) ? Math.pow(10, name.toString().split('.').pop().length) : 1\n+    var factorName = (Math.floor(name) !== name) ? Math.pow(10, name.toString().split('.').pop().length) : 1\n     if (factorName > factor) res = true\n     else res = Math.round(factor * name) % (factor * multipleOf)\n   }\n",
+  },
+  {
+    name: "is-my-json-valid",
+    dependencies: [
+      "generate-function@2.3.1",
+      "generate-object-property@1.2.0",
+      "is-my-ip-valid@1.0.1",
+      "jsonpointer@5.0.1",
+      "xtend@4.0.2",
+    ],
+    version: "2.20.6",
+    slug: "is-my-json-valid-required-inherited-name",
+    file: "index.js",
+    line: 249,
+    project: "is-my-json-valid",
+    title: "The validator accepted an empty object when toString was required",
+    summary:
+      '`validator({ required: ["toString"] })({})` returned `true`. The empty object has no property `toString` of its own, so it is invalid.',
+    example:
+      "A schema requires a property named `toString`, `constructor` or `valueOf`. An empty JSON object passes, while it fails for any other required name. The README says the validator passes the JSON Schema v4 test suite apart from two named exceptions: https://github.com/mafintosh/is-my-json-valid/blob/58d30cbf99a22d8a3ff36771bc8e588e68f3847e/README.md?plain=1#L5 . The specification says an object is valid against `required` when its property set contains all listed names: https://json-schema.org/draft-04/json-schema-validation#rfc.section.5.4.3",
+    cause:
+      "The generated code tested `data.toString === undefined`. Every plain object inherits `toString` from `Object.prototype`, so the test never fired. The patch also requires the name to be an own property.",
+    action: "checkInheritedRequired()",
+    observation: "rejectsMissing",
+    actual: false,
+    expected: true,
+    invariant: "requiresOwnProperty",
+    property:
+      '`checkInheritedRequired` validates `{}` against `required: ["toString"]`. `requiresOwnProperty` requires the result to be invalid.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsMissing = FALSE\n\nState 2: <checkInheritedRequired>\n/\\ tested = TRUE\n/\\ rejectsMissing = FALSE",
+    states: 2,
+    record:
+      'import validator from "./package/index.js";\n\nconsole.log(JSON.stringify({ valid: validator({ required: ["toString"] })({}) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsMissing = false;\n\nexport const checkInheritedRequired = () => {\n  tested = true;\n  rejectsMissing = outputs.valid === false;\n};\n\nexport const requiresOwnProperty = () => !tested || rejectsMissing;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 26c516d..986fd40 100644\n--- a/index.js\n+++ b/index.js\n@@ -247,7 +247,7 @@ var compile = function(schema, cache, root, reporter, opts) {\n       validate('var %s = 0', n)\n       var checkRequired = function (req) {\n         var prop = genobj(name, req);\n-        validate('if (%s === undefined) {', prop)\n+        validate('if (!Object.prototype.hasOwnProperty.call(%s, %s) || %s === undefined) {', name, JSON.stringify(req), prop)\n         error('is required', prop)\n         validate('%s++', n)\n         validate('}')\n",
+  },
+  {
+    name: "is-my-json-valid",
+    dependencies: [
+      "generate-function@2.3.1",
+      "generate-object-property@1.2.0",
+      "is-my-ip-valid@1.0.1",
+      "jsonpointer@5.0.1",
+      "xtend@4.0.2",
+    ],
+    version: "2.20.6",
+    slug: "is-my-json-valid-unique-items-string-collision",
+    file: "index.js",
+    line: 86,
+    project: "is-my-json-valid",
+    title: "The validator called a string and an array duplicates under uniqueItems",
+    summary:
+      '`validator({ uniqueItems: true })(["[1]", [1]])` returned `false`. The string `"[1]"` and the array `[1]` are different values, so the items are unique.',
+    example:
+      'An array holds the string `[1]` and the array `[1]`. The compiled validator reports "must be unique". The README says the validator passes the JSON Schema v4 test suite apart from two named exceptions, and `uniqueItems` is not one of them: https://github.com/mafintosh/is-my-json-valid/blob/58d30cbf99a22d8a3ff36771bc8e588e68f3847e/README.md?plain=1#L5 . JSON Schema counts two items as equal only when they have the same type and value. A related open issue covers the same comparison: https://github.com/mafintosh/is-my-json-valid/issues/98',
+    cause:
+      "`unique` replaced every object and array with its JSON text and then compared all entries in one list. The JSON text of `[1]` is the string `[1]`, which equals a string item with that content. The patch keeps the JSON texts of objects in a separate list from the primitive items.",
+    action: "checkStringAndArray()",
+    observation: "acceptsDistinctItems",
+    actual: false,
+    expected: true,
+    invariant: "tellsStringFromArray",
+    property:
+      '`checkStringAndArray` validates `["[1]", [1]]` against `uniqueItems: true`. `tellsStringFromArray` requires the result to be valid.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ acceptsDistinctItems = FALSE\n\nState 2: <checkStringAndArray>\n/\\ tested = TRUE\n/\\ acceptsDistinctItems = FALSE",
+    states: 2,
+    record:
+      'import validator from "./package/index.js";\n\nconsole.log(JSON.stringify({ valid: validator({ uniqueItems: true })(["[1]", [1]]) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet acceptsDistinctItems = false;\n\nexport const checkStringAndArray = () => {\n  tested = true;\n  acceptsDistinctItems = outputs.valid === true;\n};\n\nexport const tellsStringFromArray = () => !tested || acceptsDistinctItems;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 26c516d..91a19d0 100644\n--- a/index.js\n+++ b/index.js\n@@ -81,12 +81,14 @@ types.string = function(name) {\n \n var unique = function(array, len) {\n   len = Math.min(len === -1 ? array.length : len, array.length)\n-  var list = []\n+  var primitives = []\n+  var objects = []\n   for (var i = 0; i < len; i++) {\n-    list.push(typeof array[i] === 'object' ? JSON.stringify(array[i]) : array[i])\n-  }\n-  for (var i = 1; i < list.length; i++) {\n-    if (list.indexOf(list[i]) !== i) return false\n+    var isObject = typeof array[i] === 'object'\n+    var list = isObject ? objects : primitives\n+    var item = isObject ? JSON.stringify(array[i]) : array[i]\n+    if (list.indexOf(item) !== -1) return false\n+    list.push(item)\n   }\n   return true\n }\n",
+  },
+  {
+    name: "jsonschema",
+    version: "1.5.0",
+    slug: "jsonschema-additional-properties-inherited-name",
+    file: "lib/attribute.js",
+    line: 293,
+    project: "jsonschema",
+    title: "validate let a property named constructor past additionalProperties false",
+    summary:
+      "`validate({ constructor: 1 }, { properties: { a: {} }, additionalProperties: false }).valid` returned `true`. The schema does not declare `constructor`, so the instance is invalid.",
+    example:
+      "A schema lists one property `a` and forbids all others. JSON input with the key `constructor`, `toString` or `hasOwnProperty` still validates, while any other extra key is rejected. The README says JSON Schema versions through draft-07 are fully supported: https://github.com/tdegrunt/jsonschema/blob/332c93de002638da1bfd13c979ce2ac09443010a/README.md?plain=1#L3 . The specification applies `additionalProperties` to every instance name that is not in `properties` and matches no pattern: https://json-schema.org/draft-07/json-schema-validation#rfc.section.6.5.6",
+    cause:
+      "`testAdditionalProperty` looked the name up with `schema.properties[property]`. The `properties` object inherits `constructor` and other names from `Object.prototype`, so the lookup found a value and the function treated the name as declared. The patch checks for an own property first.",
+    action: "checkInheritedName()",
+    observation: "rejectsUndeclared",
+    actual: false,
+    expected: true,
+    invariant: "forbidsUndeclaredProperty",
+    property:
+      "`checkInheritedName` validates an object with the single key `constructor` against a schema that declares only `a` and sets `additionalProperties` to false. `forbidsUndeclaredProperty` requires the result to be invalid.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsUndeclared = FALSE\n\nState 2: <checkInheritedName>\n/\\ tested = TRUE\n/\\ rejectsUndeclared = FALSE",
+    states: 2,
+    record:
+      'import jsonschema from "./package/lib/index.js";\n\nconst instance = JSON.parse("{\\"constructor\\": 1}");\nconst schema = { properties: { a: {} }, additionalProperties: false };\nconsole.log(JSON.stringify({ valid: jsonschema.validate(instance, schema).valid }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsUndeclared = false;\n\nexport const checkInheritedName = () => {\n  tested = true;\n  rejectsUndeclared = outputs.valid === false;\n};\n\nexport const forbidsUndeclaredProperty = () => !tested || rejectsUndeclared;',
+    patch:
+      "diff --git a/lib/attribute.js b/lib/attribute.js\nindex 67f526a..db8e398 100644\n--- a/lib/attribute.js\n+++ b/lib/attribute.js\n@@ -290,7 +290,7 @@ validators.properties = function validateProperties (instance, schema, options,\n  */\n function testAdditionalProperty (instance, schema, options, ctx, property, result) {\n   if(!this.types.object(instance)) return;\n-  if (schema.properties && schema.properties[property] !== undefined) {\n+  if (schema.properties && Object.prototype.hasOwnProperty.call(schema.properties, property) && schema.properties[property] !== undefined) {\n     return;\n   }\n   if (schema.additionalProperties === false) {\n",
+  },
+  {
+    name: "jsonschema",
+    version: "1.5.0",
+    slug: "jsonschema-date-format-month-zero",
+    file: "lib/helpers.js",
+    line: 149,
+    project: "jsonschema",
+    title: "validate accepted month 00 for the date format",
+    summary:
+      '`validate("2020-00-01", { format: "date" }).valid` returned `true`. There is no month 00.',
+    example:
+      'A schema requires `format: "date"`. The string `2020-00-01` passes, although `2020-13-01` and `2020-01-00` fail. The same pattern lets `2020-00-01T00:00:00Z` pass as a `date-time`. The README says all formats are supported: https://github.com/tdegrunt/jsonschema/blob/332c93de002638da1bfd13c979ce2ac09443010a/README.md?plain=1#L142 . JSON Schema takes `date` from RFC 3339, where `date-month` is 01 to 12: https://www.rfc-editor.org/rfc/rfc3339#section-5.6 . A related open pull request tightens date checks: https://github.com/tdegrunt/jsonschema/pull/435',
+    cause:
+      "The month part of the pattern was `0[0-9]|1[0-2]`, which allows 00. The day part already excluded 00. The patch changes the month part to `0[1-9]|1[0-2]` in the `date` and `date-time` patterns.",
+    action: "checkMonthZero()",
+    observation: "rejectsMonthZero",
+    actual: false,
+    expected: true,
+    invariant: "requiresRealMonth",
+    property:
+      '`checkMonthZero` validates `2020-00-01` against `format: "date"`. `requiresRealMonth` requires the result to be invalid.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsMonthZero = FALSE\n\nState 2: <checkMonthZero>\n/\\ tested = TRUE\n/\\ rejectsMonthZero = FALSE",
+    states: 2,
+    record:
+      'import jsonschema from "./package/lib/index.js";\n\nconsole.log(JSON.stringify({ valid: jsonschema.validate("2020-00-01", { format: "date" }).valid }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsMonthZero = false;\n\nexport const checkMonthZero = () => {\n  tested = true;\n  rejectsMonthZero = outputs.valid === false;\n};\n\nexport const requiresRealMonth = () => !tested || rejectsMonthZero;',
+    patch:
+      "diff --git a/lib/helpers.js b/lib/helpers.js\nindex 239eb19..4e198da 100644\n--- a/lib/helpers.js\n+++ b/lib/helpers.js\n@@ -145,8 +145,8 @@ SchemaContext.prototype.makeChild = function makeChild(schema, propertyName){\n \n var FORMAT_REGEXPS = exports.FORMAT_REGEXPS = {\n   // 7.3.1. Dates, Times, and Duration\n-  'date-time': /^\\d{4}-(?:0[0-9]{1}|1[0-2]{1})-(3[01]|0[1-9]|[12][0-9])[tT ](2[0-4]|[01][0-9]):([0-5][0-9]):(60|[0-5][0-9])(\\.\\d+)?([zZ]|[+-]([0-5][0-9]):(60|[0-5][0-9]))$/,\n-  'date': /^\\d{4}-(?:0[0-9]{1}|1[0-2]{1})-(3[01]|0[1-9]|[12][0-9])$/,\n+  'date-time': /^\\d{4}-(?:0[1-9]{1}|1[0-2]{1})-(3[01]|0[1-9]|[12][0-9])[tT ](2[0-4]|[01][0-9]):([0-5][0-9]):(60|[0-5][0-9])(\\.\\d+)?([zZ]|[+-]([0-5][0-9]):(60|[0-5][0-9]))$/,\n+  'date': /^\\d{4}-(?:0[1-9]{1}|1[0-2]{1})-(3[01]|0[1-9]|[12][0-9])$/,\n   'time': /^(2[0-4]|[01][0-9]):([0-5][0-9]):(60|[0-5][0-9])$/,\n   'duration': /P(T\\d+(H(\\d+M(\\d+S)?)?|M(\\d+S)?|S)|\\d+(D|M(\\d+D)?|Y(\\d+M(\\d+D)?)?)(T\\d+(H(\\d+M(\\d+S)?)?|M(\\d+S)?|S))?|\\d+W)/i,\n \n",
+  },
+  {
+    name: "jsonschema",
+    version: "1.5.0",
+    slug: "jsonschema-unique-items-object-equals-array",
+    file: "lib/helpers.js",
+    line: 258,
+    project: "jsonschema",
+    title: "validate treated an empty object and an empty array as duplicate items",
+    summary:
+      "`validate([{}, []], { uniqueItems: true }).valid` returned `false`. An object and an array are different JSON values, so the items are unique.",
+    example:
+      'An array holds one empty object and one empty array. A schema with `uniqueItems: true` rejects it with "contains duplicate item". The same comparison makes `validate([], { const: {} })` pass. The README says JSON Schema versions through draft-07 are fully supported: https://github.com/tdegrunt/jsonschema/blob/332c93de002638da1bfd13c979ce2ac09443010a/README.md?plain=1#L3 . JSON Schema defines two values as equal only when both are arrays or both are objects: https://json-schema.org/draft-07/json-schema-core#rfc.section.4.2.3 . An open pull request reports the fault: https://github.com/tdegrunt/jsonschema/pull/421',
+    cause:
+      "`deepCompareStrict` checked `Array.isArray` only for its first argument. With a plain object first and an array second, it compared the key lists, and two empty key lists match. The patch returns false when the first value is a plain object and the second is an array.",
+    action: "checkObjectAndArray()",
+    observation: "acceptsDistinctItems",
+    actual: false,
+    expected: true,
+    invariant: "tellsObjectFromArray",
+    property:
+      "`checkObjectAndArray` validates `[{}, []]` against `uniqueItems: true`. `tellsObjectFromArray` requires the result to be valid.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ acceptsDistinctItems = FALSE\n\nState 2: <checkObjectAndArray>\n/\\ tested = TRUE\n/\\ acceptsDistinctItems = FALSE",
+    states: 2,
+    record:
+      'import jsonschema from "./package/lib/index.js";\n\nconsole.log(JSON.stringify({ valid: jsonschema.validate([{}, []], { uniqueItems: true }).valid }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet acceptsDistinctItems = false;\n\nexport const checkObjectAndArray = () => {\n  tested = true;\n  acceptsDistinctItems = outputs.valid === true;\n};\n\nexport const tellsObjectFromArray = () => !tested || acceptsDistinctItems;',
+    patch:
+      "diff --git a/lib/helpers.js b/lib/helpers.js\nindex 239eb19..9ca6497 100644\n--- a/lib/helpers.js\n+++ b/lib/helpers.js\n@@ -259,6 +259,9 @@ exports.deepCompareStrict = function deepCompareStrict (a, b) {\n     if (!a || !b) {\n       return a === b;\n     }\n+    if (Array.isArray(b)) {\n+      return false;\n+    }\n     var aKeys = Object.keys(a);\n     var bKeys = Object.keys(b);\n     if (aKeys.length !== bKeys.length) {\n",
+  },
+  {
+    name: "notepack.io",
+    version: "3.0.1",
+    slug: "notepack-encode-large-integer-zero",
+    file: "lib/encode.js",
+    line: 107,
+    project: "notepack.io",
+    title: "notepack.encode wrote the integer 2^64 as zero",
+    summary:
+      "`decode(encode(18446744073709551616))` returned `0`. The encoder wrote the bytes `cf 00 00 00 00 00 00 00 00`, which is the uint 64 value zero.",
+    example:
+      "A number such as `2 ** 64` or `1e300` has no fraction, so notepack treats it as an integer. Encoding and decoding it gives `0`. The README says the library implements the MessagePack specification, and that specification limits uint 64 to values below 2^64, so a larger number must use float 64: https://github.com/darrachequesne/notepack/blob/bd1ef52da707c83139e54089f0306c74dddb4b58/README.md . Upstream issue: https://github.com/darrachequesne/notepack/issues/30 . The main branch has a fix that no release contains yet.",
+    cause:
+      "The float 64 branch ran only for numbers with a fraction or non-finite numbers. Every other number went to the integer branches, where 32-bit shifts cut a value of 2^64 or more down to zero. The patch sends numbers at or above 2^64 and below -2^63 to the float 64 branch, as the upstream commit f3bfec4 does.",
+    action: "checkLargeInteger()",
+    observation: "roundTrips",
+    actual: false,
+    expected: true,
+    invariant: "keepsLargeInteger",
+    property:
+      "`checkLargeInteger` encodes `2 ** 64` and decodes the bytes. `keepsLargeInteger` requires the decoded number to equal `2 ** 64`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ roundTrips = FALSE\n\nState 2: <checkLargeInteger>\n/\\ tested = TRUE\n/\\ roundTrips = FALSE",
+    states: 2,
+    record:
+      'import notepack from "./package/lib/index.js";\n\nconst decoded = notepack.decode(notepack.encode(2 ** 64));\nconsole.log(JSON.stringify({ decoded: BigInt(decoded).toString() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet roundTrips = false;\n\nexport const checkLargeInteger = () => {\n  tested = true;\n  roundTrips = outputs.decoded === "18446744073709551616";\n};\n\nexport const keepsLargeInteger = () => !tested || roundTrips;',
+    patch:
+      "diff --git a/browser/encode.js b/browser/encode.js\nindex c7853f0..311288c 100644\n--- a/browser/encode.js\n+++ b/browser/encode.js\n@@ -2,6 +2,8 @@\n \n var TIMESTAMP32_MAX_SEC = 0x100000000 - 1; // 32-bit unsigned int\n var TIMESTAMP64_MAX_SEC = 0x400000000 - 1; // 34-bit unsigned int\n+var UINT64_MAX = Math.pow(2, 64);\n+var INT64_MIN = -Math.pow(2, 63);\n \n function utf8Write(view, offset, str) {\n   var c = 0;\n@@ -86,7 +88,7 @@ function _encode(bytes, defers, value) {\n     // TODO: encode to float 32?\n \n     // float 64\n-    if (Math.floor(value) !== value || !isFinite(value)) {\n+    if (Math.floor(value) !== value || !isFinite(value) || value >= UINT64_MAX || value < INT64_MIN) {\n       bytes.push(0xcb);\n       defers.push({ _float: value, _length: 8, _offset: bytes.length });\n       return 9;\ndiff --git a/lib/encode.js b/lib/encode.js\nindex 9467d6c..1dae404 100644\n--- a/lib/encode.js\n+++ b/lib/encode.js\n@@ -3,6 +3,8 @@\n const MICRO_OPT_LEN = 32;\n const TIMESTAMP32_MAX_SEC = 0x100000000 - 1; // 32-bit unsigned int\n const TIMESTAMP64_MAX_SEC = 0x400000000 - 1; // 34-bit unsigned int\n+const UINT64_MAX = Math.pow(2, 64);\n+const INT64_MIN = -Math.pow(2, 63);\n \n // Faster for short strings than buffer.write\n function utf8Write(arr, offset, str) {\n@@ -104,7 +106,7 @@ function _encode(bytes, defers, value) {\n     case 'number':\n       // TODO: encode to float 32?\n \n-      if (Math.floor(value) !== value || !isFinite(value)) { // float 64\n+      if (Math.floor(value) !== value || !isFinite(value) || value >= UINT64_MAX || value < INT64_MIN) { // float 64\n         bytes.push(0xcb);\n         defers.push({ float: value, length: 8, offset: bytes.length });\n         return 9;\n",
+  },
+  {
+    name: "quoted-printable",
+    version: "1.0.1",
+    slug: "quoted-printable-decode-trailing-whitespace",
+    file: "quoted-printable.js",
+    line: 27,
+    project: "quoted-printable",
+    title: "quotedPrintable.decode kept trailing white space on a line",
+    summary:
+      '`quotedPrintable.decode("a   \\r\\nb")` returned `"a  \\r\\nb"`. It removed one of the three trailing spaces and kept the other two.',
+    example:
+      'A mail relay pads the line `a` with three spaces. Decoding `"a   \\r\\nb"` gives `"a  \\r\\nb"`, so two padding spaces stay in the text. RFC 2045 section 6.7 rule 3 says that any trailing white space on a line must be deleted when decoding. The decoder quotes that rule in a comment above the faulty line: https://github.com/mathiasbynens/quoted-printable/blob/7d490479723245f61c816c584fac41ba8e9cbdb5/quoted-printable.js#L23-L27',
+    cause:
+      "The pattern `/[\\t\\x20]$/gm` matches one white space character before each line end, so a run of several loses only its last character. The patch adds `+` to the character class so the whole run goes.",
+    action: "checkTrailingSpace()",
+    observation: "stripsAllTrailing",
+    actual: false,
+    expected: true,
+    invariant: "dropsTrailingWhiteSpace",
+    property:
+      '`checkTrailingSpace` decodes `"a   \\r\\nb"`. `dropsTrailingWhiteSpace` requires the result `"a\\r\\nb"`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ stripsAllTrailing = FALSE\n\nState 2: <checkTrailingSpace>\n/\\ tested = TRUE\n/\\ stripsAllTrailing = FALSE",
+    states: 2,
+    record:
+      'import quotedPrintable from "./package/quoted-printable.js";\n\nconsole.log(JSON.stringify({ decoded: quotedPrintable.decode("a   \\r\\nb") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet stripsAllTrailing = false;\n\nexport const checkTrailingSpace = () => {\n  tested = true;\n  stripsAllTrailing = outputs.decoded === "a\\r\\nb";\n};\n\nexport const dropsTrailingWhiteSpace = () => !tested || stripsAllTrailing;',
+    patch:
+      "diff --git a/quoted-printable.js b/quoted-printable.js\nindex 7753f2a..f2c05ad 100644\n--- a/quoted-printable.js\n+++ b/quoted-printable.js\n@@ -24,7 +24,7 @@\n \t\t\t// “Therefore, when decoding a `Quoted-Printable` body, any trailing white\n \t\t\t// space on a line must be deleted, as it will necessarily have been added\n \t\t\t// by intermediate transport agents.”\n-\t\t\t.replace(/[\\t\\x20]$/gm, '')\n+\t\t\t.replace(/[\\t\\x20]+$/gm, '')\n \t\t\t// Remove hard line breaks preceded by `=`. Proper `Quoted-Printable`-\n \t\t\t// encoded data only contains CRLF line  endings, but for compatibility\n \t\t\t// reasons we support separate CR and LF too.\ndiff --git a/src/quoted-printable.js b/src/quoted-printable.js\nindex 87f2329..a60e070 100644\n--- a/src/quoted-printable.js\n+++ b/src/quoted-printable.js\n@@ -24,7 +24,7 @@\n \t\t\t// “Therefore, when decoding a `Quoted-Printable` body, any trailing white\n \t\t\t// space on a line must be deleted, as it will necessarily have been added\n \t\t\t// by intermediate transport agents.”\n-\t\t\t.replace(/[\\t\\x20]$/gm, '')\n+\t\t\t.replace(/[\\t\\x20]+$/gm, '')\n \t\t\t// Remove hard line breaks preceded by `=`. Proper `Quoted-Printable`-\n \t\t\t// encoded data only contains CRLF line  endings, but for compatibility\n \t\t\t// reasons we support separate CR and LF too.\n",
+  },
+  {
+    name: "uri-js",
+    bundle: "node",
+    entry: "src/uri.ts",
+    version: "4.4.1",
+    slug: "uri-js-normalize-ipv6-leading-compression",
+    file: "src/uri.ts",
+    line: 188,
+    project: "URI.js",
+    title: "URI.normalize dropped the brackets and first field of an IPv6 host",
+    summary:
+      '`URI.normalize("http://[::2:3:4:5:6:7:8]/")` returned `"http://:2:3:4:5:6:7:8/"`. The host lost its brackets and its leading zero field.',
+    example:
+      "The address `::2:3:4:5:6:7:8` is a valid IPv6 literal where `::` stands for one zero field. Normalizing a URI with that host gives `http://:2:3:4:5:6:7:8/`, which is not a valid URI and no longer names the same host. The correct result is `http://[0:2:3:4:5:6:7:8]/`. The README states that URI.js is an RFC 3986 compliant library and lists IPv6 support: https://github.com/garycourt/uri-js/blob/9a328873a21262651c3790505b24c9e318a0e12d/README.md?plain=1#L3",
+    cause:
+      "`_normalizeIPv6` expands `::` into empty strings and only rewrites a run of two or more zero fields. A lone elided field stayed an empty string, so the joined host started with a colon and no longer matched the IPv6 pattern that adds the brackets. The patch fills an elided field with `0`.",
+    action: "checkLeadingCompression()",
+    observation: "keepsHost",
+    actual: false,
+    expected: true,
+    invariant: "normalizesToBracketedHost",
+    property:
+      "`checkLeadingCompression` normalizes `http://[::2:3:4:5:6:7:8]/`. `normalizesToBracketedHost` requires `http://[0:2:3:4:5:6:7:8]/`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsHost = FALSE\n\nState 2: <checkLeadingCompression>\n/\\ tested = TRUE\n/\\ keepsHost = FALSE",
+    states: 2,
+    record:
+      'import { normalize } from "./module.js";\n\nconsole.log(JSON.stringify({ normalized: normalize("http://[::2:3:4:5:6:7:8]/") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsHost = false;\n\nexport const checkLeadingCompression = () => {\n  tested = true;\n  keepsHost = outputs.normalized === "http://[0:2:3:4:5:6:7:8]/";\n};\n\nexport const normalizesToBracketedHost = () => !tested || keepsHost;',
+    patch:
+      "diff --git a/src/uri.ts b/src/uri.ts\nindex 5419d00..2d9972b 100644\n--- a/src/uri.ts\n+++ b/src/uri.ts\n@@ -185,7 +185,7 @@ function _normalizeIPv6(host:string, protocol:URIRegExps):string {\n \t\tconst fields = Array<string>(fieldCount);\n \n \t\tfor (let x = 0; x < fieldCount; ++x) {\n-\t\t\tfields[x] = firstFields[x] || lastFields[lastFieldsStart + x] || '';\n+\t\t\tfields[x] = firstFields[x] || lastFields[lastFieldsStart + x] || '0';\n \t\t}\n \n \t\tif (isLastFieldIPv4Address) {\n",
+  },
+  {
+    name: "cron-schedule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "8.0.1",
+    slug: "cron-schedule-parse-trailing-garbage",
+    file: "src/cron-parser.ts",
+    line: 101,
+    project: "cron-schedule",
+    title: "parseCronExpression accepted 3/37 as minute 3 and dropped the step",
+    summary:
+      '`parseCronExpression("3/37 * * * *")` returned a cron that runs at minute 3 only, and `parseCronExpression("5x * * * *")` returned minute 5, instead of throwing.',
+    example:
+      "A caller writes `3/37 * * * *` and expects minutes 3 and 40, as other cron libraries give for a start value with a step. The parser returns a schedule for minute 3 alone and reports no error. The inputs `5x * * * *` and `1.5 * * * *` also parse, as minutes 5 and 1. The parser's own tests require an error for malformed elements such as `2-abc` and `**`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/test/cron-parser.test.ts#L458-L466. The parser documents the forms it supports for a step as `start-end/step` and `*/step`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/src/cron-parser.ts#L113-L116. Upstream pull request https://github.com/P4sca1/cron-schedule/pull/390 (opened 2026-12-12, open) fixes the same fault.",
+    cause:
+      "`parseSingleElement` converts the element with `Number.parseInt`, which reads leading digits and ignores the rest of the string. Any element that starts with a number parses as that number. The patch treats an element as a number only when it is all digits, so the existing `NaN` error fires for the rest.",
+    action: "checkParse()",
+    observation: "rejectsElement",
+    actual: false,
+    expected: true,
+    invariant: "rejectsTrailingCharacters",
+    property:
+      "`checkParse` parses `3/37 * * * *` and records the parsed minutes, or `error` if the parser throws. `rejectsTrailingCharacters` requires an error.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsElement = FALSE\n\nState 2: <checkParse>\n/\\ tested = TRUE\n/\\ rejectsElement = FALSE",
+    states: 2,
+    record:
+      'import { parseCronExpression } from "./module.js";\n\nlet result;\ntry {\n  result = [...parseCronExpression("3/37 * * * *").minutes].join(",");\n} catch {\n  result = "error";\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsElement = false;\n\nexport const checkParse = () => {\n  tested = true;\n  rejectsElement = outputs.result === "error";\n};\n\nexport const rejectsTrailingCharacters = () => !tested || rejectsElement;',
+    patch:
+      "diff --git a/src/cron-parser.ts b/src/cron-parser.ts\nindex 2d5d496..4360529 100644\n--- a/src/cron-parser.ts\n+++ b/src/cron-parser.ts\n@@ -98,7 +98,9 @@ function parseElement(element: string, constraint: IConstraint): Set<number> {\n \tconst parseSingleElement = (singleElement: string): number => {\n \t\tsingleElement =\n \t\t\tconstraint.aliases?.[singleElement.toLowerCase()] ?? singleElement\n-\t\tconst parsedElement = Number.parseInt(singleElement, 10)\n+\t\tconst parsedElement = /^-?[0-9]+$/.test(singleElement)\n+\t\t\t? Number.parseInt(singleElement, 10)\n+\t\t\t: Number.NaN\n \n \t\tif (Number.isNaN(parsedElement)) {\n \t\t\tthrow new Error(`Failed to parse ${element}: ${singleElement} is NaN.`)\n",
+  },
+  {
+    name: "cron-validate",
+    dependencies: ["yup@1.7.1"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.5.3",
+    slug: "cron-validate-allow-stepping-false-rejects-all",
+    file: "src/helper.ts",
+    line: 263,
+    project: "cron-validate",
+    title: "cron rejected every expression when allowStepping was false",
+    summary:
+      '`cron("* * * * *", { override: { allowStepping: false } })` returned an error result although the expression has no step.',
+    example:
+      "A caller turns stepping off to forbid `*/5`. After that, `* * * * *` and `0 12 * * 1` fail with `Stepping ('/') is not allowed.` for every field. No expression can pass. The README describes `allowStepping`: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/README.md?plain=1#L165-L167. That text says false disallows the use of the `/` operation. The error text itself says the option is about the `/` symbol: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/helper.ts#L263-L265. Upstream issue: https://github.com/Airfooox/cron-validate/issues/345.",
+    cause:
+      "`checkListElement` returns the stepping error whenever `allowStepping` is false. It does not look at whether the list element contains a `/`. The patch applies the check only when the element splits into two parts on `/`.",
+    action: "checkPlain()",
+    observation: "acceptsPlain",
+    actual: false,
+    expected: true,
+    invariant: "allowsExpressionsWithoutSteps",
+    property:
+      "`checkPlain` validates `* * * * *` with `allowStepping` set to false and records whether the result is valid. `allowsExpressionsWithoutSteps` requires a valid result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ acceptsPlain = FALSE\n\nState 2: <checkPlain>\n/\\ tested = TRUE\n/\\ acceptsPlain = FALSE",
+    states: 2,
+    record:
+      'import cron from "./module.js";\n\nconst result = cron("* * * * *", { override: { allowStepping: false } });\nconsole.log(JSON.stringify({ isValid: result.isValid() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet acceptsPlain = false;\n\nexport const checkPlain = () => {\n  tested = true;\n  acceptsPlain = outputs.isValid === true;\n};\n\nexport const allowsExpressionsWithoutSteps = () => !tested || acceptsPlain;',
+    patch:
+      "diff --git a/src/helper.ts b/src/helper.ts\nindex 93f40c5..fb3a4d1 100644\n--- a/src/helper.ts\n+++ b/src/helper.ts\n@@ -260,7 +260,7 @@ const checkListElement = (\n     )\n   }\n \n-  if (!options.allowStepping) {\n+  if (stepArray.length === 2 && !options.allowStepping) {\n     return err('Stepping (\\'/\\') is not allowed.')\n   }\n \n",
+  },
+  {
+    name: "cron-validate",
+    dependencies: ["yup@1.7.1"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.5.3",
+    slug: "cron-validate-default-preset-month-zero",
+    file: "src/option.ts",
+    line: 43,
+    project: "cron-validate",
+    title: "cron accepted month 0 with the default preset",
+    summary:
+      '`cron("0 0 1 0 *")` returned a valid result, and so did `0 0 0 1 *` with day of month 0.',
+    example:
+      "A caller validates `0 0 1 0 *` with no options and gets a valid result. Month 0 does not exist in crontab, so the job never runs or the cron daemon rejects the line. Day of month 0 passes in the same way. The default preset cites crontab.org as its reference: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/option.ts#L8. That page gives month as 1-12 and day of month as 1-31. The README lists the default preset with the same reference: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/README.md?plain=1#L75. Every other built-in preset that uses 1-based months starts both ranges at 1: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/presets.ts#L74-L81. Upstream issue: https://github.com/Airfooox/cron-validate/issues/349.",
+    cause:
+      "The default preset sets `minValue: 0` for `daysOfMonth` and `months`. The value 0 is not below a lower limit of 0, so nothing rejects it. The patch sets both minimum values to 1.",
+    action: "checkMonth()",
+    observation: "rejectsMonthZero",
+    actual: false,
+    expected: true,
+    invariant: "startsMonthsAtOne",
+    property:
+      "`checkMonth` validates `0 0 1 0 *` with the default preset and records whether the result is valid. `startsMonthsAtOne` requires an error result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsMonthZero = FALSE\n\nState 2: <checkMonth>\n/\\ tested = TRUE\n/\\ rejectsMonthZero = FALSE",
+    states: 2,
+    record:
+      'import cron from "./module.js";\n\nconst result = cron("0 0 1 0 *");\nconsole.log(JSON.stringify({ isValid: result.isValid() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsMonthZero = false;\n\nexport const checkMonth = () => {\n  tested = true;\n  rejectsMonthZero = outputs.isValid === false;\n};\n\nexport const startsMonthsAtOne = () => !tested || rejectsMonthZero;',
+    patch:
+      "diff --git a/src/option.ts b/src/option.ts\nindex d6b708c..5a3c785 100644\n--- a/src/option.ts\n+++ b/src/option.ts\n@@ -36,11 +36,11 @@ const optionPresets: { [presetId: string]: OptionPreset } = {\n       maxValue: 23,\n     },\n     daysOfMonth: {\n-      minValue: 0,\n+      minValue: 1,\n       maxValue: 31,\n     },\n     months: {\n-      minValue: 0,\n+      minValue: 1,\n       maxValue: 12,\n     },\n     daysOfWeek: {\n",
+  },
+  {
+    name: "cron-validate",
+    dependencies: ["yup@1.7.1"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.5.3",
+    slug: "cron-validate-hex-number-accepted",
+    file: "src/helper.ts",
+    line: 50,
+    project: "cron-validate",
+    title: "cron accepted a hexadecimal number as a minute value",
+    summary:
+      '`cron("0x1F * * * *")` returned a valid result, and so did `1e1 * * * *` and `+5 * * * *`.',
+    example:
+      "A form validates user input with `cron` before saving a schedule. The input `0x1F * * * *` passes as valid. No cron dialect reads `0x1F`, `1e1` or `+5` as a minute, so the scheduler rejects the saved expression later or reads it in another way. The default preset points to crontab.org, where each field is a decimal number in a fixed range: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/option.ts#L8. The checker already tries to reject non-integer values with its own error message: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/helper.ts#L55-L58. No upstream issue found for these forms. Issue https://github.com/Airfooox/cron-validate/issues/291 covers decimals.",
+    cause:
+      "`checkSingleElementWithinLimits` converts the element with `Number()` and only checks for `NaN`. `Number()` accepts hexadecimal, exponent and signed notation, so those strings become in-range integers. The patch also requires the element to consist of decimal digits, with an optional fraction that the existing integer check then rejects.",
+    action: "checkHex()",
+    observation: "rejectsHex",
+    actual: false,
+    expected: true,
+    invariant: "acceptsDecimalDigitsOnly",
+    property:
+      "`checkHex` validates `0x1F * * * *` with the default preset and records whether the result is valid. `acceptsDecimalDigitsOnly` requires an error result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsHex = FALSE\n\nState 2: <checkHex>\n/\\ tested = TRUE\n/\\ rejectsHex = FALSE",
+    states: 2,
+    record:
+      'import cron from "./module.js";\n\nconst result = cron("0x1F * * * *");\nconsole.log(JSON.stringify({ isValid: result.isValid() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsHex = false;\n\nexport const checkHex = () => {\n  tested = true;\n  rejectsHex = outputs.isValid === false;\n};\n\nexport const acceptsDecimalDigitsOnly = () => !tested || rejectsHex;',
+    patch:
+      "diff --git a/src/helper.ts b/src/helper.ts\nindex 93f40c5..dc49ac2 100644\n--- a/src/helper.ts\n+++ b/src/helper.ts\n@@ -48,7 +48,7 @@ const checkSingleElementWithinLimits = (\n   }\n \n   const number = Number(element)\n-  if (Number.isNaN(number)) {\n+  if (Number.isNaN(number) || !/^\\d+(\\.\\d+)?$/.test(element)) {\n     return err(`Element '${element}' of ${cronFieldType} field is invalid.`)\n   }\n \n",
+  },
+  {
+    name: "cron-validate",
+    dependencies: ["yup@1.7.1"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.5.3",
+    slug: "cron-validate-nth-weekday-zero-accepted",
+    file: "src/helper.ts",
+    line: 155,
+    project: "cron-validate",
+    title: "cron accepted 1#0 as the zeroth Monday of the month",
+    summary:
+      '`cron("* * * * 1#0", { override: { useNthWeekdayOfMonth: true } })` returned a valid result.',
+    example:
+      "With `useNthWeekdayOfMonth` on, `1#2` means the second Monday of the month. `1#0` passes as valid, and so does `1#1.5`. A month has no zeroth Monday, so a scheduler that receives the expression never runs the job or rejects it. The checker's own error message says a positive number is expected after `#`: https://github.com/Airfooox/cron-validate/blob/aa2d5b5288957aeec2562cc10a4165376447b41a/src/helper.ts#L155-L159. Upstream issue: https://github.com/Airfooox/cron-validate/issues/347.",
+    cause:
+      "`checkSingleElement` rejects the occurrence only when the text after `#` is empty or not a number. The string `0` is not empty and converts to a number, so it passes. There is an upper bound of 5 and no lower bound or integer check. The patch requires the occurrence to be decimal digits with a value of at least 1.",
+    action: "checkOccurrence()",
+    observation: "rejectsZero",
+    actual: false,
+    expected: true,
+    invariant: "requiresPositiveOccurrence",
+    property:
+      "`checkOccurrence` validates `* * * * 1#0` with `useNthWeekdayOfMonth` enabled and records whether the result is valid. `requiresPositiveOccurrence` requires an error result.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsZero = FALSE\n\nState 2: <checkOccurrence>\n/\\ tested = TRUE\n/\\ rejectsZero = FALSE",
+    states: 2,
+    record:
+      'import cron from "./module.js";\n\nconst result = cron("* * * * 1#0", { override: { useNthWeekdayOfMonth: true } });\nconsole.log(JSON.stringify({ isValid: result.isValid() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsZero = false;\n\nexport const checkOccurrence = () => {\n  tested = true;\n  rejectsZero = outputs.isValid === false;\n};\n\nexport const requiresPositiveOccurrence = () => !tested || rejectsZero;',
+    patch:
+      "diff --git a/src/helper.ts b/src/helper.ts\nindex 93f40c5..c7fd07a 100644\n--- a/src/helper.ts\n+++ b/src/helper.ts\n@@ -152,7 +152,7 @@ const checkSingleElement = (\n     }\n \n     const occurrenceNum = Number(occurrence)\n-    if (!occurrence || Number.isNaN(occurrenceNum)) {\n+    if (!/^\\d+$/.test(occurrence ?? '') || occurrenceNum < 1) {\n       return err(\n         `Unexpected value following the '#' symbol, a positive number was expected but found ${occurrence}.`,\n       )\n",
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-byhour-unsorted-order",
+    file: "lib/ical/recur_iterator.js",
+    line: 219,
+    project: "ical.js",
+    title:
+      "The recurrence iterator returned dates out of order for a BYHOUR list that was not sorted",
+    summary:
+      "Iterating `FREQ=DAILY;BYHOUR=18,6;COUNT=4` from 2020-02-28T06:00:00Z returned 18:00 before 06:00 on each day.",
+    example:
+      "A daily rule with `BYHOUR=18,6` yields 2020-02-28T18:00, 2020-02-28T06:00, 2020-02-29T18:00, 2020-02-29T06:00. The occurrences go backwards in time, so a caller that stops at the first date past a range end loses the 06:00 occurrences. `BYMINUTE=24,36,30` behaves the same way. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. RFC 5545 section 3.3.10 defines the BYxxx parts as lists that expand or limit the set of occurrences, with no meaning given to list order: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10. The iterator already sorts BYDAY and BYMONTHDAY: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/lib/ical/recur_iterator.js#L216-L220. No upstream issue found.",
+    cause:
+      "`init` sorts the BYDAY rules and normalizes BYMONTHDAY, but it leaves BYSECOND, BYMINUTE and BYHOUR in the order the rule lists them. `next_generic` walks each list by index, so the dates follow list order. The patch sorts the iterator's own copy of the three lists in `init`. The rule keeps its original order for `toString`.",
+    action: "checkOrder()",
+    observation: "isChronological",
+    actual: false,
+    expected: true,
+    invariant: "returnsDatesInOrder",
+    property:
+      "`checkOrder` iterates `FREQ=DAILY;BYHOUR=18,6;COUNT=4` from 2020-02-28T06:00:00Z and records the dates. `returnsDatesInOrder` requires 06:00 and 18:00 on February 28, then 06:00 and 18:00 on February 29.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isChronological = FALSE\n\nState 2: <checkOrder>\n/\\ tested = TRUE\n/\\ isChronological = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst iterator = ICAL.Recur.fromString("FREQ=DAILY;BYHOUR=18,6;COUNT=4").iterator(\n  ICAL.Time.fromString("2020-02-28T06:00:00Z"),\n);\nconst dates = [];\nfor (let next = iterator.next(); next && dates.length < 8; next = iterator.next()) {\n  dates.push(next.toString());\n}\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet isChronological = false;\n\nexport const checkOrder = () => {\n  tested = true;\n  isChronological = outputs.dates === "2020-02-28T06:00:00Z 2020-02-28T18:00:00Z 2020-02-29T06:00:00Z 2020-02-29T18:00:00Z";\n};\n\nexport const returnsDatesInOrder = () => !tested || isChronological;',
+    patch:
+      'diff --git a/lib/ical/recur_iterator.js b/lib/ical/recur_iterator.js\nindex 3cb85c1..43b519c 100644\n--- a/lib/ical/recur_iterator.js\n+++ b/lib/ical/recur_iterator.js\n@@ -219,6 +219,12 @@ class RecurIterator {\n       this.sort_byday_rules(parts.BYDAY);\n     }\n \n+    for (let part of ["BYSECOND", "BYMINUTE", "BYHOUR"]) {\n+      if (part in parts) {\n+        parts[part].sort((a, b) => a - b);\n+      }\n+    }\n+\n     // The BYYEARDAY may only appear with BYDAY\n     if ("BYYEARDAY" in parts) {\n       if ("BYMONTH" in parts || "BYWEEKNO" in parts ||\n',
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-byweekno-byday-inverted",
+    file: "lib/ical/recur_iterator.js",
+    line: 1250,
+    project: "ical.js",
+    title: "The recurrence iterator returned every Monday except the one in the BYWEEKNO week",
+    summary:
+      "Iterating `FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=3` from 1997-05-12T09:00:00Z returned May 19, May 26 and June 2 of 1997 instead of the Monday of week 20 in 1997, 1998 and 1999.",
+    example:
+      "The rule is an example from RFC 5545: Monday of week number 20, with the occurrences 1997-05-12, 1998-05-11 and 1999-05-17. The iterator skips May 12, the one Monday the rule names, and yields the Mondays that follow it. A yearly event shows up every week. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. The RFC example is in section 3.8.5.3: https://datatracker.ietf.org/doc/html/rfc5545#section-3.8.5.3. Upstream fixed this on the main branch in https://github.com/kewisch/ical.js/pull/1057, and no release contains the fix yet.",
+    cause:
+      "The BYDAY with BYWEEKNO branch of `expand_year_days` keeps a day when `this.by_data.BYWEEKNO.indexOf(weekno)` is truthy. `indexOf` returns -1 for a week that is not listed, which is truthy, and 0 for the first listed week, which is falsy. The test is inverted for the first entry and true for every unlisted week. The patch compares the result with -1.",
+    action: "checkWeekNumber()",
+    observation: "staysInWeek20",
+    actual: false,
+    expected: true,
+    invariant: "keepsListedWeeksOnly",
+    property:
+      "`checkWeekNumber` iterates `FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=3` from 1997-05-12T09:00:00Z and records the dates. `keepsListedWeeksOnly` requires 1997-05-12, 1998-05-11 and 1999-05-17 at 09:00.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ staysInWeek20 = FALSE\n\nState 2: <checkWeekNumber>\n/\\ tested = TRUE\n/\\ staysInWeek20 = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst iterator = ICAL.Recur.fromString("FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=3").iterator(\n  ICAL.Time.fromString("1997-05-12T09:00:00Z"),\n);\nconst dates = [];\nfor (let next = iterator.next(); next && dates.length < 6; next = iterator.next()) {\n  dates.push(next.toString());\n}\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet staysInWeek20 = false;\n\nexport const checkWeekNumber = () => {\n  tested = true;\n  staysInWeek20 = outputs.dates === "1997-05-12T09:00:00Z 1998-05-11T09:00:00Z 1999-05-17T09:00:00Z";\n};\n\nexport const keepsListedWeeksOnly = () => !tested || staysInWeek20;',
+    patch:
+      "diff --git a/lib/ical/recur_iterator.js b/lib/ical/recur_iterator.js\nindex 3cb85c1..6a2f53a 100644\n--- a/lib/ical/recur_iterator.js\n+++ b/lib/ical/recur_iterator.js\n@@ -1247,7 +1247,7 @@ class RecurIterator {\n         let tt = Time.fromDayOfYear(day, aYear);\n         let weekno = tt.weekNumber(this.rule.wkst);\n \n-        if (this.by_data.BYWEEKNO.indexOf(weekno)) {\n+        if (this.by_data.BYWEEKNO.indexOf(weekno) !== -1) {\n           this.days.push(day);\n         }\n       }\n",
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-monthly-bymonth-ignores-interval",
+    file: "lib/ical/recur_iterator.js",
+    line: 1005,
+    project: "ical.js",
+    title: "The recurrence iterator ignored INTERVAL for a monthly rule with BYMONTH",
+    summary:
+      "Iterating `FREQ=MONTHLY;INTERVAL=2;BYMONTH=1,2;COUNT=4` from 2020-01-10T13:45:00Z returned February 10, a month the two-month interval never reaches.",
+    example:
+      "The rule steps two months at a time from January, so it only visits odd months. Of those, BYMONTH keeps January. The occurrences should be January 10 of 2020, 2021, 2022 and 2023. The iterator yields 2020-01-10, 2020-02-10, 2021-01-10 and 2021-02-10. `FREQ=MONTHLY;INTERVAL=5;BYMONTH=1` yields every January instead of every fifth one. python-dateutil returns the four Januaries. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. RFC 5545 section 3.3.10 says INTERVAL sets how often the rule repeats, and that BYMONTH limits a MONTHLY rule: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10. No upstream issue found.",
+    cause:
+      "`increment_month` handles any rule with BYMONTH by moving to the next entry of the BYMONTH list. That is right when BYMONTH expands a YEARLY rule. For a MONTHLY rule BYMONTH is a limit, and the step must be INTERVAL months. Walking the list ignores INTERVAL and the start month. The patch makes a MONTHLY rule always step by its interval. The existing contracting rule check then drops months outside BYMONTH, and `next` counts those months toward its give-up limit.",
+    action: "checkInterval()",
+    observation: "keepsInterval",
+    actual: false,
+    expected: true,
+    invariant: "stepsByInterval",
+    property:
+      "`checkInterval` iterates `FREQ=MONTHLY;INTERVAL=2;BYMONTH=1,2;COUNT=4` from 2020-01-10T13:45:00Z and records the dates. `stepsByInterval` requires January 10 of 2020, 2021, 2022 and 2023.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsInterval = FALSE\n\nState 2: <checkInterval>\n/\\ tested = TRUE\n/\\ keepsInterval = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst iterator = ICAL.Recur.fromString("FREQ=MONTHLY;INTERVAL=2;BYMONTH=1,2;COUNT=4").iterator(\n  ICAL.Time.fromString("2020-01-10T13:45:00Z"),\n);\nconst dates = [];\nfor (let next = iterator.next(); next && dates.length < 8; next = iterator.next()) {\n  dates.push(next.toString());\n}\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsInterval = false;\n\nexport const checkInterval = () => {\n  tested = true;\n  keepsInterval = outputs.dates === "2020-01-10T13:45:00Z 2021-01-10T13:45:00Z 2022-01-10T13:45:00Z 2023-01-10T13:45:00Z";\n};\n\nexport const stepsByInterval = () => !tested || keepsInterval;',
+    patch:
+      'diff --git a/lib/ical/recur_iterator.js b/lib/ical/recur_iterator.js\nindex 3cb85c1..9262500 100644\n--- a/lib/ical/recur_iterator.js\n+++ b/lib/ical/recur_iterator.js\n@@ -424,7 +424,7 @@ class RecurIterator {\n         break;\n       case "MONTHLY":\n         valid = this.next_month();\n-        if (valid) {\n+        if (valid && this.check_contract_restriction("BYMONTH", this.last.month)) {\n           invalid_count = 0;\n         } else if (++invalid_count == 336) {\n           // We\'ve been through all 91 month variations and not found a recurrence. Stop.\n@@ -1002,7 +1002,7 @@ class RecurIterator {\n \n   increment_month() {\n     this.last.day = 1;\n-    if (this.has_by_data("BYMONTH")) {\n+    if (this.has_by_data("BYMONTH") && this.rule.freq != "MONTHLY") {\n       this.by_indices.BYMONTH++;\n \n       if (this.by_indices.BYMONTH == this.by_data.BYMONTH.length) {\n',
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-monthly-invalid-day-reused",
+    file: "lib/ical/recur_iterator.js",
+    line: 751,
+    project: "ical.js",
+    title:
+      "The recurrence iterator returned February 1 for a monthly rule on day 31 with two BYMINUTE values",
+    summary:
+      "Iterating `FREQ=MONTHLY;BYMONTHDAY=31;BYMINUTE=19,45;COUNT=6` from 2021-01-31T02:19:00Z returned 2021-02-01T02:45:00Z as the third occurrence.",
+    example:
+      "The rule asks for 02:19 and 02:45 on the 31st of each month. The iterator yields January 31 at 02:19 and 02:45, then February 1 at 02:45, then March 31 at 02:19 and 02:45, then April 1 at 02:45. The first of the month is not day 31. `FREQ=MONTHLY;BYDAY=2SA;BYMINUTE=19,45` yields February 1 in the same way. With one BYMINUTE value the months without a 31st are skipped as they should be. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. RFC 5545 section 3.3.10 says BYMONTHDAY limits a MONTHLY rule to the listed days, and that an invalid date such as February 31 is ignored: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10. No upstream issue found.",
+    cause:
+      "`next_month` first steps the time of day with `next_hour`. If the time has not wrapped, it returns valid at once and keeps the current day. When the previous call moved to a month that lacks the day, it left the iterator on day 1 and reported not valid. The next call then stepped the minute from 19 to 45 and returned that placeholder day as an occurrence. The patch adds `skip_invalid_day`, which moves the time of day indices to their last entry when `next_month` reports not valid, so the next call wraps and looks for a new day.",
+    action: "checkMonthly()",
+    observation: "staysOnDay31",
+    actual: false,
+    expected: true,
+    invariant: "skipsMonthsWithoutTheDay",
+    property:
+      "`checkMonthly` iterates `FREQ=MONTHLY;BYMONTHDAY=31;BYMINUTE=19,45;COUNT=6` from 2021-01-31T02:19:00Z and records the dates. `skipsMonthsWithoutTheDay` requires 02:19 and 02:45 on January 31, March 31 and May 31.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ staysOnDay31 = FALSE\n\nState 2: <checkMonthly>\n/\\ tested = TRUE\n/\\ staysOnDay31 = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst iterator = ICAL.Recur.fromString("FREQ=MONTHLY;BYMONTHDAY=31;BYMINUTE=19,45;COUNT=6").iterator(\n  ICAL.Time.fromString("2021-01-31T02:19:00Z"),\n);\nconst dates = [];\nfor (let next = iterator.next(); next && dates.length < 8; next = iterator.next()) {\n  dates.push(next.toString());\n}\nconsole.log(JSON.stringify({ dates: dates.join(" ") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet staysOnDay31 = false;\n\nexport const checkMonthly = () => {\n  tested = true;\n  staysOnDay31 = outputs.dates === "2021-01-31T02:19:00Z 2021-01-31T02:45:00Z 2021-03-31T02:19:00Z 2021-03-31T02:45:00Z 2021-05-31T02:19:00Z 2021-05-31T02:45:00Z";\n};\n\nexport const skipsMonthsWithoutTheDay = () => !tested || staysOnDay31;',
+    patch:
+      'diff --git a/lib/ical/recur_iterator.js b/lib/ical/recur_iterator.js\nindex 3cb85c1..12e6c19 100644\n--- a/lib/ical/recur_iterator.js\n+++ b/lib/ical/recur_iterator.js\n@@ -808,7 +808,7 @@ class RecurIterator {\n         this.by_indices.BYMONTHDAY = 0;\n         this.increment_month();\n         if (this.by_indices.BYMONTHDAY >= this.by_data.BYMONTHDAY.length) {\n-          return 0;\n+          return this.skip_invalid_day();\n         }\n       }\n \n@@ -835,7 +835,20 @@ class RecurIterator {\n       }\n     }\n \n-    return data_valid;\n+    return data_valid || this.skip_invalid_day();\n+  }\n+\n+  /**\n+   * Marks the current day as not being an occurrence, so that the next call\n+   * moves to another day instead of using its remaining times of day.\n+   *\n+   * @return {Number} Always 0, the "not valid" result\n+   */\n+  skip_invalid_day() {\n+    for (let part of ["BYSECOND", "BYMINUTE", "BYHOUR"]) {\n+      this.by_indices[part] = this.by_data[part].length - 1;\n+    }\n+    return 0;\n   }\n \n   next_weekday_by_week() {\n',
+  },
+  {
+    name: "ical.js",
+    version: "2.2.1",
+    slug: "ical-js-utc-offset-drops-seconds",
+    file: "lib/ical/utc_offset.js",
+    line: 29,
+    project: "ical.js",
+    title: "UtcOffset.fromString dropped the seconds of a UTC offset",
+    summary:
+      '`ICAL.UtcOffset.fromString("-04:56:02")` returned an offset whose `toSeconds()` was -17760 and whose `toString()` was `-04:56`.',
+    example:
+      "A VTIMEZONE for New York has `TZOFFSETFROM:-045602` for the local mean time used before 1883. The parser turns it into the jCal value `-04:56:02`. `getFirstValue()` on that property returns a `UtcOffset` of -17760 seconds, which is 2 seconds off. Writing the value back gives `TZOFFSETFROM:-0456`. The README says the library implements RFC 5545: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/README.md?plain=1#L4. RFC 5545 section 3.3.14 defines the UTC offset as a sign, hours, minutes and optional seconds: https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.14. The value type in the same package already reads and writes the seconds: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/lib/ical/design.js#L162-L176. The source has a TODO for it: https://github.com/kewisch/ical.js/blob/277d52c8db379f133a88957793e03997a65307f4/lib/ical/utc_offset.js#L28. No upstream issue found.",
+    cause:
+      "`UtcOffset` stores hours, minutes and a sign only. `fromString` reads characters 1 to 6 and ignores the rest. `fromSeconds`, `toSeconds` and `toString` have no seconds part either. The patch adds a `seconds` field, parses it when present, and includes it in the three conversions. `toString` prints the seconds only when they are not zero.",
+    action: "checkOffset()",
+    observation: "keepsSeconds",
+    actual: false,
+    expected: true,
+    invariant: "parsesOffsetSeconds",
+    property:
+      "`checkOffset` parses `-04:56:02` with `UtcOffset.fromString` and records `toString()` and `toSeconds()`. `parsesOffsetSeconds` requires `-04:56:02` and -17762.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsSeconds = FALSE\n\nState 2: <checkOffset>\n/\\ tested = TRUE\n/\\ keepsSeconds = FALSE",
+    states: 2,
+    record:
+      'import ICAL from "./package/lib/ical/module.js";\n\nconst offset = ICAL.UtcOffset.fromString("-04:56:02");\nconsole.log(JSON.stringify({ result: offset.toString() + " " + offset.toSeconds() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsSeconds = false;\n\nexport const checkOffset = () => {\n  tested = true;\n  keepsSeconds = outputs.result === "-04:56:02 -17762";\n};\n\nexport const parsesOffsetSeconds = () => !tested || keepsSeconds;',
+    patch:
+      "diff --git a/lib/ical/utc_offset.js b/lib/ical/utc_offset.js\nindex 75806f5..cf04b0a 100644\n--- a/lib/ical/utc_offset.js\n+++ b/lib/ical/utc_offset.js\n@@ -25,10 +25,13 @@ class UtcOffset {\n   static fromString(aString) {\n     // -05:00\n     let options = {};\n-    //TODO: support seconds per rfc5545 ?\n     options.factor = (aString[0] === '+') ? 1 : -1;\n     options.hours = strictParseInt(aString.slice(1, 3));\n     options.minutes = strictParseInt(aString.slice(4, 6));\n+    if (aString.length > 6) {\n+      // -04:56:02\n+      options.seconds = strictParseInt(aString.slice(7, 9));\n+    }\n \n     return new UtcOffset(options);\n   }\n@@ -69,6 +72,12 @@ class UtcOffset {\n    */\n   minutes = 0;\n \n+  /**\n+   * The seconds in the utc-offset\n+   * @type {Number}\n+   */\n+  seconds = 0;\n+\n   /**\n    * The sign of the utc offset, 1 for positive offset, -1 for negative\n    * offsets.\n@@ -125,6 +134,9 @@ class UtcOffset {\n \n     secs -= (this.hours * 3600);\n     this.minutes = trunc(secs / 60);\n+\n+    secs -= (this.minutes * 60);\n+    this.seconds = trunc(secs);\n     return this;\n   }\n \n@@ -134,7 +146,7 @@ class UtcOffset {\n    * @return {Number}                 The offset in seconds\n    */\n   toSeconds() {\n-    return this.factor * (60 * this.minutes + 3600 * this.hours);\n+    return this.factor * (this.seconds + 60 * this.minutes + 3600 * this.hours);\n   }\n \n   /**\n@@ -181,7 +193,8 @@ class UtcOffset {\n    * @return {String}\n    */\n   toString() {\n-    return (this.factor == 1 ? \"+\" : \"-\") + pad2(this.hours) + ':' + pad2(this.minutes);\n+    return (this.factor == 1 ? \"+\" : \"-\") + pad2(this.hours) + ':' + pad2(this.minutes) +\n+           (this.seconds ? ':' + pad2(this.seconds) : '');\n   }\n }\n export default UtcOffset;\n",
+  },
+  {
+    name: "@breejs/later",
+    version: "4.2.0",
+    slug: "later-cron-weekday-seven-saturday",
+    file: "src/index.js",
+    line: 1401,
+    project: "Later",
+    title: "parse.cron read day of week 7 as Saturday",
+    summary:
+      '`later.parse.cron("0 0 * * 7")` produced a schedule whose next run after 2021-01-01 was Saturday 2021-01-02 instead of Sunday 2021-01-03.',
+    example:
+      "A job with the cron expression `0 0 * * 7` runs every Saturday. In cron, 7 is Sunday, the same as 0, and `0 0 * * 0` does run on Sundays here. The range `5-7` gives Friday and Saturday and leaves Sunday out. The package's own test is named `should parse 7 as Sunday`: https://github.com/breejs/later/blob/2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b/test/parse/cron-test.js#L364-L367. Its assertion expects `d: [7]`, and in Later's `d` constraint 1 is Sunday and 7 is Saturday, as the name table shows: https://github.com/breejs/later/blob/2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b/src/index.js#L1372-L1378. The crontab(5) manual says 0 or 7 is Sunday: https://man7.org/linux/man-pages/man5/crontab.5.html. The breejs fork has no issue for it. The project it was forked from has an open report: https://github.com/bunkat/later/issues/152.",
+    cause:
+      "`getValue` adds 1 to a cron weekday to get Later's 1 to 7 numbering and clamps the result to 7. Weekday 7 becomes 8 and the clamp turns it into 7, which is Saturday. The patch lets the value reach 8 and makes `add` wrap a weekday above 7 back to 1, so 7 means Sunday alone and inside ranges.",
+    action: "checkWeekday()",
+    observation: "runsOnSunday",
+    actual: false,
+    expected: true,
+    invariant: "readsSevenAsSunday",
+    property:
+      "`checkWeekday` parses `0 0 * * 7`, asks the schedule for the next run from Friday 2021-01-01T00:00:00Z in UTC mode, and records it. `readsSevenAsSunday` requires Sunday 2021-01-03T00:00:00.000Z.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ runsOnSunday = FALSE\n\nState 2: <checkWeekday>\n/\\ tested = TRUE\n/\\ runsOnSunday = FALSE",
+    states: 2,
+    record:
+      'import later from "./package/src/index.js";\n\nlater.date.UTC();\nconst schedule = later.parse.cron("0 0 * * 7");\nconst next = later.schedule(schedule).next(1, new Date("2021-01-01T00:00:00Z"));\nconsole.log(JSON.stringify({ next: next.toISOString() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet runsOnSunday = false;\n\nexport const checkWeekday = () => {\n  tested = true;\n  runsOnSunday = outputs.next === "2021-01-03T00:00:00.000Z";\n};\n\nexport const readsSevenAsSunday = () => !tested || runsOnSunday;',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex cd2650b..f55a17b 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -1398,7 +1398,7 @@ later.parse.cron = function (expr, hasSeconds) {\n   function getValue(value, offset, max) {\n     return isNaN(value)\n       ? NAMES[value] || null\n-      : Math.min(Number(value) + (offset || 0), max || 9999);\n+      : Math.min(Number(value) + (offset || 0), (max || 9999) + (offset || 0));\n   }\n \n   function cloneSchedule(sched) {\n@@ -1420,8 +1420,10 @@ later.parse.cron = function (expr, hasSeconds) {\n     }\n \n     while (i <= max) {\n-      if (!sched[name].includes(i)) {\n-        sched[name].push(i);\n+      // day of week 7 is Sunday, the same as 0\n+      const value = name === 'd' && i > NAMES.SAT ? i - NAMES.SAT : i;\n+      if (!sched[name].includes(value)) {\n+        sched[name].push(value);\n       }\n \n       i += inc || 1;\n",
+  },
+];
+
+const STUDIES_13: NpmStudy[] = [
+  {
+    name: "asn1",
+    dependencies: ["safer-buffer"],
+    version: "0.2.6",
+    slug: "asn1-oid-first-arc-two",
+    file: "lib/ber/reader.js",
+    line: 214,
+    project: "asn1",
+    title:
+      "asn1 readOID and writeOID mishandled an OID that starts with 2 and has a second arc of 40 or more",
+    summary:
+      '`readOID` returned `4.20.3` for the bytes 06 03 81 34 03, which encode `2.100.3`, and `writeOID("2.100.3.1")` wrote the contents B4 03 01 instead of 81 34 03 01.',
+    example:
+      'X.690 section 8.19.5 uses `{2 100 3}` as its worked example. Its encoding is 06 03 81 34 03. `readOID` returns `4.20.3`, and no OID starts with 4. In the other direction `writeOID("2.100.3.1")` writes B4 03 01, which a conforming reader decodes as `2.6579.1`. OIDs of this shape are in use: GS1 owns `2.51`, and `2.999` is the arc reserved for examples. OIDs that start with 0 or 1, and OIDs under 2 with a second arc below 40, are not affected.',
+    cause:
+      "The first two arcs share one subidentifier with the value X*40 + Y. The reader always splits it with `% 40` and `/ 40`, which is right only when X is 0 or 1. The writer pushes the combined value as one byte, which is wrong once it reaches 128. The fix reads a value of 80 or more as X = 2 and Y = value - 80, and writes the combined value with the same base-128 routine as every other arc.",
+    action: "checkFirstArc()",
+    observation: "handlesArcTwo",
+    actual: false,
+    expected: true,
+    invariant: "followsFirstArcRule",
+    property:
+      "`checkFirstArc` reads the bytes 06 03 81 34 03 with `BerReader.readOID` and writes `2.100.3.1` with `BerWriter.writeOID`. `followsFirstArcRule` requires the string `2.100.3` and the bytes 06 04 81 34 03 01.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ handlesArcTwo = FALSE\n\nState 2: <checkFirstArc>\n/\\ tested = TRUE\n/\\ handlesArcTwo = FALSE",
+    states: 2,
+    record:
+      'import asn1 from "./package/lib/index.js";\n\nconst reader = new asn1.BerReader(Buffer.from([0x06, 0x03, 0x81, 0x34, 0x03]));\nconst writer = new asn1.BerWriter();\nwriter.writeOID("2.100.3.1");\nconsole.log(JSON.stringify({ read: reader.readOID(), written: writer.buffer.toString("hex") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet handlesArcTwo = false;\n\nexport const checkFirstArc = () => {\n  tested = true;\n  handlesArcTwo = outputs.read === "2.100.3" && outputs.written === "060481340301";\n};\n\nexport const followsFirstArcRule = () => !tested || handlesArcTwo;',
+    patch:
+      "diff --git a/lib/ber/reader.js b/lib/ber/reader.js\nindex 8a7e4ca..9b933c6 100644\n--- a/lib/ber/reader.js\n+++ b/lib/ber/reader.js\n@@ -211,8 +211,13 @@ Reader.prototype.readOID = function (tag) {\n   }\n \n   value = values.shift();\n-  values.unshift(value % 40);\n-  values.unshift((value / 40) >> 0);\n+  if (value >= 80) {\n+    values.unshift(value - 80);\n+    values.unshift(2);\n+  } else {\n+    values.unshift(value % 40);\n+    values.unshift((value / 40) >> 0);\n+  }\n \n   return values.join('.');\n };\ndiff --git a/lib/ber/writer.js b/lib/ber/writer.js\nindex 3515acf..9fc3774 100644\n--- a/lib/ber/writer.js\n+++ b/lib/ber/writer.js\n@@ -206,7 +206,7 @@ Writer.prototype.writeOID = function (s, tag) {\n \n   var tmp = s.split('.');\n   var bytes = [];\n-  bytes.push(parseInt(tmp[0], 10) * 40 + parseInt(tmp[1], 10));\n+  encodeOctet(bytes, parseInt(tmp[0], 10) * 40 + parseInt(tmp[1], 10));\n   tmp.slice(2).forEach(function (b) {\n     encodeOctet(bytes, parseInt(b, 10));\n   });\n",
+  },
+  {
+    name: "asn1",
+    dependencies: ["safer-buffer"],
+    version: "0.2.6",
+    slug: "asn1-read-oid-negative-arc",
+    file: "lib/ber/reader.js",
+    line: 205,
+    project: "asn1",
+    title: "asn1 readOID returned a negative arc for an OID arc of 2^31 or more",
+    summary:
+      "`readOID` returned `1.3.6.1.4.1.14988.1.1.5.1.1.19.-1407850120` for the encoding of `1.3.6.1.4.1.14988.1.1.5.1.1.19.2887117176`.",
+    example:
+      "The OID in the upstream issue is `1.3.6.1.4.1.14988.1.1.5.1.1.19.2887117176`. Its last arc is above 2^31 and its bytes are 8A E0 D7 D2 78. `readOID` returns that arc as -1407850120, so the string is not a valid OID and does not match the one that was encoded. X.690 section 8.19.2 defines each arc as an unsigned binary number. Upstream issue: https://github.com/joyent/node-asn1/issues/24.",
+    cause:
+      "The loop builds each arc with `value <<= 7`. The shift works on signed 32-bit integers, so an arc of 2^31 or more wraps to a negative number. The fix multiplies by 128 and adds the next seven bits, which stays exact for arcs below 2^53.",
+    action: "checkArc()",
+    observation: "readsUnsignedArc",
+    actual: false,
+    expected: true,
+    invariant: "keepsArcUnsigned",
+    property:
+      "`checkArc` reads the 20 bytes that encode `1.3.6.1.4.1.14988.1.1.5.1.1.19.2887117176` with `BerReader.readOID` and records the string. `keepsArcUnsigned` requires that OID back.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ readsUnsignedArc = FALSE\n\nState 2: <checkArc>\n/\\ tested = TRUE\n/\\ readsUnsignedArc = FALSE",
+    states: 2,
+    record:
+      'import asn1 from "./package/lib/index.js";\n\nconst bytes = [6, 18, 43, 6, 1, 4, 1, 245, 12, 1, 1, 5, 1, 1, 19, 138, 224, 215, 210, 120];\nconst reader = new asn1.BerReader(Buffer.from(bytes));\nconsole.log(JSON.stringify({ oid: reader.readOID() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet readsUnsignedArc = false;\n\nexport const checkArc = () => {\n  tested = true;\n  readsUnsignedArc = outputs.oid === "1.3.6.1.4.1.14988.1.1.5.1.1.19.2887117176";\n};\n\nexport const keepsArcUnsigned = () => !tested || readsUnsignedArc;',
+    patch:
+      "diff --git a/lib/ber/reader.js b/lib/ber/reader.js\nindex 8a7e4ca..f48127d 100644\n--- a/lib/ber/reader.js\n+++ b/lib/ber/reader.js\n@@ -202,8 +202,7 @@ Reader.prototype.readOID = function (tag) {\n   for (var i = 0; i < b.length; i++) {\n     var byte = b[i] & 0xff;\n \n-    value <<= 7;\n-    value += byte & 0x7f;\n+    value = value * 128 + (byte & 0x7f);\n     if ((byte & 0x80) === 0) {\n       values.push(value);\n       value = 0;\n",
+  },
+  {
+    name: "byline",
+    version: "5.0.0",
+    slug: "byline-split-multibyte-character",
+    file: "lib/byline.js",
+    line: 92,
+    project: "byline",
+    title:
+      "LineStream emitted replacement characters when a chunk boundary split a UTF-8 character",
+    summary:
+      "Writing the line `hé` as the Buffer chunks `68 c3` and `a9 0a` made `LineStream` emit `h\\ufffd\\ufffd` instead of `hé`.",
+    example:
+      "`byline.createStream(fs.createReadStream('sample.txt'))` receives Buffer chunks of a fixed size. When a chunk ends inside a multi-byte character, the line that contains it comes out with U+FFFD characters in place of the character. The README shows this usage for reading lines (https://github.com/jahewson/node-byline/blob/3335926be164882b8d12ea9f4ac9f44c083bc3fc/README.md?plain=1#L52-L53). Upstream issue https://github.com/jahewson/node-byline/issues/45 reports the same fault. A source stream opened with `{ encoding: 'utf8' }` is not affected, because it sends whole characters.",
+    cause:
+      "`_transform` calls `chunk.toString()` on every Buffer chunk on its own. The bytes of a character that spans two chunks are decoded apart and each part becomes U+FFFD. The patch decodes Buffer chunks through one `StringDecoder`, which holds an incomplete character until the next chunk, and appends what the decoder still holds when the stream ends.",
+    action: "checkSplitCharacter()",
+    observation: "keepsCharacter",
+    actual: false,
+    expected: true,
+    invariant: "decodesAcrossChunks",
+    property:
+      "`checkSplitCharacter` writes the UTF-8 bytes of `hé` and a line feed to a `LineStream` in two chunks that split `é` and records the emitted line. `decodesAcrossChunks` requires `hé`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsCharacter = FALSE\n\nState 2: <checkSplitCharacter>\n/\\ tested = TRUE\n/\\ keepsCharacter = FALSE",
+    states: 2,
+    record:
+      'import byline from "./package/lib/byline.js";\n\nconst stream = new byline.LineStream();\nconst lines = [];\nstream.on("data", (line) => lines.push(line.toString()));\nconst finished = new Promise((resolve) => stream.on("end", resolve));\nstream.write(Buffer.from([0x68, 0xc3]));\nstream.write(Buffer.from([0xa9, 0x0a]));\nstream.end();\nawait finished;\nconsole.log(JSON.stringify({ line: lines[0], count: lines.length }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsCharacter = false;\n\nexport const checkSplitCharacter = () => {\n  tested = true;\n  keepsCharacter = outputs.line === "h\\u00e9";\n};\n\nexport const decodesAcrossChunks = () => !tested || keepsCharacter;',
+    patch:
+      "diff --git a/lib/byline.js b/lib/byline.js\nindex 21843cb..d71ad87 100644\n--- a/lib/byline.js\n+++ b/lib/byline.js\n@@ -20,7 +20,8 @@\n \n var stream = require('stream'),\n     util = require('util'),\n-    timers = require('timers');\n+    timers = require('timers'),\n+    StringDecoder = require('string_decoder').StringDecoder;\n \n // convinience API\n module.exports = function(readStream, options) {\n@@ -90,12 +91,14 @@ LineStream.prototype._transform = function(chunk, encoding, done) {\n   \n   if (Buffer.isBuffer(chunk)) {\n     if (encoding == 'buffer') {\n-      chunk = chunk.toString(); // utf8\n       encoding = 'utf8';\n     }\n-    else {\n-     chunk = chunk.toString(encoding);\n+    // a multi-byte character can span two chunks, so keep its first bytes for the next chunk\n+    if (!this._decoder || this._decoderEncoding != encoding) {\n+      this._decoder = new StringDecoder(encoding);\n+      this._decoderEncoding = encoding;\n     }\n+    chunk = this._decoder.write(chunk);\n   }\n   this._chunkEncoding = encoding;\n   \n@@ -137,6 +140,15 @@ LineStream.prototype._pushBuffer = function(encoding, keep, done) {\n };\n \n LineStream.prototype._flush = function(done) {\n+  var rest = this._decoder ? this._decoder.end() : '';\n+  if (rest.length > 0) {\n+    if (this._lineBuffer.length > 0) {\n+      this._lineBuffer[this._lineBuffer.length - 1] += rest;\n+    }\n+    else {\n+      this._lineBuffer.push(rest);\n+    }\n+  }\n   this._pushBuffer(this._chunkEncoding, 0, done);\n };\n \n",
+  },
+  {
+    name: "caldate",
+    version: "3.0.0",
+    slug: "caldate-set-offset-hours-wrap",
+    file: "src/CalDate.js",
+    line: 159,
+    project: "caldate",
+    title: "CalDate.setOffset dropped whole days from an offset given in hours",
+    summary:
+      "`new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(30, 'h')` gave `2000-01-01 06:00:00`. The correct date is `2000-01-02 06:00:00`. `setOffset(24, 'h')` did not move the date at all.",
+    example:
+      'An offset of 30 hours moved the date by 6 hours, and an offset of 48 hours moved nothing. The same offset in minutes, `setOffset(1800, \'m\')`, gave `2000-01-02 06:00:00`. The docs describe the method as "set offset per unit" with the unit "in days `d`, hours `h`, or minutes `m`" and set no upper limit on the number (https://github.com/commenthol/caldate/blob/3516232a62ed2017ff6925b128d3ca630ee23dd3/src/CalDate.js#L131-L133).',
+    cause:
+      "The hour count was computed as `(number % 24) | 0`. That is right for the day unit, where the number is already the part of a day left over. For the hour unit it threw away every full 24 hours. The patch uses `number | 0`. The day unit is unchanged, because its leftover is always under 24 hours.",
+    action: "checkHourOffset()",
+    observation: "addsDays",
+    actual: false,
+    expected: true,
+    invariant: "keepsWholeDays",
+    property:
+      "`checkHourOffset` adds 30 hours, 24 hours and 1800 minutes to 1 January 2000. `keepsWholeDays` requires `2000-01-02 06:00:00`, `2000-01-02 00:00:00` and `2000-01-02 06:00:00`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ addsDays = FALSE\n\nState 2: <checkHourOffset>\n/\\ tested = TRUE\n/\\ addsDays = FALSE",
+    states: 2,
+    record:
+      'import { CalDate } from "./package/src/CalDate.js";\n\nconst offset = (number, unit) =>\n  new CalDate({ year: 2000, month: 1, day: 1 }).setOffset(number, unit).toString();\nconsole.log(\n  JSON.stringify({ h30: offset(30, "h"), h24: offset(24, "h"), m1800: offset(1800, "m") }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet addsDays = false;\n\nexport const checkHourOffset = () => {\n  tested = true;\n  addsDays = outputs.h30 === "2000-01-02 06:00:00" && outputs.h24 === "2000-01-02 00:00:00" && outputs.m1800 === "2000-01-02 06:00:00";\n};\n\nexport const keepsWholeDays = () => !tested || addsDays;',
+    patch:
+      "diff --git a/src/CalDate.js b/src/CalDate.js\nindex 4ed36d0..28f60fa 100644\n--- a/src/CalDate.js\n+++ b/src/CalDate.js\n@@ -156,7 +156,7 @@ export class CalDate {\n         number -= o.hour * 60\n       }\n       if (unit === 'd' || unit === 'h') {\n-        o.hour = (number % 24) | 0\n+        o.hour = number | 0\n         number -= o.hour\n         number *= 60\n       }\n",
+  },
+  {
+    name: "cbor-js",
+    version: "0.1.0",
+    slug: "cbor-js-high-bmp-string",
+    file: "cbor.js",
+    line: 132,
+    project: "cbor-js",
+    title: "cbor-js encode wrote a character from U+E000 to U+FFFF as half of a surrogate pair",
+    summary:
+      '`CBOR.decode(CBOR.encode("\\uFF01A"))` returned the single character U+D0441 instead of the two characters U+FF01 and U+0041.',
+    example:
+      'A caller encodes the text `！A` (a fullwidth exclamation mark and the letter A) and decodes it again. The result is one unrelated character, U+D0441, and the letter A is gone. The README says that after encode and decode the two values "represent the same value", and RFC 7049 section 2.1 says a text string is encoded as UTF-8. The UTF-8 form of U+FF01 is the three bytes EF BC 81. The same happens for every character from U+E000 to U+FFFF, which covers the fullwidth forms, the halfwidth katakana, the private use area and U+FFFD. Upstream issue: https://github.com/paroga/cbor-js/issues/27.',
+    cause:
+      "The string encoder writes three bytes only when the code unit is below 0xD800. It treats every other code unit as a high surrogate and merges it with the next code unit into a four-byte sequence. Code units from 0xE000 to 0xFFFF are not surrogates. The fix sends them to the three-byte branch.",
+    action: "checkText()",
+    observation: "keepsText",
+    actual: false,
+    expected: true,
+    invariant: "roundTripsText",
+    property:
+      "`checkText` encodes the string U+FF01 U+0041 with `CBOR.encode`, decodes the bytes with `CBOR.decode` and records the code points. `roundTripsText` requires the same two code points back.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsText = FALSE\n\nState 2: <checkText>\n/\\ tested = TRUE\n/\\ keepsText = FALSE",
+    states: 2,
+    record:
+      'import CBOR from "./package/cbor.js";\n\nconst decoded = CBOR.decode(CBOR.encode("\\uFF01A"));\nconsole.log(\n  JSON.stringify({\n    decoded: Array.from(decoded, (character) =>\n      "U+" + character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),\n    ).join(" "),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsText = false;\n\nexport const checkText = () => {\n  tested = true;\n  keepsText = outputs.decoded === "U+FF01 U+0041";\n};\n\nexport const roundTripsText = () => !tested || keepsText;',
+    patch:
+      "diff --git a/cbor.js b/cbor.js\nindex 211ff91..4f3ce9e 100644\n--- a/cbor.js\n+++ b/cbor.js\n@@ -129,7 +129,7 @@ function encode(value) {\n           } else if (charCode < 0x800) {\n             utf8data.push(0xc0 | charCode >> 6);\n             utf8data.push(0x80 | charCode & 0x3f);\n-          } else if (charCode < 0xd800) {\n+          } else if (charCode < 0xd800 || charCode >= 0xe000) {\n             utf8data.push(0xe0 | charCode >> 12);\n             utf8data.push(0x80 | (charCode >> 6)  & 0x3f);\n             utf8data.push(0x80 | charCode & 0x3f);\n",
+  },
+  {
+    name: "class-validator",
+    bundle: "node",
+    version: "0.15.1",
+    slug: "class-validator-is-number-small-decimal-throws",
+    file: "src/decorator/typechecker/IsNumber.ts",
+    line: 34,
+    project: "class-validator",
+    title: "isNumber threw a TypeError for 0.0000001 when maxDecimalPlaces was set",
+    summary:
+      "`isNumber(0.0000001, { maxDecimalPlaces: 2 })` threw `TypeError: Cannot read properties of undefined (reading 'length')`. It should return `false`, because the number has seven decimal places.",
+    example:
+      "A DTO property with `@IsNumber({ maxDecimalPlaces: 2 })` receives `0.0000001` from a JSON body. Validation crashes with a TypeError where it should report a validation error. The function is declared as a boolean type guard, and the upstream test says a number with too many decimal places must fail. Open upstream report: https://github.com/typestack/class-validator/issues/1705",
+    cause:
+      "The code counted decimal places with `value.toString().split('.')[1].length`. JavaScript prints numbers below 1e-6 in exponent form, so `0.0000001` becomes `\"1e-7\"`, which has no dot. The patch splits the text at `e`, counts the digits after the dot in the mantissa, and subtracts the exponent.",
+    action: "checkSmallDecimal()",
+    observation: "rejectsSmallDecimal",
+    actual: false,
+    expected: true,
+    invariant: "countsDecimalPlaces",
+    property:
+      "`checkSmallDecimal` calls `isNumber(0.0000001, { maxDecimalPlaces: 2 })` and records the result or the error name. `countsDecimalPlaces` requires `false`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsSmallDecimal = FALSE\n\nState 2: <checkSmallDecimal>\n/\\ tested = TRUE\n/\\ rejectsSmallDecimal = FALSE",
+    states: 2,
+    record:
+      'import { isNumber } from "./module.js";\n\nlet result;\ntry {\n  result = String(isNumber(0.0000001, { maxDecimalPlaces: 2 }));\n} catch (error) {\n  result = error.constructor.name;\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsSmallDecimal = false;\n\nexport const checkSmallDecimal = () => {\n  tested = true;\n  rejectsSmallDecimal = outputs.result === "false";\n};\n\nexport const countsDecimalPlaces = () => !tested || rejectsSmallDecimal;',
+    patch:
+      "diff --git a/src/decorator/typechecker/IsNumber.ts b/src/decorator/typechecker/IsNumber.ts\nindex 5b6e67c..fd5ba9e 100644\n--- a/src/decorator/typechecker/IsNumber.ts\n+++ b/src/decorator/typechecker/IsNumber.ts\n@@ -31,7 +31,9 @@ export function isNumber(value: unknown, options: IsNumberOptions = {}): value i\n   if (options.maxDecimalPlaces !== undefined) {\n     let decimalPlaces = 0;\n     if (value % 1 !== 0) {\n-      decimalPlaces = value.toString().split('.')[1].length;\n+      const [mantissa, exponent] = value.toString().split('e');\n+      const fraction = mantissa.split('.')[1] || '';\n+      decimalPlaces = Math.max(0, fraction.length - Number(exponent || 0));\n     }\n     if (decimalPlaces > options.maxDecimalPlaces) {\n       return false;\n",
+  },
+  {
+    name: "cron",
+    dependencies: ["luxon"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "5.0.0",
+    slug: "cron-next-dates-eight-year-limit",
+    file: "src/time.ts",
+    line: 301,
+    project: "cron",
+    title: "CronTime.sendAt threw when asked for nine dates of a yearly schedule",
+    summary:
+      "`new CronTime('0 0 1 1 *', 'UTC').sendAt(9)` threw `Something went wrong. No execution date was found in the next 8 years.` `sendAt(8)` returned eight dates.",
+    example:
+      '`job.nextDates(9)` on a job that runs every 1 January threw a `CronError` that says something went wrong. `nextDates(3)` on `0 0 29 2 *` threw the same error. The README says "`nextDates(count)`: Supplies an array of upcoming dates that will initiate an `onTick`." (https://github.com/kelektiv/node-cron/blob/041447f1645dab0e57a25943a122ec271f86db85/README.md?plain=1#L231). Each of these dates is at most eight years after the one before it, which is the limit the source comment gives: "maximum match interval is 8 years". An open issue reports the fault: https://github.com/kelektiv/node-cron/issues/1114. An open pull request proposes the same fix: https://github.com/kelektiv/node-cron/pull/1115.',
+    cause:
+      "`getNextDateFrom` stops a search that runs more than eight years, to catch dates that never occur. It measured the eight years from the current time, not from the date the search started at. A search that started more than seven years ahead hit the limit before it reached the next match. The patch measures the limit from the start of each search. A date that never occurs, such as 30 February, still throws.",
+    action: "checkYearlyDates()",
+    observation: "listsNine",
+    actual: false,
+    expected: true,
+    invariant: "listsNineYears",
+    property:
+      "`checkYearlyDates` asks a 1 January schedule for its next nine dates. `listsNineYears` requires nine dates, one per year.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ listsNine = FALSE\n\nState 2: <checkYearlyDates>\n/\\ tested = TRUE\n/\\ listsNine = FALSE",
+    states: 2,
+    record:
+      'import { CronTime } from "./module.js";\n\nlet count = 0;\nlet yearly = false;\nlet error = "";\ntry {\n  const dates = new CronTime("0 0 1 1 *", "UTC").sendAt(9);\n  count = dates.length;\n  yearly = dates.every((date, index) => index === 0 || date.year === dates[index - 1].year + 1);\n} catch (caught) {\n  error = String(caught.message).split("\\n")[0];\n}\nconsole.log(JSON.stringify({ count, yearly, error }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet listsNine = false;\n\nexport const checkYearlyDates = () => {\n  tested = true;\n  listsNine = outputs.count === 9 && outputs.yearly === true;\n};\n\nexport const listsNineYears = () => !tested || listsNine;',
+    patch:
+      "diff --git a/src/time.ts b/src/time.ts\nindex 69af87f..1734f46 100644\n--- a/src/time.ts\n+++ b/src/time.ts\n@@ -298,7 +298,7 @@ export class CronTime {\n \t\t * next matching time will be 29 February 2104\n \t\t * source: https://github.com/cronie-crond/cronie/blob/0d669551680f733a4bdd6bab082a0b3d6d7f089c/src/cronnext.c#L401-L403\n \t\t */\n-\t\tconst maxMatch = DateTime.now().plus({ years: 8 });\n+\t\tconst maxMatch = date.plus({ years: 8 });\n \t\t// determine next date\n \t\t// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition\n \t\twhile (true) {\n",
+  },
+  {
+    name: "cron-validator",
+    bundle: "node",
+    version: "1.4.0",
+    slug: "cron-validator-alias-joined-tokens",
+    file: "src/index.ts",
+    line: 102,
+    project: "cron-validator",
+    title: "isValidCron accepted month and weekday aliases joined to other characters",
+    summary:
+      "`isValidCron('* * * janfeb *', { alias: true })` returned `true`. So did `'* * * 1jan *'` and `'* * * * sun1'`.",
+    example:
+      'With `alias: true`, a month field of `janfeb` passed as month 12 and `1jan` passed as month 11. A weekday field of `sun1` passed as weekday 1. None of these is a cron alias. The source says an invalid alias must fail: "If any invalid alias was used, it won\'t pass the other checks as there will be non-numeric values in the months" (https://github.com/GuillaumeRochat/cron-validator/blob/84785fb7b950a3d104a8653b6ccb63f483a1303f/src/index.ts#L105). The test "should not accept invalid month alias" rejects `january` (https://github.com/GuillaumeRochat/cron-validator/blob/84785fb7b950a3d104a8653b6ccb63f483a1303f/src/index.test.ts#L153). An open pull request reports the same fault: https://github.com/GuillaumeRochat/cron-validator/pull/30.',
+    cause:
+      "`hasValidMonths` and `hasValidWeekdays` replaced every run of three letters with its number, wherever the run sat in the field. `janfeb` became `12` and `1jan` became `11`, and both then passed the range check. The patch adds word boundaries to the two regular expressions, so only a whole three-letter token is replaced.",
+    action: "checkAliases()",
+    observation: "rejectsJoined",
+    actual: false,
+    expected: true,
+    invariant: "rejectsJoinedAliases",
+    property:
+      "`checkAliases` validates `* * * jan-feb *`, `* * * janfeb *` and `* * * 1jan *` with `alias: true`. `rejectsJoinedAliases` requires the first to be valid and the other two to be invalid.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsJoined = FALSE\n\nState 2: <checkAliases>\n/\\ tested = TRUE\n/\\ rejectsJoined = FALSE",
+    states: 2,
+    record:
+      'import { isValidCron } from "./module.js";\n\nconsole.log(\n  JSON.stringify({\n    range: isValidCron("* * * jan-feb *", { alias: true }),\n    joined: isValidCron("* * * janfeb *", { alias: true }),\n    digit: isValidCron("* * * 1jan *", { alias: true }),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsJoined = false;\n\nexport const checkAliases = () => {\n  tested = true;\n  rejectsJoined = outputs.range === true && outputs.joined === false && outputs.digit === false;\n};\n\nexport const rejectsJoinedAliases = () => !tested || rejectsJoined;',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex 5cc2304..2cfb842 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -99,7 +99,7 @@ const hasValidMonths = (months: string, alias?: boolean): boolean => {\n   }\n \n   if (alias) {\n-    const remappedMonths = months.toLowerCase().replace(/[a-z]{3}/g, (match: string): string => {\n+    const remappedMonths = months.toLowerCase().replace(/\\b[a-z]{3}\\b/g, (match: string): string => {\n       return monthAlias[match] === undefined ? match : monthAlias[match]\n     })\n     // If any invalid alias was used, it won't pass the other checks as there will be non-numeric values in the months\n@@ -139,7 +139,7 @@ const hasValidWeekdays = (weekdays: string, options: WeekdayOptions): boolean =>\n   }\n \n   const remappedWeekdays = alias\n-    ? weekdays.toLowerCase().replace(/[a-z]{3}/g, (match: string): string => {\n+    ? weekdays.toLowerCase().replace(/\\b[a-z]{3}\\b/g, (match: string): string => {\n         return weekdaysAlias[match] === undefined\n           ? match\n           : weekdaysAlias[match];\n",
+  },
+  {
+    name: "discontinuous-range",
+    version: "1.0.3",
+    slug: "discontinuous-range-add-below-existing",
+    file: "index.js",
+    line: 61,
+    project: "discontinuous-range",
+    title: "add stored a lower range after a higher one and then miscounted length",
+    summary:
+      "`DiscontinuousRange(13).add(8).add(60,80).toString()` returned `[ 13, 8, 60-80 ]`. `DiscontinuousRange(10,20).add(1,5).add(30,40).add(18,32).length` returned 39 for a set of 36 numbers.",
+    example:
+      "The README shows `DiscontinuousRange(13).add(8).add(60,80)` as `[8, 13, 60-80]` (https://github.com/dtudury/discontinuous-range/blob/aca4cb62bf171d80575b0f3ad12a9766f8264061/README.md#L17). The code keeps 8 after 13. Once the list is out of order, a later `add` that bridges two ranges merges only the first. Adding 18 to 32 to `[ 10-20, 1-5, 30-40 ]` gave `[ 10-32, 1-5, 30-40 ]` with length 39, so 30, 31 and 32 are counted twice and `index` can return the same number for two positions.",
+    cause:
+      "`add` copied every range that does not touch the new one before it inserted the new one. That is right only for ranges below the new one. A higher range was copied first too, so the new range landed after it. The fix copies only the ranges that end below the new range.",
+    action: "checkAddOrder()",
+    observation: "keepsOrder",
+    actual: false,
+    expected: true,
+    invariant: "addKeepsRangesSorted",
+    property:
+      "`checkAddOrder` runs the README example and a four-step add sequence. `addKeepsRangesSorted` requires `[ 8, 13, 60-80 ]` from the first and length 36 from the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsOrder = FALSE\n\nState 2: <checkAddOrder>\n/\\ tested = TRUE\n/\\ keepsOrder = FALSE",
+    states: 2,
+    record:
+      'import DiscontinuousRange from "./package/index.js";\n\nconst readme = DiscontinuousRange(13).add(8).add(60, 80);\nconst bridged = DiscontinuousRange(10, 20).add(1, 5).add(30, 40).add(18, 32);\nconsole.log(\n  JSON.stringify({\n    readme: readme.toString(),\n    bridged: bridged.toString(),\n    length: bridged.length,\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsOrder = false;\n\nexport const checkAddOrder = () => {\n  tested = true;\n  keepsOrder = outputs.readme === "[ 8, 13, 60-80 ]" && outputs.length === 36;\n};\n\nexport const addKeepsRangesSorted = () => !tested || keepsOrder;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 982811d..33f9670 100644\n--- a/index.js\n+++ b/index.js\n@@ -58,7 +58,7 @@ DiscontinuousRange.prototype.add = function (a, b) {\n     function _add(subrange) {\n         var new_ranges = [];\n         var i = 0;\n-        while (i < self.ranges.length && !subrange.touches(self.ranges[i])) {\n+        while (i < self.ranges.length && self.ranges[i].high + 1 < subrange.low) {\n             new_ranges.push(self.ranges[i].clone());\n             i++;\n         }\n",
+  },
+  {
+    name: "expr-eval",
+    bundle: "node",
+    entry: "index.js",
+    version: "2.0.2",
+    slug: "expr-eval-tojsfunction-in-operator",
+    file: "src/expression-to-string.js",
+    line: 38,
+    project: "expr-eval",
+    title: "toJSFunction compiled the in operator to a JavaScript key lookup",
+    summary:
+      "`parser.parse('x in list').toJSFunction('x,list')(3, [1, 2, 3])` returned false. `evaluate` returns true for the same expression and values.",
+    example:
+      'A caller who compiles `x in list` gets a function that tests array indexes, not members. It returns false for 3 in `[1, 2, 3]` and true for 0 in `[5]`. The README says `in` means "is the left operand included in the right array operand?" (https://github.com/silentmatt/expr-eval/blob/9f40d2b0367f551bd2c07a6c7d2e06d8943cd7c3/README.md#L232) and that `toJSFunction` converts the expression into a callable function (https://github.com/silentmatt/expr-eval/blob/9f40d2b0367f551bd2c07a6c7d2e06d8943cd7c3/README.md#L198).',
+    cause:
+      "The JavaScript output mode special-cases `^`, `and`, `or`, `||`, `==`, `!=` and indexing. Every other binary operator is written out as is, so `in` became JavaScript's own `in`, which tests property keys. The fix emits a membership loop with the same strict comparison that `evaluate` uses.",
+    action: "checkCompiledIn()",
+    observation: "matchesEvaluate",
+    actual: false,
+    expected: true,
+    invariant: "compiledInTestsMembership",
+    property:
+      "`checkCompiledIn` compiles `x in list` and calls it with a member and with a non-member that is a valid index. `compiledInTestsMembership` requires true for the member and false for the non-member, as `evaluate` gives.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ matchesEvaluate = FALSE\n\nState 2: <checkCompiledIn>\n/\\ tested = TRUE\n/\\ matchesEvaluate = FALSE",
+    states: 2,
+    record:
+      'import { Parser } from "./module.js";\n\nconst parser = new Parser({ operators: { in: true } });\nconst expression = parser.parse("x in list");\nconst compiled = expression.toJSFunction("x,list");\nconsole.log(\n  JSON.stringify({\n    member: compiled(3, [1, 2, 3]),\n    indexOnly: compiled(0, [5]),\n    evaluated: expression.evaluate({ x: 3, list: [1, 2, 3] }),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet matchesEvaluate = false;\n\nexport const checkCompiledIn = () => {\n  tested = true;\n  matchesEvaluate = outputs.member === true && outputs.indexOnly === false && outputs.evaluated === true;\n};\n\nexport const compiledInTestsMembership = () => !tested || matchesEvaluate;',
+    patch:
+      "diff --git a/src/expression-to-string.js b/src/expression-to-string.js\nindex 6593539..423e31d 100644\n--- a/src/expression-to-string.js\n+++ b/src/expression-to-string.js\n@@ -34,6 +34,8 @@ export default function expressionToString(tokens, toJS) {\n           nstack.push('(' + n1 + ' !== ' + n2 + ')');\n         } else if (f === '[') {\n           nstack.push(n1 + '[(' + n2 + ') | 0]');\n+        } else if (f === 'in') {\n+          nstack.push('(function(a,b){ for (var i = 0; i < b.length; i++) { if (b[i] === a) { return true; } } return false; }((' + n1 + '),(' + n2 + ')))');\n         } else {\n           nstack.push('(' + n1 + ' ' + f + ' ' + n2 + ')');\n         }\n",
+  },
+  {
+    name: "fastest-validator",
+    version: "1.19.1",
+    slug: "fastest-validator-mac-overlong-group",
+    file: "lib/rules/mac.js",
+    line: 3,
+    project: "fastest-validator",
+    title: "The mac rule accepted an address with a three-digit group",
+    summary:
+      'With `{ type: "mac" }` the check accepted `"001:C8:95:4B:65:FE"`, whose first group has three hex digits. A MAC address has six groups of two.',
+    example:
+      'A user types one digit too many, `001:C8:95:4B:65:FE`, and the value passes validation. The value `1:C8:95:4B:65:FE`, with one digit too few, fails with "must be a valid MAC address", as the upstream tests require.',
+    cause:
+      "The pattern wrote each group as `[a-f0-9][a-f0-9]+`, so every group except the last could hold any number of hex digits. The dotted form has the same `+`. The patch removes the `+` so each group has an exact length.",
+    action: "checkLongGroup()",
+    observation: "rejectsLongGroup",
+    actual: false,
+    expected: true,
+    invariant: "requiresTwoDigitGroups",
+    property:
+      '`checkLongGroup` checks `"001:C8:95:4B:65:FE"` and `"01:C8:95:4B:65:FE"` with the mac rule. `requiresTwoDigitGroups` requires the first to fail and the second to pass.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsLongGroup = FALSE\n\nState 2: <checkLongGroup>\n/\\ tested = TRUE\n/\\ rejectsLongGroup = FALSE",
+    states: 2,
+    record:
+      'import Validator from "./package/index.js";\n\nconst check = new Validator().compile({ $$root: true, type: "mac" });\nconsole.log(\n  JSON.stringify({\n    acceptsLong: check("001:C8:95:4B:65:FE") === true,\n    acceptsValid: check("01:C8:95:4B:65:FE") === true,\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsLongGroup = false;\n\nexport const checkLongGroup = () => {\n  tested = true;\n  rejectsLongGroup = outputs.acceptsLong === false && outputs.acceptsValid === true;\n};\n\nexport const requiresTwoDigitGroups = () => !tested || rejectsLongGroup;',
+    patch:
+      'diff --git a/lib/rules/mac.js b/lib/rules/mac.js\nindex 7d0652a..d18c9c9 100644\n--- a/lib/rules/mac.js\n+++ b/lib/rules/mac.js\n@@ -1,6 +1,6 @@\n "use strict";\n \n-const PATTERN = /^((([a-f0-9][a-f0-9]+[-]){5}|([a-f0-9][a-f0-9]+[:]){5})([a-f0-9][a-f0-9])$)|(^([a-f0-9][a-f0-9][a-f0-9][a-f0-9]+[.]){2}([a-f0-9][a-f0-9][a-f0-9][a-f0-9]))$/i;\n+const PATTERN = /^((([a-f0-9][a-f0-9][-]){5}|([a-f0-9][a-f0-9][:]){5})([a-f0-9][a-f0-9])$)|(^([a-f0-9][a-f0-9][a-f0-9][a-f0-9][.]){2}([a-f0-9][a-f0-9][a-f0-9][a-f0-9]))$/i;\n \n /**\tSignature: function(value, field, parent, errors, context)\n  */\n',
+  },
+  {
+    name: "geolib",
+    bundle: "node",
+    version: "4.0.2",
+    slug: "geolib-decimal-to-sexagesimal-sixty-seconds",
+    file: "src/decimalToSexagesimal.ts",
+    line: 16,
+    project: "geolib",
+    title: "decimalToSexagesimal returned 60 seconds for whole-minute coordinates",
+    summary:
+      "`decimalToSexagesimal(51.516666666666666)` returned `51° 30' 60.0\"`. The value is 51 degrees 31 minutes, so the result should be `51° 31' 00.0\"`.",
+    example:
+      "`sexagesimalToDecimal(\"51° 31' N\")` returns 51.516666666666666, and the README uses that coordinate in its first example. Converting it back gives `51° 30' 60.0\"`. In a sweep of whole-minute coordinates from 0 to 90 degrees, 1,764 of 5,400 came back with 60 seconds. The package's own test expects `00.0` seconds when there are no seconds (https://github.com/manuelbieh/geolib/blob/d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d/src/decimalToSexagesimal.test.js#L8-L10). Open upstream report: https://github.com/manuelbieh/geolib/issues/330.",
+    cause:
+      "The function floored the minutes first and rounded the seconds to four places afterwards. Seconds of 59.99999 rounded up to 60 and nothing carried into the minutes. The fix carries 60 seconds into the minutes and 60 minutes into the degrees.",
+    action: "checkWholeMinute()",
+    observation: "carriesSeconds",
+    actual: false,
+    expected: true,
+    invariant: "secondsStayBelowSixty",
+    property:
+      "`checkWholeMinute` converts 51.516666666666666 to sexagesimal text. `secondsStayBelowSixty` requires `51° 31' 00.0\"`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ carriesSeconds = FALSE\n\nState 2: <checkWholeMinute>\n/\\ tested = TRUE\n/\\ carriesSeconds = FALSE",
+    states: 2,
+    record:
+      'import decimalToSexagesimal from "./module.js";\n\nconsole.log(JSON.stringify({ text: decimalToSexagesimal(51.516666666666666) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet carriesSeconds = false;\n\nexport const checkWholeMinute = () => {\n  tested = true;\n  carriesSeconds = outputs.text === "51° 31\' 00.0\\"";\n};\n\nexport const secondsStayBelowSixty = () => !tested || carriesSeconds;',
+    patch:
+      "diff --git a/src/decimalToSexagesimal.ts b/src/decimalToSexagesimal.ts\nindex 68be5ee..d3c7814 100644\n--- a/src/decimalToSexagesimal.ts\n+++ b/src/decimalToSexagesimal.ts\n@@ -8,12 +8,14 @@ const imprecise = (number: number, decimals: number = 4) => {\n const decimalToSexagesimal = (decimal: number) => {\n     const [pre, post] = decimal.toString().split('.');\n \n-    const deg = Math.abs(Number(pre));\n     const min0 = Number('0.' + (post || 0)) * 60;\n     const sec0 = min0.toString().split('.');\n \n-    const min = Math.floor(min0);\n-    const sec = imprecise(Number('0.' + (sec0[1] || 0)) * 60).toString();\n+    const sec1 = imprecise(Number('0.' + (sec0[1] || 0)) * 60);\n+    const min1 = Math.floor(min0) + (sec1 >= 60 ? 1 : 0);\n+    const deg = Math.abs(Number(pre)) + (min1 >= 60 ? 1 : 0);\n+    const min = min1 % 60;\n+    const sec = (sec1 >= 60 ? sec1 - 60 : sec1).toString();\n \n     const [secPreDec, secDec = '0'] = sec.split('.');\n \n",
+  },
+  {
+    name: "@hapi/ammo",
+    dependencies: ["@hapi/hoek"],
+    version: "6.0.2",
+    slug: "hapi-ammo-contained-range-shrinks",
+    file: "lib/index.js",
+    line: 85,
+    project: "@hapi/ammo",
+    title: "Ammo.header shrank a range when a later range lay inside it",
+    summary:
+      '`Ammo.header("bytes=0-5,2-3", 10)` returned `[{ from: 0, to: 3 }]`. The two ranges cover bytes 0 to 5.',
+    example:
+      'A request for `bytes=0-5,2-3` of a 10 byte resource parsed to the single range 0 to 3, so bytes 4 and 5 are left out of the response. The API docs say "Overlapping ranges are combined into one object" (https://github.com/hapijs/ammo/blob/3f83f536cf4ac0d4a966e6ebc71ac8b397875c4e/API.md?plain=1#L29). `bytes=3-4,0-9,6-7` gave `[{from:0,to:4},{from:6,to:7}]` for the same reason.',
+    cause:
+      "The merge loop walked the sorted ranges from the end and set `before.to = current.to`. That lowers the end of the earlier range when the later one ends first, and it never compares a range with one that is two places before it. The patch walks forward, merges into the last kept range and takes the larger end.",
+    action: "checkRanges()",
+    observation: "coversBoth",
+    actual: false,
+    expected: true,
+    invariant: "mergedRangeCoversBoth",
+    property:
+      "`checkRanges` parses `bytes=0-5,2-3` for a length of 10. `mergedRangeCoversBoth` requires the single range from 0 to 5.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ coversBoth = FALSE\n\nState 2: <checkRanges>\n/\\ tested = TRUE\n/\\ coversBoth = FALSE",
+    states: 2,
+    record:
+      'import Ammo from "./package/lib/index.js";\n\nconst ranges = Ammo.header("bytes=0-5,2-3", 10);\nconsole.log(JSON.stringify({ count: ranges.length, from: ranges[0].from, to: ranges[0].to }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet coversBoth = false;\n\nexport const checkRanges = () => {\n  tested = true;\n  coversBoth = outputs.count === 1 && outputs.from === 0 && outputs.to === 5;\n};\n\nexport const mergedRangeCoversBoth = () => !tested || coversBoth;',
+    patch:
+      "diff --git a/lib/index.js b/lib/index.js\nindex 9c7d6a5..d932486 100755\n--- a/lib/index.js\n+++ b/lib/index.js\n@@ -77,20 +77,18 @@ exports.header = function (header, length) {\n \n     result.sort((a, b) => a.from - b.from);\n \n-    const consolidated = [];\n-    for (let i = result.length - 1; i > 0; --i) {\n+    const consolidated = [result[0]];\n+    for (let i = 1; i < result.length; ++i) {\n         const current = result[i];\n-        const before = result[i - 1];\n+        const before = consolidated[consolidated.length - 1];\n         if (current.from <= before.to + 1) {\n-            before.to = current.to;\n+            before.to = Math.max(before.to, current.to);\n         }\n         else {\n-            consolidated.unshift(current);\n+            consolidated.push(current);\n         }\n     }\n \n-    consolidated.unshift(result[0]);\n-\n     return consolidated;\n };\n \n",
+  },
+  {
+    name: "iso-datestring-validator",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.2.2",
+    slug: "iso-datestring-validator-time-fraction-dot",
+    file: "src/is-valid-time/is-valid-time.function.ts",
+    line: 13,
+    project: "iso-datestring-validator",
+    title: "isValidTime accepted 61 seconds and a letter in place of the fraction dot",
+    summary: "`isValidTime('13:00:61')` returned `true`. So did `isValidTime('13:00:00X123')`.",
+    example:
+      'A time with 61 to 99 seconds passed validation, and so did a time whose fraction starts with any character, such as `13:00:00X123`. The package\'s own test is named "isValidSeconds. expect seconds to validate only from 0 to 60, to fail when > 60" (https://github.com/Bwca/iso-datestring-validator/blob/efe5ad3552f43816c1a2067ee7a2dc512144f565/src/is-valid-time/is-valid-time.spec.ts#L90). That test appends `.000` to every input, so it misses `13:00:61`. The README says of fractions "no custom separator for fractions, it is dot" (https://github.com/Bwca/iso-datestring-validator/blob/efe5ad3552f43816c1a2067ee7a2dc512144f565/README.md?plain=1#L9).',
+    cause:
+      "The pattern is built in a template literal, where `\\.` is a plain `.`. The fraction group became `(.[0-9]{1,9})?`, which matches any one character and then digits. In `13:00:61` the group matched `:61`, so the seconds check never ran. The patch writes `\\\\.` so the regular expression gets an escaped dot.",
+    action: "checkTimes()",
+    observation: "rejectsBad",
+    actual: false,
+    expected: true,
+    invariant: "rejectsBadSeconds",
+    property:
+      "`checkTimes` validates `13:00:60`, `13:00:00.123`, `13:00:61` and `13:00:00X123`. `rejectsBadSeconds` requires the first two to be valid and the last two to be invalid.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsBad = FALSE\n\nState 2: <checkTimes>\n/\\ tested = TRUE\n/\\ rejectsBad = FALSE",
+    states: 2,
+    record:
+      'import { isValidTime } from "./module.js";\n\nconsole.log(\n  JSON.stringify({\n    leap: isValidTime("13:00:60"),\n    fraction: isValidTime("13:00:00.123"),\n    over: isValidTime("13:00:61"),\n    letter: isValidTime("13:00:00X123"),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsBad = false;\n\nexport const checkTimes = () => {\n  tested = true;\n  rejectsBad = outputs.leap === true && outputs.fraction === true && outputs.over === false && outputs.letter === false;\n};\n\nexport const rejectsBadSeconds = () => !tested || rejectsBad;',
+    patch:
+      "diff --git a/src/is-valid-time/is-valid-time.function.ts b/src/is-valid-time/is-valid-time.function.ts\nindex df9a615..f8ce686 100644\n--- a/src/is-valid-time/is-valid-time.function.ts\n+++ b/src/is-valid-time/is-valid-time.function.ts\n@@ -10,7 +10,7 @@ import { isValidZoneOffset } from '../is-valid-timezone-offset/is-valid-timezone\n export function isValidTime(timeWithOffset: string, s = ':', isTimezoneCheckOn = false): boolean {\n \n   const validator = new RegExp(\n-    `^([0-1]|2(?=([0-3])|4${s}00))[0-9]${s}[0-5][0-9](${s}([0-5]|6(?=0))[0-9])?(\\.[0-9]{1,9})?$`,\n+    `^([0-1]|2(?=([0-3])|4${s}00))[0-9]${s}[0-5][0-9](${s}([0-5]|6(?=0))[0-9])?(\\\\.[0-9]{1,9})?$`,\n   );\n \n   if (!isTimezoneCheckOn || !/[Z+\\-]/.test(timeWithOffset)) {\n",
+  },
+  {
+    name: "js-big-decimal",
+    bundle: "node",
+    entry: "src/big-decimal.ts",
+    version: "2.2.0",
+    slug: "js-big-decimal-divide-negative-ceiling",
+    file: "src/divide.ts",
+    line: 94,
+    project: "js-big-decimal",
+    title: "divide rounded negative quotients the wrong way for CEILING and FLOOR",
+    summary:
+      "`bigDecimal.divide('-7', '2', 0, RoundingModes.CEILING)` returned `-4`. The quotient is -3.5 and CEILING rounds toward positive infinity, so the result should be `-3`. FLOOR returned `-3` for the same division.",
+    example:
+      '`bigDecimal.round(\'-3.5\', 0, RoundingModes.CEILING)` returns `-3`, but dividing -7 by 2 with the same mode returns `-4`. The README defines CEILING as "round towards positive infinity" and FLOOR as "round towards negative infinity" (https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L141), and documents both for `divide` (https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L275).',
+    cause:
+      "`divide` stripped the signs, rounded the positive quotient and put the minus sign back afterwards. CEILING and FLOOR depend on the sign, so they swapped for negative results. The fix puts the sign on the quotient before it is rounded.",
+    action: "checkNegativeCeiling()",
+    observation: "roundsTowardInfinity",
+    actual: false,
+    expected: true,
+    invariant: "directedModesRespectSign",
+    property:
+      "`checkNegativeCeiling` divides -7 by 2 to 0 places with CEILING and with FLOOR. `directedModesRespectSign` requires `-3` and `-4`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ roundsTowardInfinity = FALSE\n\nState 2: <checkNegativeCeiling>\n/\\ tested = TRUE\n/\\ roundsTowardInfinity = FALSE",
+    states: 2,
+    record:
+      'import bigDecimal from "./module.js";\n\nconst modes = bigDecimal.RoundingModes;\nconsole.log(\n  JSON.stringify({\n    ceiling: bigDecimal.divide("-7", "2", 0, modes.CEILING),\n    floor: bigDecimal.divide("-7", "2", 0, modes.FLOOR),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet roundsTowardInfinity = false;\n\nexport const checkNegativeCeiling = () => {\n  tested = true;\n  roundsTowardInfinity = outputs.ceiling === "-3" && outputs.floor === "-4";\n};\n\nexport const directedModesRespectSign = () => !tested || roundsTowardInfinity;',
+    patch:
+      "diff --git a/src/divide.ts b/src/divide.ts\nindex a668d28..0b06c68 100644\n--- a/src/divide.ts\n+++ b/src/divide.ts\n@@ -91,5 +91,5 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H\n         }\n     }\n \n-    return ((neg == 1) ? '-' : '') + trim(roundOff(quotent, precission - 2, mode));\n+    return trim(roundOff(((neg == 1) ? '-' : '') + trim(quotent), precission - 2, mode));\n }\n\\ No newline at end of file\n",
+  },
+  {
+    name: "js-sdsl",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.4.2",
+    slug: "js-sdsl-deque-erase-by-pos-overwrites-tail",
+    file: "src/container/SequentialContainer/Deque.ts",
+    line: 289,
+    project: "js-sdsl",
+    title: "Deque eraseElementByPos on a middle position overwrote the elements after it",
+    summary:
+      "`new Deque([10, 20, 30, 40]).eraseElementByPos(1)` left `[10, 30, 30]`. The value 40 was lost and 30 appeared twice.",
+    example:
+      'A deque holds 10, 20, 30, 40. Removing index 1 should leave 10, 30, 40. It leaves 10, 30, 30. Positions 0 and the last position work because they use popFront and popBack. Every other position with at least two elements after it loses data. The base class documents the method as "Removes the element at the specified position": https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L200-L207. Open upstream report: https://github.com/js-sdsl/js-sdsl/issues/213',
+    cause:
+      "The loop that shifts the later elements down reads the source slot with `this._getElementIndex(pos + 1)` on every pass. It copies the same element each time. The fix reads `this._getElementIndex(i + 1)`, the slot after the one being written.",
+    action: "eraseMiddle()",
+    observation: "removedOne",
+    actual: false,
+    expected: true,
+    invariant: "erasesOnlyThatPosition",
+    property:
+      '`eraseMiddle` builds a deque of 10, 20, 30, 40, removes position 1 and joins the content. `erasesOnlyThatPosition` requires "10,30,40".',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ removedOne = FALSE\n\nState 2: <eraseMiddle>\n/\\ tested = TRUE\n/\\ removedOne = FALSE",
+    states: 2,
+    record:
+      'import { Deque } from "./module.js";\n\nconst deque = new Deque([10, 20, 30, 40]);\ndeque.eraseElementByPos(1);\nconsole.log(JSON.stringify({ items: [...deque].join(",") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet removedOne = false;\n\nexport const eraseMiddle = () => {\n  tested = true;\n  removedOne = outputs.items === "10,30,40";\n};\n\nexport const erasesOnlyThatPosition = () => !tested || removedOne;',
+    patch:
+      "diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts\nindex 991b7dd..1e889a4 100644\n--- a/src/container/SequentialContainer/Deque.ts\n+++ b/src/container/SequentialContainer/Deque.ts\n@@ -286,7 +286,7 @@ class Deque<T> extends SequentialContainer<T> {\n         const {\n           curNodeBucketIndex: nextBucket,\n           curNodePointerIndex: nextPointer\n-        } = this._getElementIndex(pos + 1);\n+        } = this._getElementIndex(i + 1);\n         this._map[curBucket][curPointer] = this._map[nextBucket][nextPointer];\n         curBucket = nextBucket;\n         curPointer = nextPointer;\n",
+  },
+  {
+    name: "js-sdsl",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.4.2",
+    slug: "js-sdsl-deque-shrink-to-fit-stale-bucket-count",
+    file: "src/container/SequentialContainer/Deque.ts",
+    line: 387,
+    project: "js-sdsl",
+    title: "Deque pushBack threw a TypeError after shrinkToFit on a deque that spanned two buckets",
+    summary:
+      "After 5000 `pushBack` calls and `shrinkToFit()` on a default `Deque`, pushing 5000 more elements threw `TypeError: Cannot set properties of undefined` once the last bucket filled.",
+    example:
+      'A default deque uses buckets of 4096 slots. 5000 elements span two buckets. After `shrinkToFit()` the content still reads back correctly, but the deque can no longer grow past its last bucket: `pushBack` and `pushFront` throw a TypeError, and after `reverse()` every read throws a TypeError. The docs describe shrinkToFit as "Remove as much useless space as possible" and pushBack as "Push the element to the back": https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/SequentialContainer/Deque.ts#L366-L368 The unreleased version 5 branch already has this fix. The latest release, 4.4.2, does not.',
+    cause:
+      "`shrinkToFit` replaces the bucket map with a shorter one and resets `_first` and `_last`, but it leaves `_bucketNum` at the old count. Later calls trust `_bucketNum` and index buckets that no longer exist instead of reallocating. The fix sets `_bucketNum` to the new map length.",
+    action: "pushAfterShrink()",
+    observation: "grew",
+    actual: false,
+    expected: true,
+    invariant: "growsAfterShrink",
+    property:
+      "`pushAfterShrink` pushes 5000 elements, calls `shrinkToFit()`, pushes 5000 more and records any error and the size. `growsAfterShrink` requires no error and a size of 10000.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ grew = FALSE\n\nState 2: <pushAfterShrink>\n/\\ tested = TRUE\n/\\ grew = FALSE",
+    states: 2,
+    record:
+      'import { Deque } from "./module.js";\n\nconst deque = new Deque();\nfor (let i = 0; i < 5000; i++) deque.pushBack(i);\ndeque.shrinkToFit();\nlet error = "none";\ntry {\n  for (let i = 5000; i < 10000; i++) deque.pushBack(i);\n} catch (thrown) {\n  error = thrown.constructor.name;\n}\nconsole.log(JSON.stringify({ error, size: deque.size() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet grew = false;\n\nexport const pushAfterShrink = () => {\n  tested = true;\n  grew = outputs.error === "none" && outputs.size === 10000;\n};\n\nexport const growsAfterShrink = () => !tested || grew;',
+    patch:
+      "diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts\nindex 991b7dd..0c2136a 100644\n--- a/src/container/SequentialContainer/Deque.ts\n+++ b/src/container/SequentialContainer/Deque.ts\n@@ -385,6 +385,7 @@ class Deque<T> extends SequentialContainer<T> {\n     this._first = 0;\n     this._last = newMap.length - 1;\n     this._map = newMap;\n+    this._bucketNum = newMap.length;\n   }\n   forEach(callback: (element: T, index: number, deque: Deque<T>) => void) {\n     for (let i = 0; i < this._length; ++i) {\n",
+  },
+  {
+    name: "js-sdsl",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.4.2",
+    slug: "js-sdsl-hashmap-erase-by-pos-keeps-key",
+    file: "src/container/HashContainer/Base/index.ts",
+    line: 232,
+    project: "js-sdsl",
+    title: "HashMap eraseElementByPos left the key in the lookup table",
+    summary:
+      'After `setElement("a", 1)` and `eraseElementByPos(0)`, `getElementByKey("a")` still returned 1, and `setElement("a", 2)` left `size()` at 0.',
+    example:
+      'A map holds one entry. Erasing it by position empties the iteration order and `size()` returns 0. The key lookup still finds the removed node: `getElementByKey("a")` returns 1 and `find("a")` returns an iterator to it. Setting the key again only updates the removed node, so the entry never comes back. A later `eraseElementByKey("a")` returns true and makes `size()` -1. `eraseElementByIterator` and `HashSet` share the fault. The docs say eraseElementByPos "Removes the element at the specified position": https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L200-L207',
+    cause:
+      "`eraseElementByPos` and `eraseElementByIterator` call `_eraseNode`, which only unlinks the node from the ordered list. The node stays in `_originMap` or `_objMap`, and an object key keeps its hash tag. The fix erases through `eraseElementByKey`, which removes the lookup entry first.",
+    action: "eraseThenReinsert()",
+    observation: "forgotKey",
+    actual: false,
+    expected: true,
+    invariant: "eraseForgetsKey",
+    property:
+      '`eraseThenReinsert` sets "a", erases position 0, reads "a", sets "a" again and reads the size. `eraseForgetsKey` requires the read to find nothing and the size to be 1.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ forgotKey = FALSE\n\nState 2: <eraseThenReinsert>\n/\\ tested = TRUE\n/\\ forgotKey = FALSE",
+    states: 2,
+    record:
+      'import { HashMap } from "./module.js";\n\nconst map = new HashMap();\nmap.setElement("a", 1);\nmap.eraseElementByPos(0);\nconst value = map.getElementByKey("a");\nmap.setElement("a", 2);\nconsole.log(\n  JSON.stringify({\n    valueAfterErase: value === undefined ? "missing" : value,\n    sizeAfterReinsert: map.size(),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet forgotKey = false;\n\nexport const eraseThenReinsert = () => {\n  tested = true;\n  forgotKey = outputs.valueAfterErase === "missing" && outputs.sizeAfterReinsert === 1;\n};\n\nexport const eraseForgetsKey = () => !tested || forgotKey;',
+    patch:
+      "diff --git a/src/container/HashContainer/Base/index.ts b/src/container/HashContainer/Base/index.ts\nindex 58ec525..aa92726 100644\n--- a/src/container/HashContainer/Base/index.ts\n+++ b/src/container/HashContainer/Base/index.ts\n@@ -220,7 +220,7 @@ export abstract class HashContainer<K, V> extends Container<K | [K, V]> {\n     if (node === this._header) {\n       throwIteratorAccessError();\n     }\n-    this._eraseNode(node);\n+    this.eraseElementByKey(node._key);\n     return iter.next();\n   }\n   eraseElementByPos(pos: number) {\n@@ -229,7 +229,7 @@ export abstract class HashContainer<K, V> extends Container<K | [K, V]> {\n     while (pos--) {\n       node = node._next;\n     }\n-    this._eraseNode(node);\n+    this.eraseElementByKey(node._key);\n     return this._length;\n   }\n }\n",
+  },
+  {
+    name: "js-sdsl",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.4.2",
+    slug: "js-sdsl-linklist-unique-stale-tail",
+    file: "src/container/SequentialContainer/LinkList.ts",
+    line: 315,
+    project: "js-sdsl",
+    title: "LinkList pushBack lost the element after unique removed trailing duplicates",
+    summary:
+      "After `new LinkList([1, 2, 2])`, `unique()` and `pushBack(3)`, the list iterated as `[1, 2]` while `size()` returned 3.",
+    example:
+      'A list ends with two equal values. `unique()` drops the second one. The next `pushBack(3)` returns 3 and `back()` returns 3, but forward iteration still yields 1, 2. Reverse iteration yields 3, 2, 2, 1, which includes the removed duplicate. The docs say pushBack must "Push the element to the back" and unique "Removes the duplication of elements in the container": https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/SequentialContainer/Base/index.ts#L5-L9. Open upstream report: https://github.com/js-sdsl/js-sdsl/issues/214 The unreleased version 5 branch already has this fix. The latest release, 4.4.2, does not.',
+    cause:
+      "`unique` relinks the nodes around each run of duplicates but never updates `_tail`. When the last node is a duplicate, `_tail` keeps pointing at the unlinked node, so `pushBack` attaches the new node to it. The fix sets `_tail` to the node before the header after the loop.",
+    action: "pushAfterUnique()",
+    observation: "keptPushed",
+    actual: false,
+    expected: true,
+    invariant: "pushBackAppends",
+    property:
+      '`pushAfterUnique` builds the list 1, 2, 2, calls `unique()`, pushes 3 and joins the content. `pushBackAppends` requires "1,2,3".',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keptPushed = FALSE\n\nState 2: <pushAfterUnique>\n/\\ tested = TRUE\n/\\ keptPushed = FALSE",
+    states: 2,
+    record:
+      'import { LinkList } from "./module.js";\n\nconst list = new LinkList([1, 2, 2]);\nlist.unique();\nlist.pushBack(3);\nconsole.log(JSON.stringify({ items: [...list].join(",") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keptPushed = false;\n\nexport const pushAfterUnique = () => {\n  tested = true;\n  keptPushed = outputs.items === "1,2,3";\n};\n\nexport const pushBackAppends = () => !tested || keptPushed;',
+    patch:
+      "diff --git a/src/container/SequentialContainer/LinkList.ts b/src/container/SequentialContainer/LinkList.ts\nindex 2616f13..d87c3f7 100644\n--- a/src/container/SequentialContainer/LinkList.ts\n+++ b/src/container/SequentialContainer/LinkList.ts\n@@ -316,6 +316,7 @@ class LinkList<T> extends SequentialContainer<T> {\n       curNode._next._pre = curNode;\n       curNode = curNode._next;\n     }\n+    this._tail = this._header._pre;\n     return this._length;\n   }\n   sort(cmp?: (x: T, y: T) => number) {\n",
+  },
+  {
+    name: "js-sdsl",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.4.2",
+    slug: "js-sdsl-vector-erase-by-iterator-skips-next",
+    file: "src/container/SequentialContainer/Vector.ts",
+    line: 88,
+    project: "js-sdsl",
+    title: "Vector eraseElementByIterator returned an iterator one element past the next one",
+    summary:
+      "On `new Vector([10, 20, 30, 40])`, `eraseElementByIterator(find(20))` returned an iterator whose `pointer` was 40. The next element is 30.",
+    example:
+      'A loop that erases matching elements and continues from the returned iterator skips the element after each erased one. Erasing the last element returns an iterator past `end()`. `Deque.eraseElementByIterator` has the same fault and throws a RangeError when it erases the last element. `LinkList` returns the correct iterator. The base class documents the return value as "The next iterator": https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/ContainerBase/index.ts#L208-L218',
+    cause:
+      "Vector and Deque iterators hold an index. After the element at that index is removed, the same index already holds the next element. Both methods still advance a forward iterator by one. The fix advances only reverse iterators, whose next element sits at the lower index.",
+    action: "eraseByIterator()",
+    observation: "returnedNext",
+    actual: false,
+    expected: true,
+    invariant: "returnsNextIterator",
+    property:
+      "`eraseByIterator` erases 20 from the vector 10, 20, 30, 40 through an iterator and reads `pointer` of the returned iterator. `returnsNextIterator` requires 30.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ returnedNext = FALSE\n\nState 2: <eraseByIterator>\n/\\ tested = TRUE\n/\\ returnedNext = FALSE",
+    states: 2,
+    record:
+      'import { Vector } from "./module.js";\n\nconst vector = new Vector([10, 20, 30, 40]);\nconst next = vector.eraseElementByIterator(vector.find(20));\nconsole.log(JSON.stringify({ next: next.pointer }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet returnedNext = false;\n\nexport const eraseByIterator = () => {\n  tested = true;\n  returnedNext = outputs.next === 30;\n};\n\nexport const returnsNextIterator = () => !tested || returnedNext;',
+    patch:
+      "diff --git a/src/container/SequentialContainer/Deque.ts b/src/container/SequentialContainer/Deque.ts\nindex 991b7dd..b78864d 100644\n--- a/src/container/SequentialContainer/Deque.ts\n+++ b/src/container/SequentialContainer/Deque.ts\n@@ -314,7 +314,7 @@ class Deque<T> extends SequentialContainer<T> {\n   eraseElementByIterator(iter: DequeIterator<T>) {\n     const _node = iter._node;\n     this.eraseElementByPos(_node);\n-    iter = iter.next();\n+    if (iter.iteratorType === IteratorType.REVERSE) iter = iter.next();\n     return iter;\n   }\n   find(element: T) {\ndiff --git a/src/container/SequentialContainer/Vector.ts b/src/container/SequentialContainer/Vector.ts\nindex 8a44faa..77ceb96 100644\n--- a/src/container/SequentialContainer/Vector.ts\n+++ b/src/container/SequentialContainer/Vector.ts\n@@ -85,8 +85,8 @@ class Vector<T> extends SequentialContainer<T> {\n   }\n   eraseElementByIterator(iter: VectorIterator<T>) {\n     const _node = iter._node;\n-    iter = iter.next();\n     this.eraseElementByPos(_node);\n+    if (iter.iteratorType === IteratorType.REVERSE) iter = iter.next();\n     return iter;\n   }\n   pushBack(element: T) {\n",
+  },
+  {
+    name: "jsonparse",
+    version: "1.3.1",
+    slug: "jsonparse-utf8-three-chunks",
+    file: "jsonparse.js",
+    line: 162,
+    project: "jsonparse",
+    title: "Parser.write reported invalid UTF-8 when one character spanned three chunks",
+    summary:
+      'Writing `["€"]` with the three bytes of `€` in three separate chunks made the parser call `onError` with `Invalid UTF-8 character at position 0 in state STRING1` and emit no value.',
+    example:
+      "A stream that delivers the bytes E2, 82 and AC of `€` in three writes fails, although the same bytes in one or two writes parse. The parser reports `Invalid UTF-8 character at position 0 in state STRING1` for valid JSON. The upstream boundary tests expect split characters to parse (https://github.com/creationix/jsonparse/blob/1480064a3040cec3f27aa929dd1d1469150b8737/test/boundary.js#L48). Users report the same error on chunked HTTP input in https://github.com/creationix/jsonparse/issues/41.",
+    cause:
+      "When a chunk ends inside a multi-byte character, `write` records how many bytes are missing. On the next call it copies that many bytes from the new chunk without checking the chunk length, then treats the character as complete. If the new chunk is shorter, the copy reads past its end and the next write starts on a continuation byte. The patch copies only the bytes that are present and keeps the remaining count for the next write.",
+    action: "checkSplitCharacter()",
+    observation: "parsesSplitCharacter",
+    actual: false,
+    expected: true,
+    invariant: "keepsSplitCharacter",
+    property:
+      '`checkSplitCharacter` writes `["€"]` to the parser with each byte of `€` in its own chunk and records the string the parser emits. `keepsSplitCharacter` requires `€`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ parsesSplitCharacter = FALSE\n\nState 2: <checkSplitCharacter>\n/\\ tested = TRUE\n/\\ parsesSplitCharacter = FALSE",
+    states: 2,
+    record:
+      "import Parser from \"./package/jsonparse.js\";\n\nconst parser = new Parser();\nlet value = null;\nlet error = null;\nparser.onValue = function (emitted) {\n  if (this.stack.length === 1) value = emitted;\n};\nparser.onError = (caught) => {\n  error = String(caught.message);\n};\nconst chunks = [Buffer.from('[\"'), Buffer.from([0xe2]), Buffer.from([0x82]), Buffer.from([0xac]), Buffer.from('\"]')];\nfor (const chunk of chunks) {\n  if (error === null) parser.write(chunk);\n}\nconsole.log(JSON.stringify({ value, error }));",
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet parsesSplitCharacter = false;\n\nexport const checkSplitCharacter = () => {\n  tested = true;\n  parsesSplitCharacter = outputs.value === "\\u20ac";\n};\n\nexport const keepsSplitCharacter = () => !tested || parsesSplitCharacter;',
+    patch:
+      "diff --git a/jsonparse.js b/jsonparse.js\nindex 3991060..7819e88 100644\n--- a/jsonparse.js\n+++ b/jsonparse.js\n@@ -159,12 +159,16 @@ proto.write = function (buffer) {\n       // check for carry over of a multi byte char split between data chunks\n       // & fill temp buffer it with start of this data chunk up to the boundary limit set in the last iteration\n       if (this.bytes_remaining > 0) {\n-        for (var j = 0; j < this.bytes_remaining; j++) {\n-          this.temp_buffs[this.bytes_in_sequence][this.bytes_in_sequence - this.bytes_remaining + j] = buffer[j];\n+        var available = Math.min(this.bytes_remaining, buffer.length - i);\n+        for (var j = 0; j < available; j++) {\n+          this.temp_buffs[this.bytes_in_sequence][this.bytes_in_sequence - this.bytes_remaining + j] = buffer[i + j];\n         }\n+        this.bytes_remaining -= available;\n \n-        this.appendStringBuf(this.temp_buffs[this.bytes_in_sequence]);\n-        this.bytes_in_sequence = this.bytes_remaining = 0;\n+        if (this.bytes_remaining === 0) {\n+          this.appendStringBuf(this.temp_buffs[this.bytes_in_sequence]);\n+          this.bytes_in_sequence = 0;\n+        }\n         i = i + j - 1;\n       } else if (this.bytes_remaining === 0 && n >= 128) { // else if no remainder bytes carried over, parse multi byte (>=128) chars one at a time\n         if (n <= 193 || n > 244) {\n",
+  },
+  {
+    name: "lru_map",
+    version: "0.4.1",
+    slug: "lru-map-assign-empty-keeps-old-entries",
+    file: "lru.js",
+    line: 79,
+    project: "lru_map",
+    title: "LRUMap assign with an empty iterable kept the old entries",
+    summary:
+      'After `new LRUMap(4, [["a", 1], ["b", 2]])` and `assign([])`, `keys()` still yielded "a" and "b" while `size` was 0. A following `shift()` returned `["a", 1]` and left `size` at -1.',
+    example:
+      'A cache holds "a" and "b". The caller replaces its content with an empty list, for example when a reload finds nothing to restore. `size` reports 0 and `has("a")` is false, but `keys()`, `values()`, `forEach` and `toJSON()` still walk the old entries, and `shift()` returns `["a", 1]` and sets `size` to -1. The typings say assign must "Replace all values in this map with key-value pairs (2-element Arrays) from provided iterable": https://github.com/rsms/js-lru/blob/77c51e90dbcf4ffc0d27e6bc04a012a6b54a05e1/lru.d.ts#L26-L28',
+    cause:
+      "`assign` clears the key map and sets `newest` after the loop, but it only sets `oldest` when the loop sees a first entry. With an empty iterable `oldest` keeps pointing at the old list. The fix clears `oldest` before the loop.",
+    action: "assignEmpty()",
+    observation: "emptied",
+    actual: false,
+    expected: true,
+    invariant: "assignReplacesAll",
+    property:
+      "`assignEmpty` builds a map with two entries, calls `assign([])`, counts the keys that `keys()` yields, calls `shift()` and reads `size`. `assignReplacesAll` requires zero keys and a size of 0.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ emptied = FALSE\n\nState 2: <assignEmpty>\n/\\ tested = TRUE\n/\\ emptied = FALSE",
+    states: 2,
+    record:
+      'import lru from "./package/lru.js";\n\nconst cache = new lru.LRUMap(4, [["a", 1], ["b", 2]]);\ncache.assign([]);\nconst keys = [];\nfor (let it = cache.keys(), step = it.next(); !step.done; step = it.next()) keys.push(step.value);\ncache.shift();\nconsole.log(JSON.stringify({ keysAfterAssign: keys.length, sizeAfterShift: cache.size }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet emptied = false;\n\nexport const assignEmpty = () => {\n  tested = true;\n  emptied = outputs.keysAfterAssign === 0 && outputs.sizeAfterShift === 0;\n};\n\nexport const assignReplacesAll = () => !tested || emptied;',
+    patch:
+      "diff --git a/lru.js b/lru.js\nindex d2657ee..eb0fbcc 100644\n--- a/lru.js\n+++ b/lru.js\n@@ -79,6 +79,7 @@ class LRUMap {\n   assign(entries) {\n     let entry, limit = this.limit || Number.MAX_VALUE;\n     this._keymap.clear();\n+    this.oldest = undefined;\n     let it = entries[Symbol.iterator]();\n     for (let itv = it.next(); !itv.done; itv = it.next()) {\n       let e = new Entry(itv.value[0], itv.value[1]);\n",
+  },
+  {
+    name: "millify",
+    bundle: "node",
+    version: "6.1.0",
+    slug: "millify-rounded-past-last-unit",
+    file: "lib/millify.ts",
+    line: 90,
+    project: "millify",
+    title: "millify printed 1 with no unit for a value that rounded past the last custom unit",
+    summary:
+      "`millify(999999, { units: ['', 'K'] })` returned `1`. `millify(999949, { units: ['', 'K'] })` returns `999.9K`.",
+    example:
+      "With the units from the package's own test, `millify(999999999999, { units: ['mg', 'g', 'kg', 'tonne'], space: true })` returns `1 `, so almost a thousand tonnes reads as one of nothing. The code says what should happen when no unit fits: \"Return the original number if the number is too large to have a corresponding unit. Returning anything else is ambiguous.\" (https://github.com/izolate/millify/blob/9b6274f0d5b6765d48e5bef1f668b07964f5b547/lib/millify.ts#L74-L75). That check runs before rounding only.",
+    cause:
+      "After rounding, a second loop divides a value such as 1000K down to 1 and moves to the next unit. It never checks that a next unit exists, so the lookup returned undefined and the suffix became empty. The fix returns the original number when the rounded value has no unit left, the same result the earlier range check gives.",
+    action: "checkLastUnit()",
+    observation: "keepsMagnitude",
+    actual: false,
+    expected: true,
+    invariant: "valueKeepsMagnitude",
+    property:
+      "`checkLastUnit` formats 999999 and 999949 with units `['', 'K']`. `valueKeepsMagnitude` requires `999999` for the first, as for any value with no unit, and `999.9K` for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsMagnitude = FALSE\n\nState 2: <checkLastUnit>\n/\\ tested = TRUE\n/\\ keepsMagnitude = FALSE",
+    states: 2,
+    record:
+      'import { millify } from "./module.js";\n\nconst options = { units: ["", "K"], locales: "en-US" };\nconsole.log(\n  JSON.stringify({\n    rounded: millify(999999, options),\n    below: millify(999949, options),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsMagnitude = false;\n\nexport const checkLastUnit = () => {\n  tested = true;\n  keepsMagnitude = outputs.rounded === "999999" && outputs.below === "999.9K";\n};\n\nexport const valueKeepsMagnitude = () => !tested || keepsMagnitude;',
+    patch:
+      "diff --git a/lib/millify.ts b/lib/millify.ts\nindex 203e2bf..375b0f3 100644\n--- a/lib/millify.ts\n+++ b/lib/millify.ts\n@@ -86,6 +86,9 @@ function millify(value: number, options?: Partial<MillifyOptions>): string {\n   // Fixes an edge case bug that outputs certain numbers as 1000K instead of 1M.\n   // The rounded value needs another iteration in the divider cycle.\n   for (const result of divider(rounded)) {\n+    if (unitIndex + 1 >= opts.units.length) {\n+      return value.toString();\n+    }\n     rounded = result;\n     unitIndex += 1;\n   }\n",
+  },
+  {
+    name: "path-parse",
+    version: "1.0.7",
+    slug: "path-parse-posix-root-file-empty-dir",
+    file: "index.js",
+    line: 61,
+    project: "path-parse",
+    title: "pathParse.posix returned an empty dir for a file in the root directory",
+    summary:
+      '`pathParse.posix("/file.txt").dir` returned `""`. Node\'s `path.posix.parse("/file.txt").dir` is `"/"`.',
+    example:
+      'The README calls the package a ponyfill of Node\'s `path.parse` (https://github.com/jbgutierrez/path-parse/blob/9f1db2802ffbc572e6b447f66126697e33b0055e/README.md?plain=1#L3). For `/file.txt` Node returns `{ root: "/", dir: "/", base: "file.txt" }`. path-parse 1.0.7 returned `dir: ""`, so joining `dir` and `base` gives the relative path `file.txt`. Version 1.0.6 returned `"/"`. Upstream issue for the same fault on the input `/`: https://github.com/jbgutierrez/path-parse/issues/24.',
+    cause:
+      "Version 1.0.7 replaced the regular expression and now cuts the last character off the directory match. When the directory is only the root slash, that leaves an empty string. The `win32` parser keeps the root in this case and the `posix` parser did not. The patch returns the directory match unchanged when it equals the root.",
+    action: "checkRootFile()",
+    observation: "keepsRootDir",
+    actual: false,
+    expected: true,
+    invariant: "rootFileHasRootDir",
+    property:
+      "`checkRootFile` parses `/file.txt` with `pathParse.posix`. `rootFileHasRootDir` requires root `/`, dir `/` and base `file.txt`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsRootDir = FALSE\n\nState 2: <checkRootFile>\n/\\ tested = TRUE\n/\\ keepsRootDir = FALSE",
+    states: 2,
+    record:
+      'import pathParse from "./package/index.js";\n\nconst parsed = pathParse.posix("/file.txt");\nconsole.log(JSON.stringify({ root: parsed.root, dir: parsed.dir, base: parsed.base }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsRootDir = false;\n\nexport const checkRootFile = () => {\n  tested = true;\n  keepsRootDir = outputs.root === "/" && outputs.dir === "/" && outputs.base === "file.txt";\n};\n\nexport const rootFileHasRootDir = () => !tested || keepsRootDir;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex f062d0a..26bf439 100644\n--- a/index.js\n+++ b/index.js\n@@ -58,7 +58,7 @@ posix.parse = function(pathString) {\n   \n   return {\n     root: allParts[1],\n-    dir: allParts[0].slice(0, -1),\n+    dir: allParts[0] === allParts[1] ? allParts[0] : allParts[0].slice(0, -1),\n     base: allParts[2],\n     ext: allParts[4],\n     name: allParts[3],\n",
+  },
+  {
+    name: "@renovatebot/pep440",
+    version: "6.0.1",
+    slug: "pep440-clean-local-version-comma",
+    file: "lib/version.js",
+    line: 93,
+    project: "pep440",
+    title: "clean joined the segments of a local version label with commas",
+    summary:
+      '`clean("2.9.1+rocm6.4")` returned `"2.9.1+rocm6,4"`. The normalized form is `"2.9.1+rocm6.4"`, and `valid()` rejects the returned string.',
+    example:
+      "PyTorch publishes wheels such as `2.9.1+rocm6.4`. Cleaning that version returns `2.9.1+rocm6,4`, which is not a PEP 440 version, so `valid(clean(version))` returns `null`. The package says it implements PEP 440, which normalizes local segments with a dot. Open upstream report: https://github.com/renovatebot/pep440/issues/1804",
+    cause:
+      "`parse` stores the local label as an array of segments. `stringify` wrote it with a template string, so JavaScript joined the array with commas. The patch joins the segments with a dot, as `explain` already does.",
+    action: "cleanLocalVersion()",
+    observation: "keepsDots",
+    actual: false,
+    expected: true,
+    invariant: "normalizesLocalLabel",
+    property:
+      '`cleanLocalVersion` calls `clean("2.9.1+rocm6.4")` and records the result. `normalizesLocalLabel` requires the same string back.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsDots = FALSE\n\nState 2: <cleanLocalVersion>\n/\\ tested = TRUE\n/\\ keepsDots = FALSE",
+    states: 2,
+    record:
+      'import { clean } from "./package/index.js";\n\nconsole.log(JSON.stringify({ cleaned: clean("2.9.1+rocm6.4") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsDots = false;\n\nexport const cleanLocalVersion = () => {\n  tested = true;\n  keepsDots = outputs.cleaned === "2.9.1+rocm6.4";\n};\n\nexport const normalizesLocalLabel = () => !tested || keepsDots;',
+    patch:
+      "diff --git a/lib/version.js b/lib/version.js\nindex 22a7221..cba1293 100644\n--- a/lib/version.js\n+++ b/lib/version.js\n@@ -90,7 +90,7 @@ function stringify(parsed) {\n   }\n   // Local version segment\n   if (local) {\n-    parts.push(`+${local}`);\n+    parts.push(`+${local.join('.')}`);\n   }\n   return parts.join('');\n }\n",
+  },
+  {
+    name: "@renovatebot/pep440",
+    version: "6.0.1",
+    slug: "pep440-local-segment-number-coercion",
+    file: "lib/version.js",
+    line: 141,
+    project: "pep440",
+    title: "compare read the local segment 2767e41 as the number 2.767e44",
+    summary:
+      '`compare("0.30.0a0+2767e41", "0.30.0a0+4479437")` returned `1`. PEP 440 orders a segment with letters before a numeric segment, so the result should be `-1`.',
+    example:
+      "PyTorch's nightly torchvision wheels carry a short commit hash as the local label, such as `0.30.0a0+2767e41` and `0.30.0a0+4479437`. The hash `2767e41` contains a letter, so it must sort before the all-digit `4479437`. The package sorts it after every other build, and `maxSatisfying` picks it as the newest. Open upstream report: https://github.com/renovatebot/pep440/issues/1803",
+    cause:
+      "The parser and the sort key both tested a local segment with `Number.isNaN(Number(part))`. `Number` accepts exponent and radix forms, so `2767e41`, `1e2` and `0x10` became numbers. The patch treats a segment as an integer only when it is all ASCII digits, and the sort key uses the parsed type.",
+    action: "compareHashSegment()",
+    observation: "sortsHashFirst",
+    actual: false,
+    expected: true,
+    invariant: "ordersLettersBeforeDigits",
+    property:
+      '`compareHashSegment` calls `compare("0.30.0a0+2767e41", "0.30.0a0+4479437")` and records the result. `ordersLettersBeforeDigits` requires `-1`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ sortsHashFirst = FALSE\n\nState 2: <compareHashSegment>\n/\\ tested = TRUE\n/\\ sortsHashFirst = FALSE",
+    states: 2,
+    record:
+      'import { compare } from "./package/index.js";\n\nconsole.log(JSON.stringify({ order: compare("0.30.0a0+2767e41", "0.30.0a0+4479437") }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet sortsHashFirst = false;\n\nexport const compareHashSegment = () => {\n  tested = true;\n  sortsHashFirst = outputs.order === -1;\n};\n\nexport const ordersLettersBeforeDigits = () => !tested || sortsHashFirst;',
+    patch:
+      "diff --git a/lib/operator.js b/lib/operator.js\nindex d048eff..a96b9e1 100644\n--- a/lib/operator.js\n+++ b/lib/operator.js\n@@ -141,7 +141,7 @@ function calculateKey(input) {\n     // - Numeric segments sort numerically\n     // - Shorter versions sort before longer versions when the prefixes\n     //   match exactly\n-    local = local.map((i) => (Number.isNaN(Number(i)) ? [-Infinity, i] : [Number(i), '']));\n+    local = local.map((i) => (typeof i === 'number' ? [i, ''] : [-Infinity, i]));\n   }\n \n   return [epoch, release, pre, post, dev, local];\ndiff --git a/lib/version.js b/lib/version.js\nindex 22a7221..9f71cc1 100644\n--- a/lib/version.js\n+++ b/lib/version.js\n@@ -138,7 +138,7 @@ function parse_local_version(local) {\n   if (local) {\n     return local\n       .split(/[._-]/)\n-      .map((part) => (Number.isNaN(Number(part)) ? part.toLowerCase() : Number(part)));\n+      .map((part) => (/^[0-9]+$/.test(part) ? Number(part) : part.toLowerCase()));\n   }\n   return null;\n }\n",
+  },
+  {
+    name: "shell-escape",
+    version: "0.2.0",
+    slug: "shell-escape-empty-argument",
+    file: "shell-escape.js",
+    line: 10,
+    project: "shell-escape",
+    title: "shell-escape dropped an empty string argument",
+    summary:
+      '`shellescape(["grep", "", "notes"])` returned `grep  notes`, so the shell sees two words instead of three.',
+    example:
+      'A caller builds the command `grep \'\' notes` from the array `["grep", "", "notes"]`. The package returns `grep  notes`. The shell drops the empty word, so `grep` takes `notes` as the pattern and reads standard input. The README says the function will "escape and stringify an array of arguments to be executed on the shell". An empty argument needs the quoted form `\'\'` to survive. Upstream issue: https://github.com/xxorax/node-shell-escape/issues/14.',
+    cause:
+      "The function wraps the empty string in single quotes and gets `''`. The next line removes every leading pair of single quotes to shorten the output, and that removes the whole word. The fix returns `''` for the empty string before the shortening step runs.",
+    action: "checkEmptyArgument()",
+    observation: "keepsEmptyArgument",
+    actual: false,
+    expected: true,
+    invariant: "quotesEmptyArgument",
+    property:
+      '`checkEmptyArgument` escapes the array `["grep", "", "notes"]` and records the command string. `quotesEmptyArgument` requires `grep \'\' notes`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsEmptyArgument = FALSE\n\nState 2: <checkEmptyArgument>\n/\\ tested = TRUE\n/\\ keepsEmptyArgument = FALSE",
+    states: 2,
+    record:
+      'import shellescape from "./package/shell-escape.js";\n\nconsole.log(JSON.stringify({ command: shellescape(["grep", "", "notes"]) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsEmptyArgument = false;\n\nexport const checkEmptyArgument = () => {\n  tested = true;\n  keepsEmptyArgument = outputs.command === "grep \'\' notes";\n};\n\nexport const quotesEmptyArgument = () => !tested || keepsEmptyArgument;',
+    patch:
+      "diff --git a/shell-escape.js b/shell-escape.js\nindex 6d52ebd..c2b83d5 100644\n--- a/shell-escape.js\n+++ b/shell-escape.js\n@@ -5,7 +5,9 @@ function shellescape(a) {\n   var ret = [];\n \n   a.forEach(function(s) {\n-    if (!/^[A-Za-z0-9_\\/-]+$/.test(s)) {\n+    if (s === '') {\n+      s = \"''\";\n+    } else if (!/^[A-Za-z0-9_\\/-]+$/.test(s)) {\n       s = \"'\"+s.replace(/'/g,\"'\\\\''\")+\"'\";\n       s = s.replace(/^(?:'')+/g, '') // unduplicate single-quote at the beginning\n         .replace(/\\\\'''/g, \"\\\\'\" ); // remove non-escaped single-quote if there are enclosed between 2 escaped\n",
+  },
+  {
+    name: "sorted-btree",
+    compile: { entry: "b+tree.ts", outDir: "out" },
+    version: "2.2.0",
+    slug: "sorted-btree-with-ignores-existing-key",
+    file: "b+tree.ts",
+    line: 332,
+    project: "sorted-btree",
+    title: "BTree with(key, value) returned the original tree when the key already existed",
+    summary:
+      'On a tree built from `[[1, "old"]]`, `tree.with(1, "new").get(1)` returned "old". `with` returned the original tree and dropped the new value.',
+    example:
+      '`with` is the persistent form of `set`. For a new key it returns a copy that holds the pair. For an existing key with the third argument omitted it returns the original tree, so the update is lost without an error. Passing `true` as the third argument works. The readme lists the two-argument call as the way to change a pair: "Get a new tree with one pair changed: `t.with(key, value)`": https://github.com/qwertie/btree-typescript/blob/1cfb471f3d5323a347cb3deba1613449ca50315e/readme.md#L80. Open upstream PR: https://github.com/qwertie/btree-typescript/pull/62',
+    cause:
+      "`with` clones the tree, calls `set` on the clone and returns the clone only if `set` added a key or `overwrite` is truthy. `set` treats an omitted `overwrite` as true and replaces the value, but it returns false for an existing key, so `with` discards the updated clone. The fix keeps the clone unless `overwrite` is exactly false.",
+    action: "withExistingKey()",
+    observation: "changedPair",
+    actual: false,
+    expected: true,
+    invariant: "withSetsPair",
+    property:
+      '`withExistingKey` builds a tree with the pair 1, "old", calls `with(1, "new")` and reads key 1 from the result. `withSetsPair` requires "new".',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ changedPair = FALSE\n\nState 2: <withExistingKey>\n/\\ tested = TRUE\n/\\ changedPair = FALSE",
+    states: 2,
+    record:
+      'import btree from "./package/out/b+tree.js";\n\nconst BTree = btree.default;\nconst tree = new BTree([[1, "old"]]);\nconst updated = tree.with(1, "new");\nconsole.log(JSON.stringify({ value: updated.get(1) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet changedPair = false;\n\nexport const withExistingKey = () => {\n  tested = true;\n  changedPair = outputs.value === "new";\n};\n\nexport const withSetsPair = () => !tested || changedPair;',
+    patch:
+      "diff --git a/b+tree.ts b/b+tree.ts\nindex e073fe8..f2bdab0 100644\n--- a/b+tree.ts\n+++ b/b+tree.ts\n@@ -329,7 +329,7 @@ class BTree<K=any, V=any> implements ISortedMapF<K,V>, ISortedMap<K,V>\n   with<V2>(key: K, value: V2, overwrite?: boolean): BTree<K,V|V2>;\n   with<V2>(key: K, value?: V2, overwrite?: boolean): BTree<K,V|V2|undefined> {\n     let nu = this.clone() as BTree<K,V|V2|undefined>;\n-    return nu.set(key, value, overwrite) || overwrite ? nu : this;\n+    return nu.set(key, value, overwrite) || overwrite !== false ? nu : this;\n   }\n \n   /** Returns a copy of the tree with the specified key-value pairs set. */\n",
+  },
+  {
+    name: "stats-lite",
+    dependencies: ["isnumber"],
+    version: "2.2.0",
+    slug: "stats-lite-percentile-below-minimum",
+    file: "stats.js",
+    line: 152,
+    project: "stats-lite",
+    title: "percentile returned a value below the smallest element for low percentiles",
+    summary: "`percentile([100, 200], 0.1)` returned 70. The smallest value in the data is 100.",
+    example:
+      "The 10th percentile of two response times, 100 and 200, comes back as 70, a value lower than anything measured. It happens whenever `ptile` is below `0.5 / vals.length` and the two smallest values differ. The README says the function interpolates between members (https://github.com/brycebaril/node-stats-lite/blob/be705f15801fb431597289d7ffbf6d5a10b3f71a/README.md#L121), and the upstream test for the top end expects `percentile([100, 200], 0.9)` to be 200 (https://github.com/brycebaril/node-stats-lite/blob/be705f15801fb431597289d7ffbf6d5a10b3f71a/test/index.js#L190).",
+    cause:
+      "The index `vals.length * ptile - 0.5` is negative for a low percentile. `i | 0` truncates it to 0, so the fraction is negative and the formula extrapolates past the first element. An earlier fix clamped the top end only. The fix returns the first element when the index is negative.",
+    action: "checkLowPercentile()",
+    observation: "staysInData",
+    actual: false,
+    expected: true,
+    invariant: "percentileStaysInData",
+    property:
+      "`checkLowPercentile` takes the 10th and 90th percentile of `[100, 200]`. `percentileStaysInData` requires 100 and 200.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ staysInData = FALSE\n\nState 2: <checkLowPercentile>\n/\\ tested = TRUE\n/\\ staysInData = FALSE",
+    states: 2,
+    record:
+      'import stats from "./package/stats.js";\n\nconsole.log(\n  JSON.stringify({\n    low: stats.percentile([100, 200], 0.1),\n    high: stats.percentile([100, 200], 0.9),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet staysInData = false;\n\nexport const checkLowPercentile = () => {\n  tested = true;\n  staysInData = outputs.low === 100 && outputs.high === 200;\n};\n\nexport const percentileStaysInData = () => !tested || staysInData;',
+    patch:
+      "diff --git a/stats.js b/stats.js\nindex 66ca458..c2938e9 100644\n--- a/stats.js\n+++ b/stats.js\n@@ -147,6 +147,7 @@ function percentile(vals, ptile) {\n   if (ptile > 1) ptile = 1\n   vals = nsort(vals)\n   var i = (vals.length * ptile) - 0.5\n+  if (i < 0) return vals[0]\n   if ((i | 0) === i) return vals[i]\n   // interpolated percentile -- using Estimation method\n   var int_part = i | 0\n",
+  },
+  {
+    name: "string-natural-compare",
+    version: "3.0.1",
+    slug: "string-natural-compare-case-insensitive-dotted-i",
+    file: "natural-compare.js",
+    line: 17,
+    project: "string-natural-compare",
+    title:
+      "naturalCompare with caseInsensitive called two different strings equal when they held the Turkish capital İ",
+    summary:
+      "`naturalCompare('İb', 'İa', {caseInsensitive: true})` returned 0. The strings differ in their last letter, so the result must be greater than 0.",
+    example:
+      'A list of Turkish names sorted with `caseInsensitive: true` leaves `İb` and `İa` in input order, because the comparator reports them as equal. Lowercasing both strings first and comparing without the option returns 1. The README documents the option as "Set to `true` to compare strings case-insensitively" and presents pre-lowercasing as the same comparison: https://github.com/nwoltman/string-natural-compare/blob/a213a8e225d4a9c790db7661caf6a46b85c4b1c1/README.md#L42',
+    cause:
+      "The function read `a.length` and `b.length` before it lowercased the strings. Lowercasing `İ` (U+0130) gives two code units, so the loop stopped one code unit early for each `İ` and never reached the end of the text. The patch reads the lengths again after lowercasing.",
+    action: "compareDottedI()",
+    observation: "seesLastLetter",
+    actual: false,
+    expected: true,
+    invariant: "comparesWholeString",
+    property:
+      "`compareDottedI` compares `İb` with `İa` under `caseInsensitive: true`. `comparesWholeString` requires a result greater than 0.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ seesLastLetter = FALSE\n\nState 2: <compareDottedI>\n/\\ tested = TRUE\n/\\ seesLastLetter = FALSE",
+    states: 2,
+    record:
+      'import naturalCompare from "./package/natural-compare.js";\n\nconsole.log(\n  JSON.stringify({\n    result: naturalCompare("\\u0130b", "\\u0130a", { caseInsensitive: true }),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet seesLastLetter = false;\n\nexport const compareDottedI = () => {\n  tested = true;\n  seesLastLetter = outputs.result > 0;\n};\n\nexport const comparesWholeString = () => !tested || seesLastLetter;',
+    patch:
+      "diff --git a/natural-compare.js b/natural-compare.js\nindex 0de7764..ad40c9f 100644\n--- a/natural-compare.js\n+++ b/natural-compare.js\n@@ -14,8 +14,8 @@ function naturalCompare(a, b, opts) {\n     throw new TypeError(`The second argument must be a string. Received type '${typeof b}'`);\n   }\n \n-  const lengthA = a.length;\n-  const lengthB = b.length;\n+  let lengthA = a.length;\n+  let lengthB = b.length;\n   let indexA = 0;\n   let indexB = 0;\n   let alphabetIndexMap = defaultAlphabetIndexMap;\n@@ -25,6 +25,8 @@ function naturalCompare(a, b, opts) {\n     if (opts.caseInsensitive) {\n       a = a.toLowerCase();\n       b = b.toLowerCase();\n+      lengthA = a.length;\n+      lengthB = b.length;\n     }\n \n     if (opts.alphabet) {\n",
+  },
+  {
+    name: "tiny-relative-date",
+    bundle: "node",
+    entry: "src/index.js",
+    version: "2.0.2",
+    slug: "tiny-relative-date-future-day-floor",
+    file: "src/factory.js",
+    line: 47,
+    project: "tiny-relative-date",
+    title: 'relativeDate described a date 25 hours ahead as "12 hours from now"',
+    summary:
+      "With `now` at 12:00 on a machine set to UTC, `relativeDate` returned `12 hours from now` for a date 25 hours ahead. It returned `tomorrow` for a date 24 hours ahead.",
+    example:
+      'A deadline at 13:00 tomorrow, read at noon today, showed as "12 hours from now". One hour earlier it showed as "tomorrow". The package\'s tests expect `tomorrow` for dates 24 and 36 hours ahead of the same `now` (https://github.com/wildlyinaccurate/relative-date/blob/668f7a6c839aacb7ab5f52648bc5dd4916c3301a/spec/relative-date-spec.js#L79-L80). A date between those two should not be closer than both. The exact wording depends on the time zone of the process. In Los Angeles the same call reads `19 hours from now`.',
+    cause:
+      "For a date between one day and one week away, the function moves the date back to its midnight and measures again. For a past date that makes the distance longer. For a future date it makes the distance shorter, and a date more than 24 hours ahead that falls on tomorrow's local calendar day fell under one day and was reported in hours. The patch keeps the new distance at one day or more, so these dates read `tomorrow`.",
+    action: "checkTomorrow()",
+    observation: "saysTomorrow",
+    actual: false,
+    expected: true,
+    invariant: "keepsTomorrow",
+    property:
+      "`checkTomorrow` formats dates 24 and 25 hours after a fixed `now`. `keepsTomorrow` requires `tomorrow` for both.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ saysTomorrow = FALSE\n\nState 2: <checkTomorrow>\n/\\ tested = TRUE\n/\\ saysTomorrow = FALSE",
+    states: 2,
+    record:
+      'import relativeDate from "./module.js";\n\nconst now = new Date("2017-09-07T12:00:00Z");\nconst describe = (hours) => relativeDate(new Date(now.getTime() + hours * 3600000), now);\nconsole.log(JSON.stringify({ h24: describe(24), h25: describe(25) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet saysTomorrow = false;\n\nexport const checkTomorrow = () => {\n  tested = true;\n  saysTomorrow = outputs.h24 === "tomorrow" && outputs.h25 === "tomorrow";\n};\n\nexport const keepsTomorrow = () => !tested || saysTomorrow;',
+    patch:
+      "diff --git a/src/factory.js b/src/factory.js\nindex 65d310c..7d30bf2 100644\n--- a/src/factory.js\n+++ b/src/factory.js\n@@ -44,7 +44,7 @@ export default function relativeDateFactory (translations) {\n         0,\n         0\n       )\n-      delta = calculateDelta(now, date)\n+      delta = Math.max(calculateDelta(now, date), day)\n     }\n \n     switch (false) {\n",
+  },
+  {
+    name: "ts-dedent",
+    bundle: "node",
+    version: "2.3.0",
+    slug: "ts-dedent-tab-indented-multiline-value",
+    file: "src/index.ts",
+    line: 39,
+    project: "ts-dedent",
+    title:
+      "dedent did not re-indent a multi-line value when the placeholder was indented with tabs",
+    summary:
+      'A template indented with tabs that holds `${"FOO\\nBAR"}` one tab deeper returned `IF\\n\\tFOO\\nBAR\\nEND;`. The second line of the value must also start with a tab.',
+    example:
+      'The same template indented with spaces returns `IF\\n    FOO\\n    BAR\\nEND;`. With tabs, `BAR` falls back to column 0, so generated code or SQL loses its nesting. The README says every line of a multi-line value after its first "is re-indented to match the placeholder\'s position", and that a tab counts as one indentation character: https://github.com/tamino-martinius/node-ts-dedent/blob/29f5011f057f6c28f2a0a874bcb0ef29e0af0be6/README.md#L110-L112 . Open upstream report: https://github.com/tamino-martinius/node-ts-dedent/issues/54',
+    cause:
+      "Step 5.1 read the indentation in front of a placeholder with the pattern `/(?:^|\\n)( *)$/`, which accepts spaces only. A line that starts with a tab did not match, so the value got no indentation. The patch changes the group to `[\\t ]*`, the same character set that steps 1 to 3 use.",
+    action: "dedentTabs()",
+    observation: "alignsValue",
+    actual: false,
+    expected: true,
+    invariant: "reindentsTabbedValue",
+    property:
+      "`dedentTabs` dedents a tab-indented template whose placeholder holds `FOO\\nBAR`. `reindentsTabbedValue` requires `IF\\n\\tFOO\\n\\tBAR\\nEND;`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ alignsValue = FALSE\n\nState 2: <dedentTabs>\n/\\ tested = TRUE\n/\\ alignsValue = FALSE",
+    states: 2,
+    record:
+      'import { dedent } from "./module.js";\n\nconst block = "FOO\\nBAR";\nconst text = dedent`\n\\tIF\n\\t\\t${block}\n\\tEND;\n`;\nconsole.log(JSON.stringify({ text }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet alignsValue = false;\n\nexport const dedentTabs = () => {\n  tested = true;\n  alignsValue = outputs.text === "IF\\n\\tFOO\\n\\tBAR\\nEND;";\n};\n\nexport const reindentsTabbedValue = () => !tested || alignsValue;',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex fb52fdf..8a2e954 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -36,7 +36,7 @@ export function dedent(\n \n   values.forEach((value, i) => {\n     // 5.1 Read current indentation level\n-    const endentations = string.match(/(?:^|\\n)( *)$/)\n+    const endentations = string.match(/(?:^|\\n)([\\t ]*)$/)\n     const endentation = endentations ? endentations[1] : ''\n     let indentedValue = value\n     // 5.2 Add indentation to values with multiline strings\n",
+  },
+  {
+    name: "@ungap/structured-clone",
+    version: "1.4.0",
+    slug: "ungap-structured-clone-partial-dataview-window",
+    file: "esm/serialize.js",
+    line: 90,
+    project: "@ungap/structured-clone",
+    title:
+      "serialize and deserialize turned a DataView over part of a buffer into a view of the whole buffer",
+    summary:
+      "For `new DataView(buffer, 1, 2)` over the bytes 10, 20, 30, 40, `deserialize(serialize(view))` returned a view with `byteLength` 4 whose `getUint8(0)` was 10. The original view has `byteLength` 2 and reads 20.",
+    example:
+      "A DataView that starts at offset 1 and spans 2 bytes of a 4-byte buffer reads 20 and 30. Its copy starts at offset 0 and spans all 4 bytes, so every read through the copy returns a different byte and the copy exposes bytes the original view did not cover. Typed arrays over part of a buffer keep their window. The fault needs the polyfill path: the exported `serialize` and `deserialize`, the `json` and `lossy` options, or a runtime without native structuredClone. The README names the HTML serializer as its algorithm, and that algorithm keeps the byte offset and byte length of the view: https://github.com/ungap/structured-clone/blob/df3b152a58afe238e6220548439d3fdf50003ad5/README.md#L11. Open upstream report: https://github.com/ungap/structured-clone/issues/28",
+    cause:
+      "The serializer stores a DataView as the bytes of its whole buffer and drops `byteOffset` and `byteLength`. The deserializer wraps a new DataView around all of those bytes. The fix stores the offset and length beside the buffer when the view does not cover the whole buffer, and the deserializer applies them. Views of a whole buffer keep the old record shape. The patch edits the esm sources, and the cjs folder is generated from them.",
+    action: "clonePartialView()",
+    observation: "keptWindow",
+    actual: false,
+    expected: true,
+    invariant: "viewKeepsItsBytes",
+    property:
+      "`clonePartialView` copies a DataView at offset 1 with length 2 over the bytes 10, 20, 30, 40 through `serialize` and `deserialize`, then reads `byteLength` and the first byte. `viewKeepsItsBytes` requires 2 and 20.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keptWindow = FALSE\n\nState 2: <clonePartialView>\n/\\ tested = TRUE\n/\\ keptWindow = FALSE",
+    states: 2,
+    record:
+      'import { serialize, deserialize } from "./package/esm/index.js";\n\nconst buffer = Uint8Array.from([10, 20, 30, 40]).buffer;\nconst view = new DataView(buffer, 1, 2);\nconst copy = deserialize(serialize(view));\nconsole.log(JSON.stringify({ byteLength: copy.byteLength, first: copy.getUint8(0) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keptWindow = false;\n\nexport const clonePartialView = () => {\n  tested = true;\n  keptWindow = outputs.byteLength === 2 && outputs.first === 20;\n};\n\nexport const viewKeepsItsBytes = () => !tested || keptWindow;',
+    patch:
+      "diff --git a/esm/deserialize.js b/esm/deserialize.js\nindex 86920f0..d921492 100644\n--- a/esm/deserialize.js\n+++ b/esm/deserialize.js\n@@ -90,6 +90,10 @@ const deserializer = ($, _) => {\n       case 'ArrayBuffer':\n         return as(new Uint8Array(value).buffer, value);\n       case 'DataView': {\n+        if (!Array.isArray(value)) {\n+          const { buffer } = new Uint8Array(value.buffer);\n+          return as(new DataView(buffer, value.byteOffset, value.byteLength), value);\n+        }\n         const { buffer } = new Uint8Array(value);\n         return as(new DataView(buffer), value);\n       }\ndiff --git a/esm/serialize.js b/esm/serialize.js\nindex 6217735..4af37d7 100644\n--- a/esm/serialize.js\n+++ b/esm/serialize.js\n@@ -87,7 +87,10 @@ const serializer = (strict, json, $, _) => {\n         if (type) {\n           let spread = value;\n           if (type === 'DataView') {\n-            spread = new Uint8Array(value.buffer);\n+            const {buffer, byteOffset, byteLength} = value;\n+            spread = new Uint8Array(buffer);\n+            if (byteOffset || byteLength !== buffer.byteLength)\n+              return as([type, {buffer: [...spread], byteOffset, byteLength}], value);\n           }\n           else if (type === 'ArrayBuffer') {\n             spread = new Uint8Array(value);\n",
+  },
+  {
+    name: "url-search-params-polyfill",
+    version: "8.2.5",
+    slug: "url-search-params-polyfill-invalid-utf8-throws",
+    file: "index.js",
+    line: 291,
+    project: "url-search-params-polyfill",
+    title: "The URLSearchParams polyfill threw on a percent-encoded byte that is not UTF-8",
+    summary:
+      'With the polyfill active, `new URLSearchParams("q=caf%E9&page=2")` threw `URIError: URI malformed`. The native class returns `caf\\uFFFD` for `q` and `2` for `page`.',
+    example:
+      "`%E9` is the Latin-1 byte for an accented e. Old pages and servers still put such bytes in query strings. The native `URLSearchParams` decodes the byte to U+FFFD and keeps going, as the URL Standard requires (https://url.spec.whatwg.org/#concept-urlencoded-parser). The polyfill's constructor threw instead, so reading any parameter of that URL fails. A user reported the same throw for `hengel%E5s` in https://github.com/jerrybendy/url-search-params-polyfill/issues/38.",
+    cause:
+      "`decode` passed each run of percent-encoded bytes to `decodeURIComponent`, which throws when the bytes are not valid UTF-8. The patch catches that case and decodes the run with the UTF-8 decoder from the Encoding Standard, which puts U+FFFD in place of each invalid sequence.",
+    action: "checkLatin1Query()",
+    observation: "decodesInvalidByte",
+    actual: false,
+    expected: true,
+    invariant: "invalidByteBecomesReplacement",
+    property:
+      "`checkLatin1Query` hides the native class, loads the polyfill and parses `q=caf%E9&page=2`. `invalidByteBecomesReplacement` requires the code points of `caf` followed by U+FFFD for `q`, and `2` for `page`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ decodesInvalidByte = FALSE\n\nState 2: <checkLatin1Query>\n/\\ tested = TRUE\n/\\ decodesInvalidByte = FALSE",
+    states: 2,
+    record:
+      'const native = globalThis.URLSearchParams;\nglobalThis.URLSearchParams = undefined;\nawait import("./package/index.js");\nconst Polyfill = globalThis.URLSearchParams;\n\nlet query = "";\nlet page = "";\ntry {\n  const params = new Polyfill("q=caf%E9&page=2");\n  query = Array.from(params.get("q"), (char) => char.codePointAt(0)).join(",");\n  page = params.get("page");\n} catch (error) {\n  query = "threw " + error.name;\n}\nconsole.log(JSON.stringify({ isPolyfill: Polyfill !== native, query, page }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet decodesInvalidByte = false;\n\nexport const checkLatin1Query = () => {\n  tested = true;\n  decodesInvalidByte = outputs.query === "99,97,102,65533" && outputs.page === "2";\n};\n\nexport const invalidByteBecomesReplacement = () => !tested || decodesInvalidByte;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex e03605d..3e20d1f 100644\n--- a/index.js\n+++ b/index.js\n@@ -288,10 +288,63 @@\n         return str\n             .replace(/[ +]/g, '%20')\n             .replace(/(%[a-f0-9]{2})+/ig, function(match) {\n-                return decodeURIComponent(match);\n+                try {\n+                    return decodeURIComponent(match);\n+                } catch (e) {\n+                    return decodeUtf8(match);\n+                }\n             });\n     }\n \n+    /**\n+     * Decode percent-encoded bytes that are not valid UTF-8 the way the URL\n+     * Standard does: each invalid sequence becomes U+FFFD instead of an error.\n+     */\n+    function decodeUtf8(encoded) {\n+        var out = '', point = 0, seen = 0, needed = 0, lower = 0x80, upper = 0xBF;\n+        for (var i = 0; i < encoded.length; i += 3) {\n+            var byte = parseInt(encoded.substr(i + 1, 2), 16);\n+            if (needed === 0) {\n+                if (byte <= 0x7F) {\n+                    out += String.fromCharCode(byte);\n+                } else if (byte >= 0xC2 && byte <= 0xDF) {\n+                    needed = 1;\n+                    point = byte & 0x1F;\n+                } else if (byte >= 0xE0 && byte <= 0xEF) {\n+                    if (byte === 0xE0) lower = 0xA0;\n+                    if (byte === 0xED) upper = 0x9F;\n+                    needed = 2;\n+                    point = byte & 0xF;\n+                } else if (byte >= 0xF0 && byte <= 0xF4) {\n+                    if (byte === 0xF0) lower = 0x90;\n+                    if (byte === 0xF4) upper = 0x8F;\n+                    needed = 3;\n+                    point = byte & 0x7;\n+                } else {\n+                    out += '\\uFFFD';\n+                }\n+                continue;\n+            }\n+            if (byte < lower || byte > upper) {\n+                point = needed = seen = 0;\n+                lower = 0x80;\n+                upper = 0xBF;\n+                out += '\\uFFFD';\n+                i -= 3;\n+                continue;\n+            }\n+            lower = 0x80;\n+            upper = 0xBF;\n+            point = (point << 6) | (byte & 0x3F);\n+            if (++seen !== needed) continue;\n+            out += point > 0xFFFF\n+                ? String.fromCharCode(0xD800 + ((point - 0x10000) >> 10), 0xDC00 + ((point - 0x10000) & 0x3FF))\n+                : String.fromCharCode(point);\n+            point = needed = seen = 0;\n+        }\n+        return needed === 0 ? out : out + '\\uFFFD';\n+    }\n+\n     function makeIterator(arr) {\n         var iterator = {\n             next: function() {\n",
+  },
+  {
+    name: "validatorjs",
+    version: "3.22.1",
+    slug: "validatorjs-digits-number-throws",
+    file: "src/rules.js",
+    line: 376,
+    project: "validatorjs",
+    title: "The digits rule threw a TypeError when the value was a number",
+    summary:
+      '`new Validator({ zip: 12345 }, { zip: "digits:5" }).passes()` threw `TypeError: val.trim is not a function`. It should return `true`.',
+    example:
+      'A JSON body carries `"zip": 12345` and the rules say `digits:5`. Calling `passes()` crashes. The README says the field must be numeric and have the given length, and the numeric rule accepts numbers. A closed issue reports the same crash for another value type: https://github.com/mikeerickson/validatorjs/issues/413. The fix it mentions was never released.',
+    cause:
+      "The rule called `val.trim()` on the raw value before converting it to a string. A number has no `trim` method. The patch converts to a string first and then trims.",
+    action: "checkNumericDigits()",
+    observation: "acceptsNumber",
+    actual: false,
+    expected: true,
+    invariant: "validatesNumberDigits",
+    property:
+      "`checkNumericDigits` validates `{ zip: 12345 }` against `digits:5` and records the result or the error name. `validatesNumberDigits` requires `true`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ acceptsNumber = FALSE\n\nState 2: <checkNumericDigits>\n/\\ tested = TRUE\n/\\ acceptsNumber = FALSE",
+    states: 2,
+    record:
+      'import Validator from "./package/src/validator.js";\n\nlet result;\ntry {\n  result = String(new Validator({ zip: 12345 }, { zip: "digits:5" }).passes());\n} catch (error) {\n  result = error.constructor.name;\n}\nconsole.log(JSON.stringify({ result }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet acceptsNumber = false;\n\nexport const checkNumericDigits = () => {\n  tested = true;\n  acceptsNumber = outputs.result === "true";\n};\n\nexport const validatesNumberDigits = () => !tested || acceptsNumber;',
+    patch:
+      "diff --git a/src/rules.js b/src/rules.js\nindex a865d50..7e6560c 100755\n--- a/src/rules.js\n+++ b/src/rules.js\n@@ -373,7 +373,7 @@ var rules = {\n \n   digits: function (val, req) {\n     var numericRule = this.validator.getRule('numeric');\n-    if (numericRule.validate(val) && String(val.trim()).length === parseInt(req)) {\n+    if (numericRule.validate(val) && String(val).trim().length === parseInt(req)) {\n       return true;\n     }\n \n",
+  },
+  {
+    name: "validatorjs",
+    version: "3.22.1",
+    slug: "validatorjs-in-rule-accepts-zero",
+    file: "src/rules.js",
+    line: 300,
+    project: "validatorjs",
+    title: "The in rule accepted 0 when the list did not contain it",
+    summary:
+      '`new Validator({ quantity: 0 }, { quantity: "in:1,2" }).passes()` returned `true`. It should return `false`, as it does for `quantity: 10`.',
+    example:
+      "A status field must be one of 1, 2, 3 or 4, written as `required|in:1,2,3,4`. A request with `status: 0` passes validation. The README says the field must be included in the list. Open upstream report: https://github.com/mikeerickson/validatorjs/issues/429",
+    cause:
+      "The rule wrapped its checks in `if (val)`, so the falsy values 0 and false skipped the comparison and passed. Empty values never reach the rule, because the validator skips them first. The patch removes the truthiness checks.",
+    action: "checkZeroInList()",
+    observation: "rejectsZero",
+    actual: false,
+    expected: true,
+    invariant: "requiresListMember",
+    property:
+      "`checkZeroInList` validates `{ quantity: 0 }` against `in:1,2` and records `passes()`. `requiresListMember` requires `false`.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rejectsZero = FALSE\n\nState 2: <checkZeroInList>\n/\\ tested = TRUE\n/\\ rejectsZero = FALSE",
+    states: 2,
+    record:
+      'import Validator from "./package/src/validator.js";\n\nconsole.log(JSON.stringify({ passes: new Validator({ quantity: 0 }, { quantity: "in:1,2" }).passes() }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet rejectsZero = false;\n\nexport const checkZeroInList = () => {\n  tested = true;\n  rejectsZero = outputs.passes === false;\n};\n\nexport const requiresListMember = () => !tested || rejectsZero;',
+    patch:
+      "diff --git a/src/rules.js b/src/rules.js\nindex a865d50..697be1d 100755\n--- a/src/rules.js\n+++ b/src/rules.js\n@@ -297,11 +297,9 @@ var rules = {\n   in: function (val, req) {\n     var list, i;\n \n-    if (val) {\n-      list = this.getParameters();\n-    }\n+    list = this.getParameters();\n \n-    if (val && !(val instanceof Array)) {\n+    if (!(val instanceof Array)) {\n       var localValue = val;\n \n       for (i = 0; i < list.length; i++) {\n@@ -317,7 +315,7 @@ var rules = {\n       return false;\n     }\n \n-    if (val && val instanceof Array) {\n+    if (val instanceof Array) {\n       for (i = 0; i < val.length; i++) {\n         if (list.indexOf(val[i]) < 0) {\n           return false;\n",
+  },
+  {
+    name: "wordwrapjs",
+    version: "5.1.1",
+    slug: "wordwrapjs-blank-line-lost-after-wrapped-line",
+    file: "index.js",
+    line: 80,
+    project: "wordwrapjs",
+    title:
+      "wordwrap.lines dropped the blank line between two paragraphs when the first paragraph wrapped",
+    summary:
+      "`wordwrap.lines('one two three four five six\\n\\nsecond paragraph here', { width: 10 })` returned six lines with no empty string. The blank input line must appear between `five six` and `second`.",
+    example:
+      "Text with two paragraphs loses its paragraph break as soon as the first paragraph is wider than `width`. With `width: 100` the same text returns `['one two three four five six', '', 'second paragraph here']`. With `width: 10` it returns `['one two', 'three four', 'five six', 'second', 'paragraph', 'here']`. In `'aaa bbb ccc\\n\\nddd'` at `width: 3` the empty string moves to index 1, between `aaa` and `bbb`. The upstream test \"respect existing linebreaks\" expects an empty input line to stay in place: https://github.com/75lb/wordwrapjs/blob/a7555f4d13f16ee3babd2113ade130c41a77ee2d/test/test.mjs#L89-L98 Version 5.1.0 kept the blank line in place. The fault came in with 5.1.1.",
+    cause:
+      "The last step removes empty wrapped lines unless the input line was empty. It looked up the input line with the index of the wrapped line. After any input line wraps into several lines, those indexes no longer match, so the step kept or removed the wrong empty strings. The patch removes empty wrapped lines per input line, before the lines are flattened, and keeps one empty string for a blank input line.",
+    action: "wrapParagraphs()",
+    observation: "keepsBlankLine",
+    actual: false,
+    expected: true,
+    invariant: "keepsParagraphBreak",
+    property:
+      "`wrapParagraphs` wraps two paragraphs separated by a blank line at `width: 10`. `keepsParagraphBreak` requires seven lines with the empty string at index 3.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsBlankLine = FALSE\n\nState 2: <wrapParagraphs>\n/\\ tested = TRUE\n/\\ keepsBlankLine = FALSE",
+    states: 2,
+    record:
+      'import wordwrap from "./package/index.js";\n\nconsole.log(\n  JSON.stringify({\n    lines: wordwrap.lines("one two three four five six\\n\\nsecond paragraph here", { width: 10 }),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsBlankLine = false;\n\nexport const wrapParagraphs = () => {\n  tested = true;\n  keepsBlankLine = outputs.lines.length === 7 && outputs.lines[3] === "";\n};\n\nexport const keepsParagraphBreak = () => !tested || keepsBlankLine;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 76e82a8..f4128db 100644\n--- a/index.js\n+++ b/index.js\n@@ -60,7 +60,7 @@ class Wordwrap {\n           return lineWords\n         }\n \n-        return lineWords\n+        const wrapped = lineWords\n           .reduce((lines, word) => {\n             const currentLine = lines[lines.length - 1]\n             if (replaceAnsi(word).length + replaceAnsi(currentLine).length > this.options.width) {\n@@ -70,18 +70,18 @@ class Wordwrap {\n             }\n             return lines\n           }, [''])\n-      })\n-      .flat()\n \n-      /* trim the wrapped lines */\n-      .map(line => (line === EMPTY_LINE ? '' : trimLine.call(this, line)))\n+          /* trim the wrapped lines and drop the ones left empty */\n+          .map(trimLine, this)\n+          .filter(line => line !== '')\n \n-      /* filter out empty lines except those that were originally empty */\n-      .filter((line, idx) => {\n-        return line !== ''\n-          || this._lines[idx] === ''\n-          || (typeof this._lines[idx] !== 'undefined' && this._lines[idx].match(/^\\s*$/))\n+        /* a line holding only whitespace stays as one empty line */\n+        return wrapped.length ? wrapped : ['']\n       })\n+      .flat()\n+\n+      /* output each originally empty line as an empty string */\n+      .map(line => (line === EMPTY_LINE ? '' : line))\n   }\n \n   wrap () {\n",
+  },
+  {
+    name: "xml-js",
+    dependencies: ["sax"],
+    version: "1.6.11",
+    slug: "xml-js-cdata-second-terminator",
+    file: "lib/js2xml.js",
+    line: 111,
+    project: "xml-js",
+    title: "xml-js js2xml split only the first `]]>` in a CDATA value",
+    summary:
+      '`js2xml({note: {_cdata: "a]]>b]]>c"}}, {compact: true})` returned `<note><![CDATA[a]]]]><![CDATA[>b]]>c]]></note>`, where the second `]]>` ends the CDATA section early.',
+    example:
+      'A caller stores the text `a]]>b]]>c` in a `_cdata` field. The output is `<note><![CDATA[a]]]]><![CDATA[>b]]>c]]></note>`. The second `]]>` closes the section, so `c]]>` lands outside it. Reading the output back with `xml2js` gives the CDATA parts `a]]` and `>b` plus a text node `c]]>`, so part of the value is no longer CDATA. The upstream test "should handle nested CDATA sections" shows the intended output for one `]]>`, which is to split it as `]]]]><![CDATA[>`. A value with two terminators needs the same split twice. Upstream issue: https://github.com/nashwaan/xml-js/issues/239.',
+    cause:
+      "`writeCdata` calls `String.prototype.replace` with the string pattern `']]>'`, which replaces the first match only. The fix uses the global regular expression `/]]>/g` so every terminator is split.",
+    action: "checkCdata()",
+    observation: "splitsEveryTerminator",
+    actual: false,
+    expected: true,
+    invariant: "keepsCdataClosed",
+    property:
+      '`checkCdata` converts `{note: {_cdata: "a]]>b]]>c"}}` with `js2xml` in compact mode and records the XML. `keepsCdataClosed` requires both terminators to be split.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ splitsEveryTerminator = FALSE\n\nState 2: <checkCdata>\n/\\ tested = TRUE\n/\\ splitsEveryTerminator = FALSE",
+    states: 2,
+    record:
+      'import convert from "./package/lib/index.js";\n\nconsole.log(\n  JSON.stringify({\n    xml: convert.js2xml({ note: { _cdata: "a]]>b]]>c" } }, { compact: true }),\n  }),\n);',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet splitsEveryTerminator = false;\n\nexport const checkCdata = () => {\n  tested = true;\n  splitsEveryTerminator = outputs.xml === "<note><![CDATA[a]]]]><![CDATA[>b]]]]><![CDATA[>c]]></note>";\n};\n\nexport const keepsCdataClosed = () => !tested || splitsEveryTerminator;',
+    patch:
+      "diff --git a/lib/js2xml.js b/lib/js2xml.js\nindex d08da55..d7fdedc 100644\n--- a/lib/js2xml.js\n+++ b/lib/js2xml.js\n@@ -108,7 +108,7 @@ function writeComment(comment, options) {\n }\n \n function writeCdata(cdata, options) {\n-  return options.ignoreCdata ? '' : '<![CDATA[' + ('cdataFn' in options ? options.cdataFn(cdata, currentElementName, currentElement) : cdata.replace(']]>', ']]]]><![CDATA[>')) + ']]>';\n+  return options.ignoreCdata ? '' : '<![CDATA[' + ('cdataFn' in options ? options.cdataFn(cdata, currentElementName, currentElement) : cdata.replace(/]]>/g, ']]]]><![CDATA[>')) + ']]>';\n }\n \n function writeDoctype(doctype, options) {\n",
+  },
+  {
+    name: "yamljs",
+    version: "0.3.0",
+    slug: "yamljs-quoted-key-hash",
+    file: "lib/Parser.js",
+    line: 115,
+    project: "yamljs",
+    title: "YAML.parse threw on a quoted mapping key that contained a space and a hash",
+    summary:
+      '`YAML.parse("\'issue #1\': fixed")` threw `Unexpected characters near ": fixed".` instead of returning `{ "issue #1": "fixed" }`.',
+    example:
+      "`YAML.stringify({ \"issue #1\": \"fixed\" })` writes `'issue #1': fixed`. Passing that text back to `YAML.parse` throws a ParseException, so the library cannot read its own output. The README calls the package a YAML 1.2 parser and encoder (https://github.com/jeremyfa/yaml.js/blob/51a74dc0c39d78af7c64e12eafef2711f31abb27/README.md?plain=1#L6). In YAML 1.2 a quoted scalar can be a mapping key and a `#` inside quotes is content, not a comment (https://yaml.org/spec/1.2.2/#73-flow-scalar-styles). A value such as `k: 'issue #1'` parses correctly. Only keys fail.",
+    cause:
+      "The parser refuses to treat a line as a mapping item when the key text contains ` #`, to keep comments out of plain keys. It applies the same test to quoted keys, where the hash is inside the quotes. The patch skips the test when the key starts with a quote character.",
+    action: "checkQuotedKey()",
+    observation: "parsesQuotedKey",
+    actual: false,
+    expected: true,
+    invariant: "readsQuotedHashKey",
+    property:
+      '`checkQuotedKey` stringifies `{ "issue #1": "fixed" }` with the package and parses the text back. `readsQuotedHashKey` requires the value `fixed` under the key `issue #1`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ parsesQuotedKey = FALSE\n\nState 2: <checkQuotedKey>\n/\\ tested = TRUE\n/\\ parsesQuotedKey = FALSE",
+    states: 2,
+    record:
+      'import YAML from "./package/lib/Yaml.js";\n\nconst text = YAML.stringify({ "issue #1": "fixed" });\nlet value = null;\nlet error = null;\ntry {\n  value = YAML.parse(text)["issue #1"] ?? null;\n} catch (caught) {\n  error = String(caught.message);\n}\nconsole.log(JSON.stringify({ text, value, error }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet parsesQuotedKey = false;\n\nexport const checkQuotedKey = () => {\n  tested = true;\n  parsesQuotedKey = outputs.value === "fixed";\n};\n\nexport const readsQuotedHashKey = () => !tested || parsesQuotedKey;',
+    patch:
+      "diff --git a/lib/Parser.js b/lib/Parser.js\nindex 93237bf..5df1d8d 100644\n--- a/lib/Parser.js\n+++ b/lib/Parser.js\n@@ -112,7 +112,7 @@ Parser = (function() {\n             data.push(this.parseValue(values.value, exceptionOnInvalidType, objectDecoder));\n           }\n         }\n-      } else if ((values = this.PATTERN_MAPPING_ITEM.exec(this.currentLine)) && values.key.indexOf(' #') === -1) {\n+      } else if ((values = this.PATTERN_MAPPING_ITEM.exec(this.currentLine)) && (values.key.charAt(0) === '\"' || values.key.charAt(0) === \"'\" || values.key.indexOf(' #') === -1)) {\n         if (this.CONTEXT_SEQUENCE === context) {\n           throw new ParseException('You cannot define a mapping item when in a sequence');\n         }\ndiff --git a/src/Parser.coffee b/src/Parser.coffee\nindex 812d23f..86eabb2 100644\n--- a/src/Parser.coffee\n+++ b/src/Parser.coffee\n@@ -109,7 +109,7 @@ class Parser\n                     else\n                         data.push @parseValue values.value, exceptionOnInvalidType, objectDecoder\n \n-            else if (values = @PATTERN_MAPPING_ITEM.exec @currentLine) and values.key.indexOf(' #') is -1\n+            else if (values = @PATTERN_MAPPING_ITEM.exec @currentLine) and (values.key.charAt(0) in ['\"', \"'\"] or values.key.indexOf(' #') is -1)\n                 if @CONTEXT_SEQUENCE is context\n                     throw new ParseException 'You cannot define a mapping item when in a sequence'\n                 context = @CONTEXT_MAPPING\n",
+  },
+  {
+    name: "yamljs",
+    version: "0.3.0",
+    slug: "yamljs-quoted-star-flow-collection",
+    file: "lib/Parser.js",
+    line: 250,
+    project: "yamljs",
+    title:
+      "YAML.parse returned an empty array for a one-line mapping whose first value was a quoted string starting with a star",
+    summary:
+      "`YAML.parse('{\"glob\": \"*.js\"}')` returned `[]` instead of `{ glob: '*.js' }`, and `YAML.parse(\"['*.js', 'lib']\")` returned `[undefined, undefined]`.",
+    example:
+      "A one-line JSON document such as `{\"glob\": \"*.js\"}` is valid YAML, but the parser returns an empty array and loses every key. A one-line sequence `['*.js', 'lib']` comes back as two undefined entries. The README calls the package a YAML 1.2 parser (https://github.com/jeremyfa/yaml.js/blob/51a74dc0c39d78af7c64e12eafef2711f31abb27/README.md?plain=1#L6), and in YAML 1.2 only an unquoted `*name` is an alias. The same values parse correctly when the quoted star string is not the first value, or when the collection is written in block style. Open PR https://github.com/jeremyfa/yaml.js/pull/155 covers this.",
+    cause:
+      'After parsing a one-line flow collection, the parser checks whether the first parsed value is a string that starts with `*`. If so it treats every entry as an alias and looks each one up in the anchor table. The parsed value no longer shows whether the text was quoted, so a quoted `"*.js"` passes the test. The patch also requires the raw text of the first value to start with an unquoted `*`. Plain aliases behave as before.',
+    action: "checkQuotedStar()",
+    observation: "keepsQuotedStar",
+    actual: false,
+    expected: true,
+    invariant: "readsQuotedStarAsText",
+    property:
+      '`checkQuotedStar` parses the one-line document `{"glob": "*.js"}` and records the result as JSON. `readsQuotedStarAsText` requires `{"glob":"*.js"}`.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ keepsQuotedStar = FALSE\n\nState 2: <checkQuotedStar>\n/\\ tested = TRUE\n/\\ keepsQuotedStar = FALSE",
+    states: 2,
+    record:
+      'import YAML from "./package/lib/Yaml.js";\n\nconst parsed = YAML.parse(\'{"glob": "*.js"}\');\nconsole.log(JSON.stringify({ json: JSON.stringify(parsed), isArray: Array.isArray(parsed) }));',
+    model:
+      'import { outputs } from "./outputs.ts";\n\nlet tested = false;\nlet keepsQuotedStar = false;\n\nexport const checkQuotedStar = () => {\n  tested = true;\n  keepsQuotedStar = outputs.json === \'{"glob":"*.js"}\';\n};\n\nexport const readsQuotedStarAsText = () => !tested || keepsQuotedStar;',
+    patch:
+      "diff --git a/lib/Parser.js b/lib/Parser.js\nindex 93237bf..d950f0b 100644\n--- a/lib/Parser.js\n+++ b/lib/Parser.js\n@@ -12,6 +12,8 @@ ParseException = require('./Exception/ParseException');\n ParseMore = require('./Exception/ParseMore');\n \n Parser = (function() {\n+  Parser.prototype.PATTERN_FLOW_FIRST_ALIAS = /^\\s*(?:\\[|\\{\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^']|'')*'|[^:]*?)\\s*:)\\s*\\*/;\n+\n   Parser.prototype.PATTERN_FOLDED_SCALAR_ALL = new Pattern('^(?:(?<type>![^\\\\|>]*)\\\\s+)?(?<separator>\\\\||>)(?<modifiers>\\\\+|\\\\-|\\\\d+|\\\\+\\\\d+|\\\\-\\\\d+|\\\\d+\\\\+|\\\\d+\\\\-)?(?<comments> +#.*)?$');\n \n   Parser.prototype.PATTERN_FOLDED_SCALAR_END = new Pattern('(?<separator>\\\\||>)(?<modifiers>\\\\+|\\\\-|\\\\d+|\\\\+\\\\d+|\\\\-\\\\d+|\\\\d+\\\\+|\\\\d+\\\\-)?(?<comments> +#.*)?$');\n@@ -247,7 +249,7 @@ Parser = (function() {\n                 break;\n               }\n             }\n-            if (typeof first === 'string' && first.indexOf('*') === 0) {\n+            if (typeof first === 'string' && first.indexOf('*') === 0 && this.PATTERN_FLOW_FIRST_ALIAS.test(this.lines[0])) {\n               data = [];\n               for (n = 0, len3 = value.length; n < len3; n++) {\n                 alias = value[n];\ndiff --git a/src/Parser.coffee b/src/Parser.coffee\nindex 812d23f..aec84dd 100644\n--- a/src/Parser.coffee\n+++ b/src/Parser.coffee\n@@ -11,6 +11,7 @@ class Parser\n \n     # Pre-compiled patterns\n     #\n+    PATTERN_FLOW_FIRST_ALIAS:               /^\\s*(?:\\[|\\{\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^']|'')*'|[^:]*?)\\s*:)\\s*\\*/\n     PATTERN_FOLDED_SCALAR_ALL:              new Pattern '^(?:(?<type>![^\\\\|>]*)\\\\s+)?(?<separator>\\\\||>)(?<modifiers>\\\\+|\\\\-|\\\\d+|\\\\+\\\\d+|\\\\-\\\\d+|\\\\d+\\\\+|\\\\d+\\\\-)?(?<comments> +#.*)?$'\n     PATTERN_FOLDED_SCALAR_END:              new Pattern '(?<separator>\\\\||>)(?<modifiers>\\\\+|\\\\-|\\\\d+|\\\\+\\\\d+|\\\\-\\\\d+|\\\\d+\\\\+|\\\\d+\\\\-)?(?<comments> +#.*)?$'\n     PATTERN_SEQUENCE_ITEM:                  new Pattern '^\\\\-((?<leadspaces>\\\\s+)(?<value>.+?))?\\\\s*$'\n@@ -243,7 +244,7 @@ class Parser\n                                 first = value[key]\n                                 break\n \n-                        if typeof first is 'string' and first.indexOf('*') is 0\n+                        if typeof first is 'string' and first.indexOf('*') is 0 and @PATTERN_FLOW_FIRST_ALIAS.test @lines[0]\n                             data = []\n                             for alias in value\n                                 data.push @refs[alias[1..]]\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -241277,6 +246048,8 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_9,
   ...STUDIES_10,
   ...STUDIES_11,
+  ...STUDIES_12,
+  ...STUDIES_13,
   {
     name: "iconv-lite",
     version: "0.7.3",
@@ -243391,7 +248164,7 @@ index b97bfac..e83d173 100644
     summary:
       "`parse` joined a raw html block to the next block without the line break the block ends with. So the following paragraph began on the block's last line.",
     example:
-      "Parsing a `<div>` block that is followed by a blank line and a paragraph returned `<div>\n*foo*<p><em>bar</em></p>`. The spec expects the paragraph to start on its own line. The same fault cut the final line break off 36 of the spec's examples.",
+      "Parsing a `<div>` block that is followed by a blank line and a paragraph returned `<div>\n*foo*<p><em>bar</em></p>`. The spec expects the paragraph to start on its own line. The same fault cut the line break off 14 of the spec's 652 examples.",
     cause:
       "The html token keeps its text without trailing blank lines, so a block that was followed by a blank line lost the line break as well. The renderer returned the text as it stood. The fix makes the renderer end a block of raw html with exactly one line break, leaving inline html untouched.",
     action: "checkBlockBreak()",
@@ -251344,7 +256117,7 @@ console.log(JSON.stringify({ matches: back.getDay() === 1 }));
     example:
       "the locale formats `subota` for Saturday and `nedelja` for Sunday. Parsing tests the prefixes in order, so `subota` matched the first entry intended for Sunday and `nedelja` matched none of them, and a round trip through the same token changed or lost the day.",
     cause:
-      "the parse table was written with the prefixes of an English locale instead of the Serbian names. The fix matches `ne`, `po`, `ut`, `sr`, `ce`, `pe` and `su`, and the narrow table uses the initial letters `n`, `p`, `u`, `s`, `c` and `s`.",
+      "the parse table was written with the prefixes of an English locale instead of the Serbian names. The fix matches `ne`, `po`, `ut`, `sr`, `če` (or `ce`), `pe` and `su`, and the narrow table uses `n`, `p`, `u`, `s`, `č`, `p` and `s`.",
     action: "parseSaturday()",
     observation: "matches",
     actual: false,
@@ -253059,13 +257832,13 @@ console.log(JSON.stringify({ matches }));
     line: 110,
     project: "date-fns",
     slug: "date-fns-be-tarask-december-parse",
-    title: "the Belarusian December parse stem dropped the soft sign",
+    title: "the Belarusian (Taraškievica, `be-tarask`) December parse stem dropped the soft sign",
     summary:
-      "parsing the Belarusian December name failed because the parse entry was `/^\u0441\u043d/` while the name begins `\u0441\u044c\u043d\u0435\u0436`, with a soft sign between the two letters.",
+      "parsing the Belarusian (Taraškievica, `be-tarask`) December name failed because the parse entry was `/^\u0441\u043d/` while the name begins `\u0441\u044c\u043d\u0435\u0436`, with a soft sign between the two letters.",
     example:
       "the wide and abbreviated December names both begin `\u0441\u044c`, as in `\u0441\u044c\u043d\u0435\u0436\u043d\u044f`. The parse table tested `^\u0441\u043d` against the matched text, and Cyrillic `\u0441\u044c` is not `\u0441\u043d`, so December had no entry and the round trip returned an invalid date.",
     cause:
-      "the stem was copied from Russian, which writes `\u0441\u043d\u0435\u0436` without the soft sign. The fix tests `^\u0441\u044c`, the beginning the Belarusian names actually use.",
+      "the stem was copied from the standard Belarusian `be` locale, which writes `\u0441\u043d\u0435\u0436\u0430\u043d\u044c` without the soft sign. The fix tests `^\u0441\u044c`, the beginning the Belarusian names actually use.",
     action: "parseDecember()",
     observation: "matches",
     actual: false,
@@ -253421,9 +258194,9 @@ console.log(JSON.stringify({ matches }));
     slug: "date-fns-fa-ir-month-abbreviations",
     title: "the Persian abbreviated months were shadowed by their own stems",
     summary:
-      "parsing the Persian abbreviated July name returned an invalid date because the pattern tried `\u062c\u0648\u0644` before `\u062c\u0648\u0644\u0640` and had no alternative for `\u0633\u067e\u062a\u0640` or `\u0627\u0643\u062a\u0640`.",
+      "parsing the Persian abbreviated July name returned an invalid date because the pattern tried `\u062c\u0648\u0644` before `\u062c\u0648\u0644\u0640` and had no alternative for `\u0633\u067e\u062a\u0640` or `\u0627\u06a9\u062a\u0640`.",
     example:
-      "the abbreviated table writes `\u062c\u0648\u0644\u0640`, `\u0633\u067e\u062a\u0640` and `\u0627\u0643\u062a\u0640` with a tatweel. The pattern listed `\u062c\u0648\u0644` first, which consumed the letters and left the tatweel, and listed `\u0633\u067e\u062a\u0645\u0628\u0631` and `\u0627\u06a9\u062a\u0628\u0631` without the shorter forms, so September and October never matched.",
+      "the abbreviated table writes `\u062c\u0648\u0644\u0640`, `\u0633\u067e\u062a\u0640` and `\u0627\u06a9\u062a\u0640` with a tatweel. The pattern listed `\u062c\u0648\u0644` first, which consumed the letters and left the tatweel, and listed `\u0633\u067e\u062a\u0645\u0628\u0631` and `\u0627\u06a9\u062a\u0628\u0631` without the shorter forms, so September and October never matched.",
     cause:
       "the alternatives were written from the full names and one shorter stem came first. The fix puts `\u062c\u0648\u0644\u0640` before `\u062c\u0648\u0644` and adds `\u0633\u067e\u062a\u0640` and `\u0627\u06a9\u062a\u0640`.",
     action: "parseMonths()",
@@ -259451,131 +264224,6 @@ index ac912cc..2efa3a3 100644
 `,
   },
   {
-    name: "next-svg-old",
-    version: "15.5.28",
-    file: "packages/next/src/server/image-optimizer.ts",
-    line: 328,
-    project: "next",
-    slug: "next-svg-content-type-bypass",
-    title: "An SVG that began with a comment was classified as AVIF",
-    summary:
-      "The AVIF and HEIC magic-number checks treated zero bytes as wildcards. An SVG whose first bytes were the comment `<!--ftypavif-->` matched `ftyp` plus the `avif` brand and was labelled `image/avif`. That let it past the `dangerouslyAllowSVG: false` rejection (CVE-2026-119347).",
-    example:
-      "The record asks `detectContentType` about three buffers: `<!--ftypavif--><svg .../>`, a plain `<svg .../>`, and a real AVIF header. In 15.5.28 the forged file comes back as `image/avif`, so the image optimizer hands an SVG decoder input the application meant to refuse. In 15.5.29 the same buffer is `image/svg+xml`, and a real AVIF is still `image/avif`.",
-    cause:
-      "The check compared `[0, 0, 0, 0, 'f', 't', 'y', 'p', 'a', 'v', 'i', 'f']` with `!b || buffer[i] === b`. The four leading zeros matched any bytes, so a text file with `ftypavif` at offset four qualified. The fix requires a real ISO BMFF `ftyp` box whose size is between 16 and the buffer length and checks the brand after it, as upstream 15.5.29 does.",
-    action: "detectType()",
-    observation: "misread",
-    actual: true,
-    expected: false,
-    invariant: "seesSvg",
-    property:
-      "The record detects the forged SVG with the comment prefix, a plain SVG and a real AVIF. `seesSvg` requires the forged buffer to be SVG, the plain one to stay SVG, and the AVIF header to stay AVIF.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ misread = TRUE
-/\ svg = TRUE
-/\ avif = TRUE
-
-State 2: <detectType>
-/\ tested = TRUE
-/\ misread = TRUE
-/\ svg = TRUE
-/\ avif = TRUE`,
-    states: 2,
-    dependencies: ["@opentelemetry/api@1.10.0"],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let misread = true;
-let svg = true;
-let avif = true;
-
-export const detectType = () => {
-  tested = true;
-  misread = outputs.misread === true;
-  svg = outputs.svg === true;
-  avif = outputs.avif === true;
-};
-
-export const seesSvg = () => !tested || (!misread && svg && avif);`,
-    record: `const forged = Buffer.from('<!--ftypavif--><svg xmlns="http://www.w3.org/2000/svg"></svg>');
-const plain = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
-const avif = Buffer.concat([Buffer.from([0, 0, 0, 28]), Buffer.from("ftypavif"), Buffer.alloc(16)]);
-
-const { detectContentType } = await import("./package/build-bundle/image-optimizer.js");
-const forgedType = await detectContentType(forged);
-const plainType = await detectContentType(plain);
-const avifType = await detectContentType(avif);
-
-console.log(
-  JSON.stringify({
-    misread: forgedType === "image/avif",
-    svg: plainType === "image/svg+xml",
-    avif: avifType === "image/avif",
-  }),
-);
-`,
-    patch: `diff --git a/packages/next/src/server/image-optimizer.ts b/packages/next/src/server/image-optimizer.ts
-index f758eb86..2ef83efb 100644
---- a/packages/next/src/server/image-optimizer.ts
-+++ b/packages/next/src/server/image-optimizer.ts
-@@ -271,6 +271,26 @@ async function deleteFromCacheDir(cacheDir: string, cacheKey: string) {
-     })
- }
- 
-+/**
-+ * ISOBMFF files (AVIF, HEIC) start with an \`ftyp\` box: a 4-byte big-endian
-+ * box size, the box type "ftyp", then the major brand. Validating the box
-+ * size keeps text documents from matching the brand bytes at offset 4, e.g.
-+ * an SVG starting with the XML comment \`<!--ftypavif-->\`.
-+ */
-+function hasFtypBox(buffer: Buffer, brand: number[]): boolean {
-+  if (buffer.byteLength < 12) {
-+    return false
-+  }
-+  const boxSize = buffer.readUInt32BE(0)
-+  if (boxSize < 16 || boxSize > buffer.byteLength) {
-+    return false
-+  }
-+  return (
-+    [0x66, 0x74, 0x79, 0x70].every((b, i) => buffer[i + 4] === b) &&
-+    brand.every((b, i) => buffer[i + 8] === b)
-+  )
-+}
-+
- /**
-  * Inspects the first few bytes of a buffer to determine if
-  * it matches the "magic number" of known file signatures.
-@@ -308,11 +328,7 @@ export async function detectContentType(
-   if ([0x3c, 0x73, 0x76, 0x67].every((b, i) => buffer[i] === b)) {
-     return SVG
-   }
--  if (
--    [0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66].every(
--      (b, i) => !b || buffer[i] === b
--    )
--  ) {
-+  if (hasFtypBox(buffer, [0x61, 0x76, 0x69, 0x66])) {
-     return AVIF
-   }
-   if ([0x00, 0x00, 0x01, 0x00].every((b, i) => buffer[i] === b)) {
-@@ -337,11 +353,7 @@ export async function detectContentType(
-   ) {
-     return JXL
-   }
--  if (
--    [0, 0, 0, 0, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63].every(
--      (b, i) => !b || buffer[i] === b
--    )
--  ) {
-+  if (hasFtypBox(buffer, [0x68, 0x65, 0x69, 0x63])) {
-     return HEIC
-   }
-   if ([0x25, 0x50, 0x44, 0x46, 0x2d].every((b, i) => buffer[i] === b)) {
-`,
-  },
-  {
     name: "vm2-proto-old",
     version: "3.11.7",
     file: "lib/bridge.js",
@@ -259974,112 +264622,6 @@ index 4ddb1fd..a1d973a 100644
  				// For objects on sandbox side, check for nested dangerous constructors.
  				// If found, proxy WITHOUT unwrap registration (mappingThisToOther), so
  				// the proxy cannot be unwrapped when passed back to host functions.
-`,
-  },
-  {
-    name: "next-headers-old",
-    version: "15.5.28",
-    file: "packages/next/src/server/send-response.ts",
-    line: 57,
-    project: "next",
-    slug: "next-forbidden-header-forwarding",
-    title: "A decoded response forwarded the framing headers of the compressed body",
-    summary:
-      "`sendResponse` copied every header from the fetched `Response` to the outbound response. When fetch had transparently decompressed a gzip body, it still forwarded `content-encoding: gzip`, `content-length` and `transfer-encoding`. The client was left to decode a body that was no longer encoded (stale-compressed-framing).",
-    example:
-      "The record gives `sendResponse` a `Response` with no body and four headers: `content-encoding: gzip`, `content-length: 10`, `transfer-encoding: chunked` and a marker `x-kept`. It then inspects the headers it appends. In 15.5.28 all four are copied. In 15.5.29 only `x-kept` is, because the framing headers are dropped and the runtime frames the body itself.",
-    cause:
-      "The header copy loop had no notion of framing. It guarded only `x-middleware-set-cookie`, `set-cookie` and duplicates. The fix skips `content-length`, `content-encoding` and `transfer-encoding`, matching the sandbox's `FORBIDDEN_HEADERS`, as upstream 15.5.29 does.",
-    action: "sendResponse()",
-    observation: "forwarded",
-    actual: true,
-    expected: false,
-    invariant: "stripsFraming",
-    property:
-      "The record sends a bodiless decoded response with framing headers and a marker. `stripsFraming` requires `content-encoding` not to be forwarded while the marker still is.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ forwarded = TRUE
-/\ kept = TRUE
-
-State 2: <sendResponse>
-/\ tested = TRUE
-/\ forwarded = TRUE
-/\ kept = TRUE`,
-    states: 2,
-    dependencies: ["@opentelemetry/api@1.10.0"],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let forwarded = true;
-let kept = true;
-
-export const sendResponse = () => {
-  tested = true;
-  forwarded = outputs.forwarded === true;
-  kept = outputs.kept === true;
-};
-
-export const stripsFraming = () => !tested || (!forwarded && kept);`,
-    record: `const headers = new Headers({
-  "content-encoding": "gzip",
-  "content-length": "10",
-  "transfer-encoding": "chunked",
-  "x-kept": "yes",
-});
-const response = new Response(null, { status: 204, headers });
-const appended = [];
-const res = {
-  statusCode: 0,
-  statusMessage: "",
-  getHeader: () => undefined,
-  appendHeader: (name, value) => appended.push([name.toLowerCase(), value]),
-  originalResponse: { end: () => {} },
-};
-
-const { sendResponse } = await import("./package/build-bundle/send-response.js");
-await sendResponse({ method: "GET" }, res, response);
-const forwarded = Object.fromEntries(appended);
-
-console.log(
-  JSON.stringify({
-    forwarded: forwarded["content-encoding"] === "gzip",
-    kept: forwarded["x-kept"] === "yes",
-  }),
-);
-`,
-    patch: `diff --git a/packages/next/src/server/send-response.ts b/packages/next/src/server/send-response.ts
-index 94b720ca..ae208388 100644
---- a/packages/next/src/server/send-response.ts
-+++ b/packages/next/src/server/send-response.ts
-@@ -4,6 +4,16 @@ import { isNodeNextResponse } from './base-http/helpers'
- import { pipeToNodeResponse } from './pipe-readable'
- import { splitCookiesString } from './web/utils'
- 
-+// The body may have been transparently decoded (e.g. fetch decompresses a
-+// gzip body but preserves the original headers), in which case forwarding
-+// these headers produces invalid response framing. Matches FORBIDDEN_HEADERS
-+// in web/sandbox/sandbox.ts.
-+const FORBIDDEN_HEADERS = [
-+  'content-length',
-+  'content-encoding',
-+  'transfer-encoding',
-+]
-+
- /**
-  * Sends the response on the underlying next response object.
-  *
-@@ -47,6 +57,10 @@ export async function sendResponse(
-         return
-       }
- 
-+      if (FORBIDDEN_HEADERS.includes(name)) {
-+        return
-+      }
-+
-       // The append handling is special cased for \`set-cookie\`.
-       if (name.toLowerCase() === 'set-cookie') {
-         // TODO: (wyattjoh) replace with native response iteration when we can upgrade undici
 `,
   },
   {
@@ -264913,172 +269455,6 @@ index 800ca0e..effcbbb 100644
 `,
   },
   {
-    name: "yaml-quadratic-old",
-    version: "2.9.1",
-    file: "src/compose/util-map-includes.ts",
-    line: 18,
-    project: "yaml",
-    slug: "yaml-quadratic-keys",
-    title: "Parsing a mapping slows down quadratically with the number of keys",
-    summary:
-      "Every mapping key is checked against all preceding keys with `items.some`. A document with `n` keys costs `n * n / 2` comparisons even when no key repeats. 40,000 keys take about 5 seconds and 200,000 keys take about 12 minutes. The same document parsed with `uniqueKeys: false` takes well under a second. Both documents are plain flat mappings under 2 MB. No CVE covers 2.9.1.",
-    example:
-      "The record parses a flat mapping of 40,000 keys and requires it to finish inside one second. It then checks that the value is complete, that a repeated key still raises `DUPLICATE_KEY`, and that two `.nan` keys are still accepted. On 2.9.1 the parse takes about 5 seconds. With the record's patch it takes about 150 milliseconds and the other three checks are unchanged.",
-    cause:
-      "`mapIncludes` scans the pairs composed so far, and the duplicate-key answer only needs the set of keys already present, not a scan. The patch keeps that set as an identity set for the key nodes and a value set for scalar keys. Both are threaded through the block and flow collection resolvers. `NaN` is left out of the value set because the default comparison uses `===`, which no `NaN` satisfies. A custom `uniqueKeys` function still falls back to the scan because it can mean anything.",
-    action: "parseDocument()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "matchesBudget",
-    property:
-      "The record parses a flat 40,000-key mapping, checks its contents, and repeats the duplicate-key and `NaN`-key cases. `matchesBudget` requires the parse to finish inside a second while the duplicate and `NaN` behaviour stays the same.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <parseDocument>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/index.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const parseDocument = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const matchesBudget = () => !tested || (!leaked && fixed && controls);`,
-    record: `const { parse } = await import("./module.js");
-
-const input = Array.from({ length: 40000 }, (_, index) => "k" + index + ": " + index).join("\\n");
-
-const start = Date.now();
-const value = parse(input);
-const elapsed = Date.now() - start;
-
-const slow = elapsed > 1000;
-const correct = Object.keys(value).length === 40000 && value.k39999 === 39999;
-
-const duplicate = (() => {
-  try {
-    parse("a: 1\\na: 2");
-    return "none";
-  } catch (error) {
-    return error.code ?? error.message;
-  }
-})();
-
-const nanKeys = (() => {
-  try {
-    parse(".nan: 1\\n.nan: 2");
-    return "ok";
-  } catch (error) {
-    return error.code ?? error.message;
-  }
-})();
-
-const leaked = slow;
-const fixed = !slow;
-const controls = correct && duplicate === "DUPLICATE_KEY" && nanKeys === "ok";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-`,
-    patch: `diff --git a/src/compose/resolve-block-map.ts b/src/compose/resolve-block-map.ts
-index d01c7a6..8e30221 100644
---- a/src/compose/resolve-block-map.ts
-+++ b/src/compose/resolve-block-map.ts
-@@ -10,3 +10,3 @@ import { containsNewline } from './util-contains-newline.ts'
- import { flowIndentCheck } from './util-flow-indent-check.ts'
--import { mapIncludes } from './util-map-includes.ts'
-+import { createKeyIndex, mapIncludes } from './util-map-includes.ts'
- 
-@@ -26,2 +26,3 @@ export function resolveBlockMap(
-   let offset = bm.offset
-+  const keyIndex = createKeyIndex()
-   let commentEnd: number | null = null
-@@ -79,3 +80,3 @@ export function resolveBlockMap(
- 
--    if (mapIncludes(ctx, map.items, keyNode))
-+    if (mapIncludes(ctx, map.items, keyNode, keyIndex))
-       onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
-diff --git a/src/compose/resolve-flow-collection.ts b/src/compose/resolve-flow-collection.ts
-index addd5a4..cda9490 100644
---- a/src/compose/resolve-flow-collection.ts
-+++ b/src/compose/resolve-flow-collection.ts
-@@ -12,3 +12,3 @@ import { resolveProps } from './resolve-props.ts'
- import { containsNewline } from './util-contains-newline.ts'
--import { mapIncludes } from './util-map-includes.ts'
-+import { createKeyIndex, mapIncludes } from './util-map-includes.ts'
- 
-@@ -32,2 +32,3 @@ export function resolveFlowCollection(
-   coll.flow = true
-+  const keyIndex = createKeyIndex()
-   const atRoot = ctx.atRoot
-@@ -196,3 +197,3 @@ export function resolveFlowCollection(
-         const map = coll as YAMLMap.Parsed
--        if (mapIncludes(ctx, map.items, keyNode))
-+        if (mapIncludes(ctx, map.items, keyNode, keyIndex))
-           onError(keyStart, 'DUPLICATE_KEY', 'Map keys must be unique')
-diff --git a/src/compose/util-map-includes.ts b/src/compose/util-map-includes.ts
-index 1b5f8ed..7e37065 100644
---- a/src/compose/util-map-includes.ts
-+++ b/src/compose/util-map-includes.ts
-@@ -5,2 +5,11 @@ import type { ComposeContext } from './compose-node.ts'
- 
-+export interface KeyIndex {
-+  nodes: Set<ParsedNode>
-+  values: Set<unknown>
-+}
-+
-+export function createKeyIndex(): KeyIndex {
-+  return { nodes: new Set(), values: new Set() }
-+}
-+
- export function mapIncludes(
-@@ -8,3 +17,4 @@ export function mapIncludes(
-   items: Pair<ParsedNode>[],
--  search: ParsedNode
-+  search: ParsedNode,
-+  index: KeyIndex
- ) {
-@@ -12,8 +22,14 @@ export function mapIncludes(
-   if (uniqueKeys === false) return false
--  const isEqual =
--    typeof uniqueKeys === 'function'
--      ? uniqueKeys
--      : (a: ParsedNode, b: ParsedNode) =>
--          a === b || (isScalar(a) && isScalar(b) && a.value === b.value)
--  return items.some(pair => isEqual(pair.key, search))
-+  if (typeof uniqueKeys === 'function')
-+    return items.some(pair => uniqueKeys(pair.key, search))
-+
-+  if (index.nodes.has(search)) return true
-+  index.nodes.add(search)
-+  if (isScalar(search)) {
-+    const { value } = search
-+    if (value !== value) return false
-+    if (index.values.has(value)) return true
-+    index.values.add(value)
-+  }
-+  return false
- }
-`,
-  },
-  {
     name: "ajv-unique-old",
     version: "8.20.0",
     file: "lib/vocabularies/validation/uniqueItems.ts",
@@ -268236,11 +272612,11 @@ index 34c96a9..14a674f 100644
     slug: "unzipper-dotdot-prefix",
     title: "Every entry whose name starts with two dots is skipped",
     summary:
-      "The zip slip guard compares the relative path against the two character prefix `..`. A legal entry named `..leading.txt` is taken for an escape and skipped without a callback or an error. Extracting a normal archive silently loses that file and still reports success. The same test runs in both the streaming and the directory extractor. No CVE covers 0.12.5.",
+      "The zip slip guard compares the relative path against the two character prefix `..`. A legal entry named `..leading.txt` is taken for an escape and skipped without an error or any event. Extracting a normal archive silently loses that file. With a small file the extraction still reports success. With a 300,000 byte file the streaming extractor never finishes, because the skipped entry is not drained. The same test runs in both the streaming and the directory extractor. No CVE covers 0.12.5.",
     example:
-      "The record extracts an archive containing `ok.txt`, `sub/dir/deep.txt`, `..leading.txt`, `../escape.txt` and `sub/./dot.txt`. On 0.12.5 the first, second, fourth and fifth go where they belong and `..leading.txt` never appears. With the record's patch all five are extracted, and the escape still stays outside the destination.",
+      "The record extracts an archive containing `ok.txt`, `sub/dir/deep.txt`, `..leading.txt`, `../escape.txt` and `sub/./dot.txt`. On 0.12.5 `ok.txt`, `sub/dir/deep.txt` and `sub/./dot.txt` are extracted, `../escape.txt` is skipped as intended, and `..leading.txt` never appears. With the record's patch `..leading.txt` is extracted too, and `../escape.txt` is still skipped.",
     cause:
-      "The guard tests `rel.startsWith('..')` on the whole string rather than on its leading segment. `path.relative` returns `..` only for an escape and `..` plus a separator for a parent. A root-level name that merely begins with two dots is therefore rejected with the escapes. The patch compares segments: `rel === '..'`, or `rel` beginning with `..` and the platform separator.",
+      "The guard tests `rel.startsWith('..')` on the whole string rather than on its leading segment. For a path outside the destination `path.relative` returns `..` itself or a string starting with `..` plus a separator. A root-level name that merely begins with two dots is therefore rejected with the escapes. The patch compares segments: `rel === '..'`, or `rel` beginning with `..` and the platform separator.",
     action: "ExtractDotdotEntry()",
     observation: "leaked",
     actual: true,
@@ -271155,248 +275531,6 @@ index 8d147b5..52b77b5 100644
 `,
   },
   {
-    name: "jsdom-nested-old",
-    version: "31.3.0",
-    file: "lib/jsdom/living/nodes/Node-impl.js",
-    line: 1092,
-    project: "jsdom",
-    slug: "jsdom-nested-ancestor-walk",
-    title: "Parsing nested markup takes quadratic time because every insertion walks its ancestors",
-    summary:
-      "Building a document from 32,000 nested `div` elements, 160 KB of markup, keeps jsdom busy for about a minute. 8,000 take 2.7 seconds, 16,000 take 18 seconds and 32,000 take 63. Each inserted node walks its whole ancestor chain four times, for mutation records, radio groups, shadow roots and cache invalidation. A nested markup bomb therefore stalls any server that parses untrusted HTML, with or without a sanitiser behind it. No CVE covers 31.3.0.",
-    example:
-      "The record times a parse of 12,000 nested elements. It then checks that an element serialises back unchanged, that a registered observer still sees an insertion and that a live collection still grows. It also checks that a radio group still unchecks the first input and that a slot still receives a node. On 31.3.0 the timed parse takes seconds. With the record's patch it stays under the third-of-a-second bound and the five behaviours are unchanged.",
-    cause:
-      "`_insert` performs four bookkeeping walks towards the root for every appended node. Each can only find something when a mutation observer is registered, a live collection exists or the document has a shadow root. The patch records whether anything is watching or whether a shadow root exists, and skips each walk when nothing can observe it. That leaves the walks intact for documents that do use them.",
-    action: "ParseNestedMarkup()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "parsesInLinearTime",
-    property:
-      "The record times a parse of 12,000 nested elements and checks five observable behaviours. `parsesInLinearTime` requires the timed parse to stay under a third of a second with those behaviours unchanged.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ParseNestedMarkup>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "lib/api.js",
-    dependencies: [
-      "@exodus/bytes@1.16.0",
-      "bcp-47@3.0.1",
-      "bcp-47-match@3.0.0",
-      "character-entities@2.0.2",
-      "data-urls@8.0.0",
-      "decimal.js@10.6.0",
-      "html-encoding-sniffer@7.0.0",
-      "is-potential-custom-element-name@1.0.1",
-      "lru-cache@11.6.0",
-      "parse5-parser-stream@8.1.1",
-      "parse5@8.1.1",
-      "saxes@6.0.0",
-      "tough-cookie@6.1.1",
-      "undici@8.14.1",
-      "w3c-xmlserializer@6.0.0",
-      "webidl-conversions@8.0.1",
-      "whatwg-mimetype@5.0.0",
-      "whatwg-url@17.3.2",
-      "xml-name-validator@5.0.0",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ParseNestedMarkup = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const parsesInLinearTime = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { JSDOM } = loaded.default ?? loaded;
-
-const elapsedMs = () => {
-  const start = process.hrtime.bigint();
-  new JSDOM("<div>".repeat(12000));
-  return Number(process.hrtime.bigint() - start) / 1e6;
-};
-
-const isSlow = elapsedMs() > 300;
-
-const page = new JSDOM('<!doctype html><body><p id="t">a</p></body>');
-const document = page.window.document;
-const body = document.body;
-
-const plain = document.createElement("div");
-plain.className = "c";
-plain.textContent = "hello";
-body.appendChild(plain);
-const keptMarkup = body.lastElementChild.outerHTML === '<div class="c">hello</div>';
-
-const observer = new page.window.MutationObserver(() => {});
-observer.observe(body, { childList: true, subtree: true });
-body.appendChild(document.createElement("b"));
-const sawInsertion = observer.takeRecords().length === 1;
-
-const spans = document.getElementsByTagName("span");
-const before = spans.length;
-body.appendChild(document.createElement("span"));
-const liveList = spans.length === before + 1;
-
-const radioForm = document.createElement("form");
-const first = document.createElement("input");
-first.type = "radio";
-first.name = "g";
-first.checked = true;
-const second = document.createElement("input");
-second.type = "radio";
-second.name = "g";
-second.checked = true;
-radioForm.appendChild(first);
-radioForm.appendChild(second);
-body.appendChild(radioForm);
-const grouped = first.checked === false && second.checked === true;
-
-const host = document.createElement("div");
-const shadow = host.attachShadow({ mode: "open" });
-shadow.innerHTML = "<slot></slot>";
-body.appendChild(host);
-host.appendChild(document.createElement("i"));
-const slotted = shadow.querySelector("slot").assignedNodes().length === 1;
-
-const controls = keptMarkup && sawInsertion && liveList && grouped && slotted;
-
-console.log(JSON.stringify({ leaked: isSlow, fixed: !isSlow, controls }));
-process.exit(0);`,
-    patch: `diff --git a/lib/jsdom/living/helpers/form-controls.js b/lib/jsdom/living/helpers/form-controls.js
-index 05509347..c787d3f6 100644
---- a/lib/jsdom/living/helpers/form-controls.js
-+++ b/lib/jsdom/living/helpers/form-controls.js
-@@ -316,3 +316,15 @@ exports.sanitizeValueByType = (input, val) => {
- exports.updateRadioButtonGroupsForTreeChange = (root, parent) => {
--  if (closest(parent, "form") === null) {
-+  let hasCheckedRadio = false;
-+  for (const element of root._inclusiveDescendants()) {
-+    if (
-+      element._namespaceURI === HTML_NS &&
-+      element._localName === "input" &&
-+      element._checkedness
-+    ) {
-+      hasCheckedRadio = true;
-+      break;
-+    }
-+  }
-+
-+  if (!hasCheckedRadio || closest(parent, "form") === null) {
-     return;
-diff --git a/lib/jsdom/living/helpers/mutation-observers.js b/lib/jsdom/living/helpers/mutation-observers.js
-index f1944744..8e23b62c 100644
---- a/lib/jsdom/living/helpers/mutation-observers.js
-+++ b/lib/jsdom/living/helpers/mutation-observers.js
-@@ -48,2 +48,7 @@ function queueMutationRecord(
- ) {
-+  // Without a registered observer the ancestor walk below can only find nothing.
-+  if (!target._ownerDocument._hasWatchers) {
-+    return;
-+  }
-+
-   // This is a hot path, and measurements show that avoiding the spec's interested-observers map for zero or one
-diff --git a/lib/jsdom/living/mutation-observer/MutationObserver-impl.js b/lib/jsdom/living/mutation-observer/MutationObserver-impl.js
-index dc8f8bba..223b8962 100644
---- a/lib/jsdom/living/mutation-observer/MutationObserver-impl.js
-+++ b/lib/jsdom/living/mutation-observer/MutationObserver-impl.js
-@@ -84,2 +84,3 @@ class MutationObserverImpl {
-       this._nodeList.append(target);
-+      target._ownerDocument._hasWatchers = true;
-     }
-diff --git a/lib/jsdom/living/nodes/Document-impl.js b/lib/jsdom/living/nodes/Document-impl.js
-index c74f2590..5cf2743c 100644
---- a/lib/jsdom/living/nodes/Document-impl.js
-+++ b/lib/jsdom/living/nodes/Document-impl.js
-@@ -226,2 +226,6 @@ class DocumentImpl extends NodeImpl {
-     this._ownerDocument = this;
-+    // Set once anything outside the tree could read a node's version or be told about a mutation:
-+    // a live collection, a memoized query, or a registered mutation observer.
-+    this._hasWatchers = false;
-+    this._hasShadowRoots = false;
-     // XPath iterators track tree, attribute and character data mutations throughout
-@@ -1420,2 +1424,5 @@ class DocumentImpl extends NodeImpl {
-     if (oldDocument !== newDocument) {
-+      newDocument._hasWatchers ||= oldDocument._hasWatchers;
-+      newDocument._hasShadowRoots ||= oldDocument._hasShadowRoots;
-+
-       for (const inclusiveDescendant of node._shadowIncludingInclusiveDescendants()) {
-diff --git a/lib/jsdom/living/nodes/Element-impl.js b/lib/jsdom/living/nodes/Element-impl.js
-index 096f462f..97452a94 100644
---- a/lib/jsdom/living/nodes/Element-impl.js
-+++ b/lib/jsdom/living/nodes/Element-impl.js
-@@ -462,2 +462,3 @@ class ElementImpl extends NodeImpl {
-     this._shadowRoot = shadow;
-+    this._ownerDocument._hasShadowRoots = true;
-     this._invalidateSelectorState();
-diff --git a/lib/jsdom/living/nodes/HTMLCollection-impl.js b/lib/jsdom/living/nodes/HTMLCollection-impl.js
-index a7f65492..0ad89277 100644
---- a/lib/jsdom/living/nodes/HTMLCollection-impl.js
-+++ b/lib/jsdom/living/nodes/HTMLCollection-impl.js
-@@ -11,2 +11,3 @@ exports.implementation = class HTMLCollectionImpl {
-     this._query = privateData.query;
-+    this._element._ownerDocument._hasWatchers = true;
- 
-diff --git a/lib/jsdom/living/nodes/Node-impl.js b/lib/jsdom/living/nodes/Node-impl.js
-index ee6c1f47..de08dfa2 100644
---- a/lib/jsdom/living/nodes/Node-impl.js
-+++ b/lib/jsdom/living/nodes/Node-impl.js
-@@ -244,2 +244,3 @@ class NodeImpl extends EventTargetImpl {
-       this.#memoizedQueries = createMemoizedQueries();
-+      this._ownerDocument._hasWatchers = true;
-     }
-@@ -500,5 +501,7 @@ class NodeImpl extends EventTargetImpl {
-     this.#memoizedQueries = null;
--    for (let ancestor = this; ancestor !== null; ancestor = ancestor.parentNode) {
--      ancestor._version++;
--      ancestor.#memoizedQueries = null;
-+    if (this._ownerDocument._hasWatchers) {
-+      for (let ancestor = this; ancestor !== null; ancestor = ancestor.parentNode) {
-+        ancestor._version++;
-+        ancestor.#memoizedQueries = null;
-+      }
-     }
-@@ -1082,5 +1085,7 @@ class NodeImpl extends EventTargetImpl {
- 
--      const root = node.getRootNode();
--      if (isShadowRoot(root)) {
--        assignSlotableForTree(root);
-+      if (this._ownerDocument._hasShadowRoots) {
-+        const root = node.getRootNode();
-+        if (isShadowRoot(root)) {
-+          assignSlotableForTree(root);
-+        }
-       }
-diff --git a/lib/jsdom/living/nodes/NodeList-impl.js b/lib/jsdom/living/nodes/NodeList-impl.js
-index 104d2996..01df5962 100644
---- a/lib/jsdom/living/nodes/NodeList-impl.js
-+++ b/lib/jsdom/living/nodes/NodeList-impl.js
-@@ -15,2 +15,3 @@ exports.implementation = class NodeListImpl {
-       this._query = privateData.query;
-+      this._element._ownerDocument._hasWatchers = true;
-       this._update();
-`,
-  },
-  {
     name: "express-backslash-old",
     version: "5.3.0",
     file: "lib/response.js",
@@ -271836,7 +275970,7 @@ index 061ade1..bc23f3a 100644
     slug: "bignumber-tofraction-floor-loop",
     title: "toFraction never returns when the rounding mode is round floor",
     summary:
-      "Under `BigNumber.config({ ROUNDING_MODE: ROUND_FLOOR })` every call to `toFraction` loops forever, including `new BigNumber(1).toFraction()`, for any finite value and any maximum denominator. A handler that converts an attacker-supplied decimal amount to a fraction blocks the event loop and pins a core until the process is killed. The same call returns instantly under the default rounding mode. No CVE covers 11.1.5.",
+      "Under `BigNumber.config({ ROUNDING_MODE: ROUND_FLOOR })` `toFraction` loops forever whenever the fraction comes out exact, including `new BigNumber(1).toFraction()` and every call without a maximum denominator. A maximum denominator small enough to cut the expansion short still returns: `new BigNumber('0.333').toFraction(10)` gives 1/3. A handler that converts an attacker-supplied decimal amount to a fraction blocks the event loop and pins a core until the process is killed. The same call returns instantly under the default rounding mode. No CVE covers 11.1.5.",
     example:
       "The record asks a child process to convert `0.5` to a fraction after setting the rounding mode, and kills it after four seconds. It then checks seven ordinary conversions. On 11.1.5 the child never prints and is killed. With the record's patch it prints `1/2`, and the seven ordinary conversions keep their results.",
     cause:
@@ -271976,11 +276110,11 @@ index 6b706a7..12f1017 100644
     slug: "needle-malformed-location-crash",
     title: "An unparsable redirect location kills the process instead of calling back",
     summary:
-      "A response whose `Location` header cannot be parsed throws inside needle's response handler, where nothing catches it. The exception escapes to the socket and terminates the process instead of reaching the request callback. A server, an open redirector or an unfilled URL template such as `http://api.example.com:$PORT/x` is enough to kill the caller, and the awaiting code never resumes. No CVE covers 3.5.0.",
+      "When `follow_max` is above 0, a response whose `Location` header cannot be parsed throws inside needle's response handler, where nothing catches it. The default `follow_max` of 0 returns the 3xx response. The exception escapes to the socket and terminates the process instead of reaching the request callback. A server, an open redirector or an unfilled URL template such as `http://api.example.com:$PORT/x` is enough to kill the caller, and the awaiting code never resumes. No CVE covers 3.5.0.",
     example:
-      "The record follows a good redirect and a bad one, and watches for an uncaught exception. On 3.5.0 the bad `Location` with a non-numeric port raises `ERR_INVALID_ARG_VALUE` and never calls back. With the record's patch it rejects the request with `ERR_INVALID_URL`, while the good redirect still delivers its body, path and authorization header.",
+      "The record follows a good redirect and a bad one, and watches for an uncaught exception. On 3.5.0 the bad `Location` with a non-numeric port raises an uncaught `ERR_INVALID_URL` (Node 22/24) or `ERR_INVALID_ARG_VALUE` (Node 26) and never calls back. With the record's patch it rejects the request with `ERR_INVALID_URL`, while the good redirect still delivers its body, path and authorization header.",
     cause:
-      "The same-host test runs legacy `url.parse` on the attacker-supplied header and the follow path runs `new URL`. Neither is guarded, so both throw synchronously out of the response callback. The patch makes the host comparison fail closed, which also strips the sensitive headers. It delivers a parse error through the existing completion path.",
+      "The same-host test runs legacy `url.parse` on the attacker-supplied header and the follow path runs `new URL`. Neither is guarded, so either can throw synchronously out of the response callback, depending on the Node version. The patch makes the host comparison fail closed, which also strips the sensitive headers. It delivers a parse error through the existing completion path.",
     action: "FollowLocation()",
     observation: "leaked",
     actual: true,
@@ -272765,193 +276899,6 @@ index 1d06735b5ce..8fa25f93b27 100644
 `,
   },
   {
-    name: "svelte-attr-old",
-    version: "5.61.1",
-    file: "packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js",
-    line: 243,
-    project: "svelte",
-    slug: "svelte-ssr-attribute-double-escape",
-    title: "A static attribute value is escaped at compile time and again at run time",
-    summary:
-      'The server compiler pre-escapes a static attribute value. Every caller that does not inline it into markup then escapes it a second time or compares the escaped string with state. A page server rendered by 5.61.1 shows `a&amp;b` in a textarea and marks no option selected for a bound select. It also renders no `checked` for a bound checkbox group and emits `class="a&amp;b on"`. The wrong value is displayed and any form submitted before hydration sends it. No CVE covers 5.61.1.',
-    example:
-      "The record compiles and renders six components that carry an ampersand in a static attribute and checks what an HTML parser decodes, plus three ordinary renders. On 5.61.1 the class, style, textarea and option values all arrive double-escaped and the bound option is not selected. With the record's patch every value arrives as `a&b`, the option is selected, the checkbox is checked, and the three ordinary renders are unchanged.",
-    cause:
-      "The attribute builder returns an escaped literal because one caller inlines that literal straight into the markup. The other callers pass the value to helpers that escape it themselves or compare it with component state. The patch returns the raw value and escapes only at the one site that inlines it, which is what leaves the other paths correct.",
-    action: "RenderSvelteSsr()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noDoubleEscapedAttribute",
-    property:
-      "The record renders a class directive, a style directive, a textarea, a bound select, a bound checkbox group and three ordinary components. `noDoubleEscapedAttribute` requires the first five to carry the unescaped value while the ordinary renders keep theirs.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RenderSvelteSsr>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry.mjs",
-    dependencies: [
-      "@jridgewell/remapping@2.3.5",
-      "@jridgewell/sourcemap-codec@1.6.0",
-      "@sveltejs/acorn-typescript@1.0.13",
-      "acorn@8.19.2",
-      "aria-query@5.3.1",
-      "axobject-query@4.1.0",
-      "clsx@2.1.1",
-      "devalue@6.0.4",
-      "esm-env@1.2.2",
-      "esrap@2.4.2",
-      "is-reference@3.0.3",
-      "locate-character@3.0.0",
-      "magic-string@0.30.21",
-      "parse5@8.1.1",
-      "zimmerframe@1.1.5",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RenderSvelteSsr = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noDoubleEscapedAttribute = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import { outputs } from "./module.js";
-
-const isDoubleEscaped = (value) => String(value).includes("&amp;");
-
-const leaked =
-  isDoubleEscaped(outputs.class_directive) ||
-  isDoubleEscaped(outputs.style_directive) ||
-  isDoubleEscaped(outputs.textarea) ||
-  isDoubleEscaped(outputs.select_value);
-
-const fixed =
-  outputs.class_directive === "a&b on" &&
-  outputs.style_directive === "color: a&b;" &&
-  outputs.textarea === "a&b" &&
-  outputs.select_value === "a&b" &&
-  outputs.select_selected.length === 1 &&
-  outputs.select_selected[0] === "a&b" &&
-  outputs.group_checked === true;
-
-const controls =
-  outputs.text === "a&b" &&
-  outputs.static_attribute === "a&b" &&
-  outputs.dynamic_attribute === "a&b";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
-index 3cebdf454..7bd94754a 100644
---- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
-+++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SlotElement.js
-@@ -31,9 +31,3 @@ export function SlotElement(node, context) {
- 		} else if (attribute.type === 'Attribute') {
--			const value = build_attribute_value(
--				attribute.value,
--				context,
--				optimiser.transform,
--				false,
--				true
--			);
-+			const value = build_attribute_value(attribute.value, context, optimiser.transform, false);
- 
-diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
-index feef4bd1a..6328fb3ec 100644
---- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
-+++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/SvelteBoundary.js
-@@ -90,9 +90,3 @@ export function SvelteBoundary(node, context) {
- 	if (failed_attribute && !failed_snippet) {
--		const failed_callee = build_attribute_value(
--			failed_attribute.value,
--			context,
--			(expression) => expression,
--			false,
--			true
--		);
-+		const failed_callee = build_attribute_value(failed_attribute.value, context, (expression) => expression);
- 
-@@ -116,9 +110,3 @@ export function SvelteBoundary(node, context) {
- function build_pending_attribute_block(attribute, context) {
--	const callee = build_attribute_value(
--		attribute.value,
--		context,
--		(expression) => expression,
--		false,
--		true
--	);
-+	const callee = build_attribute_value(attribute.value, context, (expression) => expression);
- 	const pending = b.call(callee, b.id('$$renderer'));
-diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
-index b0e086b7a..15df4be10 100644
---- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
-+++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/component.js
-@@ -92,9 +92,3 @@ export function build_inline_component(node, expression, context) {
- 		} else if (attribute.type === 'Attribute') {
--			const value = build_attribute_value(
--				attribute.value,
--				context,
--				optimiser.transform,
--				false,
--				true
--			);
-+			const value = build_attribute_value(attribute.value, context, optimiser.transform, false);
- 
-diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
-index 0d04a81f4..1d0935027 100644
---- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
-+++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/element.js
-@@ -253,3 +253,5 @@ export function build_element_attributes(node, context, transform) {
- 					context.state.template.push(
--						b.literal(\` \${name}="\${literal_value === true ? '' : String(literal_value)}"\`)
-+						b.literal(
-+							\` \${name}="\${literal_value === true ? '' : escape_html(String(literal_value), true)}"\`
-+						)
- 					);
-diff --git a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
-index 346622b66..d26f311d2 100644
---- a/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
-+++ b/packages/svelte/src/compiler/phases/3-transform/server/visitors/shared/utils.js
-@@ -220,12 +220,5 @@ export function prepend_block_marker(block, marker) {
-  * @param {boolean} trim_whitespace
-- * @param {boolean} is_component
-  * @returns {Expression}
-  */
--export function build_attribute_value(
--	value,
--	context,
--	transform,
--	trim_whitespace = false,
--	is_component = false
--) {
-+export function build_attribute_value(value, context, transform, trim_whitespace = false) {
- 	if (value === true) {
-@@ -242,3 +235,3 @@ export function build_attribute_value(
- 
--			return b.literal(is_component ? data : escape_html(data, true));
-+			return b.literal(data);
- 		}
-`,
-  },
-  {
     name: "buffer-write-old",
     version: "6.0.3",
     file: "index.js",
@@ -273062,7 +277009,7 @@ index 7a0e9c2..9b765c1 100644
     slug: "cli-table3-split-surrogate",
     title: "A truncated cell is cut between the halves of a surrogate pair",
     summary:
-      "`truncateWidth` cuts an over-long cell to the column width with `substr` and `slice`, which count UTF-16 code units. A cell of astral characters is therefore cut through a character. A four-column cell holding three thumbs up renders a lone high surrogate followed by the ellipsis instead of the ellipsis alone. The malformed cell also feeds the padding step, so the row is laid out from a string the terminal does not print. Any table built from remote text shows replacement characters. No CVE covers 0.6.5.",
+      "`truncateWidth` cuts an over-long cell to the column width with `substr` and `slice`, which count UTF-16 code units. A cell of astral characters is therefore cut through a character. A four-column cell holding three thumbs up renders a lone high surrogate followed by the ellipsis instead of the ellipsis alone. The malformed cell also feeds the padding step, so the row is laid out from a string the terminal does not print. A table built from remote text shows a replacement character wherever the cut lands inside an astral character. No CVE covers 0.6.5.",
     example:
       "The record renders a cell of three thumbs up in a four-column table, the same cell holding only an ellipsis, and three ordinary cells. On 0.6.5 the emoji cell contains an unpaired surrogate. With the record's patch it equals the ellipsis cell, and the long text, double-width and coloured cells keep their output.",
     cause:
@@ -273531,495 +277478,6 @@ index a71d8ecc1..3a64b6534 100644
 `,
   },
   {
-    name: "vue-ssr-raw-old",
-    version: "3.5.47",
-    file: "packages/server-renderer/src/render.ts",
-    line: 373,
-    project: "@vue/server-renderer",
-    slug: "vue-ssr-raw-text-escape",
-    title: "The server renderer escapes script and style content as markup",
-    summary:
-      "The server renderer html-escapes the text of every element, including the two raw text elements. An inline script written as `if (a < b && c) { run() }` is emitted as `if (a &lt; b &amp;&amp; c) { run() }`. Inside script and style the browser does not decode character references, so those bytes are what the javascript engine and the css parser receive. The script dies with a syntax error and never runs, and a child selector becomes a literal `&gt;`. Both the compiled template path and the render function path are affected. No CVE covers 3.5.47.",
-    example:
-      "The record renders a component whose template holds one script, one style, an interpolated paragraph, a textarea and a title attribute. It then reads the text between each raw text tag. On 3.5.47 the script and style bodies arrive escaped. With the record's patch both are byte identical to the template while the paragraph, textarea and attribute keep their escapes.",
-    cause:
-      "The renderer escapes the children of every element without asking whether the parent is a raw text element, where the html parser keeps character references literal. The compiled template path escapes text the same way. The patch adds a raw text tag test and skips the escape for those two tags on both paths.",
-    action: "RenderScript()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "rawTextIntact",
-    property:
-      "The record renders a template with a script, a style and three ordinary nodes. `rawTextIntact` requires the two raw text bodies to be byte identical to the template while the ordinary nodes keep their escapes.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RenderScript>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-vue-ssr.ts",
-    dependencies: [
-      "@babel/parser@7.29.12",
-      "entities@7.0.1",
-      "estree-walker@2.0.2",
-      "source-map-js@1.3.0",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RenderScript = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const rawTextIntact = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import { createSSRApp, renderToString } from './module.js'
-
-const scriptBody = 'if (a < b && c > d) { run() }'
-const styleBody = '.a > .b { color: red }'
-const template =
-  '<div class="box"><script>' +
-  scriptBody +
-  '</script><style>' +
-  styleBody +
-  '</style><p>{{ text }}</p><textarea>{{ area }}</textarea><i :title="title"></i></div>'
-
-const html = await renderToString(
-  createSSRApp({
-    template,
-    data: () => ({ text: '<x>', area: '</textarea>', title: 'a"b' }),
-  }),
-)
-
-function extract(tag) {
-  const match = new RegExp('<' + tag + '>([\\\\s\\\\S]*?)</' + tag + '>').exec(html)
-  return match ? match[1] : null
-}
-
-const renderedScript = extract('script')
-const renderedStyle = extract('style')
-
-const leaked = renderedScript !== scriptBody || renderedStyle !== styleBody
-const fixed = renderedScript === scriptBody && renderedStyle === styleBody
-const controls =
-  html.indexOf('<p>&lt;x&gt;</p>') > -1 &&
-  html.indexOf('<textarea>&lt;/textarea&gt;</textarea>') > -1 &&
-  html.indexOf('title="a&quot;b"') > -1
-
-console.log(JSON.stringify({ leaked, fixed, controls }))
-process.exit(0)
-`,
-    patch: `diff --git a/packages/compiler-ssr/src/ssrCodegenTransform.ts b/packages/compiler-ssr/src/ssrCodegenTransform.ts
-index 536cbb5..3816120 100644
---- a/packages/compiler-ssr/src/ssrCodegenTransform.ts
-+++ b/packages/compiler-ssr/src/ssrCodegenTransform.ts
-@@ -159,2 +159,3 @@ export function processChildren(
-   disableComment = false,
-+  isRawText = false,
- ): void {
-@@ -194,3 +195,5 @@ export function processChildren(
-       case NodeTypes.TEXT:
--        context.pushStringPart(escapeHtml(child.content))
-+        context.pushStringPart(
-+          isRawText ? child.content : escapeHtml(child.content),
-+        )
-         break
-diff --git a/packages/compiler-ssr/src/transforms/ssrTransformElement.ts b/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
-index 18cc962..837d636 100644
---- a/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
-+++ b/packages/compiler-ssr/src/transforms/ssrTransformElement.ts
-@@ -44,2 +44,3 @@ import {
-   isHTMLTag,
-+  isRawTextTag,
-   isSSRSafeAttrName,
-@@ -558,3 +559,10 @@ export function ssrProcessElement(
-   } else if (node.children.length) {
--    processChildren(node, context)
-+    processChildren(
-+      node,
-+      context,
-+      false,
-+      false,
-+      false,
-+      isRawTextTag(node.tag),
-+    )
-   }
-diff --git a/packages/server-renderer/src/render.ts b/packages/server-renderer/src/render.ts
-index 862ce86..41f2e74 100644
---- a/packages/server-renderer/src/render.ts
-+++ b/packages/server-renderer/src/render.ts
-@@ -27,2 +27,3 @@ import {
-   isPromise,
-+  isRawTextTag,
-   isString,
-@@ -324,2 +325,3 @@ function renderElementVNode(
-   const renderedScopeIds: string[] = []
-+  const isRawText = isRawTextTag(tag)
-   const appendScopeId = (id: string) => {
-@@ -364,3 +366,5 @@ function renderElementVNode(
-         hasChildrenOverride = true
--        push(escapeHtml(props.textContent))
-+        push(
-+          isRawText ? String(props.textContent) : escapeHtml(props.textContent),
-+        )
-       } else if (tag === 'textarea' && props.value != null) {
-@@ -372,3 +376,3 @@ function renderElementVNode(
-       if (shapeFlag & ShapeFlags.TEXT_CHILDREN) {
--        push(escapeHtml(children as string))
-+        push(isRawText ? (children as string) : escapeHtml(children as string))
-       } else if (shapeFlag & ShapeFlags.ARRAY_CHILDREN) {
-diff --git a/packages/shared/src/domTagConfig.ts b/packages/shared/src/domTagConfig.ts
-index 7f9d198..529cdcc 100644
---- a/packages/shared/src/domTagConfig.ts
-+++ b/packages/shared/src/domTagConfig.ts
-@@ -40,2 +40,9 @@ const VOID_TAGS =
- 
-+// https://html.spec.whatwg.org/multipage/syntax.html#raw-text-elements
-+const RAW_TEXT_TAGS = 'script,style'
-+
-+export const isRawTextTag: (key: string) => boolean = /*@__PURE__*/ makeMap(
-+  RAW_TEXT_TAGS,
-+)
-+
- /**
-`,
-  },
-  {
-    name: "vue-attr-name-old",
-    version: "3.5.47",
-    file: "packages/compiler-core/src/utils.ts",
-    line: 67,
-    project: "@vue/compiler-dom",
-    slug: "vue-attribute-name-codegen",
-    title:
-      "The compiler writes an attribute name that is not a javascript identifier without quotes",
-    summary:
-      "The code generator decides whether to quote a props key with a character class that accepts everything from U+00A0 to U+FFFF. Legal html attribute names such as an emoji, a non-breaking space or an astral code point are written bare into the props object. The generated render function is then not valid javascript. The component never compiles and the bundler reports a tokenizer error that names neither the attribute nor the file. Attribute names arrive from generated markup, cms fields and translation keys. No CVE covers 3.5.47.",
-    example:
-      "The record compiles a template whose bound attribute name is an emoji, evaluates the generated render function and reads the key of the resulting props object. It then compiles three ordinary names. On 3.5.47 the evaluation throws a syntax error. With the record's patch it yields a vnode whose props carry the emoji key, and `id`, `data-x` and an accented name keep their quoted or bare form.",
-    cause:
-      "`isSimpleIdentifier` answers whether a name can be written without quotes with the negation of a loose regex. The regex's last alternative admits every utf-16 code unit above U+00A0, including punctuation and surrogate halves. The code generator quotes a key only when that predicate says no. The patch replaces the negation with a real identifier test.",
-    action: "CompileAttribute()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "attributeQuoted",
-    property:
-      "The record compiles an attribute with an emoji name and three ordinary names. `attributeQuoted` requires the emoji name to be quoted so the render function parses while the ordinary names keep their form.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <CompileAttribute>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-vue-compile.ts",
-    dependencies: [
-      "@babel/parser@7.29.12",
-      "entities@7.0.1",
-      "estree-walker@2.0.2",
-      "source-map-js@1.3.0",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const CompileAttribute = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const attributeQuoted = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import { compile, Vue } from './module.js'
-
-const name = '\\u{1F600}'
-const code = compile('<div :' + name + '="v"></div>', { mode: 'function' }).code
-
-let evaluated = false
-let renderedKey = null
-try {
-  const render = new Function('Vue', code)(Vue)
-  const vnode = render({ v: 'x' })
-  renderedKey = Object.keys(vnode.props)[0]
-  evaluated = true
-} catch (error) {
-  evaluated = false
-}
-
-const leaked = !evaluated
-const fixed = evaluated && renderedKey === name
-
-const simple = compile('<div :id="v"></div>', { mode: 'function' }).code
-const dashed = compile('<div :data-x="v"></div>', { mode: 'function' }).code
-const accented = compile('<div :caf\\u00e9="v"></div>', { mode: 'function' }).code
-
-const controls =
-  simple.indexOf('{ id: v }') > -1 &&
-  dashed.indexOf('"data-x": v') > -1 &&
-  accented.indexOf('{ caf\\u00e9: v }') > -1
-
-console.log(JSON.stringify({ leaked, fixed, controls }))
-process.exit(0)
-`,
-    patch: `diff --git a/packages/compiler-core/src/utils.ts b/packages/compiler-core/src/utils.ts
-index 025f6c3..65995fe 100644
---- a/packages/compiler-core/src/utils.ts
-+++ b/packages/compiler-core/src/utils.ts
-@@ -66,5 +66,5 @@ export function isCoreComponent(tag: string): symbol | void {
- 
--const nonIdentifierRE = /^$|^\\d|[^\\$\\w\\xA0-\\uFFFF]/
-+const identifierRE = /^[$_\\p{ID_Start}][$_\\u200C\\u200D\\p{ID_Continue}]*$/u
- export const isSimpleIdentifier = (name: string): boolean =>
--  !nonIdentifierRE.test(name)
-+  identifierRE.test(name)
- 
-`,
-  },
-  {
-    name: "yargs-choices-old",
-    version: "18.2.1",
-    file: "lib/validation.ts",
-    line: 268,
-    project: "yargs",
-    slug: "yargs-choices-rewritten-key",
-    title: "Choices validation is skipped for option keys the parser rewrites",
-    summary:
-      "yargs checks a choices list by looking up the argument under the exact key passed to `option()`. The parser stores a dotted key as a nested object and, under `strip-dashed`, stores a dashed key under its camel case spelling. The lookup then yields `undefined` and every value passes. A cli that trusts `choices` to reject bad input accepts values that are not in the list. It passes them to the rest of the program, which then takes a branch it never validated. No CVE covers 18.2.1.",
-    example:
-      "The record parses an invalid value for a dotted option and for an option whose key the parser renames, then five valid and invalid parses of ordinary options. On 18.2.1 both rewritten keys are accepted. With the record's patch both are rejected, and the ordinary cases keep their results.",
-    cause:
-      "The check walks the keys of the parsed argument object and reads the value under the registered key. No key matches once the parser has nested the value or renamed it, and the existing skip for `undefined` hides the miss. The patch resolves the registered key through the parser configuration and the dotted path before reading it.",
-    action: "ParseChoices()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noChoicesLeak",
-    property:
-      "The record parses two invalid values under rewritten option keys and five ordinary valid or invalid values. `noChoicesLeak` requires the rewritten keys to be rejected while the ordinary cases keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ParseChoices>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "index.mjs",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ParseChoices = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noChoicesLeak = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const createYargs = loaded.default ?? loaded;
-
-const accepted = (argv, configure) => {
-  const yargs = createYargs(argv, process.cwd(), undefined);
-  yargs.exitProcess(false);
-  yargs.fail(() => {
-    throw new Error("rejected");
-  });
-  try {
-    configure(yargs).parse();
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const dottedInvalid = accepted(["--cache.strategy=disk"], instance =>
-  instance.option("cache.strategy", { choices: ["memory"] })
-);
-const stripDashedInvalid = accepted(["--output-format=xml"], instance =>
-  instance
-    .parserConfiguration({ "strip-dashed": true })
-    .option("output-format", { choices: ["json", "text"] })
-);
-
-const controls =
-  accepted(["--cache.strategy=memory"], instance =>
-    instance.option("cache.strategy", { choices: ["memory"] })
-  ) === true &&
-  accepted(["--mode=zzz"], instance =>
-    instance.option("mode", { choices: ["a"] })
-  ) === false &&
-  accepted(["--mode=a"], instance =>
-    instance.option("mode", { choices: ["a"] })
-  ) === true &&
-  accepted(["--f=zzz"], instance =>
-    instance.option("foo", { alias: "f", choices: ["a"] })
-  ) === false &&
-  accepted(["--x=a", "--x=zzz"], instance =>
-    instance.array("x").choices("x", ["a"])
-  ) === false;
-
-console.log(JSON.stringify({ leaked: dottedInvalid || stripDashedInvalid, fixed: !dottedInvalid && !stripDashedInvalid, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/validation.ts b/lib/validation.ts
-index cec9dfd..21a5c6a 100644
---- a/lib/validation.ts
-+++ b/lib/validation.ts
-@@ -267,8 +267,25 @@ export function validation(
- 
--    Object.keys(argv).forEach(key => {
--      if (
--        specialKeys.indexOf(key) === -1 &&
--        Object.prototype.hasOwnProperty.call(options.choices, key)
--      ) {
--        [].concat(argv[key]).forEach(value => {
-+    // The parser renames keys ('strip-dashed') and nests values ('dot-notation'),
-+    // so a choices key does not have to be a key of argv.
-+    const getArgvValue = (key: string): any => {
-+      if (Object.prototype.hasOwnProperty.call(argv, key)) {
-+        return argv[key];
-+      }
-+
-+      const parserKey = yargs.getInternalMethods().getParserConfiguration()[
-+        'strip-dashed'
-+      ]
-+        ? shim.Parser.camelCase(key)
-+        : key;
-+
-+      return parserKey.split('.').reduce<any>(
-+        (value, part) =>
-+          typeof value === 'object' && value !== null ? value[part] : undefined,
-+        argv as any
-+      );
-+    };
-+
-+    Object.keys(options.choices).forEach(key => {
-+      if (specialKeys.indexOf(key) === -1) {
-+        [].concat(getArgvValue(key)).forEach(value => {
-           // TODO case-insensitive configurability
-`,
-  },
-  {
-    name: "wrapansi-width-old",
-    version: "10.0.2",
-    file: "index.js",
-    line: 596,
-    project: "wrap-ansi",
-    slug: "wrap-ansi-unbounded-row",
-    title: "A row grows past the column limit when a zero width character follows a space",
-    summary:
-      "wrap-ansi appends the separator space between words without checking that the row still fits. A following word made only of zero width characters is added past the requested width, and the returned row is one or more columns too wide. With a tab and hard wrapping the excess grows to the whole tab stop. A caller that reserved columns for the text, such as a table cell, a bordered box or a progress line, renders misaligned output that can run past the terminal edge. No CVE covers 10.0.2.",
-    example:
-      "The record wraps three strings whose last word is zero width and six ordinary strings, measuring each row with the package's own width function. On 10.0.2 the three rows are wider than the limit. With the record's patch every row fits and the ordinary strings keep their exact output.",
-    cause:
-      "The separator space is appended with no width guard. A zero width word passes the word break test because that test needs a positive width, so a space that sits before a zero width grapheme is never trimmed back. The patch skips the separator when the row already fills the column limit.",
-    action: "WrapLine()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noWidthOverflow",
-    property:
-      "The record wraps three strings with a zero width tail and six ordinary strings. `noWidthOverflow` requires every row to fit the column limit while the ordinary strings keep their exact output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <WrapLine>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-wrapansi.js",
-    dependencies: ["ansi-styles@6.2.3", "string-width@8.3.0"],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const WrapLine = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noWidthOverflow = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const wrapAnsi = loaded.default ?? loaded;
-const stringWidth = loaded.stringWidth;
-
-const widestRow = (text) => Math.max(...text.split("\\n").map((row) => stringWidth(row)));
-
-const hardOverflow = widestRow(wrapAnsi("aaa \\u200b", 3, { hard: true })) > 3;
-const softOverflow = widestRow(wrapAnsi("aa  \\u200b", 3)) > 3;
-
-const controls =
-  wrapAnsi("aaaa bbbb", 4, { hard: true }) === "aaaa\\nbbbb" &&
-  wrapAnsi("a  b", 10, { trim: false }) === "a  b" &&
-  wrapAnsi("aaaaa", 3) === "aaaaa" &&
-  wrapAnsi("ab cd", 5) === "ab cd" &&
-  widestRow(wrapAnsi("ab cd ef", 5)) === 5 &&
-  wrapAnsi("\\u001b[31maa\\u001b[39m b", 2, { hard: true }) === "\\u001b[31maa\\u001b[39m\\nb";
-
-console.log(JSON.stringify({ leaked: hardOverflow || softOverflow, fixed: !hardOverflow && !softOverflow, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/index.js b/index.js
-index 81ae857..08818ba 100755
---- a/index.js
-+++ b/index.js
-@@ -595,3 +595,3 @@ const exec = (string, columns, options = {}) => {
- 
--			if (rowLength > 0 || options.trim === false) {
-+			if ((rowLength > 0 || options.trim === false) && rowLength < columns) {
- 				rows[rows.length - 1] += ' ';
-`,
-  },
-  {
     name: "validator-isurl-old",
     version: "13.15.35",
     file: "src/lib/isURL.js",
@@ -274028,7 +277486,7 @@ index 81ae857..08818ba 100755
     slug: "validator-isurl-backslash-allowlist",
     title: "The url host allowlist accepts a backslash before the at sign",
     summary:
-      "Browsers read a backslash in an http url as a slash, so `http://evil.com\\@good.com` has the host `evil.com` and the path `/@good.com`. `isURL` splits the authority on the at sign and reads the host as `good.com`. A `host_whitelist` of `good.com` therefore passes a url the browser loads from `evil.com`. The same confusion runs the other way for `host_blacklist`. The check is what stops a proxy or an image loader from fetching an internal host. No CVE covers 13.15.35.",
+      "Browsers read a backslash in an http url as a slash, so `http://evil.com\\@good.com` has the host `evil.com` and the path `/@good.com`. `isURL` splits the authority on the at sign and reads the host as `good.com`. A `host_whitelist` of `good.com` therefore passes a url the browser loads from `evil.com`. The same confusion runs the other way for `host_blacklist`. An application that relies on this option before fetching a url, such as a proxy or an image loader, can be sent to a host outside its list. No CVE covers 13.15.35.",
     example:
       "The record asks `isURL` about a url with a backslash before the at sign under a strict allowlist, then four ordinary urls that the allowlist must accept or reject. On 13.15.35 the backslash url passes the allowlist even though `new URL` reports `evil.com`. With the record's patch it is rejected and the ordinary urls keep their verdicts.",
     cause:
@@ -274204,206 +277662,6 @@ index e3ca6a2..e6ea283 100644
 +        ) {
 +            pos = bracketEqualsPos + 1;
 +        }
- 
-`,
-  },
-  {
-    name: "nodeforge-bmp-old",
-    version: "1.4.5",
-    file: "lib/asn1.js",
-    line: 649,
-    project: "node-forge",
-    slug: "node-forge-bmpstring-odd-length",
-    title: "An odd length bmp string takes an octet from the element that follows",
-    summary:
-      "The der parser reads a bmp string two octets at a time. It bounds each read by the enclosing structure's remaining bytes instead of the string's own length. A bmp string with an odd declared length absorbs the first octet of the next element and decodes to the wrong characters. The elements after it are then read from shifted offsets. Every entry point that parses der or pem is affected, including certificate loading and chain verification. No CVE covers 1.4.5.",
-    example:
-      "The record parses a sequence holding a three octet bmp string followed by a boolean and a null, then two well formed messages. On 1.4.5 the second character is read from the boolean's tag octet. With the record's patch the odd length is rejected with a message naming the string, and the well formed messages keep their values.",
-    cause:
-      "The bmp string branch loops over the declared length but checks each read against the bytes left in the parent. The last iteration of an odd length reads one octet past the value, and the enclosing loop then stops one octet early. The patch rejects a length that is not a multiple of two, or rounds it down when the caller is not strict.",
-    action: "ParseBmpString()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noCorruptValue",
-    property:
-      "The record parses an odd length bmp string and two well formed messages. `noCorruptValue` requires the odd one to be reported while the well formed ones keep their values.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ParseBmpString>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-forge.mjs",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ParseBmpString = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noCorruptValue = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const forge = loaded.default ?? loaded;
-
-const parse = (der) =>
-  forge.asn1.fromDer(forge.util.createBuffer(forge.util.hexToBytes(der.replace(/ /g, ""))));
-
-let leaked = false;
-let fixed = false;
-let controls = false;
-
-try {
-  const first = parse("30 0A 1E 03 00 41 42 02 01 00 05 00").value[0];
-  leaked =
-    first.value.charCodeAt(0) === 0x41 && first.value.charCodeAt(1) === 0x4202;
-} catch (error) {
-  leaked = false;
-}
-
-try {
-  parse("30 0A 1E 03 00 41 42 02 01 00 05 00");
-  fixed = false;
-} catch (error) {
-  fixed = String(error.message).indexOf("BMPString") !== -1;
-}
-
-try {
-  const good = parse("30 07 1E 02 00 41 02 01 01");
-  const wide = parse("30 06 1E 04 00 41 00 42");
-  controls =
-    good.value[0].value === String.fromCharCode(0x41) &&
-    good.value[1].value === String.fromCharCode(0x01) &&
-    wide.value[0].value === String.fromCharCode(0x41, 0x42);
-} catch (error) {
-  controls = false;
-}
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/asn1.js b/lib/asn1.js
-index cc54599..24507a3 100644
---- a/lib/asn1.js
-+++ b/lib/asn1.js
-@@ -647,2 +647,11 @@ function _fromDer(bytes, remaining, depth, options) {
-     if(type === asn1.Type.BMPSTRING) {
-+      // X.690 8.23.6: the contents are a whole number of 16-bit units, so the
-+      // two octets read per unit must stay inside the declared length
-+      if(length & 1) {
-+        if(options.strict) {
-+          throw new Error(
-+            'BMPString length is not a multiple of 2: ' + length);
-+        }
-+        --length;
-+      }
-       value = '';
-`,
-  },
-  {
-    name: "asn1js-int-old",
-    version: "5.4.1",
-    file: "lib/asn1/decoders/der.js",
-    line: 256,
-    project: "asn1.js",
-    slug: "asn1js-negative-integer",
-    title: "Every der integer is decoded as unsigned, so minus one is reported as 255",
-    summary:
-      "The der decoder builds each integer from its content octets as an unsigned big number and never reads the two's complement sign. `FF` becomes 255 instead of -1 and `80` becomes 128 instead of -128. Distinct encodings collapse onto the same value. Any sign test or comparison against a negative number sees an integer that openssl, go and java do not agree with. No CVE covers 5.4.1.",
-    example:
-      "The record decodes two negative integers and four non-negative ones. On 5.4.1 the negative values come back as their unsigned magnitudes. With the record's patch they are negative, and the non-negative values keep their numbers.",
-    cause:
-      "The decoder hands the raw content octets to an unsigned big number. The high bit of the first octet, which marks a negative value, is dropped and no sign is applied, while the sibling encoder does consult that bit. The patch subtracts two to the width of the contents when the high bit is set.",
-    action: "DecodeInteger()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "signPreserved",
-    property:
-      "The record decodes two negative integers and four non-negative ones. `signPreserved` requires the negative values to keep their sign while the non-negative values keep their numbers.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <DecodeInteger>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-asn1.mjs",
-    dependencies: [
-      "bn.js@4.12.5",
-      "inherits@2.0.4",
-      "minimalistic-assert@1.0.1",
-      "safer-buffer@2.1.2",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const DecodeInteger = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const signPreserved = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const asn1 = loaded.default ?? loaded;
-
-const decodeInt = (der) => {
-  const Integer = asn1.define("Integer", function () {
-    this.int();
-  });
-  return Integer.decode(Buffer.from(der.replace(/ /g, ""), "hex"), "der").toNumber();
-};
-
-const leaked = decodeInt("02 01 FF") === 255 && decodeInt("02 01 80") === 128;
-const fixed = decodeInt("02 01 FF") === -1 && decodeInt("02 01 80") === -128;
-
-const controls =
-  decodeInt("02 01 7F") === 127 &&
-  decodeInt("02 02 00 80") === 128 &&
-  decodeInt("02 03 01 00 00") === 65536 &&
-  decodeInt("02 01 00") === 0;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/asn1/decoders/der.js b/lib/asn1/decoders/der.js
-index c5b0515..d5cc850 100644
---- a/lib/asn1/decoders/der.js
-+++ b/lib/asn1/decoders/der.js
-@@ -256,2 +256,6 @@ DERNode.prototype._decodeInt = function decodeInt(buffer, values) {
-   let res = new bignum(raw);
-+  // X.690 8.3.2: the contents are a two's complement integer, so a high bit in
-+  // the first octet marks a negative value
-+  if (raw.length !== 0 && (raw[0] & 0x80) !== 0)
-+    res = res.sub(new bignum(1).ushln(raw.length * 8));
  
 `,
   },
@@ -274666,7 +277924,7 @@ index 3e98ab9..305d372 100644
     slug: "tar-stream-null-size",
     title: "A size field the parser cannot decode is accepted and the entry payload is dropped",
     summary:
-      "The header decoder turns a size field that uses base 256 with a leading byte other than 0x80 or 0xff into `null`. The guard only checks that the size is not negative, which `null` passes. The entry is emitted with a null size, its payload is never consumed and the parser never finishes. A caller that trusts the header allocates from the value and crashes, and the archive is silently truncated. No CVE covers 3.3.0.",
+      "The header decoder turns a size field that uses base 256 with a leading byte other than 0x80 or 0xff into `null`. The guard only checks that the size is not negative, which `null` passes. The entry is emitted with a null size, its payload is never consumed and the parser never finishes. No error is raised, so a caller that waits for the extract stream to finish waits forever. No CVE covers 3.3.0.",
     example:
       "The record reads an archive whose size field is `81 00 00 00 00 00 00 00 00 00 00 03`, then two well formed archives with an octal and a valid binary size. On 3.3.0 the corrupt archive emits an entry with a null size and then stalls, while the two well formed archives deliver three bytes. With the record's patch the corrupt archive is reported as an error and the two well formed archives are unchanged.",
     cause:
@@ -275518,7 +278776,7 @@ index 91ceb17..5d61198 100644
     slug: "linkify-long-host",
     title: "A schemaless link whose host is longer than the scan window is dropped",
     summary:
-      "The autolinker slices the text sixty four code units before the top level label when it validates a host without a scheme. A host longer than that slice contains no separator and the link is silently dropped. A seventy two character host such as a sixty character label under example.com produced a link in 5.0.2 and produces none in every 6.x release. Only the explicit `http://` form still links. No CVE covers 6.1.2.",
+      "With `fuzzyLink: true`, the autolinker slices the text sixty four code units before the top level label when it validates a host without a scheme. A host longer than that slice contains no separator and the link is silently dropped. A seventy two character host such as a sixty character label under example.com produced a link in 5.0.2, 6.0.0 and 6.1.0 and produces none since 6.1.1. Only the explicit `http://` form still links. No CVE covers 6.1.2.",
     example:
       "The record matches a text holding a long schemaless host, then six ordinary texts. On 6.1.2 the long host yields no match. With the record's patch it yields exactly one url, and the ordinary host, a host with no dot, a network path, an email and the explicit scheme form keep their results.",
     cause:
@@ -276251,133 +279509,18 @@ index 7c4aee8..6c0a4cf 100644
 `,
   },
   {
-    name: "pino-wildcard-old",
-    version: "10.4.0",
-    file: "lib/redaction.js",
-    line: 30,
-    project: "pino",
-    slug: "pino-wildcard-shadow-leak",
-    title:
-      "Sibling fields are logged in the clear when a nested path shares its first key with a wildcard",
-    summary:
-      "Suppose a logger has a wildcard path and a nested path whose first key is a literal. A record it logs is censored only through the nested redactor. Every other field inside that key is written unredacted. A request cookie, a bearer token or a user object that the wildcard was meant to hide reaches the log stream. Both path orders are affected. Only the first key of the nested path is lost to the wildcard. No CVE covers 10.4.0.",
-    example:
-      "The record logs one object under four path lists. They are a wildcard path, a lone nested path, the wildcard then the nested path, and the nested path then the wildcard. On 10.4.0 the mixed orders leak the sibling field. With the record's patch the wildcard wins in both orders. The lone wildcard and lone nested path keep their behaviour.",
-    cause:
-      "The configured paths are reduced into a table keyed by the first segment. The serializer resolves a field with the per key entry before the wildcard. A nested path therefore replaces the wildcard for its own first key instead of yielding to it. Registering the wildcard later does not drop entries made earlier. The patch lets the wildcard win and clears the table when it is registered.",
-    action: "RedactSiblingLeak()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "redactSiblingLeak",
-    property:
-      "The record logs one object under four path lists. `redactSiblingLeak` requires both mixed orders to censor every value. The lone wildcard and lone nested path must keep their behaviour.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RedactSiblingLeak>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-pino.js",
-    dependencies: [
-      "@pinojs/redact@0.4.0",
-      "atomic-sleep@1.0.0",
-      "on-exit-leak-free@2.1.2",
-      "pino-std-serializers@7.1.0",
-      "quick-format-unescaped@4.0.4",
-      "safe-stable-stringify@2.5.0",
-      "sonic-boom@4.2.1",
-      "thread-stream@4.2.1",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RedactSiblingLeak = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const redactSiblingLeak = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const thing = loaded.default ?? loaded;
-
-const record = { a: { b: "S1", c: "S2" }, z: "S3" };
-const has = (line, secret) => line.includes(secret);
-const censored = (line, secret) => !has(line, secret);
-
-const wide = thing.logLine(["*"], record);
-const narrow = thing.logLine(["a.b"], record);
-const wideThenNested = thing.logLine(["*", "a.b"], record);
-const nestedThenWide = thing.logLine(["a.b", "*"], record);
-
-const controls =
-  censored(wide, "S1") &&
-  censored(wide, "S2") &&
-  censored(wide, "S3") &&
-  wide.includes("[Redacted]") &&
-  has(narrow, "S2") &&
-  censored(narrow, "S1") &&
-  narrow.includes("[Redacted]");
-
-const leaked = has(wideThenNested, "S2");
-
-const fixed =
-  censored(wideThenNested, "S1") &&
-  censored(wideThenNested, "S2") &&
-  censored(wideThenNested, "S3") &&
-  censored(nestedThenWide, "S1") &&
-  censored(nestedThenWide, "S2") &&
-  censored(nestedThenWide, "S3");
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/redaction.js b/lib/redaction.js
-index 09fc8d9..79ca89e 100644
---- a/lib/redaction.js
-+++ b/lib/redaction.js
-@@ -28,4 +28,13 @@ function redaction (opts, serialize) {
- 
-+    // A top level wildcard censors every value, so a key specific redactor
-+    // must not shadow it, and it must clear any key registered before it.
-+    if (ns !== wildcardFirstSym && o[wildcardFirstSym] === null) {
-+      return o
-+    }
-+
-     // top level key:
-     if (next === null) {
-+      if (ns === wildcardFirstSym) {
-+        for (const k of Reflect.ownKeys(o)) delete o[k]
-+      }
-       o[ns] = null
-`,
-  },
-  {
     name: "pino-censor-old",
     version: "10.4.0",
     file: "lib/redaction.js",
     line: 88,
     project: "pino",
     slug: "pino-wildcard-censor-crash",
-    title: "A logger that combines a wildcard path with a censor function cannot be constructed",
+    title:
+      "A wildcard redaction path hands the censor function an internal symbol, so a censor that joins the path throws",
     summary:
-      "The documented censor function receives the array of key names. A wildcard path passes an internal symbol as its first element, so any string operation on the path throws. The logger cannot be built at all. With a lone wildcard the throw happens while the initial bindings are serialized, so no log line is ever written. Nested wildcard paths such as `*.secret` fail the same way, and the field name never reaches the censor. No CVE covers 10.4.0.",
+      "The documented censor function receives the array of key names. A wildcard path passes an internal symbol as its first element, so joining or concatenating the path throws. With a lone wildcard and the default base bindings the throw happens inside pino() while those bindings are serialized, so the logger is never built. With `base: null` it is built and throws on the first log call. Nested wildcard paths such as `*.secret` build, then throw when an object with that field is logged, and the top-level key never reaches the censor. No CVE covers 10.4.0.",
     example:
-      "The record builds loggers with a keyed censor on a wildcard, on a nested wildcard, and on a literal path. It also builds one with a string censor on a wildcard. It then logs one object with each. On 10.4.0 both wildcard cases throw. With the record's patch every value is censored under its own key. The literal path and string censor keep their output.",
+      "The record builds loggers with a keyed censor on a wildcard, on a nested wildcard, and on a literal path. It also builds one with a string censor on a wildcard. It then logs one object with each. On 10.4.0 the lone wildcard throws when the logger is built and the nested wildcard throws when the object is logged. With the record's patch every value is censored under its own key. The literal path and string censor keep their output.",
     cause:
       "The shape table stores a wildcard under a symbol. The stringifier built for it passes that symbol to the censor without replacing it with the key that matched. This happens because the serializer never passes the matched key to the stringifier. The patch passes the key through the serializer and substitutes it in the path given to the censor.",
     action: "RedactKeyedCensorCrash()",
@@ -276564,351 +279707,6 @@ index c437b05..326729d 100644
 `,
   },
   {
-    name: "joi-isodate-old",
-    version: "18.3.2",
-    file: "lib/common.js",
-    line: 123,
-    project: "joi",
-    slug: "joi-iso-date-overflow",
-    title: "An impossible calendar date is accepted and rewritten to a different day",
-    summary:
-      "The iso date check tests the shape of the string, not the calendar. `2019-02-29` passes and comes back as `2019-03-01T00:00:00.000Z`, and `2020-04-31` becomes 1 may. A service that stores a birthdate, invoice date or expiry after validation records a day the client never sent. A range check that crosses the fabricated day includes or excludes the wrong record. No CVE covers 18.3.2.",
-    example:
-      "The record validates an impossible date through the string rule and the date rule, then eleven valid and invalid values. On 18.3.2 both rules accept the impossible date and return a different day. With the record's patch both reject it. The valid dates, the out of range month and the malformed strings keep their verdicts.",
-    cause:
-      "The pattern checks only the month against one to twelve and the day against one to thirty one. The accepted text then goes to the date constructor, which rolls an overflow into the next month. Nothing compares the parsed fields back to the input. The patch reads the three fields and checks the parsed date matches them.",
-    action: "ParseIsoDate()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noImpossibleDate",
-    property:
-      "The record validates an impossible date through two rules and eleven ordinary values. `noImpossibleDate` requires the impossible date to be rejected. The ordinary values must keep their verdicts.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ParseIsoDate>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-joi.js",
-    dependencies: [
-      "@hapi/address@5.1.1",
-      "@hapi/formula@3.0.2",
-      "@hapi/hoek@11.0.7",
-      "@hapi/pinpoint@2.0.1",
-      "@hapi/tlds@1.1.4",
-      "@hapi/topo@6.0.2",
-      "@standard-schema/spec@1.1.0",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ParseIsoDate = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noImpossibleDate = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const Joi = loaded.default ?? loaded;
-
-const isAccepted = (schema, value) => schema.validate(value).error === undefined;
-
-const impossible = "2019-02-29";
-const stringResult = Joi.string().isoDate().validate(impossible);
-const dateResult = Joi.date().iso().validate(impossible);
-const stringAccepts = stringResult.error === undefined;
-const dateAccepts = dateResult.error === undefined;
-const stringInvents = stringAccepts && stringResult.value.slice(0, 10) !== impossible;
-const dateInvents = dateAccepts && dateResult.value.toISOString().slice(0, 10) !== impossible;
-
-const leaked = stringInvents && dateInvents;
-const fixed = !stringAccepts && !dateAccepts;
-
-const controls = [
-  isAccepted(Joi.string().isoDate(), "2019-02-28"),
-  isAccepted(Joi.string().isoDate(), "2020-02-29"),
-  isAccepted(Joi.string().isoDate(), "2020-12-31"),
-  !isAccepted(Joi.string().isoDate(), "2020-13-01"),
-  !isAccepted(Joi.string().isoDate(), "2020-1-1"),
-  !isAccepted(Joi.string().isoDate(), "2019-02-29x"),
-  Joi.string().isoDate().validate("2020-06-15").value === "2020-06-15T00:00:00.000Z",
-  isAccepted(Joi.date().iso(), "2020-02-29"),
-  !isAccepted(Joi.date().iso(), "2020/01/01"),
-  !isAccepted(Joi.date().iso(), "2019-2-9"),
-  Joi.date().iso().validate("2020-06-15").value.toISOString() === "2020-06-15T00:00:00.000Z",
-].every(Boolean);
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/common.js b/lib/common.js
-index 7f06532..7202b44 100755
---- a/lib/common.js
-+++ b/lib/common.js
-@@ -11,2 +11,3 @@ let Schemas;
- const internals = {
-+    isoCalendarDate: /^(\\d{4})-(\\d{2})-(\\d{2})(?:[T\\s]|$)/,
-     isoDate: /^(?:[-+]\\d{2})?(?:\\d{4}(?!\\d{2}\\b))(?:(-?)(?:(?:0[1-9]|1[0-2])(?:\\1(?:[12]\\d|0[1-9]|3[01]))?|W(?:[0-4]\\d|5[0-2])(?:-?[1-7])?|(?:00[1-9]|0[1-9]\\d|[12]\\d{2}|3(?:[0-5]\\d|6[1-6])))(?![T]$|[T][\\d]+Z$)(?:[T\\s](?:(?:(?:[01]\\d|2[0-3])(?:(:?)[0-5]\\d)?|24\\:?00)(?:[.,]\\d+(?!:))?)(?:\\2[0-5]\\d(?:[.,]\\d+)?)?(?:[Z]|(?:[+-])(?:[01]\\d|2[0-3])(?::?[0-5]\\d)?)?)?)?$/
-@@ -122,3 +123,19 @@ exports.isIsoDate = function (date) {
- 
--    return internals.isoDate.test(date);
-+    if (!internals.isoDate.test(date)) {
-+        return false;
-+    }
-+
-+    const calendar = internals.isoCalendarDate.exec(date);
-+    if (!calendar) {
-+        return true;
-+    }
-+
-+    const year = Number(calendar[1]);
-+    const month = Number(calendar[2]);
-+    const day = Number(calendar[3]);
-+    const parsed = new Date(0);
-+    parsed.setUTCFullYear(year, month - 1, day);
-+    return parsed.getUTCFullYear() === year &&
-+        parsed.getUTCMonth() === month - 1 &&
-+        parsed.getUTCDate() === day;
- };
-`,
-  },
-  {
-    name: "valibot-multiple-old",
-    version: "1.6.0",
-    file: "library/src/actions/multipleOf/multipleOf.ts",
-    line: 159,
-    project: "valibot",
-    slug: "valibot-multiple-of-decimal",
-    title: "A valid decimal multiple of a fractional divisor is rejected",
-    summary:
-      "The multiple check compares the floating point remainder against zero, so any divisor that is not a power of two rejects correct values. A divisor of `0.01` fails 19.99 and a divisor of `0.1` fails 0.3, while other schema libraries accept them. A price, tax or quantity field guarded by a hundredth returns a validation error for a valid request. A pipeline that filters rows with the safe parser silently drops them. No CVE covers 1.6.0.",
-    example:
-      "The record checks two decimal multiples and eleven ordinary values through the number and bigint paths. On 1.6.0 both decimal multiples are rejected. With the record's patch they pass, and a nearby non multiple stays rejected. The integer, power of two and bigint cases keep their verdicts.",
-    cause:
-      "The remainder of a division between decimals is computed after the quotient is rounded. Dividing 19.99 by 0.01 leaves a tiny non zero remainder, so a correct multiple is reported as an issue. The patch compares the quotient with the nearest integer inside a tolerance scaled to the quotient.",
-    action: "CheckMultiple()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noRejectedMultiple",
-    property:
-      "The record checks two decimal multiples and eleven ordinary values. `noRejectedMultiple` requires the decimal multiples to pass. The ordinary values must keep their verdicts.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <CheckMultiple>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-valibot.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const CheckMultiple = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noRejectedMultiple = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const v = loaded.default ?? loaded;
-
-const accepts = (divisor, value) =>
-  v.safeParse(v.pipe(v.number(), v.multipleOf(divisor)), value).success;
-const acceptsBig = (divisor, value) =>
-  v.safeParse(v.pipe(v.bigint(), v.multipleOf(divisor)), value).success;
-
-const leaked = !accepts(0.01, 19.99) && !accepts(0.1, 0.3);
-const fixed = accepts(0.01, 19.99) && accepts(0.1, 0.3);
-
-const controls = [
-  accepts(0.1, 0.1),
-  accepts(0.25, 0.75),
-  accepts(0.001, 0.007),
-  accepts(3, 9),
-  accepts(1, -15),
-  !accepts(0.01, 19.999),
-  !accepts(0.1, 1.05),
-  !accepts(2, 5),
-  !accepts(5, Infinity),
-  acceptsBig(5n, 15n),
-  !acceptsBig(5n, 14n),
-].every(Boolean);
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/library/src/actions/multipleOf/multipleOf.ts b/library/src/actions/multipleOf/multipleOf.ts
-index 9d543a89..d5d7c7ef 100644
---- a/library/src/actions/multipleOf/multipleOf.ts
-+++ b/library/src/actions/multipleOf/multipleOf.ts
-@@ -157,4 +157,3 @@ export function multipleOf(
-     '~run'(dataset, config) {
--      // @ts-expect-error
--      if (dataset.typed && dataset.value % this.requirement != 0) {
-+      if (dataset.typed && !_isMultipleOf(dataset.value, this.requirement)) {
-         _addIssue(this, 'multiple', dataset, config);
-@@ -165 +164,24 @@ export function multipleOf(
- }
-+
-+/**
-+ * Returns whether a value is a multiple of a divisor. Dividing two decimals
-+ * rounds, so \`0.3 / 0.1\` is not an exact integer and comparing the remainder to
-+ * zero rejects valid multiples such as \`19.99 / 0.01\`. The quotient is compared
-+ * against the nearest integer with a tolerance of four scaled epsilons instead.
-+ *
-+ * @param value The value to test.
-+ * @param divisor The divisor.
-+ *
-+ * @returns Whether the value is a multiple.
-+ */
-+function _isMultipleOf(value: Input, divisor: Input): boolean {
-+  if (typeof value === 'bigint' && typeof divisor === 'bigint') {
-+    return value % divisor === 0n;
-+  }
-+  if (typeof value === 'number' && typeof divisor === 'number') {
-+    const ratio = value / divisor;
-+    const rounded = Math.round(ratio);
-+    return Math.abs(ratio - rounded) < 4 * Number.EPSILON * Math.max(Math.abs(ratio), 1);
-+  }
-+  return false;
-+}
-`,
-  },
-  {
-    name: "nodemailer-group-old",
-    version: "10.6.7",
-    file: "src/mime-node/index.ts",
-    line: 1502,
-    project: "nodemailer",
-    slug: "nodemailer-drops-address-group",
-    title: "A recipient group given as an address object is dropped and the message goes to nobody",
-    summary:
-      "The composer takes an address entry only when it carries an `address` of its own. An entry that carries only `group` is stringified into the text `[object Object]`, which yields nothing. The To header loses the group and the envelope ends up empty. The transport fails with `No recipients defined` and the message reaches nobody. The same group written as a header string works. The branch that renders groups already exists one call away. No CVE covers 10.6.7.",
-    example:
-      "The record sends a message to a plain address and to a group object holding two members. It then checks the envelope and the raw headers. On 10.6.7 the group produces an empty envelope and no To header. With the record's patch it produces two recipients and the rendered group. The plain address keeps its envelope and header.",
-    cause:
-      "The input walk accepts arrays and entries with a truthy address. An entry that carries only a group falls through to the address parser, which stringifies the object and skips the result. The patch keeps a group entry and parses its members, which reaches the branch that renders groups.",
-    action: "ComposeGroupAddress()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noGroupRecipientDropped",
-    property:
-      "The record sends one message to a plain address and one to a group object. `noGroupRecipientDropped` requires the group to yield its two recipients and header. The plain address must keep its envelope.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ComposeGroupAddress>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/nodemailer.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ComposeGroupAddress = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noGroupRecipientDropped = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const nodemailer = loaded.default ?? loaded;
-
-const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
-
-const envelopeFrom = async (to) => {
-  const info = await transport.sendMail({
-    from: "sender@example.com",
-    to,
-    subject: "s",
-    text: "t",
-  });
-  return { recipients: info.envelope.to, raw: info.message.toString() };
-};
-
-const plain = await envelopeFrom("one@example.com");
-const group = await envelopeFrom([
-  {
-    name: "Team",
-    group: [
-      { name: "A", address: "a@example.com" },
-      { name: "B", address: "b@example.com" },
-    ],
-  },
-]);
-
-const controls =
-  plain.recipients.length === 1 &&
-  plain.recipients[0] === "one@example.com" &&
-  /^To: one@example\\.com\\r?$/m.test(plain.raw);
-const leaked = group.recipients.length !== 2 || !/^To: Team:/m.test(group.raw);
-const fixed =
-  group.recipients.length === 2 &&
-  group.recipients[0] === "a@example.com" &&
-  group.recipients[1] === "b@example.com" &&
-  /^To: Team:A <a@example\\.com>, B <b@example\\.com>;$/m.test(group.raw);
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/mime-node/index.ts b/src/mime-node/index.ts
-index 4340d63..bc38e79 100644
---- a/src/mime-node/index.ts
-+++ b/src/mime-node/index.ts
-@@ -1501,2 +1501,7 @@ class MimeNode {
- 
-+            if (address && address.group && !address.address) {
-+                flattened.push({ name: address.name || '', group: this._parseAddresses(address.group) });
-+                continue;
-+            }
-+
-             if (address && address.address) {
-`,
-  },
-  {
     name: "pvp-comment-old",
     version: "4.2.0",
     file: "lib/parse.js",
@@ -276996,841 +279794,6 @@ index 950631c..4d7315e 100644
 -      next = value.indexOf("*/", pos);
 +      next = value.indexOf("*/", pos + 2);
  
-`,
-  },
-  {
-    name: "mysql2-vector-old",
-    version: "3.27.0",
-    file: "lib/packets/packet.js",
-    line: 826,
-    project: "mysql2",
-    slug: "mysql2-null-vector-row",
-    title: "A null vector column decodes as an empty array",
-    summary:
-      "A text protocol row for a vector column whose value is null decodes to an empty array. A missing embedding and a zero length embedding arrive as the same value. The same query read over the binary protocol returns null, so the two read paths disagree on the same row. Code that tests for null silently takes the wrong branch. No CVE covers 3.27.0.",
-    example:
-      "The record decodes a text row holding the null marker for a vector column and one holding two float values. It also decodes the null markers for a geometry and a text column. On 3.27.0 the null vector is an empty array that looks like a real value. With the record's patch it is null. The valued vector, null geometry and null text keep their results.",
-    cause:
-      "The vector reader takes the length prefix from the reader that returns null for the null marker, and never checks it. The null behaves as zero, so the function returns the empty array it builds for a zero length vector. The geometry reader next to it does return null. The patch returns null for that marker.",
-    action: "DecodeVectorRow()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noNullVectorLost",
-    property:
-      "The record decodes a null vector, a valued vector and two other null columns. `noNullVectorLost` requires the null vector to decode as null. The other three must keep their values.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <DecodeVectorRow>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-mysql2.js",
-    dependencies: [
-      "generate-function@2.3.1",
-      "iconv-lite@0.7.3",
-      "is-property@1.0.2",
-      "long@5.3.2",
-      "lru.min@1.1.5",
-      "safer-buffer@2.1.2",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const DecodeVectorRow = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noNullVectorLost = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import { getTextParser, Packet } from "./module.js";
-
-const decodeRow = (column, value) => {
-  const body = Buffer.concat([Buffer.alloc(4), value]);
-  const packet = new Packet(0, body, 0, body.length);
-  const fields = [
-    {
-      name: column.name,
-      columnType: column.type,
-      characterSet: 63,
-      encoding: "binary",
-      columnLength: 16,
-      decimals: 0,
-      flags: 0,
-      table: "t",
-      schema: "s",
-    },
-  ];
-  const options = {};
-  const parser = new (getTextParser(fields, options, {}))(fields);
-  return parser.next(packet, fields, options)[column.name];
-};
-
-const vectorColumn = { name: "embedding", type: 0xf2 };
-const vectorValue = Buffer.from([0x08, 0x00, 0x00, 0x00, 0xc0, 0x00, 0x00, 0x00, 0x40]);
-const nullVector = Buffer.from([0xfb]);
-const geometryColumn = { name: "shape", type: 0xff };
-const nullGeometry = Buffer.from([0xfb]);
-const textColumn = { name: "note", type: 0xfd };
-const nullText = Buffer.from([0xfb]);
-
-const nullVectorRow = decodeRow(vectorColumn, nullVector);
-const vectorRow = decodeRow(vectorColumn, vectorValue);
-const nullGeometryRow = decodeRow(geometryColumn, nullGeometry);
-const nullTextRow = decodeRow(textColumn, nullText);
-
-const controls =
-  Array.isArray(vectorRow) &&
-  vectorRow.length === 2 &&
-  vectorRow[0] === -2 &&
-  vectorRow[1] === 2 &&
-  nullGeometryRow === null &&
-  nullTextRow === null;
-
-const leaked = nullVectorRow !== null;
-const fixed = nullVectorRow === null && controls;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/packets/packet.js b/lib/packets/packet.js
-index cba087e38..c893b38c3 100644
---- a/lib/packets/packet.js
-+++ b/lib/packets/packet.js
-@@ -827,2 +827,5 @@ class Packet {
-     const bufLen = this.readLengthCodedNumber();
-+    if (bufLen === null) {
-+      return null;
-+    }
-     this.ensureReadable(bufLen);
-`,
-  },
-  {
-    name: "ioredis-url-old",
-    version: "6.2.0",
-    file: "lib/utils/index.ts",
-    line: 309,
-    project: "ioredis",
-    slug: "ioredis-percent-password-url",
-    title: "A redis url whose password holds a literal percent is refused",
-    summary:
-      "A redis url whose userinfo holds a literal percent cannot be parsed. The parser decodes the username and password unconditionally. The url parser returns a percent that does not begin a valid escape untouched, and decoding it throws before any socket is opened. The failure is synchronous out of the client and cluster constructors. A service started with such a url in its environment dies at boot instead of connecting. No CVE covers 6.2.0.",
-    example:
-      "The record parses a url whose password holds a bare percent, the same url with the percent escaped, and a url with no userinfo. On 6.2.0 the first call throws and the other two parse. With the record's patch all three parse. The bare percent url keeps the password the url carries. The escaped url and the db path keep their values.",
-    cause:
-      "The parser percent-decodes the username and password that the url parser returned, which is right for a value that was escaped. But the url parser leaves a bare percent alone, and the decoder rejects it. The patch keeps decoding and falls back to the raw text when the component was not escaped.",
-    action: "ParseRedisURL()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noUnparseableUrl",
-    property:
-      "The record parses three urls. `noUnparseableUrl` requires the bare percent url to parse with its host, port and password. The escaped url and the db path must keep their values.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ParseRedisURL>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-ioredis.ts",
-    dependencies: ["debug@4.4.3", "ms@2.1.3"],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ParseRedisURL = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noUnparseableUrl = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const parseURL = loaded.parseURL ?? loaded.default?.parseURL;
-
-const parse = (url) => {
-  try {
-    return { options: parseURL(url) };
-  } catch (error) {
-    return { error: error.name };
-  }
-};
-
-const hostile = parse("redis://:p%ss@cache.internal:6379");
-const encoded = parse("redis://:p%25ss@cache.internal:6379");
-const plain = parse("redis://cache.internal:6380/3");
-
-const controls =
-  encoded.options !== undefined &&
-  encoded.options.password === "p%ss" &&
-  encoded.options.host === "cache.internal" &&
-  encoded.options.port === "6379" &&
-  plain.options !== undefined &&
-  plain.options.host === "cache.internal" &&
-  plain.options.port === "6380" &&
-  plain.options.db === "3";
-
-const leaked = hostile.error !== undefined;
-const fixed =
-  hostile.options !== undefined &&
-  hostile.options.password === "p%ss" &&
-  hostile.options.host === "cache.internal" &&
-  hostile.options.port === "6379" &&
-  controls;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/utils/index.ts b/lib/utils/index.ts
-index 7607919..b82e35f 100644
---- a/lib/utils/index.ts
-+++ b/lib/utils/index.ts
-@@ -251,2 +251,14 @@ export function optimizeErrorStack(
- 
-+/**
-+ * A literal percent that does not start a valid triplet is left untouched by
-+ * the WHATWG URL parser, so decoding it throws on a value nobody encoded.
-+ */
-+function decodeUserinfo(value: string): string {
-+  try {
-+    return decodeURIComponent(value);
-+  } catch {
-+    return value;
-+  }
-+}
-+
- /**
-@@ -308,4 +320,4 @@ export function parseURL(url: string): Record<string, unknown> {
-   if (parsed.username || parsed.password) {
--    result.username = decodeURIComponent(parsed.username);
--    result.password = decodeURIComponent(parsed.password);
-+    result.username = decodeUserinfo(parsed.username);
-+    result.password = decodeUserinfo(parsed.password);
-   }
-`,
-  },
-  {
-    name: "jszip-zip64-old",
-    version: "3.10.2",
-    file: "lib/zipEntries.js",
-    line: 90,
-    project: "jszip",
-    slug: "jszip-zip64-extensible-data",
-    title: "A valid zip64 archive with an extensible data sector is rejected as corrupt",
-    summary:
-      "The zip64 end record parser loops over the record's extensible data sector but never advances its cursor. It keeps reading fields past the record into the following locator and end record. It then aborts with a corrupt zip error. Any zip64 archive that populates the extensible data sector is unreadable, and a crafted archive can force the rejection at will. No CVE covers 3.10.2.",
-    example:
-      "The record loads a plain archive. It also loads the same archive rewritten with a zip64 end record that carries seven bytes of extensible data. On 3.10.2 the plain archive yields its text and the zip64 archive throws. With the record's patch both load and yield the text. The record's patch also reads the field length as two bytes and checks it against the record.",
-    cause:
-      "The loop cursor starts at zero and is never incremented, so the loop condition never changes. The reader walks past the record until the data runs out. The four byte length it reads is trusted over the buffer. The patch advances the cursor, reads the two byte length the format uses, and stops when a field would overrun the record.",
-    action: "LoadZip64Archive()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noRejectedArchive",
-    property:
-      "The record loads a plain archive and a zip64 archive with an extensible data sector. `noRejectedArchive` requires both to load and yield their text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <LoadZip64Archive>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-jszip.js",
-    dependencies: [
-      "pako@1.0.5",
-      "lie@3.3.0",
-      "readable-stream@2.3.6",
-      "immediate@3.0.6",
-      "core-util-is@1.0.2",
-      "inherits@2.0.3",
-      "isarray@1.0.0",
-      "safe-buffer@5.1.1",
-      "util-deprecate@1.0.2",
-      "setimmediate@1.0.5",
-      "process-nextick-args@2.0.0",
-      "string_decoder@1.1.1",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const LoadZip64Archive = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noRejectedArchive = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const JSZip = loaded.default ?? loaded;
-
-const buildPlain = async () => {
-  const zip = new JSZip();
-  zip.file("hello.txt", "hello world");
-  return Buffer.from(await zip.generateAsync({ type: "nodebuffer", compression: "STORE" }));
-};
-
-const buildZip64 = async () => {
-  const base = await buildPlain();
-  const endOffset = base.length - 22;
-  const directorySize = base.readUInt32LE(endOffset + 12);
-  const directoryOffset = base.readUInt32LE(endOffset + 16);
-  const records = base.readUInt16LE(endOffset + 10);
-  const directory = base.subarray(directoryOffset, directoryOffset + directorySize);
-
-  const extensible = Buffer.from([0x99, 0x99, 0x03, 0x00, 0x61, 0x62, 0x63]);
-  const zip64End = Buffer.alloc(56 + extensible.length);
-  zip64End.writeUInt32LE(0x06064b50, 0);
-  zip64End.writeBigUInt64LE(BigInt(44 + extensible.length), 4);
-  zip64End.writeUInt16LE(45, 12);
-  zip64End.writeUInt16LE(45, 14);
-  zip64End.writeBigUInt64LE(BigInt(records), 24);
-  zip64End.writeBigUInt64LE(BigInt(records), 32);
-  zip64End.writeBigUInt64LE(BigInt(directorySize), 40);
-  zip64End.writeBigUInt64LE(BigInt(directoryOffset), 48);
-  extensible.copy(zip64End, 56);
-
-  const locator = Buffer.alloc(20);
-  locator.writeUInt32LE(0x07064b50, 0);
-  locator.writeBigUInt64LE(BigInt(endOffset), 8);
-  locator.writeUInt32LE(1, 16);
-
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(0xffff, 10);
-  end.writeUInt32LE(0xffffffff, 12);
-  end.writeUInt32LE(0xffffffff, 16);
-
-  return Buffer.concat([base.subarray(0, directoryOffset), directory, zip64End, locator, end]);
-};
-
-const readEntry = async (archive) => {
-  const zip = await JSZip.loadAsync(archive);
-  return zip.file("hello.txt").async("string");
-};
-
-let controlText = null;
-try {
-  controlText = await readEntry(await buildPlain());
-} catch (error) {
-  controlText = null;
-}
-
-let zip64Text = null;
-try {
-  zip64Text = await readEntry(await buildZip64());
-} catch (error) {
-  zip64Text = null;
-}
-
-const controls = controlText === "hello world";
-const fixed = zip64Text === "hello world";
-console.log(JSON.stringify({ leaked: !fixed, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/zipEntries.js b/lib/zipEntries.js
-index 13cb477..727cd24 100644
---- a/lib/zipEntries.js
-+++ b/lib/zipEntries.js
-@@ -89,5 +89,8 @@ ZipEntries.prototype = {
-             extraFieldValue;
--        while (index < extraDataSize) {
-+        while (index + 4 <= extraDataSize) {
-             extraFieldId = this.reader.readInt(2);
--            extraFieldLength = this.reader.readInt(4);
-+            extraFieldLength = this.reader.readInt(2);
-+            if (index + 4 + extraFieldLength > extraDataSize) {
-+                break;
-+            }
-             extraFieldValue = this.reader.readData(extraFieldLength);
-@@ -98,2 +101,3 @@ ZipEntries.prototype = {
-             };
-+            index += 4 + extraFieldLength;
-         }
-`,
-  },
-  {
-    name: "exceljs-string-old",
-    version: "4.4.0",
-    file: "lib/xlsx/xform/sheet/cell-xform.js",
-    line: 444,
-    project: "exceljs",
-    slug: "exceljs-shared-string-index",
-    title: "A cell that indexes past the shared string table aborts the whole import",
-    summary:
-      "A cell of shared string type carries only an index into the workbook's shared string table. The reader looks the index up with no bounds check and then dereferences the result. A single dangling index aborts the whole import with an uncaught type error. One bad cell anywhere in a worksheet discards every other cell in the file. A crafted or truncated workbook can trigger it deliberately. No CVE covers 4.4.0.",
-    example:
-      "The record writes a one cell workbook and rewrites its sheet so the cell indexes past the one entry table. It loads both versions and reads the cell. On 4.4.0 the in range cell reads its text and the out of range cell throws. With the record's patch the out of range cell reads as an empty cell and the in range cell keeps its text.",
-    cause:
-      "The shared string lookup returns undefined for an index past the table. The reconcile step reads a field of the result without checking that the lookup succeeded. The parse and render copies of the same step do guard it. The patch treats an undefined value as an empty cell.",
-    action: "ReadSharedStringCell()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noRejectedCell",
-    property:
-      "The record loads a workbook whose shared string index is in range and one whose index is past the table. `noRejectedCell` requires the second to read as an empty cell. The first must keep its text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ReadSharedStringCell>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-exceljs.js",
-    dependencies: [
-      "jszip@3.10.2",
-      "saxes@5.0.1",
-      "fast-csv@4.3.6",
-      "dayjs@1.11.13",
-      "archiver@5.3.2",
-      "unzipper@0.10.14",
-      "tmp@0.2.3",
-      "uuid@8.3.2",
-      "readable-stream@3.6.2",
-    ],
-
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ReadSharedStringCell = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noRejectedCell = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const thing = loaded.default ?? loaded;
-const ExcelJS = thing.ExcelJS;
-const JSZip = thing.JSZip;
-
-const buildWorkbook = async (sharedStringIndex) => {
-  const workbook = new ExcelJS.Workbook();
-  workbook.addWorksheet("s").getCell("A1").value = "hello";
-  const archive = await JSZip.loadAsync(Buffer.from(await workbook.xlsx.writeBuffer()));
-  const sheetName = Object.keys(archive.files).find((name) => name.includes("worksheets/sheet"));
-  const sheetXml = await archive.file(sheetName).async("string");
-  archive.file(sheetName, sheetXml.replace("<v>0</v>", "<v>" + sharedStringIndex + "</v>"));
-  return Buffer.from(await archive.generateAsync({ type: "nodebuffer" }));
-};
-
-const readCell = async (sharedStringIndex) => {
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(await buildWorkbook(sharedStringIndex));
-  return workbook.getWorksheet("s").getCell("A1").value;
-};
-
-let controlValue = null;
-try {
-  controlValue = await readCell(0);
-} catch (error) {
-  controlValue = null;
-}
-
-let didThrow = false;
-let badValue;
-try {
-  badValue = await readCell(99);
-} catch (error) {
-  didThrow = true;
-}
-
-const controls = controlValue === "hello";
-const fixed = !didThrow && badValue === null;
-console.log(JSON.stringify({ leaked: didThrow, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/xlsx/xform/sheet/cell-xform.js b/lib/xlsx/xform/sheet/cell-xform.js
-index 4171569..abb57cf 100644
---- a/lib/xlsx/xform/sheet/cell-xform.js
-+++ b/lib/xlsx/xform/sheet/cell-xform.js
-@@ -443,3 +443,5 @@ class CellXform extends BaseXform {
-         }
--        if (model.value.richText) {
-+        if (model.value === undefined) {
-+          model.type = Enums.ValueType.Null;
-+        } else if (model.value.richText) {
-           model.type = Enums.ValueType.RichText;
-`,
-  },
-  {
-    name: "sequelize-ident-old",
-    version: "6.37.8",
-    file: "src/utils.js",
-    line: 364,
-    project: "sequelize",
-    slug: "sequelize-quoted-identifier",
-    title: "The quote character inside an identifier is deleted instead of doubled",
-    summary:
-      "Each dialect builds a quoted identifier by stripping every occurrence of that dialect's quote character. It then wraps the remains in one pair of quotes. A column whose name contains a backtick, a double quote or a bracket reaches the database under a different name. When the mangled name matches another column that exists, the query silently reads the wrong column. It returns the wrong rows instead of failing. No CVE covers 6.37.8.",
-    example:
-      "The record creates a table with both `na`me` and `name`. It asks for the row where the ticked column holds a value, and runs the generated SQL in sqlite. On 6.37.8 the clause names `name` and returns the other row. With the record's patch the clause doubles the tick and returns the right row. A filter on an ordinary column keeps its result.",
-    cause:
-      "The identifier is passed through a helper that removes every occurrence of the quote character. But sql escapes the quote inside an identifier by doubling it, so the same characters must be doubled, not deleted. The patch strips at most one enclosing pair and doubles what remains, which leaves pre-quoted input unchanged.",
-    action: "QuoteTickedIdentifier()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noWrongRow",
-    property:
-      "The record filters on a column whose name holds the quote character and on an ordinary column. `noWrongRow` requires the ticked filter to return its own row. The ordinary filter must keep its result.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <QuoteTickedIdentifier>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-sequelize.mjs",
-    dependencies: [
-      "debug@4.4.3",
-      "dottie@2.0.7",
-      "inflection@1.13.4",
-      "lodash@4.18.1",
-      "moment@2.31.0",
-      "moment-timezone@0.5.48",
-      "ms@2.1.3",
-      "pg-connection-string@2.14.1",
-      "pg-hstore@2.3.4",
-      "retry-as-promised@7.1.1",
-      "semver@7.8.6",
-      "sequelize-pool@7.1.0",
-      "toposort-class@1.0.1",
-      "underscore@1.13.8",
-      "uuid@8.3.2",
-      "validator@13.15.35",
-      "wkx@0.5.0",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const QuoteTickedIdentifier = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noWrongRow = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import { DatabaseSync } from "node:sqlite";
-
-const loaded = await import("./module.js");
-const thing = loaded.default ?? loaded;
-
-const database = new DatabaseSync(":memory:");
-database.exec('CREATE TABLE items (id INTEGER, plain TEXT, name TEXT, "na\`me" TEXT)');
-database.exec("INSERT INTO items VALUES (1, 'ok', 'plain', 'quoted'), (2, 'no', 'quoted', 'plain')");
-
-function idsFor(where) {
-  return database
-    .prepare(thing.buildWhereSql(where))
-    .all()
-    .map((row) => row.id);
-}
-
-const pickedIds = idsFor({ "na\`me": "plain" });
-const controlIds = idsFor({ plain: "ok" });
-
-const leaked = pickedIds.join(",") !== "2";
-const fixed = pickedIds.join(",") === "2";
-const controls = controlIds.join(",") === "1";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/dialects/db2/query-generator.js b/src/dialects/db2/query-generator.js
-index 4ac3735..917db17 100644
---- a/src/dialects/db2/query-generator.js
-+++ b/src/dialects/db2/query-generator.js
-@@ -894,3 +894,3 @@ class Db2QueryGenerator extends AbstractQueryGenerator {
-   quoteIdentifier(identifier, force) {
--    return Utils.addTicks(Utils.removeTicks(identifier, '"'), '"');
-+    return \`"\${Utils.removeEnclosingTicks(identifier, '"').replace(/"/g, '""')}"\`;
-   }
-diff --git a/src/dialects/mariadb/query-generator.js b/src/dialects/mariadb/query-generator.js
-index ac427cb..8a3e7e5 100644
---- a/src/dialects/mariadb/query-generator.js
-+++ b/src/dialects/mariadb/query-generator.js
-@@ -64,3 +64,4 @@ class MariaDBQueryGenerator extends MySQLQueryGenerator {
-   quoteIdentifier(identifier, force) {
--    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
-+    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
-+    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
-   }
-diff --git a/src/dialects/mssql/query-generator.js b/src/dialects/mssql/query-generator.js
-index edc0a86..89d65ad 100644
---- a/src/dialects/mssql/query-generator.js
-+++ b/src/dialects/mssql/query-generator.js
-@@ -1044,3 +1044,5 @@ class MSSQLQueryGenerator extends AbstractQueryGenerator {
-   quoteIdentifier(identifier, force) {
--    return \`[\${identifier.replace(/[[\\]']+/g, '')}]\`;
-+    const isEnclosed = identifier.length > 1 && identifier.startsWith('[') && identifier.endsWith(']');
-+    const rawIdentifier = isEnclosed ? identifier.slice(1, -1) : identifier;
-+    return \`[\${rawIdentifier.replace(/]/g, ']]').replace(/'/g, '')}]\`;
-   }
-diff --git a/src/dialects/mysql/query-generator.js b/src/dialects/mysql/query-generator.js
-index 13c549b..ce17c19 100644
---- a/src/dialects/mysql/query-generator.js
-+++ b/src/dialects/mysql/query-generator.js
-@@ -589,3 +589,4 @@ class MySQLQueryGenerator extends AbstractQueryGenerator {
-   quoteIdentifier(identifier, force) {
--    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
-+    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
-+    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
-   }
-diff --git a/src/dialects/oracle/query-generator.js b/src/dialects/oracle/query-generator.js
-index 5a2a564..f8f5634 100644
---- a/src/dialects/oracle/query-generator.js
-+++ b/src/dialects/oracle/query-generator.js
-@@ -1246,3 +1246,3 @@ export class OracleQueryGenerator extends AbstractQueryGenerator {
-     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
--    const rawIdentifier = Utils.removeTicks(identifier, '"');
-+    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
-     const regExp = /^(([\\w][\\w\\d_]*))$/g;
-@@ -1262,3 +1262,3 @@ export class OracleQueryGenerator extends AbstractQueryGenerator {
-     }
--    return Utils.addTicks(rawIdentifier, '"');
-+    return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
-   }
-diff --git a/src/dialects/postgres/query-generator.js b/src/dialects/postgres/query-generator.js
-index 0cf9370..a7bd9b7 100644
---- a/src/dialects/postgres/query-generator.js
-+++ b/src/dialects/postgres/query-generator.js
-@@ -939,3 +939,3 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
-     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
--    const rawIdentifier = Utils.removeTicks(identifier, '"');
-+    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
- 
-@@ -953,3 +953,3 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
-       // this way. Hence, we strip quotes if we don't want case sensitivity.
--      return Utils.addTicks(rawIdentifier, '"');
-+      return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
-     }
-diff --git a/src/dialects/snowflake/query-generator.js b/src/dialects/snowflake/query-generator.js
-index 6db8532..5b58170 100644
---- a/src/dialects/snowflake/query-generator.js
-+++ b/src/dialects/snowflake/query-generator.js
-@@ -667,3 +667,3 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
-     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
--    const rawIdentifier = Utils.removeTicks(identifier, '"');
-+    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '"');
- 
-@@ -681,3 +681,3 @@ class SnowflakeQueryGenerator extends AbstractQueryGenerator {
-       // this way. Hence, we strip quotes if we don't want case sensitivity.
--      return Utils.addTicks(rawIdentifier, '"');
-+      return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
-     }
-diff --git a/src/dialects/sqlite/query-generator.js b/src/dialects/sqlite/query-generator.js
-index 55bd864..db6282b 100644
---- a/src/dialects/sqlite/query-generator.js
-+++ b/src/dialects/sqlite/query-generator.js
-@@ -480,3 +480,4 @@ class SQLiteQueryGenerator extends MySqlQueryGenerator {
-   quoteIdentifier(identifier, force) {
--    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
-+    const rawIdentifier = Utils.removeEnclosingTicks(identifier, '\`');
-+    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
-   }
-diff --git a/src/utils.d.ts b/src/utils.d.ts
-index 92220ab..cd892f8 100644
---- a/src/utils.d.ts
-+++ b/src/utils.d.ts
-@@ -73,2 +73,3 @@ export function addTicks(s: string, tickChar?: string): string;
- export function removeTicks(s: string, tickChar?: string): string;
-+export function removeEnclosingTicks(s: string, tickChar?: string): string;
- 
-diff --git a/src/utils.js b/src/utils.js
-index 9bc4310..a8fa73e 100644
---- a/src/utils.js
-+++ b/src/utils.js
-@@ -367,2 +367,9 @@ exports.removeTicks = removeTicks;
- 
-+function removeEnclosingTicks(s, tickChar) {
-+  tickChar = tickChar || TICK_CHAR;
-+  const isEnclosed = s.length > 1 && s.startsWith(tickChar) && s.endsWith(tickChar);
-+  return isEnclosed ? s.slice(1, -1) : s;
-+}
-+exports.removeEnclosingTicks = removeEnclosingTicks;
-+
- /**
-`,
-  },
-  {
-    name: "sequelize-json-old",
-    version: "6.37.8",
-    file: "src/dialects/abstract/query-generator.js",
-    line: 1249,
-    project: "sequelize",
-    slug: "sequelize-sqlite-json-path",
-    title: "A sqlite json path segment is left unquoted so a dotted key reads another path",
-    summary:
-      "The json where clause that mysql, mariadb and sqlite share joins the path segments with dots. Only mysql wraps each segment in double quotes. On sqlite a key that contains a dot is read as two nested levels, and a key that contains a bracket is read as an array index. A filter on a flattened json column therefore returns rows whose nested value happens to equal the value asked for. It raises no error. No CVE covers 6.37.8.",
-    example:
-      "The record stores two rows whose json column holds both a literal `a.b` key and a nested `a.b`. It filters on the literal key and runs the generated SQL in sqlite. On 6.37.8 the path is `$.a.b` and the nested value decides, returning the other row. With the record's patch the path quotes the segment. The plain key and column filters keep their results.",
-    cause:
-      "The segments are quoted only for mysql. Otherwise they are joined into a path that sqlite reads segment by segment, ending a label at a dot and starting an index at a bracket. The patch quotes the sqlite segments that are not plain words, leaving every existing plain path byte identical.",
-    action: "SplitJsonPath()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noWrongRowJson",
-    property:
-      "The record filters a json column on a dotted key and on a plain key plus a column. `noWrongRowJson` requires the dotted filter to return its own row. The other filters must keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <SplitJsonPath>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-sequelize.mjs",
-    dependencies: [
-      "debug@4.4.3",
-      "dottie@2.0.7",
-      "inflection@1.13.4",
-      "lodash@4.18.1",
-      "moment@2.31.0",
-      "moment-timezone@0.5.48",
-      "ms@2.1.3",
-      "pg-connection-string@2.14.1",
-      "pg-hstore@2.3.4",
-      "retry-as-promised@7.1.1",
-      "semver@7.8.6",
-      "sequelize-pool@7.1.0",
-      "toposort-class@1.0.1",
-      "underscore@1.13.8",
-      "uuid@8.3.2",
-      "validator@13.15.35",
-      "wkx@0.5.0",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const SplitJsonPath = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noWrongRowJson = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import { DatabaseSync } from "node:sqlite";
-
-const loaded = await import("./module.js");
-const thing = loaded.default ?? loaded;
-
-const database = new DatabaseSync(":memory:");
-database.exec("CREATE TABLE items (id INTEGER, meta TEXT)");
-database.exec(
-  'INSERT INTO items VALUES (1, \\'{"a.b":1,"a":{"b":2},"plain":5}\\'), (2, \\'{"a.b":2,"a":{"b":1},"plain":6}\\')',
-);
-
-function idsFor(where) {
-  return database
-    .prepare(thing.buildJsonWhereSql(where))
-    .all()
-    .map((row) => row.id);
-}
-
-const pickedIds = idsFor({ meta: { "a.b": 1 } });
-const controlPlainIds = idsFor({ meta: { plain: 5 } });
-const controlColumnIds = idsFor({ id: 2 });
-
-const leaked = pickedIds.join(",") !== "1";
-const fixed = pickedIds.join(",") === "1";
-const controls = controlPlainIds.join(",") === "1" && controlColumnIds.join(",") === "2";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/dialects/abstract/query-generator.js b/src/dialects/abstract/query-generator.js
-index 56f7770..a13ef42 100644
---- a/src/dialects/abstract/query-generator.js
-+++ b/src/dialects/abstract/query-generator.js
-@@ -1256,2 +1256,10 @@ class QueryGenerator {
- 
-+        if (this.dialect === 'sqlite') {
-+          paths = paths.map(subPath => {
-+            return /^[\\w-]+$/.test(subPath)
-+              ? subPath
-+              : \`"\${subPath.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"')}"\`;
-+          });
-+        }
-+
-         pathStr = this.escape(['$']
 `,
   },
   {
@@ -278048,406 +280011,6 @@ index e61c7cc..1a5a70a 100644
 `,
   },
   {
-    name: "litssr-raw-old",
-    version: "4.1.0",
-    file: "packages/labs/ssr/src/lib/render-value.ts",
-    line: 784,
-    project: "@lit-labs/ssr",
-    slug: "lit-ssr-script-rawtext-escape",
-    title: "A value written into a script element is entity escaped",
-    summary:
-      "The server renderer writes every child value through the markup escaper. That includes a value bound inside a non executable script element. The html parser reads the text of that element as raw text and never decodes entities in it. A serialized json data block therefore comes out with quoted and ampersanded text. No client can parse it, and the documented data script use case silently loses its data. No CVE covers 4.1.0.",
-    example:
-      "The record renders a json data block into a script, then the same value into a div, an attribute, a textarea and a title. On 4.1.0 the script text is escaped and fails to parse. With the record's patch it parses back to the value and carries no closing tag. The four ordinary contexts keep their escapes.",
-    cause:
-      "The child part opcode carries no record of being inside a raw text element, so the renderer escapes every primitive as markup. That is right for markup and for the two rcdata elements but wrong where the parser decodes nothing. The patch marks the script child part and escapes only its closing tag, which is valid inside a javascript or json string.",
-    action: "RenderRawTextScript()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noLeak",
-    property:
-      "The record renders one value into a script and into four ordinary contexts. `noLeak` requires the script text to parse back to the value. The four contexts must keep their escapes.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RenderRawTextScript>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-litssr.ts",
-    dependencies: [
-      "lit@3.3.3",
-      "lit-html@3.3.3",
-      "lit-element@4.2.2",
-      "@lit/reactive-element@2.1.2",
-      "@lit-labs/ssr-client@1.1.8",
-      "@lit-labs/ssr-dom-shim@1.6.0",
-      "parse5@7.3.0",
-      "@parse5/tools@0.3.0",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RenderRawTextScript = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noLeak = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const mod = loaded.default ?? loaded;
-
-const tagged = (parts) => {
-  const strings = parts.slice();
-  strings.raw = parts.slice();
-  return strings;
-};
-
-const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escapeForCheck = (s) => s.replace(/[&<>"']/g, (c) => ENTITIES[c]);
-
-const payload = { msg: 'Tom & Jerry <3 "quoted" \\'single\\'', tail: "</script>" };
-const json = JSON.stringify(payload);
-
-const renderTo = async (template, values) =>
-  await mod.collectResult(mod.render(mod.html(tagged(template), ...values)));
-
-const scriptMarkup = await renderTo(
-  ['<script type="application/json" id="data">', "</script>"],
-  [json],
-);
-const textStart = scriptMarkup.indexOf(">") + 1;
-const scriptText = scriptMarkup.slice(textStart, scriptMarkup.lastIndexOf("</script>"));
-let roundTrips = false;
-try {
-  roundTrips = JSON.stringify(JSON.parse(scriptText)) === json;
-} catch (error) {
-  roundTrips = false;
-}
-const isClosedOnce = scriptMarkup.split("</script>").length === 2;
-const isTextUnbroken = !scriptText.includes("</script");
-
-const leaked = !roundTrips;
-const fixed = roundTrips && isClosedOnce && isTextUnbroken;
-
-const textMarkup = await renderTo(["<div>", "</div>"], [json]);
-const attrMarkup = await renderTo(['<div title="', '"></div>'], [json]);
-const textareaMarkup = await renderTo(["<textarea>", "</textarea>"], [json]);
-const titleMarkup = await renderTo(["<title>", "</title>"], [json]);
-const escaped = escapeForCheck(json);
-const controls =
-  textMarkup === "<div>" + escaped + "</div>" &&
-  attrMarkup === '<div title="' + escaped + '"></div>' &&
-  textareaMarkup === "<textarea>" + escaped + "</textarea>" &&
-  titleMarkup === "<title>" + escaped + "</title>";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/labs/ssr/src/lib/render-value.ts b/packages/labs/ssr/src/lib/render-value.ts
-index 36484e3d..a8b75e24 100644
---- a/packages/labs/ssr/src/lib/render-value.ts
-+++ b/packages/labs/ssr/src/lib/render-value.ts
-@@ -47,3 +47,6 @@ import {
- 
--import {escapeHtml} from './util/escape-html.js';
-+import {
-+  escapeHtml,
-+  escapeRawTextScript,
-+} from './util/escape-html.js';
- 
-@@ -126,2 +129,7 @@ type ChildPartOp = {
-   useCustomElementInstance?: boolean;
-+  /**
-+   * Set when the part is inside a raw text element, whose text the HTML parser
-+   * does not decode character references in.
-+   */
-+  rawText?: boolean;
- };
-@@ -618,2 +626,3 @@ const getTemplateOpcodes = (result: TemplateResult) => {
-                 useCustomElementInstance: false,
-+                rawText: node.tagName === 'script',
-               });
-@@ -712,3 +721,4 @@ export function renderValue(
-   renderInfo: RenderInfo,
--  hydratable = true
-+  hydratable = true,
-+  rawText = false
- ): ThunkedRenderResult {
-@@ -779,8 +789,7 @@ export function renderValue(
-       for (const item of value) {
--        result.push(() => renderValue(item, renderInfo, hydratable));
-+        result.push(() => renderValue(item, renderInfo, hydratable, rawText));
-       }
-     } else {
--      result.push(
--        escapeHtml(typeof value === 'string' ? value : String(value))
--      );
-+      const text = typeof value === 'string' ? value : String(value);
-+      result.push(rawText ? escapeRawTextScript(text) : escapeHtml(text));
-     }
-@@ -842,3 +851,8 @@ And the inner template was:
-           }
--          return renderValue(value, renderInfo, isValueHydratable);
-+          return renderValue(
-+            value,
-+            renderInfo,
-+            isValueHydratable,
-+            op.rawText
-+          );
-         });
-diff --git a/packages/labs/ssr/src/lib/util/escape-html.ts b/packages/labs/ssr/src/lib/util/escape-html.ts
-index c9469f22..085b9ca4 100644
---- a/packages/labs/ssr/src/lib/util/escape-html.ts
-+++ b/packages/labs/ssr/src/lib/util/escape-html.ts
-@@ -24 +24,10 @@ const replacer = (char: string) =>
- export const escapeHtml = (str: string) => str.replace(/[&<>"']/g, replacer);
-+
-+/**
-+ * Escapes a value for the text of a raw text element (\`<script>\`), which the
-+ * HTML parser does not decode character references in. Only the closing tag
-+ * can end the element early, so the "s" of "</script" is written as its
-+ * Unicode escape, which decodes back inside a JavaScript or JSON string.
-+ */
-+export const escapeRawTextScript = (str: string) =>
-+  str.replace(/(<\\/)script/gi, '$1\\\\u0073cript');
-`,
-  },
-  {
-    name: "solidssr-script-old",
-    version: "2.0.5",
-    file: "packages/babel-plugin/src/ssr/element.ts",
-    line: 199,
-    project: "solid-js",
-    slug: "solid-ssr-script-rawtext-breakout",
-    title:
-      "A script element's dynamic child is written raw, so a closing tag in the value ends the element",
-    summary:
-      "The ssr compiler marks script and style children as raw text and emits the value with no escaping at all. A value that contains the element's own closing tag ends it early, and everything after is parsed as markup. A single attacker controlled string inside a script can inject elements the page never wrote. Such a script can be a json ld block or an inline bootstrap object. No CVE covers 2.0.5.",
-    example:
-      "The record compiles three components, one with a script child, one with a text child and one with an attribute. It renders a value whose body holds a closing script tag and counts the closing tags in the output. On 2.0.5 the script closes early. With the record's patch the closing tag is escaped to a slash sequence that decodes back. The benign script body and the two escaping contexts keep their output.",
-    cause:
-      "The element transform marks a raw text element so its children are not entity escaped, which is right. But the child value is spliced in verbatim and can therefore contain the closing tag. The head path already neutralized the sequence while the body path did not. The patch routes the body, inner html and spread children paths through a helper that escapes the closing tag.",
-    action: "RenderScriptChild()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noScriptBreakout",
-    property:
-      "The record renders an attacker value, a benign value and two ordinary contexts. `noScriptBreakout` requires the script to contain no early closing tag. The benign body and the text and attribute contexts must keep their output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RenderScriptChild>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-solidssr.ts",
-    dependencies: [
-      "@babel/core@7.29.20",
-      "@babel/types@7.29.20",
-      "@babel/plugin-syntax-jsx@7.29.17",
-      "@babel/helper-module-imports@7.18.6",
-      "solid-js@2.0.5",
-      "@solidjs/signals@2.0.5",
-      "seroval@1.9.4",
-      "seroval-plugins@1.9.1",
-      "html-entities@2.3.3",
-      "parse5@7.3.0",
-      "@tsrx/core@0.1.63",
-      "csstype@3.2.4",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RenderScriptChild = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noScriptBreakout = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const fs = await import("node:fs/promises");
-const loaded = await import("./module.js");
-const mod = loaded.default ?? loaded;
-
-const TEMP = "./record-tmp-app.mjs";
-
-const compile = async () => {
-  const source =
-    "export function WithScript(props) { return <div><script>{props.code}</script></div>; }" +
-    "export function WithText(props) { return <div>{props.code}</div>; }" +
-    "export function WithAttr(props) { return <div title={props.code}></div>; }";
-  const output = mod.transform(source, { generate: "ssr" });
-  await fs.writeFile(TEMP, output.replace(/"@solidjs\\/web"/g, '"./module.js"'));
-  return await import(TEMP);
-};
-
-const app = await compile();
-const renderTo = async (component, value) =>
-  await mod.renderToString(() => component({ code: value }));
-
-const scriptTextOf = (html) => {
-  const openAt = html.indexOf("<script>") + "<script>".length;
-  return { text: html.slice(openAt, html.indexOf("</script>", openAt)), html };
-};
-
-const SOURCE = 'var s = "</script><img src=x onerror=alert(1)>";';
-
-const scripted = await renderTo(app.WithScript, SOURCE);
-const body = scriptTextOf(scripted);
-const isClosedEarly = scripted.indexOf("</script>", scripted.indexOf("</script>") + 1) !== -1;
-
-const leaked = isClosedEarly;
-const fixed = !isClosedEarly && body.text.replace(/<\\\\\\//g, "</") === SOURCE;
-
-const BENIGN = 'var s = "a & b < 3";';
-const benign = await renderTo(app.WithScript, BENIGN);
-const benignBody = scriptTextOf(benign);
-const textOut = await renderTo(app.WithText, SOURCE);
-const attrOut = await renderTo(app.WithAttr, SOURCE);
-const contentEscaped = SOURCE.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-const attrEscaped = SOURCE.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-const controls =
-  benignBody.text === BENIGN &&
-  benign === "<div><script>" + BENIGN + "</script></div>" &&
-  textOut === "<div>" + contentEscaped + "</div>" &&
-  attrOut === '<div title="' + attrEscaped + '"></div>';
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-await fs.unlink(TEMP);
-process.exit(0);
-`,
-    patch: `diff --git a/packages/babel-plugin/src/ssr/element.ts b/packages/babel-plugin/src/ssr/element.ts
-index 8b2283180..52ca57abb 100644
---- a/packages/babel-plugin/src/ssr/element.ts
-+++ b/packages/babel-plugin/src/ssr/element.ts
-@@ -198,4 +198,6 @@ export function transformElement(
-     !(path.node as { _foreignContent?: boolean })._foreignContent
--  )
-+  ) {
-     path.doNotEscape = true;
-+    path.rawTextTag = true;
-+  }
- 
-@@ -1164,2 +1166,3 @@ function transformChildren(
-   const doNotEscape = path.doNotEscape;
-+  const rawTextTag = path.rawTextTag;
-   const tagName = getTagName(path.node);
-@@ -1193,3 +1196,8 @@ function transformChildren(
-     if (child.exprs.length) {
--      if (!doNotEscape && !child.spreadElement)
-+      if (rawTextTag && !child.spreadElement)
-+        child.exprs[0] = t.callExpression(
-+          registerImportMethod(path, "escapeRawText"),
-+          [child.exprs[0] as babelTypes.Expression]
-+        );
-+      else if (!doNotEscape && !child.spreadElement)
-         child.exprs[0] = escapeExpression(path, child.exprs[0] as babelTypes.Expression)!;
-@@ -1254,3 +1262,4 @@ function createElement(
-     attributes = normalizeAttributes(path),
--    doNotEscape = path.doNotEscape;
-+    doNotEscape = path.doNotEscape,
-+    rawTextTag = path.rawTextTag;
- 
-@@ -1275,3 +1284,8 @@ function createElement(
-           memo.push(t.stringLiteral("<!--$-->"));
--        if (child.exprs.length && !doNotEscape && !child.spreadElement)
-+        if (child.exprs.length && rawTextTag && !child.spreadElement)
-+          child.exprs[0] = t.callExpression(
-+            registerImportMethod(path, "escapeRawText"),
-+            [child.exprs[0] as babelTypes.Expression]
-+          );
-+        else if (child.exprs.length && !doNotEscape && !child.spreadElement)
-           child.exprs[0] = escapeExpression(path, child.exprs[0] as babelTypes.Expression)!;
-diff --git a/packages/babel-plugin/src/types.ts b/packages/babel-plugin/src/types.ts
-index 948b11ae7..cfb7d795e 100644
---- a/packages/babel-plugin/src/types.ts
-+++ b/packages/babel-plugin/src/types.ts
-@@ -194,2 +194,3 @@ export interface TransformInfo {
-   doNotEscape?: boolean;
-+  rawTextTag?: boolean;
-   /** Child of a universal-rendered element: text feeds the host's
-diff --git a/packages/web/src/server.ts b/packages/web/src/server.ts
-index 05f08644d..19330adf3 100644
---- a/packages/web/src/server.ts
-+++ b/packages/web/src/server.ts
-@@ -1608,4 +1608,3 @@ function renderHeadTagMarkup(tag, props, identity, nonce) {
-   if (headBodyHook) body = headBodyHook(tag, props, body);
--  if (tag === "script") body = body.replace(/<\\/(script)/gi, "<\\\\/$1");
--  else if (tag === "style") body = escapeStyleContent(body);
-+  if (tag === "script" || tag === "style") body = escapeRawText(body);
-   else body = escape(body);
-@@ -5548,3 +5547,4 @@ export function ssrElement(tag, props, children, needsId, skip, attrs) {
-           if (prop === "children") childOwner = props;
--          else children = info.raw || prop === "innerHTML" ? props[prop] : escape(props[prop]);
-+          else if (info.raw) children = escapeRawText(props[prop]);
-+          else children = prop === "innerHTML" ? props[prop] : escape(props[prop]);
-         }
-@@ -5662,3 +5662,4 @@ export function ssrElement(tag, props, children, needsId, skip, attrs) {
- function spreadChildren(info, childOwner, children) {
--  if (childOwner !== null) children = info.raw ? childOwner.children : escape(childOwner.children);
-+  if (childOwner !== null)
-+    children = info.raw ? escapeRawText(childOwner.children) : escape(childOwner.children);
-   return typeof children === "function" ? children() : children;
-@@ -5948,2 +5949,14 @@ function escapeLate(fn) {
- 
-+/**
-+ * Neutralizes a raw text element's closing tag in a value written into it.
-+ * The parser decodes no character references in \`script\`/\`style\` content, so
-+ * entity escaping is not available there; the slash escape is valid in both a
-+ * JavaScript (or JSON) string and a CSS string, and decodes back to \`/\`.
-+ */
-+export function escapeRawText(value: any): any {
-+  if (typeof value === "function") return () => escapeRawText(value());
-+  if (Array.isArray(value)) return value.map(escapeRawText);
-+  return value == null ? "" : String(value).replace(/<\\/(script|style)/gi, "<\\\\/$1");
-+}
-+
- const ESCAPE_CONTENT = /[&<]/;
-@@ -6370,8 +6383,2 @@ function collectStreamStyles(key, tracking, headStyles) {
- 
--// \`</style\` inside content would close the tag early; escaping the slash is
--// valid CSS and neutralizes the sequence.
--function escapeStyleContent(content) {
--  return content.replace(/<\\/(style)/gi, "<\\\\/$1");
--}
--
- function renderInlineStyle(entry, nonce) {
-@@ -6386,3 +6393,3 @@ function renderInlineStyle(entry, nonce) {
-   const nonceHtml = hasNonce ? "" : nonceAttr(nonce, "style");
--  return \`<style\${nonceHtml} data-asset="\${escape(entry.id, true)}"\${attrs}>\${escapeStyleContent(
-+  return \`<style\${nonceHtml} data-asset="\${escape(entry.id, true)}"\${attrs}>\${escapeRawText(
-     entry.content
-`,
-  },
-  {
     name: "stylus-selector-old",
     version: "0.64.0",
     file: "lib/lexer.js",
@@ -278657,7 +280220,7 @@ index e07f3978..9120b94a 100644
     example:
       "The record removes `/1.0` from a three element array, removes `/-` from another and then removes `/1`. It also reads two escaped keys. On 0.6.2 the fractional token deletes an element and the dash token does not throw. With the record's patch both are rejected, and the plain index still removes its own element. The escaped keys keep their values.",
     cause:
-      "Any token is accepted as an index, because the unary plus turns a fraction into a truncated index and a dash into zero. The guard only rejects an empty token that is also not a number, which cannot happen. The patch tests the token against the canonical array index form before splicing.",
+      "Any token is accepted as an index, because the unary plus turns `1.0` into 1 and a dash into NaN, which the splice reads as index zero. The guard only rejects an empty token that is also not a number, which cannot happen. The patch tests the token against the canonical array index form before splicing.",
     action: "RemovePointer()",
     observation: "leaked",
     actual: true,
@@ -279317,218 +280880,6 @@ index accdc0a..66e9e85 100644
 `,
   },
   {
-    name: "koa-head-old",
-    version: "3.3.0",
-    file: "lib/response.js",
-    line: 276,
-    project: "koa",
-    slug: "koa-head-stream-length",
-    title: "A head request for a stream body answers with content length two",
-    summary:
-      "The response length getter falls through to a json string for any body that is not a string or a buffer. A stream or a response object stringifies to the two characters of an empty object. A head request for a stream body is therefore answered with a content length of two. The matching get sends the real body chunked with no length. A client, cache or load balancer that asks head for the size is told the resource is two bytes. Middleware that reads the response length sees two as well. No CVE covers 3.3.0.",
-    example:
-      "The record serves a five kilobyte stream and a five kilobyte string and asks for each with get and head. It reads the status, the length header, the transfer encoding and the body size. On 3.3.0 the stream head carries a length of two. With the record's patch it carries none, and the stream get stays chunked at five kilobytes. The string keeps its length in both methods.",
-    cause:
-      "The getter handles a string and a buffer and then measures the json string of whatever else it was given. For a stream or a response that is an empty object. The patch returns no length for those two body types, so the response goes out chunked.",
-    action: "SendHeadRequest()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "lengthMatchesBody",
-    property:
-      "The record requests a stream and a string with get and head. `lengthMatchesBody` requires the stream head to carry no length. The stream body and the string lengths must keep their values.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <SendHeadRequest>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-koa.js",
-    dependencies: [
-      "accepts@1.3.8",
-      "content-disposition@1.0.1",
-      "content-type@1.0.5",
-      "cookies@0.9.1",
-      "delegates@1.0.0",
-      "destroy@1.2.0",
-      "encodeurl@2.0.0",
-      "escape-html@1.0.3",
-      "fresh@0.5.2",
-      "http-assert@1.5.0",
-      "http-errors@2.0.1",
-      "koa-compose@4.1.0",
-      "mime-types@3.0.2",
-      "on-finished@2.4.1",
-      "parseurl@1.3.3",
-      "statuses@2.0.2",
-      "type-is@2.1.0",
-      "vary@1.1.2",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const SendHeadRequest = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const lengthMatchesBody = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const probe = loaded.probe;
-const result = await probe();
-
-const payloadLength = "5000";
-
-const leaked =
-  result.streamHead.contentLength !== undefined &&
-  result.streamHead.contentLength !== payloadLength;
-
-const fixed =
-  result.streamHead.contentLength === undefined &&
-  result.streamGet.bytes === 5000 &&
-  result.streamGet.transferEncoding === "chunked";
-
-const controls =
-  result.streamGet.status === 200 &&
-  result.streamGet.bytes === 5000 &&
-  result.streamGet.transferEncoding === "chunked" &&
-  result.streamHead.status === 200 &&
-  result.streamHead.bytes === 0 &&
-  result.stringGet.status === 200 &&
-  result.stringGet.contentLength === payloadLength &&
-  result.stringGet.bytes === 5000 &&
-  result.stringHead.status === 200 &&
-  result.stringHead.contentLength === payloadLength &&
-  result.stringHead.bytes === 0;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/response.js b/lib/response.js
-index f76321e..83b4a9a 100644
---- a/lib/response.js
-+++ b/lib/response.js
-@@ -275,2 +275,3 @@ module.exports = {
-     if (Buffer.isBuffer(body)) return body.length
-+    if (body instanceof ReadableStream || body instanceof Response) return undefined
-     return Buffer.byteLength(JSON.stringify(body))
-`,
-  },
-  {
-    name: "koabp-extend-old",
-    version: "6.1.0",
-    file: "src/body-parser.utils.ts",
-    line: 78,
-    project: "@koa/bodyparser",
-    slug: "koa-bodyparser-extend-types",
-    title: "Extending the media types replaces the defaults instead of adding to them",
-    summary:
-      "The parser combines the user's extra media types with the built in lists using a deep merge that merges arrays by index. The first custom type overwrites the plain json type. An app that registers one vendor json type then silently stops parsing ordinary json. The body arrives as an empty object instead of being rejected. A login or patch handler reads undefined fields and the request looks like an empty payload. The older package appends the extra types correctly, so this is a regression in the rewrite. No CVE covers 6.1.0.",
-    example:
-      "The record posts the same payload to a server that extends the json and form types, once with the plain type and once with the custom type. It also posts to a default server with the plain type. On 6.1.0 the plain json and form payloads with the extension arrive empty. With the record's patch all four parse, and the default server keeps its body.",
-    cause:
-      "The merge treats the arrays as objects keyed by index. The custom type replaces the first slot of the built in list, and the plain type is gone. The patch copies the defaults and appends each extended list, which leaves the built in types in place.",
-    action: "PostJsonBody()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "bodyIsParsed",
-    property:
-      "The record posts a plain and a custom type to an extended server and a plain type to a default one. `bodyIsParsed` requires every extended payload to parse. The default server must keep its body.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <PostJsonBody>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-koabp.js",
-    dependencies: ["koa@3.3.0", "co-body@6.2.0", "type-is@2.1.0", "lodash.merge@4.6.2"],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const PostJsonBody = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const bodyIsParsed = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const probe = loaded.probe;
-const result = await probe();
-
-const isParsed = (response) =>
-  response.status === 200 && response.body.body.user === "ada";
-
-const leaked =
-  result.extendedPlainJson.status === 200 &&
-  result.extendedPlainJson.body.body.user === undefined;
-
-const fixed =
-  isParsed(result.extendedPlainJson) &&
-  isParsed(result.extendedPlainForm) &&
-  isParsed(result.extendedCustomJson) &&
-  isParsed(result.extendedCustomForm);
-
-const controls =
-  isParsed(result.defaultPlainJson) &&
-  isParsed(result.extendedCustomJson) &&
-  isParsed(result.extendedCustomForm) &&
-  result.extendedPlainJson.status === 200 &&
-  result.extendedPlainForm.status === 200;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/body-parser.utils.ts b/src/body-parser.utils.ts
-index b65d94c..6a4a3b3 100644
---- a/src/body-parser.utils.ts
-+++ b/src/body-parser.utils.ts
-@@ -1,2 +1 @@
--import deepMerge from 'lodash.merge';
- import typeis from 'type-is';
-@@ -77,3 +76,10 @@ export function getMimeTypes(
-   };
--  const mimeTypes = deepMerge(defaultMimeTypes, extendTypes);
-+  const mimeTypes = {...defaultMimeTypes};
-+  for (const bodyType of supportedBodyTypes) {
-+    const extendedTypes = extendTypes[bodyType];
-+
-+    if (extendedTypes) {
-+      mimeTypes[bodyType] = [...mimeTypes[bodyType], ...extendedTypes];
-+    }
-+  }
- 
-`,
-  },
-  {
     name: "mongoose-emptyor-old",
     version: "9.13.6",
     file: "lib/cast.js",
@@ -280081,378 +281432,6 @@ index 135b591..9f7b5db 100644
 `,
   },
   {
-    name: "mysql-latin1-old",
-    version: "2.18.1",
-    file: "lib/protocol/Parser.js",
-    line: 25,
-    project: "mysql",
-    slug: "mysql-latin1-results",
-    title: "Result strings are decoded as utf-8 whatever the connection charset is",
-    summary:
-      "The connection charset is negotiated with the server, so a latin1 session receives latin1 bytes. But the row parser always decodes with utf-8, and every non ascii byte becomes the replacement character. The substitution is irreversible. A value ending in an accented letter comes back as four characters ending in the replacement character, and writing it back stores the wrong text. Column names are decoded the same way, so identifiers are corrupted too. No CVE covers 2.18.1.",
-    example:
-      "The record parses a latin1 row, an ascii row and a utf-8 row through the row packet parser with their matching column charsets. On 2.18.1 the latin1 value is replaced. With the record's patch it decodes to the accented text. The charset number, the ascii value and the utf-8 value keep their results.",
-    cause:
-      "The parser hard codes utf-8 and never reads the charset number the connection negotiated. Bytes outside ascii that are not valid utf-8 become the replacement character. The patch chooses latin1 for the collation numbers that name it and keeps utf-8 otherwise.",
-    action: "RunObservation()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsLatin1Bytes",
-    property:
-      "The record parses three rows with their column charsets. `keepsLatin1Bytes` requires the latin1 row to decode to its own text. The charset number, ascii and utf-8 rows must keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RunObservation>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-mysql.js",
-    dependencies: ["bignumber.js@9.0.0", "safe-buffer@5.1.2"],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RunObservation = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsLatin1Bytes = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { run } = loaded;
-
-const result = run();
-const CAFE = "caf\\u00e9";
-const REPLACED = "caf\\ufffd";
-
-const leaked = result.latin1Value === REPLACED && result.latin1Value.length === 4;
-const fixed = result.latin1Value === CAFE;
-const controls =
-  result.latin1CharsetNumber === 8 &&
-  result.latin1Ascii === "bar" &&
-  result.utf8Value === CAFE &&
-  result.utf8Value.length === 4;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/protocol/Parser.js b/lib/protocol/Parser.js
-index e72555f..f2d253b 100644
---- a/lib/protocol/Parser.js
-+++ b/lib/protocol/Parser.js
-@@ -8,2 +8,4 @@ var MUL_32BIT            = Math.pow(2, 32);
- var PACKET_HEADER_LENGTH = 4;
-+// latin1 collation numbers: Node decodes these bytes without another dependency
-+var LATIN1_CHARSET_NUMBERS = [5, 8, 15, 31, 34, 47, 48, 49, 94];
- 
-@@ -24,3 +26,5 @@ function Parser(options) {
-   this._nextPacketNumber  = 0;
--  this._encoding          = 'utf-8';
-+  this._encoding          = (options.config && LATIN1_CHARSET_NUMBERS.indexOf(options.config.charsetNumber) !== -1)
-+    ? 'latin1'
-+    : 'utf-8';
-   this._paused            = false;
-`,
-  },
-  {
-    name: "mariadb-date-old",
-    version: "3.5.5",
-    file: "lib/io/packet.js",
-    line: 349,
-    project: "mariadb",
-    slug: "mariadb-old-dates",
-    title:
-      "Dates in years one to ninety nine are decoded as nineteen oh one to nineteen ninety nine",
-    summary:
-      "A date or datetime whose year is between one and ninety nine is returned as the same day in nineteen hundred and one to nineteen ninety nine. Every decoder builds the value with the date constructor, which maps a two digit year onto the twentieth century. The value is wrong by nineteen hundred years and looks like a real date. After the read, a row dated double oh ninety nine is indistinguishable from one dated nineteen ninety nine. Text and binary protocols both return the shifted year. No CVE covers 3.5.5.",
-    example:
-      "The record decodes a text date, a binary date and a binary datetime in year ninety nine, plus a recent date and an ancient one. On 3.5.5 the old dates come back in nineteen ninety nine. With the record's patch they keep their year, and the recent and ancient dates keep theirs.",
-    cause:
-      "Each decoder passes the parts to the date constructor, which maps a year below one hundred onto nineteen hundred plus the year. The fast path that guards one decoder only moves the fault to its string fallback. The patch builds an epoch date and sets the parts explicitly, which keeps the year the server sent.",
-    action: "RunObservation()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsSmallYear",
-    property:
-      "The record decodes five dates. `keepsSmallYear` requires the three old values to keep their year. The recent and ancient dates must keep theirs.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RunObservation>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-mariadb.js",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RunObservation = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsSmallYear = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { run } = loaded;
-
-const result = run();
-const w = (date) => date.getFullYear() + "-" + (date.getMonth() + 1) + "-" + date.getDate();
-
-const leaked =
-  w(result.oldText) === "1999-6-15" &&
-  w(result.oldBinary) === "1999-6-15" &&
-  w(result.oldBinaryDateTime) === "1999-6-15" &&
-  result.oldBinaryDateTime.getHours() === 10;
-
-const fixed =
-  w(result.oldText) === "99-6-15" &&
-  w(result.oldBinary) === "99-6-15" &&
-  w(result.oldBinaryDateTime) === "99-6-15" &&
-  result.oldBinaryDateTime.getHours() === 10 &&
-  w(result.ancientText) === "1-1-1";
-
-const controls =
-  w(result.recentText) === "1999-6-15" &&
-  result.oldText instanceof Date &&
-  result.oldText.getHours() === 0 &&
-  result.recentText.getHours() === 0;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/io/packet.js b/lib/io/packet.js
-index 77594bc..a5b4825 100644
---- a/lib/io/packet.js
-+++ b/lib/io/packet.js
-@@ -348,3 +348,3 @@ class Packet {
-         if (year === 0 && month === 0 && day === 0) return null;
--        return new Date(year, month - 1, day);
-+        return dateFromParts(year, month, day, 0, 0, 0, 0);
-       }
-@@ -372,3 +372,3 @@ class Packet {
- 
--    return new Date(res[0], res[1] - 1, res[2]);
-+    return dateFromParts(res[0], res[1], res[2], 0, 0, 0, 0);
-   }
-@@ -394,3 +394,3 @@ class Packet {
-     //handle zero-date as null
--    return new Date(year, month, day);
-+    return dateFromParts(year, month + 1, day, 0, 0, 0, 0);
-   }
-@@ -439,6 +439,5 @@ class Packet {
-       if (valid) {
--        // year < 100, day that doesn't exist in the month, or any non-digit byte (resulting in
--        // NaN) are left to string parsing.
-+        // day that doesn't exist in the month, or any non-digit byte (resulting in NaN) are left
-+        // to string parsing.
-         if (
--          year >= 100 &&
-           month >= 1 &&
-@@ -451,3 +450,3 @@ class Packet {
-         ) {
--          return new Date(year, month - 1, day, hour, min, sec, ms);
-+          return dateFromParts(year, month, day, hour, min, sec, ms);
-         }
-@@ -493,3 +492,3 @@ class Packet {
-     if (year === 0 && month === 0 && day === 0 && hour === 0 && min === 0 && sec === 0 && microSec === 0) return null;
--    return new Date(year, month - 1, day, hour, min, sec, microSec / 1000);
-+    return dateFromParts(year, month, day, hour, min, sec, microSec / 1000);
-   }
-@@ -683,2 +682,13 @@ const daysInMonth = (year, month) =>
- 
-+/**
-+ * Date from local parts. The Date constructor maps a year of 0 to 99 onto 1900 + year, so the
-+ * parts are set explicitly to keep the year the server sent.
-+ */
-+const dateFromParts = (year, month, day, hour, min, sec, ms) => {
-+  const date = new Date(0);
-+  date.setFullYear(year, month - 1, day);
-+  date.setHours(hour, min, sec, ms);
-+  return date;
-+};
-+
- /**
-`,
-  },
-  {
-    name: "memfs-rm-old",
-    version: "4.80.1",
-    file: "packages/fs-core/src/Superblock.ts",
-    line: 849,
-    project: "memfs",
-    slug: "memfs-rm-symlink-target",
-    title: "Removing a symlink deletes the tree it points at and leaves the link behind",
-    summary:
-      "The remove helper resolves the path through its symlinks. Removing a symlink therefore deletes the tree the link points at and leaves a dangling link in its place. A caller that passes the volume a symlinked output directory loses files it never named. Removing a symlink to a directory without the recursive option also fails where node succeeds and keeps the target. No CVE covers 4.80.1.",
-    example:
-      "The record removes a symlink to a populated directory with and without the recursive option. It then removes a real tree, a missing path and a plain file. On 4.80.1 the target is gone and the link remains. With the record's patch the link is removed and the target kept. The other removals keep their results.",
-    cause:
-      "The remove path uses the lookup that walks to the final target. The delete is applied to the target in its own parent, and the link itself survives. The unlink path next to it uses a lookup that stops at the last component. The patch uses the same lookup as unlink, keeping the syscall label for the message.",
-    action: "RemoveSymlink()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsSymlinkTarget",
-    property:
-      "The record removes a symlink and five ordinary paths. `keepsSymlinkTarget` requires the target to survive and the link to go. The other removals must keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RemoveSymlink>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "_entry.ts",
-    dependencies: [
-      "@jsonjoy.com/buffers@17.65.0",
-      "@jsonjoy.com/json-pack@1.21.0",
-      "@jsonjoy.com/util@1.9.0",
-      "glob-to-regex.js@1.3.1",
-      "thingies@2.6.1",
-      "tree-dump@1.1.0",
-      "tslib@2.9.1",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RemoveSymlink = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsSymlinkTarget = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { Volume } = loaded;
-
-function getErrorCode(run) {
-  try {
-    run();
-    return "ok";
-  } catch (error) {
-    return error && error.code ? String(error.code) : "throw";
-  }
-}
-
-function isSymbolicLink(volume, path) {
-  try {
-    return volume.lstatSync(path).isSymbolicLink();
-  } catch (error) {
-    return false;
-  }
-}
-
-function createVolume() {
-  const volume = Volume.fromJSON({ "/out/index.html": "html", "/out/css/app.css": "css" });
-  volume.symlinkSync("/out", "/public");
-  return volume;
-}
-
-let leaked = false;
-let fixed = false;
-let controls = true;
-
-const nonRecursive = createVolume();
-const nonRecursiveCode = getErrorCode(() => nonRecursive.rmSync("/public"));
-
-const recursive = createVolume();
-getErrorCode(() => recursive.rmSync("/public", { recursive: true }));
-
-if (
-  !recursive.existsSync("/out/index.html") &&
-  isSymbolicLink(recursive, "/public") &&
-  nonRecursiveCode === "ERR_FS_EISDIR"
-) {
-  leaked = true;
-}
-
-const kept = createVolume();
-getErrorCode(() => kept.rmSync("/public", { recursive: true }));
-
-if (
-  kept.existsSync("/out/index.html") &&
-  kept.readFileSync("/out/css/app.css", "utf8") === "css" &&
-  !kept.existsSync("/public") &&
-  nonRecursiveCode === "ok"
-) {
-  fixed = true;
-}
-
-const tree = Volume.fromJSON({ "/tree/a.txt": "a", "/tree/sub/b.txt": "b", "/single.txt": "s" });
-tree.rmSync("/tree", { recursive: true });
-if (tree.existsSync("/tree") || !tree.existsSync("/single.txt")) controls = false;
-tree.rmSync("/single.txt");
-if (tree.existsSync("/single.txt")) controls = false;
-
-const missing = Volume.fromJSON({ "/keep.txt": "k" });
-if (getErrorCode(() => missing.rmSync("/gone")) !== "ENOENT") controls = false;
-if (getErrorCode(() => missing.rmSync("/gone", { force: true })) !== "ok") controls = false;
-if (getErrorCode(() => missing.rmSync("/keep.txt", { recursive: true })) !== "ok") controls = false;
-if (missing.existsSync("/keep.txt")) controls = false;
-
-const directory = Volume.fromJSON({ "/d/x.txt": "x" });
-if (getErrorCode(() => directory.rmSync("/d")) !== "ERR_FS_EISDIR") controls = false;
-if (!directory.existsSync("/d/x.txt")) controls = false;
-
-const alias = Volume.fromJSON({ "/real/deep/f.txt": "f" });
-alias.symlinkSync("/real", "/alias");
-if (alias.readFileSync("/alias/deep/f.txt", "utf8") !== "f") controls = false;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/fs-core/src/Superblock.ts b/packages/fs-core/src/Superblock.ts
-index 2650ef6..951a10a 100644
---- a/packages/fs-core/src/Superblock.ts
-+++ b/packages/fs-core/src/Superblock.ts
-@@ -848,3 +848,3 @@ export class Superblock {
-     try {
--      link = this.getResolvedLinkOrThrow(filename, 'lstat');
-+      link = this.getLinkOrThrow(filename, 'lstat');
-     } catch (err) {
-`,
-  },
-  {
     name: "memfs-rename-old",
     version: "4.80.1",
     file: "packages/fs-core/src/Superblock.ts",
@@ -280590,103 +281569,6 @@ index 2650ef6..6cd41ed 100644
      const name = basename(newPathFilename);
 -    const oldSteps = link.steps;
      link.name = name;
-`,
-  },
-  {
-    name: "handlebars-empty-old",
-    version: "4.7.10",
-    file: "lib/handlebars/helpers/block-helper-missing.js",
-    line: 10,
-    project: "handlebars",
-    slug: "handlebars-empty-section-truthy",
-    title: "A block section renders for an empty string",
-    summary:
-      "A block section whose value is the empty string renders its body, so gated output appears with nothing to gate. An attribute written inside a section over an empty url is emitted as an empty attribute. An inverse section that should provide a fallback stays hidden. The if helper in the same package treats the empty string as empty, so the two forms disagree on the same value. No CVE covers 4.7.10.",
-    example:
-      "The record renders a section and an inverse section over an empty string, an attribute guard, and seven ordinary values. On 4.7.10 the empty string renders the body and hides the fallback. With the record's patch both are empty. The true flag, the populated string, the false flag, the zero, the object, the escaped text and the list keep their output.",
-    cause:
-      "The missing block helper decides section truthiness itself and returns the inverse only for false, null, undefined and an empty list. The empty string reaches the body branch. The if helper uses an emptiness test that reports the empty string. The patch treats the empty string as empty there too and leaves zero alone, as the package documents.",
-    action: "TestEmptySection()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsEmptySectionEmpty",
-    property:
-      "The record renders a section and an inverse section over an empty string plus seven ordinary values. `keepsEmptySectionEmpty` requires the empty string to render nothing on both sides. The other values must keep their output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <TestEmptySection>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "lib/handlebars.js",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const TestEmptySection = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsEmptySectionEmpty = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const Handlebars = loaded.default ?? loaded;
-
-function render(template, data) {
-  return Handlebars.compile(template)(data);
-}
-
-const inverse = render("{{^id}}none{{/id}}", { id: "" });
-const positive = render("{{#flag}}yes{{/flag}}", { flag: "" });
-const attribute = render("<input{{#required}} required{{/required}}>", { required: "" });
-
-const truthy = render("<input{{#required}} required{{/required}}>", { required: true });
-const inverseValue = render("{{^id}}none{{/id}}", { id: "x" });
-const inverseFalse = render("{{^id}}none{{/id}}", { id: false });
-const zero = render("{{#n}}[{{n}}]{{/n}}", { n: 0 });
-const object = render("{{#user}}{{name}}{{/user}}", { user: { name: "Ada" } });
-const escaped = render("{{x}}", { x: "<b>" });
-const list = render("{{#xs}}{{this}}{{/xs}}", { xs: ["a", "b"] });
-
-const leaked = inverse === "" && positive === "yes" && attribute === "<input required>";
-
-const fixed = inverse === "none" && positive === "" && attribute === "<input>";
-
-const controls =
-  truthy === "<input required>" &&
-  inverseValue === "" &&
-  inverseFalse === "none" &&
-  zero === "[]" &&
-  object === "Ada" &&
-  escaped === "&lt;b&gt;" &&
-  list === "ab";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/handlebars/helpers/block-helper-missing.js b/lib/handlebars/helpers/block-helper-missing.js
-index 9aeea9b..cc52ccb 100644
---- a/lib/handlebars/helpers/block-helper-missing.js
-+++ b/lib/handlebars/helpers/block-helper-missing.js
-@@ -9,3 +9,3 @@ export default function(instance) {
-       return fn(this);
--    } else if (context === false || context == null) {
-+    } else if (context === false || context == null || context === '') {
-       return inverse(this);
 `,
   },
   {
@@ -280956,497 +281838,6 @@ index 36456f8..4035477 100644
 `,
   },
   {
-    name: "socketio-connect-old",
-    version: "4.8.4",
-    file: "packages/socket.io/lib/client.ts",
-    line: 283,
-    project: "socket.io",
-    slug: "socket-io-duplicate-connect",
-    title: "Duplicate connect packets open one socket each",
-    summary:
-      "A single polling payload may carry any number of connect packets. The server starts a full connection for each packet that arrives before the first one finishes, because the namespace map is filled only after an awaited step. One body of a thousand connect packets produces a thousand sockets, a thousand connection events and rooms for all of them. A single request costs hundreds of times its own size in memory inside the body limit. No CVE covers 4.8.4.",
-    example:
-      "The record opens a polling session and posts a thousand connect packets, then posts one packet and two packets for two namespaces. On 4.8.4 the batch opens a thousand connections. With the record's patch it opens one, and the single and two namespace cases keep their counts.",
-    cause:
-      "The guard for a new connection consults the namespace map. The map is filled only in the callback that runs after an awaited socket creation, so packets decoded during that await each start their own connection. The patch reserves the namespace before the await and releases it when the connection settles.",
-    action: "DuplicateConnect()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "atMostOneSocket",
-    property:
-      "The record posts a batch of connect packets, a single packet and two namespace packets. `atMostOneSocket` requires the batch to open one socket. The other cases must keep their counts.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <DuplicateConnect>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "packages/socket.io/wrapper.mjs",
-    dependencies: [
-      "engine.io@6.6.13",
-      "engine.io-parser@5.2.3",
-      "socket.io-parser@4.2.7",
-      "socket.io-adapter@2.5.9",
-      "debug@4.4.3",
-      "accepts@1.3.9",
-      "cors@2.8.6",
-      "ws@8.23.2",
-      "cookie@0.7.2",
-      "mime-types@2.1.35",
-      "negotiator@0.6.5",
-      "ms@2.1.3",
-      "object-assign@4.1.1",
-      "vary@1.1.2",
-      "@socket.io/component-emitter@3.1.2",
-      "typescript@5.9.3",
-      "@types/node@24.19.5",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const DuplicateConnect = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const atMostOneSocket = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import http from "node:http";
-import { Server } from "./module.js";
-
-const packets = 1000;
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function startServer() {
-  const io = new Server({ serveClient: false });
-  const counts = { root: 0, admin: 0 };
-  io.on("connection", () => counts.root++);
-  io.of("/admin").on("connection", () => counts.admin++);
-  const httpServer = http.createServer();
-  io.attach(httpServer);
-  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
-  const base =
-    "http://127.0.0.1:" + httpServer.address().port + "/socket.io/?EIO=4&transport=polling";
-  const stop = () => {
-    io.close();
-    httpServer.closeAllConnections();
-    httpServer.close();
-  };
-  return { io, counts, base, stop };
-}
-
-async function handshake(base) {
-  const res = await fetch(base);
-  const text = await res.text();
-  return JSON.parse(text.slice(1)).sid;
-}
-
-async function send(base, sid, body) {
-  const res = await fetch(base + "&sid=" + sid, {
-    method: "POST",
-    headers: { "content-type": "text/plain;charset=UTF-8" },
-    body,
-  });
-  return res.status === 200;
-}
-
-const duplicates = async () => {
-  const { io, counts, base, stop } = await startServer();
-  const sid = await handshake(base);
-  const body = new Array(packets).fill("40").join("\\x1e");
-  const status = await send(base, sid, body);
-  await wait(200);
-  const result = { status, connections: counts.root, sockets: io.of("/").sockets.size };
-  stop();
-  await wait(20);
-  return result;
-};
-
-const single = async () => {
-  const { io, counts, base, stop } = await startServer();
-  const sid = await handshake(base);
-  const status = await send(base, sid, "40");
-  await wait(200);
-  const result = { status, connections: counts.root, sockets: io.of("/").sockets.size };
-  stop();
-  await wait(20);
-  return result;
-};
-
-const twoNamespaces = async () => {
-  const { io, counts, base, stop } = await startServer();
-  const sid = await handshake(base);
-  const status = await send(base, sid, "40\\x1e40/admin");
-  await wait(200);
-  const result = {
-    status,
-    root: counts.root,
-    admin: counts.admin,
-    rootSockets: io.of("/").sockets.size,
-    adminSockets: io.of("/admin").sockets.size,
-  };
-  stop();
-  await wait(20);
-  return result;
-};
-
-const dup = await duplicates();
-const one = await single();
-const two = await twoNamespaces();
-
-const controls =
-  dup.status &&
-  one.status &&
-  two.status &&
-  one.connections === 1 &&
-  one.sockets === 1 &&
-  two.root === 1 &&
-  two.admin === 1 &&
-  two.rootSockets === 1 &&
-  two.adminSockets === 1;
-
-console.log(
-  JSON.stringify({
-    leaked: dup.connections !== 1,
-    fixed: dup.connections === 1 && dup.sockets === 1,
-    controls,
-  }),
-);
-process.exit(0);
-`,
-    patch: `diff --git a/packages/socket.io/lib/client.ts b/packages/socket.io/lib/client.ts
-index 08f4b1ec..66bae856 100644
---- a/packages/socket.io/lib/client.ts
-+++ b/packages/socket.io/lib/client.ts
-@@ -62,2 +62,3 @@ export class Client<
-   > = new Map();
-+  private pendingNsps: Set<string> = new Set();
-   private connectTimeout?: NodeJS.Timeout;
-@@ -167,4 +168,6 @@ export class Client<
-     const nsp = this.server.of(name);
-+    this.pendingNsps.add(nsp.name);
- 
-     nsp._add(this, auth, (socket) => {
-+      this.pendingNsps.delete(nsp.name);
-       this.sockets.set(socket.id, socket);
-@@ -200,2 +203,3 @@ export class Client<
-   ): void {
-+    this.pendingNsps.delete(socket.nsp.name);
-     if (this.sockets.has(socket.id)) {
-@@ -283,2 +287,6 @@ export class Client<
-     if (!socket && packet.type === PacketType.CONNECT) {
-+      if (this.pendingNsps.has(namespace)) {
-+        debug("already connecting to namespace %s", namespace);
-+        return;
-+      }
-       this.connect(namespace, authPayload);
-`,
-  },
-  {
-    name: "socketio-mw-old",
-    version: "4.8.4",
-    file: "packages/socket.io/lib/namespace.ts",
-    line: 245,
-    project: "socket.io",
-    slug: "socket-io-middleware-throw",
-    title: "A throwing auth middleware ends the server process",
-    summary:
-      "The namespace middleware is called inside an async function that nothing awaits and nothing guards. A synchronous throw, such as a string method on a non string auth field, becomes an unhandled rejection and node ends the process. One connect packet from an unauthenticated client kills the server, and the client never receives a connect error. No CVE covers 4.8.4.",
-    example:
-      "The record connects with an auth value of the wrong type through three middlewares. One throws, one rejects with an error, and one accepts. The record reads the replies and unhandled rejections. On 4.8.4 the throw leaves an unhandled rejection and no reply. With the record's patch the client receives a connect error, and the rejecting and accepting cases keep their replies.",
-    cause:
-      "The middleware is invoked with no try block inside the async connect path, and the promise that path returns is dropped. The throw escapes the connection that caused it. The patch catches a synchronous throw and routes it into the same next callback the middleware would call.",
-    action: "ThrowInConnectMiddleware()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "survivesMiddlewareThrow",
-    property:
-      "The record connects three times with different middleware and reads the replies and rejections. `survivesMiddlewareThrow` requires the throwing case to answer with a connect error. The other two must keep their replies.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ThrowInConnectMiddleware>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "packages/socket.io/wrapper.mjs",
-    dependencies: [
-      "engine.io@6.6.13",
-      "engine.io-parser@5.2.3",
-      "socket.io-parser@4.2.7",
-      "socket.io-adapter@2.5.9",
-      "debug@4.4.3",
-      "accepts@1.3.9",
-      "cors@2.8.6",
-      "ws@8.23.2",
-      "cookie@0.7.2",
-      "mime-types@2.1.35",
-      "negotiator@0.6.5",
-      "ms@2.1.3",
-      "object-assign@4.1.1",
-      "vary@1.1.2",
-      "@socket.io/component-emitter@3.1.2",
-      "typescript@5.9.3",
-      "@types/node@24.19.5",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ThrowInConnectMiddleware = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const survivesMiddlewareThrow = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import http from "node:http";
-import { Server } from "./module.js";
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const rejections = [];
-process.on("unhandledRejection", (reason) => rejections.push(String(reason)));
-
-async function startServer(middleware) {
-  const io = new Server({ serveClient: false });
-  io.use(middleware);
-  let connections = 0;
-  io.on("connection", () => connections++);
-  const httpServer = http.createServer();
-  io.attach(httpServer);
-  await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
-  const base =
-    "http://127.0.0.1:" + httpServer.address().port + "/socket.io/?EIO=4&transport=polling";
-  const stop = () => {
-    io.close();
-    httpServer.closeAllConnections();
-    httpServer.close();
-  };
-  return { io, base, stop, counts: () => connections };
-}
-
-async function connect(base, auth, waitMs) {
-  const sid = JSON.parse((await (await fetch(base)).text()).slice(1)).sid;
-  await fetch(base + "&sid=" + sid, {
-    method: "POST",
-    headers: { "content-type": "text/plain;charset=UTF-8" },
-    body: "40" + auth,
-  });
-  await wait(waitMs);
-  const poll = await fetch(base + "&sid=" + sid, { signal: AbortSignal.timeout(400) }).catch(
-    () => null,
-  );
-  return poll ? await poll.text() : "";
-}
-
-const throwsOnBadAuth = (socket, next) => {
-  if (socket.handshake.auth.token.startsWith("Bearer ")) return next();
-  next(new Error("unauthorized"));
-};
-
-const rejectsWithError = (socket, next) => {
-  if (typeof socket.handshake.auth.token !== "string") return next(new Error("bad token"));
-  next();
-};
-
-const bad = async () => {
-  const server = await startServer(throwsOnBadAuth);
-  rejections.length = 0;
-  const reply = await connect(server.base, '{"token":123}', 300);
-  const result = { reply, rejections: rejections.length, connections: server.counts() };
-  server.stop();
-  await wait(20);
-  return result;
-};
-
-const denied = async () => {
-  const server = await startServer(rejectsWithError);
-  rejections.length = 0;
-  const reply = await connect(server.base, '{"token":123}', 300);
-  const result = { reply, rejections: rejections.length, connections: server.counts() };
-  server.stop();
-  await wait(20);
-  return result;
-};
-
-const good = async () => {
-  const server = await startServer(throwsOnBadAuth);
-  rejections.length = 0;
-  const reply = await connect(server.base, '{"token":"Bearer abc"}', 300);
-  const result = { reply, rejections: rejections.length, connections: server.counts() };
-  server.stop();
-  await wait(20);
-  return result;
-};
-
-const badResult = await bad();
-const deniedResult = await denied();
-const goodResult = await good();
-
-const isConnectError = (reply) => reply.indexOf("44{") !== -1 || reply.indexOf("44,") !== -1;
-const isConnectAck = (reply) => reply.indexOf("40{") !== -1;
-
-const controls =
-  isConnectError(deniedResult.reply) &&
-  deniedResult.rejections === 0 &&
-  deniedResult.connections === 0 &&
-  isConnectAck(goodResult.reply) &&
-  goodResult.rejections === 0 &&
-  goodResult.connections === 1;
-
-console.log(
-  JSON.stringify({
-    leaked: badResult.rejections > 0 || !isConnectError(badResult.reply),
-    fixed: badResult.rejections === 0 && isConnectError(badResult.reply),
-    controls,
-  }),
-);
-process.exit(0);
-`,
-    patch: `diff --git a/packages/socket.io/lib/namespace.ts b/packages/socket.io/lib/namespace.ts
-index 72df7301..816dc197 100644
---- a/packages/socket.io/lib/namespace.ts
-+++ b/packages/socket.io/lib/namespace.ts
-@@ -244,3 +244,7 @@ export class Namespace<
-     function run(i: number) {
--      fns[i](socket, (err) => {
-+      let isCalled = false;
-+      const next = (err?: ExtendedError) => {
-+        if (isCalled) return;
-+        isCalled = true;
-+
-         // upon error, short-circuit
-@@ -253,3 +257,9 @@ export class Namespace<
-         run(i + 1);
--      });
-+      };
-+
-+      try {
-+        fns[i](socket, next);
-+      } catch (err) {
-+        next(err);
-+      }
-     }
-`,
-  },
-  {
-    name: "shellquote-hash-old",
-    version: "1.12.0",
-    file: "parse.js",
-    line: 293,
-    project: "shell-quote",
-    slug: "shell-quote-hash-arg",
-    title: "A hash inside a word ends the command line early",
-    summary:
-      "The parser ends an argument at any unquoted hash and turns the rest of the line into a comment, so every word after the hash disappears. Take a caller that splits a command string and spawns the words. It runs the child with the cut argument replaced by a comment object and without the arguments that followed. A url fragment or a format pattern holding a hash is enough to trigger it. No CVE covers 1.12.0.",
-    example:
-      "The record parses a command whose middle argument holds a fragment, then six ordinary lines. On 1.12.0 the argument and everything after it are lost. With the record's patch the fragment stays in its word and the six lines keep their parse.",
-    cause:
-      "The comment rule fires at every hash that is not quoted, wherever it sits in the word. But a hash begins a comment only where a word begins, which for the token being read is index zero. The patch reads the hash only there and drops the branch that returned the partial word list.",
-    action: "ParseHashWord()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "hashInWordDoesNotComment",
-    property:
-      "The record parses a word holding a hash and six ordinary lines. `hashInWordDoesNotComment` requires the word to keep its hash. The six lines must keep their parse.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ParseHashWord>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-shellquote.mjs",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ParseHashWord = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const hashInWordDoesNotComment = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const target = process.argv[2] ?? "./module.js";
-const loaded = await import(target);
-const parse = loaded.parse;
-
-const show = (entries) => JSON.stringify(entries);
-
-const got = show(parse("curl http://host/p#section --silent"));
-
-const leaked = got === '["curl","http://host/p",{"comment":"section --silent"}]';
-const fixed = got === '["curl","http://host/p#section","--silent"]';
-
-const controls =
-  show(parse("echo hi # note")) === '["echo","hi",{"comment":" note"}]' &&
-  show(parse("#only")) === '[{"comment":"only"}]' &&
-  show(parse("echo a\\\\#b")) === '["echo","a#b"]' &&
-  show(parse('echo "a#b"')) === '["echo","a#b"]' &&
-  show(parse("echo a b")) === '["echo","a","b"]' &&
-  show(parse("echo a;#b")) === '["echo","a",{"op":";"},{"comment":"b"}]';
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/parse.js b/parse.js
-index 4723f40..22cb6f8 100644
---- a/parse.js
-+++ b/parse.js
-@@ -292,8 +292,5 @@ function parseInternal(string, env, opts) {
- 				return /** @type {ControlOperator} */ ({ op: s });
--			} else if (hash.test(c)) {
-+			} else if (hash.test(c) && i === 0) {
- 				commented = true;
- 				var commentObj = { comment: string.slice(match.index + i + 1) };
--				if (out.length) {
--					return /** @type {const} */ ([out, commentObj]);
--				}
- 				return /** @type {const} */ ([commentObj]);
-`,
-  },
-  {
     name: "shellquote-glob-old",
     version: "1.12.0",
     file: "parse.js",
@@ -281455,7 +281846,7 @@ index 4723f40..22cb6f8 100644
     slug: "shell-quote-escaped-glob",
     title: "An escaped glob character is reported as a glob",
     summary:
-      "The parser marks a word as a glob even when every glob character in it is escaped. An argument written as a literal star is returned as a glob object. A caller that expands globs replaces it with every matching file. A caller that spawns the array passes a comment-like object in its place. The same fault breaks a round trip through the library's own quoting helper, which escapes the character to stop globbing. No CVE covers 1.12.0.",
+      "The parser marks a word as a glob even when every glob character in it is escaped. An argument written as a literal star is returned as a glob object. A caller that expands globs replaces it with every matching file. A caller that spawns the array passes a glob operator object in its place. The same fault breaks a round trip through the library's own quoting helper, which escapes the character to stop globbing. No CVE covers 1.12.0.",
     example:
       "The record parses a command whose last argument is an escaped star, then six controls. On 1.12.0 the escaped star is a glob object. With the record's patch it stays the literal text. The unescaped globs, the escaped double star, the quoted stars and the plain words keep their parse.",
     cause:
@@ -281721,243 +282112,6 @@ index 91fd7ad..952336f 100644
 -            mustQuote = true;
 -        }
          if (mustQuote) {
-`,
-  },
-  {
-    name: "serjs-proto-old",
-    version: "7.1.5",
-    file: "index.js",
-    line: 316,
-    project: "serialize-javascript",
-    slug: "serialize-javascript-proto-key",
-    title: "An own double underscore proto key is lost when the output is evaluated",
-    summary:
-      "A value whose json has an own proto key comes back different after the documented revival step. An object literal gives that key the prototype role instead of defining a property, and a primitive under it is dropped entirely. A caller that gates on a flag reads the value one level down as if it were its own. A payload the sender stored as nested data then authorizes the request. No CVE covers 7.1.5.",
-    example:
-      "The record serializes a value with a nested proto key and revives it with the documented expression. It does the same for a primitive key, four ordinary values and a json mode call. On 7.1.5 the key becomes the prototype or disappears. With the record's patch both keep the key as their own property. The plain value, the string that spells the key, the function and the json mode output keep their results.",
-    cause:
-      "The output is javascript source. In an object literal the proto key sets the prototype when the value is an object and does nothing when it is a primitive. The json parser that produced the value keeps it as a property. The patch writes that one key in computed form before the placeholders are expanded, and leaves json mode alone.",
-    action: "TestProtoKeyOwnProperty()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsProtoKeyOwn",
-    property:
-      "The record revives a nested proto key, a primitive proto key, a plain value, a string that spells the key, a function and a json mode output. `keepsProtoKeyOwn` requires the two proto keys to stay own properties. The other four must keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <TestProtoKeyOwnProperty>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-serjs.mjs",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const TestProtoKeyOwnProperty = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsProtoKeyOwn = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import { serialize } from "./module.js";
-
-const hasOwn = Object.prototype.hasOwnProperty;
-
-function revive(text) {
-  return eval("(" + text + ")");
-}
-
-const hostile = JSON.parse('{"name":"alice","__proto__":{"isAdmin":true}}');
-const revived = revive(serialize(hostile));
-
-const objectKeyLost = !hasOwn.call(revived, "__proto__") && revived.isAdmin === true;
-const objectKeyKept =
-  hasOwn.call(revived, "__proto__") &&
-  Object.getPrototypeOf(revived) === Object.prototype &&
-  revived.isAdmin === undefined &&
-  JSON.stringify(revived.__proto__) === '{"isAdmin":true}';
-
-const primitive = revive(serialize(JSON.parse('{"__proto__":5,"n":1}')));
-const primitiveKeyLost = !hasOwn.call(primitive, "__proto__");
-const primitiveKeyKept =
-  hasOwn.call(primitive, "__proto__") && primitive.__proto__ === 5 && primitive.n === 1;
-
-const leaked = objectKeyLost || primitiveKeyLost;
-const fixed = objectKeyKept && primitiveKeyKept;
-
-const plain = { a: 1, b: [2, "3"], c: { d: null }, e: "</script>\\u2028" };
-const plainRoundTrip = JSON.stringify(revive(serialize(plain))) === JSON.stringify(plain);
-
-const colonValue = { a: '"__proto__":' };
-const colonKept = revive(serialize(colonValue)).a === '"__proto__":';
-
-const fn = function (x) {
-  return x < 1;
-};
-const fnKept = revive(serialize({ f: fn })).f(0) === true;
-
-const jsonText = serialize(hostile, { isJSON: true });
-const jsonParsed = JSON.parse(jsonText);
-const jsonKept = hasOwn.call(jsonParsed, "__proto__") && jsonParsed.__proto__.isAdmin === true;
-
-const controls = plainRoundTrip && colonKept && fnKept && jsonKept;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/index.js b/index.js
-index 7efb49e..977063e 100644
---- a/index.js
-+++ b/index.js
-@@ -23,2 +23,7 @@ var IS_ARROW_FUNCTION = /^(?:async(?:\\s|\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*\\n)+)?(?:\\([\\
- var UNSAFE_CHARS_REGEXP   = /[<>\\/\\u2028\\u2029]/g;
-+// In an object literal \`{"__proto__": v}\` sets the prototype (or drops \`v\`
-+// entirely when it is a primitive) instead of creating the own property that
-+// \`JSON.parse()\` produced, so the key is emitted in computed form. JSON.parse
-+// keeps the key either way, so \`isJSON\` output stays plain JSON.
-+var PROTO_KEY_REGEXP      = /"__proto__":/g;
- // Matches a script end tag (case-insensitive) for XSS protection: either a
-@@ -314,2 +319,8 @@ module.exports = function serialize(obj, options) {
- 
-+    // Before the placeholders are expanded, so that serialized function bodies
-+    // and the nested output of Map/Set/Date are left untouched.
-+    if (options.isJSON !== true) {
-+        str = str.replace(PROTO_KEY_REGEXP, '["__proto__"]:');
-+    }
-+
-     if (functions.length === 0 && regexps.length === 0 && dates.length === 0 && maps.length === 0 && sets.length === 0 && arrays.length === 0 && undefs.length === 0 && infinities.length === 0 && bigInts.length === 0 && urls.length === 0) {
-`,
-  },
-  {
-    name: "fjs-bool-old",
-    version: "8.0.0",
-    file: "lib/projection.js",
-    line: 193,
-    project: "fast-json-stringify",
-    slug: "fast-json-stringify-boolean-string",
-    title: "The string false is written as true for a boolean property",
-    summary:
-      "A property declared boolean is written from the truthiness of the value, and the string false is truthy. A value that arrives as text and is not validated first is serialized inverted. A boolean read back from a json column, a cache field or a form body reaches the client as true. A lock or an enabled flag that was off is reported as on. No CVE covers 8.0.0.",
-    example:
-      "The record builds a serializer for three properties and writes a value whose boolean is the string false. It repeats with true, false, null, a quoted string, a numeric string and one. On 8.0.0 the string false becomes true. With the record's patch it stays false, and the other six keep their output.",
-    cause:
-      "The generated code and the string serializer both branch on javascript truthiness, which only the empty string and the falsy primitives fail. The other coercions read the value. The patch reads the json spelling for that one string and leaves every other value alone.",
-    action: "TestBooleanString()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsBooleanMeaning",
-    property:
-      "The record serializes seven values through one schema. `keepsBooleanMeaning` requires the string false to stay false. The other six must keep their output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <TestBooleanString>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-fjs.mjs",
-    dependencies: [
-      "@fastify/merge-json-schemas@1.0.0",
-      "dequal@2.0.3",
-      "ajv@8.20.0",
-      "ajv-formats@3.0.1",
-      "fast-uri@4.2.4",
-      "json-schema-ref-resolver@4.0.0",
-      "rfdc@1.4.1",
-      "fast-deep-equal@3.1.3",
-      "json-schema-traverse@1.0.0",
-      "require-from-string@2.0.2",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const TestBooleanString = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsBooleanMeaning = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const fastJson = loaded.fastJson;
-
-const schema = {
-  type: "object",
-  properties: {
-    locked: { type: "boolean" },
-    label: { type: "string" },
-    count: { type: "integer" },
-  },
-};
-
-const stringify = fastJson(schema);
-
-const fromString = JSON.parse(stringify({ locked: "false", label: 'a"b', count: "7" }));
-
-const leaked = fromString.locked === true;
-const fixed = fromString.locked === false;
-
-const controls =
-  JSON.parse(stringify({ locked: true })).locked === true &&
-  JSON.parse(stringify({ locked: false })).locked === false &&
-  JSON.parse(stringify({ locked: null })).locked === false &&
-  fromString.label === 'a"b' &&
-  fromString.count === 7 &&
-  JSON.parse(stringify({ locked: 1 })).locked === true;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/projection.js b/lib/projection.js
-index a664b8e..2429c0a 100644
---- a/lib/projection.js
-+++ b/lib/projection.js
-@@ -192,3 +192,3 @@ function primitiveExpr (schema, src, pointerIdx) {
-     case 'integer': return \`asIntegerValue(\${src})\`
--    case 'boolean': return \`(\${src} ? true : false)\`
-+    case 'boolean': return \`asBooleanValue(\${src})\`
-   }
-@@ -497,2 +497,3 @@ const projectionHelpers = \`
-   }
-+  const asBooleanValue = (v) => v === 'false' ? false : v ? true : false
-   const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
-diff --git a/lib/serializer.js b/lib/serializer.js
-index e77b257..ebec3d7 100644
---- a/lib/serializer.js
-+++ b/lib/serializer.js
-@@ -182,2 +182,4 @@ module.exports = class Serializer {
-   asBoolean (bool) {
-+    // "false" is a non-empty string, so it is truthy: read the JSON spelling.
-+    if (bool === 'false') return 'false'
-     return bool && 'true' || 'false' // eslint-disable-line
 `,
   },
   {
@@ -282940,181 +283094,6 @@ index 8634cab16..9bfebe932 100644
 `,
   },
   {
-    name: "underscore-group-old",
-    version: "1.13.8",
-    file: "modules/groupBy.js",
-    line: 7,
-    project: "underscore",
-    slug: "underscore-groupby-proto",
-    title: "Grouping loses the bucket whose key is double underscore proto",
-    summary:
-      "The grouping helpers store each bucket with a plain assignment on a fresh object. A key named double underscore proto goes through the prototype accessor instead of creating a property. The group vanishes from the keys, count and json of the result. The returned object adopts the bucket array as its prototype, and the counting helper loses the count entirely. This is easy to miss because the bucket is still reachable through the accessor. No CVE covers 1.13.8.",
-    example:
-      "The record groups, counts and indexes values whose key is the built in name. It then groups three ordinary values and a key literally named constructor. On 1.13.8 the built in key is lost. With the record's patch it is an own property with its count and value. The ordinary, constructor and empty cases keep their results.",
-    cause:
-      "The accumulators are plain objects and the bucket is written with an assignment. For that one name the assignment invokes the inherited setter instead of defining a property. The patch defines the first bucket as an own property, which keeps the accumulator and every reader unchanged.",
-    action: "TestProtoKeyGroup()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "noLostBucket",
-    property:
-      "The record groups, counts and indexes a built in key plus five ordinary cases. `noLostBucket` requires the built in key to keep its bucket and the object its prototype. The ordinary cases must keep theirs.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <TestProtoKeyGroup>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-underscore.mjs",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const TestProtoKeyGroup = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const noLostBucket = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const underscore = loaded.default ?? loaded;
-
-const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
-
-const leaked = (() => {
-  const grouped = underscore.groupBy(["__proto__", "a"], (value) => value);
-  const counted = underscore.countBy(["__proto__", "__proto__", "a"], (value) => value);
-  const indexed = underscore.indexBy(
-    [
-      { k: "__proto__", v: 1 },
-      { k: "b", v: 2 },
-    ],
-    "k",
-  );
-  return (
-    !hasOwn(grouped, "__proto__") &&
-    Array.isArray(Object.getPrototypeOf(grouped)) &&
-    Object.keys(grouped).join() === "a" &&
-    !hasOwn(counted, "__proto__") &&
-    Object.keys(counted).join() === "a" &&
-    !hasOwn(indexed, "__proto__") &&
-    Object.keys(indexed).join() === "b"
-  );
-})();
-
-const fixed = (() => {
-  const grouped = underscore.groupBy(["__proto__", "a"], (value) => value);
-  const counted = underscore.countBy(["__proto__", "__proto__", "a"], (value) => value);
-  const indexed = underscore.indexBy(
-    [
-      { k: "__proto__", v: 1 },
-      { k: "b", v: 2 },
-    ],
-    "k",
-  );
-  return (
-    hasOwn(grouped, "__proto__") &&
-    Object.getPrototypeOf(grouped) === Object.prototype &&
-    Object.keys(grouped).sort().join() === "__proto__,a" &&
-    grouped["__proto__"].join() === "__proto__" &&
-    hasOwn(counted, "__proto__") &&
-    counted["__proto__"] === 2 &&
-    hasOwn(indexed, "__proto__") &&
-    indexed["__proto__"].v === 1
-  );
-})();
-
-const controls = (() => {
-  const grouped = underscore.groupBy([1, 2, 3], (value) => (value > 1 ? "big" : "small"));
-  const constructorKey = underscore.groupBy(["x"], () => "constructor");
-  const empty = underscore.groupBy([], () => "nothing");
-  return (
-    grouped.small.join() === "1" &&
-    grouped.big.join() === "2,3" &&
-    Object.keys(constructorKey).join() === "constructor" &&
-    constructorKey.constructor.join() === "x" &&
-    Object.keys(empty).length === 0 &&
-    Object.getPrototypeOf({}) === Object.prototype &&
-    Object.keys(Object.prototype).length === 0
-  );
-})();
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/modules/_setOwn.js b/modules/_setOwn.js
-new file mode 100644
-index 0000000..a6f5ea4
---- /dev/null
-+++ b/modules/_setOwn.js
-@@ -0,0 +1,11 @@
-+// Assigns \`value\` as an own, enumerable property of \`obj\`, even when \`key\`
-+// is \`__proto__\`; a plain assignment would write to the prototype instead.
-+export default function setOwn(obj, key, value) {
-+  Object.defineProperty(obj, key, {
-+    configurable: true,
-+    enumerable: true,
-+    value: value,
-+    writable: true
-+  });
-+  return obj;
-+}
-diff --git a/modules/countBy.js b/modules/countBy.js
-index 5d4cc7d..ef0170f 100644
---- a/modules/countBy.js
-+++ b/modules/countBy.js
-@@ -2,2 +2,3 @@ import group from './_group.js';
- import has from './_has.js';
-+import setOwn from './_setOwn.js';
- 
-@@ -7,3 +8,3 @@ import has from './_has.js';
- export default group(function(result, value, key) {
--  if (has(result, key)) result[key]++; else result[key] = 1;
-+  if (has(result, key)) result[key]++; else setOwn(result, key, 1);
- });
-diff --git a/modules/groupBy.js b/modules/groupBy.js
-index 2670958..0f992f3 100644
---- a/modules/groupBy.js
-+++ b/modules/groupBy.js
-@@ -2,2 +2,3 @@ import group from './_group.js';
- import has from './_has.js';
-+import setOwn from './_setOwn.js';
- 
-@@ -6,3 +7,3 @@ import has from './_has.js';
- export default group(function(result, value, key) {
--  if (has(result, key)) result[key].push(value); else result[key] = [value];
-+  if (has(result, key)) result[key].push(value); else setOwn(result, key, [value]);
- });
-diff --git a/modules/indexBy.js b/modules/indexBy.js
-index 8fb81ea..3a543ca 100644
---- a/modules/indexBy.js
-+++ b/modules/indexBy.js
-@@ -1,2 +1,3 @@
- import group from './_group.js';
-+import setOwn from './_setOwn.js';
- 
-@@ -5,3 +6,3 @@ import group from './_group.js';
- export default group(function(result, value, key) {
--  result[key] = value;
-+  setOwn(result, key, value);
- });
-`,
-  },
-  {
     name: "aws4-plus-old",
     version: "1.13.2",
     file: "aws4.js",
@@ -283466,143 +283445,6 @@ index 2f866d5..5cf668f 100644
 `,
   },
   {
-    name: "servehandler-304-old",
-    version: "6.1.8",
-    file: "src/index.js",
-    line: 766,
-    project: "serve-handler",
-    slug: "serve-handler-304-leak",
-    title: "Every not modified answer leaks the file descriptor it opened",
-    summary:
-      "The handler opens the file before it compares the request validator with the tag it just built. When they match it answers not modified and returns without ever reading the stream. Each conditional request therefore leaves a descriptor open. A client that revalidates a cached file grows the count until the process reaches the file limit. Browsers do this by themselves on a reload. No CVE covers 6.1.8.",
-    example:
-      "The record serves a file with tags enabled and requests it once. It then revalidates it a hundred times and counts the descriptors before and after, and repeats with plain downloads. On 6.1.8 the revalidating run grows the count by almost one per request. With the record's patch it stays flat. The first, cached, stale and plain requests keep their answers.",
-    cause:
-      "The not modified branch sits below the stream creation and returns after ending the response. The stream that was opened for the body is never destroyed and holds its descriptor. The patch destroys it on that branch, as the ordinary path does when the body ends.",
-    action: "NotModified()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "releasesEveryDescriptor",
-    property:
-      "The record revalidates a file a hundred times and downloads it a hundred times. `releasesEveryDescriptor` requires the revalidating run to leave the descriptor count flat. The answers must keep their statuses and bytes.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <NotModified>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/index.js",
-    dependencies: [
-      "bytes@3.0.0",
-      "content-disposition@0.5.2",
-      "mime-db@1.33.0",
-      "mime-types@2.1.18",
-      "minimatch@3.1.5",
-      "brace-expansion@1.1.22",
-      "balanced-match@1.0.2",
-      "concat-map@0.0.1",
-      "path-is-inside@1.0.2",
-      "path-to-regexp@3.3.0",
-      "range-parser@1.2.0",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const NotModified = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const releasesEveryDescriptor = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const http = await import("node:http");
-const fs = await import("node:fs");
-const handler = (await import("./module.js")).default;
-
-const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
-const count = () => fs.readdirSync("/dev/fd").length;
-
-const listen = () => {
-  const server = http.createServer((request, response) => {
-    handler(request, response, { public: ".", etag: true }).catch(() => response.end());
-  });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
-};
-
-const fetchFile = (server, etag) =>
-  new Promise((resolve) => {
-    const headers = {};
-    if (etag) headers["if-none-match"] = etag;
-    const request = http.request(
-      { host: "127.0.0.1", port: server.address().port, path: "/module.js", headers, agent },
-      (response) => {
-        const chunks = [];
-        response.on("data", (chunk) => chunks.push(chunk));
-        response.on("end", () =>
-          resolve({
-            status: response.statusCode,
-            etag: response.headers.etag,
-            bytes: Buffer.concat(chunks).length,
-          }),
-        );
-      },
-    );
-    request.on("error", () => resolve({ status: 0, etag: null, bytes: 0 }));
-    request.end();
-  });
-
-const server = await listen();
-const first = await fetchFile(server);
-const cached = await fetchFile(server, first.etag);
-const stale = await fetchFile(server, '"stale"');
-
-const beforePlain = count();
-for (let index = 0; index < 100; index++) await fetchFile(server);
-const plainGrew = count() - beforePlain;
-
-const beforeCached = count();
-for (let index = 0; index < 100; index++) await fetchFile(server, first.etag);
-const cachedGrew = count() - beforeCached;
-
-const leaked = cachedGrew >= 60;
-const fixed = cachedGrew <= 5;
-const controls =
-  first.status === 200 &&
-  first.etag !== null &&
-  first.bytes > 1000 &&
-  cached.status === 304 &&
-  stale.status === 200 &&
-  stale.bytes === first.bytes &&
-  plainGrew <= 10;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/index.js b/src/index.js
-index 4ab8997..1651446 100644
---- a/src/index.js
-+++ b/src/index.js
-@@ -766,2 +766,3 @@ module.exports = async (request, response, config = {}, methods = {}) => {
- 	if (request.headers.range == null && headers.ETag && headers.ETag === request.headers['if-none-match']) {
-+		stream.destroy();
- 		response.statusCode = 304;
-`,
-  },
-  {
     name: "smapsupport-block-old",
     version: "0.5.21",
     file: "source-map-support.js",
@@ -283700,283 +283542,6 @@ index 2942b5e..7290302 100644
 -  return lastMatch[1];
 +  return lastMatch[1] || lastMatch[2];
  };
-`,
-  },
-  {
-    name: "genmapping-dup-old",
-    version: "0.3.13",
-    file: "packages/gen-mapping/src/gen-mapping.ts",
-    line: 304,
-    project: "@jridgewell/gen-mapping",
-    slug: "gen-mapping-duplicate-sources",
-    title: "Regenerating a map keeps the old indexes after the sources are deduplicated",
-    summary:
-      "The constructor of a map from an existing map stores each source and name once but copies the segments unchanged. A map that lists the same source twice comes out with a shorter table while its segments still carry the old indexes. Those indexes point past the end or at another file. A consumer that walks the map then reports a missing source, or throws, for every mapping that used the duplicate. A bundler does exactly that walk when it chains an incoming map. No CVE covers 0.3.13.",
-    example:
-      "The record regenerates a map with a duplicated source and name, walks the result at the second segment, and repeats for a map with distinct sources. On 0.3.13 the walked segment has no source or name. With the record's patch it keeps its file, position and identifier, and the distinct map keeps its own.",
-    cause:
-      "The tables that hold sources and names drop duplicates. The segments are copied with their original indexes and nothing translates them, and the ignore list has the same fault. The patch records the index each source and name maps to and rewrites every segment and ignore entry with it.",
-    action: "RegenerateDuplicateMap()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsMappedIndexes",
-    property:
-      "The record regenerates a map with a duplicate and one without. `keepsMappedIndexes` requires the duplicate's segment to keep its source and name. The distinct map must keep its own.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RegenerateDuplicateMap>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-genmapping.mjs",
-    dependencies: [
-      "@jridgewell/sourcemap-codec@1.6.0",
-      "@jridgewell/resolve-uri@3.1.3",
-      "@jridgewell/trace-mapping@0.3.31",
-    ],
-
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RegenerateDuplicateMap = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsMappedIndexes = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const { fromMap, toEncodedMap, TraceMap, eachMapping, decodedMappings } = loaded;
-
-const input = {
-  version: 3,
-  sources: ["src/a.ts", "src/a.ts"],
-  names: ["alpha", "alpha"],
-  mappings: "AAAA,KCGEC",
-};
-
-const revived = toEncodedMap(fromMap(input));
-
-let mappedSource;
-let mappedName;
-eachMapping(new TraceMap(revived), (item) => {
-  if (item.generatedLine === 1 && item.generatedColumn === 5) {
-    mappedSource = item.source;
-    mappedName = item.name;
-  }
-});
-
-const leaked = mappedSource === undefined || mappedName === undefined;
-const fixed =
-  mappedSource === "src/a.ts" &&
-  mappedName === "alpha" &&
-  revived.sources.length === 1 &&
-  (revived.sourcesContent === undefined || revived.sourcesContent.length === revived.sources.length);
-
-const control = {
-  version: 3,
-  sources: ["src/a.ts", "src/b.ts"],
-  names: ["alpha", "beta"],
-  mappings: "AAAA,KCGEC",
-};
-const controlOut = toEncodedMap(fromMap(control));
-let controlSource;
-eachMapping(new TraceMap(controlOut), (item) => {
-  if (item.generatedLine === 1 && item.generatedColumn === 5) controlSource = item.source;
-});
-const controls =
-  controlSource === "src/b.ts" &&
-  controlOut.sources.length === 2 &&
-  decodedMappings(new TraceMap(controlOut)).length === 1;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/gen-mapping/src/gen-mapping.ts b/packages/gen-mapping/src/gen-mapping.ts
-index ecc878c..dc5f579 100644
---- a/packages/gen-mapping/src/gen-mapping.ts
-+++ b/packages/gen-mapping/src/gen-mapping.ts
-@@ -303,8 +303,55 @@ export function fromMap(input: SourceMapInput): GenMapping {
- 
--  putAll(cast(gen)._names, map.names);
--  putAll(cast(gen)._sources, map.sources as string[]);
--  cast(gen)._sourcesContent = map.sourcesContent || map.sources.map(() => null);
--  cast(gen)._mappings = decodedMappings(map) as GenMapping['_mappings'];
-+  // TraceMap keeps duplicate sources and names, but SetArray dedupes them, so
-+  // every index the mappings and the ignore list refer to must be translated.
-+  const sources = map.sources as string[];
-+  const sourcesIndexes = sources.map((source) => put(cast(gen)._sources, source));
-+  const namesIndexes = map.names.map((name) => put(cast(gen)._names, name));
-+
-+  const sourcesContent = cast(gen)._sourcesContent;
-+  const contents = map.sourcesContent;
-+  for (let i = 0; i < sources.length; i++) {
-+    const index = sourcesIndexes[i];
-+    if (sourcesContent[index] === undefined) {
-+      sourcesContent[index] = contents == null ? null : (contents[i] ?? null);
-+    }
-+  }
-+
-+  const decoded = decodedMappings(map);
-+  const mappings: SourceMapSegment[][] = [];
-+  for (let i = 0; i < decoded.length; i++) {
-+    const line = decoded[i];
-+    const out: SourceMapSegment[] = [];
-+    for (let j = 0; j < line.length; j++) {
-+      const segment = line[j];
-+      if (segment.length === 1) {
-+        out.push([segment[COLUMN]]);
-+        continue;
-+      }
-+      if (segment.length === 4) {
-+        out.push([
-+          segment[COLUMN],
-+          sourcesIndexes[segment[SOURCES_INDEX]],
-+          segment[SOURCE_LINE],
-+          segment[SOURCE_COLUMN],
-+        ]);
-+        continue;
-+      }
-+      out.push([
-+        segment[COLUMN],
-+        sourcesIndexes[segment[SOURCES_INDEX]],
-+        segment[SOURCE_LINE],
-+        segment[SOURCE_COLUMN],
-+        namesIndexes[segment[NAMES_INDEX]],
-+      ]);
-+    }
-+    mappings.push(out);
-+  }
-+  cast(gen)._mappings = mappings;
-+
-   // TODO: implement originalScopes/generatedRanges
--  if (map.ignoreList) putAll(cast(gen)._ignoreList, map.ignoreList);
-+  if (map.ignoreList) {
-+    for (let i = 0; i < map.ignoreList.length; i++) {
-+      put(cast(gen)._ignoreList, sourcesIndexes[map.ignoreList[i]]);
-+    }
-+  }
- 
-@@ -431,6 +478,2 @@ function removeEmptyFinalLines(mappings: SourceMapSegment[][]) {
- 
--function putAll<T extends string | number>(setarr: SetArray<T>, array: T[]) {
--  for (let i = 0; i < array.length; i++) put(setarr, array[i]);
--}
--
- function skipSourceless(line: SourceMapSegment[], index: number): boolean {
-`,
-  },
-  {
-    name: "katex-combine-old",
-    version: "0.19.1",
-    file: "src/buildCommon.ts",
-    line: 311,
-    project: "katex",
-    slug: "katex-combine-quadratic",
-    title: "Combining characters takes time quadratic in the length of the expression",
-    summary:
-      "Merging neighbouring glyphs removes each merged neighbour with a splice, so the work grows with the square of the expression length. A hundred and twenty thousand letters take about seven seconds. The patched build renders the same markup in a fraction of a second. A hostile one megabyte expression holds a browser tab or a request handler for minutes. The cost is invisible on the short expressions a test suite uses. No CVE covers 0.19.1.",
-    example:
-      "The record renders a hundred and twenty thousand letters against a one second budget. It then renders a two letter text and a binary expression for the controls. On 0.19.1 the long render takes several seconds. With the record's patch it finishes well inside the budget. The merged span, the two letter spans and the binary spacing keep their output.",
-    cause:
-      "Each merge shifts every element after it, so merging n characters performs n squared over two shifts. The patch keeps the same merge rules. It compacts the survivors into the front of the array in one pass before truncating it.",
-    action: "RenderToString()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "combinesInBudget",
-    property:
-      "The record renders a long text, a two letter text and a binary expression. `combinesInBudget` requires the long render to stay inside the budget while the merged and spaced outputs stay the same.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RenderToString>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "katex.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RenderToString = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const combinesInBudget = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `globalThis.__VERSION__ = "0.19.1";
-const loaded = await import("./module.js");
-const katex = loaded.default ?? loaded;
-
-const input = "a".repeat(120000);
-const start = Date.now();
-const markup = katex.renderToString(input, {});
-const elapsed = Date.now() - start;
-
-const slow = elapsed > 1000;
-const merged = markup.split('<span class="mord mathnormal">' + input + "</span>").length === 2;
-const separate = katex.renderToString("fa", {}).split('class="mord mathnormal"').length === 3;
-const spaced = katex.renderToString("a+b", {}).includes('class="mspace"');
-
-const leaked = slow;
-const fixed = !slow;
-const controls = merged && separate && spaced;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/buildCommon.ts b/src/buildCommon.ts
-index 4fbc9b3..b1f5fc6 100644
---- a/src/buildCommon.ts
-+++ b/src/buildCommon.ts
-@@ -296,5 +296,6 @@ const canCombine = (prev: SymbolNode, next: SymbolNode) => {
- export const tryCombineChars = (chars: HtmlDomNode[]): HtmlDomNode[] => {
--    for (let i = 0; i < chars.length - 1; i++) {
--        const prev = chars[i];
--        const next = chars[i + 1];
-+    let writeIndex = 0;
-+    for (let i = 0; i < chars.length; i++) {
-+        const next = chars[i];
-+        const prev = writeIndex > 0 ? chars[writeIndex - 1] : null;
-         if (prev instanceof SymbolNode
-@@ -310,6 +311,8 @@ export const tryCombineChars = (chars: HtmlDomNode[]): HtmlDomNode[] => {
-             prev.italic = next.italic;
--            chars.splice(i + 1, 1);
--            i--;
-+        } else {
-+            chars[writeIndex] = next;
-+            writeIndex++;
-         }
-     }
-+    chars.length = writeIndex;
-     return chars;
 `,
   },
   {
@@ -284091,117 +283656,6 @@ index e71b283..7226e61 100644
 +        ? error.toString()
 +        : "KaTeX parse error: Too deeply nested");
      node.setAttribute("style", \`color:\${options.errorColor}\`);
-`,
-  },
-  {
-    name: "imf-protoarg-old",
-    version: "12.2.1",
-    file: "packages/intl-messageformat/formatters.ts",
-    line: 160,
-    project: "intl-messageformat",
-    slug: "intl-messageformat-prototype-arg",
-    title: "An argument named after an object prototype member is filled from the prototype",
-    summary:
-      "A message can name an argument whose name the object prototype already provides. It then returns that inherited member instead of reporting the argument missing. A translation renders a function or the prototype object where text belongs. The same file already guards its select and plural lookups with an own property test. The plain argument path is the one that leaks. No CVE covers 12.2.1.",
-    example:
-      "The record formats messages that name two built in properties with no values, one with an own value, a plain interpolation, a missing argument and a plural. On 12.2.1 the two built in names yield the prototype member and no error. With the record's patch both report a missing value. The own value, plain text, missing case and plural keep their output.",
-    cause:
-      "The presence test walks the prototype chain, so every name the prototype provides counts as supplied. The value is read from the same walk. The patch tests for an own property, as the sibling branches do.",
-    action: "FormatArgument()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "reportsMissingArgument",
-    property:
-      "The record formats six messages. `reportsMissingArgument` requires the two built in names to report a missing value while the own value, plain text, missing argument and plural keep their output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <FormatArgument>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "packages/intl-messageformat/index.ts",
-    dependencies: [
-      "@formatjs/fast-memoize@3.1.8",
-      "@formatjs/icu-messageformat-parser@3.5.23",
-      "@formatjs/icu-skeleton-parser@2.1.13",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const FormatArgument = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const reportsMissingArgument = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const IntlMessageFormat = loaded.default ?? loaded;
-
-const run = (message, values) => {
-  try {
-    return { ok: true, value: new IntlMessageFormat(message, "en").format(values) };
-  } catch (error) {
-    return { ok: false, code: error.code, name: error.name };
-  }
-};
-
-const inheritedFunction = run("{toString}", {});
-const inheritedObject = run("{__proto__}", {});
-const ownValue = run("{toString}", { toString: "own" });
-const plain = run("Hi {name}", { name: "Ann" });
-const missing = run("{name}", {});
-const plural = run("{count, plural, one {# item} other {# items}}", { count: 2 });
-
-const leaked =
-  inheritedFunction.ok === true &&
-  typeof inheritedFunction.value === "function" &&
-  inheritedObject.ok === true &&
-  inheritedObject.value !== null &&
-  typeof inheritedObject.value === "object";
-
-const fixed =
-  inheritedFunction.ok === false &&
-  inheritedFunction.code === "MISSING_VALUE" &&
-  inheritedObject.ok === false &&
-  inheritedObject.code === "MISSING_VALUE";
-
-const controls =
-  ownValue.ok === true &&
-  ownValue.value === "own" &&
-  plain.ok === true &&
-  plain.value === "Hi Ann" &&
-  missing.ok === false &&
-  missing.code === "MISSING_VALUE" &&
-  plural.ok === true &&
-  plural.value === "2 items";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/intl-messageformat/formatters.ts b/packages/intl-messageformat/formatters.ts
-index 6d4e531..5a8e990 100644
---- a/packages/intl-messageformat/formatters.ts
-+++ b/packages/intl-messageformat/formatters.ts
-@@ -159,3 +159,3 @@ export function formatToParts<T>(
-     // Enforce that all required values are provided by the caller.
--    if (!(values && varName in values)) {
-+    if (!(values && Object.prototype.hasOwnProperty.call(values, varName))) {
-       throw new MissingValueError(varName, originalMessage)
 `,
   },
   {
@@ -284561,7 +284015,7 @@ index 620f563..15d9ac9 100644
     slug: "elliptic-recover-long-digest",
     title: "A public key recovered from a long digest is not the signer's",
     summary:
-      "With a digest longer than thirty two bytes the signer truncates it as the standard requires, while the recovery helper keeps every bit. Recovering a public key from that signature returns a different key even though verification of the same signature succeeds. A caller that identifies the signer by recovery authenticates the wrong key. No CVE covers 6.6.1.",
+      "With a digest longer than thirty two bytes the signer truncates it as the standard requires, while the recovery helper keeps every bit. Recovering a public key from that signature returns a different key even though verification of the same signature succeeds. A caller that identifies the signer by recovery gets a key that is not the signer's, so a valid signature is attributed to the wrong identity or rejected. No CVE covers 6.6.1.",
     example:
       "The record signs a thirty two byte digest and a thirty three byte one with one key, recovers both public keys and verifies both signatures. On 6.6.1 the short digest recovers the signer and the long one does not, while both signatures verify. With the record's patch both recover the signer. The short recovery and both verifications keep their results.",
     cause:
@@ -285196,543 +284650,6 @@ index 8e94b80..6cadc01 100755
 `,
   },
   {
-    name: "hproxyagent-target-old",
-    version: "9.1.0",
-    file: "packages/http-proxy-agent/src/index.ts",
-    line: 111,
-    project: "http-proxy-agent",
-    slug: "http-proxy-agent-slash-target",
-    title: "A request path that starts with two slashes is fetched from another host",
-    summary:
-      "The agent resolves the request path against the origin with the url constructor. A path that starts with two slashes is read as a network path reference, so its first segment becomes the authority of a different host. The proxy then fetches from that host while the headers the app set for its own host travel along. The response the app reads can come from somewhere else entirely. No CVE covers 9.1.0.",
-    example:
-      "The record sends one request through the agent to a local proxy with a two slash path and one with a plain path. It sends the two slash path straight to a local origin for comparison. On 9.1.0 the proxy receives an absolute url for the other host. With the record's patch it receives the path under the intended host. The direct request and the plain path keep their targets.",
-    cause:
-      "Resolving the path with the url constructor lets a leading double slash replace the authority. The path is only a path and the authority is the host that was dialled. The patch prefixes a dot so the first segment cannot be read as an authority.",
-    action: "RecordDoubleSlashTarget()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsOriginHost",
-    property:
-      "The record sends three requests. `keepsOriginHost` requires the two slash path to stay under the dialled host while the direct request and the plain path keep their targets.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RecordDoubleSlashTarget>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-hproxyagent.ts",
-    dependencies: ["agent-base@9.0.0", "debug@4.4.3", "ms@2.1.3", "proxy-agent-negotiate@1.1.0"],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RecordDoubleSlashTarget = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsOriginHost = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const outputs = await loaded.run();
-
-console.log(JSON.stringify({ leaked: outputs.leaked, fixed: outputs.fixed, controls: outputs.controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/http-proxy-agent/src/index.ts b/packages/http-proxy-agent/src/index.ts
-index 7ffb5a7..9e2518a 100644
---- a/packages/http-proxy-agent/src/index.ts
-+++ b/packages/http-proxy-agent/src/index.ts
-@@ -110,3 +110,6 @@ export class HttpProxyAgent<Uri extends string> extends Agent {
- 		const base = \`\${protocol}//\${hostname}\`;
--		const url = new URL(req.path, base);
-+		const url = new URL(
-+			req.path.startsWith('//') ? '.' + req.path : req.path,
-+			base
-+		);
- 		if (opts.port !== 80) {
-`,
-  },
-  {
-    name: "pacagent-port-old",
-    version: "9.1.1",
-    file: "packages/pac-proxy-agent/src/index.ts",
-    line: 245,
-    project: "pac-proxy-agent",
-    slug: "pac-proxy-agent-port-decision",
-    title: "The port is dropped before the pac script chooses a proxy",
-    summary:
-      "The url handed to the policy script never carries a non default port. The condition that should add it tests the default value, which is always set. A policy that sends one port to the proxy and the rest direct decides on the default port. A request meant for the proxy goes direct and skips its filtering and its log, or a direct request is sent to the proxy. No CVE covers 9.1.1.",
-    example:
-      "The record starts a proxy and two origins and uses a policy that proxies one origin port and sends the rest direct. It requests both ports through the agent. On 9.1.1 the proxied port goes direct. With the record's patch it goes through the proxy. The port the policy sends direct still reaches its origin.",
-    cause:
-      "The assignment tests the default port it just computed instead of the requested port. It is always true, so the port is never copied into the url the script evaluates. The patch compares the requested port with the default and passes it as a string.",
-    action: "RecordPacPortDecision()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "honoursPolicyPort",
-    property:
-      "The record requests one proxied port and one direct port. `honoursPolicyPort` requires the proxied port to reach the proxy while the direct port keeps its origin.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RecordPacPortDecision>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-pacagent.ts",
-    dependencies: [
-      "agent-base@9.0.0",
-      "ast-types@0.13.4",
-      "basic-ftp@6.2.6",
-      "data-uri-to-buffer@8.0.0",
-      "debug@4.4.3",
-      "degenerator@7.0.2",
-      "escodegen@2.1.0",
-      "esprima@4.0.1",
-      "estraverse@5.3.0",
-      "esutils@2.0.3",
-      "get-uri@8.0.2",
-      "http-proxy-agent@9.1.0",
-      "https-proxy-agent@9.1.0",
-      "ip-address@10.7.7",
-      "ms@2.1.3",
-      "netmask@2.1.3",
-      "pac-resolver@9.0.2",
-      "proxy-agent-negotiate@1.1.0",
-      "quickjs-wasi@3.10.0",
-      "smart-buffer@4.2.0",
-      "socks-proxy-agent@10.1.0",
-      "socks@2.8.11",
-      "source-map@0.6.1",
-      "tslib@2.9.1",
-    ],
-
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RecordPacPortDecision = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const honoursPolicyPort = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const outputs = await loaded.run();
-
-console.log(JSON.stringify({ leaked: outputs.leaked, fixed: outputs.fixed, controls: outputs.controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/pac-proxy-agent/src/index.ts b/packages/pac-proxy-agent/src/index.ts
-index a3a97d3..d7145f8 100644
---- a/packages/pac-proxy-agent/src/index.ts
-+++ b/packages/pac-proxy-agent/src/index.ts
-@@ -244,3 +244,5 @@ export class PacProxyAgent<Uri extends string> extends Agent {
- 			new URL(req.path, \`\${protocol}//\${host}\`),
--			defaultPort ? undefined : { port: opts.port }
-+			opts.port && Number(opts.port) !== defaultPort
-+				? { port: String(opts.port) }
-+				: undefined
- 		);
-`,
-  },
-  {
-    name: "fastify-charset-old",
-    version: "5.12.10",
-    file: "lib/content-type-parser.js",
-    line: 359,
-    project: "fastify",
-    slug: "fastify-charset-ignored",
-    title: "A string body is decoded as utf-8 whatever charset it declares",
-    summary:
-      "The framework reads the charset parameter of the request content type and never uses it. A body sent with a latin-1 or utf-16 charset reaches the handler with replacement characters or stray nul bytes. The decoded string is what the body schema validates and what handlers store. A client that declares another encoding stores mangled text or fails a comparison, with no error. No CVE covers 5.12.10.",
-    example:
-      "The record posts the same word in three charsets and once with no charset. It returns what the handler received plus a reference decoding. On 5.12.10 the latin-1 and utf-16 bodies arrive mangled. With the record's patch both arrive as the word. The utf-8 and uncharset bodies keep their text.",
-    cause:
-      "The body collector decodes every buffer as utf-8 at three sites. The parsed content type already exposes the declared charset and nothing reads it. The patch decodes with the declared charset when it is not utf-8.",
-    action: "TestProbe()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "honoursDeclaredCharset",
-    property:
-      "The record posts four bodies. `honoursDeclaredCharset` requires the latin-1 and utf-16 bodies to decode to their text while the utf-8 and default bodies keep theirs.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <TestProbe>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-fastify.ts",
-    dependencies: [
-      "@fastify/ajv-compiler@4.0.9",
-      "@fastify/error@4.3.0",
-      "@fastify/fast-json-stringify-compiler@5.2.0",
-      "@fastify/proxy-addr@5.1.3",
-      "@fastify/merge-json-schemas@0.2.2",
-      "ajv@8.20.0",
-      "ajv-formats@3.0.1",
-      "avvio@9.3.1",
-      "fast-json-stringify@7.4.1",
-      "fast-querystring@1.1.2",
-      "fast-uri@4.2.4",
-      "find-my-way@9.10.2",
-      "light-my-request@6.8.4",
-      "pino@10.4.0",
-      "process-warning@5.1.1",
-      "secure-json-parse@4.1.1",
-      "toad-cache@3.7.4",
-      "rfdc@1.4.1",
-      "semver@7.7.3",
-      "fast-deep-equal@3.1.3",
-      "fast-decode-uri-component@1.0.1",
-      "safe-regex2@5.0.0",
-      "ret@0.5.0",
-      "abstract-logging@2.0.1",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const TestProbe = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const honoursDeclaredCharset = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const result = await loaded.probe();
-const observed = result.observed;
-
-const leaked =
-  observed.utf16le === result.utf8DecodedUtf16 && observed.latin1 === result.utf8DecodedLatin1;
-
-const fixed = observed.utf16le === "café" && observed.latin1 === "café";
-
-const controls = observed.utf8 === "café" && observed.none === "café";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/content-type-parser.js b/lib/content-type-parser.js
-index caa898c..39db902 100644
---- a/lib/content-type-parser.js
-+++ b/lib/content-type-parser.js
-@@ -357,9 +357,11 @@ function rawBody (request, reply, options, parser, done) {
-       // split across chunks intact
-+      let received
-       if (chunks.length === 1 && mergedChunks.length === 0) {
--        body = chunks[0].toString('utf8')
-+        received = chunks[0]
-       } else if (chunks.length === 0 && mergedChunks.length === 1) {
--        body = mergedChunks[0].toString('utf8')
-+        received = mergedChunks[0]
-       } else {
--        body = Buffer.concat(collectChunks(), receivedLength).toString('utf8')
-+        received = Buffer.concat(collectChunks(), receivedLength)
-       }
-+      body = decodeBody(request, received)
-     } else {
-@@ -405,2 +407,23 @@ function defaultPlainTextParser (req, body, done) {
- 
-+function decodeBody (request, buffer) {
-+  const charset = getRequestCharset(request)
-+  if (charset === undefined || charset === 'utf-8' || charset === 'utf8') {
-+    return buffer.toString('utf8')
-+  }
-+  let decoder
-+  try {
-+    decoder = new TextDecoder(charset)
-+  } catch {
-+    return buffer.toString('utf8')
-+  }
-+  return decoder.decode(buffer)
-+}
-+
-+function getRequestCharset (request) {
-+  const contentType = request.headers['content-type']
-+  if (contentType === undefined) return undefined
-+  const charset = ContentType.from(contentType).parameters.get('charset')
-+  return charset === undefined ? undefined : charset.toLowerCase()
-+}
-+
- function Parser (asString, asBuffer, bodyLimit, fn) {
-`,
-  },
-  {
-    name: "fmw-host-old",
-    version: "9.10.2",
-    file: "lib/strategies/accept-host.js",
-    line: 23,
-    project: "find-my-way",
-    slug: "find-my-way-host-case",
-    title: "A host constraint matches only the exact case it was registered with",
-    summary:
-      "A route constrained to a host answers only when the request repeats the registered spelling. The host table is keyed by the value as given and the request host is never folded. A differently cased host falls through to the next route or the default handler, though host names are case insensitive. A server that routes on one host hands the request to another handler. No CVE covers 9.10.2.",
-    example:
-      "The record registers a constrained and an unconstrained route and resolves four hosts. On 9.10.2 the two differently cased spellings fall through to the generic handler. With the record's patch they reach the constrained route. The exact spelling and an unrelated host keep their answers.",
-    cause:
-      "The table is keyed by the registration value and looked up with the header value verbatim. The method and path are folded elsewhere. The patch folds the host on both sides.",
-    action: "TestProbe()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "matchesHostCaseInsensitively",
-    property:
-      "The record resolves four hosts. `matchesHostCaseInsensitively` requires both differently cased spellings to reach the constrained route while the exact spelling and the unrelated host keep their answers.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <TestProbe>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-fmw.ts",
-    dependencies: [
-      "safe-regex2@5.0.0",
-      "ret@0.5.0",
-      "fast-decode-uri-component@1.0.1",
-      "fast-querystring@1.1.2",
-      "semver@7.7.3",
-      "fast-deep-equal@3.1.3",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const TestProbe = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const matchesHostCaseInsensitively = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const observed = loaded.probe();
-
-const leaked = observed.mixedCase === "generic" && observed.upperCase === "generic";
-const fixed = observed.mixedCase === "admin" && observed.upperCase === "admin";
-const controls = observed.exact === "admin" && observed.other === "generic";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/strategies/accept-host.js b/lib/strategies/accept-host.js
-index 12f1261..153b664 100644
---- a/lib/strategies/accept-host.js
-+++ b/lib/strategies/accept-host.js
-@@ -22,2 +22,3 @@ function HostStorage () {
-     get: (host) => {
-+      if (typeof host === 'string') host = host.toLowerCase()
-       const exact = hosts.get(host)
-@@ -42,3 +43,3 @@ function HostStorage () {
-       } else {
--        hosts.set(host, value)
-+        hosts.set(host.toLowerCase(), value)
-       }
-`,
-  },
-  {
-    name: "prism-markup-old",
-    version: "1.30.0",
-    file: "components/prism-markup.js",
-    line: 35,
-    project: "prismjs",
-    slug: "prismjs-markup-quadratic",
-    title:
-      "An unclosed start tag makes the highlighter walk the rest of the block for every position",
-    summary:
-      "The markup grammar accepts a tag attribute name that may contain a less than sign. A start tag that never reaches its closing bracket reads every later tag as another attribute, and the pattern engine retries at every position of the block. A sixty four kilobyte block of unclosed tags takes seconds instead of a millisecond. The html, svg, xml and markdown languages reuse the grammar, so a page that highlights user code hangs. No CVE covers 1.30.0.",
-    example:
-      "The record highlights a sixty four kilobyte block of unclosed start tags against a four hundred millisecond budget. It then highlights a closed tag and a comment for the controls. On 1.30.0 the long block takes several seconds. With the record's patch it finishes well inside the budget. The closed tag and comment keep their tokens.",
-    cause:
-      "The attribute name class admits the less than sign, which only appears in a tag when the tag is unclosed. The scan keeps growing and gives back one character at a time from every start position. The patch removes that character from the class.",
-    action: "RunRecord()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "markupHighlightStaysLinear",
-    property:
-      "The record highlights one long block, one closed tag and one comment. `markupHighlightStaysLinear` requires the long block to stay inside the budget while the tag and comment keep their tokens.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RunRecord>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-prism.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RunRecord = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const markupHighlightStaysLinear = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const result = loaded.probe();
-
-const leaked = result.elapsed > 400;
-const fixed = result.elapsed <= 400;
-
-const controls =
-  result.tag.indexOf("token tag") !== -1 && result.comment.indexOf("token comment") !== -1;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/components/prism-markup.js b/components/prism-markup.js
-index 651c62ee..d6857bb7 100644
---- a/components/prism-markup.js
-+++ b/components/prism-markup.js
-@@ -34,3 +34,3 @@ Prism.languages.markup = {
- 	'tag': {
--		pattern: /<\\/?(?!\\d)[^\\s>\\/=$<%]+(?:\\s(?:\\s*[^\\s>\\/=]+(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s'">=]+(?=[\\s>]))|(?=[\\s/>])))+)?\\s*\\/?>/,
-+		pattern: /<\\/?(?!\\d)[^\\s>\\/=$<%]+(?:\\s(?:\\s*[^\\s>\\/=<]+(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s'">=]+(?=[\\s>]))|(?=[\\s/>])))+)?\\s*\\/?>/,
- 		greedy: true,
-`,
-  },
-  {
-    name: "hljs-ini-old",
-    version: "11.13.0",
-    file: "src/languages/ini.js",
-    line: 107,
-    project: "highlight.js",
-    slug: "highlightjs-ini-quadratic",
-    title: "A long bare word makes the ini grammar read every position as a possible key",
-    summary:
-      "The ini grammar matches a key followed by an equals sign. Inside a long run of letters with no equals sign the matcher reads to the end of the run. It gives back one character at a time and starts again at the next position. A thirty two kilobyte word takes seconds instead of milliseconds. The automatic language guess spends most of its budget in this grammar, so highlighting a file with one long line stalls. No CVE covers 11.13.0.",
-    example:
-      "The record highlights a thirty two kilobyte bare word against a four hundred millisecond budget, then a short assignment for the control. On 11.13.0 the long word takes seconds. With the record's patch it finishes well inside the budget. The assignment keeps its markup.",
-    cause:
-      "The key pattern can begin at any position and reads greedily to the end of the run before failing its lookahead. The work grows with the square of the run length. The patch anchors the key to the start of a line, which is where a key can begin.",
-    action: "RunRecord()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "iniHighlightStaysLinear",
-    property:
-      "The record highlights one long word and one assignment. `iniHighlightStaysLinear` requires the long word to stay inside the budget while the assignment keeps its markup.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RunRecord>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-hljs.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RunRecord = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const iniHighlightStaysLinear = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const result = loaded.probe();
-
-const leaked = result.elapsed > 400;
-const fixed = result.elapsed <= 400;
-
-const controls = result.sample.indexOf("a") !== -1 && result.sample.length > 0;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/languages/ini.js b/src/languages/ini.js
-index 5d3d96f3..5f16a143 100644
---- a/src/languages/ini.js
-+++ b/src/languages/ini.js
-@@ -106,3 +106,3 @@ export default function(hljs) {
-   const DOTTED_KEY = regex.concat(
--    ANY_KEY, '(\\\\s*\\\\.\\\\s*', ANY_KEY, ')*',
-+    /^[ \\t]*/, ANY_KEY, '(\\\\s*\\\\.\\\\s*', ANY_KEY, ')*',
-     regex.lookahead(/\\s*=\\s*[^#\\s]/)
-`,
-  },
-  {
     name: "mysql2-zerodate-old",
     version: "3.27.0",
     file: "lib/packets/packet.js",
@@ -285741,7 +284658,7 @@ index 5d3d96f3..5f16a143 100644
     slug: "mysql2-zero-date-text",
     title: "The zero date is decoded as eighteen ninety nine through one protocol only",
     summary:
-      "A date column holding the zero date decodes to the last day of November eighteen ninety nine when the row arrives through the text protocol. The same stored value decodes to an invalid date through the binary protocol. One row yields two different values depending on the api used. The text value is a date the server never stored, so writing it back replaces the zero date. An invalid date check never fires on that path. No CVE covers 3.27.0.",
+      "A date column holding the zero date decodes to the last day of November eighteen ninety nine when the row arrives through the text protocol and the connection uses the default local time zone or `Z`. The same stored value decodes to an invalid date through the binary protocol. One row yields two different values depending on the api used. The text value is a date the server never stored, so writing it back replaces the zero date. An invalid date check never fires on that path. No CVE covers 3.27.0.",
     example:
       "The record decodes the zero date through both protocols and three ordinary dates through both. On 3.27.0 the text zero date is eighteen ninety nine. With the record's patch both protocols answer an invalid date. The three ordinary dates decode identically in both.",
     cause:
@@ -285827,440 +284744,6 @@ index cba087e..12f1ee6 100644
 +      return new Date(NaN);
 +    }
      if (!timezone || timezone === 'local') {
-`,
-  },
-  {
-    name: "pgarray-quote-old",
-    version: "3.0.4",
-    file: "index.js",
-    line: 71,
-    project: "postgres-array",
-    slug: "postgres-array-unterminated-quote",
-    title: "An array literal with an unterminated quoted element never returns",
-    summary:
-      "When a quoted element has no closing quote the parser rewinds its scan position to less than zero. The enclosing loop turns that into zero, so the whole literal is parsed again and appends one more nested array each pass. The call neither returns nor throws. It grows the heap until the process aborts, while every other malformed literal is rejected with an error. One bad value takes the whole process down. No CVE covers 3.0.4.",
-    example:
-      "The record parses an unterminated literal and three controls in a worker so a call that never returns can be observed. On 3.0.4 the unterminated call does not return. With the record's patch it throws. The escaped quote, numeric literal and surplus brace keep their results.",
-    cause:
-      "The search for the closing quote returns minus one when the last quote was escaped. Nothing checks that before assigning it to the scan position, so the loop restarts from the first byte. The patch throws when no closing quote is found.",
-    action: "CheckUnterminatedQuote()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "rejectsUnterminatedQuote",
-    property:
-      "The record parses four literals in a worker. `rejectsUnterminatedQuote` requires the unterminated one to return by throwing while the other three keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <CheckUnterminatedQuote>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-pgarr.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const CheckUnterminatedQuote = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const rejectsUnterminatedQuote = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import { Worker } from "node:worker_threads";
-
-const moduleUrl = new URL("./module.js", import.meta.url).href;
-
-const workerCode =
-  'const { parentPort, workerData } = require("node:worker_threads");' +
-  "import(workerData.url).then(function (loaded) {" +
-  "  try {" +
-  "    parentPort.postMessage({ ok: true, value: loaded.parseArray(workerData.text) });" +
-  "  } catch (error) {" +
-  "    parentPort.postMessage({ ok: false, error: error.message });" +
-  "  }" +
-  "});";
-
-const parseInWorker = (text) =>
-  new Promise((resolve) => {
-    const worker = new Worker(workerCode, { eval: true, workerData: { url: moduleUrl, text } });
-    const timer = setTimeout(() => {
-      worker.terminate();
-      resolve({ ok: false, error: "did not return" });
-    }, 2000);
-    worker.on("message", (result) => {
-      clearTimeout(timer);
-      worker.terminate();
-      resolve(result);
-    });
-    worker.on("error", (error) => {
-      clearTimeout(timer);
-      resolve({ ok: false, error: error.message });
-    });
-  });
-
-const unbalanced = await parseInWorker('{"\\\\"}');
-const escapedQuote = await parseInWorker('{"a\\\\"b","c"}');
-const numbers = await parseInWorker("{1,2}");
-const surplusBrace = await parseInWorker("{a}}");
-
-const leaked = unbalanced.ok === false && unbalanced.error === "did not return";
-const fixed = unbalanced.ok === false && unbalanced.error !== "did not return";
-
-const controls =
-  escapedQuote.ok === true &&
-  escapedQuote.value.length === 2 &&
-  escapedQuote.value[0] === 'a"b' &&
-  escapedQuote.value[1] === "c" &&
-  numbers.ok === true &&
-  numbers.value.join(",") === "1,2" &&
-  surplusBrace.ok === false;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/index.js b/index.js
-index 3383d2b..ff9a356 100644
---- a/index.js
-+++ b/index.js
-@@ -70,2 +70,5 @@ function makeParseArrayWithTransform (transform) {
-         }
-+        if (dquot === -1) {
-+          throw new Error('Invalid array text - unterminated quote')
-+        }
-         position = dquot
-`,
-  },
-  {
-    name: "micromark-comment-old",
-    version: "4.0.3",
-    file: "packages/micromark-core-commonmark/dev/lib/html-text.js",
-    line: 161,
-    project: "micromark",
-    slug: "micromark-unclosed-comment-quadratic",
-    title: "Unclosed html comments make the parser take quadratic time",
-    summary:
-      "The parser scans forward from every comment opener for a closing marker and never remembers that an earlier scan failed. A paragraph of four thousand unclosed openers spends seconds where the same paragraph with closed comments spends milliseconds. The cost grows with the square of the opener count. One pasted document pins a service that renders user markdown per request. No CVE covers 4.0.3.",
-    example:
-      "The record parses a document of four thousand unclosed openers and one of four thousand closed comments three times each and compares the fastest runs. It then checks eight small documents. On 4.0.3 the unclosed document costs dozens of times the closed one. With the record's patch the ratio collapses. The eight small documents keep their output.",
-    cause:
-      "Each failed scan rewinds, so every later opener reads the rest of the paragraph again. The patch remembers the first offset whose scan found nothing, per tokenizer. It fails a later opener at or after that offset without scanning, for comments and for cdata alike.",
-    action: "ParseManyComments()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "parsesInLinearTime",
-    property:
-      "The record times two documents and parses eight small ones. `parsesInLinearTime` requires the unclosed document to stay within twenty times the closed one while the small documents keep their output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ParseManyComments>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-micromark-a.js",
-    dependencies: [
-      "micromark-factory-destination@2.0.1",
-      "micromark-factory-label@2.0.1",
-      "micromark-factory-space@2.1.0",
-      "micromark-factory-title@2.0.1",
-      "micromark-factory-whitespace@2.0.1",
-      "micromark-util-character@2.1.1",
-      "micromark-util-chunked@2.0.1",
-      "micromark-util-classify-character@2.0.1",
-      "micromark-util-combine-extensions@2.0.1",
-      "micromark-util-decode-numeric-character-reference@2.0.2",
-      "micromark-util-edit-map@1.0.0",
-      "micromark-util-encode@2.0.1",
-      "micromark-util-html-tag-name@2.0.1",
-      "micromark-util-normalize-identifier@2.0.1",
-      "micromark-util-resolve-all@2.0.1",
-      "micromark-util-sanitize-uri@2.0.1",
-      "micromark-util-subtokenize@2.1.0",
-      "micromark-util-symbol@2.0.1",
-      "micromark-util-types@2.0.3",
-      "decode-named-character-reference@1.3.0",
-      "devlop@1.1.0",
-      "debug@4.4.3",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ParseManyComments = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const parsesInLinearTime = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const parseMarkdown = loaded.parseMarkdown;
-
-const count = 4000;
-const unclosed = "a <!-- b\\n".repeat(count);
-const closed = "a <!-- b -->\\n".repeat(count);
-
-const time = (input) => {
-  let best = Infinity;
-  for (let round = 0; round < 3; round++) {
-    const start = performance.now();
-    parseMarkdown(input);
-    const elapsed = performance.now() - start;
-    if (elapsed < best) best = elapsed;
-  }
-  return best;
-};
-
-const slow = time(unclosed);
-const quick = time(closed);
-const leaked = slow > quick * 20;
-
-const expected = "<p>" + "a &lt;!-- b\\n".repeat(count - 1) + "a &lt;!-- b</p>\\n";
-const fixed = !leaked && parseMarkdown(unclosed) === expected;
-
-const controls =
-  parseMarkdown("a <!-- b") === "<p>a &lt;!-- b</p>" &&
-  parseMarkdown("a <!-- b --> c") === "<p>a <!-- b --> c</p>" &&
-  parseMarkdown("a <!----> b") === "<p>a <!----> b</p>" &&
-  parseMarkdown("a <!--> b") === "<p>a <!--> b</p>" &&
-  parseMarkdown("a < b") === "<p>a &lt; b</p>" &&
-  parseMarkdown("<![CDATA[>&<]]>") === "<![CDATA[>&<]]>" &&
-  parseMarkdown("a <!-- b\\na <!-- c") === "<p>a &lt;!-- b\\na &lt;!-- c</p>" &&
-  parseMarkdown("&#38; <b>x</b>") === "<p>&amp; <b>x</b></p>";
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/micromark-core-commonmark/dev/lib/html-text.js b/packages/micromark-core-commonmark/dev/lib/html-text.js
-index 386199f..b4ef0db 100644
---- a/packages/micromark-core-commonmark/dev/lib/html-text.js
-+++ b/packages/micromark-core-commonmark/dev/lib/html-text.js
-@@ -24,2 +24,40 @@ export const htmlText = {name: 'htmlText', tokenize: tokenizeHtmlText}
- 
-+/**
-+ * Offsets from which a scan for the end of an inline comment or CDATA section
-+ * reached the end of the chunk and found nothing, per tokenizer: a scan that
-+ * finds nothing after an offset finds nothing after every later offset either,
-+ * so a later opener can fail without reading the rest of the chunk again.
-+ *
-+ * @type {WeakMap<object, number>}
-+ */
-+const commentScansToEnd = new WeakMap()
-+
-+/** @type {WeakMap<object, number>} */
-+const cdataScansToEnd = new WeakMap()
-+
-+/**
-+ * @param {WeakMap<object, number>} scans
-+ * @param {object} self
-+ * @param {number} start
-+ * @returns {boolean}
-+ */
-+function didScanToEnd(scans, self, start) {
-+  const end = scans.get(self)
-+  return end !== undefined && start >= end
-+}
-+
-+/**
-+ * @param {WeakMap<object, number>} scans
-+ * @param {object} self
-+ * @param {number} start
-+ * @returns {undefined}
-+ */
-+function rememberScanToEnd(scans, self, start) {
-+  const end = scans.get(self)
-+
-+  if (end === undefined || start < end) {
-+    scans.set(self, start)
-+  }
-+}
-+
- /**
-@@ -37,2 +75,4 @@ function tokenizeHtmlText(effects, ok, nok) {
-   let returnState
-+  /** @type {number} */
-+  let openStart = 0
- 
-@@ -143,2 +183,8 @@ function tokenizeHtmlText(effects, ok, nok) {
-     if (code === codes.dash) {
-+      openStart = self.now().offset
-+
-+      if (didScanToEnd(commentScansToEnd, self, openStart)) {
-+        return nok(code)
-+      }
-+
-       effects.consume(code)
-@@ -162,2 +208,3 @@ function tokenizeHtmlText(effects, ok, nok) {
-     if (code === codes.eof) {
-+      rememberScanToEnd(commentScansToEnd, self, openStart)
-       return nok(code)
-@@ -231,3 +278,14 @@ function tokenizeHtmlText(effects, ok, nok) {
-       effects.consume(code)
--      return index === value.length ? cdata : cdataOpenInside
-+
-+      if (index === value.length) {
-+        openStart = self.now().offset
-+
-+        if (didScanToEnd(cdataScansToEnd, self, openStart)) {
-+          return nok(code)
-+        }
-+
-+        return cdata
-+      }
-+
-+      return cdataOpenInside
-     }
-@@ -249,2 +307,3 @@ function tokenizeHtmlText(effects, ok, nok) {
-     if (code === codes.eof) {
-+      rememberScanToEnd(cdataScansToEnd, self, openStart)
-       return nok(code)
-`,
-  },
-  {
-    name: "micromark-cdata-old",
-    version: "4.0.3",
-    file: "packages/micromark-core-commonmark/dev/lib/html-flow.js",
-    line: 857,
-    project: "micromark",
-    slug: "micromark-cdata-odd-bracket",
-    title: "An odd run of brackets in a cdata block swallows the rest of the document",
-    summary:
-      "An html block that opens with a cdata marker closes only when the character right after a pair of brackets is the closing angle. A third bracket starts a new pair and the block never ends. Every heading, paragraph and emphasis mark after it is read as part of the raw block. A single such line in a readme or a wiki page makes every section after it disappear from the page. No CVE covers 4.0.3.",
-    example:
-      "The record parses a document of an intro, a cdata line with three closing brackets, a heading and a paragraph. It then parses seven small documents and two nested contexts. On 4.0.3 the heading and paragraph are swallowed. With the record's patch they parse. The small documents and nested contexts keep their output.",
-    cause:
-      "The inside rule closes on the angle and, for comments, keeps consuming extra dashes. It has no matching rule for an extra bracket, so the angle after a third bracket is not read as the close. The patch consumes a run of brackets before the angle. The inline cdata end rule in the same package already does that.",
-    action: "ParseCdataSection()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "parsesRestOfDocument",
-    property:
-      "The record parses one document with three brackets, seven small documents and two nested contexts. `parsesRestOfDocument` requires the heading and paragraph to parse while the others keep their output.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ParseCdataSection>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-micromark-b.js",
-    dependencies: [
-      "micromark-factory-destination@2.0.1",
-      "micromark-factory-label@2.0.1",
-      "micromark-factory-space@2.1.0",
-      "micromark-factory-title@2.0.1",
-      "micromark-factory-whitespace@2.0.1",
-      "micromark-util-character@2.1.1",
-      "micromark-util-chunked@2.0.1",
-      "micromark-util-classify-character@2.0.1",
-      "micromark-util-combine-extensions@2.0.1",
-      "micromark-util-decode-numeric-character-reference@2.0.2",
-      "micromark-util-edit-map@1.0.0",
-      "micromark-util-encode@2.0.1",
-      "micromark-util-html-tag-name@2.0.1",
-      "micromark-util-normalize-identifier@2.0.1",
-      "micromark-util-resolve-all@2.0.1",
-      "micromark-util-sanitize-uri@2.0.1",
-      "micromark-util-subtokenize@2.1.0",
-      "micromark-util-symbol@2.0.1",
-      "micromark-util-types@2.0.3",
-      "decode-named-character-reference@1.3.0",
-      "devlop@1.1.0",
-      "debug@4.4.3",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ParseCdataSection = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const parsesRestOfDocument = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const parseMarkdown = loaded.parseMarkdown;
-
-const document = "Intro\\n\\n<![CDATA[a]]]>\\n\\n# Heading\\n\\nA *paragraph*.\\n";
-const parsed = parseMarkdown(document);
-const leaked = parsed.indexOf("<h1>Heading</h1>") === -1;
-
-const fixed =
-  parsed.startsWith("<p>Intro</p>\\n&lt;![CDATA[a]]]&gt;\\n") &&
-  parsed.endsWith("<h1>Heading</h1>\\n<p>A <em>paragraph</em>.</p>\\n") &&
-  !leaked;
-
-const controls =
-  parseMarkdown("<![CDATA[a]]>\\n\\nfoo") === "&lt;![CDATA[a]]&gt;\\n<p>foo</p>" &&
-  parseMarkdown("<![CDATA[a]]]]>\\n\\nfoo") === "&lt;![CDATA[a]]]]&gt;\\n<p>foo</p>" &&
-  parseMarkdown("<![CDATA[>&<]]>") === "&lt;![CDATA[&gt;&amp;&lt;]]&gt;" &&
-  parseMarkdown("<!-- a -- b -->\\n\\nfoo") === "&lt;!-- a -- b --&gt;\\n<p>foo</p>" &&
-  parseMarkdown("<!doctype html>\\n\\nfoo") === "&lt;!doctype html&gt;\\n<p>foo</p>" &&
-  parseMarkdown("&lt;[CDATA[]]&gt;") === "<p>&lt;[CDATA[]]&gt;</p>" &&
-  parseMarkdown("a < b\\n\\n<!-- c -->") === "<p>a &lt; b</p>\\n&lt;!-- c --&gt;";
-
-const quoted = parseMarkdown("> <![CDATA[a]]]>\\n>\\n> foo");
-const listed = parseMarkdown("- <![CDATA[a]]]>\\n\\n  foo");
-
-const contexts =
-  quoted === "<blockquote>\\n&lt;![CDATA[a]]]&gt;\\n<p>foo</p>\\n</blockquote>" &&
-  listed === "<ul>\\n<li>\\n&lt;![CDATA[a]]]&gt;\\n<p>foo</p>\\n</li>\\n</ul>";
-
-console.log(JSON.stringify({ leaked, fixed: fixed && contexts, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/packages/micromark-core-commonmark/dev/lib/html-flow.js b/packages/micromark-core-commonmark/dev/lib/html-flow.js
-index 178b846..2d6895c 100644
---- a/packages/micromark-core-commonmark/dev/lib/html-flow.js
-+++ b/packages/micromark-core-commonmark/dev/lib/html-flow.js
-@@ -868,2 +868,8 @@ function tokenizeHtmlFlow(effects, ok, nok) {
- 
-+    // More brackets.
-+    if (code === codes.rightSquareBracket && marker === constants.htmlCdata) {
-+      effects.consume(code)
-+      return continuationDeclarationInside
-+    }
-+
-     return continuation(code)
 `,
   },
   {
@@ -287208,166 +285691,6 @@ index bce71f6..ef9bb96 100644
 `,
   },
   {
-    name: "superagent-multipart-old",
-    version: "10.4.2",
-    file: "src/node/index.js",
-    line: 782,
-    project: "superagent",
-    slug: "superagent-multipart-redirect",
-    title: "A multipart request resent after a redirect stalls because its body is gone",
-    summary:
-      "A request whose body came from a form field or an attachment is resent after a redirect without that body. The single use stream is dropped while the headers that describe it are kept. The content length then promises bytes that never arrive. The peer waits, the callback never fires and the upload is lost. A buffer body and an unredirected multipart request both work. No CVE covers 10.4.2.",
-    example:
-      "The record posts a multipart request through a redirect that preserves the method. It then posts a buffer body, a direct multipart request and a redirect that turns the method into a get. On 10.4.2 the multipart request stalls. With the record's patch it reaches the target. The other three keep their results.",
-    cause:
-      "The redirect handler deletes the form data for every status code, so a method preserving redirect resends the headers without the body. The patch drops the content headers as well when the body was a stream.",
-    action: "SuperagentMultipartRedirect()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "completesMultipartRedirect",
-    property:
-      "The record sends four requests. `completesMultipartRedirect` requires the redirected multipart request to finish while the buffer, direct and method changing cases keep their results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <SuperagentMultipartRedirect>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/node/index.js",
-    dependencies: [
-      "qs@6.17.1",
-      "mime@2.6.0",
-      "form-data@4.0.6",
-      "formidable@3.5.4",
-      "cookiejar@2.1.4",
-      "debug@4.4.3",
-      "methods@1.1.2",
-      "fast-safe-stringify@2.1.1",
-      "component-emitter@1.3.1",
-      "combined-stream@1.0.8",
-      "delayed-stream@1.0.0",
-      "asynckit@0.4.0",
-      "mime-types@2.1.35",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const SuperagentMultipartRedirect = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const completesMultipartRedirect = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `import http from "node:http";
-import request from "./module.js";
-
-const received = new Map();
-
-const listen = (handler) =>
-  new Promise((resolve) => {
-    const server = http.createServer(handler);
-    server.listen(0, "127.0.0.1", () => resolve(server));
-  });
-
-const target = await listen((req, res) => {
-  const chunks = [];
-  req.on("data", (chunk) => chunks.push(chunk));
-  req.on("end", () => {
-    const body = Buffer.concat(chunks);
-    received.set(req.url, { method: req.method, length: body.length, text: body.toString() });
-    res.writeHead(200, { "Content-Type": "text/plain" });
-    res.end("ok");
-  });
-});
-
-const targetPort = target.address().port;
-
-const redirector = await listen((req, res) => {
-  req.resume();
-  req.on("end", () => {
-    const status = req.url.indexOf("302") === -1 ? 307 : 302;
-    res.writeHead(status, { Location: "http://127.0.0.1:" + targetPort + "/final" + req.url });
-    res.end();
-  });
-});
-
-const base = "http://127.0.0.1:" + redirector.address().port + "/";
-const directUrl = "http://127.0.0.1:" + targetPort + "/direct";
-
-const run = (build, ms) =>
-  Promise.race([
-    new Promise((resolve) => {
-      build().end((err, res) => resolve({ status: res ? res.status : null, error: err ? err.message : null }));
-    }),
-    new Promise((resolve) => setTimeout(() => resolve({ stalled: true }), ms)),
-  ]);
-
-const multipart = await run(() => request.post(base + "307-multipart").field("name", "value"), 600);
-const multipartTarget = received.get("/final/307-multipart");
-
-const buffer = await run(() => request.post(base + "307-buffer").send(Buffer.from("hello-buffer")), 600);
-const bufferTarget = received.get("/final/307-buffer");
-
-const plain = await run(() => request.post(directUrl).field("name", "value"), 600);
-const plainTarget = received.get("/direct");
-
-const found = await run(() => request.post(base + "302-multipart").field("name", "value"), 600);
-const foundTarget = received.get("/final/302-multipart");
-
-const leaked = multipart.stalled === true;
-const fixed =
-  multipart.stalled !== true && multipart.status === 200 && multipartTarget !== undefined;
-const controls =
-  buffer.status === 200 &&
-  bufferTarget !== undefined &&
-  bufferTarget.length === 12 &&
-  bufferTarget.text === "hello-buffer" &&
-  plain.status === 200 &&
-  plainTarget !== undefined &&
-  plainTarget.length > 0 &&
-  found.status === 200 &&
-  foundTarget !== undefined &&
-  foundTarget.method === "GET" &&
-  foundTarget.length === 0;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/node/index.js b/src/node/index.js
-index b6f94a2..0131fff 100644
---- a/src/node/index.js
-+++ b/src/node/index.js
-@@ -780,2 +780,7 @@ Request.prototype._redirect = function (res) {
- 
-+  // form-data is consumed when it is piped, so a 307/308 redirect resends
-+  // without the multipart body the headers still describe: drop the content
-+  // headers too, or the peer waits forever for bytes that never arrive
-+  const hasDroppedBody = Boolean(this._formData);
-+
-   delete this.req;
-@@ -792,3 +797,3 @@ Request.prototype._redirect = function (res) {
-   this._query.length = 0;
--  this.set(headers);
-+  this.set(hasDroppedBody ? utils.cleanHeader(headers, false) : headers);
-   this._emitRedirect();
-`,
-  },
-  {
     name: "superagent-redirect-old",
     version: "10.4.2",
     file: "src/node/index.js",
@@ -287528,7 +285851,7 @@ index b6f94a2..9f024d8 100644
     project: "happy-dom",
     slug: "happy-dom-rawtext-end-tag",
     title:
-      "A raw text element whose content ends in a less than sign drops its text and every sibling after it",
+      "A script or style whose text ends in an unspaced comparison such as `a<b` loses its text and every sibling after it",
     summary:
       "The markup tokenizer accepts a less than sign inside a tag name. While a script or style is open the first character of its own end tag is absorbed into a bogus start tag and the end tag is never seen. The element is left empty and never closed, so every element after it is discarded from the tree. A page whose inline script ends with a comparison loses that code and the rest of the body. No CVE covers 21.0.4.",
     example:
@@ -288226,7 +286549,7 @@ index 62808e7..225aa32 100644
     slug: "ldapjs-dn-escaped-space",
     title: "An escaped space followed by a hex digit is decoded as a hexadecimal byte",
     summary:
-      "The distinguished name parser reads the two characters after a backslash as a hex pair without checking that both are hex digits. The valid escape for a space followed by a letter becomes a control character and the rest of the escape is dropped. A name that arrives in a bind, search or modify request is decoded into a different string. The server compares and authorizes against an entry the client did not name. No CVE covers 1.1.0.",
+      "The distinguished name parser reads the two characters after a backslash as a hex pair without checking that both are hex digits. The valid escape for a space followed by a letter becomes a control character and the rest of the escape is dropped. A name that arrives in a bind, search or modify request is decoded into a different string. The server can then compare and authorize against an entry the client did not name. No CVE covers 1.1.0.",
     example:
       "The record parses a name whose value contains an escaped space and compares it with the intended string. It then round trips five names that use valid escapes. On 1.1.0 the escaped space becomes a carriage return plus a shortened tail. With the record's patch it parses as a space. The other five keep their values.",
     cause:
@@ -288713,7 +287036,7 @@ index ddfb2d3..af8a89c 100644
     slug: "resolve.exports-pattern-key",
     title: "A pattern key is turned into a regular expression without escaping",
     summary:
-      "The matcher pastes the literal halves of a pattern key into a regular expression, so metacharacters in the key act as pattern syntax. A key containing a plus sign throws a syntax error on every resolve. A key containing a dot matches a request that holds a different character, so a specifier resolves to a file that does not belong to it. No CVE covers 2.0.4.",
+      "The matcher pastes the literal halves of a pattern key into a regular expression, so metacharacters in the key act as pattern syntax. A key that is not a valid regular expression, such as `./c++/*`, throws a syntax error on every resolve that is not an exact key, and a key with one plus sign such as `./a+b/*` never matches its own path. A key containing a dot matches a request that holds a different character, so a specifier resolves to a file that does not belong to it. No CVE covers 2.0.4.",
     example:
       "The record resolves a key with a plus sign, one with parentheses and one with a dot against literal and non literal requests, then three ordinary maps. On 2.0.4 the metacharacter keys throw or match the wrong request. With the record's patch they match literally. The ordinary maps keep resolving.",
     cause:
@@ -288813,7 +287136,7 @@ index b72b601..1cdd9b4 100644
     slug: "libmime-latin9-wrong-charset",
     title: "latin7 through latin10 are decoded with the wrong single byte character set",
     summary:
-      "The charset normaliser rewrites a latin label into an iso-8859 label with the same number. The labels latin7 to latin10 then name the Greek, Hebrew, Turkish and Latin-6 tables instead of Latin-7 to Latin-10. Every body, subject, filename and encoded word that declares one of the four labels is decoded with an unrelated table. A euro sign arrives as a currency sign and no error is raised anywhere. No CVE covers 5.6.5.",
+      "The charset normaliser rewrites a latin label into an iso-8859 label with the same number. The labels latin7 to latin10 then name the Greek, Hebrew, Turkish and Latin-6 tables instead of Latin-7 to Latin-10. Every body, subject, filename and encoded word that declares one of the four labels is decoded with a different table. A euro sign arrives as a currency sign and no error is raised anywhere. No CVE covers 5.6.5.",
     example:
       "The record decodes a euro sign from an encoded word and from a body declared as latin9. It then decodes the same byte from an iso-8859-15 word, an iso-8859-15 body and a latin5 word. On 5.6.5 the two latin9 forms return a currency sign. With the record's patch they return a euro sign. The three controls keep their characters.",
     cause:
@@ -288906,7 +287229,7 @@ index d925e18..80c5067 100644
     slug: "mqtt-packet-invalid-utf8-topic",
     title: "An ill formed utf-8 topic name is accepted and decodes to the name of another topic",
     summary:
-      "Every string field is turned into a JavaScript string with a decoder that replaces an ill formed sequence with the replacement character instead of failing. Two different topic names on the wire become the same string. A broker keyed by the parsed topic then delivers a publication to a subscriber of a different topic. It also answers a subscribe with a filter the client never wrote. The specification asks the receiver to close the connection. No CVE covers 10.0.0.",
+      "Every string field is turned into a JavaScript string with a decoder that replaces an ill formed sequence with the replacement character instead of failing. Two different topic names on the wire become the same string. A broker keyed by the parsed topic can then deliver a publication to a subscriber of a different topic. A subscribe is likewise registered under a filter the client never sent. The specification asks the receiver to close the connection. No CVE covers 10.0.0.",
     example:
       "The record publishes to an ill formed two byte sequence, an overlong form and an encoded surrogate. It then publishes to the valid encoding of the replacement character and to three valid names. On 10.0.0 the three ill formed names are accepted. With the record's patch they are rejected as malformed. The valid names and a wildcard subscribe keep their output.",
     cause:
@@ -289114,7 +287437,7 @@ index 71ed3a7..f0043a9 100644
     slug: "mqtt-packet-will-qos",
     title: "A connect whose will qos is 3 is accepted and its will cannot be encoded",
     summary:
-      "The connect reader takes the two will qos bits and checks them only when no will is present. A client can send the value 3, which the specification forbids, and the parser passes it on. That value reaches a publisher that knows only qos 0, 1 and 2, so publishing the will throws. A broker hands it to a subscriber that asked for qos 0, while a subscriber that asked for qos 1 or 2 never receives it. No CVE covers 10.0.0.",
+      "The connect reader takes the two will qos bits and checks them only when no will is present. A client can send the value 3, which the specification forbids, and the parser passes it on. That value reaches a publisher that knows only qos 0, 1 and 2, so publishing the will throws. No CVE covers 10.0.0.",
     example:
       "The record sends a connect with will qos 3, one each with will qos 0, 1 and 2, and one without a will, and publishes each will. On 10.0.0 the qos 3 packet is accepted and publishing its will throws. With the record's patch it is rejected. The three ordinary wills and the will-less connect keep their results.",
     cause:
@@ -289265,9 +287588,10 @@ index 71ed3a7..20a81b4 100644
     line: 47,
     project: "xml-crypto",
     slug: "xml-crypto-canonical-order",
-    title: "Canonicalization sorts namespaces and attributes by locale rather than by code point",
+    title:
+      "Canonicalization sorts namespace prefixes by locale and attributes by a joined string rather than by code point",
     summary:
-      "Namespace prefixes are sorted with a locale comparison, so a lowercase prefix is written before an uppercase one that the specification orders first. Attributes are compared as one joined string, so a longer namespace can outrank a shorter one whose local name sorts earlier. The digest this library signs and checks covers octets that no other signature implementation computes. Each rejects the other signature. No CVE covers 6.4.0.",
+      "Namespace prefixes are sorted with a locale comparison, so a lowercase prefix is written before an uppercase one that the specification orders first. Attributes are compared as one joined string, so a longer namespace can outrank a shorter one whose local name sorts earlier. The digest this library signs and checks covers octets that a conforming implementation such as libxml2 does not compute. Each rejects the other signature. No CVE covers 6.4.0.",
     example:
       "The record signs a document whose two namespace prefixes differ in case and computes the digest the specification defines for those bytes. It then does the same for two lowercase prefixes. On 6.4.0 the mixed case digest differs from the expected one. With the record's patch it matches. The lowercase control keeps matching.",
     cause:
@@ -289464,9 +287788,9 @@ index b8bfeb6..b52c723 100644
     slug: "xml-crypto-id-collision",
     title: "Signing mints an id that can already name another element",
     summary:
-      "An element with no id is given the next value of a counter that starts at zero and never reads the document. A document that already carries that id ends up with two elements sharing it. The generated reference then dereferences to either of them and the library refuses the signature it just produced. A verifier that takes the first match digests the wrong element. No CVE covers 6.4.0.",
+      "An element with no id is given the next value of a counter that starts at zero and never reads the document. A document that already carries that id ends up with two elements sharing it. The generated reference then dereferences to either of them and the library refuses the signature it just produced. No CVE covers 6.4.0.",
     example:
-      "The record signs a document whose root already carries the id the counter will mint, and then one whose target carries an explicit id. On 6.4.0 the first signature fails its own verification. With the record's patch it mints an unused id and verifies. The explicit id control keeps verifying.",
+      "The record signs a document whose root already carries the id the counter will mint, and then one whose target carries an explicit id. On 6.4.0 the first signature fails its own verification. With the record's patch it mints an unused id and verifies. The explicit id control keeps verifying. Signing two elements with two `SignedXml` instances reproduces it without a hand-written id.",
     cause:
       "The minted value is whatever the instance counter reached, not a value the document lacks. The reference resolver refuses a fragment that names more than one element. The patch advances the counter until the candidate names no element.",
     action: "IdCollisionCheck()",
@@ -291678,7 +290002,7 @@ index d691cc7..1d38ce0 100644
     slug: "proxy-addr-zero-prefix",
     title: "A zero length network prefix is rejected as an invalid range",
     summary:
-      "The subnet prefix length is tested for being at most zero. A zero prefix is valid and matches every address of its family, but the test refuses it as an error. An unparsable prefix is refused for the same reason. Setting a trust proxy rule to a slash zero range throws while the application configures itself, where it should trust every peer. No CVE covers 2.0.8.",
+      "The subnet prefix length is tested for being at most zero. A zero prefix is valid and matches every address of its family, but the test refuses it as an error. An unparsable prefix is refused for the same reason. Setting a trust proxy rule to a slash zero range throws while the application configures itself, where it should trust every peer of that address family. No CVE covers 2.0.8.",
     example:
       "The record compiles an ipv4 and an ipv6 zero prefix rule. It then compiles a private range, a loopback rule, an out of range prefix, an unparsable prefix and one forwarded address. On 2.0.8 the zero prefix rules throw. With the record's patch they trust their addresses, and the other five checks keep their answers.",
     cause:
@@ -292460,7 +290784,7 @@ index c6aac2c..2b12ec9 100644
     slug: "gifenc-palette-view",
     title: "The byte offset of the pixel view is ignored when quantising",
     summary:
-      "The palette routines build a word view over the whole backing buffer instead of over the array they were handed. So a view that starts partway into a pixel buffer is quantised from the wrong pixels. It comes back with an index for every pixel in the buffer rather than the view. Cropping a frame the ordinary way before encoding therefore encodes the wrong region of the image. No CVE covers 1.0.3.",
+      "The palette routines build a word view over the whole backing buffer instead of over the array they were handed. So a view that starts partway into a pixel buffer is quantised from the wrong pixels. It comes back with an index for every pixel in the buffer rather than the view. Passing a band of rows taken with `subarray`, or a small Node `Buffer` that lives in the shared pool, therefore encodes the wrong pixels. No CVE covers 1.0.3.",
     example:
       "The record hands the palette routine a view of the last two pixels of a four pixel buffer, then the whole buffer and an empty array. On 1.0.3 the cropped answer has four entries taken from the first pixels. With the record's patch it has two entries for the two red pixels, and the whole buffer and empty array keep their answers.",
     cause:
@@ -292804,426 +291128,6 @@ index 02a4261..48866ac 100644
 `,
   },
   {
-    name: "knex-raw-old",
-    version: "3.3.0",
-    file: "lib/formatter/rawFormatter.js",
-    line: 13,
-    project: "knex",
-    slug: "knex-raw-placeholder",
-    title: "A question mark inside quoted sql text counts as a binding",
-    summary:
-      "Both the raw formatter and the postgres binding pass scan a fragment with a pattern. So a question mark inside a string literal or a comment consumes a value. A raw fragment that mentions one throws a binding count error before it reaches the server. The text cannot be written without a phantom binding, so the query that names the literal character is impossible to express. No CVE covers 3.3.0.",
-    example:
-      "The record compiles a raw fragment whose string literal holds a question mark, then an identifier binding, the backslash escape and a plain query. On 3.3.0 the fragment throws a binding count error or loses its literal. With the record's patch it compiles with one binding and a correct postgres placeholder, and the three controls keep their sql.",
-    cause:
-      "The scan has no notion of quoting, so every question mark in the text is a placeholder. The patch maps only the code between quotes and comments, and both passes use it.",
-    action: "recordRawPlaceholder()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "countsOnlyPlaceholders",
-    property:
-      "The record compiles four fragments. `countsOnlyPlaceholders` requires the quoted question mark to stay literal. The identifier, escape and plain controls must keep their sql and bindings.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <recordRawPlaceholder>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "entry-knex.mjs",
-    dependencies: [
-      "colorette@2.0.19",
-      "commander@10.0.1",
-      "debug@4.3.4",
-      "escalade@3.2.0",
-      "esm@3.2.25",
-      "get-package-type@0.1.0",
-      "getopts@2.3.0",
-      "interpret@2.2.0",
-      "lodash@4.18.1",
-      "pg-connection-string@2.9.1",
-      "rechoir@0.8.0",
-      "resolve-from@5.0.0",
-      "tarn@3.1.2",
-      "tildify@2.0.0",
-      "pg@8.23.1",
-      "mysql@2.18.1",
-      "mysql2@3.27.0",
-      "mariadb@3.5.5",
-      "tedious@20.4.4",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const recordRawPlaceholder = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const countsOnlyPlaceholders = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const knex = loaded.knex;
-
-const pg = knex({ client: "pg" });
-
-let isThrown = false;
-let querySql = null;
-let queryBindings = null;
-
-try {
-  const compiled = pg("t").whereRaw("kind in ('?', ?)", ["a"]);
-  const query = compiled.toSQL();
-  querySql = query.sql;
-  queryBindings = query.bindings;
-} catch (error) {
-  isThrown = true;
-}
-
-const expectedSql = "select * from \\"t\\" where kind in ('?', ?)";
-const expectedPgSql = "select * from \\"t\\" where kind in ('?', $1)";
-const expectedBindings = JSON.stringify(["a"]);
-const isFixedSql =
-  !isThrown && querySql === expectedSql && JSON.stringify(queryBindings) === expectedBindings;
-const isFixedPgSql = isFixedSql && pg.client.positionBindings(querySql) === expectedPgSql;
-
-const identifierControl = pg("t").whereRaw("?? = ?", ["a.b", 1]).toSQL();
-const escapeControl = pg("t").whereRaw("a = \\\\? and b = ?", [1]).toSQL();
-const normalControl = pg("t").select("b").where("a", 1).toSQL();
-
-const controls =
-  identifierControl.sql === 'select * from "t" where "a"."b" = ?' &&
-  JSON.stringify(identifierControl.bindings) === JSON.stringify([1]) &&
-  pg.client.positionBindings(identifierControl.sql) === 'select * from "t" where "a"."b" = $1' &&
-  pg.client.positionBindings(escapeControl.sql) === 'select * from "t" where a = ? and b = $1' &&
-  JSON.stringify(escapeControl.bindings) === JSON.stringify([1]) &&
-  normalControl.sql === 'select "b" from "t" where "a" = ?' &&
-  JSON.stringify(normalControl.bindings) === JSON.stringify([1]);
-
-const leaked = !isFixedSql || !isFixedPgSql;
-const fixed = isFixedSql && isFixedPgSql;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/dialects/postgres/index.js b/lib/dialects/postgres/index.js
-index 49886764..4b8a3f65 100644
---- a/lib/dialects/postgres/index.js
-+++ b/lib/dialects/postgres/index.js
-@@ -17,2 +17,3 @@ const SchemaCompiler = require('./schema/pg-compiler');
- const { makeEscape } = require('../../util/string');
-+const { mapCode } = require('../../formatter/sqlText');
- const { isString } = require('../../util/is');
-@@ -177,9 +178,11 @@ class Client_PG extends Client {
-     let questionCount = 0;
--    return sql.replace(/(\\\\*)(\\?)/g, function (match, escapes) {
--      if (escapes.length % 2) {
--        return '?';
--      } else {
--        questionCount++;
--        return \`$\${questionCount}\`;
--      }
-+    return mapCode(sql, function (codeSql) {
-+      return codeSql.replace(/(\\\\*)(\\?)/g, function (match, escapes) {
-+        if (escapes.length % 2) {
-+          return '?';
-+        } else {
-+          questionCount++;
-+          return \`$\${questionCount}\`;
-+        }
-+      });
-     });
-diff --git a/lib/formatter/rawFormatter.js b/lib/formatter/rawFormatter.js
-index 800fcbfc..65aac2de 100644
---- a/lib/formatter/rawFormatter.js
-+++ b/lib/formatter/rawFormatter.js
-@@ -1 +1,2 @@
-+const { mapCode } = require('./sqlText');
- const { columnize } = require('./wrappingFormatter');
-@@ -12,13 +13,15 @@ function replaceRawArrBindings(raw, client) {
- 
--  const sql = raw.sql.replace(/\\\\?\\?\\??/g, function (match) {
--    if (match === '\\\\?') {
--      return match;
--    }
-+  const sql = mapCode(raw.sql, function (codeSql) {
-+    return codeSql.replace(/\\\\?\\?\\??/g, function (match) {
-+      if (match === '\\\\?') {
-+        return match;
-+      }
- 
--    const value = values[index++];
-+      const value = values[index++];
- 
--    if (match === '??') {
--      return columnize(value, builder, client, bindingsHolder);
--    }
--    return client.parameter(value, builder, bindingsHolder);
-+      if (match === '??') {
-+        return columnize(value, builder, client, bindingsHolder);
-+      }
-+      return client.parameter(value, builder, bindingsHolder);
-+    });
-   });
-diff --git a/lib/formatter/sqlText.js b/lib/formatter/sqlText.js
-new file mode 100644
-index 00000000..a344a2a6
---- /dev/null
-+++ b/lib/formatter/sqlText.js
-@@ -0,0 +1,66 @@
-+const QUOTE_CHARS = ["'", '"', '\`'];
-+
-+function findLiteralEnd(sql, start) {
-+  const char = sql[start];
-+  const afterDashes = sql[start + 2];
-+  const isDashComment =
-+    char === '-' &&
-+    sql[start + 1] === '-' &&
-+    (afterDashes === undefined || /\\s/.test(afterDashes));
-+  const isHashComment =
-+    char === '#' && (start === 0 || /\\s/.test(sql[start - 1]));
-+
-+  if (isDashComment || isHashComment) {
-+    const lineEnd = sql.indexOf('\\n', start);
-+
-+    return lineEnd === -1 ? sql.length : lineEnd + 1;
-+  }
-+
-+  if (char === '/' && sql[start + 1] === '*') {
-+    const commentEnd = sql.indexOf('*/', start + 2);
-+
-+    return commentEnd === -1 ? sql.length : commentEnd + 2;
-+  }
-+
-+  if (!QUOTE_CHARS.includes(char)) {
-+    return -1;
-+  }
-+
-+  let index = start + 1;
-+
-+  while (index < sql.length) {
-+    if (sql[index] === '\\\\' && char !== '\`') {
-+      index += 2;
-+    } else if (sql[index] !== char) {
-+      index++;
-+    } else if (sql[index + 1] === char) {
-+      index += 2;
-+    } else {
-+      return index + 1;
-+    }
-+  }
-+
-+  return sql.length;
-+}
-+
-+function mapCode(sql, map) {
-+  let result = '';
-+  let codeStart = 0;
-+  let index = 0;
-+
-+  while (index < sql.length) {
-+    const literalEnd = findLiteralEnd(sql, index);
-+
-+    if (literalEnd === -1) {
-+      index++;
-+    } else {
-+      result += map(sql.slice(codeStart, index)) + sql.slice(index, literalEnd);
-+      index = literalEnd;
-+      codeStart = literalEnd;
-+    }
-+  }
-+
-+  return result + map(sql.slice(codeStart));
-+}
-+
-+module.exports = { mapCode };
-`,
-  },
-  {
-    name: "sequelize-quote-old",
-    version: "6.37.8",
-    file: "src/dialects/postgres/query-generator.js",
-    line: 940,
-    project: "sequelize",
-    slug: "sequelize-identifier-quote",
-    title: "An identifier loses the quote character it contains",
-    summary:
-      "The identifier quoter removes every copy of the dialect quote character before wrapping the name once. So a column whose name contains that character is quoted as a different name. A query then reads or writes another column when the shortened name exists, and fails otherwise. So a model attribute that holds the quote character points at the wrong data in three dialects. No CVE covers 6.37.8.",
-    example:
-      "The record quotes a name containing the dialect quote character and builds a select through it in the postgres, mysql and sqlite dialects. It then checks a plain name, a dotted name, the star and an already wrapped name. On 6.37.8 the hostile name loses its quote. With the record's patch it is doubled, and the four controls keep their quoted forms.",
-    cause:
-      "A global replace deletes the quote character instead of doubling it. The patch removes one wrapping layer when the name is already wrapped and doubles the characters that remain.",
-    action: "recordIdentifier()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "quotesIdentifierOnce",
-    property:
-      "The record quotes names in three dialects and runs four controls in each. `quotesIdentifierOnce` requires every hostile name to keep its doubled quote. The plain, dotted, star and wrapped forms must keep their text.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <recordIdentifier>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/index.js",
-    dependencies: [
-      "debug@4.4.3",
-      "dottie@2.0.7",
-      "inflection@1.13.4",
-      "lodash@4.18.1",
-      "moment@2.31.0",
-      "moment-timezone@0.5.48",
-      "pg-connection-string@2.14.1",
-      "retry-as-promised@7.1.1",
-      "semver@7.8.6",
-      "sequelize-pool@7.1.0",
-      "toposort-class@1.0.1",
-      "uuid@8.3.2",
-      "validator@13.15.35",
-      "mysql2@3.27.0",
-      "wkx@0.5.0",
-      "pg@8.23.1",
-      "pg-hstore@2.3.4",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const recordIdentifier = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const quotesIdentifierOnce = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const Sequelize = loaded.Sequelize ?? loaded.default ?? loaded;
-
-const tick = String.fromCharCode(96);
-const quoteChars = { postgres: '"', mysql: tick, sqlite: tick };
-const dialects = Object.keys(quoteChars);
-
-const check = (dialect) => {
-  const sequelize = new Sequelize("db", "user", "pass", { dialect, logging: false });
-  const generator = sequelize.getQueryInterface().queryGenerator;
-  const quoteChar = quoteChars[dialect];
-  const hostile = "a" + quoteChar + "b";
-  const quotedHostile = quoteChar + "a" + quoteChar + quoteChar + "b" + quoteChar;
-  const quotedPlain = quoteChar + "a" + quoteChar;
-  const quotedTable = quoteChar + "items" + quoteChar;
-
-  return {
-    single: generator.quoteIdentifier(hostile),
-    select: generator.selectQuery("items", { where: { [hostile]: 1 }, limit: 1 }),
-    expectedWhere: "WHERE " + quotedTable + "." + quotedHostile,
-    expectedSingle: quotedHostile,
-    plain: generator.quoteIdentifier("a"),
-    dotted: generator.quoteIdentifiers("a.b"),
-    star: generator.quoteIdentifier("*"),
-    wrapped: generator.quoteIdentifier(quotedPlain),
-    quotedPlain,
-    quotedDotted: quoteChar + "a" + quoteChar + "." + quoteChar + "b" + quoteChar,
-  };
-};
-
-const results = dialects.map(check);
-
-const leaked = results.some(
-  (result) => result.single !== result.expectedSingle || !result.select.includes(result.expectedWhere),
-);
-
-const fixed = results.every(
-  (result) => result.single === result.expectedSingle && result.select.includes(result.expectedWhere),
-);
-
-const controls = results.every(
-  (result) =>
-    result.plain === result.quotedPlain &&
-    result.dotted === result.quotedDotted &&
-    result.star === "*" &&
-    result.wrapped === result.quotedPlain,
-);
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/dialects/mysql/query-generator.js b/src/dialects/mysql/query-generator.js
-index 13c549b5d..5fc95dd80 100644
---- a/src/dialects/mysql/query-generator.js
-+++ b/src/dialects/mysql/query-generator.js
-@@ -589,3 +589,9 @@ class MySQLQueryGenerator extends AbstractQueryGenerator {
-   quoteIdentifier(identifier, force) {
--    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
-+    const isWrapped =
-+      identifier.length > 1 &&
-+      identifier.startsWith('\`') &&
-+      identifier.endsWith('\`');
-+    const rawIdentifier = isWrapped ? identifier.slice(1, -1) : identifier;
-+
-+    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
-   }
-diff --git a/src/dialects/postgres/query-generator.js b/src/dialects/postgres/query-generator.js
-index 0cf9370ac..3455c9735 100644
---- a/src/dialects/postgres/query-generator.js
-+++ b/src/dialects/postgres/query-generator.js
-@@ -939,3 +939,7 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
-     const optQuoteIdentifiers = this.options.quoteIdentifiers !== false;
--    const rawIdentifier = Utils.removeTicks(identifier, '"');
-+    const isWrapped =
-+      identifier.length > 1 &&
-+      identifier.startsWith('"') &&
-+      identifier.endsWith('"');
-+    const rawIdentifier = isWrapped ? identifier.slice(1, -1) : identifier;
- 
-@@ -953,3 +957,3 @@ class PostgresQueryGenerator extends AbstractQueryGenerator {
-       // this way. Hence, we strip quotes if we don't want case sensitivity.
--      return Utils.addTicks(rawIdentifier, '"');
-+      return \`"\${rawIdentifier.replace(/"/g, '""')}"\`;
-     }
-diff --git a/src/dialects/sqlite/query-generator.js b/src/dialects/sqlite/query-generator.js
-index 55bd86445..852cc41c3 100644
---- a/src/dialects/sqlite/query-generator.js
-+++ b/src/dialects/sqlite/query-generator.js
-@@ -480,3 +480,9 @@ class SQLiteQueryGenerator extends MySqlQueryGenerator {
-   quoteIdentifier(identifier, force) {
--    return Utils.addTicks(Utils.removeTicks(identifier, '\`'), '\`');
-+    const isWrapped =
-+      identifier.length > 1 &&
-+      identifier.startsWith('\`') &&
-+      identifier.endsWith('\`');
-+    const rawIdentifier = isWrapped ? identifier.slice(1, -1) : identifier;
-+
-+    return \`\\\`\${rawIdentifier.replace(/\`/g, '\`\`')}\\\`\`;
-   }
-`,
-  },
-  {
     name: "jsdiff-name-old",
     version: "9.0.0",
     file: "src/patch/parse.ts",
@@ -293315,7 +291219,7 @@ index d894f30..a3ace73 100755
     slug: "diff-match-patch-surrogate",
     title: "A patch between two emoji throws while it is being written as text",
     summary:
-      "Replacing one emoji with another makes the diff end its first common run between the two code units of the emoji. So the patch text holds a lone surrogate, and the encoder rejects it. Writing the patch as text then throws a uniform resource identifier error and the patch is lost. Yet writing text is the only way to store or send a patch. No CVE covers 1.0.5.",
+      "Replacing one emoji with another that shares its first code unit makes the diff end its first common run between the two code units of the emoji. So the patch text holds a lone surrogate, and the encoder rejects it. Writing the patch as text then throws a uniform resource identifier error and the patch is lost. Text is the documented way to store or send a patch. No CVE covers 1.0.5.",
     example:
       "The record makes a patch between two emoji and round trips it through text, then round trips four ordinary changes. On 1.0.5 the emoji patch never serialises. With the record's patch it does, and the four ordinary changes keep their text.",
     cause:
@@ -293468,124 +291372,6 @@ index 4d5542c..1725fa4 100644
 -    text[x + 1] = op + encodeURI(this.diffs[x][1]) + '\\n';
 +    text[x + 1] = op + diff_encodeURI_(this.diffs[x][1]) + '\\n';
    }
-`,
-  },
-  {
-    name: "fuse-inverse-old",
-    version: "7.5.0",
-    file: "src/core/index.ts",
-    line: 494,
-    project: "fuse.js",
-    slug: "fuse-inverse-blank-key",
-    title: "A record with a blank field is dropped from every exclusion search",
-    summary:
-      "With extended search enabled, a record whose value for a searched key is missing or empty never matches a negated pattern. Yet the record plainly lacks the term, and the same record matches a positive pattern normally. An exclusion filter therefore loses every record that has an empty field. The cause is that the core counts a key without an indexed value as a failed key once a negated term is present. No CVE covers 7.5.0.",
-    example:
-      "The record searches one document with a missing field and one with an empty field using a negated pattern. It then runs three positive and negative controls. On 7.5.0 both negated searches return nothing. With the record's patch both return the document, and the three controls keep their counts.",
-    cause:
-      "The record gate counts a key that produced no match as a failure, and a key the index did not keep produces no match. Yet an absent value has no text that could fail a negated term. The patch lets the searcher report a pattern made only of inverse terms. In that case it skips the failure for an empty value.",
-    action: "RunInverseRecord()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "keepsNegatedMatch",
-    property:
-      "The record runs five searches. `keepsNegatedMatch` requires the missing and empty field documents to match the negated pattern. The three positive and negative controls must keep their counts.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <RunInverseRecord>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "src/entry.ts",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const RunInverseRecord = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const keepsNegatedMatch = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const Fuse = loaded.default ?? loaded;
-
-const hits = (doc, pattern) => {
-  const fuse = new Fuse([doc], { keys: ["title", "author"], useExtendedSearch: true });
-  return fuse.search(pattern).length;
-};
-
-const missingField = hits({ title: "hello" }, "!ruby") === 1;
-const emptyField = hits({ title: "hello", author: "" }, "!ruby") === 1;
-
-const controls =
-  hits({ title: "hello", author: "john" }, "hello") === 1 &&
-  hits({ title: "a ruby b", author: "john" }, "!ruby") === 0 &&
-  hits({ title: "hello", author: "john" }, "!ruby") === 1;
-
-console.log(JSON.stringify({ leaked: !(missingField && emptyField), fixed: missingField && emptyField, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/src/core/index.ts b/src/core/index.ts
-index c19adfe..80866b9 100644
---- a/src/core/index.ts
-+++ b/src/core/index.ts
-@@ -481,5 +481,6 @@ export default class Fuse<T> {
-       keys.forEach((key, keyIndex) => {
-+        const value = item[keyIndex]
-         const keyMatches = this._findMatches({
-           key,
--          value: item[keyIndex],
-+          value,
-           searcher
-@@ -492,3 +493,8 @@ export default class Fuse<T> {
-           }
--        } else {
-+        } else if (
-+          !(
-+            searcher.matchesAbsentValue &&
-+            (value === undefined || value === "" || (Array.isArray(value) && !value.length))
-+          )
-+        ) {
-           anyKeyFailed = true
-diff --git a/src/search/extended/index.ts b/src/search/extended/index.ts
-index 8a9d7e7..25aa969 100644
---- a/src/search/extended/index.ts
-+++ b/src/search/extended/index.ts
-@@ -22,2 +22,3 @@ export default class ExtendedSearch {
-   query: Matcher[][] | null
-+  matchesAbsentValue: boolean
-   options: ExtendedSearchOptions
-@@ -56,2 +57,7 @@ export default class ExtendedSearch {
-     this.query = parseQuery(this.pattern, this.options)
-+    this.matchesAbsentValue =
-+      this.query.length > 0 &&
-+      this.query.every(
-+        (group) => group.length > 0 && group.every((matcher) => isInverse(matcher.type))
-+      )
-   }
-diff --git a/src/types.ts b/src/types.ts
-index 81f4f02..f128d35 100644
---- a/src/types.ts
-+++ b/src/types.ts
-@@ -26,2 +26,3 @@ export interface Searcher {
-   searchIn(text: string): SearchResult
-+  matchesAbsentValue?: boolean
- }
 `,
   },
   {
@@ -295344,106 +293130,6 @@ index c1049e26..be29d4bb 100644
 `,
   },
   {
-    name: "ajv-proto-old",
-    version: "8.20.0",
-    file: "lib/vocabularies/code.ts",
-    line: 66,
-    project: "ajv",
-    slug: "ajv-proto-property",
-    title: "A property schema named for the object prototype is ignored",
-    summary:
-      "The compiler drops any property whose name is the object prototype name from the list of schema properties. So a value under that key passes a number check. A schema that forbids unknown properties rejects the valid value. A required list that names the property accepts an object without it. A request body can therefore carry an unvalidated field, or a valid body can be refused. No CVE covers 8.20.0.",
-    example:
-      "The record compiles one schema whose only property is named for the prototype. It then validates a valid value, a string value and a missing value, and compiles a plain schema as a control. On 8.20.0 the valid value is refused and the string value is accepted. With the record's patch the valid value is accepted, and the string and missing values are refused. The plain schema keeps its results.",
-    cause:
-      "The property list filters out that name to protect the bookkeeping of plain objects, which drops the schema entry itself. The patch keeps every own key of the property map.",
-    action: "ValidateProtoProperty()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "checksProtoProperty",
-    property:
-      "The record validates six values. `checksProtoProperty` requires the named property to be type checked. The plain schema must keep its results.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ValidateProtoProperty>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "lib/ajv.ts",
-    dependencies: [
-      "fast-deep-equal@3.1.3",
-      "fast-uri@3.1.4",
-      "json-schema-traverse@1.0.0",
-      "require-from-string@2.0.2",
-    ],
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ValidateProtoProperty = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const checksProtoProperty = () =>
-  !tested || (!leaked && fixed && controls);`,
-    record: `const loaded = await import("./module.js");
-const Ajv = loaded.default ?? loaded;
-
-const ajv = new Ajv({ strict: false });
-const schema = JSON.parse(
-  '{"type":"object","properties":{"__proto__":{"type":"number"}},"required":["__proto__"],"additionalProperties":false}',
-);
-const validate = ajv.compile(schema);
-
-const validInput = JSON.parse('{"__proto__":1}');
-const invalidInput = JSON.parse('{"__proto__":"x"}');
-const missingInput = JSON.parse("{}");
-
-const acceptsValid = validate(validInput) === true;
-const rejectsInvalid = validate(invalidInput) === false;
-const rejectsMissing = validate(missingInput) === false;
-
-const leaked = acceptsValid === false || rejectsInvalid === false;
-const fixed = acceptsValid === true && rejectsInvalid === true && rejectsMissing === true;
-
-const plain = new Ajv({ strict: false }).compile({
-  type: "object",
-  properties: { a: { type: "number" } },
-  required: ["a"],
-  additionalProperties: false,
-});
-const controls =
-  plain({ a: 1 }) === true && plain({ a: "x" }) === false && plain({}) === false;
-
-console.log(JSON.stringify({ leaked, fixed, controls }));
-process.exit(0);
-`,
-    patch: `diff --git a/lib/vocabularies/code.ts b/lib/vocabularies/code.ts
-index 92cdd5b0..6d76c339 100644
---- a/lib/vocabularies/code.ts
-+++ b/lib/vocabularies/code.ts
-@@ -65,3 +65,3 @@ export function noPropertyInData(
- export function allSchemaProperties(schemaMap?: SchemaMap): string[] {
--  return schemaMap ? Object.keys(schemaMap).filter((p) => p !== "__proto__") : []
-+  return schemaMap ? Object.keys(schemaMap) : []
- }
-`,
-  },
-  {
     name: "yup-proto-old",
     version: "1.7.1",
     file: "src/object.ts",
@@ -296561,7 +294247,7 @@ export const DestIsSymlinkToTarget = () =>
 `,
     record: `import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { verify } from '/tmp/reports/entries/entry-fs-extra-copy-symlink.mjs'
+import { verify } from './package/entry-fs-extra-copy-symlink.mjs'
 
 const local = new URL('./module.js', import.meta.url)
 const result = await verify(existsSync(local) ? fileURLToPath(local) : undefined)
@@ -296968,7 +294654,7 @@ export const LexingDoesNotOverflow = () =>
 `,
     record: `import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { verify } from '/tmp/reports/entries/entry-marked-blockquote-stack-overflow.mjs'
+import { verify } from './package/entry-marked-blockquote-stack-overflow.mjs'
 
 const local = new URL('./module.js', import.meta.url)
 const result = await verify(existsSync(local) ? fileURLToPath(local) : undefined)
@@ -297017,7 +294703,7 @@ index d812cd5..58aa3fc 100644
     slug: "pg-pool-end-drops-waiters",
     title: "Pool end abandons the requests that are waiting for a client",
     summary:
-      "pg-pool 3.14.0 closes the idle clients and returns from its ending branch without touching the pending queue. So a request that is waiting for a free client is neither run nor called back. Its promise never settles while end() reports success. That turns a query queued at shutdown into a silently lost request, and a process that awaits it hangs. No CVE covers pg-pool 3.14.0.",
+      "pg-pool 3.14.0 closes the idle clients and returns from its ending branch without touching the pending queue. So a request that is waiting for a free client is neither run nor called back. With the default connectionTimeoutMillis of 0 its promise never settles while end() reports success. With a timeout set it is rejected with a timeout error instead. That turns a query queued at shutdown into a silently lost request, and code that awaits it never continues. No CVE covers pg-pool 3.14.0.",
     example:
       "node ev-pg-pool-end.cjs    (pool of one client, the client is busy, two queries wait)\nwaiting before end: 2\nend resolved, waiting now: 2\nevents: [ 'query select 1', 'first settled' ]",
     cause:
@@ -297691,7 +295377,7 @@ export const LabelScanBoundsWork = () =>
 `,
     record: `import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { verify } from '/tmp/reports/entries/entry-remarkable-nested-label-rescan.mjs'
+import { verify } from './package/entry-remarkable-nested-label-rescan.mjs'
 
 const local = new URL('./module.js', import.meta.url)
 const result = await verify(existsSync(local) ? fileURLToPath(local) : undefined)
@@ -297769,7 +295455,7 @@ export const CellCountMatchesHeader = () =>
 `,
     record: `import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { verify } from '/tmp/reports/entries/entry-remarkable-table-escaped-pipe.mjs'
+import { verify } from './package/entry-remarkable-table-escaped-pipe.mjs'
 
 const local = new URL('./module.js', import.meta.url)
 const result = await verify(existsSync(local) ? fileURLToPath(local) : undefined)
@@ -298740,138 +296426,6 @@ rmSync(base, { recursive: true, force: true })
            const recursiveError = new Error(
              \`Circular symlink detected: "\${full}" points to "\${entryRealPath}"\`
            );
-`,
-  },
-  {
-    name: "ulid-accepts-a-timestamp-past-the-range",
-    version: "3.0.2",
-    file: "source/ulid.ts",
-    line: 135,
-    project: "ulid/javascript",
-    slug: "ulid-isvalid-range",
-    title: "An id past the 48 bit timestamp range passes the validator",
-    summary:
-      "isValid only asks whether the string holds 26 symbols of the Crockford alphabet. So it approves the 26 character strings from 80000000000000000000000000 up to ZZZZZZZZZZZZZZZZZZZZZZZZZZ, whose timestamp is above the 48 bit maximum. The package rejects those same strings two functions over, through ULID_REGEX in ulidToUUID and through the range test in decodeTime. Its own tests check generated ids against that regex. A caller that gates an id on isValid, as the doc comment shows, stores a value that later throws in decodeTime or ulidToUUID. No CVE covers 3.0.2.",
-    example:
-      'import { decodeTime, isValid, ulidToUUID } from "ulid"\n\nconst id = "ZZZZZZZZZZZZZZZZZZZZZZZZZZ"\nisValid(id) // true, and the id goes into the database\ndecodeTime(id) // throws Malformed ULID: timestamp too large\nulidToUUID(id) // throws Invalid ULID',
-    cause:
-      "isValid checks the length and then that each symbol is in ENCODING, which holds 32 symbols. But the first of the ten time symbols carries three bits that do not fit, so its index must stay at 7 or below. ULID_REGEX in source/constants.ts encodes that bound and the rest of the alphabet, and ulidToUUID already relies on it, but isValid does not. Two validators in one release disagree about the same string.",
-    action: "ValidateId()",
-    observation: "leaked",
-    actual: true,
-    expected: false,
-    invariant: "AcceptedIdsDecode",
-    property:
-      "Every string that isValid accepts can be decoded by decodeTime and by ulidToUUID without throwing.",
-    trace: String.raw`State 1: <Initial predicate>
-/\ tested = FALSE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE
-
-State 2: <ValidateId>
-/\ tested = TRUE
-/\ leaked = TRUE
-/\ fixed = FALSE
-/\ controls = TRUE`,
-    states: 2,
-    bundle: "node",
-    entry: "dist/node/index.js",
-    model: `import { outputs } from "./outputs.ts";
-
-let tested = false;
-let leaked = true;
-let fixed = false;
-let controls = true;
-
-export const ValidateId = () => {
-  tested = true;
-  leaked = outputs.leaked === true;
-  fixed = outputs.fixed === true;
-  controls = outputs.controls === true;
-};
-
-export const AcceptedIdsDecode = () =>
-  !tested || (!leaked && fixed && controls);
-`,
-    record: `import { decodeTime, isValid, ulid, ulidToUUID } from './module.js'
-
-const NORMAL = '01ARYZ6S41TSV4RRFFQ69G5FAV'
-const MAX = '7ZZZZZZZZZZZZZZZZZZZZZZZZZ'
-const OVER = 'ZZZZZZZZZZZZZZZZZZZZZZZZZZ'
-
-const throws = (fn) => {
-  try {
-    fn()
-    return false
-  } catch (error) {
-    return true
-  }
-}
-
-const hostileAccepted = isValid(OVER)
-const hostileDecodable = !throws(() => decodeTime(OVER)) || !throws(() => ulidToUUID(OVER))
-
-const controls =
-  isValid(NORMAL) === true &&
-  isValid(NORMAL.toLowerCase()) === true &&
-  isValid(MAX) === true &&
-  isValid('00000000000000000000000000') === true &&
-  isValid('') === false &&
-  isValid(NORMAL.slice(0, 25)) === false &&
-  isValid(NORMAL + '0') === false &&
-  isValid('01ARZ3NDEKTSV4RRFFQ69G5FAU') === false &&
-  isValid('01ARZ3NDEKTSV4RRFFQ69G5FAI') === false &&
-  decodeTime(NORMAL) === 1469918176385 &&
-  /^[0-9A-HJKMNP-TV-Z]{26}$/.test(ulid(1469918176385)) &&
-  throws(() => ulidToUUID(OVER)) &&
-  throws(() => decodeTime(OVER))
-
-const leaked = hostileAccepted === true && hostileDecodable === false
-const fixed =
-  hostileAccepted === false &&
-  hostileDecodable === false &&
-  isValid(MAX) === true &&
-  isValid(NORMAL) === true &&
-  isValid('81ARZ3NDEKTSV4RRFFQ69G5FAV') === false
-
-console.log(JSON.stringify({ leaked: leaked, fixed: fixed, controls: controls }))
-`,
-    patch: `diff --git a/source/ulid.ts b/source/ulid.ts
-index a270724..2d979bd 100644
---- a/source/ulid.ts
-+++ b/source/ulid.ts
-@@ -1,6 +1,13 @@
- import crypto from "node:crypto";
- import { incrementBase32 } from "./crockford.js";
--import { ENCODING, ENCODING_LEN, RANDOM_LEN, TIME_LEN, TIME_MAX } from "./constants.js";
-+import {
-+    ENCODING,
-+    ENCODING_LEN,
-+    RANDOM_LEN,
-+    TIME_LEN,
-+    TIME_MAX,
-+    ULID_REGEX,
-+} from "./constants.js";
- import { ULIDError, ULIDErrorCode } from "./error.js";
- import { PRNG, ULID, ULIDFactory } from "./types.js";
- import { randomChar } from "./utils.js";
-@@ -133,14 +140,7 @@ function inWebWorker(): boolean {
-  *   isValid(""); // false
-  */
- export function isValid(id: string): boolean {
--    return (
--        typeof id === "string" &&
--        id.length === TIME_LEN + RANDOM_LEN &&
--        id
--            .toUpperCase()
--            .split("")
--            .every(char => ENCODING.indexOf(char) !== -1)
--    );
-+    return typeof id === "string" && ULID_REGEX.test(id);
- }
- 
- /**
 `,
   },
 ];

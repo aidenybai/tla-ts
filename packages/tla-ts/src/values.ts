@@ -270,6 +270,9 @@ const VALUE_ENUMERATED_WITHIN = 128;
 export const VALUE_LAZY_RANGE = 256;
 const VALUE_NORMALIZE_ON_BUILD = 512;
 const VALUE_MARK_ON_BUILD = 1024;
+const VALUE_UNSORTED = 2048;
+export const VALUE_UNSHARED = 4096;
+const VALUE_TEXT_UNITS = 8192;
 
 export interface SharedParts {
   keys: Value[];
@@ -295,10 +298,18 @@ export const PROMISE_BITS = WEAK_MAP_BITS + PAGE_SIZE / 32;
 export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
-export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
+export const CLOCK_BITS = REJECTION_BITS + PAGE_SIZE / 32;
+export const EDGE_STARTS = CLOCK_BITS + PAGE_SIZE / 32;
 
 const hasRejectionBits = (edges: Int32Array) => {
-  for (let word = REJECTION_BITS; word < EDGE_STARTS; word++) {
+  for (let word = REJECTION_BITS; word < CLOCK_BITS; word++) {
+    if (edges[word] !== 0) return true;
+  }
+  return false;
+};
+
+const hasClockBits = (edges: Int32Array) => {
+  for (let word = CLOCK_BITS; word < EDGE_STARTS; word++) {
     if (edges[word] !== 0) return true;
   }
   return false;
@@ -325,6 +336,7 @@ export class CanonicalPage implements FunctionValue {
   made: Value[] | undefined = undefined;
   origin: CanonicalPage | undefined = undefined;
   hasRejection: boolean;
+  hasClock: boolean;
 
   constructor(
     edges: Int32Array,
@@ -350,6 +362,7 @@ export class CanonicalPage implements FunctionValue {
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
     this.hasRejection = hasRejectionBits(edges);
+    this.hasClock = hasClockBits(edges);
   }
 
   get range(): Value[] {
@@ -393,7 +406,7 @@ export const getPageHash = (page: CanonicalPage) => {
     const slotHash =
       record !== undefined && isWrittenSlot(page, slot) ? getValueHash(record) : page.hashes[slot];
     if (slotHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-    hash = (hash + getEntryContribution(getNumberHash(slot + 1), slotHash)) | 0;
+    hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[slot] + slotHash) | 0)) | 0;
   }
   return hash;
 };
@@ -561,6 +574,23 @@ const describeKind = (value: Value) => {
 export const isTlcInteger = (value: number) =>
   Number.isInteger(value) && value <= MAXIMUM_INTEGER && value >= MINIMUM_INTEGER;
 
+export const normalizeUnsortedFunction = (functionValue: FunctionValue) => {
+  if ((functionValue.flags & VALUE_UNSORTED) === 0) return;
+  const domain = functionValue.domain.slice();
+  const range = functionValue.range.slice();
+  sortPairsLikeFcnRcdValue(domain, range);
+  for (let index = 0; index < domain.length; index++) {
+    functionValue.domain[index] = domain[index];
+    functionValue.range[index] = range[index];
+  }
+  functionValue.flags &= ~VALUE_UNSORTED;
+};
+
+const forgetWrittenOrder = (functionValue: FunctionValue) => {
+  normalizeUnsortedFunction(functionValue);
+  functionValue.writtenKeys = undefined;
+};
+
 const setWrittenOrder = (functionValue: FunctionValue, keys: Value[]) => {
   functionValue.writtenKeys = keys;
   return functionValue;
@@ -633,9 +663,7 @@ export const createWrittenRecord = (
 
 // TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place, and compareTo and equals normalize both sides once they convert the other.
 const forgetOwnWrittenOrder = (value: Value) => {
-  if (typeof value === "object" && value.kind === "Function") {
-    value.writtenKeys = undefined;
-  }
+  if (typeof value === "object" && value.kind === "Function") forgetWrittenOrder(value);
 };
 
 const isRecordDomain = (domain: Value[]) => {
@@ -671,63 +699,184 @@ const compareWrittenLikeTlc = (
 };
 
 // Deviation from TLC 1.7.4: compare domains before ranges to avoid false type errors on unequal domains (tlaplus/tlaplus#652).
-const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
-  const leftWrittenKeys = left.writtenKeys;
-  const rightWrittenKeys = right.writtenKeys;
-  if (leftWrittenKeys !== undefined || rightWrittenKeys !== undefined) {
-    if (literalSort === "building") {
-      throw new TlaEvaluationError("The set literal holds a function in written order");
-    }
-    if (leftWrittenKeys !== undefined) left.writtenKeys = undefined;
-    if (rightWrittenKeys !== undefined) right.writtenKeys = undefined;
+const compareFunctions = (
+  left: FunctionValue,
+  right: FunctionValue,
+  isEquality: boolean,
+): number => {
+  const sharedFlags = left.flags & right.flags;
+  if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
+    const leftText = (left as TextUnits).text;
+    const rightText = (right as TextUnits).text;
+    const length = leftText.length;
+    if (length !== rightText.length) return length - rightText.length;
+    if (leftText === rightText) return 0;
+    if (isEquality) return 1;
+    return leftText < rightText ? -1 : 1;
   }
-  if (
-    (left.costModel !== undefined || right.costModel !== undefined) &&
-    left.functionClass !== right.functionClass
-  ) {
-    return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
-  }
-  const leftDomain = left.domain;
-  const rightDomain = right.domain;
-  if (leftDomain.length !== rightDomain.length) {
-    return isRecordMismatch(leftDomain, rightDomain)
-      ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
-      : leftDomain.length - rightDomain.length;
-  }
-  const leftShape = left.shape > 0 ? left.shape : getShape(left);
-  const isSameRecordShape =
-    leftShape > 0 && leftShape === (right.shape > 0 ? right.shape : getShape(right));
-  if (!isSameRecordShape && leftDomain !== rightDomain) {
-    for (let index = 0; index < leftDomain.length; index++) {
-      const leftKey = leftDomain[index];
-      const rightKey = rightDomain[index];
-      if (typeof leftKey !== typeof rightKey) {
-        return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+  if ((sharedFlags & VALUE_PAGE) !== 0) {
+    const leftPage = left as CanonicalPage;
+    const rightPage = right as CanonicalPage;
+    const length = leftPage.records.length;
+    if (length !== rightPage.records.length) return length - rightPage.records.length;
+    const leftWritten = leftPage.writtenSlots;
+    const rightWritten = rightPage.writtenSlots;
+    if ((leftPage.origin ?? leftPage) === (rightPage.origin ?? rightPage)) {
+      if (leftWritten === undefined && rightWritten === undefined) return 0;
+      const wordCount = (length + 31) >>> 5;
+      for (let word = 0; word < wordCount; word++) {
+        let mask = (leftWritten?.[word] ?? 0) | (rightWritten?.[word] ?? 0);
+        while (mask !== 0) {
+          const bit = mask & -mask;
+          const slot = (word << 5) + 31 - Math.clz32(bit);
+          mask ^= bit;
+          if (slot >= length) break;
+          const leftValue = getPageRecord(leftPage, slot);
+          const rightValue = getPageRecord(rightPage, slot);
+          if (leftValue === rightValue) {
+            if (
+              typeof leftValue === "object" &&
+              leftValue.kind !== "ModelValue" &&
+              !(
+                (leftValue.kind === "Function" || leftValue.kind === "Set") &&
+                (leftValue.flags & VALUE_SELF_COMPARED) !== 0
+              )
+            ) {
+              compareWithItself(leftValue, isEquality);
+            }
+            continue;
+          }
+          const valueComparison = isEquality
+            ? valuesEqual(leftValue, rightValue)
+              ? 0
+              : 1
+            : compareValues(leftValue, rightValue);
+          if (valueComparison !== 0) return valueComparison;
+        }
       }
-      if (leftKey === rightKey && typeof leftKey !== "object") continue;
-      const keyComparison = isEquality
-        ? typeof leftKey !== "object"
-          ? 1
-          : valuesEqual(leftKey, rightKey)
-            ? 0
-            : 1
-        : compareValues(leftKey, rightKey);
-      if (keyComparison === 0) continue;
-      // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
-      return isModelValue(leftKey) === isModelValue(rightKey)
-        ? keyComparison
-        : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+      return 0;
     }
-  } else if (!isSameRecordShape && hasCompoundKeys(leftDomain)) {
-    for (let index = 0; index < leftDomain.length; index++) {
-      const key = leftDomain[index];
+    if (
+      leftWritten === undefined &&
+      rightWritten === undefined &&
+      areSameIntegers(leftPage.edges, rightPage.edges) &&
+      areSameReferences(leftPage.sources, rightPage.sources)
+    ) {
+      return 0;
+    }
+    const isSameRealm =
+      leftPage.edges[0] === rightPage.edges[0] && leftPage.edges[1] === rightPage.edges[1];
+    for (let slot = 0; slot < length; slot++) {
+      const leftRec = leftPage.records[slot];
+      const rightRec = rightPage.records[slot];
+      if (leftRec !== undefined && leftRec === rightRec) {
+        if (
+          typeof leftRec === "object" &&
+          leftRec.kind !== "ModelValue" &&
+          !(
+            (leftRec.kind === "Function" || leftRec.kind === "Set") &&
+            (leftRec.flags & VALUE_SELF_COMPARED) !== 0
+          )
+        ) {
+          compareWithItself(leftRec, isEquality);
+        }
+        continue;
+      }
       if (
-        typeof key !== "object" ||
-        ((key.kind === "Function" || key.kind === "Set") && (key.flags & VALUE_SELF_COMPARED) !== 0)
+        isSameRealm &&
+        leftPage.sources[slot] === rightPage.sources[slot] &&
+        !isWrittenSlot(leftPage, slot) &&
+        !isWrittenSlot(rightPage, slot) &&
+        areSameEdges(leftPage.edges, rightPage.edges, slot)
       ) {
         continue;
       }
-      compareWithItself(key, isEquality);
+      const leftValue = leftRec ?? makePageRecord(leftPage, slot);
+      const rightValue = rightRec ?? makePageRecord(rightPage, slot);
+      if (leftValue === rightValue) continue;
+      const valueComparison = isEquality
+        ? valuesEqual(leftValue, rightValue)
+          ? 0
+          : 1
+        : compareValues(leftValue, rightValue);
+      if (valueComparison !== 0) return valueComparison;
+    }
+    return 0;
+  }
+  const leftWrittenKeys = left.writtenKeys;
+  const rightWrittenKeys = right.writtenKeys;
+  const leftShape = left.shape;
+  if (!(
+    leftShape > 0 &&
+    leftShape === right.shape &&
+    leftWrittenKeys === undefined &&
+    rightWrittenKeys === undefined
+  )) {
+    if (leftWrittenKeys !== undefined || rightWrittenKeys !== undefined) {
+      if (literalSort === "building") {
+        throw new TlaEvaluationError("The set literal holds a function in written order");
+      }
+      normalizeUnsortedFunction(left);
+      normalizeUnsortedFunction(right);
+      if (leftWrittenKeys !== undefined) left.writtenKeys = undefined;
+      if (rightWrittenKeys !== undefined) right.writtenKeys = undefined;
+    }
+    if (
+      (left.costModel !== undefined || right.costModel !== undefined) &&
+      left.functionClass !== right.functionClass
+    ) {
+      return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+    }
+    const leftDomain = left.domain;
+    const rightDomain = right.domain;
+    if (leftDomain.length !== rightDomain.length) {
+      return isRecordMismatch(leftDomain, rightDomain)
+        ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality)
+        : leftDomain.length - rightDomain.length;
+    }
+    const isBothTuples = left.functionClass === "tuple" && right.functionClass === "tuple";
+    let isSameRecordShape = isBothTuples;
+    if (!isBothTuples) {
+      const resolvedLeftShape =
+        leftShape > 0 ? leftShape : left.functionClass === "record" ? getShape(left) : 0;
+      isSameRecordShape =
+        resolvedLeftShape > 0 &&
+        resolvedLeftShape ===
+          (right.shape > 0 ? right.shape : right.functionClass === "record" ? getShape(right) : 0);
+    }
+    if (!isSameRecordShape && leftDomain !== rightDomain) {
+      for (let index = 0; index < leftDomain.length; index++) {
+        const leftKey = leftDomain[index];
+        const rightKey = rightDomain[index];
+        if (typeof leftKey !== typeof rightKey) {
+          return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+        }
+        if (leftKey === rightKey && typeof leftKey !== "object") continue;
+        const keyComparison = isEquality
+          ? typeof leftKey !== "object"
+            ? 1
+            : valuesEqual(leftKey, rightKey)
+              ? 0
+              : 1
+          : compareValues(leftKey, rightKey);
+        if (keyComparison === 0) continue;
+        // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
+        return isModelValue(leftKey) === isModelValue(rightKey)
+          ? keyComparison
+          : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys, isEquality);
+      }
+    } else if (!isSameRecordShape && hasCompoundKeys(leftDomain)) {
+      for (let index = 0; index < leftDomain.length; index++) {
+        const key = leftDomain[index];
+        if (
+          typeof key !== "object" ||
+          ((key.kind === "Function" || key.kind === "Set") &&
+            (key.flags & VALUE_SELF_COMPARED) !== 0)
+        ) {
+          continue;
+        }
+        compareWithItself(key, isEquality);
+      }
     }
   }
   const leftRange = left.range;
@@ -748,9 +897,26 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
       continue;
     }
     const leftType = typeof leftValue;
-    if (leftType === typeof rightValue && leftType !== "object") {
-      if (isEquality) return 1;
-      if (leftType === "number") return Number(leftValue) - Number(rightValue);
+    if (leftType === typeof rightValue) {
+      if (leftType === "object") {
+        if (
+          (leftValue as ObjectValue).kind === "Function" &&
+          (rightValue as ObjectValue).kind === "Function"
+        ) {
+          const cmp = compareFunctions(
+            leftValue as FunctionValue,
+            rightValue as FunctionValue,
+            isEquality,
+          );
+          if (cmp !== 0) return cmp;
+          continue;
+        }
+      } else {
+        if (isEquality) return 1;
+        if (leftType === "number") return (leftValue as number) - (rightValue as number);
+        if (leftType === "string") return compareStrings(leftValue as string, rightValue as string);
+        return leftValue < rightValue ? -1 : 1;
+      }
     }
     const valueComparison = isEquality
       ? valuesEqual(leftValue, rightValue)
@@ -826,14 +992,14 @@ const checkModelValueTypes = (left: Value, right: Value, isEquality: boolean) =>
 };
 
 interface StringOrder {
-  ranks: Record<string, number>;
+  ranks: Map<string, number>;
   texts: string[];
   searchRank: number | undefined;
   unorderedString: string | undefined;
 }
 
 const createStringOrder = (): StringOrder => ({
-  ranks: Object.create(null),
+  ranks: new Map(),
   texts: [],
   searchRank: undefined,
   unorderedString: undefined,
@@ -841,12 +1007,63 @@ const createStringOrder = (): StringOrder => ({
 
 const stringOrder = createStringOrder();
 
-export const setStringOrder = (texts: Iterable<string>) => {
-  Object.assign(stringOrder, createStringOrder());
+export interface StringInterner {
+  (text: string): void;
+  internUniqueBatch?: (texts: readonly string[]) => void;
+}
+
+export const resetStringOrder = (): StringInterner => {
+  const ranks = new Map<string, number>();
+  const list: string[] = [];
+  stringOrder.ranks = ranks;
+  stringOrder.texts = list;
+  stringOrder.searchRank = undefined;
+  stringOrder.unorderedString = undefined;
   modelValues.clear();
   isTypedModelValueCreated = false;
   hasStreamedSet = false;
-  for (const text of texts) rankString(text);
+  const intern: StringInterner = (text: string) => {
+    if (!ranks.has(text)) {
+      ranks.set(text, list.length);
+      list.push(text);
+    }
+  };
+  intern.internUniqueBatch = (texts: readonly string[]) => {
+    const len = texts.length;
+    if (len === 0) return;
+    let rank = list.length;
+    if (len >= 256 && rank <= 4096) {
+      if (rank === 0) {
+        for (let i = 0; i < len; i++) {
+          const text = texts[i];
+          ranks.set(text, rank);
+          list[rank++] = text;
+        }
+        return;
+      }
+      const existing = new Set<string>(list);
+      for (let i = 0; i < len; i++) {
+        const text = texts[i];
+        if (existing.has(text)) continue;
+        ranks.set(text, rank);
+        list[rank++] = text;
+      }
+      return;
+    }
+    for (let i = 0; i < len; i++) {
+      const text = texts[i];
+      if (!ranks.has(text)) {
+        ranks.set(text, rank);
+        list[rank++] = text;
+      }
+    }
+  };
+  return intern;
+};
+
+export const setStringOrder = (texts: Iterable<string>) => {
+  const intern = resetStringOrder();
+  for (const text of texts) intern(text);
 };
 
 export const freezeStringOrder = () => {
@@ -856,7 +1073,8 @@ export const freezeStringOrder = () => {
 
 export const truncateStringOrder = (count: number) => {
   const texts = stringOrder.texts;
-  for (let rank = count; rank < texts.length; rank++) delete stringOrder.ranks[texts[rank]];
+  const ranks = stringOrder.ranks;
+  for (let rank = count; rank < texts.length; rank++) ranks.delete(texts[rank]);
   texts.length = count;
 };
 
@@ -916,14 +1134,24 @@ export const getDiffBase = (state: Record<string, Value>, previous: Record<strin
   aliasedStates.has(state) ? previous : (aliasedStates.get(previous)?.() ?? previous);
 
 export const rankString = (text: string) => {
-  if (stringOrder.ranks[text] === undefined) {
-    stringOrder.ranks[text] = stringOrder.texts.length;
+  const ranks = stringOrder.ranks;
+  if (!ranks.has(text)) {
+    ranks.set(text, stringOrder.texts.length);
     stringOrder.texts.push(text);
   }
   return text;
 };
 
-export const getStringRank = (text: string) => stringOrder.ranks[rankString(text)];
+export const getStringRank = (text: string) => {
+  const ranks = stringOrder.ranks;
+  let rank = ranks.get(text);
+  if (rank === undefined) {
+    rank = stringOrder.texts.length;
+    ranks.set(text, rank);
+    stringOrder.texts.push(text);
+  }
+  return rank;
+};
 
 export const getRankedCount = () => stringOrder.texts.length;
 
@@ -932,8 +1160,8 @@ export const getRankedStrings = (start = 0) => stringOrder.texts.slice(start);
 const compareStrings = (left: string, right: string) => {
   if (left === right) return 0;
   const ranks = stringOrder.ranks;
-  const leftRank = ranks[left];
-  const rightRank = ranks[right];
+  const leftRank = ranks.get(left);
+  const rightRank = ranks.get(right);
   const searchRank = stringOrder.searchRank;
   if (
     searchRank !== undefined &&
@@ -970,6 +1198,19 @@ const markSorted = (set: SetValue) => {
   if ((set.flags & VALUE_NORMALIZED) !== 0) return;
   set.flags |= VALUE_NORMALIZED;
   if (attempt === "stopping") attemptSortedSets[attemptSortedCount++] = set;
+  if (hasTypedModelValues() && set.elements.length > 1) sortComparedElements(set);
+};
+
+// TLC's ValueVec#sort compares the elements it sorts, and a comparison sorts each set it reaches in place, which decides the order a symmetry permutes a set in.
+const sortComparedElements = (set: SetValue) => {
+  const elements = set.writtenElements ?? set.elements;
+  for (let index = 0; index < elements.length; index++) {
+    const element = elements[index];
+    if (typeof element === "object" && element.kind !== "ModelValue") {
+      sortConvertedLiteral(elements);
+      return;
+    }
+  }
 };
 
 const forgetAttemptSortedSets = (sortedMark: number) => {
@@ -1082,10 +1323,12 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
         if (literalSort === "building") {
           throw new TlaEvaluationError("The set literal holds a function in written order");
         }
-        value.writtenKeys = undefined;
+        forgetWrittenOrder(value);
       }
       const domain = value.domain;
       const range = value.range;
+      const sets = setTrace.sets;
+      sets?.push(value);
       let isInnerSettled = true;
       for (let index = 0; index < domain.length; index++) {
         isInnerSettled = compareWithItself(domain[index], isEquality) && isInnerSettled;
@@ -1093,6 +1336,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       for (let index = 0; index < range.length; index++) {
         isInnerSettled = compareWithItself(range[index], isEquality) && isInnerSettled;
       }
+      sets?.pop();
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
@@ -1103,10 +1347,13 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       }
       value.flags |= VALUE_NORMALIZED;
       const elements = value.elements;
+      const sets = setTrace.sets;
+      sets?.push(value);
       let isInnerSettled = true;
       for (let index = 0; index < elements.length; index++) {
         isInnerSettled = compareWithItself(elements[index], isEquality) && isInnerSettled;
       }
+      sets?.pop();
       if (isInnerSettled) value.flags |= VALUE_SELF_COMPARED;
       return isInnerSettled;
     }
@@ -1307,35 +1554,74 @@ class SortedFunction implements FunctionValue {
 export const createSortedFunction = (domain: Value[], range: Value[]): FunctionValue =>
   new SortedFunction(domain, range);
 
+interface ShapeTrieNode {
+  shape: number;
+  next: Map<string, ShapeTrieNode> | undefined;
+}
+
 const shapeNames: string[][] = [[]];
 const shapeKeyHashes: Int32Array[] = [new Int32Array(0)];
+const shapeKeyHashMuls: Int32Array[] = [new Int32Array(0)];
 const shapeKeyFingerprints: Int32Array[] = [new Int32Array(0)];
-const shapeIds = new Map<string, number>();
+const shapeKeyFingerprintMuls: Int32Array[] = [new Int32Array(0)];
+const shapeTrieRoot: ShapeTrieNode = { shape: 0, next: undefined };
 const fieldSlots = new Map<string, number[]>();
 
 export const getRecordShape = (names: Value[]) => {
   const length = names.length;
-  for (let index = 0; index < length; index++) {
-    if (typeof names[index] !== "string") return 0;
+  let node = shapeTrieRoot;
+  let index = 0;
+  for (; index < length; index++) {
+    const field = names[index];
+    if (typeof field !== "string") return 0;
+    const next = node.next?.get(field);
+    if (next === undefined) break;
+    node = next;
   }
-  const key = length === 2 ? `${String(names[0])}\u0000${String(names[1])}` : names.join("\u0000");
-  const known = shapeIds.get(key);
-  if (known !== undefined) return known;
-  if (new Set(names).size !== length) return 0;
+  if (index === length && node.shape > 0) return node.shape;
+  for (let rest = index; rest < length; rest++) {
+    if (typeof names[rest] !== "string") return 0;
+  }
+  if (length > 1) {
+    if (length === 2) {
+      if (names[0] === names[1]) return 0;
+    } else if (new Set(names).size !== length) {
+      return 0;
+    }
+  }
+  for (; index < length; index++) {
+    const field = names[index] as string;
+    let map = node.next;
+    if (map === undefined) {
+      map = new Map();
+      node.next = map;
+    }
+    const child: ShapeTrieNode = { shape: 0, next: undefined };
+    map.set(field, child);
+    node = child;
+  }
   const fields: string[] = [];
   const hashes = new Int32Array(length);
+  const hashMuls = new Int32Array(length);
   const fingerprints = new Int32Array(length);
-  for (let index = 0; index < length; index++) {
-    const field = String(names[index]);
+  const fingerprintMuls = new Int32Array(length);
+  for (let slot = 0; slot < length; slot++) {
+    const field = names[slot] as string;
     fields.push(field);
-    hashes[index] = hashString(field);
-    fingerprints[index] = fingerprintString(field);
+    const fieldHash = hashString(field);
+    const fieldFingerprint = fingerprintString(field);
+    hashes[slot] = fieldHash;
+    hashMuls[slot] = Math.imul(fieldHash, 0x27d4eb2d);
+    fingerprints[slot] = fieldFingerprint;
+    fingerprintMuls[slot] = Math.imul(fieldFingerprint, 0x165667b1);
   }
   const shape = shapeNames.length;
   shapeNames.push(fields);
   shapeKeyHashes[shape] = hashes;
+  shapeKeyHashMuls[shape] = hashMuls;
   shapeKeyFingerprints[shape] = fingerprints;
-  shapeIds.set(key, shape);
+  shapeKeyFingerprintMuls[shape] = fingerprintMuls;
+  node.shape = shape;
   for (const [field, slots] of fieldSlots) slots[shape] = fields.indexOf(field);
   return shape;
 };
@@ -1707,7 +1993,15 @@ const hasUnhashedLazyPart = (value: Value): boolean => {
       }
       return false;
     case "Function":
-      if (value.hash !== 0) return false;
+      if (value.hash !== 0 || value instanceof TextUnits) return false;
+      if (value instanceof CanonicalPage) {
+        const records = value.records;
+        for (let index = 0; index < records.length; index++) {
+          const record = records[index];
+          if (record !== undefined && hasUnhashedLazyPart(record)) return true;
+        }
+        return false;
+      }
       for (let index = 0; index < value.domain.length; index++) {
         if (hasUnhashedLazyPart(value.domain[index]) || hasUnhashedLazyPart(value.range[index])) {
           return true;
@@ -1735,7 +2029,11 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
     slots[slot + 1] = position + 1;
   };
   const canonicalize = (value: Value): Value => {
-    if (typeof value !== "object" || (value.kind !== "Set" && value.kind !== "Function")) {
+    if (
+      typeof value !== "object" ||
+      (value.kind !== "Set" && value.kind !== "Function") ||
+      (value.flags & VALUE_UNSHARED) !== 0
+    ) {
       return value;
     }
     const hash = getValueHash(value);
@@ -1749,14 +2047,26 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
       const stored = values[slots[slot + 1] - 1];
       if (stored === value || isInterchangeableValue(stored, value)) return stored;
     }
-    if (value.kind === "Set") canonicalizeElements(value.elements, canonicalize);
-    else {
-      canonicalizeElements(value.domain, canonicalize);
+    if (value.kind === "Set") {
+      canonicalizeElements(value.elements, canonicalize);
+      kept.count += value.elements.length;
+    } else if (value instanceof TextUnits) {
+      kept.count += value.length * 2;
+    } else if (value instanceof CanonicalPage) {
+      const records = value.records;
+      for (let index = 0; index < records.length; index++) {
+        const record = records[index];
+        if (record !== undefined) records[index] = canonicalize(record);
+      }
+      kept.count += records.length * 2;
+    } else {
+      if (value.shape === 0 && value.functionClass !== "tuple") {
+        canonicalizeElements(value.domain, canonicalize);
+      }
       canonicalizeElements(value.range, canonicalize);
+      kept.count += value.domain.length + value.range.length;
     }
     values.push(value);
-    kept.count +=
-      value.kind === "Set" ? value.elements.length : value.domain.length + value.range.length;
     if (values.length * 4 > slots.length) {
       const oldSlots = slots;
       slots = new Int32Array(oldSlots.length * 2);
@@ -2002,9 +2312,7 @@ export const toSetEnumLikeTlc = (value: Value) => toArgumentSet(value, getCharge
 
 const getSetElementsLikeTlc = (left: SetValue | MixedSetValue, right: Value) => {
   const other = isEnumeratedSet(right) ? right : toSetEnumLikeTlc(right);
-  markSortedSet(left);
-  markSortedSet(other);
-  return { elements: toFiniteSet(left).elements, otherElements: toFiniteSet(other).elements };
+  return { elements: getSortedFiniteElements(left), otherElements: getSortedFiniteElements(other) };
 };
 
 const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean): number => {
@@ -2171,54 +2479,115 @@ const markNormalizedWithin = (
   deeper: Value[] | undefined,
 ): Value[] | undefined => {
   if (typeof value !== "object") return deeper;
+  const kind = value.kind;
+  if (kind !== "Function" && kind !== "Set") return deeper;
+  if ((value.flags & VALUE_DEEPLY_NORMALIZED) !== 0) return deeper;
   if (depth === MAXIMUM_MARK_DEPTH) {
     const pending = deeper ?? [];
     pending.push(value);
     return pending;
   }
   let pending = deeper;
-  if (value.kind === "Set" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
+  if (kind === "Set") {
     value.flags |= VALUE_NORMALIZED | VALUE_DEEPLY_NORMALIZED;
-    for (let index = 0; index < value.elements.length; index++) {
-      pending = markNormalizedWithin(value.elements[index], depth + 1, pending);
-    }
-  }
-  if (value.kind === "Function" && (value.flags & VALUE_DEEPLY_NORMALIZED) === 0) {
-    value.flags |= VALUE_DEEPLY_NORMALIZED;
-    value.writtenKeys = undefined;
-    if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
-      value.flags |= VALUE_MARK_ON_BUILD;
-      const records = value.records;
-      for (let index = 0; index < records.length; index++) {
-        const record = records[index];
-        if (record !== undefined) pending = markNormalizedWithin(record, depth + 1, pending);
+    const elements = value.elements;
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index];
+      if (
+        typeof element === "object" &&
+        (element.kind === "Function" || element.kind === "Set") &&
+        (element.flags & VALUE_DEEPLY_NORMALIZED) === 0
+      ) {
+        pending = markNormalizedWithin(element, depth + 1, pending);
       }
-      return pending;
     }
-    const parts =
-      (value.flags & VALUE_LAZY_RANGE) !== 0 && value instanceof LazyRangeFunction
-        ? value.getSharedParts()
-        : undefined;
+    return pending;
+  }
+  forgetWrittenOrder(value);
+  value.flags |= VALUE_DEEPLY_NORMALIZED;
+  const flags = value.flags;
+  if ((flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
+    value.flags |= VALUE_MARK_ON_BUILD;
+    const records = value.records;
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (
+        record !== undefined &&
+        typeof record === "object" &&
+        (record.kind === "Function" || record.kind === "Set") &&
+        (record.flags & VALUE_DEEPLY_NORMALIZED) === 0
+      ) {
+        pending = markNormalizedWithin(record, depth + 1, pending);
+      }
+    }
+    return pending;
+  }
+  if ((flags & VALUE_LAZY_RANGE) !== 0 && value instanceof LazyRangeFunction) {
+    const parts = value.getSharedParts();
     if (parts !== undefined) {
       value.flags |= VALUE_MARK_ON_BUILD;
       if ((value.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeParts(parts);
-      for (let index = 0; index < parts.keys.length; index++) {
-        pending = markNormalizedWithin(parts.keys[index], depth + 1, pending);
+      const keys = parts.keys;
+      for (let index = 0; index < keys.length; index++) {
+        const key = keys[index];
+        if (
+          typeof key === "object" &&
+          (key.kind === "Function" || key.kind === "Set") &&
+          (key.flags & VALUE_DEEPLY_NORMALIZED) === 0
+        ) {
+          pending = markNormalizedWithin(key, depth + 1, pending);
+        }
       }
-      for (let index = 0; index < parts.items.length; index++) {
-        pending = markNormalizedWithin(parts.items[index], depth + 1, pending);
+      const items = parts.items;
+      for (let index = 0; index < items.length; index++) {
+        const item = items[index];
+        if (
+          typeof item === "object" &&
+          (item.kind === "Function" || item.kind === "Set") &&
+          (item.flags & VALUE_DEEPLY_NORMALIZED) === 0
+        ) {
+          pending = markNormalizedWithin(item, depth + 1, pending);
+        }
       }
       return pending;
     }
-    for (let index = 0; index < value.domain.length; index++) {
-      pending = markNormalizedWithin(value.domain[index], depth + 1, pending);
-      pending = markNormalizedWithin(value.range[index], depth + 1, pending);
+  }
+  if (value.shape === 0 && value.functionClass !== "tuple") {
+    const domain = value.domain;
+    for (let index = 0; index < domain.length; index++) {
+      const key = domain[index];
+      if (
+        typeof key === "object" &&
+        (key.kind === "Function" || key.kind === "Set") &&
+        (key.flags & VALUE_DEEPLY_NORMALIZED) === 0
+      ) {
+        pending = markNormalizedWithin(key, depth + 1, pending);
+      }
+    }
+  }
+  if ((flags & VALUE_SCALAR_RANGE) !== 0) return pending;
+  const range = value.range;
+  for (let index = 0; index < range.length; index++) {
+    const item = range[index];
+    if (
+      typeof item === "object" &&
+      (item.kind === "Function" || item.kind === "Set") &&
+      (item.flags & VALUE_DEEPLY_NORMALIZED) === 0
+    ) {
+      pending = markNormalizedWithin(item, depth + 1, pending);
     }
   }
   return pending;
 };
 
 export const markNormalized = (value: Value): void => {
+  if (
+    typeof value !== "object" ||
+    (value.kind !== "Function" && value.kind !== "Set") ||
+    (value.flags & VALUE_DEEPLY_NORMALIZED) !== 0
+  ) {
+    return;
+  }
   const deeper = markNormalizedWithin(value, 0, undefined);
   for (let inner = deeper?.pop(); inner !== undefined; inner = deeper?.pop()) {
     markNormalizedWithin(inner, 0, deeper);
@@ -2237,19 +2606,44 @@ const normalizeDeeplyWithin = (
     pending.push(value);
     return pending;
   }
+  // TLC's deepNormalize adds the source of each value it walks to the fingerprint trace of an error under it.
+  const sets = setTrace.sets;
+  if (sets === undefined) return normalizeChildrenWithin(value, depth, deeper, walked);
+  sets.push(value);
+  const pending = normalizeChildrenWithin(value, depth, deeper, walked);
+  sets.pop();
+  return pending;
+};
+
+const normalizeChildrenWithin = (
+  value: ObjectValue,
+  depth: number,
+  deeper: Value[] | undefined,
+  walked: (SetValue | FunctionValue)[],
+): Value[] | undefined => {
   let pending = deeper;
   switch (value.kind) {
-    case "Set":
+    case "Set": {
       if ((value.flags & VALUE_ENUMERATED_WITHIN) !== 0) return pending;
+      value.flags |= VALUE_NORMALIZED | VALUE_ENUMERATED_WITHIN;
       walked.push(value);
-      value.flags |= VALUE_NORMALIZED;
-      for (let index = 0; index < value.elements.length; index++) {
-        const element = value.elements[index];
-        if (!isScalarValue(element)) {
-          pending = normalizeDeeplyWithin(element, depth + 1, pending, walked);
+      const elements = value.elements;
+      const isDirect = setTrace.sets === undefined && depth + 1 < MAXIMUM_MARK_DEPTH;
+      for (let index = 0; index < elements.length; index++) {
+        const element = elements[index];
+        if (typeof element !== "object" || element.kind === "ModelValue") continue;
+        if (
+          (element.kind === "Function" || element.kind === "Set") &&
+          (element.flags & VALUE_ENUMERATED_WITHIN) !== 0
+        ) {
+          continue;
         }
+        pending = isDirect
+          ? normalizeChildrenWithin(element, depth + 1, pending, walked)
+          : normalizeDeeplyWithin(element, depth + 1, pending, walked);
       }
       return pending;
+    }
     case "MixedSet":
       for (let index = 0; index < value.elements.length; index++) {
         const element = value.elements[index];
@@ -2261,32 +2655,59 @@ const normalizeDeeplyWithin = (
       return pending;
     case "Function": {
       if ((value.flags & VALUE_ENUMERATED_WITHIN) !== 0) return pending;
+      value.flags |= VALUE_ENUMERATED_WITHIN;
       walked.push(value);
       // TLC normalizes a function's values here, but only sorts its domain, and FcnRcdValue#sort compares its keys only when it holds two unsorted ones.
       const isKeyCompared = value.writtenKeys !== undefined && value.domain.length > 1;
-      value.writtenKeys = undefined;
-      if ((value.flags & VALUE_LAZY_RANGE) !== 0) {
+      forgetWrittenOrder(value);
+      const flags = value.flags;
+      if ((flags & VALUE_LAZY_RANGE) !== 0) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
         return pending;
       }
-      if (value instanceof CanonicalPage) {
+      if ((flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
         const records = value.records;
+        const isDirect = setTrace.sets === undefined && depth + 1 < MAXIMUM_MARK_DEPTH;
         for (let index = 0; index < records.length; index++) {
           const record = records[index];
-          if (record !== undefined && !isScalarValue(record)) {
-            pending = normalizeDeeplyWithin(record, depth + 1, pending, walked);
+          if (record === undefined || typeof record !== "object" || record.kind === "ModelValue") {
+            continue;
           }
+          if (
+            (record.kind === "Function" || record.kind === "Set") &&
+            (record.flags & VALUE_ENUMERATED_WITHIN) !== 0
+          ) {
+            continue;
+          }
+          pending = isDirect
+            ? normalizeChildrenWithin(record, depth + 1, pending, walked)
+            : normalizeDeeplyWithin(record, depth + 1, pending, walked);
         }
         return pending;
       }
-      for (let index = 0; index < value.domain.length; index++) {
-        const key = value.domain[index];
-        const item = value.range[index];
-        if (isKeyCompared && !isScalarValue(key)) markNormalized(key);
-        if (!isScalarValue(item)) {
-          pending = normalizeDeeplyWithin(item, depth + 1, pending, walked);
+      if (isKeyCompared) {
+        const domain = value.domain;
+        for (let index = 0; index < domain.length; index++) {
+          const key = domain[index];
+          if (!isScalarValue(key)) markNormalized(key);
         }
+      }
+      if ((flags & VALUE_SCALAR_RANGE) !== 0) return pending;
+      const range = value.range;
+      const isDirect = setTrace.sets === undefined && depth + 1 < MAXIMUM_MARK_DEPTH;
+      for (let index = 0; index < range.length; index++) {
+        const item = range[index];
+        if (typeof item !== "object" || item.kind === "ModelValue") continue;
+        if (
+          (item.kind === "Function" || item.kind === "Set") &&
+          (item.flags & VALUE_ENUMERATED_WITHIN) !== 0
+        ) {
+          continue;
+        }
+        pending = isDirect
+          ? normalizeChildrenWithin(item, depth + 1, pending, walked)
+          : normalizeDeeplyWithin(item, depth + 1, pending, walked);
       }
       return pending;
     }
@@ -2327,21 +2748,30 @@ const normalizeDeeplyWithin = (
   }
 };
 
-const finishNormalizing = (
-  deeper: Value[] | undefined,
-  walked: (SetValue | FunctionValue)[],
-): void => {
-  for (let inner = deeper?.pop(); inner !== undefined; inner = deeper?.pop()) {
-    normalizeDeeplyWithin(inner, 0, deeper, walked);
-  }
+const rollbackNormalized = (walked: (SetValue | FunctionValue)[]) => {
   for (let index = 0; index < walked.length; index++) {
-    walked[index].flags |= VALUE_ENUMERATED_WITHIN;
+    walked[index].flags &= ~VALUE_ENUMERATED_WITHIN;
   }
 };
 
 export const normalizeDeeply = (value: Value): void => {
+  if (typeof value !== "object" || value.kind === "ModelValue") return;
+  if (
+    (value.kind === "Function" || value.kind === "Set") &&
+    (value.flags & VALUE_ENUMERATED_WITHIN) !== 0
+  ) {
+    return;
+  }
   const walked: (SetValue | FunctionValue)[] = [];
-  finishNormalizing(normalizeDeeplyWithin(value, 0, undefined, walked), walked);
+  try {
+    const deeper = normalizeDeeplyWithin(value, 0, undefined, walked);
+    for (let inner = deeper?.pop(); inner !== undefined; inner = deeper?.pop()) {
+      normalizeDeeplyWithin(inner, 0, deeper, walked);
+    }
+  } catch (error) {
+    rollbackNormalized(walked);
+    throw error;
+  }
 };
 
 const normalizeParts = (parts: SharedParts) => {
@@ -2349,12 +2779,19 @@ const normalizeParts = (parts: SharedParts) => {
     if (!isScalarValue(parts.keys[index])) markNormalized(parts.keys[index]);
   }
   const walked: (SetValue | FunctionValue)[] = [];
-  let deeper: Value[] | undefined;
-  for (let index = 0; index < parts.items.length; index++) {
-    const item = parts.items[index];
-    if (!isScalarValue(item)) deeper = normalizeDeeplyWithin(item, 1, deeper, walked);
+  try {
+    let deeper: Value[] | undefined;
+    for (let index = 0; index < parts.items.length; index++) {
+      const item = parts.items[index];
+      if (!isScalarValue(item)) deeper = normalizeDeeplyWithin(item, 1, deeper, walked);
+    }
+    for (let inner = deeper?.pop(); inner !== undefined; inner = deeper?.pop()) {
+      normalizeDeeplyWithin(inner, 0, deeper, walked);
+    }
+  } catch (error) {
+    rollbackNormalized(walked);
+    throw error;
   }
-  finishNormalizing(deeper, walked);
 };
 
 export const finishLazyRange = (value: FunctionValue, made: FunctionValue) => {
@@ -2426,7 +2863,7 @@ export const isReceiverEqual = (left: Value, right: Value) => {
   return isEqual;
 };
 
-const compareReceiver = (left: Value, right: Value) => {
+export const compareReceiver = (left: Value, right: Value) => {
   const sets = setTrace.sets;
   if (sets === undefined) return compareLikeTlc(left, right);
   sets.push(left);
@@ -2684,7 +3121,9 @@ const isOrderlessKey = (key: Value) => !isModelValue(key) && isOrderless(key);
 
 const hasOrderlessKeys = (functionValue: FunctionValue) => {
   if ((functionValue.flags & VALUE_KEYS_ORDERLESS) !== 0) return true;
-  if (!functionValue.domain.every(isOrderless)) return false;
+  if ((functionValue.flags & VALUE_UNSORTED) !== 0 || !functionValue.domain.every(isOrderless)) {
+    return false;
+  }
   functionValue.flags |= VALUE_KEYS_ORDERLESS;
   return true;
 };
@@ -2753,6 +3192,71 @@ export const combineFunctions = (left: FunctionValue, right: FunctionValue): Fun
 };
 
 const combineSortedFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
+  if (
+    left.domain.length === 1 &&
+    right.domain.length > 0 &&
+    hasOrderlessKeys(left) &&
+    hasOrderlessKeys(right)
+  ) {
+    const singleKey = left.domain[0];
+    const singleValue = left.range[0];
+    const rightDomain = right.domain;
+    const rightLength = rightDomain.length;
+    let low = 0;
+    let high = rightLength;
+    let found = -1;
+    let isComparable = true;
+    try {
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        const comparison = compareValues(rightDomain[middle], singleKey);
+        if (comparison === 0) {
+          found = middle;
+          break;
+        }
+        if (comparison < 0) low = middle + 1;
+        else high = middle;
+      }
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError)) throw error;
+      isComparable = false;
+    }
+    if (isComparable) {
+      if (found === -1) {
+        const inserted = insertSortedEntry(right, low, singleKey, singleValue);
+        if (inserted !== undefined) return inserted;
+      } else {
+        const rightKeys = getWrittenKeys(right);
+        const replacedKey = rightDomain[found];
+        const nextDomain =
+          rightDomain instanceof IntervalElements || replacedKey !== singleKey
+            ? rightDomain.slice()
+            : rightDomain;
+        if (replacedKey !== singleKey) nextDomain[found] = singleKey;
+        const replacedRange = right.range.slice();
+        replacedRange[found] = singleValue;
+        const replaced = createSortedFunction(nextDomain, replacedRange);
+        replaced.flags |= VALUE_KEYS_ORDERLESS;
+        if (rightKeys === rightDomain && found === 0) return replaced;
+        const nextKeys: Value[] = [];
+        nextKeys.length = rightLength;
+        nextKeys[0] = singleKey;
+        let out = 1;
+        for (let index = 0; index < rightLength; index++) {
+          const item = rightKeys[index];
+          if (item !== replacedKey) nextKeys[out++] = item;
+        }
+        let isSortedOrder = true;
+        for (let index = 0; index < rightLength; index++) {
+          if (nextKeys[index] !== nextDomain[index]) {
+            isSortedOrder = false;
+            break;
+          }
+        }
+        return isSortedOrder ? replaced : setWrittenOrder(replaced, nextKeys);
+      }
+    }
+  }
   const leftKeys = getWrittenKeys(left);
   const rightKeys = getWrittenKeys(right);
   const dropped =
@@ -2900,16 +3404,29 @@ const getPairRange = (pairs: [Value, Value][]) => {
 export const createSortedPairsFunction = (pairs: [Value, Value][]) =>
   createSortedFunction(getPairKeys(pairs), getPairRange(pairs));
 
-const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
+export const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
   setWrittenPairsOrder(sortLikeFcnRcdValue(getPairKeys(pairs), getPairRange(pairs)), pairs);
 
-// TLC's CombineFcn and Bags build the function unnormalized, and tla-ts runs the FcnRcdValue#sort of its first normalize here when a key holds a lazy set or a key's comparison shows.
+const createUnsortedFunction = (domain: Value[], range: Value[]) => {
+  const functionValue = createSortedFunction(domain, range);
+  functionValue.writtenKeys = domain;
+  functionValue.flags |= VALUE_UNSORTED;
+  return functionValue;
+};
+
+const createUnsortedPairsFunction = (pairs: [Value, Value][]) =>
+  createUnsortedFunction(getPairKeys(pairs), getPairRange(pairs));
+
+const sortWrittenPairsUnlessFailing = (pairs: [Value, Value][]) =>
+  computeLikeTlcOnFailure(sortWrittenPairsLikeTlc, createUnsortedPairsFunction, pairs, undefined);
+
+// Array#sort can skip the pair of typed model values that TLC's FcnRcdValue#sort fails on.
 export const createWrittenFunction = (pairs: [Value, Value][]) =>
-  pairs.some((pair) => hasLazyPart(pair[0]))
-    ? sortWrittenPairsLikeTlc(pairs)
+  pairs.some((pair) => hasLazyPart(pair[0])) || isTypedModelValueCreated
+    ? sortWrittenPairsUnlessFailing(pairs)
     : computeLikeTlcOnFailure(
         createSortedWrittenFunction,
-        sortWrittenPairsLikeTlc,
+        sortWrittenPairsUnlessFailing,
         pairs,
         undefined,
       );
@@ -3039,6 +3556,8 @@ export class TextUnits extends SortedFunction {
     super(empty, empty);
     this.#text = text;
     this.functionClass = "tuple";
+    this.flags =
+      VALUE_SELF_COMPARED | VALUE_DEEPLY_NORMALIZED | VALUE_ENUMERATED_WITHIN | VALUE_TEXT_UNITS;
     Object.defineProperties(this, TEXT_UNIT_FIELDS);
   }
 
@@ -3068,21 +3587,50 @@ const TEXT_UNIT_FIELDS = {
   },
 };
 
-export const createTuple = (elements: Value[]): FunctionValue =>
-  setFunctionClass(createSortedFunction(getIntervalDomain(elements.length), elements), "tuple");
+const SCALAR_TUPLE_FLAGS =
+  VALUE_SCALAR_RANGE | VALUE_SELF_COMPARED | VALUE_DEEPLY_NORMALIZED | VALUE_ENUMERATED_WITHIN;
 
-export const stringToUnits = (text: string): FunctionValue =>
-  text.length <= MAX_SHARED_INTERVAL_LENGTH ? createTuple(getCodeUnits(text)) : new TextUnits(text);
+export const createTuple = (elements: Value[]): FunctionValue => {
+  const tuple = setFunctionClass(
+    createSortedFunction(getIntervalDomain(elements.length), elements),
+    "tuple",
+  );
+  if (elements.length === 0) tuple.flags |= SCALAR_TUPLE_FLAGS;
+  return tuple;
+};
+
+export const createScalarTuple = (elements: Value[]): FunctionValue => {
+  const tuple = setFunctionClass(
+    createSortedFunction(getIntervalDomain(elements.length), elements),
+    "tuple",
+  );
+  tuple.flags |= SCALAR_TUPLE_FLAGS;
+  return tuple;
+};
+
+export const stringToUnits = (text: string): FunctionValue => {
+  if (text.length > MAX_SHARED_INTERVAL_LENGTH) return new TextUnits(text);
+  return createScalarTuple(getCodeUnits(text));
+};
 
 export const copySequence = (source: FunctionValue) => {
   if (source instanceof TextUnits) return stringToUnits(source.text);
   const range = source.range;
   if (!isIntervalDomain(source.domain)) return createTuple(range.slice());
 
-  const canShare = (source.flags & VALUE_SCALAR_RANGE) !== 0 || range.every(isScalarValue);
-  if (canShare) source.flags |= VALUE_SCALAR_RANGE;
+  let isScalar = (source.flags & VALUE_SCALAR_RANGE) !== 0;
+  if (!isScalar) {
+    isScalar = true;
+    for (let index = 0; index < range.length; index++) {
+      if (!isScalarValue(range[index])) {
+        isScalar = false;
+        break;
+      }
+    }
+    if (isScalar) source.flags |= VALUE_SCALAR_RANGE;
+  }
   return setFunctionClass(
-    createSortedFunction(source.domain, canShare ? range : range.slice()),
+    createSortedFunction(source.domain, isScalar ? range : range.slice()),
     "tuple",
   );
 };
@@ -3547,8 +4095,9 @@ const hasLazyElements = (value: Value, isConverted: boolean): boolean => {
   }
 };
 
+// TLC sorts the sets it enumerates unless their parts were normalized, and a typed model value makes that sort throw.
 const isSortedLikeTlc = (value: Value, isConverted: boolean) =>
-  !hasLazyElements(value, isConverted) || isNormalizedLikeTlc(value);
+  !(isTypedModelValueCreated || hasLazyElements(value, isConverted)) || isNormalizedLikeTlc(value);
 
 // TLC's toSetEnum reads whether the sets it combines are normalized before it enumerates them.
 const isConvertedSortedLikeTlc = (value: Value) => {
@@ -5520,7 +6069,7 @@ const findStringIndex = (sortedValues: Value[], target: string, targetRank: numb
   while (low <= high) {
     const middle = (low + high) >> 1;
     const element = sortedValues[middle];
-    const rank = typeof element === "string" ? ranks[element] : undefined;
+    const rank = typeof element === "string" ? ranks.get(element) : undefined;
     const comparison = rank === undefined ? compareValues(element, target) : rank - targetRank;
     if (comparison === 0) return middle;
     if (comparison < 0) low = middle + 1;
@@ -5531,7 +6080,7 @@ const findStringIndex = (sortedValues: Value[], target: string, targetRank: numb
 
 export const findSortedIndex = (sortedValues: Value[], target: Value, compare = compareValues) => {
   if (compare === compareValues && typeof target === "string") {
-    const targetRank = stringOrder.ranks[target];
+    const targetRank = stringOrder.ranks.get(target);
     const searchRank = stringOrder.searchRank;
     if (targetRank !== undefined && (searchRank === undefined || targetRank < searchRank)) {
       return findStringIndex(sortedValues, target, targetRank);
@@ -5612,6 +6161,7 @@ const getSequenceDomainLength = (value: LazyFunctionValue) => {
 
 export const getSequenceLength = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
+  if (value instanceof TextUnits) return value.length;
   if (value.kind === "LazyFunction") {
     if (value.boundTupleLengths !== undefined) return undefined;
     checkTupleDomain(value);
@@ -5622,17 +6172,22 @@ export const getSequenceLength = (value: Value) => {
 };
 
 export const getSequenceElements = (value: Value): Value[] | undefined => {
-  if (typeof value !== "object" || !isFunctionValue(value)) return undefined;
-  if (value.kind === "LazyFunction") {
-    if (value.boundTupleLengths !== undefined) return undefined;
-    checkTupleDomain(value);
-    // Applying once and keeping the values is the same as TLC's toTuple when nothing observes an application.
-    if (
-      !value.enumerated &&
-      (value.isApplicationObserved || getSequenceDomainLength(value) === undefined)
-    ) {
-      return getAppliedSequenceElements(value);
-    }
+  if (typeof value !== "object") return undefined;
+  if (value.kind === "Function") {
+    if (value.functionClass === "tuple" && value.costModel === undefined) return value.range;
+    if (!isSortedSequenceDomain(value.domain)) return undefined;
+    chargeConversionFromFunction(value);
+    return value.range;
+  }
+  if (value.kind !== "LazyFunction") return undefined;
+  if (value.boundTupleLengths !== undefined) return undefined;
+  checkTupleDomain(value);
+  // Applying once and keeping the values is the same as TLC's toTuple when nothing observes an application.
+  if (
+    !value.enumerated &&
+    (value.isApplicationObserved || getSequenceDomainLength(value) === undefined)
+  ) {
+    return getAppliedSequenceElements(value);
   }
   const functionValue = toFiniteFunction(value);
   if (!isSortedSequenceDomain(functionValue.domain)) return undefined;
@@ -6243,11 +6798,11 @@ const describeExceptKey = (functionValue: FunctionValue, argument: Value) => {
 };
 
 const findIdenticalKey = (domain: Value[], argument: Value) => {
+  const length = domain.length;
   const first = domain[0];
   if (typeof argument === "number" && typeof first === "number") {
     const offset = argument - first;
-    if (domain[offset] === argument) return offset;
-    const length = domain.length;
+    if (offset >= 0 && offset < length && domain[offset] === argument) return offset;
     if (length <= 8) {
       for (let index = 0; index < length; index++) {
         if (domain[index] === argument) return index;
@@ -6266,11 +6821,46 @@ const findIdenticalKey = (domain: Value[], argument: Value) => {
     }
     return -1;
   }
-  const length = domain.length;
   if (length <= 8) {
     for (let index = 0; index < length; index++) {
       if (domain[index] === argument) return index;
     }
+    return -1;
+  }
+  if (typeof argument === "string" && typeof first === "string") {
+    const ranks = stringOrder.ranks;
+    const searchRank = stringOrder.searchRank;
+    if (searchRank === undefined) {
+      const argRank = ranks.get(argument);
+      let low = 0;
+      let high = length - 1;
+      while (low <= high) {
+        const mid = (low + high) >> 1;
+        const probe = domain[mid];
+        if (typeof probe !== "string") return -1;
+        if (probe === argument) return mid;
+        const probeRank = ranks.get(probe);
+        let isLess: boolean;
+        if (probeRank !== undefined && argRank !== undefined) isLess = probeRank < argRank;
+        else if (probeRank !== undefined) isLess = true;
+        else if (argRank !== undefined) isLess = false;
+        else isLess = probe < argument;
+        if (isLess) low = mid + 1;
+        else high = mid - 1;
+      }
+      return -1;
+    }
+    let low = 0;
+    let high = length - 1;
+    while (low <= high) {
+      const mid = (low + high) >> 1;
+      const probe = domain[mid];
+      if (typeof probe !== "string") return -1;
+      if (probe === argument) return mid;
+      if (compareStrings(probe, argument) < 0) low = mid + 1;
+      else high = mid - 1;
+    }
+    return -1;
   }
   return -1;
 };
@@ -6288,7 +6878,12 @@ const findDomainIndex = (functionValue: FunctionValue, argument: Value) =>
 const findKeyLikeTlc = (functionValue: FunctionValue, argument: Value) => {
   const keys = getWrittenKeys(functionValue);
   const domain = functionValue.domain;
-  if (!isVersion174 && keys === domain && keys.length >= LINEAR_SEARCH_LIMIT) {
+  if (
+    !isVersion174 &&
+    keys === domain &&
+    keys.length >= LINEAR_SEARCH_LIMIT &&
+    (functionValue.flags & VALUE_UNSORTED) === 0
+  ) {
     return findSortedIndex(keys, argument, (key, target) =>
       callTracedMethod(key, () => compareLikeTlc(key, target)),
     );
@@ -6322,6 +6917,9 @@ const findKeyIndexLikeTlc = (
       throw createNonIntegerKeyError(argument);
     }
   }
+  if (isTypedModelValueCreated || (functionValue.flags & VALUE_UNSORTED) !== 0) {
+    return findKeyLikeTlc(functionValue, argument);
+  }
   const identical = findIdenticalKey(domain, argument);
   if (identical !== -1) {
     if (typeof argument === "object") compareWithItself(argument, true);
@@ -6336,7 +6934,8 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
     setTrace.sets !== undefined ||
     setTrace.callStack !== undefined ||
     isTypedModelValueCreated ||
-    functionValue instanceof CanonicalPage
+    functionValue instanceof CanonicalPage ||
+    (functionValue.flags & VALUE_UNSORTED) !== 0
   ) {
     return undefined;
   }
@@ -6678,7 +7277,7 @@ export const getDomain = (functionValue: Value): Value => {
 // TLC's FcnRcdValue#getDomain normalizes the function in place, unlike RecordValue#getDomain and the snapshot Bags#BagToSet reads.
 export const getDomainLikeTlc = (functionValue: FunctionValue | LazyFunctionValue) => {
   if (functionValue.kind === "Function" && functionValue.functionClass === undefined) {
-    functionValue.writtenKeys = undefined;
+    forgetWrittenOrder(functionValue);
   }
   return getDomain(functionValue);
 };
@@ -6759,11 +7358,46 @@ const takeExcept = (value: Value, path: Value[], depth: number, newValue: Value)
   );
 };
 
-export const updateFunction = (
+const findExceptPosition = (finite: FunctionValue, key: Value) =>
+  typeof key === "string" && getShape(finite) > 0
+    ? getFieldSlots(key)[finite.shape]
+    : findKeyIndexLikeTlc(finite, key, describeExceptKey);
+
+interface ExceptScan {
+  functionValue: FunctionValue;
+  key: Value;
+}
+
+// TLC's RecordValue#equals fails on a tuple or a function that the other values' equals convert, so a key comparison can fail with the key as receiver only where the key holds a record.
+const holdsRecord = (value: Value): boolean => {
+  if (typeof value !== "object" || value.kind === "ModelValue") return false;
+  if (value.kind === "Set") {
+    const elements = value.elements;
+    for (let index = 0; index < elements.length; index++) {
+      if (holdsRecord(elements[index])) return true;
+    }
+    return false;
+  }
+  if (value.kind !== "Function") return true;
+  if (value.functionClass === "record") return true;
+  const range = value.range;
+  for (let index = 0; index < range.length; index++) {
+    if (holdsRecord(range[index])) return true;
+  }
+  if (value.functionClass === "tuple") return false;
+  const domain = value.domain;
+  for (let index = 0; index < domain.length; index++) {
+    if (holdsRecord(domain[index])) return true;
+  }
+  return false;
+};
+
+const updateFunctionAt = (
   functionValue: Value,
   path: Value[],
   depth: number,
   getNewValue: (previous: Value) => Value,
+  scans: ExceptScan[] | undefined,
 ): Value => {
   if (depth === path.length) return getNewValue(functionValue);
   if (
@@ -6778,23 +7412,80 @@ export const updateFunction = (
   }
   const finite = getExceptTarget(functionValue);
   const key = path[depth];
-  const position =
-    typeof key === "string" && getShape(finite) > 0
-      ? getFieldSlots(key)[finite.shape]
-      : findKeyIndexLikeTlc(finite, key, describeExceptKey);
+  const position = findExceptPosition(finite, key);
   if (position === -1) return finite;
+  if (
+    scans !== undefined &&
+    finite.functionClass === undefined &&
+    !isIntervalDomain(finite.domain) &&
+    holdsRecord(key)
+  ) {
+    scans.push({ functionValue: finite, key });
+  }
   if (!(finite instanceof CanonicalPage)) {
     return setFunctionValue(
       finite,
       position,
-      updateFunction(finite.range[position], path, depth + 1, getNewValue),
+      updateFunctionAt(finite.range[position], path, depth + 1, getNewValue, scans),
     );
   }
   return writePageRecord(
     finite,
     position,
-    updateFunction(getPageRecord(finite, position), path, depth + 1, getNewValue),
+    updateFunctionAt(getPageRecord(finite, position), path, depth + 1, getNewValue, scans),
   );
+};
+
+// TLC's FcnRcdValue#takeExcept finds each key again, after the new value, with the key as the receiver of equals.
+const scanKeysLikeTakeExcept = (scan: ExceptScan) => {
+  const key = scan.key;
+  const keys = getWrittenKeys(scan.functionValue);
+  for (let index = 0; index < keys.length; index++) {
+    const domainKey = keys[index];
+    if (callTracedMethod(key, () => equalsLikeTlc(key, domainKey))) return;
+  }
+};
+
+export const updateFunction = (
+  functionValue: Value,
+  path: Value[],
+  depth: number,
+  getNewValue: (previous: Value) => Value,
+): Value => {
+  let isRecordKeyed = false;
+  for (let index = depth; index < path.length && !isRecordKeyed; index++) {
+    isRecordKeyed = holdsRecord(path[index]);
+  }
+  if (!isRecordKeyed) return updateFunctionAt(functionValue, path, depth, getNewValue, undefined);
+  const scans: ExceptScan[] = [];
+  let isFound = false;
+  const updated = updateFunctionAt(
+    functionValue,
+    path,
+    depth,
+    (previous) => {
+      isFound = true;
+      return getNewValue(previous);
+    },
+    scans,
+  );
+  if (isFound) {
+    for (let index = 0; index < scans.length; index++) scanKeysLikeTakeExcept(scans[index]);
+  }
+  return updated;
+};
+
+// TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source of the value it updates.
+export const copyExceptPath = (value: Value, path: Value[], depth: number): Value => {
+  if (depth === path.length || typeof value !== "object" || value.kind !== "Function") return value;
+  const position = findExceptPosition(value, path[depth]);
+  return value instanceof CanonicalPage
+    ? writePageRecord(
+        value,
+        position,
+        copyExceptPath(getPageRecord(value, position), path, depth + 1),
+      )
+    : copyFunctionValue(value, position, copyExceptPath(value.range[position], path, depth + 1));
 };
 
 const UNREADY_HASH = 0;
@@ -6820,7 +7511,7 @@ const getReadyHash = (value: Value): number => {
     value.hash = hash;
     return hash;
   }
-  if (value.kind !== "Function") return UNREADY_HASH;
+  if (value.kind !== "Function" || (value.flags & VALUE_UNSORTED) !== 0) return UNREADY_HASH;
   if (value.hash !== 0 || (value.flags & VALUE_PAGE) !== 0) return value.hash;
   let hash = FUNCTION_HASH_SEED;
   const shape = value.shape;
@@ -6979,11 +7670,17 @@ export const hashInsertedEntry = (
   }
 };
 
-export const setFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
+export const setFunctionValue = (finite: FunctionValue, position: number, next: Value) =>
+  finite.range[position] === next && finite.writtenKeys === undefined
+    ? finite
+    : copyFunctionValue(finite, position, next);
+
+const copyFunctionValue = (finite: FunctionValue, position: number, next: Value) => {
   const previous = finite.range[position];
-  if (previous === next && finite.writtenKeys === undefined) return finite;
   const range = finite.range.slice();
   range[position] = next;
+  if ((finite.flags & VALUE_UNSORTED) !== 0)
+    return createUnsortedFunction(finite.domain.slice(), range);
   const updated = setFunctionClass(
     createSortedFunction(finite.domain, range),
     finite.functionClass,
@@ -7062,25 +7759,21 @@ const UNFINGERPRINTABLE_HASH = 0x2f6b1c4d;
 export const isUnfingerprintableHash = (hash: number) => hash === UNFINGERPRINTABLE_HASH;
 
 const computeValueHash = (value: SetValue | FunctionValue) => {
-  if (value instanceof CanonicalPage) return getPageHash(value);
-  if (value instanceof TextUnits) {
+  if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) return getPageHash(value);
+  if ((value.flags & VALUE_TEXT_UNITS) !== 0 && value instanceof TextUnits) {
     const text = value.text;
     const length = text.length;
     let hash = FUNCTION_HASH_SEED;
-    if (length <= TUPLE_KEY_LIMIT) {
-      for (let index = 0; index < length; index++) {
-        hash =
-          (hash +
-            getEntryContribution(TUPLE_KEY_HASHES[index], getNumberHash(text.charCodeAt(index)))) |
-          0;
-      }
-    } else {
-      for (let index = 0; index < length; index++) {
-        hash =
-          (hash +
-            getEntryContribution(getNumberHash(index + 1), getNumberHash(text.charCodeAt(index)))) |
-          0;
-      }
+    const tableLimit = length < TUPLE_KEY_LIMIT ? length : TUPLE_KEY_LIMIT;
+    for (let index = 0; index < tableLimit; index++) {
+      const code = text.charCodeAt(index);
+      const charHash = code < 256 ? BYTE_HASHES[code] : finalizeHash(code ^ 0x5bd1e995);
+      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + charHash) | 0)) | 0;
+    }
+    for (let index = tableLimit; index < length; index++) {
+      const code = text.charCodeAt(index);
+      const charHash = code < 256 ? BYTE_HASHES[code] : finalizeHash(code ^ 0x5bd1e995);
+      hash = (hash + getEntryContribution(finalizeHash((index + 1) ^ 0x5bd1e995), charHash)) | 0;
     }
     return hash;
   }
@@ -7100,17 +7793,17 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
   const range = value.range;
   const length = domain.length;
   if (shape > 0) {
-    const keyHashes = shapeKeyHashes[shape];
+    const keyHashMuls = shapeKeyHashMuls[shape];
     for (let index = 0; index < length; index++) {
       const itemHash = getValueHash(range[index]);
       if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-      hash = (hash + getEntryContribution(keyHashes[index], itemHash)) | 0;
+      hash = (hash + finalizeHash((keyHashMuls[index] + itemHash) | 0)) | 0;
     }
   } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
     for (let index = 0; index < length; index++) {
       const itemHash = getValueHash(range[index]);
       if (itemHash === UNFINGERPRINTABLE_HASH) return UNFINGERPRINTABLE_HASH;
-      hash = (hash + getEntryContribution(TUPLE_KEY_HASHES[index], itemHash)) | 0;
+      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + itemHash) | 0)) | 0;
     }
   } else {
     for (let index = 0; index < length; index++) {
@@ -7157,17 +7850,34 @@ export const createUnfingerprintableError = (value: Value) =>
     `TLC has found a state in which the value of a variable contains ${prettyPrint(formatValue(value))}`,
   );
 
-const fingerprintValue = (value: Value): void => {
-  if (typeof value !== "object" || value.kind === "ModelValue") return;
+export const fingerprintValue = (value: Value): void => {
+  if (typeof value !== "object" || value.kind === "ModelValue" || value.kind === "Interval") return;
   callTracedMethod(value, () => {
     if (value.kind === "InfiniteSet" || value.kind === "SequenceSet") {
       throw createUnfingerprintableError(value);
     }
+    if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;
+    if (
+      (value.kind === "Set" || value.kind === "Function") &&
+      value.hash !== 0 &&
+      value.hash !== UNFINGERPRINTABLE_HASH
+    ) {
+      return;
+    }
+    if (value.kind === "Set") {
+      for (const item of value.elements) fingerprintValue(item);
+      return;
+    }
     if (isSetValue(value)) {
-      for (const item of toFiniteSet(value).elements) fingerprintValue(item);
+      fingerprintValue(isEnumerable(value) ? convertAndCacheSet(value) : toFiniteSet(value));
       return;
     }
     const functionValue = toFiniteFunction(value);
+    if (functionValue !== value) {
+      fingerprintValue(functionValue);
+      return;
+    }
+    normalizeUnsortedFunction(functionValue);
     for (const [index, argument] of functionValue.domain.entries()) {
       fingerprintValue(argument);
       fingerprintValue(functionValue.range[index]);
@@ -7186,25 +7896,37 @@ export const getFingerprintError = (value: Value) => {
   }
 };
 
-export const getFingerprintReceivers = (value: Value) => {
+export const getFingerprintFailure = <Input>(
+  fingerprint: (input: Input) => unknown,
+  input: Input,
+) => {
   const outerSets = setTrace.sets;
-  const sets: Value[] = [];
-  setTrace.sets = sets;
+  const receivers: Value[] = [];
+  setTrace.sets = receivers;
   try {
-    fingerprintValue(value);
+    fingerprint(input);
+    return undefined;
   } catch (error) {
     if (!(error instanceof TlaEvaluationError)) throw error;
+    return { error, receivers };
   } finally {
     setTrace.sets = outerSets;
   }
-  return sets;
 };
 
-export const getNumberHash = (value: number) => finalizeHash(value ^ 0x5bd1e995);
+const BYTE_HASHES = Int32Array.from({ length: 256 }, (_unused, code) =>
+  finalizeHash(code ^ 0x5bd1e995),
+);
+
+export const getNumberHash = (value: number) =>
+  value >= 0 && value < 256 ? BYTE_HASHES[value] : finalizeHash(value ^ 0x5bd1e995);
 
 const TUPLE_KEY_LIMIT = 1024;
 const TUPLE_KEY_HASHES = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
   finalizeHash((index + 1) ^ 0x5bd1e995),
+);
+const TUPLE_KEY_HASH_MULS = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
+  Math.imul(TUPLE_KEY_HASHES[index], 0x27d4eb2d),
 );
 
 const hasEnumerableParameters = (value: LazyFunctionValue) => {
@@ -7224,6 +7946,7 @@ export const getValueHash = (value: Value): number => {
     // TLC sorts a set in place as it fingerprints it, also a union that inherited its hash, so every lookup marks it.
     if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;
     if (value.hash === 0) {
+      if ((value.flags & VALUE_UNSORTED) !== 0) return UNFINGERPRINTABLE_HASH;
       value.hash = computeValueHash(value);
       if (value.hash !== UNFINGERPRINTABLE_HASH) value.flags |= VALUE_SELF_COMPARED;
     }
@@ -7246,8 +7969,15 @@ const finalizeFingerprint = (hash: number) => {
   return second ^ (second >>> 15);
 };
 
+const BYTE_FINGERPRINTS = Int32Array.from({ length: 256 }, (_unused, code) =>
+  finalizeFingerprint(code ^ 0x68e31da4),
+);
+
 const TUPLE_KEY_FINGERPRINTS = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
   finalizeFingerprint((index + 1) ^ 0x68e31da4),
+);
+const TUPLE_KEY_FINGERPRINT_MULS = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
+  Math.imul(TUPLE_KEY_FINGERPRINTS[index], 0x165667b1),
 );
 
 const fingerprintString = (value: string) => {
@@ -7279,37 +8009,39 @@ const getPageFingerprint = (page: CanonicalPage) => {
         ? getValueFingerprint(getPageRecord(page, slot))
         : page.fingerprints[slot];
     fingerprint =
-      (fingerprint + getEntryFingerprintOf(getValueFingerprint(slot + 1), recordFingerprint)) | 0;
+      (fingerprint +
+        finalizeFingerprint((TUPLE_KEY_FINGERPRINT_MULS[slot] + recordFingerprint) | 0)) |
+      0;
   }
   return fingerprint;
 };
 
 const computeValueFingerprint = (value: SetValue | FunctionValue) => {
-  if (value instanceof CanonicalPage) return getPageFingerprint(value);
-  if (value instanceof TextUnits) {
+  if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
+    return getPageFingerprint(value);
+  }
+  if ((value.flags & VALUE_TEXT_UNITS) !== 0 && value instanceof TextUnits) {
     const text = value.text;
     const length = text.length;
     let fingerprint = FUNCTION_FINGERPRINT_SEED;
-    if (length <= TUPLE_KEY_LIMIT) {
-      for (let index = 0; index < length; index++) {
-        fingerprint =
-          (fingerprint +
-            getEntryFingerprintOf(
-              TUPLE_KEY_FINGERPRINTS[index],
-              finalizeFingerprint(text.charCodeAt(index) ^ 0x68e31da4),
-            )) |
-          0;
-      }
-    } else {
-      for (let index = 0; index < length; index++) {
-        fingerprint =
-          (fingerprint +
-            getEntryFingerprintOf(
-              finalizeFingerprint((index + 1) ^ 0x68e31da4),
-              finalizeFingerprint(text.charCodeAt(index) ^ 0x68e31da4),
-            )) |
-          0;
-      }
+    const tableLimit = length < TUPLE_KEY_LIMIT ? length : TUPLE_KEY_LIMIT;
+    for (let index = 0; index < tableLimit; index++) {
+      const code = text.charCodeAt(index);
+      const charFingerprint =
+        code < 256 ? BYTE_FINGERPRINTS[code] : finalizeFingerprint(code ^ 0x68e31da4);
+      fingerprint =
+        (fingerprint +
+          finalizeFingerprint((TUPLE_KEY_FINGERPRINT_MULS[index] + charFingerprint) | 0)) |
+        0;
+    }
+    for (let index = tableLimit; index < length; index++) {
+      const code = text.charCodeAt(index);
+      const charFingerprint =
+        code < 256 ? BYTE_FINGERPRINTS[code] : finalizeFingerprint(code ^ 0x68e31da4);
+      fingerprint =
+        (fingerprint +
+          getEntryFingerprintOf(finalizeFingerprint((index + 1) ^ 0x68e31da4), charFingerprint)) |
+        0;
     }
     return fingerprint;
   }
@@ -7327,18 +8059,22 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   const range = value.range;
   const length = domain.length;
   if (shape > 0) {
-    const keyFingerprints = shapeKeyFingerprints[shape];
+    const keyFingerprintMuls = shapeKeyFingerprintMuls[shape];
     for (let index = 0; index < length; index++) {
       fingerprint =
         (fingerprint +
-          getEntryFingerprintOf(keyFingerprints[index], getValueFingerprint(range[index]))) |
+          finalizeFingerprint(
+            (keyFingerprintMuls[index] + getValueFingerprint(range[index])) | 0,
+          )) |
         0;
     }
   } else if (value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT) {
     for (let index = 0; index < length; index++) {
       fingerprint =
         (fingerprint +
-          getEntryFingerprintOf(TUPLE_KEY_FINGERPRINTS[index], getValueFingerprint(range[index]))) |
+          finalizeFingerprint(
+            (TUPLE_KEY_FINGERPRINT_MULS[index] + getValueFingerprint(range[index])) | 0,
+          )) |
         0;
     }
   } else {
@@ -7371,7 +8107,11 @@ const getIntervalFingerprint = (value: IntervalValue) => {
 };
 
 export const getValueFingerprint = (value: Value): number => {
-  if (typeof value === "number") return finalizeFingerprint(value ^ 0x68e31da4);
+  if (typeof value === "number") {
+    return value >= 0 && value < 256
+      ? BYTE_FINGERPRINTS[value]
+      : finalizeFingerprint(value ^ 0x68e31da4);
+  }
   if (typeof value === "boolean") return value ? 0x3b9aca07 : 0x1f123bb5;
   if (typeof value === "string") return fingerprintString(value);
   if (value.kind === "Set" || value.kind === "Function") {
@@ -7384,6 +8124,204 @@ export const getValueFingerprint = (value: Value): number => {
   return isEnumerable(value)
     ? getValueFingerprint(toFiniteSet(value))
     : fingerprintString(getValueKey(value));
+};
+
+const computeHashAndFingerprint = (value: SetValue | FunctionValue): number => {
+  if ((value.flags & VALUE_PAGE) !== 0) {
+    const page = value as CanonicalPage;
+    const hash = getPageHash(page);
+    page.hash = hash;
+    if (hash !== UNFINGERPRINTABLE_HASH) {
+      page.flags |= VALUE_SELF_COMPARED;
+      if (page.fingerprint === 0) page.fingerprint = getPageFingerprint(page);
+    }
+    return hash;
+  }
+  if ((value.flags & VALUE_TEXT_UNITS) !== 0) {
+    const text = (value as TextUnits).text;
+    const length = text.length;
+    let hash = FUNCTION_HASH_SEED;
+    let fingerprint = FUNCTION_FINGERPRINT_SEED;
+    const tableLimit = length < TUPLE_KEY_LIMIT ? length : TUPLE_KEY_LIMIT;
+    for (let index = 0; index < tableLimit; index++) {
+      const code = text.charCodeAt(index);
+      const charHash = code < 256 ? BYTE_HASHES[code] : finalizeHash(code ^ 0x5bd1e995);
+      const charFingerprint =
+        code < 256 ? BYTE_FINGERPRINTS[code] : finalizeFingerprint(code ^ 0x68e31da4);
+      hash = (hash + finalizeHash((TUPLE_KEY_HASH_MULS[index] + charHash) | 0)) | 0;
+      fingerprint =
+        (fingerprint +
+          finalizeFingerprint((TUPLE_KEY_FINGERPRINT_MULS[index] + charFingerprint) | 0)) |
+        0;
+    }
+    for (let index = tableLimit; index < length; index++) {
+      const code = text.charCodeAt(index);
+      const charHash = code < 256 ? BYTE_HASHES[code] : finalizeHash(code ^ 0x5bd1e995);
+      const charFingerprint =
+        code < 256 ? BYTE_FINGERPRINTS[code] : finalizeFingerprint(code ^ 0x68e31da4);
+      hash = (hash + getEntryContribution(finalizeHash((index + 1) ^ 0x5bd1e995), charHash)) | 0;
+      fingerprint =
+        (fingerprint +
+          getEntryFingerprintOf(finalizeFingerprint((index + 1) ^ 0x68e31da4), charFingerprint)) |
+        0;
+    }
+    value.hash = hash;
+    value.fingerprint = fingerprint;
+    return hash;
+  }
+  if (value.kind === "Set") {
+    const elements = value.elements;
+    let hash = SET_HASH_SEED;
+    let fingerprint = SET_FINGERPRINT_SEED;
+    for (let index = 0; index < elements.length; index++) {
+      const element = elements[index];
+      const elementHash = ensureValueHashAndFingerprint(element);
+      if (elementHash === UNFINGERPRINTABLE_HASH) {
+        value.hash = UNFINGERPRINTABLE_HASH;
+        return UNFINGERPRINTABLE_HASH;
+      }
+      hash = (hash + getElementContribution(elementHash)) | 0;
+      fingerprint = (fingerprint + getElementFingerprint(element)) | 0;
+    }
+    value.hash = hash;
+    value.fingerprint = fingerprint;
+    value.flags |= VALUE_SELF_COMPARED;
+    return hash;
+  }
+  let hash = FUNCTION_HASH_SEED;
+  let fingerprint = FUNCTION_FINGERPRINT_SEED;
+  const shape = value.shape;
+  const domain = value.domain;
+  const range = value.range;
+  const length = domain.length;
+  const keyHashMuls =
+    shape > 0
+      ? shapeKeyHashMuls[shape]
+      : value.functionClass === "tuple" && length <= TUPLE_KEY_LIMIT
+        ? TUPLE_KEY_HASH_MULS
+        : undefined;
+  if (keyHashMuls !== undefined) {
+    const keyFingerprintMuls =
+      shape > 0 ? shapeKeyFingerprintMuls[shape] : TUPLE_KEY_FINGERPRINT_MULS;
+    for (let index = 0; index < length; index++) {
+      const item = range[index];
+      let itemHash: number;
+      let itemFp: number;
+      const itemType = typeof item;
+      if (itemType === "number") {
+        const num = item as number;
+        if (num >= 0 && num < 256) {
+          itemHash = BYTE_HASHES[num];
+          itemFp = BYTE_FINGERPRINTS[num];
+        } else {
+          itemHash = finalizeHash(num ^ 0x5bd1e995);
+          if (itemHash === UNFINGERPRINTABLE_HASH) {
+            value.hash = UNFINGERPRINTABLE_HASH;
+            return UNFINGERPRINTABLE_HASH;
+          }
+          itemFp = finalizeFingerprint(num ^ 0x68e31da4);
+        }
+      } else if (itemType === "object") {
+        const obj = item as ObjectValue;
+        const objKind = obj.kind;
+        if (objKind === "Function" || objKind === "Set") {
+          if (objKind === "Set") obj.flags |= VALUE_NORMALIZED;
+          let objHash = obj.hash;
+          if (objHash === 0) {
+            if ((obj.flags & VALUE_UNSORTED) !== 0) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            objHash = computeHashAndFingerprint(obj);
+            if (objHash === UNFINGERPRINTABLE_HASH) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            itemHash = objHash;
+            itemFp = obj.fingerprint;
+          } else {
+            if (objHash === UNFINGERPRINTABLE_HASH) {
+              value.hash = UNFINGERPRINTABLE_HASH;
+              return UNFINGERPRINTABLE_HASH;
+            }
+            itemHash = objHash;
+            let objFp = obj.fingerprint;
+            if (objFp === 0) {
+              objFp = computeValueFingerprint(obj);
+              obj.fingerprint = objFp;
+            }
+            itemFp = objFp;
+          }
+        } else if (objKind === "ModelValue") {
+          itemHash = obj.hash;
+          itemFp = obj.fingerprint;
+        } else {
+          itemHash = ensureValueHashAndFingerprint(obj);
+          if (itemHash === UNFINGERPRINTABLE_HASH) {
+            value.hash = UNFINGERPRINTABLE_HASH;
+            return UNFINGERPRINTABLE_HASH;
+          }
+          itemFp = getValueFingerprint(obj);
+        }
+      } else if (itemType === "string") {
+        const str = item as string;
+        let strH = HASH_SEED;
+        let strF = 0x9747b28c;
+        for (let charIndex = 0; charIndex < str.length; charIndex++) {
+          const code = str.charCodeAt(charIndex);
+          strH = Math.imul(strH ^ code, 0x01000193);
+          strF = Math.imul(strF ^ code, 0x5bd1e995);
+        }
+        itemHash = finalizeHash(strH);
+        if (itemHash === UNFINGERPRINTABLE_HASH) {
+          value.hash = UNFINGERPRINTABLE_HASH;
+          return UNFINGERPRINTABLE_HASH;
+        }
+        itemFp = finalizeFingerprint(strF);
+      } else {
+        itemHash = item ? 0x2b7e1516 : 0x28aed2a6;
+        itemFp = item ? 0x3b9aca07 : 0x1f123bb5;
+      }
+      hash = (hash + finalizeHash((keyHashMuls[index] + itemHash) | 0)) | 0;
+      fingerprint =
+        (fingerprint + finalizeFingerprint((keyFingerprintMuls[index] + itemFp) | 0)) | 0;
+    }
+  } else {
+    for (let index = 0; index < length; index++) {
+      const key = domain[index];
+      const item = range[index];
+      const keyHash = ensureValueHashAndFingerprint(key);
+      const itemHash = ensureValueHashAndFingerprint(item);
+      if (keyHash === UNFINGERPRINTABLE_HASH || itemHash === UNFINGERPRINTABLE_HASH) {
+        value.hash = UNFINGERPRINTABLE_HASH;
+        return UNFINGERPRINTABLE_HASH;
+      }
+      hash = (hash + getEntryContribution(keyHash, itemHash)) | 0;
+      fingerprint =
+        (fingerprint + getEntryFingerprintOf(getValueFingerprint(key), getValueFingerprint(item))) |
+        0;
+    }
+  }
+  value.hash = hash;
+  value.fingerprint = fingerprint;
+  value.flags |= VALUE_SELF_COMPARED;
+  return hash;
+};
+
+export const ensureValueHashAndFingerprint = (value: Value): number => {
+  if (typeof value !== "object") return getValueHash(value);
+  if (value.kind === "Set" || value.kind === "Function") {
+    if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;
+    if (value.hash === 0) {
+      if ((value.flags & VALUE_UNSORTED) !== 0) return UNFINGERPRINTABLE_HASH;
+      return computeHashAndFingerprint(value);
+    }
+    if (value.hash !== UNFINGERPRINTABLE_HASH && value.fingerprint === 0) {
+      value.fingerprint = computeValueFingerprint(value);
+    }
+    return value.hash;
+  }
+  return getValueHash(value);
 };
 
 export const getValueKey = (value: Value): string => {
@@ -7702,14 +8640,17 @@ const finishFunctionCopy = (
   isWrittenOrderKept: boolean,
   isCopied: boolean,
 ) => {
-  const writtenKeys = isWrittenOrderKept ? value.writtenKeys : undefined;
   if (!isCopied) {
-    value.writtenKeys = writtenKeys;
+    if (!isWrittenOrderKept) forgetWrittenOrder(value);
     return;
   }
+  const writtenKeys = isWrittenOrderKept ? value.writtenKeys : undefined;
   const copiedRange = copier.copies.splice(copier.copies.length - value.range.length);
   // TLC copies the domain in the order it holds, which stays as written until its first normalize, and sorts the copy again.
-  const isSettled = value.domain.every(isSettledValue);
+  const isSettled =
+    !isTypedModelValueCreated &&
+    (value.flags & VALUE_UNSORTED) === 0 &&
+    value.domain.every(isSettledValue);
   const keys = isSettled ? value.domain : getWrittenKeys(value);
   const positions = keys === value.domain ? undefined : getKeyPositions(value.domain);
   const domain = isSettled ? keys : [...keys];

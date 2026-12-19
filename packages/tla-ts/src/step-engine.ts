@@ -7,6 +7,7 @@ import {
 } from "./errors";
 import { isCheckKept } from "./js-tla-canonical";
 import {
+  applyFunction,
   createRecord,
   createSet,
   createTuple,
@@ -17,7 +18,12 @@ import {
   valuesEqual,
   type Value,
 } from "./values";
-import { callOperatorCode, callTla, type Program } from "./step-engine/program";
+import {
+  callOperatorCode,
+  callTla,
+  resolveStoredDispatchOperator,
+  type Program,
+} from "./step-engine/program";
 import {
   addCount,
   counts,
@@ -146,18 +152,28 @@ const runNative = (
   }
 };
 
-const getAssumed = (state: Value, result: Slot): Value => {
+const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value => {
   const heap = registers.nativeHeap;
   if (result === ABRUPT && heap.completion.type === "throw") {
     return createRecord([
       ["changed", false],
+      ["returned", ""],
       ["thrown", createTuple([toResultTla(heap.materialize(), result)])],
     ]);
   }
-  const isKept = heap.isWritten ? isCheckKept(state, heap.materialize()) : true;
+  const isKept = heap.isWritten ? isCheckKept(args[0], heap.materialize()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
   return createRecord([
     ["changed", !isKept],
+    [
+      "returned",
+      applyFunction(args[3], "kind") === "any"
+        ? ""
+        : callTla(engine.program, "ReturnedOf@ProgramCode", [
+            toResultTla(heap.materialize(), result),
+            args[3],
+          ]),
+    ],
     ["thrown", createTuple([])],
   ]);
 };
@@ -427,7 +443,9 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
         name,
         args,
         getProgram(stepEngine, context),
-        name === "AssumedOf" ? (result) => getAssumed(args[0], result) : undefined,
+        name === "AssumedOf"
+          ? (result) => getAssumed(getProgram(stepEngine, context), args, result)
+          : undefined,
       )
     : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
         const id = name === "Program" ? 0 : getHookId(name, args);
@@ -532,7 +550,7 @@ const HOOKS: [string, number][] = [
   ["ProgramCallCode", 5],
   ["ProgramRunBody", 3],
   ["ProgramModuleDeclarations", 3],
-  ["AssumedOf", 3],
+  ["AssumedOf", 4],
   ["ActionCall", 3],
 ];
 
@@ -617,9 +635,35 @@ export const createStepEngineOperators = (
         } finally {
           stepEngine.hookDepth--;
         }
+        const callFallback = (
+          operatorName: string,
+          operatorArgs: Value[],
+          operatorContext: Context | undefined,
+        ) => {
+          if (
+            operatorContext !== undefined &&
+            operatorContext.environment.callStack === undefined &&
+            !stepEngine.isComparing &&
+            (operatorName === "ProgramCallCode" || operatorName === "ProgramRunBody")
+          ) {
+            const target = resolveStoredDispatchOperator(
+              operatorContext.environment,
+              `${operatorName}@ProgramCode`,
+              operatorArgs,
+            );
+            if (target !== undefined) {
+              const sliced =
+                target.params.length === operatorArgs.length
+                  ? operatorArgs
+                  : operatorArgs.slice(0, target.params.length);
+              return callOperatorCode(target, operatorContext, sliced);
+            }
+          }
+          return callReplaced(operatorName, operatorArgs, operatorContext);
+        };
         if (native === undefined) {
           stepEngine.fallbacks++;
-          return callReplaced(name, args, context);
+          return callFallback(name, args, context);
         }
         if (STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested))
           return native;

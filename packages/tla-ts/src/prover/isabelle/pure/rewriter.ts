@@ -6,6 +6,7 @@ import {
   destEquals,
   destImplies,
   incrIndexes,
+  isEquals,
   isImplies,
   listImplies,
   mkImplies,
@@ -13,28 +14,29 @@ import {
   stripImpPrems,
 } from "./logic";
 import { boundName } from "./name";
-import { matchTermNet } from "./net";
+import { collectMatchedTermNetNodes, type Net } from "./net";
 import { firstOrderMatchPattern, matchPattern, matches, type MatchEnv } from "./pattern";
 import {
   addPrems,
-  congKey,
-  congName,
   extractSafeRrules,
   hasVar,
-  insertRrule,
+  insertPreparedRruleNet,
   makeSimpContext,
   mkProcrule,
+  prepareRrule,
   SIMP_DEPTH_LIMIT,
   varsOf,
-  type RawRrule,
+  type PreparedRrule,
+  type Procedure,
   type Rrule,
   type SimpContext,
 } from "./raw-simplifier";
-import { lookupTable, tableEntries } from "./table";
-import { emptyTyEnv, substType } from "./type";
+import { isEmptyTable, lookupTable } from "./table";
+import { emptyTyEnv } from "./type";
 import {
   aconv,
   existsSubterm,
+  HAS_ETA_REDEX,
   listComb,
   maxidxOfTerm,
   mkBound,
@@ -60,13 +62,12 @@ import {
   impliesIntr,
   incrIndexesThm,
   instantiate,
-  instantiateTypes,
+  instantiateMatchThm,
   nprems,
   reflexive,
   renamedProp,
   symmetric,
   transitive,
-  type Instantiation,
   type Thm,
 } from "./thm";
 import { checkInterrupt, type Limits } from "./interrupt";
@@ -79,17 +80,20 @@ export type Prover = (context: SimpContext, thm: Thm) => Thm | undefined;
 export const simpleProver: Prover = (context, thm) =>
   seqHead(allGoals(resolveTac(context.limits, context.simpset.prems))(thm));
 
-const lhsOf = (thm: Thm) => destEquals(thm.prop)[0];
-const rhsOf = (thm: Thm) => destEquals(thm.prop)[1];
-
-const instantiateMatch = (env: MatchEnv, rule: Thm): Thm => {
-  const typed = instantiateTypes(env.tyenv, rule);
-  const insts: Instantiation[] = tableEntries(env.tenv).map((entry) => ({
-    variable: mkVar(entry[0].name, entry[0].index, substType(env.tyenv, entry[1].type)),
-    term: entry[1].term,
-  }));
-  return instantiate(insts, typed);
+const lhsOf = (thm: Thm): Term => {
+  const prop = thm.prop;
+  if (!isEquals(prop)) throw new TlaIsabelleError("TERM", "dest_equals");
+  return prop.fun.arg;
 };
+
+const rhsOf = (thm: Thm): Term => {
+  const prop = thm.prop;
+  if (!isEquals(prop)) throw new TlaIsabelleError("TERM", "dest_equals");
+  return prop.arg;
+};
+
+const instantiateMatch = (env: MatchEnv, rule: Thm): Thm =>
+  instantiateMatchThm(env.tyenv, env.tenv, rule);
 
 const renameBoundvars = (pattern: Term, object: Term, thm: Thm) => {
   const renamed = renameAbs(pattern, object, thm.prop);
@@ -147,67 +151,68 @@ interface Rewritten {
   readonly skel: Term;
 }
 
-const sortRrules = (rrules: readonly Rrule[]) => {
-  const simple: Rrule[] = [];
-  const conditional: Rrule[] = [];
-  for (const rrule of rrules) {
-    const prop = rrule.thm.prop;
-    const isSimple =
-      prop.kind === "App" &&
-      prop.fun.kind === "App" &&
-      prop.fun.fun.kind === "Const" &&
-      prop.fun.fun.name === "Pure.eq";
-    if (isSimple) simple.unshift(rrule);
-    else conditional.unshift(rrule);
-  }
-  return [...simple, ...conditional];
-};
+const EMPTY_MATCH_ENV: MatchEnv = { tyenv: emptyTyEnv, tenv: emptyTEnv };
+
+interface RewriteScratch {
+  readonly ruleMatched: Net<Rrule>[];
+  readonly ruleWork: Net<Rrule>[];
+  readonly procMatched: Net<Procedure>[];
+  readonly procWork: Net<Procedure>[];
+}
 
 const rew = (
   prover: Prover,
   maxt: number,
   context: SimpContext,
-  etaThm: Thm,
+  term: Term,
+  etaTerm: Term,
+  etaThm: Thm | undefined,
   rrule: Rrule,
 ): Rewritten | undefined => {
-  const etaTerm = rhsOf(etaThm);
-  const [rthm, elhs] =
-    maxt === -1 || !rrule.extra
-      ? [rrule.thm, rrule.elhs]
-      : [incrIndexesThm(maxt + 1, rrule.thm), incrIndexes([], maxt + 1, rrule.elhs)];
+  let rthm = rrule.thm;
+  let elhs = rrule.elhs;
+  if (maxt !== -1 && rrule.extra) {
+    rthm = incrIndexesThm(maxt + 1, rthm);
+    elhs = incrIndexes([], maxt + 1, elhs);
+  }
   const env = rrule.fo
-    ? firstOrderMatchPattern(elhs, etaTerm, { tyenv: emptyTyEnv, tenv: emptyTEnv })
-    : matchPattern(elhs, etaTerm, { tyenv: emptyTyEnv, tenv: emptyTEnv });
+    ? firstOrderMatchPattern(elhs, etaTerm, EMPTY_MATCH_ENV)
+    : matchPattern(elhs, etaTerm, EMPTY_MATCH_ENV);
   if (env === undefined) return undefined;
   const instantiated = instantiateMatch(env, renameBoundvars(rrule.lhs, etaTerm, rthm));
   const prop = instantiated.prop;
   const isUnconditional = !isImplies(prop);
-  const [lhs, rhs] = destEquals(stripImpConcl(prop));
-  if (rrule.perm && termOrd(rhs, lhs) >= 0) return undefined;
+  const concl = isUnconditional ? prop : stripImpConcl(prop);
+  if (!isEquals(concl)) throw new TlaIsabelleError("TERM", "dest_equals");
+  if (rrule.perm && termOrd(concl.arg, concl.fun.arg) >= 0) return undefined;
   if (isUnconditional) {
-    const joined = checkConv(etaThm, instantiated);
+    const joined = checkConv(etaThm ?? reflexive(term), instantiated);
     if (joined === undefined) throw new TlaIsabelleError("ERROR", "check_conv");
-    const [ruleLhs, ruleRhs] = destEquals(rrule.thm.prop);
-    return { thm: joined, skel: uncondSkel(context, ruleLhs, ruleRhs) };
+    const ruleProp = rrule.thm.prop;
+    if (!isEquals(ruleProp)) throw new TlaIsabelleError("TERM", "dest_equals");
+    return { thm: joined, skel: uncondSkel(context, ruleProp.fun.arg, ruleProp.arg) };
   }
   if (context.simpset.depth > SIMP_DEPTH_LIMIT) return undefined;
   const proved = prover(context, instantiated);
   if (proved === undefined) return undefined;
-  const joined = checkConv(etaThm, proved);
+  const joined = checkConv(etaThm ?? reflexive(term), proved);
   if (joined === undefined) return undefined;
-  const [ruleLhs, ruleRhs] = destEquals(stripImpConcl(rrule.thm.prop));
-  return { thm: joined, skel: condSkel(context, ruleLhs, ruleRhs) };
+  const ruleConcl = stripImpConcl(rrule.thm.prop);
+  if (!isEquals(ruleConcl)) throw new TlaIsabelleError("TERM", "dest_equals");
+  return { thm: joined, skel: condSkel(context, ruleConcl.fun.arg, ruleConcl.arg) };
 };
 
 const rews = (
   prover: Prover,
   maxt: number,
   context: SimpContext,
-  etaThm: Thm,
+  term: Term,
+  etaTerm: Term,
+  etaThm: Thm | undefined,
   rrules: readonly Rrule[],
 ): Rewritten | undefined => {
-  for (const rrule of rrules) {
-    const result = rew(prover, maxt, context, etaThm, rrule);
+  for (let index = 0; index < rrules.length; index += 1) {
+    const result = rew(prover, maxt, context, term, etaTerm, etaThm, rrules[index]);
     if (result !== undefined) return result;
   }
   return undefined;
@@ -218,26 +223,98 @@ const rewritec = (
   maxt: number,
   context: SimpContext,
   term: Term,
+  scratch: RewriteScratch,
 ): Rewritten | undefined => {
   checkInterrupt(context.limits);
-  const etaThm = etaConversion(term);
-  const etaTerm = rhsOf(etaThm);
-  if (etaTerm.kind === "App" && etaTerm.fun.kind === "Abs")
-    return { thm: transitive(etaThm, betaConversion(false, etaTerm)), skel: SKEL0 };
-  const rewritten = rews(
-    prover,
-    maxt,
-    context,
-    etaThm,
-    sortRrules(matchTermNet(context.simpset.rules, etaTerm)),
-  );
-  if (rewritten !== undefined) return rewritten;
-  for (const proc of matchTermNet(context.simpset.simprocs, etaTerm)) {
-    if (!matches(proc.lhs, term, emptyTyEnv, emptyTEnv)) continue;
-    const raw = proc.proc(context, etaTerm);
-    if (raw === undefined) continue;
-    const result = rews(prover, maxt, context, etaThm, mkProcrule(raw));
-    if (result !== undefined) return result;
+  let etaThm: Thm | undefined;
+  let etaTerm: Term;
+  if ((term.flags & HAS_ETA_REDEX) === 0) {
+    etaTerm = term;
+  } else {
+    etaThm = etaConversion(term);
+    etaTerm = rhsOf(etaThm);
+  }
+  if (etaTerm.kind === "App" && etaTerm.fun.kind === "Abs") {
+    const beta = betaConversion(false, etaTerm);
+    return { thm: etaThm === undefined ? beta : transitive(etaThm, beta), skel: SKEL0 };
+  }
+  const rulesNet = context.simpset.rules;
+  if (rulesNet.kind !== "Leaf") {
+    const matched = scratch.ruleMatched;
+    const work = scratch.ruleWork;
+    const matchedBase = matched.length;
+    const workBase = work.length;
+    collectMatchedTermNetNodes(false, rulesNet, etaTerm, matched, work);
+    const matchedEnd = matched.length;
+    if (matchedEnd > matchedBase) {
+      try {
+        let hasConditional = false;
+        for (let index = matchedEnd - 1; index >= matchedBase; index -= 1) {
+          const leaf = matched[index];
+          if (leaf.kind !== "Leaf") continue;
+          const leafItems = leaf.items;
+          for (let itemIndex = leafItems.length - 1; itemIndex >= 0; itemIndex -= 1) {
+            const rrule = leafItems[itemIndex];
+            if (rrule.isSimple) {
+              const result = rew(prover, maxt, context, term, etaTerm, etaThm, rrule);
+              if (result !== undefined) return result;
+            } else {
+              hasConditional = true;
+            }
+          }
+        }
+        if (hasConditional) {
+          for (let index = matchedEnd - 1; index >= matchedBase; index -= 1) {
+            const leaf = matched[index];
+            if (leaf.kind !== "Leaf") continue;
+            const leafItems = leaf.items;
+            for (let itemIndex = leafItems.length - 1; itemIndex >= 0; itemIndex -= 1) {
+              const rrule = leafItems[itemIndex];
+              if (!rrule.isSimple) {
+                const result = rew(prover, maxt, context, term, etaTerm, etaThm, rrule);
+                if (result !== undefined) return result;
+              }
+            }
+          }
+        }
+      } finally {
+        matched.length = matchedBase;
+        work.length = workBase;
+      }
+    } else {
+      work.length = workBase;
+    }
+  }
+  const simprocsNet = context.simpset.simprocs;
+  if (simprocsNet.kind !== "Leaf") {
+    const matched = scratch.procMatched;
+    const work = scratch.procWork;
+    const matchedBase = matched.length;
+    const workBase = work.length;
+    collectMatchedTermNetNodes(false, simprocsNet, etaTerm, matched, work);
+    const matchedEnd = matched.length;
+    if (matchedEnd > matchedBase) {
+      try {
+        for (let index = matchedBase; index < matchedEnd; index += 1) {
+          const leaf = matched[index];
+          if (leaf.kind !== "Leaf") continue;
+          const leafItems = leaf.items;
+          for (let itemIndex = 0; itemIndex < leafItems.length; itemIndex += 1) {
+            const proc = leafItems[itemIndex];
+            if (!matches(proc.lhs, term, emptyTyEnv, emptyTEnv)) continue;
+            const raw = proc.proc(context, etaTerm);
+            if (raw === undefined) continue;
+            const result = rews(prover, maxt, context, term, etaTerm, etaThm, mkProcrule(raw));
+            if (result !== undefined) return result;
+          }
+        }
+      } finally {
+        matched.length = matchedBase;
+        work.length = workBase;
+      }
+    } else {
+      work.length = workBase;
+    }
   }
   return undefined;
 };
@@ -283,11 +360,17 @@ export interface RewriteMode {
 }
 
 interface PremRules {
-  readonly rules: readonly RawRrule[];
+  readonly rules: readonly PreparedRrule[];
   readonly asm: Thm | undefined;
 }
 
 const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
+  const scratch: RewriteScratch = {
+    ruleMatched: [],
+    ruleWork: [],
+    procMatched: [],
+    procWork: [],
+  };
   // Deviation from Isabelle: botc loops instead of recursing, so an endless simpset hits the time limit, not the memory limit.
   const botc = (skel: Term, context: SimpContext, term: Term): Thm | undefined => {
     let chained: Thm | undefined;
@@ -296,7 +379,13 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
     for (;;) {
       if (currentSkel.kind === "Var") return chained;
       const sub = subc(currentSkel, context, current);
-      const step = rewritec(prover, maxidx, context, sub === undefined ? current : rhsOf(sub));
+      const step = rewritec(
+        prover,
+        maxidx,
+        context,
+        sub === undefined ? current : rhsOf(sub),
+        scratch,
+      );
       if (step === undefined) return transitive1(chained, sub);
       chained = transitive1(transitive1(chained, sub), step.thm);
       currentSkel = step.skel;
@@ -326,10 +415,19 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
       const rest = subc(SKEL0, context, rhsOf(beta));
       return rest === undefined ? beta : transitive(beta, rest);
     }
-    const [headTerm, args] = stripComb(head);
-    const name = congName(headTerm);
-    const cong = name === undefined ? undefined : lookupTable(context.simpset.congs, congKey(name));
+    const congs = context.simpset.congs;
+    if (isEmptyTable(congs)) return appc(skel, context, term);
+    let headTerm: Term = head;
+    while (headTerm.kind === "App") headTerm = headTerm.fun;
+    const key =
+      headTerm.kind === "Const"
+        ? `1${headTerm.name}`
+        : headTerm.kind === "Free"
+          ? `0${headTerm.name}`
+          : undefined;
+    const cong = key === undefined ? undefined : lookupTable(congs, key);
     if (cong === undefined) return appc(skel, context, term);
+    const [, args] = stripComb(head);
     try {
       const thm = congc((rule) => prover(context, rule), maxidx, cong, term);
       const result = thm === undefined ? term : rhsOf(thm);
@@ -350,20 +448,43 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
   const rulesOfPrem = (prem: Term, context: SimpContext): PremRules => {
     if (maxidxOfTerm(prem) !== -1) return { rules: [], asm: undefined };
     const asm = assume(prem);
-    return { rules: extractSafeRrules(context, asm), asm };
+    const rawRules = extractSafeRrules(context, asm);
+    const prepared: PreparedRrule[] = [];
+    for (let index = 0; index < rawRules.length; index += 1) {
+      prepared.push(prepareRrule(rawRules[index]));
+    }
+    return { rules: prepared, asm };
   };
-  const addRrules = (rules: readonly PremRules[], context: SimpContext): SimpContext => {
-    const simpset = rules.reduce(
-      (current, prem) => prem.rules.reduce((inner, raw) => insertRrule(raw, inner), current),
-      context.simpset,
-    );
+  const insertPremRulesNet = (prem: PremRules, rulesNet: Net<Rrule>): Net<Rrule> => {
+    const premRules = prem.rules;
+    let current = rulesNet;
+    for (let index = 0; index < premRules.length; index += 1) {
+      current = insertPreparedRruleNet(premRules[index], current);
+    }
+    return current;
+  };
+  const withNetAndPrems = (
+    context: SimpContext,
+    rulesNet: Net<Rrule>,
+    asms: readonly Thm[],
+  ): SimpContext => {
+    const simpset = context.simpset;
+    if (rulesNet === simpset.rules && asms.length === 0) return context;
+    const nextSimpset = rulesNet === simpset.rules ? simpset : { ...simpset, rules: rulesNet };
     return {
       ...context,
-      simpset: addPrems(
-        rules.flatMap((prem) => (prem.asm === undefined ? [] : [prem.asm])),
-        simpset,
-      ),
+      simpset: asms.length === 0 ? nextSimpset : addPrems(asms, nextSimpset),
     };
+  };
+  const addRrules = (rules: readonly PremRules[], context: SimpContext): SimpContext => {
+    let rulesNet = context.simpset.rules;
+    const asms: Thm[] = [];
+    for (let index = 0; index < rules.length; index += 1) {
+      const prem = rules[index];
+      rulesNet = insertPremRulesNet(prem, rulesNet);
+      if (prem.asm !== undefined) asms.push(prem.asm);
+    }
+    return withNetAndPrems(context, rulesNet, asms);
   };
   const disch = (isReordered: boolean, prem: Term, eq: Thm): Thm => {
     const [lhs, rhs] = destEquals(eq.prop);
@@ -380,22 +501,30 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
     prems: readonly Term[],
     concl: Term,
     rules: readonly PremRules[],
+    prefixNets: readonly Net<Rrule>[],
     context: SimpContext,
     eq: Thm | undefined,
   ): Thm | undefined => {
     if (prems.length === 0) return eq;
     const prem = prems[0];
     const rest = prems.slice(1);
-    const inner = addRrules(rules.slice(1).reverse(), context);
+    const restRules = rules.slice(1);
+    const restCount = restRules.length;
+    const asms: Thm[] = [];
+    for (let index = restCount - 1; index >= 0; index -= 1) {
+      const asm = restRules[index].asm;
+      if (asm !== undefined) asms.push(asm);
+    }
+    const inner = withNetAndPrems(context, prefixNets[restCount], asms);
     const nextConcl = mkImplies(prem, eq === undefined ? concl : rhsOf(eq));
     const dprem = eq === undefined ? undefined : disch(false, prem, eq);
-    const step = rewritec(prover, maxidx, inner, nextConcl);
-    if (step === undefined) return rebuild(rest, nextConcl, rules.slice(1), context, dprem);
+    const step = rewritec(prover, maxidx, inner, nextConcl, scratch);
+    if (step === undefined) return rebuild(rest, nextConcl, restRules, prefixNets, context, dprem);
     const joined = transitive1(dprem, step.thm);
     if (joined === undefined) throw new TlaIsabelleError("ERROR", "rebuild");
     return transitive1(
       rest.reduce((current, item) => disch(false, item, current), joined),
-      mutImpc0([...rest].reverse(), rhsOf(step.thm), rules.slice(1).reverse(), context),
+      mutImpc0([...rest].reverse(), rhsOf(step.thm), restRules.reverse(), context),
     );
   };
   const mutImpc0 = (
@@ -414,6 +543,7 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
       [],
       [],
       [],
+      [context.simpset.rules],
       context,
       -1,
       -1,
@@ -426,6 +556,7 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
     donePrems: readonly Term[],
     doneRules: readonly PremRules[],
     eqns: readonly (Thm | undefined)[],
+    prefixNets: Net<Rrule>[],
     context: SimpContext,
     changed: number,
     count: number,
@@ -436,37 +567,60 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
           transitive1(eq1, eq2 === undefined ? undefined : disch(false, donePrems[index], eq2)),
         undefined,
       );
-      const rest =
-        changed > 0
-          ? mutImpc(
-              [...donePrems].reverse(),
-              concl,
-              [...doneRules].reverse(),
-              [],
-              [],
-              [],
-              context,
-              -1,
-              changed,
-            )
-          : rebuild(
-              donePrems,
-              concl,
-              doneRules,
-              context,
-              botc(SKEL0, addRrules([...doneRules].reverse(), context), concl),
-            );
+      if (changed > 0) {
+        return transitive1(
+          folded,
+          mutImpc(
+            [...donePrems].reverse(),
+            concl,
+            [...doneRules].reverse(),
+            [],
+            [],
+            [],
+            [context.simpset.rules],
+            context,
+            -1,
+            changed,
+          ),
+        );
+      }
+      const asms: Thm[] = [];
+      for (let index = doneRules.length - 1; index >= 0; index -= 1) {
+        const asm = doneRules[index].asm;
+        if (asm !== undefined) asms.push(asm);
+      }
+      const conclContext = withNetAndPrems(context, prefixNets[doneRules.length], asms);
+      const rest = rebuild(
+        donePrems,
+        concl,
+        doneRules,
+        prefixNets,
+        context,
+        botc(SKEL0, conclContext, concl),
+      );
       return transitive1(folded, rest);
     }
     const prem = prems[0];
     const otherPrems = prems.slice(1);
     const rule = rules[0];
     const otherRules = rules.slice(1);
-    const simplified =
-      count === 0
-        ? undefined
-        : botc(SKEL0, addRrules([...[...doneRules].reverse(), ...otherRules], context), prem);
-    if (simplified === undefined)
+    let simplified: Thm | undefined;
+    if (count !== 0) {
+      let rulesNet = prefixNets[doneRules.length];
+      const asms: Thm[] = [];
+      for (let index = doneRules.length - 1; index >= 0; index -= 1) {
+        const asm = doneRules[index].asm;
+        if (asm !== undefined) asms.push(asm);
+      }
+      for (let index = 0; index < otherRules.length; index += 1) {
+        const otherRule = otherRules[index];
+        rulesNet = insertPremRulesNet(otherRule, rulesNet);
+        if (otherRule.asm !== undefined) asms.push(otherRule.asm);
+      }
+      simplified = botc(SKEL0, withNetAndPrems(context, rulesNet, asms), prem);
+    }
+    if (simplified === undefined) {
+      prefixNets.push(insertPremRulesNet(rule, prefixNets[doneRules.length]));
       return mutImpc(
         otherPrems,
         concl,
@@ -474,10 +628,12 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
         [prem, ...donePrems],
         [rule, ...doneRules],
         [undefined, ...eqns],
+        prefixNets,
         context,
         changed,
         count === 0 ? 0 : count - 1,
       );
+    }
     const newPrem = rhsOf(simplified);
     const index =
       1 +
@@ -496,6 +652,7 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
         (current, item) => disch(true, item, current),
         impCongRule(simplified, reflexive(listImplies(otherPrems.slice(index), concl))),
       );
+    prefixNets.push(insertPremRulesNet(newRule, prefixNets[doneRules.length]));
     return mutImpc(
       otherPrems,
       concl,
@@ -503,6 +660,7 @@ const bottomc = (mode: RewriteMode, prover: Prover, maxidx: number) => {
       [newPrem, ...donePrems],
       [newRule, ...doneRules],
       [eqn, ...eqns],
+      prefixNets,
       context,
       donePrems.length,
       -1,

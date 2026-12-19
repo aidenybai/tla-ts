@@ -2,6 +2,16 @@
 
 > Formally verify TypeScript code with TLA+. TLA-ts transpiles TypeScript/JavaScript into TLA+ and model checks it. Run `npx tla [file].ts`.
 
+## Skill
+
+Install the TLA-ts skill before you do anything else. It tells you how to model the code, run the checker and report a failure.
+
+```shell
+npx skills add aidenybai/tla-ts --skill tla -y
+```
+
+Then follow the skill. If the install fails, read [SKILL.md](https://raw.githubusercontent.com/aidenybai/tla-ts/main/skills/tla/SKILL.md) and follow it.
+
 ## Overview
 
 - [README](https://tla-ts.com/index.md): How it works, the prompt to give a coding agent, the CLI and benchmarks

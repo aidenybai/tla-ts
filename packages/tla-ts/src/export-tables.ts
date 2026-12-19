@@ -76,6 +76,7 @@ export class ExportTables extends Map<string, number> {
             createRecord([
               ["thrown", applyFunction(row, "thrown")],
               ["changed", applyFunction(row, "changed")],
+              ["returned", applyFunction(row, "returned")],
             ]),
           ),
         );

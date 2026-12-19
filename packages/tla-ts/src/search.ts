@@ -151,12 +151,14 @@ import {
   getModelValues,
   getSetBound,
   getWrittenPairs,
+  hasTypedModelValues,
   isEqualLikeTlc,
   isFunctionValue,
   isUpdatedElementOf,
   normalizeDeeply,
   setAliasedState,
   setAliasName,
+  resetStringOrder,
   setStringOrder,
   setValueOptions,
   setViewText,
@@ -937,11 +939,13 @@ export interface Search {
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
   isSymmetric: boolean;
+  isFingerprintedFirst: boolean;
   isViewed: boolean;
   isConstrained: boolean;
   isLookupPure: boolean;
   isNextReplayed: boolean;
   isTraceRebuildShown: boolean;
+  isTraceEffectFree: boolean;
   isViewTraced: boolean;
   isImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
@@ -1114,11 +1118,11 @@ export const createCheckEnvironment = (
     ...getOperatorModules("constraint"),
     ...getOperatorModules("view"),
   ];
-  setStringOrder(
-    options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0
-      ? options.rankedStrings
-      : order.getStringOrder(config, runtimeModules, rootExtendees),
-  );
+  if (options.rankedStrings !== undefined && runtimeModules.length + rootExtendees.length === 0) {
+    setStringOrder(options.rankedStrings);
+  } else {
+    order.collectStringOrder(config, runtimeModules, rootExtendees, resetStringOrder());
+  }
   setValueOptions(options);
   setFingerprintPolynomial(options.fingerprintPolynomial ?? 0);
   if (options.isStringOrderFrozen) freezeStringOrder();
@@ -1406,7 +1410,10 @@ export const createSearch = (
   moduleOperators: ResolvedModuleOperator[],
   linkTraceOperator?: () => ResolvedModuleOperator,
 ): Search => {
-  const getVariableOrder = () => created.order.getDeclarationOrder("variable");
+  const getVariableOrder = () =>
+    environment.variables.length <= 1
+      ? [...environment.variables]
+      : created.order.getDeclarationOrder("variable");
   const runtimeInvariants = created.specification.runtimeInvariants;
   const instanceActions = created.specification.instanceActions;
   const getOperatorKey = (operator: ResolvedModuleOperator) => {
@@ -1615,12 +1622,12 @@ export const createSearch = (
   const getViewValue = (expression: Expression, state: Value[], viewEnvironment = environment) =>
     evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
-    // TLC's TLCStateMut#fingerPrint deep-normalizes a state before it evaluates the view.
+    const representative =
+      symmetryGroup === undefined ? state : getRepresentative(state, symmetryGroup, getTlcOrder());
+    // TLC's TLCStateMut#fingerPrint deep-normalizes a state after it permutes it and before it evaluates the view.
     if (view !== undefined)
       for (let index = 0; index < state.length; index++) normalizeDeeply(state[index]);
-    return symmetryGroup === undefined
-      ? state
-      : getRepresentative(state, symmetryGroup, getTlcOrder());
+    return representative;
   };
   const getViewState = (state: Value[], viewEnvironment = environment) => {
     const representative = getRepresentativeState(state);
@@ -1789,8 +1796,11 @@ export const createSearch = (
       getRecord: () => toRecord(state),
       getAlias: () =>
         config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
+      getView: () => (view === undefined ? undefined : getViewValue(view.expression, state)),
     }),
     isSymmetric: symmetryGroup !== undefined,
+    // TLC's TLCStateMut#fingerPrint permutes a state before it sorts it, and typed model values make the order show in which comparison throws.
+    isFingerprintedFirst: symmetryGroup !== undefined && hasTypedModelValues(),
     isViewed: view !== undefined,
     isConstrained: constraints.length > 0 || actionConstraints.length > 0,
     isLookupPure:
@@ -1817,6 +1827,18 @@ export const createSearch = (
         ],
         environment,
         "replayed",
+      ),
+    isTraceEffectFree:
+      scopeExpressions !== undefined &&
+      !isExpressionImpure(
+        [
+          ...(spec.init ? [spec.init] : []),
+          ...(spec.next ? [spec.next] : []),
+          ...(view ? [view.expression] : []),
+          ...scopeExpressions,
+        ],
+        environment,
+        "nonPrintEffect",
       ),
     isViewTraced:
       view !== undefined && isExpressionImpure([view.expression], environment, "traced"),

@@ -264,14 +264,15 @@ export const addStringEqualities: SearchRule = (context, queue, formula, goalnes
   const names = isRightString
     ? (["stringdiffll", "stringdifflr"] as const)
     : (["stringdiffrl", "stringdiffrr"] as const);
-  const visit = (name: (typeof names)[number], isReversed: boolean, pairs: [Expr, string][]) => {
-    for (const pair of pairs) {
-      const otherString = exprs.eapp1("$string", exprs.evar(pair[1]));
+  const visit = (name: (typeof names)[number], isReversed: boolean, pairs: [Expr, Expr][]) => {
+    for (let position = pairs.length - 1; position >= 0; position--) {
+      const pair = pairs[position];
+      const otherString = pair[1];
+      if (string === otherString) continue;
       const equality = exprs.eeq(
         isReversed ? otherString : pair[0],
         isReversed ? pair[0] : otherString,
       );
-      if (string === otherString) continue;
       insertNode(
         queue,
         makeNode(
