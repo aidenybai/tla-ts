@@ -3378,6 +3378,30 @@ describe("the CLI reports a stack overflow while it prints a trace and keeps the
   });
 });
 
+describe("the CLI reports a trace state longer than V8's strings and keeps the verdict", () => {
+  it("prints the states before it and exits 12", () => {
+    const directory = mkdtempSync(join(tmpdir(), "long-trace-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences\nVARIABLE x\nRECURSIVE Text(_)\nText(n) == IF n = 0 THEN "a" ELSE LET t == Text(n - 1) IN t \\o t\nInit == x = 0\nNext == x\' = x + 1\nInv == x < 1\nAlias == [x |-> x, text |-> IF x = 0 THEN <<>> ELSE <<Text(28), Text(28)>>]\n====\n',
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias\n");
+    const result = spawnSync(
+      process.execPath,
+      [DIST_CLI, "M.tla", "-noGenerateSpecTE", "-metadir", join(directory, "states")],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stderr]).toEqual([12, ""]);
+    expect(result.stdout).toContain(
+      "State 1: <Initial predicate>\n/\\ x = 0\n/\\ text = <<>>\n\nError: tla-ts can't print the rest of the trace: the text of its next state passes V8's maximum string length of 2^29 - 24 characters\n",
+    );
+    expect(result.stdout).toContain(
+      "\n2 states generated, 2 distinct states found, 0 states left on queue.\n",
+    );
+  });
+});
+
 describe("the CLI checks with -workers as TLC does with one worker", () => {
   it.each([
     ["Admitted", "Admitted", 1, 0],
