@@ -70,10 +70,15 @@ const isEditing = (call: AtifToolCall) => {
 
 const getPath = (call: AtifToolCall) => getArgument(call, "file_path") || getArgument(call, "path");
 
-const getCommand = (call: AtifToolCall) =>
-  getArgument(call, "command") ||
-  getArgument(call, "code") ||
-  (/`([^`]+)`/.exec(getArgument(call, "input"))?.[1] ?? getArgument(call, "input"));
+const getCommand = (call: AtifToolCall) => {
+  const input = getArgument(call, "input");
+  const quoted = /\bcmd:\s*("(?:[^"\\]|\\.)*")/.exec(input)?.[1];
+  return (
+    getArgument(call, "command") ||
+    getArgument(call, "code") ||
+    (quoted === undefined ? (/`([^`]+)`/.exec(input)?.[1] ?? input) : String(JSON.parse(quoted)))
+  );
+};
 
 const getFirstLine = (text: string) => text.trim().split("\n")[0];
 
@@ -142,6 +147,8 @@ export const getToolLabel = (call: AtifToolCall): StepLabel => {
     return { action: "Told the user", details: getFirstLine(getArgument(call, "message")) };
   if (call.function_name === "request_user_input_async")
     return { action: "Asked the user", details: "a question" };
+  if (call.function_name === "spawn_agent")
+    return { action: "Started a subagent for", details: getArgument(call, "task_name") };
   if (call.function_name === "subagent")
     return { action: "Started a subagent to", details: getArgument(call, "description") };
   return { action: "Used", details: call.function_name };
