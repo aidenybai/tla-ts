@@ -41,6 +41,7 @@ interface Block {
 }
 
 const BUG_MODELS = join(import.meta.dirname, "../../website/bug-models");
+const FEATURED_STUDIES = join(import.meta.dirname, "../featured-studies");
 const MOST_STATES = 200;
 const MODEL_NAMES = ["Init", "Next", "Spec"];
 const MODULE_FRAME = /^(?:-{4}|={4}|EXTENDS\b|VARIABLES?\b)/;
@@ -199,14 +200,19 @@ const getCandidateModel = (path: string) => {
 const inputs = process.argv.slice(2);
 const models =
   inputs.length === 0
-    ? studies
-        .filter(
-          (study) =>
-            !WITHDRAWN_SLUGS.has(getSlug(study)) &&
-            !FIXED_SLUGS.has(getSlug(study)) &&
-            !FIXED_PACKAGES.has(study.name),
-        )
-        .map(getCorpusModel)
+    ? [
+        ...studies
+          .filter(
+            (study) =>
+              !WITHDRAWN_SLUGS.has(getSlug(study)) &&
+              !FIXED_SLUGS.has(getSlug(study)) &&
+              !FIXED_PACKAGES.has(study.name),
+          )
+          .map(getCorpusModel),
+        ...fileSystem
+          .readdirSync(FEATURED_STUDIES)
+          .map((fileName) => getCandidateModel(join(FEATURED_STUDIES, fileName))),
+      ]
     : inputs.map((input) => {
         if (input.endsWith(".json")) return getCandidateModel(input);
         const study = studies.find((entry) => getSlug(entry) === input);
