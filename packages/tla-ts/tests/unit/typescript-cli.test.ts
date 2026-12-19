@@ -3777,6 +3777,27 @@ export async function refuse(flag: boolean): Promise<void> {
     });
 
     it.each([["exports"], ["module.exports"]])(
+      "shows the module's bindings in a trace where %s holds only named function expressions",
+      (target) => {
+        const directory = copyFixtures("passing");
+        const getNamed = (limit: number) =>
+          getModel(
+            limit,
+            `${target}.tick = function step() {\n  tick();\n};\n${target}.isBounded = function bounded() {\n  return isBounded();\n};`,
+          );
+        writeFileSync(join(directory, "model.cjs"), getNamed(3));
+        expect(runNodeModel(directory)).toBe("true");
+        const result = runCli(directory, ["model.cjs"]);
+        expect(result.stdout).toContain("Error: Invariant isBounded is violated.");
+        expect(result.stdout).toContain("\ncount = 3\n");
+        expect(result.stdout).not.toContain("_ALIASEvalError");
+        writeFileSync(join(directory, "model.cjs"), getNamed(4));
+        expect(runNodeModel(directory)).toBe("false");
+        expect(runCli(directory, ["model.cjs"]).stdout).toContain("No error has been found");
+      },
+    );
+
+    it.each([["exports"], ["module.exports"]])(
       "checks in every state a check that reads %s, with -strictThrows",
       (target) => {
         const getChecked = (limit: number) =>

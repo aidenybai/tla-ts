@@ -995,13 +995,20 @@ const planModel = (
       }
     }
   }
-  const commonJsExported =
-    [...commonJs.locals].find((entry) => exported.has(entry[1]))?.[0] ??
-    [...commonJs.functions.values()].find(
-      (commonJsFunction) =>
-        !ts.isFunctionExpression(commonJsFunction.node) || commonJsFunction.node.name === undefined,
-    )?.identifier.text ??
-    "";
+  const commonJsLocal = [...commonJs.locals].find((entry) => exported.has(entry[1]))?.[0];
+  const isNamedExpression = (node: ts.Node) =>
+    ts.isFunctionExpression(node) && node.name !== undefined;
+  const commonJsFunctions = [...commonJs.functions.values()];
+  const commonJsFunction =
+    commonJsLocal === undefined
+      ? (commonJsFunctions.find((innerFunction) => !isNamedExpression(innerFunction.node)) ??
+        commonJsFunctions[0])
+      : undefined;
+  const commonJsExported = commonJsLocal ?? commonJsFunction?.identifier.text ?? "";
+  const commonJsScope =
+    commonJsFunction !== undefined && isNamedExpression(commonJsFunction.node)
+      ? "E(s, O(s, f).slots.env).outer"
+      : "O(s, f).slots.env";
   for (const name of today.properties) {
     const found = commonJs.functions.get(bindings.get(name) ?? name);
     if (found === undefined) {
@@ -3040,7 +3047,7 @@ const planModel = (
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`
         : isCommonJs
-          ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
+          ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(${commonJsScope})`
           : "ModelContext(s) == ScriptContext(s)",
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
