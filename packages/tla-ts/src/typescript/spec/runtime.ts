@@ -209,7 +209,7 @@ const DEFINITIONS = [
              CASE e.kind = "method" -> DataDesc(e.value, TRUE, enumerable, TRUE)
                [] e.kind = "getter" -> AccessorDesc(e.get, Absent, enumerable, TRUE)
                [] OTHER -> AccessorDesc(Absent, e.set, enumerable, TRUE))
-  IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, e)`,
+  IN IF IsAbrupt(d) THEN d ELSE Ok(KeepNameLookup(d.s, home, r.s), e)`,
   `DefineElementsOn(s, home, elements) ==
   CASE elements = <<>> -> Ok(s, Empty)
     [] Len(elements) = 1 -> DefineElementOn(home, Ok(s, elements[1]), FALSE)
@@ -1523,8 +1523,46 @@ const STACK_DEFINITIONS = [
        [] o.class = "function" /\\ "naming" \\in DOMAIN o.slots.body ->
             IF o.slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN o.slots.body.naming.sfi
             ELSE IF isString /\\ (d.value.value # <<>> \\/ o.slots.body.naming.naming # "anonymous") THEN d.value.value
-            ELSE LiteralName(o.slots.body.naming)
+            ELSE DebugName(s, f)
        [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
+  // V8 reads the "name" property instead of the inferred name once the function's map leaves its fast path (JSFunction::GetDebugName).
+  `DebugName(s, f) ==
+  LET o == O(s, f)
+      read == DataOnChain(s, f, SV("name"))
+      isRead == read # Absent /\\ IsString(read)
+      lookup == IF "nameLookup" \\in DOMAIN o.slots THEN o.slots.nameLookup
+                ELSE IF Len(SelectSeq(o.keys, IsAddedFunctionKey)) >= 16 THEN "unknown" ELSE "fast"
+  IN IF lookup = "slow" THEN (IF isRead THEN read.value ELSE LiteralName(o.slots.body.naming))
+     ELSE IF lookup = "fast" \\/ (isRead /\\ read.value = LiteralName(o.slots.body.naming)) THEN LiteralName(o.slots.body.naming)
+     ELSE Assert(FALSE, "tla-ts can't tell whether V8 still names this function by the name it infers")`,
+  `IsAddedFunctionKey(k) == k \\notin {SV("length"), SV("name"), SV("prototype"), SV("arguments"), SV("caller")}`,
+  // V8 can make a prototype's map fast again on any later property access, so only "slow" is settled.
+  `MarkNameLookup(s, f, lookup) ==
+  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN s ELSE
+  LET current == IF "nameLookup" \\in DOMAIN O(s, f).slots THEN O(s, f).slots.nameLookup ELSE "fast" IN
+  IF current = "prototype" \\/ (lookup = "unknown" /\\ current = "slow") THEN s
+  ELSE SetO(s, f, [O(s, f) EXCEPT !.slots = [nameLookup |-> lookup] @@ @])`,
+  // V8 keeps the fast path through a class's methods (ClassBoilerplate) and Object.freeze or Object.seal (integrity level transitions).
+  `KeepNameLookup(s, f, before) ==
+  IF O(s, f).class # "function" THEN s
+  ELSE IF "nameLookup" \\in DOMAIN O(before, f).slots THEN SetO(s, f, [O(s, f) EXCEPT !.slots.nameLookup = O(before, f).slots.nameLookup])
+  ELSE IF "nameLookup" \\in DOMAIN O(s, f).slots THEN SetO(s, f, [O(s, f) EXCEPT !.slots = [field \\in DOMAIN @ \\ {"nameLookup"} |-> @[field]]])
+  ELSE s`,
+  // A "name", "length" or "prototype" that V8 keeps as an AccessorInfo runs its setter unless the define changes nothing (JSReceiver::ValidateAndApplyPropertyDescriptor).
+  `FunctionDefined(s, f, k, d, current) ==
+  IF current = Absent \\/ (d.value = Absent /\\ ~IsAttributeChange(d, current)) THEN s
+  ELSE IF k \\in {SV("name"), SV("length")} THEN MarkNameLookup(s, f, "slow")
+  ELSE IF k = SV("prototype") /\\ IsDataDescriptor(current) THEN
+    MarkNameLookup(IF IsAttributeChange(d, current) THEN MarkNameLookup(s, f, "unknown") ELSE s,
+                   IF d.value = Absent THEN current.value ELSE d.value, "prototype")
+  ELSE IF IsAccessorDescriptor(current) \\/ IsAccessorDescriptor(d) THEN MarkNameLookup(s, f, "unknown")
+  ELSE s`,
+  `IsAttributeChange(d, current) ==
+  \\/ d.enumerable # Absent /\\ d.enumerable # current.enumerable
+  \\/ d.configurable # Absent /\\ d.configurable # current.configurable
+  \\/ d.writable # Absent /\\ d.writable # current.writable
+  \\/ d.get # Absent /\\ (current.get = Absent \\/ ~SameValue(d.get, current.get))
+  \\/ d.set # Absent /\\ (current.set = Absent \\/ ~SameValue(d.set, current.set))`,
   // The name of a function's literal, or the name V8 infers for it (SharedFunctionInfo::DebugName).
   `LiteralName(naming) ==
   IF naming.sfi # <<>> THEN naming.sfi
@@ -1715,6 +1753,48 @@ const HOST_TIME_READERS = [
 const HOST_PATCHES = [
   ...REGEXP_PATCHES,
   { name: "ParseDate", from: "ParseDate(u) ==", to: "ParseSpecDate(u) ==" },
+  {
+    name: "SetPrototypeOf",
+    from: "ELSE Ok(SetO(s, v, [o EXCEPT !.proto = proto]), True)",
+    to: `ELSE Ok(MarkNameLookup(SetO(s, v, [o EXCEPT !.proto = proto]), proto, "prototype"), True)`,
+  },
+  {
+    name: "ObjectBuiltin",
+    from: "ELSE LET o == OrdinaryObjectCreate(s, a1) IN",
+    to: `ELSE LET o == OrdinaryObjectCreate(MarkNameLookup(s, a1, "prototype"), a1) IN`,
+  },
+  {
+    name: "OrdinaryDefineOwnProperty",
+    from: "IN Ok(SetO(s, v, r.o), Bool(r.ok))",
+    to: `IN Ok(IF o.class = "function" /\\ r.ok THEN FunctionDefined(SetO(s, v, r.o), v, k, d, OrdinaryGetOwnProperty(o, k)) ELSE SetO(s, v, r.o), Bool(r.ok))`,
+  },
+  {
+    name: "OrdinaryDelete",
+    from: "ELSE IF Val(r).configurable = True THEN Ok(SetO(r.s, v, DropProp(O(r.s, v), k)), True)",
+    to: `ELSE IF Val(r).configurable = True THEN
+    LET dropped == SetO(r.s, v, DropProp(O(r.s, v), k)) IN
+    Ok(IF O(r.s, v).class = "function" /\\ PropBucket(k) = NamedBucket THEN MarkNameLookup(dropped, v, "slow") ELSE dropped, True)`,
+  },
+  {
+    name: "DefineMethodProperty",
+    from: "IF IsAbrupt(d) THEN d ELSE Ok(d.s, Empty)",
+    to: "IF IsAbrupt(d) THEN d ELSE Ok(KeepNameLookup(d.s, obj, s), Empty)",
+  },
+  {
+    name: "MethodDefinitionThen",
+    from: "IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, Empty)",
+    to: "IN IF IsAbrupt(d) THEN d ELSE Ok(KeepNameLookup(d.s, obj, s1), Empty)",
+  },
+  {
+    name: "DefineElementThen",
+    from: "IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, e)",
+    to: "IN IF IsAbrupt(d) THEN d ELSE Ok(KeepNameLookup(d.s, home, r.s), e)",
+  },
+  {
+    name: "SetIntegrityLevel",
+    from: "IF IsAbrupt(r) THEN r ELSE Ok(r.s, True)",
+    to: "IF IsAbrupt(r) THEN r ELSE Ok(KeepNameLookup(r.s, v, s), True)",
+  },
   {
     name: "LocalTime",
     from: "LocalTime(t) == t",
@@ -3136,6 +3216,7 @@ const LOCAL_PATCHES = [
     ELSE IF v.base.constant THEN ThrowTypeError(s)
     ELSE LocalInitialize(s, v.base.slot, w)
   ELSE LET o == O(s, v.base) IN IF v.base.type = "object" /\\ v.this = Empty /\\ OwnNamedData(o, v.name, SetClasses) /\\ o.props[NamedBucket][v.name].writable = True
+     /\\ ~(o.class = "function" /\\ v.name = SV("prototype"))
   THEN Ok(SetO(s, v.base, [o EXCEPT !.props[NamedBucket][v.name].value = w]), Empty)`,
   },
   {
