@@ -39,6 +39,7 @@ import {
   bindValue,
   createBigNumberError,
   createRealNumberError,
+  DeferredStartupTable,
   evaluate,
   getDefinitionClosure,
   type Builtin,
@@ -266,6 +267,7 @@ interface LazyDefinitionLayer {
   readonly replacedDefinitions: Map<string, Definition>;
   readonly moduleDefinitions: readonly Definition[];
   readonly zeroArityDefinitions: readonly Definition[];
+  readonly zeroArityPositions: readonly number[];
   readonly getSymbol: (definition: Definition, key: string) => ModuleSymbol;
 }
 
@@ -2819,6 +2821,7 @@ export const createEnvironment = (
         resolved.boundTheorems.length === 0;
       let isAllSimpleOperator = isUsingLazySymbols;
       const lazyZeroArityDefinitions: Definition[] = [];
+      const lazyZeroArityPositions: number[] = [];
       const isUsingLevelTable = acceptedLevels !== undefined && moduleDefinitions.length > 512;
       if (isUsingLevelTable) {
         preparedLevelTables.set(keySuffix, {
@@ -2837,6 +2840,7 @@ export const createEnvironment = (
             if (!isDefining(definition)) continue;
           } else if (definition.params.length === 0) {
             lazyZeroArityDefinitions.push(definition);
+            lazyZeroArityPositions.push(position);
           }
           definitions.set(`${definition.name}${keySuffix}`, definition);
         }
@@ -2871,6 +2875,7 @@ export const createEnvironment = (
               isAllSimpleOperator = false;
             } else if (definition.params.length === 0) {
               lazyZeroArityDefinitions.push(definition);
+              lazyZeroArityPositions.push(position);
             }
           }
           if (!isUsingLazySymbols) {
@@ -2888,6 +2893,7 @@ export const createEnvironment = (
           replacedDefinitions,
           moduleDefinitions,
           zeroArityDefinitions: lazyZeroArityDefinitions,
+          zeroArityPositions: lazyZeroArityPositions,
           getSymbol: getDefinitionSymbol,
         });
         visible = new LayeredSymbols(exported, undefined, coreOperatorMap);
@@ -3351,12 +3357,13 @@ export const createEnvironment = (
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
-    startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
-    preparedStartup: Array.from(
-      { length: facts.ids.size },
-      (): ReadonlyMap<Definition, Value> | undefined => undefined,
+    // eslint-disable-next-line unicorn/no-new-array
+    startupValues: new Array<Value | undefined>(facts.ids.size).fill(undefined),
+    // eslint-disable-next-line unicorn/no-new-array
+    preparedStartup: new Array<ReadonlyMap<Definition, Value> | undefined>(facts.ids.size).fill(
+      undefined,
     ),
-    deferredStartup: new Map(),
+    deferredStartup: new DeferredStartupTable(facts.ids),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
@@ -3489,12 +3496,15 @@ export const createEnvironment = (
     }
   }
   const processedExportEagers = new Map<Symbols, readonly StartupDefinition[]>();
-  const getFastStartupDefinitions = (linked: LinkedModule): StartupDefinition[] | undefined => {
+  const getFastStartupDefinitions = (
+    linked: LinkedModule,
+  ): { definitions: StartupDefinition[]; deferredIds: number[] } | undefined => {
     const visibleSymbols = linked.visible;
     if (!hasSymbolsAbove(visibleSymbols, 512) || environment.runtimeModules.size === 0) {
       return undefined;
     }
     const result: StartupDefinition[] = [];
+    const deferredIds: number[] = [];
     const eagerEntries: StartupDefinition[] = [];
     let ownDefs: Set<Definition> | undefined;
     const canOrderOwnEager =
@@ -3516,17 +3526,17 @@ export const createEnvironment = (
         if (defId !== undefined) {
           if (environment.preparedStartup[defId] !== undefined) return true;
           const bodyModule = getBodyModule(definition) ?? "";
-          if (
-            (environment.runtimeModules.has(bodyModule) || bodyModule === "ProgramCode") &&
-            facts.isFastDeferrableStartup(defId)
-          ) {
-            result.push({ definition, isOverride: false });
-            return true;
+          if (environment.runtimeModules.has(bodyModule) || bodyModule === "ProgramCode") {
+            const status = facts.getFastStartupStatus(defId);
+            if (status === 0) return true;
+            if (status === 1) {
+              deferredIds.push(defId);
+              return true;
+            }
           }
         }
       }
       if (!isEvaluatedAtStartup(definition, environment)) {
-        result.push({ definition, isOverride });
         return true;
       }
       const bodyModule = getBodyModule(definition) ?? "";
@@ -3549,7 +3559,9 @@ export const createEnvironment = (
         eagerEntries.push({ definition, isOverride });
         if (eagerEntries.length > 1 && !canOrderMultipleEager) return false;
       } else {
-        result.push({ definition, isOverride });
+        const defId = facts.ids.get(definition);
+        if (defId !== undefined) deferredIds.push(defId);
+        else result.push({ definition, isOverride });
       }
       return true;
     };
@@ -3624,6 +3636,11 @@ export const createEnvironment = (
             const preparedStartup = environment.preparedStartup;
             if (isSkippingDeferredLayers && !hasMatchingConstant && isDeferrableLazy) {
               const factIds = facts.ids;
+              const factDefs = facts.definitions;
+              const factTotal = factDefs.length;
+              const modDefs = lazy.moduleDefinitions;
+              const positions = lazy.zeroArityPositions;
+              const baseDefId = modDefs.length > 0 ? (factIds.get(modDefs[0]) ?? -1) : -1;
               const isOnlyCoreUpper =
                 upperLazies.length === 0 &&
                 upperOwns.length === 1 &&
@@ -3651,11 +3668,17 @@ export const createEnvironment = (
                     continue;
                   }
                 }
-                const defId = factIds.get(def);
+                const seqId = baseDefId >= 0 ? baseDefId + positions[index] : -1;
+                const defId =
+                  seqId >= 0 && seqId < factTotal && factDefs[seqId] === def
+                    ? seqId
+                    : factIds.get(def);
                 if (defId !== undefined) {
                   if (preparedStartup[defId] !== undefined) continue;
-                  if (facts.isFastDeferrableStartup(defId)) {
-                    result.push({ definition: def, isOverride: false });
+                  const status = facts.getFastStartupStatus(defId);
+                  if (status === 0) continue;
+                  if (status === 1) {
+                    deferredIds.push(defId);
                     continue;
                   }
                 }
@@ -3729,7 +3752,7 @@ export const createEnvironment = (
     if (isSkippingDeferredLayers && linked.exported instanceof LayeredSymbols) {
       processedExportEagers.set(linked.exported, allEagers);
     }
-    return result;
+    return { definitions: result, deferredIds };
   };
   // TLC's SpecProcessor#processConstantDefns walks a module's whole context, inherited constants and definitions too, and skips each definition by the module it comes from.
   const getStartupModuleList = (modules: readonly LinkedModule[]) =>
@@ -3752,8 +3775,9 @@ export const createEnvironment = (
                   .getDeclarationOrder("constant", getModuleName(linked))
                   .flatMap((name) => moduleSubstitutes.get(name) ?? []),
           definitions:
-            fastDefinitions ??
+            fastDefinitions?.definitions ??
             getStartupDefinitions(linked, order.getDefinitionOrder(getModuleName(linked))),
+          deferredIds: fastDefinitions?.deferredIds,
           getOrderedDefinitions:
             fastDefinitions === undefined
               ? undefined

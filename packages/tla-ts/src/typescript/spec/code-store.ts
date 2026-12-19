@@ -167,7 +167,7 @@ export class CodeStore {
   size = 0;
   operandSize = 0;
   hasNonTlcNumber = false;
-  readonly texts: string[] = [];
+  texts: string[] = [];
   readonly textIds = new Map<string, number>();
   readonly smallNumIds = new Int32Array(4096).fill(-1);
   readonly ascii1Ids = new Int32Array(128).fill(-1);
@@ -521,7 +521,7 @@ export const swapCodeStore = (next: CodeStore) => {
 };
 
 export const installCodeStore = (rows?: CodeRows) => {
-  store = new CodeStore(rows === undefined);
+  store = rows === undefined ? new CodeStore(true) : new CodeStore(false, 0);
   if (rows !== undefined) {
     store.kinds = rows.kinds;
     store.placements = rows.placements;
@@ -531,7 +531,7 @@ export const installCodeStore = (rows?: CodeRows) => {
     store.operands = rows.operands;
     store.size = rows.kinds.length;
     store.operandSize = rows.operands.length;
-    for (const text of rows.texts) store.getTextId(text);
+    store.texts = Array.isArray(rows.texts) ? (rows.texts as string[]) : Array.from(rows.texts);
     store.hasNonTlcNumber =
       rows.hasNonTlcNumber !== undefined ? rows.hasNonTlcNumber : !store.scanEveryNumberTlc();
   }

@@ -1,8 +1,13 @@
 import type { Module, OperatorDefinition } from "../../ast";
 import { type LetOwners, noteLetOwners } from "../../dependencies";
 import type { ModuleTexts, PreparedModule } from "../../tlc/order";
-import { layOutStoredModule } from "./code-tree";
-import { type CodeNode, getCodeStore } from "./code-store";
+import {
+  layOutLazyModule,
+  layOutStoredModule,
+  printStoredModule,
+  type ShippedLayout,
+} from "./code-tree";
+import { type CodeNode, type CodeRows, getCodeStore, installCodeStore } from "./code-store";
 
 // A scope of its own, so that V8's closure context for getText doesn't hold compileToJsTla's files.
 const getProgramCode = (
@@ -52,4 +57,25 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
       letOwners,
     }),
   };
+};
+
+export const layOutLazyProgramCode = (
+  rows: CodeRows,
+  parts: readonly (string | CodeNode)[],
+  shipped: ShippedLayout,
+  texts: ModuleTexts,
+) => {
+  const store = installCodeStore(rows);
+  const letOwners: LetOwners = new WeakMap();
+  const laidOut = layOutLazyModule("ProgramCode", parts, shipped, (definition) => {
+    noteLetOwners(definition, letOwners);
+  });
+  const getText = () => printStoredModule("ProgramCode", store, parts);
+  const codeFacts = getCodeFacts(parts, laidOut.trees);
+  installCodeStore();
+  return getProgramCode(laidOut.module, texts, getText, {
+    ...codeFacts,
+    layout: { rows, parts, shipped },
+    letOwners,
+  });
 };

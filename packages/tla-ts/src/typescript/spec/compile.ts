@@ -86,7 +86,7 @@ import {
   tuple,
   withInnerLines,
 } from "./code-store";
-import { layOutProgramCode } from "./program-code";
+import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { buildDomDefinitions, DOM_MODEL, DOM_MODULE, type DomTables } from "./react";
@@ -122,12 +122,16 @@ import { DATE_VALUES, STRING_VALUES } from "./frame";
 import { getModuleBlocks, getModuleId, getModuleKeys } from "./module-order";
 import {
   areModuleUnitsEnabled,
+  type CompiledProgramImage,
   computeFileMetaKey,
   hashString,
+  loadCompiledProgramImage,
   loadParsedFileMeta,
   type ParsedFileMeta,
   type ParsedFileSpecifier,
+  saveCompiledProgramImage,
   saveParsedFileMeta,
+  UNIT_FORMAT_VERSION,
 } from "./module-unit";
 
 const {
@@ -3726,6 +3730,111 @@ const getHostAnswer = (key: Value, realm: HostRealm) => {
       : undefined;
 };
 
+const runtimeHashCache = new WeakMap<JsTlaRuntime, string>();
+
+const getRuntimeHash = (runtime: JsTlaRuntime): string => {
+  const cached = runtimeHashCache.get(runtime);
+  if (cached !== undefined) return cached;
+  const realm = runtime.realm;
+  const parts: string[] = [
+    String(UNIT_FORMAT_VERSION),
+    realm.locale ?? "",
+    realm.timeZone ?? "",
+    realm.getLocale === undefined ? "0" : "1",
+    realm.parseDate === undefined ? "0" : "1",
+    getHostRealmFacts(realm),
+    JSON.stringify(realm.builtinModules ?? null),
+    JSON.stringify(realm.scriptGlobals.map((g) => [g.name, g.record ?? ""])),
+    JSON.stringify(realm.moduleGlobals.map((g) => [g.name, g.record ?? ""])),
+    JSON.stringify(realm.builtInProperties.map((p) => [p.owner, p.key, p.record ?? ""])),
+    JSON.stringify(runtime.families.map((f) => [f.group, f.name])),
+    JSON.stringify(runtime.gates.map((g) => [g.group, g.triggers, g.stubs])),
+    [...runtime.internalKeys].toSorted().join("\0"),
+    [...runtime.resumableSteps].toSorted().join("\0"),
+    [...runtime.globals].toSorted().join("\0"),
+    String(runtime.names.size),
+  ];
+  const hash = hashString(parts.join("\x1f"));
+  runtimeHashCache.set(runtime, hash);
+  return hash;
+};
+
+const computeProgramImageKey = (
+  files: readonly ProgramFile[],
+  fileIds: readonly number[],
+  moduleKeys: readonly string[],
+  fileName: string,
+  isModule: boolean,
+  isRunningAgents: boolean,
+  model: JsTlaSteps,
+  stepsText: string,
+  configText: string,
+  mostCharacters: number,
+  runtime: JsTlaRuntime,
+  system: ProgramSystem,
+): string => {
+  const parts: string[] = [
+    "prog",
+    String(UNIT_FORMAT_VERSION),
+    getRuntimeHash(runtime),
+    system.resolvePath(fileName),
+    isModule ? "1" : "0",
+    isRunningAgents ? "1" : "0",
+    String(mostCharacters),
+    configText,
+    stepsText,
+    model.reads ?? "",
+    model.hasProcess === true ? "1" : "0",
+    model.isStrict === true ? "1" : "0",
+    model.isCompiled === true ? "1" : "0",
+    model.isTest262Host === true ? "1" : "0",
+    model.isService === true ? "1" : "0",
+    JSON.stringify(model.entries),
+    JSON.stringify(model.extensions ?? null),
+    JSON.stringify(model.assumptions ?? null),
+    JSON.stringify(model.domTables ?? null),
+    getHostProcess(files, system.resolvePath(fileName), system),
+    JSON.stringify(system.getNavigator() ?? null),
+    system.getEnvironmentVariable("NODE_ENV") ?? "",
+    String(files.length),
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const resolved = system.resolvePath(file.path);
+    const textHash = file.rawTextHash ?? hashString(file.rawText ?? file.sourceFile.text);
+    const manifest = file.kind === "module" ? (getTypeModuleManifest(file.path, system) ?? "") : "";
+    parts.push(
+      file.path,
+      resolved,
+      file.kind,
+      String(fileIds[i]),
+      moduleKeys[i],
+      textHash,
+      file.json ?? "",
+      file.isRejected === true ? "1" : "0",
+      String(file.facade ?? -1),
+      manifest,
+      getHostFileLocation(file, system),
+      JSON.stringify(
+        [...file.targets.entries()].toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
+      ),
+      JSON.stringify(
+        file.failures === undefined
+          ? null
+          : [...file.failures.entries()]
+              .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+              .map(([k, f]) => [k, f.name, f.code, f.message, f.url ?? ""]),
+      ),
+      JSON.stringify(
+        file.missingRequires === undefined ? null : [...file.missingRequires].toSorted(),
+      ),
+      JSON.stringify(file.exportNames),
+      JSON.stringify(file.names ?? null),
+    );
+  }
+  return hashString(parts.join("\0"));
+};
+
 export const compileToJsTla = (
   source: string,
   fileName: string,
@@ -3742,6 +3851,27 @@ export const compileToJsTla = (
   const learnedHost = (options.learnedHost ?? []).slice(0, MOST_LEARNED_HOST_KEYS);
   const isHostLearned = (options.learnedHost ?? []).length >= MOST_LEARNED_HOST_KEYS;
   const learnedHostTexts = new Set(options.learnedHost?.map((key) => formatValue(key)));
+  const heapMb = getHeapLimitMb();
+  const mostCharacters =
+    heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
+  const canUseProgramImage =
+    areModuleUnitsEnabled() &&
+    globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
+    learned.length === 0 &&
+    learnedHost.length === 0 &&
+    !isHostLearned;
+  const recordedEnvReads = new Map<string, string | undefined>();
+  const getTrackedEnv = (name: string) => {
+    const val = system.getEnvironmentVariable(name);
+    if (!recordedEnvReads.has(name)) recordedEnvReads.set(name, val);
+    return val;
+  };
+  let programImageKey: string | undefined;
+  let cachedImage: CompiledProgramImage | undefined;
+  let cachedTypelessModules: ReturnType<typeof getTypelessModules> extends Map<unknown, infer V>
+    ? V[] | undefined
+    : undefined;
+  let precomputedSteps: string | undefined;
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(
@@ -3776,12 +3906,63 @@ export const compileToJsTla = (
     )?.warning;
     if (warning !== undefined) throw warning.stop;
     const moduleKeys = getModuleKeys(loaded, system);
+    if (canUseProgramImage && loaded.length >= 2) {
+      const candidateIds = moduleKeys.map(getModuleId);
+      const candidateSteps = isRunningAgents
+        ? model.agentSteps
+        : typeof model.steps === "string"
+          ? model.steps
+          : model.steps(loaded, candidateIds);
+      if (candidateSteps !== undefined) {
+        precomputedSteps = candidateSteps;
+        programImageKey = computeProgramImageKey(
+          loaded,
+          candidateIds,
+          moduleKeys,
+          fileName,
+          isModule,
+          isRunningAgents,
+          model,
+          candidateSteps,
+          config,
+          mostCharacters,
+          runtime,
+          system,
+        );
+        const found = loadCompiledProgramImage(programImageKey);
+        if (found !== undefined) {
+          let envMatches = true;
+          for (let i = 0; i < found.envReads.length; i++) {
+            const [envName, envVal] = found.envReads[i];
+            if (system.getEnvironmentVariable(envName) !== envVal) {
+              envMatches = false;
+              break;
+            }
+          }
+          if (envMatches) {
+            cachedImage = found;
+            cachedTypelessModules = [...typeless.values()];
+            return undefined;
+          }
+        }
+      }
+    }
+    for (let i = 0; i < loaded.length; i++) {
+      const envReads = loaded[i].cachedMeta?.envReads;
+      if (envReads !== undefined) {
+        for (let j = 0; j < envReads.length; j++) {
+          if (!recordedEnvReads.has(envReads[j][0])) {
+            recordedEnvReads.set(envReads[j][0], envReads[j][1]);
+          }
+        }
+      }
+    }
     const specialized = specialize(
       loaded,
       moduleKeys,
       getEvalSources(loaded, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
       new Set([...runtime.internalKeys, ...model.entries]),
-      system.getEnvironmentVariable,
+      getTrackedEnv,
       new Set([
         ...runtime.globals,
         ...runtime.realm.scriptGlobals.map((global) => global.name),
@@ -3831,6 +4012,53 @@ export const compileToJsTla = (
       typelessModules: [...typeless.values()],
     };
   });
+  if (cachedImage !== undefined) {
+    const code = layOutLazyProgramCode(
+      cachedImage.rows,
+      cachedImage.parts,
+      cachedImage.shipped,
+      cachedImage.texts,
+    );
+    const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
+    return {
+      name: "Program",
+      source: ROOT,
+      config: cachedImage.config,
+      regions: [...cachedImage.regions],
+      loadModule: code.loadModule,
+      codeLength: cachedImage.codeLength,
+      preparedModules: [...runtime.modules, view, code.programCode],
+      typelessModules: cachedTypelessModules ?? [],
+      learnKeys: (keys) =>
+        compileToJsTla(source, fileName, runtime, {
+          isModule,
+          model,
+          system,
+          learned: [
+            ...learned,
+            ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
+          ],
+          learnedHost: [
+            ...(options.learnedHost ?? []),
+            ...new Map(
+              keys.flatMap((key): [string, Value][] =>
+                key !== undefined && isHostKey(key) ? [[formatValue(key), key]] : [],
+              ),
+            ).values(),
+          ],
+        }),
+      answerHost:
+        runtime.realm.getLocale === undefined || isHostLearned
+          ? undefined
+          : (key) =>
+              learnedHostTexts.has(formatValue(key))
+                ? undefined
+                : getHostAnswer(key, runtime.realm),
+    };
+  }
+  if (compiled === undefined) {
+    throw new TlaTypeScriptError("tla-ts failed to compile the program");
+  }
   const files = compiled.files;
   const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
@@ -4134,9 +4362,6 @@ export const compileToJsTla = (
     suspendingCalls,
   );
   const suspended = suspension.definitions;
-  const heapMb = getHeapLimitMb();
-  const mostCharacters =
-    heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   const getDefinitionFiles = () =>
     new Map(
       program.definitions.map((definition, index) => [
@@ -4233,11 +4458,13 @@ export const compileToJsTla = (
       throw getTooLong(String(length), definitionFiles, definitions, sizes);
     }
   }
-  const steps = isRunningAgents
-    ? model.agentSteps
-    : typeof model.steps === "string"
-      ? model.steps
-      : model.steps(files, fileIds);
+  const steps =
+    precomputedSteps ??
+    (isRunningAgents
+      ? model.agentSteps
+      : typeof model.steps === "string"
+        ? model.steps
+        : model.steps(files, fileIds));
   if (steps === undefined) {
     throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
   }
@@ -4483,22 +4710,37 @@ export const compileToJsTla = (
       reference,
     );
   }
+  const finalConfig = [
+    config,
+    ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+    ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
+    ...(program.evals === undefined
+      ? []
+      : [
+          "CONSTANT PerformEval <- EvalPerform",
+          "CONSTANT CreateDynamicFunction <- DynamicFunctionCreate",
+        ]),
+    "",
+  ].join("\n");
+  if (programImageKey !== undefined && code.programCode.layout !== undefined) {
+    saveCompiledProgramImage(programImageKey, {
+      rows: code.programCode.layout.rows,
+      parts: code.programCode.layout.parts,
+      shipped: code.programCode.layout.shipped,
+      texts: code.laidOut.texts,
+      codeLength: laidOut.length,
+      config: finalConfig,
+      viewNames,
+      leafNames: leaves.map((leaf) => leaf.name),
+      regions: program.regions,
+      envReads: [...recordedEnvReads.entries()],
+    });
+  }
   installCodeStore();
   return {
     name: "Program",
     source: ROOT,
-    config: [
-      config,
-      ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
-      ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
-      ...(program.evals === undefined
-        ? []
-        : [
-            "CONSTANT PerformEval <- EvalPerform",
-            "CONSTANT CreateDynamicFunction <- DynamicFunctionCreate",
-          ]),
-      "",
-    ].join("\n"),
+    config: finalConfig,
     regions: program.regions,
     loadModule: code.loadModule,
     codeLength: laidOut.length,
