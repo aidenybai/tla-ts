@@ -184,7 +184,7 @@ const LiveFold = (props: FoldProps) => {
         <span className="shrink-0 text-muted-foreground group-hover:text-foreground">
           {props.label.action}
         </span>
-        <span className="min-w-0 truncate text-faint group-hover:text-muted-foreground">
+        <span className="min-w-0 truncate text-muted-foreground/60 group-hover:text-muted-foreground">
           {props.label.details}
         </span>
         <IconChevronSm
@@ -298,7 +298,9 @@ const LiveTrajectory = () => {
         {stepStartedAt ? (
           <>
             <Spinner className="size-3.5 text-agent" />
-            Working for <span className="tabular-nums">{getClock(stepStartedAt, live.now)}</span>
+            <span>
+              Working for <span className="tabular-nums">{getClock(stepStartedAt, live.now)}</span>
+            </span>
           </>
         ) : live.isOnline ? (
           "Waiting"
