@@ -218,44 +218,22 @@ ChainValue(s, o, k) ==
   ELSE IF O(s, o).class = "proxy" THEN <<>>
   ELSE LET d == OrdinaryGetOwnProperty(O(s, o), k) IN
        IF d = Absent THEN ChainValue(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) THEN <<d.value>> ELSE <<>>
-\* Whether nothing on o's chain has property k, so that the property may exist only in a type.
-RECURSIVE IsAbsent(_, _, _)
-IsAbsent(s, o, k) ==
-  o = Null \/ (O(s, o).class # "proxy" /\ OrdinaryGetOwnProperty(O(s, o), k) = Absent /\ IsAbsent(s, O(s, o).proto, k))
-\* Whether v, a value of s, is of the type that frame.ts's getTypeTerm writes as t, where a
-\* property absent from v's whole chain counts as of its type if isAbsentKept.
-RECURSIVE IsOfType(_, _, _, _)
-IsOfType(s, v, t, isAbsentKept) ==
-  LET IsAt(k, u) ==
-        LET c == ChainValue(s, v, k) IN
-        c = <<>> \/ IsOfType(s, c[1], u, isAbsentKept) \/ (isAbsentKept /\ IsAbsent(s, v, k))
+\* Whether v, a value of s, is of the type that frame.ts's getTypeTerm writes as t.
+RECURSIVE IsOfType(_, _, _)
+IsOfType(s, v, t) ==
+  LET IsAt(k, u) == LET c == ChainValue(s, v, k) IN c = <<>> \/ IsOfType(s, c[1], u)
       length == IF O(s, v).class = "array" THEN NumToInt(ChainValue(s, v, SV("length"))[1].value) ELSE -1
       key(i) == Str(NumToString(NumFromInt(i)))
   IN CASE t.kind = "any" -> TRUE
        [] t.kind = "kind" -> ReturnedKind(s, v) \in t.kinds
        [] t.kind = "literal" -> IsStrictlyEqual(v, t.value)
-       [] t.kind = "union" -> \E i \in DOMAIN t.types : IsOfType(s, v, t.types[i], isAbsentKept)
-       [] t.kind = "all" -> \A i \in DOMAIN t.types : IsOfType(s, v, t.types[i], isAbsentKept)
+       [] t.kind = "union" -> \E i \in DOMAIN t.types : IsOfType(s, v, t.types[i])
+       [] t.kind = "all" -> \A i \in DOMAIN t.types : IsOfType(s, v, t.types[i])
        [] ~IsObject(v) -> t.kind = "object" /\ v.type \in t.primitives
        [] O(s, v).class = "proxy" -> TRUE
        [] t.kind = "array" -> length >= 0 /\ \A i \in 0..(length - 1) : IsAt(key(i), t.element)
        [] t.kind = "tuple" -> length = Len(t.types) /\ \A i \in DOMAIN t.types : IsAt(key(i - 1), t.types[i])
        [] t.kind = "object" -> \A i \in DOMAIN t.keys : IsAt(t.keys[i], t.types[i])
-\* The properties of t that v, a value of s, needs but lacks on its whole chain.
-RECURSIVE AbsentKeys(_, _, _)
-AbsentKeys(s, v, t) ==
-  LET KeysAt(k, u) ==
-        IF IsAbsent(s, v, k) THEN IF IsOfType(s, Undefined, u, FALSE) THEN {} ELSE {k}
-        ELSE LET c == ChainValue(s, v, k) IN IF c = <<>> THEN {} ELSE AbsentKeys(s, c[1], u)
-      length == IF O(s, v).class = "array" THEN NumToInt(ChainValue(s, v, SV("length"))[1].value) ELSE -1
-      key(i) == Str(NumToString(NumFromInt(i)))
-  IN CASE t.kind = "union" -> UNION {AbsentKeys(s, v, t.types[i]) : i \in {i \in DOMAIN t.types : IsOfType(s, v, t.types[i], TRUE)}}
-       [] t.kind = "all" -> UNION {AbsentKeys(s, v, t.types[i]) : i \in DOMAIN t.types}
-       [] ~IsObject(v) \/ t.kind \notin {"array", "tuple", "object"} -> {}
-       [] O(s, v).class = "proxy" -> {}
-       [] t.kind = "array" -> UNION {KeysAt(key(i), t.element) : i \in 0..(length - 1)}
-       [] t.kind = "tuple" -> UNION {KeysAt(key(i - 1), t.types[i]) : i \in DOMAIN t.types}
-       [] t.kind = "object" -> UNION {KeysAt(t.keys[i], t.types[i]) : i \in DOMAIN t.keys}
 \* How a check names a value that a call returns outside its return type.
 ReturnedText(s, v) ==
   CASE v.type \in {"undefined", "null"} -> v.type
@@ -266,14 +244,9 @@ ReturnedText(s, v) ==
     [] v.type = "bigint" -> "a BigInt"
     [] O(s, v).class = "array" -> "an array"
     [] OTHER -> IF IsCallable(s, v) THEN "a function" ELSE "an object"
-\* What a call r returns against the return type whose term is returns: text, its ReturnedText
-\* where it is outside the type, or absent, a property the type needs that the value lacks on its
-\* whole chain and that may exist only in the type, where only such properties keep it out.
+\* ReturnedText of what a call r returns outside the return type whose term is returns, or "".
 ReturnedOf(r, returns) ==
-  IF r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, Val(r), returns, FALSE) THEN [text |-> "", absent |-> ""]
-  ELSE IF IsOfType(r.s, Val(r), returns, TRUE)
-  THEN [text |-> "", absent |-> UnitsToString((CHOOSE k \in AbsentKeys(r.s, Val(r), returns) : TRUE).value)]
-  ELSE [text |-> ReturnedText(r.s, Val(r)), absent |-> ""]
+  IF r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, Val(r), returns) THEN "" ELSE ReturnedText(r.s, Val(r))
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
 \* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
 \* returns and changes what existed, and ReturnedOf it.
@@ -677,7 +650,7 @@ const getNativeOutcome = (kind: CheckKind, name: string) => {
     FaultReturnsOf: "TRUE",
     FaultStepOf: changed,
     SettledStepOf: settled(changed),
-    AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1], returned |-> [text |-> "", absent |-> ""]]`,
+    AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1], returned |-> ""]`,
   };
   return outcomes[kind];
 };
@@ -1423,7 +1396,7 @@ const planModel = (
           (name) =>
             `${name}(s, x) ==\n  LET keyOrder == SetToSeq(DOMAIN x.${isGuard ? "guard" : "callback"})\n      k == ${defineList(keys.name)}(s, keyOrder)\n${
               values === undefined
-                ? "      ka == NewArray(k.s, k.args)\n      va == NewArray(ka.s, [i \\in DOMAIN keyOrder |-> Bool(IsOfType(ka.s, k.args[i], x.guard[keyOrder[i]], FALSE))])"
+                ? "      ka == NewArray(k.s, k.args)\n      va == NewArray(ka.s, [i \\in DOMAIN keyOrder |-> Bool(IsOfType(ka.s, k.args[i], x.guard[keyOrder[i]]))])"
                 : `      e == ${defineList(values.name)}(k.s, [i \\in DOMAIN keyOrder |-> x.callback[keyOrder[i]]])\n      ka == NewArray(e.s, k.args)\n      va == NewArray(ka.s, e.args)`
             }\n      r == Completed(ModelCall(va.s, ${getUnitsOf(TABLE)}, <<ka.v, va.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
         ),
@@ -2248,7 +2221,7 @@ const planModel = (
         : define(
             "NativeCheck",
             (operatorName) =>
-              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${kind === "AssumedOf" && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}, FALSE))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name))}`,
+              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${kind === "AssumedOf" && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name))}`,
           );
     return (state: string, values: string[]) =>
       `ApplyTo(${checked}, <<${[state, ...values].join(", ")}>>)`;
@@ -2597,15 +2570,11 @@ const planModel = (
       const strayed =
         returns === undefined
           ? ""
-          : `\n     ELSE IF r # {} THEN LET v == CHOOSE v \\in r : TRUE\n                             m == ${JSON.stringify(`${shownName} returns `)} \\o ${calls}[v].returned.text \\o ${JSON.stringify(`, outside its return type ${returns.written}`)}\n                         IN <<m, TRUE, ${shownArguments}, m>>`;
-      const absent =
-        returns === undefined
-          ? ""
-          : `\n     ELSE IF a # {} THEN LET m == ${JSON.stringify(`tla-ts can't check ${shownName} against its return type ${returns.written}: what it returns has no property `)} \\o ${calls}[CHOOSE v \\in a : TRUE].returned.absent \\o ${JSON.stringify(", which may exist only in the type")}\n                         IN <<m, FALSE, <<>>, m>>`;
+          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} returns `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned.text # ""}\n      a == {v \\in DOMAIN ${calls} : ${calls}[v].returned.absent # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} throws: `)} \\o m>>${strayed}\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o m>>${absent}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} throws: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const declared = exported.get(name)?.node;
