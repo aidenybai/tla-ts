@@ -1634,5 +1634,9 @@
   "xpath": {
     "downloads": 113003861,
     "stars": 234
+  },
+  "to-regex-range": {
+    "downloads": 955711726,
+    "stars": 176
   }
 }
