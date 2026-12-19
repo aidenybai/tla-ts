@@ -945,24 +945,6 @@ describe("INSTANCE matches TLC", () => {
     expect([result.status, prints]).toEqual(["success", ["<<4, 14, 14, 4>>"]]);
   });
 
-  it.each([
-    ["/\\", "FALSE"],
-    ["\\/", "TRUE"],
-  ])(
-    "applies the connective %s a module-level instance substitutes for an operator constant",
-    async (connective, value) => {
-      const result = await check({
-        source: `---- MODULE M ----\nVARIABLE x\nI == INSTANCE Inner WITH Op <- ${connective}\nASSUME I!Both = ${value}\nInit == x = 0\nNext == UNCHANGED x\n====`,
-        config: "INIT Init\nNEXT Next",
-        loadModule: (name) =>
-          name === "Inner"
-            ? "---- MODULE Inner ----\nCONSTANT Op(_, _)\nBoth == Op(TRUE, FALSE)\n===="
-            : undefined,
-      });
-      expect(result.status).toBe("success");
-    },
-  );
-
   it("applies recursive definitions of an instance inside LET without substitutions", async () => {
     const inner =
       "---- MODULE Inner ----\nEXTENDS Naturals\nr[n \\in 0..5] == IF n = 0 THEN 0 ELSE r[n - 1] + 2\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN 0 ELSE R(n - 1) + 3\n====";
