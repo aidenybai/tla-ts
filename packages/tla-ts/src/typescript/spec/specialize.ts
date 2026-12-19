@@ -1287,7 +1287,6 @@ export const specialize = (
   options: SpecializeOptions,
 ): SpecializedProgram => {
   installCodeStore();
-  const inferredNames = getInferredNames(files, getSharedName);
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
   const occurrences = new Map<string, number>();
   const declaredNames = new Set<string>();
@@ -1802,6 +1801,10 @@ export const specialize = (
       scanSourceFile(realSf, fileIndex, false);
     }
   }
+  const inferredNames = getInferredNames(
+    files.filter((_file, index) => candidateUnits[index] === undefined),
+    getSharedName,
+  );
   const fileNumbers = new Map(sourceFiles.map((sourceFile, index) => [sourceFile, index + 1]));
   const getFileId = (sourceFile: ts.SourceFile) => {
     const file = fileNumbers.get(sourceFile) ?? 0;
