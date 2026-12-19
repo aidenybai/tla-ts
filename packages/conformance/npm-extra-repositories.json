@@ -2858,5 +2858,10 @@
     "name": "xpath",
     "repository": "https://github.com/goto100/xpath.git",
     "commit": "d9772954a8e66ae919b758e2f995ce6cc33b803a"
+  },
+  {
+    "name": "to-regex-range",
+    "repository": "https://github.com/micromatch/to-regex-range.git",
+    "commit": "1191a52afa82f52983e684ceeb8f8d3a150fa881"
   }
 ]
