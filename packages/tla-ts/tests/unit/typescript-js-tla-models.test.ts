@@ -1070,6 +1070,29 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  it("stops at a step whose timers poll for a change that only a later call makes", async () => {
+    const result = await checkModel(`let isReady = false;
+let got = 0;
+const poll = () => {
+  if (isReady) {
+    got = 1;
+    return;
+  }
+  setTimeout(poll);
+};
+export const start = () => {
+  poll();
+};
+export const markReady = () => {
+  isReady = true;
+};
+export const isGotAtMostOne = () => got <= 1;
+`);
+    expect(result.message).toContain(
+      "tla-ts can't end the step: the tasks that start with a call of poll repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call",
+    );
+  });
+
   describe("keeps the WeakRefs whose targets a step reaches, and a FinalizationRegistry", () => {
     const getSource = (operator: string, target = "fibers[count]") =>
       `const fibers = [{ id: 1 }, { id: 2 }];\nconst registry = new FinalizationRegistry<number>(() => {});\nconst refs: WeakRef<object>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    refs.push(new WeakRef(${target}));\n    count += 1;\n  }\n};\nexport const isHeld = () =>\n  count ${operator} 2 &&\n  registry instanceof FinalizationRegistry &&\n  refs.every((ref, index) => ref.deref() === fibers[index]);\n`;
