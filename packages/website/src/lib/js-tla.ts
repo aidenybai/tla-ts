@@ -9,7 +9,7 @@ export const getJsTlaCompilation = (
   source: string,
   fileName: string,
   runtime: JsTlaRuntime,
-  files: ReadonlyMap<string, string>,
+  files: ReadonlyMap<string, string> | undefined,
   library?: Library,
 ): Compilation => {
   const compiled = compileJsTla({ source, fileName, files }, runtime, { library });

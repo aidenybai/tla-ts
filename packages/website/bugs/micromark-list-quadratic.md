@@ -1,6 +1,6 @@
 # `micromark` copies and rescans nested list event slices quadratically
 
-Nested list markers such as `+ + + ... x` make `micromark@4.0.3` copy and scan a growing event slice for every closing list. A compact input of 4,000 markers takes about 897 ms.
+Nested list markers such as `+ + + ... x` make `micromark` 4.0.2 and 4.0.3 copy and scan a growing event slice for every closing list. A compact input of 4,000 markers takes about 897 ms.
 
 ## The bug
 
@@ -13,48 +13,69 @@ nested-list markers=4000: 897.4 ms, output=87999 bytes
 nested-list markers=8000: 2758.5 ms, output=175999 bytes
 ```
 
-Measured with `micromark@4.0.3` on Node v26.13.1. The input is `"+ ".repeat(n) + "x"`; 4,000 markers is 8,001 characters and takes about 897 ms, and doubling again takes about 2.8 s. Untrusted markdown with deep list nesting can consume seconds of CPU and allocate many temporary event arrays.
+Measured with `micromark@4.0.3` on Node v26.13.1. These are one machine's numbers. A second run on Node 24.18.1 measured 275, 1210 and 4658 ms for 2000, 4000 and 8000 markers. The growth of about 4x per doubling reproduces, the absolute numbers do not. The input is `"+ ".repeat(n) + "x"`; 4,000 markers is 8,001 characters and takes about 897 ms, and doubling again takes about 2.8 s. Untrusted markdown with deep list nesting can consume seconds of CPU and allocate many temporary event arrays.
 
 ## The model
 
-A nested list input with 4,000 markers is parsed within a 250 ms budget. The invariant: parsing stays under the budget.
+The model imports `micromark@4.0.3` and counts the events that `Array.prototype.slice` copies while it parses `"+ ".repeat(n) + "x"`. `parse` picks 16, 32 or 64 markers and parses that input and one twice as long. The invariant: doubling the markers at most doubles the copied events.
 
 ```ts
+import { micromark } from "./node_modules/micromark/index.js";
+
 let tested = false;
 let markers = 0;
-let elapsedMs = 0;
+let copiedEvents = 0;
+let copiedEventsAtDouble = 0;
 
-export function parse(): void {
+const countCopiedEvents = (count: number) => {
+  const slice = Array.prototype.slice;
+  let copied = 0;
+  Array.prototype.slice = function (this: unknown[], start?: number, end?: number) {
+    const result = slice.call(this, start, end);
+    const first = result[0];
+    if (Array.isArray(first) && (first[0] === "enter" || first[0] === "exit"))
+      copied += result.length;
+    return result;
+  };
+  micromark("+ ".repeat(count) + "x");
+  Array.prototype.slice = slice;
+  return copied;
+};
+
+export function parse(count: 16 | 32 | 64): void {
   if (tested) return;
-  markers = 4000;
-  elapsedMs = 897;
+  markers = count;
+  copiedEvents = countCopiedEvents(count);
+  copiedEventsAtDouble = countCopiedEvents(count * 2);
   tested = true;
 }
 
-export function parsesWithinBudget(): boolean {
-  return !tested || elapsedMs <= 250;
+export function doublingMarkersAtMostDoublesCopies(): boolean {
+  return !tested || copiedEventsAtDouble <= 2 * copiedEvents;
 }
 ```
 
 ## What TLA-ts found
 
 ```text
-Error: Invariant parsesWithinBudget is violated.
+Error: Invariant doublingMarkersAtMostDoublesCopies is violated.
 
 State 1: <Initial predicate>
 /\ tested = FALSE
 /\ markers = 0
-/\ elapsedMs = 0
+/\ copiedEvents = 0
+/\ copiedEventsAtDouble = 0
 
-State 2: <parse()>
+State 2: <parse(16)>
 /\ tested = TRUE
-/\ markers = 4000
-/\ elapsedMs = 897
+/\ markers = 16
+/\ copiedEvents = 1726
+/\ copiedEventsAtDouble = 5454
 ```
 
 ## The fix
 
-Replace the per-list slice copy and rescan with a single pass that keeps active container state on a stack. Each event updates the innermost list once, so loose-list detection is linear and produces the same HTML.
+Replace the per-list slice copy and rescan with a single pass that keeps active container state on a stack. Each event updates the innermost list once, so loose-list detection is linear and produces the same HTML. Total parse time stays super-linear at very deep nesting because of the tokenizer. The same change is needed in `dev/lib/compile.js`.
 
 ```diff
 --- a/lib/compile.js

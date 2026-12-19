@@ -37,8 +37,6 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["ssh2-zero-packet-size", "security"],
   ["remarkable-nested-label-rescan", "performance"],
   ["superagent-duplicate-domain-cookie", "security"],
-  ["cookiejar-domain-boundary", "security"],
-  ["jsrsasign-jwt-audience-string", "security"],
   ["ldapjs-dn-backslash-collision", "security"],
   ["xss-single-quoted-attribute", "security"],
   ["micromark-list-quadratic", "security"],

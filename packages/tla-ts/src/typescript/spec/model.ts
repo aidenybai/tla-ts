@@ -147,9 +147,9 @@ CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the messa
 IsEngineError(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "engine" \in DOMAIN O(r.s, r.c.value).slots
 \* Whether a step threw a fault: an engine's error of a kind that marks a bug, as reading a property
 \* of undefined or calling a value that isn't a function does, which the function's documentation,
-\* of the names in documented, doesn't say it throws.
+\* of the names in documented, doesn't say it throws, or any error where documented holds never.
 IsFault(r, documented) ==
-  IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented
+  "never" \in documented \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
 \* Whether a step threw an error that React or React DOM made, as they do where a component loops on
 \* its updates or changes its hooks, which the top frame of the error's stack shows.
 IsReactError(r) ==
@@ -245,9 +245,9 @@ ReturnedText(s, v) ==
     [] v.type = "bigint" -> "a BigInt"
     [] O(s, v).class = "array" -> "an array"
     [] OTHER -> IF IsCallable(s, v) THEN "a function" ELSE "an object"
-\* ReturnedText of what a call r returns outside the return type whose term is returns, or "".
+\* ReturnedText of what a call r returns outside the return type whose term is returns, or of what an async function's promise holds once fulfilled, or "".
 ReturnedOf(r, returns) ==
-  IF r.c.type = "throw" \/ IsExiting(r.s) \/ IsOfType(r.s, Val(r), returns) THEN "" ELSE ReturnedText(r.s, Val(r))
+  IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>> IN IF v = <<>> \/ IsOfType(r.s, v[1], IF returns.kind = "awaited" THEN returns.type ELSE returns) THEN "" ELSE ReturnedText(r.s, v[1])
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
 \* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
 \* returns and changes what existed, and ReturnedOf it.
@@ -406,8 +406,10 @@ const getDocumentedErrors = (node: ts.Node) =>
       [
         ...doc
           .getText()
-          .matchAll(/(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b/g),
-      ].map((match) => match[1]),
+          .matchAll(
+            /(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b|@throws\s*\{\s*(never)\s*\}/g,
+          ),
+      ].map((match) => match[1] ?? match[2]),
     );
 
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
@@ -676,6 +678,8 @@ const TABLE = "$tlaTsTable";
 
 const CONSTANT = "$tlaTsConstant";
 
+const PROMISED = "$tlaTsPromised";
+
 const isExpression = (node: object): node is Expression =>
   "kind" in node && typeof node.kind === "string";
 
@@ -710,6 +714,7 @@ const holdsFunction = (node: unknown): boolean =>
     (isTagged(node, "callback") ||
       isTagged(node, "guard") ||
       isTagged(node, "constant") ||
+      isTagged(node, "promised") ||
       getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
 
@@ -792,6 +797,8 @@ interface ModelOptions {
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number;
   system?: ProgramSystem;
+  /** Only an entry that owns the TypeScript project can release it. */
+  releaseParsedFiles?: () => void;
   isStrict?: boolean;
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
@@ -1410,6 +1417,21 @@ const planModel = (
                 ? "      ka == NewArray(k.s, k.args)\n      va == NewArray(ka.s, [i \\in DOMAIN keyOrder |-> Bool(IsOfType(ka.s, k.args[i], x.guard[keyOrder[i]]))])"
                 : `      e == ${defineList(values.name)}(k.s, [i \\in DOMAIN keyOrder |-> x.callback[keyOrder[i]]])\n      ka == NewArray(e.s, k.args)\n      va == NewArray(ka.s, e.args)`
             }\n      r == Completed(ModelCall(va.s, ${getUnitsOf(TABLE)}, <<ka.v, va.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
+        ),
+        undefined,
+      );
+    }
+    if (isTagged(domain, "promised") && domain.kind === "SetMap") {
+      const callback = getConverter(domain.bounds[0].set);
+      if (!entries.has(PROMISED)) {
+        appended.push(`const ${PROMISED} = (callback) => async (...args) => callback(...args);`);
+        entries.add(PROMISED);
+      }
+      return lowerAs(
+        define(
+          "Convert",
+          (name) =>
+            `${name}(s, x) ==\n  LET e == ${callback.name}(s, x.promised)\n      r == Completed(ModelCall(e.s, ${getUnitsOf(PROMISED)}, <<e.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );
@@ -2579,14 +2601,16 @@ const planModel = (
       const shownName = getShownName(name);
       const shownArguments = bounds.length === 1 ? "<<v>>" : "v";
       const returns = today.returns.get(name);
+      const isAwaited = today.awaited.has(name);
+      const thrownVerb = isAwaited ? "rejects" : "throws";
       const strayed =
         returns === undefined
           ? ""
-          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} returns `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
+          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} throws: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const declared = exported.get(name)?.node;
@@ -3178,6 +3202,7 @@ const planModel = (
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
       serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
+      entryCache: preparedRefinements.length === 0 ? compiled.entryCache : undefined,
     };
   };
   return {
@@ -3224,6 +3249,7 @@ export const compileModelToJsTla = (
   return plan.finish(
     compileToJsTla(plan.code, fileName, runtime, {
       isModule: plan.isModule,
+      releaseParsedFiles: options.releaseParsedFiles,
       model: {
         steps: plan.getSteps(),
         entries: [...plan.entries],

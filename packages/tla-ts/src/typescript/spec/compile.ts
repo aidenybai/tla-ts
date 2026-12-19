@@ -1,4 +1,6 @@
 import ts from "@typescript/typescript6";
+import { getModuleUnitLocation } from "../../ast";
+import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
 import {
   TlaCommonJsLoadError,
   TlaLinkError,
@@ -36,7 +38,12 @@ import {
   isTypelessModule,
   type ResolutionFailure,
 } from "./resolve";
-import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
+import {
+  formatHostProcessDef,
+  getHostProcessKeyFromHost,
+  patchProgramHostProcess,
+} from "../host-env";
+import { getHostSystem, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
@@ -180,6 +187,14 @@ const pathToFileURL = (path: string) =>
   globalThis.process?.getBuiltinModule?.("node:url").pathToFileURL(path) ??
   new URL(path, "file:///");
 
+export interface JsTlaEntryCacheInfo {
+  readonly programImageKey: string;
+  readonly hasProcessWord: boolean;
+  readonly hostProcessKey: string;
+  readonly navigatorKey: string;
+  readonly envReads: readonly (readonly [string, string | undefined])[];
+}
+
 export interface JsTlaSpec {
   name: string;
   source: string;
@@ -191,6 +206,7 @@ export interface JsTlaSpec {
   typelessModules: readonly TypelessModule[];
   learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
   answerHost: ((key: Value) => string | undefined) | undefined;
+  entryCache?: JsTlaEntryCacheInfo;
 }
 
 interface JsTlaSteps {
@@ -3579,34 +3595,18 @@ const PROCESS_WORD = /\bprocess\b/;
 
 const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
 
-const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
-  const host = files.some((file) =>
+const hasProcessWordInFiles = (files: readonly ProgramFile[]) =>
+  files.some((file) =>
     file.cachedMeta !== undefined
       ? file.cachedMeta.hasProcessWord
       : PROCESS_WORD.test(file.sourceFile.text),
-  )
-    ? system.getProcess()
-    : undefined;
-  if (host === undefined) return `HostProcess(key) == IF key = "known" THEN FALSE ELSE Empty`;
-  const getPairs = (pairs: readonly [string, string][]) =>
-    `<<${pairs.map((pair) => `<<${getUnitsOf(pair[0])}, ${getUnitsOf(pair[1])}>>`).join(", ")}>>`;
-  const getStream = (stream: HostProcess["stdout"]) =>
-    `[isTTY |-> ${stream.isTTY ? "TRUE" : "FALSE"}, columns |-> ${stream.columns ?? -1}, rows |-> ${stream.rows ?? -1}]`;
-  return `HostProcess(key) ==
-  CASE key = "known" -> TRUE
-    [] key = "execPath" -> ${getUnitsOf(host.execPath)}
-    [] key = "entry" -> ${getUnitsOf(entry)}
-    [] key = "platform" -> ${getUnitsOf(host.platform)}
-    [] key = "arch" -> ${getUnitsOf(host.arch)}
-    [] key = "version" -> ${getUnitsOf(host.version)}
-    [] key = "cwd" -> ${getUnitsOf(host.cwd)}
-    [] key = "versions" -> ${getPairs(host.versions)}
-    [] key = "env" -> ${getPairs(host.env)}
-    [] key = "stdin" -> ${getStream(host.stdin)}
-    [] key = "stdout" -> ${getStream(host.stdout)}
-    [] key = "stderr" -> ${getStream(host.stderr)}
-    [] key = "keys" -> {${host.keys.map(getUnitsOf).join(", ")}}`;
-};
+  );
+
+const getHostProcessKey = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
+  getHostProcessKeyFromHost(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
+
+const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
+  formatHostProcessDef(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
 
 const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
   const host = words.has("navigator") ? system.getNavigator() : undefined;
@@ -3706,6 +3706,8 @@ interface SourceOptions {
   isModule?: boolean;
   model?: JsTlaSteps;
   system?: ProgramSystem;
+  /** Releases the TypeScript project after the last pass that loads imports. */
+  releaseParsedFiles?: () => void;
   learned?: readonly LearnedSource[];
   learnedHost?: readonly Value[];
 }
@@ -3803,7 +3805,7 @@ const computeProgramImageKey = (
           optional: [...model.domTables.optional],
           initials: model.domTables.initials,
         }),
-    getHostProcess(files, system.resolvePath(fileName), system),
+    getHostProcessKey(files, system.resolvePath(fileName), system),
     JSON.stringify(system.getNavigator() ?? null),
     system.getEnvironmentVariable("NODE_ENV") ?? "",
     String(files.length),
@@ -3878,6 +3880,7 @@ export const compileToJsTla = (
   };
   let programImageKey: string | undefined;
   let cachedImage: CompiledProgramImage | undefined;
+  let cachedEntryCache: JsTlaEntryCacheInfo | undefined;
   let cachedTypelessModules: ReturnType<typeof getTypelessModules> extends Map<unknown, infer V>
     ? V[] | undefined
     : undefined;
@@ -3899,6 +3902,7 @@ export const compileToJsTla = (
       "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
         ? pruned.value.files
         : load(false).files;
+    options.releaseParsedFiles?.();
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
@@ -3916,7 +3920,7 @@ export const compileToJsTla = (
     )?.warning;
     if (warning !== undefined) throw warning.stop;
     const moduleKeys = getModuleKeys(loaded, system);
-    if (canUseProgramImage && loaded.length >= 2) {
+    if (canUseProgramImage && loaded.length >= 1) {
       const candidateIds = moduleKeys.map(getModuleId);
       const candidateSteps = isRunningAgents
         ? model.agentSteps
@@ -3950,7 +3954,24 @@ export const compileToJsTla = (
             }
           }
           if (envMatches) {
-            cachedImage = found;
+            const hasProc = hasProcessWordInFiles(loaded);
+            const resolvedEntry = system.resolvePath(fileName);
+            const host = hasProc ? system.getProcess() : undefined;
+            const nextParts = patchProgramHostProcess(found.parts, host, resolvedEntry);
+            cachedImage =
+              nextParts === found.parts
+                ? found
+                : { ...found, parts: nextParts, stringModuleBytes: undefined };
+            cachedEntryCache =
+              programImageKey === undefined
+                ? undefined
+                : {
+                    programImageKey,
+                    hasProcessWord: hasProc,
+                    hostProcessKey: getHostProcessKeyFromHost(host, resolvedEntry),
+                    navigatorKey: JSON.stringify(system.getNavigator() ?? null),
+                    envReads: found.envReads,
+                  };
             cachedTypelessModules = [...typeless.values()];
             return undefined;
           }
@@ -4029,6 +4050,8 @@ export const compileToJsTla = (
       cachedImage.shipped,
       cachedImage.texts,
       programImageKey,
+      cachedImage.stringModuleBytes,
+      cachedImage.treeNameIndex,
     );
     const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
     return {
@@ -4065,6 +4088,7 @@ export const compileToJsTla = (
               learnedHostTexts.has(formatValue(key))
                 ? undefined
                 : getHostAnswer(key, runtime.realm),
+      entryCache: cachedEntryCache,
     };
   }
   if (compiled === undefined) {
@@ -4560,16 +4584,21 @@ export const compileToJsTla = (
       `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
     );
   }
-  let viewNames: string[];
+  let rawViewNames: string[];
   if (collectedNames !== undefined) {
     forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, collectedNames.add);
-    viewNames = collectedNames.list;
+    rawViewNames = collectedNames.list;
   } else {
     const names = new Set<string>();
     const addName = (name: string) => names.add(name);
     for (const item of named) for (const name of item.names) addName(name);
     forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, addName);
-    viewNames = [...names];
+    rawViewNames = [...names];
+  }
+  const viewNames: string[] = [];
+  for (let i = 0; i < rawViewNames.length; i++) {
+    const name = rawViewNames[i];
+    if (runtime.names.has(name)) viewNames.push(name);
   }
   const view = runtime.getView(
     viewNames,
@@ -4733,7 +4762,45 @@ export const compileToJsTla = (
         ]),
     "",
   ].join("\n");
+  let missEntryCache: JsTlaEntryCacheInfo | undefined;
   if (programImageKey !== undefined && code.programCode.layout !== undefined) {
+    const savedEnvReads = [...recordedEnvReads.entries()];
+    const encodedStringGraph = encodeGraph(code.laidOut.stringModule);
+    const converted = convertStreamToBinary(
+      encodedStringGraph.stream,
+      encodedStringGraph.tables[3],
+      encodedStringGraph.tables[5],
+    );
+    const binaryTables = encodedStringGraph.tables.slice() as typeof encodedStringGraph.tables;
+    if (converted.starts !== undefined) binaryTables[3] = converted.starts;
+    if (converted.lazyStarts !== undefined) binaryTables[5] = converted.lazyStarts;
+    const headerBytes = new TextEncoder().encode(
+      JSON.stringify({
+        tables: binaryTables,
+        stream: "",
+        ...(encodedStringGraph.bytes === undefined ? {} : { bytes: encodedStringGraph.bytes }),
+      }),
+    );
+    const stringModuleBytes = new Uint8Array(
+      4 + headerBytes.byteLength + converted.bytes.byteLength,
+    );
+    new DataView(stringModuleBytes.buffer).setInt32(0, headerBytes.byteLength, true);
+    stringModuleBytes.set(headerBytes, 4);
+    stringModuleBytes.set(converted.bytes, 4 + headerBytes.byteLength);
+    const stringModule = code.laidOut.stringModule;
+    const smDefs = stringModule.definitions;
+    const extraDefLines = new Int32Array(smDefs.length);
+    // eslint-disable-next-line unicorn/no-new-array
+    const extraDefNames = new Array<string>(smDefs.length);
+    for (let i = 0; i < smDefs.length; i++) {
+      extraDefLines[i] = smDefs[i].location.line;
+      extraDefNames[i] = smDefs[i].name;
+    }
+    const smUnits = stringModule.units;
+    const extraUnitLines = new Int32Array(smUnits.length);
+    for (let i = 0; i < smUnits.length; i++) {
+      extraUnitLines[i] = getModuleUnitLocation(smUnits[i]).line;
+    }
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
       parts: code.programCode.layout.parts,
@@ -4744,8 +4811,24 @@ export const compileToJsTla = (
       viewNames,
       leafNames: leaves.map((leaf) => leaf.name),
       regions: program.regions,
-      envReads: [...recordedEnvReads.entries()],
+      envReads: savedEnvReads,
+      stringModuleBytes,
+      extraDefLines,
+      extraUnitLines,
+      extraDefNames,
     });
+    const hasProc = hasProcessWordInFiles(files);
+    const resolvedEntry = system.resolvePath(fileName);
+    missEntryCache = {
+      programImageKey,
+      hasProcessWord: hasProc,
+      hostProcessKey: getHostProcessKeyFromHost(
+        hasProc ? system.getProcess() : undefined,
+        resolvedEntry,
+      ),
+      navigatorKey: JSON.stringify(system.getNavigator() ?? null),
+      envReads: savedEnvReads,
+    };
   }
   installCodeStore();
   return {
@@ -4780,5 +4863,6 @@ export const compileToJsTla = (
         ? undefined
         : (key) =>
             learnedHostTexts.has(formatValue(key)) ? undefined : getHostAnswer(key, runtime.realm),
+    entryCache: missEntryCache,
   };
 };
