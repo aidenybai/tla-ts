@@ -1,0 +1,14 @@
+image=semitechnologies/weaviate@sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2 id=sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2 created=2026-12-10T10:03:26.013525298Z
+weaviate listening=http://172.31.2.11:34510 ready=200 container_uid=0
+meta: status=200 version=1.41.3
+create class VictimMT status=200
+create tenant1 status=200
+add malicious vector status=422 invalid_physical_id_rejected=true
+vectorConfig after PUT={"../../../../../../../../victim/important":"hnsw","good":"hnsw"}
+drop malicious vector index status=200
+vectorConfig after DELETE={"../../../../../../../../victim/important":"none","good":"hnsw"}
+before tenant2: important_secret=true important_dir=true keep_control=true
+create tenant2 status=200
+after tenant2: important_secret=false important_dir=false keep_control=true
+logs: marker_enqueue_failed=true invalid_payload=true shard_created=true
+RESULT: arbitrary /victim/important deleted; control preserved

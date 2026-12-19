@@ -1533,3 +1533,42 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `@fastify/busboy@3.2.7`, `valibot@1.6.0`, `lit@3.3.3`,
   `@angular/ssr@22.3.2` and `tinyhttp@2.2.14` not live-proved/not selected.
   All fresh containers, networks, listeners and ports cleaned up.
+
+## Weaviate — 2026-12-19
+
+- **`packages/website/bugs/weaviate-named-vector-path-deletion.md`** —
+  `semitechnologies/weaviate@sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2`
+  (tag `v1.41.3`, commit `1f4003d784f4902ad66c5a800a6ce8d7064ddaae`,
+  created 2026-12-10T10:03:26.013525298Z; OSV exact-version `1.41.3` and
+  `v1.41.3` `{}`, package-wide 8 advisories all fixed at `1.38.0-rc.0` or
+  earlier; no workspace dedupe hits). `PUT /v1/schema/{class}` accepts a
+  new named-vector key containing `../` because `validateVectorSettingsFor`
+  at `usecases/schema/class.go:1633-1645` never validates the map key; the
+  update returns HTTP 422 from the existing shard yet persists the entry.
+  `DeleteClassVectorIndex` (`usecases/schema/property.go:254-333`) rewrites
+  it to `none` and logs the payload decoder's rejected name
+  (`drop_vector_index_payload.go:517-522`), leaving a durable dropped
+  marker. New shard creation calls `ensureFilesAreRemovedForDroppedVectorIndexes`
+  at `shard_init.go:55`; fresh-shard `readVectorIndexRecordOffline`
+  returns `initialized=false`, `VectorIndexArtifactsFor`
+  (`helpers.go:283-316`) joins `vectors_<target>` without a path-component
+  guard, and `shard_drop_vector_index_helper.go:137-146` calls
+  `os.RemoveAll` on the resolved path. Independent fresh official-image
+  proof on non-loopback `172.31.2.11:34510`, `container_uid=0`, host bind
+  mount `/victim`: `PUT` 422 persisted malicious key; `DELETE` 200
+  persisted `none`; creating `tenant2` deleted `/victim/important/secret.txt`
+  while `/victim/keep/control.txt` survived
+  (`audit/repro/weaviate-named-vector-path-deletion.mjs` / `.txt`).
+  Upstream fix PR `#14125` merge `ae5efd24b198d336dd7f6e9315397a906afbc418`
+  (commits `d0d2fac67a17e52314aa7dccc18138e16bd48f57`,
+  `fa702d332fb3308bdd5c22a168c67d5b9d502666`, 2026-12-14) validates new
+  target vector names, refuses drop when cleanup cannot accept the name,
+  and returns no artifacts for non-path-component names; no release tag
+  contains it as of 2026-12-19, latest GitHub release is `v1.41.3`.
+  Honest 6.5 `AV:N/AC:L/PR:H/UI:N/S:U/C:N/I:H/A:H`; requires multi-tenant
+  collection with existing tenant and schema/update plus drop privileges
+  (repro enables anonymous access for minimal HTTP); deletion is limited
+  to paths visible to container (host bind mounts if present), no read or
+  RCE shown. Lane negative: without an existing tenant before drop, direct
+  schema removal left no marker and no deletion. New container, temp dir
+  and port `34510` cleaned up.

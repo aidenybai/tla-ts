@@ -536,6 +536,11 @@ const FEATURED_BUGS = [
     project: "Keycloak",
     name: "keycloak",
   },
+  {
+    slug: "weaviate-named-vector-path-deletion",
+    project: "Weaviate",
+    name: "weaviate",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
