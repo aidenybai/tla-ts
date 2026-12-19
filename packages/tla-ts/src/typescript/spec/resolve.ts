@@ -212,6 +212,48 @@ const getRethrowSource = () => {
       );
 };
 
+const parseNodeOptionsEnvVar = (nodeOptions: string) => {
+  const envArgv: string[] = [];
+  let isInString = false;
+  let shouldStartArgument = true;
+  for (let index = 0; index < nodeOptions.length; index++) {
+    let character = nodeOptions[index];
+    if (character === "\\" && isInString) {
+      character = nodeOptions[++index];
+    } else if (character === " " && !isInString) {
+      shouldStartArgument = true;
+      continue;
+    } else if (character === '"') {
+      isInString = !isInString;
+      continue;
+    }
+    if (shouldStartArgument) {
+      envArgv.push(character);
+      shouldStartArgument = false;
+    } else {
+      envArgv[envArgv.length - 1] += character;
+    }
+  }
+  return envArgv;
+};
+
+// Node runs the entry through its async loader once a flag preloads a module or loader, and reports the first throw there.
+const getLinkedSyncSource = (error: Error) => {
+  const args = [...process.execArgv, ...parseNodeOptionsEnvVar(process.env.NODE_OPTIONS ?? "")];
+  if (
+    args.some((argument) =>
+      /^--(?:config-file|experimental-config-file|experimental-default-config-file)(?:=|$)/.test(
+        argument,
+      ),
+    )
+  ) {
+    return undefined;
+  }
+  return args.some((argument) => /^--(?:import|experimental-loader|loader)(?:=|$)/.test(argument))
+    ? getThrowSource(error)
+    : getRethrowSource();
+};
+
 const isNodeErrorShape = (error: Error) => {
   const prototype: unknown = Object.getPrototypeOf(error);
   const base: unknown = typeof prototype === "object" ? Object.getPrototypeOf(prototype) : null;
@@ -229,7 +271,7 @@ const isNodeErrorShape = (error: Error) => {
 
 const getFailure = (error: Error, code: string, isLinkedSync: boolean): ResolutionFailure => {
   const util = process.getBuiltinModule("node:util");
-  const source = isLinkedSync ? getRethrowSource() : getThrowSource(error);
+  const source = isLinkedSync ? getLinkedSyncSource(error) : getThrowSource(error);
   const inspected = util.inspect(error, {
     colors: false,
     customInspect: false,

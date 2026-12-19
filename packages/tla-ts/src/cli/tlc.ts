@@ -32,10 +32,10 @@ import { checkSharedGroups, getSharedGroup } from "./shared-groups";
 import type { CliSettings } from "../search";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
-  getSanyStandardModules,
-  SANY_174_STANDARD_MODULES,
-  SANY_STANDARD_MODULES,
-} from "../sany/modules";
+  getSanyStandardModuleText,
+  SANY_174_STANDARD_MODULE_NAMES,
+  SANY_STANDARD_MODULE_NAMES,
+} from "../sany/standard-loader";
 import type { SanyModuleOrigin } from "../sany/report";
 import { getTlcFingerprint } from "../tlc/fingerprint";
 import type { TlcVersion } from "../tlc/version";
@@ -471,10 +471,10 @@ const checkSpec = async (
   const reportMissingFile =
     version === "1.7.4" ? createMissingFilePrinter174(specPath, java) : undefined;
   if (reportMissingFile) {
-    if (!isSpecFound && !SANY_174_STANDARD_MODULES.has(fileName)) {
+    if (!isSpecFound && !SANY_174_STANDARD_MODULE_NAMES.has(fileName)) {
       reportMissingFile(`${fileName}.tla`);
     }
-  } else if (!isSpecFound && !SANY_STANDARD_MODULES.has(fileName)) {
+  } else if (!isSpecFound && !SANY_STANDARD_MODULE_NAMES.has(fileName)) {
     printMissingFile(
       userDirectory,
       isAbsoluteSpec ? `${fileName}.tla` : `./${specName}.tla`,
@@ -527,14 +527,19 @@ const checkSpec = async (
     let isSanyPrinted = deferredSany === undefined;
     try {
       const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
-      const moduleName = compiled && parseModule(compiled.source).name;
+      const compiledHeader =
+        compiled === undefined
+          ? null
+          : /^-{4,} MODULE ([A-Za-z0-9_]+) -{4,}\r?\n/.exec(compiled.source);
+      const moduleName =
+        compiled &&
+        (compiledHeader !== null ? compiledHeader[1] : parseModule(compiled.source).name);
       if (moduleName !== undefined && moduleName !== fileName) {
         throw new TlaSanyFatalError(
           `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,
           undefined,
         );
       }
-      const standardModules = getSanyStandardModules(version);
       const runtimeInvariants =
         specification === undefined
           ? args.invariants.map((invariant) => ({
@@ -547,7 +552,9 @@ const checkSpec = async (
               specification.root,
               args.invariants,
               (name) =>
-                loadModule(name) ?? standardModules.get(name) ?? extractModule(source, name),
+                loadModule(name) ??
+                getSanyStandardModuleText(name, version) ??
+                extractModule(source, name),
               version,
             );
       const getRuntimeInvariantSource = (name: string) =>

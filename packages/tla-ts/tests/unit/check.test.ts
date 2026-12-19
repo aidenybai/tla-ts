@@ -7894,6 +7894,31 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect([result.status, result.violation?.name]).toEqual(["invariant-violation", "Inv"]);
   });
 
+  it.each([
+    ["CONSTRAINT", "1", "TLC expected a boolean value, but did not find one. 1"],
+    [
+      "CONSTRAINT",
+      '"s"',
+      "TLC expected a boolean value, but did not find one. line 6, col 6 to line 6, col 8 of module M",
+    ],
+    [
+      "ACTION_CONSTRAINT",
+      "1",
+      `${UNEXPECTED_EXCEPTION}TLC expected a boolean value, but did not find one. 1`,
+    ],
+    [
+      "ACTION_CONSTRAINT",
+      '("s")',
+      `${UNEXPECTED_EXCEPTION}TLC expected a boolean value, but did not find one. line 6, col 7 to line 6, col 9 of module M`,
+    ],
+  ])(
+    "reports a %s whose literal body %s is not a boolean, where TLC throws a ClassCastException",
+    async (kind, body, message) => {
+      const result = await checkModule(`C == ${body}`, `${kind} C`);
+      expect([result.status, result.failure?.message]).toEqual(["error", message]);
+    },
+  );
+
   it("evaluates a constraint a [Mod] value gives a literal body, where TLC throws a ClassCastException", async () => {
     const results = await Promise.all(
       [
