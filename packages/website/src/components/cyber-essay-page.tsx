@@ -56,22 +56,29 @@ const getWordTime = (time: number, word: Word) => {
 
 const SpokenWord = memo((props: WordProps) => {
   const settleAt = getSettleAt(props.word);
+  const colors = [...props.word.text].map((_character, index) =>
+    getCharacterColor(props.time, props.word.start + index * CHARACTER_STAGGER, settleAt),
+  );
+  if (colors.every((color) => color === colors[0]))
+    return (
+      <span data-word style={{ color: colors[0] }}>
+        {props.word.text}
+      </span>
+    );
+  const stops = colors.map(
+    (color, index) => `${color} ${(((index + 0.5) / colors.length) * 100).toFixed(1)}%`,
+  );
   return (
-    <span data-word>
-      {[...props.word.text].map((character, index) => (
-        <span
-          key={index}
-          style={{
-            color: getCharacterColor(
-              props.time,
-              props.word.start + index * CHARACTER_STAGGER,
-              settleAt,
-            ),
-          }}
-        >
-          {character}
-        </span>
-      ))}
+    <span
+      data-word
+      style={{
+        color: "transparent",
+        backgroundImage: `linear-gradient(to right, ${stops.join(", ")})`,
+        WebkitBackgroundClip: "text",
+        backgroundClip: "text",
+      }}
+    >
+      {props.word.text}
     </span>
   );
 });
@@ -119,7 +126,7 @@ const Block = memo((props: BlockProps) => {
   return (
     <p
       className={cn(
-        "mb-20 text-justify font-serif text-[84px] leading-[1.45] hyphens-auto",
+        "mb-20 text-justify font-serif text-[84px] leading-[1.45] hyphens-auto [hyphenate-limit-chars:10_4_4]",
         block.kind === "note" && "italic",
       )}
     >
