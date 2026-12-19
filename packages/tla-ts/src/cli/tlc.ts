@@ -598,8 +598,7 @@ const checkSpec = async (
           report !== undefined ||
           (compiled !== undefined &&
             args.invariants.length === 0 &&
-            args.moduleOperators.length === 0 &&
-            traceSpec === undefined),
+            args.moduleOperators.length === 0),
         parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&
