@@ -7,9 +7,6 @@ import { Content, ContentBlocks } from "@/components/content";
 import { Docs } from "@/components/docs";
 import { Footer } from "@/components/footer";
 import { BugIndex } from "@/components/bug-index";
-import { Live } from "@/components/live";
-import { Section } from "@/components/section";
-import { Link } from "@/components/ui/link";
 import { BugCards, BugSource, topBugs } from "@/components/found-bugs";
 import { bugSectionsContext } from "@/lib/bug-sections";
 import type { ContentSection } from "@/lib/site-data";
@@ -58,26 +55,12 @@ const Page = (props: PageProps) => {
               <p>{bugsHead.summary}</p>
             </Docs.Summary>
             <Docs.Body>
-              <Live.Root>
-                <Section.Root>
-                  <Section.Title>Live bug hunt</Section.Title>
-                  <p className="text-muted-foreground">
-                    An OpenCode agent is reading npm packages for bugs right now.{" "}
-                    <Link href="/live">See every bug it has reported</Link>.
-                  </p>
-                  <Live.Status />
-                  <Live.Trajectory />
-                </Section.Root>
-              </Live.Root>
-              <Section.Root>
-                <Section.Title>Found by TLA-ts</Section.Title>
-                <BugCards bugs={topBugs} />
-                <BugIndex.Root bugs={listings}>
-                  <BugIndex.Tabs />
-                  <BugIndex.Search />
-                  <BugIndex.List />
-                </BugIndex.Root>
-              </Section.Root>
+              <BugCards bugs={topBugs} />
+              <BugIndex.Root bugs={listings}>
+                <BugIndex.Tabs />
+                <BugIndex.Search />
+                <BugIndex.List />
+              </BugIndex.Root>
             </Docs.Body>
           </>
         )}
