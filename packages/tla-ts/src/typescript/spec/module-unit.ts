@@ -1380,7 +1380,7 @@ export interface CompiledEntryImage {
   readonly dirExists: readonly (readonly [string, boolean])[];
   readonly dirListings: readonly (readonly [string, readonly string[]])[];
   readonly realpaths: readonly (readonly [string, string])[];
-  readonly envVars: readonly (readonly [string, string | undefined])[];
+  readonly envVars: readonly (readonly [string, string | null])[];
 }
 
 export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefined => {

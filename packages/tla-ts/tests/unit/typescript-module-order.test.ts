@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -514,6 +515,49 @@ describe("reuse immutable per-module compilation units soundly", () => {
       const third = run({ DUMMY_ENTRY_ENV: "3" });
       expect(third.status).not.toBe(0);
       expect(third.stdout).toContain("Invariant ok is violated.");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("reuses a .tle warm entry manifest while NODE_ENV stays unset, and checks again once it is empty", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-entry-unset-"));
+    const units = join(directory, "units");
+    const run = (nodeEnv: string | undefined) =>
+      spawnSync(
+        process.execPath,
+        [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            NODE_ENV: nodeEnv,
+            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_UNIT_DIR: units,
+          },
+        },
+      );
+    const getEntryTime = () => {
+      const entries = readdirSync(units, { recursive: true, encoding: "utf8" }).filter((path) =>
+        path.endsWith(".tle"),
+      );
+      expect(entries.length).toBe(1);
+      return statSync(join(units, entries[0])).mtimeMs;
+    };
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 2;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet count = 0;\nexport const inc = () => { if (count < limit) count++; };\nexport const ok = () => count <= limit;\n',
+      );
+      expect(run(undefined).status).toBe(0);
+      const written = getEntryTime();
+      expect(run(undefined).status).toBe(0);
+      expect(getEntryTime()).toBe(written);
+      expect(run("").status).toBe(0);
+      expect(getEntryTime()).not.toBe(written);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
