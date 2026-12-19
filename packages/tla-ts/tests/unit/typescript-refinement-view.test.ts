@@ -169,21 +169,108 @@ export const maxThree = () => store.active.size <= 3;
     expect(sym.compiled.notes).toContain("tla-ts checks the model up to permutations of User");
   });
 
-  it("notes when @symmetric is used on an imported module without @view", async () => {
+  it("applies @symmetric automatically across imported modules even without @view", async () => {
     const files = new Map([["helper.ts", "export const id = (x: string) => x;\n"]]);
-    const source = `
+    const makeSource = (tag: string) => `
 import { id } from "./helper.ts";
-/** @symmetric */
-type User = "u1" | "u2";
+${tag}
+type User = "u1" | "u2" | "u3";
 let seen = new Set<string>();
-export const add = (u: User) => { seen.add(id(u)); };
-export const bounded = () => seen.size <= 2;
+export const add = (u: User) => { if (!seen.has(u)) seen.add(id(u)); };
+export const done = () => { if (seen.size === 3) process.exit(0); };
+export const bounded = () => seen.size <= 3;
 `;
-    const { compiled, result } = await runModel(source, files);
-    expect(result.status).toBe("success");
-    expect(compiled.notes).toContain(
-      "tla-ts needs a @view function to apply @symmetric User across imported modules",
-    );
+    const plain = await runModel(makeSource(""), files);
+    const sym = await runModel(makeSource("/** @symmetric */"), files);
+    expect(plain.result.status).toBe("success");
+    expect(sym.result.status).toBe("success");
+    // Without @symmetric: 1 + 3 + 6 + 6 = 16 insertion-ordered Set states.
+    // With @symmetric (automatic heap symmetry): 1 + 1 + 1 + 1 = 4 distinct orbits!
+    expect(plain.result.distinctStates).toBe(16);
+    expect(sym.result.distinctStates).toBe(4);
+    expect(sym.compiled.notes).toContain("tla-ts checks the model up to permutations of User");
+  });
+
+  it("scales @symmetric + @view natively to 5 interchangeable users (120 permutations) and multiple sets", async () => {
+    const storeCode = `
+export class AccessControl {
+  grants = new Set<string>();
+  logTicks = 0;
+
+  grant(user: string, role: string) {
+    this.logTicks += 1;
+    this.grants.add(user + ":" + role);
+  }
+}
+`;
+    const fiveUsersModel = `
+import { AccessControl } from "./acl.ts";
+
+/** @symmetric */
+type User = "u1" | "u2" | "u3" | "u4" | "u5";
+
+const acl = new AccessControl();
+
+export const grant = (u: User) => {
+  if (acl.grants.size < 2) acl.grant(u, "reader");
+};
+
+/** @view */
+export const view = () => ({
+  users: new Set([...acl.grants].map((entry) => entry.split(":")[0])),
+});
+
+export const bounded = () => acl.grants.size <= 2;
+`;
+    const files = new Map([["acl.ts", storeCode]]);
+    const sym = await runModel(fiveUsersModel, files);
+    expect(sym.result.status).toBe("success");
+    // Up to 2 of 5 interchangeable users -> 3 distinct orbits (size 0, 1, 2) instead of 1 + 5 + 10 = 16.
+    expect(sym.result.distinctStates).toBe(3);
+  });
+
+  it("supports multiple @symmetric type sets simultaneously with @view", async () => {
+    const files = new Map([
+      [
+        "assign.ts",
+        `
+export class Assignments {
+  pairs: [string, string][] = [];
+  seq = 0;
+  assign(user: string, task: string) {
+    this.seq += 1;
+    if (!this.pairs.some(([u, t]) => u === user && t === task)) {
+      this.pairs.push([user, task]);
+    }
+  }
+}
+`,
+      ],
+    ]);
+    const makeModel = (tags: boolean) => `
+import { Assignments } from "./assign.ts";
+${tags ? "/** @symmetric */" : ""}
+type User = "u1" | "u2";
+${tags ? "/** @symmetric */" : ""}
+type Task = "t1" | "t2";
+const board = new Assignments();
+export const assign = (u: User, t: Task) => {
+  if (board.pairs.length < 2) board.assign(u, t);
+};
+/** @view */
+export const view = () => ({
+  pairs: new Set(board.pairs.map(([u, t]) => ({ u, t }))),
+});
+export const ok = () => board.pairs.length <= 2;
+`;
+    const plain = await runModel(makeModel(false), files);
+    const sym = await runModel(makeModel(true), files);
+    expect(plain.result.status).toBe("success");
+    expect(sym.result.status).toBe("success");
+    // Without symmetry: 1 + 4 + 6 = 11 states.
+    // With User x Task symmetry: size 0 (1) + size 1 (1) + size 2 (same user, same task, disjoint = 3) = 5 orbits!
+    expect(plain.result.distinctStates).toBe(11);
+    expect(sym.result.distinctStates).toBe(5);
   });
 });
 
@@ -223,6 +310,38 @@ export const maxFive = () => value <= 5;
     const { result } = await runModel(model, files);
     expect(result.status).toBe("success");
     // Only +1 steps are permitted, so 0 -> 1 -> 2 -> 3 -> 4 -> 5 (6 distinct states, no +2/+5 jumps).
+    expect(result.distinctStates).toBe(6);
+  });
+
+  it("exposes imported const class instances on prev without shadowing into let variables", async () => {
+    const counterCode = `
+export class Counter {
+  value = 0;
+  add(delta: number) {
+    this.value += delta;
+  }
+}
+`;
+    const model = `
+import { Counter } from "./counter.ts";
+
+const counter = new Counter();
+
+export const jump = (delta: 1 | 2 | 5) => {
+  if (counter.value + delta <= 5) {
+    counter.add(delta);
+  }
+};
+
+/** @actionConstraint */
+export const smallStep = (prev: { counter: { value: number } }) =>
+  counter.value - prev.counter.value <= 1;
+
+export const maxFive = () => counter.value <= 5;
+`;
+    const files = new Map([["counter.ts", counterCode]]);
+    const { result } = await runModel(model, files);
+    expect(result.status).toBe("success");
     expect(result.distinctStates).toBe(6);
   });
 });
@@ -533,5 +652,106 @@ export const refinesBounded = () => ({ x });
     const { result } = await runModel(impl, files, "bounded-impl.tla.ts");
     expect(result.status).toBe("success");
     expect(result.distinctStates).toBe(4);
+  });
+
+  it("reads SPECIFICATION from sibling .cfg and keeps @symmetric for pure-safety Spec", async () => {
+    const abstractSpecTla = `---- MODULE AbstractSet ----
+EXTENDS FiniteSets
+VARIABLES items
+vars == <<items>>
+Start == items = {}
+Add(x) == x \\notin items /\\ items' = items \\cup {x}
+Step == \\E x \\in {"a", "b", "c"} : Add(x)
+MainSpec == Start /\\ [][Step]_vars
+====
+`;
+    const abstractSpecCfg = `SPECIFICATION MainSpec\n`;
+    const impl = `
+import { SetBox } from "./set-box.ts";
+
+/** @symmetric */
+type Item = "a" | "b" | "c";
+
+const box = new SetBox();
+
+export const put = (x: Item) => {
+  if (!box.items.has(x)) box.put(x);
+};
+
+/** @view */
+export const view = () => ({ items: new Set(box.items) });
+
+/** @refines ./AbstractSet.tla */
+export const refinesSet = () => ({ items: new Set(box.items) });
+`;
+    const files = new Map([
+      ["AbstractSet.tla", abstractSpecTla],
+      ["AbstractSet.cfg", abstractSpecCfg],
+      [
+        "set-box.ts",
+        `export class SetBox { items = new Set<string>(); ops = 0; put(x: string) { this.ops += 1; this.items.add(x); } }\n`,
+      ],
+    ]);
+    const { compiled, result } = await runModel(impl, files, "set-impl.tla.ts");
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(4);
+    expect(compiled.notes).toContain("tla-ts checks the model up to permutations of Item");
+  });
+
+  it("refines an abstract .tla.ts contract whose observable state is defined by @view", async () => {
+    const abstractStoreCode = `
+export class AbstractCounter {
+  count = 0;
+  internalSeq = 0;
+  inc() {
+    if (this.count < 3) {
+      this.count += 1;
+      this.internalSeq += 1;
+    }
+  }
+}
+`;
+    const abstractTsModel = `
+import { AbstractCounter } from "./abstract-counter.ts";
+
+const counter = new AbstractCounter();
+
+export const inc = () => {
+  counter.inc();
+};
+
+/** @view */
+export const view = () => ({ count: counter.count });
+
+export const bounded = () => counter.count <= 3;
+`;
+    const concreteImpl = `
+let count = 0;
+let pending = false;
+
+export const prepare = () => {
+  if (!pending && count < 3) pending = true;
+};
+
+export const commit = () => {
+  if (pending) {
+    count += 1;
+    pending = false;
+  }
+};
+
+export const done = () => {
+  if (count === 3) process.exit(0);
+};
+
+/** @refines ./abstract-counter.tla.ts Spec */
+export const refinesCounter = () => ({ count });
+`;
+    const files = new Map([
+      ["abstract-counter.ts", abstractStoreCode],
+      ["abstract-counter.tla.ts", abstractTsModel],
+    ]);
+    const { result } = await runModel(concreteImpl, files, "concrete-counter.tla.ts");
+    expect(result.status).toBe("success");
   });
 });

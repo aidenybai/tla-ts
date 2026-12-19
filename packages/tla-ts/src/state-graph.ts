@@ -23,6 +23,7 @@ export interface GraphState {
   level: number;
   getRecord: () => Record<string, Value>;
   getAlias: () => Record<string, Value> | undefined;
+  getView?: () => Value | undefined;
 }
 
 export interface GraphAction {

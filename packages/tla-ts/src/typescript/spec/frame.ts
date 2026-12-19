@@ -3994,10 +3994,58 @@ export const frameModel = (
       definition.name,
     );
   };
+  const prevConstBindings = new Set<string>();
+  const constObjectNames = new Set(
+    declarations.flatMap((declared) => {
+      const declaration = declared.declaration;
+      if (!isVariableDeclaration(declaration)) return [];
+      if ((declaration.parent.flags & ts.NodeFlags.Const) === 0) return [];
+      if (!isIdentifier(declaration.name)) return [];
+      const initializer =
+        declaration.initializer === undefined ? undefined : skipCasts(declaration.initializer);
+      if (
+        initializer !== undefined &&
+        (isArrowFunction(initializer) ||
+          isFunctionExpression(initializer) ||
+          isClassExpression(initializer))
+      ) {
+        return [];
+      }
+      if (variables.some((variable) => variable.name === declared.name)) return [];
+      return [declared.name];
+    }),
+  );
+  const collectPrevConstRefs = (fn: ts.SignatureDeclaration) => {
+    if (fn.parameters.length !== 1 || !isIdentifier(fn.parameters[0].name)) return;
+    if (constObjectNames.size === 0) return;
+    const paramSymbol = getSymbol(fn.parameters[0].name);
+    if (paramSymbol === undefined) return;
+    const visit = (child: ts.Node): void => {
+      if (
+        ts.isPropertyAccessExpression(child) &&
+        isIdentifier(child.expression) &&
+        getSymbol(child.expression) === paramSymbol &&
+        constObjectNames.has(child.name.text)
+      ) {
+        prevConstBindings.add(child.name.text);
+      } else if (
+        ts.isElementAccessExpression(child) &&
+        isIdentifier(child.expression) &&
+        getSymbol(child.expression) === paramSymbol &&
+        isStringLiteral(child.argumentExpression) &&
+        constObjectNames.has(child.argumentExpression.text)
+      ) {
+        prevConstBindings.add(child.argumentExpression.text);
+      }
+      ts.forEachChild(child, visit);
+    };
+    if ("body" in fn && fn.body !== undefined) visit(fn.body);
+  };
   const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
     const hasPreviousState = tag === "always" || tag === "actionConstraint";
+    if (hasPreviousState) collectPrevConstRefs(node);
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
       throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
@@ -4203,6 +4251,7 @@ export const frameModel = (
     ),
     symmetric,
     refinements,
+    prevConstBindings: [...prevConstBindings],
     unsettled,
     returns: new Map(
       called
