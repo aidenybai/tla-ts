@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
 import {
   TlaCommonJsLoadError,
   TlaLinkError,
@@ -3704,6 +3705,8 @@ interface SourceOptions {
   isModule?: boolean;
   model?: JsTlaSteps;
   system?: ProgramSystem;
+  /** Releases the TypeScript project after the last pass that loads imports. */
+  releaseParsedFiles?: () => void;
   learned?: readonly LearnedSource[];
   learnedHost?: readonly Value[];
 }
@@ -3898,6 +3901,7 @@ export const compileToJsTla = (
       "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
         ? pruned.value.files
         : load(false).files;
+    options.releaseParsedFiles?.();
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
@@ -3915,7 +3919,7 @@ export const compileToJsTla = (
     )?.warning;
     if (warning !== undefined) throw warning.stop;
     const moduleKeys = getModuleKeys(loaded, system);
-    if (canUseProgramImage && loaded.length >= 2) {
+    if (canUseProgramImage && loaded.length >= 1) {
       const candidateIds = moduleKeys.map(getModuleId);
       const candidateSteps = isRunningAgents
         ? model.agentSteps
@@ -3953,7 +3957,10 @@ export const compileToJsTla = (
             const resolvedEntry = system.resolvePath(fileName);
             const host = hasProc ? system.getProcess() : undefined;
             const nextParts = patchProgramHostProcess(found.parts, host, resolvedEntry);
-            cachedImage = nextParts === found.parts ? found : { ...found, parts: nextParts };
+            cachedImage =
+              nextParts === found.parts
+                ? found
+                : { ...found, parts: nextParts, stringModuleBytes: undefined };
             cachedEntryCache =
               programImageKey === undefined
                 ? undefined
@@ -4042,6 +4049,8 @@ export const compileToJsTla = (
       cachedImage.shipped,
       cachedImage.texts,
       programImageKey,
+      cachedImage.stringModuleBytes,
+      cachedImage.treeNameIndex,
     );
     const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
     return {
@@ -4574,16 +4583,21 @@ export const compileToJsTla = (
       `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
     );
   }
-  let viewNames: string[];
+  let rawViewNames: string[];
   if (collectedNames !== undefined) {
     forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, collectedNames.add);
-    viewNames = collectedNames.list;
+    rawViewNames = collectedNames.list;
   } else {
     const names = new Set<string>();
     const addName = (name: string) => names.add(name);
     for (const item of named) for (const name of item.names) addName(name);
     forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, addName);
-    viewNames = [...names];
+    rawViewNames = [...names];
+  }
+  const viewNames: string[] = [];
+  for (let i = 0; i < rawViewNames.length; i++) {
+    const name = rawViewNames[i];
+    if (runtime.names.has(name)) viewNames.push(name);
   }
   const view = runtime.getView(
     viewNames,
@@ -4750,6 +4764,28 @@ export const compileToJsTla = (
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
   if (programImageKey !== undefined && code.programCode.layout !== undefined) {
     const savedEnvReads = [...recordedEnvReads.entries()];
+    const encodedStringGraph = encodeGraph(code.laidOut.stringModule);
+    const converted = convertStreamToBinary(
+      encodedStringGraph.stream,
+      encodedStringGraph.tables[3],
+      encodedStringGraph.tables[5],
+    );
+    const binaryTables = encodedStringGraph.tables.slice() as typeof encodedStringGraph.tables;
+    if (converted.starts !== undefined) binaryTables[3] = converted.starts;
+    if (converted.lazyStarts !== undefined) binaryTables[5] = converted.lazyStarts;
+    const headerBytes = new TextEncoder().encode(
+      JSON.stringify({
+        tables: binaryTables,
+        stream: "",
+        ...(encodedStringGraph.bytes === undefined ? {} : { bytes: encodedStringGraph.bytes }),
+      }),
+    );
+    const stringModuleBytes = new Uint8Array(
+      4 + headerBytes.byteLength + converted.bytes.byteLength,
+    );
+    new DataView(stringModuleBytes.buffer).setInt32(0, headerBytes.byteLength, true);
+    stringModuleBytes.set(headerBytes, 4);
+    stringModuleBytes.set(converted.bytes, 4 + headerBytes.byteLength);
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
       parts: code.programCode.layout.parts,
@@ -4761,6 +4797,7 @@ export const compileToJsTla = (
       leafNames: leaves.map((leaf) => leaf.name),
       regions: program.regions,
       envReads: savedEnvReads,
+      stringModuleBytes,
     });
     const hasProc = hasProcessWordInFiles(files);
     const resolvedEntry = system.resolvePath(fileName);

@@ -13,6 +13,8 @@ After a tab, every later cursor edit wrote to the wrong column. `printf 'abcdefg
 The model bundles the real `terminalOutput.ts` and sends it one redraw. `redraw` picks a starting column and whether the line already has text, which makes ten cases. `tabsRespectTerminalColumns` compares the result with a plain array of cells. The listing leaves out the bundle.
 
 ```ts
+import * as T3Output from "./module.js";
+
 let tested = false;
 let actual = "";
 let expected = "";

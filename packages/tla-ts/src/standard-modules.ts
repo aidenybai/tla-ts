@@ -83,7 +83,7 @@ import {
   rankString,
 } from "./values";
 import type { TlcVersion } from "./tlc/version";
-import { getSanyStandardModules } from "./sany/modules";
+import { hasSanyStandardModule } from "./sany/standard-loader";
 import { getCommunityOverrides } from "./community-modules";
 
 const BOOLEAN_SET = createSet([false, true]);
@@ -619,7 +619,7 @@ export const getJavaOverrides = (
     return [...createTlcTraceOperators(files, getVariableNames), createTraceStateOperator(runtime)];
   }
   if (name === "_JsonTrace") return [createTraceStateOperator(runtime)];
-  if (!getSanyStandardModules(runtime.version).has(name)) return undefined;
+  if (!hasSanyStandardModule(name, runtime.version)) return undefined;
   const operators = getStandardOperators(name, print, runtime, files);
   return name === "Randomization" && operators
     ? [...operators, createRandomSubsetSet(runtime)]

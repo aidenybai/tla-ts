@@ -2178,22 +2178,24 @@ export const isUnassigned = (state: State | undefined) => {
 
 const forceThunk = (thunk: Thunk, context: Context) => {
   const cache = thunk.cache;
-  const isUncached = context.isPrimed === true && !thunk.isReleased;
   const control = context.environment.runtime.evalControl;
-  const isCached =
-    !isUncached &&
+  if (
     cache !== undefined &&
     thunk.control === control &&
-    isStateWithin(context.state, thunk.state) &&
-    isStateWithin(context.next, thunk.next) &&
+    (thunk.isReleased || context.isPrimed !== true) &&
+    (context.state === thunk.state || isStateWithin(context.state, thunk.state)) &&
+    (context.next === thunk.next || isStateWithin(context.next, thunk.next)) &&
     // TLC builds the function again at each reference, and outside KeepLazy evaluates each element.
     !(
       thunk.isRebuilt &&
       !context.isKeepLazy &&
       typeof cache === "object" &&
       cache.kind === "LazyFunction"
-    );
-  if (isCached) return cache;
+    )
+  ) {
+    return cache;
+  }
+  const isUncached = context.isPrimed === true && !thunk.isReleased;
   const environment = context.environment;
   const coverage = environment.coverage;
   const node = coverage?.values.get(thunk);
@@ -2238,15 +2240,27 @@ const isReadCached = (binding: Binding | undefined, value: Value, context: Conte
     (binding.state === undefined || binding.state === context.state) &&
     (binding.next === undefined || binding.next === context.next));
 
-export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure => ({
-  kind: "Closure",
-  name: definition.name,
-  params: definition.params,
-  body: definition.body,
-  scope: undefined,
-  site: undefined,
-  definition,
-});
+class DefinitionClosure implements Closure {
+  readonly kind = "Closure" as const;
+  readonly name: string;
+  readonly params: OperatorParam[];
+  readonly scope: Scope | undefined = undefined;
+  readonly site: CodeSite | undefined = undefined;
+  readonly definition: Definition & { kind: "Operator" };
+
+  constructor(definition: Definition & { kind: "Operator" }) {
+    this.name = definition.name;
+    this.params = definition.params;
+    this.definition = definition;
+  }
+
+  get body(): Expression {
+    return this.definition.body;
+  }
+}
+
+export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure =>
+  new DefinitionClosure(definition);
 
 export const resolveGlobalOperator = (
   name: string,
@@ -3731,7 +3745,7 @@ export const compileArgumentScope = (
     }
     const binding: Binding = {
       kind: "Operator",
-      operator: { ...operator, site: createCodeSite(operator.body) },
+      operator: { ...operator, body: operator.body, site: createCodeSite(operator.body) },
     };
     return () => binding;
   });

@@ -467,7 +467,10 @@ export const reportStartup = (
           const totalWidth =
             image.entries.length + image.initialStateCount * image.initialStateWidth;
           const decoded =
-            createStateDecoder(totalWidth)({
+            createStateDecoder(
+              totalWidth,
+              true,
+            )({
               words: image.words,
               strings: image.strings,
               count: image.count,
@@ -577,6 +580,7 @@ export const reportStartup = (
       }
     }
     if (candidateValues.length > 0) {
+      for (let i = 0; i < candidateValues.length; i++) markNormalized(candidateValues[i]);
       const encoder = createStateEncoder({ allowObservedEnumerated: true });
       const kept = encoder.encodeEach(candidateValues);
       if (kept.length > 0) {
@@ -1439,6 +1443,7 @@ export const createOutputCapture = (onPrint: (text: string) => void) => {
       const warn = runtime.warn;
       const printPrompt = runtime.printPrompt;
       runtime.warn = (code, text) => {
+        runtime.hasWarned = true;
         // TLC's MP#printWarning fails on a warning -messagesAsErrors lists, even one whose output tla-ts holds back.
         if (errorCodes.includes(code)) throw new TlaWarningAsError(code, text);
         if (capturedLines) capturedLines.push({ kind: "warning", code, text });
@@ -1737,7 +1742,7 @@ export const createSearch = (
     environment,
   );
   const invariants = [...checkedInvariants, ...runtimeChecks];
-  // Deviation from TLC: a constraint whose literal body has a [Mod] value, or that a substituted name reaches, throws a ClassCastException.
+  // Deviation from TLC: SpecProcessor#processConstraints and #processActionConstraints make a constraint's body hold its OpDefNode, so a literal body, one a [Mod] value gives or one a substituted name reaches, throws a ClassCastException.
   const namedConstraints = getNamedExpressions(
     "constraint",
     [...config.constraints, ...getModuleOperators("constraint").map((operator) => operator.name)],

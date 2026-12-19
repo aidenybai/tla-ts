@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/pingdotgg/t3code.git",
+  "commit": "f887baaea9d1d1b05dafc788e8058f692e05e3b6",
+  "study": {
+    "name": "t3code",
+    "project": "t3code",
+    "file": "packages/shared/src/terminalOutput.ts",
+    "bundle": "node",
+    "dependencies": ["get-east-asian-width@1.6.0"],
+    "invariant": "tabsRespectTerminalColumns",
+    "slug": "t3code",
+    "model": "import * as T3Output from \"./module.js\";\n\nlet tested = false;\nlet actual = \"\";\nlet expected = \"\";\n\nexport function redraw(length: 0 | 1 | 7 | 8 | 9, overExisting: false | true): void {\n  if (tested) return;\n  // T3Output is the bundled terminalOutput.ts.\n  const prefix = \"a\".repeat(length);\n  const stop = length + 8 - (length % 8);\n  const background = overExisting ? \"01234567890123456789012345\" : \"\";\n  const input =\n    background +\n    (overExisting ? \"\\r\" : \"\") +\n    prefix +\n    \"\\t\" +\n    (overExisting ? \"X\" : \"b\\x1b[\" + (stop + 1) + \"GX\");\n  actual = T3Output.terminalOutputPlainText(\n    T3Output.appendTerminalOutput(T3Output.EMPTY_TERMINAL_OUTPUT, input).text,\n  );\n  const cells = overExisting ? [...background] : Array.from({ length: stop + 1 }, () => \" \");\n  for (let i = 0; i < length; i++) cells[i] = \"a\";\n  cells[stop] = \"X\";\n  expected = cells.join(\"\");\n  tested = true;\n}\n\nexport function tabsRespectTerminalColumns(): boolean {\n  return !tested || actual === expected;\n}"
+  }
+}

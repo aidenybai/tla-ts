@@ -33,9 +33,18 @@ Measured with `@ldapjs/dn@1.1.0` on Node v26.15.1. The escaping is not round-tri
 
 ## The model
 
-The model restates the observed result and does not run `@ldapjs/dn`. Two different input values are serialized; both produce the same DN string. The invariant: distinct values serialize to distinct DNs.
+The model imports `lib/utils/escape-value.js` from `@ldapjs/dn`, with the `buffer` package as `Buffer`. Two different input values are serialized; both produce the same DN string. The invariant: distinct values serialize to distinct DNs.
 
 ```ts
+import escapeValue from "./package/lib/utils/escape-value.js";
+import buffer from "./node_modules/buffer/index.js";
+
+Object.defineProperty(globalThis, "Buffer", {
+  value: buffer.Buffer,
+  writable: true,
+  configurable: true,
+});
+
 let tested = false;
 let valueA = "";
 let valueB = "";
@@ -46,8 +55,8 @@ export function serialize(): void {
   if (tested) return;
   valueA = "a,b";
   valueB = "a\\2cb";
-  dnA = "cn=a\\2cb";
-  dnB = "cn=a\\2cb";
+  dnA = "cn=" + escapeValue(valueA);
+  dnB = "cn=" + escapeValue(valueB);
   tested = true;
 }
 
@@ -68,7 +77,7 @@ State 1: <Initial predicate>
 /\ dnA = ""
 /\ dnB = ""
 
-State 2: <serialize()>
+State 2: <serialize>
 /\ tested = TRUE
 /\ valueA = "a,b"
 /\ valueB = "a\\2cb"

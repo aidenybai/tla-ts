@@ -3,6 +3,7 @@ import { getTraceFailure } from "./check-failure";
 import type { ModelConfig } from "./config";
 import { TlaEvaluationError } from "./errors";
 import { isImpureDefinition } from "./dependencies";
+import { getDefinitionNameTable } from "./lazy-body";
 import { isImpure, type Environment, type State } from "./evaluate";
 import { fingerprintModelState, getStateHash, isSameState } from "./fingerprints";
 import { isSkippedComparison, type LiveSource } from "./liveness-checker";
@@ -135,6 +136,8 @@ export const createTraceBuilder = (context: TraceContext) => {
   const isTraceRuntimePure = () =>
     context.isTraceEffectFree &&
     runtime.printed === 0 &&
+    // TLC's MP#printWarning prints the run's first warning again when getTrace reevaluates Init, since its -nowarning hint changes its text.
+    !runtime.hasWarned &&
     environment.coverage === undefined &&
     !context.hasPostconditions &&
     !options.isContinued &&
@@ -164,10 +167,13 @@ export const createTraceBuilder = (context: TraceContext) => {
     return uniqueActionByName.get(actionName);
   };
   let isAliasDecoding = false;
-  for (const prepared of options.preparedModules ?? []) {
-    if (prepared.layout === undefined) continue;
-    for (const definition of prepared.module.definitions) {
-      if (definition.name === config.alias) isAliasDecoding = true;
+  if (config.alias !== undefined) {
+    for (const prepared of options.preparedModules ?? []) {
+      if (prepared.layout === undefined) continue;
+      if (getDefinitionNameTable(prepared.module.definitions).getIndex(config.alias) !== -1) {
+        isAliasDecoding = true;
+        break;
+      }
     }
   }
   const getFingerprintState = search.getFingerprintState;

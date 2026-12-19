@@ -1,4 +1,5 @@
 import { TlaGraphError } from "./errors";
+import { DeferredOperatorDefinition } from "./lazy-body";
 import { TokenLocation, TokenRange, type PositionTable } from "./source-location";
 import { getPresent } from "./get-present";
 
@@ -40,7 +41,7 @@ export interface EncodedGraph {
   tables: [
     strings: string[],
     shapes: string[][],
-    numbers: number[],
+    numbers: number[] | Float64Array,
     segments?: number[] | Int32Array,
     deferredShapes?: number[],
     lazyPool?: number[] | Int32Array,
@@ -692,9 +693,520 @@ interface DeferredKeyEntry {
   values: WeakMap<object, unknown>;
 }
 
+const OPERATOR_DEF_SHAPE_KEY =
+  "kind\0name\0params\0head\0body\0bodyRange\0isLocal\0isRecursive\0location";
+const PARAM_SHAPE_KEY = "name\0arity\0location";
+const DEF_UNIT_SHAPE_KEY = "kind\0definition";
+const REC_UNIT_SHAPE_KEY = "kind\0declarations\0location";
+
+type ShapeMaker = (read: () => unknown) => object;
+type SharedShapeMaker = (read: () => unknown, local: unknown[]) => object;
+
 const cachedTemplates = new Map<string, object>();
-const cachedMakers = new Map<string, (read: () => unknown) => object>();
-const cachedSharedMakers = new Map<string, (read: () => unknown, local: unknown[]) => object>();
+const cachedMakers = new Map<string, ShapeMaker>();
+const cachedSharedMakers = new Map<string, SharedShapeMaker>();
+
+const registerStaticMaker = (keys: readonly string[], maker: ShapeMaker): void => {
+  cachedMakers.set(JSON.stringify(keys), maker);
+};
+
+const registerStaticSharedMaker = (keys: readonly string[], maker: SharedShapeMaker): void => {
+  cachedSharedMakers.set(JSON.stringify(keys), maker);
+};
+
+// Pre-register all fixed AST/runtime shapes from dist/js-tla-runtime.json so startup runs zero `new Function` calls.
+registerStaticMaker(["module", "lines", "columns", "endColumns"], (r) => ({
+  module: r(),
+  lines: r(),
+  columns: r(),
+  endColumns: r(),
+}));
+registerStaticSharedMaker(["module", "lines", "columns", "endColumns"], (r, l) => {
+  const o = {
+    module: undefined as unknown,
+    lines: undefined as unknown,
+    columns: undefined as unknown,
+    endColumns: undefined as unknown,
+  };
+  l.push(o);
+  o.module = r();
+  o.lines = r();
+  o.columns = r();
+  o.endColumns = r();
+  return o;
+});
+registerStaticMaker(["name", "arity", "location"], (r) => ({
+  name: r(),
+  arity: r(),
+  location: r(),
+}));
+registerStaticSharedMaker(["name", "arity", "location"], (r, l) => {
+  const o = {
+    name: undefined as unknown,
+    arity: undefined as unknown,
+    location: undefined as unknown,
+  };
+  l.push(o);
+  o.name = r();
+  o.arity = r();
+  o.location = r();
+  return o;
+});
+registerStaticMaker(["line", "column", "range"], (r) => ({ line: r(), column: r(), range: r() }));
+registerStaticMaker(["modules"], (r) => ({ modules: r() }));
+registerStaticMaker(
+  [
+    "name",
+    "text",
+    "module",
+    "levels",
+    "texts",
+    "values",
+    "facts",
+    "hasLetInstances",
+    "hasRuntimeVariables",
+    "viewTables",
+  ],
+  (r) => ({
+    name: r(),
+    text: r(),
+    module: r(),
+    levels: r(),
+    texts: r(),
+    values: r(),
+    facts: r(),
+    hasLetInstances: r(),
+    hasRuntimeVariables: r(),
+    viewTables: r(),
+  }),
+);
+registerStaticMaker(
+  [
+    "name",
+    "modules",
+    "extends",
+    "extendsRanges",
+    "constants",
+    "variables",
+    "definitions",
+    "instances",
+    "assumptions",
+    "location",
+    "theorems",
+    "uses",
+    "units",
+    "hasRecursiveLet",
+    "recordFields",
+  ],
+  (r) => ({
+    name: r(),
+    modules: r(),
+    extends: r(),
+    extendsRanges: r(),
+    constants: r(),
+    variables: r(),
+    definitions: r(),
+    instances: r(),
+    assumptions: r(),
+    location: r(),
+    theorems: r(),
+    uses: r(),
+    units: r(),
+    hasRecursiveLet: r(),
+    recordFields: r(),
+  }),
+);
+registerStaticMaker(
+  ["kind", "name", "params", "head", "body", "bodyRange", "isLocal", "isRecursive", "location"],
+  (r) => ({
+    kind: r(),
+    name: r(),
+    params: r(),
+    head: r(),
+    body: r(),
+    bodyRange: r(),
+    isLocal: r(),
+    isRecursive: r(),
+    location: r(),
+  }),
+);
+registerStaticMaker(["kind", "definition"], (r) => ({ kind: r(), definition: r() }));
+registerStaticMaker(["kind", "declarations", "location"], (r) => ({
+  kind: r(),
+  declarations: r(),
+  location: r(),
+}));
+registerStaticMaker(["parsed", "strings"], (r) => ({ parsed: r(), strings: r() }));
+registerStaticMaker(["parsed", "strings", "parsedIndex"], (r) => ({
+  parsed: r(),
+  strings: r(),
+  parsedIndex: r(),
+}));
+registerStaticMaker(
+  [
+    "words",
+    "definitionSlots",
+    "rows",
+    "isWide",
+    "calleeNames",
+    "edgeStarts",
+    "edgeNameIds",
+    "edgeFlags",
+    "owners",
+    "letStarts",
+    "letParents",
+    "letEffects",
+  ],
+  (r) => ({
+    words: r(),
+    definitionSlots: r(),
+    rows: r(),
+    isWide: r(),
+    calleeNames: r(),
+    edgeStarts: r(),
+    edgeNameIds: r(),
+    edgeFlags: r(),
+    owners: r(),
+    letStarts: r(),
+    letParents: r(),
+    letEffects: r(),
+  }),
+);
+registerStaticMaker(
+  [
+    "nameIds",
+    "prefixBits",
+    "minNameLen",
+    "maxNameLen",
+    "nameUnitOffsets",
+    "nameUnitData",
+    "unitNameOffsets",
+    "unitNameData",
+    "unitReadOffsets",
+    "unitReadData",
+    "rootReadIds",
+    "lineUnits",
+    "unitStarts",
+    "unitTokenStarts",
+    "isStoodIn",
+  ],
+  (r) => ({
+    nameIds: r(),
+    prefixBits: r(),
+    minNameLen: r(),
+    maxNameLen: r(),
+    nameUnitOffsets: r(),
+    nameUnitData: r(),
+    unitNameOffsets: r(),
+    unitNameData: r(),
+    unitReadOffsets: r(),
+    unitReadData: r(),
+    rootReadIds: r(),
+    lineUnits: r(),
+    unitStarts: r(),
+    unitTokenStarts: r(),
+    isStoodIn: r(),
+  }),
+);
+registerStaticMaker(["kind", "fields", "location"], (r) => ({
+  kind: r(),
+  fields: r(),
+  location: r(),
+}));
+registerStaticMaker(["name", "value", "location"], (r) => ({
+  name: r(),
+  value: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "name", "location", "resolution"], (r) => ({
+  kind: r(),
+  name: r(),
+  location: r(),
+  resolution: r(),
+}));
+registerStaticMaker(["kind", "operator", "args", "argumentsRange", "location"], (r) => ({
+  kind: r(),
+  operator: r(),
+  args: r(),
+  argumentsRange: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "value", "location"], (r) => ({
+  kind: r(),
+  value: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "name", "location"], (r) => ({ kind: r(), name: r(), location: r() }));
+registerStaticMaker(["kind", "value", "text", "location"], (r) => ({
+  kind: r(),
+  value: r(),
+  text: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "elements", "location"], (r) => ({
+  kind: r(),
+  elements: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "operator", "spelling", "args", "location"], (r) => ({
+  kind: r(),
+  operator: r(),
+  spelling: r(),
+  args: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "condition", "consequent", "alternative", "location"], (r) => ({
+  kind: r(),
+  condition: r(),
+  consequent: r(),
+  alternative: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "operator", "args", "location"], (r) => ({
+  kind: r(),
+  operator: r(),
+  args: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "record", "field", "location"], (r) => ({
+  kind: r(),
+  record: r(),
+  field: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "operands", "prefixEnds", "location"], (r) => ({
+  kind: r(),
+  operands: r(),
+  prefixEnds: r(),
+  location: r(),
+}));
+registerStaticMaker(["line", "column"], (r) => ({ line: r(), column: r() }));
+registerStaticMaker(["kind", "definitions", "body", "location"], (r) => ({
+  kind: r(),
+  definitions: r(),
+  body: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "arms", "other", "otherRange", "location"], (r) => ({
+  kind: r(),
+  arms: r(),
+  other: r(),
+  otherRange: r(),
+  location: r(),
+}));
+registerStaticMaker(["condition", "body", "range"], (r) => ({
+  condition: r(),
+  body: r(),
+  range: r(),
+}));
+registerStaticMaker(["kind", "function", "args", "location"], (r) => ({
+  kind: r(),
+  function: r(),
+  args: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "operands", "isBulleted", "location"], (r) => ({
+  kind: r(),
+  operands: r(),
+  isBulleted: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "function", "updates", "location"], (r) => ({
+  kind: r(),
+  function: r(),
+  updates: r(),
+  location: r(),
+}));
+registerStaticMaker(["path", "value", "range"], (r) => ({ path: r(), value: r(), range: r() }));
+registerStaticMaker(["kind", "name"], (r) => ({ kind: r(), name: r() }));
+registerStaticMaker(
+  ["kind", "operator", "args", "argumentsRange", "location", "resolution"],
+  (r) => ({
+    kind: r(),
+    operator: r(),
+    args: r(),
+    argumentsRange: r(),
+    location: r(),
+    resolution: r(),
+  }),
+);
+registerStaticMaker(["kind", "arms", "other", "location"], (r) => ({
+  kind: r(),
+  arms: r(),
+  other: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "bounds", "body", "location"], (r) => ({
+  kind: r(),
+  bounds: r(),
+  body: r(),
+  location: r(),
+}));
+registerStaticMaker(["pattern", "set"], (r) => ({ pattern: r(), set: r() }));
+registerStaticMaker(["kind", "name", "ranges"], (r) => ({ kind: r(), name: r(), ranges: r() }));
+registerStaticMaker(["kind", "args", "tupleRange"], (r) => ({
+  kind: r(),
+  args: r(),
+  tupleRange: r(),
+}));
+registerStaticMaker(["kind", "location"], (r) => ({ kind: r(), location: r() }));
+registerStaticMaker(
+  [
+    "level",
+    "isCorrect",
+    "requiredLeibnizArgs",
+    "params",
+    "constraints",
+    "argConstraints",
+    "argParams",
+    "allParams",
+    "nonLeibnizParams",
+    "appliedParams",
+    "name",
+    "formals",
+    "maxLevels",
+    "weights",
+    "minMaxLevels",
+    "conditions",
+    "nonLeibniz",
+  ],
+  (r) => ({
+    level: r(),
+    isCorrect: r(),
+    requiredLeibnizArgs: r(),
+    params: r(),
+    constraints: r(),
+    argConstraints: r(),
+    argParams: r(),
+    allParams: r(),
+    nonLeibnizParams: r(),
+    appliedParams: r(),
+    name: r(),
+    formals: r(),
+    maxLevels: r(),
+    weights: r(),
+    minMaxLevels: r(),
+    conditions: r(),
+    nonLeibniz: r(),
+  }),
+);
+registerStaticMaker(
+  [
+    "level",
+    "isCorrect",
+    "params",
+    "constraints",
+    "argConstraints",
+    "argParams",
+    "allParams",
+    "nonLeibnizParams",
+    "appliedParams",
+    "name",
+    "formals",
+    "nonLeibniz",
+    "requiredLeibnizArgs",
+    "maxLevels",
+    "weights",
+    "minMaxLevels",
+    "conditions",
+  ],
+  (r) => ({
+    level: r(),
+    isCorrect: r(),
+    params: r(),
+    constraints: r(),
+    argConstraints: r(),
+    argParams: r(),
+    allParams: r(),
+    nonLeibnizParams: r(),
+    appliedParams: r(),
+    name: r(),
+    formals: r(),
+    nonLeibniz: r(),
+    requiredLeibnizArgs: r(),
+    maxLevels: r(),
+    weights: r(),
+    minMaxLevels: r(),
+    conditions: r(),
+  }),
+);
+registerStaticMaker(
+  [
+    "kind",
+    "domain",
+    "range",
+    "hash",
+    "fingerprint",
+    "writtenKeys",
+    "functionClass",
+    "shape",
+    "flags",
+  ],
+  (r) => ({
+    kind: r(),
+    domain: r(),
+    range: r(),
+    hash: r(),
+    fingerprint: r(),
+    writtenKeys: r(),
+    functionClass: r(),
+    shape: r(),
+    flags: r(),
+  }),
+);
+registerStaticMaker(["kind", "low", "high"], (r) => ({ kind: r(), low: r(), high: r() }));
+registerStaticMaker(
+  ["kind", "elements", "writtenElements", "hash", "fingerprint", "flags"],
+  (r) => ({
+    kind: r(),
+    elements: r(),
+    writtenElements: r(),
+    hash: r(),
+    fingerprint: r(),
+    flags: r(),
+  }),
+);
+registerStaticMaker(["kind", "expression", "bounds", "location"], (r) => ({
+  kind: r(),
+  expression: r(),
+  bounds: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "pattern", "set", "body", "location"], (r) => ({
+  kind: r(),
+  pattern: r(),
+  set: r(),
+  body: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "params", "paramRanges", "body", "location"], (r) => ({
+  kind: r(),
+  params: r(),
+  paramRanges: r(),
+  body: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "bound", "predicate", "location"], (r) => ({
+  kind: r(),
+  bound: r(),
+  predicate: r(),
+  location: r(),
+}));
+registerStaticMaker(["kind", "name", "type", "rank", "hash", "fingerprint"], (r) => ({
+  kind: r(),
+  name: r(),
+  type: r(),
+  rank: r(),
+  hash: r(),
+  fingerprint: r(),
+}));
+registerStaticMaker(["kind"], (r) => ({ kind: r() }));
+registerStaticMaker(["kind", "isDefinition"], (r) => ({ kind: r(), isDefinition: r() }));
+registerStaticMaker(["operator", "index", "param"], (r) => ({
+  operator: r(),
+  index: r(),
+  param: r(),
+}));
 
 export const decodeGraph = (
   encoded: EncodedGraph,
@@ -706,14 +1218,28 @@ export const decodeGraph = (
   const onDeferred = options?.onDeferred;
   const deferredObjects = options?.deferredObjects;
   const isDeferredShape = new Uint8Array(shapes.length);
-  for (const shape of deferredShapes) isDeferredShape[shape] = 1;
+  const isDeferredOpShape = new Uint8Array(shapes.length);
+  for (const shape of deferredShapes) {
+    isDeferredShape[shape] = 1;
+    if (onDeferred !== undefined && shapes[shape].join("\0") === OPERATOR_DEF_SHAPE_KEY) {
+      isDeferredOpShape[shape] = 1;
+    }
+  }
   const revivedKeys = reviver === undefined ? undefined : JSON.stringify(reviver.keys);
   const isRevivedShape = new Uint8Array(shapes.length);
-  if (revivedKeys !== undefined) {
-    for (let shape = 0; shape < shapes.length; shape++) {
-      if (isDeferredShape[shape] === 0 && JSON.stringify(shapes[shape]) === revivedKeys) {
-        isRevivedShape[shape] = 1;
-      }
+  const hotShape = new Uint8Array(shapes.length);
+  for (let shape = 0; shape < shapes.length; shape++) {
+    if (isDeferredShape[shape] !== 0) continue;
+    if (revivedKeys !== undefined && JSON.stringify(shapes[shape]) === revivedKeys) {
+      isRevivedShape[shape] = 1;
+      continue;
+    }
+    const keys = shapes[shape];
+    if (keys.length === 2 || keys.length === 3) {
+      const joined = keys.join("\0");
+      if (joined === PARAM_SHAPE_KEY) hotShape[shape] = 1;
+      else if (joined === DEF_UNIT_SHAPE_KEY) hotShape[shape] = 2;
+      else if (joined === REC_UNIT_SHAPE_KEY) hotShape[shape] = 3;
     }
   }
   const segmentValues: unknown[] = [];
@@ -969,6 +1495,93 @@ export const decodeGraph = (
       }
       return String(readBinary());
     };
+    const readLocBinary = (): TokenLocation => {
+      let tag0 = streamBytes[position++];
+      if (tag0 >= 128) {
+        const b1 = streamBytes[position++];
+        tag0 = b1 < 128 ? (tag0 & 127) | (b1 << 7) : readVarintSlow(tag0, b1);
+      }
+      const line = tag0 >= SMALL_START ? tag0 - SMALL_START : numbers[nextBinary()];
+      let tag1 = streamBytes[position++];
+      if (tag1 >= 128) {
+        const b1 = streamBytes[position++];
+        tag1 = b1 < 128 ? (tag1 & 127) | (b1 << 7) : readVarintSlow(tag1, b1);
+      }
+      const column = tag1 >= SMALL_START ? tag1 - SMALL_START : numbers[nextBinary()];
+      let table: PositionTable;
+      if (streamBytes[position] === REFERENCE) {
+        position++;
+        let refIdx = streamBytes[position++];
+        if (refIdx >= 128) {
+          const b1 = streamBytes[position++];
+          refIdx = b1 < 128 ? (refIdx & 127) | (b1 << 7) : readVarintSlow(refIdx, b1);
+        }
+        const refVal = shared[refIdx];
+        table =
+          refVal === lastPosTable && lastPosTable !== undefined
+            ? lastPosTable
+            : checkPosTable(refVal);
+      } else {
+        table = checkPosTable(readBinary());
+      }
+      let tag2 = streamBytes[position++];
+      if (tag2 >= 128) {
+        const b1 = streamBytes[position++];
+        tag2 = b1 < 128 ? (tag2 & 127) | (b1 << 7) : readVarintSlow(tag2, b1);
+      }
+      const startToken = (tag2 >= SMALL_START ? tag2 - SMALL_START : numbers[nextBinary()]) - 1;
+      let tag3 = streamBytes[position++];
+      if (tag3 >= 128) {
+        const b1 = streamBytes[position++];
+        tag3 = b1 < 128 ? (tag3 & 127) | (b1 << 7) : readVarintSlow(tag3, b1);
+      }
+      const endToken = (tag3 >= SMALL_START ? tag3 - SMALL_START : numbers[nextBinary()]) - 1;
+      return new TokenLocation(line, column, table, startToken, endToken);
+    };
+    const readRangeBinary = (): TokenRange => {
+      const module = readStringFastBinary();
+      const table = readPosTableBinary();
+      const startToken = readNumberBinary();
+      return new TokenRange(module, table, startToken, readNumberBinary());
+    };
+    const readStrOrValBinary = (): unknown => {
+      if (streamBytes[position] === STRING) {
+        position++;
+        return strings[nextBinary()];
+      }
+      return readBinary();
+    };
+    const readLocOrValBinary = (): unknown => {
+      if (streamBytes[position] === LOCATION) {
+        position++;
+        return readLocBinary();
+      }
+      return readBinary();
+    };
+    const readRangeOrValBinary = (): unknown => {
+      const t = streamBytes[position];
+      if (t === RANGE) {
+        position++;
+        return readRangeBinary();
+      }
+      if (t === UNDEFINED) {
+        position++;
+        return undefined;
+      }
+      return readBinary();
+    };
+    const readBoolOrValBinary = (): unknown => {
+      const t = streamBytes[position];
+      if (t === FALSE) {
+        position++;
+        return false;
+      }
+      if (t === TRUE) {
+        position++;
+        return true;
+      }
+      return readBinary();
+    };
     const readSharedBinary = (): unknown => {
       let tag = streamBytes[position++];
       if (tag >= 128) {
@@ -995,6 +1608,47 @@ export const decodeGraph = (
           if (isDeferredShape[shape] === 0) {
             const maker = sharedMakers[shape] ?? getSharedMaker(shape);
             return maker(readBinary, local);
+          }
+          if (isDeferredOpShape[shape] === 1) {
+            const slots = local;
+            const slot = slots.length;
+            slots.push(undefined);
+            const kind = readStrOrValBinary();
+            const name = readStrOrValBinary();
+            const params = readBinary();
+            const head = readRangeOrValBinary();
+            let def: object;
+            if (streamBytes[position] === DEFERRED) {
+              position++;
+              const segment = nextBinary();
+              const bodyRange = readRangeOrValBinary();
+              const isLocal = readBoolOrValBinary();
+              const isRecursive = readBoolOrValBinary();
+              const location = readLocOrValBinary();
+              def = new DeferredOperatorDefinition(
+                kind,
+                name,
+                params,
+                head,
+                segment,
+                bodyRange,
+                isLocal,
+                isRecursive,
+                location,
+                decodeSegment,
+                onDeferred,
+              );
+              deferredObjects?.add(def);
+            } else {
+              const body = readBinary();
+              const bodyRange = readRangeOrValBinary();
+              const isLocal = readBoolOrValBinary();
+              const isRecursive = readBoolOrValBinary();
+              const location = readLocOrValBinary();
+              def = { kind, name, params, head, body, bodyRange, isLocal, isRecursive, location };
+            }
+            slots[slot] = def;
+            return def;
           }
           const keys = shapes[shape];
           const object: Record<string, unknown> = { ...getTemplate(shape) };
@@ -1033,12 +1687,7 @@ export const decodeGraph = (
           const slots = local;
           const slot = slots.length;
           slots.push(undefined);
-          const line = readNumberBinary();
-          const column = readNumberBinary();
-          const table = readPosTableBinary();
-          const startToken = readNumberBinary() - 1;
-          const endToken = readNumberBinary() - 1;
-          const location = new TokenLocation(line, column, table, startToken, endToken);
+          const location = readLocBinary();
           slots[slot] = location;
           return location;
         }
@@ -1046,10 +1695,7 @@ export const decodeGraph = (
           const slots = local;
           const slot = slots.length;
           slots.push(undefined);
-          const module = readStringFastBinary();
-          const table = readPosTableBinary();
-          const startToken = readNumberBinary();
-          const range = new TokenRange(module, table, startToken, readNumberBinary());
+          const range = readRangeBinary();
           slots[slot] = range;
           return range;
         }
@@ -1169,12 +1815,78 @@ export const decodeGraph = (
                 ? (shape & 127) | (secondByte << 7)
                 : readVarintSlow(shape, secondByte);
           }
+          const hot = hotShape[shape];
+          if (hot !== 0) {
+            if (hot === 1) {
+              const name = readStrOrValBinary();
+              const b = streamBytes[position];
+              let arity: unknown;
+              if (b >= SMALL_START && b < 128) {
+                position++;
+                arity = b - SMALL_START;
+              } else {
+                arity = readBinary();
+              }
+              const location = readLocOrValBinary();
+              return { name, arity, location };
+            }
+            if (hot === 2) {
+              const kind = readStrOrValBinary();
+              let definition: unknown;
+              if (streamBytes[position] === REFERENCE) {
+                position++;
+                definition = shared[nextBinary()];
+              } else {
+                definition = readBinary();
+              }
+              return { kind, definition };
+            }
+            const kind = readStrOrValBinary();
+            const declarations = readBinary();
+            const location = readLocOrValBinary();
+            return { kind, declarations, location };
+          }
           if (isDeferredShape[shape] === 0) {
             const maker = makers[shape] ?? getMaker(shape);
             const object = maker(readBinary);
             return reviver !== undefined && isRevivedShape[shape] === 1
               ? reviver.revive(object)
               : object;
+          }
+          if (isDeferredOpShape[shape] === 1) {
+            const kind = readBinary();
+            const name = readBinary();
+            const params = readBinary();
+            const head = readBinary();
+            if (streamBytes[position] === DEFERRED) {
+              position++;
+              const segment = nextBinary();
+              const bodyRange = readBinary();
+              const isLocal = readBinary();
+              const isRecursive = readBinary();
+              const location = readBinary();
+              const def = new DeferredOperatorDefinition(
+                kind,
+                name,
+                params,
+                head,
+                segment,
+                bodyRange,
+                isLocal,
+                isRecursive,
+                location,
+                decodeSegment,
+                onDeferred,
+              );
+              deferredObjects?.add(def);
+              return def;
+            }
+            const body = readBinary();
+            const bodyRange = readBinary();
+            const isLocal = readBinary();
+            const isRecursive = readBinary();
+            const location = readBinary();
+            return { kind, name, params, head, body, bodyRange, isLocal, isRecursive, location };
           }
           const keys = shapes[shape];
           const object: Record<string, unknown> = { ...getTemplate(shape) };
@@ -1213,20 +1925,10 @@ export const decodeGraph = (
         }
         case SHARED:
           return readSharedBinary();
-        case LOCATION: {
-          const line = readNumberBinary();
-          const column = readNumberBinary();
-          const table = readPosTableBinary();
-          const startToken = readNumberBinary() - 1;
-          const endToken = readNumberBinary() - 1;
-          return new TokenLocation(line, column, table, startToken, endToken);
-        }
-        case RANGE: {
-          const module = readStringFastBinary();
-          const table = readPosTableBinary();
-          const startToken = readNumberBinary();
-          return new TokenRange(module, table, startToken, readNumberBinary());
-        }
+        case LOCATION:
+          return readLocBinary();
+        case RANGE:
+          return readRangeBinary();
         case UNDEFINED:
           return undefined;
         case NULL:
@@ -1472,6 +2174,49 @@ export const decodeGraph = (
         }
         if (isDeferredShape[shape] === 0) {
           return isShared ? getSharedMaker(shape)(read, local) : getMaker(shape)(read);
+        }
+        if (isDeferredOpShape[shape] === 1) {
+          const slots = local;
+          const slot = slots.length;
+          if (isShared) slots.push(undefined);
+          const kind = readValue(false);
+          const name = readValue(false);
+          const params = readValue(false);
+          const head = readValue(false);
+          const bodyVal = readValue(false);
+          const bodyRange = readValue(false);
+          const isLocal = readValue(false);
+          const isRecursive = readValue(false);
+          const location = readValue(false);
+          const def =
+            bodyVal instanceof LazyCell
+              ? new DeferredOperatorDefinition(
+                  kind,
+                  name,
+                  params,
+                  head,
+                  bodyVal.segment,
+                  bodyRange,
+                  isLocal,
+                  isRecursive,
+                  location,
+                  decodeSegment,
+                  onDeferred,
+                )
+              : {
+                  kind,
+                  name,
+                  params,
+                  head,
+                  body: bodyVal,
+                  bodyRange,
+                  isLocal,
+                  isRecursive,
+                  location,
+                };
+          if (bodyVal instanceof LazyCell) deferredObjects?.add(def);
+          if (isShared) slots[slot] = def;
+          return def;
         }
         const keys = shapes[shape];
         const object: Record<string, unknown> = { ...getTemplate(shape) };

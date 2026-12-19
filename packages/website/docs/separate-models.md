@@ -137,13 +137,9 @@ export const noOverdraft = () => account.balance >= 0;
 
 ## Async functions
 
-TLA-ts doesn't call an exported `async` function. It prints a note and checks the other exports:
+TLA-ts calls an exported `async` function as one action. The call runs to its end, through every `await`, in one step. No other action runs between its `await`s, unless the function awaits a promise that only another action settles. So the check can't find a race across such an `await`.
 
-```text
-tla-ts calls no save: it is async
-```
-
-Model an async function as one action per part between its `await`s. Other actions can then run between the parts, which is where races come from. This model splits a save into `beginSave` and `finishSave`:
+To find one, model the function as one action per part between its `await`s. Other actions can then run between the parts, which is where races come from. This model splits a save into `beginSave` and `finishSave`:
 
 ```ts
 let draft = 0;
