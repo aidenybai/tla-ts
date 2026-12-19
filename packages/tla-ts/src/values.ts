@@ -3705,10 +3705,11 @@ export const isEnumerable = (value: Value): boolean => {
     case "Union":
       return (
         isEnumerable(value.base) &&
-        (isEnumeratedSet(value.base)
-          ? getWrittenElements(value.base)
-          : getStreamedElements(value.base)
-        ).every(isEnumerable)
+        ((typeof value.base === "object" && value.base.kind === "Subset") ||
+          (isEnumeratedSet(value.base)
+            ? getWrittenElements(value.base)
+            : getStreamedElements(value.base)
+          ).every(isEnumerable))
       );
     case "SetOperation":
       if (value.operator === "\\cup") return isEnumerable(value.left) && isEnumerable(value.right);
