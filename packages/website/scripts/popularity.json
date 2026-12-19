@@ -1434,5 +1434,133 @@
   "d3-force": {
     "downloads": 43781602,
     "stars": 2022
+  },
+  "asn1": {
+    "downloads": 200643092,
+    "stars": 64
+  },
+  "byline": {
+    "downloads": 60720667,
+    "stars": 323
+  },
+  "caldate": {
+    "downloads": 7716913,
+    "stars": 1
+  },
+  "cbor-js": {
+    "downloads": 4066832,
+    "stars": 340
+  },
+  "class-validator": {
+    "downloads": 81899615,
+    "stars": 11859
+  },
+  "cron": {
+    "downloads": 45569170,
+    "stars": 8958
+  },
+  "cron-validator": {
+    "downloads": 3926948,
+    "stars": 86
+  },
+  "discontinuous-range": {
+    "downloads": 60020776,
+    "stars": 13
+  },
+  "expr-eval": {
+    "downloads": 2537556,
+    "stars": 1353
+  },
+  "fastest-validator": {
+    "downloads": 892342,
+    "stars": 1459
+  },
+  "geolib": {
+    "downloads": 3397493,
+    "stars": 4277
+  },
+  "@hapi/ammo": {
+    "downloads": 9006149,
+    "stars": 1
+  },
+  "iso-datestring-validator": {
+    "downloads": 2304446,
+    "stars": 5
+  },
+  "js-big-decimal": {
+    "downloads": 460498,
+    "stars": 165
+  },
+  "js-sdsl": {
+    "downloads": 18794860,
+    "stars": 798
+  },
+  "jsonparse": {
+    "downloads": 121096828,
+    "stars": 371
+  },
+  "lru_map": {
+    "downloads": 39258382,
+    "stars": 796
+  },
+  "millify": {
+    "downloads": 1297635,
+    "stars": 183
+  },
+  "path-parse": {
+    "downloads": 871469083,
+    "stars": 58
+  },
+  "@renovatebot/pep440": {
+    "downloads": 18703499,
+    "stars": 20
+  },
+  "shell-escape": {
+    "downloads": 3426080,
+    "stars": 69
+  },
+  "sorted-btree": {
+    "downloads": 6717617,
+    "stars": 247
+  },
+  "stats-lite": {
+    "downloads": 2186180,
+    "stars": 75
+  },
+  "string-natural-compare": {
+    "downloads": 22605266,
+    "stars": 52
+  },
+  "tiny-relative-date": {
+    "downloads": 3667314,
+    "stars": 21
+  },
+  "ts-dedent": {
+    "downloads": 256004084,
+    "stars": 179
+  },
+  "@ungap/structured-clone": {
+    "downloads": 607945121,
+    "stars": 324
+  },
+  "url-search-params-polyfill": {
+    "downloads": 6286869,
+    "stars": 596
+  },
+  "validatorjs": {
+    "downloads": 400225,
+    "stars": 1821
+  },
+  "wordwrapjs": {
+    "downloads": 37810412,
+    "stars": 161
+  },
+  "xml-js": {
+    "downloads": 67082079,
+    "stars": 1339
+  },
+  "yamljs": {
+    "downloads": 9262504,
+    "stars": 880
   }
 }

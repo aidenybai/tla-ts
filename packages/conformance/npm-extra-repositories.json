@@ -2608,5 +2608,165 @@
     "name": "@breejs/later",
     "repository": "https://github.com/breejs/later.git",
     "commit": "2fdfd1ac4f516cbe0dc3618e24cfc183bb86f61b"
+  },
+  {
+    "name": "asn1",
+    "repository": "https://github.com/joyent/node-asn1.git",
+    "commit": "b6986f6fddfbdcd25c20d82a0411f466b0886524"
+  },
+  {
+    "name": "byline",
+    "repository": "https://github.com/jahewson/node-byline.git",
+    "commit": "3335926be164882b8d12ea9f4ac9f44c083bc3fc"
+  },
+  {
+    "name": "caldate",
+    "repository": "https://github.com/commenthol/caldate.git",
+    "commit": "3516232a62ed2017ff6925b128d3ca630ee23dd3"
+  },
+  {
+    "name": "cbor-js",
+    "repository": "https://github.com/paroga/cbor-js.git",
+    "commit": "86284cbc2baed31c6136f919394cb1823cf7b9f1"
+  },
+  {
+    "name": "class-validator",
+    "repository": "https://github.com/typestack/class-validator.git",
+    "commit": "2e1a5c27dbd65b80e27fe96b49bd6e6641fa3603"
+  },
+  {
+    "name": "cron",
+    "repository": "https://github.com/kelektiv/node-cron.git",
+    "commit": "041447f1645dab0e57a25943a122ec271f86db85"
+  },
+  {
+    "name": "cron-validator",
+    "repository": "https://github.com/GuillaumeRochat/cron-validator.git",
+    "commit": "84785fb7b950a3d104a8653b6ccb63f483a1303f"
+  },
+  {
+    "name": "discontinuous-range",
+    "repository": "https://github.com/dtudury/discontinuous-range.git",
+    "commit": "aca4cb62bf171d80575b0f3ad12a9766f8264061"
+  },
+  {
+    "name": "expr-eval",
+    "repository": "https://github.com/silentmatt/expr-eval.git",
+    "commit": "9f40d2b0367f551bd2c07a6c7d2e06d8943cd7c3"
+  },
+  {
+    "name": "fastest-validator",
+    "repository": "https://github.com/icebob/fastest-validator.git",
+    "commit": "91715885f5c7c64ef0272d1433b8381f7cb2e151"
+  },
+  {
+    "name": "geolib",
+    "repository": "https://github.com/manuelbieh/geolib.git",
+    "commit": "d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d"
+  },
+  {
+    "name": "@hapi/ammo",
+    "repository": "https://github.com/hapijs/ammo.git",
+    "commit": "3f83f536cf4ac0d4a966e6ebc71ac8b397875c4e"
+  },
+  {
+    "name": "iso-datestring-validator",
+    "repository": "https://github.com/Bwca/iso-datestring-validator.git",
+    "commit": "efe5ad3552f43816c1a2067ee7a2dc512144f565"
+  },
+  {
+    "name": "js-big-decimal",
+    "repository": "https://github.com/royNiladri/js-big-decimal.git",
+    "commit": "d2b2efb66afaf23fab3fe134edb6babcc64d31db"
+  },
+  {
+    "name": "js-sdsl",
+    "repository": "https://github.com/js-sdsl/js-sdsl.git",
+    "commit": "5662fb7f8df48c7def3e979f6fc707ec98e2e534"
+  },
+  {
+    "name": "jsonparse",
+    "repository": "https://github.com/creationix/jsonparse.git",
+    "commit": "1480064a3040cec3f27aa929dd1d1469150b8737"
+  },
+  {
+    "name": "lru_map",
+    "repository": "https://github.com/rsms/js-lru.git",
+    "commit": "77c51e90dbcf4ffc0d27e6bc04a012a6b54a05e1"
+  },
+  {
+    "name": "millify",
+    "repository": "https://github.com/izolate/millify.git",
+    "commit": "9b6274f0d5b6765d48e5bef1f668b07964f5b547"
+  },
+  {
+    "name": "path-parse",
+    "repository": "https://github.com/jbgutierrez/path-parse.git",
+    "commit": "9f1db2802ffbc572e6b447f66126697e33b0055e"
+  },
+  {
+    "name": "@renovatebot/pep440",
+    "repository": "https://github.com/renovatebot/pep440.git",
+    "commit": "50c0a460e3e146d1d87689e4b8c44b6b99b5d40b"
+  },
+  {
+    "name": "shell-escape",
+    "repository": "https://github.com/xxorax/node-shell-escape.git",
+    "commit": "8e9c7f8804ba0cf6d878a64b92ed350a4746f768"
+  },
+  {
+    "name": "sorted-btree",
+    "repository": "https://github.com/qwertie/btree-typescript.git",
+    "commit": "1cfb471f3d5323a347cb3deba1613449ca50315e"
+  },
+  {
+    "name": "stats-lite",
+    "repository": "https://github.com/brycebaril/node-stats-lite.git",
+    "commit": "be705f15801fb431597289d7ffbf6d5a10b3f71a"
+  },
+  {
+    "name": "string-natural-compare",
+    "repository": "https://github.com/nwoltman/string-natural-compare.git",
+    "commit": "a213a8e225d4a9c790db7661caf6a46b85c4b1c1"
+  },
+  {
+    "name": "tiny-relative-date",
+    "repository": "https://github.com/wildlyinaccurate/relative-date.git",
+    "commit": "668f7a6c839aacb7ab5f52648bc5dd4916c3301a"
+  },
+  {
+    "name": "ts-dedent",
+    "repository": "https://github.com/tamino-martinius/node-ts-dedent.git",
+    "commit": "29f5011f057f6c28f2a0a874bcb0ef29e0af0be6"
+  },
+  {
+    "name": "@ungap/structured-clone",
+    "repository": "https://github.com/ungap/structured-clone.git",
+    "commit": "df3b152a58afe238e6220548439d3fdf50003ad5"
+  },
+  {
+    "name": "url-search-params-polyfill",
+    "repository": "https://github.com/jerrybendy/url-search-params-polyfill.git",
+    "commit": "da47c59c5aa2eea1ba1a8dd4b2e3d7655581a110"
+  },
+  {
+    "name": "validatorjs",
+    "repository": "https://github.com/mikeerickson/validatorjs.git",
+    "commit": "46928d706054b94821680c089de8b2a185830429"
+  },
+  {
+    "name": "wordwrapjs",
+    "repository": "https://github.com/75lb/wordwrapjs.git",
+    "commit": "a7555f4d13f16ee3babd2113ade130c41a77ee2d"
+  },
+  {
+    "name": "xml-js",
+    "repository": "https://github.com/nashwaan/xml-js.git",
+    "commit": "f0376f265c4f299100fb4766828ebf066a0edeec"
+  },
+  {
+    "name": "yamljs",
+    "repository": "https://github.com/jeremyfa/yaml.js.git",
+    "commit": "51a74dc0c39d78af7c64e12eafef2711f31abb27"
   }
 ]
