@@ -3558,7 +3558,7 @@ export const frameModel = (
       ((node.body !== undefined && getMayReadArguments(node.body)) ||
         node.parameters.some(getMayReadArguments))
     ) {
-      return `it reads arguments, which tells a call without ${omitted.name.getText()} from one that passes undefined, and tla-ts passes undefined`;
+      return `it reads arguments, and tla-ts can't leave ${omitted.name.getText()} out of a call, which arguments tells from a call that passes undefined`;
     }
     const found = findUnlisted(facts);
     const count = getListCount(facts);

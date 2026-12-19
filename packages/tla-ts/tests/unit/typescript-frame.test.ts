@@ -78,7 +78,7 @@ export const safe = () => !missed;
     "notes a function that reads arguments and takes %s",
     (parameter) => {
       expect(frameModel(getSource(parameter), "/project/optional.ts").notes).toContain(
-        "tla-ts calls no submit: it reads arguments, which tells a call without value from one that passes undefined, and tla-ts passes undefined",
+        "tla-ts calls no submit: it reads arguments, and tla-ts can't leave value out of a call, which arguments tells from a call that passes undefined",
       );
     },
   );
