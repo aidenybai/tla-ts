@@ -2752,12 +2752,9 @@ const loadFiles = (
         isIdentifier(literal.parent.expression) &&
         literal.parent.expression.text === "require",
     );
-    const typed = resolved.file === undefined ? undefined : getTypedFile(literal, fileName, system);
-    if (
-      resolved.file !== undefined &&
-      typed !== undefined &&
-      getRealPath(resolved.file) !== getRealPath(typed)
-    ) {
+    if (resolved.file === undefined || resolved.isCheckedFile) return resolved.file;
+    const typed = getTypedFile(literal, fileName, system);
+    if (typed !== undefined && getRealPath(resolved.file) !== getRealPath(typed)) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
         literal,
