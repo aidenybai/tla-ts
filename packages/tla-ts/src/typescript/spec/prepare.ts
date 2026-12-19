@@ -65,12 +65,14 @@ import {
   createJsTlaRuntime,
   getAgentSteps,
   getGlobalNames,
+  getPreparedRealm,
   getSchedulingReason,
   getScriptSteps,
   OOB_TEXT_PREFIX,
   PREPARED_FILE,
   readPrepared,
   readPreparedHost,
+  REALM_FILE,
   recordNodeRealm,
   ROOT,
   SCRIPT_STEPS,
@@ -419,7 +421,8 @@ export const prepareHostRuntime = (host: JsTlaHost) => {
 
 const OOB_TEXT_MIN_LENGTH = 4096;
 
-export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
+export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) => {
+  const prepared = host.prepared;
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const chunks: Uint8Array[] = [];
@@ -515,13 +518,14 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     } satisfies WrittenPreparedHost),
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
+  fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
 };
 
 export const prepareRuntime = (directory: string) => {
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
-    const realm = recordNodeRealm(prepared.realmQuery);
+    const realm = getPreparedRealm(prepared);
     const realmKey = getRuntimeRealmKey(realm);
     if (realmKey === prepared.realmKey) {
       applyPreparedModuleGlobals(realm, prepared);
