@@ -94,6 +94,20 @@ const LiveStatus = () => {
   );
 };
 
+interface ProjectBugCountProps {
+  name: string;
+}
+
+const LiveProjectBugCount = (props: ProjectBugCountProps) => {
+  const count =
+    liveContext.useParts().state?.bugs.filter((bug) => bug.project === props.name).length ?? 0;
+  return (
+    <span className="text-sm text-faint">
+      {count} {count === 1 ? "bug" : "bugs"} in this project
+    </span>
+  );
+};
+
 const LiveCount = () => {
   const live = liveContext.useParts();
   const project = live.state?.project;
@@ -122,12 +136,7 @@ const LiveCount = () => {
         ) : (
           <span className="font-serif text-2xl text-faint">Nothing yet</span>
         )}
-        {project && (
-          <span className="text-sm text-faint">
-            {live.state?.bugs.filter((bug) => bug.project === project.name).length ?? 0} bugs in
-            this project
-          </span>
-        )}
+        {project && <LiveProjectBugCount name={project.name} />}
       </div>
     </div>
   );
