@@ -3223,17 +3223,20 @@ export const createNativePorts = (program: Program): NativePorts => {
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
   const hasClockRead = program.context.environment.definitions.has("ClockRead@ESRuntime");
   const hasRandomCall = program.context.environment.definitions.has("RandomCall@ESRuntime");
+  const hostProcessKey =
+    program.context.environment.substitutions.get("HostProcess@ESRuntime") ??
+    "HostProcess@ESRuntime";
   let cachedHostProcessKnown: boolean | undefined;
   let cachedHostProcessKeys: Set<string> | undefined;
   const isHostProcessKnown = (): boolean => {
     if (cachedHostProcessKnown === undefined) {
-      cachedHostProcessKnown = callTla(program, "HostProcess@ESRuntime", ["known"]) === true;
+      cachedHostProcessKnown = callTla(program, hostProcessKey, ["known"]) === true;
     }
     return cachedHostProcessKnown;
   };
   const getHostProcessKeys = (): Set<string> => {
     if (cachedHostProcessKeys === undefined) {
-      const keysVal = callTla(program, "HostProcess@ESRuntime", ["keys"]);
+      const keysVal = callTla(program, hostProcessKey, ["keys"]);
       const set = new Set<string>();
       if (typeof keysVal === "object" && keysVal.kind === "Set") {
         for (let i = 0; i < keysVal.elements.length; i++) {
