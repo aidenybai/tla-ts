@@ -3021,6 +3021,69 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      "an operator",
+      "IF n = 0 THEN 0 ELSE LET rest == Sum(n - 1) IN n + rest",
+      [
+        "||line 4, col 11 to line 4, col 65 of module C: 1",
+        "|||line 4, col 14 to line 4, col 18 of module C: 1",
+        "|||line 4, col 44 to line 4, col 53 of module C: 1",
+        "||||line 4, col 11 to line 4, col 65 of module C: 3",
+        "|||||line 4, col 14 to line 4, col 18 of module C: 3",
+        "|||||line 4, col 44 to line 4, col 53 of module C: 2",
+        "|||||line 4, col 58 to line 4, col 65 of module C: 2",
+        "||||line 4, col 48 to line 4, col 52 of module C: 1",
+        "|||line 4, col 58 to line 4, col 65 of module C: 1",
+      ],
+    ],
+    [
+      "a recursive function",
+      "IF n = 0 THEN 0 ELSE LET g[k \\in 0..n] == IF k = 0 THEN Sum(n - 1) ELSE k + g[k - 1] IN g[n] - g[n - 1] + g[0]",
+      [
+        "||line 4, col 11 to line 4, col 120 of module C: 1",
+        "|||line 4, col 14 to line 4, col 18 of module C: 1",
+        "|||line 4, col 36 to line 4, col 94 of module C: 1",
+        "||||line 4, col 53 to line 4, col 94 of module C: 8",
+        "|||||line 4, col 56 to line 4, col 60 of module C: 8",
+        "|||||line 4, col 67 to line 4, col 76 of module C: 3",
+        "||||||line 4, col 11 to line 4, col 120 of module C: 39",
+        "|||||||line 4, col 14 to line 4, col 18 of module C: 39",
+        "|||||||line 4, col 36 to line 4, col 94 of module C: 12",
+        "||||||||line 4, col 53 to line 4, col 94 of module C: 54",
+        "|||||||||line 4, col 56 to line 4, col 60 of module C: 54",
+        "|||||||||line 4, col 67 to line 4, col 76 of module C: 36",
+        "|||||||||line 4, col 83 to line 4, col 94 of module C: 18",
+        "||||||||line 4, col 44 to line 4, col 47 of module C: 12",
+        "|||||||line 4, col 99 to line 4, col 120 of module C: 12",
+        "||||||line 4, col 71 to line 4, col 75 of module C: 3",
+        "|||||line 4, col 83 to line 4, col 94 of module C: 5",
+        "||||line 4, col 44 to line 4, col 47 of module C: 1",
+        "|||line 4, col 99 to line 4, col 120 of module C: 1",
+      ],
+    ],
+  ])(
+    "walks the body of a LET %s again under an instanced RECURSIVE operator, as TLC's CoverageHashTable stops only at a RECURSIVE operator",
+    async (_kind, body, lines) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nI == INSTANCE C\nInit == x = 0\nNext == UNCHANGED x\nInv == I!Sum(x + 3) = 6\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage: 1,
+        loadModule: (name) =>
+          name === "C"
+            ? `---- MODULE C ----\nEXTENDS Naturals\nRECURSIVE Sum(_)\nSum(n) == ${body}\n====`
+            : undefined,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual([
+        "line 7, col 8 to line 7, col 23 of module M: 1",
+        "|line 7, col 8 to line 7, col 19 of module M: 1",
+        ...lines,
+        "||line 7, col 14 to line 7, col 18 of module M: 1",
+      ]);
+    },
+  );
+
   it("charges the domain elements drawn up to the one whose body fails while TLC's toFcnRcd prints the function", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nF[i \\in {1, 2, 3}] == IF i = 3 THEN x' ELSE i\nInit == x = 0\nNext == x < 2 /\\ x' = F[0]\n====",

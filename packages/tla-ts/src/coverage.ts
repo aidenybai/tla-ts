@@ -536,9 +536,21 @@ export const buildCoverage = (
     return node;
   };
 
+  // TLC's CoverageHashTable stops only at a RECURSIVE operator on the walk, and SANY points a function's self-reference at its bound identifier.
+  const shouldStopAt = (definition: Definition) => {
+    if (definition.kind === "Operator")
+      return definition.isRecursive && walking.includes(definition);
+    for (let index = walking.length - 1; index >= 0; index--) {
+      const walked = walking[index];
+      if (walked === definition) return true;
+      if (walked.kind === "Operator" && walked.isRecursive) return false;
+    }
+    return false;
+  };
+
   const walkDefinition = (resolved: Resolved, operatorBodies?: (Expression | undefined)[]) => {
     const definition = resolved.definition;
-    if (walking.includes(definition)) return;
+    if (shouldStopAt(definition)) return;
     walking.push(definition);
     const names =
       definition.kind === "Function"
