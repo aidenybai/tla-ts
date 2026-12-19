@@ -52,6 +52,7 @@ export interface CheckerRuntime {
   printPrompt: (text: string, code?: number) => void;
   printed: number;
   warn: (code: number, text: string) => void;
+  hasWarned: boolean;
   isWarningEnabled: boolean;
   usedStartupRandom: boolean;
   isTool: boolean;
@@ -204,6 +205,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     printPrompt: () => {},
     printed: 0,
     warn: () => {},
+    hasWarned: false,
     isWarningEnabled: true,
     usedStartupRandom: false,
     isTool: false,
