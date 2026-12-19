@@ -1,0 +1,12 @@
+protobufjs=8.8.1 listening=http://172.31.2.11:39637
+server request GET /evil-a.proto from=172.31.2.11
+server request GET /evil-b.proto from=172.31.2.11
+serverClosed=true
+A before Object.prototype.toString.injected=undefined
+A after Object.prototype.toString.injected=x
+A own prop on built-in Object.prototype.toString=true
+B before typeof Object.prototype.hasOwnProperty.call=function
+B after typeof Object.prototype.hasOwnProperty.call=object
+B after Array.isArray(Object.prototype.hasOwnProperty.call)=true
+B direct hasOwnProperty.call threw: TypeError: Object.prototype.hasOwnProperty.call is not a function
+B subsequent protobuf.parse threw: TypeError: Object.prototype.hasOwnProperty.call is not a function

@@ -152,4 +152,5 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["ejs-filename-sourceurl-code-injection", "security"],
   ["roundcube-modcss-dns-ssrf", "security"],
   ["mailsplit-leaf-boundary-truncation", "security"],
+  ["protobufjs-option-path-inherited-write", "security"],
 ]);

@@ -581,6 +581,11 @@ const FEATURED_BUGS = [
     project: "@zone-eu/mailsplit",
     name: "mailsplit",
   },
+  {
+    slug: "protobufjs-option-path-inherited-write",
+    project: "protobufjs",
+    name: "protobufjs",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

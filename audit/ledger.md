@@ -1818,3 +1818,31 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `scannerSeesEveryByteRecipientSees`; trace in `.ts.trace.txt`.
   Dedupe: no prior mailsplit or GHSA-pggg-4f59-cwj6 mention in
   ledger/bugs/lane reports; earlier mailparser references unrelated.
+
+## protobufjs inherited-property option write — 2026-12-19
+
+- **`packages/website/bugs/protobufjs-option-path-inherited-write.md`** —
+  `protobufjs@8.8.1` (latest npm, published 2026-10-11T17:12:37Z). Exact
+  OSV query `{}`; package-wide separate `CVE-2026-144580` is unrelated
+  digit-leading field name issue. Installed `src/util.js:224-239`
+  `util.setProperty` rejects only `__proto__`/`prototype`/`constructor`
+  then descends `dst[part]` without own-property check; call chain
+  `src/parse.js:805,911-913`, `src/object.js:313-335` (and features
+  `288-294`), same code `dist/protobuf.js:8352`. Independent fresh
+  install live proof on non-loopback `172.31.2.11:39637`: payload A
+  `option (foo).toString.injected = "x"` set
+  `Object.prototype.toString.injected = "x"` (own prop true); payload B
+  `option (foo).hasOwnProperty.call = "x"` replaced
+  `Object.prototype.hasOwnProperty.call` with array, direct call and
+  subsequent `protobuf.parse` threw `TypeError: Object.prototype.hasOwnProperty.call is not a function`.
+  Script `audit/repro/protobufjs-util-setproperty-inherited-write.mjs` /
+  `.txt`; port `39637` closed. Upstream master still `8.8.1` and
+  unguarded on 2026-12-19; open PRs #2457 (2026-11-17) and #2472
+  (2026-12-05) add own-property check, neither merged. Honest CVSS 3.1
+  8.1 `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:H` (global state mutation +
+  process-wide DoS; no RCE/confidentiality proven); precondition
+  untrusted `.proto` schema options. Model
+  `ProtobufjsInheritedOptionWrite.tla.ts` violates
+  `parsingSchemaLeavesGlobalsIntact` after six states; trace in
+  `.ts.trace.txt`. Dedupe: only prior protobufjs mention was
+  lane-jsrce expression/sandbox negative, no prior option-path finding.
