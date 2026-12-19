@@ -1,0 +1,12 @@
+type Light = "red" | "green";
+
+let north: Light = "green";
+let east: Light = "red";
+
+export const switchNorth = () => {
+  north = north === "red" ? "green" : "red";
+};
+
+export const switchEast = () => {
+  east = east === "red" ? "green" : "red";
+};
