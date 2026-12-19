@@ -1,8 +1,10 @@
 import { createModuleArgumentError, defineOperator, getValue, overrideWithJava } from "./builtins";
 import { TlaEvaluationError } from "./errors";
 import type { Builtin } from "./evaluate";
+import { getHashMapOrder, getLongHash } from "./java-hash";
 import { parseJavaDouble } from "./java-string";
 import type { CheckerRuntime } from "./runtime";
+import { getTlcFingerprint } from "./tlc/fingerprint";
 import {
   getEnumeratedFactors,
   getNormalizedElements,
@@ -35,15 +37,23 @@ const getCount = (value: Value, position: string, name: string) => {
   return value;
 };
 
-const tossSubsets = (elements: Value[], picks: number, probability: number, random: JavaRandom) =>
-  createSet(
-    Array.from({ length: picks }, () => {
-      const subset = createSet(elements.filter(() => random.nextDouble() < probability));
-      // TLC's getRandomSetOfSubsets adds each subset to a HashSet, whose hashCode fingerprints it and so sorts every set it holds.
-      markNormalized(subset);
-      return subset;
-    }),
+// TLC's getRandomSetOfSubsets adds each subset to a HashSet sized picks * probability, whose hashCode fingerprints it and so sorts every set it holds, and returns the subsets unsorted in the HashSet's order.
+const tossSubsets = (elements: Value[], picks: number, probability: number, random: JavaRandom) => {
+  const subsets = new Map<bigint, Value>();
+  for (let pick = 0; pick < picks; pick++) {
+    const subset = createSet(elements.filter(() => random.nextDouble() < probability));
+    markNormalized(subset);
+    const fingerprint = getTlcFingerprint([subset]);
+    if (!subsets.has(fingerprint)) subsets.set(fingerprint, subset);
+  }
+  return createEnumeratedSet(
+    getHashMapOrder(
+      subsets.values(),
+      (subset) => getLongHash(getTlcFingerprint([subset])),
+      Math.trunc(picks * probability),
+    ),
   );
+};
 
 const getRandomSetOfSubsets = (args: Value[], runtime: CheckerRuntime) => {
   const name = "RandomSetOfSubsets";

@@ -825,6 +825,24 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     },
   );
 
+  it.each([
+    ["RandomSetOfSubsets(4, 2, 1..6)", 5n, "{1, 4, 5}"],
+    ["RandomSetOfSubsets(4, 2, 1..6)", 13n, "{3, 5, 6}"],
+    ["RandomSetOfSubsets(40, 3, 1..8)", 9n, "{2, 5, 8}"],
+  ])(
+    "searches %s with seed %s in the order of TLC's HashSet of subsets",
+    async (expression, seed, first) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Randomization\nVARIABLE x\nInit == x = 0 /\\ 0 \\in ${expression}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+        seed,
+      });
+      expect(result.failure?.message).toBe(
+        `Attempted to check equality of the set ${first} with the value:\n0`,
+      );
+    },
+  );
+
   it("draws once for a constant TLCEval in the next-state relation", async () => {
     const result = await check({
       source:
