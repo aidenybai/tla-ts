@@ -298,10 +298,18 @@ export const PROMISE_BITS = WEAK_MAP_BITS + PAGE_SIZE / 32;
 export const WEAK_CLASS_BITS = PROMISE_BITS + PAGE_SIZE / 32;
 export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
-export const EDGE_STARTS = REJECTION_BITS + PAGE_SIZE / 32;
+export const CLOCK_BITS = REJECTION_BITS + PAGE_SIZE / 32;
+export const EDGE_STARTS = CLOCK_BITS + PAGE_SIZE / 32;
 
 const hasRejectionBits = (edges: Int32Array) => {
-  for (let word = REJECTION_BITS; word < EDGE_STARTS; word++) {
+  for (let word = REJECTION_BITS; word < CLOCK_BITS; word++) {
+    if (edges[word] !== 0) return true;
+  }
+  return false;
+};
+
+const hasClockBits = (edges: Int32Array) => {
+  for (let word = CLOCK_BITS; word < EDGE_STARTS; word++) {
     if (edges[word] !== 0) return true;
   }
   return false;
@@ -328,6 +336,7 @@ export class CanonicalPage implements FunctionValue {
   made: Value[] | undefined = undefined;
   origin: CanonicalPage | undefined = undefined;
   hasRejection: boolean;
+  hasClock: boolean;
 
   constructor(
     edges: Int32Array,
@@ -353,6 +362,7 @@ export class CanonicalPage implements FunctionValue {
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
     this.hasRejection = hasRejectionBits(edges);
+    this.hasClock = hasClockBits(edges);
   }
 
   get range(): Value[] {
@@ -3376,16 +3386,14 @@ const sortWrittenPairsUnlessFailing = (pairs: [Value, Value][]) =>
 
 // Array#sort can skip the pair of typed model values that TLC's FcnRcdValue#sort fails on.
 export const createWrittenFunction = (pairs: [Value, Value][]) =>
-  pairs.some((pair) => hasLazyPart(pair[0]))
-    ? sortWrittenPairsLikeTlc(pairs)
-    : isTypedModelValueCreated
-      ? sortWrittenPairsUnlessFailing(pairs)
-      : computeLikeTlcOnFailure(
-          createSortedWrittenFunction,
-          sortWrittenPairsUnlessFailing,
-          pairs,
-          undefined,
-        );
+  pairs.some((pair) => hasLazyPart(pair[0])) || isTypedModelValueCreated
+    ? sortWrittenPairsUnlessFailing(pairs)
+    : computeLikeTlcOnFailure(
+        createSortedWrittenFunction,
+        sortWrittenPairsUnlessFailing,
+        pairs,
+        undefined,
+      );
 
 class IntervalElements extends Array<Value> {
   static override get [Symbol.species]() {
@@ -7319,11 +7327,41 @@ const findExceptPosition = (finite: FunctionValue, key: Value) =>
     ? getFieldSlots(key)[finite.shape]
     : findKeyIndexLikeTlc(finite, key, describeExceptKey);
 
-export const updateFunction = (
+interface ExceptScan {
+  functionValue: FunctionValue;
+  key: Value;
+}
+
+// TLC's RecordValue#equals fails on a tuple or a function that the other values' equals convert, so a key comparison can fail with the key as receiver only where the key holds a record.
+const holdsRecord = (value: Value): boolean => {
+  if (typeof value !== "object" || value.kind === "ModelValue") return false;
+  if (value.kind === "Set") {
+    const elements = value.elements;
+    for (let index = 0; index < elements.length; index++) {
+      if (holdsRecord(elements[index])) return true;
+    }
+    return false;
+  }
+  if (value.kind !== "Function") return true;
+  if (value.functionClass === "record") return true;
+  const range = value.range;
+  for (let index = 0; index < range.length; index++) {
+    if (holdsRecord(range[index])) return true;
+  }
+  if (value.functionClass === "tuple") return false;
+  const domain = value.domain;
+  for (let index = 0; index < domain.length; index++) {
+    if (holdsRecord(domain[index])) return true;
+  }
+  return false;
+};
+
+const updateFunctionAt = (
   functionValue: Value,
   path: Value[],
   depth: number,
   getNewValue: (previous: Value) => Value,
+  scans: ExceptScan[] | undefined,
 ): Value => {
   if (depth === path.length) return getNewValue(functionValue);
   if (
@@ -7337,20 +7375,68 @@ export const updateFunction = (
       : copyLazyFunction(functionValue, path, depth, getNewValue(selected));
   }
   const finite = getExceptTarget(functionValue);
-  const position = findExceptPosition(finite, path[depth]);
+  const key = path[depth];
+  const position = findExceptPosition(finite, key);
   if (position === -1) return finite;
+  if (
+    scans !== undefined &&
+    finite.functionClass === undefined &&
+    !isIntervalDomain(finite.domain) &&
+    holdsRecord(key)
+  ) {
+    scans.push({ functionValue: finite, key });
+  }
   if (!(finite instanceof CanonicalPage)) {
     return setFunctionValue(
       finite,
       position,
-      updateFunction(finite.range[position], path, depth + 1, getNewValue),
+      updateFunctionAt(finite.range[position], path, depth + 1, getNewValue, scans),
     );
   }
   return writePageRecord(
     finite,
     position,
-    updateFunction(getPageRecord(finite, position), path, depth + 1, getNewValue),
+    updateFunctionAt(getPageRecord(finite, position), path, depth + 1, getNewValue, scans),
   );
+};
+
+// TLC's FcnRcdValue#takeExcept finds each key again, after the new value, with the key as the receiver of equals.
+const scanKeysLikeTakeExcept = (scan: ExceptScan) => {
+  const key = scan.key;
+  const keys = getWrittenKeys(scan.functionValue);
+  for (let index = 0; index < keys.length; index++) {
+    const domainKey = keys[index];
+    if (callTracedMethod(key, () => equalsLikeTlc(key, domainKey))) return;
+  }
+};
+
+export const updateFunction = (
+  functionValue: Value,
+  path: Value[],
+  depth: number,
+  getNewValue: (previous: Value) => Value,
+): Value => {
+  let isRecordKeyed = false;
+  for (let index = depth; index < path.length && !isRecordKeyed; index++) {
+    isRecordKeyed = holdsRecord(path[index]);
+  }
+  if (!isRecordKeyed) return updateFunctionAt(functionValue, path, depth, getNewValue, undefined);
+  const scans: ExceptScan[] = [];
+  let isFound = false;
+  const updated = updateFunctionAt(
+    functionValue,
+    path,
+    depth,
+    (previous) => {
+      isFound = true;
+      return getNewValue(previous);
+    },
+    scans,
+  );
+  if (isFound) {
+    for (let index = 0; index < scans.length; index++) scanKeysLikeTakeExcept(scans[index]);
+  }
+  return updated;
 };
 
 // TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source of the value it updates.
@@ -7799,7 +7885,7 @@ const BYTE_HASHES = Int32Array.from({ length: 256 }, (_unused, code) =>
 export const getNumberHash = (value: number) =>
   value >= 0 && value < 256 ? BYTE_HASHES[value] : finalizeHash(value ^ 0x5bd1e995);
 
-const TUPLE_KEY_LIMIT = 8192;
+const TUPLE_KEY_LIMIT = 1024;
 const TUPLE_KEY_HASHES = Int32Array.from({ length: TUPLE_KEY_LIMIT }, (_unused, index) =>
   finalizeHash((index + 1) ^ 0x5bd1e995),
 );

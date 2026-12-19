@@ -1,15 +1,19 @@
-import { defineContextOperator, getValue } from "./builtins";
+import type { Expression } from "./ast";
+import { defineContextOperator, defineLazyOperator, getThunk, getValue } from "./builtins";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
-import { type Context, getStartupValue } from "./evaluate";
+import { type Context, evaluate, getStartupValue, NULL_STATE } from "./evaluate";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "./js-tla-frames";
 import { createField, FIELDS, type Field } from "./step-engine/heap";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
+import { permuteValue, type Images } from "./symmetry";
 import {
   applyFunction,
   CanonicalPage,
+  CLOCK_BITS,
+  compareValues,
   createChangedFunction,
   createFunction,
   createModelValue,
@@ -35,6 +39,9 @@ import {
   isCanonical,
   isCanonicalPage,
   isElementOf,
+  isFunctionValue,
+  isModelValue as isTlaModelValue,
+  isSetValue,
   isUnfingerprintableHash,
   isWrittenSlot,
   markCanonical,
@@ -46,6 +53,7 @@ import {
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
+  type ModelValue,
   type Value,
   VALUE_UNSHARED,
   valuesEqual,
@@ -61,6 +69,7 @@ interface Realm {
   environments: number;
   context: Context | undefined;
   isClockScan: boolean;
+  foundClock: boolean;
 }
 
 const createUnkeptError = (what: string) =>
@@ -185,6 +194,53 @@ const toRecord = (record: Value, fields: [string, Value][]) =>
   })
     ? record
     : createRecord(fields);
+
+const TRACE_FIELD = createField("trace");
+
+type FieldChange = readonly [Field, (inner: Value, record: Value) => Value];
+
+const exceptField1 = (
+  record: Value,
+  field: Field,
+  change: (inner: Value, record: Value) => Value,
+) => {
+  const functionValue = toFiniteFunction(record);
+  const shape = functionValue.shape > 0 ? functionValue.shape : getShape(functionValue);
+  const index = shape > 0 ? field.slots[shape] : findFieldIndex(functionValue.domain, field.name);
+  if (index === -1) {
+    return functionValue.writtenKeys === undefined
+      ? functionValue
+      : createChangedFunction(functionValue, functionValue.range.slice());
+  }
+  const previous = functionValue.range[index];
+  const changed = change(previous, record);
+  if (changed === previous && functionValue.writtenKeys === undefined) return functionValue;
+  const range = functionValue.range.slice();
+  range[index] = changed;
+  return createChangedFunction(functionValue, range);
+};
+
+const exceptByFields = (record: Value, changes: readonly FieldChange[]) => {
+  const functionValue = toFiniteFunction(record);
+  const shape = functionValue.shape > 0 ? functionValue.shape : getShape(functionValue);
+  const domain = functionValue.domain;
+  const origRange = functionValue.range;
+  let range: Value[] | undefined;
+  for (let i = 0; i < changes.length; i++) {
+    const entry = changes[i];
+    const field = entry[0];
+    const index = shape > 0 ? field.slots[shape] : findFieldIndex(domain, field.name);
+    if (index === -1) continue;
+    const previous = origRange[index];
+    const changed = entry[1](previous, record);
+    if (changed === previous) continue;
+    range ??= origRange.slice();
+    range[index] = changed;
+  }
+  return range === undefined && functionValue.writtenKeys === undefined
+    ? functionValue
+    : createChangedFunction(functionValue, range ?? origRange.slice());
+};
 
 const except = (record: Value, changes: Record<string, (inner: Value, record: Value) => Value>) => {
   const functionValue = toFiniteFunction(record);
@@ -565,6 +621,22 @@ const setClassBits = (edges: Int32Array, source: Value, slot: number) => {
   if (ENTRY_CLASSES.has(objectClass)) setSlotBit(edges, ENTRY_CLASS_BITS, slot);
 };
 
+const copySingleBitRange = (
+  edges: Int32Array,
+  from: Int32Array,
+  bits: number,
+  first: number,
+  end: number,
+) => {
+  const firstWord = first >> 5;
+  const lastWord = (end - 1) >> 5;
+  for (let word = firstWord; word <= lastWord; word++) {
+    const low = word === firstWord ? first & 31 : 0;
+    const high = word === lastWord ? (end - 1) & 31 : 31;
+    edges[bits + word] |= from[bits + word] & ((-1 >>> (31 - high + low)) << low);
+  }
+};
+
 const copySlotBits = (edges: Int32Array, from: Int32Array, first: number, end: number) => {
   const firstWord = first >> 5;
   const lastWord = (end - 1) >> 5;
@@ -625,14 +697,21 @@ const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
     const id = getNumber(value, FIELDS.id);
     if (id > realm.objects) pushRef(id, refs, path);
   } else if (
-    realm.isClockScan &&
+    typeof value === "object" &&
+    value.kind === "Function" &&
+    value.domain.length >= 3 &&
     hasField(value, FIELDS.host) &&
     get(value, FIELDS.host) === "clock"
   ) {
     const positive = getNumber(value, FIELDS.p);
     const negative = getNumber(value, FIELDS.n);
-    if (positive !== 0) pushRef(positive, refs, path);
-    if (negative !== 0) pushRef(negative, refs, path);
+    if (positive !== 0 || negative !== 0) {
+      realm.foundClock = true;
+      if (realm.isClockScan) {
+        if (positive !== 0) pushRef(positive, refs, path);
+        if (negative !== 0) pushRef(negative, refs, path);
+      }
+    }
   }
 };
 
@@ -752,6 +831,9 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Module hostGlobal",
   "Module hrtimeGet",
   "Module textEncoderGet",
+  "Module bufferGet",
+  "Module bufferFrom",
+  "Module bufferInstanceGet",
   "Module performanceNow",
   "Module replaceableGet",
   "Module replaceableSet",
@@ -1026,6 +1108,7 @@ const framesRefs = (frames: Value, realm: Realm, refs: number[], path: Path) =>
 const reactionRefs = (reaction: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(reaction, FIELDS.capability, realm, refs, path, capabilityRefs);
   fieldRefs(reaction, FIELDS.handler, realm, refs, path, maybeRef);
+  fieldRefs(reaction, FIELDS.contextFrame, realm, refs, path, maybeRef);
 };
 
 const reactionListRefs = (list: Value, realm: Realm, refs: number[], path: Path) =>
@@ -1424,6 +1507,7 @@ const moduleRefs = (module: Value, realm: Realm, refs: number[], path: Path) => 
 const IN_PLACE = 1;
 const EDGES_UNMOVED = 2;
 const BY_RECORD = 4;
+const HAS_CLOCK = 8;
 
 interface HeapWalk {
   numbers: Int32Array;
@@ -1510,6 +1594,7 @@ export const createCanonicalOut = (
       environments: numbers[1],
       context: undefined,
       isClockScan: false,
+      foundClock: false,
     },
     objectCount: numbers[2],
     environmentCount: numbers[3],
@@ -1663,7 +1748,11 @@ const createSuspendedChanges = (
     });
   };
   const renameFrames = (frames: Value) => mapTuple(frames, renameFrame);
-  const reactionChanges = { capability: renameCapability, handler: renameMaybe };
+  const reactionChanges = {
+    capability: renameCapability,
+    handler: renameMaybe,
+    contextFrame: renameMaybe,
+  };
   const renameReactions = (reactions: Value) =>
     mapTuple(reactions, (reaction) => except(reaction, reactionChanges));
   const pendingPromiseChanges = {
@@ -1746,11 +1835,12 @@ const canonicalStateOf = (
   const objs = get(state, FIELDS.objs);
   const envs = get(state, FIELDS.envs);
   const initialObjs = get(initial, FIELDS.objs);
-  const realm = {
+  const realm: Realm = {
     objects: getNumber(initialObjs, FIELDS.size),
     environments: getNumber(get(initial, FIELDS.envs), FIELDS.size),
     context,
     isClockScan: false,
+    foundClock: false,
   };
   const pages = getList(get(objs, FIELDS.pages));
   const initialPages = getList(get(initialObjs, FIELDS.pages));
@@ -1990,26 +2080,41 @@ const canonicalStateOf = (
     let flags = 0;
     if (page === undefined) {
       refs.length = 0;
+      realm.foundClock = false;
       if (node < 0) environmentRefs(getEnvironment(-node), realm, refs, path);
       else {
         const object = getObject(node);
         objectRefs(object, realm, refs, path);
-        isWeakMap = getString(object, FIELDS.class) === "weakMap";
-        isWeak = WEAK_CLASSES.has(getString(object, FIELDS.class));
+        const objectClass = getString(object, FIELDS.class);
+        isWeakMap = objectClass === "weakMap";
+        isWeak = WEAK_CLASSES.has(objectClass);
+        if (!realm.foundClock) {
+          if (CLOCK_DATA_CLASSES.has(objectClass)) {
+            if (hasClockValue(get(get(object, FIELDS.slots), FIELDS.data))) realm.foundClock = true;
+          } else if (isWeakMap) {
+            const data = toFiniteFunction(get(get(object, FIELDS.slots), FIELDS.weakMapData));
+            const range = data.range;
+            for (let index = 0; index < range.length; index++) {
+              if (hasClockValue(range[index])) {
+                realm.foundClock = true;
+                break;
+              }
+            }
+          }
+        }
       }
       walkedLocations.set(node, sortLocated(nodeLocations));
       nodeLocations.length = 0;
-      flags = BY_RECORD | reachEdges(walk, number, refs, 0, refs.length);
+      flags =
+        BY_RECORD |
+        reachEdges(walk, number, refs, 0, refs.length) |
+        (realm.foundClock ? HAS_CLOCK : 0);
     } else {
       const slot = getSlot(node);
       const edgeStart = EDGE_STARTS + slot;
-      flags = reachEdges(
-        walk,
-        number,
-        page.edges,
-        page.edges[edgeStart],
-        page.edges[edgeStart + 1],
-      );
+      flags =
+        reachEdges(walk, number, page.edges, page.edges[edgeStart], page.edges[edgeStart + 1]) |
+        (hasSlotBit(page.edges, CLOCK_BITS, slot) ? HAS_CLOCK : 0);
       isWeakMap = hasSlotBit(page.edges, WEAK_MAP_BITS, slot);
       isWeak = node > 0 && hasSlotBit(page.edges, WEAK_CLASS_BITS, slot);
     }
@@ -2043,6 +2148,7 @@ const canonicalStateOf = (
       );
     maybeRef(get(state, FIELDS.hostHandler), realm, into, rootPath);
     maybeRef(get(state, FIELDS.hostImport), realm, into, rootPath);
+    maybeRef(get(state, FIELDS.contextFrame), realm, into, rootPath);
     return { first, end };
   };
   const roots: number[] = [];
@@ -2197,7 +2303,7 @@ const canonicalStateOf = (
         isHeldBy((refs) => moduleRefs(value, realm, refs, rootPath)),
       );
       if (module !== -1) return `the state's module ${module + 1}`;
-      const field = [FIELDS.hostHandler, FIELDS.hostImport].find((name) =>
+      const field = [FIELDS.hostHandler, FIELDS.hostImport, FIELDS.contextFrame].find((name) =>
         isHeldBy((refs) => maybeRef(get(state, name), realm, refs, rootPath)),
       );
       return field === undefined ? "a field of the state" : `the state's ${field.name}`;
@@ -2244,33 +2350,49 @@ const canonicalStateOf = (
       renameEnvironment,
       renameValues,
     ));
-  const descriptorChanges = { value: renameMaybe, get: renameMaybe, set: renameMaybe };
-  const renameDescriptor = (descriptor: Value) => except(descriptor, descriptorChanges);
-  const initChanges = { init: renameMaybe, initializers: renameValues };
+  const descriptorFieldChanges: readonly FieldChange[] = [
+    [FIELDS.value, renameMaybe],
+    [FIELDS.get, renameMaybe],
+    [FIELDS.set, renameMaybe],
+  ];
+  const renameDescriptor = (descriptor: Value) =>
+    exceptByFields(descriptor, descriptorFieldChanges);
+  const initFieldChanges: readonly FieldChange[] = [
+    [FIELDS.init, renameMaybe],
+    [FIELDS.initializers, renameValues],
+  ];
   const renameElement = (element: Value) => {
-    const renamed = except(element, descriptorChanges);
-    return hasField(element, FIELDS.init) ? except(renamed, initChanges) : renamed;
+    const renamed = exceptByFields(element, descriptorFieldChanges);
+    return hasField(element, FIELDS.init) ? exceptByFields(renamed, initFieldChanges) : renamed;
   };
   const renameElements = (list: Value) => mapTuple(list, renameElement);
   const renameInitializers = (inner: Value) =>
     isModelValue(inner, "Empty") ? inner : renameValues(inner);
-  const plainChanges = {
-    initializers: renameValues,
-    trace: (trace: Value) => toRecord(trace, [["dropped", true]]),
-  };
-  const viewChanges = { buffer: renameMaybe };
+  const plainFieldChanges: readonly FieldChange[] = [
+    [FIELDS.initializers, renameValues],
+    [TRACE_FIELD, (trace: Value) => toRecord(trace, [["dropped", true]])],
+  ];
   const fromAsyncChanges = Object.fromEntries(
     FROM_ASYNC_VALUE_SLOTS.map((field) => [field.name, renameMaybe]),
   );
   const finallyChanges = { onFinally: renameValue, c: renameValue };
   const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field.name, renameMaybe]));
-  const functionChanges = {
-    env: renameEnvironment,
-    home: renameMaybe,
-    fields: renameElements,
-    privateMethods: renameElements,
-    initializers: renameInitializers,
-  };
+  const functionFieldChanges: readonly FieldChange[] = [
+    [FIELDS.env, renameEnvironment],
+    [FIELDS.home, renameMaybe],
+    [FIELDS.fields, renameElements],
+    [FIELDS.privateMethods, renameElements],
+    [FIELDS.initializers, renameInitializers],
+  ];
+  const boundFieldChanges: readonly FieldChange[] = [
+    [FIELDS.target, renameValue],
+    [FIELDS.this, renameMaybe],
+    [FIELDS.args, renameValues],
+  ];
+  const proxyFieldChanges: readonly FieldChange[] = [
+    [FIELDS.target, renameMaybe],
+    [FIELDS.handler, renameMaybe],
+  ];
   const getDroppedBefore = (iterator: Value) => {
     const slots = get(iterator, FIELDS.slots);
     const collection = get(slots, FIELDS.collection);
@@ -2291,14 +2413,18 @@ const canonicalStateOf = (
   const renameSlots = (object: Value) => {
     const objectClass = getString(object, FIELDS.class);
     const slots = get(object, FIELDS.slots);
-    if (PLAIN_CLASSES.has(objectClass)) return except(slots, plainChanges);
-    if (VIEW_CLASSES.has(objectClass)) return except(slots, viewChanges);
+    if (PLAIN_CLASSES.has(objectClass)) {
+      const slotsFn = toFiniteFunction(slots);
+      if (slotsFn.domain.length === 0 && slotsFn.writtenKeys === undefined) return slotsFn;
+      return exceptByFields(slotsFn, plainFieldChanges);
+    }
+    if (VIEW_CLASSES.has(objectClass)) return exceptField1(slots, FIELDS.buffer, renameMaybe);
     if (INTL_CLASSES.has(objectClass)) return except(slots, intlChanges);
     switch (objectClass) {
       case "function":
-        return except(slots, functionChanges);
+        return exceptByFields(slots, functionFieldChanges);
       case "bound":
-        return except(slots, { target: renameValue, this: renameMaybe, args: renameValues });
+        return exceptByFields(slots, boundFieldChanges);
       case "map":
         return except(slots, {
           mapData: (inner) =>
@@ -2435,7 +2561,7 @@ const canonicalStateOf = (
         return slots;
       }
       default:
-        return except(slots, { target: renameMaybe, handler: renameMaybe });
+        return exceptByFields(slots, proxyFieldChanges);
     }
   };
   const renameProps = (props: Value) => {
@@ -2469,37 +2595,45 @@ const canonicalStateOf = (
     }
     return setFunctionClass(createSortedFunction(keys, kept), buckets.functionClass);
   };
-  const objectChanges = {
-    proto: renameMaybe,
-    props: renameProps,
-    privs: renameElements,
-    slots: (_slots: Value, object: Value) => renameSlots(object),
-  };
-  const renameObject = (object: Value) => except(object, objectChanges);
-  const bindingChanges = { value: renameMaybe };
-  const renameBinding = (binding: Value) => except(binding, bindingChanges);
+  const objectFieldChanges: readonly FieldChange[] = [
+    [FIELDS.proto, renameMaybe],
+    [FIELDS.props, renameProps],
+    [FIELDS.privs, renameElements],
+    [FIELDS.slots, (_slots: Value, object: Value) => renameSlots(object)],
+  ];
+  const renameObject = (object: Value) => exceptByFields(object, objectFieldChanges);
+  const renameBinding = (binding: Value) => exceptField1(binding, FIELDS.value, renameMaybe);
   const renameBindings = (bindings: Value) => mapRange(bindings, renameBinding);
-  const declarativeChanges = { outer: renameEnvironment, b: renameBindings };
-  const functionEnvironmentChanges = {
-    outer: renameEnvironment,
-    b: renameBindings,
-    this: renameMaybe,
-    fn: renameValue,
-    newTarget: renameMaybe,
-  };
-  const objectEnvironmentChanges = { outer: renameEnvironment, obj: renameValue };
-  const globalChanges = { outer: renameEnvironment, this: renameMaybe };
+  const declarativeFieldChanges: readonly FieldChange[] = [
+    [FIELDS.outer, renameEnvironment],
+    [FIELDS.b, renameBindings],
+  ];
+  const functionEnvironmentFieldChanges: readonly FieldChange[] = [
+    [FIELDS.outer, renameEnvironment],
+    [FIELDS.b, renameBindings],
+    [FIELDS.this, renameMaybe],
+    [FIELDS.fn, renameValue],
+    [FIELDS.newTarget, renameMaybe],
+  ];
+  const objectEnvironmentFieldChanges: readonly FieldChange[] = [
+    [FIELDS.outer, renameEnvironment],
+    [FIELDS.obj, renameValue],
+  ];
+  const globalFieldChanges: readonly FieldChange[] = [
+    [FIELDS.outer, renameEnvironment],
+    [FIELDS.this, renameMaybe],
+  ];
   const renameEnvironmentRecord = (environment: Value) => {
     const kind = getString(environment, FIELDS.kind);
-    return except(
+    return exceptByFields(
       environment,
       kind === "declarative" || kind === "catch" || kind === "module"
-        ? declarativeChanges
+        ? declarativeFieldChanges
         : kind === "function"
-          ? functionEnvironmentChanges
+          ? functionEnvironmentFieldChanges
           : kind === "object"
-            ? objectEnvironmentChanges
-            : globalChanges,
+            ? objectEnvironmentFieldChanges
+            : globalFieldChanges,
     );
   };
   let pageScratch = new Int32Array(EDGE_NODES + 4 * PAGE_SIZE);
@@ -2759,7 +2893,10 @@ const canonicalStateOf = (
               for (let kept = slot; kept < end; kept++) {
                 setClassBits(pageScratch, slots.sources[kept], kept);
               }
+              copySingleBitRange(pageScratch, keptPage.edges, CLOCK_BITS, slot, end);
             } else copySlotBits(pageScratch, nodePage.edges, slot, end);
+          } else {
+            copySingleBitRange(pageScratch, (nodePage ?? keptPage).edges, CLOCK_BITS, slot, end);
           }
           slot = end - 1;
           continue;
@@ -2789,13 +2926,26 @@ const canonicalStateOf = (
           (flags & BY_RECORD) !== 0,
           isKeptPage ? keptPage : nodePage,
         );
+        if (isWalked) {
+          if ((flags & HAS_CLOCK) !== 0) setSlotBit(pageScratch, CLOCK_BITS, slot);
+        } else if (isKeptPage) {
+          if (hasSlotBit(keptPage.edges, CLOCK_BITS, getSlot(node))) {
+            setSlotBit(pageScratch, CLOCK_BITS, slot);
+          }
+        } else if (nodePage !== undefined) {
+          if (hasSlotBit(nodePage.edges, CLOCK_BITS, getSlot(node))) {
+            setSlotBit(pageScratch, CLOCK_BITS, slot);
+          }
+        } else if (walk === environmentWalk && hasClockInEnvironment(slots.sources[slot])) {
+          setSlotBit(pageScratch, CLOCK_BITS, slot);
+        }
         if (walk !== objectWalk) continue;
         if (nodePage === undefined) {
           setClassBits(pageScratch, slots.sources[slot], slot);
           continue;
         }
         const nodeSlot = getSlot(node);
-        for (let bits = PROMISE_BITS; bits < EDGE_STARTS; bits += PAGE_SIZE / 32) {
+        for (let bits = PROMISE_BITS; bits < CLOCK_BITS; bits += PAGE_SIZE / 32) {
           if (hasSlotBit(nodePage.edges, bits, nodeSlot)) setSlotBit(pageScratch, bits, slot);
         }
       }
@@ -2870,6 +3020,7 @@ const canonicalStateOf = (
     required: (inner) => mapRange(inner, (entry) => except(entry, { module: renameValue })),
     hostHandler: renameMaybe,
     hostImport: renameMaybe,
+    contextFrame: renameMaybe,
     modules: (inner) =>
       isEveryModuleRefKept
         ? inner
@@ -3076,9 +3227,35 @@ const HOST_SLOTS = FIELDS.host.slots;
 const VALUE_SLOTS = FIELDS.value.slots;
 const GET_SLOTS = FIELDS.get.slots;
 const SET_SLOTS = FIELDS.set.slots;
+const PROTO_SLOTS = FIELDS.proto.slots;
+const PROPS_SLOTS = FIELDS.props.slots;
+const PRIVS_SLOTS = FIELDS.privs.slots;
+const CLASS_SLOTS = FIELDS.class.slots;
+const SLOTS_SLOTS = FIELDS.slots.slots;
+const KIND_SLOTS = FIELDS.kind.slots;
+const B_SLOTS = FIELDS.b.slots;
+
+const hasClockValue = (value: Value): boolean => {
+  if (typeof value !== "object" || value.kind !== "Function" || value.domain.length < 3) {
+    return false;
+  }
+  const shape = value.shape;
+  let hostIndex: number;
+  if (shape > 0) {
+    hostIndex = HOST_SLOTS[shape];
+  } else if (value.functionClass === "tuple") {
+    return false;
+  } else {
+    const resolvedShape = getShape(value);
+    hostIndex =
+      resolvedShape > 0 ? HOST_SLOTS[resolvedShape] : findFieldIndex(value.domain, "host");
+  }
+  if (hostIndex === -1 || value.range[hostIndex] !== "clock") return false;
+  return getNumber(value, FIELDS.p) !== 0 || getNumber(value, FIELDS.n) !== 0;
+};
 
 const clockRef = (value: Value, refs: number[]) => {
-  if (typeof value !== "object" || value.kind !== "Function") return;
+  if (typeof value !== "object" || value.kind !== "Function" || value.domain.length < 3) return;
   const shape = value.shape;
   let hostIndex: number;
   if (shape > 0) {
@@ -3095,6 +3272,16 @@ const clockRef = (value: Value, refs: number[]) => {
   const negative = getNumber(value, FIELDS.n);
   if (positive !== 0) refs.push(positive);
   if (negative !== 0) refs.push(negative);
+};
+
+const CLOCK_SCAN_REFS: number[] = [];
+
+const hasClockInEnvironment = (environment: Value): boolean => {
+  CLOCK_SCAN_REFS.length = 0;
+  clockEnvironmentRefs(environment, CLOCK_SCAN_REFS);
+  const found = CLOCK_SCAN_REFS.length > 0;
+  CLOCK_SCAN_REFS.length = 0;
+  return found;
 };
 
 const isSameCanonicalSlot = (left: CanonicalPage, right: CanonicalPage, slot: number) => {
@@ -3124,8 +3311,45 @@ const clockObjectRefs = (
   path: Path,
   isInitial: boolean,
 ): boolean => {
-  clockRef(get(object, FIELDS.proto), refs);
-  const props = toFiniteFunction(get(object, FIELDS.props));
+  let protoVal: Value;
+  let propsVal: Value;
+  let privs: Value;
+  let objectClass: string;
+  let slots: Value;
+  if (typeof object === "object" && object.kind === "Function") {
+    const objShape = object.shape > 0 ? object.shape : getShape(object);
+    if (objShape > 0) {
+      const objRange = object.range;
+      const protoIdx = PROTO_SLOTS[objShape];
+      const propsIdx = PROPS_SLOTS[objShape];
+      const privsIdx = PRIVS_SLOTS[objShape];
+      const classIdx = CLASS_SLOTS[objShape];
+      const slotsIdx = SLOTS_SLOTS[objShape];
+      protoVal = protoIdx !== -1 ? objRange[protoIdx] : get(object, FIELDS.proto);
+      propsVal = propsIdx !== -1 ? objRange[propsIdx] : get(object, FIELDS.props);
+      privs = privsIdx !== -1 ? objRange[privsIdx] : get(object, FIELDS.privs);
+      const classVal = classIdx !== -1 ? objRange[classIdx] : get(object, FIELDS.class);
+      if (typeof classVal !== "string") throw new TlaEvaluationError("class isn't a string");
+      objectClass = classVal;
+      slots = slotsIdx !== -1 ? objRange[slotsIdx] : get(object, FIELDS.slots);
+    } else {
+      protoVal = get(object, FIELDS.proto);
+      propsVal = get(object, FIELDS.props);
+      privs = get(object, FIELDS.privs);
+      objectClass = getString(object, FIELDS.class);
+      slots = get(object, FIELDS.slots);
+    }
+  } else {
+    protoVal = get(object, FIELDS.proto);
+    propsVal = get(object, FIELDS.props);
+    privs = get(object, FIELDS.privs);
+    objectClass = getString(object, FIELDS.class);
+    slots = get(object, FIELDS.slots);
+  }
+  if (typeof protoVal === "object" && protoVal.kind === "Function" && protoVal.domain.length >= 3) {
+    clockRef(protoVal, refs);
+  }
+  const props = toFiniteFunction(propsVal);
   const propsRange = props.range;
   for (let bucketIndex = 0; bucketIndex < propsRange.length; bucketIndex++) {
     const bucket = toFiniteFunction(propsRange[bucketIndex]);
@@ -3142,6 +3366,7 @@ const clockObjectRefs = (
             if (
               typeof v === "object" &&
               v.kind === "Function" &&
+              v.domain.length >= 3 &&
               (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
             ) {
               clockRef(v, refs);
@@ -3153,6 +3378,7 @@ const clockObjectRefs = (
             if (
               typeof v === "object" &&
               v.kind === "Function" &&
+              v.domain.length >= 3 &&
               (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
             ) {
               clockRef(v, refs);
@@ -3164,6 +3390,7 @@ const clockObjectRefs = (
             if (
               typeof v === "object" &&
               v.kind === "Function" &&
+              v.domain.length >= 3 &&
               (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
             ) {
               clockRef(v, refs);
@@ -3182,10 +3409,7 @@ const clockObjectRefs = (
       }
     }
   }
-  const privs = get(object, FIELDS.privs);
   if (getList(privs).length > 0) elementListRefs(privs, realm, refs, path);
-  const objectClass = getString(object, FIELDS.class);
-  const slots = get(object, FIELDS.slots);
   if (PLAIN_CLASSES.has(objectClass)) {
     if (hasField(slots, FIELDS.initializers)) {
       const initializers = getList(get(slots, FIELDS.initializers));
@@ -3224,9 +3448,26 @@ const clockObjectRefs = (
 };
 
 const clockEnvironmentRefs = (environment: Value, refs: number[]) => {
-  const kind = getString(environment, FIELDS.kind);
+  let kind: string;
+  let bVal: Value | undefined;
+  if (typeof environment === "object" && environment.kind === "Function") {
+    const envShape = environment.shape > 0 ? environment.shape : getShape(environment);
+    if (envShape > 0) {
+      const envRange = environment.range;
+      const kindIdx = KIND_SLOTS[envShape];
+      const kindVal = kindIdx !== -1 ? envRange[kindIdx] : get(environment, FIELDS.kind);
+      if (typeof kindVal !== "string") throw new TlaEvaluationError("kind isn't a string");
+      kind = kindVal;
+      const bIdx = B_SLOTS[envShape];
+      if (bIdx !== -1) bVal = envRange[bIdx];
+    } else {
+      kind = getString(environment, FIELDS.kind);
+    }
+  } else {
+    kind = getString(environment, FIELDS.kind);
+  }
   if (kind === "declarative" || kind === "catch" || kind === "module" || kind === "function") {
-    const bindings = toFiniteFunction(get(environment, FIELDS.b));
+    const bindings = toFiniteFunction(bVal ?? get(environment, FIELDS.b));
     const range = bindings.range;
     for (let index = 0; index < range.length; index++) {
       const binding = range[index];
@@ -3239,6 +3480,7 @@ const clockEnvironmentRefs = (environment: Value, refs: number[]) => {
           if (
             typeof v === "object" &&
             v.kind === "Function" &&
+            v.domain.length >= 3 &&
             (v.shape === 0 || HOST_SLOTS[v.shape] !== -1)
           ) {
             clockRef(v, refs);
@@ -3279,6 +3521,7 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
     environments: getNumber(envs, FIELDS.size),
     context,
     isClockScan: true,
+    foundClock: false,
   };
   const path: Path = { steps: [], located: undefined };
   const refs: number[] = [];
@@ -3303,36 +3546,48 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
     const initialPage = initialPages[pageIndex];
     if (endId <= initialSize && page === initialPage) continue;
     if (isCanonicalPage(page)) {
+      const writtenSlots = page.writtenSlots;
+      if (writtenSlots === undefined && !page.hasClock) continue;
       const initialCanon =
         initialPage !== undefined && isCanonicalPage(initialPage) ? initialPage : undefined;
-      for (let id = startId; id <= endId; id++) {
-        const slot = id - startId;
-        const isInitial = id <= initialSize;
-        if (isInitial) {
-          if (page === initialPage) continue;
-          if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot)) continue;
-        }
-        const candidate = page.records[slot] ?? page.sources[slot];
-        const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
-        if (!isHandled) {
-          const actual = getPageRecord(page, slot);
-          if (valuesEqual(actual, getInitialObject(id))) {
+      const slotCount = endId - startId + 1;
+      const wordCount = (slotCount + 31) >> 5;
+      for (let word = 0; word < wordCount; word++) {
+        let mask = page.edges[CLOCK_BITS + word] | (writtenSlots?.[word] ?? 0);
+        while (mask !== 0) {
+          const lowBit = mask & -mask;
+          const slot = (word << 5) + (31 - Math.clz32(lowBit));
+          mask ^= lowBit;
+          if (slot >= slotCount) break;
+          const id = startId + slot;
+          const isInitial = id <= initialSize;
+          if (isInitial) {
+            if (page === initialPage) continue;
+            if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot))
+              continue;
+          }
+          const candidate = page.records[slot] ?? page.sources[slot];
+          const isHandled = clockObjectRefs(candidate, realm, refs, path, isInitial);
+          if (!isHandled) {
+            const actual = getPageRecord(page, slot);
+            if (valuesEqual(actual, getInitialObject(id))) {
+              refs.length = 0;
+              continue;
+            }
+            slotRefs(actual, realm, refs, path);
+          }
+          if (refs.length === 0) continue;
+          if (
+            isInitial &&
+            isHandled &&
+            valuesEqual(getPageRecord(page, slot), getInitialObject(id))
+          ) {
             refs.length = 0;
             continue;
           }
-          slotRefs(actual, realm, refs, path);
+          isHolding();
+          objects.push(id);
         }
-        if (refs.length === 0) continue;
-        if (
-          isInitial &&
-          isHandled &&
-          valuesEqual(getPageRecord(page, slot), getInitialObject(id))
-        ) {
-          refs.length = 0;
-          continue;
-        }
-        isHolding();
-        objects.push(id);
       }
     } else {
       const pageList = getList(page);
@@ -3381,18 +3636,30 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
     const initialPage = initialEnvPages[pageIndex];
     if (shouldSkipInitialEnvs && endId <= initialEnvSize && page === initialPage) continue;
     if (isCanonicalPage(page)) {
+      const writtenSlots = page.writtenSlots;
+      if (writtenSlots === undefined && !page.hasClock) continue;
       const initialCanon =
         shouldSkipInitialEnvs && initialPage !== undefined && isCanonicalPage(initialPage)
           ? initialPage
           : undefined;
-      for (let id = startId; id <= endId; id++) {
-        const slot = id - startId;
-        if (shouldSkipInitialEnvs && id <= initialEnvSize) {
-          if (page === initialPage) continue;
-          if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot)) continue;
+      const slotCount = endId - startId + 1;
+      const wordCount = (slotCount + 31) >> 5;
+      for (let word = 0; word < wordCount; word++) {
+        let mask = page.edges[CLOCK_BITS + word] | (writtenSlots?.[word] ?? 0);
+        while (mask !== 0) {
+          const lowBit = mask & -mask;
+          const slot = (word << 5) + (31 - Math.clz32(lowBit));
+          mask ^= lowBit;
+          if (slot >= slotCount) break;
+          const id = startId + slot;
+          if (shouldSkipInitialEnvs && id <= initialEnvSize) {
+            if (page === initialPage) continue;
+            if (initialCanon !== undefined && isSameCanonicalSlot(page, initialCanon, slot))
+              continue;
+          }
+          clockEnvironmentRefs(page.records[slot] ?? page.sources[slot], refs);
+          if (isHolding()) environments.push(id);
         }
-        clockEnvironmentRefs(page.records[slot] ?? page.sources[slot], refs);
-        if (isHolding()) environments.push(id);
       }
     } else {
       const pageList = getList(page);
@@ -3433,10 +3700,618 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
   ]);
 };
 
+interface ParsedSymModelSets {
+  groups: ModelValue[][];
+  byName: Map<string, number>;
+}
+
+const symModelSetsCache = new WeakMap<FunctionValue, ParsedSymModelSets>();
+
+const getParsedSymModelSets = (setsValue: Value): ParsedSymModelSets => {
+  const fn = toFiniteFunction(setsValue);
+  const cached = symModelSetsCache.get(fn);
+  if (cached !== undefined) return cached;
+  const groups: ModelValue[][] = [];
+  const byName = new Map<string, number>();
+  const outer = getList(fn);
+  for (let g = 0; g < outer.length; g++) {
+    const inner = getList(outer[g]);
+    const members: ModelValue[] = [];
+    for (let i = 0; i < inner.length; i++) {
+      const member = inner[i];
+      if (!isTlaModelValue(member)) continue;
+      members.push(member);
+      byName.set(member.name, g);
+    }
+    members.sort(compareValues);
+    groups.push(members);
+  }
+  const parsed = { groups, byName };
+  symModelSetsCache.set(fn, parsed);
+  return parsed;
+};
+
+const collectPresentModelValues = (
+  value: Value,
+  byName: Map<string, number>,
+  seenNames: Set<string>,
+  presentByGroup: ModelValue[][],
+): void => {
+  if (typeof value !== "object") return;
+  if (isTlaModelValue(value)) {
+    const group = byName.get(value.name);
+    if (group !== undefined && !seenNames.has(value.name)) {
+      seenNames.add(value.name);
+      presentByGroup[group].push(value);
+    }
+    return;
+  }
+  if (isFunctionValue(value)) {
+    const fn = toFiniteFunction(value);
+    for (let i = 0; i < fn.domain.length; i++) {
+      collectPresentModelValues(fn.domain[i], byName, seenNames, presentByGroup);
+    }
+    for (let i = 0; i < fn.range.length; i++) {
+      collectPresentModelValues(fn.range[i], byName, seenNames, presentByGroup);
+    }
+    return;
+  }
+  if (isSetValue(value)) {
+    const set = toFiniteSet(value);
+    for (let i = 0; i < set.elements.length; i++) {
+      collectPresentModelValues(set.elements[i], byName, seenNames, presentByGroup);
+    }
+  }
+};
+
+const MAX_EXACT_SYMMETRY_PERMS = 5040;
+
+const countFactorialProduct = (sizes: readonly number[]): number => {
+  let total = 1;
+  for (let g = 0; g < sizes.length; g++) {
+    for (let k = 2; k <= sizes[g]; k++) {
+      total *= k;
+      if (total > MAX_EXACT_SYMMETRY_PERMS) return total;
+    }
+  }
+  return total;
+};
+
+const forEachGroupBijection = <T>(
+  presentByGroup: readonly (readonly T[])[],
+  targetsByGroup: readonly (readonly T[])[],
+  groupIndex: number,
+  assign: (src: T, dst: T) => void,
+  unassign: (src: T) => void,
+  onComplete: () => void,
+): void => {
+  if (groupIndex >= presentByGroup.length) {
+    onComplete();
+    return;
+  }
+  const present = presentByGroup[groupIndex];
+  const k = present.length;
+  if (k === 0) {
+    forEachGroupBijection(
+      presentByGroup,
+      targetsByGroup,
+      groupIndex + 1,
+      assign,
+      unassign,
+      onComplete,
+    );
+    return;
+  }
+  const targets = targetsByGroup[groupIndex];
+  const used = new Uint8Array(k);
+  const pick = (pos: number): void => {
+    if (pos === k) {
+      forEachGroupBijection(
+        presentByGroup,
+        targetsByGroup,
+        groupIndex + 1,
+        assign,
+        unassign,
+        onComplete,
+      );
+      return;
+    }
+    const src = present[pos];
+    for (let t = 0; t < k; t++) {
+      if (used[t] !== 0) continue;
+      used[t] = 1;
+      assign(src, targets[t]);
+      pick(pos + 1);
+      unassign(src);
+      used[t] = 0;
+    }
+  };
+  pick(0);
+};
+
+const canonicalSymmetry = (value: Value, setsValue: Value): Value => {
+  const { groups, byName } = getParsedSymModelSets(setsValue);
+  if (groups.length === 0) return value;
+  const presentByGroup: ModelValue[][] = groups.map(() => []);
+  const seenNames = new Set<string>();
+  collectPresentModelValues(value, byName, seenNames, presentByGroup);
+  if (seenNames.size === 0) return value;
+
+  const sizes = presentByGroup.map((list) => list.length);
+  const totalPerms = countFactorialProduct(sizes);
+  if (totalPerms > MAX_EXACT_SYMMETRY_PERMS) {
+    const images: Images = new Map();
+    for (let g = 0; g < groups.length; g++) {
+      const present = presentByGroup[g];
+      const targets = groups[g];
+      for (let i = 0; i < present.length; i++) {
+        if (present[i].name !== targets[i].name) images.set(present[i].name, targets[i]);
+      }
+    }
+    return images.size === 0 ? value : permuteValue(value, images);
+  }
+
+  const images: Images = new Map();
+  let best: Value | undefined;
+  forEachGroupBijection(
+    presentByGroup,
+    groups,
+    0,
+    (src, dst) => {
+      if (src.name !== dst.name) images.set(src.name, dst);
+      else images.delete(src.name);
+    },
+    (src) => {
+      images.delete(src.name);
+    },
+    () => {
+      const candidate = images.size === 0 ? value : permuteValue(value, images);
+      if (best === undefined || compareValues(candidate, best) < 0) best = candidate;
+    },
+  );
+  return best ?? value;
+};
+
+interface ParsedSymStringSets {
+  groups: { text: string; value: FunctionValue }[][];
+  byText: Map<string, { group: number; index: number; value: FunctionValue }>;
+  minLen: number;
+  maxLen: number;
+}
+
+const symStringSetsCache = new WeakMap<FunctionValue, ParsedSymStringSets>();
+
+const decodeJsStringRecord = (value: Value, minLen: number, maxLen: number): string | undefined => {
+  if (!isRecordValue(value) || value.domain.length !== 2) return undefined;
+  const typeIndex = getFieldIndex(value, FIELDS.type);
+  if (typeIndex === -1 || value.range[typeIndex] !== "string") return undefined;
+  const valueIndex = getFieldIndex(value, FIELDS.value);
+  if (valueIndex === -1) return undefined;
+  const unitsVal = value.range[valueIndex];
+  if (!isFunctionValue(unitsVal)) return undefined;
+  const units = toFiniteFunction(unitsVal).range;
+  const len = units.length;
+  if (len < minLen || len > maxLen) return undefined;
+  let text = "";
+  for (let i = 0; i < len; i++) {
+    const code = units[i];
+    if (typeof code !== "number") return undefined;
+    text += String.fromCharCode(code);
+  }
+  return text;
+};
+
+const getParsedSymStringSets = (setsValue: Value): ParsedSymStringSets => {
+  const fn = toFiniteFunction(setsValue);
+  const cached = symStringSetsCache.get(fn);
+  if (cached !== undefined) return cached;
+  const groups: { text: string; value: FunctionValue }[][] = [];
+  const byText = new Map<string, { group: number; index: number; value: FunctionValue }>();
+  let minLen = Infinity;
+  let maxLen = 0;
+  const outer = getList(fn);
+  for (let g = 0; g < outer.length; g++) {
+    const inner = getList(outer[g]);
+    const members: { text: string; value: FunctionValue }[] = [];
+    for (let i = 0; i < inner.length; i++) {
+      const entry = inner[i];
+      const text = decodeJsStringRecord(entry, 0, Infinity);
+      if (text === undefined || !isRecordValue(entry)) continue;
+      if (text.length < minLen) minLen = text.length;
+      if (text.length > maxLen) maxLen = text.length;
+      members.push({ text, value: entry });
+    }
+    members.sort((a, b) => compareValues(a.value, b.value));
+    for (let i = 0; i < members.length; i++) {
+      byText.set(members[i].text, { group: g, index: i, value: members[i].value });
+    }
+    groups.push(members);
+  }
+  const parsed = { groups, byText, minLen, maxLen };
+  symStringSetsCache.set(fn, parsed);
+  return parsed;
+};
+
+const collectSymStringsInValue = (
+  value: Value,
+  parsed: ParsedSymStringSets,
+  seenTexts: Set<string>,
+  presentByGroup: { text: string; value: FunctionValue }[][],
+): boolean => {
+  if (typeof value !== "object") return false;
+  if (isRecordValue(value) && value.domain.length === 2) {
+    const text = decodeJsStringRecord(value, parsed.minLen, parsed.maxLen);
+    if (text !== undefined) {
+      const hit = parsed.byText.get(text);
+      if (hit !== undefined) {
+        if (!seenTexts.has(text)) {
+          seenTexts.add(text);
+          presentByGroup[hit.group].push({ text, value: hit.value });
+        }
+        return true;
+      }
+      return false;
+    }
+  }
+  let found = false;
+  if (isFunctionValue(value)) {
+    const fn = toFiniteFunction(value);
+    for (let i = 0; i < fn.domain.length; i++) {
+      if (collectSymStringsInValue(fn.domain[i], parsed, seenTexts, presentByGroup)) found = true;
+    }
+    for (let i = 0; i < fn.range.length; i++) {
+      if (collectSymStringsInValue(fn.range[i], parsed, seenTexts, presentByGroup)) found = true;
+    }
+    return found;
+  }
+  if (isSetValue(value)) {
+    const set = toFiniteSet(value);
+    for (let i = 0; i < set.elements.length; i++) {
+      if (collectSymStringsInValue(set.elements[i], parsed, seenTexts, presentByGroup)) {
+        found = true;
+      }
+    }
+  }
+  return found;
+};
+
+const permuteSymStringsInValue = (
+  value: Value,
+  parsed: ParsedSymStringSets,
+  mapping: Map<string, FunctionValue>,
+): Value => {
+  if (typeof value !== "object") return value;
+  if (isRecordValue(value) && value.domain.length === 2) {
+    const text = decodeJsStringRecord(value, parsed.minLen, parsed.maxLen);
+    if (text !== undefined) {
+      return mapping.get(text) ?? value;
+    }
+  }
+  if (isFunctionValue(value)) {
+    const fn = toFiniteFunction(value);
+    let domainChanged = false;
+    let newDomain: Value[] | undefined;
+    for (let i = 0; i < fn.domain.length; i++) {
+      const key = fn.domain[i];
+      const nextKey = permuteSymStringsInValue(key, parsed, mapping);
+      if (nextKey !== key) {
+        if (newDomain === undefined) newDomain = fn.domain.slice();
+        newDomain[i] = nextKey;
+        domainChanged = true;
+      }
+    }
+    let rangeChanged = false;
+    let newRange: Value[] | undefined;
+    for (let i = 0; i < fn.range.length; i++) {
+      const val = fn.range[i];
+      const nextVal = permuteSymStringsInValue(val, parsed, mapping);
+      if (nextVal !== val) {
+        if (newRange === undefined) newRange = fn.range.slice();
+        newRange[i] = nextVal;
+        rangeChanged = true;
+      }
+    }
+    if (!domainChanged && !rangeChanged) return value;
+    if (domainChanged && newDomain !== undefined) {
+      const finalRange = newRange ?? fn.range;
+      const pairs: [Value, Value][] = [];
+      for (let i = 0; i < newDomain.length; i++) pairs.push([newDomain[i], finalRange[i]]);
+      return createFunction(pairs);
+    }
+    return createChangedFunction(fn, newRange ?? fn.range);
+  }
+  if (isSetValue(value)) {
+    const set = toFiniteSet(value);
+    let changed = false;
+    let elements: Value[] | undefined;
+    for (let i = 0; i < set.elements.length; i++) {
+      const el = set.elements[i];
+      const nextEl = permuteSymStringsInValue(el, parsed, mapping);
+      if (nextEl !== el) {
+        if (elements === undefined) elements = set.elements.slice();
+        elements[i] = nextEl;
+        changed = true;
+      }
+    }
+    return changed && elements !== undefined ? createSet(elements) : value;
+  }
+  return value;
+};
+
+const getHeapEntryFromPages = (pages: Value[], id: number): Value => {
+  const zero = id - 1;
+  const page = pages[zero >> PAGE_BITS];
+  const slot = zero & (PAGE_SIZE - 1);
+  return isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
+};
+
+const setHeapEntries = (heap: Value, updates: { id: number; value: Value }[]): Value => {
+  if (updates.length === 0) return heap;
+  const size = get(heap, FIELDS.size) as number;
+  const pages = getList(get(heap, FIELDS.pages));
+  const nextPages = pages.slice();
+  const modifiedPages = new Map<number, Value[]>();
+  for (let i = 0; i < updates.length; i++) {
+    const { id, value } = updates[i];
+    const zero = id - 1;
+    const pageIndex = zero >> PAGE_BITS;
+    const slot = zero & (PAGE_SIZE - 1);
+    let pageRange = modifiedPages.get(pageIndex);
+    if (pageRange === undefined) {
+      const existingPage = nextPages[pageIndex];
+      if (isCanonicalPage(existingPage)) {
+        const len = existingPage.domain.length;
+        pageRange = [];
+        for (let s = 0; s < len; s++) pageRange.push(getPageRecord(existingPage, s));
+      } else {
+        pageRange = getList(existingPage).slice();
+      }
+      modifiedPages.set(pageIndex, pageRange);
+    }
+    pageRange[slot] = value;
+  }
+  for (const [pageIndex, pageRange] of modifiedPages) {
+    nextPages[pageIndex] = createTuple(pageRange);
+  }
+  return createHeap(heap, size, nextPages);
+};
+
+const canonicalSymHeap = (state: Value, initial: Value, setsValue: Value): Value => {
+  const parsed = getParsedSymStringSets(setsValue);
+  if (parsed.groups.length === 0) return state;
+
+  const stateEnvsVal = get(state, FIELDS.envs);
+  const initEnvsVal = get(initial, FIELDS.envs);
+  const stateObjsVal = get(state, FIELDS.objs);
+  const initObjsVal = get(initial, FIELDS.objs);
+  const stateEnvsSize = get(stateEnvsVal, FIELDS.size) as number;
+  const initEnvsSize = get(initEnvsVal, FIELDS.size) as number;
+  const stateObjsSize = get(stateObjsVal, FIELDS.size) as number;
+  const initObjsSize = get(initObjsVal, FIELDS.size) as number;
+  const stateEnvPages = getList(get(stateEnvsVal, FIELDS.pages));
+  const initEnvPages = getList(get(initEnvsVal, FIELDS.pages));
+  const stateObjPages = getList(get(stateObjsVal, FIELDS.pages));
+  const initObjPages = getList(get(initObjsVal, FIELDS.pages));
+
+  const presentByGroup: { text: string; value: FunctionValue }[][] = parsed.groups.map(() => []);
+  const seenTexts = new Set<string>();
+  const affectedEnvs: { id: number; value: Value }[] = [];
+  const affectedObjs: { id: number; value: Value }[] = [];
+
+  for (let p = 0; p < stateEnvPages.length; p++) {
+    const startId = p * PAGE_SIZE + 1;
+    const endId = Math.min(stateEnvsSize, startId + PAGE_SIZE - 1);
+    if (p < initEnvPages.length && endId <= initEnvsSize && stateEnvPages[p] === initEnvPages[p]) {
+      continue;
+    }
+    for (let id = startId; id <= endId; id++) {
+      const entry = getHeapEntryFromPages(stateEnvPages, id);
+      if (id <= initEnvsSize && entry === getHeapEntryFromPages(initEnvPages, id)) continue;
+      if (collectSymStringsInValue(entry, parsed, seenTexts, presentByGroup)) {
+        affectedEnvs.push({ id, value: entry });
+      }
+    }
+  }
+  for (let p = 0; p < stateObjPages.length; p++) {
+    const startId = p * PAGE_SIZE + 1;
+    const endId = Math.min(stateObjsSize, startId + PAGE_SIZE - 1);
+    if (p < initObjPages.length && endId <= initObjsSize && stateObjPages[p] === initObjPages[p]) {
+      continue;
+    }
+    for (let id = startId; id <= endId; id++) {
+      const entry = getHeapEntryFromPages(stateObjPages, id);
+      if (id <= initObjsSize && entry === getHeapEntryFromPages(initObjPages, id)) continue;
+      if (collectSymStringsInValue(entry, parsed, seenTexts, presentByGroup)) {
+        affectedObjs.push({ id, value: entry });
+      }
+    }
+  }
+  if (seenTexts.size === 0) return state;
+
+  const sizes = presentByGroup.map((list) => list.length);
+  const totalPerms = countFactorialProduct(sizes);
+  let bestMapping: Map<string, FunctionValue> | undefined;
+
+  if (totalPerms > MAX_EXACT_SYMMETRY_PERMS) {
+    bestMapping = new Map();
+    for (let g = 0; g < parsed.groups.length; g++) {
+      const present = presentByGroup[g];
+      const targets = parsed.groups[g];
+      for (let i = 0; i < present.length; i++) {
+        if (present[i].text !== targets[i].text) bestMapping.set(present[i].text, targets[i].value);
+      }
+    }
+  } else {
+    const mapping = new Map<string, FunctionValue>();
+    let bestAffected: Value[] | undefined;
+    forEachGroupBijection(
+      presentByGroup,
+      parsed.groups,
+      0,
+      (src, dst) => {
+        if (src.text !== dst.text) mapping.set(src.text, dst.value);
+        else mapping.delete(src.text);
+      },
+      (src) => {
+        mapping.delete(src.text);
+      },
+      () => {
+        const candidate: Value[] = [];
+        let cursor = 0;
+        let cmp = 0;
+        for (let i = 0; i < affectedEnvs.length; i++) {
+          const val =
+            mapping.size === 0
+              ? affectedEnvs[i].value
+              : permuteSymStringsInValue(affectedEnvs[i].value, parsed, mapping);
+          candidate.push(val);
+          if (bestAffected !== undefined && cmp === 0) {
+            cmp = compareValues(val, bestAffected[cursor]);
+            if (cmp > 0) return;
+          }
+          cursor++;
+        }
+        for (let i = 0; i < affectedObjs.length; i++) {
+          const val =
+            mapping.size === 0
+              ? affectedObjs[i].value
+              : permuteSymStringsInValue(affectedObjs[i].value, parsed, mapping);
+          candidate.push(val);
+          if (bestAffected !== undefined && cmp === 0) {
+            cmp = compareValues(val, bestAffected[cursor]);
+            if (cmp > 0) return;
+          }
+          cursor++;
+        }
+        if (bestAffected === undefined || cmp < 0) {
+          bestAffected = candidate;
+          bestMapping = new Map(mapping);
+        }
+      },
+    );
+  }
+
+  if (bestMapping === undefined || bestMapping.size === 0) return state;
+  const winningMapping = bestMapping;
+
+  const envUpdates = affectedEnvs.map(({ id, value }) => ({
+    id,
+    value: permuteSymStringsInValue(value, parsed, winningMapping),
+  }));
+  const objUpdates = affectedObjs.map(({ id, value }) => ({
+    id,
+    value: permuteSymStringsInValue(value, parsed, winningMapping),
+  }));
+
+  return exceptByFields(state, [
+    [FIELDS.envs, (inner) => setHeapEntries(inner, envUpdates)],
+    [FIELDS.objs, (inner) => setHeapEntries(inner, objUpdates)],
+  ]);
+};
+
+interface RefinementEdgeEntry {
+  from: Value;
+  targets: Value;
+}
+
+const refinementEdgeIndexCache = new WeakMap<FunctionValue, Map<number, RefinementEdgeEntry[]>>();
+
+const getRefinementEdgeIndex = (edgePairsValue: Value): Map<number, RefinementEdgeEntry[]> => {
+  const fn = toFiniteFunction(edgePairsValue);
+  const cached = refinementEdgeIndexCache.get(fn);
+  if (cached !== undefined) return cached;
+  const index = new Map<number, RefinementEdgeEntry[]>();
+  const pairs = getList(fn);
+  for (let i = 0; i < pairs.length; i++) {
+    const pair = getList(pairs[i]);
+    if (pair.length < 2) continue;
+    const from = pair[0];
+    const targets = pair[1];
+    const hash = getValueHash(from);
+    let bucket = index.get(hash);
+    if (bucket === undefined) {
+      bucket = [];
+      index.set(hash, bucket);
+    }
+    bucket.push({ from, targets });
+  }
+  refinementEdgeIndexCache.set(fn, index);
+  return index;
+};
+
+const refinementStepHolds = (edgePairsValue: Value, from: Value, to: Value): boolean => {
+  const index = getRefinementEdgeIndex(edgePairsValue);
+  const bucket = index.get(getValueHash(from));
+  if (bucket === undefined) return false;
+  for (let i = 0; i < bucket.length; i++) {
+    if (valuesEqual(bucket[i].from, from)) {
+      return isElementOf(to, bucket[i].targets);
+    }
+  }
+  return false;
+};
+
+const refinementValueCache = new WeakMap<object, Map<string, Value>>();
+
+const evalRefinementValue = (tag: Value, state: Value, compute: () => Value): Value => {
+  if (typeof tag === "string" && isFunctionValue(state)) {
+    const stateMap = refinementValueCache.get(state);
+    const cached = stateMap?.get(tag);
+    if (cached !== undefined) return cached;
+    const computed = compute();
+    let nextMap = stateMap;
+    if (nextMap === undefined) {
+      nextMap = new Map();
+      refinementValueCache.set(state, nextMap);
+    }
+    nextMap.set(tag, computed);
+    return computed;
+  }
+  return compute();
+};
+
 export const JS_TLA_CANONICAL_OPERATORS = [
   defineContextOperator("ClockHolders", 2, (args, context) =>
     getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
   ),
+  defineContextOperator("CanonicalSymmetry", 2, (args) =>
+    canonicalSymmetry(
+      getValue(args, 0, "CanonicalSymmetry"),
+      getValue(args, 1, "CanonicalSymmetry"),
+    ),
+  ),
+  defineContextOperator("CanonicalSymHeap", 3, (args) =>
+    canonicalSymHeap(
+      getValue(args, 0, "CanonicalSymHeap"),
+      getValue(args, 1, "CanonicalSymHeap"),
+      getValue(args, 2, "CanonicalSymHeap"),
+    ),
+  ),
+  defineContextOperator("RefinementStepHolds", 3, (args) =>
+    refinementStepHolds(
+      getValue(args, 0, "RefinementStepHolds"),
+      getValue(args, 1, "RefinementStepHolds"),
+      getValue(args, 2, "RefinementStepHolds"),
+    ),
+  ),
+  {
+    ...defineLazyOperator("RefinementValue", 3, (args) =>
+      evalRefinementValue(
+        getThunk(args, 0, "RefinementValue")(),
+        getThunk(args, 1, "RefinementValue")(),
+        () => getThunk(args, 2, "RefinementValue")(),
+      ),
+    ),
+    evaluateLazy: (args: Expression[], context: Context) => {
+      const tag = evaluate(args[0], context);
+      const state = evaluate(args[1], context);
+      const evalContext =
+        context.next === NULL_STATE || context.isPrimed === true
+          ? { ...context, next: undefined, isPrimed: undefined }
+          : context;
+      return evalRefinementValue(tag, state, () => evaluate(args[2], evalContext));
+    },
+  },
   defineContextOperator("CanonicalStateOf", 3, (args, context) => {
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");

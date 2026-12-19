@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { TlaTypeScriptError } from "../../src/errors";
@@ -8,6 +10,13 @@ import {
   getModuleBlocks,
   getModuleKeys,
 } from "../../src/typescript/spec/module-order";
+import {
+  clearMemoryModuleUnits,
+  decodeCompiledFileUnit,
+  decodeParsedFileMeta,
+  encodeCompiledFileUnit,
+  encodeParsedFileMeta,
+} from "../../src/typescript/spec/module-unit";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem } from "../../src/typescript/system";
 
@@ -168,5 +177,227 @@ describe("stop a program whose modules get one module id", () => {
     expect(compile).toThrow(
       "tla-ts can't tell the modules /m95688.js and /m103273.js apart, as both get the module id 61454602",
     );
+  });
+});
+
+describe("reuse immutable per-module compilation units soundly", () => {
+  const withIsolatedUnitDir = (run: (dir: string) => void | Promise<void>) => {
+    const dir = mkdtempSync(join(tmpdir(), "tla-ts-unit-test-"));
+    const prevDir = process.env.TLA_TS_UNIT_DIR;
+    const prevDisabled = process.env.TLA_TS_NO_MODULE_UNITS;
+    process.env.TLA_TS_UNIT_DIR = dir;
+    delete process.env.TLA_TS_NO_MODULE_UNITS;
+    clearMemoryModuleUnits();
+    const cleanup = () => {
+      clearMemoryModuleUnits();
+      if (prevDir === undefined) delete process.env.TLA_TS_UNIT_DIR;
+      else process.env.TLA_TS_UNIT_DIR = prevDir;
+      if (prevDisabled === undefined) delete process.env.TLA_TS_NO_MODULE_UNITS;
+      else process.env.TLA_TS_NO_MODULE_UNITS = prevDisabled;
+      rmSync(dir, { recursive: true, force: true });
+    };
+    try {
+      const result = run(dir);
+      if (result instanceof Promise) return result.finally(cleanup);
+      cleanup();
+      return undefined;
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
+  };
+
+  it("round-trips binary CompiledFileUnit and ParsedFileMeta including lone surrogates", () => {
+    const loneSurrogate = "a\uD800b\uDC00c";
+    const unit = {
+      rows: {
+        kinds: new Uint8Array([1, 2, 3]),
+        placements: new Uint16Array([0, 4, 8]),
+        names: new Int32Array([0, 1, 2]),
+        firsts: new Int32Array([0, 1, 1]),
+        counts: new Int32Array([1, 0, 2]),
+        operands: new Int32Array([1, 0, 2]),
+        texts: ["s", loneSurrogate, "Statements_1"],
+      },
+      uniqueTextFlags: new Uint8Array([0, 0, 1]),
+      definitions: new Int32Array([2]),
+      sourceTextDef: 0,
+      codeDefs: new Int32Array([-1, 2]),
+      loopBodies: new Int32Array([1]),
+      bodyNodes: new Int32Array([0]),
+      instantiationNodes: new Int32Array([1]),
+      runtimeNamedClasses: new Int32Array([]),
+      emptyFunctionCodeLocalNumbers: new Int32Array([1]),
+      templatesCount: 2,
+      usesSiteBase: true,
+      moduleDeclarationsName: "ModuleDeclarations_1",
+      isAsync: true,
+      usesDynamicImport: false,
+      words: ["foo", loneSurrogate],
+      identifiers: ["bar"],
+      scanNames: ["foo", "bar"],
+      scanOcc: new Int32Array([3, 1]),
+      scanFlags: new Uint8Array([1, 2]),
+      usedDeclaredNames: ["extDecl"],
+      usedUndeclaredNames: ["extUndec"],
+      checkedEscapingTrue: ["escT"],
+      checkedEscapingFalse: ["escF"],
+      checkedOccSingle: ["onceFn"],
+      checkedOccMulti: ["multiFn"],
+      envReads: [
+        ["NODE_ENV", "production"],
+        ["MISSING_VAR", undefined],
+      ] as const,
+    };
+    const decoded = decodeCompiledFileUnit(encodeCompiledFileUnit(unit));
+    expect(decoded).toBeDefined();
+    expect(decoded!.rows.texts).toEqual(unit.rows.texts);
+    expect([...decoded!.rows.kinds]).toEqual([...unit.rows.kinds]);
+    expect([...decoded!.rows.operands]).toEqual([...unit.rows.operands]);
+    expect([...decoded!.uniqueTextFlags]).toEqual([...unit.uniqueTextFlags]);
+    expect(decoded!.envReads).toEqual(unit.envReads);
+    expect(decoded!.usesSiteBase).toBe(true);
+    expect(decoded!.isAsync).toBe(true);
+    expect(decoded!.moduleDeclarationsName).toBe("ModuleDeclarations_1");
+
+    const meta = {
+      resolvedKind: "commonjs" as const,
+      hasModuleSyntax: false,
+      isPruned: true,
+      transpiledTextLength: 1234,
+      specifiers: [
+        { text: "./dep.js", isRequire: true },
+        { text: "./esm.mjs", isRequire: false },
+      ],
+      isProcessDeclared: false,
+      hasEvalOrFunction: false,
+      hasTimeZoneWord: true,
+      hasProcessWord: true,
+      hasTimerValue: false,
+      builtinModuleIds: ["node:events"],
+      isNamingEventTarget: true,
+      hasCjsAnalysis: true,
+      cjsExports: ["default", "helper"],
+      cjsReexports: [],
+      envReads: [["NODE_ENV", "production"] as const, ["DEBUG", undefined] as const],
+    };
+    expect(decodeParsedFileMeta(encodeParsedFileMeta(meta))).toEqual(meta);
+  });
+
+  it("produces identical ProgramCode on cold, disk-warm, and memory-warm compiles", async () => {
+    await withIsolatedUnitDir(async () => {
+      const moduleFiles = new Map([
+        ["package.json", JSON.stringify({ name: "unit-reuse", type: "module" })],
+        [
+          "lib.mjs",
+          "export function compute(x) { function inner(n) { return n * 2; } return inner(x) + 1; }\nexport const label = `v${1 + 2}`;\n",
+        ],
+        [
+          "cjs-dep.cjs",
+          "const helper = () => 40;\nfunction empty() {}\nmodule.exports = { answer: helper() + 2, empty };\n",
+        ],
+      ]);
+      const entry =
+        'import { compute, label } from "./lib.mjs";\nimport cjs from "./cjs-dep.cjs";\nexport const out = `${label}:${compute(cjs.answer)}`;\n';
+      const makeSystem = () =>
+        createMemorySystem(moduleFiles, { fileName: "main.mjs", source: entry });
+
+      process.env.TLA_TS_NO_MODULE_UNITS = "1";
+      const cold = compileToJsTla(entry, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSystem(),
+      });
+      const coldCode = cold.loadModule("ProgramCode") ?? "";
+
+      delete process.env.TLA_TS_NO_MODULE_UNITS;
+      const populated = compileToJsTla(entry, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSystem(),
+      });
+      expect(populated.loadModule("ProgramCode")).toBe(coldCode);
+
+      // Force reload from on-disk binary files (empty memory map).
+      clearMemoryModuleUnits();
+      const warmDisk = compileToJsTla(entry, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSystem(),
+      });
+      expect(warmDisk.loadModule("ProgramCode")).toBe(coldCode);
+
+      // Memory-warm hit.
+      const warmMem = compileToJsTla(entry, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSystem(),
+      });
+      expect(warmMem.loadModule("ProgramCode")).toBe(coldCode);
+
+      const result = await check({ ...warmDisk, workers: 1 });
+      expect(result.status).toBe("success");
+    });
+  });
+
+  it("invalidates units when environment variables or cross-file assumptions change", async () => {
+    await withIsolatedUnitDir(async () => {
+      const baseFiles = new Map([
+        ["package.json", JSON.stringify({ name: "unit-inv", type: "module" })],
+        [
+          "env-dep.cjs",
+          'const mode = process.env.TLA_TS_TEST_FLAG === "yes" ? 1 : 2;\nmodule.exports = { mode };\n',
+        ],
+        [
+          "occ-dep.cjs",
+          "const box = { onlyOnceName: function () { return 7; } };\nmodule.exports = { fn: box.onlyOnceName };\n",
+        ],
+      ]);
+      const makeSys = (entrySource: string, flagValue: string | undefined) => {
+        const base = createMemorySystem(baseFiles, { fileName: "main.mjs", source: entrySource });
+        return {
+          ...base,
+          getEnvironmentVariable: (name: string) =>
+            name === "TLA_TS_TEST_FLAG" ? flagValue : base.getEnvironmentVariable(name),
+        };
+      };
+
+      const entry1 =
+        'import envDep from "./env-dep.cjs";\nimport occDep from "./occ-dep.cjs";\nexport const v = envDep.mode + occDep.fn();\n';
+      const compiledYes = compileToJsTla(entry1, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSys(entry1, "yes"),
+      });
+      clearMemoryModuleUnits();
+      // Changing custom env var must invalidate envReads assumption and match cold compile.
+      const compiledNoWarm = compileToJsTla(entry1, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSys(entry1, "no"),
+      });
+      process.env.TLA_TS_NO_MODULE_UNITS = "1";
+      const compiledNoCold = compileToJsTla(entry1, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSys(entry1, "no"),
+      });
+      delete process.env.TLA_TS_NO_MODULE_UNITS;
+      expect(compiledNoWarm.loadModule("ProgramCode")).toBe(
+        compiledNoCold.loadModule("ProgramCode"),
+      );
+      expect(compiledYes.loadModule("ProgramCode")).not.toBe(
+        compiledNoWarm.loadModule("ProgramCode"),
+      );
+
+      // Adding another occurrence of `onlyOnceName` in entry must invalidate checkedOccSingle.
+      const entry2 =
+        'import envDep from "./env-dep.cjs";\nimport occDep from "./occ-dep.cjs";\nconst onlyOnceName = 1;\nexport const v = envDep.mode + occDep.fn() + onlyOnceName;\n';
+      clearMemoryModuleUnits();
+      const warmEntry2 = compileToJsTla(entry2, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSys(entry2, "yes"),
+      });
+      process.env.TLA_TS_NO_MODULE_UNITS = "1";
+      const coldEntry2 = compileToJsTla(entry2, "main.mjs", runtime, {
+        isModule: true,
+        system: makeSys(entry2, "yes"),
+      });
+      delete process.env.TLA_TS_NO_MODULE_UNITS;
+      expect(warmEntry2.loadModule("ProgramCode")).toBe(coldEntry2.loadModule("ProgramCode"));
+    });
   });
 });

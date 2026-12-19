@@ -31,6 +31,8 @@ export interface TlcArguments {
   isViewPrinted: boolean;
   isFramePrinted: boolean;
   isStrictThrows: boolean;
+  /** Print a GitHub Actions annotation for each export whose check fails. */
+  isGithub: boolean;
   isShared: boolean;
   metadir: string | undefined;
   recoverDirectory: string | undefined;
@@ -216,6 +218,7 @@ const createDefaults = (): TlcArguments => ({
   isViewPrinted: false,
   isFramePrinted: false,
   isStrictThrows: false,
+  isGithub: false,
   isShared: false,
   metadir: undefined,
   recoverDirectory: undefined,
@@ -276,6 +279,12 @@ const SWITCHES = new Map<string, (parsed: TlcArguments) => void>([
     "-strictThrows",
     (parsed) => {
       parsed.isStrictThrows = true;
+    },
+  ],
+  [
+    "-github",
+    (parsed) => {
+      parsed.isGithub = true;
     },
   ],
   [

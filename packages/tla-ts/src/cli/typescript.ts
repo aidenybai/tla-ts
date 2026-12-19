@@ -2,10 +2,11 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import { fileSystem } from "../file-system";
 import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
+  EXIT_STATUS,
   MODULE_UNCAUGHT_LOCATION,
   TRACE_UNCAUGHT_HINT,
   UNCAUGHT_EXCEPTION_EXIT_CODE,
@@ -144,12 +145,52 @@ const getMissingRequireText = (text: string) => {
   }
 };
 
-const getAssertText = (message: string) =>
-  message
+const getTlcText = (text: string) =>
+  text.replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+
+const getAssertText = (message: string) => {
+  const quoted = message
     .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1)
-    ?.slice(0, -1)
-    .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+    .at(1);
+  return quoted === undefined ? undefined : getTlcText(quoted.slice(0, -1));
+};
+
+const VIOLATION =
+  /^\[ ?function \|-> "((?:[^"\\]|\\.)*)", arguments \|-> (.*), at \|-> "((?:[^"\\]|\\.)*):(\d+)" ?\]$/;
+
+const QUOTED = /^"((?:[^"\\]|\\.)*)"$/;
+
+const getGithubData = (text: string) =>
+  text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+
+const getGithubProperty = (text: string) =>
+  getGithubData(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
+
+interface CheckedFile {
+  path: string;
+  printed: readonly string[];
+  exitCode: number;
+}
+
+export const getGithubAnnotations = (checked: CheckedFile, directory: string) => {
+  const failures = checked.printed.flatMap((line, index) => {
+    const violation = VIOLATION.exec(
+      line.replace(/("(?:[^"\\]|\\.)*")|\s+/g, (_value, quoted?: string) => quoted ?? " "),
+    );
+    const message = index === 0 ? null : QUOTED.exec(checked.printed[index - 1]);
+    if (violation === null || message === null) return [];
+    const name = getTlcText(violation[1]);
+    const file = relative(directory, resolve(directory, getTlcText(violation[3])));
+    return [
+      `::error file=${getGithubProperty(file)},line=${violation[4]},title=${getGithubProperty(`tla-ts: ${name}`)}::${getGithubData(`${getTlcText(message[1])}\nArguments: ${violation[2]}`)}`,
+    ];
+  });
+  return failures.length > 0 || checked.exitCode === EXIT_STATUS.success
+    ? failures
+    : [
+        `::error file=${getGithubProperty(relative(directory, resolve(directory, checked.path)))},title=tla-ts::tla-ts stops with exit status ${checked.exitCode}. The job log has its output.`,
+      ];
+};
 
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;

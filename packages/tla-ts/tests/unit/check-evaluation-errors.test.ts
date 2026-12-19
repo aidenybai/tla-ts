@@ -180,6 +180,34 @@ describe("evaluation errors match TLC", () => {
     expect(result.violation?.message).toBe(message);
   });
 
+  const recordWithTuple =
+    "Attempted to check equality of record:\n[a |-> 1, b |-> 2, c |-> 3]\nwith non-record\n<<0, 0>>";
+  it.each([
+    ["[f EXCEPT ![J] = 9][J] = 9", "{J, K}", true, recordWithTuple],
+    ["[f EXCEPT ![[a |-> 1, b |-> 2, c |-> 3]] = 9][J] = 9", "{J, K}", true, recordWithTuple],
+    ["[<<f>> EXCEPT ![1][J] = 9][1][J] = 9", "{J, K}", true, recordWithTuple],
+    ["[f EXCEPT ![<<J>>] = 9][<<J>>] = 9", "{<<J>>, <<K>>}", true, recordWithTuple],
+    [
+      '[f EXCEPT ![J] = Assert(FALSE, "new value")][J] = 9',
+      "{J, K}",
+      true,
+      'The first argument of Assert evaluated to FALSE; the second argument was:\n"new value"',
+    ],
+    ["[f EXCEPT ![K] = 9][K] = 9", "{J, K}", true, undefined],
+    ["[f EXCEPT ![J] = 9][J] = 9", "{J, K}", false, undefined],
+  ])(
+    "compares the key of %s over the domain %s, sorted first: %s, with each key before it, as TLC's FcnRcdValue#takeExcept does",
+    async (expression, domain, isSorted, message) => {
+      const result = await checkModule(
+        `ASSUME LET J == [a |-> 1, b |-> 2, c |-> 3] K == <<0, 0>> f == [k \\in ${domain} |-> 0] IN ${isSorted ? "DOMAIN f # {} /\\ " : ""}${expression}`,
+      );
+      expect([result.status, result.violation?.message]).toEqual([
+        message === undefined ? "success" : "assumption-violation",
+        message,
+      ]);
+    },
+  );
+
   it.each([
     ["=>", "40, 2", "P => Q when P"],
     ["/\\", "TRUE, 40", "P /\\ Q when Q"],
