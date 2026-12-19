@@ -146,13 +146,11 @@ const OpenSourceSection = () => (
       software?
     </Article.Paragraph>
     <Article.Paragraph>
-      <Link href="https://cal.com/blog/cal-com-goes-closed-source-why">
-        Cal.com has already gone closed source
-      </Link>{" "}
-      for precisely this reason. And honestly, as much as I hate it, I understand why. If I’m a
-      commercial OSS company responsible for millions of people’s sensitive data, what incentive do
-      I have to publish every single implementation detail of my software, in real time, to the
-      entire world?
+      <Link href="https://cal.com/blog/cal-com-goes-closed-source-why">Cal.com</Link> and many
+      others have already gone closed source for precisely this reason. And honestly, as much as I
+      hate it, I understand why. If I’m a commercial OSS company responsible for millions of
+      people’s sensitive data, what incentive do I have to publish every single implementation
+      detail of my software, in real time, to the entire world?
     </Article.Paragraph>
     <Article.Paragraph>
       You could argue that defenders have access to the same models. And sure, I can sic a thousand
