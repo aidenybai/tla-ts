@@ -2863,5 +2863,125 @@
     "name": "to-regex-range",
     "repository": "https://github.com/micromatch/to-regex-range.git",
     "commit": "1191a52afa82f52983e684ceeb8f8d3a150fa881"
+  },
+  {
+    "name": "ascii-table",
+    "repository": "https://github.com/sorensen/ascii-table.git",
+    "commit": "39e671b325578f026aa7f68503bb52d52602174e"
+  },
+  {
+    "name": "css-mediaquery",
+    "repository": "https://github.com/ericf/css-mediaquery.git",
+    "commit": "315b8f2324f29b517a1a9dbb5dd2d2ba6c921f11"
+  },
+  {
+    "name": "csv-string",
+    "repository": "https://github.com/Inist-CNRS/node-csv-string.git",
+    "commit": "09d10e6799f387f41bb9e0fd840dd90f644ff2eb"
+  },
+  {
+    "name": "d3-interpolate-path",
+    "repository": "https://github.com/pbeshai/d3-interpolate-path.git",
+    "commit": "60fe2359243d4fa0f27d30b269270947cc3d5398"
+  },
+  {
+    "name": "fast-printf",
+    "repository": "https://github.com/gajus/fast-printf.git",
+    "commit": "0b1f007326ea43197b823e28393dbb6c5f58283e"
+  },
+  {
+    "name": "fill-range",
+    "repository": "https://github.com/jonschlinkert/fill-range.git",
+    "commit": "bef65700633e1a9debb1ce67bf2922731c9ef4b5"
+  },
+  {
+    "name": "functional-red-black-tree",
+    "repository": "https://github.com/mikolalysenko/functional-red-black-tree.git",
+    "commit": "d4d3566e35706d420dbd46cb0ba9b2f757522967"
+  },
+  {
+    "name": "geodesy",
+    "repository": "https://github.com/chrisveness/geodesy.git",
+    "commit": "8f4ef33d3a2e6b7127b5fa619a0b98042dbd0745"
+  },
+  {
+    "name": "graph-data-structure",
+    "repository": "https://github.com/datavis-tech/graph-data-structure.git",
+    "commit": "bf01f127887b5fff43c48bc1fb19da5d588cd51b"
+  },
+  {
+    "name": "indefinite",
+    "repository": "https://github.com/tandrewnichols/indefinite.git",
+    "commit": "679a9229b0db4e7c291171fdeff08c7084e8a663"
+  },
+  {
+    "name": "jexl",
+    "repository": "https://github.com/TomFrost/Jexl.git",
+    "commit": "29d1ac0e1fef05ff1b6ad8d9449472ccb8cfb091"
+  },
+  {
+    "name": "math-expression-evaluator",
+    "repository": "https://github.com/bugwheels94/math-expression-evaluator.git",
+    "commit": "d71894e3b13254164c51375d5944505139d504e2"
+  },
+  {
+    "name": "object-treeify",
+    "repository": "https://github.com/blackflux/object-treeify.git",
+    "commit": "6824536ec78d1d67c1a080df3556eef2f3c3ea35"
+  },
+  {
+    "name": "onecolor",
+    "repository": "https://github.com/One-com/one-color.git",
+    "commit": "fa36a832c597f94247e68797f9ef15016f9cb43c"
+  },
+  {
+    "name": "postgres-range",
+    "repository": "https://github.com/martianboy/postgres-range.git",
+    "commit": "dea3b04d8d30e774b68fc73cd965321a0ef3c868"
+  },
+  {
+    "name": "prettier-bytes",
+    "repository": "https://github.com/Flet/prettier-bytes.git",
+    "commit": "529def93ba4fe65708907582af726d2a2c6716c9"
+  },
+  {
+    "name": "prettysize",
+    "repository": "https://github.com/davglass/prettysize.git",
+    "commit": "f2ca6cb0673245b2a931c8284a7b91472f7d8dfa"
+  },
+  {
+    "name": "quick-format-unescaped",
+    "repository": "https://github.com/pinojs/quick-format-unescaped.git",
+    "commit": "20ebf64c2f2e182f97923a423d468757b9a24a63"
+  },
+  {
+    "name": "static-eval",
+    "repository": "https://github.com/browserify/static-eval.git",
+    "commit": "c682147323a1dfde9e7c01a9558f4feeb68e36cd"
+  },
+  {
+    "name": "string-template",
+    "repository": "https://github.com/Matt-Esch/string-template.git",
+    "commit": "1a936280d4c9569035f9ac6a9808df564d413b30"
+  },
+  {
+    "name": "svg-pathdata",
+    "repository": "https://github.com/nfroidure/svg-pathdata.git",
+    "commit": "c90936bfcb601c5a9c6d6fa655adc04bcad0b2e8"
+  },
+  {
+    "name": "tinygradient",
+    "repository": "https://github.com/mistic100/tinygradient.git",
+    "commit": "085e07ebf5af4803ed2b2059e5d31091aa4dc35a"
+  },
+  {
+    "name": "transformation-matrix",
+    "repository": "https://github.com/chrvadala/transformation-matrix.git",
+    "commit": "8c00a35d67cec782c34d11fbf2beb9a6b67f32e9"
+  },
+  {
+    "name": "truncate",
+    "repository": "https://github.com/FGRibreau/node-truncate.git",
+    "commit": "464eff9ce67ca544795a33109be6a6735932a907"
   }
 ]

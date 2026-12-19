@@ -242700,6 +242700,1815 @@ const STUDIES_15: NpmStudy[] = [
   },
 ];
 
+const STUDIES_16: NpmStudy[] = [
+  {
+    name: "ascii-table",
+    version: "0.0.9",
+    slug: "ascii-table-heading-wider-than-rows",
+    file: "ascii-table.js",
+    line: 500,
+    project: "ascii-table",
+    title: "ascii-table dropped headings that had no cell in any row",
+    summary:
+      "`new AsciiTable().setHeading('a', 'b').addRow(1).toString()` printed the heading line `| a |`. The heading `b` was gone. With the row `(1, 2)` the line is `| a | b |`.",
+    example:
+      "A table with three headings and one short row prints one column, and a table with headings and no rows yet prints no heading at all. When another row has all the cells, the short row prints blank cells instead, as the README example with the row `('e', 'elephants')` shows. The README says `setHeading` will \"Set the column headings for the table\" (https://github.com/sorensen/ascii-table/blob/39e671b325578f026aa7f68503bb52d52602174e/README.md#L430-L444). Open upstream issue: https://github.com/sorensen/ascii-table/issues/26.",
+    cause:
+      "The table renders `__maxCells` columns, and only `addRow` raises that count. `setHeading` stores the heading without counting its cells. The fix takes the column count from the longer of the heading and the widest row in the three places that read it.",
+    action: "checkShortRow()",
+    observation: "heading",
+    actual: "| a |",
+    expected: "| a | b |",
+    invariant: "everyHeadingIsPrinted",
+    property:
+      "`checkShortRow` renders headings `a` and `b` over the one cell row `(1)` and records the heading line. `checkFullRow` does the same over the row `(1, 2)`. `everyHeadingIsPrinted` requires `| a | b |` from both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ heading = ""\n\nState 2: <checkShortRow>\n/\\ tested = TRUE\n/\\ heading = "| a |"',
+    states: 2,
+    model:
+      'import AsciiTable from "./package/ascii-table.js";\n\nlet tested = false;\nlet heading = "";\n\nexport const checkShortRow = () => {\n  tested = true;\n  heading = new AsciiTable().setHeading("a", "b").addRow(1).toString().split("\\n")[1];\n};\n\nexport const checkFullRow = () => {\n  tested = true;\n  heading = new AsciiTable().setHeading("a", "b").addRow(1, 2).toString().split("\\n")[1];\n};\n\nexport const everyHeadingIsPrinted = () => !tested || heading === "| a | b |";',
+    patch:
+      "diff --git a/ascii-table.js b/ascii-table.js\nindex 2c630ea..46028d2 100644\n--- a/ascii-table.js\n+++ b/ascii-table.js\n@@ -497,7 +497,7 @@ AsciiTable.prototype.valueOf =\n AsciiTable.prototype.toString = function() {\n   var self = this\n     , body = []\n-    , mLen = this.__maxCells\n+    , mLen = this._cells()\n     , max = AsciiTable.arrayFill(mLen, 0)\n     , total = mLen * 3\n     , rows = this.__rows\n@@ -552,6 +552,10 @@ AsciiTable.prototype.toString = function() {\n  * @api private\n  */\n \n+AsciiTable.prototype._cells = function() {\n+  return Math.max(this.__maxCells, this.__heading ? this.__heading.length : 0)\n+}\n+\n AsciiTable.prototype._seperator = function(len, sep) {\n   sep || (sep = this.__edge)\n   return sep + AsciiTable.alignRight(sep, len, this.__fill)\n@@ -565,7 +569,7 @@ AsciiTable.prototype._seperator = function(len, sep) {\n  */\n \n AsciiTable.prototype._rowSeperator = function() {\n-  var blanks = AsciiTable.arrayFill(this.__maxCells, this.__fill)\n+  var blanks = AsciiTable.arrayFill(this._cells(), this.__fill)\n   return this._renderRow(blanks, this.__fill)\n }\n \n@@ -597,7 +601,7 @@ AsciiTable.prototype._renderRow = function(row, str, align) {\n   var tmp = ['']\n     , max = this.__colMaxes\n \n-  for (var k = 0; k < this.__maxCells; k++) {\n+  for (var k = 0, cells = this._cells(); k < cells; k++) {\n     var cell = row[k]\n       , just = this.__justify ? Math.max.apply(null, max) : max[k]\n       // , pad = k === this.__maxCells - 1 ? just : just + this.__spacing\n",
+  },
+  {
+    name: "ascii-table",
+    version: "0.0.9",
+    slug: "ascii-table-zero-cell-width",
+    file: "ascii-table.js",
+    line: 515,
+    project: "ascii-table",
+    title: "ascii-table drew the border one character short when a column held only the number 0",
+    summary:
+      "`new AsciiTable().addRow('a', 0).toString()` drew the top border `.------.`, 8 characters, over the row `| a | 0 |`, 9 characters. With 1 in place of 0 the border is `.-------.`.",
+    example:
+      "A table with no headings where one column is 0 in every row prints with its right edge out of line. If that column is right aligned with `setAlign(1, AsciiTable.RIGHT)`, the zeros are not printed at all and the row reads `| a |  |`. The README's basic example puts numbers in cells, `.addRow(1, 'Bob', 52)`, and shows borders as wide as the rows (https://github.com/sorensen/ascii-table/blob/39e671b325578f026aa7f68503bb52d52602174e/README.md#L80-L101).",
+    cause:
+      "`toString` measures each cell with `cell ? cell.toString().length : 0`, so the number 0 and the value false count as width 0 although they print as `0` and `false`. The fix measures every cell that is not null or undefined, which matches what the row renderer prints.",
+    action: "checkZeroCell()",
+    observation: "border",
+    actual: ".------.",
+    expected: ".-------.",
+    invariant: "borderCoversZeroCell",
+    property:
+      "`checkZeroCell` renders a table with the single row `('a', 0)` and records the top border line. `checkOneCell` does the same for `('a', 1)`. `borderCoversZeroCell` requires `.-------.` from both, the width of the row `| a | 0 |`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ border = ""\n\nState 2: <checkZeroCell>\n/\\ tested = TRUE\n/\\ border = ".------."',
+    states: 2,
+    model:
+      'import AsciiTable from "./package/ascii-table.js";\n\nlet tested = false;\nlet border = "";\n\nexport const checkZeroCell = () => {\n  tested = true;\n  border = new AsciiTable().addRow("a", 0).toString().split("\\n")[0];\n};\n\nexport const checkOneCell = () => {\n  tested = true;\n  border = new AsciiTable().addRow("a", 1).toString().split("\\n")[0];\n};\n\nexport const borderCoversZeroCell = () => !tested || border === ".-------.";',
+    patch:
+      "diff --git a/ascii-table.js b/ascii-table.js\nindex 2c630ea..03e292b 100644\n--- a/ascii-table.js\n+++ b/ascii-table.js\n@@ -512,7 +512,7 @@ AsciiTable.prototype.toString = function() {\n     var row = all[i]\n     for (var k = 0; k < mLen; k++) {\n       var cell = row[k]\n-      max[k] = Math.max(max[k], cell ? cell.toString().length : 0)\n+      max[k] = Math.max(max[k], cell !== undefined && cell !== null ? cell.toString().length : 0)\n     }\n   }\n   this.__colMaxes = max\n",
+  },
+  {
+    name: "chroma-js",
+    bundle: "browser",
+    entry: "index.js",
+    version: "3.3.0",
+    slug: "chroma-js-colors-one-ignores-domain",
+    file: "src/generator/scale.js",
+    line: 337,
+    project: "Chroma.js",
+    title: "scale.colors(1) ignored the scale's domain",
+    summary:
+      '`chroma.scale(["white", "black"]).domain([10, 20]).colors(1)` returned `["#ffffff"]`. With the default domain the same call returns `["#808080"]`.',
+    example:
+      "A legend asks a white to black scale for one representative colour. With the default domain it gets the middle gray `#808080`. After `.domain([10, 20])` it gets white, and after `.domain([-20, -10])` it gets black. `colors(3)` on the same scale returns white, gray and black as expected.",
+    cause:
+      "`colors(1)` returns `f(0.5)`. The value 0.5 is a position in the default domain [0, 1]. On another domain it lies outside the scale and clamps to one end. The fix samples the middle of the configured domain, as the branch for larger counts does.",
+    action: "checkCustomDomain()",
+    observation: "color",
+    actual: "#ffffff",
+    expected: "#808080",
+    invariant: "singleColorIsMidpoint",
+    property:
+      "`checkCustomDomain` asks a white to black scale with domain [10, 20] for one colour. `checkDefaultDomain` asks the same scale with the default domain. `singleColorIsMidpoint` requires `#808080` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ color = ""\n\nState 2: <checkCustomDomain>\n/\\ tested = TRUE\n/\\ color = "#ffffff"',
+    states: 2,
+    model:
+      'import chroma from "./module.js";\n\nlet tested = false;\nlet color = "";\n\nexport const checkCustomDomain = () => {\n  tested = true;\n  color = chroma.scale(["white", "black"]).domain([10, 20]).colors(1)[0];\n};\n\nexport const checkDefaultDomain = () => {\n  tested = true;\n  color = chroma.scale(["white", "black"]).colors(1)[0];\n};\n\nexport const singleColorIsMidpoint = () => !tested || color === "#808080";',
+    patch:
+      "diff --git a/src/generator/scale.js b/src/generator/scale.js\nindex bd00d42..92eaf8a 100644\n--- a/src/generator/scale.js\n+++ b/src/generator/scale.js\n@@ -334,7 +334,7 @@ export default function (colors) {\n         if (arguments.length === 0) {\n             result = _colors.slice(0);\n         } else if (numColors === 1) {\n-            result = [f(0.5)];\n+            result = [f(_positions[0] + (_positions[1] - _positions[0]) * 0.5)];\n         } else if (numColors > 1) {\n             const dm = _positions[0];\n             const dd = _positions[1] - dm;\n",
+  },
+  {
+    name: "chroma-js",
+    bundle: "browser",
+    entry: "index.js",
+    version: "3.3.0",
+    slug: "chroma-js-illuminant-b-copy",
+    file: "src/io/lab/lab-constants.js",
+    line: 88,
+    project: "Chroma.js",
+    title: "setLabWhitePoint('B') used the white point of illuminant A",
+    summary:
+      'After `chroma.setLabWhitePoint("b")`, `chroma("yellow").lab()` returned `[98.41, -5.64, 87.72]`, the same values as under illuminant A. Under B the result is `[97.55, -15.68, 93.82]`.',
+    example:
+      "The docs list A as an incandescent bulb at about 2856 K and B as noon daylight at about 4874 K. Setting either one gives the same Lab values for every colour, because both rows of the table hold `[1.0985, 0.35585]`. Lab values computed for illuminant B are in fact computed for illuminant A.",
+    cause:
+      "The `b` row of the `ILLUMINANTS` table is a copy of the `a` row. The fix sets it to the X and Z of illuminant B, `[0.99072, 0.85223]`.",
+    action: "checkIlluminantB()",
+    observation: "lab",
+    actual: "98, -6, 88",
+    expected: "98, -16, 94",
+    invariant: "usesItsOwnWhitePoint",
+    property:
+      "`checkIlluminantB` sets the white point to B, records the rounded Lab values of yellow and restores D65. `checkIlluminantA` does the same for A. `usesItsOwnWhitePoint` requires `98, -16, 94` under B and `98, -6, 88` under A.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ expected = ""\n/\\ lab = ""\n\nState 2: <checkIlluminantB>\n/\\ tested = TRUE\n/\\ expected = "98, -16, 94"\n/\\ lab = "98, -6, 88"',
+    states: 3,
+    model:
+      'import chroma from "./module.js";\n\nlet tested = false;\nlet expected = "";\nlet lab = "";\n\nconst yellowUnder = (illuminant: string) => {\n  chroma.setLabWhitePoint(illuminant);\n  const text = chroma("yellow")\n    .lab()\n    .map((value: number) => Math.round(value))\n    .join(", ");\n  chroma.setLabWhitePoint("d65");\n  return text;\n};\n\nexport const checkIlluminantB = () => {\n  tested = true;\n  expected = "98, -16, 94";\n  lab = yellowUnder("b");\n};\n\nexport const checkIlluminantA = () => {\n  tested = true;\n  expected = "98, -6, 88";\n  lab = yellowUnder("a");\n};\n\nexport const usesItsOwnWhitePoint = () => !tested || lab === expected;',
+    patch:
+      "diff --git a/src/io/lab/lab-constants.js b/src/io/lab/lab-constants.js\nindex 28a692c..f5c6d69 100644\n--- a/src/io/lab/lab-constants.js\n+++ b/src/io/lab/lab-constants.js\n@@ -85,7 +85,7 @@ const ILLUMINANTS = new Map([\n     // ASTM E308-01\n     ['a', [1.0985, 0.35585]],\n     // Wyszecki & Stiles, p. 769\n-    ['b', [1.0985, 0.35585]],\n+    ['b', [0.99072, 0.85223]],\n     // C ASTM E308-01\n     ['c', [0.98074, 1.18232]],\n     // D50 (ASTM E308-01)\n",
+  },
+  {
+    name: "chroma-js",
+    bundle: "browser",
+    entry: "index.js",
+    version: "3.3.0",
+    slug: "chroma-js-temperature-below-2000",
+    file: "src/io/temp/rgb2temperature.js",
+    line: 21,
+    project: "Chroma.js",
+    title: "color.temperature() returned 1000 for every temperature colour below 2000 K",
+    summary:
+      "`chroma.temperature(1500).temperature()` returned 1000. Every colour from `chroma.temperature(k)` with k below 2000 came back as 1000.",
+    example:
+      "`chroma.temperature(1500)` is `#ff6b00`. Asking that colour for its temperature gives 1000, and so does every other colour of the gradient between 1000 K and 2000 K. From 2000 K to 6500 K the estimate matches the input, for example 3000 for `chroma.temperature(3000)`. Reported in https://github.com/gka/chroma.js/issues/288.",
+    cause:
+      "The estimate is a binary search on the ratio of blue to red. Below 2000 K the gradient has no blue, so the ratio is 0 on both sides of the comparison and the search always moves down to its lower bound of 1000. The fix searches on the ratio of green to red when the colour has no blue.",
+    action: "checkCandleLight()",
+    observation: "estimate",
+    actual: 1000,
+    expected: 1500,
+    invariant: "estimatesItsOwnTemperature",
+    property:
+      "`checkCandleLight` converts 1500 K to a colour and asks the colour for its temperature. `checkWarmWhite` does the same for 3000 K. `estimatesItsOwnTemperature` requires the temperature that went in.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ source = 0\n/\\ estimate = 0\n\nState 2: <checkCandleLight>\n/\\ tested = TRUE\n/\\ source = 1500\n/\\ estimate = 1000",
+    states: 3,
+    model:
+      'import chroma from "./module.js";\n\nlet tested = false;\nlet source = 0;\nlet estimate = 0;\n\nconst roundTrip = (kelvin: number) => {\n  tested = true;\n  source = kelvin;\n  estimate = chroma.temperature(kelvin).temperature();\n};\n\nexport const checkCandleLight = () => roundTrip(1500);\n\nexport const checkWarmWhite = () => roundTrip(3000);\n\nexport const estimatesItsOwnTemperature = () => !tested || estimate === source;',
+    patch:
+      "diff --git a/src/io/temp/rgb2temperature.js b/src/io/temp/rgb2temperature.js\nindex 5b0aaaf..7532cb6 100644\n--- a/src/io/temp/rgb2temperature.js\n+++ b/src/io/temp/rgb2temperature.js\n@@ -10,11 +10,25 @@ const { round } = Math;\n const rgb2temperature = (...args) => {\n     const rgb = unpack(args, 'rgb');\n     const r = rgb[0],\n+        g = rgb[1],\n         b = rgb[2];\n     let minTemp = 1000;\n     let maxTemp = 40000;\n     const eps = 0.4;\n     let temp;\n+    if (b === 0) {\n+        // below 2000 K the blue channel is zero, so search on green instead\n+        while (maxTemp - minTemp > eps) {\n+            temp = (maxTemp + minTemp) * 0.5;\n+            const rgb = temperature2rgb(temp);\n+            if (rgb[1] / rgb[0] >= g / r) {\n+                maxTemp = temp;\n+            } else {\n+                minTemp = temp;\n+            }\n+        }\n+        return round(temp);\n+    }\n     while (maxTemp - minTemp > eps) {\n         temp = (maxTemp + minTemp) * 0.5;\n         const rgb = temperature2rgb(temp);\n",
+  },
+  {
+    name: "css-mediaquery",
+    version: "0.1.2",
+    slug: "css-mediaquery-not-query-matching-type",
+    file: "index.js",
+    line: 29,
+    project: "css-mediaquery",
+    title:
+      "match returned false for a not query when the media type matched and the features did not",
+    summary:
+      "`match('not screen and (max-width: 600px)', { type: 'screen', width: '1024px' })` returned `false`. A 1024px screen does not match `screen and (max-width: 600px)`, so the `not` query matches.",
+    example:
+      "On a 1024px screen, `window.matchMedia('not screen and (max-width: 600px)').matches` is true and this package says false. `match('not print', { type: 'screen' })` is also false. The README says the package follows the W3C CSS3 Media Queries recommendation, which says the NOT operator negates the result of the media query. Upstream issue: https://github.com/ericf/css-mediaquery/issues/26",
+    cause:
+      "`matchQuery` returns false early when the type matches and the query is inverted, before it looks at the feature expressions. It also lets a failed type match fall through, where an empty expression list counts as a match and is then inverted to false. The patch returns the inverted answer when the type does not match and lets every other query reach the expression check.",
+    action: "checkNotWithMatchingType()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "notNegatesQuery",
+    property:
+      "`checkNotWithMatchingType` matches `not screen and (max-width: 600px)` against a 1024px screen and stores the answer as text. `checkNotWithOtherType` does the same with `not print and (max-width: 600px)`. `notNegatesQuery` requires `true`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkNotWithMatchingType>\n/\\ tested = TRUE\n/\\ result = "false"',
+    states: 3,
+    model:
+      'import mediaQuery from "./package/index.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkNotWithMatchingType = () => {\n  tested = true;\n  result = String(\n    mediaQuery.match("not screen and (max-width: 600px)", { type: "screen", width: "1024px" }),\n  );\n};\n\nexport const checkNotWithOtherType = () => {\n  tested = true;\n  result = String(\n    mediaQuery.match("not print and (max-width: 600px)", { type: "screen", width: "1024px" }),\n  );\n};\n\nexport const notNegatesQuery = () => !tested || result === "true";',
+    patch:
+      'diff --git a/index.js b/index.js\nindex b1d9b0d..7e90419 100644\n--- a/index.js\n+++ b/index.js\n@@ -25,9 +25,9 @@ function matchQuery(mediaQuery, values) {\n         // equal for a match.\n         var typeMatch = query.type === \'all\' || values.type === query.type;\n \n-        // Quit early when `type` doesn\'t match, but take "not" into account.\n-        if ((typeMatch && inverse) || !(typeMatch || inverse)) {\n-            return false;\n+        // Without a `type` match the query fails, and "not" inverts that.\n+        if (!typeMatch) {\n+            return inverse;\n         }\n \n         var expressionsMatch = query.expressions.every(function (expression) {\n',
+  },
+  {
+    name: "css-mediaquery",
+    version: "0.1.2",
+    slug: "css-mediaquery-point-pica-conversion",
+    file: "index.js",
+    line: 153,
+    project: "css-mediaquery",
+    title: "match converted points and picas to pixels with the wrong factors",
+    summary:
+      "`match('(min-width: 72pt)', { type: 'screen', width: '96px' })` returned `false`. 72pt is one inch, which is 96px, and `match('(min-width: 1in)', ...)` returns `true` for the same width.",
+    example:
+      "A query written in points or picas is compared against a pixel width that is far off. The package treats 1pt as 72px and 1pc as 6px. CSS defines 1pt as 1/72 of an inch and 1pc as 12pt, so 1pt is 96/72 px and 1pc is 16px. The README says the package follows CSS3 Values and Units and will properly convert values to a common unit before comparing them. Upstream PR: https://github.com/ericf/css-mediaquery/pull/25",
+    cause:
+      "`toPx` multiplies a `pt` value by 72 and a `pc` value by 72/12. Those are the numbers of points per inch and picas per inch, not pixels per point or pica. The patch uses 96/72 for points and 96/6 for picas, in line with the factor 96 the function already uses for inches.",
+    action: "checkPointWidth()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "oneInchMatchesNinetySixPixels",
+    property:
+      "`checkPointWidth` matches `(min-width: 72pt)` against a width of 96px and stores the answer as text. `checkInchWidth` does the same with `(min-width: 1in)`. `oneInchMatchesNinetySixPixels` requires `true`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkPointWidth>\n/\\ tested = TRUE\n/\\ result = "false"',
+    states: 2,
+    model:
+      'import mediaQuery from "./package/index.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkPointWidth = () => {\n  tested = true;\n  result = String(mediaQuery.match("(min-width: 72pt)", { type: "screen", width: "96px" }));\n};\n\nexport const checkInchWidth = () => {\n  tested = true;\n  result = String(mediaQuery.match("(min-width: 1in)", { type: "screen", width: "96px" }));\n};\n\nexport const oneInchMatchesNinetySixPixels = () => !tested || result === "true";',
+    patch:
+      "diff --git a/index.js b/index.js\nindex b1d9b0d..b8673d4 100644\n--- a/index.js\n+++ b/index.js\n@@ -150,8 +150,8 @@ function toPx(length) {\n         case 'cm' : return value * 96 / 2.54;\n         case 'mm' : return value * 96 / 2.54 / 10;\n         case 'in' : return value * 96;\n-        case 'pt' : return value * 72;\n-        case 'pc' : return value * 72 / 12;\n+        case 'pt' : return value * 96 / 72;\n+        case 'pc' : return value * 96 / 6;\n         default   : return value;\n     }\n }\n",
+  },
+  {
+    name: "csv-string",
+    bundle: "browser",
+    entry: "src/CSV.ts",
+    version: "4.1.1",
+    slug: "csv-string-foreach-extra-empty-row",
+    file: "src/CSV.ts",
+    line: 204,
+    project: "csv-string",
+    title: "forEach called the callback one more time with an empty row after the last row",
+    summary:
+      "`CSV.forEach('a,b,c\\nd,e,f', ',', callback)` called `callback` three times. The third call got the row `['']` and the index 2.",
+    example:
+      "The README says `forEach` calls the callback for each CSV row. Its example with the input `'a,b,c\\nd,e,f'` lists two output lines, `#0 :  [ 'a', 'b', 'c' ]` and `#1 :  [ 'd', 'e', 'f' ]`. The real output has a third line, `#2 :  [ '' ]`. Code that keeps the last row it saw, or counts rows, gets a row that is not in the data. `CSV.parse` returns two rows for the same input.",
+    cause:
+      "`forEach` calls `read` on the rest of the input until `read` returns 0. After the last row the rest is the empty string. `read` parses it as a row with one empty field, calls the callback, and only then returns 0. The patch stops the loop once the offset reaches the end of the input.",
+    action: "checkForEachCalls()",
+    observation: "rows",
+    actual: 3,
+    expected: 2,
+    invariant: "oneCallPerRow",
+    property:
+      "`checkForEachCalls` runs `forEach` on `a,b,c\\nd,e,f` and stores how many times the callback ran. `checkParseRows` stores how many rows `parse` returns for the same input. `oneCallPerRow` requires 2.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rows = 0\n\nState 2: <checkForEachCalls>\n/\\ tested = TRUE\n/\\ rows = 3",
+    states: 2,
+    model:
+      'import { forEach, parse } from "./module.js";\n\nlet tested = false;\nlet rows = 0;\n\nexport const checkForEachCalls = () => {\n  tested = true;\n  let calls = 0;\n  forEach("a,b,c\\nd,e,f", ",", () => {\n    calls += 1;\n  });\n  rows = calls;\n};\n\nexport const checkParseRows = () => {\n  tested = true;\n  rows = parse("a,b,c\\nd,e,f", ",").length;\n};\n\nexport const oneCallPerRow = () => !tested || rows === 2;',
+    patch:
+      "diff --git a/src/CSV.ts b/src/CSV.ts\nindex 216dcea..283f2fb 100644\n--- a/src/CSV.ts\n+++ b/src/CSV.ts\n@@ -201,13 +201,12 @@ function forEach(\n   let i = 0;\n   let s = 0;\n   let r: number;\n-  while (\n-    (r = read(input.slice(s), sep as Comma, quo as Quote, (fields) =>\n+  do {\n+    r = read(input.slice(s), sep as Comma, quo as Quote, (fields) =>\n       (callback as ForEachCallback)(fields, i++)\n-    ))\n-  ) {\n+    );\n     s += r;\n-  }\n+  } while (r && s < input.length);\n }\n \n function readAll(input: string, callback: ReadAllCallback): number;\n",
+  },
+  {
+    name: "culori",
+    version: "4.0.2",
+    slug: "culori-parse-unknown-unit-throws",
+    file: "src/parse.js",
+    line: 99,
+    project: "Culori",
+    title: "parse threw a TypeError for a colour function with a number in an unknown unit",
+    summary:
+      "`parse(\"rgb(1px 2 3)\")` threw `TypeError: Cannot read properties of undefined (reading 'type')`. The docs say `parse` returns `undefined` for a string it cannot match.",
+    example:
+      "A form checks user input with `parse(text) === undefined`. For `rgb(1px 2 3)`, `lab(50 10px 3)`, `rgb(1 2 3 / 1px)` or `hsl(90DEG 100% 50%)` the call throws a TypeError and the check never runs. `rgb(1 2 3 / 50deg)` returns `undefined` as documented.",
+    cause:
+      "The tokenizer's `num` returns `undefined` when a number is followed by an identifier that is not `deg`, `rad`, `grad` or `turn`. `tokenize` pushed that `undefined` into the token list, or read `.type` from it after a slash, and the parsers then dereferenced it. The fix makes `tokenize` return `undefined` when `num` does.",
+    action: "checkLengthUnit()",
+    observation: "outcome",
+    actual: "threw TypeError",
+    expected: "undefined",
+    invariant: "rejectsWithUndefined",
+    property:
+      "`checkLengthUnit` parses `rgb(1px 2 3)` and records whether `parse` returned a colour, returned `undefined` or threw. `checkAngleAlpha` parses `rgb(1 2 3 / 50deg)`. `rejectsWithUndefined` requires `undefined` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ outcome = ""\n\nState 2: <checkLengthUnit>\n/\\ tested = TRUE\n/\\ outcome = "threw TypeError"',
+    states: 3,
+    model:
+      'import { parse } from "./package/src/index.js";\n\nlet tested = false;\nlet outcome = "";\n\nconst describeParse = (text: string) => {\n  try {\n    const color = parse(text);\n    return color === undefined ? "undefined" : "color";\n  } catch (error) {\n    return "threw " + (error as Error).name;\n  }\n};\n\nexport const checkLengthUnit = () => {\n  tested = true;\n  outcome = describeParse("rgb(1px 2 3)");\n};\n\nexport const checkAngleAlpha = () => {\n  tested = true;\n  outcome = describeParse("rgb(1 2 3 / 50deg)");\n};\n\nexport const rejectsWithUndefined = () => !tested || outcome === "undefined";',
+    patch:
+      "diff --git a/src/parse.js b/src/parse.js\nindex 140c7a0..699bbd7 100644\n--- a/src/parse.js\n+++ b/src/parse.js\n@@ -178,7 +178,9 @@ export function tokenize(str = '') {\n \t\tif (ch === '+') {\n \t\t\t_i--;\n \t\t\tif (is_num(chars)) {\n-\t\t\t\ttokens.push(num(chars));\n+\t\t\t\tconst token = num(chars);\n+\t\t\t\tif (!token) return undefined;\n+\t\t\t\ttokens.push(token);\n \t\t\t\tcontinue;\n \t\t\t}\n \t\t\treturn undefined;\n@@ -187,7 +189,9 @@ export function tokenize(str = '') {\n \t\tif (ch === '-') {\n \t\t\t_i--;\n \t\t\tif (is_num(chars)) {\n-\t\t\t\ttokens.push(num(chars));\n+\t\t\t\tconst token = num(chars);\n+\t\t\t\tif (!token) return undefined;\n+\t\t\t\ttokens.push(token);\n \t\t\t\tcontinue;\n \t\t\t}\n \t\t\tif (is_ident(chars)) {\n@@ -200,7 +204,9 @@ export function tokenize(str = '') {\n \t\tif (ch === '.') {\n \t\t\t_i--;\n \t\t\tif (is_num(chars)) {\n-\t\t\t\ttokens.push(num(chars));\n+\t\t\t\tconst token = num(chars);\n+\t\t\t\tif (!token) return undefined;\n+\t\t\t\ttokens.push(token);\n \t\t\t\tcontinue;\n \t\t\t}\n \t\t\treturn undefined;\n@@ -216,6 +222,7 @@ export function tokenize(str = '') {\n \t\t\tlet alpha;\n \t\t\tif (is_num(chars)) {\n \t\t\t\talpha = num(chars);\n+\t\t\t\tif (!alpha) return undefined;\n \t\t\t\tif (alpha.type !== Tok.Hue) {\n \t\t\t\t\ttokens.push({ type: Tok.Alpha, value: alpha });\n \t\t\t\t\tcontinue;\n@@ -235,7 +242,9 @@ export function tokenize(str = '') {\n \n \t\tif (/\\d/.test(ch)) {\n \t\t\t_i--;\n-\t\t\ttokens.push(num(chars));\n+\t\t\tconst token = num(chars);\n+\t\t\tif (!token) return undefined;\n+\t\t\ttokens.push(token);\n \t\t\tcontinue;\n \t\t}\n \n",
+  },
+  {
+    name: "d3-array",
+    version: "3.2.5",
+    slug: "d3-array-bin-below-threshold",
+    file: "src/bin.js",
+    line: 96,
+    project: "d3-array",
+    title: "bin counted a value slightly below a threshold in the next bin",
+    summary:
+      "`bin().domain([0, 1]).thresholds(10)([0.3 * 3])` put 0.8999999999999999 into the bin from 0.9 to 1 and left the bin from 0.8 to 0.9 empty.",
+    example:
+      "A histogram of the value `0.3 * 3`, which is 0.8999999999999999, with ten bins over [0, 1] counts the value in the bin whose lower bound is 0.9. The value is smaller than that bound. The docs say `x0` is the inclusive lower bound of a bin and `x1` is the exclusive upper bound. The same thresholds passed as an array put the value in the bin from 0.8 to 0.9. A maintainer reported this as a regression in https://github.com/d3/d3-array/issues/295.",
+    cause:
+      "When the domain lines up with the ticks, `bin` computes the bin index as `Math.floor((x0 - x) * step)` or `Math.floor((x - x0) / step)`. The product or quotient can round up to the next integer. The code corrected an index that was one too low but never one that was one too high. The fix moves the value down one bin when the threshold below the computed bin is greater than the value.",
+    action: "checkBelowThreshold()",
+    observation: "binStart",
+    actual: "0.9",
+    expected: "0.8",
+    invariant: "binContainsValue",
+    property:
+      "`checkBelowThreshold` bins the single value `0.3 * 3` into ten bins over [0, 1] and records the lower bound of the bin that received it. `checkMidBin` does the same for 0.85. `binContainsValue` requires the lower bound 0.8.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ binStart = ""\n\nState 2: <checkBelowThreshold>\n/\\ tested = TRUE\n/\\ binStart = "0.9"',
+    states: 2,
+    model:
+      'import bin from "./package/src/bin.js";\n\nlet tested = false;\nlet binStart = "";\n\nconst findBinStart = (value: number) => {\n  const bins = bin().domain([0, 1]).thresholds(10)([value]);\n  for (const entry of bins) if (entry.length === 1) return String(entry.x0);\n  return "none";\n};\n\nexport const checkBelowThreshold = () => {\n  tested = true;\n  binStart = findBinStart(0.3 * 3);\n};\n\nexport const checkMidBin = () => {\n  tested = true;\n  binStart = findBinStart(0.85);\n};\n\nexport const binContainsValue = () => !tested || binStart === "0.8";',
+    patch:
+      "diff --git a/src/bin.js b/src/bin.js\nindex 4557e10..abbb634 100644\n--- a/src/bin.js\n+++ b/src/bin.js\n@@ -87,14 +87,19 @@ export default function bin() {\n       if (step > 0) {\n         for (i = 0; i < n; ++i) {\n           if ((x = values[i]) != null && x0 <= x && x <= x1) {\n-            bins[Math.min(m, Math.floor((x - x0) / step))].push(data[i]);\n+            const q = (x - x0) / step;\n+            let j = Math.floor(q);\n+            if (j === q && j > 0 && tz[j - 1] > x) --j; // handle off-by-one due to rounding\n+            bins[Math.min(m, j)].push(data[i]);\n           }\n         }\n       } else if (step < 0) {\n         for (i = 0; i < n; ++i) {\n           if ((x = values[i]) != null && x0 <= x && x <= x1) {\n-            const j = Math.floor((x0 - x) * step);\n-            bins[Math.min(m, j + (tz[j] <= x))].push(data[i]); // handle off-by-one due to rounding\n+            let j = Math.floor((x0 - x) * step);\n+            if (tz[j] <= x) ++j; // handle off-by-one due to rounding\n+            else if (j > 0 && tz[j - 1] > x) --j;\n+            bins[Math.min(m, j)].push(data[i]);\n           }\n         }\n       }\n",
+  },
+  {
+    name: "d3-array",
+    version: "3.2.5",
+    slug: "d3-array-bin-last-bin-width",
+    file: "src/bin.js",
+    line: 59,
+    project: "d3-array",
+    title: "bin made the last bin two steps wide when the maximum was a threshold",
+    summary:
+      "`bin().thresholds(7)([0, 0.07])` returned a last bin from 0.07 to 0.09 while every other bin was 0.01 wide.",
+    example:
+      'A histogram of `[0, 0.07]` with seven thresholds has bins 0.01 wide, and then a last bin from 0.07 to 0.09. The docs say that with the default domain and a threshold count the domain is niced "such that all bins are uniform width". `bin().thresholds(50)([0, 1.1])` ends with a bin from 1.1 to 1.14 in the same way. A maintainer reported this as a regression in https://github.com/d3/d3-array/issues/294.',
+    cause:
+      "When the largest value sits on the last threshold, `bin` extends the domain by one step with `(Math.ceil(x1 * -step) + 1) / -step`. `0.07 * 100` is 7.000000000000001, so `Math.ceil` gives 8 and the domain grows by two steps. `x1` is already a tick here, so the fix rounds the product to the nearest integer before it adds one step.",
+    action: "checkMaximumOnThreshold()",
+    observation: "lastBinWidth",
+    actual: 20,
+    expected: 10,
+    invariant: "lastBinIsOneStepWide",
+    property:
+      "`checkMaximumOnThreshold` bins `[0, 0.07]` with seven thresholds and records the width of the last bin in thousandths. `checkMaximumInsideBin` does the same for `[0, 0.065]`. `lastBinIsOneStepWide` requires a width of 10 thousandths, the width of every other bin.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ lastBinWidth = 0\n\nState 2: <checkMaximumOnThreshold>\n/\\ tested = TRUE\n/\\ lastBinWidth = 20",
+    states: 2,
+    model:
+      'import bin from "./package/src/bin.js";\n\nlet tested = false;\nlet lastBinWidth = 0;\n\nconst measureLastBin = (maximum: number) => {\n  const bins = bin().thresholds(7)([0, maximum]);\n  const last = bins[bins.length - 1];\n  return Math.round((last.x1 - last.x0) * 1000);\n};\n\nexport const checkMaximumOnThreshold = () => {\n  tested = true;\n  lastBinWidth = measureLastBin(0.07);\n};\n\nexport const checkMaximumInsideBin = () => {\n  tested = true;\n  lastBinWidth = measureLastBin(0.065);\n};\n\nexport const lastBinIsOneStepWide = () => !tested || lastBinWidth === 10;',
+    patch:
+      "diff --git a/src/bin.js b/src/bin.js\nindex 4557e10..a8792f5 100644\n--- a/src/bin.js\n+++ b/src/bin.js\n@@ -54,9 +54,9 @@ export default function bin() {\n           const step = tickIncrement(x0, x1, tn);\n           if (isFinite(step)) {\n             if (step > 0) {\n-              x1 = (Math.floor(x1 / step) + 1) * step;\n+              x1 = (Math.round(x1 / step) + 1) * step;\n             } else if (step < 0) {\n-              x1 = (Math.ceil(x1 * -step) + 1) / -step;\n+              x1 = (Math.round(x1 * -step) + 1) / -step;\n             }\n           }\n         } else {\n",
+  },
+  {
+    name: "d3-array",
+    version: "3.2.5",
+    slug: "d3-array-nice-count-one",
+    file: "src/nice.js",
+    line: 7,
+    project: "d3-array",
+    title: "nice returned [-1e308, 1e308] for an interval that crosses zero with a count of 1",
+    summary:
+      "`nice(-1, 5, 1)` returned `[-1e+308, 1e+308]`. `bin().thresholds(1)([-1.4, 5.6])` then returned two bins with NaN bounds.",
+    example:
+      "`nice(-1, 5, 1)` returns `[-1e+308, 1e+308]`, and so does `nice(-0.1, 0.2, 1)`. The docs say `nice` returns an interval that covers the input and aligns with the tick step. `bin` calls `nice` with the threshold count, so `bin().thresholds(1)([-1.4, 5.6])` returns bins from -1e308 to NaN and from NaN to 1e308. `thresholdScott` and `thresholdFreedmanDiaconis` return 1 for small data sets and reach the same result. Reported in https://github.com/d3/d3-array/issues/292.",
+    cause:
+      "`nice` repeats until the tick step stops changing. With one tick and an interval that crosses zero, rounding both ends outward always gives an interval two steps wide, so each pass picks a larger step until it overflows. The fix asks for two ticks in that case, which converges.",
+    action: "checkOneTick()",
+    observation: "interval",
+    actual: "-1e+308, 1e+308",
+    expected: "-10, 10",
+    invariant: "niceIntervalStaysNearInput",
+    property:
+      "`checkOneTick` records `nice(-1, 5, 1)` as text. `checkTwoTicks` records `nice(-1, 5, 2)`. `niceIntervalStaysNearInput` requires `-10, 10`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ interval = ""\n\nState 2: <checkOneTick>\n/\\ tested = TRUE\n/\\ interval = "-1e+308, 1e+308"',
+    states: 2,
+    model:
+      'import nice from "./package/src/nice.js";\n\nlet tested = false;\nlet interval = "";\n\nexport const checkOneTick = () => {\n  tested = true;\n  interval = nice(-1, 5, 1).join(", ");\n};\n\nexport const checkTwoTicks = () => {\n  tested = true;\n  interval = nice(-1, 5, 2).join(", ");\n};\n\nexport const niceIntervalStaysNearInput = () => !tested || interval === "-10, 10";',
+    patch:
+      'diff --git a/src/nice.js b/src/nice.js\nindex 1ef2de7..898af40 100644\n--- a/src/nice.js\n+++ b/src/nice.js\n@@ -1,6 +1,8 @@\n import {tickIncrement} from "./ticks.js";\n \n export default function nice(start, stop, count) {\n+  // An interval that crosses zero spans at least two steps, so one tick never converges.\n+  if (start < 0 && stop > 0 && count > 0 && count <= 1) count = 2;\n   let prestep;\n   while (true) {\n     const step = tickIncrement(start, stop, count);\n',
+  },
+  {
+    name: "d3-format",
+    version: "3.1.3",
+    slug: "d3-format-prefix-zero-reference",
+    file: "src/locale.js",
+    line: 135,
+    project: "d3-format",
+    title: "formatPrefix formatted every number as NaN when the reference value was zero",
+    summary:
+      '`formatPrefix(",.0", 0)(1000)` returned `"NaN"`. `precisionPrefix(1, 0)` returned NaN.',
+    example:
+      '`formatPrefix(",.0", 0)` returns a function that formats 1000 as `NaN`. The docs say the function converts values to the SI prefix for the reference value and then formats in fixed point notation. Zero has no prefix, so the result should be `1,000`. d3-scale passes the largest absolute domain value as the reference, so `scaleLinear().domain([0, 0]).tickFormat(5, "s")(0)` prints `NaN`. A maintainer opened https://github.com/d3/d3-format/pull/165 for this regression from 3.1.1.',
+    cause:
+      "Since 3.1.1 `exponent(0)` returns NaN. `formatPrefix` and `precisionPrefix` derive the prefix from the exponent of the reference value, so a zero reference made the scale factor NaN. The fix uses an exponent of 0 for a zero reference value in both functions.",
+    action: "checkZeroReference()",
+    observation: "label",
+    actual: "NaN",
+    expected: "1,000",
+    invariant: "formatsTheNumber",
+    property:
+      '`checkZeroReference` formats 1000 with `formatPrefix(",.0", 0)`. `checkUnitReference` formats it with a reference value of 1. `formatsTheNumber` requires the label `1,000`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n\nState 2: <checkZeroReference>\n/\\ tested = TRUE\n/\\ label = "NaN"',
+    states: 2,
+    model:
+      'import { formatPrefix } from "./package/src/index.js";\n\nlet tested = false;\nlet label = "";\n\nexport const checkZeroReference = () => {\n  tested = true;\n  label = formatPrefix(",.0", 0)(1000);\n};\n\nexport const checkUnitReference = () => {\n  tested = true;\n  label = formatPrefix(",.0", 1)(1000);\n};\n\nexport const formatsTheNumber = () => !tested || label === "1,000";',
+    patch:
+      'diff --git a/src/locale.js b/src/locale.js\nindex 7a40df5..ad52e89 100644\n--- a/src/locale.js\n+++ b/src/locale.js\n@@ -132,7 +132,7 @@ export default function(locale) {\n   }\n \n   function formatPrefix(specifier, value) {\n-    var e = Math.max(-8, Math.min(8, Math.floor(exponent(value) / 3))) * 3,\n+    var e = +value === 0 ? 0 : Math.max(-8, Math.min(8, Math.floor(exponent(value) / 3))) * 3, // zero has no SI prefix\n         k = Math.pow(10, -e),\n         f = newFormat((specifier = formatSpecifier(specifier), specifier.type = "f", specifier), {suffix: prefixes[8 + e / 3]});\n     return function(value) {\ndiff --git a/src/precisionPrefix.js b/src/precisionPrefix.js\nindex fd6af84..7b2a825 100644\n--- a/src/precisionPrefix.js\n+++ b/src/precisionPrefix.js\n@@ -1,5 +1,6 @@\n import exponent from "./exponent.js";\n \n export default function(step, value) {\n-  return Math.max(0, Math.max(-8, Math.min(8, Math.floor(exponent(value) / 3))) * 3 - exponent(Math.abs(step)));\n+  var e = +value === 0 ? 0 : Math.max(-8, Math.min(8, Math.floor(exponent(value) / 3))) * 3; // zero has no SI prefix\n+  return Math.max(0, e - exponent(Math.abs(step)));\n }\n',
+  },
+  {
+    name: "d3-interpolate-path",
+    bundle: "browser",
+    entry: "index.js",
+    version: "2.3.0",
+    slug: "d3-interpolate-path-lowercase-closepath-dropped",
+    file: "src/interpolatePath.js",
+    line: 3,
+    project: "d3-interpolate-path",
+    title: "interpolatePath dropped a lowercase z, so the path opened during the transition",
+    summary:
+      "`interpolatePath('M0,0L10,0L10,10z', 'M0,0L20,0L20,20z')(0.5)` returned `M0,0L15,0L15,15` without the closepath. With `Z` it returns `M0,0L15,0L15,15Z`.",
+    example:
+      "Both paths end with `z`, yet every frame between them is the open path `M0,0L15,0L15,15`. A stroked shape loses its closing edge until the transition ends, when the interpolator returns the closed target string. The same paths written with `Z` stay closed. The README says the function [interpolates between two path `d` strings](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/README.md?plain=1#L76), and the source [gives each lowercase command the same parameter list as its uppercase form](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/src/interpolatePath.js#L20-L23).",
+    cause:
+      "The expression that splits the string into commands lists every command letter in both cases except `z`, so a lowercase closepath was skipped as if it were a separator. The patch adds `z` and stores it as `Z`, the form the rest of the code checks for.",
+    action: "interpolateLowercaseClose()",
+    observation: "path",
+    actual: "M0,0L15,0L15,15",
+    expected: "M0,0L15,0L15,15Z",
+    invariant: "keepsPathClosed",
+    property:
+      "`interpolateLowercaseClose` interpolates half way between two triangles that end in `z` and stores the path. `interpolateUppercaseClose` does the same with `Z`. `keepsPathClosed` requires `M0,0L15,0L15,15Z`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ path = ""\n\nState 2: <interpolateLowercaseClose>\n/\\ tested = TRUE\n/\\ path = "M0,0L15,0L15,15"',
+    states: 3,
+    model:
+      'import { interpolatePath } from "./module.js";\n\nlet tested = false;\nlet path = "";\n\nexport const interpolateLowercaseClose = () => {\n  tested = true;\n  path = interpolatePath("M0,0L10,0L10,10z", "M0,0L20,0L20,20z")(0.5);\n};\n\nexport const interpolateUppercaseClose = () => {\n  tested = true;\n  path = interpolatePath("M0,0L10,0L10,10Z", "M0,0L20,0L20,20Z")(0.5);\n};\n\nexport const keepsPathClosed = () => !tested || path === "M0,0L15,0L15,15Z";',
+    patch:
+      "diff --git a/src/interpolatePath.js b/src/interpolatePath.js\nindex bd3c670..f204038 100644\n--- a/src/interpolatePath.js\n+++ b/src/interpolatePath.js\n@@ -1,6 +1,6 @@\n import splitCurve from './split';\n \n-const commandTokenRegex = /[MLCSTQAHVZmlcstqahv]|-?[\\d.e+-]+/g;\n+const commandTokenRegex = /[MLCSTQAHVZmlcstqahvz]|-?[\\d.e+-]+/g;\n /**\n  * List of params for each command type in a path `d` attribute\n  */\n@@ -280,7 +280,8 @@ export function pathCommandsFromString(d) {\n     // new command found:\n     if (commandArgs) {\n       command = {\n-        type: tokens[i],\n+        // z and Z both close the path, the code below looks for Z\n+        type: tokens[i] === 'z' ? 'Z' : tokens[i],\n       };\n \n       // add each of the expected args for this command:\n",
+  },
+  {
+    name: "fast-printf",
+    bundle: "node",
+    entry: "src/printf.ts",
+    version: "1.6.10",
+    slug: "fast-printf-plus-flag-needs-width",
+    file: "src/createPrintf.ts",
+    line: 86,
+    project: "fast-printf",
+    title: "fast-printf printf dropped the plus sign for %+d when the placeholder had no width",
+    summary:
+      "`printf('%+d', 1)` returned `1`. `printf('%+2d', 1)` returns `+1`. `printf('%+f', 1.5)` returned `1.5` too.",
+    example:
+      "A caller who formats a signed change with `printf('%+d', 1)` gets `1`, with no sign. The README cheatsheet says: \"%+d adds plus sign(+) to positive integers, minus sign for negative integers(-)\" (https://github.com/gajus/fast-printf/blob/0b1f007326ea43197b823e28393dbb6c5f58283e/README.md#L101). The sign appears only when the placeholder also has a width, as in `%+3d`.",
+    cause:
+      "The d, i and f branches call `padValue` only when the placeholder has a width, and `padValue` is the one place that adds the plus sign. The fix also calls it when the flag is `+` or `-+`, with width 0.",
+    action: "checkPlusFlag()",
+    observation: "text",
+    actual: "1",
+    expected: "+1",
+    invariant: "plusFlagAddsSign",
+    property:
+      "`checkPlusFlag` formats 1 with `%+d`. `checkPlusFlagWithWidth` formats 1 with `%+2d`. `plusFlagAddsSign` requires `+1` from both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkPlusFlag>\n/\\ tested = TRUE\n/\\ text = "1"',
+    states: 5,
+    model:
+      'import { printf } from "./module.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkPlusFlag = () => {\n  tested = true;\n  text = printf("%+d", 1);\n};\n\nexport const checkPlusFlagWithWidth = () => {\n  tested = true;\n  text = printf("%+2d", 1);\n};\n\nexport const plusFlagAddsSign = () => !tested || text === "+1";',
+    patch:
+      "diff --git a/src/createPrintf.ts b/src/createPrintf.ts\nindex e0f4bbf..906535d 100644\n--- a/src/createPrintf.ts\n+++ b/src/createPrintf.ts\n@@ -83,10 +83,10 @@ export const createPrintf = (configuration?: Configuration): Printf => {\n         } else if (token.conversion === 'i' || token.conversion === 'd') {\n           boundValue = String(Math.trunc(boundValue));\n \n-          if (token.width !== null) {\n+          if (token.width !== null || token.flag === '+' || token.flag === '-+') {\n             boundValue = padValue(\n               boundValue,\n-              token.width,\n+              token.width ?? 0,\n               token.flag,\n             );\n           }\n@@ -108,10 +108,10 @@ export const createPrintf = (configuration?: Configuration): Printf => {\n             boundValue = Number(boundValue).toFixed(token.precision);\n           }\n \n-          if (token.width !== null) {\n+          if (token.width !== null || token.flag === '+' || token.flag === '-+') {\n             boundValue = padValue(\n               String(boundValue),\n-              token.width,\n+              token.width ?? 0,\n               token.flag,\n             );\n           }\n",
+  },
+  {
+    name: "fill-range",
+    dependencies: ["to-regex-range@5.0.1"],
+    bundle: "browser",
+    entry: "index.js",
+    version: "7.1.1",
+    slug: "fill-range-stepped-regex-negative-padding",
+    file: "index.js",
+    line: 77,
+    project: "fill-range",
+    title: "fill built a stepped regex that did not match its own zero-padded negative values",
+    summary:
+      "`fill('-04', '04', 2, { toRegex: true })` returned `'000|002|004|-(?:002|004)'`. The expanded range is `['-04', '-02', '000', '002', '004']`, so the regex matches `-004` and not `-04`.",
+    example:
+      "With `toRegex` the README says `fill` creates a regex source for the range instead of the array. For a zero-padded range with a step and a negative end, the array form gives `-04` and `-02`, and the regex form accepts only `-004` and `-002`. The upstream padding test fixes the array form: `fill('-04', 4, 2)` is `['-04', '-02', '000', '002', '004']`. Upstream PR: https://github.com/jonschlinkert/fill-range/pull/24",
+    cause:
+      "`toSequence` writes the minus sign once in front of the group of negative values and then pads each value to the full width. The width already counts the minus sign, so every negative alternative gets one zero too many. The patch pads the negative values to the width minus one.",
+    action: "checkPaddedNegativeStep()",
+    observation: "source",
+    actual: "000|002|004|-(?:002|004)",
+    expected: "000|002|004|-(?:02|04)",
+    invariant: "regexMatchesFirstValue",
+    property:
+      "`checkPaddedNegativeStep` stores the regex source for `-04` to `04` with step 2 and the first value of the expanded range. `checkPlainNegativeStep` does the same for `-4` to `4`. `regexMatchesFirstValue` requires the regex to match the stored value.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ source = ""\n/\\ value = ""\n\nState 2: <checkPaddedNegativeStep>\n/\\ tested = TRUE\n/\\ source = "000|002|004|-(?:002|004)"\n/\\ value = "-04"',
+    states: 3,
+    model:
+      'import fill from "./module.js";\n\nlet tested = false;\nlet source = "";\nlet value = "";\n\nexport const checkPaddedNegativeStep = () => {\n  tested = true;\n  source = fill("-04", "04", 2, { toRegex: true });\n  value = fill("-04", "04", 2)[0];\n};\n\nexport const checkPlainNegativeStep = () => {\n  tested = true;\n  source = fill("-4", "4", 2, { toRegex: true });\n  value = fill("-4", "4", 2)[0];\n};\n\nexport const regexMatchesFirstValue = () =>\n  !tested || new RegExp("^(?:" + source + ")$").test(value);',
+    patch:
+      "diff --git a/index.js b/index.js\nindex ddb212e..36e778c 100644\n--- a/index.js\n+++ b/index.js\n@@ -74,7 +74,7 @@ const toSequence = (parts, options, maxLen) => {\n   }\n \n   if (parts.negatives.length) {\n-    negatives = `-(${prefix}${parts.negatives.map(v => toMaxLen(String(v), maxLen)).join('|')})`;\n+    negatives = `-(${prefix}${parts.negatives.map(v => toMaxLen(String(v), maxLen - 1)).join('|')})`;\n   }\n \n   if (positives && negatives) {\n",
+  },
+  {
+    name: "fraction.js",
+    version: "5.3.4",
+    slug: "fraction-js-log-negative-denominator",
+    file: "src/fraction.js",
+    line: 713,
+    project: "Fraction.js",
+    title: "log returned a fraction with a negative denominator that printed as -1.-5",
+    summary:
+      '`new Fraction(1, 8).log(4)` returned an object with `s = 1`, `n = 3`, `d = -2`. Its `toString()` is `"-1.-5"`, `toFraction()` is `"3/-2"` and `lt(0)` is false. The logarithm is -3/2, so the expected values are `"-1.5"`, `"-3/2"` and true.',
+    example:
+      'A user takes the base 4 logarithm of 1/8. The numeric value of the result is -1.5, but it prints as "-1.-5", compares as greater than zero and rounds the wrong way. The README says "It is ensured that only the sign-attribute holds sign information" (https://github.com/rawify/Fraction.js/blob/32737c93d0aa669efc51b326e40b07eb1b934afc/README.md#L294). It happens for most inputs where exactly one of the number and the base is below 1 and the result is not an integer, but not all: `new Fraction(1, 4).log(8)` correctly returns -2/3. Open upstream issue: https://github.com/rawify/Fraction.js/issues/96',
+    cause:
+      "`log` divides the prime exponents of the number by those of the base and passes the reduced ratio to `newFraction`. When the base exponent is negative the denominator is negative, and `newFraction` only takes the sign from the numerator. The patch negates both parts of the ratio when the denominator is negative.",
+    action: "takeLogBelowOne()",
+    observation: "fraction",
+    actual: "3/-2",
+    expected: "-3/2",
+    invariant: "signLivesInS",
+    property:
+      '`takeLogBelowOne` computes `new Fraction(1, 8).log(4)` and stores `toString()`, `toFraction()` and `lt(0)`. `takeLogAboveOne` takes the log of 8 to base 4 as a control. `signLivesInS` requires "-1.5", "-3/2" and true from the first and "3/2" from the control.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n/\\ fraction = ""\n/\\ isNegative = FALSE\n/\\ aboveOne = ""\n\nState 2: <takeLogBelowOne>\n/\\ tested = TRUE\n/\\ text = "-1.-5"\n/\\ fraction = "3/-2"\n/\\ isNegative = FALSE\n/\\ aboveOne = ""',
+    states: 5,
+    model:
+      'import Fraction from "./package/dist/fraction.js";\n\nlet tested = false;\nlet text = "";\nlet fraction = "";\nlet isNegative = false;\nlet aboveOne = "";\n\nexport const takeLogBelowOne = () => {\n  tested = true;\n  const result = new Fraction(1, 8).log(4);\n  text = result.toString();\n  fraction = result.toFraction();\n  isNegative = result.lt(0);\n};\n\nexport const takeLogAboveOne = () => {\n  aboveOne = new Fraction(8).log(4).toFraction();\n};\n\nexport const signLivesInS = () =>\n  (!tested || (text === "-1.5" && fraction === "-3/2" && isNegative)) && (aboveOne === "" || aboveOne === "3/2");\n',
+    patch:
+      "diff --git a/dist/fraction.js b/dist/fraction.js\nindex 816d5db..532c6c3 100644\n--- a/dist/fraction.js\n+++ b/dist/fraction.js\n@@ -704,7 +704,7 @@ Fraction.prototype = {\n     }\n \n     return retN !== null && retD !== null\n-      ? newFraction(retN, retD)\n+      ? (retD < C_ZERO ? newFraction(-retN, -retD) : newFraction(retN, retD))\n       : null;\n   },\n \ndiff --git a/dist/fraction.mjs b/dist/fraction.mjs\nindex f6267c4..c52dcdf 100644\n--- a/dist/fraction.mjs\n+++ b/dist/fraction.mjs\n@@ -704,7 +704,7 @@ Fraction.prototype = {\n     }\n \n     return retN !== null && retD !== null\n-      ? newFraction(retN, retD)\n+      ? (retD < C_ZERO ? newFraction(-retN, -retD) : newFraction(retN, retD))\n       : null;\n   },\n \ndiff --git a/src/fraction.js b/src/fraction.js\nindex 4292c48..f9d4a6b 100644\n--- a/src/fraction.js\n+++ b/src/fraction.js\n@@ -710,7 +710,7 @@ Fraction.prototype = {\n     }\n \n     return retN !== null && retD !== null\n-      ? newFraction(retN, retD)\n+      ? (retD < C_ZERO ? newFraction(-retN, -retD) : newFraction(retN, retD))\n       : null;\n   },\n \n",
+  },
+  {
+    name: "functional-red-black-tree",
+    version: "1.0.1",
+    slug: "functional-red-black-tree-at-throws-on-empty-tree",
+    file: "rbtree.js",
+    line: 335,
+    project: "functional-red-black-tree",
+    title: "tree.at(0) threw a TypeError on an empty tree",
+    summary:
+      "`createTree().at(0)` threw \"Cannot read properties of null (reading 'left')\". On a tree with items an index past the end returns an iterator whose `valid` is false.",
+    example:
+      "A caller reads the first item with `tree.at(0)` and checks `iter.valid`. That works for every tree except the empty one, where the call throws. `tree.begin` and `tree.find` return an invalid iterator on an empty tree. The upstream test expects an invalid iterator for a missing index: https://github.com/mikolalysenko/functional-red-black-tree/blob/d4d3566e35706d420dbd46cb0ba9b2f757522967/test/test.js#L355-L356.",
+    cause:
+      "`at` rejects a negative index and then walks down from `this.root`. On an empty tree the root is null, and the loop reads `n.left` of null. The fix returns the empty iterator when the tree has no root, as it does for a negative index.",
+    action: "atZeroOnEmptyTree()",
+    observation: "outcome",
+    actual: "threw",
+    expected: "invalid",
+    invariant: "missingIndexIsInvalid",
+    property:
+      '`atZeroOnEmptyTree` calls `at(0)` on an empty tree and stores "valid", "invalid" or "threw". `atOneOnSingleItemTree` calls `at(1)` on a tree with one item. `missingIndexIsInvalid` requires "invalid".',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ outcome = ""\n\nState 2: <atZeroOnEmptyTree>\n/\\ tested = TRUE\n/\\ outcome = "threw"',
+    states: 2,
+    model:
+      'import createTree from "./package/rbtree.js";\n\nlet tested = false;\nlet outcome = "";\n\nconst describeAt = (tree, index: number) => {\n  try {\n    return tree.at(index).valid ? "valid" : "invalid";\n  } catch {\n    return "threw";\n  }\n};\n\nexport const atZeroOnEmptyTree = () => {\n  tested = true;\n  outcome = describeAt(createTree(), 0);\n};\n\nexport const atOneOnSingleItemTree = () => {\n  tested = true;\n  outcome = describeAt(createTree().insert(1, "a"), 1);\n};\n\nexport const missingIndexIsInvalid = () => !tested || outcome === "invalid";\n',
+    patch:
+      'diff --git a/rbtree.js b/rbtree.js\nindex 5a69a40..30738cd 100644\n--- a/rbtree.js\n+++ b/rbtree.js\n@@ -329,7 +329,7 @@ Object.defineProperty(proto, "end", {\n \n //Find the ith item in the tree\n proto.at = function(idx) {\n-  if(idx < 0) {\n+  if(idx < 0 || !this.root) {\n     return new RedBlackTreeIterator(this, [])\n   }\n   var n = this.root\n',
+  },
+  {
+    name: "geodesy",
+    version: "2.4.0",
+    slug: "geodesy-rhumb-midpoint-eastward-antimeridian",
+    file: "latlon-spherical.js",
+    line: 708,
+    project: "geodesy",
+    title:
+      "rhumbMidpointTo returned a wrong longitude when the line crossed the antimeridian eastward",
+    summary:
+      "`new LatLon(10, 170).rhumbMidpointTo(new LatLon(20, -170))` returned longitude -175.90. The midpoint of that line is at 179.88, which the reverse call returns.",
+    example:
+      "The rhumb line from (10°N, 170°E) to (20°N, 170°W) crosses the antimeridian. Its midpoint is (15°N, 179.88°E), and `new LatLon(20, -170).rhumbMidpointTo(new LatLon(10, 170))` returns that. With the two points swapped the result is (15°N, 175.90°W), about 450 km away. A route from Tokyo to Honolulu hits the same fault. The method [documents the loxodromic midpoint](https://github.com/chrisveness/geodesy/blob/8f4ef33d3a2e6b7127b5fa619a0b98042dbd0745/latlon-spherical.js#L690-L708) and has a branch for crossing the antimeridian.",
+    cause:
+      "When the longitudes differ by more than 180 degrees the code always adds 360 degrees to the first longitude. That is right only when the first longitude is the negative one. Otherwise the two longitudes end up 360 degrees further apart, 700 degrees in this example. The patch adds or subtracts 360 degrees depending on which side the first point is.",
+    action: "midpointEastward()",
+    observation: "longitude",
+    actual: -176,
+    expected: 180,
+    invariant: "midpointLiesHalfway",
+    property:
+      "`midpointEastward` takes the rhumb midpoint from (10, 170) to (20, -170) and stores its longitude rounded to a whole degree. `midpointWestward` does the same from (20, -170) to (10, 170). `midpointLiesHalfway` requires 180.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ longitude = 0\n\nState 2: <midpointEastward>\n/\\ tested = TRUE\n/\\ longitude = -176",
+    states: 2,
+    model:
+      'import LatLon from "./package/latlon-spherical.js";\n\nlet tested = false;\nlet longitude = 0;\n\nexport const midpointEastward = () => {\n  tested = true;\n  longitude = Math.round(new LatLon(10, 170).rhumbMidpointTo(new LatLon(20, -170)).lon);\n};\n\nexport const midpointWestward = () => {\n  tested = true;\n  longitude = Math.round(new LatLon(20, -170).rhumbMidpointTo(new LatLon(10, 170)).lon);\n};\n\nexport const midpointLiesHalfway = () => !tested || longitude === 180;',
+    patch:
+      "diff --git a/latlon-spherical.js b/latlon-spherical.js\nindex b818f5b..c5b00e7 100644\n--- a/latlon-spherical.js\n+++ b/latlon-spherical.js\n@@ -705,7 +705,7 @@ class LatLonSpherical {\n         const φ1 = this.lat.toRadians(); let λ1 = this.lon.toRadians();\n         const φ2 = point.lat.toRadians(), λ2 = point.lon.toRadians();\n \n-        if (Math.abs(λ2 - λ1) > π) λ1 += 2 * π; // crossing anti-meridian\n+        if (Math.abs(λ2 - λ1) > π) λ1 += λ2 > λ1 ? 2 * π : -2 * π; // crossing anti-meridian\n \n         const φ3 = (φ1 + φ2) / 2;\n         const f1 = Math.tan(π / 4 + φ1 / 2);\n",
+  },
+  {
+    name: "geodesy",
+    version: "2.4.0",
+    slug: "geodesy-tobrng-replaces-360-inside-number",
+    file: "dms.js",
+    line: 214,
+    project: "geodesy",
+    title: "Dms.toBrng dropped digits from bearings that contained 360",
+    summary:
+      "`Dms.toBrng(100.36)` returned `100.00°` instead of `100.3600°`. `Dms.toBrng(12.336)` returned `012.30°`.",
+    example:
+      "With the default format a bearing of 100.36 degrees prints as `100.00°`, which reads as a different bearing. Every bearing whose formatted text has the digits `360` after the first character has them replaced by a single `0`, for example 12.336 becomes `012.30°`. The [JSDoc](https://github.com/chrisveness/geodesy/blob/8f4ef33d3a2e6b7127b5fa619a0b98042dbd0745/dms.js#L200-L211) says toBrng converts numeric degrees to a bearing with 4 decimal places by default.",
+    cause:
+      "toBrng guards against rounding up to 360 with `brng.replace('360', '0')`. That replaces the first `360` anywhere in the text, so it also hits the digits after the decimal point. The patch anchors the replacement to the start of the text.",
+    action: "formatBearingWithDigits360()",
+    observation: "bearing",
+    actual: "100.00",
+    expected: "100.3600",
+    invariant: "keepsBearingDigits",
+    property:
+      "`formatBearingWithDigits360` formats 100.36 with `Dms.toBrng` and stores the text without the degree sign. `formatOtherBearing` does the same for 100.25. `keepsBearingDigits` requires the text to be the bearing with four decimal places.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ bearing = ""\n\nState 2: <formatBearingWithDigits360>\n/\\ tested = TRUE\n/\\ wanted = "100.3600"\n/\\ bearing = "100.00"',
+    states: 3,
+    model:
+      'import Dms from "./package/dms.js";\n\nlet tested = false;\nlet wanted = "";\nlet bearing = "";\n\nexport const formatBearingWithDigits360 = () => {\n  tested = true;\n  wanted = "100.3600";\n  bearing = Dms.toBrng(100.36).slice(0, -1);\n};\n\nexport const formatOtherBearing = () => {\n  tested = true;\n  wanted = "100.2500";\n  bearing = Dms.toBrng(100.25).slice(0, -1);\n};\n\nexport const keepsBearingDigits = () => !tested || bearing === wanted;',
+    patch:
+      "diff --git a/dms.js b/dms.js\nindex cb5be62..aa2fb2c 100644\n--- a/dms.js\n+++ b/dms.js\n@@ -211,7 +211,7 @@ class Dms {\n      */\n     static toBrng(deg, format, dp) {\n         const brng =  Dms.toDms(Dms.wrap360(deg), format, dp);\n-        return brng===null ? '–' : brng.replace('360', '0');  // just in case rounding took us up to 360°!\n+        return brng===null ? '–' : brng.replace(/^360/, '0');  // just in case rounding took us up to 360°!\n     }\n \n \n",
+  },
+  {
+    name: "graph-data-structure",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.5.0",
+    slug: "graph-data-structure-clone-drops-unconnected-nodes",
+    file: "src/utils/cloneGraph.ts",
+    line: 12,
+    project: "graph-data-structure",
+    title: "cloneGraph dropped every node that had no edge",
+    summary:
+      'For a graph with nodes "a", "b" and "c" and one edge from "b" to "c", `cloneGraph(graph).nodes.size` returned 2. Node "a" was missing from the clone.',
+    example:
+      'A caller adds node "a" with `addNode` and an edge from "b" to "c", then clones the graph. The clone has only "b" and "c". The doc comment on the function says it clones the graph data structures and keeps the node references: https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6. A node with no edge is part of `graph.nodes`, so the clone should hold it.',
+    cause:
+      "`cloneGraph` walks `graph.edges` and calls `addEdge` for each target. A node whose adjacency set is empty never reaches `addEdge`, so the clone never adds it. The fix adds every node of `graph.nodes` to the clone before it copies the edges.",
+    action: "cloneLoneNode()",
+    observation: "nodeCount",
+    actual: 2,
+    expected: 3,
+    invariant: "cloneKeepsNodes",
+    property:
+      '`cloneLoneNode` clones a graph with the lone node "a" and the edge "b" to "c" and stores the clone\'s node count. `cloneConnected` does the same for a graph whose three nodes all have edges. `cloneKeepsNodes` requires 3 nodes.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ nodeCount = 0\n\nState 2: <cloneLoneNode>\n/\\ tested = TRUE\n/\\ nodeCount = 2",
+    states: 2,
+    model:
+      'import { Graph, cloneGraph } from "./module.js";\n\nlet tested = false;\nlet nodeCount = 0;\n\nexport const cloneLoneNode = () => {\n  tested = true;\n  const graph = new Graph<string>().addNode("a").addEdge("b", "c");\n  nodeCount = cloneGraph(graph).nodes.size;\n};\n\nexport const cloneConnected = () => {\n  tested = true;\n  const graph = new Graph<string>().addEdge("a", "b").addEdge("b", "c");\n  nodeCount = cloneGraph(graph).nodes.size;\n};\n\nexport const cloneKeepsNodes = () => !tested || nodeCount === 3;\n',
+    patch:
+      "diff --git a/src/utils/cloneGraph.ts b/src/utils/cloneGraph.ts\nindex 4ad81d9..f141f1f 100644\n--- a/src/utils/cloneGraph.ts\n+++ b/src/utils/cloneGraph.ts\n@@ -9,6 +9,10 @@ export function cloneGraph<Node, LinkProps>(\n ): Graph<Node, LinkProps> {\n   const clone = new Graph<Node, LinkProps>();\n \n+  for (const node of graph.nodes) {\n+    clone.addNode(node);\n+  }\n+\n   for (let [source, targets] of graph.edges.entries()) {\n     targets.forEach((target) => {\n       clone.addEdge.apply(clone, [source, target] as never);\n",
+  },
+  {
+    name: "graph-data-structure",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.5.0",
+    slug: "graph-data-structure-clone-resets-zero-weight",
+    file: "src/utils/cloneGraph.ts",
+    line: 18,
+    project: "graph-data-structure",
+    title: "cloneGraph changed an edge weight of 0 to 1",
+    summary:
+      'For a graph with the edge "a" to "b" of weight 0, `cloneGraph(graph).getEdgeWeight("a", "b")` returned 1.',
+    example:
+      'A caller sets a free edge with `addEdge("a", "b", 0)` and clones the graph. The original reports weight 0 and the clone reports weight 1, so `shortestPath` on the clone can pick a different route and reports a larger total. The doc comment says the function clones the graph data structures: https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/utils/cloneGraph.ts#L3-L6. Open upstream issue: https://github.com/datavis-tech/graph-data-structure/issues/118',
+    cause:
+      "`cloneGraph` copies a weight only when `if (edgeWeight)` is truthy. A weight of 0 is falsy, so the clone keeps no weight for that edge and `getEdgeWeight` falls back to 1. The fix copies every weight that is not undefined.",
+    action: "cloneZeroWeight()",
+    observation: "cloned",
+    actual: 1,
+    expected: 0,
+    invariant: "cloneKeepsWeight",
+    property:
+      "`cloneZeroWeight` clones a graph whose edge has weight 0 and stores the weight in the original and in the clone. `cloneFiveWeight` does the same with weight 5. `cloneKeepsWeight` requires both weights to match.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ original = -1\n/\\ cloned = -1\n\nState 2: <cloneZeroWeight>\n/\\ tested = TRUE\n/\\ original = 0\n/\\ cloned = 1",
+    states: 3,
+    model:
+      'import { Graph, cloneGraph } from "./module.js";\n\nlet tested = false;\nlet original = -1;\nlet cloned = -1;\n\nconst cloneWeight = (weight: number) => {\n  tested = true;\n  const graph = new Graph<string>().addEdge("a", "b", weight);\n  original = graph.getEdgeWeight("a", "b");\n  cloned = cloneGraph(graph).getEdgeWeight("a", "b");\n};\n\nexport const cloneZeroWeight = () => cloneWeight(0);\n\nexport const cloneFiveWeight = () => cloneWeight(5);\n\nexport const cloneKeepsWeight = () => !tested || cloned === original;\n',
+    patch:
+      "diff --git a/src/utils/cloneGraph.ts b/src/utils/cloneGraph.ts\nindex 4ad81d9..406894d 100644\n--- a/src/utils/cloneGraph.ts\n+++ b/src/utils/cloneGraph.ts\n@@ -15,7 +15,7 @@ export function cloneGraph<Node, LinkProps>(\n \n       const edgeWeight = graph.edgeWeights.get(source)?.get(target);\n \n-      if (edgeWeight) {\n+      if (edgeWeight !== undefined) {\n         clone.setEdgeWeight(source, target, edgeWeight);\n       }\n \n",
+  },
+  {
+    name: "graph-data-structure",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.5.0",
+    slug: "graph-data-structure-deserialize-drops-edge-props",
+    file: "src/utils/deserializeGraph.ts",
+    line: 28,
+    project: "graph-data-structure",
+    title: "deserializeGraph dropped the props of every edge",
+    summary:
+      'For a graph whose edge "a" to "b" has props "road", `deserializeGraph(serializeGraph(graph)).getEdgeProperties("a", "b")` returned undefined.',
+    example:
+      'A caller saves a graph with `serializeGraph` and loads it with `deserializeGraph`. The serialized link holds `props: "road"`, but the loaded graph has no properties on any edge. The nodes, edges and weights survive. The readme says `deserializeGraph` takes the structure that `serializeGraph` returns: https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/README.md#L177. The `Edge` type of a serialized link includes `props`: https://github.com/datavis-tech/graph-data-structure/blob/bf01f127887b5fff43c48bc1fb19da5d588cd51b/src/types.ts#L5-L10.',
+    cause:
+      "`deserializeGraph` calls `addEdge` with `link.weight` and `link.props` as two separate arguments. `addEdge` reads only one argument after the two nodes, a number or an options object, so it never sees the props. The fix passes one options object with `weight` and `props`.",
+    action: "reloadEdgeProps()",
+    observation: "reloaded",
+    actual: "none",
+    expected: "road",
+    invariant: "reloadKeepsEdgeData",
+    property:
+      '`reloadEdgeProps` gives an edge the props "road", serializes and deserializes the graph, and stores the props before and after. `reloadEdgeWeight` does the same for a weight of 7. `reloadKeepsEdgeData` requires the stored values to match.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ saved = ""\n/\\ reloaded = ""\n\nState 2: <reloadEdgeProps>\n/\\ tested = TRUE\n/\\ saved = "road"\n/\\ reloaded = "none"',
+    states: 3,
+    model:
+      'import { Graph, deserializeGraph, serializeGraph } from "./module.js";\n\nlet tested = false;\nlet saved = "";\nlet reloaded = "";\n\nexport const reloadEdgeProps = () => {\n  tested = true;\n  const graph = new Graph<string, string>().addEdge("a", "b", { props: "road" });\n  const copy = deserializeGraph(serializeGraph(graph));\n  saved = graph.getEdgeProperties("a", "b") ?? "none";\n  reloaded = copy.getEdgeProperties("a", "b") ?? "none";\n};\n\nexport const reloadEdgeWeight = () => {\n  tested = true;\n  const graph = new Graph<string>().addEdge("a", "b", 7);\n  const copy = deserializeGraph(serializeGraph(graph));\n  saved = String(graph.getEdgeWeight("a", "b"));\n  reloaded = String(copy.getEdgeWeight("a", "b"));\n};\n\nexport const reloadKeepsEdgeData = () => !tested || reloaded === saved;\n',
+    patch:
+      "diff --git a/src/utils/deserializeGraph.ts b/src/utils/deserializeGraph.ts\nindex 3ac588d..33b30e6 100644\n--- a/src/utils/deserializeGraph.ts\n+++ b/src/utils/deserializeGraph.ts\n@@ -25,14 +25,22 @@ export function deserializeGraph<Node, LinkProps, NodeIdentity>(\n \n   data.links.forEach((link) => {\n     if (!identityFn) {\n-      g.addEdge.apply(g, [link.source, link.target, link.weight, link.props] as never);\n+      g.addEdge.apply(g, [\n+        link.source,\n+        link.target,\n+        { weight: link.weight, props: link.props },\n+      ] as never);\n       return;\n     }\n \n     const source = nodeIdentityMap.get(identityFn(link.source)) ?? link.source;\n     const target = nodeIdentityMap.get(identityFn(link.target)) ?? link.target;\n \n-    g.addEdge.apply(g, [source, target, link.weight, link.props] as never);\n+    g.addEdge.apply(g, [\n+      source,\n+      target,\n+      { weight: link.weight, props: link.props },\n+    ] as never);\n   });\n \n   return g;\n",
+  },
+  {
+    name: "immutable",
+    bundle: "browser",
+    entry: "src/Immutable.js",
+    version: "5.2.1",
+    slug: "immutable-concat-seq-last-returns-first",
+    file: "src/Operations.js",
+    line: 622,
+    project: "Immutable.js",
+    title: "last on a concatenated Seq returned the first element",
+    summary:
+      '`Seq(["a", "b"]).concat(["c"]).last()` returned `"a"`. `toArray()` on the same Seq returned `["a", "b", "c"]`, and the Seq had no `indexOf` method.',
+    example:
+      'A caller appends a row to a lazy sequence and reads the newest row with `rows.concat([row]).last()`. The call returns the first row. Indexed methods such as `indexOf`, `zip` and `interpose` are also missing from the result, so calling them throws a TypeError. The typings say `last` "returns the last element of the Collection" (https://github.com/immutable-js/immutable-js/blob/4c18997be6706ea9b817e23c19efa218c4068c89/type-definitions/immutable.d.ts#L4015-L4022) and declare that `concat` on an indexed Seq returns `Seq.Indexed` (https://github.com/immutable-js/immutable-js/blob/4c18997be6706ea9b817e23c19efa218c4068c89/type-definitions/immutable.d.ts#L2962-L2967). `List(["a", "b"]).concat(["c"]).last()` returns `"c"`. Upstream report: https://github.com/immutable-js/immutable-js/issues/2333.',
+    cause:
+      "`concatFactory` returned an instance of `ConcatSeq`, a class that extends the base `Seq` and not `IndexedSeq`. The result therefore used the keyed versions of `last`, `get` and `reverse` and lacked the indexed methods. The patch builds the result with `makeSequence`, which picks the keyed, indexed or set prototype, and copies the size, the wrapped collections and the two iteration methods onto it.",
+    action: "readLastAfterConcat()",
+    observation: "last",
+    actual: "a",
+    expected: "c",
+    invariant: "lastReturnsAppendedValue",
+    property:
+      '`readLastAfterConcat` concatenates `["c"]` to `Seq(["a", "b"])`, stores what `last()` returns and whether the result has an `indexOf` method. `readLastOfSeq` reads `last()` without the concat as a control. `lastReturnsAppendedValue` requires `"c"` and an indexed result from the first and `"b"` from the control. The model sets `Math.random` to a fixed function before it loads the package, because the package draws a hash seed at load.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ last = ""\n/\\ hasIndexOf = FALSE\n/\\ plainLast = ""\n\nState 2: <readLastAfterConcat>\n/\\ tested = TRUE\n/\\ last = "a"\n/\\ hasIndexOf = FALSE\n/\\ plainLast = ""',
+    states: 4,
+    model:
+      'import "node:path";\n\nMath.random = () => 0.5;\nconst immutable = await import("./module.js");\n\nlet tested = false;\nlet last = "";\nlet hasIndexOf = false;\nlet plainLast = "";\n\nexport const readLastAfterConcat = () => {\n  tested = true;\n  const joined = immutable.Seq(["a", "b"]).concat(["c"]);\n  last = joined.last();\n  hasIndexOf = typeof joined.indexOf === "function";\n};\n\nexport const readLastOfSeq = () => {\n  plainLast = immutable.Seq(["a", "b"]).last();\n};\n\nexport const lastReturnsAppendedValue = () =>\n  (!tested || (last === "c" && hasIndexOf)) && (plainLast === "" || plainLast === "b");\n',
+    patch:
+      "diff --git a/src/Operations.js b/src/Operations.js\nindex 6b1acc1e0..7781a3acd 100644\n--- a/src/Operations.js\n+++ b/src/Operations.js\n@@ -744,7 +744,14 @@ export function concatFactory(collection, values) {\n     }\n   }\n \n-  return new ConcatSeq(iters);\n+  const concatSeq = new ConcatSeq(iters);\n+  const sequence = makeSequence(concatSeq);\n+  sequence._wrappedIterables = concatSeq._wrappedIterables;\n+  sequence.size = concatSeq.size;\n+  sequence[IS_ORDERED_SYMBOL] = concatSeq[IS_ORDERED_SYMBOL];\n+  sequence.__iterateUncached = concatSeq.__iterateUncached;\n+  sequence.__iteratorUncached = concatSeq.__iteratorUncached;\n+  return sequence;\n }\n \n export function flattenFactory(collection, depth, useKeys) {\n",
+  },
+  {
+    name: "indefinite",
+    version: "2.5.2",
+    slug: "indefinite-past-tense-of-verb-ending-in-e",
+    file: "lib/rules/other.js",
+    line: 14,
+    project: "indefinite",
+    title: "indefinite returned an for the past tense of use",
+    summary:
+      "`indefinite('used car')` returned `an used car`. The listed irregular word `use` takes `a`, and the package documents that a past tense form follows its present tense, as `indefinite('honored guest')` does.",
+    example:
+      'Text built with the package reads `an used car`. The README says the package checks the irregular list "with various forms of the words (checking for singular, plural, and even past tense, since past tense verbs can be used as adjectives, as in \\"an honored man\\")" (https://github.com/tandrewnichols/indefinite/blob/679a9229b0db4e7c291171fdeff08c7084e8a663/README.md#L17). The upstream test words the rule as "should be prefixed based on the present tense".',
+    cause:
+      "To find the present tense the rule strips the endings s, es and ed and looks the rest up in the irregular list. A verb that ends in e adds only d, so `used` became `us`, which is not listed, and the word was treated as a regular vowel word. The fix also tries stripping a single d from a word that ends in ed.",
+    action: "checkUsed()",
+    observation: "text",
+    actual: "an used car",
+    expected: "a used car",
+    invariant: "pastTenseFollowsPresentTense",
+    property:
+      "`checkUsed` asks for the article of `used car`. `checkHonored` asks for the article of `honored guest`. `pastTenseFollowsPresentTense` requires `a used car` and `an honored guest`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ honored = ""\n\nState 2: <checkUsed>\n/\\ text = "an used car"\n/\\ honored = ""',
+    states: 5,
+    model:
+      'import indefinite from "./package/lib/indefinite.js";\n\nlet text = "";\nlet honored = "";\n\nexport const checkUsed = () => {\n  text = indefinite("used car");\n};\n\nexport const checkHonored = () => {\n  honored = indefinite("honored guest");\n};\n\nexport const pastTenseFollowsPresentTense = () =>\n  (text === "" || text === "a used car") && (honored === "" || honored === "an honored guest");',
+    patch:
+      "diff --git a/lib/rules/other.js b/lib/rules/other.js\nindex 1268cc8..822253e 100644\n--- a/lib/rules/other.js\n+++ b/lib/rules/other.js\n@@ -11,7 +11,9 @@ const xor = (a, b) => (a || b) && !(a && b);\n  * Specifically, try trimming s, then es, then ed because those are common\n  * forms of plurals and past tense verbs (which can be used like adjectives).\n  */\n-const checkForIrregulars = part => [ null, 's', 'es', 'ed' ].reduce((memo, ending) => memo || irregulars.check(part, ending), false);\n+const checkForIrregulars = part => [ null, 's', 'es', 'ed' ].reduce((memo, ending) => memo || irregulars.check(part, ending), false) ||\n+  // A verb that ends in e takes only a d: use, used.\n+  (part.endsWith('ed') && irregulars.check(part, 'd'));\n \n exports.check = () => true;\n \n",
+  },
+  {
+    name: "jexl",
+    version: "2.3.0",
+    slug: "jexl-negative-number-after-comma",
+    file: "lib/Lexer.js",
+    line: 26,
+    project: "Jexl",
+    title: "evalSync threw on a negative number after a comma",
+    summary:
+      "`jexl.evalSync('[1, -2]')` threw `Error: Token - (binaryOp) unexpected in expression: [1, -`. `jexl.evalSync('[-1, 2]')` returns `[-1, 2]`.",
+    example:
+      "A negative number works as the first element of an array or the first argument of a function and fails in every later position. `max(-1, 2)` evaluates and `max(1, -2)` throws. The README lists negative numerics such as `-7.2` and arrays among the native types. Upstream issue, where the owner confirmed the diagnosis: https://github.com/TomFrost/Jexl/issues/97",
+    cause:
+      "The lexer decides whether a minus is a sign or the subtract operator from the type of the token before it. Its list `minusNegatesAfter` has operators, opening brackets, `?` and `:` and leaves out the comma, so a minus after a comma becomes a binary operator with no left side. The patch adds `comma` to the list.",
+    action: "checkNegativeSecondElement()",
+    observation: "result",
+    actual: "Error: Token - (binaryOp) unexpected in expression: [1, -",
+    expected: "1,-2",
+    invariant: "negativeElementsParse",
+    property:
+      "`checkNegativeSecondElement` evaluates `[1, -2]` and stores the array joined with commas, or the error text. `checkNegativeFirstElement` evaluates `[-2, 1]` and stores the elements in reverse order. `negativeElementsParse` requires `1,-2`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkNegativeSecondElement>\n/\\ tested = TRUE\n/\\ result = "Error: Token - (binaryOp) unexpected in expression: [1, -"',
+    states: 3,
+    model:
+      'import jexl from "./package/lib/Jexl.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkNegativeSecondElement = () => {\n  tested = true;\n  try {\n    result = jexl.evalSync("[1, -2]").join(",");\n  } catch (error) {\n    result = String(error);\n  }\n};\n\nexport const checkNegativeFirstElement = () => {\n  tested = true;\n  try {\n    result = jexl.evalSync("[-2, 1]").reverse().join(",");\n  } catch (error) {\n    result = String(error);\n  }\n};\n\nexport const negativeElementsParse = () => !tested || result === "1,-2";',
+    patch:
+      "diff --git a/lib/Lexer.js b/lib/Lexer.js\nindex bbed63e..8b87647 100644\n--- a/lib/Lexer.js\n+++ b/lib/Lexer.js\n@@ -29,7 +29,8 @@ const minusNegatesAfter = [\n   'openParen',\n   'openBracket',\n   'question',\n-  'colon'\n+  'colon',\n+  'comma'\n ]\n \n /**\n",
+  },
+  {
+    name: "jexl",
+    version: "2.3.0",
+    slug: "jexl-string-second-escaped-backslash",
+    file: "lib/Lexer.js",
+    line: 8,
+    project: "Jexl",
+    title: "evalSync left the second escaped backslash in a string literal doubled",
+    summary:
+      'The expression `"a\\\\b\\\\c"` has two escaped backslashes. `jexl.evalSync` returned a string of 6 characters, `a\\b\\\\c`, where the second pair was not unescaped. The value should have 5 characters, `a\\b\\c`.',
+    example:
+      'A Windows path written as the Jexl string `"c:\\\\foo\\\\bar"` evaluates to `c:\\foo\\\\bar`. The first escaped backslash becomes one backslash and every later one stays as two. The upstream lexer test "unquotes string elements" expects `\\\\` inside a string literal to give one backslash. Upstream issue: https://github.com/TomFrost/Jexl/issues/95',
+    cause:
+      "`_unquote` replaces escaped backslashes with `str.replace(escEscRegex, '\\\\')`, and `escEscRegex` has no global flag, so only the first match is replaced. The patch adds the `g` flag.",
+    action: "checkTwoEscapedBackslashes()",
+    observation: "length",
+    actual: 6,
+    expected: 5,
+    invariant: "eachEscapeIsOneBackslash",
+    property:
+      "`checkTwoEscapedBackslashes` evaluates a string literal with the letters `a`, `b` and `c` separated by two escaped backslashes and stores the length of the result. `checkOneEscapedBackslash` evaluates a literal with one escaped backslash between `ab` and `cd`. `eachEscapeIsOneBackslash` requires the length 5.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ length = 0\n\nState 2: <checkTwoEscapedBackslashes>\n/\\ tested = TRUE\n/\\ length = 6",
+    states: 3,
+    model:
+      "import jexl from \"./package/lib/Jexl.js\";\n\nlet tested = false;\nlet length = 0;\n\nconst escapedBackslash = String.fromCharCode(92, 92);\n\nexport const checkTwoEscapedBackslashes = () => {\n  tested = true;\n  length = jexl.evalSync('\"a' + escapedBackslash + \"b\" + escapedBackslash + 'c\"').length;\n};\n\nexport const checkOneEscapedBackslash = () => {\n  tested = true;\n  length = jexl.evalSync('\"ab' + escapedBackslash + 'cd\"').length;\n};\n\nexport const eachEscapeIsOneBackslash = () => !tested || length === 5;",
+    patch:
+      "diff --git a/lib/Lexer.js b/lib/Lexer.js\nindex bbed63e..0f3e2fc 100644\n--- a/lib/Lexer.js\n+++ b/lib/Lexer.js\n@@ -5,7 +5,7 @@\n \n const numericRegex = /^-?(?:(?:[0-9]*\\.[0-9]+)|[0-9]+)$/\n const identRegex = /^[a-zA-Zа-яА-Я_\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u00FF$][a-zA-Zа-яА-Я0-9_\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u00FF$]*$/\n-const escEscRegex = /\\\\\\\\/\n+const escEscRegex = /\\\\\\\\/g\n const whitespaceRegex = /^\\s*$/\n const preOpRegexElems = [\n   // Strings\n",
+  },
+  {
+    name: "js-big-decimal",
+    bundle: "node",
+    entry: "src/big-decimal.ts",
+    version: "2.2.0",
+    slug: "js-big-decimal-divide-truncated-before-rounding",
+    file: "src/divide.ts",
+    line: 68,
+    project: "js-big-decimal",
+    title: "divide dropped digits before rounding and rounded 2.501 down to 2",
+    summary:
+      '`bigDecimal.divide("2501", "1000", 0)` returned `"2"`. The quotient is 2.501, which is above the midpoint, so HALF_EVEN should give `"3"`. `bigDecimal.divide("1001", "1000", 0, RoundingModes.CEILING)` returned `"1"` instead of `"2"`.',
+    example:
+      'A user divides 2501 by 1000 to 0 decimal places and gets "2", while `bigDecimal.round("2.501")` returns "3". With CEILING or UP, any quotient whose first nonzero dropped digit lies more than two places past the precision is not rounded up, for example 1001 / 1000 gives "1". The README gives divide a `roundingMode` with default HALF_EVEN and shows `divide(\'45\', \'4\', 0, RoundingModes.CEILING)` returning \'12\' (https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L269-L275). No upstream issue reports it.',
+    cause:
+      "The long division loop stops after precision + 2 decimal digits and passes those digits to `roundOff`. A nonzero remainder is discarded, so 2.501 reaches the rounding step as 2.50, an exact tie, and 1.001 reaches it as 1.00. The patch appends a 1 to the digits when a remainder is left. It also puts the sign on the quotient before rounding instead of after. Without that second change the extra digit would push negative CEILING and FLOOR results one more step in the wrong direction, a separate fault that the record js-big-decimal-divide-negative-ceiling covers.",
+    action: "divideJustOverHalf()",
+    observation: "halfEven",
+    actual: "2",
+    expected: "3",
+    invariant: "roundsTheFullQuotient",
+    property:
+      '`divideJustOverHalf` divides 2501 by 1000 to 0 places with the default mode, and 1001 by 1000 to 0 places with CEILING, and stores both strings. `divideExactHalf` divides 2500 by 1000 as a control. `roundsTheFullQuotient` requires "3" and "2" from the first and "2" from the control.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ halfEven = ""\n/\\ ceiling = ""\n/\\ tie = ""\n\nState 2: <divideJustOverHalf>\n/\\ tested = TRUE\n/\\ halfEven = "2"\n/\\ ceiling = "1"\n/\\ tie = ""',
+    states: 4,
+    model:
+      'import bigDecimal from "./module.js";\n\nlet tested = false;\nlet halfEven = "";\nlet ceiling = "";\nlet tie = "";\n\nexport const divideJustOverHalf = () => {\n  tested = true;\n  halfEven = bigDecimal.divide("2501", "1000", 0);\n  ceiling = bigDecimal.divide("1001", "1000", 0, bigDecimal.RoundingModes.CEILING);\n};\n\nexport const divideExactHalf = () => {\n  tie = bigDecimal.divide("2500", "1000", 0);\n};\n\nexport const roundsTheFullQuotient = () =>\n  (!tested || (halfEven === "3" && ceiling === "2")) && (tie === "" || tie === "2");\n',
+    patch:
+      "diff --git a/src/divide.ts b/src/divide.ts\nindex a668d28..dea1d75 100644\n--- a/src/divide.ts\n+++ b/src/divide.ts\n@@ -91,5 +91,9 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H\n         }\n     }\n \n-    return ((neg == 1) ? '-' : '') + trim(roundOff(quotent, precission - 2, mode));\n+    if (/[1-9]/.test(dvnd + dividend)) {\n+        quotent += '1';\n+    }\n+\n+    return trim(roundOff(((neg == 1) ? '-' : '') + trim(quotent), precission - 2, mode));\n }\n\\ No newline at end of file\n",
+  },
+  {
+    name: "js-big-decimal",
+    bundle: "node",
+    entry: "src/big-decimal.ts",
+    version: "2.2.0",
+    slug: "js-big-decimal-modulus-negative-remainder",
+    file: "src/modulus.ts",
+    line: 27,
+    project: "js-big-decimal",
+    title: "modulus returned -1 for 999999999 mod 500000000",
+    summary:
+      '`bigDecimal.modulus("999999999", "500000000")` returned `"-1"`. The remainder is `"499999999"`.',
+    example:
+      'A user takes 999999999 modulo 500000000 and gets "-1" for two positive integers. JavaScript gives 999999999 % 500000000 = 499999999, and the README says modulus is the "remainder when the dividend is divided by the divisor" with the same behaviour as Java and JavaScript (https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L284-L295). It happens when the fractional part of the quotient is within 0.000000005 of 1, which needs a divisor of at least 200000000. No upstream issue reports it.',
+    cause:
+      "`modulus` computes `divide(dividend, divisor)` at the default 8 decimal places and then floors it. The division rounds 1.999999998 to 2.00000000 first, so the floor is 2 and the remainder becomes 999999999 - 2 * 500000000. The patch asks `divide` for 0 decimal places with the DOWN mode, which truncates the quotient without rounding it up first.",
+    action: "takeRemainder()",
+    observation: "remainder",
+    actual: "-1",
+    expected: "499999999",
+    invariant: "remainderIsNotNegative",
+    property:
+      '`takeRemainder` calls `bigDecimal.modulus("999999999", "500000000")` and stores the string. `takeSmallRemainder` calls `modulus("7", "4")` as a control. `remainderIsNotNegative` requires "499999999" and "3".',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ remainder = ""\n/\\ small = ""\n\nState 2: <takeRemainder>\n/\\ tested = TRUE\n/\\ remainder = "-1"\n/\\ small = ""',
+    states: 4,
+    model:
+      'import bigDecimal from "./module.js";\n\nlet tested = false;\nlet remainder = "";\nlet small = "";\n\nexport const takeRemainder = () => {\n  tested = true;\n  remainder = bigDecimal.modulus("999999999", "500000000");\n};\n\nexport const takeSmallRemainder = () => {\n  small = bigDecimal.modulus("7", "4");\n};\n\nexport const remainderIsNotNegative = () =>\n  (!tested || remainder === "499999999") && (small === "" || small === "3");\n',
+    patch:
+      "diff --git a/src/modulus.ts b/src/modulus.ts\nindex 1e3464b..4a97688 100644\n--- a/src/modulus.ts\n+++ b/src/modulus.ts\n@@ -24,7 +24,7 @@ export function modulus(dividend: number|string, divisor:number|string) {\n         divisor = divisor.substr(1);\n     }\n \n-    let result = subtract(dividend, multiply(divisor, roundOff(divide(dividend, divisor), 0, RoundingModes.FLOOR)));\n+    let result = subtract(dividend, multiply(divisor, divide(dividend, divisor, 0, RoundingModes.DOWN)));\n     return sign+result;\n }\n \n",
+  },
+  {
+    name: "js-big-decimal",
+    bundle: "node",
+    entry: "src/big-decimal.ts",
+    version: "2.2.0",
+    slug: "js-big-decimal-round-negative-precision-integer",
+    file: "src/round.ts",
+    line: 33,
+    project: "js-big-decimal",
+    title: "round moved an integer that was already a multiple of the power of ten",
+    summary:
+      '`bigDecimal.round("600", -2, RoundingModes.UP)` returned `"700"`. 600 is already a multiple of 100, so the result should be `"600"`. With the default HALF_EVEN mode, `bigDecimal.round("250", -2)` returned `"300"` instead of `"200"`.',
+    example:
+      'A user rounds the integer string "600" to hundreds with UP or CEILING and gets "700". A tie such as "250" rounds to "300" in every half mode, including HALF_EVEN and HALF_DOWN. The same values written with a decimal point ("600.0", "250.0") give "600" and "200". The README says a negative precision "returns the nearest multiple of power of 10" and that the default mode is HALF_EVEN (https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L133). Open upstream PR that rewrites this branch for other defects: https://github.com/royNiladri/js-big-decimal/pull/142',
+    cause:
+      'For a negative precision the code rebuilds the number as prefix, point, the digits to drop and then `partDec`. An integer has no decimal part, so the literal text "undefined" is appended. The digits to drop then never look like all zeros and never compare equal to an exact half. The patch appends an empty string when there is no decimal part.',
+    action: "roundToHundreds()",
+    observation: "exact",
+    actual: "700",
+    expected: "600",
+    invariant: "roundsIntegerToNearestMultiple",
+    property:
+      '`roundToHundreds` rounds "600" to precision -2 with UP and "250" to precision -2 with the default mode, and stores both strings. `roundToCents` rounds "1234.5678" to 2 places as a control. `roundsIntegerToNearestMultiple` requires "600" and "200" from the first and "1234.57" from the control.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ exact = ""\n/\\ tie = ""\n/\\ cents = ""\n\nState 2: <roundToHundreds>\n/\\ tested = TRUE\n/\\ exact = "700"\n/\\ tie = "300"\n/\\ cents = ""',
+    states: 4,
+    model:
+      'import bigDecimal from "./module.js";\n\nlet tested = false;\nlet exact = "";\nlet tie = "";\nlet cents = "";\n\nexport const roundToHundreds = () => {\n  tested = true;\n  exact = bigDecimal.round("600", -2, bigDecimal.RoundingModes.UP);\n  tie = bigDecimal.round("250", -2);\n};\n\nexport const roundToCents = () => {\n  cents = bigDecimal.round("1234.5678", 2);\n};\n\nexport const roundsIntegerToNearestMultiple = () =>\n  (!tested || (exact === "600" && tie === "200")) && (cents === "" || cents === "1234.57");\n',
+    patch:
+      "diff --git a/src/round.ts b/src/round.ts\nindex 0674e0c..bd55b6b 100644\n--- a/src/round.ts\n+++ b/src/round.ts\n@@ -30,7 +30,7 @@ export function roundOff(input: number | string | bigint, n: number = 0, mode=Ro\n             return '0';\n         else {\n             let prefix = partInt.substr(0, partInt.length - n);\n-            input = prefix + '.' + partInt.substr(partInt.length - n) + partDec;\n+            input = prefix + '.' + partInt.substr(partInt.length - n) + (partDec || '');\n             prefix = roundOff(input, 0, mode);\n             return (neg ? '-' : '') + prefix + (new Array(n + 1).join('0'));\n         }\n",
+  },
+  {
+    name: "js-quantities",
+    bundle: "node",
+    entry: "src/quantities.js",
+    version: "1.9.0",
+    slug: "js-quantities-enzyme-unit-scale",
+    file: "src/quantities/definitions.js",
+    line: 156,
+    project: "JS-quantities",
+    title: "One enzyme unit converted to a ten-millionth of a micromole per minute",
+    summary:
+      '`Qty("1 U").to("umol/min").toString()` returned `1.00002e-7 umol/min`. One enzyme unit is one micromole per minute.',
+    example:
+      'A lab tool converts an enzyme activity of 1 U to micromoles per minute and gets 1.00002e-7. `Qty("1 U").to("kat")` gives 1.6667e-15 kat, and the correct value is 1.6667e-8 kat. Every conversion between `U` and katal or mol/s is off by a factor of ten million.',
+    cause:
+      "The unit table gives `<unit>` a factor of `16.667e-16` mol/s. One micromole per minute is 1e-6 / 60 mol/s, which is 16.667e-9. The exponent is wrong by seven digits. The fix writes the factor as `1e-6 / 60`.",
+    action: "checkEnzymeUnit()",
+    observation: "converted",
+    actual: "1.00002e-7 umol/min",
+    expected: "1 umol/min",
+    invariant: "activityConvertsExactly",
+    property:
+      "`checkEnzymeUnit` converts 1 U to micromoles per minute and records the text. `checkKatal` converts 1 kat to moles per minute. `activityConvertsExactly` requires `1 umol/min` and `60 mol/min`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ expected = ""\n/\\ converted = ""\n\nState 2: <checkEnzymeUnit>\n/\\ tested = TRUE\n/\\ expected = "1 umol/min"\n/\\ converted = "1.00002e-7 umol/min"',
+    states: 3,
+    model:
+      'import Qty from "./module.js";\n\nlet tested = false;\nlet expected = "";\nlet converted = "";\n\nexport const checkEnzymeUnit = () => {\n  if (tested) return;\n  tested = true;\n  expected = "1 umol/min";\n  converted = Qty("1 U").to("umol/min").toString();\n};\n\nexport const checkKatal = () => {\n  if (tested) return;\n  tested = true;\n  expected = "60 mol/min";\n  converted = Qty("1 kat").to("mol/min").toString();\n};\n\nexport const activityConvertsExactly = () => !tested || converted === expected;',
+    patch:
+      'diff --git a/src/quantities/definitions.js b/src/quantities/definitions.js\nindex 8543716..d65d096 100644\n--- a/src/quantities/definitions.js\n+++ b/src/quantities/definitions.js\n@@ -153,7 +153,7 @@ export var UNITS = {\n \n   /* activity */\n   "<katal>" :  [["kat","katal","Katal"], 1.0, "activity", ["<mole>"], ["<second>"]],\n-  "<unit>"  :  [["U","enzUnit","unit"], 16.667e-16, "activity", ["<mole>"], ["<second>"]],\n+  "<unit>"  :  [["U","enzUnit","unit"], 1e-6 / 60, "activity", ["<mole>"], ["<second>"]],\n \n   /* capacitance */\n   "<farad>" :  [["F","farad","Farad"], 1.0, "capacitance", ["<second>","<second>","<second>","<second>","<ampere>","<ampere>"], ["<meter>", "<meter>", "<kilogram>"]],\n',
+  },
+  {
+    name: "js-quantities",
+    bundle: "node",
+    entry: "src/quantities.js",
+    version: "1.9.0",
+    slug: "js-quantities-ppi-dpi-inch",
+    file: "src/quantities/definitions.js",
+    line: 263,
+    project: "JS-quantities",
+    title: "Dots per inch converted as dots per metre",
+    summary:
+      '`Qty("254 dpi").to("dot/cm").toString()` returned `2.54 dot/cm`. 254 dots per inch is 100 dots per centimetre.',
+    example:
+      'A print tool converts a 254 dpi resolution to dots per centimetre and gets 2.54. `Qty("1 ppi").to("pixel/in")` returns 0.0254 pixel/in, and `Qty("300 ppi").to("pixel/in")` returns 7.62. Every conversion between `dpi` or `ppi` and another length-based resolution is off by a factor of 39.37. This is the same kind of table mistake as the `gross` entry in an earlier record, in two other rows and with a different effect: here the conversions are wrong, not only the `toBase` text.',
+    cause:
+      "The unit table gives `ppi` and `dpi` a factor of 1 and the denominator `<inch>`. The conversion code treats the listed numerator and denominator as base units and never applies the inch factor, so one dot per inch became one dot per metre. The fix defines both in base units: `1 / 0.0254` each per metre.",
+    action: "checkDotsPerInch()",
+    observation: "converted",
+    actual: "2.54 dot/cm",
+    expected: "100 dot/cm",
+    invariant: "resolutionConvertsByLength",
+    property:
+      "`checkDotsPerInch` converts 254 dpi to dots per centimetre and records the text. `checkDotsPerMillimetre` converts 10 dots per millimetre. `resolutionConvertsByLength` requires `100 dot/cm` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ converted = ""\n\nState 2: <checkDotsPerInch>\n/\\ tested = TRUE\n/\\ converted = "2.54 dot/cm"',
+    states: 3,
+    model:
+      'import Qty from "./module.js";\n\nlet tested = false;\nlet converted = "";\n\nexport const checkDotsPerInch = () => {\n  if (tested) return;\n  tested = true;\n  converted = Qty("254 dpi").to("dot/cm").toString();\n};\n\nexport const checkDotsPerMillimetre = () => {\n  if (tested) return;\n  tested = true;\n  converted = Qty("10 dot/mm").to("dot/cm").toString();\n};\n\nexport const resolutionConvertsByLength = () => !tested || converted === "100 dot/cm";',
+    patch:
+      'diff --git a/src/quantities/definitions.js b/src/quantities/definitions.js\nindex 8543716..c1aee42 100644\n--- a/src/quantities/definitions.js\n+++ b/src/quantities/definitions.js\n@@ -259,8 +259,8 @@ export var UNITS = {\n   /* resolution / typography */\n   "<dot>" : [["dot","dots"], 1, "resolution", ["<each>"]],\n   "<pixel>" : [["pixel","px"], 1, "resolution", ["<each>"]],\n-  "<ppi>" : [["ppi"], 1, "resolution", ["<pixel>"], ["<inch>"]],\n-  "<dpi>" : [["dpi"], 1, "typography", ["<dot>"], ["<inch>"]],\n+  "<ppi>" : [["ppi"], 1 / 0.0254, "resolution", ["<each>"], ["<meter>"]],\n+  "<dpi>" : [["dpi"], 1 / 0.0254, "typography", ["<each>"], ["<meter>"]],\n \n   /* other */\n   "<cell>" : [["cells","cell"], 1, "counting", ["<each>"]],\n',
+  },
+  {
+    name: "js-sdsl",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.4.2",
+    slug: "js-sdsl-reverse-end-iterator-accessible",
+    file: "src/container/SequentialContainer/Base/RandomIterator.ts",
+    line: 59,
+    project: "js-sdsl",
+    title: "isAccessible returned true for the reverse end iterator of a Vector and a Deque",
+    summary:
+      "`new Vector([1, 2, 3]).rEnd().isAccessible()` returned `true`, and so did the same call on a Deque. Reading `pointer` on that iterator throws a RangeError.",
+    example:
+      "A loop walks a vector backwards from `rBegin()` and calls `next()` while `isAccessible()` is true. After the element at index 0 the iterator equals `rEnd()`, `isAccessible()` still returns `true`, and the next read of `pointer` throws a RangeError. LinkList, OrderedSet, OrderedMap, HashSet and HashMap return `false` for `rEnd().isAccessible()`. The package test for the method expects `false` at the end position (https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/test/OtherTest/iterator.test.ts#L165-L172), and the request that added it asked for a way to check that the pointer can be read (https://github.com/js-sdsl/js-sdsl/issues/177).",
+    cause:
+      "The index-based iterator of Vector and Deque compared its index only with the container size, which is the forward end position. The reverse end position is the index -1, so the check passed. The patch reports an iterator as accessible only when its index is inside the container.",
+    action: "checkReverseEnd()",
+    observation: "vector",
+    actual: true,
+    expected: false,
+    invariant: "reverseEndIsNotAccessible",
+    property:
+      "`checkReverseEnd` builds a Vector and a Deque of three numbers and stores what `rEnd().isAccessible()` returns for each. `checkReverseBegin` stores `rBegin().isAccessible()` of the Vector as a control. `reverseEndIsNotAccessible` requires false for both ends and true for the control.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ vector = FALSE\n/\\ deque = FALSE\n/\\ beginTested = FALSE\n/\\ begin = FALSE\n\nState 2: <checkReverseEnd>\n/\\ tested = TRUE\n/\\ vector = TRUE\n/\\ deque = TRUE\n/\\ beginTested = FALSE\n/\\ begin = FALSE",
+    states: 4,
+    model:
+      'import { Deque, Vector } from "./module.js";\n\nlet tested = false;\nlet vector = false;\nlet deque = false;\nlet beginTested = false;\nlet begin = false;\n\nexport const checkReverseEnd = () => {\n  tested = true;\n  vector = new Vector([1, 2, 3]).rEnd().isAccessible();\n  deque = new Deque([1, 2, 3]).rEnd().isAccessible();\n};\n\nexport const checkReverseBegin = () => {\n  beginTested = true;\n  begin = new Vector([1, 2, 3]).rBegin().isAccessible();\n};\n\nexport const reverseEndIsNotAccessible = () =>\n  (!tested || (!vector && !deque)) && (!beginTested || begin);\n',
+    patch:
+      "diff --git a/src/container/SequentialContainer/Base/RandomIterator.ts b/src/container/SequentialContainer/Base/RandomIterator.ts\nindex 61acfce..a4803fa 100644\n--- a/src/container/SequentialContainer/Base/RandomIterator.ts\n+++ b/src/container/SequentialContainer/Base/RandomIterator.ts\n@@ -56,7 +56,7 @@ export abstract class RandomIterator<T> extends ContainerIterator<T> {\n     this.container.setElementByPos(this._node, newValue);\n   }\n   isAccessible() {\n-    return this._node !== this.container.size();\n+    return this._node >= 0 && this._node < this.container.size();\n   }\n   // @ts-ignore\n   pre(): this;\n",
+  },
+  {
+    name: "js-sdsl",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.4.2",
+    slug: "js-sdsl-vector-unique-empty-grows",
+    file: "src/container/SequentialContainer/Vector.ts",
+    line: 125,
+    project: "js-sdsl",
+    title: "Vector unique on an empty vector returned 1 and added an undefined element",
+    summary:
+      "`new Vector().unique()` returned 1. The vector then had size 1 and held one `undefined` element, so a following `pushBack(7)` produced `[undefined, 7]`.",
+    example:
+      'A caller removes adjacent duplicates from a vector that happens to be empty. `unique()` returns 1, `size()` is 1 and iterating the vector yields `undefined`. The doc comment says `unique` "Removes the duplication of elements in the container" and returns the size of the container (https://github.com/js-sdsl/js-sdsl/blob/5662fb7f8df48c7def3e979f6fc707ec98e2e534/src/container/SequentialContainer/Base/index.ts#L51-L58). Deque and LinkList return 0 for the same call because they return early when the length is at most 1.',
+    cause:
+      "`Vector.unique` starts its write index at 1 on the assumption that the first element exists. It then sets the array length and the stored length to that index, which grows an empty vector to one slot. The patch returns the current length when the vector has at most one element, as Deque and LinkList do.",
+    action: "uniqueOnEmpty()",
+    observation: "returned",
+    actual: 1,
+    expected: 0,
+    invariant: "uniqueKeepsEmptyVectorEmpty",
+    property:
+      "`uniqueOnEmpty` calls `unique()` on an empty vector, then `pushBack(7)`, and stores the return value, the size and the items. `uniqueOnDuplicates` calls `unique()` on 1, 1, 2 as a control. `uniqueKeepsEmptyVectorEmpty` requires `unique` to return 0, the size to stay 0 and the vector to hold only 7 after the push, and 2 from the control.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ returned = -1\n/\\ size = -1\n/\\ items = ""\n/\\ deduped = -1\n\nState 2: <uniqueOnEmpty>\n/\\ tested = TRUE\n/\\ returned = 1\n/\\ size = 1\n/\\ items = "undefined,7"\n/\\ deduped = -1',
+    states: 4,
+    model:
+      'import { Vector } from "./module.js";\n\nlet tested = false;\nlet returned = -1;\nlet size = -1;\nlet items = "";\nlet deduped = -1;\n\nexport const uniqueOnEmpty = () => {\n  tested = true;\n  const vector = new Vector();\n  returned = vector.unique();\n  size = vector.size();\n  vector.pushBack(7);\n  items = [...vector].map((item) => String(item)).join(",");\n};\n\nexport const uniqueOnDuplicates = () => {\n  deduped = new Vector([1, 1, 2]).unique();\n};\n\nexport const uniqueKeepsEmptyVectorEmpty = () =>\n  (!tested || (returned === 0 && size === 0 && items === "7")) && (deduped === -1 || deduped === 2);\n',
+    patch:
+      "diff --git a/src/container/SequentialContainer/Vector.ts b/src/container/SequentialContainer/Vector.ts\nindex 8a44faa..fde2d2f 100644\n--- a/src/container/SequentialContainer/Vector.ts\n+++ b/src/container/SequentialContainer/Vector.ts\n@@ -122,6 +122,9 @@ class Vector<T> extends SequentialContainer<T> {\n     return this;\n   }\n   unique() {\n+    if (this._length <= 1) {\n+      return this._length;\n+    }\n     let index = 1;\n     for (let i = 1; i < this._length; ++i) {\n       if (this._vector[i] !== this._vector[i - 1]) {\n",
+  },
+  {
+    name: "jstat",
+    version: "1.9.6",
+    slug: "jstat-instance-anovaftest-missing",
+    file: "src/test.js",
+    line: 185,
+    project: "jStat",
+    title: "The documented instance method anovaftest did not exist",
+    summary:
+      "`jStat([[1, 2, 3], [4, 5, 7]]).anovaftest` was undefined, so calling it threw a TypeError. The static `jStat.anovaftest([1, 2, 3], [4, 5, 7])` returns the p-value 0.0341 for the same groups.",
+    example:
+      'The docs list `anovaftest()` under the instance functions: "Returns the p-value of an ANOVA test on the arrays of the jStat object" (https://github.com/jstat/jstat/blob/7c4d63ffdd9961f151aebc2ff78b3dc68c17143e/doc/md/test.md#L38-L40). A user who calls `jStat([[1, 2, 3], [4, 5, 7]]).anovaftest()` gets "anovaftest is not a function". No upstream issue reports it.',
+    cause:
+      "The instance method is defined under the misspelled key `anovaftes`. The patch defines it as `anovaftest` and keeps `anovaftes` as an alias so code that found the misspelled name still works.",
+    action: "runInstanceAnova()",
+    observation: "instance",
+    actual: "missing",
+    expected: "0.03410942312636123",
+    invariant: "instanceMatchesStatic",
+    property:
+      "`runInstanceAnova` calls `anovaftest` on a jStat object that holds two groups, if the method exists, and calls the static `jStat.anovaftest` on the same groups. It stores both p-values as text. `instanceMatchesStatic` requires the two to be equal.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ instance = ""\n/\\ fromStatic = ""\n\nState 2: <runInstanceAnova>\n/\\ tested = TRUE\n/\\ instance = "missing"\n/\\ fromStatic = "0.03410942312636123"',
+    states: 2,
+    model:
+      'import jStat from "./package/dist/jstat.js";\n\nlet tested = false;\nlet instance = "";\nlet fromStatic = "";\n\nexport const runInstanceAnova = () => {\n  tested = true;\n  const groups = jStat([[1, 2, 3], [4, 5, 7]]);\n  instance = typeof groups.anovaftest === "function" ? String(groups.anovaftest()) : "missing";\n  fromStatic = String(jStat.anovaftest([1, 2, 3], [4, 5, 7]));\n};\n\nexport const instanceMatchesStatic = () => !tested || instance === fromStatic;\n',
+    patch:
+      "diff --git a/dist/jstat.js b/dist/jstat.js\nindex 13feb88..7bc8db1 100644\n--- a/dist/jstat.js\n+++ b/dist/jstat.js\n@@ -4518,7 +4518,7 @@ jStat.extend(jStat.fn, {\n     return jStat.anovafscore(this.toArray());\n   },\n \n-  anovaftes: function anovaftes() {\n+  anovaftest: function anovaftest() {\n     var n = 0;\n     var i;\n     for (i = 0; i < this.length; i++) {\n@@ -4528,6 +4528,8 @@ jStat.extend(jStat.fn, {\n   }\n });\n \n+jStat.fn.anovaftes = jStat.fn.anovaftest;\n+\n // Tukey's range test\n jStat.extend({\n   // 2 parameter lists\ndiff --git a/src/test.js b/src/test.js\nindex a3f1d4d..343e394 100644\n--- a/src/test.js\n+++ b/src/test.js\n@@ -182,7 +182,7 @@ jStat.extend(jStat.fn, {\n     return jStat.anovafscore(this.toArray());\n   },\n \n-  anovaftes: function anovaftes() {\n+  anovaftest: function anovaftest() {\n     var n = 0;\n     var i;\n     for (i = 0; i < this.length; i++) {\n@@ -192,6 +192,8 @@ jStat.extend(jStat.fn, {\n   }\n });\n \n+jStat.fn.anovaftes = jStat.fn.anovaftest;\n+\n // Tukey's range test\n jStat.extend({\n   // 2 parameter lists\n",
+  },
+  {
+    name: "jstat",
+    version: "1.9.6",
+    slug: "jstat-ttest-default-sides",
+    file: "src/test.js",
+    line: 85,
+    project: "jStat",
+    title: "ttest read the mean as a sample size when sides was left out",
+    summary:
+      "`jStat.ttest(5, 4, 2, 16)` returned 0.0154. The documented two sided p-value for that value, mean, standard deviation and sample size is 0.0639, which is what `jStat.ttest(5, 4, 2, 16, 2)` returns.",
+    example:
+      'A user tests a value of 5 against a mean of 4 with a standard deviation of 2 and 16 observations, and leaves out the optional sides argument. The docs say "If `sides` is not specified the test defaults to a two sided t-test" (https://github.com/jstat/jstat/blob/7c4d63ffdd9961f151aebc2ff78b3dc68c17143e/doc/md/test.md#L87-L92). The call returns 0.0154 instead of 0.0639, so a result that is not significant at 5% is reported as significant. No upstream issue reports it.',
+    cause:
+      "`ttest` picks the value, mean, sd, n form only when it receives exactly five arguments. With four numbers it falls through to the t-score form and reads the value as a t-score, the mean as the sample size and the standard deviation as sides. The patch also selects the first form when there are four arguments and the second is a number.",
+    action: "testWithoutSides()",
+    observation: "withoutSides",
+    actual: "0.015392438073303047",
+    expected: "0.06394500729775941",
+    invariant: "defaultsToTwoSided",
+    property:
+      "`testWithoutSides` calls `jStat.ttest(5, 4, 2, 16)` and `jStat.ttest(5, 4, 2, 16, 2)` and stores both p-values as text. `defaultsToTwoSided` requires the two to be equal.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ withoutSides = ""\n/\\ twoSided = ""\n\nState 2: <testWithoutSides>\n/\\ tested = TRUE\n/\\ withoutSides = "0.015392438073303047"\n/\\ twoSided = "0.06394500729775941"',
+    states: 2,
+    model:
+      'import jStat from "./package/dist/jstat.js";\n\nlet tested = false;\nlet withoutSides = "";\nlet twoSided = "";\n\nexport const testWithoutSides = () => {\n  tested = true;\n  withoutSides = String(jStat.ttest(5, 4, 2, 16));\n  twoSided = String(jStat.ttest(5, 4, 2, 16, 2));\n};\n\nexport const defaultsToTwoSided = () => !tested || withoutSides === twoSided;\n',
+    patch:
+      "diff --git a/dist/jstat.js b/dist/jstat.js\nindex 13feb88..20e9210 100644\n--- a/dist/jstat.js\n+++ b/dist/jstat.js\n@@ -4418,7 +4418,7 @@ jStat.extend({\n   ttest: function ttest() {\n     var args = slice.call(arguments);\n     var tscore;\n-    if (args.length === 5) {\n+    if (args.length === 5 || (args.length === 4 && isNumber(args[1]))) {\n       tscore = Math.abs(jStat.tscore(args[0], args[1], args[2], args[3]));\n       return (args[4] === 1) ?\n         (jStat.studentt.cdf(-tscore, args[3]-1)) :\ndiff --git a/src/test.js b/src/test.js\nindex a3f1d4d..d06465e 100644\n--- a/src/test.js\n+++ b/src/test.js\n@@ -82,7 +82,7 @@ jStat.extend({\n   ttest: function ttest() {\n     var args = slice.call(arguments);\n     var tscore;\n-    if (args.length === 5) {\n+    if (args.length === 5 || (args.length === 4 && isNumber(args[1]))) {\n       tscore = Math.abs(jStat.tscore(args[0], args[1], args[2], args[3]));\n       return (args[4] === 1) ?\n         (jStat.studentt.cdf(-tscore, args[3]-1)) :\n",
+  },
+  {
+    name: "math-expression-evaluator",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.0.7",
+    slug: "math-expression-evaluator-negative-exponent",
+    file: "src/postfix.ts",
+    line: 35,
+    project: "math-expression-evaluator",
+    title: "eval applied the power operator before its negative exponent was read",
+    summary:
+      "`new Mexp().eval('1+2^-1')` returned `0`. The value is 1.5, and `eval('1+2^(-1)')` returns `1.5`. `eval('2^-1')` threw `TypeError: Cannot read properties of undefined (reading 'value')`.",
+    example:
+      "A negative exponent without parentheses gives a wrong number or a crash. `1+2^-1` is evaluated as `1^2-1`, which is 0. `2+3^-1` gives 7. `10^-2` throws a TypeError from inside the evaluator. The same sign works after the other operators: the upstream tests expect `2/-2` to be -1 and `2*-2` to be -4. Upstream issues: https://github.com/bugwheels94/math-expression-evaluator/issues/85 and https://github.com/bugwheels94/math-expression-evaluator/issues/95",
+    cause:
+      "The lexer turns the minus into a one-argument sign function with precedence 4. `toPostfix` treats that function like a binary operator: it sees `^` with precedence 10 on the stack and pops it to the output before the exponent has been read. The patch pushes a one-argument prefix function on the stack without popping, as the standard conversion does for prefix functions.",
+    action: "checkNegativeExponent()",
+    observation: "value",
+    actual: "0",
+    expected: "1.5",
+    invariant: "negativeExponentIsApplied",
+    property:
+      "`checkNegativeExponent` evaluates `1+2^-1` and stores the result as text. `checkParenthesisedExponent` evaluates `1+2^(-1)`. Each action runs once. `negativeExponentIsApplied` requires `1.5`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n\nState 2: <checkNegativeExponent>\n/\\ tested = TRUE\n/\\ value = "0"',
+    states: 2,
+    model:
+      'import Mexp from "./module.js";\n\nlet tested = false;\nlet value = "";\n\nexport const checkNegativeExponent = () => {\n  if (tested) return;\n  tested = true;\n  value = String(new Mexp().eval("1+2^-1"));\n};\n\nexport const checkParenthesisedExponent = () => {\n  if (tested) return;\n  tested = true;\n  value = String(new Mexp().eval("1+2^(-1)"));\n};\n\nexport const negativeExponentIsApplied = () => !tested || value === "1.5";',
+    patch:
+      "diff --git a/src/postfix.ts b/src/postfix.ts\nindex 1ba575e..1fc6b9f 100644\n--- a/src/postfix.ts\n+++ b/src/postfix.ts\n@@ -32,7 +32,7 @@ export function toPostfix(arr: ReturnType<typeof lex>) {\n \t\t\tele = stack[stack.length - 1]\r\n \t\t\tpreviousPrecedence = ele.precedence\r\n \t\t\tvar flag = ele.value == 'Math.pow' && elem.value == 'Math.pow'\r\n-\t\t\tif (precedence > previousPrecedence) stack.push(elem)\r\n+\t\t\tif (precedence > previousPrecedence || elem.type === 0) stack.push(elem)\r\n \t\t\telse {\r\n \t\t\t\twhile ((previousPrecedence >= precedence && !flag) || (flag && precedence < previousPrecedence)) {\r\n \t\t\t\t\tpopped = stack.pop()\r\n",
+  },
+  {
+    name: "mnemonist",
+    dependencies: ["obliterator"],
+    version: "0.40.8",
+    slug: "mnemonist-fixed-stack-foreach-capacity",
+    file: "fixed-stack.js",
+    line: 94,
+    project: "Mnemonist",
+    title: "FixedStack.forEach visited every slot of the capacity instead of the items",
+    summary:
+      "On `new FixedStack(Array, 3)` with one pushed item 7, `forEach` called the callback three times, with `(undefined, 0)`, `(undefined, 1)` and `(7, 2)`. It should call it once with `(7, 0)`, as `toArray()` returns `[7]`.",
+    example:
+      "A user iterates a stack that is not full. The callback receives empty slots first, and the real items arrive with shifted indices. With a typed array the empty slots arrive as zeros. `toArray`, `values` and `entries` on the same stack return only the pushed items. The typings declare `forEach(callback: (item: T, index: number, stack: this) => void)` and the upstream test expects one call per item, top first (https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/test/fixed-stack.js#L87-L103). No upstream issue reports it.",
+    cause:
+      "`forEach` loops over `this.items.length`, which is the capacity of the backing array, and reads `items[capacity - i - 1]`. The patch loops over `this.size`, so it reads from the top item down to the first one.",
+    action: "iteratePartlyFilled()",
+    observation: "visited",
+    actual: "[[0,null],[1,null],[2,7]]",
+    expected: "[[0,7]]",
+    invariant: "forEachMatchesItems",
+    property:
+      "`iteratePartlyFilled` pushes 7 onto a stack with capacity 3 and stores the index and item of every `forEach` call. `iterateFull` fills a stack of capacity 2 as a control. `forEachMatchesItems` requires a single call with index 0 and item 7 from the first and two calls from the control.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ visited = ""\n/\\ visitedFull = ""\n\nState 2: <iteratePartlyFilled>\n/\\ tested = TRUE\n/\\ visited = "[[0,null],[1,null],[2,7]]"\n/\\ visitedFull = ""',
+    states: 4,
+    model:
+      'import FixedStack from "./package/fixed-stack.js";\n\nlet tested = false;\nlet visited = "";\nlet visitedFull = "";\n\nexport const iteratePartlyFilled = () => {\n  tested = true;\n  const stack = new FixedStack(Array, 3);\n  stack.push(7);\n  const calls = [];\n  stack.forEach((item, index) => {\n    calls.push([index, item === undefined ? null : item]);\n  });\n  visited = JSON.stringify(calls);\n};\n\nexport const iterateFull = () => {\n  const stack = new FixedStack(Array, 2);\n  stack.push(7);\n  stack.push(8);\n  const calls = [];\n  stack.forEach((item, index) => {\n    calls.push([index, item === undefined ? null : item]);\n  });\n  visitedFull = JSON.stringify(calls);\n};\n\nexport const forEachMatchesItems = () =>\n  (!tested || visited === "[[0,7]]") && (visitedFull === "" || visitedFull === "[[0,8],[1,7]]");\n',
+    patch:
+      "diff --git a/fixed-stack.js b/fixed-stack.js\nindex c5b5f48..900ce85 100644\n--- a/fixed-stack.js\n+++ b/fixed-stack.js\n@@ -91,7 +91,7 @@ FixedStack.prototype.peek = function() {\n FixedStack.prototype.forEach = function(callback, scope) {\n   scope = arguments.length > 1 ? scope : this;\n \n-  for (var i = 0, l = this.items.length; i < l; i++)\n+  for (var i = 0, l = this.size; i < l; i++)\n     callback.call(scope, this.items[l - i - 1], i, this);\n };\n \n",
+  },
+  {
+    name: "mnemonist",
+    dependencies: ["obliterator"],
+    version: "0.40.8",
+    slug: "mnemonist-from-iterable-foreach-missing",
+    file: "utils/iterables.js",
+    line: 93,
+    project: "Mnemonist",
+    title: "FixedStack.from, FixedDeque.from and CircularBuffer.from threw for a Set",
+    summary:
+      "`FixedStack.from(new Set([1, 2, 3]), Array)` threw `TypeError: iterables.forEach is not a function`. The typings accept any iterable, and the expected stack holds 3, 2, 1. `FixedDeque.from` and `CircularBuffer.from` threw the same error.",
+    example:
+      "A user builds a fixed stack, deque or circular buffer from a Set, a Map iterator or a generator and gets a TypeError. Only arrays and typed arrays work. The typings declare `static from<I>(iterable: Iterable<I> | {[key: string]: I}, ArrayClass, capacity?)` for all three classes (https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-stack.d.ts#L31-L35). No upstream issue reports it.",
+    cause:
+      "The three `from` functions handle arrays themselves and pass every other iterable to `iterables.forEach`. `utils/iterables.js` imports obliterator's `forEach` but never exports it, so the call fails. The patch exports it.",
+    action: "buildFromSet()",
+    observation: "stack",
+    actual: "iterables.forEach is not a function",
+    expected: "[3,2,1]",
+    invariant: "acceptsAnyIterable",
+    property:
+      "`buildFromSet` calls the three `from` functions with `new Set([1, 2, 3])` and stores the contents, or the error message. `buildFromArray` calls `FixedStack.from` with an array as a control. `acceptsAnyIterable` requires the stack to hold 3, 2, 1 and the deque and buffer to hold 1, 2, 3, and 3, 2, 1 from the control.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ stack = ""\n/\\ deque = ""\n/\\ buffer = ""\n/\\ fromArray = ""\n\nState 2: <buildFromSet>\n/\\ tested = TRUE\n/\\ stack = "iterables.forEach is not a function"\n/\\ deque = "iterables.forEach is not a function"\n/\\ buffer = "iterables.forEach is not a function"\n/\\ fromArray = ""',
+    states: 4,
+    model:
+      'import FixedStack from "./package/fixed-stack.js";\nimport FixedDeque from "./package/fixed-deque.js";\nimport CircularBuffer from "./package/circular-buffer.js";\n\nlet tested = false;\nlet stack = "";\nlet deque = "";\nlet buffer = "";\nlet fromArray = "";\n\nexport const buildFromSet = () => {\n  tested = true;\n  try {\n    stack = JSON.stringify(Array.from(FixedStack.from(new Set([1, 2, 3]), Array).toArray()));\n  } catch (error) {\n    stack = String(error.message);\n  }\n  try {\n    deque = JSON.stringify(Array.from(FixedDeque.from(new Set([1, 2, 3]), Array).toArray()));\n  } catch (error) {\n    deque = String(error.message);\n  }\n  try {\n    buffer = JSON.stringify(Array.from(CircularBuffer.from(new Set([1, 2, 3]), Array).toArray()));\n  } catch (error) {\n    buffer = String(error.message);\n  }\n};\n\nexport const buildFromArray = () => {\n  fromArray = JSON.stringify(Array.from(FixedStack.from([1, 2, 3], Array).toArray()));\n};\n\nexport const acceptsAnyIterable = () =>\n  (!tested || (stack === "[3,2,1]" && deque === "[1,2,3]" && buffer === "[1,2,3]")) &&\n  (fromArray === "" || fromArray === "[3,2,1]");\n',
+    patch:
+      "diff --git a/utils/iterables.js b/utils/iterables.js\nindex d95f701..054f6d2 100644\n--- a/utils/iterables.js\n+++ b/utils/iterables.js\n@@ -91,3 +91,4 @@ exports.isArrayLike = isArrayLike;\n exports.guessLength = guessLength;\n exports.toArray = toArray;\n exports.toArrayWithIndices = toArrayWithIndices;\n+exports.forEach = forEach;\n",
+  },
+  {
+    name: "object-treeify",
+    version: "5.0.1",
+    slug: "object-treeify-render-fn-result-ignored",
+    file: "src/index.js",
+    line: 57,
+    project: "object-treeify",
+    title: "object-treeify printed the raw node value where renderFn returned other text",
+    summary:
+      "`treeify({ a: 1 }, { keyNoNeighbour: '- ', renderFn: (node) => (typeof node === 'number' ? '<' + node + '>' : undefined) })` returned `- a: 1`. The render function returned `<1>` for that node.",
+    example:
+      'A caller passes `renderFn` to show class names or formatted numbers. Every node below the root still prints its raw value, such as `[object Object]` or `1`. Only the root line uses the returned text. The README says of `renderFn`: "Can be used to overwrite the node rendering logic. Node is rendered if result is not equal `undefined`." (https://github.com/blackflux/object-treeify/blob/6824536ec78d1d67c1a080df3556eef2f3c3ea35/README.md#L114-L119).',
+    cause:
+      "The loop stores the result of `renderFn` in `nodeRendered`, tests it against undefined and then interpolates `node`. The commit that added the separator option replaced `ctx.renderFn(node)` with that expression. The fix interpolates `nodeRendered`.",
+    action: "checkRenderFn()",
+    observation: "text",
+    actual: "- a: 1",
+    expected: "- a: <1>",
+    invariant: "renderFnResultIsPrinted",
+    property:
+      "`checkRenderFn` prints `{ a: 1 }` with a render function that wraps numbers in angle brackets. `checkDefaultRender` prints `{ a: '<1>' }` with the default render function. `renderFnResultIsPrinted` requires `- a: <1>` from both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkRenderFn>\n/\\ tested = TRUE\n/\\ text = "- a: 1"',
+    states: 2,
+    model:
+      'import treeify from "./package/src/index.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkRenderFn = () => {\n  tested = true;\n  text = treeify(\n    { a: 1 },\n    {\n      keyNoNeighbour: "- ",\n      renderFn: (node) => (typeof node === "number" ? "<" + node + ">" : undefined),\n    },\n  );\n};\n\nexport const checkDefaultRender = () => {\n  tested = true;\n  text = treeify({ a: "<1>" }, { keyNoNeighbour: "- " });\n};\n\nexport const renderFnResultIsPrinted = () => !tested || text === "- a: <1>";',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex bd7da6b..18e1c4f 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -54,7 +54,7 @@ export default (tree, opts = {}) => {\n       neighbours.slice(0, key.length - 1).map((n) => (n ? ctx.spacerNeighbour : ctx.spacerNoNeighbour)).join(''),\n       neighbours[key.length - 1] ? ctx.keyNeighbour : ctx.keyNoNeighbour,\n       key[key.length - 1],\n-      nodeRendered === undefined ? '' : `${ctx.separator}${node}`,\n+      nodeRendered === undefined ? '' : `${ctx.separator}${nodeRendered}`,\n       isCircular ? ctx.breakCircularWith : ''\n     ].join(''));\n \n",
+  },
+  {
+    name: "onecolor",
+    version: "4.1.0",
+    slug: "onecolor-to-alpha-shadowed-parameter",
+    file: "lib/plugins/toAlpha.js",
+    line: 4,
+    project: "onecolor",
+    title: "toAlpha threw a TypeError for every colour",
+    summary:
+      "`color('#808080').toAlpha(color('#000000'))` threw `TypeError: color is not a function` instead of returning white at 50% alpha.",
+    example:
+      "A caller who removes a black background from mid grey with `color('#808080').toAlpha(color('#000000'))` gets `TypeError: color is not a function`. The same happens for every argument. The [plugin comment](https://github.com/One-com/one-color/blob/fa36a832c597f94247e68797f9ef15016f9cb43c/lib/plugins/toAlpha.js#L2) says toAlpha returns a color where the values of the argument have been converted to alpha, and `index.js` installs the plugin on every colour. White at alpha 128/255 over black gives `#808080` again, so `#ffffff80` is the right answer.",
+    cause:
+      "The method named its parameter `color`, which hid the library function `color` that the body calls to parse the argument and to build the result. The patch renames the parameter. It also makes the three channel tests match the GIMP routine the comment cites, and works on a copy so the receiver stays unchanged.",
+    action: "checkGreyOverBlack()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "#ffffff80",
+    invariant: "turnsBlackIntoAlpha",
+    property:
+      "`checkGreyOverBlack` calls `toAlpha` on `#808080` with black and stores the `hexa()` text of the result. `turnsBlackIntoAlpha` requires `#ffffff80`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkGreyOverBlack>\n/\\ tested = TRUE\n/\\ result = "TypeError"',
+    states: 2,
+    model:
+      'import color from "./package/index.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkGreyOverBlack = () => {\n  tested = true;\n  try {\n    result = color("#808080").toAlpha(color("#000000")).hexa();\n  } catch (error) {\n    if (!(error instanceof TypeError)) throw error;\n    result = "TypeError";\n  }\n};\n\nexport const turnsBlackIntoAlpha = () => !tested || result === "#ffffff80";',
+    patch:
+      "diff --git a/lib/plugins/toAlpha.js b/lib/plugins/toAlpha.js\nindex f370d1b..5550713 100644\n--- a/lib/plugins/toAlpha.js\n+++ b/lib/plugins/toAlpha.js\n@@ -1,19 +1,20 @@\n // Adapted from http://gimp.sourcearchive.com/documentation/2.6.6-1ubuntu1/color-to-alpha_8c-source.html\n // toAlpha returns a color where the values of the argument have been converted to alpha\n module.exports = function toAlpha(color) {\n-  color.installMethod('toAlpha', function (color) {\n-    var me = this.rgb();\n-    var other = color(color).rgb();\n+  color.installMethod('toAlpha', function (otherColor) {\n+    var rgb = this.rgb();\n+    var me = new color.RGB(rgb._red, rgb._green, rgb._blue, rgb._alpha);\n+    var other = color(otherColor).rgb();\n     var epsilon = 1e-10;\n     var a = new color.RGB(0, 0, 0, me._alpha);\n     var channels = ['_red', '_green', '_blue'];\n \n     channels.forEach(function (channel) {\n-      if (me[channel] < epsilon) {\n+      if (other[channel] < epsilon) {\n         a[channel] = me[channel];\n       } else if (me[channel] > other[channel]) {\n         a[channel] = (me[channel] - other[channel]) / (1 - other[channel]);\n-      } else if (me[channel] > other[channel]) {\n+      } else if (me[channel] < other[channel]) {\n         a[channel] = (other[channel] - me[channel]) / other[channel];\n       } else {\n         a[channel] = 0;\n",
+  },
+  {
+    name: "postgres-range",
+    version: "1.1.4",
+    slug: "postgres-range-contains-range-shared-exclusive-bound",
+    file: "index.js",
+    line: 84,
+    project: "postgres-range",
+    title: "containsRange returned false for a range that shared an exclusive bound",
+    summary:
+      "`parse('[1,10)', Number).containsRange(parse('[5,10)', Number))` returned `false`. The range `[5,10)` lies inside `[1,10)`.",
+    example:
+      "Postgres prints integer, date and timestamp ranges in the half-open form `[a,b)`. A caller who asks whether `[1,10)` contains `[5,10)` gets `false`, and a range does not contain itself. The same function returns `true` for `[1,10)` and `(,3]`, a range with no lower bound. The upstream tests define the method as range containment: \"[1, 10).containsRange('[1, 3]') is true\" and \"[1, 10).containsRange('[-1, 3]') is false\".",
+    cause:
+      "`containsRange` passed each bound of the argument to `containsPoint`. An excluded bound is not a point of the range, so a shared excluded bound failed the check. A missing bound was skipped, so an unbounded argument passed. The patch compares the bounds of the two ranges and their bracket kinds.",
+    action: "checkSharedUpperBound()",
+    observation: "contains",
+    actual: "false",
+    expected: "true",
+    invariant: "rangeContainsItsTail",
+    property:
+      "`checkSharedUpperBound` asks whether `[1,10)` contains `[5,10)` and stores the answer as text. `checkInnerRange` asks the same for `[5,7)`. `rangeContainsItsTail` requires the answer `true`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ contains = ""\n\nState 2: <checkSharedUpperBound>\n/\\ tested = TRUE\n/\\ contains = "false"',
+    states: 2,
+    model:
+      'import range from "./package/index.js";\n\nlet tested = false;\nlet contains = "";\n\nexport const checkSharedUpperBound = () => {\n  tested = true;\n  contains = String(range.parse("[1,10)", Number).containsRange(range.parse("[5,10)", Number)));\n};\n\nexport const checkInnerRange = () => {\n  tested = true;\n  contains = String(range.parse("[1,10)", Number).containsRange(range.parse("[5,7)", Number)));\n};\n\nexport const rangeContainsItsTail = () => !tested || contains === "true";',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 3fb50de..c12d533 100644\n--- a/index.js\n+++ b/index.js\n@@ -80,10 +80,16 @@ class Range {\n    * @param {Range} range\n    */\n   containsRange (range) {\n-    return (\n-      (!range.hasLowerBound() || this.containsPoint(range.lower)) &&\n-      (!range.hasUpperBound() || this.containsPoint(range.upper))\n-    )\n+    const lowerInside = !this.hasLowerBound() || (range.hasLowerBound() && (\n+      this.lower < range.lower ||\n+      (!(this.lower > range.lower) && (this.hasMask(RANGE_LB_INC) || !range.hasMask(RANGE_LB_INC)))\n+    ))\n+    const upperInside = !this.hasUpperBound() || (range.hasUpperBound() && (\n+      this.upper > range.upper ||\n+      (!(this.upper < range.upper) && (this.hasMask(RANGE_UB_INC) || !range.hasMask(RANGE_UB_INC)))\n+    ))\n+\n+    return lowerInside && upperInside\n   }\n \n   toPostgres (prepareValue) {\n",
+  },
+  {
+    name: "prettier-bytes",
+    version: "1.0.4",
+    slug: "prettier-bytes-rounds-to-ten-keeps-decimal",
+    file: "index.js",
+    line: 28,
+    project: "prettier-bytes",
+    title: "prettier-bytes printed 10.0 KB for 9999 bytes",
+    summary:
+      "`prettierBytes(9999)` returned `10.0 KB`. `prettierBytes(10000)` returns `10 KB`. Any value from 9.95 up to 10 of a unit does this, such as 9,951 to 9,999 bytes.",
+    example:
+      'A file list shows `10.0 KB` for a 9,999 byte file beside `10 KB` and `11 KB` for its neighbours. The README says: "If there is more than one digit to the left of the decimal, the fractional portion is rounded off (ex: `11 KB`)." (https://github.com/Flet/prettier-bytes/blob/529def93ba4fe65708907582af726d2a2c6716c9/README.md#L18).',
+    cause:
+      "The function decides whether to show a decimal from the value before rounding. 9.999 is below 10, so it takes the one decimal branch, and `toFixed(1)` rounds it to `10.0`. The fix prints `10` when the one decimal text is `10.0`.",
+    action: "checkJustBelowTen()",
+    observation: "text",
+    actual: "10.0 KB",
+    expected: "10 KB",
+    invariant: "twoDigitValueHasNoDecimal",
+    property:
+      "`checkJustBelowTen` formats 9999 bytes. `checkExactlyTen` formats 10000 bytes. `twoDigitValueHasNoDecimal` requires `10 KB` from both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkJustBelowTen>\n/\\ tested = TRUE\n/\\ text = "10.0 KB"',
+    states: 2,
+    model:
+      'import prettierBytes from "./package/index.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkJustBelowTen = () => {\n  tested = true;\n  text = prettierBytes(9999);\n};\n\nexport const checkExactlyTen = () => {\n  tested = true;\n  text = prettierBytes(10000);\n};\n\nexport const twoDigitValueHasNoDecimal = () => !tested || text === "10 KB";',
+    patch:
+      "diff --git a/index.js b/index.js\nindex fbbe780..2c4cb5f 100644\n--- a/index.js\n+++ b/index.js\n@@ -25,6 +25,7 @@ function prettierBytes (num) {\n     // decimal component.\n     return (neg ? '-' : '') + num.toFixed(0) + ' ' + unit\n   } else {\n-    return (neg ? '-' : '') + num.toFixed(1) + ' ' + unit\n+    var fixed = num.toFixed(1)\n+    return (neg ? '-' : '') + (fixed === '10.0' ? '10' : fixed) + ' ' + unit\n   }\n }\n",
+  },
+  {
+    name: "prettysize",
+    version: "2.0.0",
+    slug: "prettysize-zero-decimal-places-ignored",
+    file: "index.js",
+    line: 30,
+    project: "prettysize",
+    title: "prettysize printed one decimal place when the caller asked for zero",
+    summary:
+      "`pretty(1536, false, false, 0)` returned `1.5 kB`. Zero decimal places gives `2 kB`. `pretty(1536, { places: 0 })` returned `1.5 kB` too.",
+    example:
+      'A caller who wants whole numbers passes 0 as the number of decimal places and still gets `1.5 kB`, `117.7 MB` and so on. The README says: "Forth argument is the number of decimal places to return, default is 1." (https://github.com/davglass/prettysize/blob/f2ca6cb0673245b2a931c8284a7b91472f7d8dfa/README.md#L54). Open upstream issue: https://github.com/davglass/prettysize/issues/15.',
+    cause:
+      "Both argument forms read the option as `places || 1`, so 0 falls back to the default 1. The fix keeps 0. It also changes the check that drops a trailing `.0` to look at the last two characters, because the old index comparison would empty a one digit result that has no decimal point.",
+    action: "checkZeroPlaces()",
+    observation: "text",
+    actual: "1.5 kB",
+    expected: "2 kB",
+    invariant: "zeroPlacesPrintsNoDecimals",
+    property:
+      "`checkZeroPlaces` formats 1536 bytes with 0 decimal places. `checkWholeKilobytes` formats 2048 bytes with the default. `zeroPlacesPrintsNoDecimals` requires `2 kB` from both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkZeroPlaces>\n/\\ tested = TRUE\n/\\ text = "1.5 kB"',
+    states: 2,
+    model:
+      'import pretty from "./package/index.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkZeroPlaces = () => {\n  tested = true;\n  text = pretty(1536, false, false, 0);\n};\n\nexport const checkWholeKilobytes = () => {\n  tested = true;\n  text = pretty(2048);\n};\n\nexport const zeroPlacesPrintsNoDecimals = () => !tested || text === "2 kB";',
+    patch:
+      "diff --git a/index.js b/index.js\nindex d686bd4..67db7cc 100644\n--- a/index.js\n+++ b/index.js\n@@ -24,10 +24,10 @@ module.exports = function (size, nospace, one, places, numOnly) {\n         var opts = nospace;\n         nospace = opts.nospace;\n         one = opts.one;\n-        places = opts.places || 1;\n+        places = opts.places === 0 ? 0 : opts.places || 1;\n         numOnly = opts.numOnly;\n     } else {\n-        places = places || 1;\n+        places = places === 0 ? 0 : places || 1;\n     }\n \n     var mysize;\n@@ -43,7 +43,7 @@ module.exports = function (size, nospace, one, places, numOnly) {\n         var fixed;\n         if (size >= s) {\n             fixed = String((size / s).toFixed(places));\n-            if (fixed.indexOf('.0') === fixed.length - 2) {\n+            if (fixed.slice(-2) === '.0') {\n                 fixed = fixed.slice(0, -2);\n             }\n             mysize = fixed + (nospace ? '' : ' ') + unit;\n",
+  },
+  {
+    name: "quick-format-unescaped",
+    version: "4.0.4",
+    slug: "quick-format-unescaped-lone-percent-eats-argument",
+    file: "index.js",
+    line: 98,
+    project: "quick-format-unescaped",
+    title:
+      "quick-format-unescaped left %s unfilled after a percent sign that was not a placeholder",
+    summary:
+      "`format('100% of %s', ['x'])` returned `100% of %s`. The escaped form `format('100%% of %s', ['x'])` returns `100% of x`.",
+    example:
+      "pino formats log messages with this function, so `logger.info('100% of %s', 'x')` logs the text `100% of %s` and drops the value. Any percent sign followed by a character other than d, f, i, o, O, j, s or % does this to the next placeholder. The README calls the first parameter \"A `printf`-like format string\" and the second an \"Array of values to be inserted into the `format` string\" (https://github.com/pinojs/quick-format-unescaped/blob/20ebf64c2f2e182f97923a423d468757b9a24a63/readme.md#L19-L23). The upstream test at https://github.com/pinojs/quick-format-unescaped/blob/20ebf64c2f2e182f97923a423d468757b9a24a63/test/index.js#L109 expects `format('foo %% %s', ['bar'])` to give `foo % bar`.",
+    cause:
+      "The loop adds one to the argument index after every percent sign, whether or not the next character names a placeholder. Pull request 30 undid that step for `%%` only. The fix adds a default case that undoes it for every other unknown sequence.",
+    action: "checkLonePercent()",
+    observation: "text",
+    actual: "100% of %s",
+    expected: "100% of x",
+    invariant: "lonePercentKeepsArgument",
+    property:
+      "`checkLonePercent` formats `100% of %s` with one argument `x`. `checkEscapedPercent` formats `100%% of %s` with the same argument. `lonePercentKeepsArgument` requires `100% of x` from both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkLonePercent>\n/\\ tested = TRUE\n/\\ text = "100% of %s"',
+    states: 2,
+    model:
+      'import format from "./package/index.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkLonePercent = () => {\n  tested = true;\n  text = format("100% of %s", ["x"]);\n};\n\nexport const checkEscapedPercent = () => {\n  tested = true;\n  text = format("100%% of %s", ["x"]);\n};\n\nexport const lonePercentKeepsArgument = () => !tested || text === "100% of x";',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 61768e7..258277a 100644\n--- a/index.js\n+++ b/index.js\n@@ -94,6 +94,9 @@ function format(f, args, opts) {\n           i++\n           a--\n           break\n+        default:\n+          a--\n+          break\n       }\n       ++a\n     }\n",
+  },
+  {
+    name: "radash",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "12.1.1",
+    slug: "radash-assign-keeps-object-over-primitive",
+    file: "src/object.ts",
+    line: 282,
+    project: "Radash",
+    title: "assign ignored an override value when the initial value was an object",
+    summary:
+      "`assign({ retries: { max: 3 }, cache: { ttl: 60 } }, { retries: 0, cache: null })` returned `{ retries: { max: 3 }, cache: { ttl: 60 } }`. The override values `0` and `null` were dropped.",
+    example:
+      'Default options hold `cache: { ttl: 60 }` and a caller turns the cache off with `assign(defaults, { cache: null })`. The result still has `cache: { ttl: 60 }`. The docs say assign merges "applying values from right to left" and that "Recursion only applies to child object properties" (https://github.com/rayepps/radash/blob/4cab1900d08e0997abc4f17aec3cbfe18958d766/docs/object/assign.mdx#L9). A number or null on the right is not a child object, so it should replace the left value. Upstream report for the null case: https://github.com/rayepps/radash/issues/373.',
+    cause:
+      "`assign` recursed whenever the initial value was a plain object, without looking at the override value. The recursive call received a non-object as its second argument and returned the initial object. The patch recurses only when both values are plain objects and otherwise takes the override value.",
+    action: "overrideObjects()",
+    observation: "retries",
+    actual: '{"max":3}',
+    expected: "0",
+    invariant: "rightValueReplacesObject",
+    property:
+      "`overrideObjects` merges `{ retries: 0, cache: null }` over `{ retries: { max: 3 }, cache: { ttl: 60 } }` and stores both merged values as JSON. `overrideNumber` merges 0 over the number 3 as a control. `rightValueReplacesObject` requires `0` and `null` from the first and `0` from the control.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ retries = ""\n/\\ cache = ""\n/\\ plain = ""\n\nState 2: <overrideObjects>\n/\\ tested = TRUE\n/\\ retries = "{\\"max\\":3}"\n/\\ cache = "{\\"ttl\\":60}"\n/\\ plain = ""',
+    states: 4,
+    model:
+      'import { assign } from "./module.js";\n\nlet tested = false;\nlet retries = "";\nlet cache = "";\nlet plain = "";\n\nexport const overrideObjects = () => {\n  tested = true;\n  const merged = assign({ retries: { max: 3 }, cache: { ttl: 60 } }, { retries: 0, cache: null });\n  retries = JSON.stringify(merged.retries);\n  cache = JSON.stringify(merged.cache);\n};\n\nexport const overrideNumber = () => {\n  plain = JSON.stringify(assign({ retries: 3 }, { retries: 0 }).retries);\n};\n\nexport const rightValueReplacesObject = () =>\n  (!tested || (retries === "0" && cache === "null")) && (plain === "" || plain === "0");\n',
+    patch:
+      "diff --git a/src/object.ts b/src/object.ts\nindex 195808b..d95ecb0 100644\n--- a/src/object.ts\n+++ b/src/object.ts\n@@ -279,7 +279,8 @@ export const assign = <X extends Record<string | symbol | number, any>>(\n       return {\n         ...acc,\n         [key]: (() => {\n-          if (isObject(initial[key])) return assign(initial[key], value)\n+          if (isObject(initial[key]) && isObject(value))\n+            return assign(initial[key], value)\n           // if (isArray(value)) return value.map(x => assign)\n           return value\n         })()\n",
+  },
+  {
+    name: "radash",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "12.1.1",
+    slug: "radash-replace-or-append-drops-zero",
+    file: "src/array.ts",
+    line: 443,
+    project: "Radash",
+    title: "replaceOrAppend returned the list unchanged when the new item was 0",
+    summary:
+      "`replaceOrAppend([1, 2, 3], 0, n => n === 2)` returned `[1, 2, 3]` instead of `[1, 0, 3]`. `replaceOrAppend([1, 2, 3], 0, n => n === 9)` returned `[1, 2, 3]` instead of `[1, 2, 3, 0]`.",
+    example:
+      'A list of stock counts is `[1, 2, 3]` and a caller sets the second count to zero with `replaceOrAppend(counts, 0, n => n === 2)`. The result is still `[1, 2, 3]`. The same happens for `false` and for an empty string. The docs say the function "returns a new array with the item either replaced at the index of the existing item -- if it exists, else it is appended at the end" (https://github.com/rayepps/radash/blob/4cab1900d08e0997abc4f17aec3cbfe18958d766/docs/array/replace-or-append.mdx#L9).',
+    cause:
+      "The function used `!newItem` to detect a missing item, so every falsy item took the early return that copies the list. The patch treats only `undefined` and `null` as a missing item, which keeps the tested behaviour for a null item.",
+    action: "replaceWithZero()",
+    observation: "replaced",
+    actual: "1,2,3",
+    expected: "1,0,3",
+    invariant: "zeroIsReplacedOrAppended",
+    property:
+      "`replaceWithZero` calls `replaceOrAppend` on `[1, 2, 3]` with the item 0, once with a matcher that finds 2 and once with a matcher that finds nothing, and stores both lists. `replaceWithNine` replaces 2 with 9 as a control. `zeroIsReplacedOrAppended` requires `[1, 0, 3]` and `[1, 2, 3, 0]` from the first and `[1, 9, 3]` from the control.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ replaced = ""\n/\\ appended = ""\n/\\ replacedNine = ""\n\nState 2: <replaceWithZero>\n/\\ tested = TRUE\n/\\ replaced = "1,2,3"\n/\\ appended = "1,2,3"\n/\\ replacedNine = ""',
+    states: 4,
+    model:
+      'import { replaceOrAppend } from "./module.js";\n\nlet tested = false;\nlet replaced = "";\nlet appended = "";\nlet replacedNine = "";\n\nexport const replaceWithZero = () => {\n  tested = true;\n  replaced = replaceOrAppend([1, 2, 3], 0, (item) => item === 2).join(",");\n  appended = replaceOrAppend([1, 2, 3], 0, (item) => item === 9).join(",");\n};\n\nexport const replaceWithNine = () => {\n  replacedNine = replaceOrAppend([1, 2, 3], 9, (item) => item === 2).join(",");\n};\n\nexport const zeroIsReplacedOrAppended = () =>\n  (!tested || (replaced === "1,0,3" && appended === "1,2,3,0")) && (replacedNine === "" || replacedNine === "1,9,3");\n',
+    patch:
+      "diff --git a/src/array.ts b/src/array.ts\nindex a0a080c..03ccabc 100644\n--- a/src/array.ts\n+++ b/src/array.ts\n@@ -439,8 +439,9 @@ export const replaceOrAppend = <T>(\n   newItem: T,\n   match: (a: T, idx: number) => boolean\n ) => {\n-  if (!list && !newItem) return []\n-  if (!newItem) return [...list]\n+  const hasNewItem = newItem !== undefined && newItem !== null\n+  if (!list && !hasNewItem) return []\n+  if (!hasNewItem) return [...list]\n   if (!list) return [newItem]\n   for (let idx = 0; idx < list.length; idx++) {\n     const item = list[idx]\n",
+  },
+  {
+    name: "rrule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.8.1",
+    slug: "rrule-set-stale-cache-after-change",
+    file: "src/rruleset.ts",
+    line: 101,
+    project: "rrule",
+    title: "RRuleSet kept returning an excluded date when exdate was called after a query",
+    summary:
+      "After `set.all()`, `set.exdate(datetime(2012, 3, 1, 10, 30))` had no effect. `set.all()` still returned 5 dates, with March 1 among them.",
+    example:
+      'A calendar builds a monthly set, lists it with `all()`, and then the user deletes the March occurrence with `exdate`. The next `all()`, `between()`, `after()` and `before()` still return March 1. The same happens for `rrule`, `exrule` and `rdate` added after a query. The README says a date passed to `exdate` "will not be generated". Reported in https://github.com/jkbrzt/rrule/issues/642.',
+    cause:
+      "`RRuleSet` inherits the result cache of `RRule`. An `RRule` never changes after it is built, but `rrule`, `exrule`, `rdate` and `exdate` change the set and left the cached results in place. The fix replaces the cache with an empty one in those four methods.",
+    action: "checkExdateAfterQuery()",
+    observation: "occurrences",
+    actual: 5,
+    expected: 4,
+    invariant: "exdateIsExcluded",
+    property:
+      "`checkExdateAfterQuery` builds a monthly set of five dates, calls `all()`, excludes March 1 with `exdate` and records how many dates `all()` returns. `checkExdateBeforeQuery` does the same without the first `all()`. `exdateIsExcluded` requires 4. The model replaces the global `Date` with a subclass whose no-argument constructor returns a fixed instant, because `new RRuleSet()` reads the clock for a default start date that this rule never uses.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ occurrences = 0\n\nState 2: <checkExdateAfterQuery>\n/\\ tested = TRUE\n/\\ occurrences = 5",
+    states: 2,
+    model:
+      'import { RRule, RRuleSet, datetime } from "./module.js";\n\nconst HostDate = Date;\n\nclass FixedClockDate extends HostDate {\n  constructor(value?: number | string | Date) {\n    if (value === undefined) super(HostDate.UTC(2012, 0, 1));\n    else super(value);\n  }\n}\n\nObject.defineProperty(globalThis, "Date", {\n  value: FixedClockDate,\n  configurable: true,\n  writable: true,\n});\n\nlet tested = false;\nlet occurrences = 0;\n\nconst countWithExdate = (queryFirst: boolean) => {\n  const set = new RRuleSet();\n  set.rrule(new RRule({ freq: RRule.MONTHLY, count: 5, dtstart: datetime(2012, 2, 1, 10, 30) }));\n  if (queryFirst) set.all();\n  set.exdate(datetime(2012, 3, 1, 10, 30));\n  return set.all().length;\n};\n\nexport const checkExdateAfterQuery = () => {\n  tested = true;\n  occurrences = countWithExdate(true);\n};\n\nexport const checkExdateBeforeQuery = () => {\n  tested = true;\n  occurrences = countWithExdate(false);\n};\n\nexport const exdateIsExcluded = () => !tested || occurrences === 4;',
+    patch:
+      "diff --git a/src/rruleset.ts b/src/rruleset.ts\nindex ebf9d01..2e3a549 100644\n--- a/src/rruleset.ts\n+++ b/src/rruleset.ts\n@@ -6,6 +6,7 @@ import { iterSet } from './iterset'\n import { QueryMethodTypes, IterResultType } from './types'\n import { rrulestr } from './rrulestr'\n import { optionsToString } from './optionstostring'\n+import { Cache } from './cache'\n \n function createGetterSetter<T>(fieldName: string) {\n   return (field?: T) => {\n@@ -73,6 +74,7 @@ export class RRuleSet extends RRule {\n    */\n   rrule(rrule: RRule) {\n     _addRule(rrule, this._rrule)\n+    if (this._cache) this._cache = new Cache()\n   }\n \n   /**\n@@ -82,6 +84,7 @@ export class RRuleSet extends RRule {\n    */\n   exrule(rrule: RRule) {\n     _addRule(rrule, this._exrule)\n+    if (this._cache) this._cache = new Cache()\n   }\n \n   /**\n@@ -91,6 +94,7 @@ export class RRuleSet extends RRule {\n    */\n   rdate(date: Date) {\n     _addDate(date, this._rdate)\n+    if (this._cache) this._cache = new Cache()\n   }\n \n   /**\n@@ -100,6 +104,7 @@ export class RRuleSet extends RRule {\n    */\n   exdate(date: Date) {\n     _addDate(date, this._exdate)\n+    if (this._cache) this._cache = new Cache()\n   }\n \n   /**\n",
+  },
+  {
+    name: "rrule",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.8.1",
+    slug: "rrule-tostring-weekday-strings",
+    file: "src/optionstostring.ts",
+    line: 60,
+    project: "rrule",
+    title: "toString wrote BYDAY=undefined for weekdays given as strings",
+    summary:
+      '`new RRule({ freq: RRule.WEEKLY, count: 3, dtstart, byweekday: ["MO", "TU"] }).toString()` returned a rule line of `RRULE:FREQ=WEEKLY;COUNT=3;BYDAY=undefined,undefined`.',
+    example:
+      'The options type accepts weekday strings, and the rule computes the right dates from `byweekday: ["MO", "TU"]`. Saving it with `toString()` writes `BYDAY=undefined,undefined`. `rrulestr` then rejects the stored text with `Invalid weekday string: undefined`. Reported in https://github.com/jkbrzt/rrule/issues/648.',
+    cause:
+      "`optionsToString` reads the original options. For `byweekday` it handles `Weekday` objects, arrays and numbers, and passes anything else to `new Weekday(wday)`. A string becomes a weekday whose index is the string, and its `toString` looks up a name that does not exist. The fix converts a weekday string with `Weekday.fromStr`.",
+    action: "checkWeekdayStrings()",
+    observation: "text",
+    actual: "DTSTART:20250217T230000Z\nRRULE:FREQ=WEEKLY;COUNT=3;BYDAY=undefined,undefined",
+    expected: "DTSTART:20250217T230000Z\nRRULE:FREQ=WEEKLY;COUNT=3;BYDAY=MO,TU",
+    invariant: "serializesWeekdays",
+    property:
+      '`checkWeekdayStrings` builds a weekly rule from `byweekday: ["MO", "TU"]` and records `toString()`. `checkWeekdayObjects` builds it from `RRule.MO` and `RRule.TU`. `serializesWeekdays` requires `BYDAY=MO,TU` in both.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ expected = ""\n/\\ text = ""\n\nState 2: <checkWeekdayStrings>\n/\\ tested = TRUE\n/\\ expected = "DTSTART:20250217T230000Z\\nRRULE:FREQ=WEEKLY;COUNT=3;BYDAY=MO,TU"\n/\\ text = "DTSTART:20250217T230000Z\\nRRULE:FREQ=WEEKLY;COUNT=3;BYDAY=undefined,undefined"',
+    states: 2,
+    model:
+      'import { RRule, datetime } from "./module.js";\n\nlet tested = false;\nlet expected = "";\nlet text = "";\n\nexport const checkWeekdayStrings = () => {\n  tested = true;\n  expected = "DTSTART:20250217T230000Z\\nRRULE:FREQ=WEEKLY;COUNT=3;BYDAY=MO,TU";\n  text = new RRule({\n    freq: RRule.WEEKLY,\n    count: 3,\n    dtstart: datetime(2025, 2, 17, 23),\n    byweekday: ["MO", "TU"],\n  }).toString();\n};\n\nexport const checkWeekdayObjects = () => {\n  tested = true;\n  expected = "DTSTART:20250217T230000Z\\nRRULE:FREQ=WEEKLY;COUNT=3;BYDAY=MO,TU";\n  text = new RRule({\n    freq: RRule.WEEKLY,\n    count: 3,\n    dtstart: datetime(2025, 2, 17, 23),\n    byweekday: [RRule.MO, RRule.TU],\n  }).toString();\n};\n\nexport const serializesWeekdays = () => !tested || text === expected;',
+    patch:
+      "diff --git a/src/optionstostring.ts b/src/optionstostring.ts\nindex 1008669..1560eec 100644\n--- a/src/optionstostring.ts\n+++ b/src/optionstostring.ts\n@@ -1,6 +1,13 @@\n import { Options } from './types'\n import { RRule, DEFAULT_OPTIONS } from './rrule'\n-import { includes, isPresent, isArray, isNumber, toArray } from './helpers'\n+import {\n+  includes,\n+  isPresent,\n+  isArray,\n+  isNumber,\n+  isWeekdayStr,\n+  toArray,\n+} from './helpers'\n import { Weekday } from './weekday'\n import { timeToUntilString } from './dateutil'\n import { DateWithZone } from './datewithzone'\n@@ -57,6 +64,10 @@ export function optionsToString(options: Partial<Options>) {\n               return new Weekday(wday[0], wday[1])\n             }\n \n+            if (isWeekdayStr(wday)) {\n+              return Weekday.fromStr(wday)\n+            }\n+\n             return new Weekday(wday)\n           })\n           .toString()\n",
+  },
+  {
+    name: "sorted-btree",
+    compile: { entry: "b+tree.ts", outDir: "out" },
+    version: "2.2.0",
+    slug: "sorted-btree-get-default-past-max-key",
+    file: "b+tree.ts",
+    line: 1391,
+    project: "sorted-btree",
+    title:
+      "BTree get returned undefined instead of the default value for a key above the largest key",
+    summary:
+      'On a tree with 100 numeric keys, `tree.get(500, "none")` returned `undefined`. The same call with a missing key below the largest key returned `"none"`.',
+    example:
+      'A tree that holds the keys 0 to 99 has more than one level, because a node holds 32 entries by default. `tree.get(500, "none")` returns `undefined`, while `tree.get(-1, "none")` and `tree.get(50.5, "none")` return `"none"`. The doc comment on `get` says "@returns the value, or defaultValue if the key was not found" (https://github.com/qwertie/btree-typescript/blob/1cfb471f3d5323a347cb3deba1613449ca50315e/b+tree.ts#L266-L270). A tree with 32 or fewer entries is a single leaf and returns the default.',
+    cause:
+      "An internal node finds the child whose largest key is at least the wanted key. When the key is above every key, no child qualifies and `BNodeInternal.get` returned the literal `undefined`. The patch returns `defaultValue` on that branch, as the leaf node does.",
+    action: "lookUpPastEnd()",
+    observation: "value",
+    actual: "undefined",
+    expected: "none",
+    invariant: "missingKeyGivesDefault",
+    property:
+      '`lookUpPastEnd` fills a tree with the keys 0 to 99, calls `get(500, "none")` and stores the result. `lookUpBelowStart` calls `get(-5, "none")` on the same keys as a control. `missingKeyGivesDefault` requires `"none"` from both.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n/\\ belowValue = ""\n\nState 2: <lookUpPastEnd>\n/\\ tested = TRUE\n/\\ value = "undefined"\n/\\ belowValue = ""',
+    states: 4,
+    model:
+      'import btree from "./package/out/b+tree.js";\n\nlet tested = false;\nlet value = "";\nlet belowValue = "";\n\nexport const lookUpPastEnd = () => {\n  tested = true;\n  const tree = new btree.default();\n  for (let key = 0; key < 100; key++) tree.set(key, "v" + key);\n  const found = tree.get(500, "none");\n  value = found === undefined ? "undefined" : found;\n};\n\nexport const lookUpBelowStart = () => {\n  const tree = new btree.default();\n  for (let key = 0; key < 100; key++) tree.set(key, "v" + key);\n  const found = tree.get(-5, "none");\n  belowValue = found === undefined ? "undefined" : found;\n};\n\nexport const missingKeyGivesDefault = () =>\n  (!tested || value === "none") && (belowValue === "" || belowValue === "none");\n',
+    patch:
+      "diff --git a/b+tree.ts b/b+tree.ts\nindex e073fe8..07924cd 100644\n--- a/b+tree.ts\n+++ b/b+tree.ts\n@@ -1388,7 +1388,7 @@ export class BNodeInternal<K,V> extends BNode<K,V> {\n \n   get(key: K, defaultValue: V|undefined, tree: BTree<K,V>): V|undefined {\n     var i = this.indexOf(key, 0, tree._compare), children = this.children;\n-    return i < children.length ? children[i].get(key, defaultValue, tree) : undefined;\n+    return i < children.length ? children[i].get(key, defaultValue, tree) : defaultValue;\n   }\n \n   getPairOrNextLower(key: K, compare: (a: K, b: K) => number, inclusive: boolean, reusedArray: [K,V]): [K,V]|undefined {\n",
+  },
+  {
+    name: "static-eval",
+    dependencies: ["escodegen@2.1.0"],
+    version: "2.1.1",
+    slug: "static-eval-object-falsy-key",
+    file: "index.js",
+    line: 40,
+    project: "static-eval",
+    title: "evaluate stored an object literal's 0 key under the name undefined",
+    summary:
+      '`evaluate` on the AST of `({0: "a", 1: "b"})[0]` returned `undefined`. The object it built was `{ 1: "b", undefined: "a" }`.',
+    example:
+      'A lookup table written as an object literal with number keys loses its `0` entry. `({0: "zero", 1: "one"})[0]` evaluates to `undefined`, and `({0: "zero"})` evaluates to `{ undefined: "zero" }`. A key that is the empty string goes the same way. The README shows `evaluate` returning the JavaScript value of simple expressions, and in JavaScript the lookup gives `"zero"`.',
+    cause:
+      'The object branch reads the key as `prop.key.value || prop.key.name`. A literal key of `0` or `""` is falsy, so the code falls through to `name`, which a literal node does not have. The patch takes `name` for identifier keys and `value` for literal keys.',
+    action: "checkZeroKey()",
+    observation: "value",
+    actual: "undefined",
+    expected: "a",
+    invariant: "literalKeyIsKept",
+    property:
+      '`checkZeroKey` evaluates the AST of `({0: "a", 1: "b"})[0]` and stores the result as text. `checkOneKey` evaluates `({1: "a", 0: "b"})[1]`. `literalKeyIsKept` requires `a`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ value = ""\n\nState 2: <checkZeroKey>\n/\\ tested = TRUE\n/\\ value = "undefined"',
+    states: 2,
+    model:
+      'import evaluate from "./package/index.js";\n\nlet tested = false;\nlet value = "";\n\nconst lookup = (firstKey: number, secondKey: number, wanted: number) => ({\n  type: "MemberExpression",\n  computed: true,\n  object: {\n    type: "ObjectExpression",\n    properties: [\n      {\n        type: "Property",\n        key: { type: "Literal", value: firstKey, raw: String(firstKey) },\n        computed: false,\n        value: { type: "Literal", value: "a", raw: \'"a"\' },\n        kind: "init",\n        method: false,\n        shorthand: false,\n      },\n      {\n        type: "Property",\n        key: { type: "Literal", value: secondKey, raw: String(secondKey) },\n        computed: false,\n        value: { type: "Literal", value: "b", raw: \'"b"\' },\n        kind: "init",\n        method: false,\n        shorthand: false,\n      },\n    ],\n  },\n  property: { type: "Literal", value: wanted, raw: String(wanted) },\n});\n\nexport const checkZeroKey = () => {\n  tested = true;\n  value = String(evaluate(lookup(0, 1, 0)));\n};\n\nexport const checkOneKey = () => {\n  tested = true;\n  value = String(evaluate(lookup(1, 0, 1)));\n};\n\nexport const literalKeyIsKept = () => !tested || value === "a";',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 92f4687..8bb73b9 100644\n--- a/index.js\n+++ b/index.js\n@@ -37,7 +37,7 @@ module.exports = function (ast, vars, opts) {\n                     : walk(prop.value, noExecute)\n                 ;\n                 if (value === FAIL) return FAIL;\n-                obj[prop.key.value || prop.key.name] = value;\n+                obj[prop.key.type === 'Identifier' ? prop.key.name : prop.key.value] = value;\n             }\n             return obj;\n         }\n",
+  },
+  {
+    name: "static-eval",
+    dependencies: ["escodegen@2.1.0"],
+    version: "2.1.1",
+    slug: "static-eval-unary-undeclared-identifier",
+    file: "index.js",
+    line: 15,
+    project: "static-eval",
+    title: "evaluate returned NaN for a unary minus on an undeclared identifier",
+    summary:
+      "`evaluate` on the AST of `-n`, with no variable `n` given, returned `NaN`. The README says an expression with an undeclared identifier gives `undefined`, and `0 - n` does.",
+    example:
+      'A build script that folds constants asks `evaluate` whether `-n` can be resolved. It gets `NaN` and treats the expression as a known value. `!n` gives `false`, `~n` gives `-1`, and the template literal `` `a${n}` `` gives the string `a[object Object]`. The README says that with undeclared identifiers "the result is no longer statically analyzable and `evaluate()` returns `undefined`".',
+    cause:
+      "`walk` returns a private marker object when a node cannot be resolved. The unary branch applies the operator to whatever `walk` returned, so the marker is turned into `NaN`, `false` or `-1`. The template literal branch adds the marker to the string. The patch returns the marker from both branches when the operand is the marker, as the binary branch already does.",
+    action: "checkNegatedUndeclared()",
+    observation: "result",
+    actual: "NaN",
+    expected: "undefined",
+    invariant: "undeclaredIsUndefined",
+    property:
+      "`checkNegatedUndeclared` evaluates the AST of `-n` with no variables and stores the result as text. `checkSubtractedUndeclared` evaluates the AST of `0 - n`. `undeclaredIsUndefined` requires `undefined`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkNegatedUndeclared>\n/\\ tested = TRUE\n/\\ result = "NaN"',
+    states: 2,
+    model:
+      'import evaluate from "./package/index.js";\n\nlet tested = false;\nlet result = "";\n\nexport const checkNegatedUndeclared = () => {\n  tested = true;\n  result = String(\n    evaluate({\n      type: "UnaryExpression",\n      operator: "-",\n      prefix: true,\n      argument: { type: "Identifier", name: "n" },\n    }),\n  );\n};\n\nexport const checkSubtractedUndeclared = () => {\n  tested = true;\n  result = String(\n    evaluate({\n      type: "BinaryExpression",\n      operator: "-",\n      left: { type: "Literal", value: 0, raw: "0" },\n      right: { type: "Identifier", name: "n" },\n    }),\n  );\n};\n\nexport const undeclaredIsUndefined = () => !tested || result === "undefined";',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 92f4687..fe6d37d 100644\n--- a/index.js\n+++ b/index.js\n@@ -13,6 +13,7 @@ module.exports = function (ast, vars, opts) {\n         }\n         else if (node.type === 'UnaryExpression'){\n             var val = walk(node.argument, noExecute)\n+            if (val === FAIL) return FAIL;\n             if (node.operator === '+') return +val\n             if (node.operator === '-') return -val\n             if (node.operator === '~') return ~val\n@@ -183,7 +184,9 @@ module.exports = function (ast, vars, opts) {\n             var str = '';\n             for (var i = 0; i < node.expressions.length; i++) {\n                 str += walk(node.quasis[i], noExecute);\n-                str += walk(node.expressions[i], noExecute);\n+                var x = walk(node.expressions[i], noExecute);\n+                if (x === FAIL) return FAIL;\n+                str += x;\n             }\n             str += walk(node.quasis[i], noExecute);\n             return str;\n",
+  },
+  {
+    name: "string-template",
+    version: "1.0.0",
+    slug: "string-template-compile-underscore-key",
+    file: "compile.js",
+    line: 4,
+    project: "string-template",
+    title: "compile left a placeholder with an underscore in its name unfilled",
+    summary:
+      '`compile("Hello {first_name}")({ first_name: "Ann" })` returned `"Hello {first_name}"`. The main function returns `"Hello Ann"` for the same template and arguments.',
+    example:
+      'A template with a key such as `{first_name}` works with `format` and comes back unfilled from a compiled template. The upstream test "Template string with underscores" expects `format("Hello {FULL_NAME}, how are you?", {FULL_NAME: "James Bond"})` to give "Hello James Bond, how are you?". The README says a compiled template takes arguments of the same structure as the main function. Upstream issue: https://github.com/Matt-Esch/string-template/issues/18',
+    cause:
+      "`index.js` matches placeholder names with `[0-9a-zA-Z_]+`. `compile.js` has its own copy of the pattern without the underscore, so it treats `{first_name}` as plain text. The patch adds the underscore to the pattern in `compile.js`.",
+    action: "checkUnderscoreKey()",
+    observation: "text",
+    actual: "Hello {first_name}",
+    expected: "Hello Ann",
+    invariant: "compileFillsKey",
+    property:
+      "`checkUnderscoreKey` compiles `Hello {first_name}` and calls the result with `first_name` set to `Ann`. `checkPlainKey` does the same with the key `name`. `compileFillsKey` requires the text `Hello Ann`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkUnderscoreKey>\n/\\ tested = TRUE\n/\\ text = "Hello {first_name}"',
+    states: 3,
+    model:
+      'import compile from "./package/compile.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkUnderscoreKey = () => {\n  tested = true;\n  text = compile("Hello {first_name}")({ first_name: "Ann" });\n};\n\nexport const checkPlainKey = () => {\n  tested = true;\n  text = compile("Hello {name}")({ name: "Ann" });\n};\n\nexport const compileFillsKey = () => !tested || text === "Hello Ann";',
+    patch:
+      'diff --git a/compile.js b/compile.js\nindex 9ae058a..4e9a80c 100644\n--- a/compile.js\n+++ b/compile.js\n@@ -1,7 +1,7 @@\n var template = require("./index")\n \n var whitespaceRegex = /["\'\\\\\\n\\r\\u2028\\u2029]/g\n-var nargs = /\\{[0-9a-zA-Z]+\\}/g\n+var nargs = /\\{[0-9a-zA-Z_]+\\}/g\n \n var replaceTemplate =\n "    var args\\n" +\n',
+  },
+  {
+    name: "svg-pathdata",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "9.0.0",
+    slug: "svg-pathdata-matrix-absolute-hv-transformed-origin",
+    file: "src/SVGPathDataTransformer.ts",
+    line: 483,
+    project: "svg-pathdata",
+    title: "matrix moved an absolute V segment to the wrong point under rotation",
+    summary:
+      "`new SVGPathData('M10 10V50').matrix(0, 1, -1, 0, 0, 0).encode()` returned `M-10 10L-50 -10`. A quarter turn of the point (10, 50) is (-50, 10).",
+    example:
+      "Rotating `M10 10V50` by a quarter turn gives `M-10 10L-50 -10`, while the same segment written as `M10 10L10 50` gives `M-10 10L-50 10`. `rotate`, `skewX`, `skewY` and `matrix` all go through this code, so an absolute `H` or `V` segment can land on the wrong point when the matrix rotates or skews. The README says [the library can perform transformations on SVG paths](https://github.com/nfroidure/svg-pathdata/blob/c90936bfcb601c5a9c6d6fa655adc04bcad0b2e8/README.md?plain=1#L103), and [MATRIX converts H and V to L](https://github.com/nfroidure/svg-pathdata/blob/c90936bfcb601c5a9c6d6fa655adc04bcad0b2e8/src/SVGPathDataTransformer.ts#L477-L484) for this purpose.",
+    cause:
+      "An absolute `V` has no x, so MATRIX reads the previous x from the `INFO` helper. `INFO` tracks the current point from commands that MATRIX has already transformed, so the missing coordinate came from the rotated space and was then rotated again. The patch keeps the untransformed current point inside MATRIX and uses it for the missing coordinate.",
+    action: "rotateVerticalLine()",
+    observation: "path",
+    actual: "M-10 10L-50 -10",
+    expected: "M-10 10L-50 10",
+    invariant: "rotatesQuarterTurn",
+    property:
+      "`rotateVerticalLine` applies the quarter-turn matrix to `M10 10V50` and stores the encoded path. `rotateLine` does the same for `M10 10L10 50`. `rotatesQuarterTurn` requires `M-10 10L-50 10`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ path = ""\n\nState 2: <rotateVerticalLine>\n/\\ tested = TRUE\n/\\ path = "M-10 10L-50 -10"',
+    states: 2,
+    model:
+      'import { SVGPathData } from "./module.js";\n\nlet tested = false;\nlet path = "";\n\nexport const rotateVerticalLine = () => {\n  tested = true;\n  path = new SVGPathData("M10 10V50").matrix(0, 1, -1, 0, 0, 0).encode();\n};\n\nexport const rotateLine = () => {\n  tested = true;\n  path = new SVGPathData("M10 10L10 50").matrix(0, 1, -1, 0, 0, 0).encode();\n};\n\nexport const rotatesQuarterTurn = () => !tested || path === "M-10 10L-50 10";',
+    patch:
+      "diff --git a/src/SVGPathDataTransformer.ts b/src/SVGPathDataTransformer.ts\nindex c320f93..79e8924 100644\n--- a/src/SVGPathDataTransformer.ts\n+++ b/src/SVGPathDataTransformer.ts\n@@ -465,15 +465,35 @@ function MATRIX(\n ) {\n   assertNumbers(a, b, c, d, e, f);\n \n-  return INFO((command, prevX, prevY, pathStartX) => {\n+  // The current point before the transform. INFO reports it after the transform.\n+  let origPrevX = 0;\n+  let origPrevY = 0;\n+  let origStartX = 0;\n+  let origStartY = 0;\n+\n+  return INFO((command, _prevX, _prevY, pathStartX) => {\n     const origX1 = command.x1;\n     const origX2 = command.x2;\n     // if isNaN(pathStartX), then this is the first command, which is ALWAYS an\n     // absolute MOVE_TO, regardless what the relative flag says\n     const comRel = command.relative && !isNaN(pathStartX);\n+    const prevX = origPrevX;\n+    const prevY = origPrevY;\n     const x = 'undefined' !== typeof command.x ? command.x : comRel ? 0 : prevX;\n     const y = 'undefined' !== typeof command.y ? command.y : comRel ? 0 : prevY;\n \n+    if (command.type & SVGPathData.CLOSE_PATH) {\n+      origPrevX = origStartX;\n+      origPrevY = origStartY;\n+    } else {\n+      origPrevX = comRel ? prevX + x : x;\n+      origPrevY = comRel ? prevY + y : y;\n+    }\n+    if (command.type & SVGPathData.MOVE_TO) {\n+      origStartX = origPrevX;\n+      origStartY = origPrevY;\n+    }\n+\n     if (command.type & SVGPathData.HORIZ_LINE_TO && 0 !== b) {\n       command.type = SVGPathData.LINE_TO;\n       command.y = command.relative ? 0 : prevY;\n",
+  },
+  {
+    name: "tinycolor2",
+    version: "1.6.0",
+    slug: "tinycolor2-most-readable-mutates-options",
+    file: "mod.js",
+    line: 880,
+    project: "TinyColor",
+    title: "mostReadable turned off includeFallbackColors on the caller's options object",
+    summary:
+      'After `tinycolor.mostReadable("#123", ["#124", "#125"], options)` with `options = { includeFallbackColors: true }`, the same call with the same object returned `#112255` in place of `#ffffff`.',
+    example:
+      "An app keeps one options object, `{ includeFallbackColors: true }`, and calls `mostReadable` for each label. The first call returns the white fallback `#ffffff`, as the README shows. That call sets `includeFallbackColors` to false on the caller's object. Every later call with that object returns an unreadable colour such as `#112255`.",
+    cause:
+      "When no candidate is readable, `mostReadable` assigns `args.includeFallbackColors = false` and calls itself with the same object to pick black or white. `args` is the caller's object. The fix passes a new object with the level and size to the inner call.",
+    action: "checkReusedOptions()",
+    observation: "secondAnswer",
+    actual: "#112255",
+    expected: "#ffffff",
+    invariant: "fallsBackToWhite",
+    property:
+      "`checkReusedOptions` calls `mostReadable` twice with one options object that asks for fallback colours and records the second answer. `checkFreshOptions` does the same with a new object for each call. `fallsBackToWhite` requires `#ffffff`, the fallback the README documents.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ secondAnswer = ""\n\nState 2: <checkReusedOptions>\n/\\ tested = TRUE\n/\\ secondAnswer = "#112255"',
+    states: 2,
+    model:
+      'import tinycolor from "./package/mod.js";\n\nlet tested = false;\nlet secondAnswer = "";\n\nexport const checkReusedOptions = () => {\n  tested = true;\n  const options = { includeFallbackColors: true };\n  tinycolor.mostReadable("#123", ["#124", "#125"], options);\n  secondAnswer = tinycolor.mostReadable("#123", ["#124", "#125"], options).toHexString();\n};\n\nexport const checkFreshOptions = () => {\n  tested = true;\n  tinycolor.mostReadable("#123", ["#124", "#125"], { includeFallbackColors: true });\n  secondAnswer = tinycolor\n    .mostReadable("#123", ["#124", "#125"], { includeFallbackColors: true })\n    .toHexString();\n};\n\nexport const fallsBackToWhite = () => !tested || secondAnswer === "#ffffff";',
+    patch:
+      'diff --git a/mod.js b/mod.js\nindex be6b382..eb39a7f 100644\n--- a/mod.js\n+++ b/mod.js\n@@ -877,8 +877,10 @@ tinycolor.mostReadable = function (baseColor, colorList, args) {\n   ) {\n     return bestColor;\n   } else {\n-    args.includeFallbackColors = false;\n-    return tinycolor.mostReadable(baseColor, ["#fff", "#000"], args);\n+    return tinycolor.mostReadable(baseColor, ["#fff", "#000"], {\n+      level: level,\n+      size: size,\n+    });\n   }\n };\n \n',
+  },
+  {
+    name: "tinycolor2",
+    version: "1.6.0",
+    slug: "tinycolor2-one-point-zero-percent",
+    file: "mod.js",
+    line: 1102,
+    project: "TinyColor",
+    title: "TinyColor read a channel of 1.0% as 100%",
+    summary:
+      '`tinycolor("hsl(0, 100%, 1.0%)").toHexString()` returned `#ffffff`. The same colour written as `hsl(0, 100%, 1%)` returned `#050000`.',
+    example:
+      "A stylesheet value such as `hsl(0, 100%, 1.0%)` is a red at one percent lightness, close to black. TinyColor returns white for it. `rgb(1.0%, 0%, 0%)` comes back as `rgb(255, 0, 0)` while `rgb(1%, 0%, 0%)` comes back as `rgb(3, 0, 0)`. The README says percentages run from 0% to 100%.",
+    cause:
+      "`bound01` treats the string `1.0` as the ratio one and rewrites it to `100%`. The test `isOnePointZero` only checks for a decimal point and a numeric value of 1, so `1.0%` passes it too. The fix skips the rewrite when the string holds a percent sign.",
+    action: "checkDecimalPercent()",
+    observation: "hex",
+    actual: "#ffffff",
+    expected: "#050000",
+    invariant: "onePercentIsNearBlack",
+    property:
+      "`checkDecimalPercent` parses `hsl(0, 100%, 1.0%)` and records the hex colour. `checkIntegerPercent` parses `hsl(0, 100%, 1%)`. `onePercentIsNearBlack` requires `#050000` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ hex = ""\n\nState 2: <checkDecimalPercent>\n/\\ tested = TRUE\n/\\ hex = "#ffffff"',
+    states: 3,
+    model:
+      'import tinycolor from "./package/mod.js";\n\nlet tested = false;\nlet hex = "";\n\nexport const checkDecimalPercent = () => {\n  tested = true;\n  hex = tinycolor("hsl(0, 100%, 1.0%)").toHexString();\n};\n\nexport const checkIntegerPercent = () => {\n  tested = true;\n  hex = tinycolor("hsl(0, 100%, 1%)").toHexString();\n};\n\nexport const onePercentIsNearBlack = () => !tested || hex === "#050000";',
+    patch:
+      'diff --git a/mod.js b/mod.js\nindex be6b382..304792b 100644\n--- a/mod.js\n+++ b/mod.js\n@@ -1099,7 +1099,12 @@ function parseIntFromHex(val) {\n // Need to handle 1.0 as 100%, since once it is a number, there is no difference between it and 1\n // <http://stackoverflow.com/questions/7422072/javascript-how-to-detect-number-as-a-decimal-including-1-0>\n function isOnePointZero(n) {\n-  return typeof n == "string" && n.indexOf(".") != -1 && parseFloat(n) === 1;\n+  return (\n+    typeof n == "string" &&\n+    n.indexOf(".") != -1 &&\n+    n.indexOf("%") === -1 &&\n+    parseFloat(n) === 1\n+  );\n }\n \n // Check to see if string passed in is a percentage\n',
+  },
+  {
+    name: "tinygradient",
+    dependencies: ["tinycolor2"],
+    bundle: "browser",
+    entry: "index.js",
+    version: "2.0.1",
+    slug: "tinygradient-reverse-position-only-stop-black",
+    file: "index.js",
+    line: 296,
+    project: "tinygradient",
+    title: "reverse turned a position-only stop into a black stop",
+    summary:
+      "`tinygradient([{color: 'black', pos: 0}, {pos: 0.75}, {color: 'white', pos: 1}]).reverse().css()` returned a gradient with `rgb(0, 0, 0) 25%` in the middle instead of the bare mid-point `25%`.",
+    example:
+      "Black to white with the mid-point moved to 75% reverses to white to black with the mid-point at 25%. `reverse().css()` returns `linear-gradient(to right, rgb(255, 255, 255) 0%, rgb(0, 0, 0) 25%, rgb(0, 0, 0) 100%)`, so the last three quarters are solid black. `loop()` has the same fault. The README says reverse [returns a new instance with reversed colors](https://github.com/mistic100/tinygradient/blob/085e07ebf5af4803ed2b2059e5d31091aa4dc35a/README.md?plain=1#L122-L128) and documents [position-only stops](https://github.com/mistic100/tinygradient/blob/085e07ebf5af4803ed2b2059e5d31091aa4dc35a/README.md?plain=1#L139-L149).",
+    cause:
+      "`reverse` and `loop` copied each stop as `{ color: stop.color, pos }`. A position-only stop has a null colour, and the constructor treats null as a colour, which tinycolor reads as black. The patch passes `undefined` for such stops so the new gradient keeps them position-only.",
+    action: "reverseWithPositionOnlyStop()",
+    observation: "css",
+    actual: "linear-gradient(to right, rgb(255, 255, 255) 0%, rgb(0, 0, 0) 25%, rgb(0, 0, 0) 100%)",
+    expected: "linear-gradient(to right, rgb(255, 255, 255) 0%, 25%, rgb(0, 0, 0) 100%)",
+    invariant: "reversesStops",
+    property:
+      "`reverseWithPositionOnlyStop` reverses black to white with a position-only stop at 0.75 and stores the CSS text. `reverseWithColorStop` does the same with an explicit `#808080` stop. `reversesStops` requires the reversed stop list, with the mid-point still position-only.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ css = ""\n\nState 2: <reverseWithPositionOnlyStop>\n/\\ tested = TRUE\n/\\ wanted = "linear-gradient(to right, rgb(255, 255, 255) 0%, 25%, rgb(0, 0, 0) 100%)"\n/\\ css = "linear-gradient(to right, rgb(255, 255, 255) 0%, rgb(0, 0, 0) 25%, rgb(0, 0, 0) 100%)"',
+    states: 3,
+    model:
+      'import tinygradient from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet css = "";\n\nexport const reverseWithPositionOnlyStop = () => {\n  tested = true;\n  wanted = "linear-gradient(to right, rgb(255, 255, 255) 0%, 25%, rgb(0, 0, 0) 100%)";\n  css = tinygradient([{ color: "black", pos: 0 }, { pos: 0.75 }, { color: "white", pos: 1 }])\n    .reverse()\n    .css();\n};\n\nexport const reverseWithColorStop = () => {\n  tested = true;\n  wanted = "linear-gradient(to right, rgb(255, 255, 255) 0%, rgb(128, 128, 128) 25%, rgb(0, 0, 0) 100%)";\n  css = tinygradient([{ color: "black", pos: 0 }, { color: "#808080", pos: 0.75 }, { color: "white", pos: 1 }])\n    .reverse()\n    .css();\n};\n\nexport const reversesStops = () => !tested || css === wanted;',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 8aaa334..7d2d9cc 100644\n--- a/index.js\n+++ b/index.js\n@@ -293,7 +293,7 @@ class TinyGradient {\n \n         this.stops.forEach((stop) => {\n             stops.push({\n-                color: stop.color,\n+                color: stop.colorLess ? undefined : stop.color,\n                 pos  : 1 - stop.pos\n             });\n         });\n@@ -311,14 +311,14 @@ class TinyGradient {\n \n         this.stops.forEach((stop) => {\n             stops1.push({\n-                color: stop.color,\n+                color: stop.colorLess ? undefined : stop.color,\n                 pos  : stop.pos / 2\n             });\n         });\n \n         this.stops.slice(0, -1).forEach((stop) => {\n             stops2.push({\n-                color: stop.color,\n+                color: stop.colorLess ? undefined : stop.color,\n                 pos  : 1 - stop.pos / 2\n             });\n         });\n",
+  },
+  {
+    name: "tinygradient",
+    dependencies: ["tinycolor2"],
+    bundle: "browser",
+    entry: "index.js",
+    version: "2.0.1",
+    slug: "tinygradient-rgbat-position-only-stop",
+    file: "index.js",
+    line: 204,
+    project: "tinygradient",
+    title: "rgbAt threw a TypeError on a gradient with a position-only stop",
+    summary:
+      "`tinygradient([{color: 'black', pos: 0}, {pos: 0.8}, {color: 'white', pos: 1}]).rgbAt(0.8)` threw `TypeError: Cannot read properties of null (reading 'toRgb')` instead of returning `#808080`.",
+    example:
+      "The README shows the gradient `[{color: 'black', pos: 0}, {pos: 0.8}, {color: 'white', pos: 1}]` and says [#808080 will be at 80%](https://github.com/mistic100/tinygradient/blob/085e07ebf5af4803ed2b2059e5d31091aa4dc35a/README.md?plain=1#L139-L149). Asking for that colour with `rgbAt(0.8)` or `hsvAt(0.8)` throws a TypeError. `rgb(steps)` works on the same gradient.",
+    cause:
+      "A position-only stop is stored with a null colour. `rgb()` and `hsv()` fill it in before they interpolate, but `computeAt`, which serves `rgbAt` and `hsvAt`, read the colour of the neighbouring stops directly. The patch gives a position-only stop the colour half way between its neighbours before `computeAt` interpolates.",
+    action: "readAtPositionOnlyStop()",
+    observation: "color",
+    actual: "TypeError",
+    expected: "#808080",
+    invariant: "returnsMidGrey",
+    property:
+      "`readAtPositionOnlyStop` builds black to white with a position-only stop at 0.8 and stores the hex colour that `rgbAt(0.8)` returns, or `TypeError`. `readAtColorStop` does the same with an explicit `#808080` stop. `returnsMidGrey` requires `#808080`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ color = ""\n\nState 2: <readAtPositionOnlyStop>\n/\\ tested = TRUE\n/\\ color = "TypeError"',
+    states: 2,
+    model:
+      'import tinygradient from "./module.js";\n\nlet tested = false;\nlet color = "";\n\nconst colorAtEightyPercent = (middle: { color?: string; pos: number }) => {\n  try {\n    return tinygradient([{ color: "black", pos: 0 }, middle, { color: "white", pos: 1 }])\n      .rgbAt(0.8)\n      .toHexString();\n  } catch (error) {\n    if (!(error instanceof TypeError)) throw error;\n    return "TypeError";\n  }\n};\n\nexport const readAtPositionOnlyStop = () => {\n  tested = true;\n  color = colorAtEightyPercent({ pos: 0.8 });\n};\n\nexport const readAtColorStop = () => {\n  tested = true;\n  color = colorAtEightyPercent({ color: "#808080", pos: 0.8 });\n};\n\nexport const returnsMidGrey = () => !tested || color === "#808080";',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 8aaa334..56e4f54 100644\n--- a/index.js\n+++ b/index.js\n@@ -185,6 +185,28 @@ function computeSubsteps(stops, steps) {\n     return substeps;\n }\n \n+/**\n+ * Give a position-only stop the color half way between its neighbours\n+ * @param {StopInput[]} stops\n+ * @param {number} i\n+ * @param {string} method\n+ * @param {StepValue} max\n+ * @returns {StopInput}\n+ */\n+function resolveStop(stops, i, method, max) {\n+    const stop = stops[i];\n+    if (!stop.colorLess) {\n+        return stop;\n+    }\n+\n+    const before = stops[i - 1].color[method]();\n+    const after = stops[i + 1].color[method]();\n+    return {\n+        color: tinycolor(interpolate(stepize(before, after, 2), before, 1, max)),\n+        pos  : stop.pos\n+    };\n+}\n+\n /**\n  * Compute the color at a specific position\n  * @param {StopInput[]} stops\n@@ -201,8 +223,8 @@ function computeAt(stops, pos, method, max) {\n     let start, end;\n     for (let i = 0, l = stops.length; i < l - 1; i++) {\n         if (pos >= stops[i].pos && pos < stops[i + 1].pos) {\n-            start = stops[i];\n-            end = stops[i + 1];\n+            start = resolveStop(stops, i, method, max);\n+            end = resolveStop(stops, i + 1, method, max);\n             break;\n         }\n     }\n",
+  },
+  {
+    name: "transformation-matrix",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.0",
+    slug: "transformation-matrix-transform-attribute-scale-zero",
+    file: "src/fromTransformAttribute.autogenerated.js",
+    line: 211,
+    project: "transformation-matrix",
+    title: "fromTransformAttribute dropped a zero second argument of scale",
+    summary:
+      "`fromTransformAttribute('scale(2,0)')` returned `{ type: 'scale', sx: 2 }`, which `fromDefinition` turns into a uniform scale by 2 instead of scale(2, 0).",
+    example:
+      "`compose(fromDefinition(fromTransformAttribute('scale(2,0)')))` gives a matrix with `d: 2`. SVG `scale(2,0)` flattens the y axis, so `d` must be 0. `scale(2,3)` gives `d: 3` as expected. The function is documented as a [parser for the SVG transform attribute](https://github.com/chrvadala/transformation-matrix/blob/8c00a35d67cec782c34d11fbf2beb9a6b67f32e9/docs/api.md#L60-L62), where sy defaults to sx only when it is not given. Upstream PR: https://github.com/chrvadala/transformation-matrix/pull/109 (open).",
+    cause:
+      "The grammar action wrote `if (sy) s.sy = sy`, so a second argument of 0 was treated as missing. The patch tests `sy !== null`, the value the parser gives a missing optional argument.",
+    action: "parseScaleWithZero()",
+    observation: "scaleY",
+    actual: 2,
+    expected: 0,
+    invariant: "keepsSecondScale",
+    property:
+      "`parseScaleWithZero` parses `scale(2,0)`, builds the matrix and stores its `d` entry. `parseScaleWithThree` does the same for `scale(2,3)`. `keepsSecondScale` requires `d` to equal the second argument.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = 0\n/\\ scaleY = 0\n\nState 2: <parseScaleWithZero>\n/\\ tested = TRUE\n/\\ wanted = 0\n/\\ scaleY = 2",
+    states: 3,
+    model:
+      'import { compose, fromDefinition, fromTransformAttribute } from "./module.js";\n\nlet tested = false;\nlet wanted = 0;\nlet scaleY = 0;\n\nexport const parseScaleWithZero = () => {\n  tested = true;\n  wanted = 0;\n  scaleY = compose(fromDefinition(fromTransformAttribute("scale(2,0)"))).d;\n};\n\nexport const parseScaleWithThree = () => {\n  tested = true;\n  wanted = 3;\n  scaleY = compose(fromDefinition(fromTransformAttribute("scale(2,3)"))).d;\n};\n\nexport const keepsSecondScale = () => !tested || scaleY === wanted;',
+    patch:
+      'diff --git a/src/fromTransformAttribute.autogenerated.js b/src/fromTransformAttribute.autogenerated.js\nindex 271870c..0a7442a 100644\n--- a/src/fromTransformAttribute.autogenerated.js\n+++ b/src/fromTransformAttribute.autogenerated.js\n@@ -208,7 +208,7 @@ function peg$parse(input, options) {\n   }\n   function peg$f4(sx, sy) {\n     var s = {type:\'scale\', sx: sx};\n-    if (sy) s.sy = sy;\n+    if (sy !== null) s.sy = sy;\n     return [s];\n   }\n   function peg$f5(angle, c) {\ndiff --git a/src/fromTransformAttribute.peggy b/src/fromTransformAttribute.peggy\nindex 4135c12..7cb8ce6 100644\n--- a/src/fromTransformAttribute.peggy\n+++ b/src/fromTransformAttribute.peggy\n@@ -39,7 +39,7 @@ translate\n scale\n   = "scale" wsp* "(" wsp* sx:number sy:commaWspNumber? wsp* ")" {\n       var s = {type:\'scale\', sx: sx};\n-      if (sy) s.sy = sy;\n+      if (sy !== null) s.sy = sy;\n       return [s];\n     }\n \n',
+  },
+  {
+    name: "truncate",
+    version: "3.0.0",
+    slug: "truncate-third-url-cut",
+    file: "truncate.js",
+    line: 58,
+    project: "truncate",
+    title: "truncate cut the third URL of a text in the middle",
+    summary:
+      "`truncate('http://a.co http://b.co http://c.com', 35, { ellipsis: '...' })` returned `http://a.co http://b.co http://c.co...`. The last URL starts before position 35, so the documented result keeps it whole: `http://a.co http://b.co http://c.com`.",
+    example:
+      "A text with three links is shortened and the last link comes out as `http://c.co`, a different address. With two links, text that still fits is dropped: `truncate('see http://a.co and http://b.co for more', 35, { ellipsis: '...' })` returns `see http://a.co and http://b.co...`, 31 characters of the 35 allowed. The README says the package \"keeps urls safe\" (https://github.com/FGRibreau/node-truncate/blob/464eff9ce67ca544795a33109be6a6735932a907/README.md#L6).",
+    cause:
+      "After each URL the loop subtracts the URL's absolute end position from the remaining length. From the second URL on, that subtracts the text before it a second time. The remaining length is then too small, so the loop either stops early or treats a later URL as past the limit and cuts through it. The fix sets the remaining length to maxLength less the length of the text kept so far.",
+    action: "checkThreeUrls()",
+    observation: "text",
+    actual: "http://a.co http://b.co http://c.co...",
+    expected: "http://a.co http://b.co http://c.com",
+    invariant: "urlBeforeCutStaysWhole",
+    property:
+      "`checkThreeUrls` truncates a text of three URLs at 35 characters and records the result. `checkOneUrl` truncates the README example `1234 http://google.com hey :)` at 6. `urlBeforeCutStaysWhole` requires the third URL whole in the first and `1234 http://google.com...` in the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ text = ""\n/\\ single = ""\n\nState 2: <checkThreeUrls>\n/\\ text = "http://a.co http://b.co http://c.co..."\n/\\ single = ""',
+    states: 5,
+    model:
+      'import truncate from "./package/truncate.js";\n\nlet text = "";\nlet single = "";\n\nexport const checkThreeUrls = () => {\n  text = truncate("http://a.co http://b.co http://c.com", 35, { ellipsis: "..." });\n};\n\nexport const checkOneUrl = () => {\n  single = truncate("1234 http://google.com hey :)", 6, { ellipsis: "..." });\n};\n\nexport const urlBeforeCutStaysWhole = () =>\n  (text === "" || text === "http://a.co http://b.co http://c.com") &&\n  (single === "" || single === "1234 http://google.com...");',
+    patch:
+      "diff --git a/truncate.js b/truncate.js\nindex 51cceb3..cfbc3c9 100644\n--- a/truncate.js\n+++ b/truncate.js\n@@ -55,7 +55,7 @@\n             result = matches[0];\n             index = matches.index;\n             content += string.substring(content.length, index + result.length);\n-            remainingLength -= index + result.length;\n+            remainingLength = maxLength - content.length;\n \n             if (remainingLength <= 0) {\n                 break;\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -242716,6 +244525,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_13,
   ...STUDIES_14,
   ...STUDIES_15,
+  ...STUDIES_16,
   {
     name: "iconv-lite",
     version: "0.7.3",
