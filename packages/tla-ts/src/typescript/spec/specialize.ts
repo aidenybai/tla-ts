@@ -89,6 +89,7 @@ import {
   type EvalSources,
   type FunctionEntry,
   getContainsArguments,
+  getMayReadArguments,
   hasUseStrict,
   isDirectEval,
 } from "./eval-code";
@@ -805,18 +806,6 @@ const isOperand = (node: ts.Expression) => {
   );
 };
 
-const findMayUseArgumentsChild = (child: ts.Node): true | undefined =>
-  getMayUseArgumentsWalk(child) ? true : undefined;
-
-const getMayUseArgumentsWalk = (node: ts.Node): boolean => {
-  if (isIdentifier(node)) return node.text === "arguments" && isReference(node);
-  if (node.kind <= SK.LastToken) return false;
-  if (isDirectEval(node)) return true;
-  const outer = getOuterParts(node);
-  if (outer !== undefined) return outer.some(getMayUseArgumentsWalk);
-  return forEachChild(node, findMayUseArgumentsChild) ?? false;
-};
-
 const getMayUseArguments = (
   node: ts.Node,
   positionsByFile?: ReadonlyMap<ts.SourceFile, FileNodePositions>,
@@ -831,7 +820,7 @@ const getMayUseArguments = (
       return false;
     }
   }
-  return getMayUseArgumentsWalk(node);
+  return getMayReadArguments(node);
 };
 
 const getLex = (context: Operand) => {
