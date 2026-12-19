@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import type { OutputRow } from "@/lib/output-rows";
 import type { BugModelBlock, ContentBlock, ContentSection } from "@/lib/site-data";
 import { Code, type ModelView } from "./code";
 import { Diff } from "./diff";
@@ -42,14 +43,37 @@ const Text = (props: TextProps) =>
 
 const BugModel = (props: BugModelBlock) => {
   const [view, setView] = useState<ModelView>("typescript");
-  const columns = props.trace.length > 2 ? 2 : 1;
+  const rows = useMemo(() => {
+    const lines = props.tla.lines.map((tokens, index): OutputRow => ({
+      kind: "line",
+      number: index + 1,
+      tokens,
+    }));
+    return props.hiddenLines === 0
+      ? lines
+      : lines.concat({
+          kind: "comment",
+          text: `\\* ${props.hiddenLines.toLocaleString("en-US")} more lines for the package and runtime`,
+        });
+  }, [props.tla, props.hiddenLines]);
+  const shownCount = props.search.listedStates.length;
+  const columns = shownCount > 2 ? 2 : 1;
   return (
-    <Code.Root source={view === "tla" ? props.tla : props.typescript}>
+    <Code.Root
+      source={view === "tla" ? props.tla : props.typescript}
+      rows={view === "tla" ? rows : undefined}
+    >
       <Code.Header>
         <div className="flex-1 max-sm:contents">
           <Code.Views view={view} setView={setView} />
         </div>
         {view !== "statechart" && <Code.Copy key={view} />}
+        {view === "statechart" && shownCount < props.stateCount && (
+          <span className="text-faint tabular-nums">
+            {shownCount.toLocaleString("en-US")} of {props.stateCount.toLocaleString("en-US")}{" "}
+            states
+          </span>
+        )}
       </Code.Header>
       {view === "statechart" ? (
         <div
@@ -59,7 +83,7 @@ const BugModel = (props: BugModelBlock) => {
           )}
         >
           <Suspense fallback={<Spinner className="size-5 text-muted-foreground" />}>
-            <BugChart trace={props.trace} columns={columns} />
+            <BugChart search={props.search} columns={columns} />
           </Suspense>
         </div>
       ) : (

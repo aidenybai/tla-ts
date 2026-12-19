@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type FileDiffMetadata, parsePatchFiles } from "@pierre/diffs";
@@ -19,7 +19,8 @@ import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
 import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
-import { getBugReplay } from "./scripts/bug-replay";
+import { getSearch, getTraceSearch } from "./src/lib/search";
+import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
@@ -29,6 +30,7 @@ import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/r
 import type {
   Benchmark,
   BugListing,
+  BugModelData,
   Chapter,
   CompiledExample,
   ContentBlock,
@@ -287,6 +289,7 @@ const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
+const BUG_MODELS_URL = new URL("./bug-models/", import.meta.url);
 const FEATURED_BUGS = [
   { slug: "t3code", project: "t3code", name: "t3code" },
   { slug: "effect", project: "Effect", name: "effect" },
@@ -408,13 +411,30 @@ const getBugSections = (slug: string, highlight: Awaited<ReturnType<typeof creat
     .find((section) => section.title === "What TLA-ts found")
     ?.blocks.find((block) => block.kind === "code");
   if (!blocks || !model || !log) throw new TlaConfigError(`${slug} needs a model and a trace`);
-  const replay = getBugReplay(slug, log.source.code, NPM_BUGS.get(slug)?.proof);
-  blocks[blocks.indexOf(model)] = {
-    kind: "model",
-    typescript: model.source,
-    tla: highlight(replay.tla, "tlaplus"),
-    trace: replay.trace,
-  };
+  const proof = NPM_BUGS.get(slug)?.proof;
+  const path = fileURLToPath(new URL(`${slug}.json`, BUG_MODELS_URL));
+  if (proof !== undefined) {
+    const search = getTraceSearch(getBugTrace(slug, log.source.code), () => undefined);
+    blocks[blocks.indexOf(model)] = {
+      kind: "model",
+      typescript: model.source,
+      tla: highlight(proof, "tlaplus"),
+      hiddenLines: 0,
+      search,
+      stateCount: search.checkedStates.length,
+    };
+  } else if (existsSync(path)) {
+    const data: BugModelData = JSON.parse(readFileSync(path, "utf8"));
+    const search = getSearch(data.graph, data.failingState, () => undefined);
+    blocks[blocks.indexOf(model)] = {
+      kind: "model",
+      typescript: model.source,
+      tla: highlight(data.tla, "tlaplus"),
+      hiddenLines: data.hiddenLines,
+      search: { ...search, listedStates: search.checkedStates },
+      stateCount: data.states,
+    };
+  }
   return chapter.sections;
 };
 
