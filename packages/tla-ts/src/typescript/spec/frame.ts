@@ -12,6 +12,7 @@ import {
   type CommonJsFunction,
   getAnyFunction,
   getBoundNames,
+  getInstanceMethods,
   hasExports,
   hasModifier,
   isCast,
@@ -30,6 +31,7 @@ import { createProgram, getCompiledText, type Library, parseFile } from "../prog
 import { getHostSystem } from "../system";
 import { createModuleExports } from "./module-exports";
 import { createComponentReader, type ReactProject } from "./react";
+import type { ClassInstance } from "./instances";
 
 const {
   isArrayBindingPattern,
@@ -150,6 +152,7 @@ interface Exported {
   signature?: { value: ts.Signature; note: string; isArityDispatched: boolean };
   label?: string;
   imported?: { file: ts.SourceFile; name: string; path: string };
+  method?: { instance: ClassInstance; name: string };
 }
 
 export interface ModelRefinement {
@@ -850,6 +853,7 @@ export const frameModel = (
   heldExports: ReadonlyMap<number, string> = new Map(),
   compiled = parseFile(fileName, getCompiledText(fileName, source, system)),
   isService = false,
+  instances: readonly ClassInstance[] = [],
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
@@ -861,7 +865,10 @@ export const frameModel = (
       ? checker.getShorthandAssignmentValueSymbol(node.parent)
       : checker.getSymbolAtLocation(node);
   const isAwaited = (node: ts.SignatureDeclaration) =>
-    (isFunctionDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node)) &&
+    (isFunctionDeclaration(node) ||
+      isArrowFunction(node) ||
+      isFunctionExpression(node) ||
+      ts.isMethodDeclaration(node)) &&
     !isPlain(node) &&
     node.asteriskToken === undefined;
   const isStarted = (node: ts.SignatureDeclaration) => isService && isAwaited(node);
@@ -1257,24 +1264,57 @@ export const frameModel = (
         }));
     });
   const reexported = getReexported(sourceFile, [], [sourceFile]);
+  const instanceMethods = instances.flatMap((instance) =>
+    sourceFile.statements.flatMap((statement) =>
+      isClassDeclaration(statement) && statement.name?.text === instance.name
+        ? getInstanceMethods(sourceFile, statement).map((method) => ({
+            name: `${instance.name}.${method.name.text}`,
+            instance,
+            node: method,
+          }))
+        : [],
+    ),
+  );
   const exported = [
     ...boundExported,
     ...reexported,
     ...Array.from(commonJs.functions.values(), getPropertyExport),
+    ...instanceMethods.flatMap((method): Exported[] =>
+      method.node.asteriskToken === undefined
+        ? [
+            {
+              name: method.name,
+              declaration: method.node,
+              identifier: method.node.name,
+              node: method.node,
+              body: method.node.body,
+              tags: getTags(method.node),
+              method: { instance: method.instance, name: method.node.name.text },
+            },
+          ]
+        : [],
+    ),
   ];
   const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
-  const unplainExported = helpers.flatMap((declared) => {
-    const found = getAnyFunction(declared.declaration);
-    return found?.body !== undefined &&
-      found.asteriskToken !== undefined &&
-      !boundDeclarations.has(declared.declaration) &&
-      isExportedDeclared(declared)
-      ? [{ name: declared.name, node: found }]
-      : [];
-  });
+  const unplainExported = [
+    ...helpers.flatMap((declared) => {
+      const found = getAnyFunction(declared.declaration);
+      return found?.body !== undefined &&
+        found.asteriskToken !== undefined &&
+        !boundDeclarations.has(declared.declaration) &&
+        isExportedDeclared(declared)
+        ? [{ name: declared.name, node: found }]
+        : [];
+    }),
+    ...instanceMethods.filter((method) => method.node.asteriskToken !== undefined),
+  ];
   const getCalleeNames = (definition: Exported) => [
-    ...(isIdentifier(definition.identifier) ? [definition.identifier.text] : []),
-    ...(definition.node.name !== undefined && isIdentifier(definition.node.name)
+    ...(isIdentifier(definition.identifier) && definition.method === undefined
+      ? [definition.identifier.text]
+      : []),
+    ...(definition.node.name !== undefined &&
+    isIdentifier(definition.node.name) &&
+    definition.method === undefined
       ? [definition.node.name.text]
       : []),
   ];
@@ -1297,6 +1337,10 @@ export const frameModel = (
     string,
     { specifier: string; name: string; path: string; node: Exported["node"]; statement: ts.Node }
   >();
+  const methods = new Map<
+    string,
+    { instance: string; name: string; path: string; node: Exported["node"] }
+  >();
   for (const definition of exported) {
     const name = getExportName(definition.name);
     if (definition.imported !== undefined) {
@@ -1310,6 +1354,15 @@ export const frameModel = (
         statement: isVariableDeclaration(definition.declaration)
           ? definition.declaration.parent.parent
           : definition.declaration,
+      });
+    } else if (definition.method !== undefined) {
+      const binding = `$tlaTsMethod${methods.size}`;
+      bindings.set(name, binding);
+      methods.set(binding, {
+        instance: definition.method.instance.instance,
+        name: definition.method.name,
+        path: definition.name,
+        node: definition.node,
       });
     } else if (name !== definition.name) bindings.set(name, definition.name);
     definition.name = name;
@@ -1801,7 +1854,7 @@ export const frameModel = (
         const returned = getReturnType(definition);
         const signature =
           definition.signature?.value ?? checker.getSignatureFromDeclaration(definition.node);
-        return returned === undefined
+        return returned === undefined || definition.method !== undefined
           ? []
           : getArgumentLists(
               getParameters(definition).map((parameter) => ({
@@ -3521,6 +3574,7 @@ export const frameModel = (
     const written = findWrittenState(definition.body, new Set());
     if (
       written !== undefined &&
+      definition.method === undefined &&
       definition.node.parameters.length === 0 &&
       returnType !== undefined &&
       (returnType.flags & ts.TypeFlags.BooleanLike) !== 0 &&
@@ -3779,6 +3833,7 @@ export const frameModel = (
       const returned = getReturnType(definition);
       return (
         readComponent !== undefined &&
+        definition.method === undefined &&
         returned !== undefined &&
         definition.node.parameters.every((parameter) => parameter.dotDotDotToken === undefined) &&
         readComponent(
@@ -3797,7 +3852,10 @@ export const frameModel = (
         statement.moduleSpecifier.text === "react",
     );
   const getShownName = (definition: Exported) =>
-    definition.imported?.path ?? bindings.get(definition.name) ?? definition.name;
+    definition.imported?.path ??
+    methods.get(bindings.get(definition.name) ?? "")?.path ??
+    bindings.get(definition.name) ??
+    definition.name;
   const hooks = new Set(
     exported.filter(
       (definition) =>
@@ -3806,6 +3864,77 @@ export const frameModel = (
         /^use[A-Z0-9]/.test(definition.imported?.name ?? getShownName(definition)),
     ),
   );
+  rung = RUNGS[0];
+  const instanceParameters = new Map(
+    instances.flatMap((instance) =>
+      instance.parameters.map((parameter) => [parameter.binding, { instance, parameter }] as const),
+    ),
+  );
+  const constructedDomains = new Map(
+    variables.flatMap((variable) => {
+      const constructed = instanceParameters.get(variable.declared.name);
+      const declaration = variable.declared.declaration;
+      if (constructed === undefined || !isVariableDeclaration(declaration)) return [];
+      const variableNotes = assumed[RUNGS.indexOf(rung)];
+      variableNotes.clear();
+      const found = findDomain(getType(declaration), { node: declaration.type });
+      return [
+        [
+          variable.declared.name,
+          {
+            ...constructed,
+            domain: isInfinite(found) ? found : writeBoundNames(found),
+            taken: [...variableNotes].map(writeBoundNames),
+          },
+        ] as const,
+      ];
+    }),
+  );
+  const unchosen = new Map(
+    [...constructedDomains.values()].flatMap((constructed) => {
+      const domain = constructed.domain;
+      if (isInfinite(domain)) return [[constructed, getMessage(domain)] as const];
+      return /\{\[(?:callback|guard|constant|promised) \|-> /.test(domain) ||
+        [...domain.matchAll(/\[constructed \|-> \[(\S+) \|->/g)].some(
+          (match) => constructors.get(match[1])?.path[0] !== "globalThis",
+        )
+        ? [
+            [
+              constructed,
+              `only the loaded module can build ${constructed.taken.join("; ")}`,
+            ] as const,
+          ]
+        : [];
+    }),
+  );
+  const unbuilt = new Map<ClassInstance, string>();
+  for (const [constructed, reason] of unchosen) {
+    if (constructed.parameter.isRequired && !unbuilt.has(constructed.instance)) {
+      unbuilt.set(
+        constructed.instance,
+        `tla-ts can't choose every value of the parameter ${constructed.parameter.name} of new ${constructed.instance.name}: ${reason}`,
+      );
+    }
+  }
+  for (const instance of instances) {
+    if (unbuilt.has(instance)) continue;
+    const parameters = [...constructedDomains.values()].filter(
+      (constructed) => constructed.instance === instance,
+    );
+    const taken = parameters.flatMap((constructed) =>
+      unchosen.has(constructed) ? [] : constructed.taken,
+    );
+    if (hasSampleNote(taken))
+      notes.push(`tla-ts calls new ${instance.name} with ${taken.join("; ")}`);
+    for (const constructed of parameters) {
+      const reason = unchosen.get(constructed);
+      if (reason !== undefined) {
+        notes.push(
+          `tla-ts calls new ${instance.name} without ${constructed.parameter.name}: ${reason}`,
+        );
+      }
+    }
+  }
   const called = exported.filter((definition, exportIndex) => {
     boundIndexes.length = 0;
     if (exits.includes(definition)) return false;
@@ -3859,6 +3988,7 @@ export const frameModel = (
     const count = getListCount(facts);
     const reason =
       heldExports.get(exportIndex) ??
+      (definition.method === undefined ? undefined : unbuilt.get(definition.method.instance)) ??
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
       (fitting === undefined
@@ -3968,7 +4098,12 @@ export const frameModel = (
   const list = (section: string, name: string) => sections.get(section)?.push(name);
   for (const variable of variables) {
     const declaration = variable.declared.declaration;
-    if (isVariableDeclaration(declaration) && declaration.initializer === undefined) {
+    const constructed = constructedDomains.get(variable.declared.name);
+    if (constructed !== undefined) {
+      if (!unbuilt.has(constructed.instance) && !unchosen.has(constructed)) {
+        init.push(`${variable.name} \\in ${constructed.domain}`);
+      }
+    } else if (isVariableDeclaration(declaration) && declaration.initializer === undefined) {
       const variableNotes = assumed[RUNGS.indexOf(rung)];
       variableNotes.clear();
       const domain = findDomain(getType(declaration), { node: declaration.type });
@@ -4068,7 +4203,8 @@ export const frameModel = (
     list(
       !components.has(definition) &&
         !hooks.has(definition) &&
-        readsState(definition.declaration, new Set([definition.declaration]))
+        (definition.method !== undefined ||
+          readsState(definition.declaration, new Set([definition.declaration])))
         ? "INVARIANTS"
         : "ASSUME",
       definition.name,
@@ -4212,6 +4348,7 @@ export const frameModel = (
     }
     const returnType = getReturnType(definition);
     if (
+      definition.method === undefined &&
       definition.node.parameters.length === 0 &&
       returnType !== undefined &&
       (returnType.flags & ts.TypeFlags.BooleanLike) === 0 &&
@@ -4227,6 +4364,7 @@ export const frameModel = (
       declaration.initializer !== undefined &&
       isCallExpression(skipCasts(declaration.initializer));
     if (
+      definition.method !== undefined ||
       definition.node.parameters.length > 0 ||
       returnType === undefined ||
       (returnType.flags & ts.TypeFlags.BooleanLike) === 0 ||
@@ -4318,6 +4456,7 @@ export const frameModel = (
     notes,
     bindings,
     imported,
+    methods,
     constructors: calledPaths,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),

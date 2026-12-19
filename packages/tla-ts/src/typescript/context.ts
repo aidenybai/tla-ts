@@ -263,10 +263,78 @@ const isFunctionExportedByDefault = (sourceFile: ts.SourceFile, statement: ts.Ex
     : getFunction(statement)?.body !== undefined;
 };
 
+const HIDDEN_MODIFIERS = [
+  ts.SyntaxKind.StaticKeyword,
+  ts.SyntaxKind.PrivateKeyword,
+  ts.SyntaxKind.ProtectedKeyword,
+];
+
+export interface InstanceMethod extends ts.MethodDeclaration {
+  readonly name: ts.Identifier;
+  readonly body: ts.Block;
+}
+
+const isExportedByName = (sourceFile: ts.SourceFile, name: string) =>
+  sourceFile.statements.some(
+    (statement) =>
+      (ts.isExportAssignment(statement) &&
+        statement.isExportEquals !== true &&
+        ts.isIdentifier(statement.expression) &&
+        statement.expression.text === name) ||
+      (ts.isExportDeclaration(statement) &&
+        !statement.isTypeOnly &&
+        statement.moduleSpecifier === undefined &&
+        statement.exportClause !== undefined &&
+        ts.isNamedExports(statement.exportClause) &&
+        statement.exportClause.elements.some(
+          (element) => !element.isTypeOnly && (element.propertyName ?? element.name).text === name,
+        )),
+  );
+
+export const getInstanceMethods = (sourceFile: ts.SourceFile, statement: ts.Statement) => {
+  if (
+    !ts.isClassDeclaration(statement) ||
+    statement.name === undefined ||
+    !(
+      hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||
+      isExportedByName(sourceFile, statement.name.text)
+    ) ||
+    hasModifier(statement, ts.SyntaxKind.AbstractKeyword) ||
+    hasModifier(statement, ts.SyntaxKind.DeclareKeyword) ||
+    statement.members.some(
+      (member) =>
+        ts.isConstructorDeclaration(member) &&
+        HIDDEN_MODIFIERS.some((modifier) => hasModifier(member, modifier)),
+    )
+  ) {
+    return [];
+  }
+  const members = statement.members;
+  return members.filter((member): member is InstanceMethod => {
+    if (
+      !ts.isMethodDeclaration(member) ||
+      member.body === undefined ||
+      !ts.isIdentifier(member.name) ||
+      HIDDEN_MODIFIERS.some((modifier) => hasModifier(member, modifier))
+    ) {
+      return false;
+    }
+    const name = member.name.text;
+    return members.every(
+      (other) =>
+        other === member ||
+        !ts.isMethodDeclaration(other) ||
+        !ts.isIdentifier(other.name) ||
+        other.name.text !== name,
+    );
+  });
+};
+
 export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =>
   !hasCommonJsExports(commonJs) &&
   sourceFile.statements.every(
     (statement) =>
+      getInstanceMethods(sourceFile, statement).length === 0 &&
       !(ts.isExportAssignment(statement) && isFunctionExportedByDefault(sourceFile, statement)) &&
       !(ts.isExportDeclaration(statement) && !statement.isTypeOnly) &&
       (!hasModifier(statement, ts.SyntaxKind.ExportKeyword) ||

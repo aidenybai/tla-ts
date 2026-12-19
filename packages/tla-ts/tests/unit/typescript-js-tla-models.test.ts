@@ -2667,12 +2667,12 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
         constructor(count: 0 | 1) {
           this.count = count;
         }
-        next() {
+        get next() {
           return this.count + 1;
         }
       }
       export const read = (counter: Counter) => counter.count;
-      export const bump = (counter: Counter) => counter.next();
+      export const bump = (counter: Counter) => counter.next;
     `;
 
     it("constructs the counters that both calls take once", async () => {
