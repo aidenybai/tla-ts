@@ -2397,7 +2397,9 @@ export async function refuse(flag: boolean): Promise<void> {
       expect(runInNode(directory)).toBe(`Error: read 2\n${fault}\n`);
       const result = runCli(directory, ["counter.ts"]);
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+      expect(result.stdout).toContain(
+        `the second argument was:\n"bump throws: ${fault} (arguments <<0>>, at counter.ts:3)"`,
+      );
     });
   });
 
@@ -2662,6 +2664,29 @@ export async function refuse(flag: boolean): Promise<void> {
     );
     expect(result.stdout).toContain(`the second argument was:\n"${fault}"\n`);
     expect(result.stdout).toContain("State 2: <add(2) line ");
+  });
+
+  describe("names the action that throws, its arguments and its line", () => {
+    const source =
+      'let users: { name: string }[] = [{ name: "a" }];\nexport const remove = () => {\n  if (users.length > 0) users.pop();\n};\nexport const rename = (to: "b" | "c") => {\n  users[0].name = to;\n};\nexport const relabel = (to: "b" | "c") => {\n  if (users.length > 0) users[0].name = to;\n};\n';
+    const fault = "TypeError: Cannot set properties of undefined (setting 'name')";
+    it.each([
+      ["", fault, 14],
+      ["-strictThrows", "Cannot set properties of undefined (setting 'name')", 14],
+    ])("as the stateless check does %s", (flag, shown, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "fault.ts"), source);
+      writeFileSync(
+        join(directory, "run.ts"),
+        'import { remove, rename } from "./fault.ts";\nremove();\ntry {\n  rename("b");\n} catch (error) {\n  console.log(String(error));\n}\n',
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+      const result = runCli(directory, [...(flag === "" ? [] : [flag]), "fault.ts"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        `the second argument was:\n"rename throws: ${shown} (arguments <<\\"c\\">>, at fault.ts:5)"\n`,
+      );
+    });
   });
 
   describe("stops rather than skips an export whose parameter takes other values than the constructor's", () => {
@@ -3190,7 +3215,9 @@ export async function refuse(flag: boolean): Promise<void> {
       expect(runInNode(directory)).toBe(`1\n1\n${fault}\n${fault}\n`);
       const result = runCli(directory, ["cache.ts"]);
       expect(result.status).not.toBe(0);
-      expect(result.stdout).toContain(`"${fault}"`);
+      expect(result.stdout).toContain(
+        `"measure throws: ${fault} (arguments <<\\"a\\">>, at cache.ts:2)"`,
+      );
     });
   });
 
