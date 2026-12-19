@@ -52,3 +52,15 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
   const api = await import("./typescript/spec/api");
   return api.compileJsTla(options, runtime);
 };
+
+export interface ProofSpec {
+  name: string;
+  /** A TLA+ module that states and proves each exported boolean function an invariant of the program. */
+  source: string;
+}
+
+/** Compiles a TypeScript model into a TLA+ module whose theorems prove() discharges over unbounded domains. */
+export const compileProof = async (options: CompileOptions): Promise<ProofSpec> => {
+  const proof = await import("./typescript/proof");
+  return proof.compileProofSpec(options);
+};
