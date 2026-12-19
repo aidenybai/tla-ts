@@ -108,6 +108,7 @@ import {
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
+import { BUFFER_BINDING, BUFFER_BINDING_PRIMORDIALS } from "./buffer-binding";
 import {
   type EvalKey,
   type EvalParse,
@@ -1666,9 +1667,12 @@ const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
     ) {
       ids.push(node.arguments[0].text);
     }
+    if (isIdentifier(node) && node.text === "Buffer" && !ids.includes("node:buffer")) {
+      ids.push("node:buffer");
+    }
     forEachChild(node, visit);
   };
-  if (sourceFile.text.includes("getBuiltinModule")) visit(sourceFile);
+  if (/getBuiltinModule|\bBuffer\b/.test(sourceFile.text)) visit(sourceFile);
   return ids;
 };
 
@@ -2026,9 +2030,16 @@ const CHARACTER_CODES = new Map([
 
 const PRIMORDIAL_OWNERS = [
   "Array",
+  "ArrayBuffer",
+  "BigInt64Array",
+  "BigUint64Array",
   "Boolean",
+  "DataView",
   "Error",
+  "Float32Array",
+  "Float64Array",
   "Function",
+  "Math",
   "Number",
   "Object",
   "Promise",
@@ -2036,7 +2047,12 @@ const PRIMORDIAL_OWNERS = [
   "RegExp",
   "String",
   "Symbol",
+  "TypedArray",
+  "Uint8Array",
 ];
+
+const getPrimordialOwner = (owner: string) =>
+  owner === "TypedArray" ? "Reflect.getPrototypeOf(Uint8Array)" : owner;
 
 const getDestructured = (source: string, from: string) =>
   [...(new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "").matchAll(/\w+/g)].map(
@@ -2053,38 +2069,59 @@ const getPrimordial = (name: string) => {
   if (iterated !== null) {
     return `${name}: uncurryThis(Reflect.getPrototypeOf(new ${iterated[1]}()[Symbol.iterator]()).next)`;
   }
-  const owner = PRIMORDIAL_OWNERS.find((inner) => name.startsWith(inner));
+  const owner = PRIMORDIAL_OWNERS.reduce<string | undefined>(
+    (longest, inner) =>
+      name.startsWith(inner) && inner.length > (longest?.length ?? 0) ? inner : longest,
+    undefined,
+  );
   if (owner === undefined) return undefined;
-  if (name === owner) return `${name}: ${owner}`;
+  const expression = getPrimordialOwner(owner);
+  if (name === owner) return `${name}: ${expression}`;
   const isPrototype = name.startsWith(`${owner}Prototype`);
   const member = name.slice(owner.length + (isPrototype ? "Prototype".length : 0));
   const key = /^[A-Z_]+$/.test(member) ? member : member.charAt(0).toLowerCase() + member.slice(1);
-  const holder: unknown = Reflect.get(globalThis, owner);
+  const holder: unknown =
+    owner === "TypedArray" ? Reflect.getPrototypeOf(Uint8Array) : Reflect.get(globalThis, owner);
+  const prototype: unknown = Reflect.get(Object(holder), "prototype");
   const symbolKey = key.startsWith("symbol") ? key.charAt(6).toLowerCase() + key.slice(7) : "";
   const symbol: unknown = Reflect.get(Symbol, symbolKey);
   if (
     isPrototype &&
     typeof symbol === "symbol" &&
-    typeof Reflect.get(Object(Reflect.get(Object(holder), "prototype")), symbol) === "function"
+    typeof Reflect.get(Object(prototype), symbol) === "function"
   ) {
-    return `${name}: uncurryThis(${owner}.prototype[Symbol.${symbolKey}])`;
+    return `${name}: uncurryThis(${expression}.prototype[Symbol.${symbolKey}])`;
   }
-  const value: unknown = Reflect.get(
-    Object(isPrototype ? Reflect.get(Object(holder), "prototype") : holder),
-    key,
-  );
+  const accessed = isPrototype && member.startsWith("Get") ? member.slice(3) : "";
+  const accessedKey = accessed.startsWith("Symbol")
+    ? accessed.charAt(6).toLowerCase() + accessed.slice(7)
+    : accessed.charAt(0).toLowerCase() + accessed.slice(1);
+  const accessedSymbol: unknown = accessed.startsWith("Symbol")
+    ? Reflect.get(Symbol, accessedKey)
+    : undefined;
+  const getter =
+    accessed === ""
+      ? undefined
+      : Reflect.getOwnPropertyDescriptor(
+          Object(prototype),
+          typeof accessedSymbol === "symbol" ? accessedSymbol : accessedKey,
+        )?.get;
+  if (getter !== undefined) {
+    return `${name}: uncurryThis(Reflect.getOwnPropertyDescriptor(${expression}.prototype, ${typeof accessedSymbol === "symbol" ? `Symbol.${accessedKey}` : JSON.stringify(accessedKey)}).get)`;
+  }
+  const value: unknown = Reflect.get(Object(isPrototype ? prototype : holder), key);
   if (isPrototype) {
     return typeof value === "function"
-      ? `${name}: uncurryThis(${owner}.prototype.${key})`
+      ? `${name}: uncurryThis(${expression}.prototype.${key})`
       : undefined;
   }
   if (typeof value === "function") {
     return owner === "Promise"
       ? `${name}: ${owner}.${key}.bind(${owner})`
-      : `${name}: ${owner}.${key}`;
+      : `${name}: ${expression}.${key}`;
   }
   return typeof value === "number" || typeof value === "symbol"
-    ? `${name}: ${owner}.${key}`
+    ? `${name}: ${expression}.${key}`
     : undefined;
 };
 
@@ -2176,6 +2213,11 @@ const getPathFacade = (system: ProgramSystem) => {
 };
 
 const EVENT_TARGET_MODULE = "node:internal/event_target";
+
+const GLOBAL_MODULES = new Map([
+  [EVENT_TARGET_MODULE, { names: [...EVENT_TARGET_GLOBALS], isAccessor: false }],
+  ["node:buffer:commonjs", { names: ["Buffer"], isAccessor: true }],
+]);
 
 const EVENT_TARGET_ID = "tla-ts:event_target";
 
@@ -2409,8 +2451,229 @@ module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}
   };
 };
 
+const BUFFER_REQUIRES = [
+  "internal/util",
+  "internal/util/types",
+  "internal/util/inspect",
+  "internal/assert",
+  "internal/errors",
+  "internal/validators",
+  "internal/buffer",
+  "internal/v8/startup_snapshot",
+  "internal/options",
+];
+
+const INTERNAL_BUFFER_REQUIRES = ["internal/errors", "internal/validators", "util/types"];
+
+const BUFFER_FACADE_PRIMORDIALS = [
+  "ArrayIsArray",
+  "ObjectAssign",
+  "Symbol",
+  "SymbolFor",
+  "TypedArrayPrototypeGetSymbolToStringTag",
+];
+
+const BUFFER_ERRORS = [
+  "ERR_BUFFER_OUT_OF_BOUNDS",
+  "ERR_INVALID_ARG_TYPE",
+  "ERR_INVALID_ARG_VALUE",
+  "ERR_INVALID_BUFFER_SIZE",
+  "ERR_MISSING_ARGS",
+  "ERR_OUT_OF_RANGE",
+  "ERR_UNKNOWN_ENCODING",
+];
+
+const BUFFER_INTERNALS = `  "internal/util": {
+    customInspectSymbol: SymbolFor("nodejs.util.inspect.custom"),
+    lazyDOMException: () => unmodeled("DOMException"),
+    normalizeEncoding,
+    kIsEncodingSymbol: Symbol("kIsEncodingSymbol"),
+    // defineLazyProperties from src/node_util.cc, whose lazy data properties hold what the module gives.
+    defineLazyProperties: (target, id, keys, enumerable = true) => {
+      for (const key of keys) {
+        ObjectDefineProperty(target, key, { __proto__: null, value: internal[id][key], writable: true, enumerable, configurable: true });
+      }
+    },
+    encodingsMap: { __proto__: null, ascii: 0, utf8: 1, base64: 2, utf16le: 3, latin1: 4, hex: 5, buffer: 6, base64url: 7 },
+  },
+  "internal/util/types": {
+    isAnyArrayBuffer: (value) => isArrayBuffer(value) || isSharedArrayBuffer(value),
+    isArrayBufferView: ArrayBufferIsView,
+    isUint8Array: (value) => TypedArrayPrototypeGetSymbolToStringTag(value) === "Uint8Array",
+    isTypedArray: (value) => TypedArrayPrototypeGetSymbolToStringTag(value) !== undefined,
+  },
+  "util/types": { isArrayBuffer },
+  "internal/util/inspect": { inspect: () => unmodeled("util.inspect") },
+  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
+  "internal/errors": {
+    codes: { ${BUFFER_ERRORS.map((code) => `${code}: function () { stop(); }`).join(", ")} },
+    genericNodeError: stop,
+  },
+  "internal/validators": ObjectAssign(${VALIDATORS}, {
+    validateArray: (value, name, minLength = 0) => { if (!ArrayIsArray(value) || value.length < minLength) stop(); },
+    validateBuffer: (buffer) => { if (!ArrayBufferIsView(buffer)) stop(); },
+  }),
+  "internal/v8/startup_snapshot": { namespace: { addDeserializeCallback: leave, isBuildingSnapshot: () => false } },
+  "internal/options": { getOptionValue: leave },
+  "internal/blob": { Blob: stub("buffer.Blob"), resolveObjectURL: stub("buffer.resolveObjectURL") },
+  "internal/file": { File: stub("buffer.File") },`;
+
+// Node's own lib/buffer.js and lib/internal/buffer.js on the buffer binding that buffer-binding.ts ports.
+const VIEW_PRIMORDIALS = new Map([
+  ["TypedArrayPrototypeGetBuffer", ["typedArray", "buffer"]],
+  ["TypedArrayPrototypeGetByteOffset", ["typedArray", "byteOffset"]],
+  ["DataViewPrototypeGetBuffer", ["dataView", "buffer"]],
+  ["DataViewPrototypeGetByteOffset", ["dataView", "byteOffset"]],
+]);
+
+const VIEW_KEYS = new Set(["buffer", "byteOffset"]);
+
+const getLibraryViewReads = (source: string) => {
+  const sourceFile = ts.createSourceFile(
+    "lib.js",
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  );
+  const reads: ts.PropertyAccessExpression[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      isPropertyAccessExpression(node) &&
+      VIEW_KEYS.has(node.name.text) &&
+      node.questionDotToken === undefined &&
+      !isReturnStatement(node.parent)
+    ) {
+      reads.push(node);
+    }
+    forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  const render = (start: number, end: number): string => {
+    let text = "";
+    let cursor = start;
+    for (const read of reads) {
+      const readStart = read.getStart(sourceFile);
+      if (readStart < cursor || read.end > end) continue;
+      text += `${source.slice(cursor, readStart)}libViewGet(${render(read.expression.getStart(sourceFile), read.expression.end)}, "${read.name.text}")`;
+      cursor = read.end;
+    }
+    return text + source.slice(cursor, end);
+  };
+  return render(0, source.length);
+};
+
+const BUFFER_STUB = {
+  kind: "commonjs" as const,
+  names: ["Buffer"],
+  isComplete: false,
+  text: `"use strict";
+const stop = () => process.getBuiltinModule("tla-ts:unmodeled:buffer");
+const Buffer = new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+module.exports = new Proxy({}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: (_target, key) => (key === "Buffer" ? Buffer : stop())` : `${trap}: stop`)).join(", ")} });
+`,
+};
+
+const getBufferFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("buffer", system);
+  const internalSource = getNodeSource("internal/buffer", system);
+  const utilSource = getNodeSource("internal/util", system) ?? "";
+  const normalize = [
+    /\nfunction normalizeEncoding\(enc\) \{\n[\s\S]*?\n\}\n/.exec(utilSource)?.[0],
+    /\nfunction slowCases\(enc\) \{\n[\s\S]*?\n\}\n/.exec(utilSource)?.[0],
+  ];
+  const requires = (text: string) =>
+    [...text.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
+  if (
+    source === undefined ||
+    internalSource === undefined ||
+    normalize.some((part) => part === undefined) ||
+    requires(source).some((name) => !BUFFER_REQUIRES.includes(name)) ||
+    requires(internalSource).some((name) => !INTERNAL_BUFFER_REQUIRES.includes(name))
+  ) {
+    return BUFFER_STUB;
+  }
+  const names = [
+    ...new Set([
+      ...getDestructured(source, "primordials"),
+      ...getDestructured(internalSource, "primordials"),
+      ...BUFFER_BINDING_PRIMORDIALS,
+      ...BUFFER_FACADE_PRIMORDIALS,
+    ]),
+  ];
+  const primordials = names.map((name) => {
+    const view = VIEW_PRIMORDIALS.get(name);
+    return view === undefined
+      ? getPrimordial(name)
+      : `${name}: (view) => process.getBuiltinModule("tla-ts:view", view, "${view[1]}", "${view[0]}")`;
+  });
+  if (primordials.some((primordial) => primordial === undefined)) return BUFFER_STUB;
+  return {
+    kind: "commonjs" as const,
+    names: Object.keys(Object(process.getBuiltinModule("node:buffer"))),
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function leave() { process.getBuiltinModule("tla-ts:leave"); }
+function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
+const primordials = { ${primordials.join(", ")} };
+const { ${names.filter((name) => !Reflect.has(globalThis, name)).join(", ")} } = primordials;
+const arrayBufferByteLength = uncurryThis(Reflect.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get);
+const sharedArrayBufferByteLength = uncurryThis(Reflect.getOwnPropertyDescriptor(SharedArrayBuffer.prototype, "byteLength").get);
+const isArrayBuffer = (value) => {
+  try {
+    arrayBufferByteLength(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const isSharedArrayBuffer = (value) => {
+  try {
+    sharedArrayBufferByteLength(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const libViewGet = (value, key) => (ArrayBufferIsView(value) ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
+const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
+${normalize.join("")}${BUFFER_BINDING}
+binding.createUnsafeArrayBuffer = (size) => process.getBuiltinModule("tla-ts:unsafe", size);
+binding.arrayBufferAlignedOffset = (buffer, alignment) => process.getBuiltinModule("tla-ts:align", buffer, alignment);
+binding.setDetachKey = () => {};
+const bindings = {
+  buffer: binding,
+  util: {
+    constants: { ALL_PROPERTIES: 0, ONLY_ENUMERABLE: 2 },
+    getOwnNonIndexProperties: leave,
+    isInsideNodeModules: leave,
+    privateSymbols: { untransferable_object_private_symbol: Symbol("untransferable_object_private_symbol") },
+  },
+  config: { hasIntl: true },
+  icu: { icuErrName: leave, transcode: () => unmodeled("buffer.transcode") },
+};
+const internalBinding = (name) => bindings[name];
+const internal = {
+${BUFFER_INTERNALS}
+};
+const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
+internal["internal/buffer"] = ((require, module, internalBinding) => {
+${getLibraryViewReads(internalSource)}
+return module.exports;
+})(requireInternal, { exports: {} }, internalBinding);
+module.exports = ((require, module, internalBinding) => {
+${getLibraryViewReads(source)}
+return module.exports;
+})(requireInternal, { exports: {} }, internalBinding);
+`,
+  };
+};
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
+  ["node:buffer", getBufferFacade],
   ["node:events", getEventsFacade],
   ...[
     "fs",
@@ -2428,7 +2691,7 @@ const LIBRARIES = new Map([
     "tty",
     "v8",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ...["url", "zlib", "stream", "stream/promises", "buffer"].map(
+  ...["url", "zlib", "stream", "stream/promises"].map(
     (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
   ),
 ]);
@@ -4154,11 +4417,12 @@ export const compileToJsTla = (
   );
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
-  const eventTargetIndex = files.findIndex((file) => file.path === EVENT_TARGET_MODULE);
-  const defineHost =
-    eventTargetIndex === -1
-      ? "DefineHost(s, HostProperties)"
-      : `LET e == DefineHost(s, HostProperties) IN IF IsAbrupt(e) THEN e ELSE SetupEventTarget(e.s, ${fileIds[eventTargetIndex]})`;
+  const defineHost = files.reduce((text, file, index) => {
+    const globals = GLOBAL_MODULES.get(file.path);
+    return globals === undefined
+      ? text
+      : `LET e${index} == ${text} IN IF IsAbrupt(e${index}) THEN e${index} ELSE SetupGlobals(e${index}.s, ${fileIds[index]}, <<${globals.names.map((name) => `SV("${name}")`).join(", ")}>>, ${globals.isAccessor ? "TRUE" : "FALSE"})`;
+  }, "DefineHost(s, HostProperties)");
   const hostImport =
     hostFile === 0
       ? defineHost
