@@ -1078,14 +1078,22 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
 }
 const iterator = forever();
 let n = 0;
-export const step = () => {
-  iterator.next();
-  n = 1 - n;
+let budget = 3;
+const advance = (times: number) => {
+  if (budget === 0) return;
+  budget -= 1;
+  for (let index = 0; index < times; index++) {
+    iterator.next();
+    n = 1 - n;
+  }
 };
+export const stepOnce = () => advance(1);
+export const stepThrice = () => advance(3);
 export const isBit = () => ${bits};
 `;
     const awaiting = (bits: string) => `let resolveNext: (() => void) | undefined;
 let n = 0;
+let budget = 3;
 let isStarted = false;
 export const spin = async () => {
   if (isStarted) return;
@@ -1097,24 +1105,40 @@ export const spin = async () => {
     n = 1 - n;
   }
 };
-export const fire = () => {
+const wake = () => {
   const resolve = resolveNext;
   resolveNext = undefined;
   resolve?.();
+};
+export const fireOnce = () => {
+  if (budget === 0) return;
+  budget -= 1;
+  wake();
+};
+export const fireThrice = async () => {
+  if (budget === 0) return;
+  budget -= 1;
+  for (let index = 0; index < 3; index++) {
+    wake();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
 };
 export const isBit = () => ${bits};
 `;
 
     it.each([
-      ["yield", generator, ["step", "step", "step"]],
-      ["await", awaiting, ["spin", "fire", "fire", "fire"]],
-    ])("at %s", async (_value, getSource, steps) => {
+      ["yield", generator, ["stepOnce", "stepThrice", "stepOnce"], 4],
+      ["await", awaiting, ["spin", "fireOnce", "fireThrice", "fireOnce"], 13],
+    ])("at %s", async (_value, getSource, steps, distinct) => {
       const path = join(directory, "spec.ts");
       writeFileSync(path, getSource("n === 0 || n === 1"));
       expect(runStepsInNode(path, steps)).toEqual(
         Array.from({ length: steps.length + 1 }, () => ({ isBit: true })),
       );
-      expect((await checkModel(getSource("n === 0 || n === 1"))).status).toBe("success");
+      const result = await checkModel(getSource("n === 0 || n === 1"));
+      expect([result.status, result.distinct]).toEqual(["deadlock", distinct]);
       writeFileSync(path, getSource("n === 0"));
       expect(runStepsInNode(path, steps).map((checks) => checks.isBit)).toContain(false);
       expect((await checkModel(getSource("n === 0"))).name).toBe("isBit");
