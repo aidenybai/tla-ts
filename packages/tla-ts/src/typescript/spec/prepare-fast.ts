@@ -139,9 +139,6 @@ export const getAgentSteps = (options: AgentStepsOptions) =>
 AgentVars == <<agents, memory>>
 ${getClockRuns("ApplyTo(RunProgram, t)")}
 AgentLimit == 2
-AgentFrames(frames) ==
-  LET kept == SelectSeq(frames, LAMBDA frame : frame.step # "LoopRunThen")
-  IN [i \in DOMAIN kept |-> IF kept[i].step = "LoopFromThen" THEN [kept[i] EXCEPT !.args[2] = 0] ELSE kept[i]]
 AgentIsShared(w) == "agent" \in DOMAIN w \/ "block" \in DOMAIN w.buffer
 AgentWith(s) == [s EXCEPT !.blocks = memory.blocks, !.waiters = @ \o memory.waiters]
 AgentEnter(i, c) == AgentWith([EnterRealm(agents[i].heap, c.value.realmId) EXCEPT !.callers = c.value.callers])
@@ -160,7 +157,7 @@ AgentMainEnd(r) ==
   ELSE IF ${options.ended} THEN [kind |-> "ended"] ELSE Assert(FALSE, "the script didn't end")`
   }
 AgentSettle(i, r, ags) ==
-  LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> [r.c EXCEPT !.frames = AgentFrames(@)]]
+  LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> r.c]
                ELSE IF i = 1 THEN AgentMainEnd(r)
                ELSE IF r.c.type # "normal" THEN ${AGENT_STOPS.thrown}
                ELSE [kind |-> "idle"]

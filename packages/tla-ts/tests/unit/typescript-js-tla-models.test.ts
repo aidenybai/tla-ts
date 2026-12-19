@@ -1070,6 +1070,57 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("merges the states of a loop that pauses at the same place on each iteration", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-paused-loop-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const generator = (bits: string) => `function* forever() {
+  while (true) yield 1;
+}
+const iterator = forever();
+let n = 0;
+export const step = () => {
+  iterator.next();
+  n = 1 - n;
+};
+export const isBit = () => ${bits};
+`;
+    const awaiting = (bits: string) => `let resolveNext: (() => void) | undefined;
+let n = 0;
+let isStarted = false;
+export const spin = async () => {
+  if (isStarted) return;
+  isStarted = true;
+  while (true) {
+    await new Promise<void>((resolve) => {
+      resolveNext = resolve;
+    });
+    n = 1 - n;
+  }
+};
+export const fire = () => {
+  const resolve = resolveNext;
+  resolveNext = undefined;
+  resolve?.();
+};
+export const isBit = () => ${bits};
+`;
+
+    it.each([
+      ["yield", generator, ["step", "step", "step"]],
+      ["await", awaiting, ["spin", "fire", "fire", "fire"]],
+    ])("at %s", async (_value, getSource, steps) => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource("n === 0 || n === 1"));
+      expect(runStepsInNode(path, steps)).toEqual(
+        Array.from({ length: steps.length + 1 }, () => ({ isBit: true })),
+      );
+      expect((await checkModel(getSource("n === 0 || n === 1"))).status).toBe("success");
+      writeFileSync(path, getSource("n === 0"));
+      expect(runStepsInNode(path, steps).map((checks) => checks.isBit)).toContain(false);
+      expect((await checkModel(getSource("n === 0"))).name).toBe("isBit");
+    });
+  });
+
   describe("keeps the WeakRefs whose targets a step reaches, and a FinalizationRegistry", () => {
     const getSource = (operator: string, target = "fibers[count]") =>
       `const fibers = [{ id: 1 }, { id: 2 }];\nconst registry = new FinalizationRegistry<number>(() => {});\nconst refs: WeakRef<object>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    refs.push(new WeakRef(${target}));\n    count += 1;\n  }\n};\nexport const isHeld = () =>\n  count ${operator} 2 &&\n  registry instanceof FinalizationRegistry &&\n  refs.every((ref, index) => ref.deref() === fibers[index]);\n`;
