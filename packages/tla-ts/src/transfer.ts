@@ -350,70 +350,145 @@ const isObjectValue = (object: object): object is ObjectValue =>
   !Array.isArray(object) && !isInt32Array(object);
 
 export const createStateDecoder =
-  (width: number) =>
+  (width: number, shareIntBuffers = false) =>
   (encoded: EncodedStates, base?: ObjectBase, objectLists: object[][] = []): Value[][] => {
     const words = encoded.words;
     const strings = encoded.strings;
+    const baseSeeds = base?.seeds.objects;
+    const baseSeedLen = baseSeeds?.length ?? 0;
+    const baseObjects = base?.objects;
     let cursor = 0;
     let objects: object[] = [];
-    const readObject = <Read extends object>(
-      isRead: (object: object) => object is Read,
-      read: (keep: <Made extends Read>(made: Made) => Made) => Read,
-    ): Read => {
+    const readRef = (tag: number): object => {
+      const number = words[cursor + 1];
+      cursor += 2;
+      const object =
+        tag === REFERENCE_TAG
+          ? objects[number]
+          : number < baseSeedLen
+            ? baseSeeds?.[number]
+            : baseObjects?.[number - baseSeedLen];
+      if (object === undefined) {
+        throw new TlaError("A state written against a base was read without it.");
+      }
+      return object;
+    };
+    const readInts = (): Int32Array | undefined => {
       const tag = words[cursor];
+      if (tag === UNDEFINED_TAG) {
+        cursor++;
+        return undefined;
+      }
       if (tag === BASE_TAG || tag === REFERENCE_TAG) {
-        const number = words[cursor + 1];
-        const seeded = base?.seeds.objects.length ?? 0;
-        const object =
-          tag === REFERENCE_TAG
-            ? objects[number]
-            : number < seeded
-              ? base?.seeds.objects[number]
-              : base?.objects[number - seeded];
-        cursor += 2;
-        if (object === undefined) {
-          throw new TlaError("A state written against a base was read without it.");
-        }
-        if (!isRead(object))
+        const object = readRef(tag);
+        if (!(object instanceof Int32Array)) {
           throw new TlaError("A state refers to an object of another kind than it holds there.");
+        }
         return object;
       }
-      const slot = objects.push(PENDING) - 1;
-      return read((made) => {
-        objects[slot] = made;
-        return made;
-      });
+      const length = words[cursor + 1];
+      const start = cursor + 2;
+      cursor = start + length;
+      const ints = shareIntBuffers ? words.subarray(start, cursor) : words.slice(start, cursor);
+      objects.push(ints);
+      return ints;
     };
-    const readList = <Item>(readItem: () => Item): Item[] =>
-      readObject<Item[]>(Array.isArray, (keep) => {
-        const length = words[cursor + 1];
-        cursor += 2;
-        // eslint-disable-next-line unicorn/no-new-array
-        const list = keep(new Array<Item>(length));
-        for (let index = 0; index < length; index++) list[index] = readItem();
-        return list;
-      });
-    const readInts = () => {
-      if (words[cursor] === UNDEFINED_TAG) {
+    const readNumbers = (): number[] | undefined => {
+      const tag = words[cursor];
+      if (tag === UNDEFINED_TAG) {
         cursor++;
         return undefined;
       }
-      return readObject<Int32Array>(isInt32Array, (keep) => {
-        const length = words[cursor + 1];
-        cursor += 2 + length;
-        return keep(words.slice(cursor - length, cursor));
-      });
-    };
-    const readNumbers = () => {
-      if (words[cursor] === UNDEFINED_TAG) {
-        cursor++;
-        return undefined;
+      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+        const object = readRef(tag);
+        if (!Array.isArray(object)) {
+          throw new TlaError("A state refers to an object of another kind than it holds there.");
+        }
+        return object as number[];
       }
-      return readObject<number[]>(Array.isArray, (keep) => {
-        const length = words[cursor + 1];
-        cursor += 2 + length;
-        return keep(Array.from(words.subarray(cursor - length, cursor)));
-      });
+      const length = words[cursor + 1];
+      const start = cursor + 2;
+      cursor = start + length;
+      // eslint-disable-next-line unicorn/no-new-array
+      const nums = new Array<number>(length);
+      for (let i = 0; i < length; i++) nums[i] = words[start + i];
+      objects.push(nums);
+      return nums;
+    };
+    const readNumbersList = (): (number[] | undefined)[] => {
+      const tag = words[cursor];
+      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+        const object = readRef(tag);
+        if (!Array.isArray(object)) {
+          throw new TlaError("A state refers to an object of another kind than it holds there.");
+        }
+        return object as (number[] | undefined)[];
+      }
+      const length = words[cursor + 1];
+      cursor += 2;
+      // eslint-disable-next-line unicorn/no-new-array
+      const list = new Array<number[] | undefined>(length);
+      objects.push(list);
+      for (let index = 0; index < length; index++) list[index] = readNumbers();
+      return list;
+    };
+    const readIntsList = (): (Int32Array | undefined)[] => {
+      const tag = words[cursor];
+      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+        const object = readRef(tag);
+        if (!Array.isArray(object)) {
+          throw new TlaError("A state refers to an object of another kind than it holds there.");
+        }
+        return object as (Int32Array | undefined)[];
+      }
+      const length = words[cursor + 1];
+      cursor += 2;
+      // eslint-disable-next-line unicorn/no-new-array
+      const list = new Array<Int32Array | undefined>(length);
+      objects.push(list);
+      for (let index = 0; index < length; index++) list[index] = readInts();
+      return list;
+    };
+    const readValuesList = (): Value[] => {
+      const tag = words[cursor];
+      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+        const object = readRef(tag);
+        if (!Array.isArray(object)) {
+          throw new TlaError("A state refers to an object of another kind than it holds there.");
+        }
+        return object as Value[];
+      }
+      const length = words[cursor + 1];
+      cursor += 2;
+      // eslint-disable-next-line unicorn/no-new-array
+      const list = new Array<Value>(length);
+      objects.push(list);
+      for (let index = 0; index < length; index++) list[index] = decodeValue();
+      return list;
+    };
+    const readRecordsList = (): (Value | undefined)[] => {
+      const tag = words[cursor];
+      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+        const object = readRef(tag);
+        if (!Array.isArray(object)) {
+          throw new TlaError("A state refers to an object of another kind than it holds there.");
+        }
+        return object as (Value | undefined)[];
+      }
+      const length = words[cursor + 1];
+      cursor += 2;
+      // eslint-disable-next-line unicorn/no-new-array
+      const list = new Array<Value | undefined>(length);
+      objects.push(list);
+      for (let index = 0; index < length; index++) {
+        if (words[cursor] !== UNDEFINED_TAG) {
+          list[index] = decodeValue();
+        } else {
+          cursor++;
+          list[index] = undefined;
+        }
+      }
+      return list;
     };
     const decodeValues = (length: number) => {
       // eslint-disable-next-line unicorn/no-new-array
@@ -470,14 +545,10 @@ export const createStateDecoder =
       const hashes = readInts() ?? new Int32Array(0);
       const fingerprints = readInts() ?? new Int32Array(0);
       const writtenSlots = readInts();
-      const locations = readList(readNumbers);
-      const plans = readList(readInts);
-      const sources = readList(decodeValue);
-      const records = readList(() => {
-        if (words[cursor] !== UNDEFINED_TAG) return decodeValue();
-        cursor++;
-        return undefined;
-      });
+      const locations = readNumbersList();
+      const plans = readIntsList();
+      const sources = readValuesList();
+      const records = readRecordsList();
       const page = new CanonicalPage(
         edges,
         locations,
@@ -496,57 +567,78 @@ export const createStateDecoder =
       if (isMade) page.made = page.range;
       return page;
     };
-    const decodeObject = (tag: number) =>
-      readObject<ObjectValue>(isObjectValue, (keep) => {
-        cursor++;
-        if (tag === SET_TAG) {
-          const set = keep(createSortedSet([]));
-          set.flags = words[cursor++];
-          set.hash = words[cursor++];
-          set.fingerprint = words[cursor++];
-          set.elements = decodeValues(words[cursor++]);
-          set.writtenElements = decodeKeys();
-          return set;
+    const decodeObject = (tag: number): ObjectValue => {
+      if (tag === BASE_TAG || tag === REFERENCE_TAG) {
+        const object = readRef(tag);
+        if (!isObjectValue(object)) {
+          throw new TlaError("A state refers to an object of another kind than it holds there.");
         }
-        if (tag === TEXT_UNITS_TAG) {
-          const flags = words[cursor++];
-          const hash = words[cursor++];
-          const fingerprint = words[cursor++];
-          const value = keep(new TextUnits(strings[words[cursor++]]));
-          value.flags = flags;
-          value.hash = hash;
-          value.fingerprint = fingerprint;
-          return value;
-        }
-        if (tag === PAGE_TAG) return keep(decodePage());
-        if (tag === CANONICAL_OUT_TAG) {
-          const numbers = readInts() ?? new Int32Array(4);
-          const weakMaps = readInts() ?? new Int32Array(0);
-          return keep(createCanonicalOut(numbers, weakMaps, readInts() ?? new Int32Array(0)));
-        }
-        if (tag !== LAZY_FUNCTION_TAG) return keep(decodeFunction(tag));
+        return object;
+      }
+      const slot = objects.length;
+      objects.push(PENDING);
+      cursor++;
+      if (tag === SET_TAG) {
+        const set = createSortedSet([]);
+        objects[slot] = set;
+        set.flags = words[cursor++];
+        set.hash = words[cursor++];
+        set.fingerprint = words[cursor++];
+        set.elements = decodeValues(words[cursor++]);
+        set.writtenElements = decodeKeys();
+        return set;
+      }
+      if (tag === TEXT_UNITS_TAG) {
         const flags = words[cursor++];
-        const count = words[cursor++];
-        const boundTupleLengths =
-          count === -1
-            ? undefined
-            : Array.from({ length: count }, () => {
-                const length = words[cursor++];
-                return length === -1 ? undefined : length;
-              });
-        const enumerated = decodeFunction(words[cursor++]);
-        const lazy: LazyFunctionValue = {
-          kind: "LazyFunction",
-          domain: getDomain(enumerated),
-          source: undefined,
-          boundTupleLengths,
-          isApplicationObserved: false,
-          apply: (argument) => applyFunction(enumerated, argument),
-          enumerated,
-          flags,
-        };
-        return keep(lazy);
-      });
+        const hash = words[cursor++];
+        const fingerprint = words[cursor++];
+        const value = new TextUnits(strings[words[cursor++]]);
+        objects[slot] = value;
+        value.flags = flags;
+        value.hash = hash;
+        value.fingerprint = fingerprint;
+        return value;
+      }
+      if (tag === PAGE_TAG) {
+        const page = decodePage();
+        objects[slot] = page;
+        return page;
+      }
+      if (tag === CANONICAL_OUT_TAG) {
+        const numbers = readInts() ?? new Int32Array(4);
+        const weakMaps = readInts() ?? new Int32Array(0);
+        const out = createCanonicalOut(numbers, weakMaps, readInts() ?? new Int32Array(0));
+        objects[slot] = out;
+        return out;
+      }
+      if (tag !== LAZY_FUNCTION_TAG) {
+        const fn = decodeFunction(tag);
+        objects[slot] = fn;
+        return fn;
+      }
+      const flags = words[cursor++];
+      const count = words[cursor++];
+      const boundTupleLengths =
+        count === -1
+          ? undefined
+          : Array.from({ length: count }, () => {
+              const length = words[cursor++];
+              return length === -1 ? undefined : length;
+            });
+      const enumerated = decodeFunction(words[cursor++]);
+      const lazy: LazyFunctionValue = {
+        kind: "LazyFunction",
+        domain: getDomain(enumerated),
+        source: undefined,
+        boundTupleLengths,
+        isApplicationObserved: false,
+        apply: (argument) => applyFunction(enumerated, argument),
+        enumerated,
+        flags,
+      };
+      objects[slot] = lazy;
+      return lazy;
+    };
     const decodeValue = (): Value => {
       const tag = words[cursor];
       switch (tag) {

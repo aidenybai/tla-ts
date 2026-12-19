@@ -106,9 +106,22 @@ export const markDeferredBodyBuilt = (definition: Definition) => {
 
 export const EMPTY_LAZY_PARAMS: OperatorParam[] = [];
 
+const hashDefName = (name: string): number => {
+  const len = name.length;
+  let h = (2166136261 ^ len) | 0;
+  if (len <= 16) {
+    for (let i = 0; i < len; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  } else {
+    for (let i = 0; i < 8; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+    for (let i = len - 8; i < len; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  }
+  return h;
+};
+
 export class LazyDefinitionNameTable {
   readonly definitions: readonly Definition[];
-  readonly byName: Map<string, number>;
+  readonly #slots: Int32Array;
+  readonly #mask: number;
   readonly uniqueCount: number;
   readonly hasLocal: boolean;
   readonly hasNonIdentifierName: boolean;
@@ -117,7 +130,12 @@ export class LazyDefinitionNameTable {
   constructor(definitions: readonly Definition[]) {
     this.definitions = definitions;
     const len = definitions.length;
-    const byName = new Map<string, number>();
+    let cap = 16;
+    const needed = len * 2;
+    while (cap < needed) cap <<= 1;
+    const mask = cap - 1;
+    const slots = new Int32Array(cap);
+    let uniqueCount = 0;
     let hasLocal = false;
     let hasNonIdentifierName = false;
     let hasBang = false;
@@ -134,22 +152,45 @@ export class LazyDefinitionNameTable {
         }
         if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
       }
-      byName.set(name, index);
+      let slot = hashDefName(name) & mask;
+      for (;;) {
+        const entry = slots[slot];
+        if (entry === 0) {
+          slots[slot] = index + 1;
+          uniqueCount++;
+          break;
+        }
+        if (definitions[entry - 1].name === name) {
+          slots[slot] = index + 1;
+          break;
+        }
+        slot = (slot + 1) & mask;
+      }
     }
-    this.byName = byName;
-    this.uniqueCount = byName.size;
+    this.#slots = slots;
+    this.#mask = mask;
+    this.uniqueCount = uniqueCount;
     this.hasLocal = hasLocal;
     this.hasNonIdentifierName = hasNonIdentifierName;
     this.hasBang = hasBang;
   }
 
   getIndex(name: string): number {
-    return this.byName.get(name) ?? -1;
+    const slots = this.#slots;
+    const mask = this.#mask;
+    const defs = this.definitions;
+    let slot = hashDefName(name) & mask;
+    for (;;) {
+      const entry = slots[slot];
+      if (entry === 0) return -1;
+      if (defs[entry - 1].name === name) return entry - 1;
+      slot = (slot + 1) & mask;
+    }
   }
 
   get(name: string): Definition | undefined {
-    const index = this.byName.get(name);
-    return index === undefined ? undefined : this.definitions[index];
+    const index = this.getIndex(name);
+    return index === -1 ? undefined : this.definitions[index];
   }
 }
 

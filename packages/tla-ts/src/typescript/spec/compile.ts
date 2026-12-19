@@ -3915,7 +3915,7 @@ export const compileToJsTla = (
     )?.warning;
     if (warning !== undefined) throw warning.stop;
     const moduleKeys = getModuleKeys(loaded, system);
-    if (canUseProgramImage && loaded.length >= 2) {
+    if (canUseProgramImage && loaded.length >= 1) {
       const candidateIds = moduleKeys.map(getModuleId);
       const candidateSteps = isRunningAgents
         ? model.agentSteps
