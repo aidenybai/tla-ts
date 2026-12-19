@@ -125,7 +125,7 @@ import {
 import { getSanyName } from "./root-key";
 import { createRuntime, type ExportChecks } from "./runtime";
 import { ExportTables } from "./export-tables";
-import { getSanyStandardModules } from "./sany/modules";
+import { getSanyStandardModuleText, hasSanyStandardModule } from "./sany/standard-loader";
 import {
   CORE_OPERATORS,
   getJavaOverrides,
@@ -352,6 +352,30 @@ export class LayeredDefinitions implements Map<string, Definition> {
     return undefined;
   }
 
+  getArity(key: string): number | undefined {
+    const found = this.lookup.get(key);
+    if (found !== undefined) return found.kind === "Operator" ? found.params.length : 0;
+    const layers = this.layers;
+    const layerCount = layers.length;
+    if (layerCount === 0) return undefined;
+    const keyLen = key.length;
+    if (keyLen === 0) return undefined;
+    const last = key.charCodeAt(keyLen - 1);
+    for (let i = 0; i < layerCount; i++) {
+      const layer = layers[i];
+      if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
+        const name = key.slice(0, keyLen - layer.suffixLen);
+        if (layer.deleted?.has(name)) return undefined;
+        return layer.table.getArity(name);
+      }
+    }
+    return undefined;
+  }
+
+  getMaterialized(key: string): Definition | undefined {
+    return this.lookup.get(key);
+  }
+
   has(key: string): boolean {
     if (this.lookup.has(key)) return true;
     const layers = this.layers;
@@ -436,6 +460,26 @@ export class LayeredDefinitions implements Map<string, Definition> {
       const deleted = layer.deleted;
       const meta = getLazyDefinitionList(defs);
       if (meta !== undefined) {
+        const preModuleNodes =
+          prefix === "ModuleNode" ? meta.treeNameIndex?.moduleNodeNames : undefined;
+        if (preModuleNodes !== undefined) {
+          for (let j = 0; j < preModuleNodes.length; j++) {
+            const name = preModuleNodes[j];
+            if (deleted === undefined || !deleted.has(name)) visit(`${name}${suffix}`);
+          }
+          const extraDefs = meta.extraDefs;
+          for (let j = 0; j < extraDefs.length; j++) {
+            const name = extraDefs[j].name;
+            if (
+              name.charCodeAt(0) === prefixFirst &&
+              name.startsWith(prefix) &&
+              (deleted === undefined || !deleted.has(name))
+            ) {
+              visit(`${name}${suffix}`);
+            }
+          }
+          continue;
+        }
         const getNameAt = meta.getNameAt;
         const len = defs.length;
         if (deleted === undefined || deleted.size === 0) {
@@ -625,6 +669,111 @@ export class LayeredDefinitions implements Map<string, Definition> {
   readonly [Symbol.toStringTag] = "Map";
 }
 
+interface LazyReplacedEntry {
+  readonly definitions: readonly Definition[];
+  readonly index: number;
+}
+
+class LazyReplacedDefinitions implements Map<string, Definition> {
+  private readonly own = new Map<string, Definition>();
+  private readonly lazy = new Map<string, LazyReplacedEntry>();
+
+  get size(): number {
+    return this.own.size + this.lazy.size;
+  }
+
+  has(key: string): boolean {
+    return this.own.has(key) || this.lazy.has(key);
+  }
+
+  get(key: string): Definition | undefined {
+    const found = this.own.get(key);
+    if (found !== undefined) return found;
+    const entry = this.lazy.get(key);
+    if (entry === undefined) return undefined;
+    const def = entry.definitions[entry.index];
+    this.lazy.delete(key);
+    this.own.set(key, def);
+    return def;
+  }
+
+  set(key: string, value: Definition): this {
+    this.lazy.delete(key);
+    this.own.set(key, value);
+    return this;
+  }
+
+  setLazy(key: string, definitions: readonly Definition[], index: number): this {
+    this.own.delete(key);
+    this.lazy.set(key, { definitions, index });
+    return this;
+  }
+
+  getOrInsert(key: string, defaultValue: Definition): Definition {
+    const existing = this.get(key);
+    if (existing !== undefined) return existing;
+    this.set(key, defaultValue);
+    return defaultValue;
+  }
+
+  getOrInsertComputed(key: string, callback: (key: string) => Definition): Definition {
+    const existing = this.get(key);
+    if (existing !== undefined) return existing;
+    const value = callback(key);
+    this.set(key, value);
+    return value;
+  }
+
+  delete(key: string): boolean {
+    return this.own.delete(key) || this.lazy.delete(key);
+  }
+
+  clear(): void {
+    this.own.clear();
+    this.lazy.clear();
+  }
+
+  *keys(): MapIterator<string> {
+    yield* this.own.keys();
+    yield* this.lazy.keys();
+  }
+
+  *values(): MapIterator<Definition> {
+    yield* this.own.values();
+    for (const [key, entry] of [...this.lazy.entries()]) {
+      const def = entry.definitions[entry.index];
+      this.lazy.delete(key);
+      this.own.set(key, def);
+      yield def;
+    }
+  }
+
+  *entries(): MapIterator<[string, Definition]> {
+    yield* this.own.entries();
+    for (const [key, entry] of [...this.lazy.entries()]) {
+      const def = entry.definitions[entry.index];
+      this.lazy.delete(key);
+      this.own.set(key, def);
+      yield [key, def];
+    }
+  }
+
+  [Symbol.iterator](): MapIterator<[string, Definition]> {
+    return this.entries();
+  }
+
+  forEach(
+    callbackfn: (value: Definition, key: string, map: Map<string, Definition>) => void,
+    thisArg?: unknown,
+  ): void {
+    for (const [key, value] of this.entries()) {
+      callbackfn.call(thisArg, value, key, this);
+    }
+  }
+
+  readonly [Symbol.toStringTag] = "Map";
+}
+
 interface LazyDefinitionLayer {
   readonly suffix: string;
   readonly definitions: LayeredDefinitions;
@@ -660,29 +809,120 @@ class LayeredSymbols implements Symbols {
     this.fallback = fallback;
   }
 
-  private hasInLazyOrParent(key: string): boolean {
+  private hasOwnInLazy(key: string): boolean {
     const lazy = this.lazy;
-    if (lazy !== undefined) {
-      const mapLayer = lazy.mapLayer;
-      if (mapLayer !== undefined) {
-        if (
-          mapLayer.table.getIndex(key) !== -1 &&
-          (mapLayer.deleted?.has(key) !== true || lazy.definitions.own.has(`${key}${lazy.suffix}`))
-        ) {
-          return true;
-        }
-        if (
-          lazy.replacedDefinitions.size > 0 &&
-          lazy.replacedDefinitions.has(`${key}${lazy.suffix}`)
-        ) {
-          return true;
-        }
+    if (lazy === undefined) return false;
+    const mapLayer = lazy.mapLayer;
+    if (mapLayer !== undefined) {
+      if (
+        mapLayer.table.getIndex(key) !== -1 &&
+        (mapLayer.deleted?.has(key) !== true || lazy.definitions.own.has(`${key}${lazy.suffix}`))
+      ) {
+        return true;
+      }
+      if (
+        lazy.replacedDefinitions.size > 0 &&
+        lazy.replacedDefinitions.has(`${key}${lazy.suffix}`)
+      ) {
+        return true;
+      }
+      return false;
+    }
+    const fullKey = `${key}${lazy.suffix}`;
+    return lazy.definitions.has(fullKey) || lazy.replacedDefinitions.has(fullKey);
+  }
+
+  private hasInLazyOrParent(key: string): boolean {
+    if (this.hasOwnInLazy(key)) return true;
+    return this.parent?.has(key) === true;
+  }
+
+  getRootKey(name: string): string | undefined {
+    const owned = this.own.get(name);
+    if (owned !== undefined) {
+      return owned.kind !== "Theorem" && !(owned.kind === "Builtin" && owned.arity > 0)
+        ? owned.key
+        : undefined;
+    }
+    if (this.lazy !== undefined && this.hasOwnInLazy(name)) {
+      return `${name}${this.lazy.suffix}`;
+    }
+    if (this.parent !== undefined) {
+      if (this.parent instanceof LayeredSymbols) {
+        const inherited = this.parent.getRootKey(name);
+        if (inherited !== undefined) return inherited;
+        if (this.parent.has(name)) return undefined;
       } else {
-        const fullKey = `${key}${lazy.suffix}`;
-        if (lazy.definitions.has(fullKey) || lazy.replacedDefinitions.has(fullKey)) return true;
+        const inherited = this.parent.get(name);
+        if (inherited !== undefined) {
+          return inherited.kind !== "Theorem" &&
+            !(inherited.kind === "Builtin" && inherited.arity > 0)
+            ? inherited.key
+            : undefined;
+        }
       }
     }
-    return this.parent?.has(key) === true;
+    const fb = this.fallback?.get(name);
+    if (fb !== undefined) {
+      return fb.kind !== "Theorem" && !(fb.kind === "Builtin" && fb.arity > 0) ? fb.key : undefined;
+    }
+    return undefined;
+  }
+
+  isBuiltin(name: string): boolean {
+    const owned = this.own.get(name);
+    if (owned !== undefined) return owned.kind === "Builtin";
+    if (this.lazy !== undefined && this.hasOwnInLazy(name)) return false;
+    if (this.parent !== undefined) {
+      if (this.parent instanceof LayeredSymbols) {
+        if (this.parent.has(name)) return this.parent.isBuiltin(name);
+      } else {
+        const inherited = this.parent.get(name);
+        if (inherited !== undefined) return inherited.kind === "Builtin";
+      }
+    }
+    return this.fallback?.get(name)?.kind === "Builtin";
+  }
+
+  isTheorem(name: string): boolean {
+    const owned = this.own.get(name);
+    if (owned !== undefined) return owned.kind === "Theorem";
+    if (this.lazy !== undefined && this.hasOwnInLazy(name)) return false;
+    if (this.parent !== undefined) {
+      if (this.parent instanceof LayeredSymbols) {
+        if (this.parent.has(name)) return this.parent.isTheorem(name);
+      } else {
+        const inherited = this.parent.get(name);
+        if (inherited !== undefined) return inherited.kind === "Theorem";
+      }
+    }
+    return this.fallback?.get(name)?.kind === "Theorem";
+  }
+
+  getDefinitionArity(name: string): number | undefined {
+    const owned = this.own.get(name);
+    if (owned !== undefined) return owned.kind === "Definition" ? owned.arity : undefined;
+    const lazy = this.lazy;
+    if (lazy !== undefined && this.hasOwnInLazy(name)) {
+      const mapLayer = lazy.mapLayer;
+      if (mapLayer !== undefined && mapLayer.deleted?.has(name) !== true) {
+        return mapLayer.table.getArity(name);
+      }
+      const sym = this.get(name);
+      return sym?.kind === "Definition" ? sym.arity : undefined;
+    }
+    if (this.parent !== undefined) {
+      if (this.parent instanceof LayeredSymbols) {
+        if (this.parent.has(name)) return this.parent.getDefinitionArity(name);
+      } else {
+        const inherited = this.parent.get(name);
+        if (inherited !== undefined) {
+          return inherited.kind === "Definition" ? inherited.arity : undefined;
+        }
+      }
+    }
+    const fb = this.fallback?.get(name);
+    return fb?.kind === "Definition" ? fb.arity : undefined;
   }
 
   isEmpty(): boolean {
@@ -781,6 +1021,29 @@ class LayeredSymbols implements Symbols {
     const inherited = this.parent?.get(key);
     if (inherited !== undefined) return inherited;
     return this.fallback?.get(key);
+  }
+
+  getLazySimpleDefinition(
+    name: string,
+  ): { key: string; definitions: readonly Definition[]; index: number } | undefined {
+    if (this.own.has(name)) return undefined;
+    const lazy = this.lazy;
+    if (lazy !== undefined) {
+      const mapLayer = lazy.mapLayer;
+      if (mapLayer !== undefined) {
+        const index = mapLayer.table.getIndex(name);
+        if (index !== -1 && mapLayer.deleted?.has(name) !== true) {
+          const key = `${name}${lazy.suffix}`;
+          if (!lazy.definitions.own.has(key)) {
+            return { key, definitions: mapLayer.definitions, index };
+          }
+          return undefined;
+        }
+      }
+    }
+    return this.parent instanceof LayeredSymbols
+      ? this.parent.getLazySimpleDefinition(name)
+      : undefined;
   }
 
   has(key: string): boolean {
@@ -916,13 +1179,18 @@ class RootKeyMap implements Pick<ReadonlyMap<string, string>, "get" | "has"> {
     const post = this.postOverrides.get(name);
     if (post !== undefined) return post;
     if (name !== "<=" && name !== ">=") {
-      const symbol = this.visible.get(name);
-      if (
-        symbol !== undefined &&
-        symbol.kind !== "Theorem" &&
-        !(symbol.kind === "Builtin" && symbol.arity > 0)
-      ) {
-        return symbol.key;
+      if (this.visible instanceof LayeredSymbols) {
+        const rootKey = this.visible.getRootKey(name);
+        if (rootKey !== undefined) return rootKey;
+      } else {
+        const symbol = this.visible.get(name);
+        if (
+          symbol !== undefined &&
+          symbol.kind !== "Theorem" &&
+          !(symbol.kind === "Builtin" && symbol.arity > 0)
+        ) {
+          return symbol.key;
+        }
       }
     }
     return this.preOverrides.get(name);
@@ -1241,7 +1509,7 @@ export const createEnvironment = (
   );
   const standardExports = new Map<string, Symbols>();
   const standardSources = new Map<string, LinkedModule>();
-  const replacedDefinitions = new Map<string, Definition>();
+  const replacedDefinitions = new LazyReplacedDefinitions();
   const getReplacedLevelDefinition = (key: string, name: string) =>
     getSignatureLevels(name) === undefined ? replacedDefinitions.get(key) : undefined;
   // SANY levels the source definition of an operator that a Java override replaces.
@@ -1608,7 +1876,7 @@ export const createEnvironment = (
     }
     const source =
       order.getLoadedSource(name) ??
-      getSanyStandardModules(runtime.version).get(name) ??
+      getSanyStandardModuleText(name, runtime.version) ??
       (typeof options.source === "string" ? extractModule(options.source, name) : undefined);
     if (source === undefined) throw createMissingModuleError(name, importer);
     const module = order.parseFile(source, name);
@@ -1743,22 +2011,38 @@ export const createEnvironment = (
     const isAnnotated =
       ANNOTATED_OVERRIDE_MODULES.has(name) || options.overriddenModules?.has(name) === true;
     let definitionNames: readonly string[];
-    if (options.natives === undefined) {
+    if (options.natives === undefined || name !== "ProgramCode") {
       definitionNames = [];
     } else {
       const modDefs = linked.module.definitions;
       const lazyMeta = getLazyDefinitionList(modDefs);
       if (lazyMeta !== undefined) {
-        const getNameAt = lazyMeta.getNameAt;
-        const len = modDefs.length;
-        // eslint-disable-next-line unicorn/no-new-array
-        const names = new Array<string>(len);
-        for (let index = 0; index < len; index++) names[index] = getNameAt(index);
-        definitionNames = names;
+        const preCPrefix = lazyMeta.treeNameIndex?.cPrefixNames;
+        if (preCPrefix !== undefined) {
+          const names: string[] = [];
+          for (let index = 0; index < preCPrefix.length; index++) names.push(preCPrefix[index]);
+          const extraDefs = lazyMeta.extraDefs;
+          for (let index = 0; index < extraDefs.length; index++) {
+            const defName = extraDefs[index].name;
+            if (defName.charCodeAt(0) === 67) names.push(defName);
+          }
+          definitionNames = names;
+        } else {
+          const getNameAt = lazyMeta.getNameAt;
+          const len = modDefs.length;
+          const names: string[] = [];
+          for (let index = 0; index < len; index++) {
+            const defName = getNameAt(index);
+            if (defName.charCodeAt(0) === 67) names.push(defName);
+          }
+          definitionNames = names;
+        }
       } else {
         definitionNames = modDefs.map((definition) => definition.name);
       }
     }
+    const lazyVisible =
+      !isAnnotated && linked.visible instanceof LayeredSymbols ? linked.visible : undefined;
     for (const operator of getJavaOverrides(
       name,
       print,
@@ -1771,6 +2055,15 @@ export const createEnvironment = (
       definitionNames,
       options.natives,
     ) ?? []) {
+      if (lazyVisible !== undefined) {
+        const lazyDef = lazyVisible.getLazySimpleDefinition(operator.name);
+        if (lazyDef !== undefined) {
+          replacedDefinitions.setLazy(lazyDef.key, lazyDef.definitions, lazyDef.index);
+          builtins.set(lazyDef.key, operator);
+          definitions.delete(lazyDef.key);
+          continue;
+        }
+      }
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") continue;
       if (symbol.arity !== operator.arity && isAnnotated) continue;
@@ -1798,7 +2091,7 @@ export const createEnvironment = (
   const getStandardDefinition = (builtin: string) => {
     const source = getStandardModule(builtin);
     const key =
-      source !== undefined && getSanyStandardModules(runtime.version).has(source)
+      source !== undefined && hasSanyStandardModule(source, runtime.version)
         ? getStandardSource(source).visible.get(builtin)?.key
         : builtin;
     return key === undefined ? undefined : replacedDefinitions.get(key);
@@ -3569,11 +3862,10 @@ export const createEnvironment = (
           operator: "_TLCTraceSilent",
           constants: { _TLCTraceFile: traceFile },
         };
-  const standardModules = getSanyStandardModules(runtime.version);
   const isLateLinkable = (name: string, visited: Set<string>): boolean => {
     if (visited.has(name) || linkedModules.has(name)) return true;
     visited.add(name);
-    const standardText = standardModules.get(name);
+    const standardText = getSanyStandardModuleText(name, runtime.version);
     const text = order.getLoadedSource(name) ?? standardText;
     if (text === undefined || options.loadClass?.(name) !== undefined) return false;
     const module = order.parseFile(text, name);
@@ -3634,10 +3926,17 @@ export const createEnvironment = (
     }
     for (const constant of linkedRoot.constants) postOverrides.set(constant.name, constant.key);
     const rootKeyMap = new RootKeyMap(linkedRoot.visible, preOverrides, postOverrides);
+    const layeredRootVisible =
+      linkedRoot.visible instanceof LayeredSymbols ? linkedRoot.visible : undefined;
     for (const key of builtins.keys()) {
       const name = getKeyName(key);
       const sanyName = getSanyName(name);
-      if (linkedRoot.visible.get(name)?.kind !== "Builtin" && !rootKeyMap.has(sanyName)) {
+      if (
+        !rootKeyMap.has(sanyName) &&
+        (layeredRootVisible !== undefined
+          ? !layeredRootVisible.isBuiltin(name)
+          : linkedRoot.visible.get(name)?.kind !== "Builtin")
+      ) {
         postOverrides.set(sanyName, name);
       }
     }
@@ -3762,6 +4061,16 @@ export const createEnvironment = (
     ),
     javaValues,
     order,
+    getDefinitionArity: (key) => definitions.getArity(key),
+    getMaterializedDefinition: (key) => definitions.getMaterialized(key),
+    isRootTheorem:
+      linkedRoot.visible instanceof LayeredSymbols
+        ? (name) => (linkedRoot.visible as LayeredSymbols).isTheorem(name)
+        : undefined,
+    getRootDefinitionArity:
+      linkedRoot.visible instanceof LayeredSymbols
+        ? (name) => (linkedRoot.visible as LayeredSymbols).getDefinitionArity(name)
+        : undefined,
   });
   const constants = applied.constants;
   const bodyValues = applied.bodyValues;
@@ -3963,7 +4272,8 @@ export const createEnvironment = (
   }
   const getSubstitute = (key: string) => {
     const target = substitutions.get(key);
-    const definition = target === undefined ? undefined : definitions.get(target);
+    if (target === undefined || definitions.getArity(target) !== 0) return undefined;
+    const definition = definitions.get(target);
     return definition?.kind === "Function" ||
       (definition?.kind === "Operator" && definition.params.length === 0)
       ? definition
@@ -4224,16 +4534,19 @@ export const createEnvironment = (
                 upperOwns[0] === coreOperatorMap;
               const singleUpperOwn =
                 upperLazies.length === 0 && upperOwns.length === 1 ? upperOwns[0] : undefined;
+              const skipUpperNameCheck =
+                !hasUpper || (isOnlyCoreUpper && !lazy.table.hasNonIdentifierName);
               const getNameAt = lazyMeta?.getNameAt;
               for (let index = 0; index < zeroCount; index++) {
                 const pos = positions[index];
-                const defName =
-                  defs !== undefined
-                    ? defs[index].name
-                    : getNameAt !== undefined
-                      ? getNameAt(pos)
-                      : modDefs[pos].name;
-                if (hasUpper) {
+                let defName: string | undefined;
+                if (!skipUpperNameCheck) {
+                  defName =
+                    defs !== undefined
+                      ? defs[index].name
+                      : getNameAt !== undefined
+                        ? getNameAt(pos)
+                        : modDefs[pos].name;
                   if (isOnlyCoreUpper) {
                     const firstChar = defName.charCodeAt(0);
                     if (
@@ -4279,7 +4592,14 @@ export const createEnvironment = (
                   }
                 }
                 const def = defs !== undefined ? defs[index] : modDefs[pos];
-                if (!processEntry(`${defName}${suffix}`, def, false, isInheritedLayer)) {
+                const resolvedName =
+                  defName ??
+                  (defs !== undefined
+                    ? defs[index].name
+                    : getNameAt !== undefined
+                      ? getNameAt(pos)
+                      : modDefs[pos].name);
+                if (!processEntry(`${resolvedName}${suffix}`, def, false, isInheritedLayer)) {
                   return undefined;
                 }
               }

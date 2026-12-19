@@ -1,3 +1,4 @@
+import ts from "@typescript/typescript6";
 import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -1035,6 +1036,68 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("No error has been found");
   });
+
+  it.each([
+    [
+      "A",
+      "body()",
+      "function () {\n  return this ?? 0;\n}",
+      0,
+      'tla-ts calls read with A := {0, 1, 2}; Self := {0, 1, 2}; Box<A> := import("./box.ts").gen(self, body), import("./box.ts").gen(body); callbacks as tables of no argument\n',
+    ],
+    [
+      "Generator<never, A, never>",
+      "body().next().value",
+      "function* () {\n  return this ?? 0;\n}",
+      75,
+      "tla-ts calls no read: its parameter box takes values it can't list: unique symbol isn't finite: use a union of literals, or records, tuples, and sets of them\n",
+    ],
+  ])(
+    "calls a constructor whose rest parameter is a union of tuples only with the argument lists TypeScript allows, where its body returns %s",
+    (returned, read, value, status, shown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "box.ts"),
+        `const TypeId: unique symbol = Symbol.for("Box");\n\nexport interface Box<A> {\n  readonly [TypeId]: typeof TypeId;\n  readonly value: A;\n}\n\nexport type Gen = <Self, A>(\n  ...args: [self: Self, body: (this: Self) => ${returned}] | [body: () => ${returned}]\n) => Box<A>;\n\nexport const gen: Gen = (...args) => {\n  const body = args.length === 1 ? args[0] : args[1].bind(args[0]);\n  return { [TypeId]: TypeId, value: ${read} };\n};\n`,
+      );
+      writeFileSync(
+        join(directory, "read.ts"),
+        'import { type Box } from "./box.ts";\n\nexport const read = <A>(box: Box<A>): A => box.value;\n',
+      );
+      writeFileSync(join(directory, "call.ts"), 'import { gen } from "./box.ts";\n\ngen();\n');
+      const program = ts.createProgram([join(directory, "call.ts")], {
+        strict: true,
+        noEmit: true,
+        allowImportingTsExtensions: true,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.NodeNext,
+      });
+      expect(ts.getPreEmitDiagnostics(program).map((diagnostic) => diagnostic.code)).toEqual([
+        2345,
+      ]);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { gen } = await import(${JSON.stringify(pathToFileURL(join(directory, "box.ts")).href)});\nconst body = ${value};\nconst results = [];\nfor (const call of [() => gen(body), () => gen(1, body), () => gen()]) {\n  try {\n    results.push(call().value);\n  } catch (error) {\n    results.push(error.message);\n  }\n}\nconsole.log(JSON.stringify(results));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(
+        `[0,1,"Cannot read properties of undefined (reading 'bind')"]`,
+      );
+      const result = runCli(directory, ["-strictThrows", "read.ts"]);
+      expect(result.stdout).not.toContain("gen()");
+      expect(result.stdout).toContain(shown);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        status === 0
+          ? "No error has been found"
+          : "tla-ts can't check any export of read.ts: it calls no function that it exports",
+      );
+    },
+  );
 
   it.each([
     ["export const isEmpty = () => false;\n", 12],
@@ -2196,6 +2259,22 @@ export const describe = (
         "undefined",
         0,
         '"first resolves to undefined, outside its declared return type Promise<string>"',
+      ],
+      [
+        "shout.ts",
+        "export const shout = async (load: (id: 1 | 2) => Promise<string | undefined>): Promise<string> => {\n  const name = await load(1);\n  return name.toUpperCase();\n};\n",
+        "shout(async () => undefined)",
+        "TypeError: Cannot read properties of undefined (reading 'toUpperCase')",
+        10,
+        '"shout rejects: TypeError: Cannot read properties of undefined (reading \'toUpperCase\')"\n[ function |-> "shout",\n  arguments |-> <<[promised |-> [callback |-> <<Undefined, Undefined>>]]>>,\n  at |-> "shout.ts:1" ]',
+      ],
+      [
+        "settle.ts",
+        "export const settle = async <T>(load: () => Promise<T | undefined>): Promise<string> => String((await load()).valueOf());\n",
+        "settle(async () => undefined)",
+        "TypeError: Cannot read properties of undefined (reading 'valueOf')",
+        10,
+        '"settle rejects: TypeError: Cannot read properties of undefined (reading \'valueOf\')"\n[ function |-> "settle",\n  arguments |-> <<[promised |-> [callback |-> (Undefined :> Undefined)]]>>,\n  at |-> "settle.ts:1" ]',
       ],
     ])("agrees with Node on %s", (file, source, call, settled, status, shown) => {
       const directory = copyFixtures("passing");
