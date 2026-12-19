@@ -808,6 +808,23 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     ]);
   });
 
+  it.each([
+    ["{{1}, {2, 3}, {4}, {5}}", "0", "the set {2, 3} with the value:\n0"],
+    ["{9, 3, 7, 1, 5, 8}", "{}", "integer 5 with non-integer:\n{}"],
+    ["(1..4) \\X (1..5)", "{}", "the function <<4, 2>> with the value:\n{}"],
+    ["1..1000", "{}", "integer 673 with non-integer:\n{}"],
+  ])(
+    "searches RandomSubset(4, %s) in the order it drew, as TLC's unsorted SetEnumValue does",
+    async (set, probe, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Randomization\nVARIABLE x\nInit == x = 0 /\\ ${probe} \\in RandomSubset(4, ${set})\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+        seed: 5n,
+      });
+      expect(result.failure?.message).toBe(`Attempted to check equality of ${message}`);
+    },
+  );
+
   it("draws once for a constant TLCEval in the next-state relation", async () => {
     const result = await check({
       source:
