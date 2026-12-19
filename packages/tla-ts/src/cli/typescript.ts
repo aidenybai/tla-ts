@@ -877,6 +877,19 @@ const tryLoadCachedEntry = async (
   }
   const host = image.hasProcessWord ? getLiveHostProcess() : undefined;
   const nextParts = patchProgramHostProcess(programImage.parts, host, resolve(resolvedPath));
+  let hostProcessPatch: readonly [string, string] | undefined;
+  if (nextParts !== programImage.parts) {
+    for (let i = 0; i < nextParts.length; i++) {
+      if (nextParts[i] !== programImage.parts[i]) {
+        const oldPart = programImage.parts[i];
+        const newPart = nextParts[i];
+        if (typeof oldPart === "string" && typeof newPart === "string") {
+          hostProcessPatch = [oldPart, newPart];
+        }
+        break;
+      }
+    }
+  }
   const runtime = await getJsTlaRuntime();
   const code = layOutLazyProgramCode(
     programImage.rows,
@@ -884,8 +897,11 @@ const tryLoadCachedEntry = async (
     programImage.shipped,
     programImage.texts,
     image.programImageKey,
-    nextParts === programImage.parts ? programImage.stringModuleBytes : undefined,
+    nextParts === programImage.parts || hostProcessPatch !== undefined
+      ? programImage.stringModuleBytes
+      : undefined,
     programImage.treeNameIndex,
+    hostProcessPatch,
   );
   const view = runtime.getView(programImage.viewNames, programImage.leafNames);
   const preparedModules = [

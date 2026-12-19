@@ -12,11 +12,13 @@ import {
   createModelValue,
   createScalarTuple,
   createSortedFunction,
+  createSortedRecord,
   createSortedSet,
   type FunctionValue,
   getDomain,
   getDomainInterval,
   getDomainOfInterval,
+  getRecordShape,
   isLazyValueExpanded,
   type LazyFunctionValue,
   setFunctionClass,
@@ -44,6 +46,8 @@ const LIST_TAG = 14;
 const CANONICAL_OUT_TAG = 15;
 const TEXT_UNITS_TAG = 16;
 const UNITS_TUPLE_TAG = 17;
+const SHARED_RECORD_DEF_TAG = 18;
+const SHARED_RECORD_REF_TAG = 19;
 
 const FUNCTION_CLASSES: FunctionValue["functionClass"][] = [undefined, "tuple", "record"];
 
@@ -92,6 +96,9 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
   const stringIndexes = new Map<string, number>();
   let objects = new Map<object, number>();
   let objectList: object[] = [];
+  let recordShapeIds = new Map<number, number>();
+  let recordDomainKeyIds = new Map<string, number>();
+  let recordDomainEntries: (readonly [shape: number, key: string | undefined])[] = [];
   let base: ObjectBase | undefined;
   const pushWord = (word: number) => {
     if (length === words.length) {
@@ -270,6 +277,57 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
         }
       }
     }
+    if (interval === undefined && value.functionClass === "record") {
+      const domain = value.domain;
+      const len = domain.length;
+      const shape = value.shape;
+      let domainId: number | undefined;
+      let domainKey: string | undefined;
+      let allStrings = shape > 0;
+      if (shape > 0) {
+        domainId = recordShapeIds.get(shape);
+      } else {
+        allStrings = true;
+        for (let i = 0; i < len; i++) {
+          if (typeof domain[i] !== "string") {
+            allStrings = false;
+            break;
+          }
+        }
+        if (allStrings) {
+          domainKey =
+            len === 0 ? "" : len === 1 ? (domain[0] as string) : (domain as string[]).join("\0");
+          domainId = recordDomainKeyIds.get(domainKey);
+        }
+      }
+      if (allStrings) {
+        if (domainId === undefined) {
+          if (shape > 0) {
+            domainKey =
+              len === 0 ? "" : len === 1 ? (domain[0] as string) : (domain as string[]).join("\0");
+            domainId = recordDomainKeyIds.get(domainKey);
+            if (domainId !== undefined) {
+              recordShapeIds.set(shape, domainId);
+            }
+          }
+        }
+        if (domainId !== undefined) {
+          pushWord(SHARED_RECORD_REF_TAG);
+          pushHeader(value.flags, value.hash, value.fingerprint);
+          pushWord(domainId);
+          return encodeValues(value.range) && encodeKeys(value.writtenKeys);
+        }
+        const nextId = recordDomainEntries.length;
+        if (shape > 0) recordShapeIds.set(shape, nextId);
+        if (domainKey !== undefined) recordDomainKeyIds.set(domainKey, nextId);
+        recordDomainEntries.push([shape, domainKey]);
+        pushWord(SHARED_RECORD_DEF_TAG);
+        pushHeader(value.flags, value.hash, value.fingerprint);
+        pushWord(len);
+        for (let i = 0; i < len; i++) pushString(domain[i] as string);
+        return encodeValues(value.range) && encodeKeys(value.writtenKeys);
+      }
+    }
     pushWord(interval === undefined ? FUNCTION_TAG : INTERVAL_FUNCTION_TAG);
     pushWord(FUNCTION_CLASSES.indexOf(value.functionClass));
     pushHeader(value.flags, value.hash, value.fingerprint);
@@ -307,6 +365,9 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
       const start = length;
       objects = new Map();
       objectList = [];
+      recordShapeIds = new Map();
+      recordDomainKeyIds = new Map();
+      recordDomainEntries = [];
       base = stateBase;
       for (let index = 0; index < state.length; index++) {
         if (!encodeValue(state[index])) {
@@ -320,11 +381,15 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
     encodeEach: (values) => {
       objects = new Map();
       objectList = [];
+      recordShapeIds = new Map();
+      recordDomainKeyIds = new Map();
+      recordDomainEntries = [];
       base = undefined;
       const kept: number[] = [];
       for (let index = 0; index < values.length; index++) {
         const start = length;
         const known = objectList.length;
+        const knownDomains = recordDomainEntries.length;
         if (encodeValue(values[index])) {
           kept.push(index);
           continue;
@@ -334,6 +399,12 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
           objects.delete(objectList[object]);
         }
         objectList.length = known;
+        for (let d = knownDomains; d < recordDomainEntries.length; d++) {
+          const entry = recordDomainEntries[d];
+          if (entry[0] > 0) recordShapeIds.delete(entry[0]);
+          if (entry[1] !== undefined) recordDomainKeyIds.delete(entry[1]);
+        }
+        recordDomainEntries.length = knownDomains;
       }
       count++;
       return kept;
@@ -359,6 +430,8 @@ export const createStateDecoder =
     const baseObjects = base?.objects;
     let cursor = 0;
     let objects: object[] = [];
+    let recordDomains: string[][] = [];
+    let recordShapes: number[] = [];
     const readRef = (tag: number): object => {
       const number = words[cursor + 1];
       cursor += 2;
@@ -501,6 +574,38 @@ export const createStateDecoder =
       return length === -1 ? undefined : decodeValues(length);
     };
     const decodeFunction = (tag: number) => {
+      if (tag === SHARED_RECORD_REF_TAG) {
+        const flags = words[cursor++];
+        const hash = words[cursor++];
+        const fingerprint = words[cursor++];
+        const domainId = words[cursor++];
+        const domain = recordDomains[domainId];
+        const shape = recordShapes[domainId];
+        const value = createSortedRecord(domain, decodeValues(domain.length), shape);
+        value.flags = flags;
+        value.hash = hash;
+        value.fingerprint = fingerprint;
+        value.writtenKeys = decodeKeys();
+        return value;
+      }
+      if (tag === SHARED_RECORD_DEF_TAG) {
+        const flags = words[cursor++];
+        const hash = words[cursor++];
+        const fingerprint = words[cursor++];
+        const len = words[cursor++];
+        // eslint-disable-next-line unicorn/no-new-array
+        const domain = new Array<string>(len);
+        for (let i = 0; i < len; i++) domain[i] = strings[words[cursor++]];
+        const shape = getRecordShape(domain);
+        recordDomains.push(domain);
+        recordShapes.push(shape);
+        const value = createSortedRecord(domain, decodeValues(len), shape);
+        value.flags = flags;
+        value.hash = hash;
+        value.fingerprint = fingerprint;
+        value.writtenKeys = decodeKeys();
+        return value;
+      }
       if (tag === UNITS_TUPLE_TAG) {
         const flags = words[cursor++];
         const hash = words[cursor++];
@@ -666,6 +771,8 @@ export const createStateDecoder =
     };
     return Array.from({ length: encoded.count }, () => {
       objects = [];
+      recordDomains = [];
+      recordShapes = [];
       const state = decodeValues(width);
       attachWalkLogs(state);
       objectLists.push(objects);

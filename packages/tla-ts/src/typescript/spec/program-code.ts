@@ -6,6 +6,7 @@ import type { ModuleTexts, PreparedModule } from "../../tlc/order";
 import {
   layOutLazyModule,
   layOutStoredModule,
+  patchCachedStringModuleDef,
   printStoredModule,
   type ShippedLayout,
 } from "./code-tree";
@@ -85,10 +86,19 @@ export const layOutLazyProgramCode = (
   cacheKey?: string,
   stringModuleBytes?: Uint8Array,
   treeNameIndex?: TreeNameIndex,
+  hostProcessPatch?: readonly [oldPart: string, newPart: string],
 ) => {
   const store = installCodeStore(rows);
   const letOwners: LetOwners = new WeakMap();
-  const cachedStringModule = decodeCachedStringModule(stringModuleBytes);
+  let cachedStringModule = decodeCachedStringModule(stringModuleBytes);
+  if (cachedStringModule !== undefined && hostProcessPatch !== undefined) {
+    cachedStringModule = patchCachedStringModuleDef(
+      cachedStringModule,
+      "ProgramHostProcess",
+      hostProcessPatch[0],
+      hostProcessPatch[1],
+    );
+  }
   const laidOut = layOutLazyModule(
     "ProgramCode",
     parts,
