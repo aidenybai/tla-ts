@@ -2036,6 +2036,43 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("names a function the file exports under another name by that name, as Node imports it", () => {
+    it.each([
+      [
+        "export",
+        'const inc = (n: 0 | 1 | 2) => {\n  if (n === 2) throw new Error("two");\n  return n + 1;\n};\nexport { inc as plusOne };\n',
+      ],
+      [
+        "module.exports",
+        'const inc = (n: 0 | 1 | 2) => {\n  if (n === 2) throw new Error("two");\n  return n + 1;\n};\nmodule.exports = { plusOne: inc };\n',
+      ],
+    ])("in what a stateless %s throws", (_kind, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "renamed.ts"), source);
+      writeFileSync(
+        join(directory, "node.cjs"),
+        'const renamed = require("./renamed.ts");\nconsole.log(JSON.stringify(Object.keys(renamed)));\n',
+      );
+      expect(runNode(directory, "node.cjs").stdout.trim()).toBe('["plusOne"]');
+      const result = runCli(directory, ["-strictThrows", "renamed.ts"]);
+      expect(result.stdout).toContain('"plusOne throws: two"');
+      expect(result.status).toBe(10);
+    });
+
+    it("in the trace of an action and the invariant it violates", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "renamed.ts"),
+        "let n = 0;\nconst step = (by: 1 | 2) => {\n  if (n < 3) n += by;\n};\nconst small = () => n < 3;\nexport { step as deposit, small as tiny };\n",
+      );
+      const result = runCli(directory, ["renamed.ts"]);
+      expect(result.stdout).toContain("Error: Invariant tiny is violated.");
+      expect(result.stdout).toMatch(/State 2: <deposit\([12]\) /);
+      expect(result.stdout).not.toContain("<step(");
+      expect(result.status).toBe(12);
+    });
+  });
+
   it("tells a program whose check overflows its stack, though Node runs it", () => {
     const directory = copyFixtures("passing");
     writeFileSync(

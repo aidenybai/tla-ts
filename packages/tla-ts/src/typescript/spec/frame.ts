@@ -1065,11 +1065,14 @@ export const frameModel = (
   };
   const helpers = declarations.filter((declared) => !isLet(declared));
   const commonJs = getCommonJsExports(sourceFile);
-  const commonJsLocals = new Set(commonJs.locals.values());
-  const listed = new Set([
+  const listedNames: (readonly [ts.Symbol, string])[] = [
     ...declarations.flatMap((declared) => {
       const symbol = getSymbol(declared.identifier);
-      return commonJsLocals.has(declared.name) && symbol !== undefined ? [symbol] : [];
+      return symbol === undefined
+        ? []
+        : [...commonJs.locals].flatMap((entry) =>
+            entry[1] === declared.name ? [[symbol, entry[0]] as const] : [],
+          );
     }),
     ...sourceFile.statements.flatMap((statement) =>
       isExportDeclaration(statement) &&
@@ -1081,7 +1084,7 @@ export const frameModel = (
             const local = element.isTypeOnly
               ? undefined
               : checker.getExportSpecifierLocalTargetSymbol(element);
-            return local === undefined ? [] : [local];
+            return local === undefined ? [] : [[local, element.name.text] as const];
           })
         : [],
     ),
@@ -1092,9 +1095,9 @@ export const frameModel = (
         isIdentifier(statement.expression)
           ? checker.getSymbolAtLocation(statement.expression)
           : undefined;
-      return local === undefined ? [] : [local];
+      return local === undefined ? [] : [[local, local.name] as const];
     }),
-  ]);
+  ];
   const getCalledSignature = (type: ts.Type, initializer?: ts.Expression) => {
     const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
@@ -1133,13 +1136,17 @@ export const frameModel = (
     tags: getTags(exported.tagged),
     label: exported.label,
   });
-  const isExportedDeclared = (declared: Declared) => {
+  const getExportNames = (declared: Declared) => {
     const symbol = getSymbol(declared.identifier);
-    return (
-      isExportAssignment(declared.declaration) ||
-      (ts.getCombinedModifierFlags(declared.declaration) & ts.ModifierFlags.Export) !== 0 ||
-      (symbol !== undefined && listed.has(symbol))
-    );
+    return [
+      ...new Set([
+        ...(isExportAssignment(declared.declaration) ||
+        (ts.getCombinedModifierFlags(declared.declaration) & ts.ModifierFlags.Export) !== 0
+          ? [declared.name]
+          : []),
+        ...listedNames.flatMap((entry) => (entry[0] === symbol ? [entry[1]] : [])),
+      ]),
+    ];
   };
   const getExported = (declared: Declared): Exported[] => {
     const declaration = declared.declaration;
@@ -1202,9 +1209,14 @@ export const frameModel = (
         ]
       : [];
   };
-  const boundExported = helpers.flatMap((declared) =>
-    isExportedDeclared(declared) ? getExported(declared) : [],
-  );
+  const boundExported = helpers.flatMap((declared) => {
+    const declaredNames = getExportNames(declared);
+    return declaredNames.length === 0
+      ? []
+      : getExported(declared).flatMap((definition) =>
+          declaredNames.map((name) => ({ ...definition, name })),
+        );
+  });
   // Node finds a module by its real path, from the real path of the file that imports it.
   const getPath = (file: ts.SourceFile) =>
     system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
@@ -1263,7 +1275,7 @@ export const frameModel = (
     return found?.body !== undefined &&
       found.asteriskToken !== undefined &&
       !boundDeclarations.has(declared.declaration) &&
-      isExportedDeclared(declared)
+      getExportNames(declared).length > 0
       ? [{ name: declared.name, node: found }]
       : [];
   });
@@ -1292,6 +1304,7 @@ export const frameModel = (
     string,
     { specifier: string; name: string; path: string; node: Exported["node"]; statement: ts.Node }
   >();
+  const exportNames = new Map<string, string>();
   for (const definition of exported) {
     const name = getExportName(definition.name);
     if (definition.imported !== undefined) {
@@ -1306,6 +1319,12 @@ export const frameModel = (
           ? definition.declaration.parent.parent
           : definition.declaration,
       });
+    } else if (
+      isIdentifier(definition.identifier) &&
+      definition.identifier.text !== definition.name
+    ) {
+      bindings.set(name, definition.identifier.text);
+      exportNames.set(name, definition.name);
     } else if (name !== definition.name) bindings.set(name, definition.name);
     definition.name = name;
   }
@@ -3703,7 +3722,10 @@ export const frameModel = (
         statement.moduleSpecifier.text === "react",
     );
   const getShownName = (definition: Exported) =>
-    definition.imported?.path ?? bindings.get(definition.name) ?? definition.name;
+    definition.imported?.path ??
+    exportNames.get(definition.name) ??
+    bindings.get(definition.name) ??
+    definition.name;
   const hooks = new Set(
     exported.filter(
       (definition) =>
@@ -4224,6 +4246,7 @@ export const frameModel = (
     notes,
     bindings,
     imported,
+    exportNames,
     constructors: calledPaths,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),

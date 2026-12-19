@@ -2434,6 +2434,7 @@ const planModel = (
     const binding = bindings.get(name);
     return (
       today.imported.get(binding ?? "")?.path ??
+      today.exportNames.get(name) ??
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
@@ -2792,7 +2793,7 @@ const planModel = (
     const definition = definitions.get(name);
     const bounds = getBounds(name, definition?.kind === "Operator" ? definition.body : undefined);
     addCheckedFunction(name, bounds);
-    const shownName = bindings.get(name) ?? name;
+    const shownName = getShownName(name);
     const outcome = isStrict ? "CheckText" : "OutcomeText";
     const mount = define(
       "Mount",
