@@ -69,12 +69,15 @@ const Page = (props: PageProps) => {
                   <Live.Trajectory />
                 </Section.Root>
               </Live.Root>
-              <BugCards bugs={topBugs} />
-              <BugIndex.Root bugs={listings}>
-                <BugIndex.Tabs />
-                <BugIndex.Search />
-                <BugIndex.List />
-              </BugIndex.Root>
+              <Section.Root>
+                <Section.Title>Found by TLA-ts</Section.Title>
+                <BugCards bugs={topBugs} />
+                <BugIndex.Root bugs={listings}>
+                  <BugIndex.Tabs />
+                  <BugIndex.Search />
+                  <BugIndex.List />
+                </BugIndex.Root>
+              </Section.Root>
             </Docs.Body>
           </>
         )}
