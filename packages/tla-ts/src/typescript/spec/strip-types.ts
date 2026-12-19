@@ -226,7 +226,7 @@ const isDeclare = (node: ts.Node): boolean => {
   return false;
 };
 
-const isUninstantiated = (node: ts.Node): boolean => {
+export const isUninstantiated = (node: ts.Node): boolean => {
   if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) return true;
   if (!isModuleDeclaration(node) || node.body === undefined) return false;
   return isModuleBlock(node.body)
