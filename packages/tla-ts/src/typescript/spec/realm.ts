@@ -81,6 +81,7 @@ const MODELED_GLOBALS = new Set([
   "queueMicrotask",
   "setImmediate",
   "clearImmediate",
+  "clearTimeout",
   "MessageChannel",
   "atob",
   "btoa",

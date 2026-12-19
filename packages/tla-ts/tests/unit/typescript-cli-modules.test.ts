@@ -1992,6 +1992,90 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([0, ""]);
   });
 
+  describe("renders Solid's renderToStringAsync, whose timeout timer Node fires only once nothing else is left", () => {
+    const getScript = (fetch: string, expected: string, timeout: number) =>
+      `import { createResource, Suspense } from "solid-js";
+import { createComponent, escape, renderToStringAsync, ssr } from "solid-js/web";
+
+const getUser = async (id) => {
+  ${fetch};
+  return \`user \${id}\`;
+};
+const User = (props) => {
+  const [user] = createResource(() => props.id, getUser);
+  return ssr(["<li>", "</li>"], escape(user()));
+};
+const html = await renderToStringAsync(
+  () =>
+    ssr(["<ul>", "</ul>"], escape(createComponent(Suspense, {
+      get fallback() {
+        return ssr("<li>loading</li>");
+      },
+      get children() {
+        return [createComponent(User, { id: 1 }), createComponent(User, { id: 2 })];
+      },
+    }))),
+  { timeoutMs: ${timeout} },
+).catch(String);
+const seen = html.split("<script>")[0];
+if (seen !== "${expected}") throw new Error(seen);
+`;
+    const getDirectory = () => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "node_modules"));
+      symlinkSync(
+        join(import.meta.dirname, "../../node_modules/solid-js"),
+        join(directory, "node_modules/solid-js"),
+      );
+      return directory;
+    };
+
+    it("agrees with Node where the resources settle through promises, before the timer is due", () => {
+      const directory = getDirectory();
+      const fetch = "await Promise.resolve()";
+      writeFileSync(
+        join(directory, "main.mjs"),
+        getScript(fetch, "<ul><li>user 1</li><li>user 2</li></ul>", 30_000),
+      );
+      expect(getExit(runNode(directory, "main.mjs"))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual([0, ""]);
+      writeFileSync(
+        join(directory, "main.mjs"),
+        getScript(fetch, "<ul><li>user 1</li><li>user 1</li></ul>", 30_000),
+      );
+      const wrong = runCli(directory, ["main.mjs"]);
+      expect(getExit(wrong)).toEqual(getExit(runNode(directory, "main.mjs")));
+      expect(wrong.status).toBe(1);
+    });
+
+    it("agrees with Node where a resource never settles and the timer fires", () => {
+      const directory = getDirectory();
+      const fetch = "await new Promise(() => {})";
+      writeFileSync(join(directory, "main.mjs"), getScript(fetch, "renderToString timed out", 50));
+      expect(getExit(runNode(directory, "main.mjs"))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.mjs"]))).toEqual([0, ""]);
+      writeFileSync(join(directory, "main.mjs"), getScript(fetch, "<ul><li>loading</li></ul>", 50));
+      const wrong = runCli(directory, ["main.mjs"]);
+      expect(getExit(wrong)).toEqual(getExit(runNode(directory, "main.mjs")));
+      expect(wrong.status).toBe(1);
+    });
+
+    it("stops where a resource waits on a timer of its own, which races the timeout on Node's clock", () => {
+      const directory = getDirectory();
+      writeFileSync(
+        join(directory, "main.mjs"),
+        getScript(
+          "await new Promise((resolve) => setTimeout(resolve, 10))",
+          "<ul><li>user 1</li><li>user 2</li></ul>",
+          30_000,
+        ),
+      );
+      expect(runCli(directory, ["main.mjs"]).stdout).toContain(
+        "tla-ts can't tell when Node fires a timer of a delay among other tasks, which its clock decides",
+      );
+    });
+  });
+
   describe("checks the functions that a module re-exports, by the names Node imports them by", () => {
     const getRun = (body: string, named: string) => {
       const directory = copyFixtures("passing");

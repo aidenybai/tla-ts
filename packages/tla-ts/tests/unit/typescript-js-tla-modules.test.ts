@@ -1907,10 +1907,54 @@ describe("gives a module a Timeout of setTimeout, which stops where its code use
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
     });
 
-    it.each(["2", "1.5", "-1", "NaN", '"0"'])("stops at a delay of %s", async (delay) => {
+    it.each(["-1", "NaN", '"0"', "2147483648"])("stops at a delay of %s", async (delay) => {
       expect(
         (await checkModules({ "main.js": `setTimeout(() => {}, ${delay});` })).message,
       ).toContain("tla-ts can't run a timer of a delay, which Node's clock times");
+    });
+  });
+
+  describe("fires a timer of a delay when no other task is ready", () => {
+    const getDelayFiles = (expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `const log = [];
+        clearTimeout(setTimeout(() => log.push("a"), 0));
+        clearTimeout(setTimeout(() => log.push("b"), 5));
+        clearTimeout(undefined);
+        const first = setTimeout((x) => {
+          log.push(x);
+          clearTimeout(first);
+          setTimeout(() => {
+            log.push("d");
+            if (log.join() !== "${expected}") throw new Error(log.join());
+          }, 1.5);
+        }, 20, "c");`,
+    });
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(getDelayFiles("c,d"), "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkEntry(getDelayFiles("a,c,d"), "main.js");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+
+    it.each([
+      "setTimeout(() => {}, 10); setTimeout(() => {}, 20);",
+      "setTimeout(() => {}, 10); setTimeout(() => {});",
+      "setTimeout(() => {}, 10); setImmediate(() => {});",
+    ])("stops where the clock orders it among other tasks: %s", async (source) => {
+      expect((await checkModules({ "main.js": source })).message).toContain(
+        "tla-ts can't tell when Node fires a timer of a delay among other tasks, which its clock decides",
+      );
+    });
+
+    it("stops at clearTimeout of a value that isn't a Timeout", async () => {
+      expect((await checkModules({ "main.js": "clearTimeout(1);" })).message).toContain(
+        "tla-ts can't run the host's clearTimeout",
+      );
     });
   });
 
