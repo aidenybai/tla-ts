@@ -1,10 +1,10 @@
 # Tabs overwrote command output in t3code
 
-Live command output counted `\t` as one column, so later cursor edits overwrote the wrong text.
+Live command output counts `\t` as one column, so later cursor edits overwrite the wrong text.
 
 ## The bug
 
-t3code normalizes live command output by replaying its cursor edits. The normalizer counted a tab as one column. A terminal moves the cursor to the next eight-column stop instead.
+t3code normalizes live command output by replaying its cursor edits. The normalizer counts a tab as one column. A terminal moves the cursor to the next eight-column stop instead.
 
 After a tab, every later cursor edit wrote to the wrong column. `printf 'abcdefghij\ra\tX'` should leave `abcdefghXj`. t3code produced `a\tXdefghij`.
 
@@ -46,7 +46,7 @@ export function tabsRespectTerminalColumns(): boolean {
 
 ## What TLA-ts found
 
-`npx tla -deadlock` on the code before the fix (trimmed):
+`npx tla -deadlock` on the code before the fix (trimmed). The same trace reproduces on upstream main at f887baa:
 
 ```text
 Error: Invariant tabsRespectTerminalColumns is violated.
@@ -66,7 +66,7 @@ The tab took one column, so `b` stayed at column 1. The cursor move to column 8 
 
 ## The fix
 
-A tab now moves the cursor to the next eight-column stop.
+The proposed fix moves the cursor to the next eight-column stop on a tab. Upstream main (f887baa, 2026-12-18) still counts a tab as one column, and no fix has been merged.
 
 ```diff
 --- a/packages/shared/src/terminalOutput.ts
