@@ -245633,6 +245633,220 @@ const STUDIES_17: NpmStudy[] = [
   },
 ];
 
+const STUDIES_18: NpmStudy[] = [
+  {
+    name: "fast-printf",
+    bundle: "node",
+    entry: "src/printf.ts",
+    version: "1.6.10",
+    slug: "fast-printf-zero-pad-negative-number",
+    file: "src/createPrintf.ts",
+    line: 43,
+    project: "fast-printf",
+    title: "fast-printf printf put the zero padding in front of the minus sign",
+    summary:
+      "`printf('%05d', -1)` returned `000-1`. A printf that follows the specification returns `-0001`. `printf('%05.1f', -1.234)` returned `0-1.2`.",
+    example:
+      'A negative number in a zero filled column prints as `000-1`, which no longer reads as a number. The README calls the package a "spec-compliant `printf` implementation" (https://github.com/gajus/fast-printf/blob/0b1f007326ea43197b823e28393dbb6c5f58283e/README.md#L8) and lists `%0Xd` as "zero-fill for X digits". The printf specification says of the 0 flag: "leading zeros (following any indication of sign or base) are used to pad to the field width" (https://pubs.opengroup.org/onlinepubs/9699919799/functions/fprintf.html).',
+    cause:
+      "`padValue` handles the 0 flag with `value.padStart(width, '0')`, which treats the minus sign as one more character to pad in front of. The fix leaves `padValue` alone. In the `d`, `i` and `f` branches it formats the magnitude of a negative finite number and puts the minus sign in front of the zeros. A negative numeric string under `%0Xf` with no precision, such as `printf('%05f', '-1.5')`, still returns `0-1.5`. `%s`, `%S` and `%x` keep plain `padStart`.",
+    action: "checkZeroPadNegative()",
+    observation: "text",
+    actual: "000-1",
+    expected: "-0001",
+    invariant: "zerosFollowTheSign",
+    property:
+      "`checkZeroPadNegative` formats -1 with `%05d`. `checkLiteralSign` formats 1 with `-%04d`. `zerosFollowTheSign` requires `-0001` from both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkZeroPadNegative>\n/\\ tested = TRUE\n/\\ text = "000-1"',
+    states: 5,
+    model:
+      'import { printf } from "./module.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkZeroPadNegative = () => {\n  tested = true;\n  text = printf("%05d", -1);\n};\n\nexport const checkLiteralSign = () => {\n  tested = true;\n  text = printf("-%04d", 1);\n};\n\nexport const zerosFollowTheSign = () => !tested || text === "-0001";',
+    patch:
+      "diff --git a/src/createPrintf.ts b/src/createPrintf.ts\nindex e0f4bbf..c9ed58d 100644\n--- a/src/createPrintf.ts\n+++ b/src/createPrintf.ts\n@@ -30,6 +30,14 @@ type Configuration = {\n \n type Printf = (subject: string, ...boundValues: any[]) => string;\n \n+const SIGNED_ZEROS = '-' + '0'.repeat(63);\n+\n+const zeroPadNegative = (digits: string, width: number): string => {\n+  const fill = width - digits.length;\n+\n+  return fill > 0 && fill <= SIGNED_ZEROS.length ? SIGNED_ZEROS.slice(0, fill) + digits : '-' + digits.padStart(width - 1, '0');\n+};\n+\n export const createPrintf = (configuration?: Configuration): Printf => {\n   // eslint-disable-next-line unicorn/consistent-function-scoping -- intentional per @gajus\n   const padValue = (value: string, width: number, flag: Flag | null): string => {\n@@ -81,11 +89,15 @@ export const createPrintf = (configuration?: Configuration): Printf => {\n         } else if (token.conversion === 'C') {\n           result += String(boundValue).toUpperCase();\n         } else if (token.conversion === 'i' || token.conversion === 'd') {\n-          boundValue = String(Math.trunc(boundValue));\n+          boundValue = Math.trunc(boundValue);\n \n-          if (token.width !== null) {\n+          if (token.width === null) {\n+            boundValue = String(boundValue);\n+          } else if (token.flag === '0' && boundValue < 0 && boundValue !== Number.NEGATIVE_INFINITY) {\n+            boundValue = zeroPadNegative(String(-boundValue), token.width);\n+          } else {\n             boundValue = padValue(\n-              boundValue,\n+              String(boundValue),\n               token.width,\n               token.flag,\n             );\n@@ -105,15 +117,23 @@ export const createPrintf = (configuration?: Configuration): Printf => {\n             .toUpperCase();\n         } else if (token.conversion === 'f') {\n           if (token.precision !== null) {\n-            boundValue = Number(boundValue).toFixed(token.precision);\n+            boundValue = Number(boundValue);\n           }\n \n-          if (token.width !== null) {\n-            boundValue = padValue(\n-              String(boundValue),\n-              token.width,\n-              token.flag,\n-            );\n+          if (token.flag === '0' && token.width !== null && typeof boundValue === 'number' && boundValue < 0 && boundValue !== Number.NEGATIVE_INFINITY) {\n+            boundValue = zeroPadNegative(token.precision === null ? String(-boundValue) : (-boundValue).toFixed(token.precision), token.width);\n+          } else {\n+            if (token.precision !== null) {\n+              boundValue = boundValue.toFixed(token.precision);\n+            }\n+\n+            if (token.width !== null) {\n+              boundValue = padValue(\n+                String(boundValue),\n+                token.width,\n+                token.flag,\n+              );\n+            }\n           }\n \n           result += boundValue;\n",
+  },
+  {
+    name: "js-big-decimal",
+    bundle: "node",
+    entry: "src/big-decimal.ts",
+    version: "2.2.0",
+    slug: "js-big-decimal-divide-long-divisor",
+    file: "src/divide.ts",
+    line: 72,
+    project: "js-big-decimal",
+    title: "divide returned 1 for a 20 digit dividend that was smaller than its divisor",
+    summary:
+      '`bigDecimal.divide("12345678901234567890", "12345678901234567891", 25)` returned `"1.0000000000000000000000000"`. The quotient is below 1 and the correct result is `"0.9999999999999999999190000"`. With DOWN and 0 places, `divide("99999999999999999999", "100000000000000000000")` returned `"1"` instead of `"0"`. The same happens with a 16 digit divisor: `divide("9007199254740992", "9007199254740993", 0, DOWN)` returned `"1"`.',
+    example:
+      'A user divides two 20 digit integer strings that differ by one and asks for 25 decimal places. The result is exactly 1 followed by zeros, although the dividend is the smaller number. The README promises work "with large numbers ... with high precision" and recommends strings to avoid the limits of native numbers (https://github.com/royNiladri/js-big-decimal/blob/d2b2efb66afaf23fab3fe134edb6babcc64d31db/README.md#L86). The fault needs a divisor above 9007199254740992 (16 or more digits) and a partial dividend that is equal to it once both are converted to a double. No upstream issue reports it.',
+    cause:
+      "The long division loop decides whether the divisor still fits with `parseInt(dvnd) >= parseInt(divisor)`. `parseInt` returns a double, so two different strings of 16 or more digits can compare as equal and the loop subtracts once too often. The patch compares the two digit strings with the package's own `compareTo` when both have 16 or more digits. Shorter strings are exact as doubles and keep the `parseInt` comparison.",
+    action: "divideTwentyDigits()",
+    observation: "truncated",
+    actual: "1",
+    expected: "0",
+    invariant: "comparesAllDigits",
+    property:
+      '`divideTwentyDigits` divides 12345678901234567890 by 12345678901234567891 to 25 places, and 99999999999999999999 by 100000000000000000000 to 0 places with DOWN, and stores both strings. `divideFiveDigits` divides 99999 by 100000 with DOWN as a control. `comparesAllDigits` requires "0.9999999999999999999190000" and "0" from the first and "0" from the control. The model replaces `String.prototype.localeCompare` with a code unit comparison, because TLA-ts cannot run the host one on the zero-padded strings that the patched code compares.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ quotient = ""\n/\\ truncated = ""\n/\\ short = ""\n\nState 2: <divideTwentyDigits>\n/\\ tested = TRUE\n/\\ quotient = "1.0000000000000000000000000"\n/\\ truncated = "1"\n/\\ short = ""',
+    states: 4,
+    model:
+      'import bigDecimal from "./module.js";\n\nString.prototype.localeCompare = function (other: string) {\n  const text = String(this);\n  return text < other ? -1 : text > other ? 1 : 0;\n};\n\nlet tested = false;\nlet quotient = "";\nlet truncated = "";\nlet short = "";\n\nexport const divideTwentyDigits = () => {\n  tested = true;\n  quotient = bigDecimal.divide("12345678901234567890", "12345678901234567891", 25);\n  truncated = bigDecimal.divide("99999999999999999999", "100000000000000000000", 0, bigDecimal.RoundingModes.DOWN);\n};\n\nexport const divideFiveDigits = () => {\n  short = bigDecimal.divide("99999", "100000", 0, bigDecimal.RoundingModes.DOWN);\n};\n\nexport const comparesAllDigits = () =>\n  (!tested || (truncated === "0" && quotient === "0.9999999999999999999190000")) && (short === "" || short === "0");\n',
+    patch:
+      "diff --git a/src/divide.ts b/src/divide.ts\nindex a668d28..3fa04d8 100644\n--- a/src/divide.ts\n+++ b/src/divide.ts\n@@ -1,4 +1,5 @@\n import { add, trim } from './add';\n+import { compareTo } from './compareTo';\n import { roundOff } from './round';\n import { RoundingModes } from './roundingModes';\n \n@@ -69,7 +70,7 @@ export function divide(dividend, divisor, precission = 8, mode = RoundingModes.H\n \n     while (prec <= precission) {\n         let qt = 0;\n-        while (parseInt(dvnd) >= parseInt(divisor)) {\n+        while (dl > 15 && dvnd.length > 15 ? compareTo(dvnd, divisor) >= 0 : parseInt(dvnd) >= parseInt(divisor)) {\n             dvnd = add(dvnd, '-' + divisor);\n             qt++;\n         }\n",
+  },
+  {
+    name: "mnemonist",
+    dependencies: ["obliterator"],
+    version: "0.40.8",
+    slug: "mnemonist-linked-list-last-after-shift",
+    file: "linked-list.js",
+    line: 111,
+    project: "Mnemonist",
+    title: "LinkedList.last returned a removed item after shift emptied the list",
+    summary:
+      'After `list.push("a")` and `list.shift()`, the list has size 0 and `list.first()` is undefined, but `list.last()` still returned `"a"`.',
+    example:
+      "A user drains a list with `shift` and then asks for the last item. `size` is 0 and `first()` returns undefined, yet `last()` returns the item that was removed. The typings declare `last(): T | undefined` and the upstream test expects `last()` to be undefined on an empty list (https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/test/linked-list.js#L45). No upstream issue reports it.",
+    cause:
+      "`shift` moves `head` to the next node and decrements `size`. When the removed node was the only one, `head` becomes null but `tail` still points at the removed node, and `last` reads `tail`. The patch makes `shift` call `clear` when it removes the only item, which resets `tail`. Longer lists keep a single size check.",
+    action: "emptyByShift()",
+    observation: "last",
+    actual: "a",
+    expected: "none",
+    invariant: "emptyListHasNoLast",
+    property:
+      '`emptyByShift` pushes one item, shifts it and stores the size and what `first()` and `last()` return, with "none" for undefined. `shiftOneOfTwo` shifts one of two items as a control and stores `last()`. `emptyListHasNoLast` requires size 0 and no first or last item, and "b" from the control.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ size = -1\n/\\ first = ""\n/\\ last = ""\n/\\ lastOfTwo = ""\n\nState 2: <emptyByShift>\n/\\ tested = TRUE\n/\\ size = 0\n/\\ first = "none"\n/\\ last = "a"\n/\\ lastOfTwo = ""',
+    states: 4,
+    model:
+      'import LinkedList from "./package/linked-list.js";\n\nlet tested = false;\nlet size = -1;\nlet first = "";\nlet last = "";\nlet lastOfTwo = "";\n\nexport const emptyByShift = () => {\n  tested = true;\n  const list = new LinkedList();\n  list.push("a");\n  list.shift();\n  size = list.size;\n  first = list.first() === undefined ? "none" : list.first();\n  last = list.last() === undefined ? "none" : list.last();\n};\n\nexport const shiftOneOfTwo = () => {\n  const list = new LinkedList();\n  list.push("a");\n  list.push("b");\n  list.shift();\n  lastOfTwo = list.last();\n};\n\nexport const emptyListHasNoLast = () =>\n  (!tested || (size === 0 && first === "none" && last === "none")) && (lastOfTwo === "" || lastOfTwo === "b");\n',
+    patch:
+      "diff --git a/linked-list.js b/linked-list.js\nindex 17dca06..e22ba61 100644\n--- a/linked-list.js\n+++ b/linked-list.js\n@@ -103,11 +103,17 @@ LinkedList.prototype.unshift = function(item) {\n  * @return {any}\n  */\n LinkedList.prototype.shift = function() {\n-  if (!this.size)\n-    return undefined;\n-\n   var node = this.head;\n \n+  if (this.size < 2) {\n+    if (!this.size)\n+      return undefined;\n+\n+    this.clear();\n+\n+    return node.item;\n+  }\n+\n   this.head = node.next;\n   this.size--;\n \n",
+  },
+  {
+    name: "mnemonist",
+    dependencies: ["obliterator"],
+    version: "0.40.8",
+    slug: "mnemonist-suffix-array-length-3k-plus-1",
+    file: "suffix-array.js",
+    line: 100,
+    project: "Mnemonist",
+    title: "SuffixArray returned an unsorted array for a string of seven equal letters",
+    summary:
+      '`new SuffixArray("aaaaaaa").array` returned `[6, 5, 3, 0, 2, 4, 1]`. The suffixes in sorted order are `[6, 5, 4, 3, 2, 1, 0]`.',
+    example:
+      'A user builds a suffix array for "aaaaaaa" and gets an order in which the suffix "aaaaaaa" comes before "aaa". Strings over two letters shorter than 20 fail only at lengths of the form 3k + 1. Longer strings fail at other lengths too, because the recursion runs on shorter arrays: twenty equal letters ("aaaaaaaaaaaaaaaaaaaa") come back unsorted. Of all strings over two letters, 18 of 128 of length 7, 2,520 of 8,192 of length 13 and 24,930 of 65,536 of length 16 came back unsorted, for example "bababab". Over three letters, 90 of 2,187 of length 7 did, for example "cabbabb". The upstream test expects sorted suffix order for \'banana\' (https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/test/suffix-array.js#L12-L17). Upstream issue https://github.com/yomguithereal/mnemonist/issues/226 (open since 2024-07-15) reports the wrong order, and open PR https://github.com/yomguithereal/mnemonist/pull/249 fixes it. The patch here is that PR\'s change to suffix-array.js.',
+    cause:
+      "The Karkkainen and Sanders construction sorts the suffixes at positions 1 and 2 modulo 3 by ranking triples of characters. When the length is 3k + 1, the last triple of the first group is complete, so nothing separates it from the first triple of the second group and ranks compare across the boundary. The algorithm needs a dummy sample suffix in that case. The fix follows open upstream PR 249. It counts the dummy suffix in the sample when the length is 3k + 1 and skips it in the final merge. It pads every recursive input with three zeros, and it shifts character codes up by one so that zero sorts below every real symbol.",
+    action: "sortSuffixes()",
+    observation: "array",
+    actual: "[6,5,3,0,2,4,1]",
+    expected: "[6,5,4,3,2,1,0]",
+    invariant: "suffixesAreSorted",
+    property:
+      '`sortSuffixes` builds `new SuffixArray("aaaaaaa")` and stores its array. `sortSixSuffixes` does the same for six letters as a control. `suffixesAreSorted` requires `[6,5,4,3,2,1,0]` and `[5,4,3,2,1,0]`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ array = ""\n/\\ sixArray = ""\n\nState 2: <sortSuffixes>\n/\\ tested = TRUE\n/\\ array = "[6,5,3,0,2,4,1]"\n/\\ sixArray = ""',
+    states: 4,
+    model:
+      'import SuffixArray from "./package/suffix-array.js";\n\nlet tested = false;\nlet array = "";\nlet sixArray = "";\n\nexport const sortSuffixes = () => {\n  tested = true;\n  array = JSON.stringify(Array.from(new SuffixArray("aaaaaaa").array));\n};\n\nexport const sortSixSuffixes = () => {\n  sixArray = JSON.stringify(Array.from(new SuffixArray("aaaaaa").array));\n};\n\nexport const suffixesAreSorted = () =>\n  (!tested || array === "[6,5,4,3,2,1,0]") && (sixArray === "" || sixArray === "[5,4,3,2,1,0]");\n',
+    patch:
+      "diff --git a/suffix-array.js b/suffix-array.js\nindex abda47e..4c2cb54 100644\n--- a/suffix-array.js\n+++ b/suffix-array.js\n@@ -84,8 +84,8 @@ function compare(string, lookup, m, n) {\n function build(string, l) {\n   var a = [],\n       b = [],\n-      al = (2 * l / 3) | 0,\n-      bl = l - al,\n+      al = ((2 * l + 1) / 3) | 0,\n+      bl = ((l + 2) / 3) | 0,\n       r = (al + 1) >> 1,\n       i = al,\n       j = 0,\n@@ -93,8 +93,11 @@ function build(string, l) {\n       lookup = [],\n       result = [];\n \n-  if (l === 1)\n-    return [0];\n+  if (l < 2)\n+    return l ? [0] : [];\n+\n+  // Pad every recursive input, including the dummy sample when l % 3 === 1.\n+  string[l] = string[l + 1] = string[l + 2] = 0;\n \n   while (i--)\n     a[i] = ((i * 3) >> 1) + 1;\n@@ -125,7 +128,7 @@ function build(string, l) {\n   lookup[l] = -1;\n   lookup[l + 1] = -2;\n \n-  b = l % 3 === 1 ? [l - 1] : [];\n+  b = [];\n \n   for (i = 0; i < al; i++) {\n     if (a[i] % 3 === 1)\n@@ -134,7 +137,8 @@ function build(string, l) {\n \n   sort(string, b, 0);\n \n-  for (i = 0, j = 0, k = 0; i < al && j < bl;)\n+  // The dummy suffix sorts first but must not appear in the result.\n+  for (i = l % 3 === 1 ? 1 : 0, j = 0, k = 0; i < al && j < bl;)\n     result[k++] = (\n       compare(string, lookup, a[i], b[j]) < 0 ?\n         a[i++] :\n@@ -160,8 +164,7 @@ function convert(target) {\n \n   // Creating the alphabet array\n   var length = target.length,\n-      paddingOffset = length % 3,\n-      array = new Array(length + paddingOffset),\n+      array = new Array(length),\n       l,\n       i;\n \n@@ -186,13 +189,9 @@ function convert(target) {\n   }\n   else {\n     for (i = 0; i < length; i++)\n-      array[i] = target.charCodeAt(i);\n+      array[i] = target.charCodeAt(i) + 1;\n   }\n \n-  // Padding the array\n-  for (i = length; i < length + paddingOffset; i++)\n-    array[i] = 0;\n-\n   return array;\n }\n \n",
+  },
+  {
+    name: "pure-color",
+    version: "1.3.0",
+    slug: "pure-color-parse-alpha-without-leading-zero",
+    file: "parse/extractComponents.js",
+    line: 1,
+    project: "pure-color",
+    title: "parse read an alpha written without a leading zero as fully opaque",
+    summary: "`parse('rgba(255, 0, 0, .5)')` returned `[255, 0, 0, 1]`. The alpha is 0.5.",
+    example:
+      "CSS minifiers drop the leading zero, so half transparent red is often written with the alpha `.5`, as in `rgba(255, 0, 0, .5)`. `parse` returns `[255, 0, 0, 1]` for it, so the colour becomes opaque. `rgba(255, 0, 0, 0.5)` gives `[255, 0, 0, 0.5]`. The same happens for `hsla(120, 100%, 50%, .3)`. The README says the library [parses rgb(a) and hsl(a) strings](https://github.com/WickyNilliams/pure-color/blob/22add01e19613a9a2297757cdb6882785338412f/README.md?plain=1#L5). This is a known upstream report: https://github.com/WickyNilliams/pure-color/issues/11 (open since 2020) lists it first. Open PR https://github.com/WickyNilliams/pure-color/pull/12 adds the same number form to the expression, and the patch here follows it for that part.",
+    cause:
+      "The expression that picks the numbers out of the string requires a digit before the decimal point. For `.5` it matched only `5`, which the alpha clamp then cut to 1. The patch adds the form that starts with the point, as open PR 12 does. It also reads an rgb channel written that way as 0, the same as `0.5`, because `parseInt` returns NaN for it.",
+    action: "parseAlphaWithoutLeadingZero()",
+    observation: "alphaPercent",
+    actual: 100,
+    expected: 50,
+    invariant: "readsAlpha",
+    property:
+      "`parseAlphaWithoutLeadingZero` parses `rgba(255, 0, 0, .5)` and stores the alpha times 100. `parseAlphaWithLeadingZero` does the same for `rgba(255, 0, 0, 0.5)`. `readsAlpha` requires 50.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = 0\n/\\ alphaPercent = 0\n\nState 2: <parseAlphaWithoutLeadingZero>\n/\\ tested = TRUE\n/\\ wanted = 50\n/\\ alphaPercent = 100",
+    states: 3,
+    model:
+      'import parse from "./package/parse/index.js";\n\nlet tested = false;\nlet wanted = 0;\nlet alphaPercent = 0;\n\nexport const parseAlphaWithoutLeadingZero = () => {\n  tested = true;\n  wanted = 50;\n  alphaPercent = Math.round(parse("rgba(255, 0, 0, .5)")[3] * 100);\n};\n\nexport const parseAlphaWithLeadingZero = () => {\n  tested = true;\n  wanted = 50;\n  alphaPercent = Math.round(parse("rgba(255, 0, 0, 0.5)")[3] * 100);\n};\n\nexport const readsAlpha = () => !tested || alphaPercent === wanted;',
+    patch:
+      'diff --git a/parse/extractComponents.js b/parse/extractComponents.js\nindex 25483c0..6f78d6c 100644\n--- a/parse/extractComponents.js\n+++ b/parse/extractComponents.js\n@@ -1,4 +1,4 @@\n-var component = /-?\\d+(\\.\\d+)?%?/g;\n+var component = /-?(\\d+(\\.\\d+)?|\\.\\d+)%?/g;\n function extractComponents(color) {\n   return color.match(component);\n }\ndiff --git a/parse/rgb.js b/parse/rgb.js\nindex cd61827..2ffd562 100644\n--- a/parse/rgb.js\n+++ b/parse/rgb.js\n@@ -1,12 +1,17 @@\n var extractComponents = require("./extractComponents");\n var clamp = require("../util/clamp");\n \n+function parseChannel(component) {\n+  var value = parseInt(component, 10);\n+  return isNaN(value) ? 0 : value;\n+}\n+\n function parseRgbComponent(component, i) {\n   if (i < 3) {\n     if (component.indexOf(\'%\') != -1) {\n-      return Math.round(255 * clamp(parseInt(component, 10), 0, 100)/100);\n+      return Math.round(255 * clamp(parseChannel(component), 0, 100)/100);\n     } else {\n-      return clamp(parseInt(component, 10), 0, 255);\n+      return clamp(parseChannel(component), 0, 255);\n     }\n   } else {\n     return clamp(parseFloat(component), 0, 1);\n',
+  },
+  {
+    name: "trie-prefix-tree",
+    bundle: "node",
+    entry: "src/index.js",
+    version: "1.5.1",
+    slug: "trie-prefix-tree-dollar-word-adds-its-prefix",
+    file: "src/append.js",
+    line: 8,
+    project: "trie-prefix-tree",
+    title: 'addWord with a "$" inside the word also added the part before the "$" as a word',
+    summary:
+      'After `trie([]).addWord("test$clone")`, `getWords()` returned ["test", "test$clone"] and `hasWord("test")` returned true. Nobody added "test".',
+    example:
+      'A caller stores identifiers such as "test$clone". The trie then reports "test" as a word in `getWords`, `getPrefix`, `countPrefix` and `hasWord`. The upstream test says words that contain "$" can be added: https://github.com/lyndseybrowning/trie-prefix-tree/blob/dcb48612606e4af37f9c1d240420bf9b13228f65/__tests__/addWord.js#L28-L38. That test adds "test" first, so it does not see the extra word. A second word with the same letters before the "$", such as "a$c" after "a$b", also erases the first one. `hasWord("test$clone")` also returns false and `removeWord("test$clone")` does nothing, because lookups never use the replacement key. This is a known report, not a new find: it is the first example of upstream issue https://github.com/lyndseybrowning/trie-prefix-tree/issues/8, open since 2019. Release 1.5.1 fixed the crash from that issue. The reporter then replied that "test" is still added. The owner answered that the trie uses the "$" key to mark the end of a word, that this should stay, and that the 1.5.1 fix could be used for the remaining cases. Nothing followed.',
+    cause:
+      'The trie marks the end of a word with the key "$". Release 1.5.1 stores a "$" inside a word under a replacement key, but `append` first sets the end-of-word marker on the current node. That marks the letters before the "$" as a complete word. The same branch assigns a new empty object to the replacement key, which throws away earlier words stored after the same prefix and "$". Lookups never use the replacement key. The patch keeps "$" as the marker and maps a "$" letter to the replacement key in every walk of the trie: `append` at every position with no extra marker and with reuse of an existing node, `checkPrefix`, the anagram search and the random word walk.',
+    action: "addDollarWord()",
+    observation: "words",
+    actual: "test,test$clone",
+    expected: "test$clone",
+    invariant: "onlyAddedWordIsListed",
+    property:
+      '`addDollarWord` adds "test$clone" to an empty trie and stores `getWords()` as text. `addPlainWord` adds "testclone". `onlyAddedWordIsListed` requires the list to hold only the added word.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ added = ""\n/\\ words = ""\n\nState 2: <addDollarWord>\n/\\ tested = TRUE\n/\\ added = "test$clone"\n/\\ words = "test,test$clone"',
+    states: 3,
+    model:
+      'import trie from "./module.js";\n\nlet tested = false;\nlet added = "";\nlet words = "";\n\nconst addOneWord = (word: string) => {\n  tested = true;\n  added = word;\n  words = trie([]).addWord(word).getWords().join(",");\n};\n\nexport const addDollarWord = () => addOneWord("test$clone");\n\nexport const addPlainWord = () => addOneWord("testclone");\n\nexport const onlyAddedWordIsListed = () => !tested || words === added;\n',
+    patch:
+      "diff --git a/src/append.js b/src/append.js\nindex bd8647e..f40765d 100644\n--- a/src/append.js\n+++ b/src/append.js\n@@ -1,17 +1,11 @@\n import config from './config';\n \n export default function append(trie, letter, index, array) {\n-  const isEndWordLetter = letter === config.END_WORD;\n   const isLastLetter = index === array.length - 1;\n+  const key = letter === config.END_WORD ? config.END_WORD_REPLACER : letter;\n \n-  if(isEndWordLetter && !isLastLetter) {\n-    trie[config.END_WORD] = 1;\n-    trie[config.END_WORD_REPLACER] = {};\n-    trie = trie[config.END_WORD_REPLACER];\n-  } else {\n-    trie[letter] = trie[letter] || {};\n-    trie = trie[letter];\n-  }\n+  trie[key] = trie[key] || {};\n+  trie = trie[key];\n \n   if(isLastLetter) {\n     trie[config.END_WORD] = 1;\ndiff --git a/src/checkPrefix.js b/src/checkPrefix.js\nindex b0cadf7..91a04fa 100644\n--- a/src/checkPrefix.js\n+++ b/src/checkPrefix.js\n@@ -1,12 +1,15 @@\n import utils from './utils';\n+import config from './config';\n \n export default function checkPrefix(prefixNode, prefix) {\n   const input = prefix.toLowerCase().split('');\n   const prefixFound = input.every((letter, index) => {\n-    if(!prefixNode[letter]) {\n+    const key = letter === config.END_WORD ? config.END_WORD_REPLACER : letter;\n+\n+    if(!prefixNode[key]) {\n       return false;\n     }\n-    return prefixNode = prefixNode[letter];\n+    return prefixNode = prefixNode[key];\n   });\n \n   return {\ndiff --git a/src/permutations.js b/src/permutations.js\nindex 017f75d..2941a28 100644\n--- a/src/permutations.js\n+++ b/src/permutations.js\n@@ -27,9 +27,11 @@ export default function permutations(letters, trie, opts = {\n         }\n       }\n \n-      if(node[letter]) {\n+      const key = letter === config.END_WORD ? config.END_WORD_REPLACER : letter;\n+\n+      if(node[key]) {\n         const remaining = word.substring(0, i) + word.substring(i + 1, len);\n-        permute(remaining, node[letter], prefix + letter, words);\n+        permute(remaining, node[key], prefix + letter, words);\n       }\n     }\n \ndiff --git a/src/recurseRandomWord.js b/src/recurseRandomWord.js\nindex 453b4e5..01721b1 100644\n--- a/src/recurseRandomWord.js\n+++ b/src/recurseRandomWord.js\n@@ -8,5 +8,7 @@ export default function recurseRandomWord(node, prefix) {\n   if(branch === config.END_WORD) {\n     return word;\n   }\n-  return recurseRandomWord(node[branch], prefix + branch);\n+  const letter = branch === config.END_WORD_REPLACER ? config.END_WORD : branch;\n+\n+  return recurseRandomWord(node[branch], prefix + letter);\n };\n",
+  },
+  {
+    name: "trie-search",
+    dependencies: ["hasharray@1.1.2", "md5@2.3.0"],
+    version: "2.2.1",
+    slug: "trie-search-ae-expansion-drops-next-letter",
+    file: "src/TrieSearch.js",
+    line: 40,
+    project: "trie-search",
+    title: 'TrieSearch indexed a word with "æ" without the letter after it',
+    summary:
+      'After `add({ key: "græn" })`, `search("graen")` returned no items. The "ae" spelling was stored as "grae", so the letter after "æ" was lost.',
+    example:
+      'The default expansions map "æ" to "ae" so that a plain spelling finds the item. For "græn" the trie holds "græn", "gran" and "grae". A search for "graen" finds nothing, and a search for "grae" matches. A word that ends in "æ" works. The upstream test adds "æ" only as a whole one-letter key and never searches for "ae". The expansion table is at https://github.com/joshjung/trie-search/blob/2e3c6fc459758b740681c51bd61c6ca1d60e8b49/src/TrieSearch.js#L33-L36 and the readme describes it at https://github.com/joshjung/trie-search/blob/2e3c6fc459758b740681c51bd61c6ca1d60e8b49/README.md#L111-L113.',
+    cause:
+      '`replaceCharAt` puts the replacement at the index and then skips `replacement.length` characters of the original. That is right when the matched text and the replacement have the same length. For the two-letter "ae" it skips the "æ" and the next letter. The fix passes the length of the matched text from `expandString` to `replaceCharAt`, which skips that many characters. A call with two arguments works as before.',
+    action: "searchAeSpelling()",
+    observation: "matches",
+    actual: 0,
+    expected: 1,
+    invariant: "plainSpellingFindsItem",
+    property:
+      '`searchAeSpelling` adds the key "græn" and stores how many items `search("graen")` returns. `searchOSpelling` adds "grön" and searches "gron". `plainSpellingFindsItem` requires 1 item.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ matches = -1\n\nState 2: <searchAeSpelling>\n/\\ tested = TRUE\n/\\ matches = 0",
+    states: 3,
+    model:
+      'import TrieSearch from "./package/src/TrieSearch.js";\n\nlet tested = false;\nlet matches = -1;\n\nconst countMatches = (key: string, query: string) => {\n  const trie = new TrieSearch("key");\n  trie.add({ key });\n  return trie.search(query).length;\n};\n\nexport const searchAeSpelling = () => {\n  tested = true;\n  matches = countMatches("gr\\u00e6n", "graen");\n};\n\nexport const searchOSpelling = () => {\n  tested = true;\n  matches = countMatches("gr\\u00f6n", "gron");\n};\n\nexport const plainSpellingFindsItem = () => !tested || matches === 1;\n',
+    patch:
+      "diff --git a/src/TrieSearch.js b/src/TrieSearch.js\nindex af4a1f3..82a5947 100644\n--- a/src/TrieSearch.js\n+++ b/src/TrieSearch.js\n@@ -36,8 +36,8 @@ var DEFAULT_INTERNATIONALIZE_EXPAND_REGEXES = [\n   }\n ];\n \n-String.prototype.replaceCharAt = function(index, replacement) {\n-  return this.substring(0, index) + replacement + this.substr(index + replacement.length);\n+String.prototype.replaceCharAt = function(index, replacement, length) {\n+  return this.substring(0, index) + replacement + this.substr(index + (length === undefined ? replacement.length : length));\n };\n \n var TrieSearch = function (keyFields, options) {\n@@ -207,7 +207,7 @@ TrieSearch.prototype = {\n         var match;\n \n         while((match = er.regex.exec(value)) !== null) {\n-          var alternateValue = value.replaceCharAt(match.index, er.alternate);\n+          var alternateValue = value.replaceCharAt(match.index, er.alternate, match[0].length);\n           values.push(alternateValue);\n         }\n       }\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -245651,6 +245865,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_15,
   ...STUDIES_16,
   ...STUDIES_17,
+  ...STUDIES_18,
   {
     name: "iconv-lite",
     version: "0.7.3",
