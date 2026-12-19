@@ -67,19 +67,35 @@ export interface Action {
   definition: Definition;
 }
 
+interface Conditional {
+  condition: Value;
+  whenTrue: Value;
+  whenFalse: Value;
+}
+
 interface Value {
   text: string;
   precedence: number;
+  /** Whether the text is a name or a literal, which a LET binding wouldn't shorten. */
+  isSimple?: boolean;
+  conditional?: Conditional;
 }
 
+interface Binding {
+  name: string;
+  value: string;
+}
+
+/** The values a path holds: a Map, shared by the paths that hold the same values, whose entries a LET binding replaces in place. */
 interface Environment {
-  values: ReadonlyMap<ts.Symbol, Value>;
+  values: Map<ts.Symbol, Value>;
   returned: Value | undefined;
 }
 
 interface Scope {
   environment: Environment;
   names: Names;
+  lets: Binding[];
 }
 
 type Tree =
@@ -189,6 +205,8 @@ export const PROOF_NAMES: ReadonlySet<string> = new Set([
 
 const atom = (text: string): Value => ({ text, precedence: ATOM });
 
+const simple = (text: string): Value => ({ text, precedence: ATOM, isSimple: true });
+
 const wrap = (value: Value, minimum: number) =>
   value.precedence < minimum ? `(${value.text})` : value.text;
 
@@ -210,7 +228,24 @@ const getTuple = (values: readonly Value[]) =>
 const getConditional = (condition: Value, whenTrue: Value, whenFalse: Value): Value => ({
   text: `IF ${condition.text} THEN ${whenTrue.text} ELSE ${whenFalse.text}`,
   precedence: CONDITIONAL,
+  conditional: { condition, whenTrue, whenFalse },
 });
+
+const formatValue = (value: Value, column: number): string => {
+  const conditional = value.conditional;
+  if (conditional === undefined || column + value.text.length <= LINE_WIDTH) return value.text;
+  const inner = column + 7;
+  return `IF ${conditional.condition.text}\n${pad(column + 2)}THEN ${formatValue(conditional.whenTrue, inner)}\n${pad(column + 2)}ELSE ${formatValue(conditional.whenFalse, inner)}`;
+};
+
+/** Wraps a body laid out at column in the LET of its bindings, whose IN moves the body 4 columns right. */
+const formatLets = (lets: readonly Binding[], body: string, column: number | undefined) => {
+  if (lets.length === 0) return body;
+  const bindings = lets.map((binding) => `${binding.name} == ${binding.value}`);
+  return column === undefined
+    ? `LET ${bindings.join(" ")} IN ${body}`
+    : `LET ${bindings.join(`\n${pad(column + 4)}`)}\n${pad(column)}IN  ${body.replaceAll("\n", `\n${pad(4)}`)}`;
+};
 
 const describe = (node: ts.Node) => {
   const text = node.getText().replace(/\s+/g, " ");
@@ -283,10 +318,10 @@ const runThen = (tree: Tree, rest: (environment: Environment) => Tree) =>
 const formatTree = (
   tree: Tree,
   column: number | undefined,
-  formatLeaf: (environment: Environment) => string[],
+  formatLeaf: (environment: Environment, column: number | undefined) => string[],
 ): string => {
   if (tree.kind === "leaf") {
-    const lines = formatLeaf(tree.environment);
+    const lines = formatLeaf(tree.environment, column);
     if (lines.length === 1) return lines[0];
     return lines.map((line) => `/\\ ${line}`).join(`\n${pad(column ?? 0)}`);
   }
@@ -313,7 +348,7 @@ export const createTranslator = (module: ProofModule) => {
   const inlining: FunctionNode[] = [];
   const variableSymbols = new Set(module.variables.map((variable) => variable.symbol));
   const stateValues: ReadonlyMap<ts.Symbol, Value> = new Map(
-    module.variables.map((variable) => [variable.symbol, atom(variable.name)]),
+    module.variables.map((variable) => [variable.symbol, simple(variable.name)]),
   );
 
   const useHelper = (helper: Helper) => {
@@ -343,15 +378,27 @@ export const createTranslator = (module: ProofModule) => {
 
   const createFunctionNames = () => createNames(new Set([...PROOF_NAMES, ...module.takenNames]));
 
-  const createScope = (values: ReadonlyMap<ts.Symbol, Value>, names: Names): Scope => ({
+  const createScope = (values: Map<ts.Symbol, Value>, names: Names, lets: Binding[]): Scope => ({
     environment: { values, returned: undefined },
     names,
+    lets,
   });
 
   const withEnvironment = (scope: Scope, environment: Environment): Scope => ({
     environment,
     names: scope.names,
+    lets: scope.lets,
   });
+
+  const bindValue = (symbol: ts.Symbol, value: Value, scope: Scope) => {
+    if (value.isSimple === true) return value;
+    const known = scope.lets.find((binding) => binding.value === value.text);
+    const name = known === undefined ? scope.names.getFresh(symbol.name) : known.name;
+    if (known === undefined) scope.lets.push({ name, value: value.text });
+    const bound = simple(name);
+    scope.environment.values.set(symbol, bound);
+    return bound;
+  };
 
   const requireBoolean = (node: ts.Expression, scope: Scope) => {
     if (!isBooleanType(getType(node))) {
@@ -374,7 +421,7 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getIndex = (node: ts.Expression, scope: Scope): Value => {
-    if (ts.isNumericLiteral(node)) return atom(String(Number(node.text) + 1));
+    if (ts.isNumericLiteral(node)) return simple(String(Number(node.text) + 1));
     if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === Kind.MinusToken &&
@@ -383,7 +430,7 @@ export const createTranslator = (module: ProofModule) => {
     ) {
       return requireNumber(node.left, scope);
     }
-    return getBinary(PLUS, requireNumber(node, scope), atom("1"));
+    return getBinary(PLUS, requireNumber(node, scope), simple("1"));
   };
 
   const getParameterSymbols = (node: FunctionNode) =>
@@ -431,10 +478,11 @@ export const createTranslator = (module: ProofModule) => {
         ...stateValues,
         ...parameters.map((parameter): [ts.Symbol, Value] => [
           parameter[0],
-          atom(parameter[1].name),
+          simple(parameter[1].name),
         ]),
       ]),
       names,
+      [],
     );
 
   const defineConstant = (constant: ProofConstant) => {
@@ -455,7 +503,7 @@ export const createTranslator = (module: ProofModule) => {
     compiling.add(constant.symbol);
     const value = translateExpression(
       constant.node.initializer,
-      createScope(new Map(), createFunctionNames()),
+      createScope(new Map(), createFunctionNames(), []),
     );
     compiling.delete(constant.symbol);
     compiled.set(constant.symbol, { name: constant.name, parameters: [] });
@@ -475,7 +523,8 @@ export const createTranslator = (module: ProofModule) => {
     compiling.add(proofFunction.symbol);
     const names = createFunctionNames();
     const parameters = getParameters(proofFunction.node, names);
-    const body = translateBody(proofFunction.node, createFunctionScope(parameters, names), 2);
+    const scope = createFunctionScope(parameters, names);
+    const body = formatLets(scope.lets, translateBody(proofFunction.node, scope, 2).text, 2);
     compiling.delete(proofFunction.symbol);
     const operator = {
       name: proofFunction.name,
@@ -484,7 +533,7 @@ export const createTranslator = (module: ProofModule) => {
     compiled.set(proofFunction.symbol, operator);
     target.push({
       name: proofFunction.name,
-      text: joinDefinition(getSignature(proofFunction.name, parameters), body.text),
+      text: joinDefinition(getSignature(proofFunction.name, parameters), body),
     });
     return operator;
   };
@@ -492,9 +541,9 @@ export const createTranslator = (module: ProofModule) => {
   const translateIdentifier = (node: ts.Identifier, scope: Scope): Value => {
     const symbol = getSymbol(node);
     const bound = symbol === undefined ? undefined : scope.environment.values.get(symbol);
-    if (bound !== undefined) return bound;
+    if (symbol !== undefined && bound !== undefined) return bindValue(symbol, bound, scope);
     const constant = symbol === undefined ? undefined : module.constants.get(symbol);
-    if (constant !== undefined) return atom(defineConstant(constant));
+    if (constant !== undefined) return simple(defineConstant(constant));
     if (symbol !== undefined && module.functions.has(symbol)) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove a function as a value: call ${node.text} instead`,
@@ -533,21 +582,23 @@ export const createTranslator = (module: ProofModule) => {
     callback: FunctionNode,
     scope: Scope,
     bind: (symbol: ts.Symbol, position: number) => Value,
-  ) =>
-    translateBody(
-      callback,
-      createScope(
-        new Map([
-          ...scope.environment.values,
-          ...callback.parameters.map((parameter, position): [ts.Symbol, Value] => {
-            const symbol = getPresent(getSymbol(parameter.name));
-            return [symbol, bind(symbol, position)];
-          }),
-        ]),
-        scope.names,
-      ),
-      undefined,
+  ) => {
+    const inner = createScope(
+      new Map([
+        ...scope.environment.values,
+        ...callback.parameters.map((parameter, position): [ts.Symbol, Value] => {
+          const symbol = getPresent(getSymbol(parameter.name));
+          return [symbol, bind(symbol, position)];
+        }),
+      ]),
+      scope.names,
+      [],
     );
+    const body = translateBody(callback, inner, undefined);
+    return inner.lets.length === 0
+      ? body
+      : { text: formatLets(inner.lets, body.text, undefined), precedence: CONDITIONAL };
+  };
 
   const requireTest = (
     callback: FunctionNode,
@@ -574,7 +625,7 @@ export const createTranslator = (module: ProofModule) => {
     const index = scope.names.getFresh("i");
     const element = atom(`${wrap(receiver, ATOM)}[${index}]`);
     const bind = (_symbol: ts.Symbol, position: number) =>
-      position === 0 ? element : getBinary(MINUS, atom(index), atom("1"));
+      position === 0 ? element : getBinary(MINUS, simple(index), simple("1"));
     const node = getCallback(callback);
     return build(
       index,
@@ -661,7 +712,7 @@ export const createTranslator = (module: ProofModule) => {
       );
     }
     if (method === "slice" && args.length <= 2) {
-      const start = args[0] === undefined ? atom("1") : getIndex(args[0], scope);
+      const start = args[0] === undefined ? simple("1") : getIndex(args[0], scope);
       const end = args[1] === undefined ? getLength(receiver) : requireNumber(args[1], scope);
       return getApplication("SubSeq", [receiver, start, end]);
     }
@@ -683,10 +734,10 @@ export const createTranslator = (module: ProofModule) => {
       }
       const index =
         offset >= 0
-          ? atom(String(offset + 1))
+          ? simple(String(offset + 1))
           : offset === -1
             ? getLength(receiver)
-            : getBinary(MINUS, getLength(receiver), atom(String(-offset - 1)));
+            : getBinary(MINUS, getLength(receiver), simple(String(-offset - 1)));
       return atom(`${wrap(receiver, ATOM)}[${index.text}]`);
     }
     return undefined;
@@ -746,7 +797,7 @@ export const createTranslator = (module: ProofModule) => {
     }
     const operator = defineOperator(callee).name;
     const args = translateArguments(node.arguments, scope);
-    return args.length === 0 ? atom(operator) : getApplication(operator, args);
+    return args.length === 0 ? simple(operator) : getApplication(operator, args);
   };
 
   const translateArrayLiteral = (node: ts.ArrayLiteralExpression, scope: Scope): Value => {
@@ -772,7 +823,7 @@ export const createTranslator = (module: ProofModule) => {
     }
     const first = segments[0];
     const second = segments[1];
-    if (first === undefined) return atom("<<>>");
+    if (first === undefined) return simple("<<>>");
     if (
       segments.length === 2 &&
       first.kind === "spread" &&
@@ -848,6 +899,12 @@ export const createTranslator = (module: ProofModule) => {
         `${wrap(translateExpression(object, scope), ATOM)}[${formatProofString(field, node)}]`,
       );
     }
+    if (objectType.flags & ts.TypeFlags.Union && !isPrimitiveType(objectType)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't prove the property ${field} of ${describe(object)}, whose type is the union ${checker.typeToString(objectType)}`,
+        node,
+      );
+    }
     if (
       (objectType.flags & ts.TypeFlags.Object) === 0 ||
       objectType.getProperty(field) === undefined
@@ -878,13 +935,13 @@ export const createTranslator = (module: ProofModule) => {
           node,
         );
       }
-      return atom(String(value));
+      return simple(String(value));
     }
-    if (ts.isBigIntLiteral(node)) return atom(String(BigInt(node.text.slice(0, -1))));
-    if (node.kind === Kind.TrueKeyword) return atom("TRUE");
-    if (node.kind === Kind.FalseKeyword) return atom("FALSE");
+    if (ts.isBigIntLiteral(node)) return simple(String(BigInt(node.text.slice(0, -1))));
+    if (node.kind === Kind.TrueKeyword) return simple("TRUE");
+    if (node.kind === Kind.FalseKeyword) return simple("FALSE");
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      return atom(formatProofString(node.text, node));
+      return simple(formatProofString(node.text, node));
     }
     if (ts.isIdentifier(node)) return translateIdentifier(node, scope);
     if (ts.isPrefixUnaryExpression(node)) {
@@ -942,7 +999,7 @@ export const createTranslator = (module: ProofModule) => {
         );
       }
       const source = node.arguments?.[0];
-      if (source === undefined) return atom("{}");
+      if (source === undefined) return simple("{}");
       if (!ts.isArrayLiteralExpression(source) || source.elements.some(ts.isSpreadElement)) {
         throw new TlaTypeScriptError("tla-ts can't prove new Set except of an array literal", node);
       }
@@ -1060,12 +1117,12 @@ export const createTranslator = (module: ProofModule) => {
           node,
         );
       }
-      return { symbol, root, keys: [] };
+      return { symbol, root: bindValue(symbol, root, scope), keys: [] };
     }
     if (ts.isPropertyAccessExpression(node) && node.questionDotToken === undefined) {
       const base = getTarget(node.expression, scope);
       const key: PathKey = isRecordMap(node.expression)
-        ? { kind: "index", value: atom(formatProofString(node.name.text, node)) }
+        ? { kind: "index", value: simple(formatProofString(node.name.text, node)) }
         : { kind: "field", name: node.name.text };
       return { ...base, keys: [...base.keys, key] };
     }
@@ -1097,7 +1154,7 @@ export const createTranslator = (module: ProofModule) => {
       target.keys.length === 0
         ? change(target.root)
         : atom(
-            `[${wrap(target.root, ATOM)} EXCEPT !${formatKeys(target.keys)} = ${change(atom("@")).text}]`,
+            `[${wrap(target.root, ATOM)} EXCEPT !${formatKeys(target.keys)} = ${change(simple("@")).text}]`,
           );
     return { ...environment, values: new Map(environment.values).set(target.symbol, value) };
   };
@@ -1119,7 +1176,7 @@ export const createTranslator = (module: ProofModule) => {
     const update = (change: (old: Value) => Value) =>
       updateTarget(target, scope.environment, change);
     if (isArray(receiver)) {
-      const grown = getBinary(PLUS, getLength(current), atom(String(args.length)));
+      const grown = getBinary(PLUS, getLength(current), simple(String(args.length)));
       if (method === "push" && args.length >= 1) {
         return {
           environment: update((old) =>
@@ -1139,7 +1196,11 @@ export const createTranslator = (module: ProofModule) => {
       if (method === "pop" && args.length === 0) {
         return {
           environment: update((old) =>
-            getApplication("SubSeq", [old, atom("1"), getBinary(MINUS, getLength(old), atom("1"))]),
+            getApplication("SubSeq", [
+              old,
+              simple("1"),
+              getBinary(MINUS, getLength(old), simple("1")),
+            ]),
           ),
           value: atom(`${current.text}[Len(${current.text})]`),
         };
@@ -1163,7 +1224,7 @@ export const createTranslator = (module: ProofModule) => {
         };
       }
       if (method === "clear" && args.length === 0) {
-        return { environment: update(() => atom("{}")), value: atom("{}") };
+        return { environment: update(() => simple("{}")), value: simple("{}") };
       }
     }
     throw new TlaTypeScriptError(
@@ -1260,7 +1321,10 @@ export const createTranslator = (module: ProofModule) => {
   };
 
   const getClauseBody = (clause: ts.CaseOrDefaultClause, isLast: boolean) => {
-    const last = clause.statements.at(-1);
+    const only = clause.statements[0];
+    const statements =
+      clause.statements.length === 1 && ts.isBlock(only) ? only.statements : clause.statements;
+    const last = statements.at(-1);
     const isBroken = last !== undefined && ts.isBreakStatement(last);
     if (!isBroken && !isLast && (last === undefined || !ts.isReturnStatement(last))) {
       throw new TlaTypeScriptError(
@@ -1268,7 +1332,7 @@ export const createTranslator = (module: ProofModule) => {
         clause,
       );
     }
-    const body = isBroken ? clause.statements.slice(0, -1) : clause.statements;
+    const body = isBroken ? statements.slice(0, -1) : statements;
     const hasBreak = (node: ts.Node): boolean =>
       ts.isBreakStatement(node) ||
       (!ts.isSwitchStatement(node) && ts.forEachChild(node, hasBreak) === true);
@@ -1353,7 +1417,7 @@ export const createTranslator = (module: ProofModule) => {
       bound.set(symbol, args[index]);
     }
     inlining.push(callee.node);
-    const tree = runStatements(body.statements, 0, createScope(bound, scope.names));
+    const tree = runStatements(body.statements, 0, createScope(bound, scope.names, scope.lets));
     inlining.pop();
     const resume = (environment: Environment) =>
       rest({ values: environment.values, returned: scope.environment.returned });
@@ -1418,7 +1482,7 @@ export const createTranslator = (module: ProofModule) => {
       const operator = node.operator === Kind.PlusPlusToken ? PLUS : MINUS;
       return rest(
         updateTarget(getTarget(node.operand, scope), scope.environment, (old) =>
-          getBinary(operator, old, atom("1")),
+          getBinary(operator, old, simple("1")),
         ),
       );
     }
@@ -1460,7 +1524,11 @@ export const createTranslator = (module: ProofModule) => {
       return environment.returned;
     };
     return {
-      text: formatTree(tree, column, (environment) => [getReturned(environment).text]),
+      text: formatTree(tree, column, (environment, innerColumn) => [
+        innerColumn === undefined
+          ? getReturned(environment).text
+          : formatValue(getReturned(environment), innerColumn),
+      ]),
       precedence: tree.kind === "leaf" ? getReturned(tree.environment).precedence : CONDITIONAL,
     };
   };
@@ -1471,22 +1539,27 @@ export const createTranslator = (module: ProofModule) => {
   const getInit = (variable: StateVariable) => {
     const initializer = variable.node.initializer;
     if (initializer === undefined) return `${variable.name} \\in ${getVariableDomain(variable)}`;
-    const value = translateExpression(initializer, createScope(stateValues, createFunctionNames()));
+    const value = translateExpression(
+      initializer,
+      createScope(new Map(stateValues), createFunctionNames(), []),
+    );
     return `${variable.name} = ${value.text}`;
   };
 
-  const formatStep = (environment: Environment) => {
+  const formatStep = (environment: Environment, column: number | undefined) => {
     const changed = module.variables.filter(
       (variable) => getPresent(environment.values.get(variable.symbol)).text !== variable.name,
     );
     if (changed.length === 0) return ["UNCHANGED vars"];
     const unchanged = module.variables.filter((variable) => !changed.includes(variable));
     const names = unchanged.map((variable) => variable.name);
+    const bullet = (changed.length === 1 && unchanged.length === 0 ? 0 : 3) + (column ?? 0);
     return [
-      ...changed.map(
-        (variable) =>
-          `${variable.name}' = ${getPresent(environment.values.get(variable.symbol)).text}`,
-      ),
+      ...changed.map((variable) => {
+        const prefix = `${variable.name}' = `;
+        const value = getPresent(environment.values.get(variable.symbol));
+        return `${prefix}${column === undefined ? value.text : formatValue(value, bullet + prefix.length)}`;
+      }),
       ...(unchanged.length === 0
         ? []
         : [`UNCHANGED ${names.length === 1 ? names[0] : `<<${names.join(", ")}>>`}`]),
@@ -1503,14 +1576,15 @@ export const createTranslator = (module: ProofModule) => {
     }
     const names = createFunctionNames();
     const parameters = getParameters(proofFunction.node, names);
-    const tree = runStatements(body.statements, 0, createFunctionScope(parameters, names));
+    const scope = createFunctionScope(parameters, names);
+    const tree = runStatements(body.statements, 0, scope);
     return {
       parameters: parameters.map((parameter) => parameter[1]),
       definition: {
         name: proofFunction.name,
         text: joinDefinition(
           getSignature(proofFunction.name, parameters),
-          formatTree(tree, 2, formatStep),
+          formatLets(scope.lets, formatTree(tree, 2, formatStep), 2),
         ),
       },
     };

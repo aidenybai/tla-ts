@@ -20,12 +20,17 @@ export const isSetType = (type: ts.Type) => ["Set", "ReadonlySet"].includes(getT
 
 const isMapType = (type: ts.Type) => ["Map", "ReadonlyMap"].includes(getTypeName(type));
 
-export const isBooleanType = (type: ts.Type) => (type.flags & ts.TypeFlags.BooleanLike) !== 0;
+const isEveryMember = (type: ts.Type, flags: ts.TypeFlags): boolean =>
+  type.isUnion()
+    ? type.types.every((member) => isEveryMember(member, flags))
+    : (type.flags & flags) !== 0;
+
+export const isBooleanType = (type: ts.Type) => isEveryMember(type, ts.TypeFlags.BooleanLike);
 
 export const isNumberType = (type: ts.Type) =>
-  (type.flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike)) !== 0;
+  isEveryMember(type, ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike);
 
-export const isStringType = (type: ts.Type) => (type.flags & ts.TypeFlags.StringLike) !== 0;
+export const isStringType = (type: ts.Type) => isEveryMember(type, ts.TypeFlags.StringLike);
 
 export const isPrimitiveType = (type: ts.Type): boolean =>
   type.isUnion()
