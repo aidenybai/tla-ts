@@ -1351,7 +1351,7 @@ export class NativeHeap {
 
   getClass(id: number): string {
     this.checkObject(id);
-    return getString(this.objectClass[id]);
+    return this.objectClass[id]!;
   }
 
   getProto(id: number): NativeValue {
@@ -1393,8 +1393,15 @@ export class NativeHeap {
     return this.ext[id];
   }
 
+  resolvedObj: NObj | undefined = undefined;
+  resolvedObjClass = "";
+
   getOwn(id: number, key: NKey): NDesc | undefined {
     if (this.objectValidEpoch[id] !== this.objectEpoch) this.checkObjectSlow(id);
+    return this.getOwnUnchecked(id, key);
+  }
+
+  getOwnUnchecked(id: number, key: NKey): NDesc | undefined {
     let bucket: number;
     let written: NamedBucket | undefined;
     if (typeof key === "string") {
@@ -1521,6 +1528,84 @@ export class NativeHeap {
       propCache.set(key, stored);
     }
     return descriptor;
+  }
+
+  findOrdinaryProperty(start: NObj, key: NKey): NDesc | undefined {
+    const isNamed = typeof key !== "string" || key.charCodeAt(0) < 48 || key.charCodeAt(0) > 57;
+    const classes = this.objectClass;
+    const protos = this.proto;
+    const namedBuckets = this.namedBuckets;
+    const namedPropCache = this.namedPropCache;
+    const isRandomKeyed = this.isRandomKeyed;
+    let current: NObj = start;
+    for (;;) {
+      const id = current.id;
+      if (this.objectValidEpoch[id] !== this.objectEpoch) this.checkObjectSlow(id);
+      const objectClass = classes[id]!;
+      if (
+        objectClass !== "ordinary" &&
+        objectClass !== "function" &&
+        objectClass !== "array" &&
+        objectClass !== "builtin" &&
+        (objectClass === "proxy" ||
+          objectClass === "arguments" ||
+          objectClass === "typedArray" ||
+          objectClass === "namespace" ||
+          objectClass === "string" ||
+          objectClass === "error")
+      ) {
+        this.resolvedObj = current;
+        this.resolvedObjClass = objectClass;
+        return undefined;
+      }
+      if (isNamed) {
+        const written = namedBuckets[id];
+        if (written !== undefined) {
+          const descriptor = written.get(key);
+          if (descriptor !== undefined) {
+            this.resolvedObj = undefined;
+            return descriptor;
+          }
+          if (isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
+        } else {
+          const namedCache = namedPropCache[id];
+          if (namedCache !== undefined) {
+            const cached = namedCache.get(key);
+            if (cached !== undefined) {
+              if (cached !== null) {
+                this.resolvedObj = undefined;
+                return cached;
+              }
+              if (isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
+            } else {
+              const descriptor = this.getOwnUnchecked(id, key);
+              if (descriptor !== undefined) {
+                this.resolvedObj = undefined;
+                return descriptor;
+              }
+            }
+          } else {
+            const descriptor = this.getOwnUnchecked(id, key);
+            if (descriptor !== undefined) {
+              this.resolvedObj = undefined;
+              return descriptor;
+            }
+          }
+        }
+      } else {
+        const descriptor = this.getOwnUnchecked(id, key);
+        if (descriptor !== undefined) {
+          this.resolvedObj = undefined;
+          return descriptor;
+        }
+      }
+      const proto = protos[id];
+      if (!(proto instanceof NObj)) {
+        this.resolvedObj = undefined;
+        return undefined;
+      }
+      current = proto;
+    }
   }
 
   private checkRandomKeys(id: number, key: NKey, bucket: number) {
@@ -1899,12 +1984,71 @@ export class NativeHeap {
 
   getKind(id: number): string {
     this.checkEnvironment(id);
-    return getString(this.kind[id]);
+    return this.kind[id]!;
   }
 
   getOuter(id: number): number {
     this.checkEnvironment(id);
     return this.outer[id];
+  }
+
+  resolvedEnvId = 0;
+  resolvedEnvKind = "";
+
+  private readTlaBinding(id: number, name: string): NBinding | undefined {
+    let reads = this.bindingReads[id];
+    if (reads === undefined) {
+      reads = new Map();
+      this.bindingReads[id] = reads;
+    }
+    const read = reads.get(name);
+    if (read !== undefined) return read ?? undefined;
+    const source = this.bindingsTla[id];
+    const position = findUnitsPosition(source, name, 0);
+    const found = Number.isNaN(position)
+      ? lookup(source, stringToUnits(name))
+      : position === -1
+        ? undefined
+        : getFunction(source).range[position];
+    const binding = found === undefined ? undefined : bindingFromTla(found);
+    reads.set(name, binding ?? null);
+    return binding;
+  }
+
+  findBinding(start: number, name: string): NBinding | undefined {
+    const kinds = this.kind;
+    const outers = this.outer;
+    const bindingsArr = this.bindings;
+    const bindingsTlaArr = this.bindingsTla;
+    let id = start;
+    while (id !== 0) {
+      if (this.envValidEpoch[id] !== this.envEpoch) this.checkEnvironmentSlow(id);
+      const kind = kinds[id]!;
+      if (kind === "declarative" || kind === "function" || kind === "module" || kind === "catch") {
+        const written = getBindingFromStore(bindingsArr[id], name);
+        if (written !== undefined) {
+          this.resolvedEnvId = id;
+          this.resolvedEnvKind = kind;
+          return written;
+        }
+        if (bindingsTlaArr[id] !== 0) {
+          const read = this.readTlaBinding(id, name);
+          if (read !== undefined) {
+            this.resolvedEnvId = id;
+            this.resolvedEnvKind = kind;
+            return read;
+          }
+        }
+        id = outers[id];
+        continue;
+      }
+      this.resolvedEnvId = id;
+      this.resolvedEnvKind = kind;
+      return undefined;
+    }
+    this.resolvedEnvId = 0;
+    this.resolvedEnvKind = "";
+    return undefined;
   }
 
   getEnvironmentField(id: number, name: string): Value {
@@ -1926,23 +2070,7 @@ export class NativeHeap {
     this.checkEnvironment(id);
     const written = getBindingFromStore(this.bindings[id], name);
     if (written !== undefined || this.bindingsTla[id] === 0) return written;
-    let reads = this.bindingReads[id];
-    if (reads === undefined) {
-      reads = new Map();
-      this.bindingReads[id] = reads;
-    }
-    const read = reads.get(name);
-    if (read !== undefined) return read ?? undefined;
-    const source = this.bindingsTla[id];
-    const position = findUnitsPosition(source, name, 0);
-    const found = Number.isNaN(position)
-      ? lookup(source, stringToUnits(name))
-      : position === -1
-        ? undefined
-        : getFunction(source).range[position];
-    const binding = found === undefined ? undefined : bindingFromTla(found);
-    reads.set(name, binding ?? null);
-    return binding;
+    return this.readTlaBinding(id, name);
   }
 
   setBinding(id: number, name: string, binding: NBinding) {

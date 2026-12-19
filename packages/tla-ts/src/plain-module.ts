@@ -450,7 +450,6 @@ export const resolveAcceptedModule = (
   let isLazySupported = true;
   const checkLazyStored = (stored: LazyStoredCode): boolean => {
     pendingLazyStored = stored;
-    const code = stored.code;
     const keySuffix = getKey("");
     const hasKeySuffixBang = keySuffix.includes("!");
     let hasImportedBang = false;
@@ -466,12 +465,16 @@ export const resolveAcceptedModule = (
       }
     }
     const isSimpleKey = !hasKeySuffixBang && !hasImportedBang;
-    const prechecked = code.simpleCheckFlags;
+    const prechecked =
+      stored.simpleCheckFlags !== undefined && stored.simpleCheckFlags !== 0
+        ? stored.simpleCheckFlags
+        : stored.code.simpleCheckFlags;
     if (isSimpleKey && prechecked !== undefined && prechecked !== 0) {
       if (prechecked === 3) return false;
       if (prechecked === 2) isWide = true;
       return true;
     }
+    const code = stored.code;
     const texts = code.texts;
     const textCount = texts.length;
     if (!isSimpleKey) ensureLazyOwn();

@@ -2240,15 +2240,27 @@ const isReadCached = (binding: Binding | undefined, value: Value, context: Conte
     (binding.state === undefined || binding.state === context.state) &&
     (binding.next === undefined || binding.next === context.next));
 
-export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure => ({
-  kind: "Closure",
-  name: definition.name,
-  params: definition.params,
-  body: definition.body,
-  scope: undefined,
-  site: undefined,
-  definition,
-});
+class DefinitionClosure implements Closure {
+  readonly kind = "Closure" as const;
+  readonly name: string;
+  readonly params: OperatorParam[];
+  readonly scope: Scope | undefined = undefined;
+  readonly site: CodeSite | undefined = undefined;
+  readonly definition: Definition & { kind: "Operator" };
+
+  constructor(definition: Definition & { kind: "Operator" }) {
+    this.name = definition.name;
+    this.params = definition.params;
+    this.definition = definition;
+  }
+
+  get body(): Expression {
+    return this.definition.body;
+  }
+}
+
+export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure =>
+  new DefinitionClosure(definition);
 
 export const resolveGlobalOperator = (
   name: string,
@@ -3733,7 +3745,7 @@ export const compileArgumentScope = (
     }
     const binding: Binding = {
       kind: "Operator",
-      operator: { ...operator, site: createCodeSite(operator.body) },
+      operator: { ...operator, body: operator.body, site: createCodeSite(operator.body) },
     };
     return () => binding;
   });

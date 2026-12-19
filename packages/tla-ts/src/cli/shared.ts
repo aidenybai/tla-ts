@@ -9,7 +9,7 @@ import {
   TlaWarningAsError,
 } from "../errors";
 import { getMessageExitStatus } from "../exit-codes";
-import { SANY_174_STANDARD_MODULES } from "../sany/modules";
+import { SANY_174_STANDARD_MODULE_NAMES } from "../sany/standard-loader";
 import { getJarEntryNames } from "../tlc/jar";
 import type { TlcVersion } from "../tlc/version";
 import {
@@ -112,7 +112,7 @@ export const reportMissingModules174 =
   (loadModule: (name: string) => string | undefined, onMissing: (fileName: string) => void) =>
   (name: string) => {
     const text = loadModule(name);
-    if (text === undefined && !SANY_174_STANDARD_MODULES.has(name)) onMissing(`${name}.tla`);
+    if (text === undefined && !SANY_174_STANDARD_MODULE_NAMES.has(name)) onMissing(`${name}.tla`);
     return text;
   };
 

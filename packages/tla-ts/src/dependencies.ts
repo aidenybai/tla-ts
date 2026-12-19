@@ -74,6 +74,7 @@ export interface DefinitionFacts {
   ids: ReadonlyMap<Definition, number>;
   definitions: readonly Definition[];
   getLazyIdAtPos?: (group: LazyBodies, pos: number) => number;
+  isLazyStoredId?: (id: number) => boolean;
   rows: Uint32Array;
   words: number;
   hasTlcEval: boolean;
@@ -1683,13 +1684,21 @@ export const createDefinitionFacts = (
       ids.add(definition);
     }
   }
-  for (const [name, replaced] of environment.replacedDefinitions) {
+  for (const name of environment.replacedDefinitions.keys()) {
     if (environment.builtins.get(name)?.isReplacedBodyAnalyzed === true) {
-      ids.add(replaced);
+      const replaced = environment.replacedDefinitions.get(name);
+      if (replaced !== undefined) ids.add(replaced);
     }
   }
   const definitions = ids.getDefinitions();
   const getLazyIdAtPos = (group: LazyBodies, pos: number) => ids.getLazyIdAtPos(group, pos);
+  const lazyGroupRef = ids.getLazyGroup();
+  const lazyBaseRef = ids.getLazyBase();
+  const lazyEndRef = lazyBaseRef >= 0 ? lazyBaseRef + ids.getLazyLen() : -1;
+  const isLazyStoredId =
+    lazyGroupRef !== undefined && lazyGroupRef.moduleName === "ProgramCode"
+      ? (id: number) => id >= lazyBaseRef && id < lazyEndRef
+      : undefined;
   const words = 1 + ((environment.variables.length + 31) >>> 5);
   if (
     cachedFacts !== undefined &&
@@ -1747,6 +1756,7 @@ export const createDefinitionFacts = (
       ids,
       definitions,
       getLazyIdAtPos,
+      isLazyStoredId,
       rows: cachedRows,
       words,
       hasTlcEval: cachedFacts.hasTlcEval,
@@ -3376,6 +3386,7 @@ export const createDefinitionFacts = (
     ids,
     definitions,
     getLazyIdAtPos,
+    isLazyStoredId,
     rows,
     words,
     hasTlcEval,
