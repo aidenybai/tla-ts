@@ -1882,3 +1882,32 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `pathGuardBlocksUnguardedAccess` at State 7 after six actions; trace in
   `.ts.trace.txt`. Dedupe: ledger only unrelated Caddy comment in
   web-terminal page; no prior caddy finding.
+
+## Lightning CSS native crashes and parse DoS — 2026-12-19
+
+- **`packages/website/bugs/lightningcss-crafted-css-native-crash.md`** —
+  `lightningcss@1.33.0` / `lightningcss-linux-x64-gnu@1.33.0` (latest
+  npm and GitHub release, published 2026-07-20T05:11:09.509Z). Exact
+  OSV query `{}`; package-wide OSV zero advisories; repo GitHub
+  advisories zero. Independent fresh install live proof on non-loopback
+  `172.31.2.11:39640`: 62-byte `calc((100dvh - 10.5rem) + (4vh + 230px))`
+  with `minify: true` killed child with `SIGSEGV`; 89-byte
+  `linear-gradient(oklch(0% 0 0), light-dark(currentcolor, red))` with
+  Chrome 90 targets panicked at `src/values/color.rs:517:47` (`to_rgb().unwrap()`
+  on `Err(())`) and `SIGABRT`; nested calc depth 14/16/18/20 took
+  53.5/252.8/1031.9/4833.9 ms (about 4x per +2 depth). Script
+  `audit/repro/lightningcss-crafted-css-crash.mjs` / `.txt`; port
+  `39640` closed. Upstream unreleased fixes on main: PR #1245 merge
+  `6c0df7c432e27c7b0109492936a5798b6f30fde7` (2026-12-08) fixes calc
+  segfault (public issue #910), PR #1311 merge
+  `fb6f8e6708a1c0320b6f3166e016c8a5b07f6c44` (2026-11-25) fixes
+  currentColor fallback panic, PRs #1383/#1390/#1434 (2026-11-24..12-13)
+  fix nested parse complexity; none in npm release. Preconditions:
+  untrusted CSS reaches transform(), native binding; panic needs legacy
+  targets + light-dark(currentcolor), segfault needs minify. Honest CVSS
+  3.1 baseline 7.5 `AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H` conditional on
+  untrusted CSS; availability only, no RCE/memory disclosure proven.
+  Model `LightningcssCraftedCssAbort.tla.ts` violates
+  `cssTransformSurvivesUntrustedStylesheet` at State 7 after six actions;
+  trace in `.ts.trace.txt`. Dedupe: no prior lightningcss mention in
+  ledger/bugs/lane reports.

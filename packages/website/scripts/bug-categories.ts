@@ -154,4 +154,5 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["mailsplit-leaf-boundary-truncation", "security"],
   ["protobufjs-option-path-inherited-write", "security"],
   ["caddy-opaque-target-path-guard-bypass", "security"],
+  ["lightningcss-crafted-css-native-crash", "security"],
 ]);

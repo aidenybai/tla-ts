@@ -591,6 +591,11 @@ const FEATURED_BUGS = [
     project: "Caddy",
     name: "caddy",
   },
+  {
+    slug: "lightningcss-crafted-css-native-crash",
+    project: "Lightning CSS",
+    name: "lightningcss",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

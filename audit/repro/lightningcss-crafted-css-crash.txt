@@ -1,0 +1,17 @@
+lightningcss=1.33.0 listening=http://172.31.2.11:39640
+server request GET /segfault.css from=172.31.2.11
+case=segfault url=http://172.31.2.11:39640/segfault.css status=null signal=SIGSEGV
+stdout: fetched url=http://172.31.2.11:39640/segfault.css status=200 bytes=62
+server request GET /panic.css from=172.31.2.11
+case=panic url=http://172.31.2.11:39640/panic.css status=null signal=SIGABRT
+stdout: fetched url=http://172.31.2.11:39640/panic.css status=200 bytes=89
+stderr: thread '<unnamed>' (3187214) panicked at src/values/color.rs:517:47: | called `Result::unwrap()` on an `Err` value: () | note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+server request GET /calc-14.css from=172.31.2.11
+timing: fetched url=http://172.31.2.11:39640/calc-14.css status=200 bytes=192 | OK ms=53.5 outBytes=188
+server request GET /calc-16.css from=172.31.2.11
+timing: fetched url=http://172.31.2.11:39640/calc-16.css status=200 bytes=216 | OK ms=252.8 outBytes=212
+server request GET /calc-18.css from=172.31.2.11
+timing: fetched url=http://172.31.2.11:39640/calc-18.css status=200 bytes=240 | OK ms=1031.9 outBytes=236
+server request GET /calc-20.css from=172.31.2.11
+timing: fetched url=http://172.31.2.11:39640/calc-20.css status=200 bytes=264 | OK ms=4833.9 outBytes=260
+serverClosed=true
