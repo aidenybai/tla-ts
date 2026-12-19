@@ -23,6 +23,7 @@ const REDACTIONS: [RegExp, string][] = [
   [/\/Users\/[A-Za-z0-9._-]+/g, "~"],
   [/-Users-[A-Za-z0-9._]+-/g, "-home-"],
   [new RegExp(`[A-Za-z]*/${userInfo().username}/(?=Developer/)`, "g"), "~/"],
+  [/\bDeveloper\/(?!tla-ts\b)[A-Za-z0-9._-]+/g, "Developer/[project]"],
   [new RegExp(`\\b${userInfo().username}(?=\\s+(?:staff|wheel|admin|\\d+u)\\b)`, "g"), "user"],
   [/[A-Za-z0-9._%+-]+@(?:million\.dev|gmail\.com)/g, "[email]"],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[secret]"],

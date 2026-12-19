@@ -840,7 +840,7 @@
         "results": [
           {
             "source_call_id": "call-9a7bfda5-b2fe-4fd7-8bf9-caaad296a464",
-            "content": "/tmp/0l6_mIUklmq9yUe8sATwl/\n/tmp/a6dfwork/\n/tmp/adrepo/\n/tmp/agent-qx/\n/tmp/ajv-orig/\n/tmp/ajv-patched/\n/tmp/ajvf/\n/tmp/ajvrepo/\n/tmp/aprof4/\n/tmp/assay-attachments-7l9wj6/\n/tmp/assay-attachments-bBdApS/\n/tmp/assay-attachments-HREJRJ/\n/tmp/assay-attachments-MCCl1i/\n/tmp/assay-attachments-MoZhRu/\n/tmp/assay-attachments-nbTm0k/\n/tmp/assay-attachments-Nr4EwU/\n/tmp/assay-attachments-O55OKP/\n/tmp/assay-attachments-rH4okt/\n/tmp/assay-attachments-sntuAL/\n/tmp/assay-attachments-X8L1Dh/\n/tmp/assay-attachments-Y8NdaS/\n/tmp/assay-harbor-2Zjfw4/\n/tmp/assay-harbor-6XWmlY/\n/tmp/assay-harbor-dzOWUg/\n/tmp/assay-harbor-eomiNU/\n/tmp/assay-harbor-hi5iSM/\n/tmp/assay-harbor-ipue3o/\n/tmp/assay-provision-0hBsJO/\n/tmp/assay-provision-EHYahI/\n/tmp/assay-provision-F0sp0a/\n"
+            "content": "[Removed: this output listed folders outside the project.]"
           }
         ]
       }
@@ -856,7 +856,7 @@
           "tool_call_id": "call-8f960443-c74a-456f-8631-472fa11b4ef6",
           "function_name": "shell",
           "arguments": {
-            "command": "ls -d /tmp/assay* 2>/dev/null | head; ls /tmp | grep -i assay | head -20"
+            "command": "ls -d /tmp/[folder] 2>/dev/null | head; ls /tmp | grep -i [project] | head -20"
           }
         },
         {
@@ -871,7 +871,7 @@
         "results": [
           {
             "source_call_id": "call-8f960443-c74a-456f-8631-472fa11b4ef6",
-            "content": "/tmp/assay-attachments-7l9wj6\n/tmp/assay-attachments-bBdApS\n/tmp/assay-attachments-HREJRJ\n/tmp/assay-attachments-MCCl1i\n/tmp/assay-attachments-MoZhRu\n/tmp/assay-attachments-nbTm0k\n/tmp/assay-attachments-Nr4EwU\n/tmp/assay-attachments-O55OKP\n/tmp/assay-attachments-rH4okt\n/tmp/assay-attachments-sntuAL\nassay-attachments-7l9wj6\nassay-attachments-bBdApS\nassay-attachments-HREJRJ\nassay-attachments-MCCl1i\nassay-attachments-MoZhRu\nassay-attachments-nbTm0k\nassay-attachments-Nr4EwU\nassay-attachments-O55OKP\nassay-attachments-rH4okt\nassay-attachments-sntuAL\nassay-attachments-X8L1Dh\nassay-attachments-Y8NdaS\nassay-harbor-2Zjfw4\nassay-harbor-6XWmlY\nassay-harbor-dzOWUg\nassay-harbor-eomiNU\nassay-harbor-hi5iSM\nassay-harbor-ipue3o\nassay-provision-0hBsJO\nassay-provision-EHYahI\n"
+            "content": "[Removed: this output listed folders outside the project.]"
           },
           {
             "source_call_id": "call-e1463e7f-9a26-4ca1-a487-a54ea243c445",
@@ -891,7 +891,7 @@
           "tool_call_id": "call-7e895f9d-8fc7-44ca-9315-e951d875af80",
           "function_name": "shell",
           "arguments": {
-            "command": "ls /tmp/assay-harbor-2Zjfw4 /tmp/assay-provision-0hBsJO /tmp/assay-attachments-7l9wj6 2>/dev/null | head -30"
+            "command": "ls /tmp/[folder] /tmp/[folder] /tmp/[folder] 2>/dev/null | head -30"
           }
         },
         {
@@ -906,7 +906,7 @@
         "results": [
           {
             "source_call_id": "call-7e895f9d-8fc7-44ca-9315-e951d875af80",
-            "content": "/tmp/assay-attachments-7l9wj6:\nrun-1\nrun-2\n\n/tmp/assay-harbor-2Zjfw4:\nexport\n\n/tmp/assay-provision-0hBsJO:\nbun\ncurl\nffmpeg\nffprobe\nmontage\nopencode\npip3\npython3\nsha256sum\nsudo\ntar\n"
+            "content": "[Removed: this output listed folders outside the project.]"
           },
           {
             "source_call_id": "call-e475aff7-11af-4611-af74-89595204159a",
@@ -926,7 +926,7 @@
           "tool_call_id": "call-71359539-fb8c-40b2-b349-14e5f483346e",
           "function_name": "shell",
           "arguments": {
-            "command": "ls -R /tmp/assay-attachments-7l9wj6 | head -40; echo ---; find /tmp/assay-harbor-2Zjfw4 -maxdepth 3 | head -20"
+            "command": "ls -R /tmp/[folder] | head -40; echo ---; find /tmp/[folder] -maxdepth 3 | head -20"
           }
         }
       ],
@@ -934,7 +934,7 @@
         "results": [
           {
             "source_call_id": "call-71359539-fb8c-40b2-b349-14e5f483346e",
-            "content": "run-1\nrun-2\n\n/tmp/assay-attachments-7l9wj6/run-1:\nmedia\n\n/tmp/assay-attachments-7l9wj6/run-1/media:\nspec.md\nspec.md.meta.json\n\n/tmp/assay-attachments-7l9wj6/run-2:\nmedia\n\n/tmp/assay-attachments-7l9wj6/run-2/media:\nspec.md\nspec.md.meta.json\n---\n/tmp/assay-harbor-2Zjfw4\n/tmp/assay-harbor-2Zjfw4/export\n/tmp/assay-harbor-2Zjfw4/export/tasks\n/tmp/assay-harbor-2Zjfw4/export/tasks/export-test-001\n/tmp/assay-harbor-2Zjfw4/export/dataset.toml\n/tmp/assay-harbor-2Zjfw4/export/jobs\n/tmp/assay-harbor-2Zjfw4/export/jobs/export-test-job\n"
+            "content": "[Removed: this output listed folders outside the project.]"
           }
         ]
       }
@@ -965,11 +965,11 @@
         "results": [
           {
             "source_call_id": "call-0e9389ac-1aa0-4d19-9abb-ebfaa29da764",
-            "content": "Developer/ARTEX/ghidra/client_test.go\nDeveloper/ARTEX/db/intercept_detail_test.go\nDeveloper/ARTEX/db/exploration_sources_test.go\nDeveloper/ARTEX/db/assets_test.go\nDeveloper/ARTEX/db/config_test.go\nDeveloper/ARTEX/db/task_categories_test.go\nDeveloper/ARTEX/db/lessons_test.go\nDeveloper/ARTEX/db/exploration_test.go\nDeveloper/ARTEX/db/tasks_test.go\nDeveloper/ARTEX/db/task_scope_read_approval_test.go\nDeveloper/ARTEX/db/bedrock_gateway_test.go\nDeveloper/ARTEX/db/company_scope_consistency_test.go\nDeveloper/ARTEX/db/coverage_frontier_test.go\nDeveloper/ARTEX/db/asset_dsl_or_scope_test.go\nDeveloper/ARTEX/db/intent_control_test.go\nDeveloper/ARTEX/llmrec/context_telemetry_test.go\nDeveloper/ARTEX/agent/filetools_test.go\nDeveloper/ARTEX/agent/p43_adversarial_bench_test.go\nDeveloper/ARTEX/agent/insert_assets_test.go\nDeveloper/ARTEX/agent/worker_projection_test.go\n"
+            "content": "[Removed: this output listed folders outside the project.]"
           },
           {
             "source_call_id": "call-dd0488c9-4a37-4e7a-b594-5ec169e9b1a5",
-            "content": "Applications\naudit\nDesktop\nDeveloper\nDocuments\ndotfiles\nDownloads\nLibrary\nMovies\nMusic\nPictures\nPublic\ntla-ts-telemetry\naidenybai-website\nalchemist\nalchemist-assay-harbor-ts\nalchemist-encrypt-blobs\nalchemist-harbor-ts\nalchemist-harbor-ts-assay\nalchemist-summarize-step\nalchemist-tinker\nalchemist-transcripts\nARTEX\nbirkin-widget\nmillionco-video\nthree-bench\ntla-ts\nvideo\n"
+            "content": "[Removed: this output listed folders outside the project.]"
           }
         ]
       }
@@ -985,7 +985,7 @@
           "tool_call_id": "call-b4c3dd2c-c005-49ff-af5a-c705d3f7f143",
           "function_name": "shell",
           "arguments": {
-            "command": "cd ~/Developer/alchemist-harbor-ts-assay && ls && rg -l \"leaked\" -g '!node_modules' . | head -20"
+            "command": "cd ~/Developer/[project] && ls && rg -l \"leaked\" -g '!node_modules' . | head -20"
           }
         }
       ],
@@ -993,7 +993,7 @@
         "results": [
           {
             "source_call_id": "call-b4c3dd2c-c005-49ff-af5a-c705d3f7f143",
-            "content": "AGENTS.md\napps\nEFFECT_RUBRIC.md\nicon.png\nnode_modules\npackage.json\npackages\npatches\npnpm-lock.yaml\npnpm-workspace.yaml\nREADME.md\nrepos\nturbo.json\nUI_RUBRIC.md\nvite.config.ts\nWRITING_RUBRIC.md\n./packages/assay/src/prompts/harbor-review/task-implementation.toml\n./packages/unmin/tests/e2e/paper-regression.test.ts\n./packages/unmin/tests/e2e/modernize-tdz.test.ts\n./packages/assay/scripts/harbor_jobs.py\n./repos/harbor/src/harbor/environments/tensorlake.py\n./packages/assay/src/harbor/trajectory-lint.ts\n./repos/harbor/src/harbor/environments/boxd.py\n./packages/assay/approach.md\n./packages/harbor-ts/conformance/generators/agent_mini_swe_agent_runtime.py\n./repos/harbor/src/harbor/environments/e2b.py\n./repos/harbor/src/harbor/environments/langsmith.py\n./packages/harbor-ts/conformance/cases/agent-mini-swe-agent-runtime.json\n./packages/harbor-ts/conformance/cases/task-lint.json\n./packages/harbor-ts/conformance/cases/job-lock.json\n./repos/harbor/tests/unit/test_server.py\n./packages/harbor-ts/conformance/cases/packager.json\n./repos/effect/packages/sql/sqlite-node/test/Client.test.ts\n./repos/harbor/examples/tasks/environment-env-multi/tests/test.sh\n./repos/harbor/adapters/ADAPTER_CONTRIBUTING.md\n./repos/harbor/tests/unit/test_uploader.py\n"
+            "content": "[Removed: this output listed folders outside the project.]"
           }
         ]
       }

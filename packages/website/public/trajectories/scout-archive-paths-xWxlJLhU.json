@@ -1961,7 +1961,7 @@
         "results": [
           {
             "source_call_id": "call-ed373c42-cb2b-485e-9c19-c15d3778e48a",
-            "content": "Traceback (most recent call last):\n  File \"<string>\", line 4, in <module>\n  File \"/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/tarfile.py\", line 1646, in open\n    raise ReadError(\"file could not be opened successfully\")\ntarfile.ReadError: file could not be opened successfully\nplain.tar [('x.txt', b'0')]\n== plain\n-rw-r--r--  0 0      0           5 Dec 31  1969 x.txt\nexit=0\n== good\ntar: Ignoring malformed pax extended attribute\n-rw-r--r--  0 0      0           5 Dec 31  1969 x.txttar: Error exit delayed from previous errors.\n\nexit=1\n"
+            "content": "Traceback (most recent call last):\n  File \"<string>\", line 4, in <module>\n  File \"/Library/Developer/[project]/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/tarfile.py\", line 1646, in open\n    raise ReadError(\"file could not be opened successfully\")\ntarfile.ReadError: file could not be opened successfully\nplain.tar [('x.txt', b'0')]\n== plain\n-rw-r--r--  0 0      0           5 Dec 31  1969 x.txt\nexit=0\n== good\ntar: Ignoring malformed pax extended attribute\n-rw-r--r--  0 0      0           5 Dec 31  1969 x.txttar: Error exit delayed from previous errors.\n\nexit=1\n"
           }
         ]
       }

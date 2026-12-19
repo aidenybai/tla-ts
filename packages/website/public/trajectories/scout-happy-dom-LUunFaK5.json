@@ -44,7 +44,7 @@
           },
           {
             "source_call_id": "call-925f1b04-eac6-4c3d-870c-8fdf47f88ae4",
-            "content": "after-950.png\nafter.mjs\nassay-test.log\nchat-test.log\ncompare.mjs\ncrucible-build.log\ncrucible.log\ndelim\ndiff.mjs\nexposure.png\nok\n"
+            "content": "after-950.png\nafter.mjs\n[project]-test.log\nchat-test.log\ncompare.mjs\ncrucible-build.log\ncrucible.log\ndelim\ndiff.mjs\nexposure.png\nok\n"
           }
         ]
       }

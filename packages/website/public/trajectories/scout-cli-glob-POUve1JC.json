@@ -40,7 +40,7 @@
         "results": [
           {
             "source_call_id": "call-7b971e23-487d-479c-9bd1-e04ef56b5810",
-            "content": "/tmp/0l6_mIUklmq9yUe8sATwl/\n/tmp/a6dfwork/\n/tmp/adrepo/\n/tmp/ajv-orig/\n/tmp/ajv-patched/\n/tmp/ajvf/\n/tmp/ajvrepo/\n/tmp/aprof4/\n/tmp/assay-attachments-7l9wj6/\n/tmp/assay-attachments-bBdApS/\n/tmp/assay-attachments-HREJRJ/\n/tmp/assay-attachments-MCCl1i/\n/tmp/assay-attachments-nbTm0k/\n/tmp/assay-attachments-O55OKP/\n/tmp/assay-attachments-rH4okt/\n/tmp/assay-attachments-sntuAL/\n/tmp/assay-attachments-X8L1Dh/\n/tmp/assay-attachments-Y8NdaS/\n/tmp/assay-harbor-2Zjfw4/\n/tmp/assay-harbor-6XWmlY/\n/tmp/assay-harbor-dzOWUg/\n/tmp/assay-harbor-eomiNU/\n/tmp/assay-harbor-hi5iSM/\n/tmp/assay-harbor-ipue3o/\n/tmp/assay-provision-0hBsJO/\n/tmp/assay-provision-EHYahI/\n/tmp/assay-provision-F0sp0a/\n/tmp/assay-provision-hF0iBx/\n/tmp/assay-provision-MeDL15/\n/tmp/assay-provision-n2OVm5/\n/tmp/assay-revert-iIp5Ct/\n/tmp/assay-revert-scE5pr/\n/tmp/assay-revert-VUvXgP/\n/tmp/authprobe/\n/tmp/ax150/\n/tmp/ax174/\n/tmp/axrepo/\n/tmp/aztest/\n/tmp/b32/\n/tmp/batch/\n/tmp/bbrepo/\n/tmp/bcnative/\n/tmp/bcprobe/\n/tmp/big5work/\n/tmp/bnclone/\n/tmp/bntest/\n/tmp/bp-tar/\n/tmp/bp122/\n/tmp/bp123/\n/tmp/bprepo/\n---\nv26.14.0\n1.4.5\ngit version 2.54.0 (Apple Git-157)\n"
+            "content": "[Removed: this output listed folders outside the project.]"
           },
           {
             "source_call_id": "call-dbe52034-130a-4cfe-9065-d3a88e07ee4b",
