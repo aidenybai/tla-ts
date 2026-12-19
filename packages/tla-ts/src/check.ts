@@ -1,4 +1,5 @@
 import type { Expression, Module } from "./ast";
+import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -535,6 +536,7 @@ export const checkSequentially = (
       livenessDump?.close();
       stateWriter?.close();
       launched.workers?.stop();
+      flushPendingFragmentCaches();
     }
   };
   if (

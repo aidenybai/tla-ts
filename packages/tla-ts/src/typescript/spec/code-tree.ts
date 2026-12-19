@@ -2195,43 +2195,51 @@ export const forEachBodyName = (
   }
 };
 
-const mergeByLine = <Item>(
-  left: readonly Item[],
-  right: readonly Item[],
-  getLine: (item: Item) => number,
-) => {
-  const merged: Item[] = [];
-  merged.length = left.length + right.length;
-  let written = 0;
-  let position = 0;
-  for (const item of left) {
-    while (position < right.length && getLine(right[position]) < getLine(item)) {
-      merged[written++] = right[position++];
-    }
-    merged[written++] = item;
-  }
-  while (position < right.length) merged[written++] = right[position++];
-  return merged;
-};
-
 const mergeDefinitions = (
   module: Module,
   definitions: OperatorDefinition[],
   recordFields: string[],
-): Module => ({
-  ...module,
-  definitions: mergeByLine(
-    module.definitions,
-    definitions,
-    (definition) => definition.location.line,
-  ),
-  units: mergeByLine(
-    module.units,
-    definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
-    (unit) => getModuleUnitLocation(unit).line,
-  ),
-  recordFields,
-});
+): Module => {
+  const leftDefs = module.definitions;
+  const rightLen = definitions.length;
+  const mergedDefs: Module["definitions"] = [];
+  mergedDefs.length = leftDefs.length + rightLen;
+  let written = 0;
+  let position = 0;
+  for (let i = 0; i < leftDefs.length; i++) {
+    const item = leftDefs[i];
+    const itemLine = item.location.line;
+    while (position < rightLen && definitions[position].location.line < itemLine) {
+      mergedDefs[written++] = definitions[position++];
+    }
+    mergedDefs[written++] = item;
+  }
+  while (position < rightLen) mergedDefs[written++] = definitions[position++];
+
+  const leftUnits = module.units;
+  const mergedUnits: ModuleUnit[] = [];
+  mergedUnits.length = leftUnits.length + rightLen;
+  written = 0;
+  position = 0;
+  for (let i = 0; i < leftUnits.length; i++) {
+    const item = leftUnits[i];
+    const itemLine = getModuleUnitLocation(item).line;
+    while (position < rightLen && definitions[position].location.line < itemLine) {
+      mergedUnits[written++] = { kind: "Definition", definition: definitions[position++] };
+    }
+    mergedUnits[written++] = item;
+  }
+  while (position < rightLen) {
+    mergedUnits[written++] = { kind: "Definition", definition: definitions[position++] };
+  }
+
+  return {
+    ...module,
+    definitions: mergedDefs,
+    units: mergedUnits,
+    recordFields,
+  };
+};
 
 interface LaidOutTree {
   definition: OperatorDefinition;
@@ -3029,6 +3037,7 @@ export const layOutStoredModule = (
   name: string,
   parts: readonly (string | CodeNode)[],
   onBuilt: LazyBodies["onBuilt"] = NO_OP_BUILT,
+  cacheKey?: string,
 ) => {
   const store = getCodeStore();
   let treeCount = 0;
@@ -3154,6 +3163,7 @@ export const layOutStoredModule = (
       definitionNodes,
       bodyNodes,
       definitions: storedDefinitions,
+      cacheKey,
     },
   };
   const layOutDefinition = createStoredLayouter(store, layout, operatorFlags, tracker);
@@ -3293,6 +3303,7 @@ export const layOutLazyModule = (
   parts: readonly (string | CodeNode)[],
   shipped: ShippedLayout,
   onBuilt: LazyBodies["onBuilt"],
+  cacheKey?: string,
 ) => {
   const store = getCodeStore();
   const positions: GrowingPositions = {
@@ -3322,6 +3333,7 @@ export const layOutLazyModule = (
       definitionNodes,
       bodyNodes,
       definitions,
+      cacheKey,
     },
   };
   const tokens: Token[] = [];

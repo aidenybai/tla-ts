@@ -1,4 +1,10 @@
-import { getBodyModule, getBuiltBody, getStoredBody } from "./lazy-body";
+import {
+  getBodyModule,
+  getBuiltBody,
+  getDefinitionNameTable,
+  getStoredBody,
+  type LazyDefinitionNameTable,
+} from "./lazy-body";
 import {
   getArgumentName,
   getChildren,
@@ -268,11 +274,305 @@ const SUBSTITUTION_ERRORS = [
   },
 ];
 
+interface LazyDefinitionMapLayer {
+  readonly suffix: string;
+  readonly suffixLen: number;
+  readonly lastChar: number;
+  readonly moduleName: string;
+  readonly definitions: readonly Definition[];
+  readonly table: LazyDefinitionNameTable;
+  deleted: Set<string> | undefined;
+}
+
+export class LayeredDefinitions implements Map<string, Definition> {
+  readonly own = new Map<string, Definition>();
+  private readonly lookup = new Map<string, Definition>();
+  readonly layers: LazyDefinitionMapLayer[] = [];
+
+  addLayer(
+    suffix: string,
+    moduleName: string,
+    definitions: readonly Definition[],
+    table: LazyDefinitionNameTable,
+  ): LazyDefinitionMapLayer {
+    const layer: LazyDefinitionMapLayer = {
+      suffix,
+      suffixLen: suffix.length,
+      lastChar: suffix.charCodeAt(suffix.length - 1),
+      moduleName,
+      definitions,
+      table,
+      deleted: undefined,
+    };
+    this.layers.push(layer);
+    return layer;
+  }
+
+  get size(): number {
+    let total = this.own.size;
+    for (let i = 0; i < this.layers.length; i++) {
+      const layer = this.layers[i];
+      total += layer.definitions.length - (layer.deleted?.size ?? 0);
+    }
+    return total;
+  }
+
+  get(key: string): Definition | undefined {
+    const found = this.lookup.get(key);
+    if (found !== undefined) return found;
+    const layers = this.layers;
+    const layerCount = layers.length;
+    if (layerCount === 0) return undefined;
+    const keyLen = key.length;
+    if (keyLen === 0) return undefined;
+    const last = key.charCodeAt(keyLen - 1);
+    for (let i = 0; i < layerCount; i++) {
+      const layer = layers[i];
+      if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
+        const name = key.slice(0, keyLen - layer.suffixLen);
+        if (layer.deleted?.has(name)) return undefined;
+        const def = layer.table.get(name);
+        if (def !== undefined) this.lookup.set(key, def);
+        return def;
+      }
+    }
+    return undefined;
+  }
+
+  has(key: string): boolean {
+    if (this.lookup.has(key)) return true;
+    const layers = this.layers;
+    const layerCount = layers.length;
+    if (layerCount === 0) return false;
+    const keyLen = key.length;
+    if (keyLen === 0) return false;
+    const last = key.charCodeAt(keyLen - 1);
+    for (let i = 0; i < layerCount; i++) {
+      const layer = layers[i];
+      if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
+        const name = key.slice(0, keyLen - layer.suffixLen);
+        if (layer.deleted?.has(name)) return false;
+        return layer.table.getIndex(name) !== -1;
+      }
+    }
+    return false;
+  }
+
+  forEachValue(visit: (definition: Definition) => void): void {
+    for (const def of this.own.values()) visit(def);
+    for (let i = 0; i < this.layers.length; i++) {
+      const layer = this.layers[i];
+      const defs = layer.definitions;
+      const deleted = layer.deleted;
+      if (deleted === undefined || deleted.size === 0) {
+        for (let j = 0; j < defs.length; j++) visit(defs[j]);
+      } else {
+        for (let j = 0; j < defs.length; j++) {
+          const def = defs[j];
+          if (!deleted.has(def.name)) visit(def);
+        }
+      }
+    }
+  }
+
+  forEachKeyWithPrefixInModule(
+    moduleName: string,
+    prefix: string,
+    visit: (key: string) => void,
+  ): void {
+    const suffix = `@${moduleName}`;
+    const minLen = prefix.length + suffix.length;
+    const prefixFirst = prefix.charCodeAt(0);
+    for (const key of this.own.keys()) {
+      if (
+        key.length >= minLen &&
+        key.charCodeAt(0) === prefixFirst &&
+        key.startsWith(prefix) &&
+        key.endsWith(suffix)
+      ) {
+        visit(key);
+      }
+    }
+    for (let i = 0; i < this.layers.length; i++) {
+      const layer = this.layers[i];
+      if (layer.moduleName !== moduleName) continue;
+      const defs = layer.definitions;
+      const deleted = layer.deleted;
+      if (deleted === undefined || deleted.size === 0) {
+        for (let j = 0; j < defs.length; j++) {
+          const name = defs[j].name;
+          if (name.charCodeAt(0) === prefixFirst && name.startsWith(prefix)) {
+            visit(`${name}${suffix}`);
+          }
+        }
+      } else {
+        for (let j = 0; j < defs.length; j++) {
+          const name = defs[j].name;
+          if (name.charCodeAt(0) === prefixFirst && name.startsWith(prefix) && !deleted.has(name)) {
+            visit(`${name}${suffix}`);
+          }
+        }
+      }
+    }
+  }
+
+  set(key: string, value: Definition): this {
+    const layers = this.layers;
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i];
+      const suffix = layer.suffix;
+      if (key.length > suffix.length && key.endsWith(suffix)) {
+        const name = key.slice(0, key.length - suffix.length);
+        if (layer.table.getIndex(name) !== -1) {
+          (layer.deleted ??= new Set()).add(name);
+        }
+        break;
+      }
+    }
+    this.own.set(key, value);
+    this.lookup.set(key, value);
+    return this;
+  }
+
+  getOrInsert(key: string, defaultValue: Definition): Definition {
+    const existing = this.get(key);
+    if (existing !== undefined) return existing;
+    this.set(key, defaultValue);
+    return defaultValue;
+  }
+
+  getOrInsertComputed(key: string, callback: (key: string) => Definition): Definition {
+    const existing = this.get(key);
+    if (existing !== undefined) return existing;
+    const value = callback(key);
+    this.set(key, value);
+    return value;
+  }
+
+  delete(key: string): boolean {
+    let removed = this.own.delete(key);
+    this.lookup.delete(key);
+    const layers = this.layers;
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i];
+      const suffix = layer.suffix;
+      if (key.length > suffix.length && key.endsWith(suffix)) {
+        const name = key.slice(0, key.length - suffix.length);
+        if (!layer.deleted?.has(name) && layer.table.getIndex(name) !== -1) {
+          (layer.deleted ??= new Set()).add(name);
+          removed = true;
+        }
+        break;
+      }
+    }
+    return removed;
+  }
+
+  clear(): void {
+    this.own.clear();
+    this.lookup.clear();
+    this.layers.length = 0;
+  }
+
+  *values(): MapIterator<Definition> {
+    yield* this.own.values();
+    for (let i = 0; i < this.layers.length; i++) {
+      const layer = this.layers[i];
+      const defs = layer.definitions;
+      const deleted = layer.deleted;
+      if (deleted === undefined || deleted.size === 0) {
+        for (let j = 0; j < defs.length; j++) yield defs[j];
+      } else {
+        for (let j = 0; j < defs.length; j++) {
+          const def = defs[j];
+          if (!deleted.has(def.name)) yield def;
+        }
+      }
+    }
+  }
+
+  *valuesExcludingModules(
+    isExcluded: (moduleName: string) => boolean,
+  ): IterableIterator<Definition> {
+    yield* this.own.values();
+    for (let i = 0; i < this.layers.length; i++) {
+      const layer = this.layers[i];
+      if (isExcluded(layer.moduleName)) continue;
+      const defs = layer.definitions;
+      const deleted = layer.deleted;
+      if (deleted === undefined || deleted.size === 0) {
+        for (let j = 0; j < defs.length; j++) yield defs[j];
+      } else {
+        for (let j = 0; j < defs.length; j++) {
+          const def = defs[j];
+          if (!deleted.has(def.name)) yield def;
+        }
+      }
+    }
+  }
+
+  *keys(): MapIterator<string> {
+    yield* this.own.keys();
+    for (let i = 0; i < this.layers.length; i++) {
+      const layer = this.layers[i];
+      const defs = layer.definitions;
+      const suffix = layer.suffix;
+      const deleted = layer.deleted;
+      if (deleted === undefined || deleted.size === 0) {
+        for (let j = 0; j < defs.length; j++) yield `${defs[j].name}${suffix}`;
+      } else {
+        for (let j = 0; j < defs.length; j++) {
+          const name = defs[j].name;
+          if (!deleted.has(name)) yield `${name}${suffix}`;
+        }
+      }
+    }
+  }
+
+  *entries(): MapIterator<[string, Definition]> {
+    yield* this.own.entries();
+    for (let i = 0; i < this.layers.length; i++) {
+      const layer = this.layers[i];
+      const defs = layer.definitions;
+      const suffix = layer.suffix;
+      const deleted = layer.deleted;
+      if (deleted === undefined || deleted.size === 0) {
+        for (let j = 0; j < defs.length; j++) {
+          const def = defs[j];
+          yield [`${def.name}${suffix}`, def];
+        }
+      } else {
+        for (let j = 0; j < defs.length; j++) {
+          const def = defs[j];
+          if (!deleted.has(def.name)) yield [`${def.name}${suffix}`, def];
+        }
+      }
+    }
+  }
+
+  [Symbol.iterator](): MapIterator<[string, Definition]> {
+    return this.entries();
+  }
+
+  forEach(
+    callbackfn: (value: Definition, key: string, map: Map<string, Definition>) => void,
+    thisArg?: unknown,
+  ): void {
+    for (const [key, value] of this.entries()) {
+      callbackfn.call(thisArg, value, key, this);
+    }
+  }
+
+  readonly [Symbol.toStringTag] = "Map";
+}
+
 interface LazyDefinitionLayer {
   readonly suffix: string;
-  readonly definitions: Map<string, Definition>;
+  readonly definitions: LayeredDefinitions;
+  readonly mapLayer: LazyDefinitionMapLayer | undefined;
   readonly replacedDefinitions: Map<string, Definition>;
   readonly moduleDefinitions: readonly Definition[];
+  readonly table: LazyDefinitionNameTable;
   readonly zeroArityDefinitions: readonly Definition[];
   readonly zeroArityPositions: readonly number[];
   readonly getSymbol: (definition: Definition, key: string) => ModuleSymbol;
@@ -304,8 +604,24 @@ class LayeredSymbols implements Symbols {
   private hasInLazyOrParent(key: string): boolean {
     const lazy = this.lazy;
     if (lazy !== undefined) {
-      const fullKey = `${key}${lazy.suffix}`;
-      if (lazy.definitions.has(fullKey) || lazy.replacedDefinitions.has(fullKey)) return true;
+      const mapLayer = lazy.mapLayer;
+      if (mapLayer !== undefined) {
+        if (
+          mapLayer.table.getIndex(key) !== -1 &&
+          (mapLayer.deleted?.has(key) !== true || lazy.definitions.own.has(`${key}${lazy.suffix}`))
+        ) {
+          return true;
+        }
+        if (
+          lazy.replacedDefinitions.size > 0 &&
+          lazy.replacedDefinitions.has(`${key}${lazy.suffix}`)
+        ) {
+          return true;
+        }
+      } else {
+        const fullKey = `${key}${lazy.suffix}`;
+        if (lazy.definitions.has(fullKey) || lazy.replacedDefinitions.has(fullKey)) return true;
+      }
     }
     return this.parent?.has(key) === true;
   }
@@ -352,6 +668,13 @@ class LayeredSymbols implements Symbols {
       const parent = this.parent;
       if (parent === undefined || isEmptySymbols(parent)) {
         total += defs.length;
+      } else if (parent instanceof Map && parent.size < defs.length) {
+        let overlap = 0;
+        const table = lazy.table;
+        for (const name of parent.keys()) {
+          if (table.getIndex(name) !== -1) overlap++;
+        }
+        total += defs.length - overlap;
       } else {
         for (let index = 0; index < defs.length; index++) {
           if (!parent.has(defs[index].name)) total++;
@@ -376,9 +699,25 @@ class LayeredSymbols implements Symbols {
     if (owned !== undefined) return owned;
     const lazy = this.lazy;
     if (lazy !== undefined) {
-      const fullKey = `${key}${lazy.suffix}`;
-      const definition = lazy.definitions.get(fullKey) ?? lazy.replacedDefinitions.get(fullKey);
-      if (definition !== undefined) return lazy.getSymbol(definition, fullKey);
+      const mapLayer = lazy.mapLayer;
+      if (mapLayer !== undefined) {
+        let definition = mapLayer.table.get(key);
+        if (definition !== undefined) {
+          const fullKey = `${key}${lazy.suffix}`;
+          if (mapLayer.deleted?.has(key)) {
+            definition = lazy.definitions.own.get(fullKey) ?? lazy.replacedDefinitions.get(fullKey);
+          }
+          if (definition !== undefined) return lazy.getSymbol(definition, fullKey);
+        } else if (lazy.replacedDefinitions.size > 0) {
+          const fullKey = `${key}${lazy.suffix}`;
+          const replaced = lazy.replacedDefinitions.get(fullKey);
+          if (replaced !== undefined) return lazy.getSymbol(replaced, fullKey);
+        }
+      } else {
+        const fullKey = `${key}${lazy.suffix}`;
+        const definition = lazy.definitions.get(fullKey) ?? lazy.replacedDefinitions.get(fullKey);
+        if (definition !== undefined) return lazy.getSymbol(definition, fullKey);
+      }
     }
     const inherited = this.parent?.get(key);
     if (inherited !== undefined) return inherited;
@@ -389,8 +728,24 @@ class LayeredSymbols implements Symbols {
     if (this.own.has(key)) return true;
     const lazy = this.lazy;
     if (lazy !== undefined) {
-      const fullKey = `${key}${lazy.suffix}`;
-      if (lazy.definitions.has(fullKey) || lazy.replacedDefinitions.has(fullKey)) return true;
+      const mapLayer = lazy.mapLayer;
+      if (mapLayer !== undefined) {
+        if (
+          mapLayer.table.getIndex(key) !== -1 &&
+          (mapLayer.deleted?.has(key) !== true || lazy.definitions.own.has(`${key}${lazy.suffix}`))
+        ) {
+          return true;
+        }
+        if (
+          lazy.replacedDefinitions.size > 0 &&
+          lazy.replacedDefinitions.has(`${key}${lazy.suffix}`)
+        ) {
+          return true;
+        }
+      } else {
+        const fullKey = `${key}${lazy.suffix}`;
+        if (lazy.definitions.has(fullKey) || lazy.replacedDefinitions.has(fullKey)) return true;
+      }
     }
     if (this.parent?.has(key) === true) return true;
     return this.fallback?.has(key) === true;
@@ -402,11 +757,7 @@ class LayeredSymbols implements Symbols {
     }
     const lazy = this.lazy;
     if (lazy !== undefined) {
-      if (lazy.suffix.includes("!")) return true;
-      const defs = lazy.moduleDefinitions;
-      for (let index = 0; index < defs.length; index++) {
-        if (defs[index].name.includes("!")) return true;
-      }
+      if (lazy.suffix.includes("!") || lazy.table.hasBang) return true;
     }
     if (this.fallback !== undefined) {
       for (const symbol of this.fallback.values()) {
@@ -696,7 +1047,7 @@ export const createEnvironment = (
     typeof options.source === "string"
       ? order.getModule(undefined, options.source)
       : options.source;
-  const definitions = new Map<string, Definition>();
+  const definitions = new LayeredDefinitions();
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
   const preparedLevels = new Map<string, OperatorLevels>();
   const lazyPreparedLevels = new Map<
@@ -757,13 +1108,16 @@ export const createEnvironment = (
   const letOwners = new Set<LetOwners>();
   const narrowDefinitionSet = new Set<Definition>();
   const narrowModules = new Set<string>();
-  const narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> = {
+  const narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
+    readonly hasModule: (moduleName: string) => boolean;
+  } = {
     has: (definition: Definition) => {
       if (narrowDefinitionSet.has(definition)) return true;
       if (narrowModules.size === 0) return false;
       const bodyModule = getBodyModule(definition) ?? definition.location.range?.module;
       return bodyModule !== undefined && narrowModules.has(bodyModule);
     },
+    hasModule: (moduleName: string) => narrowModules.has(moduleName),
   };
   const theorems = new Map<string, SourceRange>();
   const unlinkedDefinitions = new Map<string, () => void>();
@@ -2839,17 +3193,39 @@ export const createEnvironment = (
       }
       const setLazyLevels = acceptedLevels !== undefined && !isUsingLevelTable;
       const checkUnresolved = accepted === undefined && fastResolved === undefined;
+      let lazyTable: LazyDefinitionNameTable | undefined;
+      let lazyMapLayer: LazyDefinitionMapLayer | undefined;
       if (isUsingLazySymbols && !hasParameterized && !setLazyLevels && !checkUnresolved) {
         for (let position = 0; position < moduleDefinitions.length; position++) {
           const definition = moduleDefinitions[position];
           if (definition.kind !== "Operator" || definition.isLocal) {
             isAllSimpleOperator = false;
-            if (!isDefining(definition)) continue;
-          } else if (definition.params.length === 0) {
+            break;
+          }
+          if (definition.params.length === 0) {
             lazyZeroArityDefinitions.push(definition);
             lazyZeroArityPositions.push(position);
           }
-          definitions.set(`${definition.name}${keySuffix}`, definition);
+        }
+        if (isAllSimpleOperator) {
+          const table = getDefinitionNameTable(moduleDefinitions);
+          if (table.uniqueCount === moduleDefinitions.length) {
+            lazyTable = table;
+            lazyMapLayer = definitions.addLayer(keySuffix, parsed.name, moduleDefinitions, table);
+          } else {
+            for (let position = 0; position < moduleDefinitions.length; position++) {
+              const definition = moduleDefinitions[position];
+              definitions.set(`${definition.name}${keySuffix}`, definition);
+            }
+          }
+        } else {
+          lazyZeroArityDefinitions.length = 0;
+          lazyZeroArityPositions.length = 0;
+          for (let position = 0; position < moduleDefinitions.length; position++) {
+            const definition = moduleDefinitions[position];
+            if (!isDefining(definition)) continue;
+            definitions.set(`${definition.name}${keySuffix}`, definition);
+          }
         }
       } else {
         for (let position = 0; position < moduleDefinitions.length; position++) {
@@ -2897,8 +3273,10 @@ export const createEnvironment = (
         exported = new LayeredSymbols(exported, {
           suffix: keySuffix,
           definitions,
+          mapLayer: lazyMapLayer,
           replacedDefinitions,
           moduleDefinitions,
+          table: lazyTable ?? getDefinitionNameTable(moduleDefinitions),
           zeroArityDefinitions: lazyZeroArityDefinitions,
           zeroArityPositions: lazyZeroArityPositions,
           getSymbol: getDefinitionSymbol,

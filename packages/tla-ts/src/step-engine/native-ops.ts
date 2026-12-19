@@ -197,10 +197,10 @@ const MODULE_NODE = /^ModuleNode[0-9a-z]{8}@ProgramCode$/;
 
 const getLocalExportNames = (program: Program) => {
   const byFile = new Map<number, Map<string, string>>();
-  for (const key of program.context.environment.definitions.keys()) {
-    if (!MODULE_NODE.test(key)) continue;
+  const visitKey = (key: string) => {
+    if (!MODULE_NODE.test(key)) return;
     const node = callTla(program, key, []);
-    if (getField(node, FIELDS.kind) !== "module") continue;
+    if (getField(node, FIELDS.kind) !== "module") return;
     const importedNames = new Set(
       getList(getFieldOf(node, FIELDS.imports)).map((entry) =>
         unitsToString(getFieldOf(entry, FIELDS.localName)),
@@ -214,6 +214,18 @@ const getLocalExportNames = (program: Program) => {
       if (!names.has(exportName)) names.set(exportName, localName);
     }
     byFile.set(getNumber(getFieldOf(node, FIELDS.file)), names);
+  };
+  const definitions = program.context.environment.definitions as Map<string, unknown> & {
+    forEachKeyWithPrefixInModule?: (
+      moduleName: string,
+      prefix: string,
+      visit: (key: string) => void,
+    ) => void;
+  };
+  if (typeof definitions.forEachKeyWithPrefixInModule === "function") {
+    definitions.forEachKeyWithPrefixInModule("ProgramCode", "ModuleNode", visitKey);
+  } else {
+    for (const key of definitions.keys()) visitKey(key);
   }
   return byFile;
 };

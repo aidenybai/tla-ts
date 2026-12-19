@@ -14,6 +14,7 @@ import {
 import type { ConfigValue, ModelConfig } from "../config";
 import { createMissingModuleError, createSanyError, TlaSyntaxError } from "../errors";
 import { getJavaHashCode } from "../java-hash";
+import { getDefinitionNameTable } from "../lazy-body";
 import type { OperatorLevels } from "../levels";
 import { tokenize, type Token } from "../lexer";
 import { extractModule, parse, parseModule } from "../parser";
@@ -1240,10 +1241,25 @@ export const createTlcOrder = (
         if (declaredSet.has(otherList[index].name)) return undefined;
       }
       const defs = mod.definitions;
-      for (let index = 0; index < defs.length; index++) {
-        const def = defs[index];
-        if (!isRoot && def.isLocal) continue;
-        if (declaredSet.has(getCanonicalName(def.name))) return undefined;
+      if (closure[modIndex].isLayout && defs.length > 512) {
+        const table = getDefinitionNameTable(defs);
+        if (!table.hasNonIdentifierName && (!table.hasLocal || isRoot)) {
+          for (let index = 0; index < declared.length; index++) {
+            if (table.getIndex(declared[index]) !== -1) return undefined;
+          }
+        } else {
+          for (let index = 0; index < defs.length; index++) {
+            const def = defs[index];
+            if (!isRoot && def.isLocal) continue;
+            if (declaredSet.has(getCanonicalName(def.name))) return undefined;
+          }
+        }
+      } else {
+        for (let index = 0; index < defs.length; index++) {
+          const def = defs[index];
+          if (!isRoot && def.isLocal) continue;
+          if (declaredSet.has(getCanonicalName(def.name))) return undefined;
+        }
       }
       const assumptions = mod.assumptions;
       for (let index = 0; index < assumptions.length; index++) {
@@ -1305,10 +1321,24 @@ export const createTlcOrder = (
       let uniqueCount = seenNames.size;
       if (layoutMod !== undefined) {
         const layoutDefs = layoutMod.definitions;
-        for (let index = 0; index < layoutDefs.length; index++) {
-          const def = layoutDefs[index];
-          if (def.isLocal && layoutMod !== rootMod) return undefined;
-          if (!seenNames.has(def.name)) uniqueCount++;
+        const table = layoutDefs.length > 512 ? getDefinitionNameTable(layoutDefs) : undefined;
+        if (
+          table !== undefined &&
+          !table.hasNonIdentifierName &&
+          table.uniqueCount === layoutDefs.length &&
+          (!table.hasLocal || layoutMod === rootMod)
+        ) {
+          let overlap = 0;
+          for (const name of seenNames) {
+            if (table.getIndex(name) !== -1) overlap++;
+          }
+          uniqueCount += layoutDefs.length - overlap;
+        } else {
+          for (let index = 0; index < layoutDefs.length; index++) {
+            const def = layoutDefs[index];
+            if (def.isLocal && layoutMod !== rootMod) return undefined;
+            if (!seenNames.has(def.name)) uniqueCount++;
+          }
         }
       }
       capacity = getHashtableCapacity(uniqueCount);

@@ -1032,7 +1032,7 @@ export const resetStringOrder = (): StringInterner => {
     const len = texts.length;
     if (len === 0) return;
     let rank = list.length;
-    if (len >= 256 && rank <= 4096) {
+    if (len >= 256 && rank <= 32768) {
       if (rank === 0) {
         for (let i = 0; i < len; i++) {
           const text = texts[i];

@@ -13,6 +13,7 @@ const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
 const PROG_MAGIC = 0x31504c54; // "TLP1" little-endian
 const FACTS_MAGIC = 0x31464c54; // "TLF1" little-endian
+const FRAG_MAGIC = 0x314a4c54; // "TLJ1" little-endian
 
 export interface ParsedFileSpecifier {
   readonly text: string;
@@ -1413,6 +1414,153 @@ export const saveCompiledEntryImage = (key: string, image: CompiledEntryImage): 
     writeAtomic(builtins, filePath, encodeUtf8(JSON.stringify(image)));
   } catch {
     // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
+export type EncodedFragmentRef =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly [0, string]
+  | readonly [1]
+  | readonly [2]
+  | readonly [3]
+  | readonly [4, string]
+  | readonly [5, string]
+  | readonly [6, number, 0 | 1]
+  | readonly [7, EncodedFragmentRef, EncodedFragmentRef, 0 | 1, EncodedFragmentRef]
+  | readonly [8, string, number]
+  | readonly [9, string]
+  | readonly [10, readonly EncodedFragmentRef[]]
+  | readonly [11, string]
+  | readonly [12, EncodedFragmentRef]
+  | readonly [13, string]
+  | readonly [14, readonly EncodedFragmentRef[]]
+  | readonly [15, readonly string[], readonly EncodedFragmentRef[]]
+  | readonly [16, readonly EncodedFragmentRef[], readonly EncodedFragmentRef[]]
+  | readonly [17]
+  | readonly [18, readonly EncodedFragmentRef[]]
+  | readonly [19, number]
+  | readonly [20, number, EncodedFragmentRef];
+
+export type CachedFragmentRefSlot = string | number | boolean | null | readonly [number];
+
+export type CachedFragmentRecord = readonly [
+  key: string,
+  repCode: number,
+  slotCount: number,
+  arity: number,
+  isCrossing: 0 | 1,
+  templateIndex: number,
+  refs: readonly CachedFragmentRefSlot[],
+];
+
+export interface CompiledFragmentsImage {
+  readonly nodeVersion: string;
+  readonly refPool: readonly EncodedFragmentRef[];
+  readonly fragments: readonly CachedFragmentRecord[];
+  readonly bundleJs: string;
+  readonly v8CachedData: Uint8Array;
+}
+
+export const loadCompiledFragmentsImage = (key: string): CompiledFragmentsImage | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlj`);
+  try {
+    const raw = builtins.fs.readFileSync(filePath);
+    if (raw.byteLength < 20) return undefined;
+    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+    if (view.getInt32(0, true) !== FRAG_MAGIC) return undefined;
+    if (view.getInt32(4, true) !== UNIT_FORMAT_VERSION) return undefined;
+    const metaLen = view.getInt32(8, true);
+    const bundleLen = view.getInt32(12, true);
+    const cachedLen = view.getInt32(16, true);
+    if (
+      metaLen < 0 ||
+      bundleLen < 0 ||
+      cachedLen < 0 ||
+      20 + metaLen + bundleLen + cachedLen > raw.byteLength
+    ) {
+      return undefined;
+    }
+    const metaStart = 20;
+    const bundleStart = metaStart + metaLen;
+    const cachedStart = bundleStart + bundleLen;
+    const meta: unknown = JSON.parse(decodeUtf8(raw, metaStart, metaLen));
+    if (typeof meta !== "object" || meta === null) return undefined;
+    const record = meta as { v?: unknown; p?: unknown; f?: unknown };
+    if (typeof record.v !== "string" || !Array.isArray(record.p) || !Array.isArray(record.f)) {
+      return undefined;
+    }
+    const bundleJs = decodeUtf8(raw, bundleStart, bundleLen);
+    const v8CachedData = raw.subarray(cachedStart, cachedStart + cachedLen);
+    return {
+      nodeVersion: record.v,
+      refPool: record.p as EncodedFragmentRef[],
+      fragments: record.f as CachedFragmentRecord[],
+      bundleJs,
+      v8CachedData,
+    };
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveCompiledFragmentsImage = (
+  key: string,
+  image: CompiledFragmentsImage,
+  overwrite = false,
+): void => {
+  if (!areModuleUnitsEnabled()) return;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tlj`);
+  try {
+    if (!overwrite && builtins.fs.existsSync(filePath)) return;
+    const metaBytes = encodeUtf8(
+      JSON.stringify({ v: image.nodeVersion, p: image.refPool, f: image.fragments }),
+    );
+    const bundleBytes = encodeUtf8(image.bundleJs);
+    const cachedBytes = image.v8CachedData;
+    const out = new Uint8Array(
+      20 + metaBytes.byteLength + bundleBytes.byteLength + cachedBytes.byteLength,
+    );
+    const view = new DataView(out.buffer);
+    view.setInt32(0, FRAG_MAGIC, true);
+    view.setInt32(4, UNIT_FORMAT_VERSION, true);
+    view.setInt32(8, metaBytes.byteLength, true);
+    view.setInt32(12, bundleBytes.byteLength, true);
+    view.setInt32(16, cachedBytes.byteLength, true);
+    out.set(metaBytes, 20);
+    out.set(bundleBytes, 20 + metaBytes.byteLength);
+    out.set(cachedBytes, 20 + metaBytes.byteLength + bundleBytes.byteLength);
+    writeAtomic(builtins, filePath, out);
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
+const pendingFragmentFlushers = new Set<() => void>();
+
+export const registerFragmentCacheFlusher = (flusher: () => void): void => {
+  pendingFragmentFlushers.add(flusher);
+};
+
+export const flushPendingFragmentCaches = (): void => {
+  if (pendingFragmentFlushers.size === 0) return;
+  const flushers = [...pendingFragmentFlushers];
+  pendingFragmentFlushers.clear();
+  for (let i = 0; i < flushers.length; i++) {
+    try {
+      flushers[i]();
+    } catch {
+      // Best-effort cache write; ignore errors.
+    }
   }
 };
 
