@@ -28,6 +28,7 @@ import {
 import {
   createModuleResolver,
   getModuleFormat,
+  getStaticModuleFormat,
   getTypelessManifest,
   getTypeModuleManifest,
   hasModuleSyntax,
@@ -109,6 +110,7 @@ import {
   getEvalSources,
   getAgentDefinitions,
   getLearnedSource,
+  hasEvalOrFunctionCalls,
   LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
@@ -321,6 +323,9 @@ interface NamedDefinition {
   names: string[];
   reads: string[];
   readTextIds?: number[];
+  readIdsBuf?: Int32Array;
+  readStart?: number;
+  readEnd?: number;
 }
 
 const getTreeWords = (definition: CodeDefinition) => {
@@ -885,7 +890,11 @@ export const compactCode = (
         fastCollectCtx.seenReadEpoch[wordId] !== fastCollectCtx.epoch
       ) {
         fastCollectCtx.seenReadEpoch[wordId] = fastCollectCtx.epoch;
-        fastCollectCtx.currentReadIds.push(wordId);
+        let readBuf = fastCollectCtx.readBuf;
+        const readCount = fastCollectCtx.readCount;
+        if (readCount === readBuf.length) readBuf = fastCollectCtx.growReadBuf();
+        readBuf[readCount] = wordId;
+        fastCollectCtx.readCount = readCount + 1;
       }
       return;
     }
@@ -897,14 +906,23 @@ export const compactCode = (
   };
   const emptyNames: string[] = [];
   const emptyReads: string[] = [];
-  const initialReadIds: number[] = [];
+  let packedReadBuf = new Int32Array(Math.max(1024, folded.length * 4));
+  const growReadBuf = () => {
+    const next = new Int32Array(packedReadBuf.length * 2);
+    next.set(packedReadBuf);
+    packedReadBuf = next;
+    fastCollectCtx.readBuf = next;
+    return next;
+  };
   const fastCollectCtx = {
     textFlags,
     seenReadEpoch,
     ensureTextTables,
     epoch: 0,
     currentNames: collectedList === undefined ? ([] as string[]) : undefined,
-    currentReadIds: initialReadIds,
+    readBuf: packedReadBuf,
+    readCount: 0,
+    growReadBuf,
     collectedList,
     seenGlobalStrings,
     onTextWord: onFastWord,
@@ -938,40 +956,59 @@ export const compactCode = (
         fastCollectCtx.textFlags[unitId] |= 1;
       }
     }
-    const readTextIds: number[] = [];
+    const readStart = fastCollectCtx.readCount;
     let words: NamedDefinition;
     if (collectedList !== undefined) {
-      words = { definition, names: emptyNames, reads: emptyReads, readTextIds };
+      words = {
+        definition,
+        names: emptyNames,
+        reads: emptyReads,
+        readStart,
+        readEnd: readStart,
+      };
       fastCollectCtx.currentNames = undefined;
     } else {
       words = getStoredWords(store, definition);
-      words.readTextIds = readTextIds;
+      words.readStart = readStart;
+      words.readEnd = readStart;
       fastCollectCtx.currentNames = words.names;
     }
     fastCollectCtx.epoch++;
-    fastCollectCtx.currentReadIds = readTextIds;
     fastCollectCtx.renameIds = renameIds;
     walker.walkCollectFast(definition.code, fastCollectCtx);
+    words.readEnd = fastCollectCtx.readCount;
     kept.push(words);
   }
   const unitsDefinitions = unitsNames.getDefinitions((name, code) => {
-    const readTextIds: number[] = [];
+    const readStart = fastCollectCtx.readCount;
     const definition: CodeDefinition = { name, arity: 0, code };
     let words: NamedDefinition;
     if (collectedList !== undefined) {
-      words = { definition, names: emptyNames, reads: emptyReads, readTextIds };
+      words = {
+        definition,
+        names: emptyNames,
+        reads: emptyReads,
+        readStart,
+        readEnd: readStart,
+      };
       fastCollectCtx.currentNames = undefined;
     } else {
       words = getStoredWords(store, definition);
-      words.readTextIds = readTextIds;
+      words.readStart = readStart;
+      words.readEnd = readStart;
       fastCollectCtx.currentNames = words.names;
     }
     fastCollectCtx.epoch++;
-    fastCollectCtx.currentReadIds = readTextIds;
     fastCollectCtx.renameIds = undefined;
     walker.walkCollectFast(code, fastCollectCtx);
+    words.readEnd = fastCollectCtx.readCount;
     return words;
   });
+  const finalReadBuf = fastCollectCtx.readBuf;
+  for (let i = 0; i < unitsDefinitions.length; i++) unitsDefinitions[i].readIdsBuf = finalReadBuf;
+  for (let i = 0; i < kept.length; i++) {
+    if (kept[i].readStart !== undefined) kept[i].readIdsBuf = finalReadBuf;
+  }
   if (collectedNames !== undefined) {
     collectedNames.lengthUpperBound = fastCollectCtx.lengthUpperBound;
   }
@@ -1027,8 +1064,20 @@ const getDefinitionBlocks = (
   };
   const defIndexLength = defIndexByTextId.length;
   for (let index = 0; index < count; index++) {
-    const readTextIds = definitions[index].readTextIds;
-    if (readTextIds !== undefined) {
+    const item = definitions[index];
+    const readIdsBuf = item.readIdsBuf;
+    if (readIdsBuf !== undefined) {
+      const rStart = item.readStart ?? 0;
+      const rEnd = item.readEnd ?? rStart;
+      for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
+        const textId = readIdsBuf[readIndex];
+        if (textId < defIndexLength) {
+          const read = defIndexByTextId[textId];
+          if (read >= 0) pushRead(read);
+        }
+      }
+    } else if (item.readTextIds !== undefined) {
+      const readTextIds = item.readTextIds;
       for (let readIndex = 0; readIndex < readTextIds.length; readIndex++) {
         const textId = readTextIds[readIndex];
         if (textId < defIndexLength) {
@@ -1037,7 +1086,7 @@ const getDefinitionBlocks = (
         }
       }
     }
-    const defReads = definitions[index].reads;
+    const defReads = item.reads;
     if (defReads.length > 0) {
       for (let readIndex = 0; readIndex < defReads.length; readIndex++) {
         const name = defReads[readIndex];
@@ -2588,8 +2637,72 @@ const loadFiles = (
   isPruned: boolean,
 ): { files: ProgramFile[]; isPruning: boolean } => {
   let isPruning = false;
-  const getKind = (path: string, text: string): ProgramFile["kind"] =>
-    host.isTest262Host === true ? "module" : getModuleFormat(path, text, system);
+  const unitsEnabled = areModuleUnitsEnabled();
+  const nodeEnv = system.getEnvironmentVariable("NODE_ENV") ?? "";
+  const textHashCache = new Map<string, string>();
+  const getRawTextHash = (path: string, text: string): string => {
+    const cached = textHashCache.get(path);
+    if (cached !== undefined) return cached;
+    const hashed = hashString(text);
+    textHashCache.set(path, hashed);
+    return hashed;
+  };
+  const kindCache = new Map<string, "commonjs" | "module">();
+  const moduleSyntaxCache = new Map<string, boolean>();
+  const cachedMetaByPath = new Map<string, ParsedFileMeta | null>();
+  const getValidMeta = (
+    path: string,
+    text: string,
+    formatHint: "commonjs" | "module" | "auto",
+  ): ParsedFileMeta | undefined => {
+    const known = cachedMetaByPath.get(path);
+    if (known !== undefined) return known ?? undefined;
+    const key = computeFileMetaKey(formatHint, path, getRawTextHash(path, text), nodeEnv);
+    const loaded = loadParsedFileMeta(key);
+    if (
+      loaded !== undefined &&
+      (!loaded.isPruned || isPruned) &&
+      loaded.envReads.every(
+        ([envName, expected]) => system.getEnvironmentVariable(envName) === expected,
+      )
+    ) {
+      cachedMetaByPath.set(path, loaded);
+      kindCache.set(path, loaded.resolvedKind);
+      moduleSyntaxCache.set(path, loaded.hasModuleSyntax);
+      return loaded;
+    }
+    cachedMetaByPath.set(path, null);
+    return undefined;
+  };
+  const getCachedModuleSyntax = (path: string, text: string): boolean => {
+    const known = moduleSyntaxCache.get(path);
+    if (known !== undefined) return known;
+    if (unitsEnabled && path !== fileName) {
+      const hint = getStaticModuleFormat(path, system) ?? "auto";
+      const meta = getValidMeta(path, text, hint);
+      if (meta !== undefined) return meta.hasModuleSyntax;
+    }
+    const syntax = hasModuleSyntax(path, text);
+    moduleSyntaxCache.set(path, syntax);
+    return syntax;
+  };
+  const getKind = (path: string, text: string): "commonjs" | "module" => {
+    if (host.isTest262Host === true) return "module";
+    const known = kindCache.get(path);
+    if (known !== undefined) return known;
+    const staticFormat = getStaticModuleFormat(path, system);
+    if (staticFormat !== undefined) {
+      kindCache.set(path, staticFormat);
+      return staticFormat;
+    }
+    if (unitsEnabled && path !== fileName) {
+      const meta = getValidMeta(path, text, "auto");
+      if (meta !== undefined) return meta.resolvedKind;
+    }
+    const resolved = getCachedModuleSyntax(path, text) ? "module" : "commonjs";
+    kindCache.set(path, resolved);
+    return resolved;
+  };
   const readFile = (path: string) => {
     const text = system.readFile(path);
     if (text === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
@@ -2696,14 +2809,16 @@ const loadFiles = (
     return text;
   };
   const facades = new Map<string, string>();
-  const unitsEnabled = areModuleUnitsEnabled();
   const hasCandidates = (host.candidates ?? []).length > 0;
   interface PendingFileMeta {
     readonly fileIndex: number;
     readonly metaKey: string;
+    readonly resolvedKind: "commonjs" | "module";
+    readonly isPruned: boolean;
     readonly specifiers: readonly ParsedFileSpecifier[];
     readonly builtinModuleIds: readonly string[];
     readonly isNamingEventTarget: boolean;
+    readonly envReads: readonly (readonly [string, string | undefined])[];
   }
   const pendingFileMetas: PendingFileMeta[] = [];
   const prepare = (path: string) => {
@@ -2729,6 +2844,31 @@ const loadFiles = (
                   : getCompiledText(path, source, system)
                 : readCompiled(path);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
+    let rawTextHash: string | undefined;
+    let metaKey: string | undefined;
+    if (unitsEnabled && path !== entry && !hasCandidates) {
+      const formatHint: "commonjs" | "module" | "auto" =
+        builtin !== undefined
+          ? builtin.kind
+          : path === DOM_MODULE || path === IO_MODULE
+            ? "module"
+            : host.isTest262Host === true
+              ? "module"
+              : (getStaticModuleFormat(path, system) ?? "auto");
+      rawTextHash = getRawTextHash(path, text);
+      metaKey = computeFileMetaKey(formatHint, path, rawTextHash, nodeEnv);
+      const cachedMeta = getValidMeta(path, text, formatHint);
+      if (cachedMeta !== undefined) {
+        return {
+          path,
+          text,
+          kind: cachedMeta.resolvedKind,
+          rawTextHash,
+          metaKey,
+          cachedMeta,
+        };
+      }
+    }
     const kind =
       builtin !== undefined
         ? builtin.kind
@@ -2741,28 +2881,6 @@ const loadFiles = (
               : system.fileExists(entry)
                 ? getKind(path, text)
                 : "module";
-    let rawTextHash: string | undefined;
-    let metaKey: string | undefined;
-    if (
-      unitsEnabled &&
-      path !== entry &&
-      !hasCandidates &&
-      (kind === "commonjs" || kind === "module")
-    ) {
-      rawTextHash = hashString(text);
-      metaKey = computeFileMetaKey(kind, path, rawTextHash);
-      const cachedMeta = loadParsedFileMeta(metaKey);
-      if (cachedMeta !== undefined) {
-        return {
-          path,
-          text,
-          kind,
-          rawTextHash,
-          metaKey,
-          cachedMeta,
-        };
-      }
-    }
     const prepared = prepareFile(
       path,
       text,
@@ -2825,6 +2943,7 @@ const loadFiles = (
         needsFacade: boolean;
       }[] = [];
       let canUseFastPath = true;
+      const fastMissingRequires = new Set<string>();
       for (let i = 0; i < meta.specifiers.length; i++) {
         const entrySpec = meta.specifiers[i];
         const spec = entrySpec.text;
@@ -2873,9 +2992,19 @@ const loadFiles = (
           canUseFastPath = false;
           break;
         }
-        if (found === undefined || !/\.([cm]?[jt]sx?|json)$/.test(found)) {
+        if (found === undefined) {
+          if (isRequire && kind === "commonjs") {
+            if (resolveModule(literal, true).failure !== undefined) {
+              fastMissingRequires.add(spec);
+              continue;
+            }
+            if (!/^\.\.?\//.test(spec)) continue;
+          }
           canUseFastPath = false;
           break;
+        }
+        if (!/\.([cm]?[jt]sx?|json)$/.test(found)) {
+          continue;
         }
         const target = getRealPath(found);
         const targetText = target.endsWith(".json") ? undefined : readCompiled(target);
@@ -2883,7 +3012,7 @@ const loadFiles = (
           isRequire &&
           targetText !== undefined &&
           getKind(target, targetText) === "commonjs" &&
-          hasModuleSyntax(target, targetText)
+          getCachedModuleSyntax(target, targetText)
         ) {
           continue;
         }
@@ -2907,6 +3036,7 @@ const loadFiles = (
         });
       }
       if (canUseFastPath) {
+        if (meta.isPruned) isPruning = true;
         const targets = new Map<string, number>();
         for (let i = 0; i < resolvedSpecs.length; i++) {
           const item = resolvedSpecs[i];
@@ -2964,7 +3094,7 @@ const loadFiles = (
           kind,
           targets,
           failures: new Map(),
-          missingRequires: new Set(),
+          missingRequires: fastMissingRequires,
           exportNames: [],
           isRejected: false,
           names: [],
@@ -3041,8 +3171,9 @@ const loadFiles = (
         });
     const requested = new Map([...written, ...candidates]);
     let fileHadDeadPruned = false;
+    const fileEnvReads = new Map<string, string | undefined>();
     const isDead = (call: ts.CallExpression) => {
-      const isSkipped = isPruned && isDeadCode(call, false, system);
+      const isSkipped = isPruned && isDeadCode(call, false, system, fileEnvReads);
       if (isSkipped) {
         isPruning = true;
         fileHadDeadPruned = true;
@@ -3156,7 +3287,7 @@ const loadFiles = (
           isRequire &&
           targetText !== undefined &&
           getKind(target, targetText) === "commonjs" &&
-          hasModuleSyntax(target, targetText)
+          getCachedModuleSyntax(target, targetText)
         ) {
           return [];
         }
@@ -3216,13 +3347,12 @@ const loadFiles = (
     });
     if (
       file.metaKey !== undefined &&
+      (kind === "commonjs" || kind === "module") &&
       !isRejected &&
       failure === undefined &&
       !warnings.has(path) &&
       candidates.length === 0 &&
-      !fileHadDeadPruned &&
-      failures.size === 0 &&
-      missingRequires.size === 0
+      failures.size === 0
     ) {
       const metaSpecifiers: ParsedFileSpecifier[] = [];
       for (const [spec] of activeSpecifiers) {
@@ -3236,9 +3366,12 @@ const loadFiles = (
       pendingFileMetas.push({
         fileIndex,
         metaKey: file.metaKey,
+        resolvedKind: kind,
+        isPruned: fileHadDeadPruned,
         specifiers: metaSpecifiers,
         builtinModuleIds: fileBuiltinModuleIds,
         isNamingEventTarget: fileIsNamingEventTarget,
+        envReads: [...fileEnvReads],
       });
     }
   };
@@ -3311,11 +3444,20 @@ const loadFiles = (
     if (fileHasImportCall[pending.fileIndex] === 1 || warnings.has(file.path)) continue;
     const sfText = file.sourceFile.text;
     const cjs = file.kind === "commonjs" ? cjsAnalyses.get(file.path) : undefined;
+    const cachedSyntax = moduleSyntaxCache.get(file.path);
     const meta: ParsedFileMeta = {
+      resolvedKind: pending.resolvedKind,
+      hasModuleSyntax:
+        cachedSyntax !== undefined
+          ? cachedSyntax
+          : pending.resolvedKind === "module"
+            ? true
+            : getCachedModuleSyntax(file.path, file.rawText ?? sfText),
+      isPruned: pending.isPruned,
       transpiledTextLength: sfText.length,
       specifiers: pending.specifiers,
       isProcessDeclared: isProcessDeclared(file.sourceFile),
-      hasEvalOrFunction: /\b(?:eval|Function)\b/.test(sfText),
+      hasEvalOrFunction: hasEvalOrFunctionCalls(file.sourceFile),
       hasTimeZoneWord: /\btimeZone\b/.test(sfText),
       hasProcessWord: PROCESS_WORD.test(sfText),
       hasTimerValue: /\bsetTimeout\b/.test(sfText),
@@ -3324,6 +3466,7 @@ const loadFiles = (
       hasCjsAnalysis: cjs !== undefined,
       cjsExports: cjs?.exports ?? [],
       cjsReexports: cjs?.reexports ?? [],
+      envReads: pending.envReads,
     };
     file.cachedMeta = meta;
     saveParsedFileMeta(pending.metaKey, meta);
@@ -4069,7 +4212,14 @@ export const compileToJsTla = (
       for (const item of named) {
         const file = definitionFiles.get(item.definition.name) ?? 0;
         if (file === 0) continue;
-        if (item.readTextIds !== undefined) {
+        if (item.readIdsBuf !== undefined) {
+          const rStart = item.readStart ?? 0;
+          const rEnd = item.readEnd ?? rStart;
+          for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
+            const read = store.texts[item.readIdsBuf[readIndex]];
+            if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
+          }
+        } else if (item.readTextIds !== undefined) {
           for (let readIndex = 0; readIndex < item.readTextIds.length; readIndex++) {
             const read = store.texts[item.readTextIds[readIndex]];
             if (!definitionFiles.has(read) && !hostNames.has(read)) definitionFiles.set(read, file);
@@ -4241,30 +4391,62 @@ export const compileToJsTla = (
   const getParts = <Tree>(
     blocks: readonly DefinitionBlock[],
     getTree: (definition: CodeDefinition) => Tree | undefined,
-  ) => [
-    "---- MODULE ProgramCode ----",
-    `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`,
-    ...program.bases,
-    ...blocks.flatMap((block) => [
-      ...block.sorted
-        .filter((definition) => block.recursive.has(definition.name))
-        .map(
-          (definition) =>
-            `RECURSIVE ${definition.name}(${Array.from({ length: definition.arity }, () => "_").join(", ")})`,
-        ),
-      ...block.sorted.map((definition) => getTree(definition) ?? definition.text ?? ""),
-    ]),
-    ...stubs.map(
-      (stub) =>
-        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_value, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
-    ),
-    steps,
-    ...(model.assumptions ?? []),
-    hostLearn,
-    ...(codeArgs === undefined ? [] : [codeArgs]),
-    "====",
-    "",
-  ];
+  ) => {
+    const assumptions = model.assumptions ?? [];
+    let total =
+      2 +
+      program.bases.length +
+      stubs.length +
+      1 +
+      assumptions.length +
+      1 +
+      (codeArgs === undefined ? 0 : 1) +
+      2;
+    for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
+      const block = blocks[blockIndex];
+      total += block.sorted.length + block.recursive.size;
+    }
+    // eslint-disable-next-line unicorn/no-new-array
+    const out = new Array<string | Tree>(total);
+    let cursor = 0;
+    out[cursor++] = "---- MODULE ProgramCode ----";
+    out[cursor++] = `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`;
+    for (let i = 0; i < program.bases.length; i++) out[cursor++] = program.bases[i];
+    for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
+      const block = blocks[blockIndex];
+      const sorted = block.sorted;
+      if (block.recursive.size > 0) {
+        const recursive = block.recursive;
+        for (let i = 0; i < sorted.length; i++) {
+          const definition = sorted[i];
+          if (recursive.has(definition.name)) {
+            let params = "";
+            for (let arg = 0; arg < definition.arity; arg++) {
+              params += arg === 0 ? "_" : ", _";
+            }
+            out[cursor++] = `RECURSIVE ${definition.name}(${params})`;
+          }
+        }
+      }
+      for (let i = 0; i < sorted.length; i++) {
+        const definition = sorted[i];
+        out[cursor++] = getTree(definition) ?? definition.text ?? "";
+      }
+    }
+    for (let i = 0; i < stubs.length; i++) {
+      const stub = stubs[i];
+      out[cursor++] =
+        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_value, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`;
+    }
+    out[cursor++] = steps;
+    for (let i = 0; i < assumptions.length; i++) out[cursor++] = assumptions[i];
+    out[cursor++] = hostLearn;
+    if (codeArgs !== undefined) out[cursor++] = codeArgs;
+    out[cursor++] = "====";
+    out[cursor++] = "";
+    out.length = cursor;
+    return out;
+  };
   const parts = getParts(
     getDefinitionBlocks(named, moduleBlocks.length, fillStoredRanks),
     (definition) => definition.code,

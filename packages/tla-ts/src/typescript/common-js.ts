@@ -334,9 +334,10 @@ const getConstant = (
   node: ts.Expression,
   isInnerProcessDeclared: boolean,
   system: ProgramSystem,
+  envReads?: Map<string, string | undefined>,
 ): { value: unknown } | undefined => {
   if (ts.isParenthesizedExpression(node)) {
-    return getConstant(node.expression, isInnerProcessDeclared, system);
+    return getConstant(node.expression, isInnerProcessDeclared, system, envReads);
   }
   if (ts.isStringLiteralLike(node)) return { value: node.text };
   if (node.kind === SK.TrueKeyword) return { value: true };
@@ -350,15 +351,18 @@ const getConstant = (
     ts.isIdentifier(node.expression.expression) &&
     node.expression.expression.text === "process"
   ) {
-    return { value: system.getEnvironmentVariable(node.name.text) };
+    const envName = node.name.text;
+    const value = system.getEnvironmentVariable(envName);
+    envReads?.set(envName, value);
+    return { value };
   }
   if (ts.isPrefixUnaryExpression(node) && node.operator === SK.ExclamationToken) {
-    const operand = getConstant(node.operand, isInnerProcessDeclared, system);
+    const operand = getConstant(node.operand, isInnerProcessDeclared, system, envReads);
     return operand === undefined ? undefined : { value: !operand.value };
   }
   if (!ts.isBinaryExpression(node)) return undefined;
-  const left = getConstant(node.left, isInnerProcessDeclared, system);
-  const right = getConstant(node.right, isInnerProcessDeclared, system);
+  const left = getConstant(node.left, isInnerProcessDeclared, system, envReads);
+  const right = getConstant(node.right, isInnerProcessDeclared, system, envReads);
   if (left === undefined || right === undefined) return undefined;
   const kind = node.operatorToken.kind;
   return kind === SK.EqualsEqualsEqualsToken
@@ -376,11 +380,12 @@ export const isDeadCode = (
   node: ts.Node,
   isInnerProcessDeclared: boolean,
   system: ProgramSystem,
+  envReads?: Map<string, string | undefined>,
 ): boolean => {
   const parent = node.parent;
   if (parent === undefined) return false;
   const getTruth = (condition: ts.Expression) => {
-    const constant = getConstant(condition, isInnerProcessDeclared, system);
+    const constant = getConstant(condition, isInnerProcessDeclared, system, envReads);
     return constant === undefined ? undefined : Boolean(constant.value);
   };
   const isSkipped =
@@ -393,7 +398,7 @@ export const isDeadCode = (
           ((parent.operatorToken.kind === SK.AmpersandAmpersandToken &&
             getTruth(parent.left) === false) ||
             (parent.operatorToken.kind === SK.BarBarToken && getTruth(parent.left) === true));
-  return isSkipped || isDeadCode(parent, isInnerProcessDeclared, system);
+  return isSkipped || isDeadCode(parent, isInnerProcessDeclared, system, envReads);
 };
 
 export const resolveImport = (system: ProgramSystem, specifier: string, fileName: string) => {
