@@ -1,3 +1,4 @@
+import ts from "@typescript/typescript6";
 import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -864,18 +865,6 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       );
     });
 
-    it("names the async export of a module that exports no other function", () => {
-      const result = check(
-        "wait.ts",
-        "export const wait = async (ms: number) =>\n  new Promise((resolve) => setTimeout(resolve, ms));\n",
-      );
-      expect(getExit(result)).toEqual([75, ""]);
-      expect(result.stdout).toContain("tla-ts calls no wait: it is async\n");
-      expect(result.stdout).toContain(
-        "\ntla-ts can't check any export of wait.ts: it calls no function that it exports, for the reasons above\nFinished in ",
-      );
-    });
-
     it("counts the async and generator exports among those it calls none of", () => {
       const result = check(
         "mixed.ts",
@@ -1049,6 +1038,68 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
   });
 
   it.each([
+    [
+      "A",
+      "body()",
+      "function () {\n  return this ?? 0;\n}",
+      0,
+      'tla-ts calls read with A := {0, 1, 2}; Self := {0, 1, 2}; Box<A> := import("./box.ts").gen(self, body), import("./box.ts").gen(body); callbacks as tables of no argument\n',
+    ],
+    [
+      "Generator<never, A, never>",
+      "body().next().value",
+      "function* () {\n  return this ?? 0;\n}",
+      75,
+      "tla-ts calls no read: its parameter box takes values it can't list: unique symbol isn't finite: use a union of literals, or records, tuples, and sets of them\n",
+    ],
+  ])(
+    "calls a constructor whose rest parameter is a union of tuples only with the argument lists TypeScript allows, where its body returns %s",
+    (returned, read, value, status, shown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "box.ts"),
+        `const TypeId: unique symbol = Symbol.for("Box");\n\nexport interface Box<A> {\n  readonly [TypeId]: typeof TypeId;\n  readonly value: A;\n}\n\nexport type Gen = <Self, A>(\n  ...args: [self: Self, body: (this: Self) => ${returned}] | [body: () => ${returned}]\n) => Box<A>;\n\nexport const gen: Gen = (...args) => {\n  const body = args.length === 1 ? args[0] : args[1].bind(args[0]);\n  return { [TypeId]: TypeId, value: ${read} };\n};\n`,
+      );
+      writeFileSync(
+        join(directory, "read.ts"),
+        'import { type Box } from "./box.ts";\n\nexport const read = <A>(box: Box<A>): A => box.value;\n',
+      );
+      writeFileSync(join(directory, "call.ts"), 'import { gen } from "./box.ts";\n\ngen();\n');
+      const program = ts.createProgram([join(directory, "call.ts")], {
+        strict: true,
+        noEmit: true,
+        allowImportingTsExtensions: true,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.NodeNext,
+      });
+      expect(ts.getPreEmitDiagnostics(program).map((diagnostic) => diagnostic.code)).toEqual([
+        2345,
+      ]);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const { gen } = await import(${JSON.stringify(pathToFileURL(join(directory, "box.ts")).href)});\nconst body = ${value};\nconst results = [];\nfor (const call of [() => gen(body), () => gen(1, body), () => gen()]) {\n  try {\n    results.push(call().value);\n  } catch (error) {\n    results.push(error.message);\n  }\n}\nconsole.log(JSON.stringify(results));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(
+        `[0,1,"Cannot read properties of undefined (reading 'bind')"]`,
+      );
+      const result = runCli(directory, ["-strictThrows", "read.ts"]);
+      expect(result.stdout).not.toContain("gen()");
+      expect(result.stdout).toContain(shown);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(
+        status === 0
+          ? "No error has been found"
+          : "tla-ts can't check any export of read.ts: it calls no function that it exports",
+      );
+    },
+  );
+
+  it.each([
     ["export const isEmpty = () => false;\n", 12],
     ["", 0],
   ])(
@@ -1135,7 +1186,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "names.ts"),
-        `export const $ = (s: ${type}): number => 1;\nexport const $$ = (s: ${type}): number => 2;\nexport const f = (s: ${type}): number => 3;\nexport const café = (s: ${type}): number => 4;\nexport const $async = async (s: ${type}): Promise<number> => 5;\n`,
+        `export const $ = (s: ${type}): number => 1;\nexport const $$ = (s: ${type}): number => 2;\nexport const f = (s: ${type}): number => 3;\nexport const café = (s: ${type}): number => 4;\nexport const $gen = function* (s: ${type}) {\n  yield 5;\n};\n`,
       );
       const node = spawnSync(
         process.execPath,
@@ -1149,7 +1200,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       const exported: string[] = JSON.parse(node.stdout);
       const result = runCli(directory, ["names.ts"]);
       expect((result.stdout.match(/(?<=^tla-ts calls no )\S+(?=:)/gm) ?? []).toSorted()).toEqual(
-        isUnlisted ? exported.toSorted() : ["$async"],
+        isUnlisted ? exported.toSorted() : ["$gen"],
       );
     },
   );
@@ -1942,6 +1993,21 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       expect(result.status).toBe(10);
       expect(result.stdout).toContain('the second argument was:\n"RangeError: Division by zero"');
     });
+
+    it("fails on any error where a @throws {never} tag says the function throws none", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "divide.ts"),
+        '/**\n * @throws {never}\n */\nexport const divide = (a: bigint, b: bigint) => {\n  if (b === 0n) throw new Error("can\'t divide by zero");\n  return a / b;\n};\n',
+      );
+      expect(runInNode(directory).stderr).toContain("Error: can't divide by zero");
+      const result = runCli(directory, ["divide.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(
+        '"divide throws: can\'t divide by zero"\n[ function |-> "divide",\n  arguments |-> <<[bigint |-> -3], [bigint |-> 0]>>,\n  at |-> "divide.ts:4" ]',
+      );
+      expect(result.stdout).toContain('the second argument was:\n"can\'t divide by zero"');
+    });
   });
 
   describe("notes where a function returns a value outside its declared return type", () => {
@@ -2162,6 +2228,84 @@ export const describe = (
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("type predicates as the type tests they declare");
       expect(result.stdout).not.toContain("outside its declared return type");
+    });
+  });
+
+  describe("checks what an async function's promise settles to, as a call's outcome", () => {
+    const getSettled = (directory: string, file: string, call: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import * as module from "./${file}"; module.${call}.then((value) => console.log(JSON.stringify(value) ?? "undefined"), (error) => console.log(String(error)));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it.each([
+      [
+        "initials.ts",
+        'export async function initials(name: string): Promise<string> {\n  return name.split(" ").map((part) => part[0].toUpperCase()).join("");\n}\n',
+        'initials("")',
+        "TypeError: Cannot read properties of undefined (reading 'toUpperCase')",
+        10,
+        '"initials rejects: TypeError: Cannot read properties of undefined (reading \'toUpperCase\')"\n[function |-> "initials", arguments |-> <<"">>, at |-> "initials.ts:1"]',
+      ],
+      [
+        "first.ts",
+        "export const first = async (xs: string[]): Promise<string> => xs[0];\n",
+        "first([])",
+        "undefined",
+        0,
+        '"first resolves to undefined, outside its declared return type Promise<string>"',
+      ],
+      [
+        "shout.ts",
+        "export const shout = async (load: (id: 1 | 2) => Promise<string | undefined>): Promise<string> => {\n  const name = await load(1);\n  return name.toUpperCase();\n};\n",
+        "shout(async () => undefined)",
+        "TypeError: Cannot read properties of undefined (reading 'toUpperCase')",
+        10,
+        '"shout rejects: TypeError: Cannot read properties of undefined (reading \'toUpperCase\')"\n[ function |-> "shout",\n  arguments |-> <<[promised |-> [callback |-> <<Undefined, Undefined>>]]>>,\n  at |-> "shout.ts:1" ]',
+      ],
+      [
+        "settle.ts",
+        "export const settle = async <T>(load: () => Promise<T | undefined>): Promise<string> => String((await load()).valueOf());\n",
+        "settle(async () => undefined)",
+        "TypeError: Cannot read properties of undefined (reading 'valueOf')",
+        10,
+        '"settle rejects: TypeError: Cannot read properties of undefined (reading \'valueOf\')"\n[ function |-> "settle",\n  arguments |-> <<[promised |-> [callback |-> (Undefined :> Undefined)]]>>,\n  at |-> "settle.ts:1" ]',
+      ],
+    ])("agrees with Node on %s", (file, source, call, settled, status, shown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), source);
+      expect(getSettled(directory, file, call)).toBe(settled);
+      const result = runCli(directory, [file]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(shown);
+    });
+
+    it("passes an async function whose promise settles as its type says, or stays pending", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "kept.ts"),
+        `export async function double(xs: (0 | 1)[]): Promise<number> {
+  const parts = await Promise.all(xs.map(async (x) => x * 2));
+  return parts.reduce((sum, part) => sum + part, 0);
+}
+export async function stalled(): Promise<string> {
+  await new Promise(() => {});
+  return "done";
+}
+export async function refuse(flag: boolean): Promise<void> {
+  if (flag) throw new Error("refused");
+}
+`,
+      );
+      const result = runCli(directory, ["kept.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('"refuse rejects (not a violation): refused"\n');
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
   });
 
@@ -2739,6 +2883,46 @@ export const describe = (
     );
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("lists a NoInfer type argument's values as the type argument's own", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "box.ts"),
+      "export interface Box<T> {\n  readonly value: T;\n  read(): T;\n}\nexport const make = <T extends 1 | 2>(value: T): Box<T> => ({ value, read: () => value });\nexport const combine = <T extends 1 | 2>(left: Box<T>, right: Box<NoInfer<T>>) =>\n  (left.read() === right.read() ? undefined : left)!.value + right.value;\n",
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { combine, make } from "./box.ts";\ntry {\n  combine(make(1), make(1));\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'value')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["box.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls combine with T := ({1, 2}); Box<T> := make(value); Box<NoInfer<T>> := make(value)\n",
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"combine throws: ${fault}"`);
+  });
+
+  it("builds a NoInfer type argument's value with a factory of the type argument's values", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export interface Graph<T extends "directed" | "undirected"> extends Iterable<number> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<number>;\n}\nexport const directed = (): Graph<"directed"> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const compose = <T extends "directed" | "undirected">(self: Graph<T>, that: Graph<NoInfer<T>>) =>\n  (that.edges.length === 0 ? undefined : self)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { compose, directed } from "./graph.ts";\ntry {\n  compose(directed(), directed());\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls compose with Graph<T> := directed(); Graph<NoInfer<T>> := directed()\n",
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"compose throws: ${fault}"`);
   });
 
   describe("builds a value with a module's other factories where one of them always throws", () => {

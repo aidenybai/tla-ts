@@ -29,6 +29,28 @@ import { isProgramPath } from "./shared";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescript/spec/units";
+import { CANONICAL_MODULE } from "../typescript/spec/canonical";
+import { NATIVE_MODULE } from "../typescript/spec/native-module";
+import { ROOT } from "../typescript/spec/prepare-fast";
+import { layOutLazyProgramCode } from "../typescript/spec/program-code";
+import { createCachedHostAnswer } from "../typescript/spec/host-answer";
+import {
+  hashString,
+  isDiskUnitCacheEnabled,
+  loadCompiledEntryImage,
+  loadCompiledProgramImage,
+  saveCompiledEntryImage,
+  UNIT_FORMAT_VERSION,
+  type CompiledEntryImage,
+  type EntryReadFile,
+} from "../typescript/spec/module-unit";
+import {
+  getHostProcessKeyFromHost,
+  getLiveHostNavigator,
+  getLiveHostProcess,
+  patchProgramHostProcess,
+} from "../typescript/host-env";
+import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
@@ -81,13 +103,12 @@ const getTlaString = (text: string) =>
 const MISSING_REQUIRE_PREFIX =
   "tla-ts can't print Node's CommonJS error without its loader frames\n";
 
+const hasNodeFlags = () =>
+  Boolean(process.env.NODE_OPTIONS) ||
+  process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
+
 const getMissingRequireText = (text: string) => {
-  if (
-    process.env.NODE_OPTIONS ||
-    process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument))
-  ) {
-    return undefined;
-  }
+  if (hasNodeFlags()) return undefined;
   const separator = text.indexOf("\n\n");
   const [position, request, ...requireStack] = (
     separator === -1 ? text : text.slice(0, separator)
@@ -600,25 +621,354 @@ interface EntryOptions {
   isLowerable?: boolean;
 }
 
-const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
+const isEntryCacheAllowed = (options: EntryOptions) =>
+  isDiskUnitCacheEnabled() &&
+  !hasNodeFlags() &&
+  globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
+  globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
+  (options.heldExports === undefined || options.heldExports.size === 0);
+
+const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>
+  hashString(
+    [
+      String(UNIT_FORMAT_VERSION),
+      resolvedPath,
+      process.cwd(),
+      process.execPath,
+      process.platform,
+      process.arch,
+      process.version,
+      process.env.NODE_ENV ?? "",
+      process.env.TZ ?? "",
+      process.env.LC_ALL ?? "",
+      process.env.LC_TIME ?? "",
+      process.env.LANG ?? "",
+      String(options.setBound ?? ""),
+      options.isStrict === true ? "1" : "0",
+      options.isLowerable === false ? "0" : "1",
+    ].join("\0"),
+  );
+
+const listSubdirectories = (dirPath: string): string[] => {
+  try {
+    const entries = fileSystem.readdirSync(dirPath, { withFileTypes: true });
+    const dirs: string[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.isDirectory()) {
+        dirs.push(entry.name);
+      } else if (entry.isSymbolicLink()) {
+        const stat = fileSystem.statSync(join(dirPath, entry.name), { throwIfNoEntry: false });
+        if (stat?.isDirectory()) dirs.push(entry.name);
+      }
+    }
+    dirs.sort();
+    return dirs;
+  } catch {
+    return [];
+  }
+};
+
+const isDirectoryPresent = (dirPath: string): boolean => {
+  try {
+    const stat = fileSystem.statSync(dirPath, { throwIfNoEntry: false });
+    return stat !== undefined && stat.isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+const isFilePresent = (filePath: string): boolean => {
+  try {
+    const stat = fileSystem.statSync(filePath, { throwIfNoEntry: false });
+    return stat !== undefined && stat.isFile();
+  } catch {
+    return false;
+  }
+};
+
+const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): boolean => {
+  if (JSON.stringify(getLiveHostNavigator()) !== image.navigatorKey) return false;
+  const host = image.hasProcessWord ? getLiveHostProcess() : undefined;
+  if (getHostProcessKeyFromHost(host, resolve(resolvedPath)) !== image.hostProcessKey) {
+    return false;
+  }
+  for (let i = 0; i < image.envVars.length; i++) {
+    const [name, expected] = image.envVars[i];
+    if ((process.env[name] ?? null) !== (expected ?? null)) return false;
+  }
+  for (let i = 0; i < image.readFiles.length; i++) {
+    const entry = image.readFiles[i];
+    const stat = fileSystem.statSync(entry.path, { throwIfNoEntry: false });
+    if (stat === undefined || !stat.isFile()) return false;
+    if (stat.size !== entry.size || stat.mtimeMs !== entry.mtimeMs) {
+      try {
+        if (hashString(fileSystem.readFileSync(entry.path, "utf8")) !== entry.sha256) return false;
+      } catch {
+        return false;
+      }
+    }
+  }
+  for (let i = 0; i < image.existingFiles.length; i++) {
+    if (!isFilePresent(image.existingFiles[i])) return false;
+  }
+  for (let i = 0; i < image.missingFiles.length; i++) {
+    if (isFilePresent(image.missingFiles[i])) return false;
+  }
+  for (let i = 0; i < image.dirExists.length; i++) {
+    const [dirPath, expected] = image.dirExists[i];
+    if (isDirectoryPresent(dirPath) !== expected) return false;
+  }
+  for (let i = 0; i < image.dirListings.length; i++) {
+    const [dirPath, expected] = image.dirListings[i];
+    const actual = listSubdirectories(dirPath);
+    if (actual.length !== expected.length) return false;
+    for (let j = 0; j < actual.length; j++) {
+      if (actual[j] !== expected[j]) return false;
+    }
+  }
+  for (let i = 0; i < image.realpaths.length; i++) {
+    const [rawPath, expected] = image.realpaths[i];
+    let actual = rawPath;
+    try {
+      actual = fileSystem.realpathSync(rawPath);
+    } catch {
+      // Missing path falls back to rawPath, matching ts.sys.realpath.
+    }
+    if (actual !== expected) return false;
+  }
+  return true;
+};
+
+interface SystemRecorder {
+  readonly system: ProgramSystem;
+  hasUncacheableReadDir: boolean;
+  recordReadFile: (filePath: string, content: string) => void;
+  recordRealpath: (rawPath: string, realPath: string) => void;
+  snapshot: (
+    extraEnvReads: readonly (readonly [string, string | undefined])[],
+  ) =>
+    | Pick<
+        CompiledEntryImage,
+        | "readFiles"
+        | "existingFiles"
+        | "missingFiles"
+        | "dirExists"
+        | "dirListings"
+        | "realpaths"
+        | "envVars"
+      >
+    | undefined;
+}
+
+const createRecordingSystem = (base: ProgramSystem): SystemRecorder => {
+  const readFiles = new Map<string, string>();
+  const existingFiles = new Set<string>();
+  const missingFiles = new Set<string>();
+  const dirExists = new Map<string, boolean>();
+  const dirListings = new Map<string, string[]>();
+  const realpaths = new Map<string, string>();
+  const envVars = new Map<string, string | undefined>();
+  const recorder: SystemRecorder = {
+    hasUncacheableReadDir: false,
+    recordReadFile: (filePath, content) => {
+      if (!readFiles.has(filePath)) readFiles.set(filePath, content);
+      missingFiles.delete(filePath);
+    },
+    recordRealpath: (rawPath, realPath) => {
+      if (!realpaths.has(rawPath)) realpaths.set(rawPath, realPath);
+    },
+    system: {
+      ...base,
+      fileExists: (filePath) => {
+        const exists = base.fileExists(filePath);
+        if (exists) {
+          existingFiles.add(filePath);
+          missingFiles.delete(filePath);
+        } else if (!readFiles.has(filePath) && !existingFiles.has(filePath)) {
+          missingFiles.add(filePath);
+        }
+        return exists;
+      },
+      directoryExists: (dirPath) => {
+        const exists = base.directoryExists(dirPath);
+        if (!dirExists.has(dirPath)) dirExists.set(dirPath, exists);
+        return exists;
+      },
+      getDirectories: (dirPath) => {
+        const result = base.getDirectories(dirPath);
+        if (!dirListings.has(dirPath)) dirListings.set(dirPath, [...result].sort());
+        return result;
+      },
+      readDirectory: (dirPath, extensions, excludes, includes, depth) => {
+        recorder.hasUncacheableReadDir = true;
+        return base.readDirectory(dirPath, extensions, excludes, includes, depth);
+      },
+      readFile: (filePath) => {
+        const content = base.readFile(filePath);
+        if (content !== undefined) {
+          if (!readFiles.has(filePath)) readFiles.set(filePath, content);
+          missingFiles.delete(filePath);
+        } else if (!readFiles.has(filePath) && !existingFiles.has(filePath)) {
+          missingFiles.add(filePath);
+        }
+        return content;
+      },
+      realpath: (rawPath) => {
+        const real = base.realpath(rawPath);
+        if (!realpaths.has(rawPath)) realpaths.set(rawPath, real);
+        return real;
+      },
+      getEnvironmentVariable: (name) => {
+        const value = base.getEnvironmentVariable(name);
+        if (!envVars.has(name)) envVars.set(name, value);
+        return value;
+      },
+    },
+    snapshot: (extraEnvReads) => {
+      if (recorder.hasUncacheableReadDir) return undefined;
+      const recordedReads: EntryReadFile[] = [];
+      for (const [filePath, content] of readFiles) {
+        const stat = fileSystem.statSync(filePath, { throwIfNoEntry: false });
+        if (stat === undefined || !stat.isFile()) return undefined;
+        recordedReads.push({
+          path: filePath,
+          size: stat.size,
+          mtimeMs: stat.mtimeMs,
+          sha256: hashString(content),
+        });
+      }
+      const dedupExisting: string[] = [];
+      for (const filePath of existingFiles) {
+        if (!readFiles.has(filePath)) dedupExisting.push(filePath);
+      }
+      for (let i = 0; i < extraEnvReads.length; i++) {
+        const [name, value] = extraEnvReads[i];
+        if (!envVars.has(name)) envVars.set(name, value);
+      }
+      return {
+        readFiles: recordedReads,
+        existingFiles: dedupExisting,
+        missingFiles: [...missingFiles],
+        dirExists: [...dirExists.entries()],
+        dirListings: [...dirListings.entries()],
+        realpaths: [...realpaths.entries()],
+        envVars: [...envVars.entries()].map(([name, value]) => [name, value ?? null] as const),
+      };
+    },
+  };
+  return recorder;
+};
+
+const tryLoadCachedEntry = async (
+  resolvedPath: string,
+  options: EntryOptions,
+): Promise<CompiledInput | undefined> => {
+  if (!isEntryCacheAllowed(options)) return undefined;
+  const key = computeEntryCacheKey(resolvedPath, options);
+  const image = loadCompiledEntryImage(key);
+  if (image === undefined) return undefined;
+  if (!validateEntryImage(image, resolvedPath)) return undefined;
+  const programImage = loadCompiledProgramImage(image.programImageKey);
+  if (programImage === undefined) return undefined;
+  for (let i = 0; i < programImage.envReads.length; i++) {
+    const [envName, envVal] = programImage.envReads[i];
+    if (process.env[envName] !== envVal) return undefined;
+  }
+  const host = image.hasProcessWord ? getLiveHostProcess() : undefined;
+  const nextParts = patchProgramHostProcess(programImage.parts, host, resolve(resolvedPath));
+  let hostProcessPatch: readonly [string, string] | undefined;
+  if (nextParts !== programImage.parts) {
+    for (let i = 0; i < nextParts.length; i++) {
+      if (nextParts[i] !== programImage.parts[i]) {
+        const oldPart = programImage.parts[i];
+        const newPart = nextParts[i];
+        if (typeof oldPart === "string" && typeof newPart === "string") {
+          hostProcessPatch = [oldPart, newPart];
+        }
+        break;
+      }
+    }
+  }
+  const runtime = await getJsTlaRuntime();
+  const code = layOutLazyProgramCode(
+    programImage.rows,
+    nextParts,
+    programImage.shipped,
+    programImage.texts,
+    image.programImageKey,
+    nextParts === programImage.parts || hostProcessPatch !== undefined
+      ? programImage.stringModuleBytes
+      : undefined,
+    programImage.treeNameIndex,
+    hostProcessPatch,
+  );
+  const view = runtime.getView(programImage.viewNames, programImage.leafNames);
+  const preparedModules = [
+    ...runtime.modules,
+    view,
+    code.programCode,
+    ...["ESCanonical", ...(image.isLowered ? ["ESNative"] : [])].flatMap(
+      (name) => runtime.getExtension(name) ?? [],
+    ),
+  ];
+  const loadModule = (name: string) => {
+    if (name === "ESCanonical") return CANONICAL_MODULE;
+    if (name === "ESNative" && image.isLowered) return NATIVE_MODULE;
+    return code.loadModule(name);
+  };
+  return {
+    path: resolvedPath,
+    specPath: join(dirname(resolvedPath), `${image.specName}.tla`),
+    source: ROOT,
+    config: image.config,
+    loadModule,
+    preparedModules,
+    learnKeys: async (keys: readonly (Value | undefined)[]) => {
+      const full = await compileTypeScriptFileUncached(resolvedPath, options);
+      return full.learnKeys ? await full.learnKeys(keys) : { ...full, name: image.specName };
+    },
+    answerHost:
+      runtime.realm.getLocale === undefined ? undefined : createCachedHostAnswer(runtime.realm),
+    isScript: false,
+    notes: [...image.notes],
+    warnings: image.warnings,
+    exportCounts: image.exportCounts,
+    frame: image.frame,
+    exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
+    shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
+    isLowered: image.isLowered,
+  };
+};
+
+const compileJsTlaEntry = async (
+  path: string,
+  options: EntryOptions,
+  allowSaveEntryCache: boolean,
+  releaseParsedFiles: (() => void) | undefined,
+): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
   const { getScriptEntry } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
-  const system = (await import("../typescript/system")).getHostSystem();
+  const baseSystem = (await import("../typescript/system")).getHostSystem();
+  const shouldRecord = allowSaveEntryCache && isEntryCacheAllowed(options);
+  const recorder = shouldRecord ? createRecordingSystem(baseSystem) : undefined;
+  const system = recorder === undefined ? baseSystem : recorder.system;
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
   const source = fileSystem.readFileSync(path, "utf8");
+  recorder?.recordReadFile(path, source);
   const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
   const isModule = getModuleFormat(path, text) === "module";
+  const realEntryPath = fileSystem.realpathSync(path);
+  recorder?.recordRealpath(path, realEntryPath);
   const url =
-    isModule || /\.[cm]?ts$/.test(path)
-      ? pathToFileURL(fileSystem.realpathSync(path)).href
-      : fileSystem.realpathSync(path);
+    isModule || /\.[cm]?ts$/.test(path) ? pathToFileURL(realEntryPath).href : realEntryPath;
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
@@ -703,6 +1053,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
       ...options,
       system,
+      releaseParsedFiles,
       compiledText: text,
     });
   const spec = model.isScript
@@ -720,6 +1071,29 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
         system,
       })
     : model;
+  const warnings = await getTypelessWarnings(path, text, spec.typelessModules, system);
+  if (recorder !== undefined && !model.isScript && spec.entryCache !== undefined) {
+    const deps = recorder.snapshot(spec.entryCache.envReads);
+    if (deps !== undefined) {
+      saveCompiledEntryImage(computeEntryCacheKey(path, options), {
+        version: UNIT_FORMAT_VERSION,
+        programImageKey: spec.entryCache.programImageKey,
+        specName: spec.name,
+        config: spec.config,
+        isLowered: model.isLowered,
+        hasProcessWord: spec.entryCache.hasProcessWord,
+        hostProcessKey: spec.entryCache.hostProcessKey,
+        navigatorKey: spec.entryCache.navigatorKey,
+        notes: model.notes,
+        warnings,
+        exportCounts: model.exportCounts,
+        frame: model.frame,
+        exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
+        shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
+        ...deps,
+      });
+    }
+  }
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
@@ -731,7 +1105,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
     answerHost: spec.answerHost,
     isScript: model.isScript,
     notes: model.notes,
-    warnings: await getTypelessWarnings(path, text, spec.typelessModules, system),
+    warnings,
     exportCounts: model.exportCounts,
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
@@ -872,16 +1246,16 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
   };
 };
 
-export const compileTypeScriptFile = (
-  path: string,
-  options: EntryOptions = {},
+const compileTypeScriptFileUncached = (
+  resolvedPath: string,
+  options: EntryOptions,
+  allowSaveEntryCache = false,
 ): Promise<CompiledInput> =>
-  import("../typescript/program").then((program) => {
-    if (!fileSystem.existsSync(path)) throw new TlaTypeScriptError(`Can't read ${path}`);
-    const realPath = fileSystem.realpathSync(path);
-    const resolvedPath = realPath === resolve(path) ? path : realPath;
-    return program
-      .shareParsedFiles(() => compileJsTlaEntry(resolvedPath, options))
+  import("../typescript/program").then((program) =>
+    program
+      .shareParsedFiles((releaseParsedFiles) =>
+        compileJsTlaEntry(resolvedPath, options, allowSaveEntryCache, releaseParsedFiles),
+      )
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
           ? compileRejection(resolvedPath, error)
@@ -890,8 +1264,20 @@ export const compileTypeScriptFile = (
             : error instanceof TlaCommonJsLoadError
               ? compileCommonJsLoadFailure(resolvedPath, error)
               : Promise.reject(error),
-      );
-  });
+      ),
+  );
+
+export const compileTypeScriptFile = async (
+  path: string,
+  options: EntryOptions = {},
+): Promise<CompiledInput> => {
+  if (!fileSystem.existsSync(path)) throw new TlaTypeScriptError(`Can't read ${path}`);
+  const realPath = fileSystem.realpathSync(path);
+  const resolvedPath = realPath === resolve(path) ? path : realPath;
+  const cached = await tryLoadCachedEntry(resolvedPath, options);
+  if (cached !== undefined) return cached;
+  return compileTypeScriptFileUncached(resolvedPath, options, true);
+};
 
 const SERVICE_ENTRY = "tla-ts-service.ts";
 

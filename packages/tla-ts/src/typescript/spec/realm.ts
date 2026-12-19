@@ -287,20 +287,30 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       ),
     };
   };
-  const defaults = new Intl.DateTimeFormat().resolvedOptions();
+  let cachedDefaults: Intl.ResolvedDateTimeFormatOptions | undefined;
+  const getDefaults = () => (cachedDefaults ??= new Intl.DateTimeFormat().resolvedOptions());
+  let cachedScriptGlobals: HostRealm["scriptGlobals"] | undefined;
+  let cachedBuiltInProperties: HostRealm["builtInProperties"] | undefined;
+  let cachedZoneName: string | undefined;
+  let cachedBuiltinModules: string[] | undefined;
   let recordedLocales: HostRealm["recordedLocales"] | undefined;
   return {
-    scriptGlobals: getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)).map((name) => ({
-      name,
-      get record() {
-        return getHostProperty(
-          "GlobalObject",
+    get scriptGlobals() {
+      cachedScriptGlobals ??= getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)).map(
+        (name) => ({
           name,
-          Object.getOwnPropertyDescriptor(scriptGlobal, name),
-          undefined,
-        );
-      },
-    })),
+          get record() {
+            return getHostProperty(
+              "GlobalObject",
+              name,
+              Object.getOwnPropertyDescriptor(scriptGlobal, name),
+              undefined,
+            );
+          },
+        }),
+      );
+      return cachedScriptGlobals;
+    },
     moduleGlobals: getHostOnlyGlobals(
       Array.isArray(mainGlobals) ? mainGlobals : Object.getOwnPropertyNames(globalThis),
     ).map((name) => ({
@@ -316,8 +326,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         );
       },
     })),
-    builtInProperties: [...new Set(query.properties.map((property) => property.owner))].flatMap(
-      (owner) => {
+    get builtInProperties() {
+      cachedBuiltInProperties ??= [
+        ...new Set(query.properties.map((property) => property.owner)),
+      ].flatMap((owner) => {
         const object = owner === "GlobalObject" ? undefined : getHostObject(owner);
         return object === undefined
           ? []
@@ -333,8 +345,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
                   undefined,
                 ),
               }));
-      },
-    ),
+      });
+      return cachedBuiltInProperties;
+    },
     missingProperties: query.properties
       .filter((property) => {
         const object = getHostObject(property.owner);
@@ -356,9 +369,16 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
             },
           ];
     }),
-    locale: defaults.locale,
-    timeZone: defaults.timeZone,
-    zoneName: / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "",
+    get locale() {
+      return getDefaults().locale;
+    },
+    get timeZone() {
+      return getDefaults().timeZone;
+    },
+    get zoneName() {
+      cachedZoneName ??= / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "";
+      return cachedZoneName;
+    },
     parseDate: (text) => Date.parse(text),
     isRejectedZone: (name) => isRejectedZone(scriptGlobal, name),
     getLocale,
@@ -366,7 +386,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));
       return recordedLocales;
     },
-    builtinModules: [...process.getBuiltinModule("node:module").builtinModules],
+    get builtinModules() {
+      cachedBuiltinModules ??= [...process.getBuiltinModule("node:module").builtinModules];
+      return cachedBuiltinModules;
+    },
   };
 };
 

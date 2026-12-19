@@ -179,7 +179,7 @@ export const run = (n: number) => {
     slug: "bezier-js-projection-distance",
     file: "src/bezier.js",
     line: 301,
-    title: "Projection reports zero distance for a point beyond the endpoint",
+    title: "Projection understates the distance for a point beyond the endpoint",
     summary:
       "The search tries parameters outside the curve and saves the distance to the best trial. It clamps the final parameter to an endpoint but returns the distance to the discarded trial.",
     workload:
@@ -3434,7 +3434,7 @@ export const run = (n: number) => {
     line: 74,
     title: "A quaternion loses a small angle when its scalar part rounds to one",
     summary:
-      "A quaternion in a 32-bit float array still stores a small rotation in its vector part. `getAxisAngle` reads the angle from the scalar part alone and reports zero.",
+      "A quaternion in a 32-bit float array still stores a small rotation in its vector part. `getAxisAngle` reads the angle from the scalar part alone and reports zero for `n` from 1 to 4. For `n` of 5, 6 and 8 it reports 7.",
     workload:
       "Rotate around the y axis by `n` ten-thousandths of a radian. Use the default quaternion array, then recover the angle in the same units.",
     calculation:
@@ -4010,7 +4010,7 @@ export const run = (n: number) => Duration.ofSeconds(5 * n - 2).dividedBy(2.5).t
     line: 867,
     title: "Adding 256 half days advances the calendar by one day",
     summary:
-      "The date-time overload splits a count of half days into groups of 256. It treats each whole group as one day, then adds twelve hours for each leftover half day.",
+      "The date-time overload splits a count of half days into groups of 256. It treats each whole group as one day, then adds twelve hours for each leftover half day. The default branch fixes this in https://github.com/js-joda/js-joda/pull/862 (merged 2026-12-13). The latest release, 6.3.2, still has it.",
     workload:
       "Start at midnight on January 1, 2024. Add `256n` half days using the calendar unit and measure the change in epoch days.",
     calculation:
@@ -4719,7 +4719,7 @@ export const run = (n: number) => Math.round(1000 * jStat.pareto.cdf(jStat.paret
     slug: "jstat-pareto-scale",
     file: "src/distribution.js",
     line: 581,
-    title: "jStat squares the scale of a Pareto mean",
+    title: "jStat raises the scale to the power of the shape in a Pareto mean",
     summary:
       "When the shape is two, the mean is twice the scale. For a scale of 3 the expected mean is 6. The call to `pareto.mean` returns 18.",
     workload:
@@ -5356,7 +5356,8 @@ export const run = (n: number) => {
     slug: "luxon-named-zone-interval",
     file: "src/interval.js",
     line: 137,
-    title: "An interval in Europe/Paris cannot read its own ISO string",
+    title:
+      "An interval in Europe/Paris cannot read its own ISO string when zone names are included (the default toISO() output parses fine)",
     summary:
       "Luxon can include the zone name in brackets on each endpoint. Splitting the interval at every slash treats the one between Europe and Paris as the boundary between dates.",
     workload:

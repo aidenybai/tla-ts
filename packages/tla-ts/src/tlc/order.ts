@@ -2,6 +2,7 @@ import type { ViewTables } from "../module-view";
 import type { CodeRows } from "../typescript/spec/code-store";
 import type { ShippedLayout } from "../typescript/spec/code-tree";
 import type { PlainRecord } from "../plain-module";
+import type { LazyStringList, StringInterner } from "../values";
 import {
   type Definition,
   type Expression,
@@ -13,13 +14,17 @@ import {
 import type { ConfigValue, ModelConfig } from "../config";
 import { createMissingModuleError, createSanyError, TlaSyntaxError } from "../errors";
 import { getJavaHashCode } from "../java-hash";
+import { getDefinitionNameTable } from "../lazy-body";
 import type { OperatorLevels } from "../levels";
 import { tokenize, type Token } from "../lexer";
 import { extractModule, parse, parseModule } from "../parser";
 import { isBefore } from "../resolve";
 import type { ParsedSource } from "../sany/parse";
-import { SANY_STANDARD_MODULES } from "../sany/modules";
-import { STANDARD_TEXTS } from "../sany/standard-tokens";
+import {
+  getSanyStandardModuleText,
+  getStoredStandardTexts,
+  SANY_STANDARD_MODULE_NAMES,
+} from "../sany/standard-loader";
 import { getSanyParseError } from "../sany/parse-error";
 import {
   SANY_BUILTINS,
@@ -56,6 +61,7 @@ interface ParsedModule {
   end: number;
   isNested: boolean;
   isTreeOnly: boolean;
+  isStandard?: boolean;
   getModule: () => Module;
   texts?: ModuleTexts;
 }
@@ -63,6 +69,10 @@ interface ParsedModule {
 export interface ModuleTexts {
   parsed: readonly string[];
   strings: readonly string[];
+  parsedIndex?: Int32Array;
+  stringsIndex?: Int32Array;
+  parsedLazy?: LazyStringList;
+  stringsLazy?: LazyStringList;
 }
 
 interface ModuleFile extends ParsedModule {
@@ -145,6 +155,122 @@ const getCanonicalName = (name: string) => {
   }
   return CANONICAL_OPERATORS.get(name) ?? name;
 };
+
+interface StandardFastDeclInfo {
+  readonly extends: readonly string[];
+  readonly defCount: number;
+  readonly canonicalDefs: readonly string[];
+}
+
+const makeStandardFastDeclInfo = (
+  extendsList: readonly string[],
+  defCount: number,
+  nonLocalDefs: readonly string[],
+): StandardFastDeclInfo => ({
+  extends: extendsList,
+  defCount,
+  canonicalDefs: nonLocalDefs.map((name) => getCanonicalName(name)),
+});
+
+const STANDARD_FAST_DECL_MODULES = new Map<string, StandardFastDeclInfo>([
+  [
+    "Naturals",
+    makeStandardFastDeclInfo([], 12, [
+      "Nat",
+      "+",
+      "-",
+      "*",
+      "^",
+      "<",
+      ">",
+      "<=",
+      ">=",
+      "%",
+      "\\div",
+      "..",
+    ]),
+  ],
+  ["Integers", makeStandardFastDeclInfo(["Naturals"], 2, ["Int", "-."])],
+  ["Reals", makeStandardFastDeclInfo(["Integers"], 3, ["Real", "/", "Infinity"])],
+  [
+    "Sequences",
+    makeStandardFastDeclInfo([], 8, [
+      "Seq",
+      "Len",
+      "\\o",
+      "Append",
+      "Head",
+      "Tail",
+      "SubSeq",
+      "SelectSeq",
+    ]),
+  ],
+  ["FiniteSets", makeStandardFastDeclInfo([], 2, ["IsFiniteSet", "Cardinality"])],
+  [
+    "TLC",
+    makeStandardFastDeclInfo([], 14, [
+      "Print",
+      "PrintT",
+      "Assert",
+      "JavaTime",
+      "TLCGet",
+      "TLCSet",
+      ":>",
+      "@@",
+      "Permutations",
+      "SortSeq",
+      "RandomElement",
+      "Any",
+      "ToString",
+      "TLCEval",
+    ]),
+  ],
+  [
+    "TLCExt",
+    makeStandardFastDeclInfo([], 14, [
+      "AssertEq",
+      "AssertError",
+      "TLCGetOrDefault",
+      "TLCGetAndSet",
+      "Trace",
+      "CounterExample",
+      "ToTrace",
+      "TLCModelValue",
+      "TLCDefer",
+      "TLCNoOp",
+      "PickSuccessor",
+      "TLCCache",
+      "TLCFP",
+      "TLCEvalDefinition",
+    ]),
+  ],
+  [
+    "Bags",
+    makeStandardFastDeclInfo([], 14, [
+      "IsABag",
+      "BagToSet",
+      "SetToBag",
+      "BagIn",
+      "EmptyBag",
+      "\\oplus",
+      "\\ominus",
+      "BagUnion",
+      "\\sqsubseteq",
+      "SubBag",
+      "BagOfAll",
+      "BagCardinality",
+      "CopiesIn",
+    ]),
+  ],
+  [
+    "Randomization",
+    makeStandardFastDeclInfo([], 3, [
+      "RandomSubset",
+      "RandomSetOfSubsets",
+      "TestRandomSetOfSubsets",
+    ]),
+  ],
+]);
 
 const createSymbolTable = (
   initialCapacity = 11,
@@ -540,12 +666,8 @@ export const getModuleTexts = (tokens: Token[]): ModuleTexts => {
   return getDistinctTexts(list.slice(range.start, range.end));
 };
 
-const STORED_TEXTS = new Map(
-  [...SANY_STANDARD_MODULES].map((entry) => [entry[1], STANDARD_TEXTS[entry[0]]]),
-);
-
 const readStoredTexts = (text: string | undefined): ModuleTexts | undefined => {
-  const stored = text === undefined ? undefined : STORED_TEXTS.get(text);
+  const stored = text === undefined ? undefined : getStoredStandardTexts(text);
   return stored === undefined ? undefined : JSON.parse(stored);
 };
 
@@ -635,13 +757,62 @@ const createModuleSet = (
     const preparedModule = prepared.find((item) => item.name === name);
     const getLoaded = () =>
       name === undefined ? undefined : (preparedModule?.text ?? loadModule?.(name));
+    const loaded = preparedModule === undefined ? getLoaded() : undefined;
+    if (
+      preparedModule === undefined &&
+      loaded === undefined &&
+      name !== undefined &&
+      SANY_STANDARD_MODULE_NAMES.has(name)
+    ) {
+      let cachedText: string | undefined;
+      let cachedModuleText: ModuleText | undefined;
+      let cachedRange: ModuleRange | undefined;
+      let cachedTexts: ModuleTexts | undefined | null = null;
+      const getStdText = () => (cachedText ??= getSanyStandardModuleText(name));
+      const getStdModuleText = () => (cachedModuleText ??= readSharedText(getStdText()));
+      const getStdRange = () => {
+        if (cachedRange === undefined) {
+          const mt = getStdModuleText();
+          cachedRange = getModuleRange(mt.tokens, mt.ranges);
+        }
+        return cachedRange;
+      };
+      const file: ModuleFile = {
+        get tokens() {
+          return getStdModuleText().tokens;
+        },
+        get start() {
+          return getStdRange().start;
+        },
+        get end() {
+          return getStdRange().end;
+        },
+        isNested: false,
+        isTreeOnly: false,
+        isStandard: true,
+        getModule: () => {
+          const text = getStdText();
+          const mt = getStdModuleText();
+          return text === undefined ? mt.getModule() : parseWithSanyError(mt.getModule, text, name);
+        },
+        get text() {
+          return getStdText();
+        },
+        loaded: undefined,
+        get texts() {
+          if (cachedTexts === null) cachedTexts = readStoredTexts(getStdText());
+          return cachedTexts;
+        },
+      };
+      files.set(name, file);
+      return file;
+    }
     const getText = () =>
       name === undefined
         ? rootText
         : (getLoaded() ??
-          SANY_STANDARD_MODULES.get(name) ??
+          getSanyStandardModuleText(name) ??
           (rootText === undefined ? undefined : extractModule(rootText, name)));
-    const loaded = preparedModule === undefined ? getLoaded() : undefined;
     const text = preparedModule === undefined ? getText() : undefined;
     const preparedTokens = preparedModule && listTokens(preparedModule.tokens);
     const moduleText = preparedTokens
@@ -657,6 +828,7 @@ const createModuleSet = (
       ...range,
       isNested: false,
       isTreeOnly: preparedModule !== undefined && preparedModule.tokens.length === 0,
+      isStandard: false,
       getModule:
         preparedModule || name === undefined || text === undefined
           ? moduleText.getModule
@@ -963,7 +1135,7 @@ const collectStringOrder = (
   config: ModelConfig,
   runtimeModules: string[],
   rootExtendees: string[],
-  intern: (text: string) => void,
+  intern: StringInterner,
 ): void => {
   const internConfigValue = (value: ConfigValue): void => {
     if (value.kind === "ModelValue") intern(value.name);
@@ -975,10 +1147,6 @@ const collectStringOrder = (
     internConfigValue(constant.value);
   }
   for (const text of TLC_STARTUP_STRINGS) intern(text);
-  const getUnitParsedTexts = (name: string | undefined) =>
-    getParsed(name).texts?.parsed ?? getTokenTexts(getUnitTokens(name));
-  const getUnitStrings = (name: string | undefined) =>
-    getParsed(name).texts?.strings ?? getStrings(getUnitTokens(name));
   const getUnitTokens = (name: string | undefined) => {
     const unit = getParsed(name);
     return unit.tokens.slice(unit.start, unit.end);
@@ -1062,13 +1230,26 @@ const collectStringOrder = (
     dependencies.set(module.unit, [...(dependencies.get(module.unit) ?? []), name]);
     if (parsedUnits.has(name)) continue;
     parsedUnits.add(name);
-    if (getParsed(name).tokens.length === 0 && !getParsed(name).isTreeOnly) {
+    const unit = getParsed(name);
+    if (!unit.isStandard && unit.tokens.length === 0 && !unit.isTreeOnly) {
       const importer = module.unit ?? getModuleName(getParsed(undefined).tokens);
       throw createMissingModuleError(name, importer);
     }
-    getParsed(name).getModule();
-    const parsedTexts = getUnitParsedTexts(name);
-    for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
+    const precomputedTexts = unit.texts;
+    if (!(unit.isStandard && precomputedTexts !== undefined)) {
+      unit.getModule();
+    }
+    const precomputedParsed = precomputedTexts?.parsed;
+    if (precomputedParsed !== undefined && intern.internUniqueBatch !== undefined) {
+      intern.internUniqueBatch(
+        precomputedParsed,
+        precomputedTexts?.parsedIndex,
+        precomputedTexts?.parsedLazy,
+      );
+    } else {
+      const parsedTexts = precomputedParsed ?? getTokenTexts(getUnitTokens(name));
+      for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
+    }
   }
   for (let index = 0; index < SEMANTIC_PRELUDE.length; index++) intern(SEMANTIC_PRELUDE[index]);
   const analyzed = new Set<string | undefined>();
@@ -1086,8 +1267,18 @@ const collectStringOrder = (
       internStrings(source, intern);
       return;
     }
-    const unitStrings = getUnitStrings(name);
-    for (let index = 0; index < unitStrings.length; index++) intern(unitStrings[index]);
+    const precomputedTexts = getParsed(name).texts;
+    const precomputedStrings = precomputedTexts?.strings;
+    if (precomputedStrings !== undefined && intern.internUniqueBatch !== undefined) {
+      intern.internUniqueBatch(
+        precomputedStrings,
+        precomputedTexts?.stringsIndex,
+        precomputedTexts?.stringsLazy,
+      );
+    } else {
+      const unitStrings = precomputedStrings ?? getStrings(getUnitTokens(name));
+      for (let index = 0; index < unitStrings.length; index++) intern(unitStrings[index]);
+    }
   };
   analyze(undefined);
   for (const name of runtimeModules) {
@@ -1129,7 +1320,7 @@ export interface TlcOrder {
     config: ModelConfig,
     runtimeModules: string[],
     rootExtendees: string[],
-    intern: (text: string) => void,
+    intern: StringInterner,
   ) => void;
   getDeclarationOrder: (kind: "variable" | "constant", module?: string) => string[];
   getDefinitionOrder: (module: string | undefined) => string[];
@@ -1178,7 +1369,7 @@ export const createTlcOrder = (
     const visited = new Set<string>();
     const declared: string[] = [];
     const declaredSet = new Set<string>();
-    const closure: { mod: Module; isLayout: boolean }[] = [];
+    const closure: { mod?: Module; standardDefs?: readonly string[]; isLayout: boolean }[] = [];
     let totalMax = BUILTIN_ENTRIES.length;
     let uniqueMin = BUILTIN_ENTRIES.length;
     let layoutModuleCount = 0;
@@ -1188,6 +1379,17 @@ export const createTlcOrder = (
       visited.add(key);
       const unit = getParsed(name);
       if (unit.isNested) return false;
+      if (!isRoot && unit.isStandard && name !== undefined) {
+        const standard = STANDARD_FAST_DECL_MODULES.get(name);
+        if (standard !== undefined) {
+          for (let index = 0; index < standard.extends.length; index++) {
+            if (!visit(standard.extends[index], false)) return false;
+          }
+          closure.push({ standardDefs: standard.canonicalDefs, isLayout: false });
+          totalMax += standard.defCount;
+          return true;
+        }
+      }
       const mod = unit.getModule();
       if (mod.modules.length > 0) return false;
       if (isRoot ? mod.instances.length > 0 : mod.instances.some((inst) => !inst.isLocal)) {
@@ -1226,17 +1428,39 @@ export const createTlcOrder = (
       if (BUILTIN_NAMES.has(declared[index])) return undefined;
     }
     for (let modIndex = 0; modIndex < closure.length; modIndex++) {
-      const mod = closure[modIndex].mod;
+      const item = closure[modIndex];
+      if (item.standardDefs !== undefined) {
+        for (let index = 0; index < item.standardDefs.length; index++) {
+          if (declaredSet.has(item.standardDefs[index])) return undefined;
+        }
+        continue;
+      }
+      const mod = item.mod!;
       const isRoot = modIndex === closure.length - 1;
       const otherList = kind === "constant" ? mod.variables : mod.constants;
       for (let index = 0; index < otherList.length; index++) {
         if (declaredSet.has(otherList[index].name)) return undefined;
       }
       const defs = mod.definitions;
-      for (let index = 0; index < defs.length; index++) {
-        const def = defs[index];
-        if (!isRoot && def.isLocal) continue;
-        if (declaredSet.has(getCanonicalName(def.name))) return undefined;
+      if (item.isLayout && defs.length > 512) {
+        const table = getDefinitionNameTable(defs);
+        if (!table.hasNonIdentifierName && (!table.hasLocal || isRoot)) {
+          for (let index = 0; index < declared.length; index++) {
+            if (table.getIndex(declared[index]) !== -1) return undefined;
+          }
+        } else {
+          for (let index = 0; index < defs.length; index++) {
+            const def = defs[index];
+            if (!isRoot && def.isLocal) continue;
+            if (declaredSet.has(getCanonicalName(def.name))) return undefined;
+          }
+        }
+      } else {
+        for (let index = 0; index < defs.length; index++) {
+          const def = defs[index];
+          if (!isRoot && def.isLocal) continue;
+          if (declaredSet.has(getCanonicalName(def.name))) return undefined;
+        }
       }
       const assumptions = mod.assumptions;
       for (let index = 0; index < assumptions.length; index++) {
@@ -1253,12 +1477,18 @@ export const createTlcOrder = (
     let capacity = getHashtableCapacity(uniqueMin);
     if (capacity !== getHashtableCapacity(totalMax)) {
       if (layoutModuleCount > 1) return undefined;
-      const rootMod = closure[closure.length - 1].mod;
+      const rootMod = closure[closure.length - 1].mod!;
       const seenNames = new Set<string>(SANY_BUILTINS);
       let layoutMod: Module | undefined;
       for (let modIndex = 0; modIndex < closure.length; modIndex++) {
         const item = closure[modIndex];
-        const mod = item.mod;
+        if (item.standardDefs !== undefined) {
+          for (let index = 0; index < item.standardDefs.length; index++) {
+            seenNames.add(item.standardDefs[index]);
+          }
+          continue;
+        }
+        const mod = item.mod!;
         const isRoot = mod === rootMod;
         if (item.isLayout) {
           layoutMod = mod;
@@ -1298,10 +1528,24 @@ export const createTlcOrder = (
       let uniqueCount = seenNames.size;
       if (layoutMod !== undefined) {
         const layoutDefs = layoutMod.definitions;
-        for (let index = 0; index < layoutDefs.length; index++) {
-          const def = layoutDefs[index];
-          if (def.isLocal && layoutMod !== rootMod) return undefined;
-          if (!seenNames.has(def.name)) uniqueCount++;
+        const table = layoutDefs.length > 512 ? getDefinitionNameTable(layoutDefs) : undefined;
+        if (
+          table !== undefined &&
+          !table.hasNonIdentifierName &&
+          table.uniqueCount === layoutDefs.length &&
+          (!table.hasLocal || layoutMod === rootMod)
+        ) {
+          let overlap = 0;
+          for (const name of seenNames) {
+            if (table.getIndex(name) !== -1) overlap++;
+          }
+          uniqueCount += layoutDefs.length - overlap;
+        } else {
+          for (let index = 0; index < layoutDefs.length; index++) {
+            const def = layoutDefs[index];
+            if (def.isLocal && layoutMod !== rootMod) return undefined;
+            if (!seenNames.has(def.name)) uniqueCount++;
+          }
         }
       }
       capacity = getHashtableCapacity(uniqueCount);

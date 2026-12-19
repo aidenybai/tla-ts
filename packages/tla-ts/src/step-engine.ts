@@ -581,21 +581,30 @@ export const createStepEngineOperators = (
       ? replaced(name, args, context)
       : callOperatorCode(definition, context, args);
   };
-  const converters = definitionNames.filter(isConverter).map((name): [string, number] => [name, 2]);
+  const converters: [string, number][] = [];
+  for (let i = 0; i < definitionNames.length; i++) {
+    const name = definitionNames[i];
+    if (name.charCodeAt(0) === 67 && name.startsWith("Convert") && isConverter(name)) {
+      converters.push([name, 2]);
+    }
+  }
   const hooks = [...HOOKS, ...converters];
   const hookIndexes = new Map(hooks.map((hook, index) => [hook[0], index]));
-  const convertedSteps = definitionNames.flatMap((name): [string, number, ConvertedStep][] => {
-    const match = CONVERTED_STEP.exec(name);
-    const converter = match === null ? undefined : hookIndexes.get(match[3]);
-    if (match === null || !isStepKind(match[2]) || converter === undefined) return [];
-    return [
-      [
+  const convertedSteps: [string, number, ConvertedStep][] = [];
+  if (converters.length > 0) {
+    for (let i = 0; i < definitionNames.length; i++) {
+      const name = definitionNames[i];
+      if (name.charCodeAt(0) !== 67 || !name.startsWith("Check")) continue;
+      const match = CONVERTED_STEP.exec(name);
+      const converter = match === null ? undefined : hookIndexes.get(match[3]);
+      if (match === null || !isStepKind(match[2]) || converter === undefined) continue;
+      convertedSteps.push([
         match[1],
         1,
         { kind: match[2], twin: `${name}@ProgramCode`, key: `${match[3]}@ProgramCode`, converter },
-      ],
-    ];
-  });
+      ]);
+    }
+  }
   return [
     ...hooks.map((hook): [string, number, ConvertedStep | undefined] => [...hook, undefined]),
     ...convertedSteps,

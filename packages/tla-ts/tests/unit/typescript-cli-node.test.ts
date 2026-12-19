@@ -48,19 +48,51 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  it("stops under Bun, whose globals aren't Node's", () => {
-    const directory = copyFixtures("passing");
-    writeFileSync(
-      join(directory, "global.mjs"),
-      'if (typeof Object.getOwnPropertyDescriptor(globalThis, "process").get !== "function") throw new Error("data");\n',
-    );
-    expect(runNode(directory, "global.mjs").status).toBe(0);
-    const result = spawnSync("bun", [SOURCE_CLI, "global.mjs"], {
-      cwd: directory,
-      encoding: "utf8",
+  describe("checks under Bun the realm that the build recorded on Node", () => {
+    const writeGlobal = (comparison: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "global.mjs"),
+        `if (typeof Object.getOwnPropertyDescriptor(globalThis, "process").get ${comparison} "function") throw new Error("data");\n`,
+      );
+      return directory;
+    };
+    const runBun = (directory: string, args: string[]) =>
+      spawnSync("bun", args, { cwd: directory, encoding: "utf8" });
+
+    it("agrees with Node where Bun's own globals differ", () => {
+      const directory = writeGlobal("!==");
+      expect(runNode(directory, "global.mjs").status).toBe(0);
+      expect(runBun(directory, ["global.mjs"]).status).toBe(1);
+      const result = runBun(directory, [DIST_CLI, "global.mjs"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
-    expect(result.status).not.toBe(1);
-    expect(result.stderr).toMatch(/tla-ts can't record the host on Bun \d/);
+
+    it("rejects another result", () => {
+      const directory = writeGlobal("===");
+      const result = runBun(directory, [DIST_CLI, "global.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "global.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("finds a violated invariant", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "counter.ts"),
+        "let count = 0;\nexport const increment = () => { count = Math.min(3, count + 1); };\nexport const small = () => count < 3;\n",
+      );
+      const result = runBun(directory, [DIST_CLI, "counter.ts"]);
+      expect(result.status).toBe(12);
+      expect(result.stdout).toContain("Invariant small is violated");
+      expect(result.stdout).toContain("4 distinct states found");
+    });
+
+    it("stops where no build recorded a realm", () => {
+      const result = runBun(writeGlobal("!=="), [SOURCE_CLI, "global.mjs"]);
+      expect(result.status).not.toBe(1);
+      expect(result.stderr).toMatch(/tla-ts can't record the host on Bun \d/);
+    });
   });
 
   describe.each([

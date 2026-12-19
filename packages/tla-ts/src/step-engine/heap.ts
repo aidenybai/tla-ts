@@ -13,6 +13,7 @@ import {
   hashInsertedEntry,
   insertSortedEntry,
   isElementOf,
+  TextUnits,
   type FunctionValue,
   type Value,
 } from "../values";
@@ -468,6 +469,12 @@ export const insertRecordKey = (holder: Value, map: FunctionValue, key: Value, v
 };
 
 const compareUnits = (units: Value, text: string) => {
+  if (units instanceof TextUnits) {
+    const unitText = units.text;
+    const lenDiff = unitText.length - text.length;
+    if (lenDiff !== 0) return lenDiff;
+    return unitText === text ? 0 : unitText < text ? -1 : 1;
+  }
   if (
     !isFunctionValue(units) ||
     units.functionClass !== "tuple" ||
@@ -486,7 +493,13 @@ const compareUnits = (units: Value, text: string) => {
   return 0;
 };
 
-export const findUnitsPosition = (map: Value, text: string, typedShape: number) => {
+export const findUnitsPosition = (
+  map: Value,
+  text: string,
+  typedShape: number,
+  typeSlot = 0,
+  valueSlot = 1,
+) => {
   if (!isFunctionValue(map)) return Number.NaN;
   const domain = map.domain;
   let low = 0;
@@ -498,12 +511,12 @@ export const findUnitsPosition = (map: Value, text: string, typedShape: number) 
       if (
         !isFunctionValue(key) ||
         key.writtenKeys !== undefined ||
-        getShape(key) !== typedShape ||
-        key.range[0] !== "string"
+        (key.shape > 0 ? key.shape : getShape(key)) !== typedShape ||
+        key.range[typeSlot] !== "string"
       ) {
         return Number.NaN;
       }
-      key = key.range[1];
+      key = key.range[valueSlot];
     }
     const comparison = compareUnits(key, text);
     if (comparison === undefined) return Number.NaN;

@@ -11,13 +11,15 @@ export class TokenLocation implements SourceLocation {
   readonly line: number;
   readonly column: number;
   readonly #table: PositionTable;
-  #startToken = -1;
-  #endToken = -1;
+  #startToken: number;
+  #endToken: number;
 
-  constructor(line: number, column: number, table: PositionTable) {
+  constructor(line: number, column: number, table: PositionTable, startToken = -1, endToken = -1) {
     this.line = line;
     this.column = column;
     this.#table = table;
+    this.#startToken = startToken;
+    this.#endToken = endToken;
   }
 
   get table() {

@@ -1,9 +1,12 @@
 import type { Module, OperatorDefinition } from "../../ast";
 import { type LetOwners, noteLetOwners } from "../../dependencies";
+import { decodeGraph, type EncodedGraph } from "../../graph-codec";
+import type { TreeNameIndex } from "../../lazy-body";
 import type { ModuleTexts, PreparedModule } from "../../tlc/order";
 import {
   layOutLazyModule,
   layOutStoredModule,
+  patchCachedStringModuleDef,
   printStoredModule,
   type ShippedLayout,
 } from "./code-tree";
@@ -46,9 +49,14 @@ export const getCodeFacts = (
 
 export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKey?: string) => {
   const letOwners: LetOwners = new WeakMap();
-  const laidOut = layOutStoredModule("ProgramCode", parts, (definition) => {
-    noteLetOwners(definition, letOwners);
-  });
+  const laidOut = layOutStoredModule(
+    "ProgramCode",
+    parts,
+    (definition) => {
+      noteLetOwners(definition, letOwners);
+    },
+    cacheKey,
+  );
   return {
     laidOut,
     ...getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
@@ -59,18 +67,59 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKe
   };
 };
 
+const textDecoder = new TextDecoder();
+
+const decodeCachedStringModule = (bytes: Uint8Array | undefined): Module | undefined => {
+  if (bytes === undefined || bytes.byteLength < 4) return undefined;
+  try {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const headerLen = view.getInt32(0, true);
+    if (headerLen < 0 || 4 + headerLen > bytes.byteLength) return undefined;
+    const headerJson =
+      typeof Buffer !== "undefined"
+        ? Buffer.from(bytes.buffer, bytes.byteOffset + 4, headerLen).toString("utf8")
+        : textDecoder.decode(bytes.subarray(4, 4 + headerLen));
+    const encoded = JSON.parse(headerJson) as EncodedGraph;
+    encoded.streamBytes = bytes.subarray(4 + headerLen);
+    encoded.isBinaryStream = true;
+    return decodeGraph(encoded) as Module;
+  } catch {
+    return undefined;
+  }
+};
+
 export const layOutLazyProgramCode = (
   rows: CodeRows,
   parts: readonly (string | CodeNode)[],
   shipped: ShippedLayout,
   texts: ModuleTexts,
   cacheKey?: string,
+  stringModuleBytes?: Uint8Array,
+  treeNameIndex?: TreeNameIndex,
+  hostProcessPatch?: readonly [oldPart: string, newPart: string],
 ) => {
   const store = installCodeStore(rows);
   const letOwners: LetOwners = new WeakMap();
-  const laidOut = layOutLazyModule("ProgramCode", parts, shipped, (definition) => {
-    noteLetOwners(definition, letOwners);
-  });
+  let cachedStringModule = decodeCachedStringModule(stringModuleBytes);
+  if (cachedStringModule !== undefined && hostProcessPatch !== undefined) {
+    cachedStringModule = patchCachedStringModuleDef(
+      cachedStringModule,
+      "ProgramHostProcess",
+      hostProcessPatch[0],
+      hostProcessPatch[1],
+    );
+  }
+  const laidOut = layOutLazyModule(
+    "ProgramCode",
+    parts,
+    shipped,
+    (definition) => {
+      noteLetOwners(definition, letOwners);
+    },
+    cacheKey,
+    cachedStringModule,
+    treeNameIndex,
+  );
   const getText = () => printStoredModule("ProgramCode", store, parts);
   const codeFacts = getCodeFacts(parts, laidOut.trees);
   installCodeStore();

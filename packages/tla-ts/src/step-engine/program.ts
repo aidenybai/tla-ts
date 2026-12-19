@@ -45,6 +45,23 @@ export const getGlobalValue = (
   throw new TlaStepEngineFallback(`the operator ${name} as a value`);
 };
 
+export const getOperatorGlobalValue = (
+  program: Program,
+  definition: Definition & { kind: "Operator" },
+  getName: () => string,
+) => {
+  if (definition.params.length > 0) {
+    throw new TlaStepEngineFallback(`the operator ${getName()} as a value`);
+  }
+  const environment = program.context.environment;
+  const startup = getStartupValue(definition, environment);
+  if (startup !== undefined) return startup;
+  return evaluate(
+    { kind: "Identifier", name: getName(), location: { line: 0, column: 0 } },
+    { ...program.context, scope: undefined },
+  );
+};
+
 export const getTlaDefinition = (program: Program, key: string) => {
   const environment = program.context.environment;
   return environment.definitions.get(key) ?? environment.replacedDefinitions.get(key);
