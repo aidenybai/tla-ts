@@ -69,7 +69,7 @@ The three distinct states are `count = 0`, `count = 1` and `count = 2`. TLA-ts g
 
 ## Checks
 
-A check is an exported function that returns something other than a boolean. TLA-ts calls it in every state. Pass `-strictThrows` and a state where the check throws fails the run with status 14. In the run for this page, the same throw didn't fail the run without that option.
+A check is an exported function that returns something other than a boolean. TLA-ts calls it in every state. A state where the check raises a `TypeError`, `RangeError` or `ReferenceError` from the engine fails the run with status 14. An error your own code throws fails the run only with `-strictThrows`.
 
 ## Deadlock
 
