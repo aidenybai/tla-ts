@@ -20,8 +20,11 @@ import { tokenize, type Token } from "../lexer";
 import { extractModule, parse, parseModule } from "../parser";
 import { isBefore } from "../resolve";
 import type { ParsedSource } from "../sany/parse";
-import { SANY_STANDARD_MODULES } from "../sany/modules";
-import { STANDARD_TEXTS } from "../sany/standard-tokens";
+import {
+  getSanyStandardModuleText,
+  getStoredStandardTexts,
+  SANY_STANDARD_MODULE_NAMES,
+} from "../sany/standard-loader";
 import { getSanyParseError } from "../sany/parse-error";
 import {
   SANY_BUILTINS,
@@ -660,12 +663,8 @@ export const getModuleTexts = (tokens: Token[]): ModuleTexts => {
   return getDistinctTexts(list.slice(range.start, range.end));
 };
 
-const STORED_TEXTS = new Map(
-  [...SANY_STANDARD_MODULES].map((entry) => [entry[1], STANDARD_TEXTS[entry[0]]]),
-);
-
 const readStoredTexts = (text: string | undefined): ModuleTexts | undefined => {
-  const stored = text === undefined ? undefined : STORED_TEXTS.get(text);
+  const stored = text === undefined ? undefined : getStoredStandardTexts(text);
   return stored === undefined ? undefined : JSON.parse(stored);
 };
 
@@ -755,13 +754,62 @@ const createModuleSet = (
     const preparedModule = prepared.find((item) => item.name === name);
     const getLoaded = () =>
       name === undefined ? undefined : (preparedModule?.text ?? loadModule?.(name));
+    const loaded = preparedModule === undefined ? getLoaded() : undefined;
+    if (
+      preparedModule === undefined &&
+      loaded === undefined &&
+      name !== undefined &&
+      SANY_STANDARD_MODULE_NAMES.has(name)
+    ) {
+      let cachedText: string | undefined;
+      let cachedModuleText: ModuleText | undefined;
+      let cachedRange: ModuleRange | undefined;
+      let cachedTexts: ModuleTexts | undefined | null = null;
+      const getStdText = () => (cachedText ??= getSanyStandardModuleText(name));
+      const getStdModuleText = () => (cachedModuleText ??= readSharedText(getStdText()));
+      const getStdRange = () => {
+        if (cachedRange === undefined) {
+          const mt = getStdModuleText();
+          cachedRange = getModuleRange(mt.tokens, mt.ranges);
+        }
+        return cachedRange;
+      };
+      const file: ModuleFile = {
+        get tokens() {
+          return getStdModuleText().tokens;
+        },
+        get start() {
+          return getStdRange().start;
+        },
+        get end() {
+          return getStdRange().end;
+        },
+        isNested: false,
+        isTreeOnly: false,
+        isStandard: true,
+        getModule: () => {
+          const text = getStdText();
+          const mt = getStdModuleText();
+          return text === undefined ? mt.getModule() : parseWithSanyError(mt.getModule, text, name);
+        },
+        get text() {
+          return getStdText();
+        },
+        loaded: undefined,
+        get texts() {
+          if (cachedTexts === null) cachedTexts = readStoredTexts(getStdText());
+          return cachedTexts;
+        },
+      };
+      files.set(name, file);
+      return file;
+    }
     const getText = () =>
       name === undefined
         ? rootText
         : (getLoaded() ??
-          SANY_STANDARD_MODULES.get(name) ??
+          getSanyStandardModuleText(name) ??
           (rootText === undefined ? undefined : extractModule(rootText, name)));
-    const loaded = preparedModule === undefined ? getLoaded() : undefined;
     const text = preparedModule === undefined ? getText() : undefined;
     const preparedTokens = preparedModule && listTokens(preparedModule.tokens);
     const moduleText = preparedTokens
@@ -777,11 +825,7 @@ const createModuleSet = (
       ...range,
       isNested: false,
       isTreeOnly: preparedModule !== undefined && preparedModule.tokens.length === 0,
-      isStandard:
-        preparedModule === undefined &&
-        loaded === undefined &&
-        name !== undefined &&
-        SANY_STANDARD_MODULES.has(name),
+      isStandard: false,
       getModule:
         preparedModule || name === undefined || text === undefined
           ? moduleText.getModule

@@ -40,6 +40,7 @@ export default defineConfig({
       "successor-worker": "./src/successor-worker.ts",
       "typed-tier-worker": "./src/typed-tier-worker.ts",
       "host-intl-data": "./src/typescript/spec/host-intl-data.ts",
+      "sany-standard-data": "./src/sany/standard-data.ts",
     },
     format: ["esm", "cjs"],
     hash: false,
