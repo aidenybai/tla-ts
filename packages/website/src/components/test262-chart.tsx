@@ -107,13 +107,6 @@ export const Test262Chart = () => {
             preserveAspectRatio="none"
             className="absolute inset-0 size-full overflow-visible text-foreground"
           >
-            <defs>
-              <linearGradient id="test262-area" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="currentColor" stopOpacity={0.12} />
-                <stop offset="1" stopColor="currentColor" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <path d={`${LINE} L100 100 L0 100 Z`} fill="url(#test262-area)" />
             <path
               d={LINE}
               fill="none"
