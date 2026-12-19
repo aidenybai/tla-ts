@@ -147,9 +147,9 @@ CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the messa
 IsEngineError(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "engine" \in DOMAIN O(r.s, r.c.value).slots
 \* Whether a step threw a fault: an engine's error of a kind that marks a bug, as reading a property
 \* of undefined or calling a value that isn't a function does, which the function's documentation,
-\* of the names in documented, doesn't say it throws.
+\* of the names in documented, doesn't say it throws, or any error where documented holds never.
 IsFault(r, documented) ==
-  IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented
+  "never" \in documented \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
 \* Whether a step threw an error that React or React DOM made, as they do where a component loops on
 \* its updates or changes its hooks, which the top frame of the error's stack shows.
 IsReactError(r) ==
@@ -406,8 +406,10 @@ const getDocumentedErrors = (node: ts.Node) =>
       [
         ...doc
           .getText()
-          .matchAll(/(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b/g),
-      ].map((match) => match[1]),
+          .matchAll(
+            /(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b|@throws\s*\{\s*(never)\s*\}/g,
+          ),
+      ].map((match) => match[1] ?? match[2]),
     );
 
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;

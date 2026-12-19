@@ -1942,6 +1942,21 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       expect(result.status).toBe(10);
       expect(result.stdout).toContain('the second argument was:\n"RangeError: Division by zero"');
     });
+
+    it("fails on any error where a @throws {never} tag says the function throws none", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "divide.ts"),
+        '/**\n * @throws {never}\n */\nexport const divide = (a: bigint, b: bigint) => {\n  if (b === 0n) throw new Error("can\'t divide by zero");\n  return a / b;\n};\n',
+      );
+      expect(runInNode(directory).stderr).toContain("Error: can't divide by zero");
+      const result = runCli(directory, ["divide.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(
+        '"divide throws: can\'t divide by zero"\n[ function |-> "divide",\n  arguments |-> <<[bigint |-> -3], [bigint |-> 0]>>,\n  at |-> "divide.ts:4" ]',
+      );
+      expect(result.stdout).toContain('the second argument was:\n"can\'t divide by zero"');
+    });
   });
 
   describe("notes where a function returns a value outside its declared return type", () => {
