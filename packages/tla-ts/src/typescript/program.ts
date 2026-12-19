@@ -191,6 +191,7 @@ interface String {
   repeat(count: number): string;
   padStart(maxLength: number, fillString?: string): string;
   padEnd(maxLength: number, fillString?: string): string;
+  [Symbol.iterator](): IterableIterator<string>;
 }
 interface StringConstructor { (value?: any): string; fromCharCode(...codes: number[]): string; }
 declare var String: StringConstructor;
