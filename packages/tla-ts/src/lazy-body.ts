@@ -246,6 +246,12 @@ class LazyOperatorDefinition implements OperatorDefinition {
     if (definition instanceof LazyOperatorDefinition && definition.#body === undefined) {
       return definition.#bodies.moduleName ?? definition.bodyRange?.module;
     }
+    if (getOwnDeferredGroup(definition) !== undefined) {
+      return (
+        ("bodyRange" in definition ? definition.bodyRange?.module : undefined) ??
+        definition.location.range?.module
+      );
+    }
     return definition.body.location.range?.module;
   }
 

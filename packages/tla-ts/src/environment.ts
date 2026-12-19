@@ -3839,6 +3839,7 @@ export const createEnvironment = (
     unchangedWrappers: new WeakMap(),
     enabledUnchangedWrappers: new WeakMap(),
     isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
+    programCodeCacheKey,
   };
   if (exportChecks?.tables instanceof ExportTables) {
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);
@@ -4068,10 +4069,14 @@ export const createEnvironment = (
             const hasConstants = constants.size > 0;
             let hasMatchingConstant = false;
             if (hasConstants) {
+              const suffixLen = suffix.length;
               for (const constantKey of constants.keys()) {
                 if (constantKey.endsWith(suffix)) {
-                  hasMatchingConstant = true;
-                  break;
+                  const shortName = constantKey.slice(0, constantKey.length - suffixLen);
+                  if (lazy.table.getIndex(shortName) !== -1) {
+                    hasMatchingConstant = true;
+                    break;
+                  }
                 }
               }
             }

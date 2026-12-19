@@ -103,13 +103,12 @@ const getTlaString = (text: string) =>
 const MISSING_REQUIRE_PREFIX =
   "tla-ts can't print Node's CommonJS error without its loader frames\n";
 
+const hasNodeFlags = () =>
+  Boolean(process.env.NODE_OPTIONS) ||
+  process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
+
 const getMissingRequireText = (text: string) => {
-  if (
-    process.env.NODE_OPTIONS ||
-    process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument))
-  ) {
-    return undefined;
-  }
+  if (hasNodeFlags()) return undefined;
   const separator = text.indexOf("\n\n");
   const [position, request, ...requireStack] = (
     separator === -1 ? text : text.slice(0, separator)
@@ -624,6 +623,7 @@ interface EntryOptions {
 
 const isEntryCacheAllowed = (options: EntryOptions) =>
   isDiskUnitCacheEnabled() &&
+  !hasNodeFlags() &&
   globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
   globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
   (options.heldExports === undefined || options.heldExports.size === 0);

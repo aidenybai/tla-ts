@@ -2768,5 +2768,100 @@
     "name": "yamljs",
     "repository": "https://github.com/jeremyfa/yaml.js.git",
     "commit": "51a74dc0c39d78af7c64e12eafef2711f31abb27"
+  },
+  {
+    "name": "alphanum-sort",
+    "repository": "https://github.com/TrySound/alphanum-sort.git",
+    "commit": "6b3ce5e2c1cb07895ffb9b445281f314c5401af0"
+  },
+  {
+    "name": "arg",
+    "repository": "https://github.com/vercel/arg.git",
+    "commit": "20e630a8a581dfe7ac9a47290b9be66d2ac5c752"
+  },
+  {
+    "name": "color-string",
+    "repository": "https://github.com/Qix-/color-string.git",
+    "commit": "247fb2c0e76cc88408cc2834df2843a1ed078b60"
+  },
+  {
+    "name": "concat-stream",
+    "repository": "https://github.com/maxogden/concat-stream.git",
+    "commit": "ceaa101bd2e19c5878a98dd6cb875108f49bf5c5"
+  },
+  {
+    "name": "env-var",
+    "repository": "https://github.com/evanshortiss/env-var.git",
+    "commit": "8c6a223f78e7d154d14442950f2710a6c47f98ef"
+  },
+  {
+    "name": "event-emitter",
+    "repository": "https://github.com/medikoo/event-emitter.git",
+    "commit": "1e9298ec69e9cf8552203a7c1f3bdc21ca4430f2"
+  },
+  {
+    "name": "event-target-shim",
+    "repository": "https://github.com/mysticatea/event-target-shim.git",
+    "commit": "035736c9fe5dbf0c6ceee2a50f7fb0de8dbe63d8"
+  },
+  {
+    "name": "getopts",
+    "repository": "https://github.com/jorgebucaran/getopts.git",
+    "commit": "35dfad8997697051234aca992eb90c7abd7a5465"
+  },
+  {
+    "name": "immutable-json-patch",
+    "repository": "https://github.com/josdejong/immutable-json-patch.git",
+    "commit": "2bd39cfb9c6e8cec54e9af675f0780a6ab806985"
+  },
+  {
+    "name": "mri",
+    "repository": "https://github.com/lukeed/mri.git",
+    "commit": "e73e9f9d5b02124d14ac17dac2c4801687d3e99a"
+  },
+  {
+    "name": "node-html-parser",
+    "repository": "https://github.com/taoqf/node-html-parser.git",
+    "commit": "b355073208b74f6d54c24ea39350defa57079437"
+  },
+  {
+    "name": "property-expr",
+    "repository": "https://github.com/jquense/expr.git",
+    "commit": "de7d4aa0bcb98209780e5b6a750820e7352604c6"
+  },
+  {
+    "name": "pubsub-js",
+    "repository": "https://github.com/mroderick/PubSubJS.git",
+    "commit": "e708af5bf3f992a50c5e51d61b933047481c5a41"
+  },
+  {
+    "name": "shellwords",
+    "repository": "https://github.com/jimmycuadra/shellwords.git",
+    "commit": "da600fd7562fdc526a1ee393f7e7e2a3eb68f15f"
+  },
+  {
+    "name": "slice-ansi",
+    "repository": "https://github.com/chalk/slice-ansi.git",
+    "commit": "9043bde48c295833b60385d28cfc3fea769b621a"
+  },
+  {
+    "name": "streamsearch",
+    "repository": "https://github.com/mscdex/streamsearch.git",
+    "commit": "2df4e8db15b379f6faf0196a4ea3868bd3046e32"
+  },
+  {
+    "name": "turndown",
+    "repository": "https://github.com/mixmark-io/turndown.git",
+    "commit": "b86e2b18539fa4922acf7001902255e2ce5bf0b9"
+  },
+  {
+    "name": "xpath",
+    "repository": "https://github.com/goto100/xpath.git",
+    "commit": "d9772954a8e66ae919b758e2f995ce6cc33b803a"
+  },
+  {
+    "name": "to-regex-range",
+    "repository": "https://github.com/micromatch/to-regex-range.git",
+    "commit": "1191a52afa82f52983e684ceeb8f8d3a150fa881"
   }
 ]

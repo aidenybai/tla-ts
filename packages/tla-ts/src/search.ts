@@ -136,6 +136,15 @@ import {
 } from "./tlc/messages";
 import { createTlcOrder } from "./tlc/order";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
+import {
+  computeStartupCacheKey,
+  isDiskUnitCacheEnabled,
+  loadStartupValuesImage,
+  saveStartupValuesImage,
+} from "./typescript/spec/module-unit";
+import { STEP_ENGINE_MODE } from "./step-engine/mode";
+import { createStateDecoder, createStateEncoder } from "./transfer";
+import { getBodyModule } from "./lazy-body";
 import type { Natives } from "./js-tla-native";
 import type { SuccessorWorkerLauncher } from "./successor-workers";
 import type { ParsedSource } from "./sany/parse";
@@ -150,13 +159,20 @@ import {
   formatValue,
   freezeStringOrder,
   getModelValues,
+  getRankedCount,
+  getRankedStrings,
   getSetBound,
+  getValueFlags,
   getWrittenPairs,
   hasTypedModelValues,
   isEqualLikeTlc,
   isFunctionValue,
+  isLazyValueExpanded,
   isUpdatedElementOf,
+  markNormalized,
   normalizeDeeply,
+  raiseValueFlags,
+  rankString,
   setAliasedState,
   setAliasName,
   resetStringOrder,
@@ -382,18 +398,245 @@ interface StartupSpecification {
   javaOverrides: JavaOverride[];
 }
 
+export interface StartupCacheSession {
+  readonly cachedInitialStates: Value[][] | undefined;
+  readonly canSaveInitialStates: boolean;
+  readonly save: (initialStates?: readonly Value[][]) => void;
+}
+
 export const reportStartup = (
   specification: StartupSpecification,
   config: ModelConfig,
   onProgress: CheckOptions["onProgress"],
   enumerateCompiled?: StartupEnumerator,
-) => {
+  useStartupCache = true,
+  deferSave = false,
+): StartupCacheSession | undefined => {
   const environment = specification.environment;
-  environment.runtime.warn = (code, text) => onProgress?.({ kind: "warning", code, text });
+  let startupWarnings = 0;
+  environment.runtime.warn = (code, text) => {
+    startupWarnings++;
+    onProgress?.({ kind: "warning", code, text });
+  };
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
-  evaluateStartupDefinitions(specification.startupModules, environment, { enumerateCompiled });
+
+  const cacheKey =
+    useStartupCache &&
+    isDiskUnitCacheEnabled() &&
+    environment.programCodeCacheKey !== undefined &&
+    environment.coverage === undefined &&
+    environment.callStack === undefined &&
+    STEP_ENGINE_MODE !== "differential"
+      ? computeStartupCacheKey(
+          environment.programCodeCacheKey,
+          JSON.stringify([
+            config,
+            environment.runtime.version,
+            getSetBound(),
+            isLazyValueExpanded(),
+            getRankedCount(),
+            environment.facts.definitions.length,
+            environment.isCodeGenerationAllowed,
+            environment.variables,
+          ]),
+        )
+      : undefined;
+
+  let loadedFromCache = false;
+  let cachedInitialStates: Value[][] | undefined;
+  if (cacheKey !== undefined) {
+    const image = loadStartupValuesImage(cacheKey);
+    if (image !== undefined) {
+      const factDefs = environment.facts.definitions;
+      let valid = true;
+      for (let i = 0; i < image.entries.length; i++) {
+        const [defId, name, mod] = image.entries[i];
+        const def = factDefs[defId];
+        if (def === undefined || def.name !== name || (getBodyModule(def) ?? "") !== mod) {
+          valid = false;
+          break;
+        }
+      }
+      const hasValidInitShape =
+        image.initialStateCount === 0 ||
+        (image.initialStateCount > 0 && image.initialStateWidth === environment.variables.length);
+      if (valid && hasValidInitShape) {
+        try {
+          const totalWidth =
+            image.entries.length + image.initialStateCount * image.initialStateWidth;
+          const decoded =
+            createStateDecoder(totalWidth)({
+              words: image.words,
+              strings: image.strings,
+              count: image.count,
+            })[0] ?? [];
+          if (decoded.length === totalWidth) {
+            for (let i = 0; i < image.addedStrings.length; i++) {
+              rankString(image.addedStrings[i]);
+            }
+            if (image.valueFlags !== 0) raiseValueFlags(image.valueFlags);
+            for (let i = 0; i < image.entries.length; i++) {
+              const defId = image.entries[i][0];
+              const value = decoded[i];
+              markNormalized(value);
+              environment.startupValues[defId] = value;
+              environment.preparedStartup[defId] = undefined;
+              environment.releaseExportInput?.(factDefs[defId]);
+            }
+            if (image.initialStateCount > 0 && image.initialStateWidth > 0) {
+              const width = image.initialStateWidth;
+              const states: Value[][] = [];
+              let offset = image.entries.length;
+              for (let s = 0; s < image.initialStateCount; s++) {
+                // eslint-disable-next-line unicorn/no-new-array
+                const state = new Array<Value>(width);
+                for (let v = 0; v < width; v++) {
+                  const item = decoded[offset++];
+                  markNormalized(item);
+                  state[v] = item;
+                }
+                states.push(state);
+              }
+              cachedInitialStates = states;
+            }
+            loadedFromCache = true;
+          }
+        } catch {
+          // Corrupt or incompatible startup snapshot; fall back to normal evaluation.
+        }
+      }
+    }
+  }
+
+  const beforePrinted = environment.runtime.printed;
+  const beforeRankedCount = getRankedCount();
+  const beforeWarnings = startupWarnings;
+  environment.runtime.usedStartupRandom = false;
+  const evaluatedIds = cacheKey !== undefined && !loadedFromCache ? [] : undefined;
+  environment.recordedStartupIds = evaluatedIds;
+  try {
+    evaluateStartupDefinitions(specification.startupModules, environment, {
+      enumerateCompiled,
+    });
+  } finally {
+    environment.recordedStartupIds = undefined;
+  }
+
+  const isStartupClean = () =>
+    cacheKey !== undefined &&
+    evaluatedIds !== undefined &&
+    evaluatedIds.length > 0 &&
+    environment.runtime.printed === beforePrinted &&
+    !environment.runtime.usedStartupRandom &&
+    startupWarnings === beforeWarnings &&
+    environment.startupErrors.every((err) => err === undefined) &&
+    environment.runtime.registers.size === 0 &&
+    environment.runtime.namedRegisters.size === 0 &&
+    environment.runtime.properties.size === 0 &&
+    environment.runtime.possibleCounts.size === 0;
+
+  let saved = false;
+  const saveSnapshot = (initialStates?: readonly Value[][]) => {
+    if (saved || !isStartupClean()) return;
+    saved = true;
+    const factDefs = environment.facts.definitions;
+    const candidateEntries: [number, string, string][] = [];
+    const candidateValues: Value[] = [];
+    const seen = new Set<number>();
+    for (let i = 0; i < evaluatedIds!.length; i++) {
+      const defId = evaluatedIds![i];
+      if (seen.has(defId)) continue;
+      seen.add(defId);
+      const val = environment.startupValues[defId];
+      if (val === undefined) continue;
+      if (
+        typeof val === "object" &&
+        val.kind === "FilteredSet" &&
+        val.enumerateCompiled !== undefined
+      ) {
+        continue;
+      }
+      const def = factDefs[defId];
+      if (def === undefined) continue;
+      candidateEntries.push([defId, def.name, getBodyModule(def) ?? ""]);
+      candidateValues.push(val);
+    }
+    const width = environment.variables.length;
+    const canIncludeInit =
+      initialStates !== undefined &&
+      initialStates.length > 0 &&
+      initialStates.length <= 256 &&
+      width > 0;
+    const startupCount = candidateValues.length;
+    if (canIncludeInit) {
+      for (let s = 0; s < initialStates.length; s++) {
+        const state = initialStates[s];
+        for (let v = 0; v < width; v++) candidateValues.push(state[v]);
+      }
+    }
+    if (candidateValues.length > 0) {
+      const encoder = createStateEncoder({ allowObservedEnumerated: true });
+      const kept = encoder.encodeEach(candidateValues);
+      if (kept.length > 0) {
+        let keptStartup: [number, string, string][] = [];
+        let keptInitValues = 0;
+        for (let i = 0; i < kept.length; i++) {
+          const idx = kept[i];
+          if (idx < startupCount) keptStartup.push(candidateEntries[idx]);
+          else keptInitValues++;
+        }
+        const expectedInitValues = canIncludeInit ? initialStates.length * width : 0;
+        if (canIncludeInit && keptInitValues === expectedInitValues) {
+          const encoded = encoder.finish();
+          saveStartupValuesImage(cacheKey!, {
+            entries: keptStartup,
+            words: encoded.words,
+            strings: encoded.strings,
+            count: encoded.count,
+            addedStrings: getRankedStrings(beforeRankedCount),
+            valueFlags: getValueFlags(),
+            initialStateCount: initialStates.length,
+            initialStateWidth: width,
+          });
+          return;
+        }
+        if (canIncludeInit && keptInitValues > 0) {
+          // Some initial state value was unencodable; re-encode startup values only.
+          const startupOnly = createStateEncoder({ allowObservedEnumerated: true });
+          const keptOnly = startupOnly.encodeEach(candidateValues.slice(0, startupCount));
+          if (keptOnly.length > 0) {
+            const encodedOnly = startupOnly.finish();
+            saveStartupValuesImage(cacheKey!, {
+              entries: keptOnly.map((idx) => candidateEntries[idx]),
+              words: encodedOnly.words,
+              strings: encodedOnly.strings,
+              count: encodedOnly.count,
+              addedStrings: getRankedStrings(beforeRankedCount),
+              valueFlags: getValueFlags(),
+              initialStateCount: 0,
+              initialStateWidth: 0,
+            });
+          }
+          return;
+        }
+        const encoded = encoder.finish();
+        saveStartupValuesImage(cacheKey!, {
+          entries: keptStartup,
+          words: encoded.words,
+          strings: encoded.strings,
+          count: encoded.count,
+          addedStrings: getRankedStrings(beforeRankedCount),
+          valueFlags: getValueFlags(),
+          initialStateCount: 0,
+          initialStateWidth: 0,
+        });
+      }
+    }
+  };
+
+  if (!deferSave) saveSnapshot();
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
@@ -415,6 +658,13 @@ export const reportStartup = (
       );
     }
   }
+  return cacheKey !== undefined
+    ? {
+        cachedInitialStates,
+        canSaveInitialStates: deferSave && !loadedFromCache && isStartupClean(),
+        save: saveSnapshot,
+      }
+    : undefined;
 };
 
 const getConjuncts = (expression: Expression, environment: Environment): Expression[] => {

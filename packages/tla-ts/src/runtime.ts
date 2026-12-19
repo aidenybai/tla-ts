@@ -53,6 +53,7 @@ export interface CheckerRuntime {
   printed: number;
   warn: (code: number, text: string) => void;
   isWarningEnabled: boolean;
+  usedStartupRandom: boolean;
   isTool: boolean;
   hasUserFile: boolean;
   version: TlcVersion;
@@ -120,9 +121,15 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     setEveryWorkerRegister: undefined,
     sumPossibleCounts: undefined,
     getRandom: () => {
-      if (isStartup) return startupRandom;
+      if (isStartup) {
+        runtime.usedStartupRandom = true;
+        return startupRandom;
+      }
       const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
-      if (state === undefined && !isWorkerStateSet) return startupRandom;
+      if (state === undefined && !isWorkerStateSet) {
+        runtime.usedStartupRandom = true;
+        return startupRandom;
+      }
       if (state !== undefined) setSeedState(state);
       if (seedState !== undefined) {
         workerRandom.setSeed(runtime.getFingerprint(seedState) ^ BigInt.asUintN(64, seed));
@@ -198,6 +205,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     printed: 0,
     warn: () => {},
     isWarningEnabled: true,
+    usedStartupRandom: false,
     isTool: false,
     hasUserFile: false,
     version: "master",

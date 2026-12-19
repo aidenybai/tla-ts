@@ -660,13 +660,15 @@ const searchStates = (
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
   const isTierBounded = options.maxSetSize === undefined;
-  reportStartup(
+  const startupCache = reportStartup(
     specification,
     config,
     options.onProgress,
     typedTier !== undefined && isTierBounded && options.coverage === undefined
       ? (filter) => typedTier.enumerateTypedFilter(specification.environment, filter)
       : undefined,
+    true,
+    true,
   );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
   const environment = getCoverageEnvironment(specification.environment, options.coverage);
@@ -2098,8 +2100,13 @@ const searchStates = (
         phase: "initial",
       });
     };
+    const collectedInitialStates =
+      startupCache?.canSaveInitialStates && !coverage ? ([] as Value[][]) : undefined;
     try {
       const onInitialState = (state: Value[]) => {
+        if (collectedInitialStates !== undefined && collectedInitialStates.length <= 256) {
+          collectedInitialStates.push(state);
+        }
         reportInitialStatesProgress(runtime.initialStates, onInitialProgress);
         if (overflowState) {
           runtime.generatedStates++;
@@ -2122,6 +2129,7 @@ const searchStates = (
         return outcome !== undefined;
       };
       if (typedSearch instanceof TlaError) throw typedSearch;
+      const cachedInitialStates = startupCache?.cachedInitialStates;
       if (coverage) {
         try {
           replayCoveredInitialStates((state) => {
@@ -2129,6 +2137,10 @@ const searchStates = (
           });
         } catch (error) {
           if (error !== STOP_WALK) throw error;
+        }
+      } else if (cachedInitialStates !== undefined) {
+        for (let index = 0; index < cachedInitialStates.length; index++) {
+          if (onInitialState(cachedInitialStates[index])) break;
         }
       } else {
         forEachInitialState(
@@ -2141,6 +2153,16 @@ const searchStates = (
       }
       if (overflowState) {
         outcome = reportInitialFailure(createStackOverflowError(), overflowState);
+      }
+      if (startupCache?.canSaveInitialStates) {
+        const canSaveInit =
+          collectedInitialStates !== undefined &&
+          collectedInitialStates.length > 0 &&
+          collectedInitialStates.length <= 256 &&
+          !overflowState &&
+          !isOutOfMemory &&
+          outcome === undefined;
+        startupCache.save(canSaveInit ? collectedInitialStates : undefined);
       }
     } catch (error) {
       if (error instanceof TlaIllegalStateError) {

@@ -14,6 +14,7 @@ const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
 const PROG_MAGIC = 0x31504c54; // "TLP1" little-endian
 const FACTS_MAGIC = 0x31464c54; // "TLF1" little-endian
 const FRAG_MAGIC = 0x314a4c54; // "TLJ1" little-endian
+const STARTUP_MAGIC = 0x31534c54; // "TLS1" little-endian
 
 export interface ParsedFileSpecifier {
   readonly text: string;
@@ -1561,6 +1562,141 @@ export const flushPendingFragmentCaches = (): void => {
     } catch {
       // Best-effort cache write; ignore errors.
     }
+  }
+};
+
+export interface StartupValuesImage {
+  readonly entries: readonly (readonly [defId: number, name: string, moduleName: string])[];
+  readonly words: Int32Array;
+  readonly strings: string[];
+  readonly count: number;
+  readonly addedStrings: readonly string[];
+  readonly valueFlags: number;
+  readonly initialStateCount: number;
+  readonly initialStateWidth: number;
+}
+
+export const computeStartupCacheKey = (
+  programCodeCacheKey: string,
+  configSignature: string,
+): string | undefined => {
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return undefined;
+  return builtins.crypto
+    .createHash("sha256")
+    .update("tls1\0")
+    .update(programCodeCacheKey)
+    .update("\0")
+    .update(configSignature)
+    .digest("hex");
+};
+
+export const loadStartupValuesImage = (key: string): StartupValuesImage | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tls`);
+  try {
+    const raw = builtins.fs.readFileSync(filePath);
+    if (raw.byteLength < 28) return undefined;
+    const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+    if (view.getInt32(0, true) !== STARTUP_MAGIC) return undefined;
+    if (view.getInt32(4, true) !== UNIT_FORMAT_VERSION) return undefined;
+    const metaLen = view.getInt32(8, true);
+    const wordsCount = view.getInt32(12, true);
+    const totalStrings = view.getInt32(16, true);
+    const blobLen = view.getInt32(20, true);
+    const isUtf16 = view.getInt32(24, true) !== 0;
+    if (metaLen < 0 || wordsCount < 0 || totalStrings < 0 || blobLen < 0) return undefined;
+    let pos = 28;
+    if (pos + metaLen > raw.byteLength) return undefined;
+    const meta: unknown = JSON.parse(decodeUtf8(raw, pos, metaLen));
+    if (typeof meta !== "object" || meta === null) return undefined;
+    const record = meta as { e?: unknown; c?: unknown; f?: unknown; is?: unknown; iw?: unknown };
+    if (!Array.isArray(record.e) || typeof record.c !== "number") return undefined;
+    pos = align4(pos + metaLen);
+    if (pos + wordsCount * 4 > raw.byteLength) return undefined;
+    const words = readInt32Slice(raw, pos, wordsCount);
+    pos += wordsCount * 4;
+    const decoded = decodeStringGroups(raw, pos, 2, totalStrings, blobLen, isUtf16);
+    return {
+      entries: record.e as readonly (readonly [number, string, string])[],
+      words,
+      strings: decoded.groups[0],
+      count: record.c,
+      addedStrings: decoded.groups[1],
+      valueFlags: typeof record.f === "number" ? record.f : 0,
+      initialStateCount: typeof record.is === "number" ? record.is : 0,
+      initialStateWidth: typeof record.iw === "number" ? record.iw : 0,
+    };
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveStartupValuesImage = (key: string, image: StartupValuesImage): void => {
+  if (!areModuleUnitsEnabled()) return;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tls`);
+  try {
+    if (builtins.fs.existsSync(filePath)) return;
+    const metaBytes = encodeUtf8(
+      JSON.stringify({
+        e: image.entries,
+        c: image.count,
+        f: image.valueFlags,
+        is: image.initialStateCount,
+        iw: image.initialStateWidth,
+      }),
+    );
+    const encodedStrings = encodeStringGroups([image.strings, image.addedStrings]);
+    const totalSize =
+      align4(28 + metaBytes.byteLength) +
+      image.words.byteLength +
+      encodedStrings.groupCounts.byteLength +
+      encodedStrings.lengths.byteLength +
+      align4(encodedStrings.blob.byteLength);
+    const out = new Uint8Array(totalSize);
+    const view = new DataView(out.buffer);
+    view.setInt32(0, STARTUP_MAGIC, true);
+    view.setInt32(4, UNIT_FORMAT_VERSION, true);
+    view.setInt32(8, metaBytes.byteLength, true);
+    view.setInt32(12, image.words.length, true);
+    view.setInt32(16, encodedStrings.lengths.length, true);
+    view.setInt32(20, encodedStrings.blob.byteLength, true);
+    view.setInt32(24, encodedStrings.isUtf16 ? 1 : 0, true);
+    out.set(metaBytes, 28);
+    let pos = align4(28 + metaBytes.byteLength);
+    out.set(
+      new Uint8Array(image.words.buffer, image.words.byteOffset, image.words.byteLength),
+      pos,
+    );
+    pos += image.words.byteLength;
+    out.set(
+      new Uint8Array(
+        encodedStrings.groupCounts.buffer,
+        encodedStrings.groupCounts.byteOffset,
+        encodedStrings.groupCounts.byteLength,
+      ),
+      pos,
+    );
+    pos += encodedStrings.groupCounts.byteLength;
+    out.set(
+      new Uint8Array(
+        encodedStrings.lengths.buffer,
+        encodedStrings.lengths.byteOffset,
+        encodedStrings.lengths.byteLength,
+      ),
+      pos,
+    );
+    pos += encodedStrings.lengths.byteLength;
+    out.set(encodedStrings.blob, pos);
+    writeAtomic(builtins, filePath, out);
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
   }
 };
 

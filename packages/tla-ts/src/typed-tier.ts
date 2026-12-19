@@ -10536,7 +10536,7 @@ const compileSpec = (
         if (_lvl.depth >= _stats.depth) _stats.depth = _lvl.depth + 1;
         ${
           isAllScalarWords
-            ? `_arena.start = _arena.size; ${scalarArenaWrite("_arena")}`
+            ? `${isScalar ? "" : unpack(scalarParams)} _arena.start = _arena.size; ${scalarArenaWrite("_arena")}`
             : `${isScalar ? "" : unpack(stateWriterCode)}
         W = _arena;
         _arena.start = _arena.size;

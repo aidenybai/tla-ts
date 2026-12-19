@@ -1562,5 +1562,81 @@
   "yamljs": {
     "downloads": 9262504,
     "stars": 880
+  },
+  "alphanum-sort": {
+    "downloads": 10414121,
+    "stars": 29
+  },
+  "arg": {
+    "downloads": 605917228,
+    "stars": 1295
+  },
+  "color-string": {
+    "downloads": 342587296,
+    "stars": 222
+  },
+  "concat-stream": {
+    "downloads": 196752576,
+    "stars": 576
+  },
+  "env-var": {
+    "downloads": 6669014,
+    "stars": 624
+  },
+  "event-emitter": {
+    "downloads": 63900107,
+    "stars": 244
+  },
+  "event-target-shim": {
+    "downloads": 523395006,
+    "stars": 132
+  },
+  "getopts": {
+    "downloads": 29329999,
+    "stars": 633
+  },
+  "immutable-json-patch": {
+    "downloads": 1560477,
+    "stars": 59
+  },
+  "mri": {
+    "downloads": 168124069,
+    "stars": 743
+  },
+  "node-html-parser": {
+    "downloads": 70963402,
+    "stars": 1247
+  },
+  "property-expr": {
+    "downloads": 65564656,
+    "stars": 26
+  },
+  "pubsub-js": {
+    "downloads": 2078501,
+    "stars": 4853
+  },
+  "shellwords": {
+    "downloads": 23236192,
+    "stars": 40
+  },
+  "slice-ansi": {
+    "downloads": 698530679,
+    "stars": 55
+  },
+  "streamsearch": {
+    "downloads": 201931173,
+    "stars": 75
+  },
+  "turndown": {
+    "downloads": 79723371,
+    "stars": 11553
+  },
+  "xpath": {
+    "downloads": 113003861,
+    "stars": 234
+  },
+  "to-regex-range": {
+    "downloads": 955711726,
+    "stars": 176
   }
 }
