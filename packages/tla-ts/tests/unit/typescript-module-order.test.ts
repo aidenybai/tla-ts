@@ -1,6 +1,16 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { TlaTypeScriptError } from "../../src/errors";
 import { check } from "../../src/parallel";
@@ -10,6 +20,7 @@ import {
   getModuleBlocks,
   getModuleKeys,
 } from "../../src/typescript/spec/module-order";
+import { getBuildId } from "../../scripts/build-id";
 import {
   clearMemoryModuleUnits,
   decodeCompiledFileUnit,
@@ -19,6 +30,8 @@ import {
 } from "../../src/typescript/spec/module-unit";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem } from "../../src/typescript/system";
+
+const PACKAGE = join(import.meta.dirname, "../..");
 
 const system = createMemorySystem(new Map([["package.json", JSON.stringify({ name: "shop" })]]), {
   fileName: "main.ts",
@@ -399,5 +412,54 @@ describe("reuse immutable per-module compilation units soundly", () => {
       delete process.env.TLA_TS_NO_MODULE_UNITS;
       expect(warmEntry2.loadModule("ProgramCode")).toBe(coldEntry2.loadModule("ProgramCode"));
     });
+  });
+
+  it("keeps each build's units from every other build", () => {
+    const buildId = getBuildId();
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-builds-"));
+    const getBuild = (stamp: string) => {
+      const build = join(directory, stamp);
+      cpSync(join(PACKAGE, "dist"), join(build, "dist"), { recursive: true });
+      cpSync(join(PACKAGE, "package.json"), join(build, "package.json"));
+      symlinkSync(join(PACKAGE, "ecmascript"), join(build, "ecmascript"));
+      symlinkSync(join(PACKAGE, "node_modules"), join(build, "node_modules"));
+      for (const name of readdirSync(join(build, "dist"))) {
+        if (extname(name) !== ".js" && extname(name) !== ".cjs") continue;
+        const path = join(build, "dist", name);
+        writeFileSync(path, readFileSync(path, "utf8").replaceAll(buildId, stamp));
+      }
+      return build;
+    };
+    const units = join(directory, "units");
+    const runIn = (build: string) =>
+      spawnSync(process.execPath, [join(build, "dist/cli.js"), "main.mjs"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_UNIT_DIR: units },
+      });
+    const getUnitKinds = () =>
+      readdirSync(units, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => extname(entry.name))
+        .toSorted();
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "lib.mjs"), "export const label = `v${1 + 2}`;\n");
+      writeFileSync(
+        join(directory, "main.mjs"),
+        'import { label } from "./lib.mjs";\nif (label !== "v3") throw new Error(label);\n',
+      );
+      const first = runIn(getBuild(buildId));
+      expect([first.status, first.stderr]).toEqual([0, ""]);
+      expect(first.stdout).toContain("No error has been found.");
+      const firstKinds = getUnitKinds();
+      expect(firstKinds).toEqual(expect.arrayContaining([".tlm", ".tlp", ".tlu"]));
+      const second = runIn(getBuild(createHash("sha256").update(buildId).digest("hex")));
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("No error has been found.");
+      expect(getUnitKinds()).toEqual([...firstKinds, ...firstKinds].toSorted());
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

@@ -5,7 +5,10 @@ import type { ShippedLayout } from "./code-tree";
 import type { ResolutionFailure } from "./resolve";
 import type { ProgramRegion } from "./specialize";
 
+declare const __TLA_TS_BUILD_ID__: string | undefined;
+
 export const UNIT_FORMAT_VERSION = 4;
+const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
 const PROG_MAGIC = 0x31504c54; // "TLP1" little-endian
@@ -105,10 +108,16 @@ const getNodeBuiltins = (): NodeBuiltins | undefined => {
 export const areModuleUnitsEnabled = (): boolean =>
   globalThis.process?.env?.TLA_TS_NO_MODULE_UNITS !== "1";
 
+const getDiskBuiltins = () => (BUILD_ID === "" ? undefined : getNodeBuiltins());
+
 const getUnitDir = (builtins: NodeBuiltins): string => {
   const override = globalThis.process?.env?.TLA_TS_UNIT_DIR;
-  if (override !== undefined && override !== "") return override;
-  return builtins.path.join(builtins.os.tmpdir(), "tla-ts-units", `v${UNIT_FORMAT_VERSION}`);
+  return builtins.path.join(
+    override !== undefined && override !== ""
+      ? override
+      : builtins.path.join(builtins.os.tmpdir(), "tla-ts-units", `v${UNIT_FORMAT_VERSION}`),
+    BUILD_ID,
+  );
 };
 
 let ensuredDir: string | undefined;
@@ -745,7 +754,7 @@ export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined 
   const inMemory = memoryUnits.get(key)?.deref();
   if (inMemory !== undefined) return inMemory;
   if (memoryUnits.has(key)) memoryUnits.delete(key);
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlu`);
   try {
@@ -770,7 +779,7 @@ export const saveCompiledFileUnit = (key: string, unit: CompiledFileUnit): void 
     if (oldest !== undefined) memoryUnits.delete(oldest);
   }
   memoryUnits.set(key, new WeakRef(unit));
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
   if (!ensureDir(builtins, dir)) return;
@@ -787,7 +796,7 @@ export const loadParsedFileMeta = (key: string): ParsedFileMeta | undefined => {
   if (!areModuleUnitsEnabled()) return undefined;
   const inMemory = memoryMeta.get(key);
   if (inMemory !== undefined) return inMemory;
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlm`);
   try {
@@ -812,7 +821,7 @@ export const saveParsedFileMeta = (key: string, meta: ParsedFileMeta): void => {
     if (oldest !== undefined) memoryMeta.delete(oldest);
   }
   memoryMeta.set(key, meta);
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
   if (!ensureDir(builtins, dir)) return;
@@ -1109,7 +1118,7 @@ export const loadCompiledProgramImage = (key: string): CompiledProgramImage | un
   const inMemory = memoryPrograms.get(key)?.deref();
   if (inMemory !== undefined) return inMemory;
   if (memoryPrograms.has(key)) memoryPrograms.delete(key);
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlp`);
   try {
@@ -1134,7 +1143,7 @@ export const saveCompiledProgramImage = (key: string, image: CompiledProgramImag
     if (oldest !== undefined) memoryPrograms.delete(oldest);
   }
   memoryPrograms.set(key, new WeakRef(image));
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
   if (!ensureDir(builtins, dir)) return;
@@ -1245,7 +1254,7 @@ export const loadCachedFactsImage = (key: string): CachedFactsImage | undefined 
   const inMemory = memoryFacts.get(key)?.deref();
   if (inMemory !== undefined) return inMemory;
   if (memoryFacts.has(key)) memoryFacts.delete(key);
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlf`);
   try {
@@ -1270,7 +1279,7 @@ export const saveCachedFactsImage = (key: string, image: CachedFactsImage): void
     if (oldest !== undefined) memoryFacts.delete(oldest);
   }
   memoryFacts.set(key, new WeakRef(image));
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
   if (!ensureDir(builtins, dir)) return;
@@ -1290,7 +1299,7 @@ export const loadCachedDomTablesJson = (key: string): string | undefined => {
   if (!areModuleUnitsEnabled()) return undefined;
   const inMemory = memoryDom.get(key);
   if (inMemory !== undefined) return inMemory;
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tld`);
   try {
@@ -1313,7 +1322,7 @@ export const saveCachedDomTablesJson = (key: string, json: string): void => {
     if (oldest !== undefined) memoryDom.delete(oldest);
   }
   memoryDom.set(key, json);
-  const builtins = getNodeBuiltins();
+  const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
   if (!ensureDir(builtins, dir)) return;
