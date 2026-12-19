@@ -57,6 +57,7 @@ import {
   type NKey,
 } from "./native-values";
 import { NCollection } from "./collections";
+import { NFunctionSlots } from "./function-slots";
 import { STEP_ENGINE_MODE } from "./mode";
 import { NBuffer } from "./typed-arrays";
 
@@ -374,7 +375,7 @@ const promoteBindings = (map: Map<string, NBinding>): BindingBuckets => {
   return buckets;
 };
 
-type ObjectSlots = Value | NBuffer | NCollection;
+type ObjectSlots = Value | NBuffer | NCollection | NFunctionSlots;
 
 const isTlaValue = (slots: ObjectSlots) => typeof slots !== "object" || "kind" in slots;
 
@@ -1353,9 +1354,19 @@ export class NativeHeap {
     this.checkObject(id);
     const slots = this.slots[id];
     if (isTlaValue(slots)) return slots;
+    if (slots instanceof NFunctionSlots) return slots.slots;
     const snapshot = slots.toTla();
     this.slots[id] = snapshot;
     return snapshot;
+  }
+
+  getFunctionSlots(id: number) {
+    this.checkObject(id);
+    const slots = this.slots[id];
+    if (slots instanceof NFunctionSlots) return slots;
+    const decoded = new NFunctionSlots(this.getStoredSlots(id));
+    this.slots[id] = decoded;
+    return decoded;
   }
 
   getBufferSlots(id: number) {
@@ -1695,7 +1706,7 @@ export class NativeHeap {
     if (id <= this.objectMark) this.isWritten = true;
   }
 
-  allocObject(proto: NativeValue, objectClass: string, slots: Value) {
+  allocObject(proto: NativeValue, objectClass: string, slots: Value | NFunctionSlots) {
     const id = ++this.objectSize;
     const emptyTuple = registers.constants.emptyTuple;
     this.objectSource[id] = undefined;
@@ -2256,7 +2267,7 @@ export class BudgetedNativeHeap extends NativeHeap {
     this.maxSize = maxSize;
   }
 
-  override allocObject(proto: NativeValue, objectClass: string, slots: Value) {
+  override allocObject(proto: NativeValue, objectClass: string, slots: Value | NFunctionSlots) {
     if (this.objectSize + this.environmentSize >= this.maxSize) {
       throw new TlaHeapBudgetError(this.maxSize);
     }

@@ -18,6 +18,7 @@ import {
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
 import { STEP_ENGINE_MODE } from "./mode";
+import { getClassElements, NFunctionSlots } from "./function-slots";
 import {
   createField,
   DECLARATIVE_KINDS,
@@ -2024,7 +2025,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         empty,
         getFieldOf(code, FIELDS.sourceText),
       ]);
-      const id = heap().allocObject(proto, "function", slots);
+      const id = heap().allocObject(proto, "function", new NFunctionSlots(slots));
       heap().putOwn(
         id,
         "length",
@@ -3033,7 +3034,11 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const inFunctionRealm = (func: NObj, callers: NFrame | Value, call: () => Result) => {
     const realmId = heap().realmId;
-    enterRealm(getFieldOf(heap().getSlots(func.id), FIELDS.realm));
+    enterRealm(
+      heap().getClass(func.id) === "function"
+        ? heap().getFunctionSlots(func.id).realm
+        : getFieldOf(heap().getSlots(func.id), FIELDS.realm),
+    );
     const result = call();
     enterRealm(realmId);
     heap().setCallers(callers);
@@ -4358,7 +4363,11 @@ export const createNativePorts = (program: Program): NativePorts => {
       empty,
       getFieldOf(code, FIELDS.sourceText),
     ]);
-    const fnId = heap().allocObject(intrinsic("FunctionPrototype"), "function", fnSlots);
+    const fnId = heap().allocObject(
+      intrinsic("FunctionPrototype"),
+      "function",
+      new NFunctionSlots(fnSlots),
+    );
     heap().putOwn(
       fnId,
       "length",
@@ -5352,8 +5361,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     return heap().getRef(getNumber(lookup(getFieldOf(realm, FIELDS.intrinsics), name)));
   };
   const ordinaryConstruct = (func: NObj, args: NativeValue[], newTarget: NativeValue): Result => {
-    const slots = heap().getSlots(func.id);
-    const isBase = getField(slots, FIELDS.ctorKind) === "base";
+    const slots = heap().getFunctionSlots(func.id);
+    const isBase = slots.isBaseConstructor;
     let thisValue: NativeValue = EMPTY;
     if (isBase) {
       if (!(newTarget instanceof NObj)) {
@@ -5379,11 +5388,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const callerRealm = heap().realmId;
     const callers = heap().getCallers();
-    enterRealm(getFieldOf(slots, FIELDS.realm));
+    enterRealm(slots.realm);
     const environment = newFunctionEnvironment(func, slots, newTarget);
-    const context = new NCtx(environment, environment, getFieldOf(slots, FIELDS.priv), func, null);
+    const context = new NCtx(environment, environment, slots.priv, func, null);
     if (isBase) {
-      const mode = getFieldOf(slots, FIELDS.thisMode);
+      const mode = slots.thisMode;
       if (mode === "strict") bindThis(environment, thisValue);
       else if (mode !== "lexical") throw new TlaStepEngineFallback("a sloppy constructor's this");
       const initialized = initializeInstanceElements(toObject(thisValue), func);
@@ -5393,13 +5402,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         return ABRUPT;
       }
     }
-    const result = runCode(
-      natives,
-      getNumber(getFieldOf(getFieldOf(slots, FIELDS.body), FIELDS.id)),
-      func,
-      context,
-      args,
-    );
+    const result = runCode(natives, slots.bodyId, func, context, args);
     enterRealm(callerRealm);
     heap().setCallers(callers);
     if (result === ABRUPT) {
@@ -5412,14 +5415,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     } else if (isBase) return thisValue;
     return getThisBinding(environment);
   };
-  const newFunctionEnvironment = (func: NObj, slots: Value, newTarget: NativeValue) => {
+  const newFunctionEnvironment = (func: NObj, slots: NFunctionSlots, newTarget: NativeValue) => {
     const constants = registers.constants;
-    const environment = getNumber(getFieldOf(slots, FIELDS.env));
+    const environment = slots.environment;
     return heap().allocEnvironment("function", environment, constants.functionEnvironment, [
       "function",
       environment,
       constants.undefinedValue,
-      getFieldOf(slots, FIELDS.thisMode) === "lexical" ? "lexical" : "uninitialized",
+      slots.thisMode === "lexical" ? "lexical" : "uninitialized",
       toTla(func),
       toTla(newTarget),
     ]);
@@ -5433,45 +5436,42 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? crossing("GetThisBinding", ["state", "raw"], [STATE, environment])
       : fromTla(heap().getEnvironmentField(environment, "this"));
   const initializeInstanceElements = (target: NObj, constructor: NativeValue): Result => {
-    const slots = heap().getSlots(getId(constructor));
-    const methods = getField(slots, FIELDS.privateMethods);
-    if (methods !== undefined && getList(methods).length > 0) {
+    const id = getId(constructor);
+    const elements =
+      heap().getClass(id) === "function"
+        ? heap().getFunctionSlots(id).classElements
+        : getClassElements(heap().getSlots(id));
+    if (elements.hasPrivateMethods) {
       return crossing(
         "InitializeInstanceElements",
         ["state", "n", "n"],
         [STATE, target, constructor],
       );
     }
-    const initializers = getField(slots, FIELDS.initializers);
+    const initializers = elements.initializers;
     if (
       callInitializers(target, initializers === undefined ? [] : getInitializers(initializers)) ===
       ABRUPT
     ) {
       return ABRUPT;
     }
-    const fields = getField(slots, FIELDS.fields);
-    for (const field of fields === undefined ? [] : getList(fields)) {
-      const key = fromTla(
-        getFieldOf(
-          field,
-          getField(field, FIELDS.kind) === "accessor" ? FIELDS.storage : FIELDS.key,
-        ),
-      );
-      if (!isKey(key) || getList(getFieldOf(field, FIELDS.initializers)).length > 0) {
+    for (const field of elements.fields) {
+      const key = fromTla(field.key);
+      if (!isKey(key) || getList(field.initializers).length > 0) {
         const result = crossing(
           "InitializeFieldOrAccessor",
           ["state", "n", "raw"],
-          [STATE, target, field],
+          [STATE, target, field.record],
         );
         if (result === ABRUPT) return ABRUPT;
         continue;
       }
-      const init = getFieldOf(field, FIELDS.init);
-      const value = isEmptyModel(init) ? undefined : callFunction(fromTla(init), target, []);
+      const value = isEmptyModel(field.init)
+        ? undefined
+        : callFunction(fromTla(field.init), target, []);
       if (value === ABRUPT) return ABRUPT;
       if (createDataPropertyOrThrow(target, key, value) === ABRUPT) return ABRUPT;
-      if (callInitializers(target, getInitializers(getFieldOf(field, FIELDS.extra))) === ABRUPT)
-        return ABRUPT;
+      if (callInitializers(target, getInitializers(field.extra)) === ABRUPT) return ABRUPT;
     }
     return EMPTY;
   };
@@ -6350,18 +6350,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     return result;
   };
   const ordinaryCallRun = (func: NObj, thisValue: NativeValue, args: NativeValue): Result => {
-    const slots = heap().getSlots(func.id);
-    if (getFieldOf(slots, FIELDS.classCtor) === true) {
+    const slots = heap().getFunctionSlots(func.id);
+    if (slots.isClassConstructor) {
       return crossing("OrdinaryCallRun", ["state", "n", "n", "n"], [STATE, func, thisValue, args]);
     }
-    const body = getFieldOf(slots, FIELDS.body);
-    const closure = getNumber(getFieldOf(slots, FIELDS.env));
-    const priv = getFieldOf(slots, FIELDS.priv);
+    const closure = slots.environment;
+    const priv = slots.priv;
     let context: NCtx;
-    if (getField(body, FIELDS.bare) === true)
-      context = new NCtx(closure, closure, priv, func, null);
+    if (slots.isBare) context = new NCtx(closure, closure, priv, func, null);
     else {
-      const mode = getFieldOf(slots, FIELDS.thisMode);
+      const mode = slots.thisMode;
       if (mode !== "strict" && mode !== "lexical")
         throw new TlaStepEngineFallback("a sloppy function's this");
       const constants = registers.constants;
@@ -6381,13 +6379,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
       context = new NCtx(environment, environment, priv, func, null);
     }
-    const result = runCode(
-      natives,
-      getNumber(getFieldOf(body, FIELDS.id)),
-      func,
-      context,
-      toList(args),
-    );
+    const result = runCode(natives, slots.bodyId, func, context, toList(args));
     if (result !== ABRUPT) return undefined;
     const completion = heap().completion;
     return completion.type === "return" ? completion.value : ABRUPT;
