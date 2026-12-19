@@ -228,7 +228,7 @@ const ChartBase = memo((props: BaseProps) => (
       Math.max(link.fromIndex, link.toIndex) < props.shownCount &&
       isTouching(props.linkBoxes[index], props.shownArea) ? (
         <ChartLink
-          key={`${link.fromIndex} ${link.toIndex}`}
+          key={`${link.fromIndex} ${link.toIndex} ${link.isUp}`}
           link={link}
           index={index}
           color={undefined}
@@ -239,7 +239,7 @@ const ChartBase = memo((props: BaseProps) => (
       Math.max(link.fromIndex, link.toIndex) < props.shownCount &&
       isTouching(props.linkBoxes[index], props.shownArea) ? (
         <ChartLabel
-          key={`${link.fromIndex} ${link.toIndex}`}
+          key={`${link.fromIndex} ${link.toIndex} ${link.isUp}`}
           link={link}
           index={index}
           color={undefined}
