@@ -252,6 +252,27 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["=>", "P => Q when P was\nan integer."],
+    ["/\\", "P /\\ Q when P was\nan integer."],
+    ["\\/", "P \\/ Q when P was\nan integer."],
+    ["<=>", "P <=> Q when P or Q was not a boolean."],
+  ])(
+    "reports %s that a LET's INSTANCE substitutes at its application when another LET definition reaches it, like TLC",
+    async (operator, form) => {
+      const inner =
+        "---- MODULE I ----\nEXTENDS Integers\nCONSTANT Op(_, _)\nApplied == Op(2, 3)\n====";
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nASSUME LET Sum == INSTANCE I WITH Op <- ${operator}\n           Reached == Sum!Applied\n       IN  Reached\n====`,
+        config: "",
+        loadModule: (name) => (name === "I" ? inner : undefined),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to evaluate an expression of form ${form}\nline 4, col 12 to line 4, col 19 of module I`,
+      );
+    },
+  );
+
+  it.each([
     [
       "\\/",
       "ASSUME Sum!Applied",
