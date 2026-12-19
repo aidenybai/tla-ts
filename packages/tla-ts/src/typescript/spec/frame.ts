@@ -217,14 +217,19 @@ interface CalledPath {
   runner: readonly string[] | undefined;
 }
 
+interface ConstructorParameter {
+  name: string;
+  type: ts.Type;
+  node: ts.TypeNode | undefined;
+  isOptional: boolean;
+}
+
+interface DeclaredParameter extends ConstructorParameter {
+  isRest: boolean;
+}
+
 interface Constructor extends CalledPath {
-  parameters: {
-    name: string;
-    type: ts.Type;
-    node: ts.TypeNode | undefined;
-    isRest: boolean;
-    isOptional: boolean;
-  }[];
+  parameters: ConstructorParameter[];
   returned: ts.Type;
   typeParameters: readonly ts.Type[];
 }
@@ -1702,33 +1707,80 @@ export const frameModel = (
       leftArguments.every((argument, index) => isSameExpansion(argument, rightArguments[index]))
     );
   };
+  const getSpreadLists = (name: string, type: ts.Type): ConstructorParameter[][] => {
+    const spread = type.flags & ts.TypeFlags.TypeParameter ? getConstraint(type) : type;
+    if (spread === undefined) return [];
+    return (spread.isUnion() ? spread.types : [spread]).flatMap((member) => {
+      if (!isTypeReference(member) || !isTupleTarget(member.target)) {
+        return member.flags & ts.TypeFlags.Any || checker.isArrayType(member) ? [[]] : [];
+      }
+      const target = member.target;
+      return checker.getTypeArguments(member).reduce<ConstructorParameter[][]>(
+        (lists, element, index) => {
+          const flag = target.elementFlags[index];
+          if (flag & ts.ElementFlags.Rest) return lists;
+          if (flag & ts.ElementFlags.Variadic) {
+            const spreads = getSpreadLists(name, element);
+            return lists.flatMap((list) => spreads.map((inner) => [...list, ...inner]));
+          }
+          const declaration = target.labeledElementDeclarations?.[index];
+          const parameter = {
+            name:
+              declaration !== undefined && isIdentifier(declaration.name)
+                ? declaration.name.text
+                : `${name}_${index}`,
+            type: element,
+            node: declaration?.type,
+            isOptional: (flag & ts.ElementFlags.Optional) !== 0,
+          };
+          return lists.map((list) => [...list, parameter]);
+        },
+        [[]],
+      );
+    });
+  };
+  const getArgumentLists = (parameters: readonly DeclaredParameter[]) => {
+    const declared = parameters.map((parameter) => ({
+      name: parameter.name,
+      type: parameter.type,
+      node: parameter.node,
+      isOptional: parameter.isOptional,
+    }));
+    const rest = parameters.at(-1);
+    return rest?.isRest === true
+      ? getSpreadLists(rest.name, rest.type).map((spread) => [...declared.slice(0, -1), ...spread])
+      : [declared];
+  };
   const getCandidates = (path: readonly string[], symbol: ts.Symbol): Constructor[] => {
     const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
     const type = checker.getTypeOfSymbol(value);
-    const fromSignature = (signature: ts.Signature, isNew: boolean): Constructor => ({
-      path,
-      isNew,
-      parameters: signature.getParameters().map((parameter) => {
-        const declaration = parameter.valueDeclaration;
-        const node =
-          declaration !== undefined && isParameter(declaration) ? declaration : undefined;
-        return {
-          name: parameter.name,
-          type: checker.getTypeOfSymbol(parameter),
-          node: node?.type,
-          isRest: node?.dotDotDotToken !== undefined,
-          isOptional: node !== undefined && checker.isOptionalParameter(node),
-        };
-      }),
-      returned: signature.getReturnType(),
-      typeParameters: signature.getTypeParameters() ?? [],
-      runner: undefined,
-    });
+    const fromSignature = (signature: ts.Signature, isNew: boolean): Constructor[] =>
+      getArgumentLists(
+        signature.getParameters().map((parameter) => {
+          const declaration = parameter.valueDeclaration;
+          const node =
+            declaration !== undefined && isParameter(declaration) ? declaration : undefined;
+          return {
+            name: parameter.name,
+            type: checker.getTypeOfSymbol(parameter),
+            node: node?.type,
+            isRest: node?.dotDotDotToken !== undefined,
+            isOptional: node !== undefined && checker.isOptionalParameter(node),
+          };
+        }),
+      ).map((parameters) => ({
+        path,
+        isNew,
+        parameters,
+        returned: signature.getReturnType(),
+        typeParameters: signature.getTypeParameters() ?? [],
+        runner: undefined,
+      }));
     const constructSignatures = type.getConstructSignatures();
     return [
-      ...type.getCallSignatures().map((signature) => fromSignature(signature, false)),
-      ...constructSignatures.map((signature) => fromSignature(signature, true)),
+      ...type.getCallSignatures().flatMap((signature) => fromSignature(signature, false)),
+      ...constructSignatures.flatMap((signature) => fromSignature(signature, true)),
       ...(constructSignatures.length === 0
         ? []
         : type
@@ -1745,22 +1797,22 @@ export const frameModel = (
           definition.signature?.value ?? checker.getSignatureFromDeclaration(definition.node);
         return returned === undefined
           ? []
-          : [
-              {
-                path: [getBindingName(definition.identifier)],
-                isNew: false,
-                parameters: getParameters(definition).map((parameter) => ({
-                  name: parameter.name,
-                  type: parameter.type,
-                  node: parameter.node.type,
-                  isRest: parameter.node.dotDotDotToken !== undefined,
-                  isOptional: checker.isOptionalParameter(parameter.node),
-                })),
-                returned,
-                typeParameters: signature?.getTypeParameters() ?? [],
-                runner: undefined,
-              },
-            ];
+          : getArgumentLists(
+              getParameters(definition).map((parameter) => ({
+                name: parameter.name,
+                type: parameter.type,
+                node: parameter.node.type,
+                isRest: parameter.node.dotDotDotToken !== undefined,
+                isOptional: checker.isOptionalParameter(parameter.node),
+              })),
+            ).map((parameters) => ({
+              path: [getBindingName(definition.identifier)],
+              isNew: false,
+              parameters,
+              returned,
+              typeParameters: signature?.getTypeParameters() ?? [],
+              runner: undefined,
+            }));
       }),
       ...sourceFile.statements.flatMap((statement) => {
         const symbol =
@@ -1886,7 +1938,6 @@ export const frameModel = (
         !constructor.isNew &&
         constructor.parameters.length === 1 &&
         parameter !== undefined &&
-        !parameter.isRest &&
         constructor.typeParameters.includes(constructor.returned) &&
         getTypeArguments(parameter.type).at(0) === constructor.returned
       );
@@ -2165,24 +2216,11 @@ export const frameModel = (
         const getCalled = (count: number, calledMask: number): ConstructedPart[][] => {
           const parameters = constructor.parameters.slice(0, count);
           const last = parameters.at(-1);
-          const restType =
-            last?.isRest === true && last.type.flags & ts.TypeFlags.TypeParameter
-              ? getConstraint(last.type)
-              : last?.type;
-          const isRestRequired =
-            restType !== undefined &&
-            isTypeReference(restType) &&
-            isTupleTarget(restType.target) &&
-            restType.target.minLength > 0;
           const getShorter = (shorterMask: number) =>
-            last !== undefined && (last.isOptional || (last.isRest && !isRestRequired))
+            last?.isOptional === true
               ? getCalled(count - 1, shorterMask)
               : RUNGS.map(() => NO_PARTS);
-          if (
-            parameters.some(
-              (parameter) => parameter.isRest || parameter.type.flags & ts.TypeFlags.Never,
-            )
-          ) {
+          if (parameters.some((parameter) => parameter.type.flags & ts.TypeFlags.Never)) {
             return getShorter(calledMask);
           }
           const taken = assumed.map((notes, index) =>
@@ -2339,7 +2377,6 @@ export const frameModel = (
             name: "value",
             type: checker.getStringType(),
             node: undefined,
-            isRest: false,
             isOptional: false,
           },
         ],
