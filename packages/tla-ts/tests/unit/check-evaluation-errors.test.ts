@@ -4512,6 +4512,19 @@ describe("evaluation errors match TLC", () => {
     );
   });
 
+  it.each(["\\E a \\in {1} :", "LET a == 1 IN"])(
+    "prints a record an EXCEPT stores in written order under %s, as TLC's takeExcept leaves it",
+    async (binder) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANT T\nVARIABLE r\nInit == r = [t \\in T |-> <<>>]\nNext == \\E t \\in T : ${binder} r' \\subseteq [r EXCEPT ![t] = [b |-> 1, a |-> 2]]\n====`,
+        config: "CONSTANT T = {t1, t2}\nINIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(
+        `${UNEXPECTED_EXCEPTION}Attempted to compute the value of an expression of form\nSUBSET S, but S is a non-enumerable value:\n(t1 :> [b |-> 1, a |-> 2] @@ t2 :> <<>>)`,
+      );
+    },
+  );
+
   it("reports an overflowing cardinality without enumerating the set", async () => {
     const result = await checkModule("ASSUME Cardinality(SUBSET (1..31)) > 0");
     expect(result.violation?.message).toBe(
