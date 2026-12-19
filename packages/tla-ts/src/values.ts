@@ -258,7 +258,7 @@ export const MAXIMUM_INTEGER = 2147483647;
 
 // A set that TLC has normalized, which it prints in sorted order.
 const VALUE_NORMALIZED = 1;
-const VALUE_SCALAR_RANGE = 2;
+export const VALUE_SCALAR_RANGE = 2;
 // A value that compareWithItself walked, as TLC's equals and compareTo do once.
 const VALUE_SELF_COMPARED = 4;
 // A set or function that markNormalized walked, every set within which TLC has normalized.

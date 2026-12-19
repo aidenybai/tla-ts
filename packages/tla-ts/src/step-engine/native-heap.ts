@@ -1385,26 +1385,49 @@ export class NativeHeap {
     let written: NamedBucket | undefined;
     if (typeof key === "string") {
       const first = key.charCodeAt(0);
-      if (!(first >= 48 && first <= 57)) {
-        bucket = NAMED;
+      if (first < 48 || first > 57) {
         written = this.namedBuckets[id];
+        if (written !== undefined) {
+          const descriptor = written.get(key);
+          if (descriptor === undefined && this.isRandomKeyed[id]) {
+            this.checkRandomKeys(id, key, NAMED);
+          }
+          return descriptor;
+        }
+        bucket = NAMED;
       } else {
         bucket = getBucket(key);
         written = bucket === NAMED ? this.namedBuckets[id] : this.buckets[id]?.get(bucket);
+        if (written !== undefined) {
+          const descriptor = written.get(key);
+          if (descriptor === undefined && this.isRandomKeyed[id]) {
+            this.checkRandomKeys(id, key, bucket);
+          }
+          return descriptor;
+        }
       }
     } else {
-      bucket = NAMED;
       written = this.namedBuckets[id];
-    }
-    if (written !== undefined) {
-      const descriptor = written.get(key);
-      if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
-      return descriptor;
+      if (written !== undefined) {
+        const descriptor = written.get(key);
+        if (descriptor === undefined && this.isRandomKeyed[id]) {
+          this.checkRandomKeys(id, key, NAMED);
+        }
+        return descriptor;
+      }
+      bucket = NAMED;
     }
     let reads = this.reads[id];
     const read = reads?.get(key);
     if (read !== undefined) return read ?? undefined;
-    const props = lookup(this.propsTla[id], bucket);
+    const propsTla = this.propsTla[id];
+    let props: Value | undefined;
+    if (bucket === NAMED && typeof propsTla === "object" && propsTla.kind === "Function") {
+      const domain = propsTla.domain;
+      props = domain.length > 0 && domain[0] === NAMED ? propsTla.range[0] : undefined;
+    } else {
+      props = lookup(propsTla, bucket);
+    }
     if (props === undefined) return undefined;
     if (reads === undefined) {
       reads = new Map();

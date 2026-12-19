@@ -605,6 +605,21 @@ describe("reuse immutable per-module compilation units soundly", () => {
       expect(first.stdout).toContain("3 distinct states found");
       const tlsAfter1 = listTls();
       expect(tlsAfter1.length).toBe(1);
+      const tlsFile = readdirSync(units, { recursive: true, withFileTypes: true }).find(
+        (entry) => entry.isFile() && extname(entry.name) === ".tls",
+      );
+      expect(tlsFile).toBeDefined();
+      const tlsRaw = readFileSync(join(tlsFile!.parentPath, tlsFile!.name));
+      const tlsMetaLen = new DataView(tlsRaw.buffer, tlsRaw.byteOffset, tlsRaw.byteLength).getInt32(
+        8,
+        true,
+      );
+      const tlsMeta = JSON.parse(tlsRaw.subarray(28, 28 + tlsMetaLen).toString("utf8")) as {
+        is?: number;
+        iw?: number;
+      };
+      expect(tlsMeta.is).toBe(1);
+      expect(tlsMeta.iw).toBe(1);
 
       const second = run();
       expect([second.status, second.stderr]).toEqual([0, ""]);
