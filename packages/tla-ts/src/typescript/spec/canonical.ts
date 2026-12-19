@@ -483,5 +483,10 @@ CanonicalStateOf(s, initial, files) ==
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
 ${CLOCK_CANONICAL}
+CanonicalSymmetry(v, sets) == v
+CanonicalSymHeap(s, initial, sets) == s
+RefinementStepHolds(edgePairs, from, to) ==
+  \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
+RefinementValue(tag, state, value) == value
 ====
 `;

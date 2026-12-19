@@ -208,6 +208,8 @@ interface JsTlaSteps {
   extensions?: readonly string[];
   assumptions?: readonly string[];
   domTables?: DomTables;
+  /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
+  refinementKey?: string;
   /** Resolves tla-ts:io, whose requests a service's model completes. */
   isService?: boolean;
 }
@@ -3784,6 +3786,7 @@ const computeProgramImageKey = (
     configText,
     stepsText,
     model.reads ?? "",
+    model.refinementKey ?? "",
     model.hasProcess === true ? "1" : "0",
     model.isStrict === true ? "1" : "0",
     model.isCompiled === true ? "1" : "0",

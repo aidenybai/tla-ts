@@ -1,16 +1,19 @@
-import { defineContextOperator, getValue } from "./builtins";
+import type { Expression } from "./ast";
+import { defineContextOperator, defineLazyOperator, getThunk, getValue } from "./builtins";
 import { TlaEvaluationError, TlaModuleError } from "./errors";
-import { type Context, getStartupValue } from "./evaluate";
+import { type Context, evaluate, getStartupValue, NULL_STATE } from "./evaluate";
 import { EXIT_STATUS } from "./exit-codes";
 import { prettyPrint } from "./pretty-print";
 import { writeStateFingerprint } from "./fingerprints";
 import { FRAME_ARG_KINDS, FRAME_ARGS, type FrameArg } from "./js-tla-frames";
 import { createField, FIELDS, type Field } from "./step-engine/heap";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
+import { permuteValue, type Images } from "./symmetry";
 import {
   applyFunction,
   CanonicalPage,
   CLOCK_BITS,
+  compareValues,
   createChangedFunction,
   createFunction,
   createModelValue,
@@ -36,6 +39,9 @@ import {
   isCanonical,
   isCanonicalPage,
   isElementOf,
+  isFunctionValue,
+  isModelValue as isTlaModelValue,
+  isSetValue,
   isUnfingerprintableHash,
   isWrittenSlot,
   markCanonical,
@@ -47,6 +53,7 @@ import {
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
+  type ModelValue,
   type Value,
   VALUE_UNSHARED,
   valuesEqual,
@@ -3693,10 +3700,618 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
   ]);
 };
 
+interface ParsedSymModelSets {
+  groups: ModelValue[][];
+  byName: Map<string, number>;
+}
+
+const symModelSetsCache = new WeakMap<FunctionValue, ParsedSymModelSets>();
+
+const getParsedSymModelSets = (setsValue: Value): ParsedSymModelSets => {
+  const fn = toFiniteFunction(setsValue);
+  const cached = symModelSetsCache.get(fn);
+  if (cached !== undefined) return cached;
+  const groups: ModelValue[][] = [];
+  const byName = new Map<string, number>();
+  const outer = getList(fn);
+  for (let g = 0; g < outer.length; g++) {
+    const inner = getList(outer[g]);
+    const members: ModelValue[] = [];
+    for (let i = 0; i < inner.length; i++) {
+      const member = inner[i];
+      if (!isTlaModelValue(member)) continue;
+      members.push(member);
+      byName.set(member.name, g);
+    }
+    members.sort(compareValues);
+    groups.push(members);
+  }
+  const parsed = { groups, byName };
+  symModelSetsCache.set(fn, parsed);
+  return parsed;
+};
+
+const collectPresentModelValues = (
+  value: Value,
+  byName: Map<string, number>,
+  seenNames: Set<string>,
+  presentByGroup: ModelValue[][],
+): void => {
+  if (typeof value !== "object") return;
+  if (isTlaModelValue(value)) {
+    const group = byName.get(value.name);
+    if (group !== undefined && !seenNames.has(value.name)) {
+      seenNames.add(value.name);
+      presentByGroup[group].push(value);
+    }
+    return;
+  }
+  if (isFunctionValue(value)) {
+    const fn = toFiniteFunction(value);
+    for (let i = 0; i < fn.domain.length; i++) {
+      collectPresentModelValues(fn.domain[i], byName, seenNames, presentByGroup);
+    }
+    for (let i = 0; i < fn.range.length; i++) {
+      collectPresentModelValues(fn.range[i], byName, seenNames, presentByGroup);
+    }
+    return;
+  }
+  if (isSetValue(value)) {
+    const set = toFiniteSet(value);
+    for (let i = 0; i < set.elements.length; i++) {
+      collectPresentModelValues(set.elements[i], byName, seenNames, presentByGroup);
+    }
+  }
+};
+
+const MAX_EXACT_SYMMETRY_PERMS = 5040;
+
+const countFactorialProduct = (sizes: readonly number[]): number => {
+  let total = 1;
+  for (let g = 0; g < sizes.length; g++) {
+    for (let k = 2; k <= sizes[g]; k++) {
+      total *= k;
+      if (total > MAX_EXACT_SYMMETRY_PERMS) return total;
+    }
+  }
+  return total;
+};
+
+const forEachGroupBijection = <T>(
+  presentByGroup: readonly (readonly T[])[],
+  targetsByGroup: readonly (readonly T[])[],
+  groupIndex: number,
+  assign: (src: T, dst: T) => void,
+  unassign: (src: T) => void,
+  onComplete: () => void,
+): void => {
+  if (groupIndex >= presentByGroup.length) {
+    onComplete();
+    return;
+  }
+  const present = presentByGroup[groupIndex];
+  const k = present.length;
+  if (k === 0) {
+    forEachGroupBijection(
+      presentByGroup,
+      targetsByGroup,
+      groupIndex + 1,
+      assign,
+      unassign,
+      onComplete,
+    );
+    return;
+  }
+  const targets = targetsByGroup[groupIndex];
+  const used = new Uint8Array(k);
+  const pick = (pos: number): void => {
+    if (pos === k) {
+      forEachGroupBijection(
+        presentByGroup,
+        targetsByGroup,
+        groupIndex + 1,
+        assign,
+        unassign,
+        onComplete,
+      );
+      return;
+    }
+    const src = present[pos];
+    for (let t = 0; t < k; t++) {
+      if (used[t] !== 0) continue;
+      used[t] = 1;
+      assign(src, targets[t]);
+      pick(pos + 1);
+      unassign(src);
+      used[t] = 0;
+    }
+  };
+  pick(0);
+};
+
+const canonicalSymmetry = (value: Value, setsValue: Value): Value => {
+  const { groups, byName } = getParsedSymModelSets(setsValue);
+  if (groups.length === 0) return value;
+  const presentByGroup: ModelValue[][] = groups.map(() => []);
+  const seenNames = new Set<string>();
+  collectPresentModelValues(value, byName, seenNames, presentByGroup);
+  if (seenNames.size === 0) return value;
+
+  const sizes = presentByGroup.map((list) => list.length);
+  const totalPerms = countFactorialProduct(sizes);
+  if (totalPerms > MAX_EXACT_SYMMETRY_PERMS) {
+    const images: Images = new Map();
+    for (let g = 0; g < groups.length; g++) {
+      const present = presentByGroup[g];
+      const targets = groups[g];
+      for (let i = 0; i < present.length; i++) {
+        if (present[i].name !== targets[i].name) images.set(present[i].name, targets[i]);
+      }
+    }
+    return images.size === 0 ? value : permuteValue(value, images);
+  }
+
+  const images: Images = new Map();
+  let best: Value | undefined;
+  forEachGroupBijection(
+    presentByGroup,
+    groups,
+    0,
+    (src, dst) => {
+      if (src.name !== dst.name) images.set(src.name, dst);
+      else images.delete(src.name);
+    },
+    (src) => {
+      images.delete(src.name);
+    },
+    () => {
+      const candidate = images.size === 0 ? value : permuteValue(value, images);
+      if (best === undefined || compareValues(candidate, best) < 0) best = candidate;
+    },
+  );
+  return best ?? value;
+};
+
+interface ParsedSymStringSets {
+  groups: { text: string; value: FunctionValue }[][];
+  byText: Map<string, { group: number; index: number; value: FunctionValue }>;
+  minLen: number;
+  maxLen: number;
+}
+
+const symStringSetsCache = new WeakMap<FunctionValue, ParsedSymStringSets>();
+
+const decodeJsStringRecord = (value: Value, minLen: number, maxLen: number): string | undefined => {
+  if (!isRecordValue(value) || value.domain.length !== 2) return undefined;
+  const typeIndex = getFieldIndex(value, FIELDS.type);
+  if (typeIndex === -1 || value.range[typeIndex] !== "string") return undefined;
+  const valueIndex = getFieldIndex(value, FIELDS.value);
+  if (valueIndex === -1) return undefined;
+  const unitsVal = value.range[valueIndex];
+  if (!isFunctionValue(unitsVal)) return undefined;
+  const units = toFiniteFunction(unitsVal).range;
+  const len = units.length;
+  if (len < minLen || len > maxLen) return undefined;
+  let text = "";
+  for (let i = 0; i < len; i++) {
+    const code = units[i];
+    if (typeof code !== "number") return undefined;
+    text += String.fromCharCode(code);
+  }
+  return text;
+};
+
+const getParsedSymStringSets = (setsValue: Value): ParsedSymStringSets => {
+  const fn = toFiniteFunction(setsValue);
+  const cached = symStringSetsCache.get(fn);
+  if (cached !== undefined) return cached;
+  const groups: { text: string; value: FunctionValue }[][] = [];
+  const byText = new Map<string, { group: number; index: number; value: FunctionValue }>();
+  let minLen = Infinity;
+  let maxLen = 0;
+  const outer = getList(fn);
+  for (let g = 0; g < outer.length; g++) {
+    const inner = getList(outer[g]);
+    const members: { text: string; value: FunctionValue }[] = [];
+    for (let i = 0; i < inner.length; i++) {
+      const entry = inner[i];
+      const text = decodeJsStringRecord(entry, 0, Infinity);
+      if (text === undefined || !isRecordValue(entry)) continue;
+      if (text.length < minLen) minLen = text.length;
+      if (text.length > maxLen) maxLen = text.length;
+      members.push({ text, value: entry });
+    }
+    members.sort((a, b) => compareValues(a.value, b.value));
+    for (let i = 0; i < members.length; i++) {
+      byText.set(members[i].text, { group: g, index: i, value: members[i].value });
+    }
+    groups.push(members);
+  }
+  const parsed = { groups, byText, minLen, maxLen };
+  symStringSetsCache.set(fn, parsed);
+  return parsed;
+};
+
+const collectSymStringsInValue = (
+  value: Value,
+  parsed: ParsedSymStringSets,
+  seenTexts: Set<string>,
+  presentByGroup: { text: string; value: FunctionValue }[][],
+): boolean => {
+  if (typeof value !== "object") return false;
+  if (isRecordValue(value) && value.domain.length === 2) {
+    const text = decodeJsStringRecord(value, parsed.minLen, parsed.maxLen);
+    if (text !== undefined) {
+      const hit = parsed.byText.get(text);
+      if (hit !== undefined) {
+        if (!seenTexts.has(text)) {
+          seenTexts.add(text);
+          presentByGroup[hit.group].push({ text, value: hit.value });
+        }
+        return true;
+      }
+      return false;
+    }
+  }
+  let found = false;
+  if (isFunctionValue(value)) {
+    const fn = toFiniteFunction(value);
+    for (let i = 0; i < fn.domain.length; i++) {
+      if (collectSymStringsInValue(fn.domain[i], parsed, seenTexts, presentByGroup)) found = true;
+    }
+    for (let i = 0; i < fn.range.length; i++) {
+      if (collectSymStringsInValue(fn.range[i], parsed, seenTexts, presentByGroup)) found = true;
+    }
+    return found;
+  }
+  if (isSetValue(value)) {
+    const set = toFiniteSet(value);
+    for (let i = 0; i < set.elements.length; i++) {
+      if (collectSymStringsInValue(set.elements[i], parsed, seenTexts, presentByGroup)) {
+        found = true;
+      }
+    }
+  }
+  return found;
+};
+
+const permuteSymStringsInValue = (
+  value: Value,
+  parsed: ParsedSymStringSets,
+  mapping: Map<string, FunctionValue>,
+): Value => {
+  if (typeof value !== "object") return value;
+  if (isRecordValue(value) && value.domain.length === 2) {
+    const text = decodeJsStringRecord(value, parsed.minLen, parsed.maxLen);
+    if (text !== undefined) {
+      return mapping.get(text) ?? value;
+    }
+  }
+  if (isFunctionValue(value)) {
+    const fn = toFiniteFunction(value);
+    let domainChanged = false;
+    let newDomain: Value[] | undefined;
+    for (let i = 0; i < fn.domain.length; i++) {
+      const key = fn.domain[i];
+      const nextKey = permuteSymStringsInValue(key, parsed, mapping);
+      if (nextKey !== key) {
+        if (newDomain === undefined) newDomain = fn.domain.slice();
+        newDomain[i] = nextKey;
+        domainChanged = true;
+      }
+    }
+    let rangeChanged = false;
+    let newRange: Value[] | undefined;
+    for (let i = 0; i < fn.range.length; i++) {
+      const val = fn.range[i];
+      const nextVal = permuteSymStringsInValue(val, parsed, mapping);
+      if (nextVal !== val) {
+        if (newRange === undefined) newRange = fn.range.slice();
+        newRange[i] = nextVal;
+        rangeChanged = true;
+      }
+    }
+    if (!domainChanged && !rangeChanged) return value;
+    if (domainChanged && newDomain !== undefined) {
+      const finalRange = newRange ?? fn.range;
+      const pairs: [Value, Value][] = [];
+      for (let i = 0; i < newDomain.length; i++) pairs.push([newDomain[i], finalRange[i]]);
+      return createFunction(pairs);
+    }
+    return createChangedFunction(fn, newRange ?? fn.range);
+  }
+  if (isSetValue(value)) {
+    const set = toFiniteSet(value);
+    let changed = false;
+    let elements: Value[] | undefined;
+    for (let i = 0; i < set.elements.length; i++) {
+      const el = set.elements[i];
+      const nextEl = permuteSymStringsInValue(el, parsed, mapping);
+      if (nextEl !== el) {
+        if (elements === undefined) elements = set.elements.slice();
+        elements[i] = nextEl;
+        changed = true;
+      }
+    }
+    return changed && elements !== undefined ? createSet(elements) : value;
+  }
+  return value;
+};
+
+const getHeapEntryFromPages = (pages: Value[], id: number): Value => {
+  const zero = id - 1;
+  const page = pages[zero >> PAGE_BITS];
+  const slot = zero & (PAGE_SIZE - 1);
+  return isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
+};
+
+const setHeapEntries = (heap: Value, updates: { id: number; value: Value }[]): Value => {
+  if (updates.length === 0) return heap;
+  const size = get(heap, FIELDS.size) as number;
+  const pages = getList(get(heap, FIELDS.pages));
+  const nextPages = pages.slice();
+  const modifiedPages = new Map<number, Value[]>();
+  for (let i = 0; i < updates.length; i++) {
+    const { id, value } = updates[i];
+    const zero = id - 1;
+    const pageIndex = zero >> PAGE_BITS;
+    const slot = zero & (PAGE_SIZE - 1);
+    let pageRange = modifiedPages.get(pageIndex);
+    if (pageRange === undefined) {
+      const existingPage = nextPages[pageIndex];
+      if (isCanonicalPage(existingPage)) {
+        const len = existingPage.domain.length;
+        pageRange = [];
+        for (let s = 0; s < len; s++) pageRange.push(getPageRecord(existingPage, s));
+      } else {
+        pageRange = getList(existingPage).slice();
+      }
+      modifiedPages.set(pageIndex, pageRange);
+    }
+    pageRange[slot] = value;
+  }
+  for (const [pageIndex, pageRange] of modifiedPages) {
+    nextPages[pageIndex] = createTuple(pageRange);
+  }
+  return createHeap(heap, size, nextPages);
+};
+
+const canonicalSymHeap = (state: Value, initial: Value, setsValue: Value): Value => {
+  const parsed = getParsedSymStringSets(setsValue);
+  if (parsed.groups.length === 0) return state;
+
+  const stateEnvsVal = get(state, FIELDS.envs);
+  const initEnvsVal = get(initial, FIELDS.envs);
+  const stateObjsVal = get(state, FIELDS.objs);
+  const initObjsVal = get(initial, FIELDS.objs);
+  const stateEnvsSize = get(stateEnvsVal, FIELDS.size) as number;
+  const initEnvsSize = get(initEnvsVal, FIELDS.size) as number;
+  const stateObjsSize = get(stateObjsVal, FIELDS.size) as number;
+  const initObjsSize = get(initObjsVal, FIELDS.size) as number;
+  const stateEnvPages = getList(get(stateEnvsVal, FIELDS.pages));
+  const initEnvPages = getList(get(initEnvsVal, FIELDS.pages));
+  const stateObjPages = getList(get(stateObjsVal, FIELDS.pages));
+  const initObjPages = getList(get(initObjsVal, FIELDS.pages));
+
+  const presentByGroup: { text: string; value: FunctionValue }[][] = parsed.groups.map(() => []);
+  const seenTexts = new Set<string>();
+  const affectedEnvs: { id: number; value: Value }[] = [];
+  const affectedObjs: { id: number; value: Value }[] = [];
+
+  for (let p = 0; p < stateEnvPages.length; p++) {
+    const startId = p * PAGE_SIZE + 1;
+    const endId = Math.min(stateEnvsSize, startId + PAGE_SIZE - 1);
+    if (p < initEnvPages.length && endId <= initEnvsSize && stateEnvPages[p] === initEnvPages[p]) {
+      continue;
+    }
+    for (let id = startId; id <= endId; id++) {
+      const entry = getHeapEntryFromPages(stateEnvPages, id);
+      if (id <= initEnvsSize && entry === getHeapEntryFromPages(initEnvPages, id)) continue;
+      if (collectSymStringsInValue(entry, parsed, seenTexts, presentByGroup)) {
+        affectedEnvs.push({ id, value: entry });
+      }
+    }
+  }
+  for (let p = 0; p < stateObjPages.length; p++) {
+    const startId = p * PAGE_SIZE + 1;
+    const endId = Math.min(stateObjsSize, startId + PAGE_SIZE - 1);
+    if (p < initObjPages.length && endId <= initObjsSize && stateObjPages[p] === initObjPages[p]) {
+      continue;
+    }
+    for (let id = startId; id <= endId; id++) {
+      const entry = getHeapEntryFromPages(stateObjPages, id);
+      if (id <= initObjsSize && entry === getHeapEntryFromPages(initObjPages, id)) continue;
+      if (collectSymStringsInValue(entry, parsed, seenTexts, presentByGroup)) {
+        affectedObjs.push({ id, value: entry });
+      }
+    }
+  }
+  if (seenTexts.size === 0) return state;
+
+  const sizes = presentByGroup.map((list) => list.length);
+  const totalPerms = countFactorialProduct(sizes);
+  let bestMapping: Map<string, FunctionValue> | undefined;
+
+  if (totalPerms > MAX_EXACT_SYMMETRY_PERMS) {
+    bestMapping = new Map();
+    for (let g = 0; g < parsed.groups.length; g++) {
+      const present = presentByGroup[g];
+      const targets = parsed.groups[g];
+      for (let i = 0; i < present.length; i++) {
+        if (present[i].text !== targets[i].text) bestMapping.set(present[i].text, targets[i].value);
+      }
+    }
+  } else {
+    const mapping = new Map<string, FunctionValue>();
+    let bestAffected: Value[] | undefined;
+    forEachGroupBijection(
+      presentByGroup,
+      parsed.groups,
+      0,
+      (src, dst) => {
+        if (src.text !== dst.text) mapping.set(src.text, dst.value);
+        else mapping.delete(src.text);
+      },
+      (src) => {
+        mapping.delete(src.text);
+      },
+      () => {
+        const candidate: Value[] = [];
+        let cursor = 0;
+        let cmp = 0;
+        for (let i = 0; i < affectedEnvs.length; i++) {
+          const val =
+            mapping.size === 0
+              ? affectedEnvs[i].value
+              : permuteSymStringsInValue(affectedEnvs[i].value, parsed, mapping);
+          candidate.push(val);
+          if (bestAffected !== undefined && cmp === 0) {
+            cmp = compareValues(val, bestAffected[cursor]);
+            if (cmp > 0) return;
+          }
+          cursor++;
+        }
+        for (let i = 0; i < affectedObjs.length; i++) {
+          const val =
+            mapping.size === 0
+              ? affectedObjs[i].value
+              : permuteSymStringsInValue(affectedObjs[i].value, parsed, mapping);
+          candidate.push(val);
+          if (bestAffected !== undefined && cmp === 0) {
+            cmp = compareValues(val, bestAffected[cursor]);
+            if (cmp > 0) return;
+          }
+          cursor++;
+        }
+        if (bestAffected === undefined || cmp < 0) {
+          bestAffected = candidate;
+          bestMapping = new Map(mapping);
+        }
+      },
+    );
+  }
+
+  if (bestMapping === undefined || bestMapping.size === 0) return state;
+  const winningMapping = bestMapping;
+
+  const envUpdates = affectedEnvs.map(({ id, value }) => ({
+    id,
+    value: permuteSymStringsInValue(value, parsed, winningMapping),
+  }));
+  const objUpdates = affectedObjs.map(({ id, value }) => ({
+    id,
+    value: permuteSymStringsInValue(value, parsed, winningMapping),
+  }));
+
+  return exceptByFields(state, [
+    [FIELDS.envs, (inner) => setHeapEntries(inner, envUpdates)],
+    [FIELDS.objs, (inner) => setHeapEntries(inner, objUpdates)],
+  ]);
+};
+
+interface RefinementEdgeEntry {
+  from: Value;
+  targets: Value;
+}
+
+const refinementEdgeIndexCache = new WeakMap<FunctionValue, Map<number, RefinementEdgeEntry[]>>();
+
+const getRefinementEdgeIndex = (edgePairsValue: Value): Map<number, RefinementEdgeEntry[]> => {
+  const fn = toFiniteFunction(edgePairsValue);
+  const cached = refinementEdgeIndexCache.get(fn);
+  if (cached !== undefined) return cached;
+  const index = new Map<number, RefinementEdgeEntry[]>();
+  const pairs = getList(fn);
+  for (let i = 0; i < pairs.length; i++) {
+    const pair = getList(pairs[i]);
+    if (pair.length < 2) continue;
+    const from = pair[0];
+    const targets = pair[1];
+    const hash = getValueHash(from);
+    let bucket = index.get(hash);
+    if (bucket === undefined) {
+      bucket = [];
+      index.set(hash, bucket);
+    }
+    bucket.push({ from, targets });
+  }
+  refinementEdgeIndexCache.set(fn, index);
+  return index;
+};
+
+const refinementStepHolds = (edgePairsValue: Value, from: Value, to: Value): boolean => {
+  const index = getRefinementEdgeIndex(edgePairsValue);
+  const bucket = index.get(getValueHash(from));
+  if (bucket === undefined) return false;
+  for (let i = 0; i < bucket.length; i++) {
+    if (valuesEqual(bucket[i].from, from)) {
+      return isElementOf(to, bucket[i].targets);
+    }
+  }
+  return false;
+};
+
+const refinementValueCache = new WeakMap<object, Map<string, Value>>();
+
+const evalRefinementValue = (tag: Value, state: Value, compute: () => Value): Value => {
+  if (typeof tag === "string" && isFunctionValue(state)) {
+    const stateMap = refinementValueCache.get(state);
+    const cached = stateMap?.get(tag);
+    if (cached !== undefined) return cached;
+    const computed = compute();
+    let nextMap = stateMap;
+    if (nextMap === undefined) {
+      nextMap = new Map();
+      refinementValueCache.set(state, nextMap);
+    }
+    nextMap.set(tag, computed);
+    return computed;
+  }
+  return compute();
+};
+
 export const JS_TLA_CANONICAL_OPERATORS = [
   defineContextOperator("ClockHolders", 2, (args, context) =>
     getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
   ),
+  defineContextOperator("CanonicalSymmetry", 2, (args) =>
+    canonicalSymmetry(
+      getValue(args, 0, "CanonicalSymmetry"),
+      getValue(args, 1, "CanonicalSymmetry"),
+    ),
+  ),
+  defineContextOperator("CanonicalSymHeap", 3, (args) =>
+    canonicalSymHeap(
+      getValue(args, 0, "CanonicalSymHeap"),
+      getValue(args, 1, "CanonicalSymHeap"),
+      getValue(args, 2, "CanonicalSymHeap"),
+    ),
+  ),
+  defineContextOperator("RefinementStepHolds", 3, (args) =>
+    refinementStepHolds(
+      getValue(args, 0, "RefinementStepHolds"),
+      getValue(args, 1, "RefinementStepHolds"),
+      getValue(args, 2, "RefinementStepHolds"),
+    ),
+  ),
+  {
+    ...defineLazyOperator("RefinementValue", 3, (args) =>
+      evalRefinementValue(
+        getThunk(args, 0, "RefinementValue")(),
+        getThunk(args, 1, "RefinementValue")(),
+        () => getThunk(args, 2, "RefinementValue")(),
+      ),
+    ),
+    evaluateLazy: (args: Expression[], context: Context) => {
+      const tag = evaluate(args[0], context);
+      const state = evaluate(args[1], context);
+      const evalContext =
+        context.next === NULL_STATE || context.isPrimed === true
+          ? { ...context, next: undefined, isPrimed: undefined }
+          : context;
+      return evalRefinementValue(tag, state, () => evaluate(args[2], evalContext));
+    },
+  },
   defineContextOperator("CanonicalStateOf", 3, (args, context) => {
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
