@@ -2111,9 +2111,12 @@ const areSameReferences = (left: Value[], right: Value[]) => {
 const createSameValueCheck = (isClassSensitive: boolean) => {
   const areSameValues = (left: Value[], right: Value[]) => {
     if (left === right) return true;
-    if (left.length !== right.length) return false;
-    for (let index = 0; index < left.length; index++) {
-      if (!isSame(left[index], right[index])) return false;
+    const length = left.length;
+    if (length !== right.length) return false;
+    for (let index = 0; index < length; index++) {
+      const leftItem = left[index];
+      const rightItem = right[index];
+      if (leftItem !== rightItem && !isSame(leftItem, rightItem)) return false;
     }
     return true;
   };
@@ -2151,26 +2154,49 @@ const createSameValueCheck = (isClassSensitive: boolean) => {
   const isSame = (left: Value, right: Value): boolean => {
     if (left === right) return true;
     if (typeof left !== "object" || typeof right !== "object") return false;
-    if (left.kind === "Set" && right.kind === "Set")
-      return (
-        (left.hash === 0 || right.hash === 0 || left.hash === right.hash) &&
-        areSameValues(left.elements, right.elements)
-      );
-    if (left.kind === "Function" && right.kind === "Function")
-      return (
-        // TLC's equals, compareTo and EXCEPT treat a function over an interval apart from one over an array of the same keys.
-        (!isClassSensitive ||
-          (left.functionClass === right.functionClass &&
-            (left.domain === right.domain ||
-              isIntervalDomain(left.domain) === isIntervalDomain(right.domain)))) &&
-        (left.hash === 0 || right.hash === 0 || left.hash === right.hash) &&
-        areSameValues(left.domain, right.domain) &&
-        ((left.flags & right.flags & VALUE_PAGE) !== 0 &&
-        isCanonicalPage(left) &&
-        isCanonicalPage(right)
-          ? areSamePages(left, right)
-          : areSameValues(left.range, right.range))
-      );
+    if (left.kind === "Function" && right.kind === "Function") {
+      const bothFlags = left.flags & right.flags;
+      if ((bothFlags & VALUE_TEXT_UNITS) !== 0) {
+        return (left as TextUnits).text === (right as TextUnits).text;
+      }
+      if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
+      if (
+        left.fingerprint !== 0 &&
+        right.fingerprint !== 0 &&
+        left.fingerprint !== right.fingerprint
+      ) {
+        return false;
+      }
+      if (left.shape > 0 && right.shape > 0) {
+        if (left.shape !== right.shape) return false;
+        if (isClassSensitive && left.functionClass !== right.functionClass) return false;
+        return areSameValues(left.range, right.range);
+      }
+      if (isClassSensitive) {
+        if (left.functionClass !== right.functionClass) return false;
+        if (
+          left.domain !== right.domain &&
+          isIntervalDomain(left.domain) !== isIntervalDomain(right.domain)
+        ) {
+          return false;
+        }
+      }
+      if (!areSameValues(left.domain, right.domain)) return false;
+      return (bothFlags & VALUE_PAGE) !== 0 && isCanonicalPage(left) && isCanonicalPage(right)
+        ? areSamePages(left, right)
+        : areSameValues(left.range, right.range);
+    }
+    if (left.kind === "Set" && right.kind === "Set") {
+      if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
+      if (
+        left.fingerprint !== 0 &&
+        right.fingerprint !== 0 &&
+        left.fingerprint !== right.fingerprint
+      ) {
+        return false;
+      }
+      return areSameValues(left.elements, right.elements);
+    }
     if (left.kind === "Interval" && right.kind === "Interval")
       return left.low > left.high
         ? right.low > right.high

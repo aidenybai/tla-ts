@@ -3024,32 +3024,32 @@ export const createNativePorts = (program: Program): NativePorts => {
         [STATE, func, thisValue, args, site],
       );
     }
-    const callers = heap().getCallers();
+    const h = heap();
+    const callers = h.getCallers();
     const frame = new NFrame(func, args, thisValue, site, callers);
-    heap().setCallers(frame);
-    return inFunctionRealm(func, callers, () =>
-      objectClass === "builtin" ? callBuiltin(frame) : ordinaryCall(func, thisValue, args),
-    );
+    h.setCallers(frame);
+    const prevRealmId = h.realmId;
+    const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
+    if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+    const result =
+      objectClass === "builtin" ? callBuiltin(frame) : ordinaryCall(func, thisValue, args);
+    const afterHeap = heap();
+    if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+    afterHeap.setCallers(callers);
+    return result;
   };
   const enterRealm = (id: Value) => {
-    if (id === heap().realmId) return;
-    const realms = heap().getField(FIELDS.realms);
+    const h = heap();
+    if (id === h.realmId) return;
+    const realms = h.getField(FIELDS.realms);
     const realm =
       typeof realms === "object" && realms.kind === "Function" && typeof id === "number"
         ? realms.range[id - 1]
         : undefined;
     if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
-    heap().realmId = id;
-    heap().setField("realm", getFieldOf(realm, FIELDS.intrinsics));
-    heap().setField("globalEnv", getFieldOf(realm, FIELDS.globalEnv));
-  };
-  const inFunctionRealm = (func: NObj, callers: NFrame | Value, call: () => Result) => {
-    const realmId = heap().realmId;
-    enterRealm(getFieldOf(heap().getSlots(func.id), FIELDS.realm));
-    const result = call();
-    enterRealm(realmId);
-    heap().setCallers(callers);
-    return result;
+    h.realmId = id;
+    h.setField("realm", getFieldOf(realm, FIELDS.intrinsics));
+    h.setField("globalEnv", getFieldOf(realm, FIELDS.globalEnv));
   };
   const callBuiltinKey =
     program.context.environment.substitutions.get("CallBuiltin@ESRuntime") ??
@@ -5301,10 +5301,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       return constructObjectAt(target, mergedArgs, newTarget === func ? target : newTarget, site);
     }
     if (objectClass === "builtin") {
-      const callers = heap().getCallers();
+      const h = heap();
+      const callers = h.getCallers();
       const frame = new NFrame(func, args, newTarget, site, callers, true);
-      heap().setCallers(frame);
-      return inFunctionRealm(func, callers, () => callBuiltin(frame));
+      h.setCallers(frame);
+      const prevRealmId = h.realmId;
+      const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
+      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+      const result = callBuiltin(frame);
+      const afterHeap = heap();
+      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+      afterHeap.setCallers(callers);
+      return result;
     }
     if (objectClass === "proxy") {
       if (isConstructor(func)) {
