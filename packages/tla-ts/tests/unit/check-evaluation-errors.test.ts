@@ -6832,6 +6832,24 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    ["[a : 1..11, b : 1..10]", "[a: 1..11, b: 1..10]"],
+    ["(1..8) \\X (1..5)", "(1..8 \\X 1..5)"],
+    ["[1..2 -> 1..7]", "[1..2 -> 1..7]"],
+  ])(
+    "reports the overflow of SUBSET %s before its base passes -maxSetSize, as SubsetValue#toSetEnum takes size() first",
+    async (base, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = SUBSET (${base})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 20,
+      });
+      expect(result.failure?.message).toBe(
+        `Overflow when computing the number of elements in:\nSUBSET ${printed}`,
+      );
+    },
+  );
+
   it("reports a variable read before the initial predicate assigns it like TLC", async () => {
     const result = await check({
       source:

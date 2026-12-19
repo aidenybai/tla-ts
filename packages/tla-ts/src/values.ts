@@ -4599,10 +4599,11 @@ const enumerateSet = (
       }
       return getDomainOfInterval(value);
     case "Subset": {
-      const base = getSubsetBase(value);
-      if (base.length > MAXIMUM_ENUMERATED_SUBSET_BASE) {
+      // TLC's SubsetValue#toSetEnum takes size() before it enumerates the base, so an overflow precedes the base's -maxSetSize failure.
+      if (getSubsetBaseSize(value) > MAXIMUM_ENUMERATED_SUBSET_BASE) {
         throw createAttemptError(describeOverflow, value);
       }
+      const base = getSubsetBase(value);
       if (2 ** base.length > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
       return getSortedSubsets(base, value.cost?.node);
     }
