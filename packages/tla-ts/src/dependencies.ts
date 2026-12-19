@@ -17,7 +17,10 @@ import {
   type DeferredBodyGroup,
   getBuiltBody,
   getDeferredBodyGroup,
+  getLazyBodiesGroup,
+  getLazyBodiesTree,
   getLazyStoredBody,
+  type LazyBodies,
   type LazyStoredCode,
 } from "./lazy-body";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
@@ -64,7 +67,7 @@ const getFactExpressions = (definition: Definition, environment: DefinitionNames
   environment.bodyValues.has(definition.body) ? [] : getDefinitionExpressions(definition);
 
 export interface DefinitionFacts {
-  ids: Map<Definition, number>;
+  ids: ReadonlyMap<Definition, number>;
   definitions: readonly Definition[];
   rows: Uint32Array;
   words: number;
@@ -92,7 +95,7 @@ interface WalkedBodies {
 }
 
 interface EffectRows {
-  ids: Map<Definition, number>;
+  ids: ReadonlyMap<Definition, number>;
   effects: Uint32Array;
   rows: Uint32Array;
   local: Uint32Array;
@@ -1332,6 +1335,109 @@ export interface CachedFactsImage {
   readonly hasEffectful: boolean;
 }
 
+class DefinitionIdMap implements ReadonlyMap<Definition, number> {
+  readonly #own = new Map<Definition, number>();
+  readonly #definitions: Definition[];
+  #lazyGroup: LazyBodies | undefined = undefined;
+  #lazyBase = -1;
+  #lazyLen = 0;
+  #ownHasLazy = false;
+
+  constructor(definitions: Definition[]) {
+    this.#definitions = definitions;
+  }
+
+  add(definition: Definition): void {
+    const group = getLazyBodiesGroup(definition);
+    if (group !== undefined) {
+      const tree = getLazyBodiesTree(definition, group);
+      if (
+        this.#lazyGroup === undefined &&
+        tree === 0 &&
+        (!this.#ownHasLazy || !this.#own.has(definition))
+      ) {
+        this.#lazyGroup = group;
+        this.#lazyBase = this.#definitions.length;
+        this.#lazyLen = 1;
+        this.#definitions.push(definition);
+        return;
+      }
+      if (
+        this.#lazyGroup === group &&
+        tree === this.#lazyLen &&
+        (!this.#ownHasLazy || !this.#own.has(definition))
+      ) {
+        this.#lazyLen++;
+        this.#definitions.push(definition);
+        return;
+      }
+    }
+    if (!this.has(definition)) {
+      if (group !== undefined) this.#ownHasLazy = true;
+      this.#own.set(definition, this.#definitions.length);
+      this.#definitions.push(definition);
+    }
+  }
+
+  get size(): number {
+    return this.#definitions.length;
+  }
+
+  get(definition: Definition): number | undefined {
+    const group = this.#lazyGroup;
+    if (group !== undefined) {
+      const tree = getLazyBodiesTree(definition, group);
+      if (tree >= 0 && tree < this.#lazyLen) {
+        const id = this.#lazyBase + tree;
+        if (this.#definitions[id] === definition) return id;
+      }
+    }
+    return this.#own.get(definition);
+  }
+
+  has(definition: Definition): boolean {
+    const group = this.#lazyGroup;
+    if (group !== undefined) {
+      const tree = getLazyBodiesTree(definition, group);
+      if (
+        tree >= 0 &&
+        tree < this.#lazyLen &&
+        this.#definitions[this.#lazyBase + tree] === definition
+      ) {
+        return true;
+      }
+    }
+    return this.#own.has(definition);
+  }
+
+  *keys(): MapIterator<Definition> {
+    const defs = this.#definitions;
+    for (let i = 0; i < defs.length; i++) yield defs[i];
+  }
+
+  *values(): MapIterator<number> {
+    const len = this.#definitions.length;
+    for (let i = 0; i < len; i++) yield i;
+  }
+
+  *entries(): MapIterator<[Definition, number]> {
+    const defs = this.#definitions;
+    for (let i = 0; i < defs.length; i++) yield [defs[i], i];
+  }
+
+  [Symbol.iterator](): MapIterator<[Definition, number]> {
+    return this.entries();
+  }
+
+  forEach(
+    callback: (value: number, key: Definition, map: ReadonlyMap<Definition, number>) => void,
+    thisArg?: unknown,
+  ): void {
+    const defs = this.#definitions;
+    for (let i = 0; i < defs.length; i++) callback.call(thisArg, i, defs[i], this);
+  }
+}
+
 export const createDefinitionFacts = (
   environment: DefinitionNames,
   assumptions: Expression[],
@@ -1343,29 +1449,22 @@ export const createDefinitionFacts = (
   onCachedFacts?: (facts: CachedFactsImage) => void,
 ): DefinitionFacts => {
   const definitions: Definition[] = [];
-  const ids = new Map<Definition, number>();
+  const ids = new DefinitionIdMap(definitions);
   const envDefs = environment.definitions as Map<string, Definition> & {
     forEachValue?: (visit: (definition: Definition) => void) => void;
   };
   if (envDefs.forEachValue !== undefined) {
     envDefs.forEachValue((definition) => {
-      if (!ids.has(definition)) {
-        ids.set(definition, definitions.length);
-        definitions.push(definition);
-      }
+      ids.add(definition);
     });
   } else {
     for (const definition of environment.definitions.values()) {
-      if (!ids.has(definition)) {
-        ids.set(definition, definitions.length);
-        definitions.push(definition);
-      }
+      ids.add(definition);
     }
   }
   for (const [name, replaced] of environment.replacedDefinitions) {
-    if (environment.builtins.get(name)?.isReplacedBodyAnalyzed === true && !ids.has(replaced)) {
-      ids.set(replaced, definitions.length);
-      definitions.push(replaced);
+    if (environment.builtins.get(name)?.isReplacedBodyAnalyzed === true) {
+      ids.add(replaced);
     }
   }
   const words = 1 + ((environment.variables.length + 31) >>> 5);
