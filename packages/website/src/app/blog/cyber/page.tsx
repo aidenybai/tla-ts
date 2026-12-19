@@ -256,6 +256,7 @@ const Page = () => (
       >
         December 19, 2026
       </Article.Byline>
+      <Article.Listen src="/cyber.mp3" duration={483} />
       <Article.Body>
         <Article.Paragraph isItalic>
           Before we start, I tend to ramble. I’ve tried to clean it up for cohesion with Claude, but
