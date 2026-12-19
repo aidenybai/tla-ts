@@ -85,6 +85,7 @@ const MODELED_GLOBALS = new Set([
   "atob",
   "btoa",
   "Headers",
+  "Response",
   "Buffer",
 ]);
 
