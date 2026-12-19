@@ -927,6 +927,7 @@ const compileJsTlaEntry = async (
   path: string,
   options: EntryOptions,
   allowSaveEntryCache: boolean,
+  releaseParsedFiles: (() => void) | undefined,
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
@@ -1034,6 +1035,7 @@ const compileJsTlaEntry = async (
     (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
       ...options,
       system,
+      releaseParsedFiles,
       compiledText: text,
     });
   const spec = model.isScript
@@ -1233,7 +1235,9 @@ const compileTypeScriptFileUncached = (
 ): Promise<CompiledInput> =>
   import("../typescript/program").then((program) =>
     program
-      .shareParsedFiles(() => compileJsTlaEntry(resolvedPath, options, allowSaveEntryCache))
+      .shareParsedFiles((releaseParsedFiles) =>
+        compileJsTlaEntry(resolvedPath, options, allowSaveEntryCache, releaseParsedFiles),
+      )
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
           ? compileRejection(resolvedPath, error)
