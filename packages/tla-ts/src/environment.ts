@@ -3839,6 +3839,7 @@ export const createEnvironment = (
     unchangedWrappers: new WeakMap(),
     enabledUnchangedWrappers: new WeakMap(),
     isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
+    programCodeCacheKey,
   };
   if (exportChecks?.tables instanceof ExportTables) {
     environment.releaseExportInput = exportChecks.tables.createRelease(environment);

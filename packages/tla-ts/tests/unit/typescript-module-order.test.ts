@@ -566,4 +566,58 @@ describe("reuse immutable per-module compilation units soundly", () => {
       rmSync(directory, { recursive: true, force: true });
     }
   });
+
+  it("caches .tls startup snapshots, invalidates on file edits, and bypasses when disabled", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
+    const units = join(directory, "units");
+    const run = (extraEnv: Record<string, string | undefined> = {}) =>
+      spawnSync(
+        process.execPath,
+        [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_UNIT_DIR: units,
+            ...extraEnv,
+          },
+        },
+      );
+    const listTls = () =>
+      readdirSync(units, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && extname(entry.name) === ".tls")
+        .map((entry) => entry.name);
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 2;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet x = 0;\nexport const step = () => { if (x < limit) x += 1; };\nexport const inv = () => x <= limit;\n',
+      );
+      const disabled = run({ TLA_TS_NO_MODULE_UNITS: "1" });
+      expect([disabled.status, disabled.stderr]).toEqual([0, ""]);
+      expect(disabled.stdout).toContain("3 distinct states found");
+
+      const first = run();
+      expect([first.status, first.stderr]).toEqual([0, ""]);
+      expect(first.stdout).toContain("3 distinct states found");
+      const tlsAfter1 = listTls();
+      expect(tlsAfter1.length).toBe(1);
+
+      const second = run();
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("3 distinct states found");
+      expect(listTls()).toEqual(tlsAfter1);
+
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 4;\n");
+      const third = run();
+      expect([third.status, third.stderr]).toEqual([0, ""]);
+      expect(third.stdout).toContain("5 distinct states found");
+      expect(listTls().length).toBe(2);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
 });
