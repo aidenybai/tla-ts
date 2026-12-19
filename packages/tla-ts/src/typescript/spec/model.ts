@@ -2582,11 +2582,11 @@ const planModel = (
       const strayed =
         returns === undefined
           ? ""
-          : `\n     ELSE IF r # {} THEN LET v == CHOOSE v \\in r : TRUE\n                             m == ${JSON.stringify(`${shownName} returns `)} \\o ${calls}[v].returned \\o ${JSON.stringify(`, outside its return type ${returns.written}`)}\n                         IN <<m, TRUE, ${shownArguments}, m>>`;
+          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} returns `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} throws: `)} \\o m>>${strayed}\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} throws: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o m>>${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const declared = exported.get(name)?.node;
@@ -2594,7 +2594,7 @@ const planModel = (
         declared === undefined
           ? ""
           : `, at |-> ${JSON.stringify(`${declared.getSourceFile().fileName}:${declared.getSourceFile().getLineAndCharacterOfPosition(declared.getStart()).line + 1}`)}`;
-      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location}]) ELSE PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
+      const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location}]) ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
         checkSteps.push(

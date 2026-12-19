@@ -1944,7 +1944,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     });
   });
 
-  describe("fails where a function returns a value outside its declared return type", () => {
+  describe("notes where a function returns a value outside its declared return type", () => {
     const getReturned = (directory: string, file: string, call: string) =>
       spawnSync(
         process.execPath,
@@ -1962,36 +1962,124 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
         "export const first = (xs: string[]): string => xs[0];\n",
         "first([])",
         "undefined",
-        '"first returns undefined, outside its return type string"\n[function |-> "first", arguments |-> <<<<>>>>, at |-> "first.ts:1"]',
+        '"first returns undefined, outside its declared return type string"',
       ],
       [
         "point.ts",
         "export interface Point { x: number; y: number }\nexport const point = (x: number): Point => ({ x }) as Point;\n",
         "point(-3)",
         '{"x":-3}',
-        '"point returns an object, outside its return type Point"\n[function |-> "point", arguments |-> <<-3>>, at |-> "point.ts:2"]',
+        '"point returns an object, outside its declared return type Point"',
       ],
       [
         "pick.ts",
         'export const pick = (x: string): "a" | "b" => x as "a" | "b";\n',
         'pick("")',
         '""',
-        '"pick returns \\"\\", outside its return type \\"a\\" | \\"b\\""\n[function |-> "pick", arguments |-> <<"">>, at |-> "pick.ts:1"]',
+        '"pick returns \\"\\", outside its declared return type \\"a\\" | \\"b\\""',
       ],
       [
         "first.js",
         "/** @param {string[]} xs @returns {string} */\nexport const first = (xs) => xs[0];\n",
         "first([])",
         "undefined",
-        '"first returns undefined, outside its return type string"\n[function |-> "first", arguments |-> <<<<>>>>, at |-> "first.js:2"]',
+        '"first returns undefined, outside its declared return type string"',
       ],
     ])("agrees with Node on %s", (file, source, call, returned, shown) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, file), source);
       expect(getReturned(directory, file, call)).toBe(returned);
       const result = runCli(directory, [file]);
-      expect(result.status).toBe(10);
+      expect(result.status).toBe(0);
       expect(result.stdout).toContain(shown);
+    });
+
+    const CHANNEL = `const TypeId = "~channel";
+export interface Variance<Out, Done> {
+  readonly _Out: (_: never) => Out;
+  readonly _OutDone: (_: never) => Done;
+}
+export interface Channel<Out, Done> {
+  readonly [TypeId]: Variance<Out, Done>;
+}
+const ChannelProto = { [TypeId]: { _Out: (value: never) => value } };
+export const channel = (tag: "a" | "b"): Channel<string, number> =>
+  Object.assign(Object.create(ChannelProto), { tag });
+`;
+
+    it.each([
+      [
+        "channel.ts",
+        CHANNEL,
+        "channel",
+        '"_OutDone" in channel("a")["~channel"]',
+        "false",
+        '"channel returns an object, outside its declared return type Channel<string, number>"',
+      ],
+      [
+        "logger.ts",
+        `const TypeId = "~logger";
+export interface Logger {
+  readonly [TypeId]: typeof TypeId;
+  log(message: string): string;
+}
+const LoggerProto = {
+  [TypeId]: { _Message: (value: unknown) => value },
+  log(message: string) {
+    return message;
+  },
+};
+export const logger = (prefix: "a" | "b"): Logger => Object.assign(Object.create(LoggerProto), { prefix });
+`,
+        "logger",
+        'typeof logger("a")["~logger"]',
+        "object",
+        '"logger returns an object, outside its declared return type Logger"',
+      ],
+      [
+        "bytes.ts",
+        `const TypeId = "~brand";
+export interface Brand<in out Key extends string> {
+  readonly [TypeId]: { readonly [K in Key]: Key };
+}
+export type Bytes = bigint & Brand<"Bytes">;
+export const bytes = (count: 1 | 2): Bytes => BigInt(count) as Bytes;
+`,
+        "bytes",
+        'typeof bytes(1) + " " + ("~brand" in Object(bytes(1)))',
+        "bigint false",
+        '"bytes returns a BigInt, outside its declared return type Bytes"',
+      ],
+    ])(
+      "notes %s, whose prototype or cast leaves its declared type unmet",
+      (file, source, imported, probe, probed, shown) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, file), source);
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            `import { ${imported} } from "./${file}"; console.log(${probe});`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stdout.trim()).toBe(probed);
+        const result = runCli(directory, [file]);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(shown);
+      },
+    );
+
+    it("fails a function that reads a property its type declares but its value lacks", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "channel.ts"),
+        `${CHANNEL}export const done = (tag: "a" | "b"): number => channel(tag)["~channel"]._OutDone(undefined as never);\n`,
+      );
+      const result = runCli(directory, ["channel.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"done throws: TypeError');
     });
 
     it("passes a function whose declared return type allows what it returns", () => {
@@ -2056,6 +2144,25 @@ export const flatten = <A>(self: Maybe<Maybe<A>>): Maybe<A> => (self instanceof 
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("type predicates as the type tests they declare");
     });
+
+    it("keeps a missing property out of what a type predicate declares", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "named.ts"),
+        `export interface Named {
+  readonly name: string;
+}
+export const describe = (
+  value: 1 | 2,
+  isNamed: (value: 1 | 2) => value is (1 | 2) & Named,
+): "anonymous" => (isNamed(value) ? "named" : "anonymous") as "anonymous";
+`,
+      );
+      const result = runCli(directory, ["named.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("type predicates as the type tests they declare");
+      expect(result.stdout).not.toContain("outside its declared return type");
+    });
   });
 
   describe("prints a GitHub annotation for each failing export with -github", () => {
@@ -2064,7 +2171,7 @@ export const flatten = <A>(self: Maybe<Maybe<A>>): Maybe<A> => (self instanceof 
       mkdirSync(join(directory, "lib"));
       writeFileSync(
         join(directory, "lib", "first.ts"),
-        "\nexport const first = (xs: string[]): string => xs[0];\n",
+        "\nexport const first = (xs: string[]): number => xs[0].length;\n",
       );
       writeFileSync(
         join(directory, "entry.ts"),
@@ -2073,7 +2180,7 @@ export const flatten = <A>(self: Maybe<Maybe<A>>): Maybe<A> => (self instanceof 
       const result = runCli(directory, ["-github", "entry.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout.split("\n").filter((line) => line.startsWith("::"))).toEqual([
-        "::error file=lib/first.ts,line=2,title=tla-ts%3A first::first returns undefined, outside its return type string%0AArguments: <<<<>>>>",
+        "::error file=lib/first.ts,line=2,title=tla-ts%3A first::first throws: TypeError: Cannot read properties of undefined (reading 'length')%0AArguments: <<<<>>>>",
       ]);
     });
 
