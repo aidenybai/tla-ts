@@ -1742,7 +1742,7 @@ export const createSearch = (
     environment,
   );
   const invariants = [...checkedInvariants, ...runtimeChecks];
-  // Deviation from TLC: a constraint whose literal body has a [Mod] value, or that a substituted name reaches, throws a ClassCastException.
+  // Deviation from TLC: SpecProcessor#processConstraints and #processActionConstraints make a constraint's body hold its OpDefNode, so a literal body, one a [Mod] value gives or one a substituted name reaches, throws a ClassCastException.
   const namedConstraints = getNamedExpressions(
     "constraint",
     [...config.constraints, ...getModuleOperators("constraint").map((operator) => operator.name)],
