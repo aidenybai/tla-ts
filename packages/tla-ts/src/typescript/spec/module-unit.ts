@@ -1,3 +1,5 @@
+import type { CachedFactsImage } from "../../dependencies";
+import { CODE_KINDS } from "../../lazy-body";
 import type { CodeRows } from "./code-store";
 import type { ShippedLayout } from "./code-tree";
 import type { ResolutionFailure } from "./resolve";
@@ -7,6 +9,7 @@ export const UNIT_FORMAT_VERSION = 4;
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
 const PROG_MAGIC = 0x31504c54; // "TLP1" little-endian
+const FACTS_MAGIC = 0x31464c54; // "TLF1" little-endian
 
 export interface ParsedFileSpecifier {
   readonly text: string;
@@ -835,6 +838,62 @@ export interface CompiledProgramImage {
   readonly envReads: readonly (readonly [string, string | undefined])[];
 }
 
+const QUALIFIED_BANG_RE = /^[A-Za-z0-9_]+(?:![A-Za-z0-9_]+)+$/;
+const WHITESPACE_RE = /\s/;
+const WIDE_CHAR_RE = /[^\u0000-\u007f]/;
+
+const computeSimpleCheckFlags = (rows: CodeRows): number => {
+  const texts = rows.texts;
+  const textCount = texts.length;
+  let hasAnyBang = false;
+  let hasAnyWide = false;
+  let hasAnyDeserializer = false;
+  let textHasBang: Uint8Array | undefined;
+  let textIsWide: Uint8Array | undefined;
+  let textIsDeserializer: Uint8Array | undefined;
+  for (let i = 0; i < textCount; i++) {
+    const text = texts[i];
+    const len = text.length;
+    const bang = text.indexOf("!");
+    if (bang > 0 && bang + 1 < len && QUALIFIED_BANG_RE.test(text) && !WHITESPACE_RE.test(text)) {
+      hasAnyBang = true;
+      textHasBang ??= new Uint8Array(textCount);
+      textHasBang[i] = 1;
+    }
+    if (WIDE_CHAR_RE.test(text)) {
+      hasAnyWide = true;
+      textIsWide ??= new Uint8Array(textCount);
+      textIsWide[i] = 1;
+    }
+    if (
+      (len === 15 && text === "JsonDeserialize") ||
+      (len === 17 && text === "ndJsonDeserialize")
+    ) {
+      hasAnyDeserializer = true;
+      textIsDeserializer ??= new Uint8Array(textCount);
+      textIsDeserializer[i] = 1;
+    }
+  }
+  if (!hasAnyBang && !hasAnyWide && !hasAnyDeserializer) return 1;
+  const kinds = rows.kinds;
+  const names = rows.names;
+  const size = kinds.length;
+  let isWide = false;
+  for (let node = 0; node < size; node++) {
+    const kind = kinds[node];
+    if (kind === CODE_KINDS.Identifier) {
+      if (textHasBang !== undefined && textHasBang[names[node]] === 1) return 3;
+    } else if (kind === CODE_KINDS.Apply) {
+      const nameId = names[node];
+      if (textHasBang !== undefined && textHasBang[nameId] === 1) return 3;
+      if (textIsDeserializer !== undefined && textIsDeserializer[nameId] === 1) isWide = true;
+    } else if (kind === CODE_KINDS.String) {
+      if (textIsWide !== undefined && textIsWide[names[node]] === 1) isWide = true;
+    }
+  }
+  return isWide ? 2 : 1;
+};
+
 export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Array => {
   const partCount = image.parts.length;
   const partCodes = new Int32Array(partCount);
@@ -911,7 +970,7 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   view.setInt32(44, encodedStrings.blob.byteLength, true);
   view.setInt32(48, envCount, true);
   view.setInt32(52, regionsJsonBytes.byteLength, true);
-  view.setInt32(56, 0, true);
+  view.setInt32(56, computeSimpleCheckFlags(image.rows), true);
   view.setInt32(60, 0, true);
 
   let pos = 64;
@@ -959,6 +1018,7 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
   const blobByteLength = view.getInt32(44, true);
   const envCount = view.getInt32(48, true);
   const regionsByteLength = view.getInt32(52, true);
+  const simpleCheckFlags = view.getInt32(56, true);
 
   let pos = 64;
   const kinds = readUint8Slice(buf, pos, nodeCount);
@@ -1021,6 +1081,7 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
       operands,
       texts: rowTexts,
       hasNonTlcNumber,
+      simpleCheckFlags,
     },
     parts,
     shipped: {
@@ -1086,8 +1147,189 @@ export const saveCompiledProgramImage = (key: string, image: CompiledProgramImag
   }
 };
 
+export const encodeCachedFactsImage = (image: CachedFactsImage): Uint8Array => {
+  const hasShown = image.shownExcept !== null;
+  const shownLen = hasShown ? image.shownExcept.length : 0;
+  let totalBytes = 40;
+  totalBytes += image.local.byteLength;
+  totalBytes += image.rows.byteLength;
+  totalBytes += image.effects.byteLength;
+  totalBytes += image.letStarts.byteLength;
+  totalBytes += image.letEffects.byteLength;
+  totalBytes += align4(shownLen);
+
+  const out = new Uint8Array(totalBytes);
+  const view = new DataView(out.buffer);
+  view.setInt32(0, FACTS_MAGIC, true);
+  view.setInt32(4, UNIT_FORMAT_VERSION, true);
+  view.setInt32(8, image.definitionCount, true);
+  view.setInt32(12, image.words, true);
+  view.setInt32(16, image.letEffects.length, true);
+  view.setInt32(20, hasShown ? shownLen : -1, true);
+  view.setInt32(24, image.hasTlcEval ? 1 : 0, true);
+  view.setInt32(28, image.hasEffectful ? 1 : 0, true);
+  view.setInt32(32, 0, true);
+  view.setInt32(36, 0, true);
+
+  let pos = 40;
+  const writeTyped = (src: ArrayBufferView) => {
+    out.set(new Uint8Array(src.buffer, src.byteOffset, src.byteLength), pos);
+    pos = align4(pos + src.byteLength);
+  };
+  writeTyped(image.local);
+  writeTyped(image.rows);
+  writeTyped(image.effects);
+  writeTyped(image.letStarts);
+  writeTyped(image.letEffects);
+  if (image.shownExcept !== null) {
+    out.set(image.shownExcept, pos);
+  }
+  return out;
+};
+
+const readUint32Slice = (buf: Uint8Array, offset: number, length: number): Uint32Array => {
+  const byteOffset = buf.byteOffset + offset;
+  if ((byteOffset & 3) === 0) return new Uint32Array(buf.buffer, byteOffset, length);
+  const copy = new Uint8Array(length * 4);
+  copy.set(buf.subarray(offset, offset + length * 4));
+  return new Uint32Array(copy.buffer);
+};
+
+export const decodeCachedFactsImage = (buf: Uint8Array): CachedFactsImage | undefined => {
+  if (buf.byteLength < 40) return undefined;
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if (view.getInt32(0, true) !== FACTS_MAGIC) return undefined;
+  if (view.getInt32(4, true) !== UNIT_FORMAT_VERSION) return undefined;
+  const definitionCount = view.getInt32(8, true);
+  const words = view.getInt32(12, true);
+  const letCount = view.getInt32(16, true);
+  const shownLen = view.getInt32(20, true);
+  const hasTlcEval = view.getInt32(24, true) !== 0;
+  const hasEffectful = view.getInt32(28, true) !== 0;
+  const rowCount = definitionCount * words;
+  const expectedMin =
+    40 + rowCount * 4 * 2 + definitionCount * 4 * 2 + letCount * 4 + (shownLen > 0 ? shownLen : 0);
+  if (buf.byteLength < expectedMin) return undefined;
+
+  let pos = 40;
+  const local = readUint32Slice(buf, pos, rowCount);
+  pos += rowCount * 4;
+  const rows = readUint32Slice(buf, pos, rowCount);
+  pos += rowCount * 4;
+  const effects = readUint32Slice(buf, pos, definitionCount);
+  pos += definitionCount * 4;
+  const letStarts = readInt32Slice(buf, pos, definitionCount);
+  pos += definitionCount * 4;
+  const letEffects = readUint32Slice(buf, pos, letCount);
+  pos += letCount * 4;
+  const shownExcept = shownLen >= 0 ? readUint8Slice(buf, pos, shownLen) : null;
+  return {
+    definitionCount,
+    words,
+    local,
+    rows,
+    effects,
+    letStarts,
+    letEffects,
+    shownExcept,
+    hasTlcEval,
+    hasEffectful,
+  };
+};
+
+const MAX_MEMORY_FACTS = 8;
+const memoryFacts = new Map<string, WeakRef<CachedFactsImage>>();
+
+export const loadCachedFactsImage = (key: string): CachedFactsImage | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const inMemory = memoryFacts.get(key)?.deref();
+  if (inMemory !== undefined) return inMemory;
+  if (memoryFacts.has(key)) memoryFacts.delete(key);
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlf`);
+  try {
+    const raw = builtins.fs.readFileSync(filePath);
+    const image = decodeCachedFactsImage(raw);
+    if (image === undefined) return undefined;
+    if (memoryFacts.size >= MAX_MEMORY_FACTS) {
+      const oldest = memoryFacts.keys().next().value;
+      if (oldest !== undefined) memoryFacts.delete(oldest);
+    }
+    memoryFacts.set(key, new WeakRef(image));
+    return image;
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveCachedFactsImage = (key: string, image: CachedFactsImage): void => {
+  if (!areModuleUnitsEnabled()) return;
+  if (memoryFacts.size >= MAX_MEMORY_FACTS) {
+    const oldest = memoryFacts.keys().next().value;
+    if (oldest !== undefined) memoryFacts.delete(oldest);
+  }
+  memoryFacts.set(key, new WeakRef(image));
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tlf`);
+  try {
+    if (builtins.fs.existsSync(filePath)) return;
+    writeAtomic(builtins, filePath, encodeCachedFactsImage(image));
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
+const MAX_MEMORY_DOM = 4;
+const memoryDom = new Map<string, string>();
+
+export const loadCachedDomTablesJson = (key: string): string | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  const inMemory = memoryDom.get(key);
+  if (inMemory !== undefined) return inMemory;
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return undefined;
+  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tld`);
+  try {
+    const json = builtins.fs.readFileSync(filePath, "utf8");
+    if (memoryDom.size >= MAX_MEMORY_DOM) {
+      const oldest = memoryDom.keys().next().value;
+      if (oldest !== undefined) memoryDom.delete(oldest);
+    }
+    memoryDom.set(key, json);
+    return json;
+  } catch {
+    return undefined;
+  }
+};
+
+export const saveCachedDomTablesJson = (key: string, json: string): void => {
+  if (!areModuleUnitsEnabled()) return;
+  if (memoryDom.size >= MAX_MEMORY_DOM) {
+    const oldest = memoryDom.keys().next().value;
+    if (oldest !== undefined) memoryDom.delete(oldest);
+  }
+  memoryDom.set(key, json);
+  const builtins = getNodeBuiltins();
+  if (builtins === undefined) return;
+  const dir = getUnitDir(builtins);
+  if (!ensureDir(builtins, dir)) return;
+  const filePath = builtins.path.join(dir, `${key}.tld`);
+  try {
+    if (builtins.fs.existsSync(filePath)) return;
+    writeAtomic(builtins, filePath, encodeUtf8(json));
+  } catch {
+    // Content-addressed store is best-effort; ignore disk errors.
+  }
+};
+
 export const clearMemoryModuleUnits = (): void => {
   memoryUnits.clear();
   memoryMeta.clear();
   memoryPrograms.clear();
+  memoryFacts.clear();
+  memoryDom.clear();
 };

@@ -50,6 +50,13 @@ import {
   type StartupModule,
   type StartupSubstitute,
 } from "./evaluate";
+import {
+  areModuleUnitsEnabled,
+  hashString,
+  loadCachedFactsImage,
+  saveCachedFactsImage,
+  UNIT_FORMAT_VERSION,
+} from "./typescript/spec/module-unit";
 import { hasShownExcept, isEvaluatedAtStartup, isImpureDefinition } from "./dependencies";
 import { getIsCodeGenerationAllowed } from "./codegen";
 import {
@@ -3285,6 +3292,59 @@ export const createEnvironment = (
     variables,
     linkOrder.flatMap((linked) => linked.module.variables.map((variable) => variable.name)),
   );
+  const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
+  const programCodeCacheKey = order.getPreparedModule("ProgramCode")?.layout?.cacheKey;
+  let factsCacheKey: string | undefined;
+  let loadedCachedFacts: ReturnType<typeof loadCachedFactsImage>;
+  const isStandardProgramLink =
+    root.name === "Program" &&
+    root.definitions.length === 1 &&
+    root.definitions[0].name === "RootOrder" &&
+    linkOrder.every(
+      (linked) =>
+        linked.module.name === "Program" ||
+        linked.module.name === "ProgramCode" ||
+        runtimeModules.has(linked.module.name) ||
+        getStandardModule(linked.module.name) !== undefined,
+    );
+  if (
+    programCodeCacheKey !== undefined &&
+    isStandardProgramLink &&
+    options.localFacts === undefined &&
+    options.onLocalFacts === undefined &&
+    areModuleUnitsEnabled()
+  ) {
+    const keyParts: string[] = [
+      "facts",
+      String(UNIT_FORMAT_VERSION),
+      programCodeCacheKey,
+      root.name,
+      String(definitions.size),
+      String(replacedDefinitions.size),
+      String(assumptions.length),
+      variables.join(","),
+      ...linkOrder
+        .filter((linked) => linked.module.name !== "ProgramCode")
+        .map((linked) => `${linked.module.name}:${linked.module.definitions.length}`),
+      ...[...substitutions.entries()]
+        .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(([k, v]) => `s:${k}=${v}`),
+      ...[...constants.keys()].toSorted().map((k) => `c:${k}`),
+      ...[...theorems.keys()].toSorted().map((k) => `t:${k}`),
+      ...[...replacedDefinitions.keys()].toSorted().map((k) => `r:${k}`),
+      ...[...originalNames.entries()]
+        .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(([k, v]) => `o:${k}=${v}`),
+      ...[...builtins.entries()]
+        .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(
+          ([k, b]) =>
+            `b:${k}:${b.name}:${b.arity}:${b.isStateLevel ? 1 : 0}:${b.isActionLevel ? 1 : 0}:${b.isLevelConstant ? 1 : 0}:${b.isReplacedBodyAnalyzed ? 1 : 0}`,
+        ),
+    ];
+    factsCacheKey = hashString(keyParts.join("\0"));
+    loadedCachedFacts = loadCachedFactsImage(factsCacheKey);
+  }
   const facts = createDefinitionFacts(
     {
       definitions,
@@ -3304,6 +3364,10 @@ export const createEnvironment = (
     [...letOwners],
     options.localFacts,
     options.onLocalFacts,
+    loadedCachedFacts,
+    factsCacheKey !== undefined && loadedCachedFacts === undefined
+      ? (computed) => saveCachedFactsImage(factsCacheKey, computed)
+      : undefined,
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
@@ -3389,7 +3453,7 @@ export const createEnvironment = (
     }),
     instances: instanceLevels.instances,
     recursiveSections,
-    runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    runtimeModules,
     getLetOrder: order.getLetOrder,
     definitionThunks: new WeakSet(),
     recursiveLetBodies: new WeakSet(),

@@ -442,6 +442,12 @@ export const resolveAcceptedModule = (
       }
     }
     const isSimpleKey = !hasKeySuffixBang && !hasImportedBang;
+    const prechecked = code.simpleCheckFlags;
+    if (isSimpleKey && prechecked !== undefined && prechecked !== 0) {
+      if (prechecked === 3) return false;
+      if (prechecked === 2) isWide = true;
+      return true;
+    }
     let hasAnyBang = false;
     let hasAnyWide = false;
     let hasAnyDeserializer = false;

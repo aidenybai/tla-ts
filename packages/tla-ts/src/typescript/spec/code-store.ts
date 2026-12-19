@@ -35,6 +35,7 @@ export interface CodeRows {
   operands: Int32Array;
   texts: readonly string[];
   hasNonTlcNumber?: boolean;
+  simpleCheckFlags?: number;
 }
 
 export const shareCodeRows = (rows: CodeRows): CodeRows => ({
@@ -167,6 +168,7 @@ export class CodeStore {
   size = 0;
   operandSize = 0;
   hasNonTlcNumber = false;
+  simpleCheckFlags = 0;
   texts: string[] = [];
   readonly textIds = new Map<string, number>();
   readonly smallNumIds = new Int32Array(4096).fill(-1);
@@ -534,6 +536,7 @@ export const installCodeStore = (rows?: CodeRows) => {
     store.texts = Array.isArray(rows.texts) ? (rows.texts as string[]) : Array.from(rows.texts);
     store.hasNonTlcNumber =
       rows.hasNonTlcNumber !== undefined ? rows.hasNonTlcNumber : !store.scanEveryNumberTlc();
+    store.simpleCheckFlags = rows.simpleCheckFlags ?? 0;
   }
   return store;
 };
