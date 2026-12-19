@@ -1572,6 +1572,8 @@ export interface StartupValuesImage {
   readonly count: number;
   readonly addedStrings: readonly string[];
   readonly valueFlags: number;
+  readonly initialStateCount: number;
+  readonly initialStateWidth: number;
 }
 
 export const computeStartupCacheKey = (
@@ -1610,7 +1612,7 @@ export const loadStartupValuesImage = (key: string): StartupValuesImage | undefi
     if (pos + metaLen > raw.byteLength) return undefined;
     const meta: unknown = JSON.parse(decodeUtf8(raw, pos, metaLen));
     if (typeof meta !== "object" || meta === null) return undefined;
-    const record = meta as { e?: unknown; c?: unknown; f?: unknown };
+    const record = meta as { e?: unknown; c?: unknown; f?: unknown; is?: unknown; iw?: unknown };
     if (!Array.isArray(record.e) || typeof record.c !== "number") return undefined;
     pos = align4(pos + metaLen);
     if (pos + wordsCount * 4 > raw.byteLength) return undefined;
@@ -1624,6 +1626,8 @@ export const loadStartupValuesImage = (key: string): StartupValuesImage | undefi
       count: record.c,
       addedStrings: decoded.groups[1],
       valueFlags: typeof record.f === "number" ? record.f : 0,
+      initialStateCount: typeof record.is === "number" ? record.is : 0,
+      initialStateWidth: typeof record.iw === "number" ? record.iw : 0,
     };
   } catch {
     return undefined;
@@ -1640,7 +1644,13 @@ export const saveStartupValuesImage = (key: string, image: StartupValuesImage): 
   try {
     if (builtins.fs.existsSync(filePath)) return;
     const metaBytes = encodeUtf8(
-      JSON.stringify({ e: image.entries, c: image.count, f: image.valueFlags }),
+      JSON.stringify({
+        e: image.entries,
+        c: image.count,
+        f: image.valueFlags,
+        is: image.initialStateCount,
+        iw: image.initialStateWidth,
+      }),
     );
     const encodedStrings = encodeStringGroups([image.strings, image.addedStrings]);
     const totalSize =
