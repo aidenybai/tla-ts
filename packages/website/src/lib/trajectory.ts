@@ -31,23 +31,61 @@ export interface StepLabel {
   details: string;
 }
 
+type ToolKind = "read" | "search" | "edit" | "write" | "command" | "fetch" | "web-search";
+
 const REPORT_TOOL = "SubagentHandback";
-const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
-const SEARCH_TOOLS = new Set(["Grep", "Glob"]);
-const WEB_TOOLS = new Set(["WebFetch", "WebSearch"]);
+const TOOL_KINDS = new Map<string, ToolKind>([
+  ["Read", "read"],
+  ["read", "read"],
+  ["Grep", "search"],
+  ["Glob", "search"],
+  ["glob", "search"],
+  ["Edit", "edit"],
+  ["MultiEdit", "edit"],
+  ["NotebookEdit", "edit"],
+  ["edit", "edit"],
+  ["Write", "write"],
+  ["write", "write"],
+  ["Bash", "command"],
+  ["shell", "command"],
+  ["exec", "command"],
+  ["execute", "command"],
+  ["WebFetch", "fetch"],
+  ["webfetch", "fetch"],
+  ["WebSearch", "web-search"],
+  ["websearch", "web-search"],
+]);
 
 const getArgument = (call: AtifToolCall, name: string) => {
   const value = call.arguments[name];
   return typeof value === "string" ? value : "";
 };
 
+const getToolKind = (call: AtifToolCall) => TOOL_KINDS.get(call.function_name);
+
+const isEditing = (call: AtifToolCall) => {
+  const kind = getToolKind(call);
+  return kind === "edit" || kind === "write";
+};
+
+const getPath = (call: AtifToolCall) => getArgument(call, "file_path") || getArgument(call, "path");
+
+const getCommand = (call: AtifToolCall) =>
+  getArgument(call, "command") ||
+  getArgument(call, "code") ||
+  (/`([^`]+)`/.exec(getArgument(call, "input"))?.[1] ?? getArgument(call, "input"));
+
+const getFirstLine = (text: string) => text.trim().split("\n")[0];
+
 const getBaseName = (path: string) => path.split("/").at(-1) ?? path;
 
 const getCount = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
-const isExploring = (call: AtifToolCall) =>
-  call.function_name === "Read" || SEARCH_TOOLS.has(call.function_name);
+const isExploring = (call: AtifToolCall) => {
+  const kind = getToolKind(call);
+  return kind === "read" || kind === "search";
+};
 
 export const getTrajectory = (trajectory: AtifTrajectory) => {
   const entries: TrajectoryEntry[] = [];
@@ -75,10 +113,11 @@ export const getTrajectory = (trajectory: AtifTrajectory) => {
 };
 
 export const getToolLabel = (call: AtifToolCall): StepLabel => {
-  const path = getArgument(call, "file_path");
+  const path = getPath(call);
   const offset = call.arguments.offset;
   const limit = call.arguments.limit;
-  if (call.function_name === "Read")
+  const kind = getToolKind(call);
+  if (kind === "read")
     return {
       action: "Read",
       details:
@@ -86,46 +125,41 @@ export const getToolLabel = (call: AtifToolCall): StepLabel => {
           ? `${getBaseName(path)} L${offset}-${offset + limit - 1}`
           : getBaseName(path),
     };
-  if (call.function_name === "Write") return { action: "Created", details: getBaseName(path) };
-  if (EDIT_TOOLS.has(call.function_name)) return { action: "Edited", details: getBaseName(path) };
-  if (call.function_name === "Bash")
+  if (kind === "write") return { action: "Created", details: getBaseName(path) };
+  if (kind === "edit") return { action: "Edited", details: getBaseName(path) };
+  if (kind === "command")
     return {
       action: "Ran",
-      details: getArgument(call, "description") || getArgument(call, "command").split("\n")[0],
+      details: getArgument(call, "description") || getFirstLine(getCommand(call)),
     };
-  if (SEARCH_TOOLS.has(call.function_name))
-    return { action: "Searched", details: getArgument(call, "pattern") };
-  if (call.function_name === "WebFetch")
+  if (kind === "search") return { action: "Searched", details: getArgument(call, "pattern") };
+  if (kind === "fetch")
     return { action: "Fetched", details: getArgument(call, "url").replace(/^https?:\/\//, "") };
-  if (call.function_name === "WebSearch")
+  if (kind === "web-search")
     return { action: "Searched the web for", details: getArgument(call, "query") };
+  if (call.function_name === "wait") return { action: "Waited", details: "for a running command" };
+  if (call.function_name === "send_message_to_user_async")
+    return { action: "Told the user", details: getFirstLine(getArgument(call, "message")) };
+  if (call.function_name === "request_user_input_async")
+    return { action: "Asked the user", details: "a question" };
+  if (call.function_name === "subagent")
+    return { action: "Started a subagent to", details: getArgument(call, "description") };
   return { action: "Used", details: call.function_name };
 };
 
 export const getWorkLabel = (tools: TrajectoryTool[]): StepLabel => {
   if (tools.length === 1) return getToolLabel(tools[0].call);
-  const names = tools.map((tool) => tool.call.function_name);
+  const kinds = tools.map((tool) => getToolKind(tool.call));
   const edited = new Set(
-    tools
-      .filter((tool) => EDIT_TOOLS.has(tool.call.function_name))
-      .map((tool) => getBaseName(getArgument(tool.call, "file_path"))),
+    tools.filter((tool) => isEditing(tool.call)).map((tool) => getBaseName(getPath(tool.call))),
   );
   const read = new Set(
-    tools
-      .filter((tool) => tool.call.function_name === "Read")
-      .map((tool) => getArgument(tool.call, "file_path")),
+    tools.filter((tool) => getToolKind(tool.call) === "read").map((tool) => getPath(tool.call)),
   );
-  const searches = names.filter((name) => SEARCH_TOOLS.has(name)).length;
-  const commands = names.filter((name) => name === "Bash").length;
-  const pages = names.filter((name) => WEB_TOOLS.has(name)).length;
-  const others = names.filter(
-    (name) =>
-      !EDIT_TOOLS.has(name) &&
-      !SEARCH_TOOLS.has(name) &&
-      !WEB_TOOLS.has(name) &&
-      name !== "Read" &&
-      name !== "Bash",
-  ).length;
+  const searches = kinds.filter((kind) => kind === "search").length;
+  const commands = kinds.filter((kind) => kind === "command").length;
+  const pages = kinds.filter((kind) => kind === "fetch" || kind === "web-search").length;
+  const others = kinds.filter((kind) => kind === undefined).length;
   const parts = [
     {
       action: "Edited",
@@ -163,9 +197,11 @@ export const getWorkLabel = (tools: TrajectoryTool[]): StepLabel => {
   };
 };
 
-export const getToolInput = (call: AtifToolCall) =>
-  call.function_name === "Bash"
-    ? `$ ${getArgument(call, "command")}`
-    : call.function_name === "Read"
-      ? getArgument(call, "file_path")
-      : JSON.stringify(call.arguments, null, 2);
+export const getToolInput = (call: AtifToolCall) => {
+  const kind = getToolKind(call);
+  if (call.function_name === "Bash" || call.function_name === "shell")
+    return `$ ${getArgument(call, "command")}`;
+  if (kind === "command") return getArgument(call, "input") || getArgument(call, "code");
+  if (kind === "read") return getPath(call);
+  return JSON.stringify(call.arguments, null, 2);
+};

@@ -25,6 +25,12 @@ interface TrajectoryContext {
   load: TrajectoryLoad;
 }
 
+const AGENT_NAMES = new Map([
+  ["claude-code", "Claude Code"],
+  ["codex", "Codex"],
+  ["opencode", "opencode"],
+]);
+
 const trajectoryContext = createPartsContext<TrajectoryContext>("Trajectory.Root");
 
 interface RootProps {
@@ -62,8 +68,9 @@ const TrajectorySummary = () => {
   const trajectory = context.load.trajectory;
   return (
     <p className="text-muted-foreground">
-      Claude Code on <code>{trajectory.agent.model_name}</code> found it in{" "}
-      {trajectory.steps.length} steps. <Link href={context.url}>Download as ATIF</Link>.
+      {AGENT_NAMES.get(trajectory.agent.name) ?? trajectory.agent.name} on{" "}
+      <code>{trajectory.agent.model_name}</code> found it in {trajectory.steps.length} steps.{" "}
+      <Link href={context.url}>Download as ATIF</Link>.
     </p>
   );
 };
