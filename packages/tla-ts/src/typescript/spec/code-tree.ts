@@ -2296,6 +2296,56 @@ const countLines = (text: string) => {
   return count;
 };
 
+export const patchCachedStringModuleDef = (
+  module: Module,
+  defName: string,
+  oldPart: string,
+  newPart: string,
+): Module | undefined => {
+  if (countLines(oldPart) !== countLines(newPart)) return undefined;
+  let defIndex = -1;
+  for (let i = 0; i < module.definitions.length; i++) {
+    if (module.definitions[i].name === defName) {
+      defIndex = i;
+      break;
+    }
+  }
+  if (defIndex === -1) return undefined;
+  const oldDef = module.definitions[defIndex];
+  let unitIndex = -1;
+  for (let i = 0; i < module.units.length; i++) {
+    const unit = module.units[i];
+    if (unit.kind === "Definition" && unit.definition === oldDef) {
+      unitIndex = i;
+      break;
+    }
+  }
+  if (unitIndex === -1) return undefined;
+  const shift = oldDef.location.line - 2;
+  const tokens = tokenize(`---- MODULE Patch ----\n${newPart}\n====`);
+  if (shift !== 0) {
+    for (let i = 4; i < tokens.length; i++) tokens[i].line += shift;
+  }
+  const parsed = parse("", "tlc", tokens);
+  if (parsed.definitions.length !== 1 || parsed.definitions[0].name !== defName) return undefined;
+  const newDef = parsed.definitions[0];
+  module.definitions[defIndex] = newDef;
+  module.units[unitIndex] = { kind: "Definition", definition: newDef };
+  if (parsed.recordFields.length > 0) {
+    let missing = false;
+    for (let i = 0; i < parsed.recordFields.length; i++) {
+      if (!module.recordFields.includes(parsed.recordFields[i])) {
+        missing = true;
+        break;
+      }
+    }
+    if (missing) {
+      module.recordFields = [...new Set([...module.recordFields, ...parsed.recordFields])].sort();
+    }
+  }
+  return module;
+};
+
 const OP_INFIX = 1;
 const OP_PREFIX = 2;
 const OP_UMINUS = 4;
@@ -3644,6 +3694,7 @@ export const layOutLazyModule = (
       bodyNodes,
       definitions,
       cacheKey,
+      treeNameIndex,
     },
   };
   return {

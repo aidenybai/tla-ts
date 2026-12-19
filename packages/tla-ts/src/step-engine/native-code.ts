@@ -13,6 +13,7 @@ import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import {
   CODE_KINDS,
+  findStoredTreeByName,
   getLazyStoredBody,
   getStoredBody,
   type LazyStoredCode,
@@ -324,6 +325,12 @@ const resolveStoredDispatch = (
   }
   const operator = code.texts[code.names[node]];
   const qualified = `${operator}@ProgramCode`;
+  if (
+    natives.fragmentCache?.loadedEntries?.has(qualified) ||
+    findStoredTreeByName(lazy.stored, operator) !== -1
+  ) {
+    return qualified;
+  }
   return getTlaDefinition(natives.program, qualified) !== undefined ? qualified : undefined;
 };
 
@@ -7911,6 +7918,29 @@ const compileStoredFragment = (
 export const getFragment = (natives: NativePorts, key: string, isLoop = false): Fragment | null => {
   const found = natives.fragments.get(key);
   if (found !== undefined) return found;
+  const loadedCache = natives.fragmentCache;
+  if (
+    loadedCache?.loadedEntries !== undefined &&
+    loadedCache.loadedRuns !== undefined &&
+    loadedCache.loadedRefPool !== undefined &&
+    loadedCache.decodedRefPool !== undefined
+  ) {
+    const cachedEntry = loadedCache.loadedEntries.get(key);
+    if (cachedEntry !== undefined) {
+      const hydrated = hydrateCachedFragment(
+        natives,
+        cachedEntry,
+        loadedCache.loadedRuns,
+        loadedCache.loadedRefPool,
+        loadedCache.decodedRefPool,
+      );
+      if (hydrated !== undefined) {
+        fragmentKeyByObj.set(hydrated, key);
+        natives.fragments.set(key, hydrated);
+        return hydrated;
+      }
+    }
+  }
   const definition = getTlaDefinition(natives.program, key);
   if (definition?.kind !== "Operator") return null;
   const rep =

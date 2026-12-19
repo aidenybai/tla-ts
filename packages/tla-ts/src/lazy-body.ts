@@ -63,6 +63,7 @@ export interface LazyStoredCode {
   readonly bodyNodes: Int32Array;
   readonly definitions: readonly OperatorDefinition[];
   readonly cacheKey?: string;
+  readonly treeNameIndex?: TreeNameIndex;
   accepted?: AcceptedResolver;
   resolvedKeys?: (string | undefined)[];
 }
@@ -266,6 +267,24 @@ export const buildTreeNameIndex = (
     }
   }
   return { slots, uniqueCount, hasNonIdentifierName, hasBang };
+};
+
+export const findStoredTreeByName = (stored: LazyStoredCode, name: string): number => {
+  const index = stored.treeNameIndex;
+  if (index === undefined) return -1;
+  const slots = index.slots;
+  const mask = slots.length - 1;
+  const defNodes = stored.definitionNodes;
+  const codeNames = stored.code.names;
+  const codeTexts = stored.code.texts;
+  let slot = hashDefName(name) & mask;
+  for (;;) {
+    const entry = slots[slot];
+    if (entry === 0) return -1;
+    const tree = entry - 1;
+    if (codeTexts[codeNames[defNodes[tree]]] === name) return tree;
+    slot = (slot + 1) & mask;
+  }
 };
 
 export class LazyDefinitionNameTable {

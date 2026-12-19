@@ -1219,10 +1219,9 @@ export const resetStringOrder = (): StringInterner => {
         stringOrder.totalCount = rank;
         return;
       }
-      const existing = new Set<string>(tail);
       for (let i = 0; i < len; i++) {
         const text = texts[i];
-        if (existing.has(text)) continue;
+        if (ranks.has(text)) continue;
         ranks.set(text, rank++);
         tail.push(text);
       }
