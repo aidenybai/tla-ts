@@ -1,8 +1,10 @@
 import ts from "@typescript/typescript6";
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
+import { DIST_CLI } from "./cli-harness";
 import {
   copyFixtures,
   FIXTURES,
@@ -18,6 +20,13 @@ const getWarnedExit = (result: ReturnType<typeof runNode>) =>
   getExit(result).map((part) =>
     typeof part === "string" ? part.replace(/^\(node:\d+\) /gm, "(node) ") : part,
   );
+
+const runNodeWith = (directory: string, args: string[], environment: Record<string, string> = {}) =>
+  spawnSync(process.execPath, args, {
+    cwd: directory,
+    encoding: "utf8",
+    env: { ...process.env, ...environment },
+  });
 
 const runViteBuild = async (directory: string) => {
   await build({
@@ -1735,6 +1744,70 @@ describe("the CLI with TypeScript files", () => {
     expect(node.stderr).toContain("Error [ERR_MODULE_NOT_FOUND]: Cannot find module");
     expect(node.stderr).not.toContain("Warning");
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
+  it.each([
+    ["a flag", ["--import", "./loader.mjs"], {}],
+    ["NODE_OPTIONS", [], { NODE_OPTIONS: '"--import" "./loader.mjs"' }],
+  ])(
+    "fails where Node does where a resolve hook that %s imports redirects to a missing file",
+    (_way, flags, environment) => {
+      const directory = copyFixtures("passing");
+      const files = {
+        "package.json": '{"type":"module"}\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true } }\n',
+        "main.ts":
+          'import { read } from "./use.ts";\nexport const check = () => read() === "node";\nif (!check()) throw new Error();\n',
+        "use.ts": 'import { value } from "./value.ts";\nexport const read = () => value;\n',
+        "value.ts": 'export const value: string = "checker";\n',
+        "loader.mjs":
+          'import { registerHooks } from "node:module";\nregisterHooks({\n  resolve: (specifier, context, next) =>\n    next(specifier === "./value.ts" ? "./node.ts" : specifier, context),\n});\n',
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      const node = runNodeWith(directory, [...flags, "main.ts"], environment);
+      expect(node.stderr).toMatch(
+        /^node:internal\/modules\/esm\/resolve:\d+\n {4}throw new ERR_MODULE_NOT_FOUND\(\n/,
+      );
+      expect(getExit(runNodeWith(directory, [...flags, DIST_CLI, "main.ts"], environment))).toEqual(
+        getExit(node),
+      );
+    },
+  );
+
+  it("fails where Node does where an entry that runs after an import flag names a file without its extension", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
+    writeFileSync(join(directory, "preload.mjs"), "");
+    writeFileSync(join(directory, "main.mjs"), 'import "./dep";\n');
+    const flags = ["--import", "./preload.mjs"];
+    const node = runNodeWith(directory, [...flags, "main.mjs"]);
+    expect(node.stderr).toMatch(
+      /^node:internal\/modules\/run_main:\d+\n {4}triggerUncaughtException\(\n/,
+    );
+    expect(getExit(runNodeWith(directory, [...flags, DIST_CLI, "main.mjs"]))).toEqual(
+      getExit(node),
+    );
+  });
+
+  it("stops where a config file may give Node an import flag before an entry that fails to link", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
+    writeFileSync(join(directory, "preload.mjs"), "");
+    writeFileSync(
+      join(directory, "node.config.json"),
+      '{"nodeOptions":{"import":["./preload.mjs"]}}\n',
+    );
+    writeFileSync(join(directory, "main.mjs"), 'import "./dep";\n');
+    const flags = ["--experimental-config-file=node.config.json"];
+    expect(runNodeWith(directory, [...flags, "main.mjs"]).stderr).toMatch(
+      /^node:internal\/modules\/run_main:\d+\n {4}triggerUncaughtException\(\n/m,
+    );
+    const result = runNodeWith(directory, [...flags, DIST_CLI, "main.mjs"]);
+    expect(result.stderr).not.toContain("node:internal/modules/esm/resolve:");
+    expect(`${result.stdout}${result.stderr}`).toContain("tla-ts can't");
   });
 
   it("runs a file that a require loads as an ES module of a package.json without a type", () => {
