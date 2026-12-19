@@ -46,6 +46,11 @@ import {
   loopContinues,
   NIterated,
   getFragment,
+  getCachedDomTablesJson,
+  initProgramFragmentCache,
+  recordCachedDomTablesJson,
+  recordProgramFragmentMeta,
+  type CachedDomTablesJson,
   runCode,
   runFragment,
   toNative,
@@ -654,12 +659,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     calls: [],
     callKeys: [],
     bodies: [],
+    bodyKeys: [],
     declarations: new Map(),
+    declarationKeys: new Map(),
     instantiations: [],
     instantiationKeys: [],
     iterations: [],
     iterationKeys: [],
   };
+  const cachedProgramMeta = initProgramFragmentCache(natives);
   const define = <const Params extends readonly Rep[]>(
     name: string,
     params: Params,
@@ -1211,7 +1219,21 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getType(found.value) === "import") return getImported(found.value);
     return found.init ? found.value : NONE;
   };
-  const localExportNames = getLocalExportNames(program);
+  const localExportNames: Map<number, Map<string, string>> = (() => {
+    const cached = cachedProgramMeta?.localExports;
+    if (cached !== undefined) {
+      const byFile = new Map<number, Map<string, string>>();
+      for (let i = 0; i < cached.length; i++) {
+        byFile.set(cached[i][0], new Map(cached[i][1]));
+      }
+      return byFile;
+    }
+    const computed = getLocalExportNames(program);
+    const serialized: [number, [string, string][]][] = [];
+    for (const [fileId, names] of computed) serialized.push([fileId, [...names]]);
+    recordProgramFragmentMeta(natives, { localExports: serialized });
+    return computed;
+  })();
   const getExport = (id: number, name: string): NativeValue | typeof NONE => {
     const slots = heap().getSlots(id);
     if (getField(slots, FIELDS.deferred) !== false || name === "then") return NONE;
@@ -5174,15 +5196,58 @@ export const createNativePorts = (program: Program): NativePorts => {
     return { kinds, members, optional: new Set(optionalList), initials };
   };
   let domTablesCache: DomTablesNative | null | undefined;
+  const recordDomTables = (cacheKey: string | undefined, value: DomTablesNative | null) => {
+    if (cacheKey === undefined) return;
+    if (value === null) {
+      recordCachedDomTablesJson(cacheKey, null);
+      return;
+    }
+    const json: CachedDomTablesJson = {
+      kinds: [...value.kinds.entries()],
+      members: [...value.members.entries()].map(([owner, set]) => [owner, [...set]]),
+      optional: [...value.optional],
+    };
+    recordCachedDomTablesJson(cacheKey, json);
+  };
   const getDomTables = (): DomTablesNative | null => {
     if (domTablesCache !== undefined) return domTablesCache;
-    if (getTlaDefinition(program, "HostDomKinds@ProgramCode") === undefined) {
+    const cacheKey = program.context.environment.programCodeCacheKey;
+    const cachedJson = getCachedDomTablesJson(cacheKey);
+    if (cachedJson !== undefined) {
+      if (cachedJson === null) {
+        domTablesCache = null;
+        return null;
+      }
+      const kinds = new Map<string, string[]>();
+      for (let i = 0; i < cachedJson.kinds.length; i++) {
+        const [k, v] = cachedJson.kinds[i];
+        kinds.set(k, v as string[]);
+      }
+      const members = new Map<string, Set<string>>();
+      const initials = new Set<number>();
+      for (let i = 0; i < cachedJson.members.length; i++) {
+        const [owner, names] = cachedJson.members[i];
+        members.set(owner, new Set(names));
+        for (let j = 0; j < names.length; j++) {
+          if (names[j].length > 0) initials.add(names[j].charCodeAt(0));
+        }
+      }
+      domTablesCache = { kinds, members, optional: new Set(cachedJson.optional), initials };
+      return domTablesCache;
+    }
+    const env = program.context.environment;
+    if (
+      !env.definitions.has("HostDomKinds@ProgramCode") &&
+      !env.replacedDefinitions.has("HostDomKinds@ProgramCode")
+    ) {
       domTablesCache = null;
+      recordDomTables(cacheKey, null);
       return null;
     }
     const fromStored = readDomTablesFromStored();
     if (fromStored !== undefined) {
       domTablesCache = fromStored;
+      recordDomTables(cacheKey, fromStored);
       return fromStored;
     }
     const kindsVal = getFunction(callTla(program, "HostDomKinds@ProgramCode", []));
@@ -5225,6 +5290,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     domTablesCache = { kinds, members, optional, initials };
+    recordDomTables(cacheKey, domTablesCache);
     return domTablesCache;
   };
   const domOwnText = (object: NObj, key: string): string | undefined => {
@@ -7167,13 +7233,23 @@ export const createNativePorts = (program: Program): NativePorts => {
     return initializeInstanceElements(toObject(made), func) === ABRUPT ? ABRUPT : made;
   };
   const builtinOperators = new Map<string, string>();
-  const dispatch = getTlaDefinition(program, "ProgramCallBuiltin@ProgramCode");
-  let cases = dispatch?.kind === "Operator" ? dispatch.body : undefined;
-  while (cases?.kind === "If") cases = cases.alternative;
-  for (const arm of cases?.kind === "Case" ? cases.arms : []) {
-    const name = arm.condition.kind === "Apply" ? arm.condition.args[1] : undefined;
-    if (name?.kind === "String" && arm.body.kind === "Apply")
-      builtinOperators.set(name.value, arm.body.operator);
+  if (cachedProgramMeta?.builtinOperators !== undefined) {
+    for (let i = 0; i < cachedProgramMeta.builtinOperators.length; i++) {
+      builtinOperators.set(
+        cachedProgramMeta.builtinOperators[i][0],
+        cachedProgramMeta.builtinOperators[i][1],
+      );
+    }
+  } else {
+    const dispatch = getTlaDefinition(program, "ProgramCallBuiltin@ProgramCode");
+    let cases = dispatch?.kind === "Operator" ? dispatch.body : undefined;
+    while (cases?.kind === "If") cases = cases.alternative;
+    for (const arm of cases?.kind === "Case" ? cases.arms : []) {
+      const name = arm.condition.kind === "Apply" ? arm.condition.args[1] : undefined;
+      if (name?.kind === "String" && arm.body.kind === "Apply")
+        builtinOperators.set(name.value, arm.body.operator);
+    }
+    recordProgramFragmentMeta(natives, { builtinOperators: [...builtinOperators] });
   }
   const getFieldFast = (record: Value, field: Field): Value => {
     if (typeof record === "object" && record.kind === "Function") {

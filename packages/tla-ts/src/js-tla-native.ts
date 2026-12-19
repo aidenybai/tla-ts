@@ -15,6 +15,7 @@ import {
   type Shape,
 } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
+import { getCachedDomTablesJson, recordCachedDomTablesJson } from "./step-engine/native-code";
 import { CODE_KINDS, getStoredBody, type StoredCodeView } from "./lazy-body";
 import {
   evaluate,
@@ -342,6 +343,17 @@ const decodeStoredUnits = (
 };
 
 const readNativeDomTables = (environment: Environment): NativeDomTables | null => {
+  const cacheKey = environment.programCodeCacheKey;
+  const cached = getCachedDomTablesJson(cacheKey);
+  if (cached !== undefined) {
+    if (cached === null) return null;
+    const kinds = new Map<string, readonly string[]>(cached.kinds);
+    const members = new Map<string, ReadonlySet<string>>();
+    for (let i = 0; i < cached.members.length; i++) {
+      members.set(cached.members[i][0], new Set(cached.members[i][1]));
+    }
+    return { kinds, members, optional: new Set(cached.optional) };
+  }
   const kindsDef = environment.definitions.get("HostDomKinds@ProgramCode");
   const membersDef = environment.definitions.get("HostDomMembers@ProgramCode");
   const optionalDef = environment.definitions.get("HostDomOptional@ProgramCode");
@@ -428,7 +440,17 @@ const readNativeDomTables = (environment: Environment): NativeDomTables | null =
     if (text === undefined) return null;
     optional.add(text);
   }
-  return { kinds, members, optional };
+  const result: NativeDomTables = { kinds, members, optional };
+  if (cacheKey !== undefined) {
+    const memberEntries: [string, string[]][] = [];
+    for (const [owner, set] of members) memberEntries.push([owner, [...set]]);
+    recordCachedDomTablesJson(cacheKey, {
+      kinds: [...kinds],
+      members: memberEntries,
+      optional: [...optional],
+    });
+  }
+  return result;
 };
 
 const decodeValueUnits = (value: Value | undefined): string | undefined => {

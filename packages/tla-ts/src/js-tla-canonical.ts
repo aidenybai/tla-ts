@@ -318,7 +318,11 @@ const OBJECT_REF_BASE = getRefBase(
 const OBJECT_REF_BASE_HASH = OBJECT_REF_BASE.hash;
 const OBJECT_REF_BASE_FINGERPRINT = OBJECT_REF_BASE.fingerprint;
 
-const getCommonSteps = (located: readonly number[], previousAt: number, offset: number) => {
+const getCommonSteps = (
+  located: readonly number[] | Int32Array,
+  previousAt: number,
+  offset: number,
+) => {
   if (previousAt === -1) return 0;
   const limit = Math.min(located[previousAt + 1], located[offset + 1]) - 1;
   let common = 0;
@@ -361,7 +365,11 @@ const PLAN_OBJ_ID_FP = Int32Array.from({ length: PLAN_HASH_TABLE_SIZE }, (_unuse
   finalizePlanFp((PLAN_ID_FP_MUL + PLAN_NUM_FP[n]) | 0),
 );
 
-export const createSlotPlan = (source: Value, hash: number, located: readonly number[]) => {
+export const createSlotPlan = (
+  source: Value,
+  hash: number,
+  located: readonly number[] | Int32Array,
+) => {
   let size = 2;
   for (
     let offset = 0, previousAt = -1;
@@ -3230,7 +3238,7 @@ const canonicalStateOf = (
   };
   const makeLater = (
     source: Value,
-    located: number[] | undefined,
+    located: number[] | Int32Array | undefined,
     plan: Int32Array | undefined,
     slots: Slots,
   ) => {
@@ -3411,7 +3419,7 @@ const canonicalStateOf = (
       pageScratch[0] = realm.objects;
       pageScratch[1] = realm.environments;
       // eslint-disable-next-line unicorn/no-new-array
-      const locations = new Array<number[] | undefined>(count);
+      const locations = new Array<number[] | Int32Array | undefined>(count);
       const fromPage =
         reused === undefined
           ? undefined
