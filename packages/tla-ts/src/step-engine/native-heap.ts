@@ -1899,12 +1899,71 @@ export class NativeHeap {
 
   getKind(id: number): string {
     this.checkEnvironment(id);
-    return getString(this.kind[id]);
+    return this.kind[id]!;
   }
 
   getOuter(id: number): number {
     this.checkEnvironment(id);
     return this.outer[id];
+  }
+
+  resolvedEnvId = 0;
+  resolvedEnvKind = "";
+
+  private readTlaBinding(id: number, name: string): NBinding | undefined {
+    let reads = this.bindingReads[id];
+    if (reads === undefined) {
+      reads = new Map();
+      this.bindingReads[id] = reads;
+    }
+    const read = reads.get(name);
+    if (read !== undefined) return read ?? undefined;
+    const source = this.bindingsTla[id];
+    const position = findUnitsPosition(source, name, 0);
+    const found = Number.isNaN(position)
+      ? lookup(source, stringToUnits(name))
+      : position === -1
+        ? undefined
+        : getFunction(source).range[position];
+    const binding = found === undefined ? undefined : bindingFromTla(found);
+    reads.set(name, binding ?? null);
+    return binding;
+  }
+
+  findBinding(start: number, name: string): NBinding | undefined {
+    const kinds = this.kind;
+    const outers = this.outer;
+    const bindingsArr = this.bindings;
+    const bindingsTlaArr = this.bindingsTla;
+    let id = start;
+    while (id !== 0) {
+      if (this.envValidEpoch[id] !== this.envEpoch) this.checkEnvironmentSlow(id);
+      const kind = kinds[id]!;
+      if (kind === "declarative" || kind === "function" || kind === "module" || kind === "catch") {
+        const written = getBindingFromStore(bindingsArr[id], name);
+        if (written !== undefined) {
+          this.resolvedEnvId = id;
+          this.resolvedEnvKind = kind;
+          return written;
+        }
+        if (bindingsTlaArr[id] !== 0) {
+          const read = this.readTlaBinding(id, name);
+          if (read !== undefined) {
+            this.resolvedEnvId = id;
+            this.resolvedEnvKind = kind;
+            return read;
+          }
+        }
+        id = outers[id];
+        continue;
+      }
+      this.resolvedEnvId = id;
+      this.resolvedEnvKind = kind;
+      return undefined;
+    }
+    this.resolvedEnvId = 0;
+    this.resolvedEnvKind = "";
+    return undefined;
   }
 
   getEnvironmentField(id: number, name: string): Value {
@@ -1926,23 +1985,7 @@ export class NativeHeap {
     this.checkEnvironment(id);
     const written = getBindingFromStore(this.bindings[id], name);
     if (written !== undefined || this.bindingsTla[id] === 0) return written;
-    let reads = this.bindingReads[id];
-    if (reads === undefined) {
-      reads = new Map();
-      this.bindingReads[id] = reads;
-    }
-    const read = reads.get(name);
-    if (read !== undefined) return read ?? undefined;
-    const source = this.bindingsTla[id];
-    const position = findUnitsPosition(source, name, 0);
-    const found = Number.isNaN(position)
-      ? lookup(source, stringToUnits(name))
-      : position === -1
-        ? undefined
-        : getFunction(source).range[position];
-    const binding = found === undefined ? undefined : bindingFromTla(found);
-    reads.set(name, binding ?? null);
-    return binding;
+    return this.readTlaBinding(id, name);
   }
 
   setBinding(id: number, name: string, binding: NBinding) {
