@@ -1314,33 +1314,29 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "raw", "units", "raw", "raw"],
     "result",
     (_state: unknown, start: Value, name: string, strict: Value, position: Value) => {
-      for (let id = getNumber(start); id !== 0; id = heap().getOuter(id)) {
-        const kind = heap().getKind(id);
-        if (DECLARATIVE_KINDS.has(kind)) {
-          const binding = heap().getBinding(id, name);
-          if (binding !== undefined) {
-            const value = readBinding(binding, kind, name);
-            if (value !== NONE) return value;
-            break;
-          }
-          continue;
+      const h = heap();
+      const binding = h.findBinding(getNumber(start), name);
+      if (binding !== undefined) {
+        if (h.resolvedEnvKind !== "module") {
+          if (binding.init) return binding.value;
+        } else {
+          const value = readBinding(binding, "module", name);
+          if (value !== NONE) return value;
         }
-        if (kind === "global") {
-          const declared = heap().getBinding(getGlobalDeclarations(id), name);
-          if (declared !== undefined) {
-            const value = readBinding(declared, kind, name);
-            if (value !== NONE) return value;
-            break;
-          }
-          const objectEnv = getNumber(heap().getEnvironmentField(id, "objRec"));
-          const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+      } else if (h.resolvedEnvKind === "global") {
+        const id = h.resolvedEnvId;
+        const declared = h.getBinding(getGlobalDeclarations(id), name);
+        if (declared !== undefined) {
+          if (declared.init) return declared.value;
+        } else {
+          const objectEnv = getNumber(h.getEnvironmentField(id, "objRec"));
+          const global = fromTla(h.getEnvironmentField(objectEnv, "obj"));
           if (global instanceof NObj) {
             const has = hasProperty(global, name, true);
             if (has === ABRUPT) return ABRUPT;
             if (has === true) return getV(global, name, global);
           }
         }
-        break;
       }
       return crossing(
         "IdentifierValue",
@@ -1352,20 +1348,19 @@ export const createNativePorts = (program: Program): NativePorts => {
   const getIdentifierReference = (start: number, name: string, strict: Value): Result => {
     let id = start;
     while (id !== 0) {
-      const kind = heap().getKind(id);
-      if (DECLARATIVE_KINDS.has(kind)) {
-        if (heap().getBinding(id, name) !== undefined) {
-          return new NRef(new NEnvBase(id), name, strict === true, EMPTY);
-        }
-        id = heap().getOuter(id);
-        continue;
+      const h = heap();
+      const binding = h.findBinding(id, name);
+      if (binding !== undefined) {
+        return new NRef(new NEnvBase(h.resolvedEnvId), name, strict === true, EMPTY);
       }
-      if (kind === "global") {
-        if (heap().getBinding(getGlobalDeclarations(id), name) !== undefined) {
+      id = h.resolvedEnvId;
+      if (id === 0) break;
+      if (h.resolvedEnvKind === "global") {
+        if (h.getBinding(getGlobalDeclarations(id), name) !== undefined) {
           return new NRef(new NEnvBase(id), name, strict === true, EMPTY);
         }
-        const objectEnv = getNumber(heap().getEnvironmentField(id, "objRec"));
-        const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+        const objectEnv = getNumber(h.getEnvironmentField(id, "objRec"));
+        const global = fromTla(h.getEnvironmentField(objectEnv, "obj"));
         if (global instanceof NObj) {
           const has = hasProperty(global, name);
           if (has === ABRUPT) return ABRUPT;
@@ -1394,14 +1389,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, context: NativeValue, name: string, strict: Value) =>
       getIdentifierReference(toCtx(context).lex, name, strict),
   );
-  const hasThisBinding = (id: number) => {
-    const kind = heap().getKind(id);
-    if (kind === "function") return heap().getEnvironmentField(id, "thisStatus") !== "lexical";
+  const hasThisBinding = (h: ReturnType<typeof heap>, id: number) => {
+    const kind = h.getKind(id);
+    if (kind === "function") return h.getEnvironmentField(id, "thisStatus") !== "lexical";
     return kind === "global" || kind === "module";
   };
   const getThisEnvironment = (start: number) => {
+    const h = heap();
     let id = start;
-    while (!hasThisBinding(id)) id = heap().getOuter(id);
+    while (!hasThisBinding(h, id)) id = h.getOuter(id);
     return id;
   };
   define("GetThisEnvironment", ["state", "raw"], "raw", (_state: unknown, start: Value) =>
@@ -1412,13 +1408,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "n"],
     "result",
     (_state: unknown, context: NativeValue) => {
+      const h = heap();
       const id = getThisEnvironment(toCtx(context).lex);
-      const kind = heap().getKind(id);
+      const kind = h.getKind(id);
       if (kind === "module") return undefined;
-      if (kind === "function" && heap().getEnvironmentField(id, "thisStatus") === "uninitialized") {
+      if (kind === "function" && h.getEnvironmentField(id, "thisStatus") === "uninitialized") {
         return crossing("GetThisBinding", ["state", "raw"], [STATE, id]);
       }
-      return fromTla(heap().getEnvironmentField(id, "this"));
+      return fromTla(h.getEnvironmentField(id, "this"));
     },
   );
   const initializeBinding = (id: number, name: string, value: NativeValue) => {

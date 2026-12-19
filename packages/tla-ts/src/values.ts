@@ -1098,7 +1098,10 @@ const lookupBatchRank = (text: string): number | undefined => {
     const batch = batches[b];
     const idx = probeStringIndex(batch.texts, batch.slots, batch.mask, text);
     if (idx !== -1) {
-      const rank = batch.baseRank + idx - countLessThan(batch.skipped, idx);
+      const rank =
+        batch.skipped.length === 0
+          ? batch.baseRank + idx
+          : batch.baseRank + idx - countLessThan(batch.skipped, idx);
       stringOrder.ranks.set(text, rank);
       return rank;
     }
@@ -1156,8 +1159,9 @@ export const resetStringOrder = (): StringInterner => {
     if (len === 0) return;
     const total = stringOrder.totalCount;
     const slots =
-      precomputedSlots !== undefined && len >= 256 && len > total * 2
-        ? precomputedSlots
+      len >= 256 && len > total
+        ? (precomputedSlots ??
+          (len >= 4096 && len > total * 2 ? buildUniqueStringIndex(texts) : undefined))
         : undefined;
     if (slots !== undefined) {
       if (stringOrder.tailTexts.length > 0) {

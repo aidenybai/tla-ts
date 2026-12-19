@@ -448,26 +448,16 @@ export const createSlotPlan = (source: Value, hash: number, located: readonly nu
 };
 
 interface PlanLevels {
-  hKeys: Int32Array;
-  hBases: Int32Array;
-  hEntries: Int32Array;
+  planOffs: Int32Array;
   hValues: Int32Array;
-  fKeys: Int32Array;
-  fBases: Int32Array;
-  fEntries: Int32Array;
   fValues: Int32Array;
   lastHash: number;
   lastFingerprint: number;
 }
 
 const SHARED_PLAN_LEVELS: PlanLevels = {
-  hKeys: new Int32Array(64),
-  hBases: new Int32Array(64),
-  hEntries: new Int32Array(64),
+  planOffs: new Int32Array(64),
   hValues: new Int32Array(64),
-  fKeys: new Int32Array(64),
-  fBases: new Int32Array(64),
-  fEntries: new Int32Array(64),
   fValues: new Int32Array(64),
   lastHash: 0,
   lastFingerprint: 0,
@@ -476,19 +466,15 @@ const SHARED_PLAN_LEVELS: PlanLevels = {
 const growPlanLevels = (levels: PlanLevels, needed: number): void => {
   let cap = levels.hValues.length;
   while (cap <= needed) cap *= 2;
-  const grow = (src: Int32Array) => {
-    const next = new Int32Array(cap);
-    next.set(src);
-    return next;
-  };
-  levels.hKeys = grow(levels.hKeys);
-  levels.hBases = grow(levels.hBases);
-  levels.hEntries = grow(levels.hEntries);
-  levels.hValues = grow(levels.hValues);
-  levels.fKeys = grow(levels.fKeys);
-  levels.fBases = grow(levels.fBases);
-  levels.fEntries = grow(levels.fEntries);
-  levels.fValues = grow(levels.fValues);
+  const nextOffs = new Int32Array(cap);
+  nextOffs.set(levels.planOffs);
+  levels.planOffs = nextOffs;
+  const nextH = new Int32Array(cap);
+  nextH.set(levels.hValues);
+  levels.hValues = nextH;
+  const nextF = new Int32Array(cap);
+  nextF.set(levels.fValues);
+  levels.fValues = nextF;
 };
 
 export const createPlanLevels = (): PlanLevels => SHARED_PLAN_LEVELS;
@@ -500,13 +486,8 @@ const computeMadeKeys = (
   plan: Int32Array,
 ): void => {
   const planLen = plan.length;
-  let hKeys = levels.hKeys;
-  let hBases = levels.hBases;
-  let hEntries = levels.hEntries;
+  let planOffs = levels.planOffs;
   let hValues = levels.hValues;
-  let fKeys = levels.fKeys;
-  let fBases = levels.fBases;
-  let fEntries = levels.fEntries;
   let fValues = levels.fValues;
   let cap = hValues.length;
   hValues[0] = plan[0];
@@ -515,47 +496,36 @@ const computeMadeKeys = (
   for (let offset = 2; offset < planLen;) {
     const target = renamedEdges[first + plan[offset]];
     for (let left = plan[offset + 1]; left > 0; left--, open--) {
+      const pOff = planOffs[open];
       const hv = hValues[open];
-      if (hv !== hBases[open]) {
-        const mh = (hKeys[open] + hv) | 0;
+      if (hv !== plan[pOff + 1]) {
+        const mh = (plan[pOff] + hv) | 0;
         const a = Math.imul(mh ^ (mh >>> 16), 0x85ebca6b);
         const b = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
-        hValues[open - 1] = (hValues[open - 1] - hEntries[open] + (b ^ (b >>> 16))) | 0;
+        hValues[open - 1] = (hValues[open - 1] - plan[pOff + 2] + (b ^ (b >>> 16))) | 0;
       }
       const fv = fValues[open];
-      if (fv !== fBases[open]) {
-        const mf = (fKeys[open] + fv) | 0;
+      if (fv !== plan[pOff + 4]) {
+        const mf = (plan[pOff + 3] + fv) | 0;
         const a = Math.imul(mf ^ (mf >>> 15), 0x2c1b3c6d);
         const b = Math.imul(a ^ (a >>> 12), 0x297a2d39);
-        fValues[open - 1] = (fValues[open - 1] - fEntries[open] + (b ^ (b >>> 15))) | 0;
+        fValues[open - 1] = (fValues[open - 1] - plan[pOff + 5] + (b ^ (b >>> 15))) | 0;
       }
     }
     const entered = plan[offset + 2];
     offset += 3;
     if (open + entered >= cap) {
       growPlanLevels(levels, open + entered);
-      hKeys = levels.hKeys;
-      hBases = levels.hBases;
-      hEntries = levels.hEntries;
+      planOffs = levels.planOffs;
       hValues = levels.hValues;
-      fKeys = levels.fKeys;
-      fBases = levels.fBases;
-      fEntries = levels.fEntries;
       fValues = levels.fValues;
       cap = hValues.length;
     }
     for (let index = 0; index < entered; index++, offset += PLAN_LEVEL) {
       open++;
-      hKeys[open] = plan[offset];
-      const hb = plan[offset + 1];
-      hBases[open] = hb;
-      hEntries[open] = plan[offset + 2];
-      hValues[open] = hb;
-      fKeys[open] = plan[offset + 3];
-      const fb = plan[offset + 4];
-      fBases[open] = fb;
-      fEntries[open] = plan[offset + 5];
-      fValues[open] = fb;
+      planOffs[open] = offset;
+      hValues[open] = plan[offset + 1];
+      fValues[open] = plan[offset + 4];
     }
     const hLeaf = offset;
     const fLeaf = offset + 4;
@@ -607,19 +577,20 @@ const computeMadeKeys = (
     }
   }
   for (; open > 0; open--) {
+    const pOff = planOffs[open];
     const hv = hValues[open];
-    if (hv !== hBases[open]) {
-      const mh = (hKeys[open] + hv) | 0;
+    if (hv !== plan[pOff + 1]) {
+      const mh = (plan[pOff] + hv) | 0;
       const a = Math.imul(mh ^ (mh >>> 16), 0x85ebca6b);
       const b = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
-      hValues[open - 1] = (hValues[open - 1] - hEntries[open] + (b ^ (b >>> 16))) | 0;
+      hValues[open - 1] = (hValues[open - 1] - plan[pOff + 2] + (b ^ (b >>> 16))) | 0;
     }
     const fv = fValues[open];
-    if (fv !== fBases[open]) {
-      const mf = (fKeys[open] + fv) | 0;
+    if (fv !== plan[pOff + 4]) {
+      const mf = (plan[pOff + 3] + fv) | 0;
       const a = Math.imul(mf ^ (mf >>> 15), 0x2c1b3c6d);
       const b = Math.imul(a ^ (a >>> 12), 0x297a2d39);
-      fValues[open - 1] = (fValues[open - 1] - fEntries[open] + (b ^ (b >>> 15))) | 0;
+      fValues[open - 1] = (fValues[open - 1] - plan[pOff + 5] + (b ^ (b >>> 15))) | 0;
     }
   }
   levels.lastHash = hValues[0];

@@ -527,7 +527,13 @@ const checkSpec = async (
     let isSanyPrinted = deferredSany === undefined;
     try {
       const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
-      const moduleName = compiled && parseModule(compiled.source).name;
+      const compiledHeader =
+        compiled === undefined
+          ? null
+          : /^-{4,} MODULE ([A-Za-z0-9_]+) -{4,}\r?\n/.exec(compiled.source);
+      const moduleName =
+        compiled &&
+        (compiledHeader !== null ? compiledHeader[1] : parseModule(compiled.source).name);
       if (moduleName !== undefined && moduleName !== fileName) {
         throw new TlaSanyFatalError(
           `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,

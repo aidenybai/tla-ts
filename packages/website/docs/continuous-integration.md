@@ -6,15 +6,15 @@ The `tla` command exits with a nonzero status when a run fails, which fails a co
 
 A run that finds no violation exits with status 0. Every failure has its own status. These are the ones measured for these docs:
 
-| Status | Meaning                                                                |
-| ------ | ---------------------------------------------------------------------- |
-| 0      | The run finished and found no violation                                |
-| 1      | The command line was wrong, such as an unknown option or no input file |
-| 11     | A deadlock, reported only with `-checkDeadlock` for a TypeScript file  |
-| 12     | An invariant returned `false`                                          |
-| 13     | A temporal property was violated                                       |
-| 14     | An exported check threw, with `-strictThrows`                          |
-| 255    | Another error, such as a file that TLA-ts can't read                   |
+| Status | Meaning                                                                     |
+| ------ | --------------------------------------------------------------------------- |
+| 0      | The run finished and found no violation                                     |
+| 1      | The command line was wrong, such as an unknown option or no input file      |
+| 11     | A deadlock, reported only with `-checkDeadlock` for a TypeScript file       |
+| 12     | An invariant returned `false`                                               |
+| 13     | A temporal property was violated                                            |
+| 14     | An action or check threw an engine error, or any value with `-strictThrows` |
+| 255    | Another error, such as a file that TLA-ts can't read                        |
 
 You can see a status in a shell with `$?`. Take the two counters from [Check your first file](/docs/quickstart). `counter.ts` has the guard and `broken.ts` doesn't:
 
