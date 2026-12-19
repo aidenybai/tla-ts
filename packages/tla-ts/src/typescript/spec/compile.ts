@@ -3579,6 +3579,30 @@ const PROCESS_WORD = /\bprocess\b/;
 
 const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
 
+const getHostProcessKey = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
+  const host = files.some((file) =>
+    file.cachedMeta !== undefined
+      ? file.cachedMeta.hasProcessWord
+      : PROCESS_WORD.test(file.sourceFile.text),
+  )
+    ? system.getProcess()
+    : undefined;
+  if (host === undefined) return "none";
+  return JSON.stringify({
+    execPath: host.execPath,
+    entry,
+    platform: host.platform,
+    arch: host.arch,
+    version: host.version,
+    cwd: host.cwd,
+    versions: host.versions,
+    stdin: host.stdin,
+    stdout: host.stdout,
+    stderr: host.stderr,
+    keys: host.keys,
+  });
+};
+
 const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
   const host = files.some((file) =>
     file.cachedMeta !== undefined
@@ -3803,7 +3827,7 @@ const computeProgramImageKey = (
           optional: [...model.domTables.optional],
           initials: model.domTables.initials,
         }),
-    getHostProcess(files, system.resolvePath(fileName), system),
+    getHostProcessKey(files, system.resolvePath(fileName), system),
     JSON.stringify(system.getNavigator() ?? null),
     system.getEnvironmentVariable("NODE_ENV") ?? "",
     String(files.length),
@@ -3950,7 +3974,26 @@ export const compileToJsTla = (
             }
           }
           if (envMatches) {
-            cachedImage = found;
+            const liveHostProcess = foldNames(
+              getHostProcess(loaded, system.resolvePath(fileName), system).replace(
+                HOOK_NAMES,
+                (hook) => `Program${hook}`,
+              ),
+            );
+            const parts = found.parts;
+            let nextParts = parts;
+            for (let i = 0; i < parts.length; i++) {
+              const part = parts[i];
+              if (typeof part === "string" && part.startsWith("ProgramHostProcess(key) ==")) {
+                if (part !== liveHostProcess) {
+                  const copy = parts.slice();
+                  copy[i] = liveHostProcess;
+                  nextParts = copy;
+                }
+                break;
+              }
+            }
+            cachedImage = nextParts === parts ? found : { ...found, parts: nextParts };
             cachedTypelessModules = [...typeless.values()];
             return undefined;
           }

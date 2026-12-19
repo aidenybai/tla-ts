@@ -761,7 +761,7 @@ export const createEnvironment = (
     has: (definition: Definition) => {
       if (narrowDefinitionSet.has(definition)) return true;
       if (narrowModules.size === 0) return false;
-      const bodyModule = definition.location.range?.module ?? getBodyModule(definition);
+      const bodyModule = getBodyModule(definition) ?? definition.location.range?.module;
       return bodyModule !== undefined && narrowModules.has(bodyModule);
     },
   };
