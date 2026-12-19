@@ -1,4 +1,4 @@
-import { getBodyModule, getBuiltBody } from "./lazy-body";
+import { getBodyModule, getBuiltBody, getStoredBody } from "./lazy-body";
 import {
   getArgumentName,
   getChildren,
@@ -39,6 +39,7 @@ import {
   bindValue,
   createBigNumberError,
   createRealNumberError,
+  DeferredStartupTable,
   evaluate,
   getDefinitionClosure,
   type Builtin,
@@ -49,6 +50,13 @@ import {
   type StartupModule,
   type StartupSubstitute,
 } from "./evaluate";
+import {
+  areModuleUnitsEnabled,
+  hashString,
+  loadCachedFactsImage,
+  saveCachedFactsImage,
+  UNIT_FORMAT_VERSION,
+} from "./typescript/spec/module-unit";
 import { hasShownExcept, isEvaluatedAtStartup, isImpureDefinition } from "./dependencies";
 import { getIsCodeGenerationAllowed } from "./codegen";
 import {
@@ -266,6 +274,7 @@ interface LazyDefinitionLayer {
   readonly replacedDefinitions: Map<string, Definition>;
   readonly moduleDefinitions: readonly Definition[];
   readonly zeroArityDefinitions: readonly Definition[];
+  readonly zeroArityPositions: readonly number[];
   readonly getSymbol: (definition: Definition, key: string) => ModuleSymbol;
 }
 
@@ -764,6 +773,12 @@ export const createEnvironment = (
   };
   const parameterized = new Map<string, boolean>();
   const parameterizedSuffixes = new Set<string>();
+  const parameterizedKeySuffixes = new Set<string>();
+  const setParameterized = (key: string, value: boolean) => {
+    parameterized.set(key, value);
+    const sep = key.indexOf(KEY_SEPARATOR);
+    if (sep !== -1) parameterizedKeySuffixes.add(key.slice(sep));
+  };
   const isKeyParameterized = (key: string): boolean => {
     const own = parameterized.get(key);
     if (own !== undefined) return own;
@@ -1099,16 +1114,40 @@ export const createEnvironment = (
   };
   // The definitions of each prepared module whose literals a compile found TLC's integers in.
   const checkedLiterals = new Map<Module, ReadonlySet<Definition>>();
+  const storedLiteralsChecked = new Set<Module>();
   const rejectModuleLiterals = (module: Module, enclosing: ReadonlyMap<string, Module>): void => {
     const scope = getModuleScope(module, enclosing);
     const checked = checkedLiterals.get(module);
-    rejectDefinitionLiterals(
-      getModuleConstantOrder(module).filter(
-        (unit) => unit.kind === "Instance" || checked?.has(unit) !== true,
-      ),
-      scope,
-      false,
-    );
+    const isAllStoredChecked = storedLiteralsChecked.has(module);
+    if (isAllStoredChecked) {
+      const uncheckedDefs: Definition[] = [];
+      const units = module.units;
+      for (let i = 0; i < units.length; i++) {
+        const unit = units[i];
+        if (
+          unit.kind === "Definition" &&
+          (unit.definition.kind !== "Operator" || getStoredBody(unit.definition) === undefined) &&
+          checked?.has(unit.definition) !== true
+        ) {
+          uncheckedDefs.push(unit.definition);
+        }
+      }
+      if (uncheckedDefs.length > 0 || module.instances.length > 0) {
+        rejectDefinitionLiterals(
+          getConstantOrder(uncheckedDefs, module.instances, getRecursiveDeclarations(module)),
+          scope,
+          false,
+        );
+      }
+    } else {
+      rejectDefinitionLiterals(
+        getModuleConstantOrder(module).filter(
+          (unit) => unit.kind === "Instance" || checked?.has(unit) !== true,
+        ),
+        scope,
+        false,
+      );
+    }
     for (const inner of module.modules) rejectModuleLiterals(inner, scope);
     rejectLiterals(
       [
@@ -1131,8 +1170,13 @@ export const createEnvironment = (
     }
     // A prepared module that SANY's checks didn't accept links as a module read from its text does.
     if (prepared !== undefined) {
-      if (!isCodeTreesChecked && prepared.checkedLiterals !== undefined) {
-        checkedLiterals.set(prepared.module, prepared.checkedLiterals);
+      if (!isCodeTreesChecked) {
+        if (prepared.checkedLiterals !== undefined) {
+          checkedLiterals.set(prepared.module, prepared.checkedLiterals);
+        }
+        if (prepared.isStoredLiteralsChecked === true) {
+          storedLiteralsChecked.add(prepared.module);
+        }
       }
       return prepared.module;
     }
@@ -1541,7 +1585,7 @@ export const createEnvironment = (
         if (instance.name !== undefined) {
           instanceNames.set(key, `${instance.name}!${instanceNames.get(source) ?? name}`);
         }
-        parameterized.set(key, !isParameterFree);
+        setParameterized(key, !isParameterFree);
         copySources.set(key, {
           source,
           prefix: instance.params.length,
@@ -1568,7 +1612,7 @@ export const createEnvironment = (
     };
     const addAliasCopy = (key: string) => {
       const copy = createName(`${key}@${module.name}`);
-      parameterized.set(copy, !isParameterFree);
+      setParameterized(copy, !isParameterFree);
       unlinkedDefinitions.set(copy, () => {
         unlinkedDefinitions.delete(copy);
         instantiation.getQualifiedKey(key, copy);
@@ -1582,7 +1626,7 @@ export const createEnvironment = (
         (instance.name !== undefined || isKeyParameterized(key))
       ) {
         const theoremKey = createName(key);
-        parameterized.set(theoremKey, !isParameterFree);
+        setParameterized(theoremKey, !isParameterFree);
         unlinkedDefinitions.set(theoremKey, () => {
           unlinkedDefinitions.delete(theoremKey);
           if (instance.name === undefined) instantiation.getKey(key, theoremKey);
@@ -2561,7 +2605,7 @@ export const createEnvironment = (
               !hasSymbolBefore(instance.name)
             ) {
               const symbol = getInstanceSymbol(instance, instance.name);
-              parameterized.set(symbol.key, !isParameterFree);
+              setParameterized(symbol.key, !isParameterFree);
               exported.set(instance.name, symbol);
             }
             if (instance.name !== undefined) {
@@ -2774,7 +2818,7 @@ export const createEnvironment = (
       if (useParameterizedSuffix) parameterizedSuffixes.add(keySuffix);
       const hasParameterized =
         (!isParameterFree && !useParameterizedSuffix) ||
-        parameterized.size > 0 ||
+        parameterizedKeySuffixes.has(keySuffix) ||
         (isParameterFree && parameterizedSuffixes.has(keySuffix));
       const isUsingLazySymbols =
         moduleDefinitions.length > 4096 &&
@@ -2784,6 +2828,7 @@ export const createEnvironment = (
         resolved.boundTheorems.length === 0;
       let isAllSimpleOperator = isUsingLazySymbols;
       const lazyZeroArityDefinitions: Definition[] = [];
+      const lazyZeroArityPositions: number[] = [];
       const isUsingLevelTable = acceptedLevels !== undefined && moduleDefinitions.length > 512;
       if (isUsingLevelTable) {
         preparedLevelTables.set(keySuffix, {
@@ -2802,6 +2847,7 @@ export const createEnvironment = (
             if (!isDefining(definition)) continue;
           } else if (definition.params.length === 0) {
             lazyZeroArityDefinitions.push(definition);
+            lazyZeroArityPositions.push(position);
           }
           definitions.set(`${definition.name}${keySuffix}`, definition);
         }
@@ -2819,8 +2865,8 @@ export const createEnvironment = (
             lazyPreparedLevels.set(key, [acceptedLevels, position]);
           }
           if (hasParameterized) {
-            if (!isParameterFree) parameterized.set(key, true);
-            else if (parameterizedSuffixes.has(keySuffix)) parameterized.set(key, false);
+            if (!isParameterFree) setParameterized(key, true);
+            else if (parameterizedSuffixes.has(keySuffix)) setParameterized(key, false);
             else parameterized.delete(key);
           }
           if (
@@ -2836,6 +2882,7 @@ export const createEnvironment = (
               isAllSimpleOperator = false;
             } else if (definition.params.length === 0) {
               lazyZeroArityDefinitions.push(definition);
+              lazyZeroArityPositions.push(position);
             }
           }
           if (!isUsingLazySymbols) {
@@ -2853,6 +2900,7 @@ export const createEnvironment = (
           replacedDefinitions,
           moduleDefinitions,
           zeroArityDefinitions: lazyZeroArityDefinitions,
+          zeroArityPositions: lazyZeroArityPositions,
           getSymbol: getDefinitionSymbol,
         });
         visible = new LayeredSymbols(exported, undefined, coreOperatorMap);
@@ -2885,9 +2933,9 @@ export const createEnvironment = (
       for (const definition of ownDefinitions.values()) {
         const key = `${definition.name}${keySuffix}`;
         definitions.set(key, definition);
-        if (!isParameterFree) parameterized.set(key, true);
-        else if (parameterizedSuffixes.has(keySuffix)) parameterized.set(key, false);
-        else if (parameterized.size > 0) parameterized.delete(key);
+        if (!isParameterFree) setParameterized(key, true);
+        else if (parameterizedSuffixes.has(keySuffix)) setParameterized(key, false);
+        else if (parameterizedKeySuffixes.has(keySuffix)) parameterized.delete(key);
         // SANY's checks resolved every body of a module they accepted.
         if (
           definition.kind === "Operator" &&
@@ -2915,14 +2963,14 @@ export const createEnvironment = (
         : undefined;
     for (const declaration of resolved.boundRecursive) {
       const symbol = getRecursiveSymbol(declaration);
-      parameterized.set(symbol.key, !isParameterFree);
+      setParameterized(symbol.key, !isParameterFree);
       unresolvedBodyKeys.add(symbol.key);
       visible.set(declaration.name, symbol);
       exported.set(declaration.name, symbol);
     }
     for (const theorem of resolved.boundTheorems) {
       const key = getKey(theorem);
-      parameterized.set(key, !isParameterFree);
+      setParameterized(key, !isParameterFree);
       const body = getSubexpressions().getAssumeProve(theorem.name);
       const statement = theorem.goal.statement;
       if (body && statement.kind === "AssumeProve") {
@@ -3244,6 +3292,59 @@ export const createEnvironment = (
     variables,
     linkOrder.flatMap((linked) => linked.module.variables.map((variable) => variable.name)),
   );
+  const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
+  const programCodeCacheKey = order.getPreparedModule("ProgramCode")?.layout?.cacheKey;
+  let factsCacheKey: string | undefined;
+  let loadedCachedFacts: ReturnType<typeof loadCachedFactsImage>;
+  const isStandardProgramLink =
+    root.name === "Program" &&
+    root.definitions.length === 1 &&
+    root.definitions[0].name === "RootOrder" &&
+    linkOrder.every(
+      (linked) =>
+        linked.module.name === "Program" ||
+        linked.module.name === "ProgramCode" ||
+        runtimeModules.has(linked.module.name) ||
+        getStandardModule(linked.module.name) !== undefined,
+    );
+  if (
+    programCodeCacheKey !== undefined &&
+    isStandardProgramLink &&
+    options.localFacts === undefined &&
+    options.onLocalFacts === undefined &&
+    areModuleUnitsEnabled()
+  ) {
+    const keyParts: string[] = [
+      "facts",
+      String(UNIT_FORMAT_VERSION),
+      programCodeCacheKey,
+      root.name,
+      String(definitions.size),
+      String(replacedDefinitions.size),
+      String(assumptions.length),
+      variables.join(","),
+      ...linkOrder
+        .filter((linked) => linked.module.name !== "ProgramCode")
+        .map((linked) => `${linked.module.name}:${linked.module.definitions.length}`),
+      ...[...substitutions.entries()]
+        .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(([k, v]) => `s:${k}=${v}`),
+      ...[...constants.keys()].toSorted().map((k) => `c:${k}`),
+      ...[...theorems.keys()].toSorted().map((k) => `t:${k}`),
+      ...[...replacedDefinitions.keys()].toSorted().map((k) => `r:${k}`),
+      ...[...originalNames.entries()]
+        .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(([k, v]) => `o:${k}=${v}`),
+      ...[...builtins.entries()]
+        .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .map(
+          ([k, b]) =>
+            `b:${k}:${b.name}:${b.arity}:${b.isStateLevel ? 1 : 0}:${b.isActionLevel ? 1 : 0}:${b.isLevelConstant ? 1 : 0}:${b.isReplacedBodyAnalyzed ? 1 : 0}`,
+        ),
+    ];
+    factsCacheKey = hashString(keyParts.join("\0"));
+    loadedCachedFacts = loadCachedFactsImage(factsCacheKey);
+  }
   const facts = createDefinitionFacts(
     {
       definitions,
@@ -3263,6 +3364,10 @@ export const createEnvironment = (
     [...letOwners],
     options.localFacts,
     options.onLocalFacts,
+    loadedCachedFacts,
+    factsCacheKey !== undefined && loadedCachedFacts === undefined
+      ? (computed) => saveCachedFactsImage(factsCacheKey, computed)
+      : undefined,
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
@@ -3316,12 +3421,13 @@ export const createEnvironment = (
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
-    startupValues: Array.from({ length: facts.ids.size }, (): Value | undefined => undefined),
-    preparedStartup: Array.from(
-      { length: facts.ids.size },
-      (): ReadonlyMap<Definition, Value> | undefined => undefined,
+    // eslint-disable-next-line unicorn/no-new-array
+    startupValues: new Array<Value | undefined>(facts.ids.size).fill(undefined),
+    // eslint-disable-next-line unicorn/no-new-array
+    preparedStartup: new Array<ReadonlyMap<Definition, Value> | undefined>(facts.ids.size).fill(
+      undefined,
     ),
-    deferredStartup: new Map(),
+    deferredStartup: new DeferredStartupTable(facts.ids),
     startupErrors: [],
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
@@ -3347,7 +3453,7 @@ export const createEnvironment = (
     }),
     instances: instanceLevels.instances,
     recursiveSections,
-    runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    runtimeModules,
     getLetOrder: order.getLetOrder,
     definitionThunks: new WeakSet(),
     recursiveLetBodies: new WeakSet(),
@@ -3454,12 +3560,15 @@ export const createEnvironment = (
     }
   }
   const processedExportEagers = new Map<Symbols, readonly StartupDefinition[]>();
-  const getFastStartupDefinitions = (linked: LinkedModule): StartupDefinition[] | undefined => {
+  const getFastStartupDefinitions = (
+    linked: LinkedModule,
+  ): { definitions: StartupDefinition[]; deferredIds: number[] } | undefined => {
     const visibleSymbols = linked.visible;
     if (!hasSymbolsAbove(visibleSymbols, 512) || environment.runtimeModules.size === 0) {
       return undefined;
     }
     const result: StartupDefinition[] = [];
+    const deferredIds: number[] = [];
     const eagerEntries: StartupDefinition[] = [];
     let ownDefs: Set<Definition> | undefined;
     const canOrderOwnEager =
@@ -3481,17 +3590,17 @@ export const createEnvironment = (
         if (defId !== undefined) {
           if (environment.preparedStartup[defId] !== undefined) return true;
           const bodyModule = getBodyModule(definition) ?? "";
-          if (
-            (environment.runtimeModules.has(bodyModule) || bodyModule === "ProgramCode") &&
-            facts.isFastDeferrableStartup(defId)
-          ) {
-            result.push({ definition, isOverride: false });
-            return true;
+          if (environment.runtimeModules.has(bodyModule) || bodyModule === "ProgramCode") {
+            const status = facts.getFastStartupStatus(defId);
+            if (status === 0) return true;
+            if (status === 1) {
+              deferredIds.push(defId);
+              return true;
+            }
           }
         }
       }
       if (!isEvaluatedAtStartup(definition, environment)) {
-        result.push({ definition, isOverride });
         return true;
       }
       const bodyModule = getBodyModule(definition) ?? "";
@@ -3514,7 +3623,9 @@ export const createEnvironment = (
         eagerEntries.push({ definition, isOverride });
         if (eagerEntries.length > 1 && !canOrderMultipleEager) return false;
       } else {
-        result.push({ definition, isOverride });
+        const defId = facts.ids.get(definition);
+        if (defId !== undefined) deferredIds.push(defId);
+        else result.push({ definition, isOverride });
       }
       return true;
     };
@@ -3589,6 +3700,11 @@ export const createEnvironment = (
             const preparedStartup = environment.preparedStartup;
             if (isSkippingDeferredLayers && !hasMatchingConstant && isDeferrableLazy) {
               const factIds = facts.ids;
+              const factDefs = facts.definitions;
+              const factTotal = factDefs.length;
+              const modDefs = lazy.moduleDefinitions;
+              const positions = lazy.zeroArityPositions;
+              const baseDefId = modDefs.length > 0 ? (factIds.get(modDefs[0]) ?? -1) : -1;
               const isOnlyCoreUpper =
                 upperLazies.length === 0 &&
                 upperOwns.length === 1 &&
@@ -3616,11 +3732,17 @@ export const createEnvironment = (
                     continue;
                   }
                 }
-                const defId = factIds.get(def);
+                const seqId = baseDefId >= 0 ? baseDefId + positions[index] : -1;
+                const defId =
+                  seqId >= 0 && seqId < factTotal && factDefs[seqId] === def
+                    ? seqId
+                    : factIds.get(def);
                 if (defId !== undefined) {
                   if (preparedStartup[defId] !== undefined) continue;
-                  if (facts.isFastDeferrableStartup(defId)) {
-                    result.push({ definition: def, isOverride: false });
+                  const status = facts.getFastStartupStatus(defId);
+                  if (status === 0) continue;
+                  if (status === 1) {
+                    deferredIds.push(defId);
                     continue;
                   }
                 }
@@ -3694,7 +3816,7 @@ export const createEnvironment = (
     if (isSkippingDeferredLayers && linked.exported instanceof LayeredSymbols) {
       processedExportEagers.set(linked.exported, allEagers);
     }
-    return result;
+    return { definitions: result, deferredIds };
   };
   // TLC's SpecProcessor#processConstantDefns walks a module's whole context, inherited constants and definitions too, and skips each definition by the module it comes from.
   const getStartupModuleList = (modules: readonly LinkedModule[]) =>
@@ -3717,8 +3839,9 @@ export const createEnvironment = (
                   .getDeclarationOrder("constant", getModuleName(linked))
                   .flatMap((name) => moduleSubstitutes.get(name) ?? []),
           definitions:
-            fastDefinitions ??
+            fastDefinitions?.definitions ??
             getStartupDefinitions(linked, order.getDefinitionOrder(getModuleName(linked))),
+          deferredIds: fastDefinitions?.deferredIds,
           getOrderedDefinitions:
             fastDefinitions === undefined
               ? undefined

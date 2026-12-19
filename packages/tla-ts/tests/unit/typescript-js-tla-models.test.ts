@@ -2194,6 +2194,29 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("keeps an AsyncLocalStorage's store in the state and in a pending promise's reactions", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-stores-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (expected: string, mode?: "compared") => {
+      const source = `const storage = new (require("async_hooks").AsyncLocalStorage)();\nlet count = 0;\nlet resolve;\nlet seen = "none";\nfunction tick() {\n  if (count < 2) {\n    count += 1;\n    storage.enterWith(count);\n  }\n}\nfunction wait() {\n  if (resolve === undefined && seen === "none") storage.run("waiting", () => new Promise((settle) => { resolve = settle; }).then(() => { seen = storage.getStore(); }));\n}\nfunction wake() {\n  if (resolve !== undefined) {\n    resolve();\n    resolve = undefined;\n  }\n}\nfunction isSeen() {\n  return (seen === "none" || seen === "${expected}") && storage.getStore() === (count === 0 ? undefined : count);\n}\nexports.tick = tick;\nexports.wait = wait;\nexports.wake = wake;\nexports.isSeen = isSeen;\n`;
+      const path = join(directory, `${mode ?? "spec"}-${expected}.cjs`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("agrees with Node", async () => {
+      expectCounts(await innerCheck("waiting")).toEqual(["deadlock", 9, 13]);
+    });
+
+    it("rejects another result", async () => {
+      expectCounts(await innerCheck("count")).toEqual(["invariant-violation", 6, 7]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("waiting", "compared")).toEqual(["deadlock", 9, 13]);
+    });
+  });
+
   describe("keeps the handler of the host's objects in the state", () => {
     const getSource = (innerCheck: string) =>
       `Function.prototype.box = { get: () => "wrong" };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isDecoder = () => ${innerCheck};\n`;
@@ -4467,12 +4490,7 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
     });
 
     it.each([
-      [
-        "actionConstraint",
-        "Remove @actionConstraint: return from the action without changing the state where the step can't happen",
-      ],
       ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
-      ["view", "Remove @view: tla-ts tells states apart by every variable"],
     ])("asks to remove @%s", async (tag, message) => {
       const result = await checkModel(
         getSource("return;").replace(

@@ -91,12 +91,19 @@ export interface PreparedModule {
   hasRuntimeVariables?: boolean;
   /** @internal The module's definitions whose literals are all TLC's integers, as a compile found. */
   checkedLiterals?: ReadonlySet<Definition>;
+  /** @internal True when every stored-body definition in the module has only TLC integer literals. */
+  isStoredLiteralsChecked?: boolean;
   /** @internal The tables of the module's views, which the build records. */
   viewTables?: ViewTables;
   /** @internal The names and leaves of a view of the runtime, which a check's worker views again. */
   view?: { names: readonly string[]; leaves: readonly string[] };
   /** @internal The code rows and text parts that ProgramCode was laid out from, for a worker. */
-  layout?: { rows: CodeRows; parts: readonly (string | number)[]; shipped: ShippedLayout };
+  layout?: {
+    rows: CodeRows;
+    parts: readonly (string | number)[];
+    shipped: ShippedLayout;
+    cacheKey?: string;
+  };
   /** @internal The main thread's plain check of ProgramCode, which a check's worker replays. */
   plain?: PlainRecord;
 }

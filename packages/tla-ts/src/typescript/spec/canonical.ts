@@ -63,7 +63,8 @@ FrameKinds(f) ==
 FrameRefs(f, r) ==
   LET kinds == FrameKinds(f) IN ConcatMap([i \in DOMAIN f.args |-> i], LAMBDA i : ArgRefs(kinds[i], f.args[i], r))
 FramesRefs(frames, r) == ConcatMap(frames, LAMBDA f : FrameRefs(f, r))
-ReactionsRefs(reactions, r) == ConcatMap(reactions, LAMBDA x : CapabilityRefs(x.capability, r) \o MaybeRef(x.handler, r))
+ReactionsRefs(reactions, r) ==
+  ConcatMap(reactions, LAMBDA x : CapabilityRefs(x.capability, r) \o MaybeRef(x.handler, r) \o MaybeRef(x.contextFrame, r))
 AwaitBuiltins == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}
 \* The objects that an iterator helper refers to: Iterator.concat's [method, iterable] pairs and the
 \* iterator it is on, and otherwise the underlying iterator, the callback, flatMap's inner iterator,
@@ -104,6 +105,7 @@ ObjectDataBuiltins ==
    <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>, <<"Module", "messageEventGet">>,
    <<"Module", "createTask">>, <<"Module", "hostGlobal">>,
    <<"Module", "hrtimeGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
+   <<"Module", "bufferGet">>, <<"Module", "bufferFrom">>, <<"Module", "bufferInstanceGet">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>,
    <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
    <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>}
@@ -339,7 +341,8 @@ RenameFrames(frames, number, r) ==
      IN [f EXCEPT !.args = [i \in DOMAIN @ |-> RenameArg(kinds[i], @[i], number, r)]]]
 RenameReactions(reactions, number, r) ==
   [i \in DOMAIN reactions |->
-     [reactions[i] EXCEPT !.capability = RenameCapability(@, number, r), !.handler = RenameMaybe(@, number, r)]]
+     [reactions[i] EXCEPT !.capability = RenameCapability(@, number, r), !.handler = RenameMaybe(@, number, r),
+                         !.contextFrame = RenameMaybe(@, number, r)]]
 \* An error's captured stack holds the calls that made it, which a model's state keeps none of: its
 \* stack can't be read once the step that made it ends.
 RenameSlots(o, number, r) ==
@@ -463,7 +466,7 @@ CanonicalStateOf(s, initial, files) ==
                \o ConcatMap(SortInts(DOMAIN s.templates), LAMBDA k : ObjectRef(s.templates[k], r))
                \o ConcatMap(s.modules, LAMBDA m : ModuleRefs(m, r))
                \o ConcatMap(RequiredOrder(s, files), LAMBDA k : ObjectRef(s.required[k].module, r))
-               \o MaybeRef(s.hostHandler, r) \o MaybeRef(s.hostImport, r)
+               \o MaybeRef(s.hostHandler, r) \o MaybeRef(s.hostImport, r) \o MaybeRef(s.contextFrame, r)
       walk == CanonicalClosure(s, CanonicalWalk(s, roots, [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r), r)
       number == walk.number
       objects == SelectSeq(walk.order, LAMBDA n : n > 0)
@@ -480,8 +483,14 @@ CanonicalStateOf(s, initial, files) ==
         !.required = [k \in DOMAIN @ |-> [@[k] EXCEPT !.module = RenameValue(@, number, r)]],
         !.hostHandler = RenameMaybe(@, number, r),
         !.hostImport = RenameMaybe(@, number, r),
+        !.contextFrame = RenameMaybe(@, number, r),
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
 ${CLOCK_CANONICAL}
+CanonicalSymmetry(v, sets) == v
+CanonicalSymHeap(s, initial, sets) == s
+RefinementStepHolds(edgePairs, from, to) ==
+  \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
+RefinementValue(tag, state, value) == value
 ====
 `;
