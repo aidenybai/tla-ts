@@ -6,6 +6,14 @@ const MASCOT_PIXELS = MASCOT_ROWS.flatMap((row, top) =>
   [...row].flatMap((pixel, left) => (pixel === "#" ? [{ left, top }] : [])),
 );
 
+const AgentSessionMascot = () => (
+  <svg aria-hidden viewBox="0 0 9 5" shapeRendering="crispEdges" className="h-8 fill-agent">
+    {MASCOT_PIXELS.map((pixel) => (
+      <rect key={`${pixel.left} ${pixel.top}`} x={pixel.left} y={pixel.top} width={1} height={1} />
+    ))}
+  </svg>
+);
+
 interface RootProps {
   title: string;
   directory: string;
@@ -16,17 +24,7 @@ interface RootProps {
 const AgentSessionRoot = (props: RootProps) => (
   <div className="dark w-full overflow-hidden rounded-xl bg-terminal p-4 text-left font-mono text-xs/5 shadow-raised sm:text-[13px]/6">
     <div className="flex items-center gap-3">
-      <svg aria-hidden viewBox="0 0 9 5" shapeRendering="crispEdges" className="h-8 fill-agent">
-        {MASCOT_PIXELS.map((pixel) => (
-          <rect
-            key={`${pixel.left} ${pixel.top}`}
-            x={pixel.left}
-            y={pixel.top}
-            width={1}
-            height={1}
-          />
-        ))}
-      </svg>
+      <AgentSessionMascot />
       <p className="text-muted-foreground">
         <span className="font-semibold text-foreground">{props.title}</span>
         <br />
@@ -74,7 +72,7 @@ const AgentSessionTool = (props: ToolProps) => (
     <span aria-hidden className="shrink-0 text-success">
       ⏺
     </span>
-    <span className="min-w-0 text-pretty">
+    <span className="min-w-0 text-pretty wrap-anywhere">
       <span className="font-semibold">{props.name}</span>({props.input})
     </span>
   </p>
@@ -85,7 +83,7 @@ const AgentSessionResult = (props: LineProps) => (
     <span aria-hidden className="shrink-0">
       ⎿
     </span>
-    <span className="min-w-0 text-pretty">{props.children}</span>
+    <span className="min-w-0 text-pretty wrap-anywhere">{props.children}</span>
   </p>
 );
 
@@ -113,12 +111,13 @@ const AgentSessionReply = (props: LineProps) => (
     <span aria-hidden className="shrink-0">
       ⏺
     </span>
-    <span className="min-w-0 text-pretty">{props.children}</span>
+    <span className="min-w-0 text-pretty wrap-anywhere">{props.children}</span>
   </p>
 );
 
 export const AgentSession = {
   Root: AgentSessionRoot,
+  Mascot: AgentSessionMascot,
   Prompt: AgentSessionPrompt,
   Tool: AgentSessionTool,
   Result: AgentSessionResult,

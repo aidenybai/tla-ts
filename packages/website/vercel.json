@@ -30,6 +30,10 @@
       "destination": "/blog.html"
     },
     {
+      "source": "/live",
+      "destination": "/live.html"
+    },
+    {
       "source": "/docs",
       "has": [
         {
