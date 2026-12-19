@@ -34,6 +34,10 @@
       "destination": "/blog/cyber.html"
     },
     {
+      "source": "/cyber",
+      "destination": "/cyber.html"
+    },
+    {
       "source": "/docs",
       "has": [
         {
