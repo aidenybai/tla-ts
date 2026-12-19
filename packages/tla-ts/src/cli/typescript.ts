@@ -695,7 +695,7 @@ const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): bo
   }
   for (let i = 0; i < image.envVars.length; i++) {
     const [name, expected] = image.envVars[i];
-    if (process.env[name] !== expected) return false;
+    if ((process.env[name] ?? null) !== (expected ?? null)) return false;
   }
   for (let i = 0; i < image.readFiles.length; i++) {
     const entry = image.readFiles[i];
@@ -853,7 +853,7 @@ const createRecordingSystem = (base: ProgramSystem): SystemRecorder => {
         dirExists: [...dirExists.entries()],
         dirListings: [...dirListings.entries()],
         realpaths: [...realpaths.entries()],
-        envVars: [...envVars.entries()],
+        envVars: [...envVars.entries()].map(([name, value]) => [name, value ?? null] as const),
       };
     },
   };
@@ -877,6 +877,19 @@ const tryLoadCachedEntry = async (
   }
   const host = image.hasProcessWord ? getLiveHostProcess() : undefined;
   const nextParts = patchProgramHostProcess(programImage.parts, host, resolve(resolvedPath));
+  let hostProcessPatch: readonly [string, string] | undefined;
+  if (nextParts !== programImage.parts) {
+    for (let i = 0; i < nextParts.length; i++) {
+      if (nextParts[i] !== programImage.parts[i]) {
+        const oldPart = programImage.parts[i];
+        const newPart = nextParts[i];
+        if (typeof oldPart === "string" && typeof newPart === "string") {
+          hostProcessPatch = [oldPart, newPart];
+        }
+        break;
+      }
+    }
+  }
   const runtime = await getJsTlaRuntime();
   const code = layOutLazyProgramCode(
     programImage.rows,
@@ -884,6 +897,11 @@ const tryLoadCachedEntry = async (
     programImage.shipped,
     programImage.texts,
     image.programImageKey,
+    nextParts === programImage.parts || hostProcessPatch !== undefined
+      ? programImage.stringModuleBytes
+      : undefined,
+    programImage.treeNameIndex,
+    hostProcessPatch,
   );
   const view = runtime.getView(programImage.viewNames, programImage.leafNames);
   const preparedModules = [

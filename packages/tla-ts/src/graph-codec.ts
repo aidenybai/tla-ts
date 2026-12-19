@@ -692,6 +692,10 @@ interface DeferredKeyEntry {
   values: WeakMap<object, unknown>;
 }
 
+const cachedTemplates = new Map<string, object>();
+const cachedMakers = new Map<string, (read: () => unknown) => object>();
+const cachedSharedMakers = new Map<string, (read: () => unknown, local: unknown[]) => object>();
+
 export const decodeGraph = (
   encoded: EncodedGraph,
   reviver?: GraphReviver,
@@ -731,9 +735,14 @@ export const decodeGraph = (
     const known = templates[shape];
     if (known !== undefined) return known;
     const keys = shapes[shape];
-    const template: object = JSON.parse(
-      `{${keys.map((key) => `${JSON.stringify(key)}:0`).join(",")}}`,
-    );
+    const cacheKey = JSON.stringify(keys);
+    let template = cachedTemplates.get(cacheKey);
+    if (template === undefined) {
+      template = JSON.parse(
+        `{${keys.map((key) => `${JSON.stringify(key)}:0`).join(",")}}`,
+      ) as object;
+      cachedTemplates.set(cacheKey, template);
+    }
     templates[shape] = template;
     return template;
   };
@@ -741,10 +750,15 @@ export const decodeGraph = (
     const known = makers[shape];
     if (known !== undefined) return known;
     const keys = shapes[shape];
-    const maker = new Function(
-      "read",
-      `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
-    ) as (read: () => unknown) => object;
+    const cacheKey = JSON.stringify(keys);
+    let maker = cachedMakers.get(cacheKey);
+    if (maker === undefined) {
+      maker = new Function(
+        "read",
+        `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
+      ) as (read: () => unknown) => object;
+      cachedMakers.set(cacheKey, maker);
+    }
     makers[shape] = maker;
     return maker;
   };
@@ -752,15 +766,20 @@ export const decodeGraph = (
     const known = sharedMakers[shape];
     if (known !== undefined) return known;
     const keys = shapes[shape];
-    const init = keys
-      .map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: undefined`)
-      .join(", ");
-    const assigns = keys.map((key) => `o[${JSON.stringify(key)}] = read();`).join(" ");
-    const maker = new Function(
-      "read",
-      "local",
-      `const o = {${init}}; local.push(o); ${assigns} return o;`,
-    ) as (read: () => unknown, local: unknown[]) => object;
+    const cacheKey = JSON.stringify(keys);
+    let maker = cachedSharedMakers.get(cacheKey);
+    if (maker === undefined) {
+      const init = keys
+        .map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: undefined`)
+        .join(", ");
+      const assigns = keys.map((key) => `o[${JSON.stringify(key)}] = read();`).join(" ");
+      maker = new Function(
+        "read",
+        "local",
+        `const o = {${init}}; local.push(o); ${assigns} return o;`,
+      ) as (read: () => unknown, local: unknown[]) => object;
+      cachedSharedMakers.set(cacheKey, maker);
+    }
     sharedMakers[shape] = maker;
     return maker;
   };
@@ -930,6 +949,26 @@ export const decodeGraph = (
       }
       return map;
     };
+    const readPosTableBinary = (): PositionTable => {
+      if (streamBytes[position] === REFERENCE) {
+        position++;
+        const index = nextBinary();
+        return checkPosTable(shared[index]);
+      }
+      return checkPosTable(readBinary());
+    };
+    const readStringFastBinary = (): string => {
+      const nextTag = streamBytes[position];
+      if (nextTag === STRING) {
+        position++;
+        return strings[nextBinary()];
+      }
+      if (nextTag === REFERENCE) {
+        position++;
+        return String(shared[nextBinary()]);
+      }
+      return String(readBinary());
+    };
     const readSharedBinary = (): unknown => {
       let tag = streamBytes[position++];
       if (tag >= 128) {
@@ -994,11 +1033,46 @@ export const decodeGraph = (
           const slots = local;
           const slot = slots.length;
           slots.push(undefined);
-          const line = readNumberBinary();
-          const column = readNumberBinary();
-          const table = checkPosTable(readBinary());
-          const startToken = readNumberBinary() - 1;
-          const endToken = readNumberBinary() - 1;
+          let tag0 = streamBytes[position++];
+          if (tag0 >= 128) {
+            const b1 = streamBytes[position++];
+            tag0 = b1 < 128 ? (tag0 & 127) | (b1 << 7) : readVarintSlow(tag0, b1);
+          }
+          const line = tag0 >= SMALL_START ? tag0 - SMALL_START : numbers[nextBinary()];
+          let tag1 = streamBytes[position++];
+          if (tag1 >= 128) {
+            const b1 = streamBytes[position++];
+            tag1 = b1 < 128 ? (tag1 & 127) | (b1 << 7) : readVarintSlow(tag1, b1);
+          }
+          const column = tag1 >= SMALL_START ? tag1 - SMALL_START : numbers[nextBinary()];
+          let table: PositionTable;
+          if (streamBytes[position] === REFERENCE) {
+            position++;
+            let refIdx = streamBytes[position++];
+            if (refIdx >= 128) {
+              const b1 = streamBytes[position++];
+              refIdx = b1 < 128 ? (refIdx & 127) | (b1 << 7) : readVarintSlow(refIdx, b1);
+            }
+            const refVal = shared[refIdx];
+            table =
+              refVal === lastPosTable && lastPosTable !== undefined
+                ? lastPosTable
+                : checkPosTable(refVal);
+          } else {
+            table = checkPosTable(readBinary());
+          }
+          let tag2 = streamBytes[position++];
+          if (tag2 >= 128) {
+            const b1 = streamBytes[position++];
+            tag2 = b1 < 128 ? (tag2 & 127) | (b1 << 7) : readVarintSlow(tag2, b1);
+          }
+          const startToken = (tag2 >= SMALL_START ? tag2 - SMALL_START : numbers[nextBinary()]) - 1;
+          let tag3 = streamBytes[position++];
+          if (tag3 >= 128) {
+            const b1 = streamBytes[position++];
+            tag3 = b1 < 128 ? (tag3 & 127) | (b1 << 7) : readVarintSlow(tag3, b1);
+          }
+          const endToken = (tag3 >= SMALL_START ? tag3 - SMALL_START : numbers[nextBinary()]) - 1;
           const location = new TokenLocation(line, column, table, startToken, endToken);
           slots[slot] = location;
           return location;
@@ -1007,8 +1081,8 @@ export const decodeGraph = (
           const slots = local;
           const slot = slots.length;
           slots.push(undefined);
-          const module = String(readBinary());
-          const table = checkPosTable(readBinary());
+          const module = readStringFastBinary();
+          const table = readPosTableBinary();
           const startToken = readNumberBinary();
           const range = new TokenRange(module, table, startToken, readNumberBinary());
           slots[slot] = range;
@@ -1069,11 +1143,13 @@ export const decodeGraph = (
     };
     const readBinary = (): unknown => {
       let tag = streamBytes[position++];
-      if (tag >= 128) {
+      if (tag < 128) {
+        if (tag >= SMALL_START) return tag - SMALL_START;
+      } else {
         const secondByte = streamBytes[position++];
         tag = secondByte < 128 ? (tag & 127) | (secondByte << 7) : readVarintSlow(tag, secondByte);
+        if (tag >= SMALL_START) return tag - SMALL_START;
       }
-      if (tag >= SMALL_START) return tag - SMALL_START;
       switch (tag) {
         case STRING: {
           let index = streamBytes[position++];
@@ -1173,16 +1249,51 @@ export const decodeGraph = (
         case SHARED:
           return readSharedBinary();
         case LOCATION: {
-          const line = readNumberBinary();
-          const column = readNumberBinary();
-          const table = checkPosTable(readBinary());
-          const startToken = readNumberBinary() - 1;
-          const endToken = readNumberBinary() - 1;
+          let tag0 = streamBytes[position++];
+          if (tag0 >= 128) {
+            const b1 = streamBytes[position++];
+            tag0 = b1 < 128 ? (tag0 & 127) | (b1 << 7) : readVarintSlow(tag0, b1);
+          }
+          const line = tag0 >= SMALL_START ? tag0 - SMALL_START : numbers[nextBinary()];
+          let tag1 = streamBytes[position++];
+          if (tag1 >= 128) {
+            const b1 = streamBytes[position++];
+            tag1 = b1 < 128 ? (tag1 & 127) | (b1 << 7) : readVarintSlow(tag1, b1);
+          }
+          const column = tag1 >= SMALL_START ? tag1 - SMALL_START : numbers[nextBinary()];
+          let table: PositionTable;
+          if (streamBytes[position] === REFERENCE) {
+            position++;
+            let refIdx = streamBytes[position++];
+            if (refIdx >= 128) {
+              const b1 = streamBytes[position++];
+              refIdx = b1 < 128 ? (refIdx & 127) | (b1 << 7) : readVarintSlow(refIdx, b1);
+            }
+            const refVal = shared[refIdx];
+            table =
+              refVal === lastPosTable && lastPosTable !== undefined
+                ? lastPosTable
+                : checkPosTable(refVal);
+          } else {
+            table = checkPosTable(readBinary());
+          }
+          let tag2 = streamBytes[position++];
+          if (tag2 >= 128) {
+            const b1 = streamBytes[position++];
+            tag2 = b1 < 128 ? (tag2 & 127) | (b1 << 7) : readVarintSlow(tag2, b1);
+          }
+          const startToken = (tag2 >= SMALL_START ? tag2 - SMALL_START : numbers[nextBinary()]) - 1;
+          let tag3 = streamBytes[position++];
+          if (tag3 >= 128) {
+            const b1 = streamBytes[position++];
+            tag3 = b1 < 128 ? (tag3 & 127) | (b1 << 7) : readVarintSlow(tag3, b1);
+          }
+          const endToken = (tag3 >= SMALL_START ? tag3 - SMALL_START : numbers[nextBinary()]) - 1;
           return new TokenLocation(line, column, table, startToken, endToken);
         }
         case RANGE: {
-          const module = String(readBinary());
-          const table = checkPosTable(readBinary());
+          const module = readStringFastBinary();
+          const table = readPosTableBinary();
           const startToken = readNumberBinary();
           return new TokenRange(module, table, startToken, readNumberBinary());
         }

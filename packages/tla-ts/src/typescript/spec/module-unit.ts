@@ -1,5 +1,6 @@
 import type { CachedFactsImage } from "../../dependencies";
-import { CODE_KINDS } from "../../lazy-body";
+import { buildTreeNameIndex, CODE_KINDS, type TreeNameIndex } from "../../lazy-body";
+import { buildUniqueStringIndex } from "../../values";
 import type { CodeRows } from "./code-store";
 import type { ShippedLayout } from "./code-tree";
 import type { ResolutionFailure } from "./resolve";
@@ -7,7 +8,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 5;
+export const UNIT_FORMAT_VERSION = 10;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -843,13 +844,19 @@ export interface CompiledProgramImage {
   readonly rows: CodeRows;
   readonly parts: readonly (string | number)[];
   readonly shipped: ShippedLayout;
-  readonly texts: { readonly parsed: string[]; readonly strings: string[] };
+  readonly texts: {
+    readonly parsed: string[];
+    readonly strings: string[];
+    readonly parsedIndex?: Int32Array;
+  };
   readonly codeLength: number;
   readonly config: string;
   readonly viewNames: readonly string[];
   readonly leafNames: readonly string[];
   readonly regions: readonly ProgramRegion[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
+  readonly stringModuleBytes?: Uint8Array;
+  readonly treeNameIndex?: TreeNameIndex;
 }
 
 const QUALIFIED_BANG_RE = /^[A-Za-z0-9_]+(?:![A-Za-z0-9_]+)+$/;
@@ -936,25 +943,69 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
     }
   }
   const regionsJsonBytes = encodeUtf8(JSON.stringify(image.regions));
+  const rowTexts = image.rows.texts;
+  const rowTextIds = new Map<string, number>();
+  for (let i = 0; i < rowTexts.length; i++) rowTextIds.set(rowTexts[i], i);
+  const parsedLen = image.texts.parsed.length;
+  const parsedCodes = new Int32Array(parsedLen);
+  const parsedExtra: string[] = [];
+  for (let i = 0; i < parsedLen; i++) {
+    const s = image.texts.parsed[i];
+    const rowIdx = rowTextIds.get(s);
+    if (rowIdx !== undefined) {
+      parsedCodes[i] = rowIdx;
+    } else {
+      parsedCodes[i] = ~parsedExtra.length;
+      parsedExtra.push(s);
+    }
+  }
+  const stringsLen = image.texts.strings.length;
+  const stringCodes = new Int32Array(stringsLen);
+  const stringsExtra: string[] = [];
+  for (let i = 0; i < stringsLen; i++) {
+    const s = image.texts.strings[i];
+    const rowIdx = rowTextIds.get(s);
+    if (rowIdx !== undefined) {
+      stringCodes[i] = rowIdx;
+    } else {
+      stringCodes[i] = ~stringsExtra.length;
+      stringsExtra.push(s);
+    }
+  }
   const stringGroups: readonly (readonly string[])[] = [
-    image.rows.texts,
+    rowTexts,
     stringParts,
     image.shipped.recordFields,
-    image.texts.parsed,
-    image.texts.strings,
+    parsedExtra,
+    stringsExtra,
     image.viewNames,
     image.leafNames,
     envNames,
     envValues,
     [image.config],
   ];
+  const parsedIndex =
+    image.texts.parsedIndex ??
+    (parsedLen >= 256
+      ? (buildUniqueStringIndex(image.texts.parsed) ?? new Int32Array(0))
+      : new Int32Array(0));
+  const stringModuleBytes = image.stringModuleBytes ?? new Uint8Array(0);
+  const treeNameIndex =
+    image.treeNameIndex ?? buildTreeNameIndex(image.parts, image.rows.names, image.rows.texts);
+  const treeNameSlots = treeNameIndex?.slots ?? new Int32Array(0);
+  const treeNameMeta =
+    treeNameIndex !== undefined
+      ? (treeNameIndex.uniqueCount & 0x0fffffff) |
+        (treeNameIndex.hasNonIdentifierName ? 0x10000000 : 0) |
+        (treeNameIndex.hasBang ? 0x20000000 : 0)
+      : 0;
   const encodedStrings = encodeStringGroups(stringGroups);
   const nodeCount = image.rows.kinds.length;
   const opCount = image.rows.operands.length;
   const linesLen = image.shipped.lines.length;
   const treesLen = image.shipped.trees.length;
 
-  let totalBytes = 64;
+  let totalBytes = 84;
   totalBytes += align4(nodeCount);
   totalBytes += align4(nodeCount * 2);
   totalBytes += nodeCount * 4 * 3;
@@ -964,6 +1015,11 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   totalBytes += treesLen * 4;
   totalBytes += align4(envCount);
   totalBytes += align4(regionsJsonBytes.byteLength);
+  totalBytes += parsedCodes.byteLength;
+  totalBytes += stringCodes.byteLength;
+  totalBytes += parsedIndex.byteLength;
+  totalBytes += treeNameSlots.byteLength;
+  totalBytes += align4(stringModuleBytes.byteLength);
   totalBytes += encodedStrings.groupCounts.byteLength;
   totalBytes += encodedStrings.lengths.byteLength;
   totalBytes += align4(encodedStrings.blob.byteLength);
@@ -985,9 +1041,14 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   view.setInt32(48, envCount, true);
   view.setInt32(52, regionsJsonBytes.byteLength, true);
   view.setInt32(56, computeSimpleCheckFlags(image.rows), true);
-  view.setInt32(60, 0, true);
+  view.setInt32(60, parsedIndex.length, true);
+  view.setInt32(64, stringModuleBytes.byteLength, true);
+  view.setInt32(68, treeNameSlots.length, true);
+  view.setInt32(72, treeNameMeta, true);
+  view.setInt32(76, parsedLen, true);
+  view.setInt32(80, stringsLen, true);
 
-  let pos = 64;
+  let pos = 84;
   const writeBytes = (src: Uint8Array) => {
     out.set(src, pos);
     pos = align4(pos + src.byteLength);
@@ -1009,6 +1070,11 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
   writeTyped(image.shipped.trees);
   writeBytes(envPresent);
   writeBytes(regionsJsonBytes);
+  if (parsedLen > 0) writeTyped(parsedCodes);
+  if (stringsLen > 0) writeTyped(stringCodes);
+  if (parsedIndex.length > 0) writeTyped(parsedIndex);
+  if (treeNameSlots.length > 0) writeTyped(treeNameSlots);
+  if (stringModuleBytes.byteLength > 0) writeBytes(stringModuleBytes);
   writeTyped(encodedStrings.groupCounts);
   writeTyped(encodedStrings.lengths);
   writeBytes(encodedStrings.blob);
@@ -1016,7 +1082,7 @@ export const encodeCompiledProgramImage = (image: CompiledProgramImage): Uint8Ar
 };
 
 export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImage | undefined => {
-  if (buf.byteLength < 64) return undefined;
+  if (buf.byteLength < 84) return undefined;
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   if (view.getInt32(0, true) !== PROG_MAGIC) return undefined;
   if (view.getInt32(4, true) !== UNIT_FORMAT_VERSION) return undefined;
@@ -1033,8 +1099,14 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
   const envCount = view.getInt32(48, true);
   const regionsByteLength = view.getInt32(52, true);
   const simpleCheckFlags = view.getInt32(56, true);
+  const parsedIndexLen = view.getInt32(60, true);
+  const stringModuleByteLength = view.getInt32(64, true);
+  const treeNameSlotsLen = view.getInt32(68, true);
+  const treeNameMeta = view.getInt32(72, true);
+  const parsedLen = view.getInt32(76, true);
+  const stringsLen = view.getInt32(80, true);
 
-  let pos = 64;
+  let pos = 84;
   const kinds = readUint8Slice(buf, pos, nodeCount);
   pos = align4(pos + nodeCount);
   const placements = readUint16Slice(buf, pos, nodeCount);
@@ -1061,20 +1133,57 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
   pos = align4(pos + envCount);
   const regions = JSON.parse(decodeUtf8(buf, pos, regionsByteLength)) as ProgramRegion[];
   pos = align4(pos + regionsByteLength);
+  const parsedCodes = parsedLen > 0 ? readInt32Slice(buf, pos, parsedLen) : undefined;
+  pos += parsedLen * 4;
+  const stringCodes = stringsLen > 0 ? readInt32Slice(buf, pos, stringsLen) : undefined;
+  pos += stringsLen * 4;
+  const parsedIndex = parsedIndexLen > 0 ? readInt32Slice(buf, pos, parsedIndexLen) : undefined;
+  pos += parsedIndexLen * 4;
+  const treeNameSlots =
+    treeNameSlotsLen > 0 ? readInt32Slice(buf, pos, treeNameSlotsLen) : undefined;
+  pos += treeNameSlotsLen * 4;
+  const treeNameIndex: TreeNameIndex | undefined =
+    treeNameSlots !== undefined
+      ? {
+          slots: treeNameSlots,
+          uniqueCount: treeNameMeta & 0x0fffffff,
+          hasNonIdentifierName: (treeNameMeta & 0x10000000) !== 0,
+          hasBang: (treeNameMeta & 0x20000000) !== 0,
+        }
+      : undefined;
+  const stringModuleBytes =
+    stringModuleByteLength > 0 ? readUint8Slice(buf, pos, stringModuleByteLength) : undefined;
+  pos = align4(pos + stringModuleByteLength);
 
   const decodedStrings = decodeStringGroups(buf, pos, 10, totalStrings, blobByteLength, isUtf16);
   const [
     rowTexts,
     stringParts,
     recordFields,
-    parsedTexts,
-    stringTexts,
+    parsedExtra,
+    stringsExtra,
     viewNames,
     leafNames,
     envNames,
     envValues,
     configGroup,
   ] = decodedStrings.groups;
+  // eslint-disable-next-line unicorn/no-new-array
+  const parsedTexts = new Array<string>(parsedLen);
+  if (parsedCodes !== undefined) {
+    for (let i = 0; i < parsedLen; i++) {
+      const code = parsedCodes[i];
+      parsedTexts[i] = code >= 0 ? rowTexts[code] : parsedExtra[~code];
+    }
+  }
+  // eslint-disable-next-line unicorn/no-new-array
+  const stringTexts = new Array<string>(stringsLen);
+  if (stringCodes !== undefined) {
+    for (let i = 0; i < stringsLen; i++) {
+      const code = stringCodes[i];
+      stringTexts[i] = code >= 0 ? rowTexts[code] : stringsExtra[~code];
+    }
+  }
   // eslint-disable-next-line unicorn/no-new-array
   const parts = new Array<string | number>(partCount);
   for (let i = 0; i < partCount; i++) {
@@ -1105,13 +1214,15 @@ export const decodeCompiledProgramImage = (buf: Uint8Array): CompiledProgramImag
       trees,
       recordFields,
     },
-    texts: { parsed: parsedTexts, strings: stringTexts },
+    texts: { parsed: parsedTexts, strings: stringTexts, parsedIndex },
     codeLength,
     config: configGroup[0] ?? "",
     viewNames,
     leafNames,
     regions,
     envReads,
+    stringModuleBytes,
+    treeNameIndex,
   };
 };
 
@@ -1381,7 +1492,7 @@ export interface CompiledEntryImage {
   readonly dirExists: readonly (readonly [string, boolean])[];
   readonly dirListings: readonly (readonly [string, readonly string[]])[];
   readonly realpaths: readonly (readonly [string, string])[];
-  readonly envVars: readonly (readonly [string, string | undefined])[];
+  readonly envVars: readonly (readonly [string, string | null])[];
 }
 
 export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefined => {
@@ -1452,7 +1563,7 @@ export type CachedFragmentRecord = readonly [
   repCode: number,
   slotCount: number,
   arity: number,
-  isCrossing: 0 | 1,
+  flags: number,
   templateIndex: number,
   refs: readonly CachedFragmentRefSlot[],
 ];
@@ -1572,6 +1683,8 @@ export interface StartupValuesImage {
   readonly count: number;
   readonly addedStrings: readonly string[];
   readonly valueFlags: number;
+  readonly initialStateCount: number;
+  readonly initialStateWidth: number;
 }
 
 export const computeStartupCacheKey = (
@@ -1610,7 +1723,7 @@ export const loadStartupValuesImage = (key: string): StartupValuesImage | undefi
     if (pos + metaLen > raw.byteLength) return undefined;
     const meta: unknown = JSON.parse(decodeUtf8(raw, pos, metaLen));
     if (typeof meta !== "object" || meta === null) return undefined;
-    const record = meta as { e?: unknown; c?: unknown; f?: unknown };
+    const record = meta as { e?: unknown; c?: unknown; f?: unknown; is?: unknown; iw?: unknown };
     if (!Array.isArray(record.e) || typeof record.c !== "number") return undefined;
     pos = align4(pos + metaLen);
     if (pos + wordsCount * 4 > raw.byteLength) return undefined;
@@ -1624,6 +1737,8 @@ export const loadStartupValuesImage = (key: string): StartupValuesImage | undefi
       count: record.c,
       addedStrings: decoded.groups[1],
       valueFlags: typeof record.f === "number" ? record.f : 0,
+      initialStateCount: typeof record.is === "number" ? record.is : 0,
+      initialStateWidth: typeof record.iw === "number" ? record.iw : 0,
     };
   } catch {
     return undefined;
@@ -1640,7 +1755,13 @@ export const saveStartupValuesImage = (key: string, image: StartupValuesImage): 
   try {
     if (builtins.fs.existsSync(filePath)) return;
     const metaBytes = encodeUtf8(
-      JSON.stringify({ e: image.entries, c: image.count, f: image.valueFlags }),
+      JSON.stringify({
+        e: image.entries,
+        c: image.count,
+        f: image.valueFlags,
+        is: image.initialStateCount,
+        iw: image.initialStateWidth,
+      }),
     );
     const encodedStrings = encodeStringGroups([image.strings, image.addedStrings]);
     const totalSize =

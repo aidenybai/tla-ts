@@ -11,7 +11,7 @@
 The model imports the real path module. `normalize` picks one of four relative paths. One of them, `"./a/../../b"`, already returns `"../b"` before the fix, so three of the four inputs violate the invariant. `retainsUnresolvedParentSegments` compares the result with the expected path.
 
 ```ts
-import { normalizePath } from "../../src/api/path.ts";
+import { normalizePath } from "./package/packages/typescript/src/api/path.ts";
 
 let input = "";
 let actual = "";

@@ -1634,5 +1634,113 @@
   "xpath": {
     "downloads": 113003861,
     "stars": 234
+  },
+  "to-regex-range": {
+    "downloads": 955711726,
+    "stars": 176
+  },
+  "ascii-table": {
+    "downloads": 2178435,
+    "stars": 181
+  },
+  "css-mediaquery": {
+    "downloads": 21857278,
+    "stars": 116
+  },
+  "csv-string": {
+    "downloads": 792734,
+    "stars": 86
+  },
+  "d3-interpolate-path": {
+    "downloads": 7078861,
+    "stars": 345
+  },
+  "fast-printf": {
+    "downloads": 9157887,
+    "stars": 16
+  },
+  "fill-range": {
+    "downloads": 982540700,
+    "stars": 64
+  },
+  "functional-red-black-tree": {
+    "downloads": 127846843,
+    "stars": 391
+  },
+  "geodesy": {
+    "downloads": 432885,
+    "stars": 1225
+  },
+  "graph-data-structure": {
+    "downloads": 3702653,
+    "stars": 268
+  },
+  "indefinite": {
+    "downloads": 3182909,
+    "stars": 57
+  },
+  "jexl": {
+    "downloads": 884620,
+    "stars": 661
+  },
+  "js-quantities": {
+    "downloads": 466558,
+    "stars": 399
+  },
+  "math-expression-evaluator": {
+    "downloads": 17455741,
+    "stars": 227
+  },
+  "object-treeify": {
+    "downloads": 112266631,
+    "stars": 30
+  },
+  "onecolor": {
+    "downloads": 1106625,
+    "stars": 536
+  },
+  "postgres-range": {
+    "downloads": 27133194,
+    "stars": 10
+  },
+  "prettier-bytes": {
+    "downloads": 533166,
+    "stars": 97
+  },
+  "prettysize": {
+    "downloads": 1513561,
+    "stars": 66
+  },
+  "quick-format-unescaped": {
+    "downloads": 296119871,
+    "stars": 18
+  },
+  "rrule": {
+    "downloads": 24776067,
+    "stars": 3759
+  },
+  "static-eval": {
+    "downloads": 25641047,
+    "stars": 177
+  },
+  "string-template": {
+    "downloads": 18751564,
+    "stars": 279
+  },
+  "svg-pathdata": {
+    "downloads": 93610369,
+    "stars": 215
+  },
+  "tinygradient": {
+    "downloads": 9233295,
+    "stars": 244
+  },
+  "transformation-matrix": {
+    "downloads": 3573268,
+    "stars": 390
+  },
+  "truncate": {
+    "downloads": 1761405,
+    "stars": 53
   }
 }

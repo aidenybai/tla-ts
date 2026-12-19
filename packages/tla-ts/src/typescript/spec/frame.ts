@@ -746,6 +746,12 @@ const getKindSet = (kinds: readonly string[]) =>
 const getKindTerm = (kinds: readonly string[]) =>
   `[kind |-> "kind", kinds |-> ${getKindSet(kinds)}]`;
 
+const isSubstitutionType = (type: ts.Type): type is ts.SubstitutionType =>
+  (type.flags & ts.TypeFlags.Substitution) !== 0;
+
+const isNoInferType = (type: ts.Type): type is ts.SubstitutionType =>
+  isSubstitutionType(type) && (type.constraint.flags & ts.TypeFlags.Unknown) !== 0;
+
 interface NodePrinter {
   printNode(hint: ts.EmitHint, node: ts.Node, sourceFile: ts.SourceFile | undefined): string;
 }
@@ -857,14 +863,14 @@ export const frameModel = (
     isShorthandPropertyAssignment(node.parent) && node.parent.name === node
       ? checker.getShorthandAssignmentValueSymbol(node.parent)
       : checker.getSymbolAtLocation(node);
-  const isStarted = (node: ts.SignatureDeclaration) =>
-    isService &&
+  const isAwaited = (node: ts.SignatureDeclaration) =>
     (isFunctionDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node)) &&
     !isPlain(node) &&
     node.asteriskToken === undefined;
+  const isStarted = (node: ts.SignatureDeclaration) => isService && isAwaited(node);
   const getCalledFunction = (node: ts.Node | undefined) => {
     const found = getAnyFunction(node);
-    return found !== undefined && (isPlain(found) || isStarted(found)) ? found : undefined;
+    return found !== undefined && (isPlain(found) || isAwaited(found)) ? found : undefined;
   };
   const getTopLevelDeclaration = (symbol: ts.Symbol | undefined) => {
     const declaration =
@@ -1263,7 +1269,7 @@ export const frameModel = (
   const unplainExported = helpers.flatMap((declared) => {
     const found = getAnyFunction(declared.declaration);
     return found?.body !== undefined &&
-      !isPlain(found) &&
+      found.asteriskToken !== undefined &&
       !boundDeclarations.has(declared.declaration) &&
       isExportedDeclared(declared)
       ? [{ name: declared.name, node: found }]
@@ -1928,7 +1934,10 @@ export const frameModel = (
   const getListed = (type: ts.Type) => {
     const seen = new Set<ts.Type>();
     let current = type;
-    while (current.flags & ts.TypeFlags.TypeParameter && !seen.has(current)) {
+    while (
+      (current.flags & ts.TypeFlags.TypeParameter || isNoInferType(current)) &&
+      !seen.has(current)
+    ) {
       seen.add(current);
       const substituted = getSubstitution(current);
       if (substituted === undefined) return getConstraint(current) ?? current;
@@ -2012,7 +2021,10 @@ export const frameModel = (
     if (same.length === 0) expandingByKey.delete(key);
   };
   const substitutions = new Map<ts.Type, Substitution>();
-  const getSubstitution = (type: ts.Type) => {
+  const getSubstitution = (type: ts.Type): ts.Type | undefined => {
+    if (isNoInferType(type)) {
+      return getSubstitution(type.baseType) ?? type.baseType;
+    }
     const substitution = substitutions.get(type);
     const frame = domainFrames.at(-1);
     if (
@@ -3348,7 +3360,14 @@ export const frameModel = (
     ) {
       return [];
     }
-    const term = getTypeTerm(returned, []).text;
+    const inner = getTypeTerm(
+      isAwaited(definition.node) ? (checker.getAwaitedType(returned) ?? returned) : returned,
+      [],
+    ).text;
+    const term =
+      inner === ANY_TERM || !isAwaited(definition.node)
+        ? inner
+        : getTypeTermReference(`[kind |-> "awaited", type |-> ${inner}]`);
     return term === ANY_TERM
       ? []
       : [[definition.name, { term, written: written.getText().replace(/\s+/g, " ") }] as const];
@@ -3870,13 +3889,9 @@ export const frameModel = (
     const isAsync = (unplain.node.modifiers ?? []).some(
       (modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword,
     );
-    const kind =
-      unplain.node.asteriskToken === undefined
-        ? "async"
-        : isAsync
-          ? "an async generator"
-          : "a generator";
-    notes.push(`tla-ts calls no ${unplain.name}: it is ${kind}`);
+    notes.push(
+      `tla-ts calls no ${unplain.name}: it is ${isAsync ? "an async generator" : "a generator"}`,
+    );
   }
   for (const definition of called) {
     const findThis = (node: ts.Node): ts.Node | undefined => {
@@ -4288,6 +4303,9 @@ export const frameModel = (
     refinements,
     prevConstBindings: [...prevConstBindings],
     unsettled,
+    awaited: new Set(
+      called.flatMap((definition) => (isAwaited(definition.node) ? [definition.name] : [])),
+    ),
     returns: new Map(
       returned.map((entry) => [entry[0], { ...entry[1], term: getNamedTypeTerm(entry[1].term) }]),
     ),

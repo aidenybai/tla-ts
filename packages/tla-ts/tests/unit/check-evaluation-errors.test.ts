@@ -252,6 +252,27 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["=>", "P => Q when P was\nan integer."],
+    ["/\\", "P /\\ Q when P was\nan integer."],
+    ["\\/", "P \\/ Q when P was\nan integer."],
+    ["<=>", "P <=> Q when P or Q was not a boolean."],
+  ])(
+    "reports %s that a LET's INSTANCE substitutes at its application when another LET definition reaches it, like TLC",
+    async (operator, form) => {
+      const inner =
+        "---- MODULE I ----\nEXTENDS Integers\nCONSTANT Op(_, _)\nApplied == Op(2, 3)\n====";
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nASSUME LET Sum == INSTANCE I WITH Op <- ${operator}\n           Reached == Sum!Applied\n       IN  Reached\n====`,
+        config: "",
+        loadModule: (name) => (name === "I" ? inner : undefined),
+      });
+      expect(result.violation?.message).toBe(
+        `Attempted to evaluate an expression of form ${form}\nline 4, col 12 to line 4, col 19 of module I`,
+      );
+    },
+  );
+
+  it.each([
     [
       "\\/",
       "ASSUME Sum!Applied",
@@ -5402,6 +5423,19 @@ describe("evaluation errors match TLC", () => {
       ]);
     },
   );
+
+  it("fails at -maxSetSize to fingerprint UNION SUBSET (1..40) as TLC's UnionValue#toSetEnum collects its first elements", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = UNION SUBSET (1..40)\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      maxSetSize: 10,
+    });
+    expect([result.failure?.message, getFailureSummary(result)]).toEqual([
+      "Attempted to construct a set with too many elements (>10).",
+      ["error", [], [1, 0, 0, 1], 75],
+    ]);
+  });
 
   it.each([
     ["\\E f \\in [1 .. 40 -> 1 .. 3] : f[1] = x", { x: 0 }, [3, 1, 1, 1]],

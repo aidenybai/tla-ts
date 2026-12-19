@@ -588,7 +588,16 @@ const getObjectParts = (row: ObjectRow): SharedParts => {
   else for (const key of rowKeys) items.push(getKeyTla(key));
   items.push(toTla(row.proto));
   if (typeof row.slots !== "number") items.push(row.slots);
-  else if (hasNoLimbs(row.slots)) items.push(emptyTuple);
+  else if (
+    Number.isInteger(row.slots) &&
+    row.slots >= -1 &&
+    row.slots <= 256 &&
+    !Object.is(row.slots, -0)
+  ) {
+    items.push(toTla(row.slots));
+  } else if (hasNoLimbs(row.slots)) {
+    items.push(emptyTuple);
+  }
   items.push(row.privs);
   return { keys, items };
 };
@@ -982,6 +991,7 @@ export class NativeHeap {
   envEpoch = 1;
   private intrinsicRealm: Value | undefined;
   private intrinsicIds: Map<string, number> | undefined;
+  private readonly immutablePropsCache = new WeakMap<FunctionValue, Map<NKey, NDesc | null>>();
 
   constructor(state: FunctionValue) {
     this.state = state;
@@ -1385,43 +1395,100 @@ export class NativeHeap {
     let written: NamedBucket | undefined;
     if (typeof key === "string") {
       const first = key.charCodeAt(0);
-      if (!(first >= 48 && first <= 57)) {
-        bucket = NAMED;
+      if (first < 48 || first > 57) {
         written = this.namedBuckets[id];
+        if (written !== undefined) {
+          const descriptor = written.get(key);
+          if (descriptor === undefined && this.isRandomKeyed[id]) {
+            this.checkRandomKeys(id, key, NAMED);
+          }
+          return descriptor;
+        }
+        bucket = NAMED;
       } else {
         bucket = getBucket(key);
         written = bucket === NAMED ? this.namedBuckets[id] : this.buckets[id]?.get(bucket);
+        if (written !== undefined) {
+          const descriptor = written.get(key);
+          if (descriptor === undefined && this.isRandomKeyed[id]) {
+            this.checkRandomKeys(id, key, bucket);
+          }
+          return descriptor;
+        }
       }
     } else {
-      bucket = NAMED;
       written = this.namedBuckets[id];
-    }
-    if (written !== undefined) {
-      const descriptor = written.get(key);
-      if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
-      return descriptor;
+      if (written !== undefined) {
+        const descriptor = written.get(key);
+        if (descriptor === undefined && this.isRandomKeyed[id]) {
+          this.checkRandomKeys(id, key, NAMED);
+        }
+        return descriptor;
+      }
+      bucket = NAMED;
     }
     let reads = this.reads[id];
     const read = reads?.get(key);
     if (read !== undefined) return read ?? undefined;
-    const props = lookup(this.propsTla[id], bucket);
+    const propsTla = this.propsTla[id];
+    let props: Value | undefined;
+    if (bucket === NAMED && typeof propsTla === "object" && propsTla.kind === "Function") {
+      const domain = propsTla.domain;
+      props = domain.length > 0 && domain[0] === NAMED ? propsTla.range[0] : undefined;
+    } else {
+      props = lookup(propsTla, bucket);
+    }
     if (props === undefined) return undefined;
+    const propsFn = typeof props === "object" && props.kind === "Function" ? props : undefined;
+    let propCache: Map<NKey, NDesc | null> | undefined;
+    if (propsFn !== undefined) {
+      propCache = this.immutablePropsCache.get(propsFn);
+      if (propCache !== undefined) {
+        const cached = propCache.get(key);
+        if (cached !== undefined) {
+          if (cached === null && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
+          if (reads === undefined) {
+            reads = new Map();
+            this.reads[id] = reads;
+          }
+          reads.set(key, cached);
+          return cached ?? undefined;
+        }
+      }
+    }
     if (reads === undefined) {
       reads = new Map();
       this.reads[id] = reads;
     }
+    const constants = registers.constants;
     const position =
       typeof key === "string"
-        ? findUnitsPosition(props, key, registers.constants.makeTyped.shape)
+        ? findUnitsPosition(
+            props,
+            key,
+            constants.makeTyped.shape,
+            constants.typedSlotType,
+            constants.typedSlotValue,
+          )
         : Number.NaN;
     const found = Number.isNaN(position)
       ? lookup(props, keyToTla(key))
       : position === -1
         ? undefined
-        : getFunction(props).range[position];
+        : propsFn !== undefined
+          ? propsFn.range[position]
+          : getFunction(props).range[position];
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
-    reads.set(key, descriptor ?? null);
+    const stored = descriptor ?? null;
+    reads.set(key, stored);
+    if (propsFn !== undefined) {
+      if (propCache === undefined) {
+        propCache = new Map();
+        this.immutablePropsCache.set(propsFn, propCache);
+      }
+      propCache.set(key, stored);
+    }
     return descriptor;
   }
 

@@ -460,18 +460,38 @@ interface PlanLevels {
   lastFingerprint: number;
 }
 
-export const createPlanLevels = (): PlanLevels => ({
-  hKeys: new Int32Array(0),
-  hBases: new Int32Array(0),
-  hEntries: new Int32Array(0),
-  hValues: new Int32Array(0),
-  fKeys: new Int32Array(0),
-  fBases: new Int32Array(0),
-  fEntries: new Int32Array(0),
-  fValues: new Int32Array(0),
+const SHARED_PLAN_LEVELS: PlanLevels = {
+  hKeys: new Int32Array(64),
+  hBases: new Int32Array(64),
+  hEntries: new Int32Array(64),
+  hValues: new Int32Array(64),
+  fKeys: new Int32Array(64),
+  fBases: new Int32Array(64),
+  fEntries: new Int32Array(64),
+  fValues: new Int32Array(64),
   lastHash: 0,
   lastFingerprint: 0,
-});
+};
+
+const growPlanLevels = (levels: PlanLevels, needed: number): void => {
+  let cap = levels.hValues.length;
+  while (cap <= needed) cap *= 2;
+  const grow = (src: Int32Array) => {
+    const next = new Int32Array(cap);
+    next.set(src);
+    return next;
+  };
+  levels.hKeys = grow(levels.hKeys);
+  levels.hBases = grow(levels.hBases);
+  levels.hEntries = grow(levels.hEntries);
+  levels.hValues = grow(levels.hValues);
+  levels.fKeys = grow(levels.fKeys);
+  levels.fBases = grow(levels.fBases);
+  levels.fEntries = grow(levels.fEntries);
+  levels.fValues = grow(levels.fValues);
+};
+
+export const createPlanLevels = (): PlanLevels => SHARED_PLAN_LEVELS;
 
 const computeMadeKeys = (
   levels: PlanLevels,
@@ -480,24 +500,15 @@ const computeMadeKeys = (
   plan: Int32Array,
 ): void => {
   const planLen = plan.length;
-  if (planLen > levels.hValues.length) {
-    levels.hKeys = new Int32Array(planLen);
-    levels.hBases = new Int32Array(planLen);
-    levels.hEntries = new Int32Array(planLen);
-    levels.hValues = new Int32Array(planLen);
-    levels.fKeys = new Int32Array(planLen);
-    levels.fBases = new Int32Array(planLen);
-    levels.fEntries = new Int32Array(planLen);
-    levels.fValues = new Int32Array(planLen);
-  }
-  const hKeys = levels.hKeys;
-  const hBases = levels.hBases;
-  const hEntries = levels.hEntries;
-  const hValues = levels.hValues;
-  const fKeys = levels.fKeys;
-  const fBases = levels.fBases;
-  const fEntries = levels.fEntries;
-  const fValues = levels.fValues;
+  let hKeys = levels.hKeys;
+  let hBases = levels.hBases;
+  let hEntries = levels.hEntries;
+  let hValues = levels.hValues;
+  let fKeys = levels.fKeys;
+  let fBases = levels.fBases;
+  let fEntries = levels.fEntries;
+  let fValues = levels.fValues;
+  let cap = hValues.length;
   hValues[0] = plan[0];
   fValues[0] = plan[1];
   let open = 0;
@@ -521,6 +532,18 @@ const computeMadeKeys = (
     }
     const entered = plan[offset + 2];
     offset += 3;
+    if (open + entered >= cap) {
+      growPlanLevels(levels, open + entered);
+      hKeys = levels.hKeys;
+      hBases = levels.hBases;
+      hEntries = levels.hEntries;
+      hValues = levels.hValues;
+      fKeys = levels.fKeys;
+      fBases = levels.fBases;
+      fEntries = levels.fEntries;
+      fValues = levels.fValues;
+      cap = hValues.length;
+    }
     for (let index = 0; index < entered; index++, offset += PLAN_LEVEL) {
       open++;
       hKeys[open] = plan[offset];
@@ -780,35 +803,85 @@ interface Path {
   located: number[] | undefined;
 }
 
+const EMPTY_LOCATED: number[] = [];
+let sortStartsScratch = new Int32Array(64);
+
 const compareSteps = (located: number[], left: number, right: number) => {
-  for (let index = 0; index < Math.min(located[left + 1], located[right + 1]); index++) {
-    const difference = located[left + 2 + index] - located[right + 2 + index];
-    if (difference !== 0) return difference;
+  const leftLen = located[left + 1];
+  const rightLen = located[right + 1];
+  const minLen = leftLen < rightLen ? leftLen : rightLen;
+  if (minLen > 0) {
+    const d0 = located[left + 2] - located[right + 2];
+    if (d0 !== 0) return d0;
+    for (let index = 1; index < minLen; index++) {
+      const difference = located[left + 2 + index] - located[right + 2 + index];
+      if (difference !== 0) return difference;
+    }
   }
-  return located[left + 1] - located[right + 1];
+  return leftLen - rightLen;
 };
 
 const sortLocated = (located: number[]) => {
+  const len = located.length;
+  if (len === 0) return EMPTY_LOCATED;
+  const firstStep = 2 + located[1];
+  if (firstStep === len) return located.slice();
   let isSorted = true;
-  let previous = -1;
-  for (let offset = 0; isSorted && offset < located.length; offset += 2 + located[offset + 1]) {
-    isSorted = previous === -1 || compareSteps(located, previous, offset) <= 0;
+  let previous = 0;
+  let count = 1;
+  for (let offset = firstStep; offset < len; offset += 2 + located[offset + 1]) {
+    if (isSorted && compareSteps(located, previous, offset) > 0) isSorted = false;
     previous = offset;
+    count++;
   }
   if (isSorted) return located.slice();
-  const starts: number[] = [];
-  for (let offset = 0; offset < located.length; offset += 2 + located[offset + 1])
-    starts.push(offset);
+  if (count > sortStartsScratch.length) {
+    let nextCap = sortStartsScratch.length * 2;
+    while (nextCap < count) nextCap *= 2;
+    sortStartsScratch = new Int32Array(nextCap);
+  }
+  const starts = sortStartsScratch;
+  let idx = 0;
+  for (let offset = 0; offset < len; offset += 2 + located[offset + 1]) {
+    starts[idx++] = offset;
+  }
+  if (count <= 32) {
+    for (let i = 1; i < count; i++) {
+      const key = starts[i];
+      let j = i - 1;
+      while (j >= 0 && compareSteps(located, starts[j], key) > 0) {
+        starts[j + 1] = starts[j];
+        j--;
+      }
+      starts[j + 1] = key;
+    }
+  } else {
+    const sub = starts.subarray(0, count);
+    sub.sort((left, right) => compareSteps(located, left, right));
+  }
   // eslint-disable-next-line unicorn/no-new-array
-  const sorted = new Array<number>(located.length);
+  const sorted = new Array<number>(len);
   let sortedAt = 0;
-  for (const start of starts.sort((left, right) => compareSteps(located, left, right))) {
-    for (let index = start; index < start + 2 + located[start + 1]; index++) {
+  for (let i = 0; i < count; i++) {
+    const start = starts[i];
+    const end = start + 2 + located[start + 1];
+    for (let index = start; index < end; index++) {
       sorted[sortedAt++] = located[index];
     }
   }
   return sorted;
 };
+
+let cachedTypedShape = -1;
+let cachedTypedTypeIdx = -1;
+let cachedTypeOnlyShape = -1;
+let cachedObjRefShape = -1;
+let cachedObjRefTypeIdx = -1;
+let cachedObjRefIdIdx = -1;
+let cachedDescShape = -1;
+let cachedDescValIdx = -1;
+let cachedDescGetIdx = -1;
+let cachedDescSetIdx = -1;
 
 const pushRef = (node: number, refs: number[], path: Path) => {
   if (path.located !== undefined) {
@@ -821,21 +894,48 @@ const pushRef = (node: number, refs: number[], path: Path) => {
 const objectRef = (value: Value, realm: Realm, refs: number[], path: Path) => {
   if (typeof value === "object" && value.kind === "Function") {
     const shape = value.shape > 0 ? value.shape : getShape(value);
+    if (shape > 0) {
+      if (shape === cachedTypedShape || shape === cachedTypeOnlyShape) return;
+      if (shape === cachedObjRefShape) {
+        const range = value.range;
+        if (range[cachedObjRefTypeIdx] === "object") {
+          const id = range[cachedObjRefIdIdx];
+          if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+          if (id > realm.objects) pushRef(id, refs, path);
+        }
+        return;
+      }
+    }
     const typeSlot = shape > 0 ? FIELDS.type.slots[shape] : findFieldIndex(value.domain, "type");
     if (typeSlot >= 0) {
-      const typeVal = value.range[typeSlot];
+      const range = value.range;
+      const typeVal = range[typeSlot];
       if (typeVal === "object") {
         const idSlot = shape > 0 ? FIELDS.id.slots[shape] : findFieldIndex(value.domain, "id");
-        const id = idSlot >= 0 ? value.range[idSlot] : getNumber(value, FIELDS.id);
+        if (shape > 0 && idSlot >= 0 && range.length === 2) {
+          cachedObjRefShape = shape;
+          cachedObjRefTypeIdx = typeSlot;
+          cachedObjRefIdIdx = idSlot;
+        }
+        const id = idSlot >= 0 ? range[idSlot] : getNumber(value, FIELDS.id);
         if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
         if (id > realm.objects) pushRef(id, refs, path);
         return;
       }
       if (typeof typeVal === "string") {
-        if (value.domain.length >= 3) {
+        if (range.length === 1 && shape > 0) {
+          cachedTypeOnlyShape = shape;
+          return;
+        }
+        if (range.length === 2 && shape > 0 && FIELDS.value.slots[shape] >= 0) {
+          cachedTypedShape = shape;
+          cachedTypedTypeIdx = typeSlot;
+          return;
+        }
+        if (range.length >= 3) {
           const hostSlot =
             shape > 0 ? FIELDS.host.slots[shape] : findFieldIndex(value.domain, "host");
-          if (hostSlot >= 0 && value.range[hostSlot] === "clock") {
+          if (hostSlot >= 0 && range[hostSlot] === "clock") {
             const positive = getNumber(value, FIELDS.p);
             const negative = getNumber(value, FIELDS.n);
             if (positive !== 0 || negative !== 0) {
@@ -1511,10 +1611,24 @@ const getIndex = (key: Value) => {
 const descriptorRefs = (descriptor: Value, realm: Realm, refs: number[], path: Path) => {
   if (typeof descriptor === "object" && descriptor.kind === "Function") {
     const shape = descriptor.shape > 0 ? descriptor.shape : getShape(descriptor);
-    const valIdx =
-      shape > 0 ? FIELDS.value.slots[shape] : findFieldIndex(descriptor.domain, "value");
-    const getIdx = shape > 0 ? FIELDS.get.slots[shape] : findFieldIndex(descriptor.domain, "get");
-    const setIdx = shape > 0 ? FIELDS.set.slots[shape] : findFieldIndex(descriptor.domain, "set");
+    let valIdx: number;
+    let getIdx: number;
+    let setIdx: number;
+    if (shape > 0 && shape === cachedDescShape) {
+      valIdx = cachedDescValIdx;
+      getIdx = cachedDescGetIdx;
+      setIdx = cachedDescSetIdx;
+    } else {
+      valIdx = shape > 0 ? FIELDS.value.slots[shape] : findFieldIndex(descriptor.domain, "value");
+      getIdx = shape > 0 ? FIELDS.get.slots[shape] : findFieldIndex(descriptor.domain, "get");
+      setIdx = shape > 0 ? FIELDS.set.slots[shape] : findFieldIndex(descriptor.domain, "set");
+      if (shape > 0 && valIdx >= 0 && getIdx >= 0 && setIdx >= 0) {
+        cachedDescShape = shape;
+        cachedDescValIdx = valIdx;
+        cachedDescGetIdx = getIdx;
+        cachedDescSetIdx = setIdx;
+      }
+    }
     if (valIdx >= 0 && getIdx >= 0 && setIdx >= 0) {
       const range = descriptor.range;
       const trackPath = path.located !== undefined;
@@ -1663,17 +1777,46 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
   const keyCount = keys.length;
   if (keyCount > 0) {
     let named: FunctionValue | undefined;
+    let namedDomain: readonly Value[] | undefined;
+    let namedIndex: Map<Value, number> | undefined;
     let hasSymbol = false;
     if (namedPosition !== -1) {
       named = toFiniteFunction(props.range[namedPosition]);
+      namedDomain = named.domain;
+      if (namedDomain.length > 8) {
+        namedIndex = namedDomainIndex.get(namedDomain);
+        if (namedIndex === undefined) {
+          namedIndex = new Map<Value, number>();
+          for (let i = 0; i < namedDomain.length; i++) namedIndex.set(namedDomain[i], i);
+          namedDomainIndex.set(namedDomain, namedIndex);
+        }
+      }
       if (trackPath) path.steps.push(namedPosition * 2);
     }
+    const findNamedPos = (fn: FunctionValue, key: Value): number => {
+      if (namedIndex !== undefined) {
+        const pos = namedIndex.get(key);
+        return pos !== undefined ? pos : getKeyPosition(fn, key);
+      }
+      const dom = namedDomain!;
+      for (let i = 0; i < dom.length; i++) {
+        if (dom[i] === key) return i;
+      }
+      return getKeyPosition(fn, key);
+    };
     for (let index = 0; index < keyCount; index++) {
       const key = keys[index];
-      const keyType = getString(key, FIELDS.type);
+      let keyType: unknown;
+      if (typeof key === "object" && key.kind === "Function" && key.shape > 0) {
+        if (key.shape === cachedTypedShape) keyType = key.range[cachedTypedTypeIdx];
+        else if (key.shape === cachedObjRefShape) keyType = key.range[cachedObjRefTypeIdx];
+        else keyType = getString(key, FIELDS.type);
+      } else {
+        keyType = getString(key, FIELDS.type);
+      }
       if (keyType === "string") {
         if (named === undefined) throw new TlaEvaluationError("A key has no bucket");
-        positionRefs(named, getKeyPosition(named, key), realm, refs, path, descriptorRefs);
+        positionRefs(named, findNamedPos(named, key), realm, refs, path, descriptorRefs);
       } else if (keyType === "symbol") {
         hasSymbol = true;
       }
@@ -1681,9 +1824,17 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
     if (hasSymbol) {
       for (let index = 0; index < keyCount; index++) {
         const key = keys[index];
-        if (getString(key, FIELDS.type) !== "symbol") continue;
+        let keyType: unknown;
+        if (typeof key === "object" && key.kind === "Function" && key.shape > 0) {
+          if (key.shape === cachedTypedShape) keyType = key.range[cachedTypedTypeIdx];
+          else if (key.shape === cachedObjRefShape) keyType = key.range[cachedObjRefTypeIdx];
+          else keyType = getString(key, FIELDS.type);
+        } else {
+          keyType = getString(key, FIELDS.type);
+        }
+        if (keyType !== "symbol") continue;
         if (named === undefined) throw new TlaEvaluationError("A key has no bucket");
-        positionRefs(named, getKeyPosition(named, key), realm, refs, path, descriptorRefs);
+        positionRefs(named, findNamedPos(named, key), realm, refs, path, descriptorRefs);
       }
     }
     if (named !== undefined && trackPath) path.steps.pop();
@@ -1727,6 +1878,7 @@ const compareUnitValues = (left: Value, right: Value): number => {
 };
 
 const bindingDomainOrder = new WeakMap<readonly Value[], Int32Array | null>();
+const namedDomainIndex = new WeakMap<readonly Value[], Map<Value, number>>();
 
 const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Path) =>
   fieldRefs(binding, FIELDS.value, realm, refs, path, maybeRef);
@@ -2634,12 +2786,30 @@ const canonicalStateOf = (
   const renameValue = (value: Value): Value => {
     if (typeof value === "object" && value.kind === "Function") {
       const shape = value.shape > 0 ? value.shape : getShape(value);
+      if (shape > 0) {
+        if (shape === cachedTypedShape || shape === cachedTypeOnlyShape) return value;
+        if (shape === cachedObjRefShape) {
+          const range = value.range;
+          if (range[cachedObjRefTypeIdx] === "object") {
+            const id = range[cachedObjRefIdIdx];
+            if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+            return id <= realmObjects ? value : renameRef(value, getNew(id));
+          }
+          return value;
+        }
+      }
       const typeSlot = shape > 0 ? FIELDS.type.slots[shape] : findFieldIndex(value.domain, "type");
       if (typeSlot >= 0) {
-        const typeVal = value.range[typeSlot];
+        const range = value.range;
+        const typeVal = range[typeSlot];
         if (typeVal === "object") {
           const idSlot = shape > 0 ? FIELDS.id.slots[shape] : findFieldIndex(value.domain, "id");
-          const id = idSlot >= 0 ? value.range[idSlot] : getNumber(value, FIELDS.id);
+          if (shape > 0 && idSlot >= 0 && range.length === 2) {
+            cachedObjRefShape = shape;
+            cachedObjRefTypeIdx = typeSlot;
+            cachedObjRefIdIdx = idSlot;
+          }
+          const id = idSlot >= 0 ? range[idSlot] : getNumber(value, FIELDS.id);
           if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
           return id <= realmObjects ? value : renameRef(value, getNew(id));
         }
@@ -2654,13 +2824,31 @@ const canonicalStateOf = (
     if (typeof value === "object") {
       if (value.kind === "Function") {
         const shape = value.shape > 0 ? value.shape : getShape(value);
+        if (shape > 0) {
+          if (shape === cachedTypedShape || shape === cachedTypeOnlyShape) return value;
+          if (shape === cachedObjRefShape) {
+            const range = value.range;
+            if (range[cachedObjRefTypeIdx] === "object") {
+              const id = range[cachedObjRefIdIdx];
+              if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
+              return id <= realmObjects ? value : renameRef(value, getNew(id));
+            }
+            return value;
+          }
+        }
         const typeSlot =
           shape > 0 ? FIELDS.type.slots[shape] : findFieldIndex(value.domain, "type");
         if (typeSlot >= 0) {
-          const typeVal = value.range[typeSlot];
+          const range = value.range;
+          const typeVal = range[typeSlot];
           if (typeVal === "object") {
             const idSlot = shape > 0 ? FIELDS.id.slots[shape] : findFieldIndex(value.domain, "id");
-            const id = idSlot >= 0 ? value.range[idSlot] : getNumber(value, FIELDS.id);
+            if (shape > 0 && idSlot >= 0 && range.length === 2) {
+              cachedObjRefShape = shape;
+              cachedObjRefTypeIdx = typeSlot;
+              cachedObjRefIdIdx = idSlot;
+            }
+            const id = idSlot >= 0 ? range[idSlot] : getNumber(value, FIELDS.id);
             if (typeof id !== "number") throw new TlaEvaluationError("id isn't a number");
             return id <= realmObjects ? value : renameRef(value, getNew(id));
           }
@@ -2694,9 +2882,24 @@ const canonicalStateOf = (
     const fn = toFiniteFunction(descriptor);
     const shape = fn.shape > 0 ? fn.shape : getShape(fn);
     const range = fn.range;
-    const valSlot = shape > 0 ? FIELDS.value.slots[shape] : findFieldIndex(fn.domain, "value");
-    const getSlot = shape > 0 ? FIELDS.get.slots[shape] : findFieldIndex(fn.domain, "get");
-    const setSlot = shape > 0 ? FIELDS.set.slots[shape] : findFieldIndex(fn.domain, "set");
+    let valSlot: number;
+    let getSlot: number;
+    let setSlot: number;
+    if (shape > 0 && shape === cachedDescShape) {
+      valSlot = cachedDescValIdx;
+      getSlot = cachedDescGetIdx;
+      setSlot = cachedDescSetIdx;
+    } else {
+      valSlot = shape > 0 ? FIELDS.value.slots[shape] : findFieldIndex(fn.domain, "value");
+      getSlot = shape > 0 ? FIELDS.get.slots[shape] : findFieldIndex(fn.domain, "get");
+      setSlot = shape > 0 ? FIELDS.set.slots[shape] : findFieldIndex(fn.domain, "set");
+      if (shape > 0 && valSlot >= 0 && getSlot >= 0 && setSlot >= 0) {
+        cachedDescShape = shape;
+        cachedDescValIdx = valSlot;
+        cachedDescGetIdx = getSlot;
+        cachedDescSetIdx = setSlot;
+      }
+    }
     let changed: Value[] | undefined;
     if (valSlot >= 0) {
       const old = range[valSlot];

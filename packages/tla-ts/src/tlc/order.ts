@@ -65,6 +65,7 @@ interface ParsedModule {
 export interface ModuleTexts {
   parsed: readonly string[];
   strings: readonly string[];
+  parsedIndex?: Int32Array;
 }
 
 interface ModuleFile extends ParsedModule {
@@ -1065,9 +1066,10 @@ const collectStringOrder = (
       throw createMissingModuleError(name, importer);
     }
     getParsed(name).getModule();
-    const precomputedParsed = getParsed(name).texts?.parsed;
+    const precomputedTexts = getParsed(name).texts;
+    const precomputedParsed = precomputedTexts?.parsed;
     if (precomputedParsed !== undefined && intern.internUniqueBatch !== undefined) {
-      intern.internUniqueBatch(precomputedParsed);
+      intern.internUniqueBatch(precomputedParsed, precomputedTexts?.parsedIndex);
     } else {
       const parsedTexts = precomputedParsed ?? getTokenTexts(getUnitTokens(name));
       for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
