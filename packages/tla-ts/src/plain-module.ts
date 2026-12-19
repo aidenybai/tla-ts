@@ -414,9 +414,10 @@ export const resolveAcceptedModule = (
         }
       }
     }
-    if (code.textIds !== undefined && extraOwn.size > 0) {
+    const hasTextIds = code.textIds !== undefined && code.textIds.size > 0;
+    if (hasTextIds && extraOwn.size > 0) {
       for (const name of extraOwn) {
-        const id = code.textIds.get(name);
+        const id = code.textIds?.get(name);
         if (id !== undefined && id < textCount) {
           ownTextIds[id] = 1;
           extraOwn.delete(name);
@@ -425,7 +426,7 @@ export const resolveAcceptedModule = (
     }
     lazyOwnTextIds = ownTextIds;
     lazyExtraOwn = extraOwn;
-    lazyTextIds = code.textIds;
+    lazyTextIds = hasTextIds ? code.textIds : undefined;
     const keySuffix = getKey("");
     const hasKeySuffixBang = keySuffix.includes("!");
     let hasImportedBang = false;
@@ -441,6 +442,12 @@ export const resolveAcceptedModule = (
       }
     }
     const isSimpleKey = !hasKeySuffixBang && !hasImportedBang;
+    const prechecked = code.simpleCheckFlags;
+    if (isSimpleKey && prechecked !== undefined && prechecked !== 0) {
+      if (prechecked === 3) return false;
+      if (prechecked === 2) isWide = true;
+      return true;
+    }
     let hasAnyBang = false;
     let hasAnyWide = false;
     let hasAnyDeserializer = false;

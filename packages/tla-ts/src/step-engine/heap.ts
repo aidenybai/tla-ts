@@ -104,6 +104,7 @@ export const FIELDS = {
   configurable: createField("configurable"),
   constant: createField("constant"),
   constructor: createField("constructor"),
+  contextFrame: createField("contextFrame"),
   ctorKind: createField("ctorKind"),
   cs: createField("cs"),
   ctx: createField("ctx"),

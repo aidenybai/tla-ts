@@ -1795,6 +1795,7 @@ export const createSearch = (
       getRecord: () => toRecord(state),
       getAlias: () =>
         config.alias === undefined ? undefined : getAliasRecord(config.alias, state, undefined),
+      getView: () => (view === undefined ? undefined : getViewValue(view.expression, state)),
     }),
     isSymmetric: symmetryGroup !== undefined,
     // TLC's TLCStateMut#fingerPrint permutes a state before it sorts it, and typed model values make the order show in which comparison throws.

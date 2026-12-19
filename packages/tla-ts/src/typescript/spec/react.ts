@@ -14,6 +14,13 @@ import {
   string,
 } from "./code-store";
 import type { CodeDefinition } from "./code-tree";
+import {
+  areModuleUnitsEnabled,
+  hashString,
+  loadCachedDomTablesJson,
+  saveCachedDomTablesJson,
+  UNIT_FORMAT_VERSION,
+} from "./module-unit";
 
 export interface ReactProject {
   isReactJsx: boolean;
@@ -177,7 +184,32 @@ const skipDomStatement = (
   return index;
 };
 
+interface SerializedDomTables {
+  kinds: [string, string[]][];
+  members: [string, string[]][];
+  optional: string[];
+  initials: number[];
+}
+
 export const getDomTablesFromText = (text: string): DomTables => {
+  let domCacheKey: string | undefined;
+  if (areModuleUnitsEnabled() && text.length >= 4096) {
+    domCacheKey = hashString(`dom\0${UNIT_FORMAT_VERSION}\0${text}`);
+    const cached = loadCachedDomTablesJson(domCacheKey);
+    if (cached !== undefined) {
+      try {
+        const parsed = JSON.parse(cached) as SerializedDomTables;
+        return {
+          kinds: new Map(parsed.kinds.map(([k, v]) => [k, new Set(v)])),
+          members: new Map(parsed.members.map(([k, v]) => [k, new Set(v)])),
+          optional: new Set(parsed.optional),
+          initials: parsed.initials,
+        };
+      } catch {
+        // Recompute on corrupt cache file.
+      }
+    }
+  }
   const length = text.length;
   const bodySpans = new Map<string, number[]>();
   const heritage = new Map<string, string[]>();
@@ -519,20 +551,29 @@ export const getDomTablesFromText = (text: string): DomTables => {
     });
     members.set(owner, memberNames);
   }
-  if (hasEscapedString) {
-    return getDomTables(
-      ts.createSourceFile(
-        "lib.dom.d.ts",
-        text,
-        {
-          languageVersion: ts.ScriptTarget.ESNext,
-          jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-        },
-        true,
-      ),
-    );
+  const result: DomTables = hasEscapedString
+    ? getDomTables(
+        ts.createSourceFile(
+          "lib.dom.d.ts",
+          text,
+          {
+            languageVersion: ts.ScriptTarget.ESNext,
+            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+          },
+          true,
+        ),
+      )
+    : { kinds, members, optional, initials };
+  if (domCacheKey !== undefined) {
+    const serialized: SerializedDomTables = {
+      kinds: [...result.kinds.entries()].map(([k, v]) => [k, [...v]]),
+      members: [...result.members.entries()].map(([k, v]) => [k, [...v]]),
+      optional: [...result.optional],
+      initials: [...result.initials],
+    };
+    saveCachedDomTablesJson(domCacheKey, JSON.stringify(serialized));
   }
-  return { kinds, members, optional, initials };
+  return result;
 };
 
 export const getDomTables = (declarations: ts.SourceFile): DomTables => {

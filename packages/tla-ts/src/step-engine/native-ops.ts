@@ -293,6 +293,55 @@ const clipTime = (time: number) =>
 
 const ARRAY_ITERATOR_NEXT = createTuple(["ArrayIterator", "next"]);
 const REGEXP_EXEC = createTuple(["RegExp", "exec"]);
+const DOM_GET_ID = createTuple(["Module", "domGet"]);
+const DOM_SET_ID = createTuple(["Module", "domSet"]);
+
+const isRandomStringVal = (value: NativeValue): value is Value =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  value.kind === "Function" &&
+  getField(value, FIELDS.type) === "string" &&
+  getField(value, FIELDS.host) === "random" &&
+  getField(value, FIELDS.parts) !== undefined;
+
+const concatRandomString = (left: string | Value, right: string | Value): Value => {
+  const leftParts =
+    typeof left === "string"
+      ? left.length === 0
+        ? []
+        : [createRecord([["units", stringToUnits(left)]])]
+      : getList(getFieldOf(left, FIELDS.parts));
+  const rightParts =
+    typeof right === "string"
+      ? right.length === 0
+        ? []
+        : [createRecord([["units", stringToUnits(right)]])]
+      : getList(getFieldOf(right, FIELDS.parts));
+  let joined: Value[];
+  if (leftParts.length > 0 && rightParts.length > 0) {
+    const lastLeftUnits = getField(leftParts[leftParts.length - 1], FIELDS.units);
+    const firstRightUnits = getField(rightParts[0], FIELDS.units);
+    if (lastLeftUnits !== undefined && firstRightUnits !== undefined) {
+      joined = [
+        ...leftParts.slice(0, -1),
+        createRecord([
+          ["units", createTuple([...getList(lastLeftUnits), ...getList(firstRightUnits)])],
+        ]),
+        ...rightParts.slice(1),
+      ];
+    } else {
+      joined = [...leftParts, ...rightParts];
+    }
+  } else {
+    joined = [...leftParts, ...rightParts];
+  }
+  return createRecord([
+    ["type", "string"],
+    ["host", "random"],
+    ["parts", createTuple(joined)],
+  ]);
+};
 const REGEXP_REPLACE = createTuple(["RegExp", "replace"]);
 const REGEXP_FLAGS = createTuple(["RegExp", "flags"]);
 const REGEXP_FLAG_GETTERS = [
@@ -459,6 +508,7 @@ interface DomTablesNative {
   kinds: Map<string, string[]>;
   members: Map<string, Set<string>>;
   optional: Set<string>;
+  initials: Set<number>;
 }
 
 export const createNativePorts = (program: Program): NativePorts => {
@@ -468,6 +518,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     program,
     ports,
     fragments: new Map(),
+    templates: new Map(),
     calls: [],
     callKeys: [],
     bodies: [],
@@ -1412,11 +1463,14 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (descriptor !== undefined) return descriptor.value;
         const key = toKey(reference.name);
         if (key !== undefined) return getV(base, key, getThisValue(reference));
-        if (isRandomStringKey(reference.name)) {
+        if (reference.this === EMPTY && isRandomStringKey(reference.name)) {
           const randomKey = reference.name;
           let current: NObj = base;
           for (;;) {
             const cls = heap().getClass(current.id);
+            if (cls === "proxy" && isEmptyDomProxyForRandom(current, "get", base, randomKey)) {
+              return undefined;
+            }
             if (GET_EXOTIC.has(cls) || cls === "error") break;
             const own = heap().getOwnRandom(current.id, randomKey);
             if (own === null) break;
@@ -1550,6 +1604,12 @@ export const createNativePorts = (program: Program): NativePorts => {
                     proto = heap().getProto(proto.id)
                   ) {
                     const protoClass = heap().getClass(proto.id);
+                    if (
+                      protoClass === "proxy" &&
+                      isEmptyDomProxyForRandom(proto, "set", base, name)
+                    ) {
+                      break;
+                    }
                     if (GET_EXOTIC.has(protoClass) || protoClass === "error") {
                       isClear = false;
                       break;
@@ -1786,6 +1846,17 @@ export const createNativePorts = (program: Program): NativePorts => {
             let current: NativeValue = left;
             for (;;) {
               if (heap().getClass(current.id) === "proxy") {
+                const proxySlots = heap().getSlots(current.id);
+                const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
+                const target = fromTla(getFieldOf(proxySlots, FIELDS.target));
+                if (
+                  handler instanceof NObj &&
+                  target instanceof NObj &&
+                  getChainData(handler, "getPrototypeOf") === undefined
+                ) {
+                  current = target;
+                  continue;
+                }
                 return crossing(
                   "OrdinaryHasInstance",
                   ["state", "n", "n"],
@@ -2496,6 +2567,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       return String(left) + String(right);
     }
+    if (
+      operator === "+" &&
+      ((typeof left === "string" && isRandomStringVal(right)) ||
+        (isRandomStringVal(left) && typeof right === "string"))
+    ) {
+      return concatRandomString(left, right);
+    }
     if (isBigInt(left) && isBigInt(right)) {
       return applyBigInt(getBigInt(left), operator, getBigInt(right));
     }
@@ -2606,6 +2684,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const hasInstanceSymbol = getSymbol("SymHasInstance@ESRuntime");
   const replaceSymbol = getSymbol("SymReplace@ESRuntime");
   const isConcatSpreadableSymbol = getSymbol("SymIsConcatSpreadable@ESRuntime");
+  const toStringTagSymbol = getSymbol("SymToStringTag@ESRuntime");
 
   const iterate = (context: NativeValue, value: NativeValue): typeof ABRUPT => {
     const currentHeap = registers.nativeHeap;
@@ -3281,6 +3360,25 @@ export const createNativePorts = (program: Program): NativePorts => {
             ]),
           ])
         : NONE;
+    }
+    if (builtin === "Proxy") {
+      if (newTarget === undefined) return crossing("ThrowTypeError", ["state"], [STATE]);
+      const second = args.length > 1 ? args[1] : undefined;
+      if (!(first instanceof NObj) || !(second instanceof NObj)) {
+        return crossing("ThrowTypeError", ["state"], [STATE]);
+      }
+      return heap().getRef(
+        heap().allocObject(
+          null,
+          "proxy",
+          createRecord([
+            ["callable", isCallable(first)],
+            ["constructor", isConstructor(first)],
+            ["handler", toTla(second)],
+            ["target", toTla(first)],
+          ]),
+        ),
+      );
     }
     if (builtin === "Date") {
       if (args.length !== 1) return NONE;
@@ -4474,7 +4572,13 @@ export const createNativePorts = (program: Program): NativePorts => {
       true,
     );
     if (optionalList === undefined) return undefined;
-    return { kinds, members, optional: new Set(optionalList) };
+    const initials = new Set<number>();
+    for (const memberSet of members.values()) {
+      for (const member of memberSet) {
+        if (member.length > 0) initials.add(member.charCodeAt(0));
+      }
+    }
+    return { kinds, members, optional: new Set(optionalList), initials };
   };
   let domTablesCache: DomTablesNative | null | undefined;
   const getDomTables = (): DomTablesNative | null => {
@@ -4521,7 +4625,13 @@ export const createNativePorts = (program: Program): NativePorts => {
         optional.add(unitsToString(optionalVal.elements[index]));
       }
     }
-    domTablesCache = { kinds, members, optional };
+    const initials = new Set<number>();
+    for (const memberSet of members.values()) {
+      for (const member of memberSet) {
+        if (member.length > 0) initials.add(member.charCodeAt(0));
+      }
+    }
+    domTablesCache = { kinds, members, optional, initials };
     return domTablesCache;
   };
   const domOwnText = (object: NObj, key: string): string | undefined => {
@@ -4536,7 +4646,24 @@ export const createNativePorts = (program: Program): NativePorts => {
     key: NativeValue,
   ): "empty" | "nonOptional" | "stop" | undefined => {
     if (typeof key !== "string") {
-      return isRandomStringKey(key) ? undefined : "empty";
+      if (!isRandomStringKey(key)) return "empty";
+      const tables = getDomTables();
+      if (tables === null) return "empty";
+      const parts = getList(getFieldOf(key, FIELDS.parts));
+      if (parts.length > 0) {
+        const lead = getField(parts[0], FIELDS.units);
+        if (lead !== undefined) {
+          const leadUnits = getList(lead);
+          if (
+            leadUnits.length > 0 &&
+            typeof leadUnits[0] === "number" &&
+            !tables.initials.has(leadUnits[0])
+          ) {
+            return "empty";
+          }
+        }
+      }
+      return undefined;
     }
     const tables = getDomTables();
     if (tables === null) return "empty";
@@ -4576,6 +4703,42 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (!isMatched) return "empty";
     return !tables.optional.has(key) ? "nonOptional" : "stop";
+  };
+  const isEmptyDomProxyForRandom = (
+    proxyObj: NObj,
+    trapName: "get" | "set",
+    receiver: NObj,
+    key: Value,
+  ): boolean => {
+    if (!isProgramCallBuiltin) return false;
+    const proxySlots = heap().getSlots(proxyObj.id);
+    const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
+    const target = fromTla(getFieldOf(proxySlots, FIELDS.target));
+    if (!(handler instanceof NObj) || !(target instanceof NObj)) return false;
+    if (heap().getClass(handler.id) !== "ordinary" || heap().getProto(handler.id) !== null) {
+      return false;
+    }
+    const trap = heap().getOwn(handler.id, trapName);
+    if (trap === undefined || !isData(trap) || !(trap.value instanceof NObj)) return false;
+    const trapFn = trap.value;
+    if (heap().getClass(trapFn.id) !== "builtin") return false;
+    const trapSlots = heap().getSlots(trapFn.id);
+    if (
+      !valuesEqual(getFieldOf(trapSlots, FIELDS.id), trapName === "get" ? DOM_GET_ID : DOM_SET_ID)
+    ) {
+      return false;
+    }
+    const kind = fromTla(getFieldOf(trapSlots, FIELDS.data));
+    if (hasDomOwners(kind, receiver, key) !== "empty") return false;
+    const targetClass = heap().getClass(target.id);
+    if (
+      GET_EXOTIC.has(targetClass) ||
+      targetClass === "error" ||
+      heap().getProto(target.id) !== null
+    ) {
+      return false;
+    }
+    return heap().getOwnRandom(target.id, key) === undefined;
   };
   const readPureDenseArray = (list: NativeValue): NativeValue[] | undefined => {
     if (!(list instanceof NObj) || heap().getClass(list.id) !== "array") return undefined;
@@ -4671,6 +4834,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             createRecord([
               ["kind", "microtask"],
               ["callback", toTla(values[0])],
+              ["contextFrame", heap().getField(FIELDS.contextFrame)],
             ]),
           ]),
         );
@@ -4684,12 +4848,19 @@ export const createNativePorts = (program: Program): NativePorts => {
         : NONE;
     }
     if (method === "hostGet") {
-      if (first instanceof NObj && second !== "name" && second !== "length" && isKey(second)) {
-        const own = heap().getOwn(first.id, second);
-        if (own !== undefined && isData(own)) return own.value;
+      if (first instanceof NObj) {
+        if (second === hasInstanceSymbol && isCallable(first)) {
+          const fnProto = intrinsic("FunctionPrototype");
+          return getV(fnProto, hasInstanceSymbol, fnProto);
+        }
+        if (second !== "name" && second !== "length" && isKey(second)) {
+          const own = heap().getOwn(first.id, second);
+          if (own !== undefined && isData(own)) return own.value;
+        }
       }
       return NONE;
     }
+    if (method === "processGet" && second === toStringTagSymbol) return "process";
     if (method === "consoleGet") {
       return first instanceof NObj && typeof second === "string" && CONSOLE_METHODS.has(second)
         ? getV(first, second, first)
@@ -4877,6 +5048,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (builtin === "ArrayIterator" && method === "next") return arrayIteratorNext(thisValue);
     if (builtin === "Array" && method === "map") return mapArray(thisValue, first, second);
+    if (builtin === "Array" && method === "filter") return filterArray(thisValue, first, second);
     if (builtin === "Array" && method === "concat") return concatArray(thisValue, args);
     if (builtin === "Array" && method === "flatMap") return flatMapArray(thisValue, first, second);
     if (builtin === "Array" && method === "isArray") {
@@ -5616,6 +5788,29 @@ export const createNativePorts = (program: Program): NativePorts => {
       const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
       if (createDataPropertyOrThrow(made, key, result) === ABRUPT) return ABRUPT;
+    }
+    return made;
+  };
+  const filterArray = (
+    target: NativeValue,
+    callback: NativeValue,
+    thisArg: NativeValue,
+  ): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    if (length === undefined || !isCallable(callback)) return NONE;
+    const made = arraySpeciesCreate(toObject(target), 0);
+    if (made === NONE) return NONE;
+    let to = 0;
+    for (let index = 0; index < length; index++) {
+      const key = String(index);
+      if (!hasIndex(toObject(target), key)) continue;
+      const value = checkFetched(getV(toObject(target), key, target));
+      if (value === ABRUPT) return ABRUPT;
+      const selected = callFunction(callback, thisArg, [value, index, target]);
+      if (selected === ABRUPT) return ABRUPT;
+      if (toBoolean(selected)) {
+        if (createDataPropertyOrThrow(made, String(to++), value) === ABRUPT) return ABRUPT;
+      }
     }
     return made;
   };

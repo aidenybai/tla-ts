@@ -28,6 +28,7 @@ interface ProgramModule {
   texts: PreparedModule["texts"];
   hasLetInstances: PreparedModule["hasLetInstances"];
   checkedLiterals: PreparedModule["checkedLiterals"];
+  isStoredLiteralsChecked: PreparedModule["isStoredLiteralsChecked"];
 }
 
 export interface WorkerProgram {
@@ -81,6 +82,7 @@ export const encodeWorkerModules = (
       texts: prepared.texts,
       hasLetInstances: prepared.hasLetInstances,
       checkedLiterals: prepared.checkedLiterals,
+      isStoredLiteralsChecked: prepared.isStoredLiteralsChecked,
     })),
     isDeferred,
   );
