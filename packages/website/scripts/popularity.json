@@ -1742,5 +1742,89 @@
   "truncate": {
     "downloads": 1761405,
     "stars": 53
+  },
+  "colord": {
+    "downloads": 118415228,
+    "stars": 1912
+  },
+  "coordinate-parser": {
+    "downloads": 222171,
+    "stars": 39
+  },
+  "css-selector-parser": {
+    "downloads": 33330237,
+    "stars": 143
+  },
+  "d3-contour": {
+    "downloads": 160563998,
+    "stars": 525
+  },
+  "esquery": {
+    "downloads": 865501873,
+    "stars": 893
+  },
+  "@flatten-js/interval-tree": {
+    "downloads": 7133256,
+    "stars": 55
+  },
+  "ibantools": {
+    "downloads": 5649934,
+    "stars": 229
+  },
+  "interval-tree-1d": {
+    "downloads": 5976178,
+    "stars": 72
+  },
+  "jsbarcode": {
+    "downloads": 11513175,
+    "stars": 5905
+  },
+  "json-diff-ts": {
+    "downloads": 4845732,
+    "stars": 194
+  },
+  "jsonata": {
+    "downloads": 14497545,
+    "stars": 2716
+  },
+  "jsondiffpatch": {
+    "downloads": 14636973,
+    "stars": 5355
+  },
+  "n2words": {
+    "downloads": 401912,
+    "stars": 113
+  },
+  "outdent": {
+    "downloads": 40894952,
+    "stars": 181
+  },
+  "parse5": {
+    "downloads": 1131922412,
+    "stars": 3948
+  },
+  "@eslint-community/regexpp": {
+    "downloads": 851521114,
+    "stars": 34
+  },
+  "@turf/center-of-mass": {
+    "downloads": 10219877,
+    "stars": 10580
+  },
+  "@turf/directional-mean": {
+    "downloads": 3152975,
+    "stars": 10580
+  },
+  "@turf/distance": {
+    "downloads": 27358669,
+    "stars": 10580
+  },
+  "@turf/square": {
+    "downloads": 10084816,
+    "stars": 10580
+  },
+  "wildcard-match": {
+    "downloads": 13729714,
+    "stars": 54
   }
 }

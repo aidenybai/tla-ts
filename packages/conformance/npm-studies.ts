@@ -244509,6 +244509,1130 @@ const STUDIES_16: NpmStudy[] = [
   },
 ];
 
+const STUDIES_17: NpmStudy[] = [
+  {
+    name: "colord",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.14.1",
+    slug: "colord-tohex-alpha-byte-from-rounded-alpha",
+    file: "src/colorModels/hex.ts",
+    line: 76,
+    project: "colord",
+    title: "colord toHex wrote 12 as the alpha byte of a 6.86% alpha, whose nearest byte is 11",
+    summary:
+      '`colord("rgb(0 0 0 / 6.86%)").toHex()` returned `#00000012`. The alpha 0.0686 is 17.49 of 255, so the nearest byte is `11`.',
+    example:
+      "A stylesheet tool converts `rgb(0 0 0 / 6.86%)` to hex and gets `#00000012`, one alpha step more opaque than the color it read. `colord({ r: 0, g: 0, b: 0, a: 0.0686 }).toHex()` gives the same text. The [README](https://github.com/omgovich/colord/blob/6f98b8080c421828d787cb781ba92168c27fc295/README.md?plain=1#L175) says toHex returns the hexadecimal representation of the color. The maintainer's open PR [#220](https://github.com/omgovich/colord/pull/220) names this input and says the byte is `0x11`.",
+    cause:
+      "`rgbaToHex` first rounds the alpha to three digits for output, which turns 0.0686 into 0.069. It then multiplies that by 255 and gets 17.6, which rounds to 18. The patch computes the byte from the stored alpha. It adds 1e-9 so that a computed alpha such as `1 - 0.9` still rounds its half up.",
+    action: "formatAlphaFromPercent()",
+    observation: "hex",
+    actual: "#00000012",
+    expected: "#00000011",
+    invariant: "writesNearestAlphaByte",
+    property:
+      "`formatAlphaFromPercent` parses `rgb(0 0 0 / 6.86%)` and stores what `toHex` returns. `formatHalfAlpha` does the same for `rgba(0, 0, 0, 0.5)`. `writesNearestAlphaByte` requires the alpha byte nearest to the alpha.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ hex = ""\n\nState 2: <formatAlphaFromPercent>\n/\\ tested = TRUE\n/\\ wanted = "#00000011"\n/\\ hex = "#00000012"',
+    states: 3,
+    model:
+      'import { colord } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet hex = "";\n\nexport const formatAlphaFromPercent = () => {\n  tested = true;\n  wanted = "#00000011";\n  hex = colord("rgb(0 0 0 / 6.86%)").toHex();\n};\n\nexport const formatHalfAlpha = () => {\n  tested = true;\n  wanted = "#00000080";\n  hex = colord("rgba(0, 0, 0, 0.5)").toHex();\n};\n\nexport const writesNearestAlphaByte = () => !tested || hex === wanted;\n',
+    patch:
+      'diff --git a/src/colorModels/hex.ts b/src/colorModels/hex.ts\nindex 1f1026b..410dc9c 100644\n--- a/src/colorModels/hex.ts\n+++ b/src/colorModels/hex.ts\n@@ -73,6 +73,6 @@ const format = (byte: number): string => hexBytes[clamp(byte, 0, 255)];\n /** Converts RGBA object to Hex6 or (if it has alpha channel) Hex8 string */\n export const rgbaToHex = (rgba: RgbaColor): string => {\n   const { r, g, b, a } = roundRgba(rgba);\n-  const alphaHex = a < 1 ? format(round(a * 255)) : "";\n+  const alphaHex = a < 1 ? format(round(rgba.a * 255 + 1e-9)) : "";\n   return "#" + format(r) + format(g) + format(b) + alphaHex;\n };\n',
+  },
+  {
+    name: "coordinate-parser",
+    version: "1.0.7",
+    slug: "coordinate-parser-packed-dms-drops-fractional-seconds",
+    file: "coordinate-number.js",
+    line: 79,
+    project: "coordinate-parser",
+    title: "coordinate-parser dropped the fraction of the seconds in a packed DDMMSS.s coordinate",
+    summary:
+      '`new Coordinates("400722.8N740722.8W").getLatitude()` returned `40.12277777777778`. The text means 40 degrees 7 minutes 22.8 seconds, which is 40.123.',
+    example:
+      "The README lists `400722.8N740722.8W` and `40:7:22.8N 74:7:22.8W` as two spellings of one position, and shows 40.123 for the second. The first gives 40.12277777777778 and -74.12277777777777: the 0.8 seconds are gone, which moves the point by about 30 m. `402505.994N743828.008W`, which the [README](https://github.com/otto-dev/coordinate-parser/blob/69b6c325c6c97b6838ef09380f5af593791f217b/README.md?plain=1#L45) calls DDMMSS.xxxx, loses 0.994 seconds. The open issue [#12](https://github.com/otto-dev/coordinate-parser/issues/12) reports this.",
+    cause:
+      "`degreesAsDegreesMinutesAndSeconds` splits the packed number into degrees, minutes and seconds. It applies `Math.floor` to the seconds as well as to the degrees and minutes, so the decimal part of the seconds is cut off. The patch keeps the seconds as they are.",
+    action: "parsePackedSeconds()",
+    observation: "microdegrees",
+    actual: 40122778,
+    expected: 40123000,
+    invariant: "keepsFractionalSeconds",
+    property:
+      "`parsePackedSeconds` parses `400722.8N740722.8W` and stores the latitude in millionths of a degree. `parseColonSeconds` does the same for `40:25:6N,74:38:28W`, an input of the upstream tests. `keepsFractionalSeconds` requires 40123000 for the first and 40418333 for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = 0\n/\\ microdegrees = 0\n\nState 2: <parsePackedSeconds>\n/\\ tested = TRUE\n/\\ wanted = 40123000\n/\\ microdegrees = 40122778",
+    states: 3,
+    model:
+      'import Coordinates from "./package/coordinates.js";\n\nlet tested = false;\nlet wanted = 0;\nlet microdegrees = 0;\n\nexport const parsePackedSeconds = () => {\n  tested = true;\n  wanted = 40123000;\n  microdegrees = Math.round(new Coordinates("400722.8N740722.8W").getLatitude() * 1000000);\n};\n\nexport const parseColonSeconds = () => {\n  tested = true;\n  wanted = 40418333;\n  microdegrees = Math.round(new Coordinates("40:25:6N,74:38:28W").getLatitude() * 1000000);\n};\n\nexport const keepsFractionalSeconds = () => !tested || microdegrees === wanted;\n',
+    patch:
+      "diff --git a/coordinate-number.js b/coordinate-number.js\nindex 3ac99bf..9117ffc 100644\n--- a/coordinate-number.js\n+++ b/coordinate-number.js\n@@ -76,7 +76,7 @@ CoordinateNumber = class CoordinateNumber {\n     var newDegrees;\n     newDegrees = Math.floor(this.degrees / 10000);\n     this.minutes = Math.floor((this.degrees - newDegrees * 10000) / 100);\n-    this.seconds = Math.floor(this.degrees - newDegrees * 10000 - this.minutes * 100);\n+    this.seconds = this.degrees - newDegrees * 10000 - this.minutes * 100;\n     return this.degrees = newDegrees;\n   }\n \ndiff --git a/src/coordinate-number.coffee b/src/coordinate-number.coffee\nindex 4bc731a..5a2b232 100644\n--- a/src/coordinate-number.coffee\n+++ b/src/coordinate-number.coffee\n@@ -54,7 +54,7 @@ class CoordinateNumber\n     degreesAsDegreesMinutesAndSeconds: ->\n         newDegrees = Math.floor(@degrees / 10000)\n         @minutes = Math.floor((@degrees - newDegrees * 10000) / 100)\n-        @seconds = Math.floor(@degrees - newDegrees * 10000 - @minutes * 100)\n+        @seconds = @degrees - newDegrees * 10000 - @minutes * 100\n         @degrees = newDegrees\n \n \n",
+  },
+  {
+    name: "css-selector-parser",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "3.3.0",
+    slug: "css-selector-parser-hex-escape-astral",
+    file: "src/parser.ts",
+    line: 269,
+    project: "css-selector-parser",
+    title: "The parser decoded a hex escape above U+FFFF to the wrong character",
+    summary:
+      "`createParser()('.\\\\1F600 ')` returned a class whose name is the one character U+F600. The escape `\\1F600` names U+1F600, the character `😀`.",
+    example:
+      'Tools that write ASCII-only CSS turn `.😀` into `.\\1F600`. The parser reads that selector as a class named U+F600, a private-use character, so it no longer equals the class the unescaped selector gives. The same happens in strings and pseudo-class arguments, for example `[data-icon="\\1F600"]`. Escapes up to U+FFFF, such as `\\e9`, decode correctly. CSS Syntax says an escape returns the code point with that value.',
+    cause:
+      "`parseHex` reads up to six hex digits and converts the number with `String.fromCharCode`, which keeps only the low 16 bits. The patch uses `String.fromCodePoint`, and returns U+FFFD for a number above U+10FFFF as CSS Syntax requires. `render` throws on any name that holds a character above U+FFFF, which is a separate fault in `escapeIdentifier`. The patch also carries that one-character fix, so that a selector which parsed and rendered before still renders.",
+    action: "checkAstralEscape()",
+    observation: "codePoint",
+    actual: "f600",
+    expected: "1f600",
+    invariant: "escapesDecodeToTheirCodePoint",
+    property:
+      "`checkAstralEscape` parses `.\\1F600 ` and stores the first code point of the class name in hex. `checkAstralLiteral` does the same for the selector that holds the character itself. `escapesDecodeToTheirCodePoint` requires `1f600`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ codePoint = ""\n\nState 2: <checkAstralEscape>\n/\\ tested = TRUE\n/\\ codePoint = "f600"',
+    states: 2,
+    model:
+      'import { createParser } from "./module.js";\n\nlet tested = false;\nlet codePoint = "";\n\nconst readClassCodePoint = (selector: string) => {\n  const item = createParser()(selector).rules[0].items[0];\n  return item.type === "ClassName" ? (item.name.codePointAt(0) ?? 0).toString(16) : item.type;\n};\n\nexport const checkAstralEscape = () => {\n  tested = true;\n  codePoint = readClassCodePoint(".\\\\1F600 ");\n};\n\nexport const checkAstralLiteral = () => {\n  tested = true;\n  codePoint = readClassCodePoint("." + String.fromCodePoint(0x1f600));\n};\n\nexport const escapesDecodeToTheirCodePoint = () => !tested || codePoint === "1f600";',
+    patch:
+      "diff --git a/src/parser.ts b/src/parser.ts\nindex 182711d..0e89312 100644\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -266,7 +266,8 @@ export function createParser(\n             count++;\n         }\n         skipSingleWhitespace();\n-        return String.fromCharCode(parseInt(hex, 16));\n+        const codePoint = parseInt(hex, 16);\n+        return codePoint > 0x10ffff ? '\\ufffd' : String.fromCodePoint(codePoint);\n     }\n \n     /**\ndiff --git a/src/utils.ts b/src/utils.ts\nindex 3ef7d2b..9df692d 100644\n--- a/src/utils.ts\n+++ b/src/utils.ts\n@@ -105,7 +105,7 @@ export function escapeIdentifier(s: string) {\n             } else {\n                 let charCode = chr.charCodeAt(0);\n                 if ((charCode & 0xf800) === 0xd800) {\n-                    const extraCharCode = s.charCodeAt(i++);\n+                    const extraCharCode = s.charCodeAt(++i);\n                     if ((charCode & 0xfc00) !== 0xd800 || (extraCharCode & 0xfc00) !== 0xdc00) {\n                         throw Error('UCS-2(decode): illegal sequence');\n                     }\n",
+  },
+  {
+    name: "css-selector-parser",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "3.3.0",
+    slug: "css-selector-parser-render-astral-identifier",
+    file: "src/utils.ts",
+    line: 108,
+    project: "css-selector-parser",
+    title:
+      "render threw on an identifier that held a character outside the Basic Multilingual Plane",
+    summary:
+      "`render(ast.selector({rules: [ast.rule({items: [ast.className({name: '😀'})]})]}))` threw `Error: UCS-2(decode): illegal sequence`. It should return `.\\1f600`.",
+    example:
+      "`createParser()('.😀')` returns a class named `😀`, and passing that AST to `render` throws. The same happens for an id, tag, attribute or pseudo-class argument that holds an emoji or another character above U+FFFF, such as `𝒳`. A class named `é` renders as `.\\e9`. The README promises two-way conversion between selectors and AST.",
+    cause:
+      "`escapeIdentifier` writes non-ASCII characters as hex escapes. For a high surrogate it reads the second half of the pair with `s.charCodeAt(i++)`, which reads the high surrogate again and only then moves on. The check for a low surrogate fails, so every valid pair throws. The patch reads `s.charCodeAt(++i)`.",
+    action: "checkAstralClass()",
+    observation: "text",
+    actual: "Error: UCS-2(decode): illegal sequence",
+    expected: ".\\1f600",
+    invariant: "classNamesRender",
+    property:
+      "`checkAstralClass` renders a selector with one class named U+1F600 and stores the output or the error text. `checkLatinClass` does the same for a class named U+00E9. `classNamesRender` requires `.\\1f600` or `.\\e9`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkAstralClass>\n/\\ tested = TRUE\n/\\ text = "Error: UCS-2(decode): illegal sequence"',
+    states: 3,
+    model:
+      'import { ast, render } from "./module.js";\n\nlet tested = false;\nlet text = "";\n\nconst renderClass = (name: string) => {\n  try {\n    return render(ast.selector({ rules: [ast.rule({ items: [ast.className({ name })] })] }));\n  } catch (error) {\n    return String(error);\n  }\n};\n\nexport const checkAstralClass = () => {\n  tested = true;\n  text = renderClass(String.fromCodePoint(0x1f600));\n};\n\nexport const checkLatinClass = () => {\n  tested = true;\n  text = renderClass(String.fromCodePoint(0xe9));\n};\n\nexport const classNamesRender = () => !tested || text === ".\\\\1f600" || text === ".\\\\e9";',
+    patch:
+      "diff --git a/src/utils.ts b/src/utils.ts\nindex 3ef7d2b..9df692d 100644\n--- a/src/utils.ts\n+++ b/src/utils.ts\n@@ -105,7 +105,7 @@ export function escapeIdentifier(s: string) {\n             } else {\n                 let charCode = chr.charCodeAt(0);\n                 if ((charCode & 0xf800) === 0xd800) {\n-                    const extraCharCode = s.charCodeAt(i++);\n+                    const extraCharCode = s.charCodeAt(++i);\n                     if ((charCode & 0xfc00) !== 0xd800 || (extraCharCode & 0xfc00) !== 0xdc00) {\n                         throw Error('UCS-2(decode): illegal sequence');\n                     }\n",
+  },
+  {
+    name: "css-selector-parser",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "3.3.0",
+    slug: "css-selector-parser-render-descendant-after-escape",
+    file: "src/render.ts",
+    line: 69,
+    project: "css-selector-parser",
+    title:
+      "render merged a descendant selector into the name before it when that name ended in a non-ASCII character",
+    summary:
+      "`render(parse('.café a'))` returned `.caf\\e9 a`. CSS reads that string as one class named `caféa`, so the descendant `a` is gone. `render(parse('.cafe a'))` returns `.cafe a`.",
+    example:
+      "`render` writes a non-ASCII character as a hex escape, and a space right after a hex escape ends the escape instead of acting as a descendant combinator. Parsing the output of `render(parse('.café a'))` gives one rule with the class `caféa` and no nested rule. The same happens for `#日本 a` and `é b`, and for any id, class, tag or pseudo-element name that ends in an escaped character. With `>`, `+` or `~` between the two the output is right. The README promises two-way conversion between selectors and AST.",
+    cause:
+      "`escapeIdentifier` ends each hex escape with a space and trims the last one. `render` then joins a nested rule that has no combinator with a single space, which the escape consumes. The patch adds a second space in `render` when the text before a descendant rule ends in a hex escape.",
+    action: "checkNonAsciiAncestor()",
+    observation: "compounds",
+    actual: 1,
+    expected: 2,
+    invariant: "descendantSurvivesRoundTrip",
+    property:
+      "`checkNonAsciiAncestor` parses a class named `caf` plus U+00E9 followed by a descendant `a`, renders it, parses the output and counts the compound selectors in the chain. `checkAsciiAncestor` does the same for `.cafe a`. `descendantSurvivesRoundTrip` requires 2.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ compounds = 0\n\nState 2: <checkNonAsciiAncestor>\n/\\ tested = TRUE\n/\\ compounds = 1",
+    states: 2,
+    model:
+      'import { createParser, render } from "./module.js";\n\nlet tested = false;\nlet compounds = 0;\n\nconst countCompoundsAfterRoundTrip = (selector: string) => {\n  let rule = createParser()(render(createParser()(selector))).rules[0].nestedRule;\n  let count = 1;\n  while (rule) {\n    count++;\n    rule = rule.nestedRule;\n  }\n  return count;\n};\n\nexport const checkNonAsciiAncestor = () => {\n  tested = true;\n  compounds = countCompoundsAfterRoundTrip(".caf" + String.fromCodePoint(0xe9) + " a");\n};\n\nexport const checkAsciiAncestor = () => {\n  tested = true;\n  compounds = countCompoundsAfterRoundTrip(".cafe a");\n};\n\nexport const descendantSurvivesRoundTrip = () => !tested || compounds === 2;',
+    patch:
+      "diff --git a/src/render.ts b/src/render.ts\nindex aafc779..a30f0b5 100644\n--- a/src/render.ts\n+++ b/src/render.ts\n@@ -14,6 +14,19 @@ function renderNamespace(namespace: AstNamespaceName | AstWildcardNamespace | As\n     throw new Error(`${errorPrefix}Unknown namespace type: ${(namespace as {type: string}).type}.`);\n }\n \n+function endsWithHexEscape(s: string) {\n+    const last = s.length - 1;\n+    let i = last;\n+    while (i >= 0 && last - i < 6) {\n+        const code = s.charCodeAt(i);\n+        if (!((code >= 48 && code <= 57) || (code >= 97 && code <= 102))) {\n+            break;\n+        }\n+        i--;\n+    }\n+    return i < last && s.charCodeAt(i) === 92;\n+}\n+\n function renderSubstitution(sub: AstSubstitution) {\n     return `$${escapeIdentifier(sub.name)}`;\n }\n@@ -67,6 +80,9 @@ export function render(entity: AstEntity): string {\n             result += render(item);\n         }\n         if (nestedRule) {\n+            if (!nestedRule.combinator && endsWithHexEscape(result)) {\n+                result += ' ';\n+            }\n             result += ` ${render(nestedRule)}`;\n         }\n         return result;\n",
+  },
+  {
+    name: "css-selector-parser",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "3.3.0",
+    slug: "css-selector-parser-user-valid",
+    file: "src/syntax-definitions.ts",
+    line: 394,
+    project: "css-selector-parser",
+    title: "The parser rejected the :user-valid pseudo-class",
+    summary:
+      "`createParser()('input:user-valid')` threw `css-selector-parser parse error: Unknown pseudo-class: \"user-valid\". Pos: 15.` `createParser()('input:user-invalid')` parses.",
+    example:
+      "Selectors Level 4 defines `:user-valid` and `:user-invalid` in one section, and form styles use them as a pair. The default `latest` syntax and the `selectors-4` syntax accept `input:user-invalid` and reject `input:user-valid`. The README lists Selectors Level 4 as supported.",
+    cause:
+      "The `selectors-4` syntax definition lists the pseudo-classes that take no argument. The list has `user-invalid` and leaves out `user-valid`. The patch adds the name.",
+    action: "checkUserValid()",
+    observation: "result",
+    actual:
+      'ParserError: css-selector-parser parse error: Unknown pseudo-class: "user-valid". Pos: 15.',
+    expected: "PseudoClass",
+    invariant: "userPseudoClassesParse",
+    property:
+      "`checkUserValid` parses `input:user-valid` and stores the type of the second item, or the error text. `checkUserInvalid` does the same for `input:user-invalid`. `userPseudoClassesParse` requires `PseudoClass`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkUserValid>\n/\\ tested = TRUE\n/\\ result = "ParserError: css-selector-parser parse error: Unknown pseudo-class: \\"user-valid\\". Pos: 15."',
+    states: 2,
+    model:
+      'import { createParser } from "./module.js";\n\nlet tested = false;\nlet result = "";\n\nconst readSecondItemType = (selector: string) => {\n  try {\n    return createParser()(selector).rules[0].items[1].type;\n  } catch (error) {\n    return String(error);\n  }\n};\n\nexport const checkUserValid = () => {\n  tested = true;\n  result = readSecondItemType("input:user-valid");\n};\n\nexport const checkUserInvalid = () => {\n  tested = true;\n  result = readSecondItemType("input:user-invalid");\n};\n\nexport const userPseudoClassesParse = () => !tested || result === "PseudoClass";',
+    patch:
+      "diff --git a/src/syntax-definitions.ts b/src/syntax-definitions.ts\nindex f75f1f7..2fdee2e 100644\n--- a/src/syntax-definitions.ts\n+++ b/src/syntax-definitions.ts\n@@ -392,6 +392,7 @@ const selectors4SyntaxDefinition = extendSyntaxDefinition(selectors3SyntaxDefini\n                 'optional',\n                 'blank',\n                 'user-invalid',\n+                'user-valid',\n                 'playing',\n                 'paused',\n                 'autofill',\n",
+  },
+  {
+    name: "d3-contour",
+    dependencies: ["d3-array@3.2.5"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "4.0.3",
+    slug: "d3-contour-density-unsorted-thresholds",
+    file: "src/density.js",
+    line: 70,
+    project: "d3-contour",
+    title:
+      "contourDensity labeled the contour at 0.005 as 0.015 when the thresholds were given in descending order",
+    summary:
+      "`contourDensity().thresholds([0.015, 0.005])` returned a geometry with `value` 0.015 whose outline had 21 points. That outline is the contour at 0.005. The contour at 0.015 has 13 points.",
+    example:
+      "One point at [8, 8] on a 16 by 16 grid with cell size 2 and bandwidth 2 gives a small ring of 13 points at density 0.015 and a larger ring of 21 points at 0.005. With `thresholds([0.015, 0.005])` the first returned geometry has `value` 0.015 and the 21-point ring, and the second has `value` 0.005 and the 13-point ring. A chart that colors by `geometry.value` paints the bands in the wrong colors. The docs say each geometry exposes its threshold as `geometry.value` (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-contour/density.md?plain=1#L67). A fix is proposed in https://github.com/d3/d3-contour/pull/85.",
+    cause:
+      "The contour generator sorts the thresholds before it computes the contours. The density wrapper then labels the results by index from the unsorted array. The fix computes one contour per threshold in the given order and labels it with that threshold. Ascending arrays give the same result as before.",
+    action: "ringOfUpperContour(true)",
+    observation: "points",
+    actual: 21,
+    expected: 13,
+    invariant: "upperContourIsSmallRing",
+    property:
+      "`ringOfUpperContour` computes density contours at 0.015 and 0.005, in descending or ascending order, finds the geometry whose value is 0.015 and records the number of points on its ring. `upperContourIsSmallRing` requires 13.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ points = 0\n\nState 2: <ringOfUpperContour(TRUE)>\n/\\ tested = TRUE\n/\\ points = 21",
+    states: 2,
+    model:
+      'import { contourDensity } from "./module.js";\n\nlet tested = false;\nlet points = 0;\n\nexport const ringOfUpperContour = (isDescending: boolean) => {\n  tested = true;\n  const density = contourDensity().size([16, 16]).cellSize(2).bandwidth(2);\n  const contours = density.thresholds(isDescending ? [0.015, 0.005] : [0.005, 0.015])([[8, 8]]);\n  const upper = contours[0].value === 0.015 ? contours[0] : contours[1];\n  points = upper.coordinates[0][0].length;\n};\n\nexport const upperContourIsSmallRing = () => !tested || points === 13;',
+    patch:
+      "diff --git a/src/density.js b/src/density.js\nindex 6d6b86b..539a1b9 100644\n--- a/src/density.js\n+++ b/src/density.js\n@@ -63,11 +63,12 @@ export default function() {\n       tz = ticks(Number.MIN_VALUE, max(values) / pow4k, tz);\n     }\n \n-    return Contours()\n-        .size([n, m])\n-        .thresholds(tz.map(d => d * pow4k))\n-      (values)\n-        .map((c, i) => (c.value = +tz[i], transform(c)));\n+    const contours = Contours().size([n, m]);\n+    return tz.map(d => {\n+      const c = transform(contours.contour(values, d * pow4k));\n+      c.value = +d;\n+      return c;\n+    });\n   }\n \n   density.contours = function(data) {\n",
+  },
+  {
+    name: "d3-dsv",
+    version: "3.0.2",
+    slug: "d3-dsv-auto-type-invalid-date",
+    file: "src/autoType.js",
+    line: 11,
+    project: "d3-dsv",
+    title: "autoType turned the season label 2019-20 into an Invalid Date",
+    summary:
+      '`autoType({season: "2019-20"})` set `season` to an Invalid Date. The docs say a value that is not a date string stays a string.',
+    example:
+      "A CSV column holds seasons such as `2019-20`, or codes such as `2018-13-01`. `csvParse(text, autoType)` replaces each with an Invalid Date, and the original text is lost. `2019-12` becomes December 2019 as documented. The docs list the rules: a date-only or date-time string becomes a Date, and anything else stays the original string (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-dsv.md?plain=1#L307). Month 20 is outside the ECMAScript date format the docs link to. A fix is proposed in https://github.com/d3/d3-dsv/pull/118.",
+    cause:
+      "autoType matches dates with a pattern that checks only the digit counts, then assigns `new Date(value)` without checking the result. The fix leaves the field alone when the date is invalid.",
+    action: "readSeason()",
+    observation: "season",
+    actual: "Invalid Date",
+    expected: "2019-20",
+    invariant: "seasonIsNotInvalidDate",
+    property:
+      "`readSeason` runs autoType on a row whose season is `2019-20` and records the result as text. `readMonth` does the same for `2019-12` and records the ISO form of the date. `seasonIsNotInvalidDate` rejects an Invalid Date.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ season = ""\n\nState 2: <readSeason>\n/\\ tested = TRUE\n/\\ season = "Invalid Date"',
+    states: 3,
+    model:
+      'import autoType from "./package/src/autoType.js";\n\nlet tested = false;\nlet season = "";\n\nconst describe = (value: unknown) =>\n  value instanceof Date ? (Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString()) : String(value);\n\nexport const readSeason = () => {\n  tested = true;\n  season = describe(autoType({ season: "2019-20" }).season);\n};\n\nexport const readMonth = () => {\n  tested = true;\n  season = describe(autoType({ season: "2019-12" }).season);\n};\n\nexport const seasonIsNotInvalidDate = () => !tested || season !== "Invalid Date";',
+    patch:
+      'diff --git a/src/autoType.js b/src/autoType.js\nindex 13864f5..32cc763 100644\n--- a/src/autoType.js\n+++ b/src/autoType.js\n@@ -9,6 +9,7 @@ export default function autoType(object) {\n     else if (m = value.match(/^([-+]\\d{2})?\\d{4}(-\\d{2}(-\\d{2})?)?(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d{3})?)?(Z|[-+]\\d{2}:\\d{2})?)?$/)) {\n       if (fixtz && !!m[4] && !m[7]) value = value.replace(/-/g, "/").replace(/T/, " ");\n       value = new Date(value);\n+      if (isNaN(value.getTime())) continue;\n     }\n     else continue;\n     object[key] = value;\n',
+  },
+  {
+    name: "d3-geo",
+    dependencies: ["d3-array@3.2.5"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.2",
+    slug: "d3-geo-bounds-antimeridian-endpoint",
+    file: "src/bounds.js",
+    line: 70,
+    project: "d3-geo",
+    title: "geoBounds returned a box 359° wide for a 2° line with vertices at both 180 and -180",
+    summary:
+      "`geoBounds` of the line `[[179, 0], [180, 0], [-180, 0], [-179, 0]]` returned `[[-179, 0], [180, 0]]`, which runs the long way round. The box should run from 179 to -179.",
+    example:
+      "Converting TopoJSON to GeoJSON leaves vertices at both 180 and -180 on rings that touch the antimeridian. A line along the equator from 179°E to 179°W with vertices at 180 and -180 gets the bounds `[[-179, 0], [180, 0]]`, a box 359° wide. With 179.5 and -179.5 in place of 180 and -180 the result is `[[179, 0], [-179, 0]]`. The ring `[[180,-17],[179,-17],[179,-16],[-180,-16],[-179,-16],[-179,-17],[-180,-17],[180,-17]]` gets longitudes -180 to 180. One of Fiji's islands in world-atlas countries-50m has this shape, so code that frames or centres a map from its `geoBounds` gets every longitude. The docs say geoBounds returns the bounding box with the minimum and maximum longitude (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/math.md?plain=1#L11). Reported in https://github.com/d3/d3-geo/issues/243 and fixed in the open PR https://github.com/d3/d3-geo/pull/297.",
+    cause:
+      "When a line steps between longitude 180 and -180, the range tracker sees a jump of 360° and widens the range to the whole circle. The fix extends the range along the shorter arc with distances taken modulo 360, so both spellings of the antimeridian are the same endpoint. The patch is the source part of upstream PR 297. Its second commit also replaces the merge of ranges across parts, because the narrower ranges would otherwise expose a separate merge fault on multi-part features.",
+    action: "boundTrack(true)",
+    observation: "box",
+    actual: "-179,0 180,0",
+    expected: "179,0 -179,0",
+    invariant: "boxIsTwoDegreesWide",
+    property:
+      "`boundTrack` records the bounds of the line as text, with its middle vertices at 180 and -180 or at 179.5 and -179.5. `boxIsTwoDegreesWide` requires `179,0 -179,0` in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ box = ""\n\nState 2: <boundTrack(TRUE)>\n/\\ tested = TRUE\n/\\ box = "-179,0 180,0"',
+    states: 2,
+    model:
+      'import { geoBounds } from "./module.js";\n\nlet tested = false;\nlet box = "";\n\nexport const boundTrack = (hasAntimeridianVertices: boolean) => {\n  if (tested) return;\n  tested = true;\n  const track = hasAntimeridianVertices\n    ? [[179, 0], [180, 0], [-180, 0], [-179, 0]]\n    : [[179, 0], [179.5, 0], [-179.5, 0], [-179, 0]];\n  box = geoBounds({ type: "LineString", coordinates: track }).join(" ");\n};\n\nexport const boxIsTwoDegreesWide = () => !tested || box === "179,0 -179,0";',
+    patch:
+      "diff --git a/src/bounds.js b/src/bounds.js\n--- a/src/bounds.js\n+++ b/src/bounds.js\n@@ -67,22 +67,24 @@\n       if (phi < phi0) phi0 = phi;\n       if (phi > phi1) phi1 = phi;\n     }\n-    if (antimeridian) {\n-      if (lambda < lambda2) {\n-        if (angle(lambda0, lambda) > angle(lambda0, lambda1)) lambda1 = lambda;\n-      } else {\n-        if (angle(lambda, lambda1) > angle(lambda0, lambda1)) lambda0 = lambda;\n-      }\n+    if (!antimeridian && lambda1 >= lambda0 && lambda2 >= lambda0 && lambda2 <= lambda1) {\n+      if (lambda < lambda0) lambda0 = lambda;\n+      if (lambda > lambda1) lambda1 = lambda;\n     } else {\n-      if (lambda1 >= lambda0) {\n-        if (lambda < lambda0) lambda0 = lambda;\n-        if (lambda > lambda1) lambda1 = lambda;\n-      } else {\n-        if (lambda > lambda2) {\n-          if (angle(lambda0, lambda) > angle(lambda0, lambda1)) lambda1 = lambda;\n-        } else {\n-          if (angle(lambda, lambda1) > angle(lambda0, lambda1)) lambda0 = lambda;\n-        }\n+      // Extend in the direction of the shortest arc. Distances modulo 360 treat\n+      // -180 and +180 as the same endpoint without losing full circles.\n+      if (antimeridian) delta += delta > 0 ? -360 : 360;\n+      var width = angle(lambda0, lambda1), previous, current;\n+      if (width < 360 && delta > 0) {\n+        previous = angle(lambda0, lambda2) % 360;\n+        current = angle(lambda0, lambda) % 360;\n+        if (current < previous) lambda0 = -(lambda1 = 180);\n+        else if (current > width) lambda1 = lambda;\n+      } else if (width < 360 && delta < 0) {\n+        previous = angle(lambda2, lambda1) % 360;\n+        current = angle(lambda, lambda1) % 360;\n+        if (current < previous) lambda0 = -(lambda1 = 180);\n+        else if (current > width) lambda0 = lambda;\n       }\n     }\n   } else {\n@@ -137,38 +139,24 @@\n   return a[0] - b[0];\n }\n \n-function rangeContains(range, x) {\n-  return range[0] <= range[1] ? range[0] <= x && x <= range[1] : x < range[0] || range[1] < x;\n-}\n-\n export default function(feature) {\n-  var i, n, a, b, merged, deltaMax, delta;\n+  var i, n, a, b, k, end, deltaMax, delta;\n \n   phi1 = lambda1 = -(lambda0 = phi0 = Infinity);\n   ranges = [];\n   stream(feature, boundsStream);\n \n-  // First, sort ranges by their minimum longitudes.\n+  // Sort the ranges by their minimum longitudes, then find the largest gap\n+  // between them: the bounding box is the inverse of this gap. Going around\n+  // twice, a range that crosses the antimeridian also covers the first ones.\n   if (n = ranges.length) {\n     ranges.sort(rangeCompare);\n-\n-    // Then, merge any ranges that overlap.\n-    for (i = 1, a = ranges[0], merged = [a]; i < n; ++i) {\n-      b = ranges[i];\n-      if (rangeContains(a, b[0]) || rangeContains(a, b[1])) {\n-        if (angle(a[0], b[1]) > angle(a[0], a[1])) a[1] = b[1];\n-        if (angle(b[0], a[1]) > angle(a[0], a[1])) a[0] = b[0];\n-      } else {\n-        merged.push(a = b);\n-      }\n+    for (deltaMax = 0, end = -Infinity, i = 0; i < 2 * n; ++i) {\n+      a = ranges[i % n], k = i < n ? 0 : 360;\n+      if (i >= n && (delta = a[0] + k - end) > deltaMax) deltaMax = delta, lambda0 = a[0], lambda1 = b[1];\n+      if ((delta = a[1] + k + (a[1] < a[0] ? 360 : 0)) > end) end = delta, b = a;\n     }\n-\n-    // Finally, find the largest gap between the merged ranges.\n-    // The final bounding box will be the inverse of this gap.\n-    for (deltaMax = -Infinity, n = merged.length - 1, i = 0, a = merged[n]; i <= n; a = b, ++i) {\n-      b = merged[i];\n-      if ((delta = angle(a[1], b[0])) > deltaMax) deltaMax = delta, lambda0 = b[0], lambda1 = a[1];\n-    }\n+    if (!deltaMax) lambda0 = -(lambda1 = 180);\n   }\n \n   ranges = range = null;\n",
+  },
+  {
+    name: "d3-geo",
+    dependencies: ["d3-array@3.2.5"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.2",
+    slug: "d3-geo-bounds-merge-across-antimeridian",
+    file: "src/bounds.js",
+    line: 153,
+    project: "d3-geo",
+    title:
+      "geoBounds returned a box that left out one of three lines when another crossed the antimeridian",
+    summary:
+      "For lines from 10°E to 70°E, 150°E to 150°W and 170°W to 160°W, `geoBounds` returned `[[-170, 0], [-150, 0]]`. The box must start at 10°E.",
+    example:
+      '`geoBounds({type: "MultiLineString", coordinates: [[[10, 0], [70, 0]], [[150, 0], [-150, 0]], [[-170, 0], [-160, 0]]]})` returns `[[-170, 0], [-150, 0]]`, a box 20° wide that misses the first line. Without the third line the result is `[[10, 0], [-150, 0]]`. A map fitted to the returned box hides most of the data. The docs say geoBounds returns the bounding box of the object (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/math.md?plain=1#L11). A d3 maintainer describes the fault and fixes it in the second commit of https://github.com/d3/d3-geo/pull/297.',
+    cause:
+      "geoBounds sorts the longitude ranges of the parts by their west edge and merges neighbours in one pass. A range that crosses the antimeridian sorts last, so it never merges with a range near 180°W that sorts first, and the largest-gap search then starts from the wrong range. The fix sweeps the sorted ranges twice around the circle and keeps the largest gap.",
+    action: "boundLines(true)",
+    observation: "box",
+    actual: "-170,0 -150,0",
+    expected: "10,0 -150,0",
+    invariant: "boxStartsAtFirstLine",
+    property:
+      "`boundLines` records the bounds of the first two lines, or of all three, as text. `boxStartsAtFirstLine` requires `10,0 -150,0` in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ box = ""\n\nState 2: <boundLines(TRUE)>\n/\\ tested = TRUE\n/\\ box = "-170,0 -150,0"',
+    states: 3,
+    model:
+      'import { geoBounds } from "./module.js";\n\nlet tested = false;\nlet box = "";\n\nexport const boundLines = (hasThirdLine: boolean) => {\n  if (tested) return;\n  tested = true;\n  const lines = [[[10, 0], [70, 0]], [[150, 0], [-150, 0]]];\n  if (hasThirdLine) lines.push([[-170, 0], [-160, 0]]);\n  box = geoBounds({ type: "MultiLineString", coordinates: lines }).join(" ");\n};\n\nexport const boxStartsAtFirstLine = () => !tested || box === "10,0 -150,0";',
+    patch:
+      "diff --git a/src/bounds.js b/src/bounds.js\nindex 0b398ac..c601ad3 100644\n--- a/src/bounds.js\n+++ b/src/bounds.js\n@@ -137,38 +137,24 @@ function rangeCompare(a, b) {\n   return a[0] - b[0];\n }\n \n-function rangeContains(range, x) {\n-  return range[0] <= range[1] ? range[0] <= x && x <= range[1] : x < range[0] || range[1] < x;\n-}\n-\n export default function(feature) {\n-  var i, n, a, b, merged, deltaMax, delta;\n+  var i, n, a, b, k, end, deltaMax, delta;\n \n   phi1 = lambda1 = -(lambda0 = phi0 = Infinity);\n   ranges = [];\n   stream(feature, boundsStream);\n \n-  // First, sort ranges by their minimum longitudes.\n+  // Sort the ranges by their minimum longitudes, then find the largest gap\n+  // between them: the bounding box is the inverse of this gap. Going around\n+  // twice, a range that crosses the antimeridian also covers the first ones.\n   if (n = ranges.length) {\n     ranges.sort(rangeCompare);\n-\n-    // Then, merge any ranges that overlap.\n-    for (i = 1, a = ranges[0], merged = [a]; i < n; ++i) {\n-      b = ranges[i];\n-      if (rangeContains(a, b[0]) || rangeContains(a, b[1])) {\n-        if (angle(a[0], b[1]) > angle(a[0], a[1])) a[1] = b[1];\n-        if (angle(b[0], a[1]) > angle(a[0], a[1])) a[0] = b[0];\n-      } else {\n-        merged.push(a = b);\n-      }\n-    }\n-\n-    // Finally, find the largest gap between the merged ranges.\n-    // The final bounding box will be the inverse of this gap.\n-    for (deltaMax = -Infinity, n = merged.length - 1, i = 0, a = merged[n]; i <= n; a = b, ++i) {\n-      b = merged[i];\n-      if ((delta = angle(a[1], b[0])) > deltaMax) deltaMax = delta, lambda0 = b[0], lambda1 = a[1];\n+    for (deltaMax = 0, end = -Infinity, i = 0; i < 2 * n; ++i) {\n+      a = ranges[i % n], k = i < n ? 0 : 360;\n+      if (i >= n && (delta = a[0] + k - end) > deltaMax) deltaMax = delta, lambda0 = a[0], lambda1 = b[1];\n+      if ((delta = a[1] + k + (a[1] < a[0] ? 360 : 0)) > end) end = delta, b = a;\n     }\n+    if (!deltaMax) lambda0 = -(lambda1 = 180);\n   }\n \n   ranges = range = null;\n",
+  },
+  {
+    name: "d3-geo",
+    dependencies: ["d3-array@3.2.5"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.2",
+    slug: "d3-geo-path-digits-resets-point-radius",
+    file: "src/path/index.js",
+    line: 71,
+    project: "d3-geo",
+    title: "path.digits reset the point radius to 4.5",
+    summary:
+      "`geoPath().pointRadius(7).digits(1)` drew a point with radius 4.5. `path.pointRadius()` still returned 7.",
+    example:
+      '`geoPath().pointRadius(7).digits(1)({type: "Point", coordinates: [1.25, 2.75]})` returns `M1.3,2.8m0,4.5a4.5,4.5 0 1,1 0,-9a4.5,4.5 0 1,1 0,9z`. Calling the setters in the other order returns `M1.3,2.8m0,7a7,7 0 1,1 0,-14a7,7 0 1,1 0,14z`. The docs say pointRadius sets the radius used to display points (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/path.md?plain=1#L146) and digits sets the number of fractional digits (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/path.md?plain=1#L83). A fix is proposed in https://github.com/d3/d3-geo/pull/305.',
+    cause:
+      "The digits setter builds a new string stream and does not pass it the configured radius, so the stream keeps its default of 4.5. The fix routes the setter through `path.context(null)`, which builds the stream and applies the radius.",
+    action: "drawRadiusThenDigits()",
+    observation: "drawn",
+    actual: "M1.3,2.8m0,4.5a4.5,4.5 0 1,1 0,-9a4.5,4.5 0 1,1 0,9z",
+    expected: "M1.3,2.8m0,7a7,7 0 1,1 0,-14a7,7 0 1,1 0,14z",
+    invariant: "pointKeepsRadius",
+    property:
+      "`drawRadiusThenDigits` sets the radius to 7, then the digits to 1, and draws a point. `drawDigitsThenRadius` sets them in the other order. `pointKeepsRadius` requires the circle of radius 7 in both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ drawn = ""\n\nState 2: <drawRadiusThenDigits>\n/\\ tested = TRUE\n/\\ drawn = "M1.3,2.8m0,4.5a4.5,4.5 0 1,1 0,-9a4.5,4.5 0 1,1 0,9z"',
+    states: 2,
+    model:
+      'import { geoPath } from "./module.js";\n\nlet tested = false;\nlet drawn = "";\n\nexport const drawRadiusThenDigits = () => {\n  tested = true;\n  drawn = geoPath().pointRadius(7).digits(1)({ type: "Point", coordinates: [1.25, 2.75] });\n};\n\nexport const drawDigitsThenRadius = () => {\n  tested = true;\n  drawn = geoPath().digits(1).pointRadius(7)({ type: "Point", coordinates: [1.25, 2.75] });\n};\n\nexport const pointKeepsRadius = () => !tested || drawn === "M1.3,2.8m0,7a7,7 0 1,1 0,-14a7,7 0 1,1 0,14z";',
+    patch:
+      "diff --git a/src/path/index.js b/src/path/index.js\nindex e8292bc..16eb10f 100644\n--- a/src/path/index.js\n+++ b/src/path/index.js\n@@ -68,7 +68,7 @@ export default function(projection, context) {\n       if (!(d >= 0)) throw new RangeError(`invalid digits: ${_}`);\n       digits = d;\n     }\n-    if (context === null) contextStream = new PathString(digits);\n+    if (context === null) path.context(null);\n     return path;\n   };\n \n",
+  },
+  {
+    name: "d3-geo",
+    dependencies: ["d3-array@3.2.5"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.2",
+    slug: "d3-geo-path-shared-append-cache",
+    file: "src/path/string.js",
+    line: 46,
+    project: "d3-geo",
+    title: "A new geoPath rounded to 1 digit instead of 3 after another generator drew a point",
+    summary:
+      "After a `geoPath().digits(1)` generator drew a point, a new `geoPath()` drew a line as `M0.3,0.7L1.3,1.7`. Its `digits()` returned 3.",
+    example:
+      "A page keeps one generator with `digits(1)` and one with the default. The coarse generator draws a point. The next `geoPath()` then draws the line from [1/3, 2/3] to [4/3, 5/3] as `M0.3,0.7L1.3,1.7` instead of `M0.333,0.667L1.333,1.667`, though `path.digits()` returns 3. With `digits(null)` in place of `digits(1)` the new generator stops rounding. The docs say digits defaults to 3 and sets the number of fractional digits (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/path.md?plain=1#L83). A fix is proposed in https://github.com/d3/d3-geo/pull/304.",
+    cause:
+      "src/path/string.js keeps two module-level caches that share the variable `cacheAppend`. One maps the last digits value to its rounding function. The other records which rounding function built the cached point circle. Drawing a point overwrites the first cache, so the next generator with the cached digits value gets the wrong rounding function. The fix gives the circle cache its own variable.",
+    action: "drawLineAfterCoarsePoint()",
+    observation: "drawn",
+    actual: "M0.3,0.7L1.3,1.7",
+    expected: "M0.333,0.667L1.333,1.667",
+    invariant: "lineHasThreeDigits",
+    property:
+      "`drawLineAfterCoarsePoint` creates a generator with 1 digit and one with the default, draws a point with the first, then draws a line with a new default generator. `lineHasThreeDigits` requires `M0.333,0.667L1.333,1.667`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ drawn = ""\n\nState 2: <drawLineAfterCoarsePoint>\n/\\ tested = TRUE\n/\\ drawn = "M0.3,0.7L1.3,1.7"',
+    states: 2,
+    model:
+      'import { geoPath } from "./module.js";\n\nlet tested = false;\nlet drawn = "";\n\nexport const drawLineAfterCoarsePoint = () => {\n  tested = true;\n  const coarse = geoPath().digits(1);\n  const fine = geoPath();\n  coarse({ type: "Point", coordinates: [1 / 3, 2 / 3] });\n  drawn = geoPath()({ type: "LineString", coordinates: [[1 / 3, 2 / 3], [4 / 3, 5 / 3]] });\n};\n\nexport const lineHasThreeDigits = () => !tested || drawn === "M0.333,0.667L1.333,1.667";',
+    patch:
+      'diff --git a/src/path/string.js b/src/path/string.js\nindex d9efbfc..740374b 100644\n--- a/src/path/string.js\n+++ b/src/path/string.js\n@@ -1,5 +1,5 @@\n // Simple caching for constant-radius points.\n-let cacheDigits, cacheAppend, cacheRadius, cacheCircle;\n+let cacheDigits, cacheAppend, cacheRadius, cacheCircleAppend, cacheCircle;\n \n export default class PathString {\n   constructor(digits) {\n@@ -37,13 +37,13 @@ export default class PathString {\n       }\n       default: {\n         this._append`M${x},${y}`;\n-        if (this._radius !== cacheRadius || this._append !== cacheAppend) {\n+        if (this._radius !== cacheRadius || this._append !== cacheCircleAppend) {\n           const r = this._radius;\n           const s = this._;\n           this._ = ""; // stash the old string so we can cache the circle path fragment\n           this._append`m0,${r}a${r},${r} 0 1,1 0,${-2 * r}a${r},${r} 0 1,1 0,${2 * r}z`;\n           cacheRadius = r;\n-          cacheAppend = this._append;\n+          cacheCircleAppend = this._append;\n           cacheCircle = this._;\n           this._ = s;\n         }\n',
+  },
+  {
+    name: "d3-hierarchy",
+    version: "3.1.3",
+    slug: "d3-hierarchy-pack-zero-values",
+    file: "src/pack/index.js",
+    line: 27,
+    project: "d3-hierarchy",
+    title: "pack assigned NaN coordinates when every leaf value was zero",
+    summary:
+      "`pack().size([200, 100])` on a hierarchy of two leaves with value 0 set each leaf's `x`, `y` and `r` to `NaN`. Treemap and partition return finite boxes for the same data.",
+    example:
+      "A dashboard packs categories by count, and a filter leaves every count at zero. `pack().size([200, 100])(hierarchy(data).sum(d => d.value))` then gives every leaf `x`, `y` and `r` of `NaN`, and the root an `r` of `NaN`. An SVG circle with those attributes logs an error and does not draw. The docs say pack assigns the center and radius of each circle (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-hierarchy/pack.md?plain=1#L13) and that a value must be a non-negative number (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-hierarchy/hierarchy.md?plain=1#L83). A fix is proposed in https://github.com/d3/d3-hierarchy/pull/228.",
+    cause:
+      "After packing, the layout scales every circle by the layout size divided by twice the root radius. With all values zero the root radius is 0, so the factor is Infinity and 0 times Infinity is NaN. The fix uses a factor of 1 when the root radius is 0, which leaves every node at the center with radius 0.",
+    action: "packLeaves(false)",
+    observation: "leafX",
+    actual: "NaN",
+    expected: "100",
+    invariant: "leafHasPosition",
+    property:
+      "`packLeaves` packs two leaves into a 200 by 100 layout, with values of 4 or of 0, and records the first leaf's x as text. `leafHasPosition` rejects `NaN`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ leafX = ""\n\nState 2: <packLeaves(FALSE)>\n/\\ tested = TRUE\n/\\ leafX = "NaN"',
+    states: 3,
+    model:
+      'import { hierarchy, pack } from "./package/src/index.js";\n\nlet tested = false;\nlet leafX = "";\n\nexport const packLeaves = (hasValues: boolean) => {\n  tested = true;\n  const count = hasValues ? 4 : 0;\n  const root = hierarchy({ children: [{ value: count }, { value: count }] }).sum((d) => d.value || 0);\n  pack().size([200, 100])(root);\n  leafX = String(root.children[0].x);\n};\n\nexport const leafHasPosition = () => !tested || leafX !== "NaN";',
+    patch:
+      "diff --git a/src/pack/index.js b/src/pack/index.js\nindex 8b710b3..39c6f1d 100644\n--- a/src/pack/index.js\n+++ b/src/pack/index.js\n@@ -24,7 +24,7 @@ export default function() {\n       root.eachBefore(radiusLeaf(defaultRadius))\n           .eachAfter(packChildrenRandom(constantZero, 1, random))\n           .eachAfter(packChildrenRandom(padding, root.r / Math.min(dx, dy), random))\n-          .eachBefore(translateChild(Math.min(dx, dy) / (2 * root.r)));\n+          .eachBefore(translateChild(root.r === 0 ? 1 : Math.min(dx, dy) / (2 * root.r)));\n     }\n     return root;\n   }\n",
+  },
+  {
+    name: "d3-scale",
+    dependencies: [
+      "d3-array@3.2.5",
+      "d3-format@3.1.3",
+      "d3-interpolate@3.0.2",
+      "d3-time@3.1.1",
+      "d3-time-format@4.1.1",
+    ],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "4.0.3",
+    slug: "d3-scale-tick-format-collapsed-domain",
+    file: "src/tickFormat.js",
+    line: 5,
+    project: "d3-scale",
+    title: "tickFormat printed 5 as 5.000000 when the domain was a single value",
+    summary:
+      '`scaleLinear().domain([5, 5]).tickFormat()(5)` returned `"5.000000"`. The docs say the format computes the right precision for the ticks.',
+    example:
+      'A chart of a flat series has the domain `[5, 5]`. `scale.ticks()` returns `[5]`, and `scale.tickFormat()` labels it `5.000000`. `tickFormat(0.5, 0.5, 10, "%")(0.5)` returns `50.000000%`. The docs say tickFormat computes the appropriate precision from the tick interval (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-scale/linear.md?plain=1#L213). A d3 maintainer reported it in https://github.com/d3/d3-scale/issues/286 and proposed fixes in https://github.com/d3/d3-scale/pull/287 and https://github.com/d3/d3-scale/pull/294.',
+    cause:
+      "With start equal to stop the tick step is 0, so no precision can be derived, and the format falls back to six decimals. The fix sets the trim flag in that case, which drops trailing zeros. A specifier with an explicit precision is left alone.",
+    action: "formatFlat()",
+    observation: "label",
+    actual: "5.000000",
+    expected: "5",
+    invariant: "labelHasNoPadding",
+    property:
+      "`formatFlat` formats 5 with the tick format of a linear scale whose domain is [5, 5]. `formatSpread` formats 5 for the domain [0, 10]. `labelHasNoPadding` requires the label `5`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n\nState 2: <formatFlat>\n/\\ tested = TRUE\n/\\ label = "5.000000"',
+    states: 2,
+    model:
+      'import { scaleLinear } from "./module.js";\n\nlet tested = false;\nlet label = "";\n\nexport const formatFlat = () => {\n  tested = true;\n  label = scaleLinear().domain([5, 5]).tickFormat()(5);\n};\n\nexport const formatSpread = () => {\n  tested = true;\n  label = scaleLinear().domain([0, 10]).tickFormat()(5);\n};\n\nexport const labelHasNoPadding = () => !tested || label === "5";',
+    patch:
+      'diff --git a/src/tickFormat.js b/src/tickFormat.js\nindex 15fc54e..8f35487 100644\n--- a/src/tickFormat.js\n+++ b/src/tickFormat.js\n@@ -5,6 +5,7 @@ export default function tickFormat(start, stop, count, specifier) {\n   var step = tickStep(start, stop, count),\n       precision;\n   specifier = formatSpecifier(specifier == null ? ",f" : specifier);\n+  if (step === 0 && specifier.precision == null) specifier.trim = true;\n   switch (specifier.type) {\n     case "s": {\n       var value = Math.max(Math.abs(start), Math.abs(stop));\n',
+  },
+  {
+    name: "esquery",
+    dependencies: ["estraverse@5.3.0"],
+    bundle: "node",
+    entry: "esquery.js",
+    version: "1.7.0",
+    slug: "esquery-adjacent-left-subject",
+    file: "esquery.js",
+    line: 287,
+    project: "ESQuery",
+    title: "A subject indicator on the left of the adjacent combinator matched nothing",
+    summary:
+      "`esquery(ast, '!VariableDeclaration + ExpressionStatement')` returned `[]` for a program where an expression statement follows a declaration. `esquery(ast, '!VariableDeclaration ~ ExpressionStatement')` returns the declaration.",
+    example:
+      "The `!` marks which node of the selector to return. With `~` the query returns the declaration. With `+` it returns nothing, and the mirror query `VariableDeclaration + !ExpressionStatement` returns the declaration as well as the statement. The README documents both the subject indicator and the adjacent combinator, and the test `adjacent right subject` expects the left subject of `+` to be returned.",
+    cause:
+      "The `adjacent` matcher has a second branch that accepts the left node when it is the subject. The branch tests `selector.right.subject` where the `sibling` matcher tests `selector.left.subject`. So a subject on the left never matches, and a subject on the right also accepts the left node. The patch tests `selector.left.subject`.",
+    action: "checkAdjacentLeftSubject()",
+    observation: "types",
+    actual: "",
+    expected: "VariableDeclaration",
+    invariant: "leftSubjectIsReturned",
+    property:
+      "`checkAdjacentLeftSubject` queries a three-statement program with `!VariableDeclaration + ExpressionStatement` and stores the types of the matches joined with commas. `checkSiblingLeftSubject` does the same with `~`. `leftSubjectIsReturned` requires `VariableDeclaration`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ types = ""\n\nState 2: <checkAdjacentLeftSubject>\n/\\ tested = TRUE\n/\\ types = ""',
+    states: 2,
+    model:
+      'import esquery from "./module.js";\n\nconst makeProgram = () => ({\n  type: "Program",\n  body: [\n    { type: "VariableDeclaration", kind: "var", declarations: [] },\n    { type: "ExpressionStatement", expression: { type: "Identifier", name: "run" } },\n    { type: "EmptyStatement" },\n  ],\n});\n\nlet tested = false;\nlet types = "";\n\nexport const checkAdjacentLeftSubject = () => {\n  tested = true;\n  types = esquery(makeProgram(), "!VariableDeclaration + ExpressionStatement")\n    .map((node) => node.type)\n    .join(",");\n};\n\nexport const checkSiblingLeftSubject = () => {\n  tested = true;\n  types = esquery(makeProgram(), "!VariableDeclaration ~ ExpressionStatement")\n    .map((node) => node.type)\n    .join(",");\n};\n\nexport const leftSubjectIsReturned = () => !tested || types === "VariableDeclaration";',
+    patch:
+      "diff --git a/esquery.js b/esquery.js\nindex df9b2e9..10fa7ec 100644\n--- a/esquery.js\n+++ b/esquery.js\n@@ -284,7 +284,7 @@ function generateMatcher(selector) {\n             return (node, ancestry, options) =>\n                 right(node, ancestry, options) &&\n                     adjacent(node, left, ancestry, LEFT_SIDE, options) ||\n-                    selector.right.subject &&\n+                    selector.left.subject &&\n                     left(node, ancestry, options) &&\n                     adjacent(node, right, ancestry, RIGHT_SIDE, options);\n         }\n",
+  },
+  {
+    name: "esquery",
+    dependencies: ["estraverse@5.3.0"],
+    bundle: "node",
+    entry: "esquery.js",
+    version: "1.7.0",
+    slug: "esquery-has-matches-self",
+    file: "esquery.js",
+    line: 180,
+    project: "ESQuery",
+    title: "The :has() selector matched a node that only matched the inner selector itself",
+    summary:
+      "`esquery(ast, ':has(ExpressionStatement)')` returned the `Program` and the `ExpressionStatement` for a program with one expression statement that holds an identifier. The statement has no expression statement inside it. `esquery(ast, ':has(> ExpressionStatement)')` returns the `Program` alone.",
+    example:
+      "`:has(X)` should select nodes that contain an X. Here every X also selects itself, so `Identifier:has(Identifier)` matches every identifier and `BlockStatement:has(BlockStatement)` matches every block. The README links `:has` to Selectors Level 4, where the argument is matched against descendants. Upstream issue: https://github.com/estools/esquery/issues/122",
+    cause:
+      "The `has` matcher walks the subtree with `estraverse.traverse(node, ...)` and runs the inner matchers in `enter` for each visited node. The walk starts at the anchor node, so the anchor is tested too. The patch skips the node that has no parent in this walk, which is the anchor.",
+    action: "checkHasDescendant()",
+    observation: "types",
+    actual: "Program,ExpressionStatement",
+    expected: "Program",
+    invariant: "hasNeedsADescendant",
+    property:
+      "`checkHasDescendant` queries a three-statement program with `:has(ExpressionStatement)` and stores the types of the matches joined with commas. `checkHasChild` does the same with `:has(> ExpressionStatement)`. `hasNeedsADescendant` requires `Program`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ types = ""\n\nState 2: <checkHasDescendant>\n/\\ tested = TRUE\n/\\ types = "Program,ExpressionStatement"',
+    states: 2,
+    model:
+      'import esquery from "./module.js";\n\nconst makeProgram = () => ({\n  type: "Program",\n  body: [\n    { type: "VariableDeclaration", kind: "var", declarations: [] },\n    { type: "ExpressionStatement", expression: { type: "Identifier", name: "run" } },\n    { type: "EmptyStatement" },\n  ],\n});\n\nlet tested = false;\nlet types = "";\n\nexport const checkHasDescendant = () => {\n  tested = true;\n  types = esquery(makeProgram(), ":has(ExpressionStatement)")\n    .map((node) => node.type)\n    .join(",");\n};\n\nexport const checkHasChild = () => {\n  tested = true;\n  types = esquery(makeProgram(), ":has(> ExpressionStatement)")\n    .map((node) => node.type)\n    .join(",");\n};\n\nexport const hasNeedsADescendant = () => !tested || types === "Program";',
+    patch:
+      "diff --git a/esquery.js b/esquery.js\nindex df9b2e9..f1ef169 100644\n--- a/esquery.js\n+++ b/esquery.js\n@@ -178,7 +178,8 @@ function generateMatcher(selector) {\n                 const a = [];\n                 estraverse.traverse(node, {\n                     enter (node, parent) {\n-                        if (parent != null) { a.unshift(parent); }\n+                        if (parent == null) { return; }\n+                        a.unshift(parent);\n \n                         for (let i = 0; i < matchers.length; ++i) {\n                             if (matchers[i](node, a, options)) {\n",
+  },
+  {
+    name: "@flatten-js/interval-tree",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.0.3",
+    slug: "flatten-interval-tree-iterate-skips-intersecting-interval",
+    file: "src/classes/IntervalTree.ts",
+    line: 484,
+    project: "@flatten-js/interval-tree",
+    title:
+      "iterate(interval) skipped an intersecting interval when the tree had been built in another order",
+    summary:
+      "With the keys `[0,0]`, `[5,5]`, `[7,7]`, `[1,100]`, `[9,9]` inserted in that order, `tree.iterate([6, 6]).next().value` was the value of `[7,7]`. `[1,100]` intersects `[6,6]` and comes first. Inserting `[1,100]` second gave `[1,100]`.",
+    example:
+      'A caller pages through the intervals from a point in time. Two trees with the same keys return different first items, and one never yields the long interval that covers the point. The upstream test names the rule: https://github.com/alexbol99/flatten-interval-tree/blob/af3601cf2937d955a88813385a926fafb970856f/test/intervalTree.ts#L329-L335 "Finds the lowest intersecting interval regardless of tree structure". Open upstream PR: https://github.com/alexbol99/flatten-interval-tree/pull/61',
+    cause:
+      "`tree_search_nearest_forward` goes right when a node sorts before the search interval and does not intersect it. An interval with a lower start and a later end can sit in the left subtree, and the walk never visits it. The fix walks to the first node in key order whose interval ends at or after the search start, using the subtree maximum the tree already keeps. That node either intersects the search interval or is the first node after it.",
+    action: "iterateWideInsertedLate()",
+    observation: "first",
+    actual: "7-7",
+    expected: "1-100",
+    invariant: "iterateStartsAtLowestIntersecting",
+    property:
+      "`iterateWideInsertedLate` inserts five intervals with `[1,100]` fourth and stores the first value of `iterate([6, 6])`. `iterateWideInsertedEarly` inserts `[1,100]` second. `iterateStartsAtLowestIntersecting` requires the first value to be the one stored for `[1,100]`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ first = ""\n\nState 2: <iterateWideInsertedLate>\n/\\ tested = TRUE\n/\\ first = "7-7"',
+    states: 2,
+    model:
+      'import IntervalTree from "./module.js";\n\nlet tested = false;\nlet first = "";\n\nconst firstFromSix = (order: number[][]) => {\n  tested = true;\n  const tree = new IntervalTree<string>();\n  for (const interval of order) {\n    tree.insert([interval[0], interval[1]], interval[0] + "-" + interval[1]);\n  }\n  first = tree.iterate([6, 6]).next().value;\n};\n\nexport const iterateWideInsertedLate = () => firstFromSix([[0, 0], [5, 5], [7, 7], [1, 100], [9, 9]]);\n\nexport const iterateWideInsertedEarly = () => firstFromSix([[0, 0], [1, 100], [5, 5], [7, 7], [9, 9]]);\n\nexport const iterateStartsAtLowestIntersecting = () => !tested || first === "1-100";\n',
+    patch:
+      "diff --git a/src/classes/IntervalTree.ts b/src/classes/IntervalTree.ts\nindex 2567442..d66b003 100644\n--- a/src/classes/IntervalTree.ts\n+++ b/src/classes/IntervalTree.ts\n@@ -478,22 +478,20 @@ class IntervalTree<V = unknown> {\n      * @returns nearest forward node or null\n      */\n     tree_search_nearest_forward(node: Node<V> | null, search_node: Node<V>): Node<V> | null {\n-        let best: Node<V> | null = null;\n+        // The first node in key order whose interval ends at or after the search start\n+        // either intersects the search interval or is the first node after it.\n+        const search_key = search_node.item.key!;\n         let curr = node;\n         while (curr && curr !== this.nil_node) {\n-            if (curr.less_than(search_node)) {\n-                if (curr.intersect(search_node)) {\n-                    best = curr;\n-                    curr = curr.left;\n-                } else {\n-                    curr = curr.right;\n-                }\n-            } else {\n-                if (!best || curr.less_than(best)) best = curr;\n+            if (curr.left !== this.nil_node && !curr.not_intersect_left_subtree(search_node)) {\n                 curr = curr.left;\n+            } else if (!search_key.comparable_less_than(curr.item.key!.high, search_key.low)) {\n+                return curr;\n+            } else {\n+                curr = curr.right;\n             }\n         }\n-        return best || null;\n+        return null;\n     }\n \n     /**\n",
+  },
+  {
+    name: "@flatten-js/interval-tree",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.0.3",
+    slug: "flatten-interval-tree-iterate-throws-on-emptied-tree",
+    file: "src/classes/IntervalTree.ts",
+    line: 233,
+    project: "@flatten-js/interval-tree",
+    title: "iterate() threw a TypeError on a tree that remove had emptied",
+    summary:
+      'After `tree.insert([1, 4], "a")`, `tree.insert([6, 8], "b")` and removing both keys, `[...tree.iterate()]` threw `Cannot read properties of null (reading \'left\')`. `tree.values` returned `[]`.',
+    example:
+      "A caller keeps open bookings in the tree, removes the last one, and loops over the tree with for-of. The loop throws a TypeError. A tree that never held a key iterates as empty. The README says iterate returns an iterator that starts with the lowest interval: https://github.com/alexbol99/flatten-interval-tree/blob/af3601cf2937d955a88813385a926fafb970856f/README.md#L205-L208. The upstream test requires iterate() to yield all values: https://github.com/alexbol99/flatten-interval-tree/blob/af3601cf2937d955a88813385a926fafb970856f/test/intervalTree.ts#L382-L388",
+    cause:
+      "Removing the last node leaves `root` set to the sentinel nil node, not null. `iterate` only checks `if (this.root)`, walks from the sentinel and reads `left` of its null child. The fix uses `isEmpty()`, which already treats the sentinel as empty.",
+    action: "iterateEmptiedTree()",
+    observation: "listed",
+    actual: "error: Cannot read properties of null (reading 'left')",
+    expected: "[]",
+    invariant: "iterateYieldsValues",
+    property:
+      "`iterateEmptiedTree` inserts two intervals, removes both and collects iterate() into a list, or stores the error. `iterateAfterOneRemoval` removes one. `iterateYieldsValues` requires the list to equal `tree.values`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ listed = ""\n\nState 2: <iterateEmptiedTree>\n/\\ tested = TRUE\n/\\ wanted = "[]"\n/\\ listed = "error: Cannot read properties of null (reading \'left\')"',
+    states: 3,
+    model:
+      'import IntervalTree from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet listed = "";\n\nconst listAfterRemovals = (removals: number) => {\n  tested = true;\n  const tree = new IntervalTree<string>();\n  tree.insert([1, 4], "a");\n  tree.insert([6, 8], "b");\n  tree.remove([1, 4]);\n  if (removals === 2) {\n    tree.remove([6, 8]);\n  }\n  wanted = JSON.stringify(tree.values);\n  try {\n    listed = JSON.stringify([...tree.iterate()]);\n  } catch (error) {\n    listed = "error: " + (error as Error).message;\n  }\n};\n\nexport const iterateEmptiedTree = () => listAfterRemovals(2);\n\nexport const iterateAfterOneRemoval = () => listAfterRemovals(1);\n\nexport const iterateYieldsValues = () => !tested || listed === wanted;\n',
+    patch:
+      "diff --git a/src/classes/IntervalTree.ts b/src/classes/IntervalTree.ts\nindex 2567442..6c6aa29 100644\n--- a/src/classes/IntervalTree.ts\n+++ b/src/classes/IntervalTree.ts\n@@ -230,8 +230,8 @@ class IntervalTree<V = unknown> {\n         let node: Node<V> | null = null;\n         if (interval) {\n             node = this.tree_search_nearest_forward(this.root, new Node<V>(interval));\n-        } else if (this.root) {\n-            node = this.local_minimum(this.root);\n+        } else if (!this.isEmpty()) {\n+            node = this.local_minimum(this.root!);\n         }\n         while (node) {\n             for (const v of node.item.values) {\n",
+  },
+  {
+    name: "ibantools",
+    bundle: "browser",
+    version: "4.5.4",
+    slug: "ibantools-finnish-account-number-is-letter-f",
+    file: "src/ibantools.ts",
+    line: 1176,
+    project: "IBANTools",
+    title: "extractIBAN returned the letter F as the account number of a Finnish IBAN",
+    summary:
+      '`extractIBAN("FI2112345600000785").accountNumber` returned `F`, the first letter of the country code.',
+    example:
+      "A payment form reads the account number out of the Finnish IBAN `FI2112345600000785` and shows `F`. No Finnish account number is the letter F. The [JSDoc of extractIBAN](https://github.com/Simplify/ibantools/blob/1307a672a86055227d6c693077373997a65cc50b/src/ibantools.ts#L280-L286) shows accountNumber as the account part of the IBAN. For a country where the registry gives no account number, such as Bulgaria or Lithuania, the result has no accountNumber.",
+    cause:
+      "The Finnish entry has `account_indentifier: '0-0'`, and `extractIBAN` slices positions 0 to 0 of the IBAN. The entry came from the registry file, where the domestic account number cell for Finland is empty, and an empty string is found at position 0. The patch removes the range, so the result has no accountNumber, as for the other countries without one.",
+    action: "extractFinnishAccount()",
+    observation: "account",
+    actual: "F",
+    expected: "none",
+    invariant: "accountNumberIsNotCountryLetter",
+    property:
+      "`extractFinnishAccount` calls `extractIBAN` on the registry example for Finland and stores `accountNumber`, or `none` when the result has no account number. `extractDutchAccount` does the same for the Dutch IBAN from the JSDoc. `accountNumberIsNotCountryLetter` requires `none` for Finland and `0417164300` for the Dutch IBAN.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ account = ""\n\nState 2: <extractFinnishAccount>\n/\\ tested = TRUE\n/\\ wanted = "none"\n/\\ account = "F"',
+    states: 3,
+    model:
+      'import { extractIBAN } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet account = "";\n\nexport const extractFinnishAccount = () => {\n  tested = true;\n  wanted = "none";\n  account = extractIBAN("FI2112345600000785").accountNumber ?? "none";\n};\n\nexport const extractDutchAccount = () => {\n  tested = true;\n  wanted = "0417164300";\n  account = extractIBAN("NL91 ABNA 0417 1643 00").accountNumber ?? "none";\n};\n\nexport const accountNumberIsNotCountryLetter = () => !tested || account === wanted;\n',
+    patch:
+      "diff --git a/src/ibantools.ts b/src/ibantools.ts\nindex f565bdd..32aaa4c 100755\n--- a/src/ibantools.ts\n+++ b/src/ibantools.ts\n@@ -1173,7 +1173,6 @@ export const countrySpecs: CountryMapInternal = {\n     IBANRegistry: true,\n     SEPA: true,\n     bank_identifier: '0-2',\n-    account_indentifier: '0-0',\n   },\n   FJ: {},\n   FK: {\n",
+  },
+  {
+    name: "ibantools",
+    bundle: "browser",
+    version: "4.5.4",
+    slug: "ibantools-seychelles-account-number-includes-currency-letter",
+    file: "src/ibantools.ts",
+    line: 1680,
+    project: "IBANTools",
+    title:
+      "extractIBAN returned a Seychelles account number with the first letter of the currency code attached",
+    summary:
+      '`extractIBAN("SC18SSCB11010000000000001497USD").accountNumber` returned `0000000000001497U`. The account number is the 16 digits `0000000000001497`.',
+    example:
+      "A payment form reads the account number out of a Seychelles IBAN and shows `0000000000001497U`. The `U` is the first letter of the currency code `USD` that ends the IBAN. The [IBAN registry file](https://github.com/Simplify/ibantools/blob/1307a672a86055227d6c693077373997a65cc50b/script/registry.txt#L7) in the repository lists `0000000000001497` as the domestic account number for this IBAN. Upstream issue [#544](https://github.com/Simplify/ibantools/issues/544) and PR [#692](https://github.com/Simplify/ibantools/pull/692) report it and are open.",
+    cause:
+      "`extractIBAN` slices the account number with an inclusive end position. The Seychelles entry gives the range `12-28`, which is 17 characters. The account number is 16 digits and sits before the currency code, so the range must end at 27. Most countries end the IBAN with the account number, so one position too many is cut off by the end of the string. The patch changes the range to `12-27`.",
+    action: "extractSeychellesAccount()",
+    observation: "account",
+    actual: "0000000000001497U",
+    expected: "0000000000001497",
+    invariant: "accountNumberMatchesRegistry",
+    property:
+      "`extractSeychellesAccount` calls `extractIBAN` on the registry example for Seychelles and stores `accountNumber`. `extractDutchAccount` does the same for the Dutch IBAN from the JSDoc. `accountNumberMatchesRegistry` requires the account number the registry and the JSDoc give.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ account = ""\n\nState 2: <extractSeychellesAccount>\n/\\ tested = TRUE\n/\\ wanted = "0000000000001497"\n/\\ account = "0000000000001497U"',
+    states: 3,
+    model:
+      'import { extractIBAN } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet account = "";\n\nexport const extractSeychellesAccount = () => {\n  tested = true;\n  wanted = "0000000000001497";\n  account = extractIBAN("SC18SSCB11010000000000001497USD").accountNumber ?? "none";\n};\n\nexport const extractDutchAccount = () => {\n  tested = true;\n  wanted = "0417164300";\n  account = extractIBAN("NL91 ABNA 0417 1643 00").accountNumber ?? "none";\n};\n\nexport const accountNumberMatchesRegistry = () => !tested || account === wanted;\n',
+    patch:
+      "diff --git a/src/ibantools.ts b/src/ibantools.ts\nindex f565bdd..f450b80 100755\n--- a/src/ibantools.ts\n+++ b/src/ibantools.ts\n@@ -1677,7 +1677,7 @@ export const countrySpecs: CountryMapInternal = {\n     IBANRegistry: true,\n     branch_indentifier: '6-7',\n     bank_identifier: '0-5',\n-    account_indentifier: '12-28',\n+    account_indentifier: '12-27',\n   },\n   SD: {\n     chars: 18,\n",
+  },
+  {
+    name: "interval-tree-1d",
+    dependencies: ["binary-search-bounds"],
+    bundle: "node",
+    entry: "interval-tree.js",
+    version: "1.0.4",
+    slug: "interval-tree-1d-remove-hides-interval",
+    file: "interval-tree.js",
+    line: 145,
+    project: "interval-tree-1d",
+    title:
+      "queryPoint missed an interval after remove deleted the only interval of a node with two children",
+    summary:
+      "After inserting `[9, 9]`, `[5, 8]`, `[4, 4]`, `[5, 5]` and `[3, 6]` and removing `[5, 8]`, `queryPoint(6, visit)` visited nothing. `[3, 6]` contains 6.",
+    example:
+      "A caller keeps bookings in the tree, cancels one, and asks which bookings cover a time. The tree reports none although one remains. In longer runs the same branch leaves tree.count wrong, and a later remove can throw \"Cannot read properties of null (reading 'mid')\". The README says queryPoint visits all intervals containing the point: https://github.com/mikolalysenko/interval-tree-1d/blob/adc7a60a8af9e0376f66ab7c00fcb4954f0e70b1/README.md#L50-L51. The upstream fuzz test checks that after removals: https://github.com/mikolalysenko/interval-tree-1d/blob/adc7a60a8af9e0376f66ab7c00fcb4954f0e70b1/test/test.js#L142-L146. Open upstream issue for the count: https://github.com/mikolalysenko/interval-tree-1d/issues/17",
+    cause:
+      "When `remove` deletes the last interval stored at a node that has two children, it moves the rightmost node of the left subtree into the node's place. Intervals that stay in the left subtree can reach past the new midpoint, so queries to the right of it never see them. The counts along the moved path are also wrong. The fix keeps the node as an empty separator when it has two children and removes the interval from its lists.",
+    action: "queryAfterRemovingMiddle()",
+    observation: "found",
+    actual: "[]",
+    expected: "[[3,6]]",
+    invariant: "queryFindsCoveringIntervals",
+    property:
+      "`queryAfterRemovingMiddle` inserts five intervals, removes `[5, 8]` and collects the intervals queryPoint visits for 6. `queryAfterRemovingLeaf` removes `[4, 4]` instead. `queryFindsCoveringIntervals` requires the visited intervals to equal the remaining intervals that contain 6.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ found = ""\n\nState 2: <queryAfterRemovingMiddle>\n/\\ tested = TRUE\n/\\ wanted = "[[3,6]]"\n/\\ found = "[]"',
+    states: 3,
+    model:
+      'import createIntervalTree from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet found = "";\n\nconst queryAfterRemove = (removed: number) => {\n  tested = true;\n  const intervals = [[9, 9], [5, 8], [4, 4], [5, 5], [3, 6]];\n  const tree = createIntervalTree();\n  for (const interval of intervals) {\n    tree.insert(interval);\n  }\n  tree.remove(intervals[removed]);\n  const visited: number[][] = [];\n  tree.queryPoint(6, (interval: number[]) => {\n    visited.push(interval);\n  });\n  visited.sort((left, right) => left[0] - right[0]);\n  found = JSON.stringify(visited);\n  wanted = JSON.stringify(\n    intervals\n      .filter((interval, index) => index !== removed && interval[0] <= 6 && 6 <= interval[1])\n      .sort((left, right) => left[0] - right[0]),\n  );\n};\n\nexport const queryAfterRemovingMiddle = () => queryAfterRemove(1);\n\nexport const queryAfterRemovingLeaf = () => queryAfterRemove(2);\n\nexport const queryFindsCoveringIntervals = () => !tested || found === wanted;\n',
+    patch:
+      "diff --git a/interval-tree.js b/interval-tree.js\nindex 9ec6cff..ce7cd2a 100644\n--- a/interval-tree.js\n+++ b/interval-tree.js\n@@ -141,27 +141,8 @@ proto.remove = function(interval) {\n         return NOT_FOUND\n       }\n     }\n-    if(this.leftPoints.length === 1 && this.leftPoints[0] === interval) {\n-      if(this.left && this.right) {\n-        var p = this\n-        var n = this.left\n-        while(n.right) {\n-          p = n\n-          n = n.right\n-        }\n-        if(p === this) {\n-          n.right = this.right\n-        } else {\n-          var l = this.left\n-          var r = this.right\n-          p.count -= n.count\n-          p.right = n.left\n-          n.left = l\n-          n.right = r\n-        }\n-        copy(this, n)\n-        this.count = (this.left?this.left.count:0) + (this.right?this.right.count:0) + this.leftPoints.length\n-      } else if(this.left) {\n+    if(this.leftPoints.length === 1 && this.leftPoints[0] === interval && !(this.left && this.right)) {\n+      if(this.left) {\n         copy(this, this.left)\n       } else {\n         copy(this, this.right)\n",
+  },
+  {
+    name: "jsbarcode",
+    bundle: "browser",
+    entry: "src/barcodes/index.js",
+    version: "3.12.3",
+    slug: "jsbarcode-code128-auto-shift-inside-set-c",
+    file: "src/barcodes/CODE128/auto.js",
+    line: 64,
+    project: "JsBarcode",
+    title:
+      "JsBarcode CODE128 auto mode produced an unreadable barcode for digits, a tab and lower case letters",
+    summary:
+      '`new CODE128("123456\\tabc", {}).encode().data` was 79 modules long. A CODE128 symbol for that text needs 11 symbol characters and a stop pattern, which is 134 modules.',
+    example:
+      "A login badge encodes an employee number, a tab and a password, such as `123456<TAB>abc`, so that a scanner types the number, moves to the next field and types the password. JsBarcode draws a barcode with 79 modules whose checksum does not match, and a scanner rejects it. The same happens for `493069y` followed by a carriage return. The README lists [CODE128 with automatic mode switching](https://github.com/lindell/JsBarcode/blob/fbe17cbff898ae6a4797b4489bd66034d2ae8e7e/README.md?plain=1#L25), and the [upstream auto mode test](https://github.com/lindell/JsBarcode/blob/fbe17cbff898ae6a4797b4489bd66034d2ae8e7e/test/node/CODE128.test.js#L43-L45) mixes digits, letters and a tab.",
+    cause:
+      "Auto mode first writes the text with set switch markers. It then replaces a switch, one character and a switch back with a shift and that character, to save one symbol. A shift exists only in sets A and B. The replacement also fired when the first switch left set C, as in digits, switch to A, tab, switch to B. In set C the shift code means the digits 98, and the encoder then read the tab and the next letter as a digit pair that has no symbol. The patch makes the replacement require that the sequence starts in set A or B.",
+    action: "encodeDigitsTabLetters()",
+    observation: "modules",
+    actual: 79,
+    expected: 134,
+    invariant: "barcodeHasEverySymbol",
+    property:
+      "`encodeDigitsTabLetters` encodes `123456`, a tab and `abc` with CODE128 auto mode and stores the number of modules. `encodeLettersTabDigits` does the same for `Abc`, a tab and `123`, an input of the upstream tests. `barcodeHasEverySymbol` requires 134 modules for the first and 123 for the second: 11 per symbol character and 13 for the stop pattern.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = 0\n/\\ modules = 0\n\nState 2: <encodeDigitsTabLetters>\n/\\ tested = TRUE\n/\\ wanted = 134\n/\\ modules = 79",
+    states: 3,
+    model:
+      'import barcodes from "./module.js";\n\nlet tested = false;\nlet wanted = 0;\nlet modules = 0;\n\nexport const encodeDigitsTabLetters = () => {\n  tested = true;\n  wanted = 134;\n  modules = new barcodes.CODE128("123456\\tabc", {}).encode().data.length;\n};\n\nexport const encodeLettersTabDigits = () => {\n  tested = true;\n  wanted = 123;\n  modules = new barcodes.CODE128("Abc\\t123", {}).encode().data.length;\n};\n\nexport const barcodeHasEverySymbol = () => !tested || modules === wanted;\n',
+    patch:
+      "diff --git a/src/barcodes/CODE128/auto.js b/src/barcodes/CODE128/auto.js\nindex 5a88938..cf064b8 100644\n--- a/src/barcodes/CODE128/auto.js\n+++ b/src/barcodes/CODE128/auto.js\n@@ -61,8 +61,9 @@ export default (string) => {\n \t\tnewString = (isA ? A_START_CHAR : B_START_CHAR) + autoSelectFromAB(string, isA);\n \t}\n \n+\t// A shift exists only in sets A and B, so the sequence must start in one of them\n \treturn newString.replace(\n-\t\t/[\\xCD\\xCE]([^])[\\xCD\\xCE]/, // Any sequence between 205 and 206 characters\n-\t\t(match, char) => String.fromCharCode(203) + char\n+\t\t/([\\xCD\\xCE\\xD0\\xD1][^\\xCC-\\xCE]*)[\\xCD\\xCE]([^])[\\xCD\\xCE]/, // Any sequence between 205 and 206 characters\n+\t\t(match, head, char) => head + String.fromCharCode(203) + char\n \t);\n };\n",
+  },
+  {
+    name: "json-diff-ts",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "5.1.2",
+    slug: "json-diff-ts-apply-changeset-nested-array",
+    file: "src/jsonDiff.ts",
+    line: 683,
+    project: "json-diff-ts",
+    title: "applyChangeset left an array inside an array unchanged when items were removed",
+    summary:
+      "`applyChangeset({ rows: [[1, 2, 3], [4]] }, diff({ rows: [[1, 2, 3], [4]] }, { rows: [[1], [4]] }))` returned `{ rows: [[1, 2, 3], [4]] }` and not `{ rows: [[1], [4]] }`.",
+    example:
+      'A caller stores a grid as rows of numbers, shortens one row, and replays the changeset on a copy. The copy keeps the old row and the library logs "Element with the key \'undefined\' and value \'1\' could not be found in the array!". An item whose type changes inside a nested array is appended and the old item stays. revertChangeset has the same fault for nested arrays: reverting `[["a"]]` to `[["a", "b", "c", "d"]]` gives `[["a", "b", "d", "c"]]`. The README says the library applies and undoes changes to JSON: https://github.com/ltwlf/json-diff-ts/blob/eb7190ca4ab2a74066df26abed6b17a3ff42400a/README.md#L7 and https://github.com/ltwlf/json-diff-ts/blob/eb7190ca4ab2a74066df26abed6b17a3ff42400a/README.md#L97-L98. Open upstream PR: https://github.com/ltwlf/json-diff-ts/pull/430',
+    cause:
+      "`applyArrayChange` passes an element that is itself an array to `applyChangeset` with only the inner changes. The inner `embeddedKey` of `$index` is lost, so removals look for a keyed item and find none, and the changes are not ordered. `revertArrayChange` makes the same call. The fix sends the element through `applyBranchChange` and `revertBranchChange`, which pick the array or object path. A change with no inner changes is skipped, as before.",
+    action: "applyNestedRemoval()",
+    observation: "applied",
+    actual: '{"rows":[[1,2,3],[4]]}',
+    expected: '{"rows":[[1],[4]]}',
+    invariant: "applyReachesTarget",
+    property:
+      "`applyNestedRemoval` diffs two objects whose nested row loses two items and applies the changeset to the first. `applyNestedUpdate` does the same for a row where one number changes. `applyReachesTarget` requires the result to equal the second object.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ applied = ""\n\nState 2: <applyNestedRemoval>\n/\\ tested = TRUE\n/\\ wanted = "{\\"rows\\":[[1],[4]]}"\n/\\ applied = "{\\"rows\\":[[1,2,3],[4]]}"',
+    states: 3,
+    model:
+      'import { applyChangeset, diff } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet applied = "";\n\nconst applyDiff = (before: { rows: number[][] }, after: { rows: number[][] }) => {\n  tested = true;\n  wanted = JSON.stringify(after);\n  applied = JSON.stringify(applyChangeset(before, diff(before, after)));\n};\n\nexport const applyNestedRemoval = () => applyDiff({ rows: [[1, 2, 3], [4]] }, { rows: [[1], [4]] });\n\nexport const applyNestedUpdate = () => applyDiff({ rows: [[1, 2, 3], [4]] }, { rows: [[1, 2, 9], [4]] });\n\nexport const applyReachesTarget = () => !tested || applied === wanted;\n',
+    patch:
+      "diff --git a/src/jsonDiff.ts b/src/jsonDiff.ts\nindex 6a79f29..06a78cd 100644\n--- a/src/jsonDiff.ts\n+++ b/src/jsonDiff.ts\n@@ -679,8 +679,8 @@ const applyArrayChange = (arr: any[], change: any) => {\n           return resolved !== undefined && String(resolved) === String(subchange.key);\n         });\n       }\n-      if (element) {\n-        applyChangeset(element, subchange.changes);\n+      if (element && subchange.changes) {\n+        applyBranchChange(element, subchange);\n       }\n     }\n   }\n@@ -782,7 +782,7 @@ const revertArrayChange = (arr: any[], change: any) => {\n         });\n       }\n       if (element) {\n-        revertChangeset(element, subchange.changes);\n+        revertBranchChange(element, subchange);\n       }\n     }\n   }\n",
+  },
+  {
+    name: "json-diff-ts",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "5.1.2",
+    slug: "json-diff-ts-atomize-value-filter-quote",
+    file: "src/jsonDiff.ts",
+    line: 202,
+    project: "json-diff-ts",
+    title:
+      "atomizeChangeset wrote a $value path that unatomizeChangeset could not parse when the value held a single quote",
+    summary:
+      "With `arrayIdentityKeys: { tags: '$value' }`, adding the tag `don't` made `atomizeChangeset` return the path `$.tags[?(@=='don't')]`, and `unatomizeChangeset` threw `Unterminated filter in: $.tags[?(@=='don't')]`.",
+    example:
+      'A caller matches a tags array by value, a user adds the tag "don\'t", and the caller flattens the changeset to store it. Rebuilding it with unatomizeChangeset throws, and toAtom throws the same error. A tag made of two quotes comes back as one quote. For keyed arrays the library doubles the quote and the upstream test requires the round trip: https://github.com/ltwlf/json-diff-ts/blob/eb7190ca4ab2a74066df26abed6b17a3ff42400a/tests/atomizeChangeset.test.ts#L131-L141. The README documents the $value identity: https://github.com/ltwlf/json-diff-ts/blob/eb7190ca4ab2a74066df26abed6b17a3ff42400a/README.md#L48',
+    cause:
+      "`handleEmbeddedKey` builds the `$value` filter by pasting the value between single quotes. The keyed branch goes through `filterExpression`, which doubles each single quote, but the `$value` branch does not. The fix doubles the quotes in the `$value` literal the same way.",
+    action: "rebuildQuotedTag()",
+    observation: "restored",
+    actual: "error: Unterminated filter in: $.tags[?(@=='don't')]",
+    expected: "don't",
+    invariant: "rebuildKeepsTag",
+    property:
+      "`rebuildQuotedTag` diffs two tag arrays matched by value where the tag don't is added, atomizes the changeset, rebuilds it and stores the rebuilt key or the error. `rebuildPlainTag` does the same with the tag jazz. `rebuildKeepsTag` requires the rebuilt key to equal the tag.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ tag = ""\n/\\ restored = ""\n\nState 2: <rebuildQuotedTag>\n/\\ tested = TRUE\n/\\ tag = "don\'t"\n/\\ restored = "error: Unterminated filter in: $.tags[?(@==\'don\'t\')]"',
+    states: 3,
+    model:
+      'import { atomizeChangeset, diff, unatomizeChangeset } from "./module.js";\n\nlet tested = false;\nlet tag = "";\nlet restored = "";\n\nconst rebuildTag = (added: string) => {\n  tested = true;\n  tag = added;\n  const changes = diff({ tags: ["rock"] }, { tags: ["rock", added] }, { arrayIdentityKeys: { tags: "$value" } });\n  try {\n    restored = unatomizeChangeset(atomizeChangeset(changes))[0].changes[0].key;\n  } catch (error) {\n    restored = "error: " + (error as Error).message;\n  }\n};\n\nexport const rebuildQuotedTag = () => rebuildTag("don\'t");\n\nexport const rebuildPlainTag = () => rebuildTag("jazz");\n\nexport const rebuildKeepsTag = () => !tested || restored === tag;\n',
+    patch:
+      "diff --git a/src/jsonDiff.ts b/src/jsonDiff.ts\nindex 6a79f29..65acb8e 100644\n--- a/src/jsonDiff.ts\n+++ b/src/jsonDiff.ts\n@@ -199,7 +199,14 @@ function handleEmbeddedKey(embeddedKey: string | FunctionKey, obj: IChange, path\n     path = `${path}[${obj.key}]`;\n     return [path];\n   } else if (embeddedKey === '$value') {\n-    path = `${path}[?(@=='${obj.key}')]`;\n+    const literal = String(obj.key);\n+    let escaped = '';\n+    let from = 0;\n+    for (let at = literal.indexOf(\"'\"); at !== -1; at = literal.indexOf(\"'\", from)) {\n+      escaped += literal.slice(from, at) + \"''\";\n+      from = at + 1;\n+    }\n+    path = `${path}[?(@=='${escaped + literal.slice(from)}')]`;\n     const valueType = getTypeOfObj(obj.value);\n     return [\n       path,\n",
+  },
+  {
+    name: "jsonata",
+    bundle: "node",
+    entry: "src/jsonata.js",
+    version: "2.3.3",
+    slug: "jsonata-wildcard-returns-sequence-flag",
+    file: "src/jsonata.js",
+    line: 636,
+    project: "JSONata",
+    title: "The wildcard returned an extra true for each array that a filter or $map had built",
+    summary:
+      'With the input `{"rows": [[2, 1, 5], [4, 3]]}`, the expression `$map(rows, function($r) { $r[$ > 1] }).*` evaluated to `[2,5,true,4,3,true]`. The arrays hold 2, 5, 4 and 3. Neither holds `true`.',
+    example:
+      "A wildcard step over arrays that an earlier `$map` or filter produced adds one `true` per array to the result. A following `[$ > 2]` then raises T2010 and `$sum` raises T0412, because `true` is not a number. The same wildcard over the same arrays written as literals gives `[2,5,4,3]`. The docs say the wildcard selects the values of the properties of the context object. Upstream issue, labelled bug by a maintainer: https://github.com/jsonata-js/jsonata/issues/602",
+    cause:
+      "JSONata marks the arrays it builds with a property `sequence = true`. `evaluateWildcard` lists the context with `Object.keys`, which for such an array returns its indexes and also `sequence`, so the marker's value joins the result. The patch skips the keys of an array that are not indexes.",
+    action: "checkWildcardAfterFilter()",
+    observation: "result",
+    actual: "[2,5,true,4,3,true]",
+    expected: "[2,5,4,3]",
+    invariant: "wildcardSelectsOnlyItems",
+    property:
+      "`checkWildcardAfterFilter` evaluates `$map(rows, function($r) { $r[$ > 1] }).*` on two rows and stores the result as JSON. `checkWildcardOnLiterals` evaluates the wildcard over the same two arrays written as literals. Each action runs once, because JSONata's evaluator is slow to interpret. `wildcardSelectsOnlyItems` requires `[2,5,4,3]`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n\nState 2: <checkWildcardAfterFilter>\n/\\ tested = TRUE\n/\\ result = "[2,5,true,4,3,true]"',
+    states: 3,
+    model:
+      'import jsonata from "./module.js";\n\nlet tested = false;\nlet result = "";\n\nconst rows = { rows: [[2, 1, 5], [4, 3]] };\n\nconst evaluate = (expression: string) => {\n  if (tested) return undefined;\n  return jsonata(expression)\n    .evaluate(rows)\n    .then((value) => {\n      tested = true;\n      result = JSON.stringify(value);\n    });\n};\n\nexport const checkWildcardAfterFilter = () => evaluate("$map(rows, function($r) { $r[$ > 1] }).*");\n\nexport const checkWildcardOnLiterals = () => evaluate("[[2, 5], [4, 3]].*");\n\nexport const wildcardSelectsOnlyItems = () => !tested || result === "[2,5,4,3]";\n',
+    patch:
+      "diff --git a/src/jsonata.js b/src/jsonata.js\nindex b342133..c02bf35 100644\n--- a/src/jsonata.js\n+++ b/src/jsonata.js\n@@ -634,6 +634,10 @@ var jsonata = (function() {\n         }\n         if (input !== null && typeof input === 'object' && !isFunction(input)) {\n             utils.keys(input).forEach(function (key) {\n+                if(Array.isArray(input) && String(key >>> 0) !== key) {\n+                    // an array has items only; the other keys are the evaluator's own flags, such as `sequence`\n+                    return;\n+                }\n                 var value = input[key];\n                 if(Array.isArray(value)) {\n                     value = flatten(value);\n",
+  },
+  {
+    name: "jsondiffpatch",
+    bundle: "node",
+    entry: "packages/jsondiffpatch/src/index.ts",
+    version: "0.7.7",
+    slug: "jsondiffpatch-unpatch-array-wrong-index",
+    file: "packages/jsondiffpatch/src/filters/arrays.ts",
+    line: 481,
+    project: "jsondiffpatch",
+    title: "unpatch put an edited array item at the wrong index and added a null",
+    summary:
+      "With the default options, `unpatch([4, 0, 4, { n: 0 }], diff([2, 1, 3, { n: 2 }], [4, 0, 4, { n: 0 }]))` returned `[2, 1, 3, { n: 0 }, null]` and not `[2, 1, 3, { n: 2 }]`.",
+    example:
+      "A caller keeps deltas as an undo history. One edit replaces three numbers in an array and changes a field of the object after them. Undoing it with unpatch leaves the field at its new value and appends a null. With an objectHash and a moved item, unpatch restores the field on the wrong item. The README says the right value can return to the original with unpatch: https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/README.md#L85. The upstream test requires it for every example: https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/packages/jsondiffpatch/test/index.spec.ts#L100-L106. Open upstream issues: https://github.com/benjamine/jsondiffpatch/issues/295 and https://github.com/benjamine/jsondiffpatch/issues/275",
+    cause:
+      "`reverseArrayDeltaIndex` turns the index of an edited item in the new array into its index in the old array. It walks the delta once and compares each removal, insert and move against a running index that earlier entries have already shifted. The numeric insert keys come first in the walk, so later removals are compared against the wrong position. The fix counts the inserts and move targets before the item, then skips the removed and moved old indexes in ascending order.",
+    action: "unpatchReplacedItems()",
+    observation: "restored",
+    actual: '[2,1,3,{"n":0},null]',
+    expected: '[2,1,3,{"n":2}]',
+    invariant: "unpatchRestoresLeft",
+    property:
+      "`unpatchReplacedItems` diffs two arrays where three numbers are replaced and one object is edited, then unpatches the right array. `unpatchOneItem` does the same with one replaced number. `unpatchRestoresLeft` requires the unpatched array to equal the left array.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ left = ""\n/\\ restored = ""\n\nState 2: <unpatchReplacedItems>\n/\\ tested = TRUE\n/\\ left = "[2,1,3,{\\"n\\":2}]"\n/\\ restored = "[2,1,3,{\\"n\\":0},null]"',
+    states: 3,
+    model:
+      'import { diff, unpatch } from "./module.js";\n\nlet tested = false;\nlet left = "";\nlet restored = "";\n\nconst roundTrip = (before: unknown[], after: unknown[]) => {\n  tested = true;\n  left = JSON.stringify(before);\n  restored = JSON.stringify(unpatch(after, diff(before, after)));\n};\n\nexport const unpatchReplacedItems = () => roundTrip([2, 1, 3, { n: 2 }], [4, 0, 4, { n: 0 }]);\n\nexport const unpatchOneItem = () => roundTrip([2, { n: 2 }], [4, { n: 0 }]);\n\nexport const unpatchRestoresLeft = () => !tested || restored === left;\n',
+    patch:
+      "diff --git a/packages/jsondiffpatch/src/filters/arrays.ts b/packages/jsondiffpatch/src/filters/arrays.ts\nindex 8a6b73d..55412b3 100644\n--- a/packages/jsondiffpatch/src/filters/arrays.ts\n+++ b/packages/jsondiffpatch/src/filters/arrays.ts\n@@ -478,6 +478,7 @@ const reverseArrayDeltaIndex = (\n \t\treturn `_${index as number}` as const;\n \t}\n \n+\tconst removedIndexes: number[] = [];\n \tlet reverseIndex = +index;\n \tfor (const deltaIndex in delta) {\n \t\tconst deltaItem = delta[deltaIndex as `${number}` | `_${number}`];\n@@ -488,27 +489,27 @@ const reverseArrayDeltaIndex = (\n \t\t\t\tif (moveToIndex === +index) {\n \t\t\t\t\treturn moveFromIndex;\n \t\t\t\t}\n-\t\t\t\tif (moveFromIndex <= reverseIndex && moveToIndex > reverseIndex) {\n-\t\t\t\t\treverseIndex++;\n-\t\t\t\t} else if (\n-\t\t\t\t\tmoveFromIndex >= reverseIndex &&\n-\t\t\t\t\tmoveToIndex < reverseIndex\n-\t\t\t\t) {\n+\t\t\t\tremovedIndexes.push(moveFromIndex);\n+\t\t\t\tif (moveToIndex < +index) {\n \t\t\t\t\treverseIndex--;\n \t\t\t\t}\n \t\t\t} else if (deltaItem[2] === 0) {\n-\t\t\t\tconst deleteIndex = Number.parseInt(deltaIndex.substring(1), 10);\n-\t\t\t\tif (deleteIndex <= reverseIndex) {\n-\t\t\t\t\treverseIndex++;\n-\t\t\t\t}\n+\t\t\t\tremovedIndexes.push(Number.parseInt(deltaIndex.substring(1), 10));\n \t\t\t} else if (\n \t\t\t\tdeltaItem.length === 1 &&\n-\t\t\t\tNumber.parseInt(deltaIndex, 10) <= reverseIndex\n+\t\t\t\tNumber.parseInt(deltaIndex, 10) < +index\n \t\t\t) {\n \t\t\t\treverseIndex--;\n \t\t\t}\n \t\t}\n \t}\n+\tremovedIndexes.sort((left, right) => left - right);\n+\tfor (const removedIndex of removedIndexes) {\n+\t\tif (removedIndex > reverseIndex) {\n+\t\t\tbreak;\n+\t\t}\n+\t\treverseIndex++;\n+\t}\n \n \treturn reverseIndex;\n };\n",
+  },
+  {
+    name: "n2words",
+    version: "6.4.0",
+    slug: "n2words-pt-br-pounds-take-masculine-numerals",
+    file: "src/pt-BR.js",
+    line: 487,
+    project: "n2words",
+    title:
+      "n2words spelled two pounds in Brazilian Portuguese as dois libras, with a masculine numeral",
+    summary:
+      '`toCurrency(2, { currency: "GBP" })` from `n2words/pt-BR` returned `dois libras`. `libra` is a feminine noun, so the text is `duas libras`.',
+    example:
+      "A cheque or invoice that spells out 2 GBP in Brazilian Portuguese reads `dois libras`. 1 GBP reads `um libra` and 202 GBP reads `duzentos e dois libras`. The project's [currency notes](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/docs/currency-vocab.md#L251-L275) say the cardinal builder of a gender-sensitive language must know the gender of the currency noun to pick the right form of one and two. A collaborator reported this case in the open issue [#477](https://github.com/forzagreen/n2words/issues/477).",
+    cause:
+      "The pt-BR module has only masculine number words, and its vocabulary does not record that `libra` is feminine. `toCurrency` spells the amount the same way for every currency. The patch adds the feminine forms of one, two and the hundreds, marks each pt-BR currency noun with its gender, and makes `toCurrency` use the feminine forms for a feminine noun. The count in front of `milhão` and larger scale words stays masculine.",
+    action: "spellTwoPounds()",
+    observation: "words",
+    actual: "dois libras",
+    expected: "duas libras",
+    invariant: "numeralAgreesWithCurrencyNoun",
+    property:
+      '`spellTwoPounds` calls `toCurrency(2, { currency: "GBP" })` and stores the text. `spellTwoReais` does the same for BRL, whose noun `real` is masculine. `numeralAgreesWithCurrencyNoun` requires `duas libras` and `dois reais`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ words = ""\n\nState 2: <spellTwoPounds>\n/\\ tested = TRUE\n/\\ wanted = "duas libras"\n/\\ words = "dois libras"',
+    states: 3,
+    model:
+      'import { toCurrency } from "./package/src/pt-BR.js";\n\nlet tested = false;\nlet wanted = "";\nlet words = "";\n\nexport const spellTwoPounds = () => {\n  tested = true;\n  wanted = "duas libras";\n  words = toCurrency(2, { currency: "GBP" });\n};\n\nexport const spellTwoReais = () => {\n  tested = true;\n  wanted = "dois reais";\n  words = toCurrency(2, { currency: "BRL" });\n};\n\nexport const numeralAgreesWithCurrencyNoun = () => !tested || words === wanted;\n',
+    patch:
+      "diff --git a/src/pt-BR.js b/src/pt-BR.js\nindex 2fb0429..a035e74 100644\n--- a/src/pt-BR.js\n+++ b/src/pt-BR.js\n@@ -30,6 +30,10 @@ const TENS = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 's\n // Irregular hundreds\n const HUNDREDS = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos']\n \n+// \"um\", \"dois\" and the hundreds from 200 agree with a feminine noun: \"duas libras\", \"duzentas libras\"\n+const ONES_FEM = ['', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove']\n+const HUNDREDS_FEM = ['', 'cento', 'duzentas', 'trezentas', 'quatrocentas', 'quinhentas', 'seiscentas', 'setecentas', 'oitocentas', 'novecentas']\n+\n const THOUSAND = 'mil'\n const ZERO = 'zero'\n const NEGATIVE = 'menos'\n@@ -49,9 +53,10 @@ const ORDINAL_HUNDREDS = ['', 'centésimo', 'ducentésimo', 'tricentésimo', 'qu\n  * Builds segment word for 0-999 with Portuguese \"e\" rules.\n  * Returns the word and whether it's an exact hundred (for \"cem\" handling).\n  * @param {number} n - Number 0-999\n+ * @param {boolean} [feminine] - Use the forms that agree with a feminine noun\n  * @returns {{word: string, isExactHundred: boolean, startsWithHundreds?: boolean}} The segment word and hundred-related flags\n  */\n-function buildSegment(n) {\n+function buildSegment(n, feminine = false) {\n   if (n === 0) return { word: '', isExactHundred: false }\n \n   // Special case: exact 100 is \"cem\"\n@@ -62,10 +67,11 @@ function buildSegment(n) {\n   const hundreds = Math.trunc(n / 100)\n \n   const parts = []\n+  const onesWords = feminine ? ONES_FEM : ONES\n \n   // Hundreds\n   if (hundreds > 0) {\n-    parts.push(HUNDREDS[hundreds])\n+    parts.push((feminine ? HUNDREDS_FEM : HUNDREDS)[hundreds])\n   }\n \n   // Tens and ones\n@@ -76,14 +82,14 @@ function buildSegment(n) {\n   else if (tens >= 2) {\n     if (ones > 0) {\n       // Tens + ones with \"e\": \"vinte e um\"\n-      parts.push(TENS[tens] + ' e ' + ONES[ones])\n+      parts.push(TENS[tens] + ' e ' + onesWords[ones])\n     }\n     else {\n       parts.push(TENS[tens])\n     }\n   }\n   else if (ones > 0) {\n-    parts.push(ONES[ones])\n+    parts.push(onesWords[ones])\n   }\n \n   // Join hundreds with \"e\": \"cento e um\", \"duzentos e trinta e um\"\n@@ -142,14 +148,15 @@ export const currencyMax = western(SCALE_WORDS_SINGULAR.length - 1)\n /**\n  * Converts a non-negative integer to Portuguese words.\n  * @param {bigint} n - Non-negative integer to convert\n+ * @param {boolean} [feminine] - Use the forms that agree with a feminine noun\n  * @returns {string} Portuguese words\n  */\n-function integerToWords(n) {\n+function integerToWords(n, feminine = false) {\n   if (n === 0n) return ZERO\n \n   // Fast path: numbers < 1000\n   if (n < 1000n) {\n-    return buildSegment(Number(n)).word\n+    return buildSegment(Number(n), feminine).word\n   }\n \n   // Fast path: numbers < 1,000,000 (thousands)\n@@ -163,11 +170,11 @@ function integerToWords(n) {\n       result = THOUSAND\n     }\n     else {\n-      result = buildSegment(thousands).word + ' ' + THOUSAND\n+      result = buildSegment(thousands, feminine).word + ' ' + THOUSAND\n     }\n \n     if (remainder > 0) {\n-      const remainderResult = buildSegment(remainder)\n+      const remainderResult = buildSegment(remainder, feminine)\n       // REGRA DO \"E\": Menor que 100 OU Centena Exata (ex: 500)\n       if (!remainderResult.startsWithHundreds || remainderResult.isExactHundred) {\n         result += ' e ' + remainderResult.word\n@@ -181,16 +188,17 @@ function integerToWords(n) {\n   }\n \n   // For numbers >= 1,000,000, use scale decomposition\n-  return buildLargeNumberWords(n)\n+  return buildLargeNumberWords(n, feminine)\n }\n \n /**\n  * Builds words for numbers >= 1,000,000.\n  * Uses BigInt division for faster segment extraction.\n  * @param {bigint} n - Number >= 1,000,000\n+ * @param {boolean} [feminine] - Use the forms that agree with a feminine noun\n  * @returns {string} Portuguese words\n  */\n-function buildLargeNumberWords(n) {\n+function buildLargeNumberWords(n, feminine = false) {\n   // Extract segments using BigInt division\n   const segments = []\n   let temp = n\n@@ -215,7 +223,8 @@ function buildLargeNumberWords(n) {\n     const segment = segments[i]\n     if (segment === 0) continue\n \n-    const segmentResult = buildSegment(segment)\n+    // Milhão and the scale words above it are masculine nouns, so their count stays masculine\n+    const segmentResult = buildSegment(segment, feminine && i < 2)\n     const isLastSegment = (i === firstNonZeroIdx)\n \n     // REGRA DO \"E\": Se for o último segmento e for < 100 OU centena exata (ex: 500)\n@@ -484,7 +493,7 @@ function toCurrency(value, options) {\n \n   // Parte inteira (Reais, Dólares...)\n   if (hasMajor) {\n-    const majorText = integerToWords(majorUnits)\n+    const majorText = integerToWords(majorUnits, currencyWords.majorGender === 'feminine')\n     const majorUnit = majorUnits === 1n ? currencyWords.major[0] : currencyWords.major[1]\n     // Milhão and the scale words above it are nouns: a round number of them\n     // takes \"de\" before what it counts (\"um milhão de reais\"), unlike\ndiff --git a/src/utils/currency-vocab.js b/src/utils/currency-vocab.js\nindex d74237b..6f05ba1 100644\n--- a/src/utils/currency-vocab.js\n+++ b/src/utils/currency-vocab.js\n@@ -123,11 +123,11 @@ export const es = {\n // splitting the vocab the same way costs nothing extra.\n /** @satisfies {Record<string, CurrencyWordForms>} */\n export const ptBR = {\n-  BRL: { major: ['real', 'reais'], minor: ['centavo', 'centavos'] },\n-  USD: { major: ['dólar', 'dólares'], minor: ['centavo', 'centavos'] },\n-  EUR: { major: ['euro', 'euros'], minor: ['centavo', 'centavos'] },\n-  GBP: { major: ['libra', 'libras'], minor: ['pêni', 'pence'] },\n-  JPY: { major: ['iene', 'ienes'], minor: null },\n+  BRL: { major: ['real', 'reais'], minor: ['centavo', 'centavos'], majorGender: 'masculine' },\n+  USD: { major: ['dólar', 'dólares'], minor: ['centavo', 'centavos'], majorGender: 'masculine' },\n+  EUR: { major: ['euro', 'euros'], minor: ['centavo', 'centavos'], majorGender: 'masculine' },\n+  GBP: { major: ['libra', 'libras'], minor: ['pêni', 'pence'], majorGender: 'feminine' },\n+  JPY: { major: ['iene', 'ienes'], minor: null, majorGender: 'masculine' },\n }\n \n /** @satisfies {Record<string, CurrencyWordForms>} */\n",
+  },
+  {
+    name: "outdent",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "0.8.0",
+    slug: "outdent-interpolation-uses-valueof",
+    file: "src/index.ts",
+    line: 111,
+    project: "outdent",
+    title: "outdent interpolated an object with valueOf as its number",
+    summary:
+      'With `price = { valueOf: () => 1250, toString: () => "$12.50" }`, the tagged template ``outdent`Total: ${price}` `` returned `Total: 1250`. The plain template literal `` `Total: ${price}` `` gives `Total: $12.50`.',
+    example:
+      "Adding the `outdent` tag to a template literal changes what an interpolated object prints when the object has both `valueOf` and `toString`, as money and date wrapper objects do. The README says outdent removes leading indentation and the outer newlines from template strings. The other changes it names are opt-in, and none is about how a value is converted. Open fix, which the owner called a good catch: https://github.com/cspotcode/outdent/pull/28",
+    cause:
+      "`concatStringsAndValues` appends each value with `ret += values[i]`. The `+` operator converts an object with the default hint, which calls `valueOf` first. A template literal converts with ToString, which calls `toString` first. The patch appends with `ret.concat(values[i])`, which uses ToString.",
+    action: "checkObjectWithValueOf()",
+    observation: "text",
+    actual: "Total: 1250",
+    expected: "Total: $12.50",
+    invariant: "interpolatesLikeTemplateLiteral",
+    property:
+      "`checkObjectWithValueOf` tags a template that interpolates an object whose `valueOf` returns 1250 and whose `toString` returns `$12.50`. `checkString` interpolates the string `$12.50`. `interpolatesLikeTemplateLiteral` requires `Total: $12.50`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkObjectWithValueOf>\n/\\ tested = TRUE\n/\\ text = "Total: 1250"',
+    states: 4,
+    model:
+      'import outdent from "./module.js";\n\nlet tested = false;\nlet text = "";\n\nconst price = { valueOf: () => 1250, toString: () => "$12.50" };\n\nexport const checkObjectWithValueOf = () => {\n  tested = true;\n  text = outdent`\n    Total: ${price}\n  `;\n};\n\nexport const checkString = () => {\n  tested = true;\n  text = outdent`\n    Total: ${"$12.50"}\n  `;\n};\n\nexport const interpolatesLikeTemplateLiteral = () => !tested || text === "Total: $12.50";\n',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex 7b55ef3..b2c2573 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -108,7 +108,7 @@ function concatStringsAndValues(\n   for (let i = 0, l = strings.length; i < l; i++) {\n     ret += strings[i];\n     if (i < l - 1) {\n-      ret += values[i];\n+      ret = ret.concat(values[i]);\n     }\n   }\n   return ret;\n",
+  },
+  {
+    name: "parse5",
+    dependencies: ["entities@9.0.0"],
+    bundle: "node",
+    entry: "packages/parse5/lib/index.ts",
+    version: "8.1.1",
+    slug: "parse5-text-location-starts-inside-reference",
+    file: "packages/parse5/lib/tokenizer/index.ts",
+    line: 253,
+    project: "parse5",
+    title:
+      "parseFragment located text that follows the ignored newline of a pre and starts with a character reference at the end of the reference",
+    summary:
+      "For `<pre>\\n&lt;b&gt;</pre>` with `sourceCodeLocationInfo: true`, the text node's location covers `;b&gt;` (offset 9, line 2, column 4). The text starts at the `&` at offset 6, line 2, column 1.",
+    example:
+      "A code block whose first line starts with an escaped tag, such as `<pre>\\n&lt;b&gt;</pre>`, gets a text location that starts three characters late. A tool that slices or rewrites the source by that range cuts the reference in half. The same happens for `<textarea>\\n&amp;x</textarea>`, whose text is located at `;x`, and for `<p>\\0&#65;</p>`. The `Location` type says `startOffset` is the index of the first character. Open fix, which no maintainer has reviewed; the one reply on the maintainer's account is marked as written by an AI assistant: https://github.com/inikulin/parse5/pull/1976. The same fault was reported in 2018: https://github.com/inikulin/parse5/issues/284",
+    cause:
+      "The tokenizer starts a new character token when a decoded reference has another character type than the token before it, here the newline that `<pre>` ignores. By then the input position is at the last code unit of the reference, and `_ensureCharacterToken` takes the location from that position. The patch passes the length of the reference so the token starts at the `&`, and keeps those code units in the buffer.",
+    action: "checkPreStartingWithReference()",
+    observation: "source",
+    actual: ";b&gt;",
+    expected: "&lt;b&gt;",
+    invariant: "textLocationCoversReference",
+    property:
+      "`checkPreStartingWithReference` parses `<pre>\\n&lt;b&gt;</pre>` with locations on and stores the source text between the text node's start and end offsets. `checkParagraphStartingWithReference` does the same for `<p>&lt;b&gt;</p>`. `textLocationCoversReference` requires `&lt;b&gt;`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ source = ""\n\nState 2: <checkPreStartingWithReference>\n/\\ tested = TRUE\n/\\ source = ";b&gt;"',
+    states: 2,
+    model:
+      'import { parseFragment } from "./module.js";\n\nlet tested = false;\nlet source = "";\n\nconst getTextSource = (html: string) => {\n  const fragment = parseFragment(html, { sourceCodeLocationInfo: true });\n  const location = fragment.childNodes[0].childNodes[0].sourceCodeLocation;\n  return html.slice(location.startOffset, location.endOffset);\n};\n\nexport const checkPreStartingWithReference = () => {\n  tested = true;\n  source = getTextSource("<pre>\\n&lt;b&gt;</pre>");\n};\n\nexport const checkParagraphStartingWithReference = () => {\n  tested = true;\n  source = getTextSource("<p>&lt;b&gt;</p>");\n};\n\nexport const textLocationCoversReference = () => !tested || source === "&lt;b&gt;";\n',
+    patch:
+      "diff --git a/packages/parse5/lib/tokenizer/index.ts b/packages/parse5/lib/tokenizer/index.ts\nindex b5751ec7..869b8f4e 100644\n--- a/packages/parse5/lib/tokenizer/index.ts\n+++ b/packages/parse5/lib/tokenizer/index.ts\n@@ -250,12 +250,14 @@ export class Tokenizer {\n                 this.preprocessor.pos = this.entityStartPos + consumed - 1;\n \n                 if (!this._isCharacterReferenceInAttribute()) {\n+                    // A new character token starts at the `&`, not at the last code unit of the reference.\n                     this._ensureCharacterToken(\n                         isWhitespace(cp)\n                             ? TokenType.WHITESPACE_CHARACTER\n                             : cp === $.NULL\n                               ? TokenType.NULL_CHARACTER\n                               : TokenType.CHARACTER,\n+                        consumed - 1,\n                     );\n                 }\n \n@@ -820,16 +822,19 @@ export class Tokenizer {\n     //1)TokenType.NULL_CHARACTER - \\u0000-character sequences (e.g. '\\u0000\\u0000\\u0000')\n     //2)TokenType.WHITESPACE_CHARACTER - any whitespace/new-line character sequences (e.g. '\\n  \\r\\t   \\f')\n     //3)TokenType.CHARACTER - any character sequence which don't belong to groups 1 and 2 (e.g. 'abcdef1234@@#$%^')\n-    /** Make the current character token one of `type`, emitting the current one if it has another type. */\n-    protected _ensureCharacterToken(type: CharacterToken['type']): void {\n+    /**\n+     * Make the current character token one of `type`, emitting the current one if it has another type.\n+     * A new token starts `cpOffset` code units before the current input position; these stay in the buffer.\n+     */\n+    protected _ensureCharacterToken(type: CharacterToken['type'], cpOffset = 0): void {\n         if (this.currentCharacterToken) {\n             if (this.currentCharacterToken.type === type) {\n                 return;\n             }\n \n-            this.currentLocation = this.getCurrentLocation(0);\n+            this.currentLocation = this.getCurrentLocation(cpOffset);\n             this._emitCurrentCharacterToken(this.currentLocation);\n-            this.preprocessor.dropParsedChunk();\n+            this.preprocessor.dropParsedChunk(cpOffset);\n         }\n \n         this._createCharacterToken(type);\n",
+  },
+  {
+    name: "@eslint-community/regexpp",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "4.12.4",
+    slug: "regexpp-negated-class-range-before-strings",
+    file: "src/validator.ts",
+    line: 2488,
+    project: "regexpp",
+    title: "validateRegExpLiteral accepted a negated v-flag class with a range before a string",
+    summary:
+      '`validateRegExpLiteral("/[^a-z\\\\q{ab}]/v")` returned without an error. `/[^\\q{ab}a-z]/v`, the same class with the range last, is rejected with `Negated character class may contain strings`.',
+    example:
+      'regexpp reports `/[^a-z\\q{ab}]/v` as valid, and JavaScript engines throw a SyntaxError for it. A rule that checks a pattern given as a string, such as `new RegExp("[^a-z\\\\q{ab}]", "v")`, misses the error. The same holds for `/[^a-b\\p{RGI_Emoji}]/v`. ECMAScript makes a negated class a Syntax Error when MayContainStrings of its contents is true, and a leading range passes that question on to the rest of the union. Upstream issue: https://github.com/eslint-community/regexpp/issues/219. A member approved the fix in https://github.com/eslint-community/regexpp/pull/220 and it is not merged.',
+    cause:
+      "`consumeClassSetExpression` handles a class that starts with a range by calling `consumeClassUnionRight` for the rest of the union. It throws the result away and returns an empty object, so the caller never learns that the rest may contain strings. The patch returns the result of `consumeClassUnionRight`.",
+    action: "checkRangeBeforeStrings()",
+    observation: "verdict",
+    actual: "valid",
+    expected: "Negated character class may contain strings",
+    invariant: "negatedClassRejectsStrings",
+    property:
+      "`checkRangeBeforeStrings` validates `/[^a-z\\q{ab}]/v` and stores `valid` or the reason from the error message. `checkStringsBeforeRange` does the same for `/[^\\q{ab}a-z]/v`. `negatedClassRejectsStrings` requires the reason `Negated character class may contain strings`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ verdict = ""\n\nState 2: <checkRangeBeforeStrings>\n/\\ tested = TRUE\n/\\ verdict = "valid"',
+    states: 2,
+    model:
+      'import { validateRegExpLiteral } from "./module.js";\n\nlet tested = false;\nlet verdict = "";\n\nconst getVerdict = (literal: string) => {\n  try {\n    validateRegExpLiteral(literal);\n    return "valid";\n  } catch (error) {\n    return String(error.message).split(": ")[2];\n  }\n};\n\nexport const checkRangeBeforeStrings = () => {\n  tested = true;\n  verdict = getVerdict("/[^a-z\\\\q{ab}]/v");\n};\n\nexport const checkStringsBeforeRange = () => {\n  tested = true;\n  verdict = getVerdict("/[^\\\\q{ab}a-z]/v");\n};\n\nexport const negatedClassRejectsStrings = () =>\n  !tested || verdict === "Negated character class may contain strings";\n',
+    patch:
+      "diff --git a/src/validator.ts b/src/validator.ts\nindex c6c9574..86de613 100644\n--- a/src/validator.ts\n+++ b/src/validator.ts\n@@ -2485,8 +2485,7 @@ export class RegExpValidator {\n         if (this.consumeClassSetCharacter()) {\n             if (this.consumeClassSetRangeFromOperator(start)) {\n                 // ClassUnion\n-                this.consumeClassUnionRight({})\n-                return {}\n+                return this.consumeClassUnionRight({})\n             }\n             // ClassSetOperand\n \n",
+  },
+  {
+    name: "@turf/center-of-mass",
+    dependencies: [
+      "@turf/convex@7.5.1",
+      "@turf/centroid@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/meta@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-center-of-mass/index.ts",
+    version: "7.5.1",
+    slug: "turf-center-of-mass-polygon-with-hole",
+    file: "packages/turf-center-of-mass/index.ts",
+    line: 52,
+    project: "Turf",
+    title: "Turf centerOfMass returned the wrong point for a polygon with a hole",
+    summary:
+      "For the square from 0 to 10 with a square hole from (6, 2) to (8, 4), `centerOfMass` returned `[4.862745098039216, 4.901960784313726]`. The centroid is `[59 / 12, 61 / 12]`, about `[4.9167, 5.0833]`.",
+    example:
+      "A map places a label at the center of mass of a district that has a lake cut out of it. The square of side 10 has its hole in the lower right, so its center of mass lies up and to the left of (5, 5), at about (4.917, 5.083). Turf returns (4.863, 4.902), which is below the middle. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-center-of-mass/index.ts#L9) says the function uses the centroid of polygon formula. Upstream issue [#3173](https://github.com/Turfjs/turf/issues/3173) and PR [#3174](https://github.com/Turfjs/turf/pull/3174) report this case and are open.",
+    cause:
+      "The function copies the positions of every ring into one list and runs the centroid sum over consecutive pairs of that list. The pair made of the last position of one ring and the first position of the next ring is not an edge of the polygon, but it is summed as one. The patch sums each ring on its own, adds the exterior ring and subtracts each hole. A polygon without holes takes the same path as before.",
+    action: "centerOfSquareWithHole()",
+    observation: "y",
+    actual: 4901961,
+    expected: 5083333,
+    invariant: "centroidAccountsForHole",
+    property:
+      "`centerOfSquareWithHole` calls `centerOfMass` on the square with the hole and stores both coordinates in millionths. `centerOfPlainSquare` does the same for the square without the hole. `centroidAccountsForHole` requires (4916667, 5083333) for the first and (5000000, 5000000) for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wantedX = 0\n/\\ wantedY = 0\n/\\ x = 0\n/\\ y = 0\n\nState 2: <centerOfSquareWithHole>\n/\\ tested = TRUE\n/\\ wantedX = 4916667\n/\\ wantedY = 5083333\n/\\ x = 4862745\n/\\ y = 4901961",
+    states: 3,
+    model:
+      'import { centerOfMass } from "./module.js";\n\nlet tested = false;\nlet wantedX = 0;\nlet wantedY = 0;\nlet x = 0;\nlet y = 0;\n\nconst outer = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];\nconst hole = [[6, 2], [6, 4], [8, 4], [8, 2], [6, 2]];\n\nexport const centerOfSquareWithHole = () => {\n  tested = true;\n  wantedX = 4916667;\n  wantedY = 5083333;\n  const center = centerOfMass({ type: "Polygon", coordinates: [outer, hole] }).geometry.coordinates;\n  x = Math.round(center[0] * 1000000);\n  y = Math.round(center[1] * 1000000);\n};\n\nexport const centerOfPlainSquare = () => {\n  tested = true;\n  wantedX = 5000000;\n  wantedY = 5000000;\n  const center = centerOfMass({ type: "Polygon", coordinates: [outer] }).geometry.coordinates;\n  x = Math.round(center[0] * 1000000);\n  y = Math.round(center[1] * 1000000);\n};\n\nexport const centroidAccountsForHole = () => !tested || (x === wantedX && y === wantedY);\n',
+    patch:
+      'diff --git a/packages/turf-center-of-mass/index.ts b/packages/turf-center-of-mass/index.ts\nindex 819bd558..33031ad5 100644\n--- a/packages/turf-center-of-mass/index.ts\n+++ b/packages/turf-center-of-mass/index.ts\n@@ -2,8 +2,7 @@ import { Feature, GeoJsonProperties, Point, Position } from "geojson";\n import { convex } from "@turf/convex";\n import { centroid } from "@turf/centroid";\n import { point } from "@turf/helpers";\n-import { getType, getCoord } from "@turf/invariant";\n-import { coordEach } from "@turf/meta";\n+import { getType, getCoord, getCoords } from "@turf/invariant";\n \n /**\n  * Takes any {@link Feature} or a {@link FeatureCollection} and returns its [center of mass](https://en.wikipedia.org/wiki/Center_of_mass) using this formula: [Centroid of Polygon](https://en.wikipedia.org/wiki/Centroid#Centroid_of_polygon).\n@@ -31,10 +30,7 @@ function centerOfMass<P extends GeoJsonProperties = GeoJsonProperties>(\n     case "Point":\n       return point(getCoord(geojson), options.properties);\n     case "Polygon":\n-      var coords: Position[] = [];\n-      coordEach(geojson, function (coord) {\n-        coords.push(coord);\n-      });\n+      var rings: Position[][] = getCoords(geojson);\n \n       // First, we neutralize the feature (set it around coordinates [0,0]) to prevent rounding errors\n       // We take any point to translate all the points around 0\n@@ -43,32 +39,45 @@ function centerOfMass<P extends GeoJsonProperties = GeoJsonProperties>(\n       var sx = 0;\n       var sy = 0;\n       var sArea = 0;\n-      var i, pi, pj, xi, xj, yi, yj, a;\n+      var i, r, pi, pj, xi, xj, yi, yj, a;\n \n-      var neutralizedPoints = coords.map(function (point) {\n-        return [point[0] - translation[0], point[1] - translation[1]];\n-      });\n+      // Each ring is summed on its own, so no edge joins the end of one ring to the start of the next\n+      for (r = 0; r < rings.length; r++) {\n+        var ringArea = 0;\n+        var ringSx = 0;\n+        var ringSy = 0;\n+        var neutralizedPoints = rings[r].map(function (point) {\n+          return [point[0] - translation[0], point[1] - translation[1]];\n+        });\n \n-      for (i = 0; i < coords.length - 1; i++) {\n-        // pi is the current point\n-        pi = neutralizedPoints[i];\n-        xi = pi[0];\n-        yi = pi[1];\n+        for (i = 0; i < neutralizedPoints.length - 1; i++) {\n+          // pi is the current point\n+          pi = neutralizedPoints[i];\n+          xi = pi[0];\n+          yi = pi[1];\n \n-        // pj is the next point (pi+1)\n-        pj = neutralizedPoints[i + 1];\n-        xj = pj[0];\n-        yj = pj[1];\n+          // pj is the next point (pi+1)\n+          pj = neutralizedPoints[i + 1];\n+          xj = pj[0];\n+          yj = pj[1];\n \n-        // a is the common factor to compute the signed area and the final coordinates\n-        a = xi * yj - xj * yi;\n+          // a is the common factor to compute the signed area and the final coordinates\n+          a = xi * yj - xj * yi;\n \n-        // sArea is the sum used to compute the signed area\n-        sArea += a;\n+          // ringArea is the sum used to compute the signed area of this ring\n+          ringArea += a;\n \n-        // sx and sy are the sums used to compute the final coordinates\n-        sx += (xi + xj) * a;\n-        sy += (yi + yj) * a;\n+          // ringSx and ringSy are the sums used to compute the final coordinates\n+          ringSx += (xi + xj) * a;\n+          ringSy += (yi + yj) * a;\n+        }\n+\n+        // The exterior ring adds its area and a hole removes its area, whichever way each is wound.\n+        // A polygon without holes keeps the signed sums it had before.\n+        var sign = rings.length === 1 ? 1 : (r === 0 ? 1 : -1) * (ringArea < 0 ? -1 : 1);\n+        sArea += sign * ringArea;\n+        sx += sign * ringSx;\n+        sy += sign * ringSy;\n       }\n \n       // Shape has no area: fallback on turf.centroid\n',
+  },
+  {
+    name: "@turf/directional-mean",
+    dependencies: [
+      "@turf/bearing@7.5.1",
+      "@turf/centroid@7.5.1",
+      "@turf/destination@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/length@7.5.1",
+      "@turf/meta@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-directional-mean/index.ts",
+    version: "7.5.1",
+    slug: "turf-directional-mean-westbound-reversed",
+    file: "packages/turf-directional-mean/index.ts",
+    line: 241,
+    project: "Turf",
+    title: "Turf directionalMean pointed east for a line that runs west",
+    summary:
+      "For the single line from `[0, 0]` to `[-1, 0]`, `directionalMean(lines, { planar: true }).properties.bearingAngle` was `-270`, which is due east. The line runs due west, bearing `-90`.",
+    example:
+      "A traffic study asks for the mean direction of a set of westbound trips. Turf returns a mean line that points east: its `cartesianAngle` is 360 and its `bearingAngle` is -270, and the line geometry runs from (-1, 0) to (0, 0). A southbound line from `[0, 0]` to `[0, -1]` gives bearing 0, due north. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-directional-mean/index.ts#L25-L26) calls both numbers the mean angle of all lines. Upstream issue [#3218](https://github.com/Turfjs/turf/issues/3218) and PR [#3219](https://github.com/Turfjs/turf/pull/3219) report this and are open.",
+    cause:
+      "`getAngleBySinAndCos` computes the angle with `Math.atan2`, which already returns the right quadrant, and then adds or subtracts 180 degrees when the cosine is negative. Every mean with a westward part is turned around. When the cosine is close to zero it returns 90 without looking at the sign of the sine, so due south reads as due north. The patch returns the `atan2` angle as it is and returns -90 for due south.",
+    action: "meanOfWestboundLine()",
+    observation: "bearing",
+    actual: -270,
+    expected: -90,
+    invariant: "meanFollowsTheLine",
+    property:
+      "`meanOfWestboundLine` calls `directionalMean` on one line from `[0, 0]` to `[-1, 0]` and stores `bearingAngle`. `meanOfEastboundLine` does the same for the line to `[1, 0]`. `meanFollowsTheLine` requires -90 for the first and 90 for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = 0\n/\\ bearing = 0\n\nState 2: <meanOfWestboundLine>\n/\\ tested = TRUE\n/\\ wanted = -90\n/\\ bearing = -270",
+    states: 3,
+    model:
+      'import { directionalMean } from "./module.js";\n\nlet tested = false;\nlet wanted = 0;\nlet bearing = 0;\n\nconst lineTo = (x, y) => ({\n  type: "FeatureCollection",\n  features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[0, 0], [x, y]] } }],\n});\n\nexport const meanOfWestboundLine = () => {\n  tested = true;\n  wanted = -90;\n  bearing = Math.round(directionalMean(lineTo(-1, 0), { planar: true }).properties.bearingAngle);\n};\n\nexport const meanOfEastboundLine = () => {\n  tested = true;\n  wanted = 90;\n  bearing = Math.round(directionalMean(lineTo(1, 0), { planar: true }).properties.bearingAngle);\n};\n\nexport const meanFollowsTheLine = () => !tested || bearing === wanted;\n',
+    patch:
+      "diff --git a/packages/turf-directional-mean/index.ts b/packages/turf-directional-mean/index.ts\nindex ab92794e..0d1789d2 100644\n--- a/packages/turf-directional-mean/index.ts\n+++ b/packages/turf-directional-mean/index.ts\n@@ -232,22 +232,11 @@ function getCosAndSin(\n }\n \n function getAngleBySinAndCos(sin1: number, cos1: number): number {\n-  let angle = 0;\n   if (Math.abs(cos1) < 0.000000001) {\n-    angle = 90;\n-  } else {\n-    angle = (Math.atan2(sin1, cos1) * 180) / Math.PI;\n-  }\n-  if (sin1 >= 0) {\n-    if (cos1 < 0) {\n-      angle += 180;\n-    }\n-  } else {\n-    if (cos1 < 0) {\n-      angle -= 180;\n-    }\n+    return sin1 < 0 ? -90 : 90;\n   }\n-  return angle;\n+  // atan2 already returns the angle in the right quadrant\n+  return (Math.atan2(sin1, cos1) * 180) / Math.PI;\n }\n \n function getCircularVariance(sin1: number, cos1: number, len: number) {\n",
+  },
+  {
+    name: "@turf/distance",
+    dependencies: ["@turf/helpers@7.5.1", "@turf/invariant@7.5.1"],
+    bundle: "browser",
+    entry: "packages/turf-distance/index.ts",
+    version: "7.5.1",
+    slug: "turf-distance-nan-for-antipodal-points",
+    file: "packages/turf-distance/index.ts",
+    line: 48,
+    project: "Turf",
+    title: "Turf distance returned NaN for some pairs of antipodal points",
+    summary:
+      "`distance([10, 58], [-170, -58])` returned `NaN`. The two points are opposite each other on the globe, 20015 km apart.",
+    example:
+      "An app shows how far a place is from the point on the other side of the earth. For (10, 58) and its antipode (-170, -58) Turf returns `NaN`. `distance([-180, -58], [0, 58])` is `NaN` too, and so is the result for 2,880 of the 64,440 antipodal pairs on whole degrees. These counts are from Node. `distance([0, 30], [180, -30])` returns 20015.114442035923. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-distance/index.ts#L8-L16) says the function returns the distance between the two coordinates as a number. Upstream issue [#3182](https://github.com/Turfjs/turf/issues/3182) reports that the `NaN` then spreads to `length` and makes `along` throw.",
+    cause:
+      "The haversine term `a` is 1 for antipodal points. Rounding in the sines and cosines can leave it one step above 1, and then `Math.sqrt(1 - a)` is the root of a negative number. The patch takes the root of `Math.max(0, 1 - a)`.",
+    action: "distanceToAntipode()",
+    observation: "km",
+    actual: "NaN",
+    expected: "20015",
+    invariant: "distanceIsANumber",
+    property:
+      "`distanceToAntipode` calls `distance([10, 58], [-170, -58])` and stores the rounded result as text. `distanceInMiles` does the same for the JSDoc example in miles. `distanceIsANumber` requires `20015` for the first and `60` for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ km = ""\n\nState 2: <distanceToAntipode>\n/\\ tested = TRUE\n/\\ wanted = "20015"\n/\\ km = "NaN"',
+    states: 3,
+    model:
+      'import { distance } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet km = "";\n\nexport const distanceToAntipode = () => {\n  tested = true;\n  wanted = "20015";\n  km = String(Math.round(distance([10, 58], [-170, -58])));\n};\n\nexport const distanceInMiles = () => {\n  tested = true;\n  wanted = "60";\n  km = String(Math.round(distance([-75.343, 39.984], [-75.534, 39.123], { units: "miles" })));\n};\n\nexport const distanceIsANumber = () => !tested || km === wanted;\n',
+    patch:
+      "diff --git a/packages/turf-distance/index.ts b/packages/turf-distance/index.ts\nindex 1d6b34ee..8a1e1285 100644\n--- a/packages/turf-distance/index.ts\n+++ b/packages/turf-distance/index.ts\n@@ -45,7 +45,8 @@ function distance(\n     Math.pow(Math.sin(dLon / 2), 2) * Math.cos(lat1) * Math.cos(lat2);\n \n   return radiansToLength(\n-    2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)),\n+    // For antipodal points rounding can leave a just above 1, and the root of 1 - a would be NaN\n+    2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a))),\n     options.units\n   );\n }\n",
+  },
+  {
+    name: "@turf/square",
+    dependencies: ["@turf/distance@7.5.1", "@turf/helpers@7.5.1", "@turf/invariant@7.5.1"],
+    bundle: "browser",
+    entry: "packages/turf-square/index.ts",
+    version: "7.5.1",
+    slug: "turf-square-result-cuts-off-the-input",
+    file: "packages/turf-square/index.ts",
+    line: 26,
+    project: "Turf",
+    title: "Turf square returned a box that left part of the input box outside",
+    summary:
+      "`square([0, 60, 10, 66])` returned `[2, 60, 8, 66]`. The input runs from 0 to 10 degrees east, so the result cuts 2 degrees off each side.",
+    example:
+      "A map fits its view to the square around a region between 60 and 66 degrees north. Turf returns a box from 2 to 8 degrees east for an input from 0 to 10, and the edges of the region fall outside the view. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-square/index.ts#L5-L10) says the function returns the minimum square bounding box that would contain the input. A collaborator described the cause in 2016 in [#355](https://github.com/Turfjs/turf/issues/355), and [#1727](https://github.com/Turfjs/turf/issues/1727) has been open since 2019. The open PR [#3144](https://github.com/Turfjs/turf/pull/3144) fixes it.",
+    cause:
+      "The function picks the longer side by comparing great circle distances in kilometres, then sets the other side to the same span in degrees. Away from the equator a degree of longitude is shorter than a degree of latitude. A box that is wider in degrees can be taller in kilometres, and then its width is shrunk to its height. The patch compares the two sides in degrees.",
+    action: "squareAtSixtyNorth()",
+    observation: "box",
+    actual: "2 60 8 66",
+    expected: "0 58 10 68",
+    invariant: "squareContainsInput",
+    property:
+      "`squareAtSixtyNorth` calls `square([0, 60, 10, 66])` and stores the four numbers as text. `squareAtEquator` calls `square([0, 0, 5, 10])`, a case of the upstream test. `squareContainsInput` requires `0 58 10 68` for the first and `-2.5 0 7.5 10` for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ box = ""\n\nState 2: <squareAtSixtyNorth>\n/\\ tested = TRUE\n/\\ wanted = "0 58 10 68"\n/\\ box = "2 60 8 66"',
+    states: 3,
+    model:
+      'import { square } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet box = "";\n\nexport const squareAtSixtyNorth = () => {\n  tested = true;\n  wanted = "0 58 10 68";\n  box = square([0, 60, 10, 66]).join(" ");\n};\n\nexport const squareAtEquator = () => {\n  tested = true;\n  wanted = "-2.5 0 7.5 10";\n  box = square([0, 0, 5, 10]).join(" ");\n};\n\nexport const squareContainsInput = () => !tested || box === wanted;\n',
+    patch:
+      'diff --git a/packages/turf-square/index.ts b/packages/turf-square/index.ts\nindex 7818261b..47c66415 100644\n--- a/packages/turf-square/index.ts\n+++ b/packages/turf-square/index.ts\n@@ -1,4 +1,3 @@\n-import { distance } from "@turf/distance";\n import { BBox } from "geojson";\n \n /**\n@@ -21,9 +20,8 @@ function square(bbox: BBox): BBox {\n   var east = bbox[2];\n   var north = bbox[3];\n \n-  var horizontalDistance = distance(bbox.slice(0, 2), [east, south]);\n-  var verticalDistance = distance(bbox.slice(0, 2), [west, north]);\n-  if (horizontalDistance >= verticalDistance) {\n+  // The sides are compared in degrees, the unit the shorter side grows by below\n+  if (east - west >= north - south) {\n     var verticalMidpoint = (south + north) / 2;\n     return [\n       west,\n',
+  },
+  {
+    name: "wildcard-match",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "5.1.6",
+    slug: "wildcard-match-leading-double-globstar",
+    file: "src/transform.ts",
+    line: 117,
+    project: "wildcard-match",
+    title: "wcmatch rejected paths when the pattern started with two globstar segments",
+    summary:
+      "`wcmatch('**/**/*.js')('src/index.js')` returned `false`. `wcmatch('**/*.js')('src/index.js')` returns `true`.",
+    example:
+      "A pattern that starts with `**/**` only matches samples that start with a separator. `wcmatch('**/**')('foo')` returns `false` and `wcmatch('**')('foo')` returns `true`. `wcmatch('**/**/*.js')('/src/index.js')` returns `true`. The README says `**` matches any number of segments when used as a whole segment, and the tests assert that a leading `**` can match zero segments.",
+    cause:
+      "`transform` emits no pattern for a `**` segment that is followed by another `**`, and makes the next `**` start with a required separator unless it is segment 0. The second `**` of a leading pair is segment 1, so the compiled expression begins with a required separator. The patch tracks whether only `**` segments came before, and leaves the separator out in that case.",
+    action: "checkDoubleGlobstar()",
+    observation: "matched",
+    actual: "false",
+    expected: "true",
+    invariant: "leadingGlobstarsMatch",
+    property:
+      "`checkDoubleGlobstar` matches `src/index.js` against `**/**/*.js` and stores the result as text. `checkSingleGlobstar` does the same with `**/*.js`. `leadingGlobstarsMatch` requires `true`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ matched = ""\n\nState 2: <checkDoubleGlobstar>\n/\\ tested = TRUE\n/\\ matched = "false"',
+    states: 2,
+    model:
+      'import wcmatch from "./module.js";\n\nlet tested = false;\nlet matched = "";\n\nexport const checkDoubleGlobstar = () => {\n  tested = true;\n  matched = String(wcmatch("**/**/*.js")("src/index.js"));\n};\n\nexport const checkSingleGlobstar = () => {\n  tested = true;\n  matched = String(wcmatch("**/*.js")("src/index.js"));\n};\n\nexport const leadingGlobstarsMatch = () => !tested || matched === "true";',
+    patch:
+      "diff --git a/src/transform.ts b/src/transform.ts\nindex f30fc61..7680a3b 100644\n--- a/src/transform.ts\n+++ b/src/transform.ts\n@@ -91,6 +91,7 @@ function transform(\n \n   let segments = separator ? pattern.split(separatorSplitter) : [pattern]\n   let result = ''\n+  let isLeadingGlobstar = true\n \n   for (let s = 0; s < segments.length; s++) {\n     let segment = segments[s]\n@@ -114,7 +115,7 @@ function transform(\n     if (separator && segment === '**') {\n       if (currentSeparator) {\n         result +=\n-          s === 0\n+          isLeadingGlobstar\n             ? ''\n             : s === segments.length - 1\n             ? `(?:${requiredSeparator}|$)`\n@@ -124,6 +125,8 @@ function transform(\n       continue\n     }\n \n+    isLeadingGlobstar = false\n+\n     for (let c = 0; c < segment.length; c++) {\n       let char = segment[c]\n \n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -244526,6 +245650,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_14,
   ...STUDIES_15,
   ...STUDIES_16,
+  ...STUDIES_17,
   {
     name: "iconv-lite",
     version: "0.7.3",
