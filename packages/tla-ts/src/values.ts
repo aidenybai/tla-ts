@@ -325,7 +325,7 @@ export class CanonicalPage implements FunctionValue {
   shape = 0;
   flags = VALUE_CANONICAL | VALUE_PAGE;
   edges: Int32Array;
-  locations: (number[] | undefined)[];
+  locations: (number[] | Int32Array | undefined)[];
   plans: (Int32Array | undefined)[];
   sources: Value[];
   records: (Value | undefined)[];
@@ -340,7 +340,7 @@ export class CanonicalPage implements FunctionValue {
 
   constructor(
     edges: Int32Array,
-    locations: (number[] | undefined)[],
+    locations: (number[] | Int32Array | undefined)[],
     plans: (Int32Array | undefined)[],
     sources: Value[],
     records: (Value | undefined)[],
@@ -4261,7 +4261,14 @@ const getSubsetBaseSize = (
   value: SubsetValue,
   version: TlcVersion = isVersion174 ? "1.7.4" : "master",
   charges?: ChargeTable,
-) => getCardinality(value.base, version, charges);
+) => {
+  const base = value.base;
+  // TLC's FcnRcdValue#size sorts the function in place, where RecordValue#size keeps a record's field order.
+  if (typeof base === "object" && base.kind === "Function" && base.functionClass !== "record") {
+    forgetWrittenOrder(base);
+  }
+  return getCardinality(base, version, charges);
+};
 
 const getSubsetBase = (value: SubsetValue) => {
   if (getSubsetBaseSize(value) === 0) return [];
@@ -4592,10 +4599,11 @@ const enumerateSet = (
       }
       return getDomainOfInterval(value);
     case "Subset": {
-      const base = getSubsetBase(value);
-      if (base.length > MAXIMUM_ENUMERATED_SUBSET_BASE) {
+      // TLC's SubsetValue#toSetEnum takes size() before it enumerates the base, so an overflow precedes the base's -maxSetSize failure.
+      if (getSubsetBaseSize(value) > MAXIMUM_ENUMERATED_SUBSET_BASE) {
         throw createAttemptError(describeOverflow, value);
       }
+      const base = getSubsetBase(value);
       if (2 ** base.length > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
       return getSortedSubsets(base, value.cost?.node);
     }
@@ -7884,6 +7892,7 @@ const getReadyHash = (value: Value): number => {
   }
   if (value.kind !== "Function" || (value.flags & VALUE_UNSORTED) !== 0) return UNREADY_HASH;
   if (value.hash !== 0 || (value.flags & VALUE_PAGE) !== 0) return value.hash;
+  if (value.writtenKeys !== undefined) return UNREADY_HASH;
   let hash = FUNCTION_HASH_SEED;
   const shape = value.shape;
   const domain = value.domain;
@@ -8016,7 +8025,12 @@ export const hashInsertedEntry = (
   key: Value,
   value: Value,
 ) => {
-  if (typeof holder !== "object" || holder.kind !== "Function" || holder instanceof CanonicalPage) {
+  if (
+    typeof holder !== "object" ||
+    holder.kind !== "Function" ||
+    holder instanceof CanonicalPage ||
+    inserted.writtenKeys !== undefined
+  ) {
     return;
   }
   const isHolderHashed = holder.hash !== 0 && holder.hash !== UNFINGERPRINTABLE_HASH;

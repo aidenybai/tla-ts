@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getModuleUnitLocation } from "../../ast";
 import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
 import {
   TlaCommonJsLoadError,
@@ -4786,6 +4787,20 @@ export const compileToJsTla = (
     new DataView(stringModuleBytes.buffer).setInt32(0, headerBytes.byteLength, true);
     stringModuleBytes.set(headerBytes, 4);
     stringModuleBytes.set(converted.bytes, 4 + headerBytes.byteLength);
+    const stringModule = code.laidOut.stringModule;
+    const smDefs = stringModule.definitions;
+    const extraDefLines = new Int32Array(smDefs.length);
+    // eslint-disable-next-line unicorn/no-new-array
+    const extraDefNames = new Array<string>(smDefs.length);
+    for (let i = 0; i < smDefs.length; i++) {
+      extraDefLines[i] = smDefs[i].location.line;
+      extraDefNames[i] = smDefs[i].name;
+    }
+    const smUnits = stringModule.units;
+    const extraUnitLines = new Int32Array(smUnits.length);
+    for (let i = 0; i < smUnits.length; i++) {
+      extraUnitLines[i] = getModuleUnitLocation(smUnits[i]).line;
+    }
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
       parts: code.programCode.layout.parts,
@@ -4798,6 +4813,9 @@ export const compileToJsTla = (
       regions: program.regions,
       envReads: savedEnvReads,
       stringModuleBytes,
+      extraDefLines,
+      extraUnitLines,
+      extraDefNames,
     });
     const hasProc = hasProcessWordInFiles(files);
     const resolvedEntry = system.resolvePath(fileName);
