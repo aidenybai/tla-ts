@@ -4583,16 +4583,21 @@ export const compileToJsTla = (
       `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
     );
   }
-  let viewNames: string[];
+  let rawViewNames: string[];
   if (collectedNames !== undefined) {
     forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, collectedNames.add);
-    viewNames = collectedNames.list;
+    rawViewNames = collectedNames.list;
   } else {
     const names = new Set<string>();
     const addName = (name: string) => names.add(name);
     for (const item of named) for (const name of item.names) addName(name);
     forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, addName);
-    viewNames = [...names];
+    rawViewNames = [...names];
+  }
+  const viewNames: string[] = [];
+  for (let i = 0; i < rawViewNames.length; i++) {
+    const name = rawViewNames[i];
+    if (runtime.names.has(name)) viewNames.push(name);
   }
   const view = runtime.getView(
     viewNames,

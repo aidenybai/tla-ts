@@ -41,7 +41,7 @@ export interface EncodedGraph {
   tables: [
     strings: string[],
     shapes: string[][],
-    numbers: number[],
+    numbers: number[] | Float64Array,
     segments?: number[] | Int32Array,
     deferredShapes?: number[],
     lazyPool?: number[] | Int32Array,

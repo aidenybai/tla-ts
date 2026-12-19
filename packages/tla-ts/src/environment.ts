@@ -125,7 +125,7 @@ import {
 import { getSanyName } from "./root-key";
 import { createRuntime, type ExportChecks } from "./runtime";
 import { ExportTables } from "./export-tables";
-import { getSanyStandardModules } from "./sany/modules";
+import { getSanyStandardModuleText, hasSanyStandardModule } from "./sany/standard-loader";
 import {
   CORE_OPERATORS,
   getJavaOverrides,
@@ -1608,7 +1608,7 @@ export const createEnvironment = (
     }
     const source =
       order.getLoadedSource(name) ??
-      getSanyStandardModules(runtime.version).get(name) ??
+      getSanyStandardModuleText(name, runtime.version) ??
       (typeof options.source === "string" ? extractModule(options.source, name) : undefined);
     if (source === undefined) throw createMissingModuleError(name, importer);
     const module = order.parseFile(source, name);
@@ -1800,7 +1800,7 @@ export const createEnvironment = (
   const getStandardDefinition = (builtin: string) => {
     const source = getStandardModule(builtin);
     const key =
-      source !== undefined && getSanyStandardModules(runtime.version).has(source)
+      source !== undefined && hasSanyStandardModule(source, runtime.version)
         ? getStandardSource(source).visible.get(builtin)?.key
         : builtin;
     return key === undefined ? undefined : replacedDefinitions.get(key);
@@ -3571,11 +3571,10 @@ export const createEnvironment = (
           operator: "_TLCTraceSilent",
           constants: { _TLCTraceFile: traceFile },
         };
-  const standardModules = getSanyStandardModules(runtime.version);
   const isLateLinkable = (name: string, visited: Set<string>): boolean => {
     if (visited.has(name) || linkedModules.has(name)) return true;
     visited.add(name);
-    const standardText = standardModules.get(name);
+    const standardText = getSanyStandardModuleText(name, runtime.version);
     const text = order.getLoadedSource(name) ?? standardText;
     if (text === undefined || options.loadClass?.(name) !== undefined) return false;
     const module = order.parseFile(text, name);
