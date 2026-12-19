@@ -2421,6 +2421,60 @@ export const small = () => count < 3;
         );
       },
     );
+
+    it.each([
+      ["a @throws tag", "/**\n * @throws {RangeError} when b is 0n\n */"],
+      ["a sentence", "/**\n * Divides a by b.\n *\n * Throws a `RangeError` when b is 0n.\n */"],
+    ])(
+      "notes the error that %s documents on a re-exported function, as the file itself does",
+      async (kind, documentation) => {
+        const divide = `${documentation}\nexport const divide = (a: bigint, b: bigint) => a / b;\n`;
+        const file = kind === "a sentence" ? "sentence" : "tag";
+        writeFileSync(join(directory, `${file}.ts`), divide);
+        const direct = await checkModel(
+          divide,
+          join(directory, `${file}.ts`),
+          "canonical",
+          undefined,
+          undefined,
+          false,
+        );
+        expect(direct.status).toBe("success");
+        const source = `export { divide } from "./${file}.ts";\n`;
+        writeFileSync(join(directory, `${file}-named.ts`), source);
+        const named = await checkModel(
+          source,
+          join(directory, `${file}-named.ts`),
+          "canonical",
+          undefined,
+          undefined,
+          false,
+        );
+        expect([named.status, named.message]).toEqual([direct.status, direct.message]);
+      },
+    );
+
+    it("checks a re-exported function whose file has only tags it doesn't read, as the file itself does", async () => {
+      const library = `let count = 0;
+/**
+ * @since 1.0.0
+ * @category counters
+ */
+export const increment = () => {
+  if (count < 2) count += 1;
+};
+/** @since 1.0.0 */
+export const small = () => count < 2;
+`;
+      writeFileSync(join(directory, "library.ts"), library);
+      const direct = await checkModel(library, join(directory, "library.ts"));
+      expect(getCounts(direct)).toEqual(["invariant-violation", 3, 3]);
+      const source = 'export { increment, small } from "./library.ts";\n';
+      writeFileSync(join(directory, "library-named.ts"), source);
+      expect(getCounts(await checkModel(source, join(directory, "library-named.ts")))).toEqual(
+        getCounts(direct),
+      );
+    });
   });
 
   describe("checks the exported functions of a model that imports a file", () => {

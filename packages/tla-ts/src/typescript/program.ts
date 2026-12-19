@@ -3,6 +3,7 @@ import { TlaTypeScriptError } from "../errors";
 import { createJavaScriptFile, resolveModule } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { hasNonErasableSyntax } from "./spec/strip-types";
+import { mayReadJsDoc } from "./spec/tags";
 import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
 const {
@@ -1773,6 +1774,11 @@ const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): b
   return isResolved;
 };
 
+const parseAllJsDoc = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => ({
+  ...(typeof given === "object" ? given : { languageVersion: given }),
+  jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
+});
+
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
@@ -1835,8 +1841,14 @@ const createRootsProgram = (
     if (fileName === JSON_DECLARATIONS.path) {
       return ts.createSourceFile(fileName, JSON_DECLARATIONS.text, languageVersion);
     }
-    if (fileName === source?.path)
-      return createFile(fileName, source.text, languageVersion, system);
+    if (fileName === source?.path) {
+      return createFile(
+        fileName,
+        source.text,
+        mayReadJsDoc(source.text) ? parseAllJsDoc(languageVersion) : languageVersion,
+        system,
+      );
+    }
     const declared = library.files.get(fileName);
     if (declared !== undefined) return declared;
     if (isLibraryFile(fileName)) {
@@ -1848,14 +1860,22 @@ const createRootsProgram = (
       return host.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
     }
     const text = host.readFile(fileName);
-    return text === undefined ? undefined : createFile(fileName, text, languageVersion, system);
+    return text === undefined
+      ? undefined
+      : createFile(
+          fileName,
+          text,
+          mayReadJsDoc(text) ? parseAllJsDoc(languageVersion) : languageVersion,
+          system,
+        );
   };
   const optionsKey = JSON.stringify(options);
   const programHost: ts.CompilerHost & SourceRedirectingHost = {
     ...host,
-    jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
+    jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
     useSourceOfProjectReferenceRedirect: () => true,
-    getSourceFile: (fileName, languageVersion) => {
+    getSourceFile: (fileName, given) => {
+      const languageVersion = roots.includes(fileName) ? parseAllJsDoc(given) : given;
       const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
       const shared = runFiles?.get(key);
       if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {
