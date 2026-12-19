@@ -2143,6 +2143,78 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("keeps what an action changed before it threw its own error, as Node does", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-thrown-step-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (validated: string) => `
+      let balance = 2;
+      export const withdraw = (amount: 1 | 2 | 3) => {
+        ${validated}
+      };
+      export const nonNegative = () => balance >= 0;
+    `;
+
+    it("finds the state that a throw after a write leaves, as Node reaches it", async () => {
+      const source = getSource(
+        'balance -= amount;\n        if (balance < 0) throw new Error("insufficient funds");',
+      );
+      const path = join(directory, "throw.ts");
+      writeFileSync(path, source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(pathToFileURL(path).href)});\ntry { m.withdraw(3); } catch {}\nconsole.log(m.nonNegative());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout).toBe("false\n");
+      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, false);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
+    });
+
+    it("makes no step where the action throws before it writes", async () => {
+      const result = await checkModel(
+        getSource(
+          'if (balance < amount) throw new Error("insufficient funds");\n        balance -= amount;',
+        ),
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expectCounts(result).toEqual(["deadlock", 3, 4]);
+    });
+
+    it("keeps what a check changed before it threw its own error", async () => {
+      const result = await checkModel(
+        `let count = 0;
+        const seen: number[] = [];
+        export const step = () => {
+          if (count < 1) count += 1;
+        };
+        export const peek = (): number => {
+          if (count === 1) {
+            const list = seen;
+            list.push(count);
+            throw new Error("peeked");
+          }
+          return count;
+        };
+        export const isEmpty = () => seen.length === 0;`,
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).toBe("invariant-violation");
+    });
+  });
+
   describe("keeps a CommonJS module's require in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-require-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -4092,7 +4164,7 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         "IF n.w THEN {n.m} ELSE {}",
         "IF n.w THEN {n.m} ELSE {a[1]}",
       ]);
-      expectCounts(result).toEqual(["success", 3, 4]);
+      expectCounts(result).toEqual(["deadlock", 3, 4]);
     });
   });
 

@@ -616,11 +616,11 @@ ExitStep(s, e) ==
 StepOf(s, name, converted) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
          ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
-\* A step that stops where it throws a fault, and leaves no state where it throws another error, as
-\* a check's call counts it as no violation.
+\* A step that stops where it throws a fault, and where it throws another error, which a check's call
+\* counts as no violation, leaves the state that its writes before the throw made, as Node keeps them.
 FaultActionOf(s, name, converted, documented) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-         ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+         ELSE IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
@@ -628,11 +628,11 @@ ChangedOf(s, r) == IF IsChanged(s, r) THEN {StepEnd(r.s)} ELSE {}
 \* A call of name that a check makes as a step, which stops where it throws, as the check does.
 CheckStepOf(s, name, args) == UNION {ChangedOf(s, Completed(NotExited(r))) : r \in ModelRuns(s, name, args)}
 \* A call of name that a check makes as a step, which stops where it throws a fault, as the check
-\* does, and leaves no state where it throws another error, which the check notes.
+\* does, and where it throws another error, which the check notes, leaves what it changed first.
 FaultStepOf(s, name, args, documented) ==
   UNION {LET r == NotExited(x) IN
-         IF r.c.type # "throw" THEN ChangedOf(s, r)
-         ELSE IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {} : x \in ModelRuns(s, name, args)}
+         IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
+         ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}
 \* A call as a step of a check whose return type may be a boolean, which stops where it returns
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==

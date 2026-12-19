@@ -109,7 +109,7 @@ Change the last line to `accounts.find((account) => account.owner === "alice")?.
 
 ## Errors you throw yourself
 
-By default, a check fails on a `TypeError`, a `RangeError` or a `ReferenceError` that the JavaScript engine raises. An error your own code throws doesn't fail the run.
+By default, a check fails on a `TypeError`, a `RangeError` or a `ReferenceError` that the JavaScript engine raises. An error your own code throws doesn't fail the run. An action that changes the state and then throws its own error still makes a step, and the changes stay, as they do in Node.
 
 This version of `aliceBalance` throws its own error. It passes by default:
 
