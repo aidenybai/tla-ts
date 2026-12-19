@@ -14,25 +14,42 @@ const OUTPUT_DIRECTORY = join(import.meta.dirname, "../public/trajectories");
 const MAX_TEXT = 8000;
 const KEPT_HEAD = 6000;
 const KEPT_TAIL = 1500;
+const USER_NAME = userInfo().username;
 const REDACTIONS: [RegExp, string][] = [
   [/<system-reminder>[\s\S]*?<\/system-reminder>\s*/g, ""],
   [/\/private\/tmp\/claude-\d+\/s\/[0-9a-f]+\/scratchpad/g, "/tmp/scratchpad"],
-  [/\/private\/tmp\/claude-\d+/g, "/tmp/claude"],
+  [/(?:\/private)?\/tmp\/claude-\d+/g, "/tmp/claude"],
   [/(?:\/private)?\/?\bvar\/folders(?:\/[\w+-]+){0,2}(?:\/T\b)?/g, "/tmp"],
   [new RegExp(hostname().split(".")[0], "gi"), "host"],
-  [/\/Users\/[A-Za-z0-9._-]+/g, "~"],
+  [/\bip(?:-\d+){4}(?:\.[a-z0-9-]+)*/g, "host"],
+  [/\/(?:Users|home)\/[A-Za-z0-9._-]+/g, "~"],
   [/-Users-[A-Za-z0-9._]+-/g, "-home-"],
-  [new RegExp(`[A-Za-z]*/${userInfo().username}/(?=Developer/)`, "g"), "~/"],
+  [new RegExp(`-home-${USER_NAME}-`, "g"), "-home-"],
+  [new RegExp(`[A-Za-z]*/${USER_NAME}/(?=Developer/)`, "g"), "~/"],
   [/\bDeveloper\/(?!tla-ts\b)[A-Za-z0-9._-]+/g, "Developer/[project]"],
-  [new RegExp(`\\b${userInfo().username}(?=\\s+(?:staff|wheel|admin|\\d+u)\\b)`, "g"), "user"],
-  [/[A-Za-z0-9._%+-]+@(?:million\.dev|gmail\.com)/g, "[email]"],
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[secret]"],
   [
-    /\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|npm_[A-Za-z0-9]{30,})/g,
+    new RegExp(
+      `(?<!/)\\b${USER_NAME}(?=\\s+(?:staff|wheel|admin|${USER_NAME}|\\d+u|\\d[\\d.]*[KMG]?)\\b|\\))`,
+      "g",
+    ),
+    "user",
+  ],
+  [
+    /[A-Za-z0-9._%+-]+@(?![a-z]\d?\.|(?:example|evil|foo|host|domain|github)\.)(?:[A-Za-z][A-Za-z0-9-]*\.)+[a-z]{2,}\b/g,
+    "[email]",
+  ],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[secret]"],
+  [
+    /\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|npm_[A-Za-z0-9]{30,}|glpat-[\w-]{20,}|hf_[A-Za-z0-9]{30,}|vc[a-z]_[A-Za-z0-9]{20,}|AIza[\w-]{35})/g,
     "[secret]",
   ],
-  [/\b(?:xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g, "[secret]"],
-  [/\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g, "Bearer [secret]"],
+  [/\b(?:xox[abprs]-[A-Za-z0-9-]{10,}|A[KS]IA[0-9A-Z]{16})\b/g, "[secret]"],
+  [/\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{20,}/g, "[secret]"],
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{20,}/g, "$1 [secret]"],
+  [
+    /\b([A-Z][A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|ACCESS_KEY|PRIVATE_KEY)=["']?)[^\s"'$]{8,}/g,
+    "$1[secret]",
+  ],
 ];
 
 interface MappingEntry {
