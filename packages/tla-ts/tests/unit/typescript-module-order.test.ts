@@ -473,7 +473,12 @@ describe("reuse immutable per-module compilation units soundly", () => {
         {
           cwd: directory,
           encoding: "utf8",
-          env: { ...process.env, TLA_TS_UNIT_DIR: units, ...extraEnv },
+          env: {
+            ...process.env,
+            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_UNIT_DIR: units,
+            ...extraEnv,
+          },
         },
       );
     const listFilesByExt = (ext: string) =>
