@@ -68,17 +68,17 @@ const SoftwareSection = () => (
       execution.
     </Article.Paragraph>
     <Article.Paragraph>
-      These are some of the most scrutinized pieces of software in the world.
+      These are some of the most scrutinized pieces of software in the world!!
     </Article.Paragraph>
     <Article.Paragraph>
       Now think about the{" "}
       <Link href="https://xkcd.com/2347/">
         random npm package maintained by some dude in Nebraska
       </Link>{" "}
-      in his free time that half the internet transitively depends on. What’s particularly
-      concerning to me is that vulnerabilities chain/compound. You can have several seemingly
-      insignificant bugs across different pieces of software that, when chained together, give
-      someone complete control over a system.
+      in his free time that half the internet transitively depends on. What’s particularly scary to
+      me is that vulnerabilities chain/compound. You can have several seemingly insignificant bugs
+      across different pieces of software that, when chained together, give someone complete control
+      over a system.
     </Article.Paragraph>
     <Article.Paragraph>
       How many of these chains exist across the billions of lines of code we’ve written over the
@@ -90,20 +90,17 @@ const SoftwareSection = () => (
       <Link href="https://www.anthropic.com/research/mythos-preview">Mythos</Link> are{" "}
       <Link href="https://www.anthropic.com/glasswing">gated behind access restrictions</Link>, and
       OpenAI has a similar initiative with <Link href="https://openai.com/daybreak/">Daybreak</Link>
-      . But I have a hard time believing we can indefinitely gatekeep these capabilities, especially
-      as <Link href="https://huggingface.co/blog/mlabonne/abliteration">abliterated</Link>{" "}
-      open-weight models catch up.
+      . But I have a really hard time believing we can indefinitely gatekeep these capabilities,
+      especially as{" "}
+      <Link href="https://huggingface.co/blog/mlabonne/abliteration">abliterated</Link> open-weight
+      models catch up.
     </Article.Paragraph>
     <Article.Paragraph>
       Given the pace of AI progress,{" "}
       <Link href="https://x.com/AnthropicAI/status/2041578407238996109">
         it won’t be long before models this capable are widespread
       </Link>
-      . I think there are probably strong reasons for optimism: AI is invaluable for defensive
-      security work.
-    </Article.Paragraph>
-    <Article.Paragraph>
-      However, there is a lot of work ahead, and not a lot of time.
+      . There is a lot of work ahead, and not a lot of time.
     </Article.Paragraph>
     <Post.Root
       status="2134011626043183533"
