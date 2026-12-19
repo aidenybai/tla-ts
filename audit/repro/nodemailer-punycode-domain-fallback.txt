@@ -1,0 +1,8 @@
+nodemailer version: 10.6.7
+raw recipient: "user@good.com＠evil.com"
+node_domainToASCII(raw domain): ""
+listener: 172.31.2.11:39633
+envelope_to: ["user@good.xn--comevil-ky93b.com"]
+smtp_mail_from: MAIL FROM:<security@example.com>
+smtp_rcpt_to: ["RCPT TO:<user@good.xn--comevil-ky93b.com>"]
+RESULT: UTS-46 rejection turned into registrable A-label good.xn--comevil-ky93b.com

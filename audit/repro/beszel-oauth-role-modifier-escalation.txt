@@ -1,0 +1,25 @@
+Image inspect: sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2 ["henrygd/beszel@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2"] 2026-11-12T18:35:12.340257492Z c97759f0ca4badc824ab0ff43f1571cc3c8f3a72
+Mock OIDC provider on http://172.31.2.11:39532 (container view http://host.docker.internal:39532)
+Hub health: {"message":"API is healthy.","code":200,"data":{}}
+Superuser bootstrap login: HTTP=200
+Seeded regular owner owner@lab.test (jbeefg7bwnjynb7)
+Seeded system ml5yooqlqg1jt5w with agent token agent-secret-token-1234567890
+PATCH /api/collections/users oauth2 provider: 200
+OAuth2 providers advertised: ["oidc"]
+OAuth self-registration tests:
+  subject=control  createData={}                       HTTP=200 recorded_role='user' email=control@lab.test
+  subject=direct   createData={"role":"admin"}         HTTP=200 recorded_role='user' email=direct@lab.test
+  subject=modifier createData={"role+":"admin"}        HTTP=200 recorded_role='admin' email=modifier@lab.test
+Stored users (superuser read):
+  id=4a4vflfbvtjg1r3 email=bootstrap@lab.test role='admin'
+  id=jbeefg7bwnjynb7 email=owner@lab.test role='user'
+  id=bly51shfln9my1g email=control@lab.test role='user'
+  id=fwfzhua8gsj3wkx email=direct@lab.test role='user'
+  id=h7iu2229wh7969m email=modifier@lab.test role='admin'
+Admin-only endpoint checks:
+  subject=control  GET /api/beszel/config-yaml -> HTTP=403 body='{"data":{},"message":"The authorized record is not allowed to perform this action.","status":403}'
+  subject=direct   GET /api/beszel/config-yaml -> HTTP=403 body='{"data":{},"message":"The authorized record is not allowed to perform this action.","status":403}'
+  subject=modifier GET /api/beszel/config-yaml -> HTTP=200 body='{"config":"# Values for port, users, and token are optional.\n# Defaults are port 45876, the first created user, and a g'
+    config_yaml_contains_agent_token=true contains_owner_email=true
+RESULT: role+ modifier created admin; direct role=admin blocked; admin config leaked agent token and owner email
+Cleanup: hub container and network removed; ports 39531/39532 closed=true

@@ -1,0 +1,9 @@
+nodemailer version: 10.6.7
+raw recipient: "victim@example.com\"\".attacker.net"
+validator: {"username":"victim","domain":"example.com","defects":["InvalidHeaderDefect: invalid address in address-list","ObsoleteHeaderDefect: period in 'phrase'","ObsoleteHeaderDefect: period in 'phrase'"]}
+allowlist_decision: ALLOWED
+listener: 172.31.2.11:39632
+envelope_to: ["victim@example.com.attacker.net"]
+smtp_mail_from: MAIL FROM:<security@example.com>
+smtp_rcpt_to: ["RCPT TO:<victim@example.com.attacker.net>"]
+RESULT: validator allowed example.com while SMTP delivered to victim@example.com.attacker.net

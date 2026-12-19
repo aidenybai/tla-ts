@@ -1,0 +1,17 @@
+case=default version=3.5.1 target=http://172.31.2.11:39630/
+case=default dirty=<select><button><selectedcontent></selectedcontent></button><foo><option selected><img src=x onerror="document.documentElement.setAttribute('data-xss','executed')"></option></foo></select>
+case=default browser=Google Chrome for Testing 159.0.8154.6
+case=default support=HTMLSelectedContentElement=function
+case=default sanitized=<select><button></button><option selected=""><img src="x"></option></select>
+case=default sink_innerHTML=<select><button></button><option selected=""><img src="x"></option></select>
+case=default data_xss_executed=false
+case=default html_tag=<html>
+case=allowed_selectedcontent version=3.5.1 target=http://172.31.2.11:39629/
+case=allowed_selectedcontent dirty=<select><button><selectedcontent></selectedcontent></button><foo><option selected><img src=x onerror="document.documentElement.setAttribute('data-xss','executed')"></option></foo></select>
+case=allowed_selectedcontent browser=Google Chrome for Testing 159.0.8154.6
+case=allowed_selectedcontent support=HTMLSelectedContentElement=function
+case=allowed_selectedcontent sanitized=<select><button><selectedcontent><img src="x" onerror="document.documentElement.setAttribute('data-xss','executed')"></selectedcontent></button><option selected=""><img src="x"></option></select>
+case=allowed_selectedcontent sink_innerHTML=<select><button><selectedcontent><img src="x"></selectedcontent></button><option selected=""><img src="x"></option></select>
+case=allowed_selectedcontent data_xss_executed=true
+case=allowed_selectedcontent html_tag=<html data-xss="executed">
+RESULT: explicit ADD_TAGS selectedcontent mirror executes onerror; default config strips the tag and does not execute

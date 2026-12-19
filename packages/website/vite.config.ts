@@ -541,6 +541,26 @@ const FEATURED_BUGS = [
     project: "Weaviate",
     name: "weaviate",
   },
+  {
+    slug: "beszel-oauth-role-modifier-escalation",
+    project: "Beszel",
+    name: "beszel",
+  },
+  {
+    slug: "nodemailer-recipient-domain-divergence",
+    project: "Nodemailer",
+    name: "nodemailer",
+  },
+  {
+    slug: "dompurify-selectedcontent-mirror-xss",
+    project: "DOMPurify",
+    name: "dompurify",
+  },
+  {
+    slug: "lit-ssr-style-breakout-xss",
+    project: "@lit-labs/ssr",
+    name: "lit-ssr",
+  },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),

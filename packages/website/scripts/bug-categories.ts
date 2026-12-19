@@ -144,4 +144,8 @@ export const BUG_CATEGORIES = new Map<string, BugCategory>([
   ["keycloak-required-action-consent-bypass", "security"],
   ["keycloak-vault-idp-secret-leak", "security"],
   ["weaviate-named-vector-path-deletion", "security"],
+  ["beszel-oauth-role-modifier-escalation", "security"],
+  ["nodemailer-recipient-domain-divergence", "security"],
+  ["dompurify-selectedcontent-mirror-xss", "security"],
+  ["lit-ssr-style-breakout-xss", "security"],
 ]);

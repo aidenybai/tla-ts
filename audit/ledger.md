@@ -833,10 +833,9 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   `getAllAgentsInfo` -> `getAgentStatus` -> `detectRunningAgent` interpolates the first 20
   chars into `execSync(\`ps aux | grep "${tokenFragment}" ...\`)`
   (`dist/ui/manager.js:99-103,173-174,290-300`; `dist/ui/server.js:174-177`). Fresh install
-  live proof on `172.31.2.11:33230`: no credentials, `POST /api/agents` 201 token
-  `x";id>/tmp/q7987;#`, `GET /api/agents` 200, marker `uid=1000(ubuntu) ...`
-  (`audit/repro/orquesta-agent-token-shell-injection.mjs` / `.txt`). Honest 9.8 `S:U` for
-  the non-default `--host 0.0.0.0` precondition; default `localhost` bind is not remotely
+  live proof on `172.31.2.11:33230`: no credentials, `POST /api/agents`201 token`x";id>/tmp/q7987;#`, `GET /api/agents`200, marker`uid=1000(ubuntu) ...`
+  (`audit/repro/orquesta-agent-token-shell-injection.mjs`/`.txt`). Honest 9.8 `S:U`for
+  the non-default`--host 0.0.0.0`precondition; default`localhost` bind is not remotely
   reachable.
 - **Ledger-only lane reports from 2026-12-18** (full evidence in each `/tmp/opencode/lane-*/REPORT.md`;
   not published as separate pages):
@@ -1572,3 +1571,131 @@ under `audit/repro/`. These ran on Node v26.13.1 with the pinned versions in
   RCE shown. Lane negative: without an existing tenant before drop, direct
   schema removal left no marker and no deletion. New container, temp dir
   and port `34510` cleaned up.
+
+## Beszel — 2026-12-19
+
+- **`packages/website/bugs/beszel-oauth-role-modifier-escalation.md`** —
+  `henrygd/beszel@sha256:b0be90bd4aee2993fde763032a5098ce4386fba43cfe5031ec017b8d9e8c97a2`
+  (tag `v0.21.2`, commit `c97759f0ca4badc824ab0ff43f1571cc3c8f3a72`,
+  created 2026-11-12T18:35:12.340257492Z; latest release
+  `v0.21.2` published 2026-11-12T18:44:44Z). Exact-version OSV query
+  `0.21.2` returned `{}`; package-wide OSV returned four older advisories
+  fixed at `0.18.7` or earlier; GitHub advisories list only the prior
+  direct-vector GHSA-wqvf-7262-m7g8 (`{"role":"admin"}`, fixed in
+  `v0.20.0` by `f7fd3ef403085b64dc8a21a02011105b2251333a`), with no
+  modifier mention; no workspace dedupe hits. Beszel hook
+  `InitializeOAuthUserRole` at `internal/users/users.go:43-50` overwrites
+  only `e.CreateData["role"]`, leaving PocketBase v0.42.2 modifiers.
+  `createData: {"role+":"admin"}` resolves through
+  `core/record_model.go:1374-1403` (shorter key `role` first, then
+  `role+`), `core/field_select.go:230-258`, and single-select
+  normalization at lines 156-164 to stored `role='admin'`; admin
+  `GET /api/beszel/config-yaml` at `internal/hub/api.go:201-202` leaks
+  fingerprint tokens and user emails from `internal/hub/config/config.go:198-233`.
+  Independent fresh official-image proof on non-loopback
+  `172.31.2.11:39531` with mock OIDC at `39532`: control `{}` stored
+  `user`; direct `{"role":"admin"}` stored `user` (prior fix present);
+  modifier `{"role+":"admin"}` stored `admin` and received HTTP 200 from
+  `config-yaml` containing seeded agent token and owner email, while
+  control/direct got HTTP 403
+  (`audit/repro/beszel-oauth-role-modifier-escalation.mjs` / `.txt`).
+  Upstream fix commit `acef4e3da996a5b599c302e1d5686f8b08c874e5`
+  (2026-12-17) deletes `+role`, `role+`, `role-` before assigning the
+  default role; `git tag --contains` is empty and no release contains it.
+  Lane differential fixed build returned `role='user'` and HTTP 403 for
+  the modifier request. Honest 7.1
+  `AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:L/A:N`; requires `USER_CREATION=true`,
+  configured OAuth2/OIDC provider, and an attacker account at that
+  provider (not an auth bypass); confidentiality-only variant 6.5,
+  full-integrity variant 8.1; Beszel admin is not PocketBase superuser
+  and no full Hub takeover was shown. Fresh container, network, temp
+  mock and ports `39531`/`39532` cleaned up.
+
+## Nodemailer, DOMPurify and @lit-labs/ssr — 2026-12-19
+
+- **`packages/website/bugs/nodemailer-recipient-domain-divergence.md`** —
+  `nodemailer@10.6.7` (latest npm, published 2026-12-13T17:29:46.189Z;
+  GitHub release `v10.6.7` published 2026-12-13T17:26:36Z). Exact-version
+  OSV query returned `{}`; package-wide OSV has 27 older advisories with
+  fixed versions up to `10.1.4`. Post-release upstream fixes both on
+  2026-12-18: `64d0e78dc64f7b98b4c5cabf3af43dc8067ec5a2` at
+  22:12:36Z (GHSA-wwx8-gmvg-m95h) adds `quotedAtGlued`/angle-address
+  tracking in `src/addressparser/index.ts`; installed
+  `dist/cjs/addressparser/index.js:920-931,1023` glues the atom after an
+  empty quoted string into the domain. `16b2e202a5e61ea96b03cc452b927870542614d2`
+  at 22:12:35Z (GHSA-f2c2-38w6-2hm2) stops `normalizeDomain` from
+  calling `punycode.toASCII` when `url.domainToASCII` rejects a
+  non-ASCII domain; installed `dist/cjs/shared/index.js:838-856` turns
+  `good.com＠evil.com` (Node `domainToASCII` `""`) into
+  `good.xn--comevil-ky93b.com`. Independent fresh-install proofs on
+  non-loopback `172.31.2.11:39632` and `39633`: Python
+  `email.policy.default` reported `domain=example.com` (with
+  `InvalidHeaderDefect` and `ObsoleteHeaderDefect`, ignored by the
+  modeled validator) for `victim@example.com"".attacker.net` while
+  Nodemailer delivered `RCPT TO:<victim@example.com.attacker.net>`;
+  `user@good.com＠evil.com` delivered
+  `RCPT TO:<user@good.xn--comevil-ky93b.com>`
+  (`audit/repro/nodemailer-addressparser-domain-glue.mjs` / `.txt`,
+  `audit/repro/nodemailer-punycode-domain-fallback.mjs` / `.txt`).
+  GitHub global advisory API returned HTTP 404 for both GHSA IDs; no
+  published release contains either fix. Primary allowlist vector CVSS
+  3.1 5.9 `AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N` (5.3 with `PR:L`),
+  precondition lenient parser ignoring defects; strict parsers reject.
+  Punycode vector requires an application path accepting the
+  UTS-46-rejected domain and no standard allowlist-validator collision
+  was shown, recorded as an additional normalization divergence.
+  Model `NodemailerParserDifferential.tla.ts` and trace violate
+  `acceptedRecipientStaysOnAllowedDomain` after four states. Ports
+  `39632`/`39633` verified closed.
+- **`packages/website/bugs/dompurify-selectedcontent-mirror-xss.md`** —
+  `dompurify@3.5.1` (latest npm, published 2026-12-02T11:06:40.950Z;
+  GitHub release `3.5.1` published 2026-12-02T11:04:16Z). Exact-version
+  OSV query returned `{}`; package-wide OSV contains only prior
+  GHSA-87xg-pxx2-7hvx / CVE-2026-47423 affecting `3.4.4` and fixed in
+  `3.4.5`, which stopped allowing `selectedcontent` by default. Installed
+  `src/purify.ts:3089-3092` performs one forward `_createNodeIterator`
+  walk; lines `600-604` drop mirror content assuming it duplicates the
+  sanitized option, while `3084-3087`/`3104-3106` handle in-place
+  mirrors only. With explicit `ADD_TAGS: ['selectedcontent']`, removing
+  the `<foo>` wrapper causes Chromium to re-clone the selected option
+  into the already-visited mirror, leaving `onerror`. Upstream merge
+  `b59067f5121e58c02d4de6f94aababfd363209e7` (PR #1786,
+  `chore: applied further hardening for <selectedcontent> handling`,
+  2026-12-18T14:26:49Z) adds `_sanitizeMirrorCopies` post-walk and a
+  `SECURITY.md` caveat; no later release. Independent fresh install on
+  non-loopback `172.31.2.11:39629` (opt-in) and `39630` (default),
+  Chromium `159.0.8154.6`: opt-in output retained
+  `<selectedcontent><img src="x" onerror=...>` and executed
+  `data-xss="executed"`; default stripped `<selectedcontent>` and did
+  not execute (`audit/repro/dompurify-selectedcontent-mirror-xss.mjs`
+  / `.txt`). CVSS 3.1 4.7
+  `AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:L/A:N`; requires opt-in config,
+  `HTMLSelectedContentElement` support, attacker HTML reaching live DOM,
+  victim view; default configuration safe. Model
+  `DompurifySelectedContentMirror.tla.ts` violates
+  `sanitizedOutputHasNoArmedHandlers` after six states. Ports
+  `39629`/`39630` closed.
+- **`packages/website/bugs/lit-ssr-style-breakout-xss.md`** —
+  `@lit-labs/ssr@4.1.0` (latest npm, published
+  2026-05-14T03:55:57.753Z) with `lit@3.3.3` (published
+  2026-05-14T03:55:58.007Z). Exact-version OSV query returned `{}`; no
+  published advisory found. Installed
+  `node_modules/@lit-labs/ssr/lib/lit-element-renderer.js:111-116`
+  pushes `style.cssText` raw between literal `<style>` and `</style>`
+  tags. Dynamic `css` interpolation throws unless wrapped in
+  `unsafeCSS`/CSSResult (verified error message), so precondition is
+  untrusted CSS reaching element styles as a CSSResult. Upstream PR
+  #5459 merge `42d7d267dfecb5aeb5c72207a162b42027f9961a` (`escape
+  </style> in serialized element styles`, 2026-12-17T20:18:21Z) adds
+  `escapeStyleText` replacing `</(style)` with `<\/$1`, plus a
+  test/changeset marking `@lit-labs/ssr` patch; latest npm release
+  predates it. Independent fresh install on non-loopback
+  `172.31.2.11:39631` rendered
+  `<style>main::after { content: "</style><img src=x onerror=...>"; }</style>`,
+  and Chromium `159.0.8154.6` executed `data-xss="executed"`
+  (`audit/repro/lit-ssr-style-breakout-xss.mjs` / `.txt`). CVSS 3.1 4.7
+  `AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:L/A:N`; conditional XSS requiring
+  untrusted CSS via `unsafeCSS`/CSSResult and browser SSR consumption,
+  not default literal CSS. Model `LitSsrStyleBreakout.tla.ts` violates
+  `styleSerializationCannotEscapeStyleElement` after six states. Port
+  `39631` closed.
