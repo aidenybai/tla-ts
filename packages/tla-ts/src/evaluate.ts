@@ -1,4 +1,5 @@
-import { getBodyModule } from "./lazy-body";
+import { getBodyModule, getLazyStoredBody } from "./lazy-body";
+import { CODE_KINDS } from "./typescript/spec/code-store";
 import {
   getChildren,
   getExceptAtExpression,
@@ -105,6 +106,8 @@ import {
   applyFunctionWith,
   describeMissingArgument,
   compareValues,
+  copyExceptPath,
+  combineFunctions,
   createFunction,
   addBoundedElement,
   createNonIntegerKeyError,
@@ -161,6 +164,8 @@ import {
   isTlcEnumerable,
   isTlcInteger,
   sortLikeFcnRcdValue,
+  stringToUnits,
+  TextUnits,
   toBoundTuple,
   toFiniteFunction,
   toFiniteSet,
@@ -321,12 +326,75 @@ interface ExpressionCompiler {
   holdsComposition: (first: Expression, second: Expression, context: Context) => boolean;
 }
 
+export const DEFERRED_NONE = 0;
+export const DEFERRED_PENDING = 1;
+export const DEFERRED_WITHHELD = 2;
+
+export class DeferredStartupTable {
+  readonly states: Uint8Array;
+  readonly ids: ReadonlyMap<Definition, number>;
+  count = 0;
+  private fallback: Map<Definition, StartupDeferral> | undefined;
+
+  constructor(ids: ReadonlyMap<Definition, number>) {
+    this.ids = ids;
+    this.states = new Uint8Array(ids.size);
+  }
+
+  get size(): number {
+    return this.count + (this.fallback?.size ?? 0);
+  }
+
+  get(definition: Definition): StartupDeferral | undefined {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      const code = this.states[id];
+      return code === DEFERRED_NONE
+        ? undefined
+        : code === DEFERRED_PENDING
+          ? "deferred"
+          : "withheld";
+    }
+    return this.fallback?.get(definition);
+  }
+
+  has(definition: Definition): boolean {
+    const id = this.ids.get(definition);
+    if (id !== undefined) return this.states[id] !== DEFERRED_NONE;
+    return this.fallback?.has(definition) ?? false;
+  }
+
+  set(definition: Definition, value: StartupDeferral): this {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      const prev = this.states[id];
+      this.states[id] = value === "deferred" ? DEFERRED_PENDING : DEFERRED_WITHHELD;
+      if (prev === DEFERRED_NONE) this.count++;
+      return this;
+    }
+    this.fallback ??= new Map();
+    this.fallback.set(definition, value);
+    return this;
+  }
+
+  delete(definition: Definition): boolean {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      if (this.states[id] === DEFERRED_NONE) return false;
+      this.states[id] = DEFERRED_NONE;
+      this.count--;
+      return true;
+    }
+    return this.fallback?.delete(definition) ?? false;
+  }
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
   definitions: Map<string, Definition>;
   theorems: Map<string, SourceRange>;
-  rootKeys: Map<string, string>;
+  rootKeys: Pick<ReadonlyMap<string, string>, "get" | "has">;
   builtins: Map<string, Builtin>;
   replacedDefinitions: ReadonlyMap<string, Definition>;
   constants: Map<string, Value>;
@@ -341,11 +409,11 @@ export interface Environment {
   originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
-  narrowDefinitions: ReadonlySet<Definition>;
+  narrowDefinitions: Pick<ReadonlySet<Definition>, "has">;
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
-  deferredStartup: Map<Definition, StartupDeferral>;
+  deferredStartup: DeferredStartupTable;
   startupErrors: (TlaAssertionError | undefined)[];
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
@@ -1463,10 +1531,11 @@ export const getStartupValue = (definition: Definition, environment: Environment
       return decoded;
     }
   }
-  const deferral = environment.deferredStartup.get(definition);
-  if (deferral === undefined) return value;
-  if (deferral === "withheld") throw new TlaWithheldValueError(definition.name);
-  environment.deferredStartup.delete(definition);
+  const deferralCode = environment.deferredStartup.states[definitionId];
+  if (deferralCode === DEFERRED_NONE) return value;
+  if (deferralCode === DEFERRED_WITHHELD) throw new TlaWithheldValueError(definition.name);
+  environment.deferredStartup.states[definitionId] = DEFERRED_NONE;
+  environment.deferredStartup.count--;
   try {
     evaluateAtStartup(definition, definitionId, environment);
   } catch (error) {
@@ -1511,7 +1580,9 @@ export const getDeferredValue = (
     }
   }
   const value =
-    environment.deferredStartup.size === 0 ? undefined : getStartupValue(definition, environment);
+    environment.deferredStartup.states[definitionId] === DEFERRED_NONE
+      ? undefined
+      : getStartupValue(definition, environment);
   const failure = environment.startupErrors[definitionId];
   if (value === undefined && failure !== undefined && isStartupErrorRethrown(environment)) {
     throw failure;
@@ -1533,9 +1604,11 @@ export const getLookupValue = (definition: Definition, environment: Environment)
   (definition.kind === "Operator" ? getBodyLiteral(definition.body, environment) : undefined);
 
 export const hasStartupValue = (definition: Definition, environment: Environment) => {
-  if (environment.deferredStartup.get(definition) === "withheld") return true;
   const definitionId = environment.facts.ids.get(definition);
-  if (definitionId !== undefined && environment.preparedStartup[definitionId] !== undefined) {
+  if (definitionId !== undefined) {
+    if (environment.deferredStartup.states[definitionId] === DEFERRED_WITHHELD) return true;
+    if (environment.preparedStartup[definitionId] !== undefined) return true;
+  } else if (environment.deferredStartup.get(definition) === "withheld") {
     return true;
   }
   return getStartupValue(definition, environment) !== undefined;
@@ -1559,7 +1632,224 @@ export interface StartupDefinition {
 export interface StartupModule {
   substitutes: StartupSubstitute[];
   definitions: StartupDefinition[];
+  deferredIds?: readonly number[];
+  getOrderedDefinitions?: () => StartupDefinition[];
 }
+
+const isStringUnitsChar = (code: number) =>
+  (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
+
+const evaluateStoredConstant = (
+  definition: Definition,
+  lazyStored: NonNullable<ReturnType<typeof getLazyStoredBody>>,
+  environment: Environment,
+): { value: Value; isDeep: boolean } | undefined => {
+  const stored = lazyStored.stored;
+  const code = stored.code;
+  const accepted = stored.accepted;
+  const kinds = code.kinds;
+  const names = code.names;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  const texts = code.texts;
+  const hasSubstitutions = environment.substitutions.size > 0;
+  const hasConstants = environment.constants.size > 0;
+  let resolvedKeys = stored.resolvedKeys;
+  if (resolvedKeys === undefined && accepted !== undefined) {
+    // eslint-disable-next-line unicorn/no-new-array
+    resolvedKeys = new Array<string | undefined>(texts.length);
+    stored.resolvedKeys = resolvedKeys;
+  }
+  let isDeep = false;
+
+  const resolveKey = (nameId: number, rawName: string): string => {
+    if (accepted === undefined) return rawName;
+    const cached = resolvedKeys![nameId];
+    if (cached !== undefined) return cached;
+    const isOwn =
+      accepted.ownTextIds !== undefined
+        ? accepted.ownTextIds[nameId] === 1 ||
+          (accepted.extraOwn !== undefined &&
+            accepted.extraOwn.size > 0 &&
+            accepted.extraOwn.has(rawName))
+        : accepted.own.has(rawName);
+    const resolved = isOwn
+      ? accepted.getKey(rawName)
+      : (accepted.imported.get(rawName)?.key ?? rawName);
+    resolvedKeys![nameId] = resolved;
+    return resolved;
+  };
+
+  const evalNode = (node: number, depth: number): Value | undefined => {
+    if (depth > 64) return undefined;
+    const kind = kinds[node];
+    if (kind === CODE_KINDS.Units) {
+      return stringToUnits(texts[names[node]]);
+    }
+    if (kind === CODE_KINDS.String) {
+      return texts[names[node]];
+    }
+    if (kind === CODE_KINDS.Number) {
+      const numeric = Number(texts[names[node]]);
+      return isTlcInteger(numeric) ? numeric : undefined;
+    }
+    if (kind === CODE_KINDS.Identifier) {
+      const nameId = names[node];
+      const rawName = texts[nameId];
+      if (rawName === "TRUE") return true;
+      if (rawName === "FALSE") return false;
+      const key = resolveKey(nameId, rawName);
+      if (hasConstants) {
+        const constant = environment.constants.get(key);
+        if (constant !== undefined) return constant;
+      }
+      const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+      const def = environment.definitions.get(target);
+      if (
+        def !== undefined &&
+        def !== definition &&
+        def.kind === "Operator" &&
+        def.params.length === 0
+      ) {
+        return getStartupValue(def, environment);
+      }
+      return undefined;
+    }
+    if (kind === CODE_KINDS.Apply) {
+      const count = counts[node];
+      const nameId = names[node];
+      const rawName = texts[nameId];
+      if (count === 1) {
+        if (rawName === "-.") {
+          const arg = operands[firsts[node]];
+          if (kinds[arg] !== CODE_KINDS.Number) return undefined;
+          const numeric = -Number(texts[names[arg]]);
+          return isTlcInteger(numeric) ? numeric : undefined;
+        }
+        if (rawName === "StringUnits") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "StringUnits") return undefined;
+          const arg = operands[firsts[node]];
+          if (kinds[arg] !== CODE_KINDS.String) return undefined;
+          const text = texts[names[arg]];
+          for (let index = 0; index < text.length; index++) {
+            if (!isStringUnitsChar(text.charCodeAt(index))) return undefined;
+          }
+          return stringToUnits(text);
+        }
+        return undefined;
+      }
+      if (count === 2) {
+        if (rawName === "+") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "+") return undefined;
+          const first = firsts[node];
+          const left = evalNode(operands[first], depth + 1);
+          if (typeof left !== "number") return undefined;
+          const right = evalNode(operands[first + 1], depth + 1);
+          if (typeof right !== "number") return undefined;
+          const sum = left + right;
+          return isTlcInteger(sum) ? sum : undefined;
+        }
+        if (rawName === ":>") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== ":>") return undefined;
+          const first = firsts[node];
+          const domainKey = evalNode(operands[first], depth + 1);
+          if (domainKey === undefined) return undefined;
+          const rangeVal = evalNode(operands[first + 1], depth + 1);
+          if (rangeVal === undefined) return undefined;
+          isDeep = true;
+          return createFunction([[domainKey, rangeVal]]);
+        }
+        if (rawName === "@@") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "@@") return undefined;
+          const first = firsts[node];
+          const left = evalNode(operands[first], depth + 1);
+          if (left === undefined || !isFunctionValue(left)) return undefined;
+          const right = evalNode(operands[first + 1], depth + 1);
+          if (right === undefined || !isFunctionValue(right)) return undefined;
+          isDeep = true;
+          return combineFunctions(toFunctionRecord(left), toFunctionRecord(right));
+        }
+        return undefined;
+      }
+      if (count === 3 && rawName === "SubSeq") {
+        const key = resolveKey(nameId, rawName);
+        if (hasConstants && environment.constants.has(key)) return undefined;
+        const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+        if (environment.builtins.get(target)?.name !== "SubSeq") return undefined;
+        const first = firsts[node];
+        const seq = evalNode(operands[first], depth + 1);
+        if (typeof seq !== "object" || !(seq instanceof TextUnits)) return undefined;
+        const start = evalNode(operands[first + 1], depth + 1);
+        const end = evalNode(operands[first + 2], depth + 1);
+        if (typeof start !== "number" || typeof end !== "number") return undefined;
+        if (start < 0 || end < 0) return undefined;
+        if (start > end) return createTuple([]);
+        if (start < 1 || end > seq.length) return undefined;
+        return stringToUnits(seq.text.slice(start - 1, end));
+      }
+      return undefined;
+    }
+    if (kind === CODE_KINDS.Tuple) {
+      const first = firsts[node];
+      const count = counts[node];
+      // eslint-disable-next-line unicorn/no-new-array
+      const elements = new Array<Value>(count);
+      for (let index = 0; index < count; index++) {
+        const element = evalNode(operands[first + index], depth + 1);
+        if (element === undefined) return undefined;
+        if (typeof element === "object") isDeep = true;
+        elements[index] = element;
+      }
+      return createTuple(elements);
+    }
+    if (kind === CODE_KINDS.SetEnumeration) {
+      const first = firsts[node];
+      const count = counts[node];
+      if (count === 0) return EMPTY_SET;
+      // eslint-disable-next-line unicorn/no-new-array
+      const elements = new Array<Value>(count);
+      for (let index = 0; index < count; index++) {
+        const element = evalNode(operands[first + index], depth + 1);
+        if (element === undefined) return undefined;
+        if (typeof element === "object") isDeep = true;
+        elements[index] = element;
+      }
+      return createEnumeratedSet(elements);
+    }
+    if (kind === CODE_KINDS.Record) {
+      const first = firsts[node];
+      const count = counts[node];
+      // eslint-disable-next-line unicorn/no-new-array
+      const entries = new Array<[string, Value]>(count);
+      for (let index = 0; index < count; index++) {
+        const fieldNode = operands[first + index];
+        const fieldName = texts[names[fieldNode]];
+        const fieldValue = evalNode(operands[firsts[fieldNode]], depth + 1);
+        if (fieldValue === undefined) return undefined;
+        if (typeof fieldValue === "object") isDeep = true;
+        entries[index] = [fieldName, fieldValue];
+      }
+      return createRecord(entries);
+    }
+    return undefined;
+  };
+
+  const value = evalNode(stored.bodyNodes[lazyStored.tree], 0);
+  return value === undefined ? undefined : { value, isDeep };
+};
 
 const evaluateAtStartup = (
   definition: Definition,
@@ -1567,6 +1857,24 @@ const evaluateAtStartup = (
   environment: Environment,
   enumerateCompiled?: StartupEnumerator,
 ) => {
+  if (
+    definition.kind === "Operator" &&
+    definition.params.length === 0 &&
+    environment.coverage === undefined
+  ) {
+    const lazyStored = getLazyStoredBody(definition);
+    if (lazyStored !== undefined) {
+      const direct = evaluateStoredConstant(definition, lazyStored, environment);
+      if (direct !== undefined) {
+        if (direct.isDeep) normalizeDeeply(direct.value);
+        markNormalized(direct.value);
+        environment.startupValues[definitionId] = direct.value;
+        environment.preparedStartup[definitionId] = undefined;
+        environment.releaseExportInput?.(definition);
+        return;
+      }
+    }
+  }
   const context = { environment, scope: undefined, state: EMPTY_STATE, next: undefined };
   const value = environment.runtime.evaluateAtStartup(() => {
     const startup = toStartupValue(
@@ -1595,7 +1903,7 @@ const evaluateAtStartup = (
 const getPendingSubstitute = (substitute: StartupSubstitute, environment: Environment) => {
   const definitionId = environment.facts.ids.get(substitute.definition);
   return definitionId !== undefined &&
-    environment.deferredStartup.get(substitute.definition) !== "withheld" &&
+    environment.deferredStartup.states[definitionId] !== DEFERRED_WITHHELD &&
     ((environment.startupValues[definitionId] === undefined &&
       environment.preparedStartup[definitionId] === undefined) ||
       isReevaluationShown(substitute.definition, environment))
@@ -1609,7 +1917,7 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
   if (!isEvaluatedAtStartup(definition, environment)) return undefined;
   const definitionId = environment.facts.ids.get(definition);
   return definitionId !== undefined &&
-    environment.deferredStartup.get(definition) !== "withheld" &&
+    environment.deferredStartup.states[definitionId] !== DEFERRED_WITHHELD &&
     ((environment.startupValues[definitionId] === undefined &&
       environment.preparedStartup[definitionId] === undefined) ||
       (entry.isOverride && isReevaluationShown(definition, environment)))
@@ -1671,10 +1979,15 @@ export const evaluateStartupDefinitions = (
   options: StartupOptions = {},
 ) => {
   const isShown = createStartupShown(environment);
-  const isDeferred = (definition: Definition) =>
-    options.isDeferring !== false &&
-    environment.runtimeModules.has(getBodyModule(definition) ?? "") &&
-    !isShown(definition);
+  const isDeferred = (definition: Definition) => {
+    if (options.isDeferring === false) return false;
+    const module = getBodyModule(definition) ?? "";
+    return (
+      (environment.runtimeModules.has(module) ||
+        (module === "ProgramCode" && environment.runtimeModules.size > 0)) &&
+      !isShown(definition)
+    );
+  };
   for (const module of modules) {
     for (const substitute of module.substitutes) {
       const definitionId = getPendingSubstitute(substitute, environment);
@@ -1691,15 +2004,42 @@ export const evaluateStartupDefinitions = (
         );
       }
     }
-    for (const entry of module.definitions) {
+    if (options.isDeferring !== false && module.deferredIds !== undefined) {
+      const deferredIds = module.deferredIds;
+      const states = environment.deferredStartup.states;
+      const startupValues = environment.startupValues;
+      const preparedStartup = environment.preparedStartup;
+      let added = 0;
+      for (let index = 0; index < deferredIds.length; index++) {
+        const id = deferredIds[index];
+        if (
+          states[id] === DEFERRED_NONE &&
+          startupValues[id] === undefined &&
+          preparedStartup[id] === undefined
+        ) {
+          states[id] = DEFERRED_PENDING;
+          added++;
+        }
+      }
+      environment.deferredStartup.count += added;
+    }
+    const entries =
+      options.isDeferring === false && module.getOrderedDefinitions !== undefined
+        ? module.getOrderedDefinitions()
+        : module.definitions;
+    const deferredStates = environment.deferredStartup.states;
+    for (const entry of entries) {
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
       if (
         !entry.isOverride &&
-        (environment.deferredStartup.has(definition) || isDeferred(definition))
+        (deferredStates[definitionId] !== DEFERRED_NONE || isDeferred(definition))
       ) {
-        environment.deferredStartup.set(definition, "deferred");
+        if (deferredStates[definitionId] === DEFERRED_NONE) {
+          deferredStates[definitionId] = DEFERRED_PENDING;
+          environment.deferredStartup.count++;
+        }
         continue;
       }
       try {
@@ -4251,6 +4591,7 @@ export const getFunctionBuilder = (
   const evaluateBody = getEvaluator(expression.body, environment);
   const coverage = environment.coverage;
   let drawn = 0;
+  let isNormalizing = false;
   const body = coverage
     ? (context: Context) => {
         drawn++;
@@ -4276,7 +4617,9 @@ export const getFunctionBuilder = (
         return createLazy(domain, context);
       }
       const keys = getFunctionDomain(domain, false);
-      return createConstructedFunction(domain, keys, keys.map(evaluateAt));
+      const values = keys.map(evaluateAt);
+      isNormalizing = true;
+      return createConstructedFunction(domain, keys, values);
     }
     const domains = getParameterDomains(bounds, domain);
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {
@@ -4299,6 +4642,7 @@ export const getFunctionBuilder = (
       pairs.push([key, body(withScope(context, scope))]);
       return false;
     });
+    isNormalizing = true;
     return hasLazyKeys(domain) || hasTypedModelValues()
       ? sortLikeFcnRcdValue(
           pairs.map((pair) => pair[0]),
@@ -4343,21 +4687,24 @@ export const getFunctionBuilder = (
       throw error;
     }
   };
-  // TLC's toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it.
+  // TLC's toFcnRcd charges each domain element it draws, so a body that fails keeps the charges before it, and it charges the whole function before it normalizes it.
   const buildCharged = (
     domain: Value,
     context: Context,
-    chargeFailure: (drawn: number) => void,
+    chargeFailure: (drawn: number | undefined) => void,
   ) => {
     const outer = drawn;
+    const outerNormalizing = isNormalizing;
     drawn = 0;
+    isNormalizing = false;
     try {
       return build(domain, context);
     } catch (error) {
-      if (drawn > 0) chargeFailure(drawn);
+      if (drawn > 0) chargeFailure(isNormalizing ? undefined : drawn);
       throw error;
     } finally {
       drawn = outer;
+      isNormalizing = outerNormalizing;
     }
   };
   return { build, createLazy, buildCharged };
@@ -4458,6 +4805,7 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
+  const isTraced = environment.callStack !== undefined;
   return (context) => {
     let current = evaluateFunction(context);
     for (const item of updates) {
@@ -4479,6 +4827,7 @@ const compileExcept = (
         );
       });
       if (!isFound) warnExceptMissed(expression, context);
+      else if (isTraced) current = copyExceptPath(current, keys, 0);
     }
     return current;
   };

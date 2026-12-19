@@ -2,10 +2,11 @@ import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import { fileSystem } from "../file-system";
 import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
+  EXIT_STATUS,
   MODULE_UNCAUGHT_LOCATION,
   TRACE_UNCAUGHT_HINT,
   UNCAUGHT_EXCEPTION_EXIT_CODE,
@@ -144,12 +145,52 @@ const getMissingRequireText = (text: string) => {
   }
 };
 
-const getAssertText = (message: string) =>
-  message
+const getTlcText = (text: string) =>
+  text.replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+
+const getAssertText = (message: string) => {
+  const quoted = message
     .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1)
-    ?.slice(0, -1)
-    .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+    .at(1);
+  return quoted === undefined ? undefined : getTlcText(quoted.slice(0, -1));
+};
+
+const VIOLATION =
+  /^\[ ?function \|-> "((?:[^"\\]|\\.)*)", arguments \|-> (.*), at \|-> "((?:[^"\\]|\\.)*):(\d+)" ?\]$/;
+
+const QUOTED = /^"((?:[^"\\]|\\.)*)"$/;
+
+const getGithubData = (text: string) =>
+  text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+
+const getGithubProperty = (text: string) =>
+  getGithubData(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
+
+interface CheckedFile {
+  path: string;
+  printed: readonly string[];
+  exitCode: number;
+}
+
+export const getGithubAnnotations = (checked: CheckedFile, directory: string) => {
+  const failures = checked.printed.flatMap((line, index) => {
+    const violation = VIOLATION.exec(
+      line.replace(/("(?:[^"\\]|\\.)*")|\s+/g, (_value, quoted?: string) => quoted ?? " "),
+    );
+    const message = index === 0 ? null : QUOTED.exec(checked.printed[index - 1]);
+    if (violation === null || message === null) return [];
+    const name = getTlcText(violation[1]);
+    const file = relative(directory, resolve(directory, getTlcText(violation[3])));
+    return [
+      `::error file=${getGithubProperty(file)},line=${violation[4]},title=${getGithubProperty(`tla-ts: ${name}`)}::${getGithubData(`${getTlcText(message[1])}\nArguments: ${violation[2]}`)}`,
+    ];
+  });
+  return failures.length > 0 || checked.exitCode === EXIT_STATUS.success
+    ? failures
+    : [
+        `::error file=${getGithubProperty(relative(directory, resolve(directory, checked.path)))},title=tla-ts::tla-ts stops with exit status ${checked.exitCode}. The job log has its output.`,
+      ];
+};
 
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
@@ -264,6 +305,25 @@ NodeErrorStack(s, v) ==
   IN IF IsAbrupt(h) THEN Empty
      ELSE IF t.limit < 1 THEN Val(h).value
      ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, TraceTop(t), TraceFrames(t, FALSE)).count = 1 THEN N("\n    at ") ELSE <<>>)
+NodeIsKeyStart(c) == (c >= 65 /\ c <= 90) \/ (c >= 97 /\ c <= 122) \/ c = 95
+NodeIsPlain(u) == Len(u) <= 10000 /\ \A i \in DOMAIN u : u[i] >= 32 /\ u[i] # 39 /\ u[i] # 92 /\ ~(u[i] >= 127 /\ u[i] <= 159) /\ ~(u[i] >= 55296 /\ u[i] <= 57343)
+NodeInspectKey(k, d) ==
+  CASE ~IsString(k) \/ k = SV("__proto__") \/ ~NodeIsPlain(k.value) -> Empty
+    [] d.enumerable = False -> <<91>> \o k.value \o <<93>>
+    [] k.value # <<>> /\ NodeIsKeyStart(k.value[1]) /\ (\A i \in DOMAIN k.value : NodeIsKeyStart(k.value[i]) \/ (k.value[i] >= 48 /\ k.value[i] <= 57)) -> k.value
+    [] OTHER -> <<39>> \o k.value \o <<39>>
+NodeInspectValue(v) ==
+  CASE IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
+    [] v.type = "number" /\ v.value = NegZero -> N("-0")
+    [] v.type = "bigint" -> PrimitiveToUnits(v) \o N("n")
+    [] v.type \in {"number", "boolean", "undefined", "null"} -> PrimitiveToUnits(v)
+    [] OTHER -> Empty
+NodeInspectEntry(k, d) ==
+  IF ~IsDataDescriptor(d) \/ NodeInspectKey(k, d) = Empty \/ NodeInspectValue(d.value) = Empty THEN Empty
+  ELSE NodeInspectKey(k, d) \o N(": ") \o NodeInspectValue(d.value)
+RECURSIVE NodeJoinEntries(_, _)
+NodeJoinEntries(entries, separator) ==
+  IF Len(entries) = 1 THEN Head(entries) ELSE Head(entries) \o separator \o NodeJoinEntries(Tail(entries), separator)
 NodeErrorText(s, v) ==
   LET o == O(s, v)
       own == OrdinaryGetOwnProperty(o, SV("stack"))
@@ -281,19 +341,27 @@ NodeErrorText(s, v) ==
       tag == IF ~IsString(tagged) \/ (ownTag # Absent /\ ownTag.enumerable = True) THEN <<>> ELSE tagged.value
       keys == OwnKeysOf(o)
       isHidden(k) ==
-        LET d == o.props[PropBucket(k)][k] IN
-        /\ k \notin {SV("cause"), SV("errors"), SV("error"), SV("suppressed")}
-        /\ (d.enumerable = False
-            \/ k = SV("stack")
-            \/ (k = SV("message") /\ (~IsString(m) \/ NodeIncludes(stack, message)))
-            \/ (k = SV("name") /\ (~IsString(n) \/ NodeIncludes(stack, name))))
+        \/ OrdinaryGetOwnProperty(o, k).enumerable = False
+        \/ k = SV("stack")
+        \/ (k = SV("message") /\ (~IsString(m) \/ NodeIncludes(stack, message)))
+        \/ (k = SV("name") /\ (~IsString(n) \/ NodeIncludes(stack, name)))
+      isAppended(k) ==
+        LET d == OrdinaryGetOwnProperty(o, k)
+        IN d # Absent /\ d.enumerable = False /\ (k # SV("errors") \/ ~IsDataDescriptor(d) \/ IsObject(d.value))
+      shown == SelectSeq(keys, LAMBDA k : ~isHidden(k))
+               \o SelectSeq(<<SV("cause"), SV("errors"), SV("error"), SV("suppressed")>>, isAppended)
+      entries == [i \in DOMAIN shown |-> NodeInspectEntry(shown[i], OrdinaryGetOwnProperty(o, shown[i]))]
       constructor == NodeConstructorName(s, v, v)
-  IN IF ~(\A i \in DOMAIN keys : isHidden(keys[i])) \/ constructor = Empty THEN Empty ELSE
+  IN IF (\E i \in DOMAIN entries : entries[i] = Empty) \/ constructor = Empty THEN Empty ELSE
   LET improved == NodeImproveStack(stack, constructor, name, tag)
       found == IF message = <<>> THEN -1 ELSE StringIndexOf(improved, message, 0)
       pos == IF found <= 0 THEN 0 ELSE found + Len(message)
       start == StringIndexOf(improved, N("\n    at"), pos)
-  IN IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+      base == IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+      line == NodeJoinEntries(entries, N(", "))
+  IN base \o CASE entries = <<>> -> <<>>
+               [] start = -1 /\ ~NodeIncludes(base, <<10>>) /\ Len(base) + Len(line) + 13 <= 80 -> N(" { ") \o line \o N(" }")
+               [] OTHER -> N(" {\n  ") \o NodeJoinEntries(entries, N(",\n  ")) \o N("\n}")
 NodeJsonIsLineEnd(units, k) == units[k] \in {10, 8232, 8233} \/ (units[k] = 13 /\ ~(k < Len(units) /\ units[k + 1] = 10))
 RECURSIVE NodeJsonLineStart(_, _)
 NodeJsonLineStart(units, k) == IF k = 0 \/ NodeJsonIsLineEnd(units, k) THEN k ELSE NodeJsonLineStart(units, k - 1)
@@ -633,13 +701,14 @@ const compileJsTlaEntry = async (
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
   const script = getScriptEntry(sourceFile);
-  if (script === undefined) rejectModuleEntry(source, path, system);
+  if (script === undefined) rejectModuleEntry(source, path, system, text);
   const model =
     script ??
     (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
       ...options,
       system,
       releaseParsedFiles,
+      compiledText: text,
     });
   const spec = model.isScript
     ? compileToJsTla(source, path, runtime, {
@@ -736,14 +805,9 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
   if (snippet === undefined) {
     throw new TlaTypeScriptError(`tla-ts can't print Node's code frame for ${error.message}`);
   }
-  const ts = (await import("@typescript/typescript6")).default;
-  const isModule =
-    ts.getImpliedNodeFormatForFile(realPath, undefined, ts.sys, {
-      moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    }) === ts.ModuleKind.ESNext;
   const line = text.slice(0, error.start).split("\n").length;
   const location = `${pathToFileURL(realPath).href}:${line}`;
-  const message = `${isModule ? `${MODULE_UNCAUGHT_LOCATION}\n\n` : ""}${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
+  const message = `${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
   return compileNodeExit(path, message);
 };
 

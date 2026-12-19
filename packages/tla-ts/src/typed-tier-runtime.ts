@@ -137,9 +137,11 @@ export interface CompiledSpec {
   encode: (state: Plain[], arena: Arena) => void;
   hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
   createFastEmit?: (context: FastEmitContext) => (successor: Plain[], isUnchanged: boolean) => void;
+  createFastNext?: (context: FastEmitContext) => (state: Plain[]) => void;
   createWorkerEmit?: (
     context: WorkerEmitContext,
   ) => (successor: Plain[], isUnchanged: boolean) => void;
+  createWorkerNext?: (context: WorkerEmitContext) => (state: Plain[]) => void;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   // The smallest image of a state, in the order TLC compares states in.
@@ -1822,8 +1824,17 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     growRecords: growSharedWords,
     growBytes: growSharedBytes,
   };
+  const createWorkerNext = compiled.createWorkerNext;
+  const fastWorkerNext =
+    worker.isEncoded &&
+    !hasModelConstraints &&
+    !hasActionProperties &&
+    createWorkerNext !== undefined
+      ? createWorkerNext(workerCtx)
+      : undefined;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
+    fastWorkerNext === undefined &&
     worker.isEncoded &&
     !hasModelConstraints &&
     !hasActionProperties &&
@@ -1941,7 +1952,8 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
         records.data[head] = words[0];
         records.data[head + 1] = words[1];
         records.size = head + 4;
-        compiled.next(state, stepEmit);
+        if (fastWorkerNext !== undefined) fastWorkerNext(state);
+        else compiled.next(state, stepEmit);
         if (workerCtx.successors === 0 && worker.isDeadlockChecked) workerCtx.isFailed = true;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - 4) / 3;

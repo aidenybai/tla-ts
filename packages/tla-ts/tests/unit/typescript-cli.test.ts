@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -89,7 +90,7 @@ describe("the CLI with TypeScript files", () => {
     expect(readdirSync(directory)).toEqual(files);
   });
 
-  it.skip("checks a file of JSX", () => {
+  it("checks a file of JSX", () => {
     const directory = copyFixtures("passing");
     cpSync(join(FIXTURES, "../jsx/likes.tsx"), join(directory, "likes.tsx"));
     const result = runCli(directory, ["likes.tsx"]);
@@ -291,6 +292,33 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain('"flip 2"');
     });
+  });
+
+  it("keeps the symbol id in a field name after importing an unused function", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      '{"compilerOptions":{"strict":true,"module":"nodenext","types":[],"allowImportingTsExtensions":true,"noEmit":true}}\n',
+    );
+    writeFileSync(
+      join(directory, "parameters.ts"),
+      "export function make(point: number): 0 {\n  return 0;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "types.ts"),
+      "declare const token: unique symbol;\nexport interface Item {\n  readonly [token]: boolean;\n}\n",
+    );
+    writeFileSync(
+      join(directory, "check.ts"),
+      'import "./parameters.ts";\nimport type { Item } from "./types.ts";\nexport const inspect = (item: Item): 0 => 0;\nexport const answer = (): 0 => 0;\n',
+    );
+    expect(runNode(directory, "check.ts").status).toBe(0);
+    const result = runCli(directory, ["check.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "tla-ts calls no inspect: its parameter item takes values it can't list: Item isn't finite: TLA+ can't name the field __@token@14\n",
+    );
   });
 
   describe("names the union that holds itself when another union first reaches its member", () => {
@@ -1199,7 +1227,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       const result = runCli(directory, ["-strictThrows", "three.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain(
-        '"first throws: first 1"\n[function |-> "first", arguments |-> <<1>>]\n"second throws: second false"\n[function |-> "second", arguments |-> <<FALSE>>]\n',
+        '"first throws: first 1"\n[function |-> "first", arguments |-> <<1>>, at |-> "three.ts:1"]\n"second throws: second false"\n[function |-> "second", arguments |-> <<FALSE>>, at |-> "three.ts:5"]\n',
       );
       expect(result.stdout).not.toContain("third throws");
       expect(result.stdout).toContain('the second argument was:\n"first 1"');
@@ -1916,6 +1944,265 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     });
   });
 
+  describe("notes where a function returns a value outside its declared return type", () => {
+    const getReturned = (directory: string, file: string, call: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import * as module from "./${file}"; console.log(JSON.stringify(module.${call}) ?? "undefined");`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it.each([
+      [
+        "first.ts",
+        "export const first = (xs: string[]): string => xs[0];\n",
+        "first([])",
+        "undefined",
+        '"first returns undefined, outside its declared return type string"',
+      ],
+      [
+        "point.ts",
+        "export interface Point { x: number; y: number }\nexport const point = (x: number): Point => ({ x }) as Point;\n",
+        "point(-3)",
+        '{"x":-3}',
+        '"point returns an object, outside its declared return type Point"',
+      ],
+      [
+        "pick.ts",
+        'export const pick = (x: string): "a" | "b" => x as "a" | "b";\n',
+        'pick("")',
+        '""',
+        '"pick returns \\"\\", outside its declared return type \\"a\\" | \\"b\\""',
+      ],
+      [
+        "first.js",
+        "/** @param {string[]} xs @returns {string} */\nexport const first = (xs) => xs[0];\n",
+        "first([])",
+        "undefined",
+        '"first returns undefined, outside its declared return type string"',
+      ],
+    ])("agrees with Node on %s", (file, source, call, returned, shown) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), source);
+      expect(getReturned(directory, file, call)).toBe(returned);
+      const result = runCli(directory, [file]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(shown);
+    });
+
+    const CHANNEL = `const TypeId = "~channel";
+export interface Variance<Out, Done> {
+  readonly _Out: (_: never) => Out;
+  readonly _OutDone: (_: never) => Done;
+}
+export interface Channel<Out, Done> {
+  readonly [TypeId]: Variance<Out, Done>;
+}
+const ChannelProto = { [TypeId]: { _Out: (value: never) => value } };
+export const channel = (tag: "a" | "b"): Channel<string, number> =>
+  Object.assign(Object.create(ChannelProto), { tag });
+`;
+
+    it.each([
+      [
+        "channel.ts",
+        CHANNEL,
+        "channel",
+        '"_OutDone" in channel("a")["~channel"]',
+        "false",
+        '"channel returns an object, outside its declared return type Channel<string, number>"',
+      ],
+      [
+        "logger.ts",
+        `const TypeId = "~logger";
+export interface Logger {
+  readonly [TypeId]: typeof TypeId;
+  log(message: string): string;
+}
+const LoggerProto = {
+  [TypeId]: { _Message: (value: unknown) => value },
+  log(message: string) {
+    return message;
+  },
+};
+export const logger = (prefix: "a" | "b"): Logger => Object.assign(Object.create(LoggerProto), { prefix });
+`,
+        "logger",
+        'typeof logger("a")["~logger"]',
+        "object",
+        '"logger returns an object, outside its declared return type Logger"',
+      ],
+      [
+        "bytes.ts",
+        `const TypeId = "~brand";
+export interface Brand<in out Key extends string> {
+  readonly [TypeId]: { readonly [K in Key]: Key };
+}
+export type Bytes = bigint & Brand<"Bytes">;
+export const bytes = (count: 1 | 2): Bytes => BigInt(count) as Bytes;
+`,
+        "bytes",
+        'typeof bytes(1) + " " + ("~brand" in Object(bytes(1)))',
+        "bigint false",
+        '"bytes returns a BigInt, outside its declared return type Bytes"',
+      ],
+    ])(
+      "notes %s, whose prototype or cast leaves its declared type unmet",
+      (file, source, imported, probe, probed, shown) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, file), source);
+        const node = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            `import { ${imported} } from "./${file}"; console.log(${probe});`,
+          ],
+          { cwd: directory, encoding: "utf8" },
+        );
+        expect(node.stdout.trim()).toBe(probed);
+        const result = runCli(directory, [file]);
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain(shown);
+      },
+    );
+
+    it("fails a function that reads a property its type declares but its value lacks", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "channel.ts"),
+        `${CHANNEL}export const done = (tag: "a" | "b"): number => channel(tag)["~channel"]._OutDone(undefined as never);\n`,
+      );
+      const result = runCli(directory, ["channel.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"done throws: TypeError');
+    });
+
+    it("passes a function whose declared return type allows what it returns", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "kept.ts"),
+        `export class Counter {
+  count = 0;
+  get double(): number { return this.count * 2; }
+}
+export type Tree = { value: number; children: Tree[] };
+export const maybe = (xs: string[]): string | undefined => xs[0];
+export const counter = (count: number): Counter => Object.assign(new Counter(), { count });
+export const leaf = (value: number): Tree => ({ value, children: [{ value, children: [] }] });
+export const pair = (x: string): [string, ...number[]] => [x, x.length];
+export const table = (x: string): Map<string, number> => new Map([[x, 1]]);
+export const same = <T>(x: T): T => x;
+`,
+      );
+      const result = runCli(directory, ["kept.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("passes a primitive that its declared object type allows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "primitive.ts"),
+        `export const loose = (value: number): {} => value;
+export const present = <A>(value: A): NonNullable<A> | undefined => value ?? undefined;
+export const letters = (text: string): Iterable<string> => text;
+export const sized = (text: string): { readonly length: number } => text;
+export const boxed = (flag: boolean): Object => flag;
+`,
+      );
+      const result = runCli(directory, ["primitive.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("passes a value that a type predicate refines", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "maybe.ts"),
+        `export class None {
+  readonly tag = "none";
+}
+export class Some<A> {
+  readonly tag = "some";
+  readonly value: A;
+  constructor(value: A) {
+    this.value = value;
+  }
+}
+export type Maybe<A> = None | Some<A>;
+export const refine = <A, B extends A>(self: A, refinement: (a: A) => a is B): Maybe<B> =>
+  refinement(self) ? new Some(self) : new None();
+export const flatten = <A>(self: Maybe<Maybe<A>>): Maybe<A> => (self instanceof Some ? self.value : self);
+`,
+      );
+      const result = runCli(directory, ["maybe.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("type predicates as the type tests they declare");
+    });
+
+    it("keeps a missing property out of what a type predicate declares", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "named.ts"),
+        `export interface Named {
+  readonly name: string;
+}
+export const describe = (
+  value: 1 | 2,
+  isNamed: (value: 1 | 2) => value is (1 | 2) & Named,
+): "anonymous" => (isNamed(value) ? "named" : "anonymous") as "anonymous";
+`,
+      );
+      const result = runCli(directory, ["named.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("type predicates as the type tests they declare");
+      expect(result.stdout).not.toContain("outside its declared return type");
+    });
+  });
+
+  describe("prints a GitHub annotation for each failing export with -github", () => {
+    it("points at the export's own file and line, through a re-export", () => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "lib"));
+      writeFileSync(
+        join(directory, "lib", "first.ts"),
+        "\nexport const first = (xs: string[]): number => xs[0].length;\n",
+      );
+      writeFileSync(
+        join(directory, "entry.ts"),
+        'export { first } from "./lib/first.ts";\nexport const shout = (text: string) => `${text.toUpperCase()}, now`;\n',
+      );
+      const result = runCli(directory, ["-github", "entry.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout.split("\n").filter((line) => line.startsWith("::"))).toEqual([
+        "::error file=lib/first.ts,line=2,title=tla-ts%3A first::first throws: TypeError: Cannot read properties of undefined (reading 'length')%0AArguments: <<<<>>>>",
+      ]);
+    });
+
+    it("points at a spec that stops without a failing export", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "broken.ts"), "export const broken = (x: string) => x +;\n");
+      const result = runCli(directory, ["-github", "broken.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout.split("\n").filter((line) => line.startsWith("::"))).toEqual([
+        `::error file=broken.ts,title=tla-ts::tla-ts stops with exit status ${result.status}. The job log has its output.`,
+      ]);
+    });
+
+    it("prints none for a spec that passes", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "same.ts"), "export const same = (x: string): string => x;\n");
+      const result = runCli(directory, ["-github", "same.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).not.toContain("::error");
+    });
+  });
+
   describe("checks a module without state whose function changes only its argument, without a deadlock", () => {
     const getModel = (length: number) =>
       `export const push = (items: number[], item: 0 | 1): void => {\n  items.push(item);\n  const last = (items.length === ${length} && item === 1 ? undefined : { item }) as { item: number };\n  last.item += 1;\n};\n`;
@@ -2200,7 +2487,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     const result = runCli(directory, ["pick.ts"]);
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(
-      `"pick throws: ${fault}"\n[function |-> "pick", arguments |-> <<"b", 2>>]\n`,
+      `"pick throws: ${fault}"\n[function |-> "pick", arguments |-> <<"b", 2>>, at |-> "pick.ts:2"]\n`,
     );
   });
 
@@ -2352,7 +2639,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     const result = runCli(directory, ["use.ts"]);
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(
-      `"use throws: ${fault}"\n[function |-> "use", arguments |-> <<Undefined>>]\n`,
+      `"use throws: ${fault}"\n[function |-> "use", arguments |-> <<Undefined>>, at |-> "use.ts:2"]\n`,
     );
   });
 
@@ -2394,6 +2681,64 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     expect(result.stdout).toContain(
       `"use throws: TypeError: Cannot read properties of undefined (reading 'run')"`,
     );
+  });
+
+  it("builds a value with a factory whose type argument is a member of a type parameter's constraint", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export type Kind = "directed" | "undirected";\nexport interface Graph<out N, T extends Kind = "directed"> extends Iterable<N> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<N>;\n}\nexport const directed = <N>(): Graph<N, "directed"> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const size = <N, T extends Kind>(graph: Graph<N, T>) =>\n  (graph.edges.length === 0 ? undefined : graph)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { directed, size } from "./graph.ts";\ntry {\n  size(directed());\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain("tla-ts calls size with Graph<N, T> := directed()\n");
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("builds a value with a factory whose type parameter's constraint holds the wanted type argument", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export type Kind = "directed" | "undirected";\nexport interface Graph<T extends Kind> extends Iterable<number> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<number>;\n}\nexport interface MutableGraph<in out T extends Kind> extends Iterable<number> {\n  readonly type: T;\n  readonly edges: Array<number>;\n}\nexport const directed = (): Graph<"directed"> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const beginMutation = <T extends Kind>(graph: Graph<T>): MutableGraph<T> => ({\n  type: graph.type,\n  edges: [...graph.edges],\n  *[Symbol.iterator]() {},\n});\nexport const size = <T extends Kind>(mutable: MutableGraph<T>) =>\n  (mutable.edges.length === 0 ? undefined : mutable)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { beginMutation, directed, size } from "./graph.ts";\ntry {\n  size(beginMutation(directed()));\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls size with Graph<T> := directed(); MutableGraph<T> := beginMutation(graph)\n",
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("builds a value with a factory that returns it through a type alias", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "graph.ts"),
+      'export interface Graph<out N, T extends "directed" | "undirected"> extends Iterable<N> {\n  readonly type: T;\n  readonly edges: ReadonlyArray<N>;\n}\nexport type DirectedGraph<N> = Graph<N, "directed">;\nexport const directed = <N>(): DirectedGraph<N> => ({\n  type: "directed",\n  edges: [],\n  *[Symbol.iterator]() {},\n});\nexport const size = (graph: Graph<number, "directed">) =>\n  (graph.edges.length === 0 ? undefined : graph)!.edges.length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { directed, size } from "./graph.ts";\ntry {\n  size(directed());\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["graph.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls size with Graph<number, "directed"> := directed()\n',
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
   });
 
   describe("builds a value with a module's other factories where one of them always throws", () => {
@@ -2899,7 +3244,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
 
     it("rejects another result", () => {
       const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "values.mjs"), getScript(20_000));
+      writeFileSync(join(directory, "values.mjs"), getScript(24_000));
       expect(runNode(directory, "values.mjs").status).toBe(0);
       const result = runLimited(directory, "values.mjs");
       expect(result.status).toBe(255);
@@ -2911,7 +3256,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     it("keeps the files a shared group checked before it ran out of the heap", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "small.mjs"), getScript(10));
-      writeFileSync(join(directory, "large.mjs"), getScript(20_000));
+      writeFileSync(join(directory, "large.mjs"), getScript(24_000));
       writeFileSync(join(directory, "late.mjs"), getScript(10));
       const result = spawnSync(
         process.execPath,

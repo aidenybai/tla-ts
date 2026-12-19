@@ -5,6 +5,82 @@ import { isJavaScriptFile } from "./context";
 import { hasNonErasableSyntax } from "./spec/strip-types";
 import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
+const {
+  isArrowFunction,
+  isBinaryExpression,
+  isBindingElement,
+  isBlock,
+  isBreakOrContinueStatement,
+  isCallSignatureDeclaration,
+  isClassDeclaration,
+  isClassExpression,
+  isClassLike,
+  isConditionalExpression,
+  isDecorator,
+  isEnumDeclaration,
+  isEnumMember,
+  isExportAssignment,
+  isExportDeclaration,
+  isExportSpecifier,
+  isForInStatement,
+  isForOfStatement,
+  isFunctionDeclaration,
+  isFunctionExpression,
+  isFunctionLike,
+  isGetAccessorDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isImportEqualsDeclaration,
+  isImportSpecifier,
+  isImportTypeNode,
+  isInterfaceDeclaration,
+  isIntersectionTypeNode,
+  isJsxAttribute,
+  isJsxClosingElement,
+  isJsxElement,
+  isJsxFragment,
+  isJsxOpeningElement,
+  isJsxSelfClosingElement,
+  isLabeledStatement,
+  isLiteralTypeNode,
+  isMetaProperty,
+  isMethodDeclaration,
+  isMethodSignature,
+  isModuleDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNamespaceExport,
+  isNamespaceImport,
+  isNoSubstitutionTemplateLiteral,
+  isNumericLiteral,
+  isParameter,
+  isParenthesizedExpression,
+  isParenthesizedTypeNode,
+  isPostfixUnaryExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignature,
+  isQualifiedName,
+  isReturnStatement,
+  isSetAccessorDeclaration,
+  isShorthandPropertyAssignment,
+  isStringLiteral,
+  isTypeAliasDeclaration,
+  isTypeLiteralNode,
+  isTypeParameterDeclaration,
+  isTypeReferenceNode,
+  isUnionTypeNode,
+  isVariableDeclaration,
+  isVariableDeclarationList,
+  isVariableStatement,
+} = ts;
+
+const SK = ts.SyntaxKind;
+const NF = ts.NodeFlags;
+const forEachChild = ts.forEachChild;
+
 const COMPILER_OPTIONS: ts.CompilerOptions = {
   strict: true,
   noEmit: true,
@@ -40,16 +116,16 @@ interface SourceRedirectingHost {
 
 const isTypeImport = (literal: ts.StringLiteralLike) => {
   const parent = literal.parent;
-  const clause = ts.isImportDeclaration(parent) ? parent.importClause : undefined;
+  const clause = isImportDeclaration(parent) ? parent.importClause : undefined;
   const bindings = clause?.namedBindings;
   return (
-    (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)) ||
-    (ts.isExportDeclaration(parent) && parent.isTypeOnly) ||
+    (isLiteralTypeNode(parent) && isImportTypeNode(parent.parent)) ||
+    (isExportDeclaration(parent) && parent.isTypeOnly) ||
     (clause !== undefined &&
       (clause.isTypeOnly ||
         (clause.name === undefined &&
           bindings !== undefined &&
-          ts.isNamedImports(bindings) &&
+          isNamedImports(bindings) &&
           bindings.elements.length > 0 &&
           bindings.elements.every((element) => element.isTypeOnly))))
   );
@@ -478,59 +554,59 @@ const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
   let isSupported = true;
   const collectDecls = (node: ts.Node): void => {
     if (!isSupported) return;
-    if (ts.isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
+    if (isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
       isSupported = false;
       return;
     }
-    if (ts.isForOfStatement(node) && node.awaitModifier !== undefined) {
+    if (isForOfStatement(node) && node.awaitModifier !== undefined) {
       isSupported = false;
       return;
     }
-    if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
+    if (isVariableDeclarationList(node) && (node.flags & NF.Using) !== 0) {
       isSupported = false;
       return;
     }
-    if (ts.isDecorator(node) || ts.isMetaProperty(node)) {
+    if (isDecorator(node) || isMetaProperty(node)) {
       isSupported = false;
       return;
     }
     if (
-      ts.isVariableDeclaration(node) ||
-      ts.isParameter(node) ||
-      ts.isBindingElement(node) ||
-      ts.isFunctionDeclaration(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isClassDeclaration(node) ||
-      ts.isClassExpression(node) ||
-      ts.isInterfaceDeclaration(node) ||
-      ts.isTypeAliasDeclaration(node) ||
-      ts.isTypeParameterDeclaration(node) ||
-      ts.isEnumDeclaration(node) ||
-      ts.isEnumMember(node) ||
-      ts.isPropertyDeclaration(node) ||
-      ts.isPropertySignature(node) ||
-      ts.isPropertyAssignment(node) ||
-      ts.isShorthandPropertyAssignment(node) ||
-      ts.isMethodDeclaration(node) ||
-      ts.isMethodSignature(node) ||
-      ts.isGetAccessorDeclaration(node) ||
-      ts.isSetAccessorDeclaration(node)
+      isVariableDeclaration(node) ||
+      isParameter(node) ||
+      isBindingElement(node) ||
+      isFunctionDeclaration(node) ||
+      isFunctionExpression(node) ||
+      isClassDeclaration(node) ||
+      isClassExpression(node) ||
+      isInterfaceDeclaration(node) ||
+      isTypeAliasDeclaration(node) ||
+      isTypeParameterDeclaration(node) ||
+      isEnumDeclaration(node) ||
+      isEnumMember(node) ||
+      isPropertyDeclaration(node) ||
+      isPropertySignature(node) ||
+      isPropertyAssignment(node) ||
+      isShorthandPropertyAssignment(node) ||
+      isMethodDeclaration(node) ||
+      isMethodSignature(node) ||
+      isGetAccessorDeclaration(node) ||
+      isSetAccessorDeclaration(node)
     ) {
       const name = node.name;
-      if (name !== undefined && ts.isIdentifier(name)) localDecls.add(name.text);
-    } else if (ts.isLabeledStatement(node)) {
+      if (name !== undefined && isIdentifier(name)) localDecls.add(name.text);
+    } else if (isLabeledStatement(node)) {
       localDecls.add(node.label.text);
     }
-    ts.forEachChild(node, collectDecls);
+    forEachChild(node, collectDecls);
   };
   collectDecls(sourceFile);
   if (!isSupported) return false;
   let isCovered = true;
   const checkRefs = (node: ts.Node): void => {
     if (!isCovered) return;
-    if (ts.isTypeReferenceNode(node)) {
+    if (isTypeReferenceNode(node)) {
       const typeName = node.typeName;
-      if (ts.isQualifiedName(typeName)) {
+      if (isQualifiedName(typeName)) {
         isCovered = false;
         return;
       }
@@ -538,7 +614,7 @@ const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
         isCovered = false;
         return;
       }
-    } else if (ts.isPropertyAccessExpression(node)) {
+    } else if (isPropertyAccessExpression(node)) {
       const propName = node.name.text;
       if (!localDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
         isCovered = false;
@@ -546,28 +622,551 @@ const isCoveredByCorePrelude = (sourceFile: ts.SourceFile): boolean => {
       }
       checkRefs(node.expression);
       return;
-    } else if (ts.isIdentifier(node)) {
+    } else if (isIdentifier(node)) {
       const parent = node.parent;
       const isDeclOrLabel =
-        (ts.isPropertyAssignment(parent) && parent.name === node) ||
-        (ts.isPropertySignature(parent) && parent.name === node) ||
-        (ts.isPropertyDeclaration(parent) && parent.name === node) ||
-        (ts.isMethodDeclaration(parent) && parent.name === node) ||
-        (ts.isMethodSignature(parent) && parent.name === node) ||
-        (ts.isGetAccessorDeclaration(parent) && parent.name === node) ||
-        (ts.isSetAccessorDeclaration(parent) && parent.name === node) ||
-        (ts.isLabeledStatement(parent) && parent.label === node) ||
-        (ts.isBreakOrContinueStatement(parent) && parent.label === node) ||
-        (ts.isTypeReferenceNode(parent) && parent.typeName === node);
+        (isPropertyAssignment(parent) && parent.name === node) ||
+        (isPropertySignature(parent) && parent.name === node) ||
+        (isPropertyDeclaration(parent) && parent.name === node) ||
+        (isMethodDeclaration(parent) && parent.name === node) ||
+        (isMethodSignature(parent) && parent.name === node) ||
+        (isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (isLabeledStatement(parent) && parent.label === node) ||
+        (isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (isTypeReferenceNode(parent) && parent.typeName === node);
       if (!isDeclOrLabel && !localDecls.has(node.text) && !CORE_PRELUDE_GLOBALS.has(node.text)) {
         isCovered = false;
         return;
       }
     }
-    ts.forEachChild(node, checkRefs);
+    forEachChild(node, checkRefs);
   };
   checkRefs(sourceFile);
   return isCovered;
+};
+
+const FAST_IMPORT_DISQUALIFIER =
+  /\/\/\/\s*<reference\b|\bexport\b[^;\n]*\bfrom\b|\bdeclare\s+(?:global|module)\b|\bimport\s*\(/;
+
+const hasModifierKind = (node: ts.Node, kind: ts.SyntaxKind) => {
+  if (!ts.canHaveModifiers(node)) return false;
+  const modifiers = ts.getModifiers(node);
+  if (modifiers === undefined) return false;
+  for (let index = 0; index < modifiers.length; index++) {
+    if (modifiers[index].kind === kind) return true;
+  }
+  return false;
+};
+
+const isExplicitlyTypedFunction = (
+  node: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
+) => node.type !== undefined && node.parameters.every((parameter) => parameter.type !== undefined);
+
+const isSafeObjectPropsType = (node: ts.TypeNode): boolean => {
+  if (isParenthesizedTypeNode(node)) return isSafeObjectPropsType(node.type);
+  if (isTypeLiteralNode(node)) {
+    return node.members.every((member) => !isCallSignatureDeclaration(member));
+  }
+  if (isUnionTypeNode(node) || isIntersectionTypeNode(node)) {
+    return node.types.every(
+      (member) =>
+        member.kind === SK.UndefinedKeyword ||
+        (isLiteralTypeNode(member) && member.literal.kind === SK.NullKeyword) ||
+        isSafeObjectPropsType(member),
+    );
+  }
+  return false;
+};
+
+const isJsxNode = (node: ts.Expression): boolean => {
+  const inner = isParenthesizedExpression(node) ? node.expression : node;
+  return (
+    isJsxElement(inner) ||
+    isJsxSelfClosingElement(inner) ||
+    isJsxFragment(inner) ||
+    (isConditionalExpression(inner) && (isJsxNode(inner.whenTrue) || isJsxNode(inner.whenFalse))) ||
+    (isBinaryExpression(inner) &&
+      (inner.operatorToken.kind === SK.AmpersandAmpersandToken ||
+        inner.operatorToken.kind === SK.BarBarToken ||
+        inner.operatorToken.kind === SK.QuestionQuestionToken) &&
+      (isJsxNode(inner.left) || isJsxNode(inner.right)))
+  );
+};
+
+const isSafeReactReturnExpression = (node: ts.Expression): boolean => {
+  const inner = isParenthesizedExpression(node) ? node.expression : node;
+  if (
+    isJsxElement(inner) ||
+    isJsxSelfClosingElement(inner) ||
+    isJsxFragment(inner) ||
+    inner.kind === SK.NullKeyword ||
+    inner.kind === SK.TrueKeyword ||
+    inner.kind === SK.FalseKeyword ||
+    isStringLiteral(inner) ||
+    isNoSubstitutionTemplateLiteral(inner) ||
+    isNumericLiteral(inner) ||
+    (isIdentifier(inner) && inner.text === "undefined")
+  ) {
+    return true;
+  }
+  if (isConditionalExpression(inner)) {
+    return (
+      isSafeReactReturnExpression(inner.whenTrue) && isSafeReactReturnExpression(inner.whenFalse)
+    );
+  }
+  if (
+    isBinaryExpression(inner) &&
+    (inner.operatorToken.kind === SK.AmpersandAmpersandToken ||
+      inner.operatorToken.kind === SK.BarBarToken ||
+      inner.operatorToken.kind === SK.QuestionQuestionToken)
+  ) {
+    return (
+      (inner.operatorToken.kind === SK.AmpersandAmpersandToken &&
+        isSafeReactReturnExpression(inner.right)) ||
+      (isSafeReactReturnExpression(inner.left) && isSafeReactReturnExpression(inner.right))
+    );
+  }
+  return false;
+};
+
+const isUnambiguousJsxBody = (body: ts.ConciseBody): boolean => {
+  if (!isBlock(body)) return isJsxNode(body) && isSafeReactReturnExpression(body);
+  let hasJsx = false;
+  let isSafe = true;
+  const visit = (node: ts.Node): void => {
+    if (!isSafe) return;
+    if (isFunctionLike(node) || isClassLike(node)) return;
+    if (isReturnStatement(node)) {
+      const expression = node.expression;
+      if (expression !== undefined) {
+        if (!isSafeReactReturnExpression(expression)) {
+          isSafe = false;
+          return;
+        }
+        if (isJsxNode(expression)) hasJsx = true;
+      }
+      return;
+    }
+    if (node.kind <= SK.LastToken) return;
+    forEachChild(node, visit);
+  };
+  for (const statement of body.statements) visit(statement);
+  return isSafe && hasJsx;
+};
+
+const isSafeReactComponentFunction = (
+  node: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
+  isTsx: boolean,
+): boolean => {
+  if (!isTsx || node.type !== undefined) return false;
+  if (hasModifierKind(node, SK.AsyncKeyword)) return false;
+  if ("asteriskToken" in node && node.asteriskToken !== undefined) return false;
+  if (node.parameters.length > 1) return false;
+  if (node.parameters.length === 1) {
+    const param = node.parameters[0];
+    if (param.dotDotDotToken !== undefined || param.type === undefined) return false;
+    if (!isSafeObjectPropsType(param.type)) return false;
+  }
+  return node.body !== undefined && isUnambiguousJsxBody(node.body);
+};
+
+const hasCountedMutation = (body: ts.ConciseBody): boolean => {
+  let hasMutation = false;
+  const visit = (node: ts.Node): void => {
+    if (hasMutation || node.kind <= SK.LastToken) return;
+    if (
+      isForInStatement(node) ||
+      ((isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
+        (node.operator === SK.PlusPlusToken || node.operator === SK.MinusMinusToken)) ||
+      (isBinaryExpression(node) &&
+        (node.operatorToken.kind === SK.PlusEqualsToken ||
+          node.operatorToken.kind === SK.MinusEqualsToken))
+    ) {
+      hasMutation = true;
+      return;
+    }
+    forEachChild(node, visit);
+  };
+  visit(body);
+  return hasMutation;
+};
+
+const isSymmetricTypeAlias = (statement: ts.TypeAliasDeclaration): boolean =>
+  isUnionTypeNode(statement.type) &&
+  statement.type.types.length > 0 &&
+  statement.type.types.every(
+    (member) => isLiteralTypeNode(member) && isStringLiteral(member.literal),
+  );
+
+const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
+  if (sourceFile.typeReferenceDirectives.length > 0) return false;
+  const isTsx = /\.[jt]sx$/.test(sourceFile.fileName);
+  const importedNames = new Set<string>();
+  const localDecls = new Set<string>();
+  const exportedNames = new Set<string>();
+  const exportedNodes: ts.Node[] = [];
+  const relaxedExportedNodes: {
+    names: string[];
+    annotationNodes: ts.Node[];
+    node: ts.Node;
+    isComponent: boolean;
+  }[] = [];
+  const typeNodes: ts.Node[] = [];
+  const explicitDecls: { names: string[]; annotationNodes: ts.Node[] }[] = [];
+  const unannotatedDecls: { names: string[]; node: ts.Node }[] = [];
+  let hasSymmetricCandidate = false;
+  let hasComponentExport = false;
+
+  for (const statement of sourceFile.statements) {
+    if (isImportDeclaration(statement)) {
+      const specifier = statement.moduleSpecifier;
+      const clause = statement.importClause;
+      if (
+        !isStringLiteral(specifier) ||
+        /^\.\.?\//.test(specifier.text) ||
+        specifier.text.endsWith(".json") ||
+        clause === undefined ||
+        clause.isTypeOnly
+      ) {
+        return false;
+      }
+      if (clause.name !== undefined) {
+        if (CORE_PRELUDE_GLOBALS.has(clause.name.text)) return false;
+        importedNames.add(clause.name.text);
+      }
+      const bindings = clause.namedBindings;
+      if (bindings !== undefined) {
+        if (isNamespaceImport(bindings)) {
+          if (CORE_PRELUDE_GLOBALS.has(bindings.name.text)) return false;
+          importedNames.add(bindings.name.text);
+        } else {
+          for (const element of bindings.elements) {
+            if (element.isTypeOnly) return false;
+            if (CORE_PRELUDE_GLOBALS.has(element.name.text)) return false;
+            importedNames.add(element.name.text);
+          }
+        }
+      }
+      continue;
+    }
+    if (
+      isImportEqualsDeclaration(statement) ||
+      isExportAssignment(statement) ||
+      isModuleDeclaration(statement) ||
+      hasModifierKind(statement, SK.DefaultKeyword)
+    ) {
+      return false;
+    }
+    if (isExportDeclaration(statement)) {
+      if (
+        statement.isTypeOnly ||
+        statement.moduleSpecifier !== undefined ||
+        statement.exportClause === undefined ||
+        !isNamedExports(statement.exportClause)
+      ) {
+        return false;
+      }
+      for (const element of statement.exportClause.elements) {
+        if (element.isTypeOnly) return false;
+        const target = (element.propertyName ?? element.name).text;
+        if (importedNames.has(target)) return false;
+        exportedNames.add(target);
+      }
+      continue;
+    }
+    const isExported = hasModifierKind(statement, SK.ExportKeyword);
+    if (
+      isTypeAliasDeclaration(statement) ||
+      isInterfaceDeclaration(statement) ||
+      isEnumDeclaration(statement)
+    ) {
+      if (isTypeAliasDeclaration(statement) && isSymmetricTypeAlias(statement)) {
+        hasSymmetricCandidate = true;
+      }
+      localDecls.add(statement.name.text);
+      typeNodes.push(statement);
+      continue;
+    }
+    if (isFunctionDeclaration(statement)) {
+      if (statement.name === undefined || statement.body === undefined) return false;
+      const name = statement.name.text;
+      localDecls.add(name);
+      if (isExported) {
+        if (/^use[A-Z0-9]/.test(name)) return false;
+        exportedNames.add(name);
+        if (
+          isExplicitlyTypedFunction(statement) &&
+          statement.parameters.length === 0 &&
+          !hasCountedMutation(statement.body)
+        ) {
+          relaxedExportedNodes.push({
+            names: [name],
+            annotationNodes: statement.type === undefined ? [] : [statement.type],
+            node: statement,
+            isComponent: false,
+          });
+        } else if (isSafeReactComponentFunction(statement, isTsx)) {
+          hasComponentExport = true;
+          const param = statement.parameters[0];
+          relaxedExportedNodes.push({
+            names: [name],
+            annotationNodes:
+              param === undefined
+                ? []
+                : [
+                    ...(param.type === undefined ? [] : [param.type]),
+                    ...(param.initializer === undefined ? [] : [param.initializer]),
+                  ],
+            node: statement,
+            isComponent: true,
+          });
+        } else {
+          exportedNodes.push(statement);
+        }
+      } else if (isExplicitlyTypedFunction(statement)) {
+        explicitDecls.push({
+          names: [name],
+          annotationNodes: [
+            ...statement.parameters.flatMap((parameter) =>
+              parameter.type === undefined ? [] : [parameter.type],
+            ),
+            ...(statement.type === undefined ? [] : [statement.type]),
+          ],
+        });
+      } else {
+        unannotatedDecls.push({ names: [name], node: statement });
+      }
+      continue;
+    }
+    if (isVariableStatement(statement)) {
+      if (hasModifierKind(statement, SK.DeclareKeyword)) return false;
+      for (const declaration of statement.declarationList.declarations) {
+        if (!isIdentifier(declaration.name)) return false;
+        const name = declaration.name.text;
+        localDecls.add(name);
+        if (isExported) {
+          if (/^use[A-Z0-9]/.test(name)) return false;
+          exportedNames.add(name);
+          const init = declaration.initializer;
+          if (
+            declaration.type === undefined &&
+            init !== undefined &&
+            (isArrowFunction(init) || isFunctionExpression(init)) &&
+            isExplicitlyTypedFunction(init) &&
+            init.parameters.length === 0 &&
+            !hasCountedMutation(init.body)
+          ) {
+            relaxedExportedNodes.push({
+              names: [name],
+              annotationNodes: init.type === undefined ? [] : [init.type],
+              node: declaration,
+              isComponent: false,
+            });
+          } else if (
+            declaration.type === undefined &&
+            init !== undefined &&
+            (isArrowFunction(init) || isFunctionExpression(init)) &&
+            isSafeReactComponentFunction(init, isTsx)
+          ) {
+            hasComponentExport = true;
+            const param = init.parameters[0];
+            relaxedExportedNodes.push({
+              names: [name],
+              annotationNodes:
+                param === undefined
+                  ? []
+                  : [
+                      ...(param.type === undefined ? [] : [param.type]),
+                      ...(param.initializer === undefined ? [] : [param.initializer]),
+                    ],
+              node: declaration,
+              isComponent: true,
+            });
+          } else {
+            exportedNodes.push(declaration);
+          }
+        } else if (declaration.type !== undefined) {
+          explicitDecls.push({ names: [name], annotationNodes: [declaration.type] });
+        } else if (
+          declaration.initializer !== undefined &&
+          (isArrowFunction(declaration.initializer) ||
+            isFunctionExpression(declaration.initializer)) &&
+          isExplicitlyTypedFunction(declaration.initializer)
+        ) {
+          const initializerFunction = declaration.initializer;
+          explicitDecls.push({
+            names: [name],
+            annotationNodes: [
+              ...initializerFunction.parameters.flatMap((parameter) =>
+                parameter.type === undefined ? [] : [parameter.type],
+              ),
+              ...(initializerFunction.type === undefined ? [] : [initializerFunction.type]),
+            ],
+          });
+        } else {
+          unannotatedDecls.push({ names: [name], node: declaration });
+        }
+      }
+      continue;
+    }
+    if (isClassDeclaration(statement)) return false;
+    unannotatedDecls.push({ names: [], node: statement });
+  }
+
+  if (exportedNames.size === 0 || (importedNames.size === 0 && !hasComponentExport)) return false;
+  for (const name of exportedNames) {
+    if (!localDecls.has(name)) return false;
+  }
+
+  const isNodeCovered = (rootNode: ts.Node, forbidden: ReadonlySet<string>): boolean => {
+    const innerDecls = new Set<string>(localDecls);
+    let isSupported = true;
+    const collectInner = (node: ts.Node): void => {
+      if (!isSupported) return;
+      if (
+        isJsxElement(node) ||
+        isJsxSelfClosingElement(node) ||
+        isJsxFragment(node) ||
+        isDecorator(node) ||
+        isMetaProperty(node) ||
+        isImportTypeNode(node)
+      ) {
+        isSupported = false;
+        return;
+      }
+      if (isFunctionLike(node) && "asteriskToken" in node && node.asteriskToken !== undefined) {
+        isSupported = false;
+        return;
+      }
+      if (isForOfStatement(node) && node.awaitModifier !== undefined) {
+        isSupported = false;
+        return;
+      }
+      if (isVariableDeclarationList(node) && (node.flags & NF.Using) !== 0) {
+        isSupported = false;
+        return;
+      }
+      if (
+        isVariableDeclaration(node) ||
+        isParameter(node) ||
+        isBindingElement(node) ||
+        isFunctionDeclaration(node) ||
+        isFunctionExpression(node) ||
+        isTypeParameterDeclaration(node) ||
+        isPropertySignature(node) ||
+        isPropertyAssignment(node) ||
+        isShorthandPropertyAssignment(node) ||
+        isMethodDeclaration(node) ||
+        isMethodSignature(node)
+      ) {
+        if (node.name !== undefined && isIdentifier(node.name)) innerDecls.add(node.name.text);
+      } else if (isLabeledStatement(node)) {
+        innerDecls.add(node.label.text);
+      }
+      forEachChild(node, collectInner);
+    };
+    collectInner(rootNode);
+    if (!isSupported) return false;
+    let isCovered = true;
+    const check = (node: ts.Node): void => {
+      if (!isCovered) return;
+      if (isTypeReferenceNode(node)) {
+        const typeName = node.typeName;
+        if (isQualifiedName(typeName)) {
+          isCovered = false;
+          return;
+        }
+        if (
+          forbidden.has(typeName.text) ||
+          (!innerDecls.has(typeName.text) && !CORE_PRELUDE_TYPES.has(typeName.text))
+        ) {
+          isCovered = false;
+          return;
+        }
+      } else if (isPropertyAccessExpression(node)) {
+        const propName = node.name.text;
+        if (!innerDecls.has(propName) && !CORE_PRELUDE_MEMBERS.has(propName)) {
+          isCovered = false;
+          return;
+        }
+        check(node.expression);
+        return;
+      } else if (isIdentifier(node)) {
+        const parent = node.parent;
+        const isDeclOrLabel =
+          (isPropertyAssignment(parent) && parent.name === node) ||
+          (isPropertySignature(parent) && parent.name === node) ||
+          (isPropertyDeclaration(parent) && parent.name === node) ||
+          (isMethodDeclaration(parent) && parent.name === node) ||
+          (isMethodSignature(parent) && parent.name === node) ||
+          (isGetAccessorDeclaration(parent) && parent.name === node) ||
+          (isSetAccessorDeclaration(parent) && parent.name === node) ||
+          (isLabeledStatement(parent) && parent.label === node) ||
+          (isBreakOrContinueStatement(parent) && parent.label === node) ||
+          (isTypeReferenceNode(parent) && parent.typeName === node);
+        if (!isDeclOrLabel) {
+          if (
+            forbidden.has(node.text) ||
+            (!innerDecls.has(node.text) && !CORE_PRELUDE_GLOBALS.has(node.text))
+          ) {
+            isCovered = false;
+            return;
+          }
+        }
+      }
+      forEachChild(node, check);
+    };
+    check(rootNode);
+    return isCovered;
+  };
+
+  const forbidden = new Set<string>(importedNames);
+  if (hasSymmetricCandidate) {
+    for (const entry of relaxedExportedNodes) exportedNodes.push(entry.node);
+  } else {
+    for (const entry of relaxedExportedNodes) {
+      if (entry.isComponent) {
+        for (const name of entry.names) forbidden.add(name);
+      }
+      explicitDecls.push({ names: entry.names, annotationNodes: entry.annotationNodes });
+    }
+  }
+  let isChanged = true;
+  while (isChanged) {
+    isChanged = false;
+    for (const entry of unannotatedDecls) {
+      if (entry.names.length > 0 && forbidden.has(entry.names[0])) continue;
+      if (!isNodeCovered(entry.node, forbidden)) {
+        if (entry.names.length === 0) return false;
+        for (const name of entry.names) {
+          if (exportedNames.has(name)) return false;
+          if (!forbidden.has(name)) {
+            forbidden.add(name);
+            isChanged = true;
+          }
+        }
+      }
+    }
+  }
+
+  for (const node of typeNodes) {
+    if (!isNodeCovered(node, forbidden)) return false;
+  }
+  for (const entry of explicitDecls) {
+    for (const node of entry.annotationNodes) {
+      if (!isNodeCovered(node, forbidden)) return false;
+    }
+  }
+  for (const node of exportedNodes) {
+    if (!isNodeCovered(node, forbidden)) return false;
+  }
+  for (const entry of unannotatedDecls) {
+    if (entry.names.some((name) => exportedNames.has(name))) {
+      if (!isNodeCovered(entry.node, forbidden)) return false;
+    }
+  }
+  return true;
 };
 
 const tryCreateFastProgram = (
@@ -576,19 +1175,18 @@ const tryCreateFastProgram = (
   options: ts.CompilerOptions,
   system: ProgramSystem,
 ): ts.Program | undefined => {
-  if (
-    options.noLib === true ||
-    /\.[jt]sx$/.test(root) ||
-    FAST_PRELUDE_DISQUALIFIER.test(rootText)
-  ) {
-    return undefined;
-  }
+  if (options.noLib === true) return undefined;
+  const isSimpleCandidate = !/\.[jt]sx$/.test(root) && !FAST_PRELUDE_DISQUALIFIER.test(rootText);
+  const isImportCandidate =
+    !isSimpleCandidate && /\.[cm]?tsx?$/.test(root) && !FAST_IMPORT_DISQUALIFIER.test(rootText);
+  if (!isSimpleCandidate && !isImportCandidate) return undefined;
   const rootFile = createFile(
     root,
     rootText,
     { languageVersion: ts.ScriptTarget.ESNext, jsDocParsingMode: ts.JSDocParsingMode.ParseAll },
     system,
   );
+  if (isImportCandidate && !canUseCorePreludeWithImports(rootFile)) return undefined;
   const preludeFile = ts.createSourceFile(
     CORE_PRELUDE.path,
     CORE_PRELUDE.text,
@@ -625,7 +1223,7 @@ const tryCreateFastProgram = (
     options: fastOptions,
     host: fastHost,
   });
-  if (isCoveredByCorePrelude(rootFile)) return program;
+  if (isImportCandidate || isCoveredByCorePrelude(rootFile)) return program;
   return program.getSemanticDiagnostics(rootFile).length === 0 ? program : undefined;
 };
 
@@ -701,6 +1299,26 @@ export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
 let defaultLibrary: Library | undefined;
 const getDefaultLibrary = () => (defaultLibrary ??= { files: new Map(), texts: undefined });
 
+export const getDomDeclarationText = (library: Library = getDefaultLibrary()) => {
+  const host =
+    library.texts !== undefined
+      ? createLibraryHost(library.texts)
+      : ts.sys === undefined
+        ? undefined
+        : ts.createCompilerHost(COMPILER_OPTIONS);
+  const location = host?.getDefaultLibLocation?.() ?? "";
+  const fileName = location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`;
+  const known = library.files.get(fileName);
+  if (known !== undefined) return known.text;
+  const text = host?.readFile(fileName);
+  if (text === undefined) {
+    throw new TlaTypeScriptError(
+      "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
+    );
+  }
+  return text;
+};
+
 export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
   const host =
     library.texts !== undefined
@@ -709,15 +1327,16 @@ export const getDomDeclarations = (library: Library = getDefaultLibrary()) => {
         ? undefined
         : ts.createCompilerHost(COMPILER_OPTIONS);
   const location = host?.getDefaultLibLocation?.() ?? "";
-  const file = host?.getSourceFile(
-    location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`,
-    ts.ScriptTarget.ESNext,
-  );
+  const fileName = location === "" ? "lib.dom.d.ts" : `${location}/lib.dom.d.ts`;
+  const known = library.files.get(fileName);
+  if (known !== undefined) return known;
+  const file = host?.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
   if (file === undefined) {
     throw new TlaTypeScriptError(
       "tla-ts can't read the declaration file lib.dom.d.ts, which lists what its DOM model leaves out, as the host gives no text of it",
     );
   }
+  library.files.set(fileName, file);
   return file;
 };
 
@@ -792,7 +1411,7 @@ const parseProject = (configPath: string, targetFile: string, system: ProgramSys
   return parsed;
 };
 
-const getProject = (path: string, system: ProgramSystem) => {
+export const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
   const configPath = ts.findConfigFile(file.slice(0, file.lastIndexOf("/")), system.fileExists);
@@ -815,7 +1434,7 @@ const getProject = (path: string, system: ProgramSystem) => {
   return project;
 };
 
-const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
+export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
   strictNullChecks: true,
@@ -834,22 +1453,18 @@ const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => (
   ignoreDeprecations: "6.0",
 });
 
-export const getProjectCompilerOptions = (path: string, system: ProgramSystem) => {
-  const project = getProject(path, system);
-  return project === undefined ? undefined : getProjectOptions(project.options);
-};
-
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
   system: ProgramSystem,
 ): string | undefined => {
   if (isTypeImport(literal)) return undefined;
+  const project = getProject(entry, system);
   const module = resolveLiteral(
     literal,
     literal.getSourceFile().fileName,
     literal.getSourceFile(),
-    getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
+    project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options),
     system,
     undefined,
     system,
@@ -898,59 +1513,58 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
   return emitted.outputText;
 };
 
-const NON_ERASABLE_WORDS =
-  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b/;
+const NON_ERASABLE_TEXT =
+  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b|(?:^|[!%&(*+,:;=>?[{|}-]|\b(?:return|yield|await|typeof|void|throw|case|in|of))\s*<(?![<=])/m;
+
+const hasClassField = (node: ts.Node): boolean =>
+  isPropertyDeclaration(node) || (forEachChild(node, hasClassField) ?? false);
 
 const getModuleNodes = (statement: ts.Statement): ts.Node[] => {
-  const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+  const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
   const bindings = clause?.namedBindings;
-  const exported = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+  const exported = isExportDeclaration(statement) ? statement.exportClause : undefined;
   return [
     statement,
     ...(clause?.name === undefined ? [] : [clause.name]),
-    ...(bindings === undefined
-      ? []
-      : ts.isNamespaceImport(bindings)
-        ? [bindings]
-        : bindings.elements),
-    ...(exported !== undefined && ts.isNamedExports(exported) ? exported.elements : []),
+    ...(bindings === undefined ? [] : isNamespaceImport(bindings) ? [bindings] : bindings.elements),
+    ...(exported !== undefined && isNamedExports(exported) ? exported.elements : []),
   ];
 };
 
 const isStrippedModuleStatement = (statement: ts.Statement) =>
-  (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
-  (ts.isExportDeclaration(statement) && !statement.isTypeOnly) ||
-  ts.isExportAssignment(statement);
+  (isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+  (isExportDeclaration(statement) && !statement.isTypeOnly) ||
+  isExportAssignment(statement);
 
 const isTypeOnlySpecifier = (node: ts.Node) =>
-  (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
+  (isImportSpecifier(node) || isExportSpecifier(node)) && node.isTypeOnly;
 
 const hasCrossFileExport = (sourceFile: ts.SourceFile) => {
   const statements = sourceFile.statements.filter(isStrippedModuleStatement);
   if (statements.length === 0) return false;
   const imported = new Set(
     statements
-      .filter(ts.isImportDeclaration)
+      .filter(isImportDeclaration)
       .flatMap(getModuleNodes)
       .flatMap((node) =>
-        ts.isIdentifier(node)
+        isIdentifier(node)
           ? [node.text]
-          : ts.isNamespaceImport(node) || (ts.isImportSpecifier(node) && !node.isTypeOnly)
+          : isNamespaceImport(node) || (isImportSpecifier(node) && !node.isTypeOnly)
             ? [node.name.text]
             : [],
       ),
   );
   return statements.some((statement) => {
-    const isReexport = ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined;
-    const clause = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+    const isReexport = isExportDeclaration(statement) && statement.moduleSpecifier !== undefined;
+    const clause = isExportDeclaration(statement) ? statement.exportClause : undefined;
     return (
-      (isReexport && (clause === undefined || ts.isNamespaceExport(clause))) ||
-      (ts.isExportAssignment(statement) &&
-        ts.isIdentifier(statement.expression) &&
+      (isReexport && (clause === undefined || isNamespaceExport(clause))) ||
+      (isExportAssignment(statement) &&
+        isIdentifier(statement.expression) &&
         imported.has(statement.expression.text)) ||
       getModuleNodes(statement).some(
         (node) =>
-          ts.isExportSpecifier(node) &&
+          isExportSpecifier(node) &&
           !node.isTypeOnly &&
           (isReexport || imported.has((node.propertyName ?? node.name).text)),
       )
@@ -999,10 +1613,10 @@ const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
     (statement) =>
       isStrippedModuleStatement(statement) &&
       !(
-        ts.isExportDeclaration(statement) &&
+        isExportDeclaration(statement) &&
         statement.moduleSpecifier === undefined &&
         statement.exportClause !== undefined &&
-        ts.isNamedExports(statement.exportClause) &&
+        isNamedExports(statement.exportClause) &&
         statement.exportClause.elements.length === 0
       ),
   );
@@ -1036,13 +1650,18 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
     ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
-  if (!isElidable && options.erasableSyntaxOnly === true) return text;
   let parsed: ts.SourceFile | undefined;
   const getParsed = () => (parsed ??= parseFile(path, text));
-  const isStrippable = !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(getParsed());
+  const isDefiningFields =
+    options.useDefineForClassFields ??
+    (options.target ?? ts.ScriptTarget.LatestStandard) >= ts.ScriptTarget.ES2022;
+  const hasAssignedField =
+    !isDefiningFields && /\bclass\b/.test(text) && hasClassField(getParsed());
+  if (!isElidable && !hasAssignedField && options.erasableSyntaxOnly === true) return text;
+  const isStrippable = !NON_ERASABLE_TEXT.test(text) || !hasNonErasableSyntax(getParsed());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
-  if (isStrippable && !isElidable) return text;
+  if (isStrippable && !isElidable && !hasAssignedField) return text;
   if (
     options.isolatedModules !== true &&
     options.verbatimModuleSyntax !== true &&
@@ -1050,7 +1669,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
   ) {
     return emitInProject(path, options, system);
   }
-  return isStrippable && !isElided(getParsed(), path, text)
+  return isStrippable && !hasAssignedField && !isElided(getParsed(), path, text)
     ? text
     : emit(
         path,
@@ -1059,7 +1678,7 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
           target: ts.ScriptTarget.ESNext,
           module: ts.ModuleKind.Preserve,
           verbatimModuleSyntax: options.verbatimModuleSyntax,
-          useDefineForClassFields: options.useDefineForClassFields,
+          useDefineForClassFields: isDefiningFields,
           experimentalDecorators: options.experimentalDecorators,
         },
         system,
@@ -1106,6 +1725,59 @@ export const shareParsedFiles = async <Result>(
     runFiles = undefined;
     runProjects = undefined;
   }
+};
+
+const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): boolean => {
+  if (rootFile.typeReferenceDirectives.length > 0) return false;
+  const checker = program.getTypeChecker();
+  let isResolved = true;
+  const visit = (node: ts.Node): void => {
+    if (!isResolved) return;
+    if (isMetaProperty(node)) {
+      isResolved = false;
+      return;
+    }
+    if (
+      (isImportDeclaration(node) || isExportDeclaration(node)) &&
+      node.moduleSpecifier !== undefined &&
+      isStringLiteral(node.moduleSpecifier)
+    ) {
+      if (checker.getSymbolAtLocation(node.moduleSpecifier) === undefined) {
+        isResolved = false;
+        return;
+      }
+    } else if (isPropertyAccessExpression(node)) {
+      if (checker.getSymbolAtLocation(node.name) === undefined) {
+        isResolved = false;
+        return;
+      }
+      visit(node.expression);
+      return;
+    } else if (isIdentifier(node)) {
+      const parent = node.parent;
+      const isSkipped =
+        (isPropertyAssignment(parent) && parent.name === node) ||
+        (isPropertySignature(parent) && parent.name === node) ||
+        (isPropertyDeclaration(parent) && parent.name === node) ||
+        (isMethodDeclaration(parent) && parent.name === node) ||
+        (isMethodSignature(parent) && parent.name === node) ||
+        (isGetAccessorDeclaration(parent) && parent.name === node) ||
+        (isSetAccessorDeclaration(parent) && parent.name === node) ||
+        (isLabeledStatement(parent) && parent.label === node) ||
+        (isBreakOrContinueStatement(parent) && parent.label === node) ||
+        (isJsxAttribute(parent) && parent.name === node) ||
+        (isJsxOpeningElement(parent) && parent.tagName === node) ||
+        (isJsxClosingElement(parent) && parent.tagName === node) ||
+        (isJsxSelfClosingElement(parent) && parent.tagName === node);
+      if (!isSkipped && checker.getSymbolAtLocation(node) === undefined) {
+        isResolved = false;
+        return;
+      }
+    }
+    forEachChild(node, visit);
+  };
+  visit(rootFile);
+  return isResolved;
 };
 
 const createRootsProgram = (
@@ -1239,11 +1911,39 @@ const createRootsProgram = (
           }
         : undefined,
   };
+  const programOptions: ts.CompilerOptions = {
+    ...options,
+    jsx: ts.JsxEmit.Preserve,
+    jsxImportSource: undefined,
+  };
+  let oldProgram: ts.Program | undefined;
+  if (
+    libraries === undefined &&
+    roots.length === 1 &&
+    (options.types === undefined || options.types.length > 0)
+  ) {
+    const withoutTypes = ts.createProgram({
+      rootNames: [...roots, JSON_DECLARATIONS.path],
+      options: { ...programOptions, types: [] },
+      projectReferences: project?.projectReferences,
+      host: programHost,
+    });
+    const rootFile = withoutTypes.getSourceFile(roots[0]);
+    if (
+      rootFile !== undefined &&
+      (isResolvedWithoutTypes(withoutTypes, rootFile) ||
+        withoutTypes.getSemanticDiagnostics(rootFile).length === 0)
+    ) {
+      return withoutTypes;
+    }
+    oldProgram = withoutTypes;
+  }
   return ts.createProgram({
     rootNames: [...roots, JSON_DECLARATIONS.path],
-    options: { ...options, jsx: ts.JsxEmit.Preserve, jsxImportSource: undefined },
+    options: programOptions,
     projectReferences: project?.projectReferences,
     host: programHost,
+    oldProgram,
   });
 };
 

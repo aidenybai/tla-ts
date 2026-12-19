@@ -22,6 +22,7 @@ import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "
 import { getBugReplay } from "./scripts/bug-replay";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
+import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
@@ -290,40 +291,18 @@ const FEATURED_BUGS = [
   { slug: "t3code", project: "t3code", name: "t3code" },
   { slug: "effect", project: "Effect", name: "effect" },
   { slug: "solid", project: "SolidJS", name: "solid-js" },
-  { slug: "ink", project: "Ink", name: "ink" },
   {
     slug: "typescript",
     project: "TypeScript",
     name: "typescript",
     file: "packages/typescript/src/api/path.ts",
   },
-  { slug: "nextjs-cookie-matcher", project: "Next.js", name: "next" },
-  { slug: "nextjs-image-cache", project: "Next.js", name: "next" },
-  { slug: "nextjs-avif-memory", project: "Next.js", name: "next" },
-  { slug: "nextjs-edge-undici", project: "Next.js", name: "next" },
-  { slug: "nextjs-cookie-crlf", project: "Next.js", name: "next" },
-  { slug: "nextjs-cookie-name", project: "Next.js", name: "next" },
-  { slug: "nextjs-cookie-presence", project: "Next.js", name: "next" },
-  { slug: "nextjs-image-redirect", project: "Next.js", name: "next" },
-  { slug: "nextjs-image-local-redirect", project: "Next.js", name: "next" },
-  { slug: "nextjs-image-key-collision", project: "Next.js", name: "next" },
-  { slug: "nextjs-remote-pattern-port", project: "Next.js", name: "next" },
-  { slug: "nextjs-csrf-origin-matcher", project: "Next.js", name: "next" },
-  { slug: "nextjs-image-backslash", project: "Next.js", name: "next" },
-  { slug: "nextjs-cookie-quoted", project: "Next.js", name: "next" },
-  { slug: "nextjs-setcookie-roundtrip", project: "Next.js", name: "next" },
-  { slug: "vite-css-import-fs-bypass", project: "Vite", name: "vite" },
-  { slug: "nextjs-cookie-attributes", project: "Next.js", name: "next" },
-  { slug: "nextjs-invocation-id", project: "Next.js", name: "next" },
-  { slug: "nextjs-revalidatetag-cache", project: "Next.js", name: "next" },
-  { slug: "vite-symlink-fs-escape", project: "Vite", name: "vite" },
-  { slug: "vite-preview-dotfiles", project: "Vite", name: "vite" },
-  { slug: "t3code-terminal-tabs", project: "t3code", name: "t3code" },
-  { slug: "t3code-terminal-graphemes", project: "t3code", name: "t3code" },
-  { slug: "t3code-terminal-cost", project: "t3code", name: "t3code" },
-  { slug: "t3code-terminal-csi", project: "t3code", name: "t3code" },
-  { slug: "t3code-asset-dotdot", project: "t3code", name: "t3code" },
-  { slug: "t3code-browser-session-origin", project: "t3code", name: "t3code" },
+  { slug: "superagent-duplicate-domain-cookie", project: "superagent", name: "superagent" },
+  { slug: "cookiejar-domain-boundary", project: "cookiejar", name: "cookiejar" },
+  { slug: "jsrsasign-jwt-audience-string", project: "jsrsasign", name: "jsrsasign" },
+  { slug: "ldapjs-dn-backslash-collision", project: "@ldapjs/dn", name: "@ldapjs/dn" },
+  { slug: "xss-single-quoted-attribute", project: "js-xss", name: "js-xss" },
+  { slug: "micromark-list-quadratic", project: "micromark", name: "micromark" },
 ];
 const FEATURED_FILES = new Set(
   FEATURED_BUGS.flatMap((bug) => ("file" in bug ? [`${bug.project}:${bug.file}`] : [])),
@@ -336,9 +315,13 @@ const LISTED_NPM_BUGS = [
         ? entry[0]
         : `${entry[1].project}:${entry[1].file}`,
   ),
-].flatMap((group) => (FEATURED_FILES.has(group[0]) ? [] : [group[1][0]]));
+].flatMap((group) =>
+  FEATURED_FILES.has(group[0]) || WITHDRAWN_SLUGS.has(group[1][0][0]) ? [] : [group[1][0]],
+);
 const BUG_PATHS = FEATURED_BUGS.map((bug) => fileURLToPath(new URL(`${bug.slug}.md`, BUGS_URL)));
-const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()];
+const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()].filter(
+  (slug) => !WITHDRAWN_SLUGS.has(slug),
+);
 
 const readChapter = (slug: string, directory: URL) => {
   const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
@@ -739,7 +722,7 @@ const fillHead = (html: string, route: string) => {
         ? readChapter(route.slice(BUGS_ROUTE.length + 1), BUGS_URL)
         : readChapter(getDocsSlug(route), DOCS_URL);
   return html
-    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title))
+    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title.replaceAll("`", "")))
     .replaceAll(PAGE_SUMMARY, () => escapeHtml(chapter.summary.replaceAll("`", "")))
     .replaceAll(PAGE_PATH, () => route);
 };
@@ -755,8 +738,8 @@ const loadPrerender = async () => {
   return prerender;
 };
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
-const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
-const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["allo-italic.woff2"]]]);
+const PRELOADED_FONTS = ["schola.woff2", "inter.woff2", "open-mono.woff2"];
+const PRELOADED_ROUTE_FONTS = new Map([["/blog", ["schola-italic.woff2"]]]);
 
 const VERSION_FILE = "version.txt";
 

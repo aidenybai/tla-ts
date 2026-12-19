@@ -82,6 +82,11 @@ const MODELED_GLOBALS = new Set([
   "setImmediate",
   "clearImmediate",
   "MessageChannel",
+  "atob",
+  "btoa",
+  "Headers",
+  "Response",
+  "Buffer",
 ]);
 
 const QUIET_CONSTRUCTORS = new Set([

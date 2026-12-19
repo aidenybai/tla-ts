@@ -22,6 +22,8 @@ import {
   getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
+  normalizeUnsortedFunction,
+  setNormalized,
   toFunctionRecord,
   type FunctionValue,
   type Value,
@@ -42,7 +44,7 @@ const getFunction = (args: Value[], index: number, name: string) => {
 const getCount = (args: Value[], name: string) => {
   const bag = getValue(args, 1, name);
   const functionValue = toFunction(bag);
-  const count = functionValue && findCount(functionValue, getValue(args, 0, name));
+  const count = functionValue && findCount(getWrittenPairs(functionValue), getValue(args, 0, name));
   if (!functionValue || (count !== undefined && typeof count !== "number")) {
     throw createModuleArgumentError("second", name, "bag", bag);
   }
@@ -66,10 +68,8 @@ const getAddedBag = (args: Value[], functions: (FunctionValue | undefined)[], in
 const isBag = (functionValue: FunctionValue) =>
   functionValue.range.every((count) => typeof count === "number" && count > 0);
 
-const findCount = (functionValue: FunctionValue, element: Value) => {
-  const position = functionValue.domain.findIndex((key) => isEqualLikeTlc(element, key));
-  return position === -1 ? undefined : functionValue.range[position];
-};
+const findCount = (pairs: [Value, Value][], element: Value) =>
+  pairs.find((pair) => isEqualLikeTlc(element, pair[0]))?.[1];
 
 // Deviation from TLC: Bags.java casts a count to IntValue and leaks the ClassCastException, where tla-ts reports the argument as not a bag.
 const toCount = (value: Value, createError: () => TlaModuleError) => {
@@ -86,12 +86,12 @@ const addCounts = (left: Value, right: Value, createError: () => TlaModuleError)
 // Deviation from TLC: Bags#BagDiff subtracts counts as Java ints that wrap, where tla-ts reports the overflow as - does.
 const subtractCounts = (
   pair: [Value, Value],
-  other: FunctionValue,
+  otherPairs: [Value, Value][],
   createLeftError: () => TlaModuleError,
   createRightError: () => TlaModuleError,
 ) => {
   const count = toCount(pair[1], createLeftError);
-  const removed = findCount(other, pair[0]);
+  const removed = findCount(otherPairs, pair[0]);
   if (removed === undefined) return count;
   const difference = count - toCount(removed, createRightError);
   if (isOutOfRange(difference)) throw createOverflowError(`${count}-${removed}`);
@@ -156,10 +156,11 @@ export const BAGS_OPERATORS: Builtin[] = [
     const createLeftError = () => createModuleArgumentError("first", "(-)", "bag", leftValue);
     const createRightError = () => createModuleArgumentError("second", "(-)", "bag", rightValue);
     const leftPairs = getWrittenPairs(left);
+    const rightPairs = getWrittenPairs(right);
     const pairs: [Value, Value][] = [];
     for (let index = 0; index < leftPairs.length; index++) {
       const pair = leftPairs[index];
-      const count = subtractCounts(pair, right, createLeftError, createRightError);
+      const count = subtractCounts(pair, rightPairs, createLeftError, createRightError);
       if (count > 0) {
         pair[1] = count;
         pairs.push(pair);
@@ -200,12 +201,11 @@ export const BAGS_OPERATORS: Builtin[] = [
     if (!right) throw createWrongValueError("\\sqsubseteq", FINITE_FUNCTION, rightValue);
     const createLeftError = () => createWrongValueError("\\sqsubseteq", "a bag", leftValue);
     const createRightError = () => createWrongValueError("\\sqsubseteq", "a bag", rightValue);
-    return left.domain.every((key, index) => {
-      const count = findCount(right, key);
-      return (
-        toCount(left.range[index], createLeftError) <=
-        (count === undefined ? 0 : toCount(count, createRightError))
-      );
+    const rightPairs = getWrittenPairs(right);
+    return getWrittenPairs(left).every((pair) => {
+      const leftCount = toCount(pair[1], createLeftError);
+      const count = findCount(rightPairs, pair[0]);
+      return leftCount <= (count === undefined ? 0 : toCount(count, createRightError));
     });
   }),
   defineHigherOrderOperator("BagOfAll", 2, (args) => {
@@ -223,7 +223,15 @@ export const BAGS_OPERATORS: Builtin[] = [
     }
     return createWrittenFunction(pairs);
   }),
-  defineOperator("BagToSet", 1, (args) => getDomain(getFunction(args, 0, "BagToSet"))),
+  defineOperator("BagToSet", 1, (args) => {
+    const functionValue = getFunction(args, 0, "BagToSet");
+    // TLC's Bags#BagToSet sorts a snapshot of an unsorted bag to take its domain.
+    normalizeUnsortedFunction(functionValue);
+    const domain = getDomain(functionValue);
+    // TLC's Bags#BagToSet reads the domain of the function RecordValue#toFcnRcd builds, which is normalized, unlike a record's DOMAIN.
+    if (typeof domain === "object" && domain.kind === "Set") setNormalized(domain, true);
+    return domain;
+  }),
   defineOperator("SetToBag", 1, (args) => {
     const set = getValue(args, 0, "SetToBag");
     // TLC's Bags#SetToBag reports a wrong argument under the name BagToSet.

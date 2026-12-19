@@ -1679,7 +1679,7 @@ describe("runs iteration, declarations and operators natively", () => {
 });
 
 describe("compares a run with JS.tla once, where nothing nests it", () => {
-  const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
+  const source = `export const step = (n: 0 | 1) => [1, 2, 3].findLast((value) => value * 2 > n) ?? 0;
 `;
 
   it("compares the outermost runs only", async () => {
@@ -1704,8 +1704,8 @@ describe("tells a native answer where JS.tla stops", () => {
   const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
 `;
   const change: [string, string] = [
-    "AssumedOf(s, name, args) ==\n  LET r == ModelCall(s, name, args) IN",
-    'AssumedOf(s, name, args) ==\n  LET r == Assert(FALSE, "the changed AssumedOf stops") IN',
+    "AssumedOf(s, name, args, returns) ==\n  LET r == ModelCall(s, name, args) IN",
+    'AssumedOf(s, name, args, returns) ==\n  LET r == Assert(FALSE, "the changed AssumedOf stops") IN',
   ];
 
   it("stops where JS.tla runs alone", async () => {
@@ -2900,6 +2900,112 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource("[]"), "differential");
     expect(native.message).toContain("wrong: [true,true,false,0,");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("[]"), "off")));
+  });
+});
+
+describe("replaces through a RegExp flag getter the script redefined", () => {
+  const getSource = (owner: string, flag: string, expected: string) => `
+    var rx = /a/g;
+    Object.defineProperty(${owner}, "${flag}", {
+      get() {
+        RegExp.prototype.exec = () => null;
+      },
+    });
+    var replaced = rx[Symbol.replace]("abba", "c");
+    if (replaced !== "${expected}") throw new Error("replaced " + replaced);
+  `;
+
+  it.each([
+    ["RegExp.prototype", "unicode"],
+    ["rx", "multiline"],
+  ])("runs the getter of %s.%s as JS.tla does", async (owner, flag) => {
+    const source = getSource(owner, flag, "abba");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const source = getSource("RegExp.prototype", "unicode", "cbbc");
+    expect(() => runInNewContext(source)).toThrow("replaced abba");
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+
+  it("replaces with a RegExp whose flag getters are the builtins without crossing into JS.tla", async () => {
+    const source = `
+      var replaced = /a/g[Symbol.replace]("abba", "c") + "abba".replace(/b/gu, "d");
+      if (replaced !== "cbbcadda") throw new Error("replaced " + replaced);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["RegExpBuiltin"])).toEqual([]);
+  });
+});
+
+describe("concatenates an array a getter changes during the copy as JS.tla does", () => {
+  const getSource = (change: string, expected: string) => `
+    var later = [1, 2];
+    var first = [];
+    Object.defineProperty(first, "0", {
+      get() {
+        ${change};
+        return "x";
+      },
+    });
+    var joined = JSON.stringify(first.concat(later));
+    if (joined !== '${expected}') throw new Error("joined " + joined);
+  `;
+
+  it.each([
+    ["later.length = 0", '["x"]'],
+    ["Object.defineProperty(later, Symbol.isConcatSpreadable, { value: false })", '["x",[1,2]]'],
+    [
+      "Object.defineProperty(later, Symbol.isConcatSpreadable, { get: () => false })",
+      '["x",[1,2]]',
+    ],
+  ])("reads the later array's spreadability and length after %s", async (change, expected) => {
+    const source = getSource(change, expected);
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const source = getSource("later.length = 0", '["x",null,null]');
+    expect(() => runInNewContext(source)).toThrow('joined ["x"]');
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  });
+
+  it("concatenates plain arrays without crossing into ArrayBuiltin", async () => {
+    const source = `
+      var joined = [1, [2]].concat([3], 4, [[5]]);
+      if (joined.length !== 5 || joined[4][0] !== 5) throw new Error("joined " + joined.length);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ArrayBuiltin"])).toEqual([]);
+  });
+});
+
+describe("gives a sticky RegExp replace past the substitution limit back to JS.tla", () => {
+  const source = `
+    var replaced = ("a" + "b".repeat(2100000)).replace(/a/y, "$'$'");
+    if (replaced.length !== 6300000) throw new Error("replaced " + replaced.length);
+  `;
+
+  it("stops where JS.tla stops instead of matching again past the moved lastIndex", async () => {
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toContain("tla-ts can't model a replacement longer than tla-ts holds");
   });
 });
 
@@ -4295,9 +4401,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 747, col 19 to line 747, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 801, col 19 to line 801, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 743, column 3 to line 746, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 797, column 3 to line 800, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });

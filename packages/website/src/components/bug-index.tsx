@@ -6,6 +6,7 @@ import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
+import { TitleText } from "@/components/ui/title-text";
 
 type BugTab = "all" | BugCategory;
 
@@ -168,7 +169,10 @@ const BugIndexList = () => {
   });
   if (index.matches.length === 0)
     return (
-      <p role="status" className="rounded-[0.875rem] border px-4 py-2.5 text-sm wrap-anywhere">
+      <p
+        role="status"
+        className="rounded-[0.875rem] border px-4 py-2.5 font-sans text-sm wrap-anywhere"
+      >
         {index.query.trim() === "" ? "No bugs here yet." : `No bugs match “${index.query.trim()}”.`}
       </p>
     );
@@ -183,7 +187,7 @@ const BugIndexList = () => {
   return (
     <div
       ref={listRef}
-      className="relative overflow-hidden rounded-[0.875rem] border text-sm"
+      className="relative overflow-hidden rounded-[0.875rem] border font-sans text-sm"
       style={{ height: virtualizer.getTotalSize() + LIST_BORDER_PX }}
     >
       <ul
@@ -231,7 +235,7 @@ const BugIndexList = () => {
                     <BugName bug={row.bug} />
                   </div>
                   <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:flex-1 sm:truncate">
-                    {row.bug.title}
+                    <TitleText text={row.bug.title} />
                   </span>
                   {row.isNamed && <ProjectStats bug={row.bug} className={STATS_CLASS_NAME} />}
                   <span className="shrink-0 sm:hidden">

@@ -72,8 +72,11 @@ export interface Field {
 export const createField = (name: string): Field => ({ name, slots: getFieldSlots(name) });
 
 export const FIELDS = {
+  a: createField("a"),
   args: createField("args"),
   arrayLength: createField("arrayLength"),
+  arrayLike: createField("arrayLike"),
+  awaited: createField("awaited"),
   b: createField("b"),
   bare: createField("bare"),
   base: createField("base"),
@@ -84,18 +87,24 @@ export const FIELDS = {
   byteOffset: createField("byteOffset"),
   c: createField("c"),
   callable: createField("callable"),
+  called: createField("called"),
   callers: createField("callers"),
+  cap: createField("cap"),
   capability: createField("capability"),
+  cell: createField("cell"),
   cells: createField("cells"),
   class: createField("class"),
   classCtor: createField("classCtor"),
   cleanupCallback: createField("cleanupCallback"),
   cm: createField("cm"),
   code: createField("code"),
+  collection: createField("collection"),
+  comb: createField("comb"),
   completion: createField("completion"),
   configurable: createField("configurable"),
   constant: createField("constant"),
   constructor: createField("constructor"),
+  contextFrame: createField("contextFrame"),
   ctorKind: createField("ctorKind"),
   cs: createField("cs"),
   ctx: createField("ctx"),
@@ -129,7 +138,9 @@ export const FIELDS = {
   f: createField("f"),
   fields: createField("fields"),
   file: createField("file"),
+  flags: createField("flags"),
   fn: createField("fn"),
+  foldedSingles: createField("foldedSingles"),
   forced: createField("forced"),
   form: createField("form"),
   frame: createField("frame"),
@@ -139,26 +150,32 @@ export const FIELDS = {
   generator: createField("generator"),
   get: createField("get"),
   globalEnv: createField("globalEnv"),
+  groups: createField("groups"),
   handler: createField("handler"),
   has: createField("has"),
   home: createField("home"),
   host: createField("host"),
   hostHandler: createField("hostHandler"),
   hostImport: createField("hostImport"),
+  hostName: createField("hostName"),
   i: createField("i"),
   ic: createField("ic"),
   id: createField("id"),
   immutable: createField("immutable"),
   imports: createField("imports"),
   in: createField("in"),
+  index: createField("index"),
   init: createField("init"),
   initializers: createField("initializers"),
+  inner: createField("inner"),
   input: createField("input"),
   intrinsics: createField("intrinsics"),
   invert: createField("invert"),
   isConst: createField("isConst"),
   isHandled: createField("isHandled"),
   it: createField("it"),
+  items: createField("items"),
+  iterable: createField("iterable"),
   iterated: createField("iterated"),
   iterationKind: createField("iterationKind"),
   iterator: createField("iterator"),
@@ -168,6 +185,7 @@ export const FIELDS = {
   keys: createField("keys"),
   kind: createField("kind"),
   labels: createField("labels"),
+  legacy: createField("legacy"),
   length: createField("length"),
   left: createField("left"),
   lets: createField("lets"),
@@ -179,6 +197,8 @@ export const FIELDS = {
   m: createField("m"),
   mapData: createField("mapData"),
   mag: createField("mag"),
+  mapped: createField("mapped"),
+  mapper: createField("mapper"),
   meta: createField("meta"),
   method: createField("method"),
   mode: createField("mode"),
@@ -194,10 +214,15 @@ export const FIELDS = {
   newTarget: createField("newTarget"),
   next: createField("next"),
   node: createField("node"),
+  nodes: createField("nodes"),
   obj: createField("obj"),
+  object: createField("object"),
   objects: createField("objects"),
   objRec: createField("objRec"),
   objs: createField("objs"),
+  onFinally: createField("onFinally"),
+  onFulfilled: createField("onFulfilled"),
+  onRejected: createField("onRejected"),
   out: createField("out"),
   outer: createField("outer"),
   owner: createField("owner"),
@@ -213,12 +238,14 @@ export const FIELDS = {
   props: createField("props"),
   proto: createField("proto"),
   queue: createField("queue"),
+  r: createField("r"),
   randomKeys: createField("randomKeys"),
   realm: createField("realm"),
   realmId: createField("realmId"),
   realms: createField("realms"),
   reject: createField("reject"),
   rejectReactions: createField("rejectReactions"),
+  remaining: createField("remaining"),
   required: createField("required"),
   resolve: createField("resolve"),
   result: createField("result"),
@@ -231,6 +258,7 @@ export const FIELDS = {
   size: createField("size"),
   slot: createField("slot"),
   slots: createField("slots"),
+  source: createField("source"),
   sourceText: createField("sourceText"),
   stackGet: createField("stackGet"),
   stackSet: createField("stackSet"),
@@ -239,6 +267,7 @@ export const FIELDS = {
   storage: createField("storage"),
   strict: createField("strict"),
   symbol: createField("symbol"),
+  sync: createField("sync"),
   symbolRegistry: createField("symbolRegistry"),
   syms: createField("syms"),
   taken: createField("taken"),
@@ -248,6 +277,7 @@ export const FIELDS = {
   templates: createField("templates"),
   text: createField("text"),
   this: createField("this"),
+  thisArg: createField("thisArg"),
   thisMode: createField("thisMode"),
   time: createField("time"),
   type: createField("type"),
@@ -255,6 +285,9 @@ export const FIELDS = {
   v: createField("v"),
   vals: createField("vals"),
   value: createField("value"),
+  values: createField("values"),
+  visited: createField("visited"),
+  visitedKeys: createField("visitedKeys"),
   var: createField("var"),
   vi: createField("vi"),
   waiters: createField("waiters"),
@@ -268,13 +301,24 @@ export const FIELDS = {
 };
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
-  if (typeof record !== "object" || record.kind !== "Function") return undefined;
-  const shape = record.shape > 0 ? record.shape : getShape(record);
+  if (typeof record !== "object") return undefined;
+  if (record.kind === "LazyFunction" && !record.isApplicationObserved) {
+    return isElementOf(field.name, record.domain) ? applyFunction(record, field.name) : undefined;
+  }
+  if (record.kind !== "Function") return undefined;
+  let shape = record.shape;
   if (shape > 0) {
     const slot = field.slots[shape];
     return slot >= 0 ? record.range[slot] : undefined;
   }
   if (record.functionClass === "tuple") return undefined;
+  if (record.functionClass === "record") {
+    shape = getShape(record);
+    if (shape > 0) {
+      const slot = field.slots[shape];
+      return slot >= 0 ? record.range[slot] : undefined;
+    }
+  }
   const domain = record.domain;
   for (let index = 0; index < domain.length; index++) {
     if (domain[index] === field.name) return record.range[index];

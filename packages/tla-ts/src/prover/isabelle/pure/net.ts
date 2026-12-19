@@ -8,13 +8,12 @@ import {
 } from "./table";
 import { headOf, type Term } from "./term";
 
-type NetKey =
-  | { readonly kind: "Comb" }
-  | { readonly kind: "Var" }
-  | { readonly kind: "Atom"; readonly name: string };
+export type NetKey = 0 | 1 | string;
 
-const combKey: NetKey = { kind: "Comb" };
-const varKey: NetKey = { kind: "Var" };
+const COMB_KEY = 0;
+const VAR_KEY = 1;
+
+const neverEqual = () => false;
 
 export type Net<Item> =
   | { readonly kind: "Leaf"; readonly items: readonly Item[] }
@@ -34,28 +33,29 @@ const makeNode = <Item>(): Extract<Net<Item>, { kind: "Net" }> => ({
   atoms: emptyFastStringTable(),
 });
 
+const pushKeyRands = (inner: Term, keys: NetKey[]): void => {
+  if (inner.kind === "App") {
+    keys.push(COMB_KEY);
+    pushKeyRands(inner.fun, keys);
+    pushKeyTerm(inner.arg, keys);
+    return;
+  }
+  if (inner.kind === "Const" || inner.kind === "Free") keys.push(inner.name);
+  else if (inner.kind === "Bound") keys.push(boundName(inner.index));
+};
+
+const pushKeyTerm = (current: Term, keys: NetKey[]): void => {
+  const head = headOf(current);
+  if (head.kind === "Var" || head.kind === "Abs") {
+    keys.push(VAR_KEY);
+    return;
+  }
+  pushKeyRands(current, keys);
+};
+
 export const keyOfTerm = (term: Term): NetKey[] => {
   const keys: NetKey[] = [];
-  const rands = (inner: Term) => {
-    if (inner.kind === "App") {
-      keys.push(combKey);
-      rands(inner.fun);
-      add(inner.arg);
-      return;
-    }
-    if (inner.kind === "Const" || inner.kind === "Free")
-      keys.push({ kind: "Atom", name: inner.name });
-    else if (inner.kind === "Bound") keys.push({ kind: "Atom", name: boundName(inner.index) });
-  };
-  const add = (current: Term) => {
-    const head = headOf(current);
-    if (head.kind === "Var" || head.kind === "Abs") {
-      keys.push(varKey);
-      return;
-    }
-    rands(current);
-  };
-  add(term);
+  pushKeyTerm(term, keys);
   return keys;
 };
 
@@ -65,33 +65,57 @@ export const insertNet = <Item>(
   item: Item,
   net: Net<Item>,
 ): Net<Item> | undefined => {
+  const keyCount = keys.length;
   const path: Extract<Net<Item>, { kind: "Net" }>[] = [];
-  const leaf = keys.reduce((node, key) => {
-    const expanded = node.kind === "Net" ? node : makeNode<Item>();
-    path.push(expanded);
-    return key.kind === "Comb"
-      ? expanded.comb
-      : key.kind === "Var"
-        ? expanded.var
-        : (lookupFastStringTable(expanded.atoms, key.name) ?? emptyNet);
-  }, net);
-  const items = leaf.kind === "Leaf" ? leaf.items : [];
-  if (items.some((other) => isEqual(other, item))) return undefined;
-  return path.reduceRight<Net<Item>>(
-    (child, expanded, position) => {
-      const key = keys[position];
-      return key.kind === "Comb"
-        ? { ...expanded, comb: child }
-        : key.kind === "Var"
-          ? { ...expanded, var: child }
-          : { ...expanded, atoms: updateTable(expanded.atoms, key.name, child) };
-    },
-    { kind: "Leaf", items: [item, ...items] },
-  );
+  path.length = keyCount;
+  let current: Net<Item> = net;
+  for (let index = 0; index < keyCount; index += 1) {
+    const expanded = current.kind === "Net" ? current : makeNode<Item>();
+    path[index] = expanded;
+    const key = keys[index];
+    current =
+      key === COMB_KEY
+        ? expanded.comb
+        : key === VAR_KEY
+          ? expanded.var
+          : (lookupFastStringTable(expanded.atoms, key) ?? emptyNet);
+  }
+  const items = current.kind === "Leaf" ? current.items : undefined;
+  let nextItems: Item[];
+  if (items === undefined || items.length === 0) {
+    nextItems = [item];
+  } else {
+    for (let index = 0; index < items.length; index += 1) {
+      if (isEqual(items[index], item)) return undefined;
+    }
+    nextItems = [];
+    nextItems.length = items.length + 1;
+    nextItems[0] = item;
+    for (let index = 0; index < items.length; index += 1) {
+      nextItems[index + 1] = items[index];
+    }
+  }
+  let child: Net<Item> = { kind: "Leaf", items: nextItems };
+  for (let position = keyCount - 1; position >= 0; position -= 1) {
+    const expanded = path[position];
+    const key = keys[position];
+    child =
+      key === COMB_KEY
+        ? { kind: "Net", comb: child, var: expanded.var, atoms: expanded.atoms }
+        : key === VAR_KEY
+          ? { kind: "Net", comb: expanded.comb, var: child, atoms: expanded.atoms }
+          : {
+              kind: "Net",
+              comb: expanded.comb,
+              var: expanded.var,
+              atoms: updateTable(expanded.atoms, key, child),
+            };
+  }
+  return child;
 };
 
 export const insertTermNet = <Item>(term: Term, item: Item, net: Net<Item>) =>
-  insertNet(() => false, keyOfTerm(term), item, net) ?? net;
+  insertNet(neverEqual, keyOfTerm(term), item, net) ?? net;
 
 const collectSkip = <Item>(net: Net<Item>, out: Net<Item>[], work: Net<Item>[]): void => {
   if (net.kind === "Leaf") return;
@@ -237,6 +261,7 @@ const extractLeafItemsFrom = <Item>(nets: readonly Net<Item>[], start: number): 
 };
 
 export const matchTermNet = <Item>(net: Net<Item>, term: Term): Item[] => {
+  if (net.kind === "Leaf") return [];
   const matched = scratchMatched as Net<Item>[];
   const work = scratchWork as Net<Item>[];
   const matchedBase = matched.length;
@@ -248,7 +273,71 @@ export const matchTermNet = <Item>(net: Net<Item>, term: Term): Item[] => {
   return items;
 };
 
+export const collectMatchedTermNetNodes = <Item>(
+  isUnif: boolean,
+  net: Net<Item>,
+  term: Term,
+  matched: Net<Item>[],
+  work: Net<Item>[],
+): void => {
+  if (net.kind === "Leaf") return;
+  collectMatching(isUnif, term, net, matched, work);
+};
+
+export const collectUnifyTermNet = <Item>(
+  net: Net<Item>,
+  term: Term,
+  target: Item[],
+  matched: Net<Item>[],
+  work: Net<Item>[],
+): void => {
+  if (net.kind === "Leaf") return;
+  const matchedBase = matched.length;
+  const workBase = work.length;
+  collectMatching(true, term, net, matched, work);
+  for (let index = matchedBase; index < matched.length; index += 1) {
+    const leaf = matched[index];
+    if (leaf.kind === "Leaf") {
+      const leafItems = leaf.items;
+      for (let itemIndex = 0; itemIndex < leafItems.length; itemIndex += 1) {
+        target.push(leafItems[itemIndex]);
+      }
+    }
+  }
+  matched.length = matchedBase;
+  work.length = workBase;
+};
+
+export const someUnifyTermNet = <Item>(
+  net: Net<Item>,
+  term: Term,
+  predicate: (item: Item) => boolean,
+  matched: Net<Item>[],
+  work: Net<Item>[],
+): boolean => {
+  if (net.kind === "Leaf") return false;
+  const matchedBase = matched.length;
+  const workBase = work.length;
+  collectMatching(true, term, net, matched, work);
+  const matchedEnd = matched.length;
+  try {
+    for (let index = matchedBase; index < matchedEnd; index += 1) {
+      const leaf = matched[index];
+      if (leaf.kind !== "Leaf") continue;
+      const leafItems = leaf.items;
+      for (let itemIndex = 0; itemIndex < leafItems.length; itemIndex += 1) {
+        if (predicate(leafItems[itemIndex])) return true;
+      }
+    }
+    return false;
+  } finally {
+    matched.length = matchedBase;
+    work.length = workBase;
+  }
+};
+
 export const unifyTermNet = <Item>(net: Net<Item>, term: Term): Item[] => {
+  if (net.kind === "Leaf") return [];
   const matched = scratchMatched as Net<Item>[];
   const work = scratchWork as Net<Item>[];
   const matchedBase = matched.length;
