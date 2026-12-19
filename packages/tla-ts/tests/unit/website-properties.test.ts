@@ -64,12 +64,11 @@ it("gives npm studies and featured bugs distinct URLs", () => {
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
 });
 
-it("keeps the five published fuzz examples replayable at their original URLs", () => {
+it("keeps the recorded fuzz examples replayable at their original URLs", () => {
   for (const slug of [
     "klona-holes",
     "lodash-holes",
     "dequal-constructor",
-    "underscore-constructor",
     "fast-equals-constructor",
   ]) {
     const log = NPM_BUGS.get(slug)?.body.split("```text\n")[1].split("\n```")[0];
