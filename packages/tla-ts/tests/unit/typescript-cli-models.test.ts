@@ -965,6 +965,19 @@ export const measure = (box: Box) => {
         "tla-ts calls no shout: its parameter text is any, as an untyped parameter is, whose values tla-ts can't list\n",
       );
     });
+
+    it("names a call in the export's own file outside any package by the path it was given", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.js"),
+        'export function shout(text, times) {\n  return text.toUpperCase().repeat(times);\n}\nshout("hi", 2);\n',
+      );
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls shout only on the program's own literal calls, as its parameter text is any, as an untyped parameter is: lib.js:4\n",
+      );
+    });
   });
 
   describe("checks an export whose parameter is typed any only on its program's own literal calls", () => {
