@@ -1,5 +1,9 @@
-import { getDefinitionExpressions, type Definition, type Expression } from "../../ast";
-import { getReferencedDefinitions, shareNumbers } from "../../dependencies";
+import type { Definition, Expression } from "../../ast";
+import {
+  createDefinitionReferenceScanner,
+  getReferencedDefinitions,
+  shareNumbers,
+} from "../../dependencies";
 import { getStartupValue, type Environment, type StartupDeferral } from "../../evaluate";
 import { ENGINE_VALUE_NAMES } from "../../step-engine/engine";
 import type { PreparedModule } from "../../tlc/order";
@@ -20,23 +24,32 @@ export interface WorkerValues {
 export const getWorkerReach = (environment: Environment, next: Expression) => {
   const reached = new Set<Definition>();
   const pending: Definition[] = [];
-  const reach = (definitions: Iterable<Definition | undefined>) => {
-    for (const definition of definitions) {
-      if (definition === undefined || reached.has(definition)) continue;
-      reached.add(definition);
-      pending.push(definition);
-    }
+  const add = (definition: Definition | undefined) => {
+    if (definition === undefined || reached.has(definition)) return;
+    reached.add(definition);
+    pending.push(definition);
   };
-  reach(
-    [...environment.definitions.values()].filter(
-      (definition) => definition.kind === "Operator" && definition.params.length > 0,
-    ),
-  );
+  const reach = (definitions: Iterable<Definition | undefined>) => {
+    for (const definition of definitions) add(definition);
+  };
+  const defs = environment.definitions as Map<string, Definition> & {
+    forEachValue?: (visit: (definition: Definition) => void) => void;
+  };
+  if (defs.forEachValue !== undefined) {
+    defs.forEachValue((definition) => {
+      if (definition.kind === "Operator" && definition.params.length > 0) add(definition);
+    });
+  } else {
+    for (const definition of defs.values()) {
+      if (definition.kind === "Operator" && definition.params.length > 0) add(definition);
+    }
+  }
   reach(environment.replacedDefinitions.values());
-  reach(ENGINE_VALUE_NAMES.map((name) => environment.definitions.get(name)));
+  for (let i = 0; i < ENGINE_VALUE_NAMES.length; i++) add(defs.get(ENGINE_VALUE_NAMES[i]));
   reach(getReferencedDefinitions([next], environment));
+  const scan = createDefinitionReferenceScanner(environment);
   for (let definition = pending.pop(); definition !== undefined; definition = pending.pop()) {
-    reach(getReferencedDefinitions(getDefinitionExpressions(definition), environment));
+    scan(definition, add);
   }
   for (const definition of environment.facts.getReplayedDefinitions()) reached.add(definition);
   return reached;

@@ -136,6 +136,15 @@ import {
 } from "./tlc/messages";
 import { createTlcOrder } from "./tlc/order";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
+import {
+  computeStartupCacheKey,
+  isDiskUnitCacheEnabled,
+  loadStartupValuesImage,
+  saveStartupValuesImage,
+} from "./typescript/spec/module-unit";
+import { STEP_ENGINE_MODE } from "./step-engine/mode";
+import { createStateDecoder, createStateEncoder } from "./transfer";
+import { getBodyModule } from "./lazy-body";
 import type { Natives } from "./js-tla-native";
 import type { SuccessorWorkerLauncher } from "./successor-workers";
 import type { ParsedSource } from "./sany/parse";
@@ -150,13 +159,20 @@ import {
   formatValue,
   freezeStringOrder,
   getModelValues,
+  getRankedCount,
+  getRankedStrings,
   getSetBound,
+  getValueFlags,
   getWrittenPairs,
   hasTypedModelValues,
   isEqualLikeTlc,
   isFunctionValue,
+  isLazyValueExpanded,
   isUpdatedElementOf,
+  markNormalized,
   normalizeDeeply,
+  raiseValueFlags,
+  rankString,
   setAliasedState,
   setAliasName,
   resetStringOrder,
@@ -387,13 +403,148 @@ export const reportStartup = (
   config: ModelConfig,
   onProgress: CheckOptions["onProgress"],
   enumerateCompiled?: StartupEnumerator,
+  useStartupCache = true,
 ) => {
   const environment = specification.environment;
-  environment.runtime.warn = (code, text) => onProgress?.({ kind: "warning", code, text });
+  let startupWarnings = 0;
+  environment.runtime.warn = (code, text) => {
+    startupWarnings++;
+    onProgress?.({ kind: "warning", code, text });
+  };
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
-  evaluateStartupDefinitions(specification.startupModules, environment, { enumerateCompiled });
+
+  const cacheKey =
+    useStartupCache &&
+    isDiskUnitCacheEnabled() &&
+    environment.programCodeCacheKey !== undefined &&
+    environment.coverage === undefined &&
+    environment.callStack === undefined &&
+    STEP_ENGINE_MODE !== "differential"
+      ? computeStartupCacheKey(
+          environment.programCodeCacheKey,
+          JSON.stringify([
+            config,
+            environment.runtime.version,
+            getSetBound(),
+            isLazyValueExpanded(),
+            getRankedCount(),
+            environment.facts.definitions.length,
+            environment.isCodeGenerationAllowed,
+          ]),
+        )
+      : undefined;
+
+  let loadedFromCache = false;
+  if (cacheKey !== undefined) {
+    const image = loadStartupValuesImage(cacheKey);
+    if (image !== undefined) {
+      const factDefs = environment.facts.definitions;
+      let valid = true;
+      for (let i = 0; i < image.entries.length; i++) {
+        const [defId, name, mod] = image.entries[i];
+        const def = factDefs[defId];
+        if (def === undefined || def.name !== name || (getBodyModule(def) ?? "") !== mod) {
+          valid = false;
+          break;
+        }
+      }
+      if (valid) {
+        try {
+          const decoded =
+            createStateDecoder(image.entries.length)({
+              words: image.words,
+              strings: image.strings,
+              count: image.count,
+            })[0] ?? [];
+          if (decoded.length === image.entries.length) {
+            for (let i = 0; i < image.addedStrings.length; i++) {
+              rankString(image.addedStrings[i]);
+            }
+            if (image.valueFlags !== 0) raiseValueFlags(image.valueFlags);
+            for (let i = 0; i < image.entries.length; i++) {
+              const defId = image.entries[i][0];
+              const value = decoded[i];
+              markNormalized(value);
+              environment.startupValues[defId] = value;
+              environment.preparedStartup[defId] = undefined;
+              environment.releaseExportInput?.(factDefs[defId]);
+            }
+            loadedFromCache = true;
+          }
+        } catch {
+          // Corrupt or incompatible startup snapshot; fall back to normal evaluation.
+        }
+      }
+    }
+  }
+
+  const beforePrinted = environment.runtime.printed;
+  const beforeRankedCount = getRankedCount();
+  const beforeWarnings = startupWarnings;
+  environment.runtime.usedStartupRandom = false;
+  const evaluatedIds = cacheKey !== undefined && !loadedFromCache ? [] : undefined;
+  environment.recordedStartupIds = evaluatedIds;
+  try {
+    evaluateStartupDefinitions(specification.startupModules, environment, {
+      enumerateCompiled,
+    });
+  } finally {
+    environment.recordedStartupIds = undefined;
+  }
+
+  if (
+    cacheKey !== undefined &&
+    evaluatedIds !== undefined &&
+    evaluatedIds.length > 0 &&
+    environment.runtime.printed === beforePrinted &&
+    !environment.runtime.usedStartupRandom &&
+    startupWarnings === beforeWarnings &&
+    environment.startupErrors.every((err) => err === undefined) &&
+    environment.runtime.registers.size === 0 &&
+    environment.runtime.namedRegisters.size === 0 &&
+    environment.runtime.properties.size === 0 &&
+    environment.runtime.possibleCounts.size === 0
+  ) {
+    const factDefs = environment.facts.definitions;
+    const candidateEntries: [number, string, string][] = [];
+    const candidateValues: Value[] = [];
+    const seen = new Set<number>();
+    for (let i = 0; i < evaluatedIds.length; i++) {
+      const defId = evaluatedIds[i];
+      if (seen.has(defId)) continue;
+      seen.add(defId);
+      const val = environment.startupValues[defId];
+      if (val === undefined) continue;
+      if (
+        typeof val === "object" &&
+        val.kind === "FilteredSet" &&
+        val.enumerateCompiled !== undefined
+      ) {
+        continue;
+      }
+      const def = factDefs[defId];
+      if (def === undefined) continue;
+      candidateEntries.push([defId, def.name, getBodyModule(def) ?? ""]);
+      candidateValues.push(val);
+    }
+    if (candidateValues.length > 0) {
+      const encoder = createStateEncoder({ allowObservedEnumerated: true });
+      const kept = encoder.encodeEach(candidateValues);
+      if (kept.length > 0) {
+        const encoded = encoder.finish();
+        saveStartupValuesImage(cacheKey, {
+          entries: kept.map((idx) => candidateEntries[idx]),
+          words: encoded.words,
+          strings: encoded.strings,
+          count: encoded.count,
+          addedStrings: getRankedStrings(beforeRankedCount),
+          valueFlags: getValueFlags(),
+        });
+      }
+    }
+  }
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {

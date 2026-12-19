@@ -442,6 +442,8 @@ export interface Environment {
   unchangedWrappers: WeakMap<Expression, Expression>;
   enabledUnchangedWrappers: WeakMap<Expression, Expression>;
   isCodeGenerationAllowed: boolean;
+  programCodeCacheKey?: string;
+  recordedStartupIds?: number[];
   callStack?: CallStack;
   coverage?: Coverage;
 }
@@ -1530,6 +1532,7 @@ export const getStartupValue = (definition: Definition, environment: Environment
     const decoded = prepared.get(definition);
     if (decoded !== undefined) {
       environment.startupValues[definitionId] = decoded;
+      environment.recordedStartupIds?.push(definitionId);
       return decoded;
     }
   }
@@ -1578,6 +1581,7 @@ export const getDeferredValue = (
     const decoded = prepared.get(definition);
     if (decoded !== undefined) {
       environment.startupValues[definitionId] = decoded;
+      environment.recordedStartupIds?.push(definitionId);
       return decoded;
     }
   }
@@ -1858,6 +1862,7 @@ const evaluateAtStartup = (
   definitionId: number,
   environment: Environment,
   enumerateCompiled?: StartupEnumerator,
+  isOverride = false,
 ) => {
   if (
     definition.kind === "Operator" &&
@@ -1899,6 +1904,7 @@ const evaluateAtStartup = (
   markNormalized(value);
   environment.startupValues[definitionId] = value;
   environment.preparedStartup[definitionId] = undefined;
+  if (!isOverride) environment.recordedStartupIds?.push(definitionId);
   environment.releaseExportInput?.(definition);
 };
 
@@ -2045,7 +2051,13 @@ export const evaluateStartupDefinitions = (
         continue;
       }
       try {
-        evaluateAtStartup(definition, definitionId, environment, options.enumerateCompiled);
+        evaluateAtStartup(
+          definition,
+          definitionId,
+          environment,
+          options.enumerateCompiled,
+          entry.isOverride,
+        );
       } catch (error) {
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;

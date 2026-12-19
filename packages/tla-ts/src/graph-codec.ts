@@ -997,9 +997,9 @@ export const decodeGraph = (
           const line = readNumberBinary();
           const column = readNumberBinary();
           const table = checkPosTable(readBinary());
-          const location = new TokenLocation(line, column, table);
           const startToken = readNumberBinary() - 1;
-          location.setRange(startToken, readNumberBinary() - 1);
+          const endToken = readNumberBinary() - 1;
+          const location = new TokenLocation(line, column, table, startToken, endToken);
           slots[slot] = location;
           return location;
         }
@@ -1176,10 +1176,9 @@ export const decodeGraph = (
           const line = readNumberBinary();
           const column = readNumberBinary();
           const table = checkPosTable(readBinary());
-          const location = new TokenLocation(line, column, table);
           const startToken = readNumberBinary() - 1;
-          location.setRange(startToken, readNumberBinary() - 1);
-          return location;
+          const endToken = readNumberBinary() - 1;
+          return new TokenLocation(line, column, table, startToken, endToken);
         }
         case RANGE: {
           const module = String(readBinary());
