@@ -1070,6 +1070,42 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("disposes a using declaration's resource in the step that leaves its block", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-using-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (declaration: string, method: string, expected: string) => `let log = "";
+export const run = ${declaration === "await using" ? "async " : ""}() => {
+  if (log !== "") return;
+  {
+    ${declaration} resource = { ${method}() { log += "disposed"; } };
+    log += "body;";
+  }
+};
+export const isDisposedAfterBody = () => log === "" || log === "${expected}";
+`;
+
+    it.each([
+      ["using", "[Symbol.dispose]"],
+      ["await using", "async [Symbol.asyncDispose]"],
+    ])("agrees with Node for %s", async (declaration, method) => {
+      const path = join(directory, "using.ts");
+      const source = getSource(declaration, method, "body;disposed");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isDisposedAfterBody: true },
+        { isDisposedAfterBody: true },
+      ]);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["deadlock", 2, 2]);
+      const wrong = getSource(declaration, method, "disposed;body");
+      writeFileSync(path, wrong);
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isDisposedAfterBody: true },
+        { isDisposedAfterBody: false },
+      ]);
+      expect((await checkModel(wrong, "spec.ts", "compared")).name).toBe("isDisposedAfterBody");
+    });
+  });
+
   describe("keeps the WeakRefs whose targets a step reaches, and a FinalizationRegistry", () => {
     const getSource = (operator: string, target = "fibers[count]") =>
       `const fibers = [{ id: 1 }, { id: 2 }];\nconst registry = new FinalizationRegistry<number>(() => {});\nconst refs: WeakRef<object>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    refs.push(new WeakRef(${target}));\n    count += 1;\n  }\n};\nexport const isHeld = () =>\n  count ${operator} 2 &&\n  registry instanceof FinalizationRegistry &&\n  refs.every((ref, index) => ref.deref() === fibers[index]);\n`;
