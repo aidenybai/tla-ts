@@ -79,6 +79,10 @@ interface Value {
   /** Whether the text is a name or a literal, which a LET binding wouldn't shorten. */
   isSimple?: boolean;
   conditional?: Conditional;
+  /** The state path an object local was read from, with each index as [], which a write under it stales. */
+  alias?: string;
+  /** The state path whose write may have changed the object, after which a read is an error. */
+  stale?: string;
 }
 
 interface Binding {
@@ -107,6 +111,8 @@ interface Target {
   symbol: ts.Symbol;
   root: Value;
   keys: PathKey[];
+  /** The path as an alias shape, for a target rooted at a state variable. */
+  shape: string | undefined;
 }
 
 interface Mutation {
@@ -264,6 +270,12 @@ const getFunctionName = (node: FunctionNode) =>
 const formatKeys = (keys: readonly PathKey[]) =>
   keys.map((key) => (key.kind === "field" ? `.${key.name}` : `[${key.value.text}]`)).join("");
 
+const getShape = (name: string, keys: readonly PathKey[]) =>
+  `${name}${keys.map((key) => (key.kind === "field" ? `.${key.name}` : "[]")).join("")}`;
+
+const isUnder = (shape: string, written: string) =>
+  shape === written || (written.startsWith(shape) && /^[.[]/.test(written.slice(shape.length)));
+
 const leaf = (environment: Environment, isDone: boolean): Tree => ({
   kind: "leaf",
   environment,
@@ -344,7 +356,7 @@ export const createTranslator = (module: ProofModule) => {
   const compiled = new Map<ts.Symbol, Operator>();
   const compiling = new Set<ts.Symbol>();
   const inlining: FunctionNode[] = [];
-  const variableSymbols = new Set(module.variables.map((variable) => variable.symbol));
+  const variableSymbols = new Map(module.variables.map((variable) => [variable.symbol, variable]));
   const stateValues: ReadonlyMap<ts.Symbol, Value> = new Map(
     module.variables.map((variable) => [variable.symbol, simple(variable.name)]),
   );
@@ -539,6 +551,12 @@ export const createTranslator = (module: ProofModule) => {
   const translateIdentifier = (node: ts.Identifier, scope: Scope): Value => {
     const symbol = getSymbol(node);
     const bound = symbol === undefined ? undefined : scope.environment.values.get(symbol);
+    if (bound?.stale !== undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't prove a read of ${node.text} after a write to ${bound.stale}, which may have changed the object it holds: read the state again`,
+        node,
+      );
+    }
     if (symbol !== undefined && bound !== undefined) return bindValue(symbol, bound, scope);
     const constant = symbol === undefined ? undefined : module.constants.get(symbol);
     if (constant !== undefined) return simple(defineConstant(constant));
@@ -1117,17 +1135,31 @@ export const createTranslator = (module: ProofModule) => {
           node,
         );
       }
-      return { symbol, root: bindValue(symbol, root, scope), keys: [] };
+      const variable = variableSymbols.get(symbol);
+      return {
+        symbol,
+        root: bindValue(symbol, root, scope),
+        keys: [],
+        shape: variable?.name,
+      };
     }
-    if (ts.isPropertyAccessExpression(node) && node.questionDotToken === undefined) {
+    if (
+      (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+      node.questionDotToken === undefined
+    ) {
       const base = getTarget(node.expression, scope);
-      const key: PathKey = isRecordMap(node.expression)
-        ? { kind: "index", value: simple(formatProofString(node.name.text, node)) }
-        : { kind: "field", name: node.name.text };
-      return { ...base, keys: [...base.keys, key] };
-    }
-    if (ts.isElementAccessExpression(node) && node.questionDotToken === undefined) {
-      const base = getTarget(node.expression, scope);
+      if (base.shape === undefined) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't prove a write into ${describe(node.expression)}, which may hold an object the state holds: write to the state variable`,
+          node,
+        );
+      }
+      if (ts.isPropertyAccessExpression(node)) {
+        const key: PathKey = isRecordMap(node.expression)
+          ? { kind: "index", value: simple(formatProofString(node.name.text, node)) }
+          : { kind: "field", name: node.name.text };
+        return { ...base, keys: [...base.keys, key], shape: `${base.shape}${getShape("", [key])}` };
+      }
       if (!isArray(node.expression) && !isRecordMap(node.expression)) {
         throw new TlaTypeScriptError(
           `tla-ts can't prove a write into ${describe(node.expression)}, which is neither an array nor a Record`,
@@ -1137,7 +1169,7 @@ export const createTranslator = (module: ProofModule) => {
       const value = isArray(node.expression)
         ? getIndex(node.argumentExpression, scope)
         : translateExpression(node.argumentExpression, scope);
-      return { ...base, keys: [...base.keys, { kind: "index", value }] };
+      return { ...base, keys: [...base.keys, { kind: "index", value }], shape: `${base.shape}[]` };
     }
     throw new TlaTypeScriptError(`tla-ts can't prove a write to ${describe(node)}`, node);
   };
@@ -1149,6 +1181,7 @@ export const createTranslator = (module: ProofModule) => {
     target: Target,
     environment: Environment,
     change: (old: Value) => Value,
+    isInPlace = target.keys.length > 0,
   ): Environment => {
     const value =
       target.keys.length === 0
@@ -1156,7 +1189,16 @@ export const createTranslator = (module: ProofModule) => {
         : atom(
             `[${wrap(target.root, ATOM)} EXCEPT !${formatKeys(target.keys)} = ${change(simple("@")).text}]`,
           );
-    return { ...environment, values: new Map(environment.values).set(target.symbol, value) };
+    const values = new Map(environment.values).set(target.symbol, value);
+    const written = target.shape;
+    if (isInPlace && written !== undefined) {
+      for (const [symbol, held] of values) {
+        if (held.alias !== undefined && isUnder(held.alias, written)) {
+          values.set(symbol, { ...held, stale: written });
+        }
+      }
+    }
+    return { ...environment, values };
   };
 
   const translateMutation = (node: ts.CallExpression, scope: Scope): Mutation | undefined => {
@@ -1171,10 +1213,16 @@ export const createTranslator = (module: ProofModule) => {
     const method = callee.name.text;
     const receiver = callee.expression;
     const target = getTarget(receiver, scope);
+    if (target.shape === undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't prove ${describe(node)}, which may change an object the state holds: call ${method} on the state variable`,
+        node,
+      );
+    }
     const current = getCurrent(target);
     const args = translateArguments(node.arguments, scope);
     const update = (change: (old: Value) => Value) =>
-      updateTarget(target, scope.environment, change);
+      updateTarget(target, scope.environment, change, true);
     if (isArray(receiver)) {
       const grown = getBinary(PLUS, getLength(current), simple(String(args.length)));
       if (method === "push" && args.length >= 1) {
@@ -1233,6 +1281,37 @@ export const createTranslator = (module: ProofModule) => {
     );
   };
 
+  const getReadShape = (node: ts.Expression, scope: Scope): string | undefined => {
+    if (
+      ts.isParenthesizedExpression(node) ||
+      ts.isNonNullExpression(node) ||
+      ts.isAsExpression(node)
+    ) {
+      return getReadShape(node.expression, scope);
+    }
+    if (ts.isIdentifier(node)) {
+      const symbol = getSymbol(node);
+      const held = symbol === undefined ? undefined : scope.environment.values.get(symbol);
+      return held?.alias ?? (symbol === undefined ? undefined : variableSymbols.get(symbol)?.name);
+    }
+    if (ts.isPropertyAccessExpression(node) && node.questionDotToken === undefined) {
+      const base = getReadShape(node.expression, scope);
+      return base === undefined ? undefined : `${base}.${node.name.text}`;
+    }
+    if (ts.isElementAccessExpression(node) && node.questionDotToken === undefined) {
+      const base = getReadShape(node.expression, scope);
+      return base === undefined ? undefined : `${base}[]`;
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const method = node.expression.name.text;
+      const base = getReadShape(node.expression.expression, scope);
+      return base !== undefined && (method === "pop" || method === "shift" || method === "at")
+        ? `${base}[]`
+        : undefined;
+    }
+    return undefined;
+  };
+
   const translateInitializer = (node: ts.Expression, scope: Scope): Mutation => {
     const mutation = ts.isCallExpression(node) ? translateMutation(node, scope) : undefined;
     return mutation ?? { environment: scope.environment, value: translateExpression(node, scope) };
@@ -1285,11 +1364,14 @@ export const createTranslator = (module: ProofModule) => {
           declaration.initializer,
           withEnvironment(scope, environment),
         );
+        const alias = isPrimitiveType(getType(declaration.name))
+          ? undefined
+          : getReadShape(declaration.initializer, withEnvironment(scope, environment));
         environment = {
           ...initialized.environment,
           values: new Map(initialized.environment.values).set(
             getPresent(getSymbol(declaration.name)),
-            initialized.value,
+            alias === undefined ? initialized.value : { ...initialized.value, alias },
           ),
         };
       }

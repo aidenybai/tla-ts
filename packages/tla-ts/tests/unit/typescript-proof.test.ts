@@ -492,6 +492,21 @@ describe("compileProof tells what lies outside the provable subset", () => {
       "spec.ts:5:7 tla-ts can't prove the property length of last, whose type is the union number[] | undefined",
     ],
     [
+      "a read of a local after a write to the object it may hold",
+      "interface Frame { value: number }\nlet stack: Frame[] = [];\nlet cont = 0;\nexport const step = () => {\n  const top = stack[stack.length - 1];\n  stack[stack.length - 1].value = 5;\n  cont = top.value;\n};\nexport const isSmall = () => cont < 10;\n",
+      "spec.ts:7:10 tla-ts can't prove a read of top after a write to stack[].value, which may have changed the object it holds: read the state again",
+    ],
+    [
+      "a mutation through a local",
+      "let stack: number[] = [];\nexport const step = () => {\n  const items = stack;\n  items.push(1);\n};\nexport const isSmall = () => stack.length < 10;\n",
+      "spec.ts:4:3 tla-ts can't prove items.push(1), which may change an object the state holds: call push on the state variable",
+    ],
+    [
+      "a write through a parameter",
+      "interface Frame { value: number }\nlet stack: Frame[] = [];\nexport const step = (frame: Frame) => {\n  frame.value = 1;\n  stack.push(frame);\n};\nexport const isSmall = () => stack.length < 10;\n",
+      "spec.ts:4:3 tla-ts can't prove a write into frame, which may hold an object the state holds: write to the state variable",
+    ],
+    [
       "a state-changing call inside an expression",
       `${STATE}const bump = () => {\n  count += 1;\n};\nexport const isSmall = () => bump() === undefined;\n`,
       "spec.ts:5:24 tla-ts can't prove isSmall: an action that changes the state needs a block body",
