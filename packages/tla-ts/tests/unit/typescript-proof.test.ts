@@ -730,6 +730,49 @@ describe("the proof compiler unrolls loops with literal bounds and summarizes lo
     ).toContain("\nstep == UNCHANGED vars\n");
   });
 
+  it("gives each iteration its own let, and folds a switch on the counter of an unrolled loop", () => {
+    expect(
+      compileSource(
+        "let out: number[] = [];\nexport const step = () => {\n  for (let i = 0; i < 3; i++) {\n    const get = () => i * 2;\n    out.push(get());\n  }\n};\nexport const ok = () => out.length >= 0;\n",
+      ).source,
+    ).toContain(
+      "\nstep ==\n  LET out_1 == Append(out, 0)\n      out_2 == Append(out_1, 2)\n  IN  out' = Append(out_2, 4)\n",
+    );
+    expect(
+      compileSource(
+        "let total = 0;\nexport const step = () => {\n  for (let i = 0; i < 4; i++) {\n    switch (i) {\n      case 1:\n        continue;\n      case 2:\n        break;\n      default:\n        total += 10;\n    }\n    total += 1;\n  }\n};\nexport const ok = () => total >= 0;\n",
+      ).source,
+    ).toContain(
+      "\nstep ==\n  LET total_1 == total + 10\n      total_2 == total_1 + 1\n      total_3 == total_2 + 1\n      total_4 == total_3 + 10\n  IN  total' = total_4 + 1\n",
+    );
+  });
+
+  it("iterates over the keys of a Record and the elements of a Set", () => {
+    expect(
+      getSection(
+        compileSource(
+          'let seen: Set<string> = new Set();\nlet marks: Set<number> = new Set();\nexport const step = (counts: Record<string, number>, xs: Set<number>) => {\n  for (const key in counts) seen.add(key);\n  xs.forEach((x) => {\n    if (x > 0) marks.add(x);\n  });\n};\nexport const ok = () => !seen.has("") || marks.size >= 0;\n',
+        ).source,
+        "step(counts, xs) ==",
+      ),
+    ).toBe(
+      "step(counts, xs) ==\n  /\\ seen' = seen \\cup DOMAIN counts\n  /\\ marks' = marks \\cup {x \\in xs : x > 0}",
+    );
+  });
+
+  it("inlines a function called where it's written, a generic helper, and a default of an earlier parameter", () => {
+    expect(
+      compileSource(
+        "let n = 0;\nexport const step = (k: number) => {\n  n = ((a: number, b = a + 1) => a + b)(k);\n};\nexport const ok = () => n >= 0;\n",
+      ).source,
+    ).toContain("\nstep(k) ==\n  LET b == k + 1\n  IN  n' = k + b\n");
+    expect(
+      compileSource(
+        "let n = 0;\nconst first = <T>(xs: T[], fallback: T) => (xs.length > 0 ? xs[0] : fallback);\nexport const step = (xs: number[]) => {\n  n = first(xs, 0);\n};\nexport const ok = () => n >= 0;\n",
+      ).source,
+    ).toContain("\nstep(xs) == n' = IF Len(xs) > 0 THEN xs[1] ELSE 0\n");
+  });
+
   it("changes a new local array, and breaks out of a labeled block", () => {
     expect(
       compileSource(
@@ -1005,6 +1048,21 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
       "a read through a new array of a state object written since",
       "interface Frame { value: number }\nlet current: Frame = { value: 0 };\nlet cont = 0;\nexport const step = () => {\n  const held = [current];\n  current.value = 5;\n  cont = held[0].value;\n};\nexport const isSmall = () => cont < 10;\n",
       "spec.ts:7:10 tla-ts can't prove a read of held after a write to current.value, which may have changed the object it holds: read the state again",
+    ],
+    [
+      "a read through a local after a loop writes the object it holds",
+      "interface Frame { value: number }\nlet stack: Frame[] = [{ value: 0 }];\nlet cont = 0;\nexport const step = () => {\n  const top = stack[0];\n  for (let i = 0; i < 2; i++) stack[0].value += 1;\n  cont = top.value;\n};\nexport const isSmall = () => cont < 10;\n",
+      "spec.ts:7:10 tla-ts can't prove a read of top after a write to stack[].value, which may have changed the object it holds: read the state again",
+    ],
+    [
+      "a function returned from inside a loop over a collection of unknown size",
+      `${STATE}const pick = (xs: number[]) => {\n  for (const x of xs) {\n    if (x > 0) return () => x;\n  }\n  return () => 0;\n};\nexport const step = (xs: number[]) => {\n  const f = pick(xs);\n  count = f();\n};\n${INVARIANT}`,
+      "spec.ts:4:23 tla-ts can't prove a function returned from inside a loop over a collection of unknown size: return it after the loop",
+    ],
+    [
+      "an exported function that takes a function",
+      `${STATE}export const step = (f: (k: number) => number) => {\n  count = f(count);\n};\n${INVARIANT}`,
+      "spec.ts:2:25 tla-ts can't prove a value of type a function",
     ],
     [
       "a Set of objects",

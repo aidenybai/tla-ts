@@ -5,7 +5,7 @@ import * as Runtime from "./runtime.ts";
 
 let results: number[] = [];
 let runs = 0;
-let isFailed = false;
+let failures = 0;
 let seen: Set<number> = new Set();
 let outcomes: boolean[] = [];
 
@@ -22,7 +22,7 @@ export const all = (effects: [Effect, Effect, Effect]) => {
       isDone = true;
     });
     if (!isDone) {
-      isFailed = true;
+      failures += 1;
       return;
     }
   }
@@ -56,6 +56,6 @@ export const isNonNegative = () => results.every((value) => value >= 0);
 
 export const isBounded = () => results.length <= 3;
 
-export const hasStarted = () => Runtime.started >= 0 && runs >= 0;
+export const hasStarted = () => Runtime.started >= 0 && runs >= 0 && failures >= 0;
 
 export const seesNoNegative = () => !seen.has(-1);

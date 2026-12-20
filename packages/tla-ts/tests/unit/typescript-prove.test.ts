@@ -137,7 +137,7 @@ describe("prove proves programs that import modules, call local functions and lo
   it("proves loops of each kind", async () => {
     const result = await proveFixture(join(PROOFS, "loops.ts"));
     expect(getUnproved(result.obligations)).toEqual([]);
-    expect(result.obligations).toHaveLength(28);
+    expect(result.obligations).toHaveLength(31);
   });
 });
 
@@ -153,9 +153,14 @@ describe("prove fails the step of the action that breaks an invariant through an
     fileName,
     files: new Map(Object.entries(files)),
   });
-  const replaceIn = (files: Record<string, string>, fileName: string, from: string, to: string) => {
-    if (!files[fileName].includes(from)) throw new Error(`${fileName} lacks ${from}`);
-    return { ...files, [fileName]: files[fileName].replace(from, to) };
+  const replaceIn = (
+    files: Record<string, string>,
+    fileName: string,
+    text: string,
+    replacement: string,
+  ) => {
+    if (!files[fileName].includes(text)) throw new Error(`${fileName} lacks ${text}`);
+    return { ...files, [fileName]: files[fileName].replace(text, replacement) };
   };
   const readFixture = (name: string) => ({ "/spec.ts": readFileSync(join(PROOFS, name), "utf8") });
 

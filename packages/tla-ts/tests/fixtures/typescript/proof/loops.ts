@@ -45,6 +45,8 @@ export const isNonNegative = () => steps >= 0 && grid.every((cell) => cell >= 0)
 
 export const hasNoNegativeTag = () => !tags.has(-1);
 
+export const flagsLargeTags = () => !tags.has(2000) || isFlagged;
+
 export const isGridNatural = () => {
   for (const cell of grid) {
     if (cell < 0) return false;
