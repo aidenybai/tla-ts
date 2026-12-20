@@ -9,7 +9,13 @@ import { tokenize } from "../../lexer";
 import { parse } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getUnitTexts, type PreparedModule } from "../../tlc/order";
-import { getPlainValues, getRankedStrings, getValueHash, type Value } from "../../values";
+import {
+  buildUniqueStringIndex,
+  getPlainValues,
+  getRankedStrings,
+  getValueHash,
+  type Value,
+} from "../../values";
 import {
   createPackedFactsMap,
   getPackedPreparedFacts,
@@ -65,12 +71,14 @@ import {
   createJsTlaRuntime,
   getAgentSteps,
   getGlobalNames,
+  getPreparedRealm,
   getSchedulingReason,
   getScriptSteps,
   OOB_TEXT_PREFIX,
   PREPARED_FILE,
   readPrepared,
   readPreparedHost,
+  REALM_FILE,
   recordNodeRealm,
   ROOT,
   SCRIPT_STEPS,
@@ -164,7 +172,7 @@ const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
       .replace("HeapOf(IntrinsicObjects(0, 1))", "InitialObjects")
       .replace(
         "jobs |-> <<>>,",
-        'jobs |-> <<>>, tasks |-> <<>>, required |-> <<>>, hostHandler |-> Empty, written |-> FALSE, writeMark |-> [objects |-> 0, environments |-> 0], hostImport |-> Empty, frame |-> <<>>, task |-> [kind |-> "main"], time |-> [nodes |-> <<>>, bounds |-> [i \\in 0..0 |-> [j \\in 0..0 |-> [c |-> [neg |-> FALSE, mag |-> <<>>], ns |-> TRUE]]], last |-> 0, forced |-> Empty, taken |-> <<>>],',
+        'jobs |-> <<>>, tasks |-> <<>>, required |-> <<>>, hostHandler |-> Empty, written |-> FALSE, writeMark |-> [objects |-> 0, environments |-> 0], hostImport |-> Empty, frame |-> <<>>, task |-> [kind |-> "main"], contextFrame |-> Undefined, time |-> [nodes |-> <<>>, bounds |-> [i \\in 0..0 |-> [j \\in 0..0 |-> [c |-> [neg |-> FALSE, mag |-> <<>>], ns |-> TRUE]]], last |-> 0, forced |-> Empty, taken |-> <<>>],',
       ),
   },
   {
@@ -232,7 +240,9 @@ const prepareModules = (
     const isRuntime = prepared.name === "ESRuntime";
     const valued = {
       ...prepared,
-      texts: isRuntime ? { parsed: strings, strings: [] } : prepared.texts,
+      texts: isRuntime
+        ? { parsed: strings, strings: [], parsedIndex: buildUniqueStringIndex(strings) }
+        : prepared.texts,
       values: new Map(
         prepared.module.definitions.flatMap((definition): [Definition, Value][] => {
           const value = getStartupValue(definition, started.environment);
@@ -419,7 +429,8 @@ export const prepareHostRuntime = (host: JsTlaHost) => {
 
 const OOB_TEXT_MIN_LENGTH = 4096;
 
-export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
+export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) => {
+  const prepared = host.prepared;
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const chunks: Uint8Array[] = [];
@@ -462,16 +473,18 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
     const array = Int32Array.from(values);
     return pushChunk(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
   };
-  const binaryLayout: WrittenPreparedHost["binaryLayout"] = [
-    pushChunk(graphBinary.bytes),
-    pushAlignedBytes(prepared.graph.bytes),
-    pushChunk(extBinary.bytes),
-    pushAlignedBytes(prepared.extensions.bytes),
-    encodeInt32Chunk(graphBinary.starts),
-    encodeInt32Chunk(graphBinary.lazyStarts),
-    encodeInt32Chunk(extBinary.starts),
-    encodeInt32Chunk(extBinary.lazyStarts),
-  ];
+  const encodeFloat64Chunk = (
+    values: readonly number[] | Float64Array,
+  ): WrittenPreparedHost["binaryLayout"][number] => {
+    if (values.length === 0) return [0, 0];
+    if ((cursor & 7) !== 0) {
+      const pad = 8 - (cursor & 7);
+      chunks.push(new Uint8Array(pad));
+      cursor += pad;
+    }
+    const array = values instanceof Float64Array ? values : Float64Array.from(values);
+    return pushChunk(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+  };
   const graphStrings = prepared.graph.tables[0].slice();
   const textSlices: WrittenPreparedHost["textSlices"] = [];
   for (let index = 0; index < graphStrings.length; index++) {
@@ -483,11 +496,6 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
       graphStrings[index] = `${OOB_TEXT_PREFIX}${sliceIndex}`;
     }
   }
-  const graphDeferred = prepared.graph.tables[4];
-  const graphTables: EncodedGraph["tables"] =
-    graphDeferred !== undefined
-      ? [graphStrings, prepared.graph.tables[1], prepared.graph.tables[2], [], graphDeferred]
-      : [graphStrings, prepared.graph.tables[1], prepared.graph.tables[2]];
   const extDeferred = prepared.extensions.tables[4];
   const extTables: EncodedGraph["tables"] =
     extDeferred !== undefined
@@ -503,29 +511,50 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
           prepared.extensions.tables[1],
           prepared.extensions.tables[2],
         ];
+  const binaryLayout: WrittenPreparedHost["binaryLayout"] = [
+    pushChunk(graphBinary.bytes),
+    pushAlignedBytes(prepared.graph.bytes),
+    pushChunk(extBinary.bytes),
+    pushAlignedBytes(prepared.extensions.bytes),
+    encodeInt32Chunk(graphBinary.starts),
+    encodeInt32Chunk(graphBinary.lazyStarts),
+    encodeInt32Chunk(extBinary.starts),
+    encodeInt32Chunk(extBinary.lazyStarts),
+    encodeFloat64Chunk(prepared.graph.tables[2]),
+    pushChunk(Buffer.from(JSON.stringify(extTables), "utf8")),
+  ];
+  const graphDeferred = prepared.graph.tables[4];
+  const graphTables: EncodedGraph["tables"] =
+    graphDeferred !== undefined
+      ? [graphStrings, prepared.graph.tables[1], [], [], graphDeferred]
+      : [graphStrings, prepared.graph.tables[1], []];
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
       ...prepared,
       graph: { tables: graphTables },
-      extensions: { tables: extTables },
+      extensions: { tables: [[], [], []] },
       binaryLayout,
       binaryStream: true,
       textSlices,
     } satisfies WrittenPreparedHost),
   );
   fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(chunks, cursor));
+  fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
 };
 
 export const prepareRuntime = (directory: string) => {
   const loaded = readPreparedHost(false);
   const prepared = loaded?.prepared;
   if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
-    const realm = recordNodeRealm(prepared.realmQuery);
+    const realm = getPreparedRealm(prepared);
     const realmKey = getRuntimeRealmKey(realm);
     if (realmKey === prepared.realmKey) {
       applyPreparedModuleGlobals(realm, prepared);
-      return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
+      return createJsTlaRuntime(
+        readPrepared(prepared, loaded?.oobTexts, loaded?.loadExtensionsGraph),
+        realm,
+      );
     }
     const live = prepareDirectory(directory);
     return {

@@ -32,11 +32,11 @@ import { checkSharedGroups, getSharedGroup } from "./shared-groups";
 import type { CliSettings } from "../search";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
-  getSanyStandardModules,
-  SANY_174_STANDARD_MODULES,
-  SANY_STANDARD_MODULES,
-} from "../sany/modules";
-import { getSanyReport, type SanyModuleOrigin } from "../sany/report";
+  getSanyStandardModuleText,
+  SANY_174_STANDARD_MODULE_NAMES,
+  SANY_STANDARD_MODULE_NAMES,
+} from "../sany/standard-loader";
+import type { SanyModuleOrigin } from "../sany/report";
 import { getTlcFingerprint } from "../tlc/fingerprint";
 import type { TlcVersion } from "../tlc/version";
 import {
@@ -68,7 +68,6 @@ import {
   printWelcome,
   type Timing,
 } from "./tlc-output";
-import { getTlcUsage } from "./tlc-usage";
 import {
   createModuleLoader,
   findModuleFile,
@@ -391,7 +390,7 @@ const checkSpec = async (
       : {
           counts: compiled.exportCounts,
           name: basename(compiled.path),
-          frame: await import("../typescript/spec/frame"),
+          frame: await import("../typescript/spec/export-lines"),
         };
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
@@ -472,10 +471,10 @@ const checkSpec = async (
   const reportMissingFile =
     version === "1.7.4" ? createMissingFilePrinter174(specPath, java) : undefined;
   if (reportMissingFile) {
-    if (!isSpecFound && !SANY_174_STANDARD_MODULES.has(fileName)) {
+    if (!isSpecFound && !SANY_174_STANDARD_MODULE_NAMES.has(fileName)) {
       reportMissingFile(`${fileName}.tla`);
     }
-  } else if (!isSpecFound && !SANY_STANDARD_MODULES.has(fileName)) {
+  } else if (!isSpecFound && !SANY_STANDARD_MODULE_NAMES.has(fileName)) {
     printMissingFile(
       userDirectory,
       isAbsoluteSpec ? `${fileName}.tla` : `./${specName}.tla`,
@@ -489,7 +488,7 @@ const checkSpec = async (
   const sany =
     compiled !== undefined
       ? undefined
-      : getSanyReport(
+      : (await import("../sany/report")).getSanyReport(
           specPath,
           reportMissingFile ? reportMissingModules174(loadModule, reportMissingFile) : loadModule,
           {
@@ -528,14 +527,19 @@ const checkSpec = async (
     let isSanyPrinted = deferredSany === undefined;
     try {
       const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
-      const moduleName = compiled && parseModule(compiled.source).name;
+      const compiledHeader =
+        compiled === undefined
+          ? null
+          : /^-{4,} MODULE ([A-Za-z0-9_]+) -{4,}\r?\n/.exec(compiled.source);
+      const moduleName =
+        compiled &&
+        (compiledHeader !== null ? compiledHeader[1] : parseModule(compiled.source).name);
       if (moduleName !== undefined && moduleName !== fileName) {
         throw new TlaSanyFatalError(
           `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,
           undefined,
         );
       }
-      const standardModules = getSanyStandardModules(version);
       const runtimeInvariants =
         specification === undefined
           ? args.invariants.map((invariant) => ({
@@ -548,7 +552,9 @@ const checkSpec = async (
               specification.root,
               args.invariants,
               (name) =>
-                loadModule(name) ?? standardModules.get(name) ?? extractModule(source, name),
+                loadModule(name) ??
+                getSanyStandardModuleText(name, version) ??
+                extractModule(source, name),
               version,
             );
       const getRuntimeInvariantSource = (name: string) =>
@@ -568,14 +574,14 @@ const checkSpec = async (
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
-          learnKeys: learnInput && ((keys) => getLearnedSpec(learnInput(keys))),
+          learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
         };
       };
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
       const options: CheckOptions & CliSettings = {
-        learnKeys: learnCompiled && ((keys) => getLearnedSpec(learnCompiled(keys))),
+        learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
         workers: args.workers,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
@@ -598,8 +604,7 @@ const checkSpec = async (
           report !== undefined ||
           (compiled !== undefined &&
             args.invariants.length === 0 &&
-            args.moduleOperators.length === 0 &&
-            traceSpec === undefined),
+            args.moduleOperators.length === 0),
         parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&
@@ -836,7 +841,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const version = java.tlcVersion ?? "master";
   const parsed = parseTlcArguments(args);
   if (parsed === "usage") {
-    console.log(getTlcUsage());
+    console.log((await import("./tlc-usage")).getTlcUsage());
     return 1;
   }
   if ("error" in parsed) {
@@ -934,6 +939,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
         if (index > 0) console.log("");
+        const printed: string[] = [];
         const printer = createMessagePrinter({
           isTool: parsed.isTool,
           isWarningEnabled: parsed.isWarningEnabled,
@@ -941,10 +947,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           version,
           suppressedCodes: parsed.suppressedCodes,
           errorCodes: parsed.errorCodes,
-          onOutput:
-            userFile === undefined
-              ? undefined
-              : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
+          onOutput: (text) => {
+            if (parsed.isGithub) printed.push(text);
+            if (userFile === undefined) console.log(text);
+            else fileSystem.appendFileSync(userFile, `${text}\n`);
+          },
         });
         const exitCode = await reportErrors(async () => {
           const isTypeScript = isProgram(path);
@@ -1021,6 +1028,15 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           }
         }, printer);
         exitCodes.push(exitCode);
+        if (parsed.isGithub) {
+          const typescript = await import("./typescript");
+          for (const annotation of typescript.getGithubAnnotations(
+            { path, printed, exitCode },
+            process.cwd(),
+          )) {
+            console.log(annotation);
+          }
+        }
         if (held?.kind === "piped") reportFileChecked(exitCode);
       }
       return exitCodes;

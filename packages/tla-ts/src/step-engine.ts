@@ -7,6 +7,7 @@ import {
 } from "./errors";
 import { isCheckKept } from "./js-tla-canonical";
 import {
+  applyFunction,
   createRecord,
   createSet,
   createTuple,
@@ -151,18 +152,28 @@ const runNative = (
   }
 };
 
-const getAssumed = (state: Value, result: Slot): Value => {
+const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value => {
   const heap = registers.nativeHeap;
   if (result === ABRUPT && heap.completion.type === "throw") {
     return createRecord([
       ["changed", false],
+      ["returned", ""],
       ["thrown", createTuple([toResultTla(heap.materialize(), result)])],
     ]);
   }
-  const isKept = heap.isWritten ? isCheckKept(state, heap.materialize()) : true;
+  const isKept = heap.isWritten ? isCheckKept(args[0], heap.materialize()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
   return createRecord([
     ["changed", !isKept],
+    [
+      "returned",
+      applyFunction(args[3], "kind") === "any"
+        ? ""
+        : callTla(engine.program, "ReturnedOf@ProgramCode", [
+            toResultTla(heap.materialize(), result),
+            args[3],
+          ]),
+    ],
     ["thrown", createTuple([])],
   ]);
 };
@@ -341,9 +352,7 @@ const getStepped = (
     if (callTla(engine.program, "IsFault@ProgramCode", [thrown, documented]) !== false) {
       throw new TlaStepEngineFallback("a check step that throws a fault");
     }
-    return EMPTY_SET;
-  }
-  if (
+  } else if (
     kind === "SettledStepOf" &&
     valuesEqual(toTla(toNative(result)), registers.constants.falseValue)
   ) {
@@ -432,25 +441,40 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
         name,
         args,
         getProgram(stepEngine, context),
-        name === "AssumedOf" ? (result) => getAssumed(args[0], result) : undefined,
+        name === "AssumedOf"
+          ? (result) => getAssumed(getProgram(stepEngine, context), args, result)
+          : undefined,
       )
-    : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
-        const id = name === "Program" ? 0 : getHookId(name, args);
-        const fragment =
-          name === "Program"
-            ? getFragment(natives, "Program@ProgramCode")
-            : name === "ProgramCallCode"
-              ? getCode(natives, id)
-              : getHookFragment(natives, `${name}@ProgramCode`, args, id);
-        if (fragment === null) {
-          addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
-          return NOT_COMPILED;
-        }
-        addCount(counts.entries, name);
-        return name === "ProgramCallCode"
-          ? runCode(natives, id, fromTla(args[1]), fromTla(args[2]), getList(args[3]).map(fromTla))
-          : runFragment(fragment, args.slice(1).map(fromTla));
-      });
+    : name === "RunModuleNode"
+      ? runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+          const runModule = natives.ports.get("RunModuleNode");
+          if (runModule === undefined) return NOT_COMPILED;
+          addCount(counts.entries, name);
+          return runModule.run(STATE, args[1]);
+        })
+      : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+          const id = name === "Program" ? 0 : getHookId(name, args);
+          const fragment =
+            name === "Program"
+              ? getFragment(natives, "Program@ProgramCode")
+              : name === "ProgramCallCode"
+                ? getCode(natives, id)
+                : getHookFragment(natives, `${name}@ProgramCode`, args, id);
+          if (fragment === null) {
+            addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
+            return NOT_COMPILED;
+          }
+          addCount(counts.entries, name);
+          return name === "ProgramCallCode"
+            ? runCode(
+                natives,
+                id,
+                fromTla(args[1]),
+                fromTla(args[2]),
+                getList(args[3]).map(fromTla),
+              )
+            : runFragment(fragment, args.slice(1).map(fromTla));
+        });
 
 const describeDifference = (native: Value, tla: Value): string => {
   if (getField(native, FIELDS.s) === undefined || getField(native, FIELDS.c) === undefined) {
@@ -532,14 +556,81 @@ const findDifference = (left: Value, right: Value, path: string): string => {
   return `${path}: native ${formatValue(left).slice(0, 600)}, JS.tla ${formatValue(right).slice(0, 600)}`;
 };
 
+const sharedEnginePrograms = new WeakMap<Environment, EngineProgram>();
+
 const HOOKS: [string, number][] = [
   ["Program", 1],
   ["ProgramCallCode", 5],
   ["ProgramRunBody", 3],
   ["ProgramModuleDeclarations", 3],
-  ["AssumedOf", 3],
+  ["AssumedOf", 4],
   ["ActionCall", 3],
 ];
+
+export const createStepEngineRunModuleNode = (
+  replaced: (name: string, args: Value[], context: Context | undefined) => Value,
+): Builtin => {
+  const stepEngine: StepEngine = {
+    programs: sharedEnginePrograms,
+    isComparing: false,
+    hookDepth: 0,
+    nativeDepth: 0,
+    fallbacks: 0,
+    conversions: new ConversionTable(),
+  };
+  return {
+    kind: "Builtin",
+    name: "RunModuleNode",
+    arity: 2,
+    evaluate: (args, context) => {
+      if (
+        STEP_ENGINE_MODE === "off" ||
+        stepEngine.isComparing ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
+        return replaced("RunModuleNode", args, context);
+      }
+      const isNested = stepEngine.hookDepth > 0;
+      stepEngine.hookDepth++;
+      let native: Value | undefined;
+      try {
+        native = runNativeHook(stepEngine, "RunModuleNode", args, context);
+      } finally {
+        stepEngine.hookDepth--;
+      }
+      if (native === undefined) {
+        stepEngine.fallbacks++;
+        return replaced("RunModuleNode", args, context);
+      }
+      if (STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested)) {
+        return native;
+      }
+      addCount(counts.entries, "RunModuleNode compared");
+      stepEngine.isComparing = true;
+      let tla: Value;
+      try {
+        tla = replaced("RunModuleNode", args, context);
+      } catch (error) {
+        if (!(error instanceof TlaError)) throw error;
+        throw new TlaStepEngineDifferenceError(
+          `The step engine's RunModuleNode returns a value where JS.tla stops:\n${error.message}`,
+        );
+      } finally {
+        stepEngine.isComparing = false;
+      }
+      if (!valuesEqual(native, tla)) {
+        throw new TlaStepEngineDifferenceError(
+          `The step engine's RunModuleNode differs from JS.tla's:\n${describeDifference(native, tla)}`,
+        );
+      }
+      return tla;
+    },
+    evaluateUnary: undefined,
+    evaluateBinary: undefined,
+    isReplacedBodyAnalyzed: false,
+  };
+};
 
 const CONVERTER = /^Convert\d+$/;
 
@@ -550,7 +641,7 @@ export const createStepEngineOperators = (
   definitionNames: readonly string[],
 ): Builtin[] => {
   const stepEngine: StepEngine = {
-    programs: new WeakMap(),
+    programs: sharedEnginePrograms,
     isComparing: false,
     hookDepth: 0,
     nativeDepth: 0,
@@ -563,21 +654,30 @@ export const createStepEngineOperators = (
       ? replaced(name, args, context)
       : callOperatorCode(definition, context, args);
   };
-  const converters = definitionNames.filter(isConverter).map((name): [string, number] => [name, 2]);
+  const converters: [string, number][] = [];
+  for (let i = 0; i < definitionNames.length; i++) {
+    const name = definitionNames[i];
+    if (name.charCodeAt(0) === 67 && name.startsWith("Convert") && isConverter(name)) {
+      converters.push([name, 2]);
+    }
+  }
   const hooks = [...HOOKS, ...converters];
   const hookIndexes = new Map(hooks.map((hook, index) => [hook[0], index]));
-  const convertedSteps = definitionNames.flatMap((name): [string, number, ConvertedStep][] => {
-    const match = CONVERTED_STEP.exec(name);
-    const converter = match === null ? undefined : hookIndexes.get(match[3]);
-    if (match === null || !isStepKind(match[2]) || converter === undefined) return [];
-    return [
-      [
+  const convertedSteps: [string, number, ConvertedStep][] = [];
+  if (converters.length > 0) {
+    for (let i = 0; i < definitionNames.length; i++) {
+      const name = definitionNames[i];
+      if (name.charCodeAt(0) !== 67 || !name.startsWith("Check")) continue;
+      const match = CONVERTED_STEP.exec(name);
+      const converter = match === null ? undefined : hookIndexes.get(match[3]);
+      if (match === null || !isStepKind(match[2]) || converter === undefined) continue;
+      convertedSteps.push([
         match[1],
         1,
         { kind: match[2], twin: `${name}@ProgramCode`, key: `${match[3]}@ProgramCode`, converter },
-      ],
-    ];
-  });
+      ]);
+    }
+  }
   return [
     ...hooks.map((hook): [string, number, ConvertedStep | undefined] => [...hook, undefined]),
     ...convertedSteps,

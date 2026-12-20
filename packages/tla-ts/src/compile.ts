@@ -1,6 +1,7 @@
 import type { PreparedModule } from "./tlc/order";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
+import type { ProveOptions } from "./prover/prove";
 import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
 
 export interface CompileOptions {
@@ -17,10 +18,43 @@ export interface CompiledSpec {
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
   /** Recompiles the spec with the eval and Function strings and the host's Intl answers that its check learned. */
-  learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec;
+  learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec | Promise<CompiledSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
 }
+
+const acceptedCompiledSpecs = new WeakMap<
+  readonly PreparedModule[],
+  { readonly source: string; readonly config: string; readonly program: CompileOptions }
+>();
+
+export const markAcceptedCompiledSpec = (
+  preparedModules: readonly PreparedModule[],
+  source: string,
+  config: string,
+  program: CompileOptions,
+) => {
+  acceptedCompiledSpecs.set(preparedModules, { source, config, program });
+};
+
+const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
+  Array.isArray(value);
+
+/** The TypeScript that compile() compiled into a spec that prove() is given, by the spec's source and prepared modules. */
+export const getCompiledProgram = (spec: ProveOptions): CompileOptions | undefined => {
+  if (!("preparedModules" in spec) || !isPreparedModules(spec.preparedModules)) return undefined;
+  const accepted = acceptedCompiledSpecs.get(spec.preparedModules);
+  return accepted?.source === spec.source ? accepted.program : undefined;
+};
+
+export const isAcceptedCompiledSpec = (
+  preparedModules: readonly PreparedModule[],
+  source: unknown,
+  config: unknown,
+): boolean => {
+  const accepted = acceptedCompiledSpecs.get(preparedModules);
+  return accepted !== undefined && accepted.source === source && accepted.config === config;
+};
 
 let jsTlaRuntime: JsTlaRuntime | undefined;
 

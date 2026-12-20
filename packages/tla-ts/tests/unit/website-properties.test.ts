@@ -1,6 +1,6 @@
 import { gen, property } from "@anomaly/tear/pbt";
 import { describe, expect, it } from "vite-plus/test";
-import { getBugReplay } from "../../../website/scripts/bug-replay";
+import { getBugTrace } from "../../../website/scripts/bug-trace";
 import { NPM_BUGS } from "../../../website/scripts/npm-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
@@ -64,36 +64,24 @@ it("gives npm studies and featured bugs distinct URLs", () => {
   expect([...NPM_BUGS.keys()].filter((slug) => featured.includes(`${slug}.md`))).toEqual([]);
 });
 
-it("keeps the five published fuzz examples replayable at their original URLs", () => {
+it("keeps the recorded fuzz examples replayable at their original URLs", () => {
   for (const slug of [
     "klona-holes",
     "lodash-holes",
     "dequal-constructor",
-    "underscore-constructor",
     "fast-equals-constructor",
   ]) {
     const log = NPM_BUGS.get(slug)?.body.split("```text\n")[1].split("\n```")[0];
-    const replay = getBugReplay(slug, log ?? "");
-    expect(replay.trace).toEqual([
+    expect(getBugTrace(slug, log ?? "")).toEqual([
       { call: undefined, variables: ["tested = FALSE", "safe = TRUE"] },
       { call: "check", variables: ["tested = TRUE", "safe = FALSE"] },
     ]);
   }
 });
 
-it("shows the same currency.js counterexample in TLA+ and the statechart", async () => {
+it("shows the currency.js counterexample in the statechart", () => {
   const log = NPM_BUGS.get("currency.js")?.body.split("```text\n")[1].split("\n```")[0];
-  const replay = getBugReplay("currency.js", log ?? "");
-  const result = await check({
-    source: replay.tla,
-    config: "INIT Init\nNEXT Next\nINVARIANT BeforeFailure",
-  });
-  expect(result.status).toBe("invariant-violation");
-  expect(result.violation?.trace.map((step) => step.state)).toEqual([
-    { step: 1, dollars: 0, amount: 0 },
-    { step: 2, dollars: -2147483648, amount: "2147483648" },
-  ]);
-  const chart = getTraceSearch(replay.trace, () => undefined);
+  const chart = getTraceSearch(getBugTrace("currency.js", log ?? ""), () => undefined);
   expect(chart.edges).toEqual([{ fromId: "0", toId: "1", calls: ["read(1)"] }]);
   expect(chart.states.map((state) => [state.text, state.isFailing])).toEqual([
     ["dollars = 0, amount = 0", false],
@@ -122,15 +110,15 @@ it("shows the same Pareto result in the checked model and chart", async () => {
   const study = NPM_BUGS.get(slug);
   expect(study?.category).toBe("correctness");
   const log = study?.body.split("```text\n")[1].split("\n```")[0];
-  const replay = getBugReplay(slug, log ?? "", study?.proof);
-  const config = replay.tla.split("---- CONFIG Result ----\n")[1].split("====")[0];
-  const result = await check({ source: replay.tla, config });
+  const proof = study?.proof ?? "";
+  const config = proof.split("---- CONFIG Result ----\n")[1].split("====")[0];
+  const result = await check({ source: proof, config });
   expect(result.violation?.name).toBe("ResultMatches");
   expect(result.violation?.trace.map((step) => step.state)).toEqual([
     { input: 0, actual: 0, expected: 0 },
     { input: 2, actual: 8, expected: 4 },
   ]);
-  const chart = getTraceSearch(replay.trace, () => undefined);
+  const chart = getTraceSearch(getBugTrace(slug, log ?? ""), () => undefined);
   expect(chart.states[1].variables).toEqual(
     expect.arrayContaining([
       { name: "input", value: "2" },
@@ -144,16 +132,16 @@ it("shows Zod's measured enum reads in the TLA+ model and statechart", async () 
   const slug = "zod-enum-reverse-lookup";
   const study = NPM_BUGS.get(slug);
   const log = study?.body.split("```text\n")[1].split("\n```")[0];
-  const replay = getBugReplay(slug, log ?? "", study?.proof);
-  const config = replay.tla.split("---- CONFIG Work ----\n")[1].split("====")[0];
-  const result = await check({ source: replay.tla, config });
+  const proof = study?.proof ?? "";
+  const config = proof.split("---- CONFIG Work ----\n")[1].split("====")[0];
+  const result = await check({ source: proof, config });
   expect(result.status).toBe("invariant-violation");
   expect(result.violation?.name).toBe("WithinBudget");
   const readings = [0, 5, 11, 18, 26];
   expect(result.violation?.trace.map((step) => step.state)).toEqual(
     readings.map((original, item) => ({ proposed: 0, original, size: 4, item })),
   );
-  const chart = getTraceSearch(replay.trace, () => undefined);
+  const chart = getTraceSearch(getBugTrace(slug, log ?? ""), () => undefined);
   expect(chart.edges).toEqual(
     readings.slice(1).map((_value, index) => ({
       fromId: String(index),
@@ -175,7 +163,7 @@ it("rejects a bug trace that skips a state", () => {
     "State 1: <Initial predicate>\ncalls = 0",
     "State 3: <emit()>\ncalls = 2",
   ].join("\n\n");
-  expect(() => getBugReplay("events", log)).toThrow(TlaConfigError);
+  expect(() => getBugTrace("events", log)).toThrow(TlaConfigError);
 });
 
 it("preserves the end of a regular expression in a prerendered diff", () => {

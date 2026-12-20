@@ -3,6 +3,10 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { hasModifier } from "../context";
 import { foldNames } from "./library";
 
+const SK = ts.SyntaxKind;
+const NF = ts.NodeFlags;
+const forEachChild = ts.forEachChild;
+
 export const LOWERED_DEFINITIONS =
   foldNames(String.raw`LowerStop(what) == Assert(FALSE, "tla-ts can't keep " \o what \o " in a model's lowered state yet")
 RECURSIVE KeyedValues(_, _)
@@ -171,14 +175,14 @@ const HEAP_OBJECT_CALLS = new Set([
 ]);
 
 const PASSING_OPERATORS = new Set([
-  ts.SyntaxKind.EqualsToken,
-  ts.SyntaxKind.CommaToken,
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
-  ts.SyntaxKind.BarBarEqualsToken,
-  ts.SyntaxKind.QuestionQuestionEqualsToken,
+  SK.EqualsToken,
+  SK.CommaToken,
+  SK.AmpersandAmpersandToken,
+  SK.BarBarToken,
+  SK.QuestionQuestionToken,
+  SK.AmpersandAmpersandEqualsToken,
+  SK.BarBarEqualsToken,
+  SK.QuestionQuestionEqualsToken,
 ]);
 
 export const getExitCondition = (statement: ts.Statement) => {
@@ -225,7 +229,7 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       visited.add(body);
       if (isReadingUndeclared(body)) return true;
     }
-    return ts.forEachChild(node, isReadingUndeclared) ?? false;
+    return forEachChild(node, isReadingUndeclared) ?? false;
   };
   for (const statement of file.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
@@ -240,12 +244,12 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     }
     if (
       !ts.isVariableStatement(statement) ||
-      (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === 0 ||
-      hasModifier(statement, ts.SyntaxKind.DeclareKeyword)
+      (statement.declarationList.flags & NF.BlockScoped) === 0 ||
+      hasModifier(statement, SK.DeclareKeyword)
     ) {
       return undefined;
     }
-    const isConst = (statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
+    const isConst = (statement.declarationList.flags & NF.Const) !== 0;
     for (const declaration of statement.declarationList.declarations) {
       if (!ts.isIdentifier(declaration.name)) return undefined;
       const name = declaration.name.text;
@@ -264,12 +268,12 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     ts.isCatchClause(node) ||
     ts.isRegularExpressionLiteral(node) ||
     (ts.isIdentifier(node) && (node.text.endsWith("Error") || HEAP_CLASSES.has(node.text))) ||
-    (ts.forEachChild(node, isErring) ?? false);
+    (forEachChild(node, isErring) ?? false);
   if (isErring(file)) return undefined;
   const isReading = (node: ts.Node): boolean =>
     (ts.isIdentifier(node) && (chosen.has(node.text) || functions.has(node.text))) ||
     ts.isClassLike(node) ||
-    (ts.forEachChild(node, isReading) ?? false);
+    (forEachChild(node, isReading) ?? false);
   const names = new Set(bindings.map((binding) => binding.name));
   const primitives = new Set<string>();
   const isPrimitive = (node: ts.Expression): boolean =>
@@ -288,9 +292,9 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
             ts.isPostfixUnaryExpression(node) ||
             ts.isTypeOfExpression(node) ||
             ts.isBinaryExpression(node) ||
-            node.kind === ts.SyntaxKind.TrueKeyword ||
-            node.kind === ts.SyntaxKind.FalseKeyword ||
-            node.kind === ts.SyntaxKind.NullKeyword ||
+            node.kind === SK.TrueKeyword ||
+            node.kind === SK.FalseKeyword ||
+            node.kind === SK.NullKeyword ||
             (ts.isIdentifier(node) && (node.text === "undefined" || primitives.has(node.text)));
   for (const binding of bindings) {
     if (binding.initializer === undefined || isPrimitive(binding.initializer)) {
@@ -303,10 +307,10 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       : ts.isPropertyAssignment(node)
         ? isReadingObject(node.initializer)
         : (ts.isIdentifier(node) && names.has(node.text) && !primitives.has(node.text)) ||
-          (ts.forEachChild(node, isReadingObject) ?? false);
+          (forEachChild(node, isReadingObject) ?? false);
   const isReadingSymbol = (node: ts.Node): boolean =>
     (ts.isIdentifier(node) && node.text === "Symbol") ||
-    (ts.forEachChild(node, isReadingSymbol) ?? false);
+    (forEachChild(node, isReadingSymbol) ?? false);
   const isHeldOnHeap = (node: ts.Expression): boolean =>
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||

@@ -1,18 +1,38 @@
-import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
-import { CODE_KINDS, getStoredBody, type StoredCodeView } from "../lazy-body";
+import type { Expression } from "../ast";
+import {
+  TlaSequenceLimitError,
+  TlaStepEngineDifferenceError,
+  TlaStepEngineFallback,
+} from "../errors";
+import {
+  CODE_KINDS,
+  findStoredTreeByName,
+  getLazyDefinitionList,
+  getStoredBody,
+  type StoredCodeView,
+} from "../lazy-body";
+import { printDefinition } from "../printer";
 import {
   combineFunctions,
   createFunction,
   createRecord,
   createSet,
+  createSortedFunction,
   createTuple,
   EMPTY_SET,
+  getPageRecord,
+  isCanonicalPage,
+  isFunctionValue,
   isModelValue,
   MAXIMUM_ARRAY_LENGTH,
   setFunctionValue,
   stringToUnits,
+  TextUnits,
+  toFiniteFunction,
   updateFunction,
   valuesEqual,
+  writePageRecords,
+  type FunctionValue,
   type Value,
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
@@ -20,6 +40,7 @@ import { registers, STATE } from "./engine";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
   createField,
+  createShape,
   DECLARATIVE_KINDS,
   FIELDS,
   findRecordKey,
@@ -31,6 +52,7 @@ import {
   getString,
   insertRecordKey,
   lookup,
+  type Field,
 } from "./heap";
 import {
   ABRUPT,
@@ -43,11 +65,18 @@ import {
   loopContinues,
   NIterated,
   getFragment,
+  getHookFragment,
+  getCachedDomTablesJson,
+  initProgramFragmentCache,
+  recordCachedDomTablesJson,
+  recordProgramFragmentMeta,
+  type CachedDomTablesJson,
   runCode,
   runFragment,
   toNative,
   runInstantiate,
   runLoop,
+  setCrossingKeyObserver,
   toIterated,
   toObject,
   type NativePorts,
@@ -56,7 +85,14 @@ import {
   type Rep,
   type Slot,
 } from "./native-code";
-import { getFrameTla, isRandomStringKey, NBinding, NFrame } from "./native-heap";
+import {
+  BudgetedNativeHeap,
+  getFrameTla,
+  isRandomStringKey,
+  NBinding,
+  NFrame,
+  unwrapHeapRow,
+} from "./native-heap";
 import {
   ABSENT,
   dataDesc,
@@ -193,30 +229,6 @@ const NAVIGATOR_STOP_KEYS = new Set([
   "languages",
   "locks",
 ]);
-const MODULE_NODE = /^ModuleNode[0-9a-z]{8}@ProgramCode$/;
-
-const getLocalExportNames = (program: Program) => {
-  const byFile = new Map<number, Map<string, string>>();
-  for (const key of program.context.environment.definitions.keys()) {
-    if (!MODULE_NODE.test(key)) continue;
-    const node = callTla(program, key, []);
-    if (getField(node, FIELDS.kind) !== "module") continue;
-    const importedNames = new Set(
-      getList(getFieldOf(node, FIELDS.imports)).map((entry) =>
-        unitsToString(getFieldOf(entry, FIELDS.localName)),
-      ),
-    );
-    const names = new Map<string, string>();
-    for (const entry of getList(getFieldOf(node, FIELDS.exports))) {
-      const localName = unitsToString(getFieldOf(entry, FIELDS.localName));
-      if (getFieldOf(entry, FIELDS.form) !== "local" || importedNames.has(localName)) continue;
-      const exportName = unitsToString(getFieldOf(entry, FIELDS.exportName));
-      if (!names.has(exportName)) names.set(exportName, localName);
-    }
-    byFile.set(getNumber(getFieldOf(node, FIELDS.file)), names);
-  }
-  return byFile;
-};
 
 const checkLocalExport = (record: Value, name: string, localName: string | undefined) => {
   const local = getList(getFieldOf(record, FIELDS.localExports)).find((entry) =>
@@ -235,7 +247,27 @@ const checkLocalExport = (record: Value, name: string, localName: string | undef
 // V8's String::kMaxLength on 64-bit, past which Node throws "Invalid string length".
 const STRING_MOST = 2 ** 29 - 24;
 const SUBSTITUTION_UNITS_LIMIT = 1 << 22;
+const getPieceCount = (text: string, separator: string) => {
+  if (separator.length === 0) return text.length;
+  let count = 1;
+  if (separator.length === 1) {
+    const unit = separator.charCodeAt(0);
+    for (let index = 0; index < text.length; index++) {
+      if (text.charCodeAt(index) === unit) count++;
+    }
+    return count;
+  }
+  for (
+    let index = text.indexOf(separator);
+    index !== -1;
+    index = text.indexOf(separator, index + separator.length)
+  ) {
+    count++;
+  }
+  return count;
+};
 const ASCII = /^\p{ASCII}*$/u;
+const LATIN1 = /^[\u0000-\u00ff]*$/;
 const NUMBER_TESTS = new Map([
   ["isFinite", Number.isFinite],
   ["isInteger", Number.isInteger],
@@ -294,6 +326,55 @@ const clipTime = (time: number) =>
 
 const ARRAY_ITERATOR_NEXT = createTuple(["ArrayIterator", "next"]);
 const REGEXP_EXEC = createTuple(["RegExp", "exec"]);
+const DOM_GET_ID = createTuple(["Module", "domGet"]);
+const DOM_SET_ID = createTuple(["Module", "domSet"]);
+
+const isRandomStringVal = (value: NativeValue): value is Value =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  value.kind === "Function" &&
+  getField(value, FIELDS.type) === "string" &&
+  getField(value, FIELDS.host) === "random" &&
+  getField(value, FIELDS.parts) !== undefined;
+
+const concatRandomString = (left: string | Value, right: string | Value): Value => {
+  const leftParts =
+    typeof left === "string"
+      ? left.length === 0
+        ? []
+        : [createRecord([["units", stringToUnits(left)]])]
+      : getList(getFieldOf(left, FIELDS.parts));
+  const rightParts =
+    typeof right === "string"
+      ? right.length === 0
+        ? []
+        : [createRecord([["units", stringToUnits(right)]])]
+      : getList(getFieldOf(right, FIELDS.parts));
+  let joined: Value[];
+  if (leftParts.length > 0 && rightParts.length > 0) {
+    const lastLeftUnits = getField(leftParts[leftParts.length - 1], FIELDS.units);
+    const firstRightUnits = getField(rightParts[0], FIELDS.units);
+    if (lastLeftUnits !== undefined && firstRightUnits !== undefined) {
+      joined = [
+        ...leftParts.slice(0, -1),
+        createRecord([
+          ["units", createTuple([...getList(lastLeftUnits), ...getList(firstRightUnits)])],
+        ]),
+        ...rightParts.slice(1),
+      ];
+    } else {
+      joined = [...leftParts, ...rightParts];
+    }
+  } else {
+    joined = [...leftParts, ...rightParts];
+  }
+  return createRecord([
+    ["type", "string"],
+    ["host", "random"],
+    ["parts", createTuple(joined)],
+  ]);
+};
 const REGEXP_REPLACE = createTuple(["RegExp", "replace"]);
 const REGEXP_FLAGS = createTuple(["RegExp", "flags"]);
 const REGEXP_FLAG_GETTERS = [
@@ -451,6 +532,125 @@ const LOCALE_METHODS = new Set([
   "localeCompare",
 ]);
 
+const FIELD_BOUNDS = createField("bounds");
+const FIELD_LAST = createField("last");
+const FIELD_CLOCK = createField("clock");
+const FIELD_RANDOMS = createField("randoms");
+const FIELD_RANDOM_STATE = createField("randomState");
+const FIELD_NS = createField("ns");
+const FIELD_INF = createField("inf");
+const FIELD_MARKER = createField("marker");
+const FIELD_OPS = createField("ops");
+const FIELD_ASYNC_RESOURCE = createField("asyncResource");
+const ASYNC_RESOURCE_SLOTS = createRecord([["asyncResource", true]]);
+
+const PROCESS_KEYS = new Set([
+  "argv",
+  "env",
+  "platform",
+  "arch",
+  "version",
+  "versions",
+  "cwd",
+  "execPath",
+  "stdin",
+  "stdout",
+  "stderr",
+  "exitCode",
+]);
+const VARYING_PROCESS_KEYS = new Set([
+  "pid",
+  "ppid",
+  "uptime",
+  "memoryUsage",
+  "cpuUsage",
+  "threadCpuUsage",
+  "resourceUsage",
+  "availableMemory",
+  "constrainedMemory",
+]);
+
+const CLOCK_RANGE_C = (86400000n * 100000000n) << 9n;
+const CLOCK_TOP_C = (1n << 73n) / 1000000n + 1n;
+
+const rawBigIntFromTla = (bigint: Value): bigint => {
+  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
+  let magnitude = 0n;
+  for (let index = limbs.length - 1; index >= 0; index--) {
+    magnitude = (magnitude << 15n) + BigInt(getNumber(limbs[index]));
+  }
+  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
+};
+
+const rawBigIntToTla = (value: bigint): Value => {
+  const isNegative = value < 0n;
+  const limbs: Value[] = [];
+  for (let magnitude = isNegative ? -value : value; magnitude > 0n; magnitude >>= 15n) {
+    limbs.push(Number(magnitude & 32767n));
+  }
+  return registers.constants.makeBigInt([isNegative, createTuple(limbs)]);
+};
+
+interface ClockBoundNative {
+  readonly isInf: boolean;
+  readonly c: bigint;
+  readonly ns: boolean;
+  tla: Value | undefined;
+}
+
+const CLOCK_INF_NATIVE: ClockBoundNative = {
+  isInf: true,
+  c: 0n,
+  ns: false,
+  tla: undefined,
+};
+
+const CLOCK_ZERO_NATIVE: ClockBoundNative = {
+  isInf: false,
+  c: 0n,
+  ns: true,
+  tla: undefined,
+};
+
+const clockBoundFromTla = (value: Value): ClockBoundNative => {
+  if (getField(value, FIELD_INF) !== undefined) {
+    return { isInf: true, c: 0n, ns: false, tla: value };
+  }
+  return {
+    isInf: false,
+    c: rawBigIntFromTla(getFieldOf(value, FIELDS.c)),
+    ns: getField(value, FIELD_NS) === true,
+    tla: value,
+  };
+};
+
+const clockBoundToTla = (bound: ClockBoundNative): Value => {
+  if (bound.tla !== undefined) return bound.tla;
+  const tla = bound.isInf
+    ? createRecord([["inf", true]])
+    : createRecord([
+        ["c", rawBigIntToTla(bound.c)],
+        ["ns", bound.ns],
+      ]);
+  bound.tla = tla;
+  return tla;
+};
+
+const clockSumNative = (a: ClockBoundNative, b: ClockBoundNative): ClockBoundNative =>
+  a.isInf || b.isInf
+    ? CLOCK_INF_NATIVE
+    : { isInf: false, c: a.c + b.c, ns: a.ns && b.ns, tla: undefined };
+
+const clockTighterNative = (a: ClockBoundNative, b: ClockBoundNative): boolean => {
+  if (a.isInf) return false;
+  if (b.isInf) return true;
+  if (a.c !== b.c) return a.c < b.c;
+  return !a.ns && b.ns;
+};
+
+const clockMinNative = (a: ClockBoundNative, b: ClockBoundNative): ClockBoundNative =>
+  clockTighterNative(b, a) ? b : a;
+
 interface IteratorStep {
   value: NativeValue;
   isDone: boolean;
@@ -460,7 +660,387 @@ interface DomTablesNative {
   kinds: Map<string, string[]>;
   members: Map<string, Set<string>>;
   optional: Set<string>;
+  initials: Set<number>;
 }
+
+interface RunModuleSubgraphModSnap {
+  readonly status: string;
+  readonly env: number;
+  readonly cycleRoot: number;
+  readonly namespace: Value;
+  readonly dfsAncestorIndex: number;
+}
+
+interface RunModuleLoadedIndirectExport {
+  readonly request: Value;
+  readonly isNamespace: boolean;
+  readonly isDeferred: boolean;
+  readonly isSource: boolean;
+  readonly importName: Value;
+  readonly importNameKey: string;
+}
+
+interface RunModuleLoadedModMeta {
+  readonly m: number;
+  readonly fileId: number;
+  readonly localExports: Value;
+  readonly indirectExports: Value;
+  readonly starExports: Value;
+  readonly localExportMap: ReadonlyMap<string, Value>;
+  readonly indirectExportMap: ReadonlyMap<string, RunModuleLoadedIndirectExport>;
+  readonly starRequests: readonly Value[];
+  readonly loadedByReqKey: ReadonlyMap<string, number>;
+  readonly status: string;
+  readonly env: number;
+  readonly cycleRoot: number;
+  readonly namespace: Value;
+  readonly dfsAncestorIndex: number;
+}
+
+interface RunModuleNonPrefixCheck {
+  readonly fileId: number;
+  readonly bodyCodeId: number;
+  readonly sig: string;
+}
+
+interface RunModuleSubgraphSnapshot {
+  readonly entryState: FunctionValue;
+  readonly rootFileId: number;
+  readonly modCount: number;
+  readonly postLibLinkState: FunctionValue;
+  readonly postLibLinkMods: readonly RunModuleSubgraphModSnap[];
+  readonly postLibLinkIndex: number;
+  readonly postLibEvalIndex?: number;
+  readonly preEvalObjectSize: number;
+  readonly preEvalEnvSize: number;
+  readonly rootEnvId: number;
+  readonly evalCapPromiseId: number;
+  readonly evalCapResolveCellId: number;
+  readonly isPreRootEval?: boolean;
+  readonly postLibEvalState: FunctionValue | undefined;
+  readonly postLibEvalMods: readonly RunModuleSubgraphModSnap[] | undefined;
+  readonly loadedModMeta?: readonly RunModuleLoadedModMeta[];
+  readonly nonPrefixChecks?: readonly RunModuleNonPrefixCheck[];
+  readonly postEvalObjectSize: number;
+  readonly postEvalEnvSize: number;
+}
+
+const MAX_PREFIX_MODULE_NODE_CACHE = 6;
+const prefixModuleNodeCache = new Map<string, Map<number, Value>>();
+
+const getPrefixModuleNodeMap = (prefixKey: string): Map<number, Value> => {
+  let map = prefixModuleNodeCache.get(prefixKey);
+  if (map !== undefined) {
+    prefixModuleNodeCache.delete(prefixKey);
+    prefixModuleNodeCache.set(prefixKey, map);
+    return map;
+  }
+  if (prefixModuleNodeCache.size >= MAX_PREFIX_MODULE_NODE_CACHE) {
+    const oldest = prefixModuleNodeCache.keys().next().value;
+    if (oldest !== undefined) prefixModuleNodeCache.delete(oldest);
+  }
+  map = new Map();
+  prefixModuleNodeCache.set(prefixKey, map);
+  return map;
+};
+
+const MAX_RUN_MODULE_SUBGRAPH_CACHE = 12;
+const runModuleSubgraphCache = new Map<string, RunModuleSubgraphSnapshot>();
+
+const VERIFIED_HOST_OPS = [
+  "ProgramHostProcess@ProgramCode",
+  "ProgramHostNavigator@ProgramCode",
+  "ProgramHostDefaultStackTraceLimit@ProgramCode",
+] as const;
+
+const VERIFIED_HOST_OP_SET = new Set<string>(VERIFIED_HOST_OPS);
+
+const getRunModuleHostSignature = (program: Program): string => {
+  let sig = "";
+  for (let i = 0; i < VERIFIED_HOST_OPS.length; i++) {
+    const def = getTlaDefinition(program, VERIFIED_HOST_OPS[i]);
+    if (def?.kind === "Operator") {
+      const printed = printDefinition(def).replace(/\bUnits\d+\b/g, (u) => {
+        const uDef = getTlaDefinition(program, `${u}@ProgramCode`);
+        return uDef?.kind === "Operator" ? printDefinition(uDef).slice(u.length) : u;
+      });
+      sig += `${i}:${printed}\0`;
+    }
+  }
+  return sig;
+};
+
+const getEnvRecordFromState = (state: FunctionValue, envId: number): Value => {
+  const envs = getFieldOf(state, FIELDS.envs);
+  const pages = getList(getFieldOf(envs, FIELDS.pages));
+  const pageIdx = (envId - 1) >>> 8;
+  const slot = (envId - 1) & 255;
+  const page = pages[pageIdx];
+  return isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
+};
+
+const replaceRootModInState = (state: FunctionValue, rootModRec: Value): FunctionValue =>
+  getFunction(
+    updateFunction(state, ["modules"], 0, (modsVal) => {
+      const list = getList(modsVal).slice();
+      list[0] = rootModRec;
+      return createTuple(list);
+    }),
+  );
+
+const replaceEnvAndRootModInState = (
+  state: FunctionValue,
+  envId: number,
+  envRec: Value,
+  rootModRec: Value,
+): FunctionValue => {
+  const withEnv = updateFunction(state, ["envs"], 0, (envsVal) =>
+    updateFunction(envsVal, ["pages"], 0, (pagesVal) => {
+      const pages = getList(pagesVal).slice();
+      const pageIdx = (envId - 1) >>> 8;
+      const slot = (envId - 1) & 255;
+      const page = pages[pageIdx];
+      if (isCanonicalPage(page)) {
+        pages[pageIdx] = writePageRecords(page, [slot], [envRec]);
+      } else {
+        const list = getList(page).slice();
+        list[slot] = envRec;
+        pages[pageIdx] = createTuple(list);
+      }
+      return createTuple(pages);
+    }),
+  );
+  return replaceRootModInState(getFunction(withEnv), rootModRec);
+};
+
+const RM_JOBS_FIELD = createField("jobs");
+
+const detachedCleanContainers = new WeakSet<object>();
+
+const detachCrossRunValue = (
+  value: Value,
+  memo: Map<object, Value>,
+  skipUnwrappedRows = false,
+  onLazy?: () => void,
+): Value => {
+  if (typeof value !== "object" || value === null) return value;
+  if (value instanceof TextUnits || isCanonicalPage(value)) return value;
+  const unwrapped = unwrapHeapRow(value);
+  if (unwrapped !== value) {
+    if (skipUnwrappedRows) return unwrapped;
+    const cached = memo.get(value);
+    if (cached !== undefined) return cached;
+    const detached = detachCrossRunValue(unwrapped, memo, false, onLazy);
+    memo.set(value, detached);
+    return detached;
+  }
+  if (value.kind === "LazyFunction") {
+    onLazy?.();
+    const finite = toFiniteFunction(value);
+    return detachCrossRunValue(finite, memo, skipUnwrappedRows, onLazy);
+  }
+  if (value.kind === "Function") {
+    if ("log" in value) return value;
+    const domain = value.domain;
+    const len = domain.length;
+    if (len >= 4 && detachedCleanContainers.has(value)) return value;
+    if (len >= 3) {
+      const cached = memo.get(value);
+      if (cached !== undefined) return cached;
+    }
+    const range = value.range;
+    let newDomain: Value[] | undefined;
+    let newRange: Value[] | undefined;
+    for (let i = 0; i < len; i++) {
+      const d = domain[i];
+      if (typeof d === "object" && d !== null && !(d instanceof TextUnits)) {
+        const dd = detachCrossRunValue(d, memo, skipUnwrappedRows, onLazy);
+        if (dd !== d) {
+          if (newDomain === undefined) newDomain = domain.slice();
+          newDomain[i] = dd;
+        }
+      }
+      const r = range[i];
+      if (typeof r === "object" && r !== null && !(r instanceof TextUnits)) {
+        const dr = detachCrossRunValue(r, memo, skipUnwrappedRows, onLazy);
+        if (dr !== r) {
+          if (newRange === undefined) newRange = range.slice();
+          newRange[i] = dr;
+        }
+      }
+    }
+    if (newDomain === undefined && newRange === undefined) {
+      if (len >= 4) detachedCleanContainers.add(value);
+      if (len >= 3) memo.set(value, value);
+      return value;
+    }
+    const cloned = createSortedFunction(newDomain ?? domain, newRange ?? range);
+    cloned.writtenKeys = value.writtenKeys;
+    cloned.functionClass = value.functionClass;
+    cloned.shape = value.shape;
+    cloned.flags = value.flags;
+    if (len >= 4) detachedCleanContainers.add(cloned);
+    if (len >= 3) memo.set(value, cloned);
+    return cloned;
+  }
+  if (value.kind === "Set") {
+    const elements = value.elements;
+    const len = elements.length;
+    if (len >= 4 && detachedCleanContainers.has(value)) return value;
+    if (len >= 3) {
+      const cached = memo.get(value);
+      if (cached !== undefined) return cached;
+    }
+    let newElements: Value[] | undefined;
+    for (let i = 0; i < len; i++) {
+      const el = elements[i];
+      if (typeof el === "object" && el !== null && !(el instanceof TextUnits)) {
+        const de = detachCrossRunValue(el, memo, skipUnwrappedRows, onLazy);
+        if (de !== el) {
+          if (newElements === undefined) newElements = elements.slice();
+          newElements[i] = de;
+        }
+      }
+    }
+    if (newElements === undefined) {
+      if (len >= 4) detachedCleanContainers.add(value);
+      if (len >= 3) memo.set(value, value);
+      return value;
+    }
+    const cloned = createSet(newElements);
+    if (len >= 4) detachedCleanContainers.add(cloned);
+    if (len >= 3) memo.set(value, cloned);
+    return cloned;
+  }
+  return value;
+};
+
+const detachModSnaps = (
+  mods: readonly RunModuleSubgraphModSnap[],
+  memo: Map<object, Value>,
+  skipUnwrappedRows: boolean,
+): readonly RunModuleSubgraphModSnap[] =>
+  mods.map((m) => ({
+    status: m.status,
+    env: m.env,
+    cycleRoot: m.cycleRoot,
+    namespace: detachCrossRunValue(m.namespace, memo, skipUnwrappedRows),
+    dfsAncestorIndex: m.dfsAncestorIndex,
+  }));
+
+const detachLoadedModMeta = (
+  metas: readonly RunModuleLoadedModMeta[] | undefined,
+  memo: Map<object, Value>,
+  skipUnwrappedRows: boolean,
+): readonly RunModuleLoadedModMeta[] | undefined => {
+  if (metas === undefined) return undefined;
+  return metas.map((meta) => {
+    const localExportMap = new Map<string, Value>();
+    for (const [k, v] of meta.localExportMap) {
+      localExportMap.set(k, detachCrossRunValue(v, memo, skipUnwrappedRows));
+    }
+    const indirectExportMap = new Map<string, RunModuleLoadedIndirectExport>();
+    for (const [k, v] of meta.indirectExportMap) {
+      indirectExportMap.set(k, {
+        request: detachCrossRunValue(v.request, memo, skipUnwrappedRows),
+        isNamespace: v.isNamespace,
+        isDeferred: v.isDeferred,
+        isSource: v.isSource,
+        importName: detachCrossRunValue(v.importName, memo, skipUnwrappedRows),
+        importNameKey: v.importNameKey,
+      });
+    }
+    return {
+      m: meta.m,
+      fileId: meta.fileId,
+      localExports: detachCrossRunValue(meta.localExports, memo, skipUnwrappedRows),
+      indirectExports: detachCrossRunValue(meta.indirectExports, memo, skipUnwrappedRows),
+      starExports: detachCrossRunValue(meta.starExports, memo, skipUnwrappedRows),
+      localExportMap,
+      indirectExportMap,
+      starRequests: meta.starRequests.map((r) => detachCrossRunValue(r, memo, skipUnwrappedRows)),
+      loadedByReqKey: meta.loadedByReqKey,
+      status: meta.status,
+      env: meta.env,
+      cycleRoot: meta.cycleRoot,
+      namespace: detachCrossRunValue(meta.namespace, memo, skipUnwrappedRows),
+      dfsAncestorIndex: meta.dfsAncestorIndex,
+    };
+  });
+};
+
+const saveRunModuleSubgraphSnapshot = (
+  key: string,
+  snap: RunModuleSubgraphSnapshot,
+  extraKey?: string,
+): RunModuleSubgraphSnapshot => {
+  const memo = new Map<object, Value>();
+  let entryHeapHadLazy = false;
+  const markHeapLazy = () => {
+    entryHeapHadLazy = true;
+  };
+  let detachedEntry = snap.entryState;
+  {
+    const domain = snap.entryState.domain;
+    const range = snap.entryState.range;
+    let newRange: Value[] | undefined;
+    for (let i = 0; i < domain.length; i++) {
+      const k = domain[i];
+      const r = range[i];
+      const onLazy = k === "objs" || k === "envs" ? markHeapLazy : undefined;
+      const dr = detachCrossRunValue(r, memo, false, onLazy);
+      if (dr !== r) {
+        if (newRange === undefined) newRange = range.slice();
+        newRange[i] = dr;
+      }
+    }
+    if (newRange !== undefined) {
+      const cloned = createSortedFunction(domain, newRange);
+      cloned.writtenKeys = snap.entryState.writtenKeys;
+      cloned.functionClass = snap.entryState.functionClass;
+      cloned.shape = snap.entryState.shape;
+      cloned.flags = snap.entryState.flags;
+      detachedEntry = cloned;
+    }
+  }
+  const skipRows = !entryHeapHadLazy;
+  const detached: RunModuleSubgraphSnapshot = {
+    ...snap,
+    entryState: detachedEntry,
+    postLibLinkState: getFunction(detachCrossRunValue(snap.postLibLinkState, memo, true)),
+    postLibLinkMods: detachModSnaps(snap.postLibLinkMods, memo, true),
+    postLibEvalState:
+      snap.postLibEvalState !== undefined
+        ? getFunction(detachCrossRunValue(snap.postLibEvalState, memo, true))
+        : undefined,
+    postLibEvalMods:
+      snap.postLibEvalMods !== undefined
+        ? detachModSnaps(snap.postLibEvalMods, memo, true)
+        : undefined,
+    loadedModMeta: detachLoadedModMeta(snap.loadedModMeta, memo, true),
+  };
+  void skipRows;
+  const put = (k: string) => {
+    if (runModuleSubgraphCache.has(k)) runModuleSubgraphCache.delete(k);
+    else if (runModuleSubgraphCache.size >= MAX_RUN_MODULE_SUBGRAPH_CACHE) {
+      const oldest = runModuleSubgraphCache.keys().next().value;
+      if (oldest !== undefined) runModuleSubgraphCache.delete(oldest);
+    }
+    runModuleSubgraphCache.set(k, detached);
+  };
+  put(key);
+  if (extraKey !== undefined && extraKey !== key) put(extraKey);
+  return detached;
+};
+
+const getRunModuleSubgraphSnapshot = (key: string): RunModuleSubgraphSnapshot | undefined => {
+  const hit = runModuleSubgraphCache.get(key);
+  if (hit !== undefined) {
+    runModuleSubgraphCache.delete(key);
+    runModuleSubgraphCache.set(key, hit);
+  }
+  return hit;
+};
 
 export const createNativePorts = (program: Program): NativePorts => {
   const typedArrays = createTypedArrays();
@@ -469,15 +1049,19 @@ export const createNativePorts = (program: Program): NativePorts => {
     program,
     ports,
     fragments: new Map(),
+    templates: new Map(),
     calls: [],
     callKeys: [],
     bodies: [],
+    bodyKeys: [],
     declarations: new Map(),
+    declarationKeys: new Map(),
     instantiations: [],
     instantiationKeys: [],
     iterations: [],
     iterationKeys: [],
   };
+  const cachedProgramMeta = initProgramFragmentCache(natives);
   const define = <const Params extends readonly Rep[]>(
     name: string,
     params: Params,
@@ -593,7 +1177,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!isKey(key)) {
       return crossing("GetV", ["state", "n", "n", "n"], [STATE, start, key, receiver]);
     }
-    for (let current = start; ;) {
+    const h = heap();
+    const found = h.findOrdinaryProperty(start, key);
+    if (found !== undefined) {
+      if (isData(found)) return found.value;
+      if (found.get === undefined || found.get === ABSENT) return undefined;
+      return callFunction(found.get, receiver, []);
+    }
+    if (h.resolvedObj === undefined) return undefined;
+    for (let current = h.resolvedObj; ;) {
       const objectClass = heap().getClass(current.id);
       if (objectClass === "namespace" && typeof key === "string") {
         const value = getExport(current.id, key);
@@ -779,7 +1371,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       current.get,
       current.set,
     ];
-    if (!fields.every((field) => isPlain(field))) return undefined;
+    if (!fields.every((field) => isPlain(field)) || heap().getClass(id) === "function") {
+      return undefined;
+    }
     const isAccessor = descriptor.get !== ABSENT || descriptor.set !== ABSENT;
     const isGeneric = !isAccessor && !isData(descriptor);
     const isCurrentAccessor = !isData(current);
@@ -1009,26 +1603,67 @@ export const createNativePorts = (program: Program): NativePorts => {
   );
 
   const isDeclarative = (id: number) => DECLARATIVE_KINDS.has(heap().getKind(id));
+  const importTargetCache = new WeakMap<object, { readonly mod: number; readonly name: string }>();
   const getImported = (value: NativeValue): NativeValue | typeof NONE => {
-    const target = toTla(value);
-    const module = lookup(heap().getField(FIELDS.modules), getFieldOf(target, FIELDS.module));
-    const environment = module === undefined ? 0 : getNumber(getField(module, FIELDS.env));
-    if (environment === 0 || heap().getKind(environment) !== "module") return NONE;
-    const found = heap().getBinding(environment, unitsToString(getFieldOf(target, FIELDS.name)));
-    if (found === undefined) return NONE;
-    if (getType(found.value) === "import") return getImported(found.value);
-    return found.init ? found.value : NONE;
+    const h = heap();
+    let cur: NativeValue = value;
+    for (;;) {
+      const target =
+        typeof cur === "object" && cur !== null && "kind" in cur ? (cur as Value) : toTla(cur);
+      let parsed: { readonly mod: number; readonly name: string } | undefined;
+      if (typeof target === "object" && target !== null) {
+        parsed = importTargetCache.get(target);
+        if (parsed === undefined) {
+          parsed = {
+            mod: getNumber(getFieldOf(target, FIELDS.module)),
+            name: unitsToString(getFieldOf(target, FIELDS.name)),
+          };
+          importTargetCache.set(target, parsed);
+        }
+      } else {
+        parsed = {
+          mod: getNumber(getFieldOf(target, FIELDS.module)),
+          name: unitsToString(getFieldOf(target, FIELDS.name)),
+        };
+      }
+      const environment = h.getModuleEnvId(parsed.mod);
+      if (environment === 0 || h.getKind(environment) !== "module") return NONE;
+      const found = h.getBinding(environment, parsed.name);
+      if (found === undefined) return NONE;
+      if (getType(found.value) === "import") {
+        cur = found.value;
+        continue;
+      }
+      return found.init ? found.value : NONE;
+    }
   };
-  const localExportNames = getLocalExportNames(program);
+  const localExportNames = new Map<number, Map<string, string>>();
+  const getLocalExportsForNode = (node: Value): Map<string, string> => {
+    const fileId = getNumber(getFieldOf(node, FIELDS.file));
+    let names = localExportNames.get(fileId);
+    if (names !== undefined) return names;
+    const importedNames = new Set(
+      getList(getFieldOf(node, FIELDS.imports)).map((entry) =>
+        unitsToString(getFieldOf(entry, FIELDS.localName)),
+      ),
+    );
+    names = new Map<string, string>();
+    for (const entry of getList(getFieldOf(node, FIELDS.exports))) {
+      const localName = unitsToString(getFieldOf(entry, FIELDS.localName));
+      if (getFieldOf(entry, FIELDS.form) !== "local" || importedNames.has(localName)) continue;
+      const exportName = unitsToString(getFieldOf(entry, FIELDS.exportName));
+      if (!names.has(exportName)) names.set(exportName, localName);
+    }
+    localExportNames.set(fileId, names);
+    return names;
+  };
   const getExport = (id: number, name: string): NativeValue | typeof NONE => {
     const slots = heap().getSlots(id);
     if (getField(slots, FIELDS.deferred) !== false || name === "then") return NONE;
     const record = lookup(heap().getField(FIELDS.modules), getFieldOf(slots, FIELDS.module));
     const isSourceText = record !== undefined && getField(record, FIELDS.kind) !== "synthetic";
     const localName = isSourceText
-      ? localExportNames
-          .get(getNumber(getFieldOf(getFieldOf(record, FIELDS.node), FIELDS.file)))
-          ?.get(name)
+      ? getLocalExportsForNode(getFieldOf(record, FIELDS.node)).get(name)
       : undefined;
     if (
       (localName === undefined || STEP_ENGINE_MODE === "differential") &&
@@ -1054,17 +1689,15 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? Object.is(left, right)
       : valuesEqual(toTla(left), toTla(right));
   const hasOrdinaryProperty = (start: NObj, key: NKey): boolean | undefined => {
-    for (let current = start; ;) {
-      const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
-      if (heap().getOwn(current.id, key) !== undefined) return true;
-      const proto = heap().getProto(current.id);
-      if (!(proto instanceof NObj)) return false;
-      current = proto;
-    }
+    const h = heap();
+    if (h.findOrdinaryProperty(start, key) !== undefined) return true;
+    return h.resolvedObj === undefined ? false : undefined;
   };
   const hasProperty = (start: NObj, key: NKey, isPureOnly = false): Result | undefined => {
-    for (let current = start; ;) {
+    const h = heap();
+    if (h.findOrdinaryProperty(start, key) !== undefined) return true;
+    if (h.resolvedObj === undefined) return false;
+    for (let current = h.resolvedObj; ;) {
       const objectClass = heap().getClass(current.id);
       if (objectClass === "proxy") {
         const proxySlots = heap().getSlots(current.id);
@@ -1130,33 +1763,29 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "raw", "units", "raw", "raw"],
     "result",
     (_state: unknown, start: Value, name: string, strict: Value, position: Value) => {
-      for (let id = getNumber(start); id !== 0; id = heap().getOuter(id)) {
-        const kind = heap().getKind(id);
-        if (DECLARATIVE_KINDS.has(kind)) {
-          const binding = heap().getBinding(id, name);
-          if (binding !== undefined) {
-            const value = readBinding(binding, kind, name);
-            if (value !== NONE) return value;
-            break;
-          }
-          continue;
+      const h = heap();
+      const binding = h.findBinding(getNumber(start), name);
+      if (binding !== undefined) {
+        if (h.resolvedEnvKind !== "module") {
+          if (binding.init) return binding.value;
+        } else {
+          const value = readBinding(binding, "module", name);
+          if (value !== NONE) return value;
         }
-        if (kind === "global") {
-          const declared = heap().getBinding(getGlobalDeclarations(id), name);
-          if (declared !== undefined) {
-            const value = readBinding(declared, kind, name);
-            if (value !== NONE) return value;
-            break;
-          }
-          const objectEnv = getNumber(heap().getEnvironmentField(id, "objRec"));
-          const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+      } else if (h.resolvedEnvKind === "global") {
+        const id = h.resolvedEnvId;
+        const declared = h.getBinding(getGlobalDeclarations(id), name);
+        if (declared !== undefined) {
+          if (declared.init) return declared.value;
+        } else {
+          const objectEnv = getNumber(h.getEnvironmentField(id, "objRec"));
+          const global = fromTla(h.getEnvironmentField(objectEnv, "obj"));
           if (global instanceof NObj) {
             const has = hasProperty(global, name, true);
             if (has === ABRUPT) return ABRUPT;
             if (has === true) return getV(global, name, global);
           }
         }
-        break;
       }
       return crossing(
         "IdentifierValue",
@@ -1168,20 +1797,19 @@ export const createNativePorts = (program: Program): NativePorts => {
   const getIdentifierReference = (start: number, name: string, strict: Value): Result => {
     let id = start;
     while (id !== 0) {
-      const kind = heap().getKind(id);
-      if (DECLARATIVE_KINDS.has(kind)) {
-        if (heap().getBinding(id, name) !== undefined) {
-          return new NRef(new NEnvBase(id), name, strict === true, EMPTY);
-        }
-        id = heap().getOuter(id);
-        continue;
+      const h = heap();
+      const binding = h.findBinding(id, name);
+      if (binding !== undefined) {
+        return new NRef(new NEnvBase(h.resolvedEnvId), name, strict === true, EMPTY);
       }
-      if (kind === "global") {
-        if (heap().getBinding(getGlobalDeclarations(id), name) !== undefined) {
+      id = h.resolvedEnvId;
+      if (id === 0) break;
+      if (h.resolvedEnvKind === "global") {
+        if (h.getBinding(getGlobalDeclarations(id), name) !== undefined) {
           return new NRef(new NEnvBase(id), name, strict === true, EMPTY);
         }
-        const objectEnv = getNumber(heap().getEnvironmentField(id, "objRec"));
-        const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+        const objectEnv = getNumber(h.getEnvironmentField(id, "objRec"));
+        const global = fromTla(h.getEnvironmentField(objectEnv, "obj"));
         if (global instanceof NObj) {
           const has = hasProperty(global, name);
           if (has === ABRUPT) return ABRUPT;
@@ -1210,14 +1838,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, context: NativeValue, name: string, strict: Value) =>
       getIdentifierReference(toCtx(context).lex, name, strict),
   );
-  const hasThisBinding = (id: number) => {
-    const kind = heap().getKind(id);
-    if (kind === "function") return heap().getEnvironmentField(id, "thisStatus") !== "lexical";
+  const hasThisBinding = (h: ReturnType<typeof heap>, id: number) => {
+    const kind = h.getKind(id);
+    if (kind === "function") return h.getEnvironmentField(id, "thisStatus") !== "lexical";
     return kind === "global" || kind === "module";
   };
   const getThisEnvironment = (start: number) => {
+    const h = heap();
     let id = start;
-    while (!hasThisBinding(id)) id = heap().getOuter(id);
+    while (!hasThisBinding(h, id)) id = h.getOuter(id);
     return id;
   };
   define("GetThisEnvironment", ["state", "raw"], "raw", (_state: unknown, start: Value) =>
@@ -1228,13 +1857,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "n"],
     "result",
     (_state: unknown, context: NativeValue) => {
+      const h = heap();
       const id = getThisEnvironment(toCtx(context).lex);
-      const kind = heap().getKind(id);
+      const kind = h.getKind(id);
       if (kind === "module") return undefined;
-      if (kind === "function" && heap().getEnvironmentField(id, "thisStatus") === "uninitialized") {
+      if (kind === "function" && h.getEnvironmentField(id, "thisStatus") === "uninitialized") {
         return crossing("GetThisBinding", ["state", "raw"], [STATE, id]);
       }
-      return fromTla(heap().getEnvironmentField(id, "this"));
+      return fromTla(h.getEnvironmentField(id, "this"));
     },
   );
   const initializeBinding = (id: number, name: string, value: NativeValue) => {
@@ -1413,11 +2043,14 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (descriptor !== undefined) return descriptor.value;
         const key = toKey(reference.name);
         if (key !== undefined) return getV(base, key, getThisValue(reference));
-        if (isRandomStringKey(reference.name)) {
+        if (reference.this === EMPTY && isRandomStringKey(reference.name)) {
           const randomKey = reference.name;
           let current: NObj = base;
           for (;;) {
             const cls = heap().getClass(current.id);
+            if (cls === "proxy" && isEmptyDomProxyForRandom(current, "get", base, randomKey)) {
+              return undefined;
+            }
             if (GET_EXOTIC.has(cls) || cls === "error") break;
             const own = heap().getOwnRandom(current.id, randomKey);
             if (own === null) break;
@@ -1469,6 +2102,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     result === ABRUPT ? ABRUPT : getValue(result),
   );
   const putOwnData = (object: NObj, name: string, value: NativeValue) => {
+    if (name === "prototype" && heap().getClass(object.id) === "function") return false;
     const descriptor = getOwnNamedData(object.id, name, SET_CLASSES);
     if (descriptor?.writable !== true) return false;
     heap().putOwn(
@@ -1551,6 +2185,12 @@ export const createNativePorts = (program: Program): NativePorts => {
                     proto = heap().getProto(proto.id)
                   ) {
                     const protoClass = heap().getClass(proto.id);
+                    if (
+                      protoClass === "proxy" &&
+                      isEmptyDomProxyForRandom(proto, "set", base, name)
+                    ) {
+                      break;
+                    }
                     if (GET_EXOTIC.has(protoClass) || protoClass === "error") {
                       isClear = false;
                       break;
@@ -1787,6 +2427,17 @@ export const createNativePorts = (program: Program): NativePorts => {
             let current: NativeValue = left;
             for (;;) {
               if (heap().getClass(current.id) === "proxy") {
+                const proxySlots = heap().getSlots(current.id);
+                const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
+                const target = fromTla(getFieldOf(proxySlots, FIELDS.target));
+                if (
+                  handler instanceof NObj &&
+                  target instanceof NObj &&
+                  getChainData(handler, "getPrototypeOf") === undefined
+                ) {
+                  current = target;
+                  continue;
+                }
                 return crossing(
                   "OrdinaryHasInstance",
                   ["state", "n", "n"],
@@ -2092,6 +2743,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     const record = toTla(element);
     const key = fromTla(getFieldOf(record, FIELDS.key));
     if (getType(key) === "private") return element;
+    if (
+      isKey(key) &&
+      heap().getClass(getId(home)) === "function" &&
+      heap().getOwn(getId(home), key) !== undefined
+    ) {
+      return crossing("DefineElementOn", ["n", "result", "raw"], [home, element, isEnumerable]);
+    }
     const kind = getField(record, FIELDS.kind);
     const descriptor =
       kind === "method"
@@ -2507,6 +3165,13 @@ export const createNativePorts = (program: Program): NativePorts => {
         ? throwStringLength()
         : leftText + rightText;
     }
+    if (
+      operator === "+" &&
+      ((typeof left === "string" && isRandomStringVal(right)) ||
+        (isRandomStringVal(left) && typeof right === "string"))
+    ) {
+      return concatRandomString(left, right);
+    }
     if (isBigInt(left) && isBigInt(right)) {
       return applyBigInt(getBigInt(left), operator, getBigInt(right));
     }
@@ -2618,6 +3283,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const hasInstanceSymbol = getSymbol("SymHasInstance@ESRuntime");
   const replaceSymbol = getSymbol("SymReplace@ESRuntime");
   const isConcatSpreadableSymbol = getSymbol("SymIsConcatSpreadable@ESRuntime");
+  const toStringTagSymbol = getSymbol("SymToStringTag@ESRuntime");
 
   const iterate = (context: NativeValue, value: NativeValue): typeof ABRUPT => {
     const currentHeap = registers.nativeHeap;
@@ -2770,6 +3436,24 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
+  define("GetIteratorSpread", ["state", "n"], "result", (_state: unknown, value: NativeValue) => {
+    if (!(value instanceof NObj)) {
+      return crossing("GetIteratorSpread", ["state", "n"], [STATE, value]);
+    }
+    const method = getV(value, iteratorSymbol, value);
+    if (method === ABRUPT) return ABRUPT;
+    if (!isCallable(method)) {
+      return crossing("GetIteratorSpread", ["state", "n"], [STATE, value]);
+    }
+    const iterator = callFunction(method, value, []);
+    if (iterator === ABRUPT) return ABRUPT;
+    if (!(iterator instanceof NObj)) {
+      return crossing("GetIteratorSpread", ["state", "n"], [STATE, value]);
+    }
+    const next = get(iterator, "next");
+    if (next === ABRUPT) return ABRUPT;
+    return registers.constants.makeJsIterator(["js", toTla(iterator), toTla(next), false]);
+  });
   define(
     "GetIterator",
     ["state", "n", "raw"],
@@ -2867,13 +3551,69 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? getIteratedResult(iterated)
       : cross(program, "IteratorEndThen@ESRuntime", ["iterated"], "result", [iterated]);
   });
+  let cachedFuncSlotsShape = -1;
+  let funcSlotRealm = -1;
+  let funcSlotClassCtor = -1;
+  let funcSlotBody = -1;
+  let funcSlotEnv = -1;
+  let funcSlotPriv = -1;
+  let funcSlotThisMode = -1;
+  let cachedBodyShape = -1;
+  let bodySlotBare = -1;
+  let bodySlotId = -1;
   const callObjectAt = (
     func: NObj,
     thisValue: NativeValue,
     args: NativeValue,
     site: Value,
   ): Result => {
-    const objectClass = heap().getClass(func.id);
+    const h = heap();
+    const funcId = func.id;
+    const objectClass = h.getClass(funcId);
+    if (objectClass === "function") {
+      const callers = h.getCallers();
+      const frame = new NFrame(func, args, thisValue, site, callers);
+      h.setCallers(frame);
+      const prevRealmId = h.realmId;
+      const slots = h.getSlots(funcId);
+      let funcRealmId: Value;
+      if (typeof slots === "object" && slots.kind === "Function" && slots.shape > 0) {
+        const sShape = slots.shape;
+        if (sShape === cachedFuncSlotsShape) {
+          funcRealmId = slots.range[funcSlotRealm];
+        } else {
+          const rIdx = FIELDS.realm.slots[sShape];
+          funcRealmId = rIdx >= 0 ? slots.range[rIdx] : getFieldOf(slots, FIELDS.realm);
+        }
+      } else {
+        funcRealmId = getFieldOf(slots, FIELDS.realm);
+      }
+      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+      const result = ordinaryCall(func, slots, thisValue, args);
+      const afterHeap = heap();
+      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+      afterHeap.setCallers(callers);
+      return result;
+    }
+    if (objectClass === "builtin") {
+      const callers = h.getCallers();
+      const frame = new NFrame(func, args, thisValue, site, callers);
+      h.setCallers(frame);
+      const prevRealmId = h.realmId;
+      const slots = h.getSlots(funcId);
+      const slotsShape = typeof slots === "object" && slots.kind === "Function" ? slots.shape : 0;
+      const realmSlot = slotsShape > 0 ? FIELDS.realm.slots[slotsShape] : -1;
+      const funcRealmId =
+        realmSlot >= 0
+          ? (slots as FunctionValue).range[realmSlot]
+          : getFieldOf(slots, FIELDS.realm);
+      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+      const result = callBuiltin(frame);
+      const afterHeap = heap();
+      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+      afterHeap.setCallers(callers);
+      return result;
+    }
     if (objectClass === "bound") {
       const slots = heap().getSlots(func.id);
       const target = fromTla(getFieldOf(slots, FIELDS.target));
@@ -2938,39 +3678,24 @@ export const createNativePorts = (program: Program): NativePorts => {
         [STATE, func, thisValue, args, site],
       );
     }
-    if (objectClass !== "function" && objectClass !== "builtin") {
-      return crossing(
-        "CallObjectAt",
-        ["state", "n", "n", "n", "raw"],
-        [STATE, func, thisValue, args, site],
-      );
-    }
-    const callers = heap().getCallers();
-    const frame = new NFrame(func, args, thisValue, site, callers);
-    heap().setCallers(frame);
-    return inFunctionRealm(func, callers, () =>
-      objectClass === "builtin" ? callBuiltin(frame) : ordinaryCall(func, thisValue, args),
+    return crossing(
+      "CallObjectAt",
+      ["state", "n", "n", "n", "raw"],
+      [STATE, func, thisValue, args, site],
     );
   };
   const enterRealm = (id: Value) => {
-    if (id === heap().realmId) return;
-    const realms = heap().getField(FIELDS.realms);
+    const h = heap();
+    if (id === h.realmId) return;
+    const realms = h.getField(FIELDS.realms);
     const realm =
       typeof realms === "object" && realms.kind === "Function" && typeof id === "number"
         ? realms.range[id - 1]
         : undefined;
     if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
-    heap().realmId = id;
-    heap().setField("realm", getFieldOf(realm, FIELDS.intrinsics));
-    heap().setField("globalEnv", getFieldOf(realm, FIELDS.globalEnv));
-  };
-  const inFunctionRealm = (func: NObj, callers: NFrame | Value, call: () => Result) => {
-    const realmId = heap().realmId;
-    enterRealm(getFieldOf(heap().getSlots(func.id), FIELDS.realm));
-    const result = call();
-    enterRealm(realmId);
-    heap().setCallers(callers);
-    return result;
+    h.realmId = id;
+    h.setField("realm", getFieldOf(realm, FIELDS.intrinsics));
+    h.setField("globalEnv", getFieldOf(realm, FIELDS.globalEnv));
   };
   const callBuiltinKey =
     program.context.environment.substitutions.get("CallBuiltin@ESRuntime") ??
@@ -2981,6 +3706,281 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isModelCallBuiltin = callBuiltinKey.startsWith("ModelCallBuiltin@");
   const isProgramCallBuiltin =
     isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
+  const hasClockRead = program.context.environment.definitions.has("ClockRead@ESRuntime");
+  const hasRandomCall = program.context.environment.definitions.has("RandomCall@ESRuntime");
+  const hostProcessKey =
+    program.context.environment.substitutions.get("HostProcess@ESRuntime") ??
+    "HostProcess@ESRuntime";
+  let cachedHostProcessKnown: boolean | undefined;
+  let cachedHostProcessKeys: Set<string> | undefined;
+  const isHostProcessKnown = (): boolean => {
+    if (cachedHostProcessKnown === undefined) {
+      cachedHostProcessKnown = callTla(program, hostProcessKey, ["known"]) === true;
+    }
+    return cachedHostProcessKnown;
+  };
+  const getHostProcessKeys = (): Set<string> => {
+    if (cachedHostProcessKeys === undefined) {
+      const keysVal = callTla(program, hostProcessKey, ["keys"]);
+      const set = new Set<string>();
+      if (typeof keysVal === "object" && keysVal.kind === "Set") {
+        for (let i = 0; i < keysVal.elements.length; i++) {
+          set.add(unitsToString(keysVal.elements[i]));
+        }
+      }
+      cachedHostProcessKeys = set;
+    }
+    return cachedHostProcessKeys;
+  };
+  const clockRead = (clock: "date" | "perf"): Value => {
+    const timeRecord = heap().getField(FIELDS.time);
+    const nodesFn = getFunction(getFieldOf(timeRecord, FIELDS.nodes));
+    const boundsFn = getFunction(getFieldOf(timeRecord, FIELD_BOUNDS));
+    const last = getNumber(getFieldOf(timeRecord, FIELD_LAST));
+    const existingIds = new Set<number>();
+    for (let i = 0; i < nodesFn.domain.length; i++) {
+      existingIds.add(getNumber(nodesFn.domain[i]));
+    }
+    let k = 1;
+    while (existingIds.has(k)) k++;
+    const oldCount = boundsFn.domain.length;
+    const oldKeys: number[] = Array.from({ length: oldCount });
+    let zeroIdx = -1;
+    let lastIdx = -1;
+    for (let i = 0; i < oldCount; i++) {
+      const key = getNumber(boundsFn.domain[i]);
+      oldKeys[i] = key;
+      if (key === 0) zeroIdx = i;
+      if (key === last) lastIdx = i;
+    }
+    const dMatrix: ClockBoundNative[][] = Array.from({ length: oldCount });
+    for (let i = 0; i < oldCount; i++) {
+      const rowFn = getFunction(boundsFn.range[i]);
+      const row: ClockBoundNative[] = Array.from({ length: oldCount });
+      for (let j = 0; j < oldCount; j++) {
+        row[j] = clockBoundFromTla(rowFn.range[j]);
+      }
+      dMatrix[i] = row;
+    }
+    const up0: ClockBoundNative = {
+      isInf: false,
+      c: clock === "perf" ? CLOCK_TOP_C : CLOCK_RANGE_C,
+      ns: true,
+      tla: undefined,
+    };
+    const down0: ClockBoundNative =
+      clock === "perf"
+        ? CLOCK_ZERO_NATIVE
+        : { isInf: false, c: CLOCK_RANGE_C, ns: true, tla: undefined };
+    const newRow: ClockBoundNative[] = Array.from({ length: oldCount });
+    const zeroRow = dMatrix[zeroIdx];
+    for (let j = 0; j < oldCount; j++) {
+      newRow[j] = clockSumNative(up0, zeroRow[j]);
+    }
+    const newCol: ClockBoundNative[] = Array.from({ length: oldCount });
+    const useLast = clock === "perf" && lastIdx >= 0 && lastIdx !== zeroIdx;
+    for (let i = 0; i < oldCount; i++) {
+      const via0 = clockSumNative(dMatrix[i][zeroIdx], down0);
+      newCol[i] = useLast ? clockMinNative(via0, dMatrix[i][lastIdx]) : via0;
+    }
+    let insertAt = oldCount;
+    for (let i = 0; i < oldCount; i++) {
+      if (k < oldKeys[i]) {
+        insertAt = i;
+        break;
+      }
+    }
+    const newCount = oldCount + 1;
+    const newDomain: Value[] = Array.from({ length: newCount });
+    for (let i = 0; i < insertAt; i++) newDomain[i] = oldKeys[i];
+    newDomain[insertAt] = k;
+    for (let i = insertAt; i < oldCount; i++) newDomain[i + 1] = oldKeys[i];
+    const zeroBoundTla = clockBoundToTla(CLOCK_ZERO_NATIVE);
+    const newBoundsRange: Value[] = Array.from({ length: newCount });
+    for (let ni = 0; ni < newCount; ni++) {
+      const rowValues: Value[] = Array.from({ length: newCount });
+      if (ni === insertAt) {
+        for (let nj = 0; nj < insertAt; nj++) rowValues[nj] = clockBoundToTla(newRow[nj]);
+        rowValues[insertAt] = zeroBoundTla;
+        for (let nj = insertAt; nj < oldCount; nj++) {
+          rowValues[nj + 1] = clockBoundToTla(newRow[nj]);
+        }
+      } else {
+        const oi = ni < insertAt ? ni : ni - 1;
+        const origRow = dMatrix[oi];
+        const colI = newCol[oi];
+        for (let nj = 0; nj < newCount; nj++) {
+          if (nj === insertAt) {
+            rowValues[nj] = clockBoundToTla(colI);
+          } else {
+            const oj = nj < insertAt ? nj : nj - 1;
+            rowValues[nj] = clockBoundToTla(
+              clockMinNative(origRow[oj], clockSumNative(colI, newRow[oj])),
+            );
+          }
+        }
+      }
+      newBoundsRange[ni] = createSortedFunction(newDomain, rowValues);
+    }
+    const newBounds = createSortedFunction(newDomain, newBoundsRange);
+    const zeroBigInt = rawBigIntToTla(0n);
+    const newNode = createRecord([
+      ["clock", clock],
+      ["kind", "read"],
+      ["p", 0],
+      ["n", 0],
+      ["c", zeroBigInt],
+    ]);
+    let nodeInsertAt = nodesFn.domain.length;
+    for (let i = 0; i < nodesFn.domain.length; i++) {
+      if (k < getNumber(nodesFn.domain[i])) {
+        nodeInsertAt = i;
+        break;
+      }
+    }
+    const newNodesDomain: Value[] = Array.from({ length: nodesFn.domain.length + 1 });
+    const newNodesRange: Value[] = Array.from({ length: nodesFn.range.length + 1 });
+    for (let i = 0; i < nodeInsertAt; i++) {
+      newNodesDomain[i] = nodesFn.domain[i];
+      newNodesRange[i] = nodesFn.range[i];
+    }
+    newNodesDomain[nodeInsertAt] = k;
+    newNodesRange[nodeInsertAt] = newNode;
+    for (let i = nodeInsertAt; i < nodesFn.domain.length; i++) {
+      newNodesDomain[i + 1] = nodesFn.domain[i];
+      newNodesRange[i + 1] = nodesFn.range[i];
+    }
+    let isContiguousNodes = true;
+    for (let i = 0; i < newNodesDomain.length; i++) {
+      if (newNodesDomain[i] !== i + 1) {
+        isContiguousNodes = false;
+        break;
+      }
+    }
+    const newNodes = isContiguousNodes
+      ? createTuple(newNodesRange)
+      : createSortedFunction(newNodesDomain, newNodesRange);
+    const nextLast = clock === "perf" ? k : last;
+    let nextTime = updateFunction(timeRecord, ["nodes"], 0, () => newNodes);
+    nextTime = updateFunction(nextTime, ["bounds"], 0, () => newBounds);
+    if (nextLast !== last) nextTime = updateFunction(nextTime, ["last"], 0, () => nextLast);
+    heap().setField("time", nextTime);
+    return createRecord([
+      ["type", "number"],
+      ["host", "clock"],
+      ["clock", clock],
+      ["p", k],
+      ["n", 0],
+      ["c", zeroBigInt],
+    ]);
+  };
+  const randomCall = (): Value => {
+    const mathObj = intrinsic("Math");
+    const slots = heap().getSlots(mathObj.id);
+    const prev = getField(slots, FIELD_RANDOMS);
+    const nextK = typeof prev === "number" ? prev + 1 : 1;
+    const randomState = getFieldOf(slots, FIELD_RANDOM_STATE);
+    heap().setSlots(
+      mathObj.id,
+      createRecord([
+        ["randomState", randomState],
+        ["randoms", nextK],
+      ]),
+    );
+    return createRecord([
+      ["type", "number"],
+      ["host", "random"],
+      ["id", nextK],
+    ]);
+  };
+  const runHostReceiverBuiltin = (
+    builtin: string,
+    method: string,
+    thisValue: Value,
+    args: NativeValue[],
+  ): Result | typeof NONE => {
+    if (!hasRandomCall) return NONE;
+    if (getField(thisValue, FIELDS.host) !== "random") return NONE;
+    const type = getField(thisValue, FIELDS.type);
+    if (builtin === "Number" && method === "toString" && type === "number") {
+      const a1 = args.length > 0 ? args[0] : undefined;
+      let radix: number;
+      if (a1 === undefined) {
+        radix = 10;
+      } else if (typeof a1 === "number" && Number.isFinite(a1)) {
+        radix = Math.trunc(a1);
+        if (radix < 2 || radix > 36) return NONE;
+      } else {
+        return NONE;
+      }
+      return createRecord([
+        ["type", "string"],
+        ["host", "random"],
+        [
+          "parts",
+          createTuple([
+            createRecord([
+              [
+                "marker",
+                createRecord([
+                  ["id", getFieldOf(thisValue, FIELDS.id)],
+                  [
+                    "ops",
+                    createTuple([
+                      createRecord([
+                        ["op", "toString"],
+                        ["args", createTuple([radix])],
+                      ]),
+                    ]),
+                  ],
+                ]),
+              ],
+            ]),
+          ]),
+        ],
+      ]);
+    }
+    if (builtin === "String" && method === "slice" && type === "string") {
+      const parts = getList(getFieldOf(thisValue, FIELDS.parts));
+      if (parts.length !== 1) return NONE;
+      const marker = getField(parts[0], FIELD_MARKER);
+      if (marker === undefined) return NONE;
+      const a1 = args.length > 0 ? args[0] : undefined;
+      const a2 = args.length > 1 ? args[1] : undefined;
+      const st =
+        a1 === undefined
+          ? 0
+          : typeof a1 === "number" && Number.isFinite(a1)
+            ? Math.trunc(a1)
+            : undefined;
+      if (st === undefined || st < -0x7fffffff || st > 0x7fffffff) return NONE;
+      let bounds: Value[];
+      if (a2 === undefined) {
+        bounds = [st];
+      } else if (typeof a2 === "number" && Number.isFinite(a2)) {
+        const en = Math.trunc(a2);
+        if (en < -0x7fffffff || en > 0x7fffffff) return NONE;
+        bounds = [st, en];
+      } else {
+        return NONE;
+      }
+      const prevOps = getList(getFieldOf(marker, FIELD_OPS));
+      const nextOps = createTuple([
+        ...prevOps,
+        createRecord([
+          ["op", "slice"],
+          ["args", createTuple(bounds)],
+        ]),
+      ]);
+      const nextMarker = updateFunction(marker, ["ops"], 0, () => nextOps);
+      return createRecord([
+        ["type", "string"],
+        ["host", "random"],
+        ["parts", createTuple([createRecord([["marker", nextMarker]])])],
+      ]);
+    }
+    return NONE;
+  };
   const crossBuiltin = (frame: NFrame, operator: string, id: Value) => {
     const caller = getFrameTla(frame);
     const receiver = getFieldOf(caller, FIELDS.this);
@@ -2994,20 +3994,31 @@ export const createNativePorts = (program: Program): NativePorts => {
       frame.isNew ? receiver : undefinedValue,
     ]);
   };
+  const builtinPairCache = new WeakMap<object, readonly [string, string]>();
   const callBuiltin = (frame: NFrame): Result => {
     const func = frame.func;
     const id = getFieldOf(heap().getSlots(func.id), FIELDS.id);
     if (!isProgramCallBuiltin) return crossBuiltin(frame, callBuiltinKey, id);
     const thisValue = frame.isNew ? undefined : frame.this;
     const newTarget = frame.isNew ? frame.this : undefined;
-    const pair = getList(id);
-    const builtin = getString(pair[0]);
-    const method = getString(pair[1]);
-    if ((builtin === "RegExp" && method.startsWith("legacy")) || isHostValue(thisValue)) {
+    let cachedPair = typeof id === "object" && id !== null ? builtinPairCache.get(id) : undefined;
+    if (cachedPair === undefined) {
+      const pair = getList(id);
+      cachedPair = [getString(pair[0]), getString(pair[1])] as const;
+      if (typeof id === "object" && id !== null) builtinPairCache.set(id, cachedPair);
+    }
+    const builtin = cachedPair[0];
+    const method = cachedPair[1];
+    if (builtin === "RegExp" && method.startsWith("legacy")) {
       return crossBuiltin(frame, callBuiltinKey, id);
     }
     const args = toList(frame.args);
     if (args.some(isHostValue)) return crossBuiltin(frame, callBuiltinKey, id);
+    if (isHostValue(thisValue)) {
+      const hostResult = runHostReceiverBuiltin(builtin, method, thisValue as Value, args);
+      if (hostResult !== NONE) return hostResult;
+      return crossBuiltin(frame, callBuiltinKey, id);
+    }
     if (
       isModelCallBuiltin &&
       MUTATORS.get(builtin)?.has(method) === true &&
@@ -3022,7 +4033,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         : (builtin === "Error" && method === "constructor") || builtin === "NativeError"
           ? constructError(func, args, newTarget)
           : builtin === "Module"
-            ? runModuleBuiltin(method, func, thisValue, args)
+            ? runModuleBuiltin(method, func, thisValue, args, newTarget)
             : runBuiltin(builtin, method, thisValue, args, newTarget);
     if (native !== NONE) return native;
     const operator = LOCALE_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
@@ -3079,6 +4090,16 @@ export const createNativePorts = (program: Program): NativePorts => {
                 second <= 0xffffffff))
           ) {
             if (second === 0) return createArrayFromList([]);
+            if (
+              first !== undefined &&
+              thisValue.length >= MAXIMUM_ARRAY_LENGTH &&
+              (second === undefined || second > MAXIMUM_ARRAY_LENGTH)
+            ) {
+              const pieces = Math.min(getPieceCount(thisValue, first), second ?? Infinity);
+              if (pieces > MAXIMUM_ARRAY_LENGTH) {
+                throw new TlaSequenceLimitError(pieces, MAXIMUM_ARRAY_LENGTH);
+              }
+            }
             return createArrayFromList(
               first === undefined ? [thisValue] : thisValue.split(first, second),
             );
@@ -3112,6 +4133,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         case "toLowerCase":
         case "toUpperCase":
+          return LATIN1.test(thisValue) ? thisValue[method]() : NONE;
         case "trim":
         case "trimStart":
         case "trimEnd":
@@ -3172,6 +4194,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const setPrototypeOf = (target: NativeValue, proto: NativeValue): Result | typeof NONE => {
     if (!(proto instanceof NObj) && proto !== null) return NONE;
+    if (proto instanceof NObj && heap().getClass(proto.id) === "function") return NONE;
     if (isWrapped(target)) return target;
     if (!(target instanceof NObj) || heap().getClass(target.id) === "proxy") return NONE;
     if (heap().getProto(target.id) === proto) return target;
@@ -3286,11 +4309,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Number" && newTarget === undefined) {
       if (args.length === 0) return 0;
       if (typeof first === "number") return first;
+      if (typeof first === "string") return Number(first);
       if (typeof first === "boolean") return first ? 1 : 0;
       if (first === null) return 0;
       if (first === undefined) return Number.NaN;
       if (isBigInt(first)) return Number(getBigInt(first));
       return NONE;
+    }
+    if (builtin === "Boolean" && newTarget === undefined) {
+      return toBoolean(first);
     }
     if (builtin === "BigInt") {
       return newTarget === undefined &&
@@ -3303,6 +4330,25 @@ export const createNativePorts = (program: Program): NativePorts => {
             ]),
           ])
         : NONE;
+    }
+    if (builtin === "Proxy") {
+      if (newTarget === undefined) return crossing("ThrowTypeError", ["state"], [STATE]);
+      const second = args.length > 1 ? args[1] : undefined;
+      if (!(first instanceof NObj) || !(second instanceof NObj)) {
+        return crossing("ThrowTypeError", ["state"], [STATE]);
+      }
+      return heap().getRef(
+        heap().allocObject(
+          null,
+          "proxy",
+          createRecord([
+            ["callable", isCallable(first)],
+            ["constructor", isConstructor(first)],
+            ["handler", toTla(second)],
+            ["target", toTla(first)],
+          ]),
+        ),
+      );
     }
     if (builtin === "Date") {
       if (args.length !== 1) return NONE;
@@ -3438,6 +4484,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     thisValue: NativeValue,
     args: NativeValue[],
   ): Result | typeof NONE => {
+    if (method === "now") {
+      if (hasClockRead) return clockRead("date");
+      const clock = getNumber(heap().getField(FIELD_CLOCK));
+      heap().setField("clock", clock + 1);
+      return clock;
+    }
     const slots = getDateSlots(thisValue);
     const time =
       slots === undefined || typeof slots === "number"
@@ -3594,6 +4646,122 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().dropOwn(target.id, key);
     return setLength(target, length.value - 1, last.value);
   };
+  const shiftArray = (target: NativeValue): Result | typeof NONE => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
+    const length = heap().getOwn(target.id, "length");
+    if (
+      length === undefined ||
+      !isData(length) ||
+      typeof length.value !== "number" ||
+      length.writable !== true
+    ) {
+      return NONE;
+    }
+    const len = length.value;
+    if (len === 0) return setLength(target, 0, undefined);
+    if (len === 1) {
+      const first = heap().getOwn(target.id, "0");
+      if (first === undefined || !isData(first) || first.configurable !== true) return NONE;
+      heap().dropOwn(target.id, "0");
+      return setLength(target, 0, first.value);
+    }
+    if (len > CREATE_LIST_FROM_ARRAY_LIKE_LIMIT) return NONE;
+    const values: NativeValue[] = Array.from({ length: len });
+    const enums: boolean[] = Array.from({ length: len });
+    for (let index = 0; index < len; index++) {
+      const own = heap().getOwn(target.id, String(index));
+      if (
+        own === undefined ||
+        !isData(own) ||
+        own.configurable !== true ||
+        (index < len - 1 && own.writable !== true)
+      ) {
+        return NONE;
+      }
+      values[index] = own.value;
+      enums[index] = own.enumerable === true;
+    }
+    for (let index = 0; index < len - 1; index++) {
+      heap().putOwn(
+        target.id,
+        String(index),
+        dataDesc(values[index + 1], true, enums[index], true),
+      );
+    }
+    heap().dropOwn(target.id, String(len - 1));
+    return setLength(target, len - 1, values[0]);
+  };
+  const createCollectionIterator = (
+    isMap: boolean,
+    method: string,
+    target: NativeValue,
+  ): Result | typeof NONE => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== (isMap ? "map" : "set")) {
+      return NONE;
+    }
+    const kind = method === "entries" ? "key+value" : method === "keys" ? "key" : "value";
+    const id = heap().allocObject(
+      intrinsic(isMap ? "MapIteratorPrototype" : "SetIteratorPrototype"),
+      isMap ? "mapIterator" : "setIterator",
+      createRecord([
+        ["collection", toTla(target)],
+        ["index", 0],
+        ["kind", kind],
+      ]),
+    );
+    return heap().getRef(id);
+  };
+  const collectionIteratorNext = (target: NativeValue, isMap: boolean): Result | typeof NONE => {
+    const expectedClass = isMap ? "mapIterator" : "setIterator";
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== expectedClass) return NONE;
+    const slots = heap().getSlots(target.id);
+    const collection = fromTla(getFieldOf(slots, FIELDS.collection));
+    if (collection === undefined) return createIterResult(undefined, true);
+    if (!(collection instanceof NObj)) return NONE;
+    const startIndex = getNumber(getFieldOf(slots, FIELDS.index));
+    const kind = getString(getFieldOf(slots, FIELDS.kind));
+    const field = isMap ? FIELDS.mapData : FIELDS.setData;
+    const data = heap().getCollection(collection.id, field);
+    let foundIndex = -1;
+    let entry: Value | undefined;
+    if (data !== undefined) {
+      const length = data.length;
+      for (let pos = startIndex; pos < length; pos++) {
+        const candidate = data.getEntry(pos);
+        if (!isEmptyModel(candidate)) {
+          foundIndex = pos;
+          entry = candidate;
+          break;
+        }
+      }
+    } else {
+      const list = getList(getFieldOf(heap().getSlots(collection.id), field));
+      for (let pos = startIndex; pos < list.length; pos++) {
+        const candidate = list[pos];
+        if (!isEmptyModel(candidate)) {
+          foundIndex = pos;
+          entry = candidate;
+          break;
+        }
+      }
+    }
+    if (foundIndex === -1 || entry === undefined) {
+      heap().setSlots(
+        target.id,
+        updateFunction(slots, ["collection"], 0, () => registers.constants.undefinedValue),
+      );
+      return createIterResult(undefined, true);
+    }
+    heap().setSlots(
+      target.id,
+      updateFunction(slots, ["index"], 0, () => foundIndex + 1),
+    );
+    const key = fromTla(isMap ? getFieldOf(entry, FIELDS.key) : entry);
+    const value = fromTla(isMap ? getFieldOf(entry, FIELDS.value) : entry);
+    if (kind === "key") return createIterResult(key, false);
+    if (kind === "value") return createIterResult(value, false);
+    return createIterResult(createArrayFromList([key, value]), false);
+  };
   const parseJson = (text: NativeValue, reviver: NativeValue): Result | typeof NONE => {
     if (typeof text !== "string" || text.length > MAXIMUM_ARRAY_LENGTH || isCallable(reviver)) {
       return NONE;
@@ -3607,6 +4775,114 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (isPrimitive(value)) return value;
     return Array.isArray(value) && value.every(isPrimitive) ? createArrayFromList(value) : NONE;
+  };
+  const stringifyJson = (
+    value: NativeValue,
+    replacer: NativeValue,
+    space: NativeValue,
+  ): Result | typeof NONE => {
+    if (replacer !== undefined || space !== undefined) return NONE;
+    const stack: number[] = [];
+    const serialize = (val: NativeValue): string | undefined | typeof NONE => {
+      if (val === undefined || val instanceof NSym) return undefined;
+      if (val === null) return "null";
+      if (typeof val === "boolean") return val ? "true" : "false";
+      if (typeof val === "number") return Number.isFinite(val) ? String(val) : "null";
+      if (typeof val === "string") return JSON.stringify(val);
+      if (!(val instanceof NObj)) return NONE;
+      const cls = heap().getClass(val.id);
+      if (cls !== "ordinary" && cls !== "array") return NONE;
+      if (isCallable(val)) return undefined;
+      const toJson = getChainData(val, "toJSON");
+      if (toJson === NONE || isCallable(toJson)) return NONE;
+      if (stack.includes(val.id)) return NONE;
+      stack.push(val.id);
+      if (cls === "array") {
+        const dense = readPureDenseArray(val);
+        if (dense === undefined) {
+          stack.pop();
+          return NONE;
+        }
+        const parts: string[] = Array.from({ length: dense.length });
+        for (let i = 0; i < dense.length; i++) {
+          const elem = serialize(dense[i]);
+          if (elem === NONE) {
+            stack.pop();
+            return NONE;
+          }
+          parts[i] = elem === undefined ? "null" : elem;
+        }
+        stack.pop();
+        return `[${parts.join(",")}]`;
+      }
+      if (!hasOrdinaryKeys(val)) {
+        stack.pop();
+        return NONE;
+      }
+      const keys = heap().getOwnKeys(val.id, "strings");
+      const parts: string[] = [];
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i] as string;
+        const desc = heap().getOwn(val.id, key);
+        if (desc === undefined || !desc.enumerable) continue;
+        if (!isData(desc)) {
+          stack.pop();
+          return NONE;
+        }
+        const serialized = serialize(desc.value);
+        if (serialized === NONE) {
+          stack.pop();
+          return NONE;
+        }
+        if (serialized !== undefined) {
+          parts.push(`${JSON.stringify(key)}:${serialized}`);
+        }
+      }
+      stack.pop();
+      return `{${parts.join(",")}}`;
+    };
+    const serialized = serialize(value);
+    if (serialized === NONE) return NONE;
+    const wrapper = heap().allocObject(
+      intrinsic("ObjectPrototype"),
+      "ordinary",
+      registers.constants.makeNone([true]),
+    );
+    heap().putOwn(wrapper, "", dataDesc(value, true, true, true));
+    return serialized;
+  };
+  const includesArray = (
+    target: NativeValue,
+    searchElement: NativeValue,
+    fromIndex: NativeValue,
+  ): Result | typeof NONE => {
+    if (!isOptionalNumber(fromIndex)) return NONE;
+    if (isHostValue(searchElement) || searchElement instanceof Raw) return NONE;
+    const dense = readPureDenseArray(target);
+    if (dense === undefined) return NONE;
+    const length = dense.length;
+    if (length === 0) return false;
+    const start = getRelativeIndex(fromIndex, length, 0);
+    const searchIsNaN = typeof searchElement === "number" && Number.isNaN(searchElement);
+    const searchIsObj = searchElement instanceof NObj;
+    const searchIsSym = searchElement instanceof NSym;
+    const searchIsBigInt = isBigInt(searchElement);
+    const searchBigInt = searchIsBigInt ? getBigInt(searchElement) : 0n;
+    for (let i = start; i < length; i++) {
+      const elem = dense[i];
+      if (isHostValue(elem) || elem instanceof Raw) return NONE;
+      if (elem === searchElement) return true;
+      if (searchIsNaN) {
+        if (typeof elem === "number" && Number.isNaN(elem)) return true;
+      } else if (searchIsObj) {
+        if (elem instanceof NObj && elem.id === searchElement.id) return true;
+      } else if (searchIsSym) {
+        if (elem instanceof NSym && elem.id === searchElement.id) return true;
+      } else if (searchIsBigInt) {
+        if (isBigInt(elem) && getBigInt(elem) === searchBigInt) return true;
+      }
+    }
+    return false;
   };
   const forEachCollection = (
     isMap: boolean,
@@ -4194,7 +5470,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const createStoppingProxy = (
     target: NObj,
     name: string,
-    allowed: readonly { trap: string; method: string }[],
+    allowed: readonly { trap: string; method: string; data?: Value }[],
   ) => {
     const handlerId = heap().allocObject(null, "ordinary", registers.constants.makeNone([true]));
     const stop = createBuiltinObject(MODULE_HOST_STOP_ID, 0, "", false, toCodeUnitSequence(name));
@@ -4210,7 +5486,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         0,
         "",
         false,
-        empty,
+        entry.data ?? empty,
       );
       heap().putOwn(handlerId, entry.trap, dataDesc(trapFn, true, true, true));
     }
@@ -4233,6 +5509,486 @@ export const createNativePorts = (program: Program): NativePorts => {
   ]);
   const moduleNodeKey =
     program.context.environment.substitutions.get("ModuleNode@ESRuntime") ?? "ModuleNode@ESRuntime";
+  const exportEntryShape = createShape([
+    "exportName",
+    "form",
+    "importName",
+    "localName",
+    "request",
+  ]);
+  let cachedNoAttributes: Value | undefined;
+  const evalConstCache = new Map<number, Value>();
+  const getModuleNodeFast = (fileIdVal: Value): Value | undefined => {
+    if (typeof fileIdVal !== "number") return undefined;
+    const envDefs = program.context.environment.definitions;
+    const dispatchDef = envDefs.get(moduleNodeKey);
+    if (dispatchDef === undefined || dispatchDef.kind !== "Operator") return undefined;
+    const dispatchLazy = getStoredBody(dispatchDef);
+    if (dispatchLazy === undefined) return undefined;
+    const stored = dispatchLazy.stored;
+    const code = stored.code;
+    const kinds = code.kinds;
+    const names = code.names;
+    const firsts = code.firsts;
+    const counts = code.counts;
+    const operands = code.operands;
+    const texts = code.texts;
+    // Walk binary dispatch tree of ProgramModuleNode(id)
+    let cur = stored.bodyNodes[dispatchLazy.tree];
+    while (kinds[cur] === CODE_KINDS.Let) {
+      cur = operands[firsts[cur] + counts[cur] - 1];
+    }
+    let steps = 0;
+    while (kinds[cur] === CODE_KINDS.If && ++steps < 64) {
+      const f = firsts[cur];
+      const cond = operands[f];
+      if (kinds[cond] !== CODE_KINDS.Apply || counts[cond] !== 2) return undefined;
+      const op = texts[names[cond]];
+      const cf = firsts[cond];
+      const rhs = operands[cf + 1];
+      if (kinds[rhs] !== CODE_KINDS.Number) return undefined;
+      const rhsNum = Number(texts[names[rhs]]);
+      if (op === "<=") {
+        cur = fileIdVal <= rhsNum ? operands[f + 1] : operands[f + 2];
+      } else if (op === "=") {
+        cur = fileIdVal === rhsNum ? operands[f + 1] : operands[f + 2];
+      } else {
+        return undefined;
+      }
+    }
+    if (kinds[cur] !== CODE_KINDS.Identifier) return undefined;
+    const leafName = texts[names[cur]];
+    const targetDef = envDefs.get(`${leafName}@ProgramCode`) ?? envDefs.get(leafName);
+    if (targetDef === undefined || targetDef.kind !== "Operator" || targetDef.params.length !== 0) {
+      return undefined;
+    }
+    const targetLazy = getStoredBody(targetDef);
+    if (targetLazy === undefined || targetLazy.stored !== stored) return undefined;
+    const prefixKey = stored.prefixKey;
+    const prefixTreeCount = stored.prefixTreeCount ?? 0;
+    const isPrefixNode = prefixKey !== undefined && targetLazy.tree < prefixTreeCount;
+    if (isPrefixNode) {
+      const hit = getPrefixModuleNodeMap(prefixKey).get(fileIdVal);
+      if (hit !== undefined) return hit;
+    }
+    const empty = registers.constants.empty;
+    const emptySeq = registers.constants.emptyTuple;
+    const evalNode = (node: number): Value | undefined => {
+      switch (kinds[node]) {
+        case CODE_KINDS.Number: {
+          const n = Number(texts[names[node]]);
+          return Number.isSafeInteger(n) ? n : undefined;
+        }
+        case CODE_KINDS.String:
+          return texts[names[node]];
+        case CODE_KINDS.Units:
+          return stringToUnits(texts[names[node]]);
+        case CODE_KINDS.Identifier: {
+          const nameId = names[node];
+          const cached = evalConstCache.get(nameId);
+          if (cached !== undefined) return cached;
+          const name = texts[nameId];
+          if (name === "TRUE") return true;
+          if (name === "FALSE") return false;
+          if (name === "Empty") return empty;
+          if (name === "NoAttributes") {
+            cachedNoAttributes ??= callTla(program, "NoAttributes@ESRuntime", []);
+            return cachedNoAttributes;
+          }
+          const subDef = envDefs.get(`${name}@ProgramCode`) ?? envDefs.get(name);
+          if (subDef === undefined || subDef.kind !== "Operator" || subDef.params.length !== 0) {
+            return undefined;
+          }
+          const subLazy = getStoredBody(subDef);
+          if (subLazy === undefined || subLazy.stored !== stored) return undefined;
+          const val = evalNode(stored.bodyNodes[subLazy.tree]);
+          if (val !== undefined) evalConstCache.set(nameId, val);
+          return val;
+        }
+        case CODE_KINDS.Tuple: {
+          const count = counts[node];
+          if (count === 0) return emptySeq;
+          const f = firsts[node];
+          const items: Value[] = Array.from({ length: count });
+          for (let i = 0; i < count; i++) {
+            const v = evalNode(operands[f + i]);
+            if (v === undefined) return undefined;
+            items[i] = v;
+          }
+          return createTuple(items);
+        }
+        case CODE_KINDS.SetEnumeration: {
+          const count = counts[node];
+          if (count === 0) return EMPTY_SET;
+          const f = firsts[node];
+          const items: Value[] = Array.from({ length: count });
+          for (let i = 0; i < count; i++) {
+            const v = evalNode(operands[f + i]);
+            if (v === undefined) return undefined;
+            items[i] = v;
+          }
+          return createSet(items);
+        }
+        case CODE_KINDS.Record: {
+          const count = counts[node];
+          const f = firsts[node];
+          const entries: [string, Value][] = Array.from({ length: count });
+          for (let i = 0; i < count; i++) {
+            const fieldNode = operands[f + i];
+            const v = evalNode(operands[firsts[fieldNode]]);
+            if (v === undefined) return undefined;
+            entries[i] = [texts[names[fieldNode]], v];
+          }
+          return createRecord(entries);
+        }
+        case CODE_KINDS.Apply: {
+          const op = texts[names[node]];
+          const count = counts[node];
+          const f = firsts[node];
+          if (op === "+" && count === 2) {
+            const a = evalNode(operands[f]);
+            const b = evalNode(operands[f + 1]);
+            if (typeof a !== "number" || typeof b !== "number") return undefined;
+            const sum = a + b;
+            return Number.isSafeInteger(sum) ? sum : undefined;
+          }
+          if (op === "-" && count === 1) {
+            const a = evalNode(operands[f]);
+            return typeof a === "number" ? -a : undefined;
+          }
+          if (op === ":>" && count === 2) {
+            const k = evalNode(operands[f]);
+            const v = evalNode(operands[f + 1]);
+            if (k === undefined || v === undefined) return undefined;
+            return createFunction([[k, v]]);
+          }
+          if (op === "@@" && count === 2) {
+            const a = evalNode(operands[f]);
+            const b = evalNode(operands[f + 1]);
+            if (
+              a === undefined ||
+              b === undefined ||
+              typeof a !== "object" ||
+              a.kind !== "Function" ||
+              typeof b !== "object" ||
+              b.kind !== "Function"
+            ) {
+              return undefined;
+            }
+            return combineFunctions(a, b);
+          }
+          if (op === "LocalExport" && count === 2) {
+            const exportName = evalNode(operands[f]);
+            const localName = evalNode(operands[f + 1]);
+            if (exportName === undefined || localName === undefined) return undefined;
+            return exportEntryShape([exportName, "local", emptySeq, localName, empty]);
+          }
+          if (op === "ExportEntry" && count === 5) {
+            const exportName = evalNode(operands[f]);
+            const request = evalNode(operands[f + 1]);
+            const form = evalNode(operands[f + 2]);
+            const importName = evalNode(operands[f + 3]);
+            const localName = evalNode(operands[f + 4]);
+            if (
+              exportName === undefined ||
+              request === undefined ||
+              form === undefined ||
+              importName === undefined ||
+              localName === undefined
+            ) {
+              return undefined;
+            }
+            return exportEntryShape([exportName, form, importName, localName, request]);
+          }
+          return undefined;
+        }
+        default:
+          return undefined;
+      }
+    };
+    const evaluated = evalNode(stored.bodyNodes[targetLazy.tree]);
+    if (evaluated !== undefined && isPrefixNode && prefixKey !== undefined) {
+      getPrefixModuleNodeMap(prefixKey).set(fileIdVal, evaluated);
+    }
+    return evaluated;
+  };
+  const isFileInPrefix = (fileId: number): boolean => {
+    const envDefs = program.context.environment.definitions;
+    const dispatchDef = envDefs.get(moduleNodeKey);
+    if (dispatchDef === undefined || dispatchDef.kind !== "Operator") return false;
+    const dispatchLazy = getStoredBody(dispatchDef);
+    if (dispatchLazy === undefined) return false;
+    const stored = dispatchLazy.stored;
+    const prefixKey = stored.prefixKey;
+    const prefixTreeCount = stored.prefixTreeCount ?? 0;
+    if (prefixKey === undefined || prefixTreeCount <= 0) return false;
+    const code = stored.code;
+    const kinds = code.kinds;
+    const names = code.names;
+    const firsts = code.firsts;
+    const counts = code.counts;
+    const operands = code.operands;
+    const texts = code.texts;
+    let cur = stored.bodyNodes[dispatchLazy.tree];
+    while (kinds[cur] === CODE_KINDS.Let) {
+      cur = operands[firsts[cur] + counts[cur] - 1];
+    }
+    let steps = 0;
+    while (kinds[cur] === CODE_KINDS.If && ++steps < 64) {
+      const f = firsts[cur];
+      const cond = operands[f];
+      if (kinds[cond] !== CODE_KINDS.Apply || counts[cond] !== 2) return false;
+      const op = texts[names[cond]];
+      const cf = firsts[cond];
+      const rhs = operands[cf + 1];
+      if (kinds[rhs] !== CODE_KINDS.Number) return false;
+      const rhsNum = Number(texts[names[rhs]]);
+      if (op === "<=") {
+        cur = fileId <= rhsNum ? operands[f + 1] : operands[f + 2];
+      } else if (op === "=") {
+        cur = fileId === rhsNum ? operands[f + 1] : operands[f + 2];
+      } else {
+        return false;
+      }
+    }
+    if (kinds[cur] !== CODE_KINDS.Identifier) return false;
+    const leafName = texts[names[cur]];
+    const targetDef = envDefs.get(`${leafName}@ProgramCode`) ?? envDefs.get(leafName);
+    if (targetDef === undefined || targetDef.kind !== "Operator" || targetDef.params.length !== 0) {
+      return false;
+    }
+    const targetLazy = getStoredBody(targetDef);
+    return (
+      targetLazy !== undefined && targetLazy.stored === stored && targetLazy.tree < prefixTreeCount
+    );
+  };
+  const findDispatchLeafTree = (
+    dispatchKey: string,
+    idNum: number,
+  ):
+    | {
+        stored: NonNullable<ReturnType<typeof getStoredBody>>["stored"] | undefined;
+        tree: number;
+        leafNode?: number;
+        leafExpr?: Expression;
+      }
+    | undefined => {
+    const dispatchDef =
+      program.context.environment.replacedDefinitions.get(dispatchKey) ??
+      program.context.environment.definitions.get(dispatchKey);
+    if (dispatchDef === undefined || dispatchDef.kind !== "Operator") return undefined;
+    const dispatchLazy = getStoredBody(dispatchDef);
+    if (dispatchLazy === undefined) {
+      let expr: Expression = dispatchDef.body;
+      while (expr.kind === "Let") expr = expr.body;
+      let steps = 0;
+      while (expr.kind === "If" && ++steps < 64) {
+        const cond: Expression = expr.condition;
+        if (cond.kind !== "Apply" || cond.args.length !== 2) break;
+        const rhs: Expression = cond.args[1];
+        if (rhs.kind !== "Number") break;
+        if (cond.operator === "<=") {
+          expr = idNum <= rhs.value ? expr.consequent : expr.alternative;
+        } else if (cond.operator === "=") {
+          expr = idNum === rhs.value ? expr.consequent : expr.alternative;
+        } else {
+          break;
+        }
+      }
+      const leafName =
+        expr.kind === "Identifier" ? expr.name : expr.kind === "Apply" ? expr.operator : undefined;
+      if (leafName !== undefined) {
+        const targetDef =
+          getTlaDefinition(program, `${leafName}@ProgramCode`) ??
+          getTlaDefinition(program, leafName);
+        if (targetDef !== undefined && targetDef.kind === "Operator") {
+          const targetLazy = getStoredBody(targetDef);
+          if (targetLazy !== undefined) {
+            return { stored: targetLazy.stored, tree: targetLazy.tree };
+          }
+        }
+      }
+      return { stored: undefined, tree: -1, leafExpr: expr };
+    }
+    const stored = dispatchLazy.stored;
+    const code = stored.code;
+    const kinds = code.kinds;
+    const names = code.names;
+    const firsts = code.firsts;
+    const counts = code.counts;
+    const operands = code.operands;
+    const texts = code.texts;
+    let cur = stored.bodyNodes[dispatchLazy.tree];
+    while (kinds[cur] === CODE_KINDS.Let) {
+      cur = operands[firsts[cur] + counts[cur] - 1];
+    }
+    let steps = 0;
+    while (kinds[cur] === CODE_KINDS.If && ++steps < 64) {
+      const f = firsts[cur];
+      const cond = operands[f];
+      if (kinds[cond] !== CODE_KINDS.Apply || counts[cond] !== 2) break;
+      const op = texts[names[cond]];
+      const cf = firsts[cond];
+      const rhs = operands[cf + 1];
+      if (kinds[rhs] !== CODE_KINDS.Number) break;
+      const rhsNum = Number(texts[names[rhs]]);
+      if (op === "<=") {
+        cur = idNum <= rhsNum ? operands[f + 1] : operands[f + 2];
+      } else if (op === "=") {
+        cur = idNum === rhsNum ? operands[f + 1] : operands[f + 2];
+      } else {
+        break;
+      }
+    }
+    if (kinds[cur] === CODE_KINDS.Identifier || kinds[cur] === CODE_KINDS.Apply) {
+      const leafName = texts[names[cur]];
+      const targetDef =
+        getTlaDefinition(program, `${leafName}@ProgramCode`) ?? getTlaDefinition(program, leafName);
+      if (targetDef !== undefined && targetDef.kind === "Operator") {
+        const targetLazy = getStoredBody(targetDef);
+        if (targetLazy !== undefined && targetLazy.stored === stored) {
+          return { stored, tree: targetLazy.tree };
+        }
+      }
+    }
+    return { stored, tree: -1, leafNode: cur };
+  };
+  const hashNonPrefixModule = (fileId: number, bodyCodeId: number): string | undefined => {
+    const modHit = findDispatchLeafTree(moduleNodeKey, fileId);
+    const declHit = findDispatchLeafTree("ProgramModuleDeclarations@ProgramCode", fileId);
+    const bodyHit = findDispatchLeafTree("ProgramRunBody@ProgramCode", bodyCodeId);
+    if (modHit === undefined || declHit === undefined || bodyHit === undefined) return undefined;
+    if (modHit.stored === undefined || modHit.tree < 0) return undefined;
+    const stored = modHit.stored;
+    if (
+      (declHit.stored !== undefined && declHit.stored !== stored) ||
+      (bodyHit.stored !== undefined && bodyHit.stored !== stored)
+    ) {
+      return undefined;
+    }
+    const prefixTreeCount = stored.prefixTreeCount ?? 0;
+    const code = stored.code;
+    const kinds = code.kinds;
+    const names = code.names;
+    const firsts = code.firsts;
+    const counts = code.counts;
+    const operands = code.operands;
+    const texts = code.texts;
+    const visited = new Set<number>();
+    const treeStack: number[] = [modHit.tree];
+    const nodeStack: number[] = [];
+    if (declHit.tree >= 0) treeStack.push(declHit.tree);
+    else if (declHit.leafNode !== undefined) nodeStack.push(declHit.leafNode);
+    if (bodyHit.tree >= 0) treeStack.push(bodyHit.tree);
+    else if (bodyHit.leafNode !== undefined) nodeStack.push(bodyHit.leafNode);
+    let h1 = 0x811c9dc5 | 0;
+    let h2 = 0x01000193 | 0;
+    const mix = (v: number) => {
+      h1 = Math.imul(h1 ^ v, 0x01000193);
+      h2 = Math.imul(h2 ^ (v + 0x9e3779b9), 0x85ebca6b);
+    };
+    const mixStr = (s: string) => {
+      mix(s.length);
+      for (let i = 0; i < s.length; i++) mix(s.charCodeAt(i));
+    };
+    let nodeBudget = 50000;
+    const mixExpr = (expr: Expression): boolean => {
+      if (--nodeBudget < 0) return false;
+      mixStr(expr.kind);
+      switch (expr.kind) {
+        case "Identifier":
+          mixStr(expr.name);
+          return true;
+        case "Number":
+          mixStr(expr.text ?? String(expr.value));
+          return true;
+        case "String":
+          mixStr(expr.value);
+          return true;
+        case "Apply":
+          mixStr(expr.operator);
+          mix(expr.args.length);
+          for (let i = 0; i < expr.args.length; i++) {
+            if (!mixExpr(expr.args[i])) return false;
+          }
+          return true;
+        case "Tuple":
+          mix(expr.elements.length);
+          for (let i = 0; i < expr.elements.length; i++) {
+            if (!mixExpr(expr.elements[i])) return false;
+          }
+          return true;
+        case "Record":
+          mix(expr.fields.length);
+          for (let i = 0; i < expr.fields.length; i++) {
+            mixStr(expr.fields[i].name);
+            if (!mixExpr(expr.fields[i].value)) return false;
+          }
+          return true;
+        case "FieldAccess":
+          mixStr(expr.field);
+          return mixExpr(expr.record);
+        default:
+          return false;
+      }
+    };
+    if (declHit.leafExpr !== undefined && !mixExpr(declHit.leafExpr)) return undefined;
+    if (bodyHit.leafExpr !== undefined && !mixExpr(bodyHit.leafExpr)) return undefined;
+    const drainNodes = () => {
+      while (nodeStack.length > 0) {
+        if (--nodeBudget < 0) return false;
+        const n = nodeStack.pop()!;
+        const k = kinds[n];
+        const c = counts[n];
+        mix((k << 16) ^ c);
+        const nm = names[n];
+        if (nm >= 0) {
+          const txt = texts[nm];
+          mixStr(txt);
+          if (k === CODE_KINDS.Identifier || k === CODE_KINDS.Apply) {
+            const subDef = getTlaDefinition(program, `${txt}@ProgramCode`);
+            if (subDef !== undefined && subDef.kind === "Operator") {
+              const subLazy = getStoredBody(subDef);
+              if (
+                subLazy !== undefined &&
+                subLazy.stored === stored &&
+                !visited.has(subLazy.tree)
+              ) {
+                treeStack.push(subLazy.tree);
+              }
+            }
+          }
+        }
+        const f = firsts[n];
+        for (let i = c - 1; i >= 0; i--) nodeStack.push(operands[f + i]);
+      }
+      return true;
+    };
+    if (!drainNodes()) return undefined;
+    while (treeStack.length > 0) {
+      const t = treeStack.pop()!;
+      if (visited.has(t)) continue;
+      visited.add(t);
+      if (t < prefixTreeCount) {
+        mix(-1 - t);
+        continue;
+      }
+      mix(0x55aa55aa);
+      nodeStack.push(stored.bodyNodes[t]);
+      if (!drainNodes()) return undefined;
+    }
+    return `${h1 >>> 0}:${h2 >>> 0}:${visited.size}`;
+  };
+  const verifyNonPrefixChecks = (
+    checks: readonly RunModuleNonPrefixCheck[] | undefined,
+  ): boolean => {
+    if (checks === undefined || checks.length === 0) return true;
+    for (let i = 0; i < checks.length; i++) {
+      const c = checks[i];
+      if (hashNonPrefixModule(c.fileId, c.bodyCodeId) !== c.sig) return false;
+    }
+    return true;
+  };
   const requireCommonJsFile = (targetId: Value, parent: Value): Result | typeof NONE => {
     const required = heap().getField(FIELDS.required);
     const existing = lookup(required, targetId);
@@ -4243,7 +5999,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       return NONE;
     }
-    const node = callTla(program, moduleNodeKey, [targetId]);
+    const node = getModuleNodeFast(targetId) ?? callTla(program, moduleNodeKey, [targetId]);
     if (getField(node, FIELDS.kind) !== "commonjs") return NONE;
     const code = getFieldOf(node, FIELDS.code);
     if (isModelValue(code)) return NONE;
@@ -4357,6 +6113,14 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (kind === CODE_KINDS.Identifier) {
           const refName = currentCode.texts[currentCode.names[currentNode]];
+          const fastTree =
+            currentCode === kindsStored.stored.code
+              ? findStoredTreeByName(kindsStored.stored, refName)
+              : -1;
+          if (fastTree !== -1) {
+            currentNode = kindsStored.stored.bodyNodes[fastTree];
+            continue;
+          }
           const refDef = getTlaDefinition(program, `${refName}@ProgramCode`);
           if (refDef === undefined) return undefined;
           const refStored = getStoredBody(refDef);
@@ -4498,18 +6262,67 @@ export const createNativePorts = (program: Program): NativePorts => {
       true,
     );
     if (optionalList === undefined) return undefined;
-    return { kinds, members, optional: new Set(optionalList) };
+    const initials = new Set<number>();
+    for (const memberSet of members.values()) {
+      for (const member of memberSet) {
+        if (member.length > 0) initials.add(member.charCodeAt(0));
+      }
+    }
+    return { kinds, members, optional: new Set(optionalList), initials };
   };
   let domTablesCache: DomTablesNative | null | undefined;
+  const recordDomTables = (cacheKey: string | undefined, value: DomTablesNative | null) => {
+    if (cacheKey === undefined) return;
+    if (value === null) {
+      recordCachedDomTablesJson(cacheKey, null);
+      return;
+    }
+    const json: CachedDomTablesJson = {
+      kinds: [...value.kinds.entries()],
+      members: [...value.members.entries()].map(([owner, set]) => [owner, [...set]]),
+      optional: [...value.optional],
+    };
+    recordCachedDomTablesJson(cacheKey, json);
+  };
   const getDomTables = (): DomTablesNative | null => {
     if (domTablesCache !== undefined) return domTablesCache;
-    if (getTlaDefinition(program, "HostDomKinds@ProgramCode") === undefined) {
+    const cacheKey = program.context.environment.programCodeCacheKey;
+    const cachedJson = getCachedDomTablesJson(cacheKey);
+    if (cachedJson !== undefined) {
+      if (cachedJson === null) {
+        domTablesCache = null;
+        return null;
+      }
+      const kinds = new Map<string, string[]>();
+      for (let i = 0; i < cachedJson.kinds.length; i++) {
+        const [k, v] = cachedJson.kinds[i];
+        kinds.set(k, v as string[]);
+      }
+      const members = new Map<string, Set<string>>();
+      const initials = new Set<number>();
+      for (let i = 0; i < cachedJson.members.length; i++) {
+        const [owner, names] = cachedJson.members[i];
+        members.set(owner, new Set(names));
+        for (let j = 0; j < names.length; j++) {
+          if (names[j].length > 0) initials.add(names[j].charCodeAt(0));
+        }
+      }
+      domTablesCache = { kinds, members, optional: new Set(cachedJson.optional), initials };
+      return domTablesCache;
+    }
+    const env = program.context.environment;
+    if (
+      !env.definitions.has("HostDomKinds@ProgramCode") &&
+      !env.replacedDefinitions.has("HostDomKinds@ProgramCode")
+    ) {
       domTablesCache = null;
+      recordDomTables(cacheKey, null);
       return null;
     }
     const fromStored = readDomTablesFromStored();
     if (fromStored !== undefined) {
       domTablesCache = fromStored;
+      recordDomTables(cacheKey, fromStored);
       return fromStored;
     }
     const kindsVal = getFunction(callTla(program, "HostDomKinds@ProgramCode", []));
@@ -4545,7 +6358,14 @@ export const createNativePorts = (program: Program): NativePorts => {
         optional.add(unitsToString(optionalVal.elements[index]));
       }
     }
-    domTablesCache = { kinds, members, optional };
+    const initials = new Set<number>();
+    for (const memberSet of members.values()) {
+      for (const member of memberSet) {
+        if (member.length > 0) initials.add(member.charCodeAt(0));
+      }
+    }
+    domTablesCache = { kinds, members, optional, initials };
+    recordDomTables(cacheKey, domTablesCache);
     return domTablesCache;
   };
   const domOwnText = (object: NObj, key: string): string | undefined => {
@@ -4560,7 +6380,24 @@ export const createNativePorts = (program: Program): NativePorts => {
     key: NativeValue,
   ): "empty" | "nonOptional" | "stop" | undefined => {
     if (typeof key !== "string") {
-      return isRandomStringKey(key) ? undefined : "empty";
+      if (!isRandomStringKey(key)) return "empty";
+      const tables = getDomTables();
+      if (tables === null) return "empty";
+      const parts = getList(getFieldOf(key, FIELDS.parts));
+      if (parts.length > 0) {
+        const lead = getField(parts[0], FIELDS.units);
+        if (lead !== undefined) {
+          const leadUnits = getList(lead);
+          if (
+            leadUnits.length > 0 &&
+            typeof leadUnits[0] === "number" &&
+            !tables.initials.has(leadUnits[0])
+          ) {
+            return "empty";
+          }
+        }
+      }
+      return undefined;
     }
     const tables = getDomTables();
     if (tables === null) return "empty";
@@ -4601,6 +6438,42 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (!isMatched) return "empty";
     return !tables.optional.has(key) ? "nonOptional" : "stop";
   };
+  const isEmptyDomProxyForRandom = (
+    proxyObj: NObj,
+    trapName: "get" | "set",
+    receiver: NObj,
+    key: Value,
+  ): boolean => {
+    if (!isProgramCallBuiltin) return false;
+    const proxySlots = heap().getSlots(proxyObj.id);
+    const handler = fromTla(getFieldOf(proxySlots, FIELDS.handler));
+    const target = fromTla(getFieldOf(proxySlots, FIELDS.target));
+    if (!(handler instanceof NObj) || !(target instanceof NObj)) return false;
+    if (heap().getClass(handler.id) !== "ordinary" || heap().getProto(handler.id) !== null) {
+      return false;
+    }
+    const trap = heap().getOwn(handler.id, trapName);
+    if (trap === undefined || !isData(trap) || !(trap.value instanceof NObj)) return false;
+    const trapFn = trap.value;
+    if (heap().getClass(trapFn.id) !== "builtin") return false;
+    const trapSlots = heap().getSlots(trapFn.id);
+    if (
+      !valuesEqual(getFieldOf(trapSlots, FIELDS.id), trapName === "get" ? DOM_GET_ID : DOM_SET_ID)
+    ) {
+      return false;
+    }
+    const kind = fromTla(getFieldOf(trapSlots, FIELDS.data));
+    if (hasDomOwners(kind, receiver, key) !== "empty") return false;
+    const targetClass = heap().getClass(target.id);
+    if (
+      GET_EXOTIC.has(targetClass) ||
+      targetClass === "error" ||
+      heap().getProto(target.id) !== null
+    ) {
+      return false;
+    }
+    return heap().getOwnRandom(target.id, key) === undefined;
+  };
   const readPureDenseArray = (list: NativeValue): NativeValue[] | undefined => {
     if (!(list instanceof NObj) || heap().getClass(list.id) !== "array") return undefined;
     const lengthDesc = heap().getOwn(list.id, "length");
@@ -4628,11 +6501,97 @@ export const createNativePorts = (program: Program): NativePorts => {
     func: NObj,
     thisValue: NativeValue,
     args: NativeValue[],
+    newTarget: NativeValue,
   ): Result | typeof NONE => {
     const first = args.length > 0 ? args[0] : undefined;
     const second = args.length > 1 ? args[1] : undefined;
     const third = args.length > 2 ? args[2] : undefined;
     const fourth = args.length > 3 ? args[3] : undefined;
+    if (method === "asyncResourceGet") {
+      if (second === "runInAsyncScope") {
+        return fromTla(getFieldOf(getFieldOf(heap().getSlots(func.id), FIELDS.data), FIELDS.run));
+      }
+      if (second === "emitDestroy") {
+        return fromTla(
+          getFieldOf(getFieldOf(heap().getSlots(func.id), FIELDS.data), FIELDS.destroy),
+        );
+      }
+      return NONE;
+    }
+    if (method === "asyncRun" || method === "asyncDestroy") {
+      const list = readPureDenseArray(third);
+      if (
+        list === undefined ||
+        !(second instanceof NObj) ||
+        heap().getClass(second.id) !== "proxy"
+      ) {
+        return NONE;
+      }
+      const target = fromTla(getFieldOf(heap().getSlots(second.id), FIELDS.target));
+      if (
+        !(target instanceof NObj) ||
+        getField(heap().getSlots(target.id), FIELD_ASYNC_RESOURCE) === undefined
+      ) {
+        return NONE;
+      }
+      if (method === "asyncDestroy") return second;
+      const savedDesc = heap().getOwn(target.id, "contextFrame");
+      if (savedDesc === undefined || !isData(savedDesc)) return NONE;
+      const prevFrame = heap().getField(FIELDS.contextFrame);
+      heap().setField("contextFrame", toTla(savedDesc.value));
+      const fn = list.length > 0 ? list[0] : undefined;
+      const callThis = list.length > 1 ? list[1] : undefined;
+      const callArgs = list.length > 2 ? list.slice(2) : [];
+      try {
+        return callFunction(fn, callThis, callArgs);
+      } finally {
+        heap().setField("contextFrame", prevFrame);
+      }
+    }
+    if (method === "asyncResourceClassGet") {
+      return (second === "name" || second === "length") && first instanceof NObj
+        ? getV(first, second, first)
+        : NONE;
+    }
+    if (method === "asyncResourceConstruct") {
+      const list = readPureDenseArray(second);
+      if (
+        list !== undefined &&
+        first instanceof NObj &&
+        third instanceof NObj &&
+        heap().getClass(third.id) === "proxy"
+      ) {
+        const proxyTarget = fromTla(getFieldOf(heap().getSlots(third.id), FIELDS.target));
+        if (proxyTarget instanceof NObj && proxyTarget.id === first.id) {
+          return constructObjectAt(first, list, first, emptyTuple());
+        }
+      }
+      return NONE;
+    }
+    if (method === "asyncResource") {
+      if (
+        !(newTarget instanceof NObj) ||
+        newTarget.id !== func.id ||
+        typeof first !== "string" ||
+        (second !== undefined && !(second instanceof NObj))
+      ) {
+        return NONE;
+      }
+      if (second instanceof NObj) {
+        const trigger = get(second, "triggerAsyncId");
+        if (trigger === ABRUPT) return ABRUPT;
+        if (trigger !== undefined) return NONE;
+        const manual = get(second, "requireManualDestroy");
+        if (manual === ABRUPT) return ABRUPT;
+      }
+      const instanceId = heap().allocObject(null, "ordinary", ASYNC_RESOURCE_SLOTS);
+      const contextFrame = fromTla(heap().getField(FIELDS.contextFrame));
+      heap().putOwn(instanceId, "contextFrame", dataDesc(contextFrame, true, true, true));
+      const data = getFieldOf(heap().getSlots(func.id), FIELDS.data);
+      return createStoppingProxy(heap().getRef(instanceId), "AsyncResource", [
+        { trap: "get", method: "asyncResourceGet", data },
+      ]);
+    }
     if (method === "textEncode") return textEncode(thisValue, first);
     if (method === "hostGlobal") {
       return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
@@ -4695,6 +6654,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             createRecord([
               ["kind", "microtask"],
               ["callback", toTla(values[0])],
+              ["contextFrame", heap().getField(FIELDS.contextFrame)],
             ]),
           ]),
         );
@@ -4708,9 +6668,252 @@ export const createNativePorts = (program: Program): NativePorts => {
         : NONE;
     }
     if (method === "hostGet") {
-      if (first instanceof NObj && second !== "name" && second !== "length" && isKey(second)) {
-        const own = heap().getOwn(first.id, second);
-        if (own !== undefined && isData(own)) return own.value;
+      if (first instanceof NObj) {
+        if (second === hasInstanceSymbol && isCallable(first)) {
+          const fnProto = intrinsic("FunctionPrototype");
+          return getV(fnProto, hasInstanceSymbol, fnProto);
+        }
+        if (second !== "name" && second !== "length" && isKey(second)) {
+          const own = heap().getOwn(first.id, second);
+          if (own !== undefined && isData(own)) return own.value;
+        }
+      }
+      return NONE;
+    }
+    if (method === "processGet") {
+      if (second === toStringTagSymbol) return "process";
+      if (first instanceof NObj && typeof second === "string") {
+        if (second === "getBuiltinModule" || second === "hrtime" || second === "exit") {
+          return getV(first, second, first);
+        }
+        if (isHostProcessKnown()) {
+          if (PROCESS_KEYS.has(second)) return getV(first, second, first);
+          if (!VARYING_PROCESS_KEYS.has(second) && !getHostProcessKeys().has(second)) {
+            return getV(first, second, first);
+          }
+        }
+      }
+      return NONE;
+    }
+    if (method === "performanceNow") {
+      if (hasClockRead && second instanceof NObj && heap().getClass(second.id) === "proxy") {
+        const data = fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
+        const target = fromTla(getFieldOf(heap().getSlots(second.id), FIELDS.target));
+        if (data instanceof NObj && target instanceof NObj && target.id === data.id) {
+          return clockRead("perf");
+        }
+      }
+      return NONE;
+    }
+    if (method === "asyncHooksGet") {
+      return first instanceof NObj && (second === "AsyncResource" || second === "AsyncLocalStorage")
+        ? getV(first, second, first)
+        : NONE;
+    }
+    if (method === "getBuiltinModule") {
+      const values = readPureDenseArray(third);
+      if (values !== undefined) {
+        const modName = values[0];
+        if (modName === "node:process" || modName === "process") {
+          return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
+        }
+        if (modName === "tla-ts:dom") {
+          const kindVal = toTla(values.length > 1 ? values[1] : undefined);
+          const handlerId = heap().allocObject(
+            null,
+            "ordinary",
+            registers.constants.makeNone([true]),
+          );
+          const domTraps: readonly (readonly [string, string])[] = [
+            ["get", "domGet"],
+            ["set", "domSet"],
+            ["has", "domHas"],
+          ];
+          for (let i = 0; i < domTraps.length; i++) {
+            const trapFn = createBuiltinObject(
+              createTuple(["Module", domTraps[i][1]]),
+              0,
+              "",
+              false,
+              kindVal,
+            );
+            heap().putOwn(handlerId, domTraps[i][0], dataDesc(trapFn, true, true, true));
+          }
+          const handler = heap().getRef(handlerId);
+          const objProto = intrinsic("ObjectPrototype");
+          return heap().getRef(
+            heap().allocObject(
+              null,
+              "proxy",
+              createRecord([
+                ["callable", false],
+                ["constructor", false],
+                ["handler", toTla(handler)],
+                ["target", toTla(objProto)],
+              ]),
+            ),
+          );
+        }
+        if (modName === "node:util" || modName === "util") {
+          const existing = lookup(heap().getField(FIELDS.required), -1);
+          if (existing !== undefined) {
+            const modObj = fromTla(getFieldOf(existing, FIELDS.module));
+            if (modObj instanceof NObj) return getV(modObj, "exports", modObj);
+            return NONE;
+          }
+          const targetId = heap().allocObject(
+            null,
+            "ordinary",
+            registers.constants.makeNone([true]),
+          );
+          const proxy = createStoppingProxy(heap().getRef(targetId), "util", [
+            { trap: "get", method: "utilGet" },
+          ]);
+          const moduleId = heap().allocObject(
+            intrinsic("ObjectPrototype"),
+            "ordinary",
+            registers.constants.makeNone([true]),
+          );
+          heap().putOwn(moduleId, "exports", dataDesc(proxy, true, true, true));
+          const moduleRef = heap().getRef(moduleId);
+          heap().setField(
+            "required",
+            combineFunctions(
+              createFunction([
+                [
+                  -1,
+                  createRecord([
+                    ["module", toTla(moduleRef)],
+                    ["loaded", true],
+                  ]),
+                ],
+              ]),
+              getFunction(heap().getField(FIELDS.required)),
+            ),
+          );
+          return proxy;
+        }
+      }
+      return NONE;
+    }
+    if (method === "hostConstruct") {
+      if (first instanceof NObj && third instanceof NObj && heap().getClass(third.id) === "proxy") {
+        const proxyTarget = fromTla(getFieldOf(heap().getSlots(third.id), FIELDS.target));
+        const targetSlots = heap().getSlots(first.id);
+        const tid = getField(targetSlots, FIELDS.id);
+        if (
+          proxyTarget instanceof NObj &&
+          proxyTarget.id === first.id &&
+          tid !== undefined &&
+          valuesEqual(tid, createTuple(["Module", "hostQuietConstructor"]))
+        ) {
+          const list = readPureDenseArray(second);
+          if (list !== undefined) {
+            const nameUnits = getFieldOf(targetSlots, FIELDS.data);
+            const name = unitsToString(nameUnits);
+            if (name === "TextEncoder") {
+              const instanceId = heap().allocObject(
+                null,
+                "ordinary",
+                createRecord([["hostName", nameUnits]]),
+              );
+              const encode = createBuiltinObject(
+                createTuple(["Module", "textEncode"]),
+                0,
+                "encode",
+                false,
+                registers.constants.empty,
+              );
+              return createStoppingProxy(heap().getRef(instanceId), "TextEncoder", [
+                { trap: "get", method: "textEncoderGet", data: toTla(encode) },
+              ]);
+            }
+            if (
+              name === "ReadableStream" &&
+              (list.length === 0 ||
+                (list[0] === undefined && (list.length < 2 || list[1] === undefined)))
+            ) {
+              const instanceId = heap().allocObject(
+                null,
+                "ordinary",
+                createRecord([["hostName", nameUnits]]),
+              );
+              const instanceRef = heap().getRef(instanceId);
+              return heap().getRef(
+                heap().allocObject(
+                  null,
+                  "proxy",
+                  createRecord([
+                    ["callable", false],
+                    ["constructor", false],
+                    ["handler", heap().getField(FIELDS.hostHandler)],
+                    ["target", toTla(instanceRef)],
+                  ]),
+                ),
+              );
+            }
+            if (name === "TextDecoder") {
+              const label =
+                list.length === 0 || list[0] === undefined
+                  ? "utf-8"
+                  : typeof list[0] === "string"
+                    ? list[0]
+                    : undefined;
+              const opts = list.length > 1 ? list[1] : undefined;
+              if (
+                (label === "utf-8" ||
+                  label === "utf8" ||
+                  label === "unicode-1-1-utf-8" ||
+                  label === "unicode11utf8" ||
+                  label === "unicode20utf8" ||
+                  label === "x-unicode20utf8") &&
+                (opts === undefined || opts === null)
+              ) {
+                const instanceId = heap().allocObject(
+                  null,
+                  "ordinary",
+                  createRecord([["hostName", nameUnits]]),
+                );
+                const instanceRef = heap().getRef(instanceId);
+                return heap().getRef(
+                  heap().allocObject(
+                    null,
+                    "proxy",
+                    createRecord([
+                      ["callable", false],
+                      ["constructor", false],
+                      ["handler", heap().getField(FIELDS.hostHandler)],
+                      ["target", toTla(instanceRef)],
+                    ]),
+                  ),
+                );
+              }
+            }
+          }
+        }
+      }
+      return NONE;
+    }
+    if (method === "utilGet") {
+      if (second === "TextEncoder") {
+        const own = heap().getOwn(intrinsic("GlobalObject").id, "TextEncoder");
+        if (own !== undefined && isData(own) && own.value instanceof NObj) {
+          const val = own.value;
+          if (heap().getClass(val.id) === "proxy") {
+            const target = fromTla(getFieldOf(heap().getSlots(val.id), FIELDS.target));
+            if (target instanceof NObj) {
+              const targetSlots = heap().getSlots(target.id);
+              const tid = getField(targetSlots, FIELDS.id);
+              if (
+                tid !== undefined &&
+                valuesEqual(tid, createTuple(["Module", "hostQuietConstructor"])) &&
+                unitsToString(getFieldOf(targetSlots, FIELDS.data)) === "TextEncoder"
+              ) {
+                return val;
+              }
+            }
+          }
+        }
       }
       return NONE;
     }
@@ -4764,6 +6967,10 @@ export const createNativePorts = (program: Program): NativePorts => {
         : construct(builtin, args, newTarget);
     }
     if (builtin === "JSON" && method === "parse") return parseJson(first, second);
+    if (builtin === "JSON" && method === "stringify") {
+      return stringifyJson(first, second, args.length > 2 ? args[2] : undefined);
+    }
+    if (builtin === "Math" && method === "random" && hasRandomCall) return randomCall();
     if (builtin === "Symbol" && method === "for" && typeof first === "string") {
       return symbolFor(first);
     }
@@ -4793,6 +7000,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     if (builtin === "ForInIterator" && method === "next") return forInIteratorNext(thisValue);
+    if (builtin === "SetIterator" && method === "next") {
+      return collectionIteratorNext(thisValue, false);
+    }
+    if (builtin === "MapIterator" && method === "next") {
+      return collectionIteratorNext(thisValue, true);
+    }
+    if (builtin === "Set" && (method === "values" || method === "entries")) {
+      return createCollectionIterator(false, method, thisValue);
+    }
+    if (builtin === "Map" && (method === "values" || method === "keys" || method === "entries")) {
+      return createCollectionIterator(true, method, thisValue);
+    }
     if (builtin === "Module" && method === "textEncode") return textEncode(thisValue, first);
     if (builtin === "Date") return runDateMethod(method, thisValue, args);
     if (
@@ -4826,7 +7045,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (builtin === "Array" && method === "push") return pushArray(thisValue, args);
     if (builtin === "Array" && method === "pop") return popArray(thisValue);
+    if (builtin === "Array" && method === "shift") return shiftArray(thisValue);
     if (builtin === "Array" && method === "join") return joinArray(thisValue, first);
+    if (builtin === "Array" && method === "includes")
+      return includesArray(thisValue, first, second);
     const primitive = runPrimitiveMethod(builtin, method, thisValue, args);
     if (primitive !== NONE) return primitive;
     if (builtin === "Object") {
@@ -4851,7 +7073,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       if (
         method === "create" &&
-        (first instanceof NObj || first === null) &&
+        ((first instanceof NObj && heap().getClass(first.id) !== "function") || first === null) &&
         second === undefined
       ) {
         return heap().getRef(
@@ -4901,6 +7123,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (builtin === "ArrayIterator" && method === "next") return arrayIteratorNext(thisValue);
     if (builtin === "Array" && method === "map") return mapArray(thisValue, first, second);
+    if (builtin === "Array" && method === "filter") return filterArray(thisValue, first, second);
     if (builtin === "Array" && method === "concat") return concatArray(thisValue, args);
     if (builtin === "Array" && method === "flatMap") return flatMapArray(thisValue, first, second);
     if (builtin === "Array" && method === "isArray") {
@@ -5141,10 +7364,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       return constructObjectAt(target, mergedArgs, newTarget === func ? target : newTarget, site);
     }
     if (objectClass === "builtin") {
-      const callers = heap().getCallers();
+      const h = heap();
+      const callers = h.getCallers();
       const frame = new NFrame(func, args, newTarget, site, callers, true);
-      heap().setCallers(frame);
-      return inFunctionRealm(func, callers, () => callBuiltin(frame));
+      h.setCallers(frame);
+      const prevRealmId = h.realmId;
+      const funcRealmId = getFieldOf(h.getSlots(func.id), FIELDS.realm);
+      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+      const result = callBuiltin(frame);
+      const afterHeap = heap();
+      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+      afterHeap.setCallers(callers);
+      return result;
     }
     if (objectClass === "proxy") {
       if (isConstructor(func)) {
@@ -5494,39 +7725,50 @@ export const createNativePorts = (program: Program): NativePorts => {
     return heap().getRef(result);
   };
   define(
+    "IteratorToList",
+    ["state", "raw", "n"],
+    "result",
+    (_state: unknown, iteratorRecord: Value, acc: NativeValue) => {
+      const items = toList(acc).slice();
+      if (getField(iteratorRecord, FIELDS.kind) === "list") {
+        const rest = getList(getFieldOf(iteratorRecord, FIELDS.list));
+        for (let index = 0; index < rest.length; index++) items.push(fromTla(rest[index]));
+        return items;
+      }
+      for (;;) {
+        const stepped = stepIterator(iteratorRecord);
+        if (stepped === NONE) {
+          return crossing(
+            "IteratorToList",
+            ["state", "raw", "raw"],
+            [STATE, iteratorRecord, createTuple(items.map(toTla))],
+          );
+        }
+        if (stepped === ABRUPT) return ABRUPT;
+        if (stepped.isDone) return items;
+        items.push(stepped.value);
+      }
+    },
+  );
+  define(
     "SpreadIntoArray",
     ["state", "n", "raw", "raw"],
     "result",
     (_state: unknown, array: NativeValue, iterator: Value, start: Value) => {
-      const next = fromTla(getFieldOf(iterator, FIELDS.next));
-      const isArrayNext =
-        getField(iterator, FIELDS.kind) !== "list" &&
-        next instanceof NObj &&
-        heap().getClass(next.id) === "builtin" &&
-        valuesEqual(getFieldOf(heap().getSlots(next.id), FIELDS.id), ARRAY_ITERATOR_NEXT);
       for (let index = getNumber(start); ; index++) {
-        if (!isArrayNext) {
+        const stepped = stepIterator(iterator);
+        if (stepped === NONE) {
           return crossing(
             "SpreadIntoArray",
             ["state", "n", "raw", "raw"],
             [STATE, array, iterator, index],
           );
         }
-        const realmId = heap().realmId;
-        enterRealm(getFieldOf(heap().getSlots(toObject(next).id), FIELDS.realm));
-        const resumed = arrayIteratorResume(fromTla(getFieldOf(iterator, FIELDS.iterator)));
-        enterRealm(realmId);
-        if (resumed === NONE) {
-          return crossing(
-            "SpreadIntoArray",
-            ["state", "n", "raw", "raw"],
-            [STATE, array, iterator, index],
-          );
-        }
-        if (resumed === ABRUPT) return ABRUPT;
-        if (resumed.isDone) return new Raw(index);
-        if (createDataPropertyOrThrow(array, String(index), resumed.value) === ABRUPT)
+        if (stepped === ABRUPT) return ABRUPT;
+        if (stepped.isDone) return new Raw(index);
+        if (createDataPropertyOrThrow(array, String(index), stepped.value) === ABRUPT) {
           return ABRUPT;
+        }
       }
     },
   );
@@ -5546,17 +7788,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       : undefined;
   };
   const getChainData = (target: NObj, key: NKey): NativeValue | typeof NONE => {
-    for (
-      let current: NativeValue = target;
-      current instanceof NObj;
-      current = heap().getProto(current.id)
-    ) {
-      const objectClass = heap().getClass(current.id);
-      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
-      const own = heap().getOwn(current.id, key);
-      if (own !== undefined) return isData(own) ? own.value : NONE;
-    }
-    return undefined;
+    const h = heap();
+    const own = h.findOrdinaryProperty(target, key);
+    if (own !== undefined) return isData(own) ? own.value : NONE;
+    return h.resolvedObj === undefined ? undefined : NONE;
   };
   const hasNoReturnMethod = (iteratorRecord: Value) => {
     const iterator = fromTla(getFieldOf(iteratorRecord, FIELDS.iterator));
@@ -5640,6 +7875,29 @@ export const createNativePorts = (program: Program): NativePorts => {
       const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
       if (createDataPropertyOrThrow(made, key, result) === ABRUPT) return ABRUPT;
+    }
+    return made;
+  };
+  const filterArray = (
+    target: NativeValue,
+    callback: NativeValue,
+    thisArg: NativeValue,
+  ): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    if (length === undefined || !isCallable(callback)) return NONE;
+    const made = arraySpeciesCreate(toObject(target), 0);
+    if (made === NONE) return NONE;
+    let to = 0;
+    for (let index = 0; index < length; index++) {
+      const key = String(index);
+      if (!hasIndex(toObject(target), key)) continue;
+      const value = checkFetched(getV(toObject(target), key, target));
+      if (value === ABRUPT) return ABRUPT;
+      const selected = callFunction(callback, thisArg, [value, index, target]);
+      if (selected === ABRUPT) return ABRUPT;
+      if (toBoolean(selected)) {
+        if (createDataPropertyOrThrow(made, String(to++), value) === ABRUPT) return ABRUPT;
+      }
     }
     return made;
   };
@@ -6160,37 +8418,149 @@ export const createNativePorts = (program: Program): NativePorts => {
     return initializeInstanceElements(toObject(made), func) === ABRUPT ? ABRUPT : made;
   };
   const builtinOperators = new Map<string, string>();
-  const dispatch = getTlaDefinition(program, "ProgramCallBuiltin@ProgramCode");
-  let cases = dispatch?.kind === "Operator" ? dispatch.body : undefined;
-  while (cases?.kind === "If") cases = cases.alternative;
-  for (const arm of cases?.kind === "Case" ? cases.arms : []) {
-    const name = arm.condition.kind === "Apply" ? arm.condition.args[1] : undefined;
-    if (name?.kind === "String" && arm.body.kind === "Apply")
-      builtinOperators.set(name.value, arm.body.operator);
+  if (cachedProgramMeta?.builtinOperators !== undefined) {
+    for (let i = 0; i < cachedProgramMeta.builtinOperators.length; i++) {
+      builtinOperators.set(
+        cachedProgramMeta.builtinOperators[i][0],
+        cachedProgramMeta.builtinOperators[i][1],
+      );
+    }
+  } else {
+    const dispatch = getTlaDefinition(program, "ProgramCallBuiltin@ProgramCode");
+    let cases = dispatch?.kind === "Operator" ? dispatch.body : undefined;
+    while (cases?.kind === "If") cases = cases.alternative;
+    for (const arm of cases?.kind === "Case" ? cases.arms : []) {
+      const name = arm.condition.kind === "Apply" ? arm.condition.args[1] : undefined;
+      if (name?.kind === "String" && arm.body.kind === "Apply")
+        builtinOperators.set(name.value, arm.body.operator);
+    }
+    recordProgramFragmentMeta(natives, { builtinOperators: [...builtinOperators] });
   }
-  const ordinaryCall = (func: NObj, thisValue: NativeValue, args: NativeValue): Result => {
-    const size = heap().environmentSize;
-    const result = ordinaryCallRun(func, thisValue, args);
-    if (result === ABRUPT && heap().completion.type === "tailcall") {
+  const getFieldFast = (record: Value, field: Field): Value => {
+    if (typeof record === "object" && record.kind === "Function") {
+      const shape = record.shape;
+      if (shape > 0) {
+        const slot = field.slots[shape];
+        if (slot >= 0) return record.range[slot];
+      }
+    }
+    return getFieldOf(record, field);
+  };
+  const ordinaryCall = (
+    func: NObj,
+    slots: Value,
+    thisValue: NativeValue,
+    args: NativeValue,
+  ): Result => {
+    const h = heap();
+    const size = h.environmentSize;
+    const result = ordinaryCallRun(func, slots, thisValue, args);
+    const after = heap();
+    if (result === ABRUPT && after.completion.type === "tailcall") {
       throw new TlaStepEngineFallback("a tail call");
     }
-    if (!(heap().envsHeld > size || heap().environmentSize === size))
-      heap().truncateEnvironments(size);
+    if (!(after.envsHeld > size || after.environmentSize === size))
+      after.truncateEnvironments(size);
     return result;
   };
-  const ordinaryCallRun = (func: NObj, thisValue: NativeValue, args: NativeValue): Result => {
-    const slots = heap().getSlots(func.id);
-    if (getFieldOf(slots, FIELDS.classCtor) === true) {
-      return crossing("OrdinaryCallRun", ["state", "n", "n", "n"], [STATE, func, thisValue, args]);
+  const ordinaryCallRun = (
+    func: NObj,
+    slots: Value,
+    thisValue: NativeValue,
+    args: NativeValue,
+  ): Result => {
+    let body: Value;
+    let closure: number;
+    let priv: Value;
+    let mode: Value;
+    if (typeof slots === "object" && slots.kind === "Function" && slots.shape > 0) {
+      const sShape = slots.shape;
+      if (sShape !== cachedFuncSlotsShape && cachedFuncSlotsShape === -1) {
+        const rIdx = FIELDS.realm.slots[sShape];
+        const cIdx = FIELDS.classCtor.slots[sShape];
+        const bIdx = FIELDS.body.slots[sShape];
+        const eIdx = FIELDS.env.slots[sShape];
+        const pIdx = FIELDS.priv.slots[sShape];
+        const mIdx = FIELDS.thisMode.slots[sShape];
+        if (rIdx >= 0 && cIdx >= 0 && bIdx >= 0 && eIdx >= 0 && pIdx >= 0 && mIdx >= 0) {
+          cachedFuncSlotsShape = sShape;
+          funcSlotRealm = rIdx;
+          funcSlotClassCtor = cIdx;
+          funcSlotBody = bIdx;
+          funcSlotEnv = eIdx;
+          funcSlotPriv = pIdx;
+          funcSlotThisMode = mIdx;
+        }
+      }
+      if (sShape === cachedFuncSlotsShape) {
+        const range = slots.range;
+        if (range[funcSlotClassCtor] === true) {
+          return crossing(
+            "OrdinaryCallRun",
+            ["state", "n", "n", "n"],
+            [STATE, func, thisValue, args],
+          );
+        }
+        body = range[funcSlotBody];
+        closure = getNumber(range[funcSlotEnv]);
+        priv = range[funcSlotPriv];
+        mode = range[funcSlotThisMode];
+      } else {
+        if (getFieldFast(slots, FIELDS.classCtor) === true) {
+          return crossing(
+            "OrdinaryCallRun",
+            ["state", "n", "n", "n"],
+            [STATE, func, thisValue, args],
+          );
+        }
+        body = getFieldFast(slots, FIELDS.body);
+        closure = getNumber(getFieldFast(slots, FIELDS.env));
+        priv = getFieldFast(slots, FIELDS.priv);
+        mode = getFieldFast(slots, FIELDS.thisMode);
+      }
+    } else {
+      if (getFieldFast(slots, FIELDS.classCtor) === true) {
+        return crossing(
+          "OrdinaryCallRun",
+          ["state", "n", "n", "n"],
+          [STATE, func, thisValue, args],
+        );
+      }
+      body = getFieldFast(slots, FIELDS.body);
+      closure = getNumber(getFieldFast(slots, FIELDS.env));
+      priv = getFieldFast(slots, FIELDS.priv);
+      mode = getFieldFast(slots, FIELDS.thisMode);
     }
-    const body = getFieldOf(slots, FIELDS.body);
-    const closure = getNumber(getFieldOf(slots, FIELDS.env));
-    const priv = getFieldOf(slots, FIELDS.priv);
+    let isBare: boolean;
+    let bodyId: number;
+    if (typeof body === "object" && body.kind === "Function" && body.shape > 0) {
+      const bShape = body.shape;
+      if (bShape !== cachedBodyShape && cachedBodyShape === -1) {
+        const iIdx = FIELDS.id.slots[bShape];
+        const bareIdx = FIELDS.bare.slots[bShape];
+        if (iIdx >= 0) {
+          cachedBodyShape = bShape;
+          bodySlotId = iIdx;
+          bodySlotBare = bareIdx;
+        }
+      }
+      if (bShape === cachedBodyShape) {
+        isBare = bodySlotBare >= 0 && body.range[bodySlotBare] === true;
+        bodyId = getNumber(body.range[bodySlotId]);
+      } else {
+        const bareSlot = FIELDS.bare.slots[bShape];
+        isBare =
+          bareSlot >= 0 ? body.range[bareSlot] === true : getField(body, FIELDS.bare) === true;
+        const idSlot = FIELDS.id.slots[bShape];
+        bodyId = getNumber(idSlot >= 0 ? body.range[idSlot] : getFieldOf(body, FIELDS.id));
+      }
+    } else {
+      isBare = getField(body, FIELDS.bare) === true;
+      bodyId = getNumber(getFieldOf(body, FIELDS.id));
+    }
     let context: NCtx;
-    if (getField(body, FIELDS.bare) === true)
-      context = new NCtx(closure, closure, priv, func, null);
+    if (isBare) context = new NCtx(closure, closure, priv, func, null);
     else {
-      const mode = getFieldOf(slots, FIELDS.thisMode);
       if (mode !== "strict" && mode !== "lexical")
         throw new TlaStepEngineFallback("a sloppy function's this");
       const constants = registers.constants;
@@ -6212,10 +8582,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const result = runCode(
       natives,
-      getNumber(getFieldOf(body, FIELDS.id)),
+      bodyId,
       func,
       context,
-      toList(args),
+      Array.isArray(args) ? args : toList(args),
     );
     if (result !== ABRUPT) return undefined;
     const completion = heap().completion;
@@ -6277,6 +8647,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     readModelBinding(unitsToString(name)),
   );
   const settleModel = (result: Slot): Slot => {
+    if (result instanceof NObj && heap().getClass(result.id) === "promise") {
+      throw new TlaStepEngineFallback("a model call that returns a promise");
+    }
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
     const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
@@ -6341,5 +8714,1767 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return result;
   });
+
+  const RM_FIELDS = {
+    requests: createField("requests"),
+    phases: createField("phases"),
+    imports: createField("imports"),
+    exports: createField("exports"),
+    hasTopLevelAwait: createField("hasTopLevelAwait"),
+    targets: createField("targets"),
+    specifier: createField("specifier"),
+    attributes: createField("attributes"),
+    request: createField("request"),
+    phase: createField("phase"),
+    form: createField("form"),
+    exportName: createField("exportName"),
+    localName: createField("localName"),
+    importName: createField("importName"),
+    isNamespace: createField("isNamespace"),
+    isDeferred: createField("isDeferred"),
+    isSource: createField("isSource"),
+    resolve: createField("resolve"),
+    reject: createField("reject"),
+    state: createField("state"),
+    namespace: createField("namespace"),
+    moduleIds: createField("moduleIds"),
+    fulfillReactions: createField("fulfillReactions"),
+    isHandled: createField("isHandled"),
+  };
+  const RM_SHAPES = {
+    cellSlots: createShape(["reject", "resolve"]),
+    promiseCellSlots: createShape(["promise"]),
+    promiseSlots: createShape([
+      "fulfillReactions",
+      "isHandled",
+      "rejectReactions",
+      "result",
+      "state",
+    ]),
+    capability: createShape(["promise", "reject", "resolve"]),
+    localExport: createShape(["exportName", "localName"]),
+    indirectExport: createShape([
+      "exportName",
+      "importName",
+      "isDeferred",
+      "isNamespace",
+      "isSource",
+      "request",
+    ]),
+    starExport: createShape(["request"]),
+    namespaceSlots: createShape(["deferred", "exports", "module"]),
+    importTarget: createShape(["module", "name", "type"]),
+    moduleRecord: createShape([
+      "asyncOrder",
+      "asyncParents",
+      "capability",
+      "cycleRoot",
+      "deferredNamespace",
+      "dfsAncestorIndex",
+      "env",
+      "error",
+      "hasTLA",
+      "imports",
+      "indirectExports",
+      "kind",
+      "loaded",
+      "localExports",
+      "meta",
+      "moduleSource",
+      "namespace",
+      "node",
+      "pendingAsync",
+      "phases",
+      "requests",
+      "starExports",
+      "status",
+      "value",
+    ]),
+  };
+  const PROMISE_CAPABILITY_EXECUTOR_ID = createTuple(["Promise", "capabilityExecutor"]);
+  const PROMISE_RESOLVE_FN_ID = createTuple(["Promise", "resolveFunction"]);
+  const PROMISE_REJECT_FN_ID = createTuple(["Promise", "rejectFunction"]);
+
+  define("RunModuleNode", ["state", "raw"], "result", (_state: unknown, rootNode: Value) => {
+    const h = heap();
+    const constants = registers.constants;
+    const empty = constants.empty;
+    const emptySeq = constants.emptyTuple;
+    const undefinedVal = constants.undefinedValue;
+    const existingModules = getList(h.getField(FIELDS.modules));
+    if (existingModules.length > 0) {
+      throw new TlaStepEngineFallback("RunModuleNode with pre-loaded modules");
+    }
+    if (getField(rootNode, FIELDS.kind) !== "module") {
+      throw new TlaStepEngineFallback("RunModuleNode of non-source module");
+    }
+    const entryState = h.materialize();
+
+    interface ModEntry {
+      m: number;
+      node: Value;
+      fileId: number;
+      requests: Value[];
+      phases: Value[];
+      imports: Value[];
+      localExports: Value;
+      indirectExports: Value;
+      starExports: Value;
+      localExportMap: Map<string, Value>;
+      indirectExportMap: Map<
+        string,
+        {
+          request: Value;
+          isNamespace: boolean;
+          isDeferred: boolean;
+          isSource: boolean;
+          importName: Value;
+          importNameKey: string;
+        }
+      >;
+      starRequests: Value[];
+      loaded: Value;
+      loadedByReqKey: Map<string, number>;
+      status: string;
+      env: number;
+      cycleRoot: number;
+      namespace: Value;
+      capability: Value;
+      dfsAncestorIndex: number;
+      dirty: boolean;
+    }
+
+    const mods: ModEntry[] = [];
+    const tlaModules: Value[] = [];
+    const fileToMod = new Map<number, number>();
+    let moduleIds = h.getField(RM_FIELDS.moduleIds);
+    const realmId = h.realmId;
+
+    const getRequestKey = (req: Value): string => {
+      const spec = unitsToString(getFieldOf(req, RM_FIELDS.specifier));
+      const attrs = getFieldOf(req, RM_FIELDS.attributes);
+      if (!isFunctionValue(attrs) || (Array.isArray(attrs.domain) && attrs.domain.length === 0)) {
+        return spec;
+      }
+      throw new TlaStepEngineFallback("module request with import attributes");
+    };
+
+    const buildTlaMod = (mod: ModEntry): Value => {
+      if (mod.node === empty) {
+        return updateFunction(tlaModules[mod.m - 1], ["namespace"], 0, () => mod.namespace);
+      }
+      return RM_SHAPES.moduleRecord([
+        0,
+        emptySeq,
+        mod.capability,
+        mod.cycleRoot,
+        empty,
+        mod.dfsAncestorIndex,
+        mod.env,
+        empty,
+        false,
+        getFieldOf(mod.node, RM_FIELDS.imports),
+        mod.indirectExports,
+        "source",
+        mod.loaded,
+        mod.localExports,
+        empty,
+        empty,
+        mod.namespace,
+        mod.node,
+        0,
+        getFieldOf(mod.node, RM_FIELDS.phases),
+        getFieldOf(mod.node, RM_FIELDS.requests),
+        mod.starExports,
+        mod.status,
+        undefinedVal,
+      ]);
+    };
+
+    const flushModules = (): Value => {
+      for (let i = 0; i < mods.length; i++) {
+        if (mods[i].dirty) {
+          tlaModules[i] = buildTlaMod(mods[i]);
+          mods[i].dirty = false;
+        }
+      }
+      const tuple = createTuple(tlaModules);
+      h.setField("modules", tuple);
+      return tuple;
+    };
+
+    const syncModulesAfterBody = (flushed: Value) => {
+      const current = h.getField(FIELDS.modules);
+      if (current === flushed) return;
+      const list = getList(current);
+      if (list.length !== mods.length) {
+        throw new TlaStepEngineFallback("module body loaded additional modules");
+      }
+      for (let i = 0; i < list.length; i++) {
+        if (list[i] !== tlaModules[i]) {
+          tlaModules[i] = list[i];
+          const ns = getFieldOf(list[i], RM_FIELDS.namespace);
+          mods[i].namespace = ns;
+          const meta = getField(list[i], createField("meta"));
+          if (meta !== undefined && !isEmptyModel(meta)) {
+            throw new TlaStepEngineFallback("module body initialized import.meta");
+          }
+        }
+      }
+    };
+
+    const loadModuleNode = (node: Value): number => {
+      if (getField(node, FIELDS.kind) !== "module") {
+        throw new TlaStepEngineFallback("RunModuleNode imported non-source module");
+      }
+      if (getFieldOf(node, RM_FIELDS.hasTopLevelAwait) === true) {
+        throw new TlaStepEngineFallback("RunModuleNode with top-level await");
+      }
+      const fileVal = getFieldOf(node, FIELDS.file);
+      const fileId = getNumber(fileVal);
+      const existing = fileToMod.get(fileId);
+      if (existing !== undefined) return existing;
+
+      const imports = getList(getFieldOf(node, RM_FIELDS.imports));
+      const exportsList = getList(getFieldOf(node, RM_FIELDS.exports));
+      const importByLocal = new Map<string, Value>();
+      for (let i = 0; i < imports.length; i++) {
+        const imp = imports[i];
+        const lk = unitsToString(getFieldOf(imp, RM_FIELDS.localName));
+        if (!importByLocal.has(lk)) importByLocal.set(lk, imp);
+      }
+
+      const localExportsArr: Value[] = [];
+      const indirectExportsArr: Value[] = [];
+      const starExportsArr: Value[] = [];
+      const localExportMap = new Map<string, Value>();
+      const indirectExportMap = new Map<
+        string,
+        {
+          request: Value;
+          isNamespace: boolean;
+          isDeferred: boolean;
+          isSource: boolean;
+          importName: Value;
+          importNameKey: string;
+        }
+      >();
+      const starRequests: Value[] = [];
+
+      for (let i = 0; i < exportsList.length; i++) {
+        const e = exportsList[i];
+        const form = getString(getFieldOf(e, RM_FIELDS.form));
+        if (form === "local") {
+          const localName = getFieldOf(e, RM_FIELDS.localName);
+          const localKey = unitsToString(localName);
+          const exportName = getFieldOf(e, RM_FIELDS.exportName);
+          const exportKey = unitsToString(exportName);
+          const imp = importByLocal.get(localKey);
+          if (imp === undefined) {
+            localExportsArr.push(RM_SHAPES.localExport([exportName, localName]));
+            if (!localExportMap.has(exportKey)) localExportMap.set(exportKey, localName);
+          } else {
+            const req = getFieldOf(imp, RM_FIELDS.request);
+            const isNs = getFieldOf(imp, RM_FIELDS.isNamespace) === true;
+            const isDef = isNs && getField(imp, RM_FIELDS.isDeferred) === true;
+            const isSrc = getFieldOf(imp, RM_FIELDS.isSource) === true;
+            const impName = getFieldOf(imp, RM_FIELDS.importName);
+            indirectExportsArr.push(
+              RM_SHAPES.indirectExport([exportName, impName, isDef, isNs, isSrc, req]),
+            );
+            if (!indirectExportMap.has(exportKey)) {
+              indirectExportMap.set(exportKey, {
+                request: req,
+                isNamespace: isNs,
+                isDeferred: isDef,
+                isSource: isSrc,
+                importName: impName,
+                importNameKey: isNs || isSrc ? "" : unitsToString(impName),
+              });
+            }
+          }
+        } else if (form === "name" || form === "namespace") {
+          const exportName = getFieldOf(e, RM_FIELDS.exportName);
+          const exportKey = unitsToString(exportName);
+          const req = getFieldOf(e, RM_FIELDS.request);
+          const isNs = form === "namespace";
+          const impName = getFieldOf(e, RM_FIELDS.importName);
+          indirectExportsArr.push(
+            RM_SHAPES.indirectExport([exportName, impName, false, isNs, false, req]),
+          );
+          if (!indirectExportMap.has(exportKey)) {
+            indirectExportMap.set(exportKey, {
+              request: req,
+              isNamespace: isNs,
+              isDeferred: false,
+              isSource: false,
+              importName: impName,
+              importNameKey: isNs ? "" : unitsToString(impName),
+            });
+          }
+        } else if (form === "star") {
+          const req = getFieldOf(e, RM_FIELDS.request);
+          starExportsArr.push(RM_SHAPES.starExport([req]));
+          starRequests.push(req);
+        } else {
+          throw new TlaStepEngineFallback(`unknown export form ${form}`);
+        }
+      }
+
+      const m = mods.length + 1;
+      const entry: ModEntry = {
+        m,
+        node,
+        fileId,
+        requests: getList(getFieldOf(node, RM_FIELDS.requests)),
+        phases: getList(getFieldOf(node, RM_FIELDS.phases)),
+        imports,
+        localExports: createTuple(localExportsArr),
+        indirectExports: createTuple(indirectExportsArr),
+        starExports: createTuple(starExportsArr),
+        localExportMap,
+        indirectExportMap,
+        starRequests,
+        loaded: emptySeq,
+        loadedByReqKey: new Map(),
+        status: "new",
+        env: 0,
+        cycleRoot: 0,
+        namespace: empty,
+        capability: empty,
+        dfsAncestorIndex: 0,
+        dirty: true,
+      };
+      mods.push(entry);
+      tlaModules.push(empty);
+      fileToMod.set(fileId, m);
+      const idKey = createTuple([realmId, fileVal]);
+      moduleIds = combineFunctions(createFunction([[idKey, m]]), getFunction(moduleIds));
+      return m;
+    };
+
+    const newPromiseCapability = (): {
+      promise: NObj;
+      resolveCellId: number;
+      record: Value;
+    } => {
+      const promiseCtor = intrinsic("Promise");
+      if (!(promiseCtor instanceof NObj) || h.getClass(promiseCtor.id) !== "builtin") {
+        throw new TlaStepEngineFallback("Promise is not builtin constructor");
+      }
+      const promiseProto = get(promiseCtor, "prototype");
+      if (promiseProto === ABRUPT) {
+        throw new TlaStepEngineFallback("Promise.prototype threw");
+      }
+      const protoObj = promiseProto instanceof NObj ? promiseProto : intrinsic("PromisePrototype");
+      const cellId = h.allocObject(null, "cell", RM_SHAPES.cellSlots([undefinedVal, undefinedVal]));
+      const cellRef = h.getRef(cellId);
+      createBuiltinObject(PROMISE_CAPABILITY_EXECUTOR_ID, 2, "", false, toTla(cellRef));
+      const promiseId = h.allocObject(
+        protoObj,
+        "promise",
+        RM_SHAPES.promiseSlots([emptySeq, false, emptySeq, undefinedVal, "pending"]),
+      );
+      const promiseRef = h.getRef(promiseId);
+      const promiseTla = toTla(promiseRef);
+      const resolveCellId = h.allocObject(null, "cell", RM_SHAPES.promiseCellSlots([promiseTla]));
+      const resolveCellTla = toTla(h.getRef(resolveCellId));
+      const resolveFn = createBuiltinObject(PROMISE_RESOLVE_FN_ID, 1, "", false, resolveCellTla);
+      const rejectFn = createBuiltinObject(PROMISE_REJECT_FN_ID, 1, "", false, resolveCellTla);
+      const resolveTla = toTla(resolveFn);
+      const rejectTla = toTla(rejectFn);
+      h.setSlots(cellId, RM_SHAPES.cellSlots([rejectTla, resolveTla]));
+      return {
+        promise: promiseRef,
+        resolveCellId,
+        record: RM_SHAPES.capability([promiseTla, rejectTla, resolveTla]),
+      };
+    };
+
+    const fulfillCapabilityWithUndefined = (cap: { promise: NObj; resolveCellId: number }) => {
+      const pSlots = h.getSlots(cap.promise.id);
+      const reactions = getList(getFieldOf(pSlots, RM_FIELDS.fulfillReactions));
+      if (reactions.length > 0) {
+        throw new TlaStepEngineFallback("promise capability has fulfill reactions");
+      }
+      const isHandled = getFieldOf(pSlots, RM_FIELDS.isHandled);
+      h.setSlots(cap.resolveCellId, RM_SHAPES.promiseCellSlots([empty]));
+      h.setSlots(
+        cap.promise.id,
+        RM_SHAPES.promiseSlots([emptySeq, isHandled, emptySeq, undefinedVal, "fulfilled"]),
+      );
+    };
+
+    // Phase 1: LoadModuleNode + LoadRequestedModules
+    const rootM = loadModuleNode(rootNode);
+    const loadCap = newPromiseCapability();
+    const visitedLoad = new Set<number>();
+    const visitedLoadOrder: number[] = [];
+
+    const innerLoad = (m: number) => {
+      const mod = mods[m - 1];
+      if (mod.status !== "new" || visitedLoad.has(m)) return;
+      visitedLoad.add(m);
+      visitedLoadOrder.push(m);
+      const targets = getFieldOf(mod.node, RM_FIELDS.targets);
+      for (let i = 0; i < mod.requests.length; i++) {
+        const req = mod.requests[i];
+        const reqKey = getRequestKey(req);
+        let targetM = mod.loadedByReqKey.get(reqKey);
+        if (targetM === undefined) {
+          const specVal = getFieldOf(req, RM_FIELDS.specifier);
+          const targetFileId = lookup(targets, specVal);
+          if (targetFileId === undefined) {
+            throw new TlaStepEngineFallback("unresolved module specifier");
+          }
+          const targetNode =
+            getModuleNodeFast(targetFileId) ?? callTla(program, moduleNodeKey, [targetFileId]);
+          targetM = loadModuleNode(targetNode);
+          mod.loadedByReqKey.set(reqKey, targetM);
+          mod.loaded = combineFunctions(createFunction([[req, targetM]]), getFunction(mod.loaded));
+          mod.dirty = true;
+        }
+        innerLoad(targetM);
+      }
+    };
+
+    const restoreLoadedMeta = (
+      metas: readonly RunModuleLoadedModMeta[],
+      snapState: FunctionValue,
+    ) => {
+      const snapModsList = getList(getFieldOf(snapState, FIELDS.modules));
+      for (let i = 0; i < metas.length; i++) {
+        const meta = metas[i];
+        const entry: ModEntry = {
+          m: meta.m,
+          node: empty,
+          fileId: meta.fileId,
+          requests: [],
+          phases: [],
+          imports: [],
+          localExports: meta.localExports,
+          indirectExports: meta.indirectExports,
+          starExports: meta.starExports,
+          localExportMap: new Map(meta.localExportMap),
+          indirectExportMap: new Map(meta.indirectExportMap),
+          starRequests: meta.starRequests.slice(),
+          loaded: emptySeq,
+          loadedByReqKey: new Map(meta.loadedByReqKey),
+          status: meta.status,
+          env: meta.env,
+          cycleRoot: meta.cycleRoot,
+          namespace: meta.namespace,
+          capability: empty,
+          dfsAncestorIndex: meta.dfsAncestorIndex,
+          dirty: false,
+        };
+        mods.push(entry);
+        tlaModules.push(snapModsList[meta.m - 1] ?? empty);
+        fileToMod.set(meta.fileId, meta.m);
+      }
+    };
+
+    // Inspect prefix & root targets BEFORE loading 66-75 library modules so cache hits skip innerLoad completely!
+    let rmPrefixKey: string | undefined;
+    let isFullPrefix = false;
+    {
+      const envDefs = program.context.environment.definitions as Map<string, unknown> & {
+        forEachOwnAndLayers?: (
+          visitDef: (def: unknown) => void,
+          visitLayer: (defs: readonly unknown[], deleted: ReadonlySet<string> | undefined) => void,
+        ) => void;
+      };
+      if (envDefs.forEachOwnAndLayers !== undefined) {
+        envDefs.forEachOwnAndLayers(
+          () => {},
+          (layerDefs) => {
+            if (rmPrefixKey !== undefined) return;
+            const meta = getLazyDefinitionList(layerDefs as never);
+            const stored = meta?.lazyBodies.stored;
+            const pk = stored?.prefixKey;
+            if (pk !== undefined && stored !== undefined) {
+              rmPrefixKey = pk;
+              const totalDefs = stored.definitionNodes.length;
+              const prefDefs = stored.prefixTreeCount ?? 0;
+              isFullPrefix = totalDefs > 0 && prefDefs * 4 >= totalDefs * 3;
+            }
+          },
+        );
+      }
+    }
+
+    const rootMod0 = mods[0];
+    let allRootPhasesEval = true;
+    const rootTargetsVal = getFieldOf(rootMod0.node, RM_FIELDS.targets);
+    const rootTargetFileIds: number[] = [];
+    let rootTargetsOk = true;
+    for (let i = 0; i < rootMod0.requests.length; i++) {
+      const req = rootMod0.requests[i];
+      getRequestKey(req);
+      const tf = lookup(rootTargetsVal, getFieldOf(req, RM_FIELDS.specifier));
+      if (typeof tf !== "number") {
+        rootTargetsOk = false;
+        break;
+      }
+      rootTargetFileIds.push(tf);
+    }
+    const rootPhaseTargetFileIds: number[] = [];
+    for (let i = 0; i < rootMod0.phases.length; i++) {
+      const p = rootMod0.phases[i];
+      if (getString(getFieldOf(p, RM_FIELDS.phase)) !== "evaluation") {
+        allRootPhasesEval = false;
+        break;
+      }
+      const pReq = getFieldOf(p, RM_FIELDS.request);
+      const tf = lookup(rootTargetsVal, getFieldOf(pReq, RM_FIELDS.specifier));
+      if (typeof tf !== "number") {
+        rootTargetsOk = false;
+        break;
+      }
+      rootPhaseTargetFileIds.push(tf);
+    }
+
+    const canEarlyPreEval =
+      STEP_ENGINE_MODE !== "differential" &&
+      !(h instanceof BudgetedNativeHeap) &&
+      rmPrefixKey !== undefined &&
+      isFullPrefix &&
+      rootM === 1 &&
+      allRootPhasesEval &&
+      rootTargetsOk &&
+      rootTargetFileIds.length >= 1;
+
+    const rmHostSig =
+      rmPrefixKey !== undefined && isFullPrefix ? getRunModuleHostSignature(program) : "";
+    const earlyFullKey =
+      canEarlyPreEval && rmPrefixKey !== undefined
+        ? `${rmPrefixKey}\0EF\0${rootMod0.fileId}\0${rootTargetFileIds.join(",")}\0${rootPhaseTargetFileIds.join(",")}\0${rmHostSig}`
+        : undefined;
+    const firstReqKey =
+      canEarlyPreEval &&
+      rmPrefixKey !== undefined &&
+      rootPhaseTargetFileIds.length >= 1 &&
+      rootPhaseTargetFileIds[0] === rootTargetFileIds[0] &&
+      isFileInPrefix(rootTargetFileIds[0])
+        ? `${rmPrefixKey}\0R0\0${rootMod0.fileId}\0${rootTargetFileIds[0]}\0${rmHostSig}`
+        : undefined;
+
+    let earlyFullHit: RunModuleSubgraphSnapshot | undefined;
+    let firstReqHit: RunModuleSubgraphSnapshot | undefined;
+    if (earlyFullKey !== undefined) {
+      const cand = getRunModuleSubgraphSnapshot(earlyFullKey);
+      if (
+        cand !== undefined &&
+        cand.isPreRootEval === true &&
+        cand.postLibEvalState !== undefined &&
+        cand.loadedModMeta !== undefined &&
+        cand.rootFileId === rootMod0.fileId &&
+        verifyNonPrefixChecks(cand.nonPrefixChecks) &&
+        valuesEqual(entryState, cand.entryState)
+      ) {
+        earlyFullHit = cand;
+      }
+    }
+    if (earlyFullHit === undefined && firstReqKey !== undefined) {
+      const cand0 = getRunModuleSubgraphSnapshot(firstReqKey);
+      if (
+        cand0 !== undefined &&
+        cand0.isPreRootEval === true &&
+        cand0.postLibEvalState !== undefined &&
+        cand0.loadedModMeta !== undefined &&
+        cand0.rootFileId === rootMod0.fileId &&
+        valuesEqual(entryState, cand0.entryState)
+      ) {
+        firstReqHit = cand0;
+      }
+    }
+
+    let earlyLinkIndex = 0;
+    let earlyEvalIndex = 0;
+    let loadCapFulfilled = false;
+    let shouldRecordFirstReq = false;
+
+    if (
+      earlyFullHit !== undefined &&
+      earlyFullHit.loadedModMeta !== undefined &&
+      earlyFullHit.postLibEvalState !== undefined
+    ) {
+      restoreLoadedMeta(earlyFullHit.loadedModMeta, earlyFullHit.postLibEvalState);
+      const loadedPairs: [Value, Value][] = [];
+      for (let i = 0; i < rootMod0.requests.length; i++) {
+        const req = rootMod0.requests[i];
+        const reqKey = getRequestKey(req);
+        const targetM = fileToMod.get(rootTargetFileIds[i]);
+        if (targetM === undefined) {
+          throw new TlaStepEngineFallback("early subgraph missing target module");
+        }
+        if (!rootMod0.loadedByReqKey.has(reqKey)) {
+          rootMod0.loadedByReqKey.set(reqKey, targetM);
+          loadedPairs.push([req, targetM]);
+        }
+      }
+      if (loadedPairs.length > 0) rootMod0.loaded = createFunction(loadedPairs);
+      rootMod0.status = "unlinked";
+      rootMod0.dirty = true;
+      tlaModules[0] = buildTlaMod(rootMod0);
+      rootMod0.dirty = false;
+      loadCapFulfilled = true;
+    } else if (
+      firstReqHit !== undefined &&
+      firstReqHit.loadedModMeta !== undefined &&
+      firstReqHit.postLibEvalState !== undefined
+    ) {
+      restoreLoadedMeta(firstReqHit.loadedModMeta, firstReqHit.postLibEvalState);
+      const req0 = rootMod0.requests[0];
+      const req0Key = getRequestKey(req0);
+      const req0M = fileToMod.get(rootTargetFileIds[0]);
+      if (req0M === undefined) {
+        throw new TlaStepEngineFallback("first-req subgraph missing target module");
+      }
+      rootMod0.loadedByReqKey.set(req0Key, req0M);
+      rootMod0.loaded = createFunction([[req0, req0M]]);
+      rootMod0.status = "unlinked";
+      rootMod0.dirty = true;
+      tlaModules[0] = buildTlaMod(rootMod0);
+      rootMod0.dirty = false;
+      const patched0 = replaceRootModInState(firstReqHit.postLibEvalState, tlaModules[0]);
+      h.restart(patched0);
+      moduleIds = h.getField(RM_FIELDS.moduleIds);
+      for (let i = 0; i < tlaModules.length; i++) {
+        const curList = getList(h.getField(FIELDS.modules));
+        if (i < curList.length) tlaModules[i] = curList[i];
+      }
+      earlyLinkIndex = firstReqHit.postLibLinkIndex;
+      earlyEvalIndex = firstReqHit.postLibEvalIndex ?? mods.length;
+      loadCapFulfilled = true;
+      // Load ONLY rootMod0.requests[1..] (e.g. 1-2 tiny harness files!)
+      for (let i = 1; i < rootMod0.requests.length; i++) {
+        const req = rootMod0.requests[i];
+        const reqKey = getRequestKey(req);
+        let targetM = rootMod0.loadedByReqKey.get(reqKey);
+        if (targetM === undefined) {
+          const specVal = getFieldOf(req, RM_FIELDS.specifier);
+          const targetFileId = lookup(rootTargetsVal, specVal);
+          if (targetFileId === undefined) {
+            throw new TlaStepEngineFallback("unresolved module specifier");
+          }
+          const targetNode =
+            getModuleNodeFast(targetFileId) ?? callTla(program, moduleNodeKey, [targetFileId]);
+          targetM = loadModuleNode(targetNode);
+          rootMod0.loadedByReqKey.set(reqKey, targetM);
+          rootMod0.loaded = combineFunctions(
+            createFunction([[req, targetM]]),
+            getFunction(rootMod0.loaded),
+          );
+          rootMod0.dirty = true;
+        }
+        innerLoad(targetM);
+      }
+      for (let i = 0; i < visitedLoadOrder.length; i++) {
+        const mod = mods[visitedLoadOrder[i] - 1];
+        if (mod.status === "new") {
+          mod.status = "unlinked";
+          mod.dirty = true;
+        }
+      }
+      h.setField("moduleIds", moduleIds);
+      flushModules();
+    } else if (firstReqKey !== undefined && rootMod0.requests.length > 1) {
+      // Load ONLY req0 first so we can record a clean firstReqKey snapshot (without req1.. in modules/moduleIds)!
+      visitedLoad.add(rootM);
+      visitedLoadOrder.push(rootM);
+      const req0 = rootMod0.requests[0];
+      const req0Key = getRequestKey(req0);
+      const req0FileId = rootTargetFileIds[0];
+      const req0Node =
+        getModuleNodeFast(req0FileId) ?? callTla(program, moduleNodeKey, [req0FileId]);
+      const req0M = loadModuleNode(req0Node);
+      rootMod0.loadedByReqKey.set(req0Key, req0M);
+      rootMod0.loaded = combineFunctions(
+        createFunction([[req0, req0M]]),
+        getFunction(rootMod0.loaded),
+      );
+      rootMod0.dirty = true;
+      innerLoad(req0M);
+      for (let i = 0; i < visitedLoadOrder.length; i++) {
+        const mod = mods[visitedLoadOrder[i] - 1];
+        if (mod.status === "new") {
+          mod.status = "unlinked";
+          mod.dirty = true;
+        }
+      }
+      visitedLoadOrder.length = 0;
+      h.setField("moduleIds", moduleIds);
+      flushModules();
+      fulfillCapabilityWithUndefined(loadCap);
+      loadCapFulfilled = true;
+      // Check if req0's loaded subgraph is closed (no back-edge to rootM) and entirely inside prefix
+      let req0Closed = mods.length >= 4;
+      for (let i = 1; i < mods.length && req0Closed; i++) {
+        const mEntry = mods[i];
+        if (!isFileInPrefix(mEntry.fileId)) {
+          req0Closed = false;
+          break;
+        }
+        for (let j = 0; j < mEntry.requests.length; j++) {
+          if (mEntry.loadedByReqKey.get(getRequestKey(mEntry.requests[j])) === rootM) {
+            req0Closed = false;
+            break;
+          }
+        }
+        for (let j = 0; j < mEntry.phases.length && req0Closed; j++) {
+          const pReq = getFieldOf(mEntry.phases[j], RM_FIELDS.request);
+          if (
+            getString(getFieldOf(mEntry.phases[j], RM_FIELDS.phase)) !== "evaluation" ||
+            mEntry.loadedByReqKey.get(getRequestKey(pReq)) === rootM
+          ) {
+            req0Closed = false;
+            break;
+          }
+        }
+      }
+      if (req0Closed) {
+        shouldRecordFirstReq = true;
+      } else {
+        // Not eligible for firstReqKey: finish loading rootMod0.requests[1..] right now
+        for (let i = 1; i < rootMod0.requests.length; i++) {
+          const req = rootMod0.requests[i];
+          const reqKey = getRequestKey(req);
+          let targetM = rootMod0.loadedByReqKey.get(reqKey);
+          if (targetM === undefined) {
+            const specVal = getFieldOf(req, RM_FIELDS.specifier);
+            const targetFileId = lookup(rootTargetsVal, specVal);
+            if (targetFileId === undefined) {
+              throw new TlaStepEngineFallback("unresolved module specifier");
+            }
+            const targetNode =
+              getModuleNodeFast(targetFileId) ?? callTla(program, moduleNodeKey, [targetFileId]);
+            targetM = loadModuleNode(targetNode);
+            rootMod0.loadedByReqKey.set(reqKey, targetM);
+            rootMod0.loaded = combineFunctions(
+              createFunction([[req, targetM]]),
+              getFunction(rootMod0.loaded),
+            );
+            rootMod0.dirty = true;
+          }
+          innerLoad(targetM);
+        }
+        for (let i = 0; i < visitedLoadOrder.length; i++) {
+          const mod = mods[visitedLoadOrder[i] - 1];
+          if (mod.status === "new") {
+            mod.status = "unlinked";
+            mod.dirty = true;
+          }
+        }
+        h.setField("moduleIds", moduleIds);
+        flushModules();
+      }
+    } else {
+      innerLoad(rootM);
+      for (let i = 0; i < visitedLoadOrder.length; i++) {
+        const mod = mods[visitedLoadOrder[i] - 1];
+        if (mod.status === "new") {
+          mod.status = "unlinked";
+          mod.dirty = true;
+        }
+      }
+      h.setField("moduleIds", moduleIds);
+      flushModules();
+      fulfillCapabilityWithUndefined(loadCap);
+      loadCapFulfilled = true;
+    }
+    void loadCapFulfilled;
+
+    // Check eligibility for closed non-entry library subgraph snapshot (skips re-linking & re-evaluating library modules).
+    let subgraphKey: string | undefined;
+    let cachedSubgraph: RunModuleSubgraphSnapshot | undefined = earlyFullHit;
+    let allSubInPrefix = false;
+    if (cachedSubgraph === undefined && !shouldRecordFirstReq) {
+      if (rmPrefixKey !== undefined && isFullPrefix && rootM === 1 && mods.length >= 4) {
+        let hasBackEdgeToRoot = false;
+        allSubInPrefix = true;
+        for (let i = 1; i < mods.length && !hasBackEdgeToRoot; i++) {
+          const mEntry = mods[i];
+          if (allSubInPrefix && !isFileInPrefix(mEntry.fileId)) allSubInPrefix = false;
+          for (let j = 0; j < mEntry.requests.length; j++) {
+            if (mEntry.loadedByReqKey.get(getRequestKey(mEntry.requests[j])) === rootM) {
+              hasBackEdgeToRoot = true;
+              break;
+            }
+          }
+          for (let j = 0; j < mEntry.phases.length && !hasBackEdgeToRoot; j++) {
+            const pReq = getFieldOf(mEntry.phases[j], RM_FIELDS.request);
+            if (mEntry.loadedByReqKey.get(getRequestKey(pReq)) === rootM) {
+              hasBackEdgeToRoot = true;
+              break;
+            }
+          }
+        }
+        if (!hasBackEdgeToRoot) {
+          const rootMod = mods[0];
+          const subIds: number[] = [];
+          for (let i = 1; i < mods.length; i++) subIds.push(mods[i].fileId);
+          // Only record effective link/eval roots (targets not already visited via earlier requests/phases).
+          const seenLink = new Uint8Array(mods.length + 1);
+          const visitLinkDfs = (m: number) => {
+            if (m <= 0 || m > mods.length || seenLink[m] !== 0) return;
+            seenLink[m] = 1;
+            const entry = mods[m - 1];
+            for (let j = 0; j < entry.requests.length; j++) {
+              const tM = entry.loadedByReqKey.get(getRequestKey(entry.requests[j]));
+              if (tM !== undefined) visitLinkDfs(tM);
+            }
+          };
+          const rootReqIds: number[] = [];
+          for (let i = 0; i < rootMod.requests.length; i++) {
+            const tM = rootMod.loadedByReqKey.get(getRequestKey(rootMod.requests[i])) ?? -1;
+            if (tM <= 0 || seenLink[tM] === 0) {
+              rootReqIds.push(tM);
+              if (tM > 0) visitLinkDfs(tM);
+            }
+          }
+          const seenEvalDfs = new Uint8Array(mods.length + 1);
+          const visitEvalDfs = (m: number) => {
+            if (m <= 0 || m > mods.length || seenEvalDfs[m] !== 0) return;
+            seenEvalDfs[m] = 1;
+            const entry = mods[m - 1];
+            for (let j = 0; j < entry.phases.length; j++) {
+              const tM = entry.loadedByReqKey.get(
+                getRequestKey(getFieldOf(entry.phases[j], RM_FIELDS.request)),
+              );
+              if (tM !== undefined) visitEvalDfs(tM);
+            }
+          };
+          const rootPhaseIds: number[] = [];
+          for (let i = 0; i < rootMod.phases.length; i++) {
+            const tM =
+              rootMod.loadedByReqKey.get(
+                getRequestKey(getFieldOf(rootMod.phases[i], RM_FIELDS.request)),
+              ) ?? -1;
+            if (tM <= 0 || seenEvalDfs[tM] === 0) {
+              rootPhaseIds.push(tM);
+              if (tM > 0) visitEvalDfs(tM);
+            }
+          }
+          subgraphKey = `${rmPrefixKey}\0${rootMod.fileId}\0${subIds.join(",")}\0${rootReqIds.join(",")}\0${rootPhaseIds.join(",")}\0${rmHostSig}`;
+          if (firstReqHit === undefined) {
+            const candidate = getRunModuleSubgraphSnapshot(subgraphKey);
+            if (
+              candidate !== undefined &&
+              candidate.rootFileId === rootMod.fileId &&
+              candidate.modCount === mods.length &&
+              valuesEqual(entryState, candidate.entryState) &&
+              !(
+                h instanceof BudgetedNativeHeap &&
+                Math.max(
+                  candidate.postEvalObjectSize + candidate.postEvalEnvSize,
+                  candidate.preEvalObjectSize + candidate.preEvalEnvSize,
+                ) >= h.maxSize
+              )
+            ) {
+              cachedSubgraph = candidate;
+            }
+          }
+        }
+      }
+    }
+
+    const snapshotLoadedModMeta = (): RunModuleLoadedModMeta[] => {
+      const out: RunModuleLoadedModMeta[] = Array.from({ length: mods.length - 1 });
+      for (let i = 1; i < mods.length; i++) {
+        const mod = mods[i];
+        out[i - 1] = {
+          m: mod.m,
+          fileId: mod.fileId,
+          localExports: mod.localExports,
+          indirectExports: mod.indirectExports,
+          starExports: mod.starExports,
+          localExportMap: new Map(mod.localExportMap),
+          indirectExportMap: new Map(mod.indirectExportMap),
+          starRequests: mod.starRequests.slice(),
+          loadedByReqKey: new Map(mod.loadedByReqKey),
+          status: mod.status,
+          env: mod.env,
+          cycleRoot: mod.cycleRoot,
+          namespace: mod.namespace,
+          dfsAncestorIndex: mod.dfsAncestorIndex,
+        };
+      }
+      return out;
+    };
+
+    const syncTlaModulesFromHeap = () => {
+      const curList = getList(h.getField(FIELDS.modules));
+      for (let i = 0; i < curList.length && i < tlaModules.length; i++) {
+        tlaModules[i] = curList[i];
+      }
+    };
+
+    const snapshotSubMods = (): RunModuleSubgraphModSnap[] => {
+      const out: RunModuleSubgraphModSnap[] = Array.from({ length: mods.length - 1 });
+      for (let i = 1; i < mods.length; i++) {
+        const mod = mods[i];
+        out[i - 1] = {
+          status: mod.status,
+          env: mod.env,
+          cycleRoot: mod.cycleRoot,
+          namespace: mod.namespace,
+          dfsAncestorIndex: mod.dfsAncestorIndex,
+        };
+      }
+      return out;
+    };
+
+    const restoreSubMods = (snaps: readonly RunModuleSubgraphModSnap[]) => {
+      for (let i = 1; i < mods.length; i++) {
+        const mod = mods[i];
+        const snap = snaps[i - 1];
+        mod.status = snap.status;
+        mod.env = snap.env;
+        mod.cycleRoot = snap.cycleRoot;
+        mod.namespace = snap.namespace;
+        mod.dfsAncestorIndex = snap.dfsAncestorIndex;
+        mod.dirty = false;
+      }
+    };
+
+    // Export resolution helpers (100% matching 88-modules.tla)
+    type ResolveOutcome =
+      | { kind: "null" }
+      | { kind: "ambiguous" }
+      | {
+          kind: "binding";
+          module: number;
+          name: Value;
+          nameKey: string;
+          namespace: boolean;
+          deferred: boolean;
+          source: boolean;
+        };
+
+    const resolveExport = (
+      m: number,
+      nameVal: Value,
+      nameKey: string,
+      visited: Set<string>,
+    ): ResolveOutcome => {
+      const pairKey = `${m}\0${nameKey}`;
+      if (visited.has(pairKey)) return { kind: "null" };
+      visited.add(pairKey);
+      const mod = mods[m - 1];
+      const localName = mod.localExportMap.get(nameKey);
+      if (localName !== undefined) {
+        return {
+          kind: "binding",
+          module: m,
+          name: localName,
+          nameKey: unitsToString(localName),
+          namespace: false,
+          deferred: false,
+          source: false,
+        };
+      }
+      const indirect = mod.indirectExportMap.get(nameKey);
+      if (indirect !== undefined) {
+        const targetM = mod.loadedByReqKey.get(getRequestKey(indirect.request));
+        if (targetM === undefined) throw new TlaStepEngineFallback("missing loaded module");
+        if (indirect.isNamespace) {
+          return {
+            kind: "binding",
+            module: targetM,
+            name: emptySeq,
+            nameKey: "",
+            namespace: true,
+            deferred: indirect.isDeferred,
+            source: false,
+          };
+        }
+        if (indirect.isSource) {
+          return {
+            kind: "binding",
+            module: targetM,
+            name: emptySeq,
+            nameKey: "",
+            namespace: false,
+            deferred: false,
+            source: true,
+          };
+        }
+        return resolveExport(targetM, indirect.importName, indirect.importNameKey, visited);
+      }
+      if (nameKey === "default") return { kind: "null" };
+      let starRes: ResolveOutcome = { kind: "null" };
+      for (let i = 0; i < mod.starRequests.length; i++) {
+        const targetM = mod.loadedByReqKey.get(getRequestKey(mod.starRequests[i]));
+        if (targetM === undefined) throw new TlaStepEngineFallback("missing star module");
+        const r = resolveExport(targetM, nameVal, nameKey, visited);
+        if (r.kind === "ambiguous") return r;
+        if (r.kind === "null") continue;
+        if (starRes.kind === "null") {
+          starRes = r;
+        } else if (
+          starRes.module !== r.module ||
+          starRes.nameKey !== r.nameKey ||
+          starRes.namespace !== r.namespace ||
+          starRes.deferred !== r.deferred ||
+          starRes.source !== r.source
+        ) {
+          return { kind: "ambiguous" };
+        }
+      }
+      return starRes;
+    };
+
+    const getExportedNames = (m: number, visited: Set<number>): Value[] => {
+      if (visited.has(m)) return [];
+      visited.add(m);
+      const mod = mods[m - 1];
+      const names: Value[] = [];
+      const seen = new Set<string>();
+      const localList = getList(mod.localExports);
+      for (let i = 0; i < localList.length; i++) {
+        const en = getFieldOf(localList[i], RM_FIELDS.exportName);
+        names.push(en);
+        seen.add(unitsToString(en));
+      }
+      const indList = getList(mod.indirectExports);
+      for (let i = 0; i < indList.length; i++) {
+        const en = getFieldOf(indList[i], RM_FIELDS.exportName);
+        names.push(en);
+        seen.add(unitsToString(en));
+      }
+      for (let i = 0; i < mod.starRequests.length; i++) {
+        const targetM = mod.loadedByReqKey.get(getRequestKey(mod.starRequests[i]));
+        if (targetM === undefined) throw new TlaStepEngineFallback("missing star module");
+        const more = getExportedNames(targetM, visited);
+        for (let j = 0; j < more.length; j++) {
+          const key = unitsToString(more[j]);
+          if (key !== "default" && !seen.has(key)) {
+            seen.add(key);
+            names.push(more[j]);
+          }
+        }
+      }
+      return names;
+    };
+
+    const getOrCreateNamespace = (m: number): NObj => {
+      const mod = mods[m - 1];
+      if (!isEmptyModel(mod.namespace)) {
+        const existing = fromTla(mod.namespace);
+        if (existing instanceof NObj) return existing;
+        throw new TlaStepEngineFallback("invalid namespace object");
+      }
+      const allNames = getExportedNames(m, new Set());
+      const pairs: { key: string; value: Value }[] = [];
+      for (let i = 0; i < allNames.length; i++) {
+        const nv = allNames[i];
+        const nk = unitsToString(nv);
+        if (resolveExport(m, nv, nk, new Set()).kind === "binding") {
+          pairs.push({ key: nk, value: nv });
+        }
+      }
+      pairs.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      const sorted: Value[] = [];
+      let prev: string | undefined;
+      for (let i = 0; i < pairs.length; i++) {
+        if (pairs[i].key !== prev) {
+          prev = pairs[i].key;
+          sorted.push(pairs[i].value);
+        }
+      }
+      const nsId = h.allocObject(
+        null,
+        "namespace",
+        RM_SHAPES.namespaceSlots([false, createTuple(sorted), m]),
+      );
+      h.ext[nsId] = false;
+      h.putOwn(nsId, toStringTagSymbol, dataDesc("Module", false, false, false));
+      const nsRef = h.getRef(nsId);
+      mod.namespace = toTla(nsRef);
+      mod.dirty = true;
+      return nsRef;
+    };
+
+    // Phase 2: ModuleLink (InnerModuleLinking + InitializeEnvironment + ProgramModuleDeclarations)
+    const linkStack: number[] = [];
+    let linkIndex = earlyLinkIndex;
+    const globalEnv = getNumber(h.getField(FIELDS.globalEnv));
+    let recordedPostLibLinkState: FunctionValue | undefined;
+    let recordedPostLibLinkMods: RunModuleSubgraphModSnap[] | undefined;
+    let recordedPostLibLinkIndex = 0;
+    let unverifiedLinkCrossing = false;
+    const evalStack: number[] = [];
+    let evalIndex = earlyEvalIndex;
+    let libAlreadyEvaluated = false;
+
+    const validateRootLinks = (mod: (typeof mods)[number]) => {
+      const indList = getList(mod.indirectExports);
+      for (let i = 0; i < indList.length; i++) {
+        const en = getFieldOf(indList[i], RM_FIELDS.exportName);
+        if (resolveExport(rootM, en, unitsToString(en), new Set()).kind !== "binding") {
+          throw new TlaStepEngineFallback("unresolvable indirect export");
+        }
+      }
+      for (let i = 0; i < mod.imports.length; i++) {
+        const imp = mod.imports[i];
+        const isSrc = getFieldOf(imp, RM_FIELDS.isSource) === true;
+        const isNs = getFieldOf(imp, RM_FIELDS.isNamespace) === true;
+        const isDef = isNs && getField(imp, RM_FIELDS.isDeferred) === true;
+        if (isSrc || isDef) {
+          throw new TlaStepEngineFallback("source or deferred import");
+        }
+        if (!isNs) {
+          const targetM = mod.loadedByReqKey.get(
+            getRequestKey(getFieldOf(imp, RM_FIELDS.request)),
+          )!;
+          const impName = getFieldOf(imp, RM_FIELDS.importName);
+          const res = resolveExport(targetM, impName, unitsToString(impName), new Set());
+          if (res.kind !== "binding" || res.source || res.deferred) {
+            throw new TlaStepEngineFallback("unresolvable or special import");
+          }
+        }
+      }
+    };
+
+    const evalSubModule = (m: number) => {
+      const mod = mods[m - 1];
+      if (
+        mod.status === "evaluating" ||
+        mod.status === "evaluating-async" ||
+        mod.status === "evaluated"
+      ) {
+        return;
+      }
+      const myIndex = evalIndex++;
+      mod.status = "evaluating";
+      mod.dfsAncestorIndex = myIndex;
+      mod.dirty = true;
+      evalStack.push(m);
+      const seenEval = new Set<number>();
+      for (let i = 0; i < mod.phases.length; i++) {
+        const p = mod.phases[i];
+        const phaseStr = getString(getFieldOf(p, RM_FIELDS.phase));
+        if (phaseStr !== "evaluation") {
+          throw new TlaStepEngineFallback(`non-evaluation phase ${phaseStr}`);
+        }
+        const targetM = mod.loadedByReqKey.get(getRequestKey(getFieldOf(p, RM_FIELDS.request)))!;
+        if (seenEval.has(targetM)) continue;
+        seenEval.add(targetM);
+        evalSubModule(targetM);
+        const targetMod = mods[targetM - 1];
+        if (
+          targetMod.status === "evaluating" &&
+          targetMod.dfsAncestorIndex < mod.dfsAncestorIndex
+        ) {
+          mod.dfsAncestorIndex = targetMod.dfsAncestorIndex;
+          mod.dirty = true;
+        }
+      }
+      const flushed = flushModules();
+      const bodyVal = getFieldOf(mod.node, FIELDS.body);
+      const bodyCodeId = getNumber(getFieldOf(bodyVal, FIELDS.code));
+      const moduleCtx = new NCtx(mod.env, mod.env, constants.noPrivateEnvironment, null, null);
+      const bodyFrag = getHookFragment(
+        natives,
+        "ProgramRunBody@ProgramCode",
+        [h.state, empty, bodyVal],
+        bodyCodeId,
+      );
+      if (bodyFrag === null) {
+        throw new TlaStepEngineFallback(`RunBody ${bodyCodeId} did not compile`);
+      }
+      const bodyResult = runFragment(bodyFrag, [moduleCtx, fromTla(bodyVal)]);
+      if (bodyResult === ABRUPT) {
+        throw new TlaStepEngineFallback(`RunBody ${bodyCodeId} threw`);
+      }
+      syncModulesAfterBody(flushed);
+      if (mod.dfsAncestorIndex === myIndex) {
+        for (;;) {
+          const top = evalStack.pop()!;
+          const topMod = mods[top - 1];
+          topMod.status = "evaluated";
+          topMod.cycleRoot = m;
+          topMod.dirty = true;
+          if (top === m) break;
+        }
+      }
+    };
+
+    const canPreEvalLib =
+      STEP_ENGINE_MODE !== "differential" &&
+      (subgraphKey !== undefined || earlyFullHit !== undefined || shouldRecordFirstReq) &&
+      allRootPhasesEval &&
+      !(h instanceof BudgetedNativeHeap);
+
+    const innerLink = (m: number) => {
+      const mod = mods[m - 1];
+      if (
+        mod.status === "linking" ||
+        mod.status === "linked" ||
+        mod.status === "evaluating-async" ||
+        mod.status === "evaluated"
+      ) {
+        return;
+      }
+      const myIndex = linkIndex++;
+      mod.status = "linking";
+      mod.dfsAncestorIndex = myIndex;
+      mod.dirty = true;
+      linkStack.push(m);
+      if (
+        m === rootM &&
+        canPreEvalLib &&
+        cachedSubgraph !== undefined &&
+        cachedSubgraph.isPreRootEval === true &&
+        cachedSubgraph.postLibEvalState !== undefined &&
+        cachedSubgraph.postLibEvalMods !== undefined
+      ) {
+        validateRootLinks(mod);
+        flushModules();
+        const patchedEval = replaceRootModInState(cachedSubgraph.postLibEvalState, tlaModules[0]);
+        h.restart(patchedEval);
+        syncTlaModulesFromHeap();
+        restoreSubMods(cachedSubgraph.postLibEvalMods);
+        linkIndex = cachedSubgraph.postLibLinkIndex;
+        libAlreadyEvaluated = true;
+      } else if (m === rootM && cachedSubgraph !== undefined) {
+        flushModules();
+        const patchedLink = replaceRootModInState(cachedSubgraph.postLibLinkState, tlaModules[0]);
+        h.restart(patchedLink);
+        syncTlaModulesFromHeap();
+        restoreSubMods(cachedSubgraph.postLibLinkMods);
+        linkIndex = cachedSubgraph.postLibLinkIndex;
+      } else {
+        const trackCrossings =
+          m === rootM && subgraphKey !== undefined && cachedSubgraph === undefined;
+        const prevObs = trackCrossings
+          ? setCrossingKeyObserver((key) => {
+              if (key.endsWith("@ProgramCode") && !VERIFIED_HOST_OP_SET.has(key)) {
+                unverifiedLinkCrossing = true;
+              }
+            })
+          : undefined;
+        try {
+          for (let i = 0; i < mod.requests.length; i++) {
+            const targetM = mod.loadedByReqKey.get(getRequestKey(mod.requests[i]))!;
+            innerLink(targetM);
+            const targetMod = mods[targetM - 1];
+            if (
+              targetMod.status === "linking" &&
+              targetMod.dfsAncestorIndex < mod.dfsAncestorIndex
+            ) {
+              mod.dfsAncestorIndex = targetMod.dfsAncestorIndex;
+              mod.dirty = true;
+            }
+          }
+        } finally {
+          if (trackCrossings) setCrossingKeyObserver(prevObs);
+        }
+        if (trackCrossings && !unverifiedLinkCrossing) {
+          flushModules();
+          recordedPostLibLinkState = h.materialize();
+          recordedPostLibLinkMods = snapshotSubMods();
+          recordedPostLibLinkIndex = linkIndex;
+          if (canPreEvalLib && subgraphKey !== undefined) {
+            validateRootLinks(mod);
+            const preRandoms = getField(recordedPostLibLinkState, FIELD_RANDOMS);
+            const preRandomState = getField(recordedPostLibLinkState, FIELD_RANDOM_STATE);
+            const preClock = getField(recordedPostLibLinkState, FIELD_CLOCK);
+            const preExitCode = getField(recordedPostLibLinkState, FIELDS.exitCode);
+            const preJobs = getField(recordedPostLibLinkState, RM_JOBS_FIELD);
+            let unverifiedPreEvalCrossing = false;
+            const prevEvalObs = setCrossingKeyObserver((key) => {
+              if (key.endsWith("@ProgramCode") && !VERIFIED_HOST_OP_SET.has(key)) {
+                unverifiedPreEvalCrossing = true;
+              }
+            });
+            try {
+              const seenEval = new Set<number>();
+              for (let i = 0; i < mod.phases.length; i++) {
+                const targetM = mod.loadedByReqKey.get(
+                  getRequestKey(getFieldOf(mod.phases[i], RM_FIELDS.request)),
+                )!;
+                if (seenEval.has(targetM)) continue;
+                seenEval.add(targetM);
+                evalSubModule(targetM);
+              }
+            } finally {
+              setCrossingKeyObserver(prevEvalObs);
+            }
+            flushModules();
+            const postState = h.materialize();
+            const isPureEval =
+              !unverifiedPreEvalCrossing &&
+              (preRandoms === undefined ||
+                valuesEqual(getField(postState, FIELD_RANDOMS)!, preRandoms)) &&
+              (preRandomState === undefined ||
+                valuesEqual(getField(postState, FIELD_RANDOM_STATE)!, preRandomState)) &&
+              (preClock === undefined ||
+                valuesEqual(getField(postState, FIELD_CLOCK)!, preClock)) &&
+              (preExitCode === undefined ||
+                valuesEqual(getField(postState, FIELDS.exitCode)!, preExitCode)) &&
+              (preJobs === undefined || valuesEqual(getField(postState, RM_JOBS_FIELD)!, preJobs));
+            let nonPrefixChecks: RunModuleNonPrefixCheck[] | undefined;
+            let canEarlyCache = isPureEval && allSubInPrefix;
+            if (isPureEval && !allSubInPrefix) {
+              const checks: RunModuleNonPrefixCheck[] = [];
+              let ok = true;
+              for (let i = 1; i < mods.length; i++) {
+                const mEntry = mods[i];
+                if (isFileInPrefix(mEntry.fileId)) continue;
+                if (checks.length >= 24 || mEntry.node === empty) {
+                  ok = false;
+                  break;
+                }
+                const bVal = getFieldOf(mEntry.node, FIELDS.body);
+                const bCodeId = getNumber(getFieldOf(bVal, FIELDS.code));
+                const sig = hashNonPrefixModule(mEntry.fileId, bCodeId);
+                if (sig === undefined) {
+                  ok = false;
+                  break;
+                }
+                checks.push({ fileId: mEntry.fileId, bodyCodeId: bCodeId, sig });
+              }
+              if (ok) {
+                nonPrefixChecks = checks;
+                canEarlyCache = true;
+              }
+            }
+            const savedDetached = saveRunModuleSubgraphSnapshot(
+              subgraphKey,
+              {
+                entryState,
+                rootFileId: mods[0].fileId,
+                modCount: mods.length,
+                postLibLinkState: recordedPostLibLinkState,
+                postLibLinkMods: recordedPostLibLinkMods,
+                postLibLinkIndex: recordedPostLibLinkIndex,
+                postLibEvalIndex: evalIndex,
+                preEvalObjectSize: 0,
+                preEvalEnvSize: 0,
+                rootEnvId: 0,
+                evalCapPromiseId: 0,
+                evalCapResolveCellId: 0,
+                isPreRootEval: true,
+                postLibEvalState: isPureEval ? postState : undefined,
+                postLibEvalMods: isPureEval ? snapshotSubMods() : undefined,
+                loadedModMeta: canEarlyCache ? snapshotLoadedModMeta() : undefined,
+                nonPrefixChecks,
+                postEvalObjectSize: h.objectSize,
+                postEvalEnvSize: h.environmentSize,
+              },
+              canEarlyCache ? earlyFullKey : undefined,
+            );
+            if (
+              isPureEval &&
+              allSubInPrefix &&
+              firstReqKey !== undefined &&
+              rootMod0.requests.length === 1
+            ) {
+              if (runModuleSubgraphCache.has(firstReqKey))
+                runModuleSubgraphCache.delete(firstReqKey);
+              runModuleSubgraphCache.set(firstReqKey, savedDetached);
+            }
+            if (savedDetached.postLibEvalState !== undefined) {
+              const patchedSelf = replaceRootModInState(
+                savedDetached.postLibEvalState,
+                tlaModules[0],
+              );
+              h.restart(patchedSelf);
+              syncTlaModulesFromHeap();
+            }
+            libAlreadyEvaluated = true;
+          }
+        }
+      }
+      // InitializeEnvironment
+      const indList = getList(mod.indirectExports);
+      for (let i = 0; i < indList.length; i++) {
+        const en = getFieldOf(indList[i], RM_FIELDS.exportName);
+        if (resolveExport(m, en, unitsToString(en), new Set()).kind !== "binding") {
+          throw new TlaStepEngineFallback("unresolvable indirect export");
+        }
+      }
+      const envId = h.allocEnvironment("module", globalEnv, constants.moduleEnvironment, [
+        "module",
+        globalEnv,
+        m,
+      ]);
+      h.envsHeld = h.environmentSize;
+      mod.env = envId;
+      mod.dirty = true;
+      // BindImports
+      for (let i = 0; i < mod.imports.length; i++) {
+        const imp = mod.imports[i];
+        const isSrc = getFieldOf(imp, RM_FIELDS.isSource) === true;
+        const isNs = getFieldOf(imp, RM_FIELDS.isNamespace) === true;
+        const isDef = isNs && getField(imp, RM_FIELDS.isDeferred) === true;
+        if (isSrc || isDef) {
+          throw new TlaStepEngineFallback("source or deferred import");
+        }
+        const targetM = mod.loadedByReqKey.get(getRequestKey(getFieldOf(imp, RM_FIELDS.request)))!;
+        const localName = unitsToString(getFieldOf(imp, RM_FIELDS.localName));
+        if (isNs) {
+          const nsObj = getOrCreateNamespace(targetM);
+          h.setBinding(envId, localName, new NBinding(nsObj, false, true, true, false));
+        } else {
+          const impName = getFieldOf(imp, RM_FIELDS.importName);
+          const res = resolveExport(targetM, impName, unitsToString(impName), new Set());
+          if (res.kind !== "binding" || res.source || res.deferred) {
+            throw new TlaStepEngineFallback("unresolvable or special import");
+          }
+          if (res.namespace) {
+            const nsObj = getOrCreateNamespace(res.module);
+            h.setBinding(envId, localName, new NBinding(nsObj, false, true, true, false));
+          } else {
+            const target = RM_SHAPES.importTarget([res.module, res.name, "import"]);
+            h.setBinding(envId, localName, new NBinding(target, false, true, true, false));
+          }
+        }
+      }
+      // Run ProgramModuleDeclarations natively on the same NativeHeap!
+      const flushed = flushModules();
+      const moduleCtx = new NCtx(envId, envId, constants.noPrivateEnvironment, null, null);
+      const declFrag = getHookFragment(
+        natives,
+        "ProgramModuleDeclarations@ProgramCode",
+        [h.state, empty, mod.node],
+        mod.fileId,
+      );
+      if (declFrag === null) {
+        throw new TlaStepEngineFallback(`ModuleDeclarations ${mod.fileId} did not compile`);
+      }
+      const declResult = runFragment(declFrag, [moduleCtx, fromTla(mod.node)]);
+      if (declResult === ABRUPT) {
+        throw new TlaStepEngineFallback(`ModuleDeclarations ${mod.fileId} threw`);
+      }
+      syncModulesAfterBody(flushed);
+
+      if (mod.dfsAncestorIndex === myIndex) {
+        for (;;) {
+          const top = linkStack.pop()!;
+          const topMod = mods[top - 1];
+          topMod.status = "linked";
+          topMod.dirty = true;
+          if (top === m) break;
+        }
+      }
+    };
+    if (shouldRecordFirstReq && firstReqKey !== undefined) {
+      // Link & evaluate ONLY req0 (m = 2) first, save firstReqKey snapshot, then load & continue requests[1..]
+      const req0M = rootMod0.loadedByReqKey.get(getRequestKey(rootMod0.requests[0]))!;
+      let unverifiedR0 = false;
+      const prevObsR0 = setCrossingKeyObserver((key) => {
+        if (key.endsWith("@ProgramCode") && !VERIFIED_HOST_OP_SET.has(key)) {
+          unverifiedR0 = true;
+        }
+      });
+      let postLinkR0: FunctionValue | undefined;
+      let postLinkModsR0: RunModuleSubgraphModSnap[] | undefined;
+      let postLinkIdxR0 = 0;
+      try {
+        innerLink(req0M);
+        flushModules();
+        postLinkR0 = h.materialize();
+        postLinkModsR0 = snapshotSubMods();
+        postLinkIdxR0 = linkIndex;
+        evalSubModule(req0M);
+      } finally {
+        setCrossingKeyObserver(prevObsR0);
+      }
+      flushModules();
+      const postEvalR0 = h.materialize();
+      const preRandomsR0 = getField(postLinkR0!, FIELD_RANDOMS);
+      const preRandomStateR0 = getField(postLinkR0!, FIELD_RANDOM_STATE);
+      const preClockR0 = getField(postLinkR0!, FIELD_CLOCK);
+      const preExitCodeR0 = getField(postLinkR0!, FIELDS.exitCode);
+      const preJobsR0 = getField(postLinkR0!, RM_JOBS_FIELD);
+      const isPureR0 =
+        !unverifiedR0 &&
+        (preRandomsR0 === undefined ||
+          valuesEqual(getField(postEvalR0, FIELD_RANDOMS)!, preRandomsR0)) &&
+        (preRandomStateR0 === undefined ||
+          valuesEqual(getField(postEvalR0, FIELD_RANDOM_STATE)!, preRandomStateR0)) &&
+        (preClockR0 === undefined || valuesEqual(getField(postEvalR0, FIELD_CLOCK)!, preClockR0)) &&
+        (preExitCodeR0 === undefined ||
+          valuesEqual(getField(postEvalR0, FIELDS.exitCode)!, preExitCodeR0)) &&
+        (preJobsR0 === undefined || valuesEqual(getField(postEvalR0, RM_JOBS_FIELD)!, preJobsR0));
+      if (isPureR0) {
+        const detachedR0 = saveRunModuleSubgraphSnapshot(firstReqKey, {
+          entryState,
+          rootFileId: rootMod0.fileId,
+          modCount: mods.length,
+          postLibLinkState: postLinkR0!,
+          postLibLinkMods: postLinkModsR0!,
+          postLibLinkIndex: postLinkIdxR0,
+          postLibEvalIndex: evalIndex,
+          preEvalObjectSize: 0,
+          preEvalEnvSize: 0,
+          rootEnvId: 0,
+          evalCapPromiseId: 0,
+          evalCapResolveCellId: 0,
+          isPreRootEval: true,
+          postLibEvalState: postEvalR0,
+          postLibEvalMods: snapshotSubMods(),
+          loadedModMeta: snapshotLoadedModMeta(),
+          postEvalObjectSize: h.objectSize,
+          postEvalEnvSize: h.environmentSize,
+        });
+        if (detachedR0.postLibEvalState !== undefined) {
+          h.restart(replaceRootModInState(detachedR0.postLibEvalState, tlaModules[0]));
+          syncTlaModulesFromHeap();
+        }
+      }
+      // Now load rootMod0.requests[1..] (e.g. 1-2 tiny harness files!)
+      for (let i = 1; i < rootMod0.requests.length; i++) {
+        const req = rootMod0.requests[i];
+        const reqKey = getRequestKey(req);
+        let targetM = rootMod0.loadedByReqKey.get(reqKey);
+        if (targetM === undefined) {
+          const specVal = getFieldOf(req, RM_FIELDS.specifier);
+          const targetFileId = lookup(rootTargetsVal, specVal);
+          if (targetFileId === undefined) {
+            throw new TlaStepEngineFallback("unresolved module specifier");
+          }
+          const targetNode =
+            getModuleNodeFast(targetFileId) ?? callTla(program, moduleNodeKey, [targetFileId]);
+          targetM = loadModuleNode(targetNode);
+          rootMod0.loadedByReqKey.set(reqKey, targetM);
+          rootMod0.loaded = combineFunctions(
+            createFunction([[req, targetM]]),
+            getFunction(rootMod0.loaded),
+          );
+          rootMod0.dirty = true;
+        }
+        innerLoad(targetM);
+      }
+      for (let i = 0; i < visitedLoadOrder.length; i++) {
+        const mod = mods[visitedLoadOrder[i] - 1];
+        if (mod.status === "new") {
+          mod.status = "unlinked";
+          mod.dirty = true;
+        }
+      }
+      h.setField("moduleIds", moduleIds);
+      flushModules();
+      // Compute subgraphKey & allSubInPrefix now that requests[1..] are loaded
+      let hasBack = false;
+      allSubInPrefix = true;
+      for (let i = 1; i < mods.length && !hasBack; i++) {
+        const mEntry = mods[i];
+        if (allSubInPrefix && !isFileInPrefix(mEntry.fileId)) allSubInPrefix = false;
+        for (let j = 0; j < mEntry.requests.length; j++) {
+          if (mEntry.loadedByReqKey.get(getRequestKey(mEntry.requests[j])) === rootM) {
+            hasBack = true;
+            break;
+          }
+        }
+        for (let j = 0; j < mEntry.phases.length && !hasBack; j++) {
+          const pReq = getFieldOf(mEntry.phases[j], RM_FIELDS.request);
+          if (mEntry.loadedByReqKey.get(getRequestKey(pReq)) === rootM) {
+            hasBack = true;
+            break;
+          }
+        }
+      }
+      if (!hasBack && rmPrefixKey !== undefined) {
+        const subIds: number[] = [];
+        for (let i = 1; i < mods.length; i++) subIds.push(mods[i].fileId);
+        subgraphKey = `${rmPrefixKey}\0${rootMod0.fileId}\0${subIds.join(",")}\0${rootTargetFileIds.join(",")}\0${rootPhaseTargetFileIds.join(",")}\0${rmHostSig}`;
+      }
+    }
+    innerLink(rootM);
+
+    // Phase 3: ModuleEvaluate (InnerModuleEvaluation + ExecuteModule -> ProgramRunBody)
+    const evalCap = newPromiseCapability();
+    mods[rootM - 1].capability = evalCap.record;
+    mods[rootM - 1].dirty = true;
+
+    const innerEval = (m: number) => {
+      const mod = mods[m - 1];
+      if (
+        mod.status === "evaluating" ||
+        mod.status === "evaluating-async" ||
+        mod.status === "evaluated"
+      ) {
+        return;
+      }
+      const myIndex = evalIndex++;
+      mod.status = "evaluating";
+      mod.dfsAncestorIndex = myIndex;
+      mod.dirty = true;
+      evalStack.push(m);
+
+      // BuildEvaluationList
+      const canUseEvalSnap =
+        !libAlreadyEvaluated &&
+        m === rootM &&
+        cachedSubgraph !== undefined &&
+        cachedSubgraph.isPreRootEval !== true &&
+        cachedSubgraph.postLibEvalState !== undefined &&
+        cachedSubgraph.postLibEvalMods !== undefined &&
+        h.objectSize === cachedSubgraph.preEvalObjectSize &&
+        h.environmentSize === cachedSubgraph.preEvalEnvSize &&
+        mod.env === cachedSubgraph.rootEnvId &&
+        evalCap.promise.id === cachedSubgraph.evalCapPromiseId &&
+        evalCap.resolveCellId === cachedSubgraph.evalCapResolveCellId;
+      if (
+        canUseEvalSnap &&
+        cachedSubgraph !== undefined &&
+        cachedSubgraph.postLibEvalState !== undefined &&
+        cachedSubgraph.postLibEvalMods !== undefined
+      ) {
+        flushModules();
+        const curPreState = h.materialize();
+        const curRootEnvRec = getEnvRecordFromState(curPreState, mod.env);
+        const patchedEval = replaceEnvAndRootModInState(
+          cachedSubgraph.postLibEvalState,
+          mod.env,
+          curRootEnvRec,
+          tlaModules[0],
+        );
+        h.restart(patchedEval);
+        syncTlaModulesFromHeap();
+        restoreSubMods(cachedSubgraph.postLibEvalMods);
+      } else if (!libAlreadyEvaluated || m !== rootM) {
+        const recordEvalSnap =
+          !libAlreadyEvaluated &&
+          m === rootM &&
+          subgraphKey !== undefined &&
+          cachedSubgraph === undefined &&
+          recordedPostLibLinkState !== undefined &&
+          recordedPostLibLinkMods !== undefined;
+        let preEvalObjectSize = 0;
+        let preEvalEnvSize = 0;
+        let preEvalRootEnv: Value | undefined;
+        let preRandoms: Value | undefined;
+        let preRandomState: Value | undefined;
+        let preClock: Value | undefined;
+        let preExitCode: Value | undefined;
+        let preJobs: Value | undefined;
+        let unverifiedEvalCrossing = false;
+        if (recordEvalSnap) {
+          flushModules();
+          const preState = h.materialize();
+          preEvalObjectSize = h.objectSize;
+          preEvalEnvSize = h.environmentSize;
+          preEvalRootEnv = getEnvRecordFromState(preState, mod.env);
+          preRandoms = getField(preState, FIELD_RANDOMS);
+          preRandomState = getField(preState, FIELD_RANDOM_STATE);
+          preClock = getField(preState, FIELD_CLOCK);
+          preExitCode = getField(preState, FIELDS.exitCode);
+          preJobs = getField(preState, RM_JOBS_FIELD);
+        }
+        const prevObs = recordEvalSnap
+          ? setCrossingKeyObserver((key) => {
+              if (key.endsWith("@ProgramCode") && !VERIFIED_HOST_OP_SET.has(key)) {
+                unverifiedEvalCrossing = true;
+              }
+            })
+          : undefined;
+        try {
+          const seenEval = new Set<number>();
+          for (let i = 0; i < mod.phases.length; i++) {
+            const p = mod.phases[i];
+            const phaseStr = getString(getFieldOf(p, RM_FIELDS.phase));
+            if (phaseStr !== "evaluation") {
+              throw new TlaStepEngineFallback(`non-evaluation phase ${phaseStr}`);
+            }
+            const targetM = mod.loadedByReqKey.get(
+              getRequestKey(getFieldOf(p, RM_FIELDS.request)),
+            )!;
+            if (seenEval.has(targetM)) continue;
+            seenEval.add(targetM);
+            innerEval(targetM);
+            const targetMod = mods[targetM - 1];
+            if (
+              targetMod.status === "evaluating" &&
+              targetMod.dfsAncestorIndex < mod.dfsAncestorIndex
+            ) {
+              mod.dfsAncestorIndex = targetMod.dfsAncestorIndex;
+              mod.dirty = true;
+            }
+          }
+        } finally {
+          if (recordEvalSnap) setCrossingKeyObserver(prevObs);
+        }
+        if (
+          recordEvalSnap &&
+          subgraphKey !== undefined &&
+          recordedPostLibLinkState !== undefined &&
+          recordedPostLibLinkMods !== undefined &&
+          preEvalRootEnv !== undefined
+        ) {
+          flushModules();
+          const postState = h.materialize();
+          const isPureEval =
+            !unverifiedEvalCrossing &&
+            valuesEqual(getEnvRecordFromState(postState, mod.env), preEvalRootEnv) &&
+            (preRandoms === undefined ||
+              valuesEqual(getField(postState, FIELD_RANDOMS)!, preRandoms)) &&
+            (preRandomState === undefined ||
+              valuesEqual(getField(postState, FIELD_RANDOM_STATE)!, preRandomState)) &&
+            (preClock === undefined || valuesEqual(getField(postState, FIELD_CLOCK)!, preClock)) &&
+            (preExitCode === undefined ||
+              valuesEqual(getField(postState, FIELDS.exitCode)!, preExitCode)) &&
+            (preJobs === undefined || valuesEqual(getField(postState, RM_JOBS_FIELD)!, preJobs));
+          saveRunModuleSubgraphSnapshot(subgraphKey, {
+            entryState,
+            rootFileId: mods[0].fileId,
+            modCount: mods.length,
+            postLibLinkState: recordedPostLibLinkState,
+            postLibLinkMods: recordedPostLibLinkMods,
+            postLibLinkIndex: recordedPostLibLinkIndex,
+            preEvalObjectSize,
+            preEvalEnvSize,
+            rootEnvId: mod.env,
+            evalCapPromiseId: evalCap.promise.id,
+            evalCapResolveCellId: evalCap.resolveCellId,
+            postLibEvalState: isPureEval ? postState : undefined,
+            postLibEvalMods: isPureEval ? snapshotSubMods() : undefined,
+            postEvalObjectSize: h.objectSize,
+            postEvalEnvSize: h.environmentSize,
+          });
+        }
+      }
+
+      // ExecuteModule -> ProgramRunBody natively on the same NativeHeap!
+      const flushed = flushModules();
+      const bodyVal = getFieldOf(mod.node, FIELDS.body);
+      const bodyCodeId = getNumber(getFieldOf(bodyVal, FIELDS.code));
+      const moduleCtx = new NCtx(mod.env, mod.env, constants.noPrivateEnvironment, null, null);
+      const bodyFrag = getHookFragment(
+        natives,
+        "ProgramRunBody@ProgramCode",
+        [h.state, empty, bodyVal],
+        bodyCodeId,
+      );
+      if (bodyFrag === null) {
+        throw new TlaStepEngineFallback(`RunBody ${bodyCodeId} did not compile`);
+      }
+      const bodyResult = runFragment(bodyFrag, [moduleCtx, fromTla(bodyVal)]);
+      if (bodyResult === ABRUPT) {
+        throw new TlaStepEngineFallback(`RunBody ${bodyCodeId} threw`);
+      }
+      syncModulesAfterBody(flushed);
+
+      if (mod.dfsAncestorIndex === myIndex) {
+        for (;;) {
+          const top = evalStack.pop()!;
+          const topMod = mods[top - 1];
+          topMod.status = "evaluated";
+          topMod.cycleRoot = m;
+          topMod.dirty = true;
+          if (top === m) break;
+        }
+      }
+    };
+    innerEval(rootM);
+    flushModules();
+    fulfillCapabilityWithUndefined(evalCap);
+    return evalCap.promise;
+  });
+
   return natives;
 };

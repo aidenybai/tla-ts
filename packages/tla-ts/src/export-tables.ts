@@ -62,20 +62,21 @@ export class ExportTables extends Map<string, number> {
       let remaining = input.readers.length;
       const release = () => {
         if (--remaining !== 0) return;
-        const table = environment.startupValues[index];
-        if (typeof table !== "object" || table.kind !== "Function") return;
         environment.tlcEvalValues.delete(definition.body);
         if (input.kind === "argument") {
           environment.startupValues[index] = undefined;
           environment.deferredStartup.set(definition, "deferred");
           return;
         }
+        const table = environment.startupValues[index];
+        if (typeof table !== "object" || table.kind !== "Function") return;
         const outcomes = createSortedFunction(
           table.domain,
           table.range.map((row) =>
             createRecord([
               ["thrown", applyFunction(row, "thrown")],
               ["changed", applyFunction(row, "changed")],
+              ["returned", applyFunction(row, "returned")],
             ]),
           ),
         );

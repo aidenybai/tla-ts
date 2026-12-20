@@ -23735,8 +23735,11 @@
       "runs": [
         {
           "name": "agrees with Node",
-          "status": "success",
-          "stop": "tla-ts can't keep an object of class builtin in a model's state yet"
+          "status": "error",
+          "correction": "counter's captured count grows at each call, so tla-ts stops after every state within 20 steps.",
+          "failure": [
+            "tla-ts can't check a model whose states never end: an action counts counter's captured count on at each step"
+          ]
         },
         {
           "name": "rejects another result",

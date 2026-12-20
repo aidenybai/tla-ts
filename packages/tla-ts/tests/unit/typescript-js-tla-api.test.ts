@@ -187,6 +187,7 @@ beforeAll(() =>
   Promise.all([
     getOutcome("", "empty.ts"),
     getOutcome("", "empty.ts", true),
+    getCliStackOutcome("", "empty.ts"),
     getBrowserOutcome("", "empty.ts", true),
   ]),
 );
@@ -408,6 +409,34 @@ describe("compile and check a model whose actions Node runs", () => {
   it("rejects another result on a browser's worker", async () => {
     expect(await getBrowserOutcome(getSource(2), "counter.ts", true)).toMatchObject({
       status: "success",
+    });
+  });
+});
+
+describe("run a step's chain of timers within the CLI's stack", () => {
+  const getSource = (count: number) =>
+    `let done = 0;\n\nexport async function run() {\n  await new Promise<void>((resolve) => {\n    let left = ${count};\n    const tick = () => {\n      left--;\n      if (left === 0) resolve();\n      else setTimeout(tick, 0);\n    };\n    setTimeout(tick, 0);\n  });\n  done++;\n}\n\nexport const isFirst = () => done < 1;\n`;
+
+  it("agrees with Node", async () => {
+    expect(
+      runNode(
+        {
+          "chain.ts": getSource(3),
+          "run.mts": `import * as model from "./chain.ts";\nawait model.run();\nconsole.log(model.isFirst());\n`,
+        },
+        "run.mts",
+      ).stdout,
+    ).toBe("false\n");
+    expect(await getCliStackOutcome(getSource(3), "chain.ts")).toMatchObject({
+      status: "invariant-violation",
+      name: "isFirst",
+    });
+  });
+
+  it("runs 9,600 timers in one step", async () => {
+    expect(await getCliStackOutcome(getSource(9600), "chain.ts")).toMatchObject({
+      status: "invariant-violation",
+      name: "isFirst",
     });
   });
 });
@@ -730,7 +759,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
 
   describe("hold an export whose check passes a heap budget on a browser's worker, and check the others", () => {
     const getSource = (isBroken: boolean) =>
-      `export const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push([out.length]);\n  return out.length;\n};\n\nexport const head = (isEmpty: boolean): number => {\n  const items = isEmpty ? ${isBroken ? "undefined" : "[]"} : [1];\n  return (items as number[])[0];\n};\n`;
+      `export const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push([out.length]);\n  return out.length;\n};\n\nexport const head = (isEmpty: boolean): number | undefined => {\n  const items = isEmpty ? ${isBroken ? "undefined" : "[]"} : [1];\n  return (items as number[])[0];\n};\n`;
     const reason =
       "its check ran out of the website's budget of 20000 heap objects and environments";
     const getHeld = (source: string, heldExports: [number, string][]) =>

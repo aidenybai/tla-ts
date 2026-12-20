@@ -14,6 +14,13 @@ import {
   string,
 } from "./code-store";
 import type { CodeDefinition } from "./code-tree";
+import {
+  areModuleUnitsEnabled,
+  hashString,
+  loadCachedDomTablesJson,
+  saveCachedDomTablesJson,
+  UNIT_FORMAT_VERSION,
+} from "./module-unit";
 
 export interface ReactProject {
   isReactJsx: boolean;
@@ -30,6 +37,7 @@ export const DRIVER = {
   fire: "$tlaTsFire",
   view: "$tlaTsView",
   timed: "$tlaTsTimed",
+  act: "$tlaTsAct",
 };
 
 const NAMESPACES = [
@@ -177,7 +185,32 @@ const skipDomStatement = (
   return index;
 };
 
+interface SerializedDomTables {
+  kinds: [string, string[]][];
+  members: [string, string[]][];
+  optional: string[];
+  initials: number[];
+}
+
 export const getDomTablesFromText = (text: string): DomTables => {
+  let domCacheKey: string | undefined;
+  if (areModuleUnitsEnabled() && text.length >= 4096) {
+    domCacheKey = hashString(`dom\0${UNIT_FORMAT_VERSION}\0${text}`);
+    const cached = loadCachedDomTablesJson(domCacheKey);
+    if (cached !== undefined) {
+      try {
+        const parsed = JSON.parse(cached) as SerializedDomTables;
+        return {
+          kinds: new Map(parsed.kinds.map(([k, v]) => [k, new Set(v)])),
+          members: new Map(parsed.members.map(([k, v]) => [k, new Set(v)])),
+          optional: new Set(parsed.optional),
+          initials: parsed.initials,
+        };
+      } catch {
+        // Recompute on corrupt cache file.
+      }
+    }
+  }
   const length = text.length;
   const bodySpans = new Map<string, number[]>();
   const heritage = new Map<string, string[]>();
@@ -519,20 +552,29 @@ export const getDomTablesFromText = (text: string): DomTables => {
     });
     members.set(owner, memberNames);
   }
-  if (hasEscapedString) {
-    return getDomTables(
-      ts.createSourceFile(
-        "lib.dom.d.ts",
-        text,
-        {
-          languageVersion: ts.ScriptTarget.ESNext,
-          jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-        },
-        true,
-      ),
-    );
+  const result: DomTables = hasEscapedString
+    ? getDomTables(
+        ts.createSourceFile(
+          "lib.dom.d.ts",
+          text,
+          {
+            languageVersion: ts.ScriptTarget.ESNext,
+            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+          },
+          true,
+        ),
+      )
+    : { kinds, members, optional, initials };
+  if (domCacheKey !== undefined) {
+    const serialized: SerializedDomTables = {
+      kinds: [...result.kinds.entries()].map(([k, v]) => [k, [...v]]),
+      members: [...result.members.entries()].map(([k, v]) => [k, [...v]]),
+      optional: [...result.optional],
+      initials: [...result.initials],
+    };
+    saveCachedDomTablesJson(domCacheKey, JSON.stringify(serialized));
   }
-  return { kinds, members, optional, initials };
+  return result;
 };
 
 export const getDomTables = (declarations: ts.SourceFile): DomTables => {
@@ -1069,7 +1111,16 @@ export const rethrow = () => {
 const getElements = (node) =>
   node.childNodes.flatMap((child) => (child.nodeType === 1 ? [child, ...getElements(child)] : []));
 
-const getRendered = () => document.body.childNodes.flatMap(getElements);
+const containers = [];
+
+export const createContainer = () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  containers.push(container);
+  return container;
+};
+
+const getRendered = () => getElements(document.body).filter((element) => !containers.includes(element));
 
 const isInLink = (node) =>
   node.nodeType === 1 && ((node.tagName === "A" && node.hasAttribute("href")) || isInLink(node.parentNode));
@@ -1175,7 +1226,10 @@ const getHtml = (node) =>
       ? \`<\${node.tagName.toLowerCase()}>\${node.childNodes.map(getHtml).join("")}</\${node.tagName.toLowerCase()}>\`
       : "";
 
-export const getRenderedHtml = () => document.body.childNodes.map((container) => container.childNodes.map(getHtml).join("")).join("");
+export const getRenderedHtml = () =>
+  document.body.childNodes
+    .map((child) => (containers.includes(child) ? child.childNodes.map(getHtml).join("") : getHtml(child)))
+    .join("");
 `;
 
 const REACT_RUNTIMES = new Set(["react/jsx-runtime", "react/jsx-dev-runtime"]);
@@ -1219,7 +1273,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
@@ -1246,8 +1300,7 @@ const $tlaTsShow = (value) => {
 };
 const ${DRIVER.mount} = (component, props) => {
   $tlaTsEvent = \`mount \${component.name}\${props === undefined ? "" : \` \${$tlaTsShow(props)}\`}\`;
-  const container = document.createElement("div");
-  document.body.appendChild(container);
+  const container = $tlaTsDomContainer();
   const root = $tlaTsCreateRoot(container);
   try {
     $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
@@ -1267,7 +1320,10 @@ const ${DRIVER.fire} = (kind, label, value) => {
   return $tlaTsTakeTimed();
 };
 const ${DRIVER.view} = () => [$tlaTsEvent, $tlaTsDomHtml()];
-const ${DRIVER.timed} = () => $tlaTsTakeTimed();`;
+const ${DRIVER.timed} = () => $tlaTsTakeTimed();
+const ${DRIVER.act} = () => {
+  $tlaTsEvent = "";
+};`;
 
 const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
   if (!ts.isBlock(body)) return [body];
