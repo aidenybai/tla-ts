@@ -3613,6 +3613,10 @@ describe("evaluation errors match TLC", () => {
         "SelectSeq(<<1>>, LAMBDA e: 1) = <<>>",
         "The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Operator LAMBDA>",
       ],
+      [
+        "SelectSeq(<<<<1>>>>, Tail) = <<>>",
+        "The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Java Method: public static tlc2.value.impl.Value tlc2.module.Sequences.Tail(tlc2.value.impl.Value)>",
+      ],
       ["Cardinality(Nat) = 0", "Attempted to compute cardinality of the value\nNat"],
       ...[
         ['"a" + 1 = 0', "Plus", "StringValue"],
