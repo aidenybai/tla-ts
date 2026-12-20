@@ -57,11 +57,11 @@ jobs:
       matrix:
         include:
           - task: build
-            command: pnpm run build && pnpm run publint
+            command: pnpm run publint
           - task: check
             command: pnpm run check
           - task: typecheck
-            command: pnpm run typecheck
+            command: pnpm run typecheck:packages
 
     steps:
       - uses: actions/checkout@v4
@@ -72,6 +72,10 @@ jobs:
           node-version-file: .node-version
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+      - if: matrix.task != 'check'
+        uses: ./.github/actions/build
+        with:
+          save: ${{ matrix.task == 'build' }}
       - run: ${{ matrix.command }}
 
   tests:
@@ -116,7 +120,7 @@ jobs:
           node-version-file: .node-version
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
+      - uses: ./.github/actions/build
       - run: pnpm --filter @tla-ts/conformance conformance --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
         env:
           CONFORMANCE_FILTERS: ${{ needs.plan.outputs.conformance-filters }}
