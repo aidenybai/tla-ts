@@ -5016,7 +5016,7 @@ export const specialize = (
                         ["kind", string("async")],
                         ["capability", applyStatic1(TEXT_VAL, "cap")],
                         ["f", "f"],
-                        ["this", dot(dot("s", "callers"), "this")],
+                        ["this", apply("CallerThis", ["cap.s"])],
                       ]),
                       apply(`AsyncBody${suffix}`, ["cap.s", "f", "ctx", "args"]),
                     ]),

@@ -1456,6 +1456,7 @@ const STACK_DEFINITIONS = [
      /\\ O(s, frame.f).slots.kind = "normal" /\\ IsAgentCallChain(s, frame.next))`,
   `PushFrame(s, f, this, args, isNew, site) ==
   [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers]]`,
+  `CallerThis(s) == s.callers.this`,
   `DataOnChain(s, o, k) ==
   IF o = Null THEN Absent
   ELSE IF O(s, o).class = "proxy" THEN Undefined
