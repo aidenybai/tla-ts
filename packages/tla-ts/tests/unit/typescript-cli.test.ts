@@ -2341,6 +2341,284 @@ export async function refuse(flag: boolean): Promise<void> {
     });
   });
 
+  describe("checks each public method of an exported class as a step of one instance", () => {
+    const getModel = (undo: string) =>
+      `export class History {
+  private entries: string[] = [];
+  private index = 0;
+  push(entry: "a" | "b"): void {
+    if (this.entries.length === 2) this.entries.shift();
+    this.entries.push(entry);
+    this.index = this.entries.length - 1;
+  }
+  undo(): void {
+    if (${undo}) this.index -= 1;
+  }
+  current(): string {
+    return this.entries.length === 0 ? "" : this.entries[this.index].toUpperCase();
+  }
+}
+`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { History } from "./history.ts"; const history = new History(); history.push("a"); history.undo(); history.current();',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it("agrees with Node where a method throws a TypeError after other calls", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "history.ts"), getModel("this.index >= 0"));
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+      expect(runInNode(directory).stderr).toContain(fault);
+      const result = runCli(directory, ["history.ts"]);
+      expect(result.status).toBe(14);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+      expect(result.stdout).toContain("State 3: <History_undo line ");
+      expect(result.stdout).toContain('History$this = [index |-> -1, entries |-> <<"a">>]');
+    });
+
+    it("passes a class whose methods keep its instance consistent", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "history.ts"), getModel("this.index > 0"));
+      expect(runInNode(directory).status).toBe(0);
+      const result = runCli(directory, ["history.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    const getBag = (refused: string) =>
+      `export class Bag {
+  private items: number[] = [];
+  private limit: number;
+  constructor(limit: 0 | 1 | 2) {
+    if (${refused}) throw new RangeError("limit must be positive");
+    this.limit = limit;
+  }
+  add(item: 1 | 2): void {
+    if (this.items.length < this.limit) this.items.push(item);
+  }
+}
+`;
+
+    it("starts a state for each argument list its constructor accepts", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "bag.ts"), getBag("limit === 0"));
+      const result = runCli(directory, ["bag.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Finished computing initial states: 2 distinct states");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("leaves out an optional parameter of its constructor, and calls no method of a class whose required one it can't list", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "options.ts"),
+        `export class Counter {
+  private count = 0;
+  private limit: number;
+  constructor(limit: 1 | 2, options?: {}) {
+    this.limit = options === undefined ? limit : limit;
+  }
+  bump(): void {
+    if (this.count < this.limit) this.count += 1;
+  }
+}
+export class Logger {
+  private lines = 0;
+  constructor(options: {}) {
+    this.lines = options === undefined ? 0 : 0;
+  }
+  log(): void {
+    if (this.lines < 1) this.lines += 1;
+  }
+}
+`,
+      );
+      const result = runCli(directory, ["options.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls new Counter without options: {} isn't finite: use a union of literals, or records, tuples, and sets of them\ntla-ts calls no Logger.log: tla-ts can't choose every value of the parameter options of new Logger: {} isn't finite: use a union of literals, or records, tuples, and sets of them\n",
+      );
+      expect(result.stdout).toContain("5 distinct states found");
+    });
+
+    it("calls no method of a class whose constructor takes a value that only the loaded module builds", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "issues.ts"),
+        `export class Issue {
+  readonly code: number;
+  private constructor(code: number) {
+    this.code = code;
+  }
+  static of(code: number): Issue {
+    return new Issue(code);
+  }
+}
+export class Report {
+  private issue: Issue;
+  constructor(issue: Issue) {
+    this.issue = issue;
+  }
+  getCode(): number {
+    return this.issue.code;
+  }
+}
+export class Draft {
+  private count = 0;
+  constructor(issue?: Issue) {
+    this.count = issue === undefined ? 0 : 1;
+  }
+  bump(): void {
+    if (this.count < 2) this.count += 1;
+  }
+}
+`,
+      );
+      const result = runCli(directory, ["issues.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls new Draft without issue: only the loaded module can build Issue := new Issue(code), Issue.of(code)\ntla-ts calls no Report.getCode: tla-ts can't choose every value of the parameter issue of new Report: only the loaded module can build Issue := new Issue(code), Issue.of(code)\n",
+      );
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("calls no method of a class whose constructor takes a callback, which only the loaded module builds", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "relays.ts"),
+        `export class Relay {
+  private count = 0;
+  private run: (event: 0 | 1) => boolean;
+  constructor(run: (event: 0 | 1) => boolean) {
+    this.run = run;
+  }
+  send(): void {
+    if (this.run(0) && this.count < 1) this.count += 1;
+  }
+}
+export class Timer {
+  private ticks = 0;
+  private onTick: ((tick: 0 | 1) => boolean) | undefined;
+  constructor(onTick?: (tick: 0 | 1) => boolean) {
+    this.onTick = onTick;
+  }
+  tick(): void {
+    if (this.ticks < 1) this.ticks += 1;
+    this.onTick?.(1);
+  }
+}
+`,
+      );
+      const result = runCli(directory, ["relays.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls new Timer without onTick: only the loaded module can build callbacks as tables of their first argument\ntla-ts calls no Relay.send: tla-ts can't choose every value of the parameter run of new Relay: only the loaded module can build callbacks as tables of their first argument\n",
+      );
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("fails where an async method rejects with a fault after another step, as Node does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "pool.ts"),
+        `export class Pool {
+  private items: { size: number }[] = [];
+  async add(): Promise<void> {
+    if (this.items.length < 1) this.items.push({ size: 1 });
+  }
+  async last(): Promise<number> {
+    return this.items.length === 1 ? this.items[1].size : 0;
+  }
+}
+`,
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            'import { Pool } from "./pool.ts"; const pool = new Pool(); await pool.add(); await pool.last();',
+          ],
+          { cwd: directory, encoding: "utf8" },
+        ).stderr,
+      ).toContain(fault);
+      const result = runCli(directory, ["pool.ts"]);
+      expect(result.stdout).not.toContain("tla-ts calls no Pool");
+      expect(result.status).toBe(14);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+      expect(result.stdout).toContain("Pool$this = [items |-> <<[size |-> 1]>>]");
+    });
+
+    it("fails where its constructor throws a fault for one argument, as Node does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "gauge.ts"),
+        `export class Gauge {
+  private level: number;
+  constructor(scale: 1 | 2) {
+    const units: Record<number, { size: number }> = { 1: { size: 10 } };
+    this.level = units[scale].size;
+  }
+  raise(): void {
+    if (this.level < 11) this.level += 1;
+  }
+}
+`,
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            'import { Gauge } from "./gauge.ts"; new Gauge(1); new Gauge(2);',
+          ],
+          { cwd: directory, encoding: "utf8" },
+        ).stderr,
+      ).toContain(fault);
+      const result = runCli(directory, ["gauge.ts"]);
+      expect(result.status).toBe(10);
+      const lines = result.stdout.split("\n");
+      expect(lines.filter((line) => line === `"new Gauge throws: ${fault}"`)).toHaveLength(1);
+      expect(
+        lines.filter((line) => line === '[function |-> "new Gauge", arguments |-> <<2>>]'),
+      ).toHaveLength(1);
+      expect(result.stdout).toContain(
+        `"new Gauge throws: ${fault}"\n[function |-> "new Gauge", arguments |-> <<2>>]`,
+      );
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+
+    it("fails with -strictThrows where its constructor throws for any argument", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "bag.ts"), getBag("limit === 0"));
+      const result = runCli(directory, ["-strictThrows", "bag.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(
+        '"new Bag throws: limit must be positive"\n[function |-> "new Bag", arguments |-> <<0>>]',
+      );
+    });
+
+    it("fails where every call of its constructor throws", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "bag.ts"), getBag("limit >= 0"));
+      const result = runCli(directory, ["bag.ts"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't call a method of Bag, as every call of new Bag throws",
+      );
+    });
+  });
+
   describe("prints a GitHub annotation for each failing export with -github", () => {
     it("points at the export's own file and line, through a re-export", () => {
       const directory = copyFixtures("passing");
