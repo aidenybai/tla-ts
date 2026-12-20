@@ -37,6 +37,7 @@ export interface SetValue {
   hash: number;
   fingerprint: number;
   flags: number;
+  fpCache: number;
   costNode?: number;
 }
 
@@ -55,6 +56,7 @@ export interface FunctionValue {
   functionClass: "tuple" | "record" | undefined;
   shape: number;
   flags: number;
+  fpCache: number;
   costModel?: ValueCostModel;
 }
 
@@ -280,6 +282,7 @@ export interface SharedParts {
 }
 
 export abstract class LazyRangeFunction {
+  fpCache = 0;
   abstract getSharedParts(): SharedParts | undefined;
 }
 
@@ -300,6 +303,20 @@ export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
 export const CLOCK_BITS = REJECTION_BITS + PAGE_SIZE / 32;
 export const EDGE_STARTS = CLOCK_BITS + PAGE_SIZE / 32;
+
+const hasClassBits = (edges: Int32Array) => {
+  for (let word = PROMISE_BITS; word < CLOCK_BITS; word++) {
+    if (edges[word] !== 0) return true;
+  }
+  return false;
+};
+
+const hasAnyMaterializedRecord = (records: (Value | undefined)[]) => {
+  for (let index = 0; index < records.length; index++) {
+    if (records[index] !== undefined) return true;
+  }
+  return false;
+};
 
 const hasRejectionBits = (edges: Int32Array) => {
   for (let word = REJECTION_BITS; word < CLOCK_BITS; word++) {
@@ -324,6 +341,7 @@ export class CanonicalPage implements FunctionValue {
   functionClass: FunctionValue["functionClass"] = "tuple";
   shape = 0;
   flags = VALUE_CANONICAL | VALUE_PAGE;
+  fpCache = 0;
   edges: Int32Array;
   locations: (number[] | Int32Array | undefined)[];
   plans: (Int32Array | undefined)[];
@@ -337,6 +355,8 @@ export class CanonicalPage implements FunctionValue {
   origin: CanonicalPage | undefined = undefined;
   hasRejection: boolean;
   hasClock: boolean;
+  hasClassBits: boolean;
+  hasMaterializedRecords: boolean;
 
   constructor(
     edges: Int32Array,
@@ -363,6 +383,8 @@ export class CanonicalPage implements FunctionValue {
     this.writtenSlots = writtenSlots;
     this.hasRejection = hasRejectionBits(edges);
     this.hasClock = hasClockBits(edges);
+    this.hasClassBits = hasClassBits(edges);
+    this.hasMaterializedRecords = hasAnyMaterializedRecord(records);
   }
 
   get range(): Value[] {
@@ -370,6 +392,7 @@ export class CanonicalPage implements FunctionValue {
     const made = this.records.map((record, slot) => record ?? makePageRecord(this, slot));
     this.records = made;
     this.made = made;
+    this.hasMaterializedRecords = made.length > 0;
     return made;
   }
 }
@@ -381,6 +404,7 @@ const makePageRecord = (page: CanonicalPage, slot: number): Value => {
   const record =
     page.origin === undefined ? page.makeRecord(page, slot) : getPageRecord(page.origin, slot);
   page.records[slot] = record;
+  page.hasMaterializedRecords = true;
   if ((page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(record);
   if ((page.flags & VALUE_MARK_ON_BUILD) !== 0) markNormalized(record);
   return record;
@@ -619,6 +643,7 @@ export const getPrintedCopy = (value: Value): Value => {
         range,
         hash: 0,
         fingerprint: 0,
+        fpCache: 0,
         writtenKeys: keys === value.domain ? undefined : keys,
       };
 };
@@ -1034,9 +1059,18 @@ export const hashUniqueString = (text: string): number => {
   return h;
 };
 
+const uniqueStringIndexCache = new WeakMap<
+  readonly string[],
+  { readonly len: number; readonly slots: Int32Array | null }
+>();
+
 export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | undefined => {
   const len = texts.length;
   if (len === 0) return undefined;
+  const cached = uniqueStringIndexCache.get(texts);
+  if (cached !== undefined && cached.len === len) {
+    return cached.slots ?? undefined;
+  }
   let cap = 16;
   const needed = len * 2;
   while (cap < needed) cap <<= 1;
@@ -1051,10 +1085,14 @@ export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | u
         slots[slot] = i + 1;
         break;
       }
-      if (texts[entry - 1] === text) return undefined;
+      if (texts[entry - 1] === text) {
+        uniqueStringIndexCache.set(texts, { len, slots: null });
+        return undefined;
+      }
       slot = (slot + 1) & mask;
     }
   }
+  uniqueStringIndexCache.set(texts, { len, slots });
   return slots;
 };
 
@@ -1831,6 +1869,7 @@ class SortedSet implements SetValue {
   hash = 0;
   fingerprint = 0;
   flags = 0;
+  fpCache = 0;
 
   constructor(elements: Value[]) {
     this.elements = elements;
@@ -1856,6 +1895,7 @@ class SortedFunction implements FunctionValue {
   functionClass: FunctionValue["functionClass"] = undefined;
   shape = 0;
   flags = 0;
+  fpCache = 0;
 
   constructor(domain: Value[], range: Value[]) {
     this.domain = domain;
@@ -2159,6 +2199,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   }
   if (isModelValue(left) || isModelValue(right)) {
     if (left.kind === "LazyFunction") toFiniteFunction(left);
+    if (left.kind !== "MixedSet" && left.kind !== "Operator" && isLazySet(left)) toFiniteSet(left);
     if (left.kind === "Function" && left.functionClass === "tuple") toFunctionRecord(left);
     checkModelValueTypes(left, right, true);
     return isModelValue(left) && isModelValue(right) && left.name === right.name;
@@ -2727,10 +2768,6 @@ const compareOrEqualLikeTlc = (left: Value, right: Value, isEquality: boolean): 
   if (left.kind === "Operator") {
     throw createAttemptError(describeOperatorComparison, isEquality, left, right);
   }
-  if (left === right) {
-    compareWithItself(left, isEquality);
-    return 0;
-  }
   if (isFunctionValue(left)) return compareFunctionLikeTlc(left, right, isEquality);
   return compareSetLikeTlc(left, right, isEquality);
 };
@@ -2867,6 +2904,7 @@ const markNormalizedWithin = (
   const flags = value.flags;
   if ((flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
     value.flags |= VALUE_MARK_ON_BUILD;
+    if (!value.hasMaterializedRecords) return pending;
     const records = value.records;
     for (let index = 0; index < records.length; index++) {
       const record = records[index];
@@ -3026,6 +3064,7 @@ const normalizeChildrenWithin = (
       }
       if ((flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
+        if (!value.hasMaterializedRecords) return pending;
         const records = value.records;
         const isDirect = setTrace.sets === undefined && depth + 1 < MAXIMUM_MARK_DEPTH;
         for (let index = 0; index < records.length; index++) {
@@ -4035,6 +4074,8 @@ const describeUnenumerableUnionSet = (set: Value, index: number, union: UnionVal
 
 const getUnionSet = (set: Value, index: number, union: UnionValue) => {
   if (isTlcEnumerable(set)) return set;
+  // TLC's UnionValue.Enumerator checks the first set as elements() opens it, so the failure names the union as its source.
+  if (index === 0) setTrace.sets?.push(union);
   throw createAttemptError(describeUnenumerableUnionSet, set, index, union);
 };
 
@@ -6119,6 +6160,12 @@ const someOpenedElement = (
       return someSubset(getSubsetBase(value), visit, value.cost?.node);
     }
   }
+  if (value.kind === "Interval") {
+    for (let element = value.low; element <= value.high; element++) {
+      if (visit(element)) return true;
+    }
+    return false;
+  }
   if (value.kind !== "SetOperation") return getUnboundedElements(value).some(visit);
   if (value.operator === "\\cup") {
     if (!isTlcEnumerable(value.left) || !isTlcEnumerable(value.right)) {
@@ -7636,7 +7683,12 @@ export const getDomain = (functionValue: Value): Value => {
   const interval = getDomainInterval(finite.domain);
   if (interval) return interval;
   const set = createSortedSet(finite.domain);
-  if (finite.functionClass === "record") {
+  if (
+    finite.functionClass === "record" &&
+    finite.hash === 0 &&
+    finite.fingerprint === 0 &&
+    (finite.flags & VALUE_DEEPLY_NORMALIZED) === 0
+  ) {
     if (finite.writtenKeys) set.writtenElements = finite.writtenKeys;
     return set;
   }
@@ -8406,6 +8458,20 @@ const getPageFingerprint = (page: CanonicalPage) => {
   return fingerprint;
 };
 
+export const getFunctionKeyHashMuls = (fn: FunctionValue): Int32Array | undefined =>
+  fn.shape > 0
+    ? shapeKeyHashMuls[fn.shape]
+    : fn.functionClass === "tuple" && fn.domain.length <= TUPLE_KEY_LIMIT
+      ? TUPLE_KEY_HASH_MULS
+      : undefined;
+
+export const getFunctionKeyFingerprintMuls = (fn: FunctionValue): Int32Array | undefined =>
+  fn.shape > 0
+    ? shapeKeyFingerprintMuls[fn.shape]
+    : fn.functionClass === "tuple" && fn.domain.length <= TUPLE_KEY_LIMIT
+      ? TUPLE_KEY_FINGERPRINT_MULS
+      : undefined;
+
 const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
     return getPageFingerprint(value);
@@ -8954,7 +9020,13 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
       return writeParenthesized(writer, value.right, isStrict, isParenthesizedOperand(value.right));
     case "FilteredSet":
       writeText(writer, value.source ? `{${value.source.names} \\in ` : "{x \\in ");
-      writeInner(writer, value.base, isStrict, false);
+      // TLC's SetPredValue#convertAndCache replaces inVal, which toString prints, with the filtered elements.
+      writeInner(
+        writer,
+        value.isCached && value.enumerated ? value.enumerated : value.base,
+        isStrict,
+        false,
+      );
       return writeText(
         writer,
         value.source ? ` : <expression ${value.source.predicate}> }` : " : ...}",

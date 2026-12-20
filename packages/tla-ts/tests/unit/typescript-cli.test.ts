@@ -850,6 +850,23 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       expect(result.stdout).not.toContain("tla-ts can't check");
     });
 
+    it("notes a boolean export with parameters in a model with state, which it checks only for a throw", () => {
+      const result = check(
+        "balances.ts",
+        'let balances = { alice: 2, bob: 2 };\nexport const transfer = (from: "alice" | "bob", to: "alice" | "bob", amount: 1 | 2) => {\n  if (balances[to] + amount > 6) return;\n  balances[from] -= amount;\n  balances[to] += amount;\n};\nexport const nonNeg = (who: "alice" | "bob") => balances[who] >= 0;\n',
+      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts checks nonNeg only for a throw: it returns a boolean but takes parameters, and only a function with none is an invariant",
+      );
+    });
+
+    it("notes no boolean export with parameters in a module without state", () => {
+      const result = check("even.ts", "export const isEven = (value: 1 | 2) => value % 2 === 0;\n");
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("only for a throw");
+    });
+
     it("counts the exports that it calls where it calls some", () => {
       const result = check(
         "partial.ts",
@@ -3775,6 +3792,27 @@ export async function refuse(flag: boolean): Promise<void> {
       expect(runNodeModel(directory)).toBe("false");
       expect(runCli(directory, ["model.cjs"]).stdout).toContain("No error has been found");
     });
+
+    it.each([["exports"], ["module.exports"]])(
+      "shows the module's bindings in a trace where %s holds only named function expressions",
+      (target) => {
+        const directory = copyFixtures("passing");
+        const getNamed = (limit: number) =>
+          getModel(
+            limit,
+            `${target}.tick = function step() {\n  tick();\n};\n${target}.isBounded = function bounded() {\n  return isBounded();\n};`,
+          );
+        writeFileSync(join(directory, "model.cjs"), getNamed(3));
+        expect(runNodeModel(directory)).toBe("true");
+        const result = runCli(directory, ["model.cjs"]);
+        expect(result.stdout).toContain("Error: Invariant isBounded is violated.");
+        expect(result.stdout).toContain("\ncount = 3\n");
+        expect(result.stdout).not.toContain("_ALIASEvalError");
+        writeFileSync(join(directory, "model.cjs"), getNamed(4));
+        expect(runNodeModel(directory)).toBe("false");
+        expect(runCli(directory, ["model.cjs"]).stdout).toContain("No error has been found");
+      },
+    );
 
     it.each([["exports"], ["module.exports"]])(
       "checks in every state a check that reads %s, with -strictThrows",

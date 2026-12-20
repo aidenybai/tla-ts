@@ -1,6 +1,7 @@
 import type { PreparedModule } from "./tlc/order";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
+import type { ProveOptions } from "./prover/prove";
 import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
 
 export interface CompileOptions {
@@ -24,15 +25,26 @@ export interface CompiledSpec {
 
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
-  { readonly source: string; readonly config: string }
+  { readonly source: string; readonly config: string; readonly program: CompileOptions }
 >();
 
 export const markAcceptedCompiledSpec = (
   preparedModules: readonly PreparedModule[],
   source: string,
   config: string,
+  program: CompileOptions,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, { source, config });
+  acceptedCompiledSpecs.set(preparedModules, { source, config, program });
+};
+
+const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
+  Array.isArray(value);
+
+/** The TypeScript that compile() compiled into a spec that prove() is given, by the spec's source and prepared modules. */
+export const getCompiledProgram = (spec: ProveOptions): CompileOptions | undefined => {
+  if (!("preparedModules" in spec) || !isPreparedModules(spec.preparedModules)) return undefined;
+  const accepted = acceptedCompiledSpecs.get(spec.preparedModules);
+  return accepted?.source === spec.source ? accepted.program : undefined;
 };
 
 export const isAcceptedCompiledSpec = (

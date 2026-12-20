@@ -1169,6 +1169,185 @@ const canUseCorePreludeWithImports = (sourceFile: ts.SourceFile): boolean => {
   return true;
 };
 
+const isSimplePrimitiveTypeNode = (node: ts.TypeNode | undefined): boolean => {
+  if (node === undefined) return false;
+  switch (node.kind) {
+    case SK.BooleanKeyword:
+    case SK.NumberKeyword:
+    case SK.StringKeyword:
+    case SK.VoidKeyword:
+    case SK.UndefinedKeyword:
+    case SK.NullKeyword:
+    case SK.NeverKeyword:
+    case SK.BigIntKeyword:
+      return true;
+    case SK.LiteralType: {
+      const lit = (node as ts.LiteralTypeNode).literal;
+      return (
+        lit.kind === SK.TrueKeyword ||
+        lit.kind === SK.FalseKeyword ||
+        lit.kind === SK.NullKeyword ||
+        ts.isNumericLiteral(lit) ||
+        ts.isStringLiteral(lit) ||
+        (ts.isPrefixUnaryExpression(lit) &&
+          (lit.operator === SK.MinusToken || lit.operator === SK.PlusToken) &&
+          ts.isNumericLiteral(lit.operand))
+      );
+    }
+    case SK.ParenthesizedType:
+      return isSimplePrimitiveTypeNode((node as ts.ParenthesizedTypeNode).type);
+    case SK.UnionType:
+      return (node as ts.UnionTypeNode).types.every(isSimplePrimitiveTypeNode);
+    case SK.TupleType:
+      return (node as ts.TupleTypeNode).elements.every((el) =>
+        ts.isNamedTupleMember(el)
+          ? el.dotDotDotToken === undefined &&
+            el.questionToken === undefined &&
+            isSimplePrimitiveTypeNode(el.type)
+          : !ts.isRestTypeNode(el) && !ts.isOptionalTypeNode(el) && isSimplePrimitiveTypeNode(el),
+      );
+    case SK.TypeLiteral:
+      return (node as ts.TypeLiteralNode).members.every(
+        (m) =>
+          ts.isPropertySignature(m) &&
+          m.questionToken === undefined &&
+          (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name)) &&
+          isSimplePrimitiveTypeNode(m.type),
+      );
+    default:
+      return false;
+  }
+};
+
+const hasValueReturnInBlock = (body: ts.Block): boolean => {
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found || node.kind <= SK.LastToken) return;
+    if (isFunctionLike(node) || isClassLike(node)) return;
+    if (isReturnStatement(node)) {
+      if (node.expression !== undefined) found = true;
+      return;
+    }
+    forEachChild(node, visit);
+  };
+  for (const stmt of body.statements) visit(stmt);
+  return found;
+};
+
+const hasDirectCountedMutation = (body: ts.ConciseBody): boolean => {
+  let hasMutation = false;
+  const visit = (node: ts.Node): void => {
+    if (hasMutation || node.kind <= SK.LastToken) return;
+    if (isFunctionLike(node) || isClassLike(node)) return;
+    if (
+      isForInStatement(node) ||
+      ((isPrefixUnaryExpression(node) || isPostfixUnaryExpression(node)) &&
+        (node.operator === SK.PlusPlusToken || node.operator === SK.MinusMinusToken)) ||
+      (isBinaryExpression(node) &&
+        (node.operatorToken.kind === SK.PlusEqualsToken ||
+          node.operatorToken.kind === SK.MinusEqualsToken))
+    ) {
+      hasMutation = true;
+      return;
+    }
+    forEachChild(node, visit);
+  };
+  if (isBlock(body)) {
+    for (const stmt of body.statements) visit(stmt);
+  } else {
+    visit(body);
+  }
+  return hasMutation;
+};
+
+const canUseCorePreludeForPrimitiveExports = (sourceFile: ts.SourceFile): boolean => {
+  if (sourceFile.typeReferenceDirectives.length > 0) return false;
+  if (/\.[jt]sx$/.test(sourceFile.fileName)) return false;
+  if (sourceFile.text.includes("@symmetric")) return false;
+  let exportedCount = 0;
+  const isSafePrimitiveFunction = (
+    fn: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
+  ): boolean => {
+    if (fn.body === undefined) return false;
+    if (hasModifierKind(fn, SK.AsyncKeyword)) return false;
+    if ("asteriskToken" in fn && fn.asteriskToken !== undefined) return false;
+    if (fn.typeParameters !== undefined && fn.typeParameters.length > 0) return false;
+    for (let i = 0; i < fn.parameters.length; i++) {
+      const p = fn.parameters[i];
+      if (
+        p.dotDotDotToken !== undefined ||
+        p.questionToken !== undefined ||
+        p.initializer !== undefined ||
+        !isIdentifier(p.name) ||
+        !isSimplePrimitiveTypeNode(p.type)
+      ) {
+        return false;
+      }
+    }
+    if (fn.type !== undefined) {
+      if (!isSimplePrimitiveTypeNode(fn.type)) return false;
+    } else if (!isBlock(fn.body) || hasValueReturnInBlock(fn.body)) {
+      return false;
+    }
+    if (hasDirectCountedMutation(fn.body)) return false;
+    return true;
+  };
+  for (let i = 0; i < sourceFile.statements.length; i++) {
+    const statement = sourceFile.statements[i];
+    if (isImportDeclaration(statement)) {
+      const specifier = statement.moduleSpecifier;
+      if (!isStringLiteral(specifier) || specifier.text.endsWith(".json")) return false;
+      continue;
+    }
+    if (
+      isImportEqualsDeclaration(statement) ||
+      isExportAssignment(statement) ||
+      isExportDeclaration(statement) ||
+      isModuleDeclaration(statement) ||
+      hasModifierKind(statement, SK.DefaultKeyword)
+    ) {
+      return false;
+    }
+    const isExported = hasModifierKind(statement, SK.ExportKeyword);
+    if (!isExported) {
+      if (isClassDeclaration(statement)) return false;
+      continue;
+    }
+    if (hasModifierKind(statement, SK.DeclareKeyword)) return false;
+    if (isFunctionDeclaration(statement)) {
+      if (statement.name === undefined || /^use[A-Z0-9]/.test(statement.name.text)) return false;
+      if (!isSafePrimitiveFunction(statement)) return false;
+      exportedCount++;
+      continue;
+    }
+    if (isVariableStatement(statement)) {
+      for (const decl of statement.declarationList.declarations) {
+        if (
+          !isIdentifier(decl.name) ||
+          /^use[A-Z0-9]/.test(decl.name.text) ||
+          decl.type !== undefined ||
+          decl.initializer === undefined ||
+          !(isArrowFunction(decl.initializer) || isFunctionExpression(decl.initializer)) ||
+          !isSafePrimitiveFunction(decl.initializer)
+        ) {
+          return false;
+        }
+        exportedCount++;
+      }
+      continue;
+    }
+    if (
+      isTypeAliasDeclaration(statement) ||
+      isInterfaceDeclaration(statement) ||
+      isEnumDeclaration(statement)
+    ) {
+      continue;
+    }
+    return false;
+  }
+  return exportedCount > 0;
+};
+
 const tryCreateFastProgram = (
   root: string,
   rootText: string,
@@ -1186,7 +1365,13 @@ const tryCreateFastProgram = (
     { languageVersion: ts.ScriptTarget.ESNext, jsDocParsingMode: ts.JSDocParsingMode.ParseAll },
     system,
   );
-  if (isImportCandidate && !canUseCorePreludeWithImports(rootFile)) return undefined;
+  if (
+    isImportCandidate &&
+    !canUseCorePreludeWithImports(rootFile) &&
+    !canUseCorePreludeForPrimitiveExports(rootFile)
+  ) {
+    return undefined;
+  }
   const preludeFile = ts.createSourceFile(
     CORE_PRELUDE.path,
     CORE_PRELUDE.text,
@@ -1447,6 +1632,30 @@ export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptio
   ignoreDeprecations: "6.0",
 });
 
+export const hasCheckedImport = (literal: ts.StringLiteralLike, entry: string, target: string) => {
+  const program = runProjects?.get(entry.replaceAll("\\", "/"))?.program;
+  if (program === undefined || program.getProjectReferences() !== undefined) return false;
+  const file = literal.getSourceFile();
+  if (
+    program.getSourceFile(file.fileName) !== file ||
+    isTypeImport(literal) ||
+    program.getModeForUsageLocation(file, literal) !== ts.ModuleKind.ESNext
+  ) {
+    return false;
+  }
+  // HACK: TypeScript omits getResolvedModule from the public Program interface.
+  const getResolvedModule: (
+    source: ts.SourceFile,
+    specifier: string,
+    mode: ts.ResolutionMode,
+  ) => ts.ResolvedModuleWithFailedLookupLocations | undefined = Reflect.get(
+    program,
+    "getResolvedModule",
+  );
+  const resolved = getResolvedModule(file, literal.text, ts.ModuleKind.ESNext)?.resolvedModule;
+  return resolved?.extension === ts.Extension.Ts && resolved.resolvedFileName === target;
+};
+
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
@@ -1703,6 +1912,12 @@ interface ReusableProgram {
   readonly library: Library;
   readonly isHost: boolean;
   readonly program: ts.Program;
+  readonly pkgJsons: ReadonlyMap<string, string | undefined>;
+  readonly resolutionCache: ts.ModuleResolutionCache;
+  readonly nodeModulesResolutions: ReadonlyMap<
+    ts.SourceFile,
+    readonly ts.ResolvedModuleWithFailedLookupLocations[]
+  >;
 }
 
 let lastReusableProgram: ReusableProgram | undefined;
@@ -1795,9 +2010,10 @@ const createRootsProgram = (
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
   if (
     libraries === undefined &&
-    project !== undefined &&
+    ts.sys !== undefined &&
+    (project !== undefined || !system.isHost) &&
     roots.length === 1 &&
-    project.projectReferences === undefined
+    project?.projectReferences === undefined
   ) {
     const root = roots[0];
     const rootText = root === source?.path ? source.text : system.readFile(root);
@@ -1839,15 +2055,43 @@ const createRootsProgram = (
         getCurrentDirectory: system.getCurrentDirectory,
       };
   const optionsKey = JSON.stringify(options);
-  const reusedOldProgram =
+  const reusedEntry =
     !system.isHost &&
     project?.projectReferences === undefined &&
     lastReusableProgram !== undefined &&
     lastReusableProgram.optionsKey === optionsKey &&
     lastReusableProgram.library === library &&
     lastReusableProgram.isHost === system.isHost
-      ? lastReusableProgram.program
+      ? lastReusableProgram
       : undefined;
+  const reusedOldProgram = reusedEntry?.program;
+  let canReuseNodeModulesResolutions = false;
+  if (reusedEntry !== undefined && reusedEntry.nodeModulesResolutions.size > 0) {
+    canReuseNodeModulesResolutions = true;
+    for (const [pkgPath, prevText] of reusedEntry.pkgJsons) {
+      if (host.readFile(pkgPath) !== prevText) {
+        canReuseNodeModulesResolutions = false;
+        break;
+      }
+    }
+  }
+  const trackedPkgJsons = !system.isHost ? new Map<string, string | undefined>() : undefined;
+  const trackedNodeModulesResolutions = !system.isHost
+    ? new Map<ts.SourceFile, readonly ts.ResolvedModuleWithFailedLookupLocations[]>()
+    : undefined;
+  const trackedHost: ts.CompilerHost =
+    trackedPkgJsons === undefined
+      ? host
+      : {
+          ...host,
+          readFile: (fileName) => {
+            const content = host.readFile(fileName);
+            if (fileName.endsWith("/package.json") && !trackedPkgJsons.has(fileName)) {
+              trackedPkgJsons.set(fileName, content);
+            }
+            return content;
+          },
+        };
   const rootNames = new Map(roots.map((root) => [system.resolvePath(root), root]));
   const getExpectedJsDocMode = (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) =>
     typeof languageVersion === "object"
@@ -1933,6 +2177,9 @@ const createRootsProgram = (
     system.getCurrentDirectory(),
     (fileName) => fileName,
     options,
+    canReuseNodeModulesResolutions && reusedEntry !== undefined
+      ? reusedEntry.resolutionCache.getPackageJsonInfoCache()
+      : undefined,
   );
   const programHost: ts.CompilerHost & SourceRedirectingHost = {
     ...host,
@@ -1945,17 +2192,21 @@ const createRootsProgram = (
             jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
           }
         : given;
-      const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
-      const shared = runFiles?.get(key);
-      if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {
-        return shared;
+      if (runFiles !== undefined) {
+        const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
+        const shared = runFiles.get(key);
+        if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {
+          return shared;
+        }
+        const file = getSourceFile(fileName, languageVersion);
+        if (file !== undefined) runFiles.set(key, file);
+        return file;
       }
-      const file = getSourceFile(fileName, languageVersion);
-      if (file !== undefined) runFiles?.set(key, file);
-      return file;
+      return getSourceFile(fileName, languageVersion);
     },
     fileExists: (fileName) => fileName === source?.path || host.fileExists(fileName),
-    readFile: (fileName) => (fileName === source?.path ? source.text : host.readFile(fileName)),
+    readFile: (fileName) =>
+      fileName === source?.path ? source.text : trackedHost.readFile(fileName),
     resolveModuleNameLiterals:
       libraries === undefined || !system.isHost
         ? (
@@ -1965,13 +2216,34 @@ const createRootsProgram = (
             resolutionOptions,
             containingSourceFile,
           ) => {
-            return literals.map((literal) => {
+            if (
+              canReuseNodeModulesResolutions &&
+              containingFile.includes("/node_modules/") &&
+              reusedEntry !== undefined
+            ) {
+              const cachedRes = reusedEntry.nodeModulesResolutions.get(containingSourceFile);
+              if (cachedRes !== undefined && cachedRes.length === literals.length) {
+                let valid = true;
+                for (let i = 0; i < cachedRes.length; i++) {
+                  const rm = cachedRes[i].resolvedModule;
+                  if (rm !== undefined && !host.fileExists(rm.resolvedFileName)) {
+                    valid = false;
+                    break;
+                  }
+                }
+                if (valid) {
+                  trackedNodeModulesResolutions?.set(containingSourceFile, cachedRes);
+                  return cachedRes as ts.ResolvedModuleWithFailedLookupLocations[];
+                }
+              }
+            }
+            const resolvedList = literals.map((literal) => {
               const found = resolveLiteral(
                 literal,
                 containingFile,
                 containingSourceFile,
                 resolutionOptions,
-                host,
+                trackedHost,
                 redirectedReference,
                 system,
                 resolutionCache,
@@ -1985,6 +2257,13 @@ const createRootsProgram = (
                 ? found
                 : { ...found, resolvedModule: { ...module, resolvedFileName: root } };
             });
+            if (
+              trackedNodeModulesResolutions !== undefined &&
+              containingFile.includes("/node_modules/")
+            ) {
+              trackedNodeModulesResolutions.set(containingSourceFile, resolvedList);
+            }
+            return resolvedList;
           }
         : undefined,
   };
@@ -2013,7 +2292,23 @@ const createRootsProgram = (
         withoutTypes.getSemanticDiagnostics(rootFile).length === 0)
     ) {
       if (!system.isHost && project?.projectReferences === undefined) {
-        lastReusableProgram = { optionsKey, library, isHost: system.isHost, program: withoutTypes };
+        const mergedPkgJsons = new Map<string, string | undefined>(
+          canReuseNodeModulesResolutions && reusedEntry !== undefined
+            ? reusedEntry.pkgJsons
+            : undefined,
+        );
+        if (trackedPkgJsons !== undefined) {
+          for (const [k, v] of trackedPkgJsons) mergedPkgJsons.set(k, v);
+        }
+        lastReusableProgram = {
+          optionsKey,
+          library,
+          isHost: system.isHost,
+          program: withoutTypes,
+          pkgJsons: mergedPkgJsons,
+          resolutionCache,
+          nodeModulesResolutions: trackedNodeModulesResolutions ?? new Map(),
+        };
       }
       return withoutTypes;
     }
@@ -2027,7 +2322,23 @@ const createRootsProgram = (
     oldProgram,
   });
   if (!system.isHost && project?.projectReferences === undefined) {
-    lastReusableProgram = { optionsKey, library, isHost: system.isHost, program: created };
+    const mergedPkgJsons = new Map<string, string | undefined>(
+      canReuseNodeModulesResolutions && reusedEntry !== undefined
+        ? reusedEntry.pkgJsons
+        : undefined,
+    );
+    if (trackedPkgJsons !== undefined) {
+      for (const [k, v] of trackedPkgJsons) mergedPkgJsons.set(k, v);
+    }
+    lastReusableProgram = {
+      optionsKey,
+      library,
+      isHost: system.isHost,
+      program: created,
+      pkgJsons: mergedPkgJsons,
+      resolutionCache,
+      nodeModulesResolutions: trackedNodeModulesResolutions ?? new Map(),
+    };
   }
   return created;
 };

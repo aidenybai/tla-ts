@@ -1803,7 +1803,7 @@ export const step = (n: 0 | 1) => {
       const coverage = join(directory, `coverage-${length}`);
       writeFileSync(
         join(directory, "spec.js"),
-        `const text = "x".repeat(${length});
+        `const text = "x".repeat(${length}).normalize();
 let hash = 0;
 for (let index = 0; index < text.length; index++) hash = (hash + text.charCodeAt(index)) | 0;
 if (hash !== ${length * 120}) throw new Error("hash " + hash);
@@ -4401,9 +4401,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 813, col 19 to line 813, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 815, col 19 to line 815, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 809, column 3 to line 812, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 811, column 3 to line 814, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });

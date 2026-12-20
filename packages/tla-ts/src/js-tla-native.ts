@@ -4,7 +4,11 @@ import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
 import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
-import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import {
+  createStepEngineOperators,
+  createStepEngineRunModuleNode,
+  IS_STEP_ENGINE_ON,
+} from "./step-engine";
 import { callOperatorCode, resolveStoredDispatchOperator } from "./step-engine/program";
 import {
   createField,
@@ -2447,6 +2451,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
     createNamespaceGet(callReplaced, shapes),
     createIdentifierValue(callReplaced, shapes),
+    ...(IS_STEP_ENGINE_ON ? [createStepEngineRunModuleNode(callReplaced)] : []),
     define("SortDistinctUnits", 1, (args) => {
       const list = getTuple(getValue(args[0]));
       if (list === undefined) return undefined;

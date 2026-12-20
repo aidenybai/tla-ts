@@ -302,6 +302,8 @@ export const maxThree = () => store.active.size <= 3;
 
 `@symmetric` works both standalone (canonicalizing imported heaps automatically) and combined with `@view`.
 
+The tag is your promise that no code singles out one member. TLA-ts trusts it, as TLC trusts `SYMMETRY`, so a check that names a member, such as `!active.has("u3")`, may miss a violation. TLA-ts notes the first place that names a member of a tagged type, such as `t_sym.ts:5 names "u3"`, and still checks the model up to permutations.
+
 ## Prove refinement against an abstract contract with `@refines`
 
 `@refines` checks that a concrete TypeScript implementation refines an abstract `.tla` specification or an abstract `.tla.ts` contract. The tagged function defines the refinement mapping from concrete state to the abstract state's variables; concrete steps that leave the mapped abstract state unchanged are allowed as stuttering steps:
