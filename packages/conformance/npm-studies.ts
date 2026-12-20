@@ -251044,6 +251044,715 @@ const STUDIES_24: NpmStudy[] = [
   },
 ];
 
+const STUDIES_25: NpmStudy[] = [
+  {
+    name: "chroma-js",
+    bundle: "browser",
+    entry: "index.js",
+    version: "3.3.0",
+    slug: "chroma-js-dodge-red-backdrop",
+    file: "src/generator/blend.js",
+    line: 59,
+    project: "Chroma.js",
+    title: "Color dodge turned a red backdrop white",
+    summary:
+      '`chroma.blend([255, 0, 0], [255, 255, 255], "dodge").hex()` returned `#ffffff`. The green and blue channels should have stayed at zero, giving `#ff0000`.',
+    example:
+      "A designer previews a white highlight on a red icon. Chroma.js [composites the second color over the first](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/docs/src/index.md#L329-L334). Its [visual comparison](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/test/html/blend.html#L38-L61) pairs dodge with CSS color-dodge. The [W3C formula](https://www.w3.org/TR/compositing-1/#blendingcolordodge) keeps any zero backdrop channel at zero, even under white. [PR #436](https://github.com/gka/chroma.js/pull/436) describes the same discrepancy.",
+    cause:
+      "The dodge calculation returned 255 for a fully bright source channel before considering the backdrop. The patch returns zero first for a zero backdrop channel and leaves the remaining blend and opacity calculations unchanged.",
+    action: "whiteHighlight()",
+    observation: "result",
+    actual: "#ffffff",
+    expected: "#ff0000",
+    invariant: "staysRed",
+    property:
+      "`whiteHighlight` and `grayHighlight` apply white and middle gray to solid red. `staysRed` requires the saturated red channel to stay at 255 and the other two to remain zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <whiteHighlight>\n/\\ tested = TRUE\n/\\ result = "#ffffff"\n/\\ expected = "#ff0000"',
+    states: 2,
+    model:
+      'import chroma from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const whiteHighlight = () => {\n  tested = true;\n  result = chroma.blend([255, 0, 0], [255, 255, 255], "dodge").hex();\n  expected = "#ff0000";\n};\n\nexport const grayHighlight = () => {\n  tested = true;\n  result = chroma.blend([255, 0, 0], [128, 128, 128], "dodge").hex();\n  expected = "#ff0000";\n};\n\nexport const staysRed = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/generator/blend.js b/src/generator/blend.js\nindex db61280..937894f 100644\n--- a/src/generator/blend.js\n+++ b/src/generator/blend.js\n@@ -56,6 +56,7 @@ const overlay = (a, b) =>\n const burn = (a, b) =>\n     b === 255 ? 255 : 255 * (1 - (1 - b / 255) / (a / 255));\n const dodge = (a, b) => {\n+    if (b === 0) return 0;\n     if (a === 255) return 255;\n     a = (255 * (b / 255)) / (1 - a / 255);\n     return a > 255 ? 255 : a;\n",
+  },
+  {
+    name: "colorjs.io",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "0.7.1",
+    slug: "colorjs-steps-range-defaults",
+    file: "src/interpolation.js",
+    line: 70,
+    project: "Color.js",
+    title: "Color.steps threw when given a gradient without options",
+    summary:
+      "For an sRGB range from red to blue, `Color.steps(range)` threw a `TypeError` while reading `maxDeltaE`. Passing `{}` returned the two endpoint swatches.",
+    example:
+      "A palette editor already has a continuous gradient and needs its default discrete swatches. The [range overload](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/src/color.d.ts#L276-L279) marks the options argument as optional. The [implementation](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/src/interpolation.js#L59-L75) defaults to two steps. A caller should be able to omit the empty options object and still get red and blue.",
+    cause:
+      "The range overload replaced the default options object with the omitted second argument. Destructuring that value threw. The patch defaults the options binding to an empty object when unpacking the range arguments.",
+    action: "defaultSteps()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "1,0,0|0,0,1",
+    invariant: "keepsEndpoints",
+    property:
+      "Both actions create an sRGB gradient between red and blue. `defaultSteps` omits options and `explicitOptions` passes an empty object. `keepsEndpoints` requires both calls to return the two RGB triples in order. An exception records its name instead.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultSteps>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "1,0,0|0,0,1"',
+    states: 2,
+    model:
+      'import Color from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction sample(explicit: boolean) {\n  const red = new Color("srgb", [1, 0, 0]);\n  const blue = new Color("srgb", [0, 0, 1]);\n  const range = red.range(blue, { space: "srgb" });\n  try {\n    const steps = explicit ? Color.steps(range, {}) : Color.steps(range);\n    return steps.map(c => c.coords.join(",")).join("|");\n  } catch (error) {\n    return error.name;\n  }\n}\n\nexport const defaultSteps = () => {\n  tested = true;\n  result = sample(false);\n  expected = "1,0,0|0,0,1";\n};\n\nexport const explicitOptions = () => {\n  tested = true;\n  result = sample(true);\n  expected = "1,0,0|0,0,1";\n};\n\nexport const keepsEndpoints = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/interpolation.js b/src/interpolation.js\nindex 16a03d6..fd673c5 100644\n--- a/src/interpolation.js\n+++ b/src/interpolation.js\n@@ -67,7 +67,7 @@ export function steps (c1, c2, options = {}) {\n \n \tif (isRange(c1)) {\n \t\t// Tweaking existing range\n-\t\t[colorRange, options] = [c1, c2];\n+\t\t[colorRange, options = {}] = [c1, c2];\n \t\t[c1, c2] = colorRange.rangeArgs.colors;\n \t}\n \n",
+  },
+  {
+    name: "d3-geo-projection",
+    dependencies: ["d3-geo@3.1.2", "d3-array@3.2.5"],
+    bundle: "browser",
+    entry: "src/interrupted/mollweideHemispheres.js",
+    version: "4.0.1",
+    slug: "d3-geo-projection-mollweide-lobe-edge-inverse",
+    file: "src/interrupted/index.js",
+    line: 87,
+    project: "d3-geo-projection",
+    title: "The interrupted Mollweide inverse lost a marker on the edge of a hemisphere",
+    summary:
+      "For `p = geoInterruptedMollweideHemispheres()`, `p.invert(p([-20, 10]))` returned `null` instead of the point at 20°W, 10°N.",
+    example:
+      "On a map of [two hemispheres](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/README.md#L879-L883), 20°W lies at the edge of the western half because of the [default rotation](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/src/interrupted/mollweideHemispheres.js#L4-L16). A graticule marker there draws correctly, but selecting it yields no coordinates. The [inverse tests](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L53-L59) include this projection and [require a round trip](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L103-L110). [Issue #204](https://github.com/d3/d3-geo-projection/issues/204) describes missing inverses with custom interruptions away from the equator. This example uses the built-in lobes joined at the equator.",
+    cause:
+      "The forward projection assigns the dividing meridian to the western lobe. Inverting a point on that meridian can produce a longitude a fraction of a degree too far east. Projecting that estimate for comparison selects the neighboring lobe, so the comparison fails. The patch snaps an overshoot below 1e-12 radians to the eastern edge of the selected lobe before the comparison.",
+    action: "edgeMarker()",
+    observation: "result",
+    actual: "null",
+    expected: "10",
+    invariant: "latitudeAvailable",
+    property:
+      "`edgeMarker` and `nearbyMarker` project markers at 20°W and 21°W. `latitudeAvailable` requires the recovered latitude rounded to whole degrees to equal 10 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <edgeMarker>\n/\\ tested = TRUE\n/\\ result = "null"\n/\\ expected = "10"',
+    states: 2,
+    model:
+      'import geoInterruptedMollweideHemispheres from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const edgeMarker = () => {\n  tested = true;\n  const p = geoInterruptedMollweideHemispheres();\n  const point = p.invert(p([-20, 10]));\n  result = String(point && Math.round(point[1]));\n  expected = "10";\n};\n\nexport const nearbyMarker = () => {\n  tested = true;\n  const p = geoInterruptedMollweideHemispheres();\n  const point = p.invert(p([-21, 10]));\n  result = String(point && Math.round(point[1]));\n  expected = "10";\n};\n\nexport const latitudeAvailable = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/interrupted/index.js b/src/interrupted/index.js\nindex 24ac40a..ed137b0 100644\n--- a/src/interrupted/index.js\n+++ b/src/interrupted/index.js\n@@ -1,6 +1,6 @@\n import {merge} from "d3-array";\n import {geoStream, geoProjection as projection} from "d3-geo";\n-import {abs, degrees, epsilon, radians} from "../math.js";\n+import {abs, degrees, epsilon, epsilon2, radians} from "../math.js";\n \n function pointEqual(a, b) {\n   return abs(a[0] - b[0]) < epsilon && abs(a[1] - b[1]) < epsilon;\n@@ -85,6 +85,9 @@ export default function(project, lobes, inverse) {\n         if (b[0][0] <= x && x < b[1][0] && b[0][1] <= y && y < b[1][1]) {\n           var p = project.invert(x - project(lobe[i][1][0], 0)[0], y);\n           p[0] += lobe[i][1][0];\n+          // Keep the eastern edge in the same lobe despite inverse roundoff.\n+          var east = lobe[i][2][0];\n+          if (p[0] > east && p[0] - east < epsilon2) p[0] = east;\n           return pointEqual(forward(p[0], p[1]), [x, y]) ? p : null;\n         }\n       }\n',
+  },
+  {
+    name: "d3-geo-projection",
+    dependencies: ["d3-geo@3.1.2", "d3-array@3.2.5"],
+    bundle: "browser",
+    version: "4.0.1",
+    slug: "d3-geo-projection-wagner-parallels-longitude-quadrant",
+    file: "src/wagner.js",
+    line: 21,
+    project: "d3-geo-projection",
+    title: "The Wagner inverse moved a marker from 150°E to 120°W",
+    summary:
+      "With `p = geoWagner().parallels(120)`, `p.invert(p([150, 20]))` returned `[-120.00000000000001, 20.00000000000001]`. The longitude should be `150`.",
+    example:
+      "A world atlas uses the [customizable Wagner projection](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/README.md#L765-L778) with a 120° parallels setting, inside the [supported range](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/src/wagner.js#L32-L38). Selecting a Pacific marker then gives a longitude 90° away. The [inversion test](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L97-L110) expects projected points to round trip.",
+    cause:
+      "The inverse passes a tangent and a positive scale to atan2. For this point the scaled longitude is 100°, and dividing both arguments by a negative cosine loses the quadrant. The patch supplies the sine in the numerator and the signed cosine in the denominator.",
+    action: "wideParallels()",
+    observation: "result",
+    actual: "-120",
+    expected: "150",
+    invariant: "longitudeRecovered",
+    property:
+      "`wideParallels` and `defaultParallels` project a marker at 150°E, 20°N with settings of 120° and 60°. `longitudeRecovered` checks the rounded inverse longitude against 150°.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wideParallels>\n/\\ tested = TRUE\n/\\ result = "-120"\n/\\ expected = "150"',
+    states: 2,
+    model:
+      'import geoWagner from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wideParallels = () => {\n  tested = true;\n  const p = geoWagner().parallels(120);\n  result = String(Math.round(p.invert(p([150, 20]))[0]));\n  expected = "150";\n};\n\nexport const defaultParallels = () => {\n  tested = true;\n  const p = geoWagner().parallels(60);\n  result = String(Math.round(p.invert(p([150, 20]))[0]));\n  expected = "150";\n};\n\nexport const longitudeRecovered = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/wagner.js b/src/wagner.js\nindex df8cc67..a54671c 100644\n--- a/src/wagner.js\n+++ b/src/wagner.js\n@@ -1,5 +1,5 @@\n import {geoProjectionMutator as projectionMutator} from "d3-geo";\n-import {acos, asin, atan2, cos, degrees, epsilon, halfPi, max, min, pi, radians, sin, sqrt, tan} from "./math.js";\n+import {acos, asin, atan2, cos, degrees, epsilon, halfPi, max, min, pi, radians, sin, sqrt} from "./math.js";\n \n function wagnerFormula(cx, cy, m1, m2, n) {\n   function forward(lambda, phi) {\n@@ -18,7 +18,7 @@ function wagnerFormula(cx, cy, m1, m2, n) {\n         p = sqrt(t1 * t1 + t2 * t2),\n         c = 2 * asin(p / 2);\n     return [\n-      atan2(x * tan(c), cx * p) / n,\n+      atan2(x * sin(c), cx * p * cos(c)) / n,\n       p && asin(y * sin(c) / (cy * m1 * p)) / m2\n     ];\n   };\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/hr/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-croatian-twenty-one-days",
+    file: "pkgs/core/src/locale/hr/_lib/formatDistance/index.ts",
+    line: 175,
+    project: "date-fns",
+    title: "The Croatian formatter gave 21 days the same ending as 11 days",
+    summary:
+      '`hr.formatDistance("xDays", 21, { addSuffix: true, comparison: 1 })` returned `za 21 dana`. The correct phrase is `za 21 dan`.',
+    example:
+      "A Croatian reminder for a bill due in three weeks displays the time left in days. [The locale API](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) takes the count and direction. [Croatian plural rules](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-core/supplemental/plurals.json#L304-L308) put 21 in the same group as 1 and put 11 in a different group. [CLDR day patterns](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/hr/dateFields.json#L224-L238) use `za {0} dan` for the first group and `za {0} dana` for the second.",
+    cause:
+      "Only the number 1 could select the singular template. The patch selects it for exact day, week and month counts ending in 1 except those ending in 11. It replaces the literal 1 in the template with the full count.",
+    action: "twentyOneDays()",
+    observation: "result",
+    actual: "122,97,32,50,49,32,100,97,110,97",
+    expected: "122,97,32,50,49,32,100,97,110",
+    invariant: "usesCroatianDayForm",
+    property:
+      "`twentyOneDays` and `elevenDays` request the same future label with different counts. `usesCroatianDayForm` checks both the number and the ending. The trace stores each label as a comma-separated string of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twentyOneDays>\n/\\ tested = TRUE\n/\\ result = "122,97,32,50,49,32,100,97,110,97"\n/\\ expected = "122,97,32,50,49,32,100,97,110"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twentyOneDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 21, { addSuffix: true, comparison: 1 }).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "122,97,32,50,49,32,100,97,110";\n};\n\nexport const elevenDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 11, { addSuffix: true, comparison: 1 }).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "122,97,32,49,49,32,100,97,110,97";\n};\n\nexport const usesCroatianDayForm = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/hr/_lib/formatDistance/index.ts b/pkgs/core/src/locale/hr/_lib/formatDistance/index.ts\nindex e7ec6b5..5bfca51 100644\n--- a/pkgs/core/src/locale/hr/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/hr/_lib/formatDistance/index.ts\n@@ -172,7 +172,12 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   const tokenValue = formatDistanceLocale[token];\n   if (typeof tokenValue === "string") {\n     result = tokenValue;\n-  } else if (count === 1) {\n+  } else if (\n+    count === 1 ||\n+    (count % 10 === 1 &&\n+      count % 100 !== 11 &&\n+      (token === "xDays" || token === "xWeeks" || token === "xMonths"))\n+  ) {\n     if (options?.addSuffix) {\n       if (options.comparison && options.comparison > 0) {\n         result = tokenValue.one.withPrepositionIn;\n@@ -182,6 +187,7 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n     } else {\n       result = tokenValue.one.standalone;\n     }\n+    if (count !== 1) result = result.replace("1", String(count));\n   } else if (\n     count % 10 > 1 &&\n     count % 10 < 5 && // if last digit is between 2 and 4\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/el/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-greek-month-after-se",
+    file: "pkgs/core/src/locale/el/_lib/formatDistance/index.ts",
+    line: 96,
+    project: "date-fns",
+    title: "The Greek one-month reminder kept the standalone ending after σε",
+    summary:
+      '`el.formatDistance("xMonths", 1, { addSuffix: true, comparison: 1 })` returned `σε 1 μήνας` instead of `σε 1 μήνα`.',
+    example:
+      'A subscription renews in one month. With [the month unit and a relative label](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistanceStrict/index.ts#L20-L44), `formatDistanceStrict(2592000000, 0, { locale: el, unit: "month", addSuffix: true })` places `σε` before the duration. [The locale contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) calls for the Greek equivalent of "in X". [Unicode CLDR](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/el/dateFields.json#L102-L115) distinguishes the standalone noun `μήνας` from the form `μήνα` used in this phrase.',
+    cause:
+      "The Greek template had only one singular form for a month. The patch gives the exact and approximate month templates an optional singular form for relative phrases. It leaves the standalone form and plural counts alone.",
+    action: "inOneMonth()",
+    observation: "result",
+    actual: "963,949,32,49,32,956,942,957,945,962",
+    expected: "963,949,32,49,32,956,942,957,945",
+    invariant: "inflectsGreekMonth",
+    property:
+      "`inOneMonth` requests a future phrase and `oneMonth` requests the plain duration. `inflectsGreekMonth` checks the preposition and the noun ending together. The trace stores each label as a comma-separated string of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <inOneMonth>\n/\\ tested = TRUE\n/\\ result = "963,949,32,49,32,956,942,957,945,962"\n/\\ expected = "963,949,32,49,32,956,942,957,945"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const inOneMonth = () => {\n  tested = true;\n  result = formatDistance("xMonths", 1, { addSuffix: true, comparison: 1 }).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "963,949,32,49,32,956,942,957,945";\n};\n\nexport const oneMonth = () => {\n  tested = true;\n  result = formatDistance("xMonths", 1).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "49,32,956,942,957,945,962";\n};\n\nexport const inflectsGreekMonth = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/el/_lib/formatDistance/index.ts b/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\nindex 737dece..9a9cbca 100644\n--- a/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/el/_lib/formatDistance/index.ts\n@@ -4,6 +4,7 @@ type FormatDistanceTokenValue =\n   | string\n   | {\n       one: string;\n+      oneWithSuffix?: string;\n       other: string;\n     };\n \n@@ -57,11 +58,13 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   aboutXMonths: {\n     one: "περίπου 1 μήνας",\n+    oneWithSuffix: "περίπου 1 μήνα",\n     other: "περίπου {{count}} μήνες",\n   },\n \n   xMonths: {\n     one: "1 μήνας",\n+    oneWithSuffix: "1 μήνα",\n     other: "{{count}} μήνες",\n   },\n \n@@ -93,7 +96,10 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   if (typeof tokenValue === "string") {\n     result = tokenValue;\n   } else if (count === 1) {\n-    result = tokenValue.one;\n+    result =\n+      options?.addSuffix && tokenValue.oneWithSuffix\n+        ? tokenValue.oneWithSuffix\n+        : tokenValue.one;\n   } else {\n     result = tokenValue.other.replace("{{count}}", String(count));\n   }\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/mk/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-macedonian-months-as-weeks",
+    file: "pkgs/core/src/locale/mk/_lib/formatDistance/index.ts",
+    line: 60,
+    project: "date-fns",
+    title: "The Macedonian formatter described a 50-day wait as about two weeks",
+    summary:
+      '`mk.formatDistance("aboutXMonths", 2)` returned `околу 2 недели` (about two weeks). The expected label was `околу 2 месеци` (about two months).',
+    example:
+      "A booking site shows how long a guest has until check-in. For a 50-day wait, `formatDistance(4320000000, 0, { locale: mk })` falls in the documented [about two months range](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L37-L41). The [Macedonian examples](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/mk/snapshot.md#L517-L522) use `месеци` for months and `недели` for weeks. [Unicode CLDR](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/mk/dateFields.json#L102-L114) also gives `месеци` for the plural month.",
+    cause:
+      "The two plural templates for approximate weeks and months had their nouns switched. The patch returns each noun to the matching template and leaves the exact and singular forms alone.",
+    action: "approximateMonths()",
+    observation: "result",
+    actual: "1086,1082,1086,1083,1091,32,50,32,1085,1077,1076,1077,1083,1080",
+    expected: "1086,1082,1086,1083,1091,32,50,32,1084,1077,1089,1077,1094,1080",
+    invariant: "keepsMonthUnit",
+    property:
+      "`approximateMonths` and `exactMonths` ask for two months. `keepsMonthUnit` checks the full label in each case. Only the approximate label should add `околу`. The model stores both strings as lists of UTF-16 code units for the trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <approximateMonths>\n/\\ tested = TRUE\n/\\ result = "1086,1082,1086,1083,1091,32,50,32,1085,1077,1076,1077,1083,1080"\n/\\ expected = "1086,1082,1086,1083,1091,32,50,32,1084,1077,1089,1077,1094,1080"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const approximateMonths = () => {\n  tested = true;\n  result = formatDistance("aboutXMonths", 2).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "1086,1082,1086,1083,1091,32,50,32,1084,1077,1089,1077,1094,1080";\n};\n\nexport const exactMonths = () => {\n  tested = true;\n  result = formatDistance("xMonths", 2).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "50,32,1084,1077,1089,1077,1094,1080";\n};\n\nexport const keepsMonthUnit = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/mk/_lib/formatDistance/index.ts b/pkgs/core/src/locale/mk/_lib/formatDistance/index.ts\nindex 1822a6b..8acd027 100644\n--- a/pkgs/core/src/locale/mk/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/mk/_lib/formatDistance/index.ts\n@@ -47,7 +47,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   aboutXWeeks: {\n     one: "околу 1 недела",\n-    other: "околу {{count}} месеци",\n+    other: "околу {{count}} недели",\n   },\n \n   xWeeks: {\n@@ -57,7 +57,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   aboutXMonths: {\n     one: "околу 1 месец",\n-    other: "околу {{count}} недели",\n+    other: "околу {{count}} месеци",\n   },\n \n   xMonths: {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ru/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-russian-relative-week-case",
+    file: "pkgs/core/src/locale/ru/_lib/formatDistance/index.ts",
+    line: 191,
+    project: "date-fns",
+    title: "A Russian reminder used the standalone word for week after через",
+    summary:
+      '`ru.formatDistance("xWeeks", 1, { addSuffix: true, comparison: 1 })` returned `через 1 неделя`. The correct phrase is `через 1 неделю`.',
+    example:
+      "A reminder app displays a duration of `1 неделя` next to a task. When the same app requests [the future form](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66), the noun changes after `через`. [Unicode CLDR](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/ru/dateFields.json#L180-L196) gives `через {0} неделю` for this count and `{0} неделю назад` for the past. The [Russian locale](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ru/index.ts#L16-L19) exposes this formatter directly. The example calls the locale method with the [week token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L95-L111).",
+    cause:
+      "The exact week entry only defines standalone forms. The fallback adds a prefix or suffix to those forms, keeping the nominative ending. The patch supplies past and future tables so the singular takes the accusative ending in both phrases.",
+    action: "nextWeek()",
+    observation: "result",
+    actual: "1095,1077,1088,1077,1079,32,49,32,1085,1077,1076,1077,1083,1103",
+    expected: "1095,1077,1088,1077,1079,32,49,32,1085,1077,1076,1077,1083,1102",
+    invariant: "usesWeekCase",
+    property:
+      "`nextWeek` requests one week in the future and `weekDuration` requests the standalone duration. `usesWeekCase` checks that the complete label uses the correct noun for each context. The trace stores each label as a comma-separated string of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextWeek>\n/\\ tested = TRUE\n/\\ result = "1095,1077,1088,1077,1079,32,49,32,1085,1077,1076,1077,1083,1103"\n/\\ expected = "1095,1077,1088,1077,1079,32,49,32,1085,1077,1076,1077,1083,1102"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nextWeek = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 1, { addSuffix: true, comparison: 1 }).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "1095,1077,1088,1077,1079,32,49,32,1085,1077,1076,1077,1083,1102";\n};\n\nexport const weekDuration = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 1).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "49,32,1085,1077,1076,1077,1083,1103";\n};\n\nexport const usesWeekCase = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ru/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ru/_lib/formatDistance/index.ts\nindex 9b65d5b..d27145c 100644\n--- a/pkgs/core/src/locale/ru/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ru/_lib/formatDistance/index.ts\n@@ -194,6 +194,16 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n       singularGenitive: "{{count}} недели",\n       pluralGenitive: "{{count}} недель",\n     },\n+    past: {\n+      singularNominative: "{{count}} неделю назад",\n+      singularGenitive: "{{count}} недели назад",\n+      pluralGenitive: "{{count}} недель назад",\n+    },\n+    future: {\n+      singularNominative: "через {{count}} неделю",\n+      singularGenitive: "через {{count}} недели",\n+      pluralGenitive: "через {{count}} недель",\n+    },\n   }),\n \n   aboutXMonths: buildLocalizeTokenFn({\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/uk/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-ukrainian-days-latin-letter",
+    file: "pkgs/core/src/locale/uk/_lib/formatDistance/index.ts",
+    line: 167,
+    project: "date-fns",
+    title: "The Ukrainian two-day label ended in a Latin letter",
+    summary:
+      '`uk.formatDistance("xDays", 2)` returned `2 днi` with Latin i (U+0069). The expected `2 дні` ends with Cyrillic і (U+0456).',
+    example:
+      "A Ukrainian activity log that looks for `2 дні тому` (two days ago) misses the label even though it looks the same on screen. The [locale API](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) returns the distance in the requested language. [Issue #3170](https://github.com/date-fns/date-fns/issues/3170) spells out the expected two-day form. [The grammar fix](https://github.com/date-fns/date-fns/pull/3175) left a Latin letter in that word. [Unicode CLDR](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/uk/dateFields.json#L253-L263) uses Cyrillic і in both directions.",
+    cause:
+      "The template for counts such as 2, 3 and 4 contains a Latin i after the two Cyrillic letters. The patch replaces that single character with Cyrillic і and keeps the existing rule for selecting the form.",
+    action: "twoDays()",
+    observation: "result",
+    actual: "50,32,1076,1085,105",
+    expected: "50,32,1076,1085,1110",
+    invariant: "spellsDaysInUkrainian",
+    property:
+      "`twoDays` and `fiveDays` request Ukrainian day counts that take different plural forms. `spellsDaysInUkrainian` compares the whole string, including the final letter, against each expected spelling. The model stores both strings as lists of UTF-16 code units for the trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoDays>\n/\\ tested = TRUE\n/\\ result = "50,32,1076,1085,105"\n/\\ expected = "50,32,1076,1085,1110"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 2).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "50,32,1076,1085,1110";\n};\n\nexport const fiveDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 5).split("").map((c) => c.charCodeAt(0)).join(",");\n  expected = "53,32,1076,1085,1110,1074";\n};\n\nexport const spellsDaysInUkrainian = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/uk/_lib/formatDistance/index.ts b/pkgs/core/src/locale/uk/_lib/formatDistance/index.ts\nindex ab3decc..232f304 100644\n--- a/pkgs/core/src/locale/uk/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/uk/_lib/formatDistance/index.ts\n@@ -164,7 +164,7 @@ const formatDistanceLocale = {\n   xDays: buildLocalizeTokenFn({\n     regular: {\n       singularNominative: "{{count}} день",\n-      singularGenitive: "{{count}} днi",\n+      singularGenitive: "{{count}} дні",\n       pluralGenitive: "{{count}} днів",\n     },\n   }),\n',
+  },
+  {
+    name: "mathjs",
+    bundle: "browser",
+    version: "15.3.0",
+    slug: "mathjs-truncate-short-label",
+    file: "src/utils/string.js",
+    line: 58,
+    project: "math.js",
+    title: "math.js exceeded a two-character limit on a count label",
+    summary:
+      '`format(100, {truncate: 2})` returned `"..."`, three characters in a field limited to two.',
+    example:
+      "A two-character counter fits 99. When the count reaches 100 the [truncate option](https://github.com/josdejong/mathjs/blob/0f5c9095c38db71180a175990c73407db4a0db70/src/function/string/format.js#L71-L73) sets a maximum for the entire returned string. The [upstream test](https://github.com/josdejong/mathjs/blob/0f5c9095c38db71180a175990c73407db4a0db70/test/unit-tests/utils/string.test.js#L130-L134) includes the truncation marker in that length.",
+    cause:
+      "The formatter reserves three positions for an ellipsis. A smaller budget leaves no characters from the original label, but the formatter still adds all three dots. The patch shortens the marker itself when only one or two positions are available.",
+    action: "threeDigitCount()",
+    observation: "result",
+    actual: 3,
+    expected: 2,
+    invariant: "fitsCounter",
+    property:
+      "`threeDigitCount` and `twoDigitCount` format 100 and 99 under the same limit. `fitsCounter` checks the returned label length against two, regardless of which marker the formatter chooses.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ label = ""\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <threeDigitCount>\n/\\ tested = TRUE\n/\\ label = "..."\n/\\ result = 3\n/\\ expected = 2',
+    states: 3,
+    model:
+      'import { format } from "./module.js";\n\nlet tested = false;\nlet label = "";\nlet result = 0;\nlet expected = 0;\n\nexport const threeDigitCount = () => {\n  tested = true;\n  label = format(100, {truncate: 2});\n  result = label.length;\n  expected = 2;\n};\n\nexport const twoDigitCount = () => {\n  tested = true;\n  label = format(99, {truncate: 2});\n  result = label.length;\n  expected = 2;\n};\n\nexport const fitsCounter = () => !tested || result <= expected;\n',
+    patch:
+      "diff --git a/src/utils/string.js b/src/utils/string.js\nindex 710c5df..11ff690 100644\n--- a/src/utils/string.js\n+++ b/src/utils/string.js\n@@ -55,6 +55,9 @@ export function format (value, options) {\n   const result = _format(value, options)\n   if (options && typeof options === 'object' && 'truncate' in options &&\n       result.length > options.truncate) {\n+    if (options.truncate < 3) {\n+      return '...'.substring(0, options.truncate)\n+    }\n     return result.substring(0, options.truncate - 3) + '...'\n   }\n   return result\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/gu-IN.js",
+    version: "6.4.0",
+    slug: "n2words-gujarati-sixty-nine",
+    file: "src/gu-IN.js",
+    line: 48,
+    project: "n2words",
+    title: "Gujarati misspelled the prefix of sixty-nine",
+    summary: "`toCardinal(69)` from `n2words/gu-IN` returned `અગણોસિત્તેર` instead of `ઓગણસિત્તેર`.",
+    example:
+      "When a class counts up to seventy in Gujarati, the word for 69 should begin with the same `ઓગણ` as 49 and 59. The [Gujarati converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/gu-IN.js#L153-L157) supplies the written number. The [Balbharati number chart](https://books.ebalbharati.in/pdfs/505020090.pdf#page=13) uses the prefix `ઓગણ` for ૬૯. [Unicode CLDR's Gujarati rules](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/gu.xml#L95-L97) give the full spelling `ઓગણસિત્તેર`.",
+    cause:
+      "The entry at index 69 in `BELOW_HUNDRED` puts the vowel for o at the end of the prefix. The patch changes just that entry to start with `ઓગણ`.",
+    action: "sixtyNine()",
+    observation: "result",
+    actual: "2693,2711,2723,2763,2744,2751,2724,2765,2724,2759,2736",
+    expected: "2707,2711,2723,2744,2751,2724,2765,2724,2759,2736",
+    invariant: "spellingMatches",
+    property:
+      "`sixtyNine` calls `toCardinal(69)`. The controls `sixtyEight` and `seventy` check its neighbors. `spellingMatches` checks the complete Gujarati word for each number. The model compares all UTF-16 code units in order and stores them as comma-separated numbers.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sixtyNine>\n/\\ tested = TRUE\n/\\ result = "2693,2711,2723,2763,2744,2751,2724,2765,2724,2759,2736"\n/\\ expected = "2707,2711,2723,2744,2751,2724,2765,2724,2759,2736"',
+    states: 4,
+    model:
+      'import { toCardinal } from "./module.js";\n\nconst units = (text: string) => {\n  let result = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) result += ",";\n    result += text.charCodeAt(i);\n  }\n  return result;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sixtyNine = () => {\n  tested = true;\n  result = units(toCardinal(69));\n  expected = units("ઓગણસિત્તેર");\n};\n\nexport const sixtyEight = () => {\n  tested = true;\n  result = units(toCardinal(68));\n  expected = units("અડસઠ");\n};\n\nexport const seventy = () => {\n  tested = true;\n  result = units(toCardinal(70));\n  expected = units("સિત્તેર");\n};\n\nexport const spellingMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/gu-IN.js b/src/gu-IN.js\nindex 7424059..ddc5e34 100644\n--- a/src/gu-IN.js\n+++ b/src/gu-IN.js\n@@ -45,7 +45,7 @@ const BELOW_HUNDRED = [\n   ['ત્રીસ', 'એકત્રીસ', 'બત્રીસ', 'તેત્રીસ', 'ચોત્રીસ', 'પાંત્રીસ', 'છત્રીસ', 'સાડત્રીસ', 'અડત્રીસ', 'ઓગણચાલીસ'],\n   ['ચાલીસ', 'એકતાલીસ', 'બેતાળીસ', 'ત્રેતાળીસ', 'ચુંમાલીસ', 'પિસ્તાલીસ', 'છેતાળીસ', 'સુડતાળીસ', 'અડતાળીસ', 'ઓગણપચાસ'],\n   ['પચાસ', 'એકાવન', 'બાવન', 'ત્રેપન', 'ચોપન', 'પંચાવન', 'છપ્પન', 'સત્તાવન', 'અઠ્ઠાવન', 'ઓગણસાઠ'],\n-  ['સાઠ', 'એકસઠ', 'બાસઠ', 'ત્રેસઠ', 'ચોસઠ', 'પાંસઠ', 'છાસઠ', 'સડસઠ', 'અડસઠ', 'અગણોસિત્તેર'],\n+  ['સાઠ', 'એકસઠ', 'બાસઠ', 'ત્રેસઠ', 'ચોસઠ', 'પાંસઠ', 'છાસઠ', 'સડસઠ', 'અડસઠ', 'ઓગણસિત્તેર'],\n   ['સિત્તેર', 'એકોતેર', 'બોતેર', 'તોતેર', 'ચુમોતેર', 'પંચોતેર', 'છોતેર', 'સિત્યોતેર', 'ઇઠ્યોતેર', 'ઓગણાએંસી'],\n   ['એંસી', 'એક્યાસી', 'બ્યાસી', 'ત્યાસી', 'ચોર્યાસી', 'પંચાસી', 'છ્યાસી', 'સિત્યાસી', 'અઠ્યાસી', 'નેવ્યાસી'],\n   ['નેવું', 'એકાણું', 'બાણું', 'ત્રાણું', 'ચોરાણું', 'પંચાણું', 'છન્નું', 'સત્તાણું', 'અઠ્ઠાણું', 'નવ્વાણું'],\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/mr-IN.js",
+    version: "6.4.0",
+    slug: "n2words-marathi-doubled-consonant-in-fifty-one",
+    file: "src/mr-IN.js",
+    line: 47,
+    project: "n2words",
+    title: "Marathi doubled the wrong consonant in 51 and 55",
+    summary: "`toCardinal(51)` from `n2words/mr-IN` returned `एक्काव्वन` instead of `एक्कावन्न`.",
+    example:
+      "A teacher printing Marathi number cards gets a misspelling on two cards in the fifties. The [Marathi converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/mr-IN.js#L153-L157) promises the number in Marathi words. [Unicode CLDR's Marathi cardinal rules](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/mr.xml#L77-L83) give `एक्कावन्न` for 51 and `पंचावन्न` for 55. Both end in `वन्न`, with the doubled न.",
+    cause:
+      "Two entries in `BELOW_HUNDRED` double व instead of न. The patch changes those two spellings in the lookup table, which also supplies the words for higher groups such as 51 thousand.",
+    action: "fiftyOne()",
+    observation: "result",
+    actual: "2319,2325,2381,2325,2366,2357,2381,2357,2344",
+    expected: "2319,2325,2381,2325,2366,2357,2344,2381,2344",
+    invariant: "spellingMatches",
+    property:
+      "`fiftyOne`, `fiftyFive` and the control `fiftyTwo` call `toCardinal` with the corresponding whole number. `spellingMatches` checks the returned text against the Marathi spelling for that card. The model compares all UTF-16 code units in order and stores them as comma-separated numbers.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiftyOne>\n/\\ tested = TRUE\n/\\ result = "2319,2325,2381,2325,2366,2357,2381,2357,2344"\n/\\ expected = "2319,2325,2381,2325,2366,2357,2344,2381,2344"',
+    states: 4,
+    model:
+      'import { toCardinal } from "./module.js";\n\nconst units = (text: string) => {\n  let result = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) result += ",";\n    result += text.charCodeAt(i);\n  }\n  return result;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiftyOne = () => {\n  tested = true;\n  result = units(toCardinal(51));\n  expected = units("एक्कावन्न");\n};\n\nexport const fiftyFive = () => {\n  tested = true;\n  result = units(toCardinal(55));\n  expected = units("पंचावन्न");\n};\n\nexport const fiftyTwo = () => {\n  tested = true;\n  result = units(toCardinal(52));\n  expected = units("बावन्न");\n};\n\nexport const spellingMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/mr-IN.js b/src/mr-IN.js\nindex 230634f..7634c18 100644\n--- a/src/mr-IN.js\n+++ b/src/mr-IN.js\n@@ -44,7 +44,7 @@ const BELOW_HUNDRED = [\n   ['वीस', 'एकवीस', 'बावीस', 'तेवीस', 'चोवीस', 'पंचवीस', 'सव्वीस', 'सत्तावीस', 'अठ्ठावीस', 'एकोणतीस'],\n   ['तीस', 'एकतीस', 'बत्तीस', 'तेहेतीस', 'चौतीस', 'पस्तीस', 'छत्तीस', 'सदतीस', 'अडतीस', 'एकोणचाळीस'],\n   ['चाळीस', 'एकेचाळीस', 'बेचाळीस', 'त्रेचाळीस', 'चव्वेचाळीस', 'पंचेचाळीस', 'सेहेचाळीस', 'सत्तेचाळीस', 'अठ्ठेचाळीस', 'एकोणपन्नास'],\n-  ['पन्नास', 'एक्काव्वन', 'बावन्न', 'त्रेपन्न', 'चोपन्न', 'पंचाव्वन', 'छप्पन्न', 'सत्तावन्न', 'अठ्ठावन्न', 'एकोणसाठ'],\n+  ['पन्नास', 'एक्कावन्न', 'बावन्न', 'त्रेपन्न', 'चोपन्न', 'पंचावन्न', 'छप्पन्न', 'सत्तावन्न', 'अठ्ठावन्न', 'एकोणसाठ'],\n   ['साठ', 'एकसष्ठ', 'बासष्ठ', 'त्रेसष्ठ', 'चौसष्ठ', 'पासष्ठ', 'सहासष्ठ', 'सदुसष्ठ', 'अडुसष्ठ', 'एकोणसत्तर'],\n   ['सत्तर', 'एकाहत्तर', 'बाहत्तर', 'त्र्याहत्तर', 'चौऱ्याहत्तर', 'पंच्याहत्तर', 'शहात्तर', 'सत्याहत्तर', 'अठ्ठ्याहत्तर', 'एकोणऐंशी'],\n   ['ऐंशी', 'एक्याऐंशी', 'ब्याऐंशी', 'त्र्याऐंशी', 'चौऱ्याऐंशी', 'पंच्याऐंशी', 'शहाऐंशी', 'सत्याऐंशी', 'अठ्ठ्याऐंशी', 'एकोणनव्वद'],\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/pa-IN.js",
+    version: "6.4.0",
+    slug: "n2words-punjabi-seventy-addak",
+    file: "src/pa-IN.js",
+    line: 48,
+    project: "n2words",
+    title: "Punjabi placed the doubling mark after the wrong letter in seventy",
+    summary: "`toCardinal(70)` from `n2words/pa-IN` returned `ਸਤੱਰ` instead of `ਸੱਤਰ`.",
+    example:
+      "A Punjabi counting exercise asks for seventy in words. The [Punjabi cardinal API](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/pa-IN.js#L161-L165) emits `ਸਤੱਰ`, placing the addak before ਰ. The mark belongs before ਤ in `ਸੱਤਰ`, as shown by the [Panjabi Primer number chart](https://library.gurmat.info/download/panjabi-primer-gurbakhsh-singh.pdf#page=40) and [Unicode CLDR's Punjabi rules](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/pa.xml#L97-L99).",
+    cause:
+      "The entry for 70 puts the addak after ਤ, which doubles the following ਰ. The patch moves the addak one position to the left in the lookup entry for 70.",
+    action: "seventy()",
+    observation: "result",
+    actual: "2616,2596,2673,2608",
+    expected: "2616,2673,2596,2608",
+    invariant: "spellingMatches",
+    property:
+      "`seventy` and `seventyTwo` call `toCardinal` to spell 70 and 72. `spellingMatches` requires the correct sequence of Gurmukhi characters in each word. The model compares all UTF-16 code units in order and stores them as comma-separated numbers.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <seventy>\n/\\ tested = TRUE\n/\\ result = "2616,2596,2673,2608"\n/\\ expected = "2616,2673,2596,2608"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./module.js";\n\nconst units = (text: string) => {\n  let result = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) result += ",";\n    result += text.charCodeAt(i);\n  }\n  return result;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const seventy = () => {\n  tested = true;\n  result = units(toCardinal(70));\n  expected = units("ਸੱਤਰ");\n};\n\nexport const seventyTwo = () => {\n  tested = true;\n  result = units(toCardinal(72));\n  expected = units("ਬਹੱਤਰ");\n};\n\nexport const spellingMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/pa-IN.js b/src/pa-IN.js\nindex a07d137..453fc3e 100644\n--- a/src/pa-IN.js\n+++ b/src/pa-IN.js\n@@ -45,7 +45,7 @@ const BELOW_HUNDRED = [\n   ['ਚਾਲੀ', 'ਇਕਤਾਲੀ', 'ਬਿਆਲੀ', 'ਤਿਰਤਾਲੀ', 'ਚੁਵਾਲੀ', 'ਪੰਤਾਲੀ', 'ਛਿਆਲੀ', 'ਸੈਂਤਾਲੀ', 'ਅਠਤਾਲੀ', 'ਉਨੰਜਾ'],\n   ['ਪੰਜਾਹ', 'ਇਕਵੰਜਾ', 'ਬਵੰਜਾ', 'ਤਰਵੰਜਾ', 'ਚੁਰਵੰਜਾ', 'ਪੰਜਵੰਜਾ', 'ਛਪੰਜਾ', 'ਸੱਤਵੰਜਾ', 'ਅਠਵੰਜਾ', 'ਉਨਾਹਠ'],\n   ['ਸੱਠ', 'ਇਕਾਹਠ', 'ਬਾਹਠ', 'ਤਰਸਠ', 'ਚੌਂਸਠ', 'ਪੈਂਸਠ', 'ਛਿਆਸਠ', 'ਸੜਸਠ', 'ਅੜਸਠ', 'ਉਣਹੱਤਰ'],\n-  ['ਸਤੱਰ', 'ਇਕਹੱਤਰ', 'ਬਹੱਤਰ', 'ਤਹੱਤਰ', 'ਚੌਹੱਤਰ', 'ਪੰਝਹੱਤਰ', 'ਛਿਹੱਤਰ', 'ਸਤੱਤਰ', 'ਅਠੱਤਰ', 'ਉਨਾਸੀ'],\n+  ['ਸੱਤਰ', 'ਇਕਹੱਤਰ', 'ਬਹੱਤਰ', 'ਤਹੱਤਰ', 'ਚੌਹੱਤਰ', 'ਪੰਝਹੱਤਰ', 'ਛਿਹੱਤਰ', 'ਸਤੱਤਰ', 'ਅਠੱਤਰ', 'ਉਨਾਸੀ'],\n   ['ਅੱਸੀ', 'ਇਕਿਆਸੀ', 'ਬਿਆਸੀ', 'ਤਰਿਆਸੀ', 'ਚੌਰਿਆਸੀ', 'ਪਚਾਸੀ', 'ਛਿਆਸੀ', 'ਸੱਤਾਸੀ', 'ਅਠਾਸੀ', 'ਨਵਾਸੀ'],\n   ['ਨੱਬੇ', 'ਇਕਾਨਵੇਂ', 'ਬਾਨਵੇਂ', 'ਤਰਾਨਵੇਂ', 'ਚੁਰਾਨਵੇਂ', 'ਪੰਚਾਨਵੇਂ', 'ਛਿਆਨਵੇਂ', 'ਸਤਾਨਵੇਂ', 'ਅਠਾਨਵੇਂ', 'ਨਿਨਾਨਵੇਂ'],\n ].flat()\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/ur-PK.js",
+    version: "6.4.0",
+    slug: "n2words-urdu-forty-six",
+    file: "src/ur-PK.js",
+    line: 45,
+    project: "n2words",
+    title: "Urdu left a letter out of forty-six",
+    summary: "`toCardinal(46)` from `n2words/ur-PK` returned `چھالیس` instead of `چھیالیس`.",
+    example:
+      "A school prints the number of students in each class in Urdu. The [Urdu cardinal function](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/ur-PK.js#L161-L165) spells 45 correctly, but its word for 46 lacks the ی after چھ. [Rekhta Dictionary](https://www.rekhtadictionary.com/meaning-of-chhiyaaliis) gives the vocalized form `چِھیالِیس`. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/ur.xml#L72-L74) gives the same word without vowel marks, `چھیالیس`.",
+    cause:
+      "`BELOW_HUNDRED` stores the complete spelling of each number through 99. Its entry for 46 omits the letter ی after چھ. Restoring that letter fixes the bare word and the same component in longer numbers.",
+    action: "fortySix()",
+    observation: "result",
+    actual: "1670,1726,1575,1604,1740,1587",
+    expected: "1670,1726,1740,1575,1604,1740,1587",
+    invariant: "spellingMatches",
+    property:
+      "`fortySix` and `fortyFive` call `toCardinal` for the two class sizes. `spellingMatches` requires the Urdu word for each count. The model compares all UTF-16 code units in order and stores them as comma-separated numbers.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fortySix>\n/\\ tested = TRUE\n/\\ result = "1670,1726,1575,1604,1740,1587"\n/\\ expected = "1670,1726,1740,1575,1604,1740,1587"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./module.js";\n\nconst units = (text: string) => {\n  let result = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) result += ",";\n    result += text.charCodeAt(i);\n  }\n  return result;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fortySix = () => {\n  tested = true;\n  result = units(toCardinal(46));\n  expected = units("چھیالیس");\n};\n\nexport const fortyFive = () => {\n  tested = true;\n  result = units(toCardinal(45));\n  expected = units("پینتالیس");\n};\n\nexport const spellingMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ur-PK.js b/src/ur-PK.js\nindex 7ffc21a..9e49774 100644\n--- a/src/ur-PK.js\n+++ b/src/ur-PK.js\n@@ -42,7 +42,7 @@ const BELOW_HUNDRED = [\n   ['دس', 'گیارہ', 'بارہ', 'تیرہ', 'چودہ', 'پندرہ', 'سولہ', 'سترہ', 'اٹھارہ', 'انیس'],\n   ['بیس', 'اکیس', 'بائیس', 'تیئیس', 'چوبیس', 'پچیس', 'چھبیس', 'ستائیس', 'اٹھائیس', 'انتیس'],\n   ['تیس', 'اکتیس', 'بتیس', 'تینتیس', 'چونتیس', 'پینتیس', 'چھتیس', 'سینتیس', 'اڑتیس', 'انتالیس'],\n-  ['چالیس', 'اکتالیس', 'بیالیس', 'تینتالیس', 'چوالیس', 'پینتالیس', 'چھالیس', 'سینتالیس', 'اڑتالیس', 'انچاس'],\n+  ['چالیس', 'اکتالیس', 'بیالیس', 'تینتالیس', 'چوالیس', 'پینتالیس', 'چھیالیس', 'سینتالیس', 'اڑتالیس', 'انچاس'],\n   ['پچاس', 'اکاون', 'باون', 'ترپن', 'چون', 'پچپن', 'چھپن', 'ستاون', 'اٹھاون', 'انسٹھ'],\n   ['ساٹھ', 'اکسٹھ', 'باسٹھ', 'ترسٹھ', 'چونسٹھ', 'پینسٹھ', 'چھیاسٹھ', 'سڑسٹھ', 'اڑسٹھ', 'انہتر'],\n   ['ستر', 'اکہتر', 'بہتر', 'تہتر', 'چوہتر', 'پچھتر', 'چھہتر', 'ستتر', 'اٹھہتر', 'اناسی'],\n",
+  },
+  {
+    name: "numfmt",
+    version: "4.1.5",
+    slug: "numfmt-eighths-missing-denominator",
+    file: "src/runPart.ts",
+    line: 182,
+    project: "numfmt",
+    title: "numfmt left the denominator blank for a whole measurement in eighths",
+    summary:
+      '`format("0 0/8", 1)` returned `"1 0/ "` with a trailing space where the 8 belonged. The complete label is `"1 0/8"`.',
+    example:
+      "A cutting list shows lengths in eighths of an inch, including zero eighths on whole inches. The [fraction tests](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/test/fraction.spec.ts#L9-L16) require a complete fraction for an integer with a mandatory zero numerator. The [eighths examples](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/test/ssf-fraction.spec.ts#L66-L75) keep the denominator at 8. The [earlier fix for mixed fractions](https://github.com/borgar/numfmt/pull/110) covered carrying into the integer.",
+    cause:
+      "The formatter populates the literal denominator while rounding a nonzero remainder. An integer skips that block. The zero placeholder prints the numerator and keeps the slash, but the denominator becomes padding. The patch supplies the specified denominator when the required numerator is zero, including after a carry.",
+    action: "wholeInch()",
+    observation: "result",
+    actual: "1 0/ ",
+    expected: "1 0/8",
+    invariant: "completeEighths",
+    property:
+      "`wholeInch` and `quarterOver` format 1 and 1.25 with a required fraction in eighths. `completeEighths` checks both full labels. Both use the numeric formatting path of `format` directly through `prepareFormatterData` and `formatValue` with the package defaults.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wholeInch>\n/\\ tested = TRUE\n/\\ result = "1 0/ "\n/\\ expected = "1 0/8"',
+    states: 3,
+    model:
+      'import { formatValue } from "./package/src/formatNumber.ts";\nimport { prepareFormatterData } from "./package/src/prepareFormatterData.ts";\nimport { defaultOptions } from "./package/src/options.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wholeInch = () => {\n  tested = true;\n  result = formatValue(1, prepareFormatterData("0 0/8"), defaultOptions);\n  expected = "1 0/8";\n};\n\nexport const quarterOver = () => {\n  tested = true;\n  result = formatValue(1.25, prepareFormatterData("0 0/8"), defaultOptions);\n  expected = "1 2/8";\n};\n\nexport const completeEighths = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/runPart.ts b/src/runPart.ts\nindex 4f8c780..2e6641c 100644\n--- a/src/runPart.ts\n+++ b/src/runPart.ts\n@@ -189,6 +189,10 @@ export function runPart (value: number | string | bigint, part: Partition, opts:\n       denominator = '';\n       have_fraction = fixed_slash;\n     }\n+    // A required zero numerator still needs the literal denominator.\n+    if (part.denominator && part.num_p.includes('0') && (!numerator || numerator === '0')) {\n+      denominator = String(part.denominator);\n+    }\n     if (part.integer && !have_fraction && !integer) {\n       integer = '0';\n     }\n",
+  },
+  {
+    name: "pretty-num",
+    dependencies: ["from-exponential@1.1.1", "thousands@1.0.1"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "0.6.2",
+    slug: "pretty-num-default-half-even",
+    file: "src/to-precision.js",
+    line: 78,
+    project: "pretty-num",
+    title: "pretty-num rounded 1.25 up despite its default half-even rule",
+    summary:
+      '`prettyNum(1.25, {precision: 1})` returned `"1.3"`. Explicitly selecting the documented default gave `"1.2"`.',
+    example:
+      "A scale reads 1.25 kilograms and displays tenths. The [public options](https://github.com/shrpne/pretty-num/blob/88654bdf978f6e9278c712d6b2c686171dcf382c/src/pretty-num.js#L11-L19) specify HALF_EVEN by default. The [rounding guide](https://github.com/shrpne/pretty-num/blob/88654bdf978f6e9278c712d6b2c686171dcf382c/README.md#L106-L115) selects the even neighbor at a tie, so 1.25 rounds to 1.2.",
+    cause:
+      "The outer formatter passes an unspecified rounding mode to `_reducePrecision`, whose default is HALF_UP. The patch uses HALF_EVEN there and leaves explicitly selected modes alone.",
+    action: "defaultMode()",
+    observation: "result",
+    actual: "1.3",
+    expected: "1.2",
+    invariant: "tieUsesEvenDigit",
+    property:
+      "`defaultMode` and `explicitEven` display the same exact midpoint at one decimal place. `tieUsesEvenDigit` checks that both results end in the even digit 2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultMode>\n/\\ tested = TRUE\n/\\ result = "1.3"\n/\\ expected = "1.2"',
+    states: 2,
+    model:
+      'import prettyNum, { ROUNDING_MODE } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultMode = () => {\n  tested = true;\n  result = prettyNum(1.25, {precision: 1});\n  expected = "1.2";\n};\n\nexport const explicitEven = () => {\n  tested = true;\n  result = prettyNum(1.25, {precision: 1, roundingMode: ROUNDING_MODE.HALF_EVEN});\n  expected = "1.2";\n};\n\nexport const tieUsesEvenDigit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/to-precision.js b/src/to-precision.js\nindex ae6a8f5..5e9a9f9 100644\n--- a/src/to-precision.js\n+++ b/src/to-precision.js\n@@ -75,7 +75,7 @@ export default function toPrecision(num, precision, options = {}) {\n  * @param {ROUNDING_MODE} [options.roundingMode]\n  * @return {string}\n  */\n-export function _reducePrecision(numString, precision, {precisionSetting = PRECISION_SETTING.REDUCE, roundingMode = ROUNDING_MODE.HALF_UP} = {}) {\n+export function _reducePrecision(numString, precision, {precisionSetting = PRECISION_SETTING.REDUCE, roundingMode = ROUNDING_MODE.HALF_EVEN} = {}) {\n     // do not proceed falsy precision, except `0`\n     if (!precision && precision !== 0) {\n         return numString;\n",
+  },
+  {
+    name: "pretty-num",
+    dependencies: ["from-exponential@1.1.1", "thousands@1.0.1"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "0.6.2",
+    slug: "pretty-num-grouping-dot-became-decimal",
+    file: "src/pretty-num.js",
+    line: 34,
+    project: "pretty-num",
+    title: "pretty-num replaced a thousands dot with the decimal comma",
+    summary:
+      '`prettyNum(1234.5, {thousandsSeparator: ".", decimalSeparator: ","})` returned `"1,234.5"` instead of `"1.234,5"`.',
+    example:
+      "A distance chart uses periods between groups of three digits and a comma before the fractional part. The [separator options](https://github.com/shrpne/pretty-num/blob/88654bdf978f6e9278c712d6b2c686171dcf382c/README.md#L40-L62) assign these roles independently. The [package tests](https://github.com/shrpne/pretty-num/blob/88654bdf978f6e9278c712d6b2c686171dcf382c/test/index.test.js#L72-L79) combine the two options, and the [original feature request](https://github.com/shrpne/pretty-num/issues/3) asks for decimal commas.",
+    cause:
+      "Grouping inserts a period before the original decimal point. Replacing the first period then changes the grouping mark. The patch groups the integer part on its own and joins the fraction with the chosen decimal separator.",
+    action: "periodGroups()",
+    observation: "result",
+    actual: "1,234.5",
+    expected: "1.234,5",
+    invariant: "decimalBeforeFraction",
+    property:
+      "`periodGroups` and `spaceGroups` format the same distance, changing only the grouping character. `decimalBeforeFraction` checks each label against the requested separators.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <periodGroups>\n/\\ tested = TRUE\n/\\ result = "1,234.5"\n/\\ expected = "1.234,5"',
+    states: 3,
+    model:
+      'import prettyNum from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const periodGroups = () => {\n  tested = true;\n  result = prettyNum(1234.5, {thousandsSeparator: ".", decimalSeparator: ","});\n  expected = "1.234,5";\n};\n\nexport const spaceGroups = () => {\n  tested = true;\n  result = prettyNum(1234.5, {thousandsSeparator: " ", decimalSeparator: ","});\n  expected = "1 234,5";\n};\n\nexport const decimalBeforeFraction = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/pretty-num.js b/src/pretty-num.js\nindex 662b603..029cdf2 100644\n--- a/src/pretty-num.js\n+++ b/src/pretty-num.js\n@@ -27,7 +27,11 @@ export default function prettyNum(value, {precision, precisionSetting, roundingM\n \n     // skip separation if `!separateOneDigit && num < 10000`\n     if (thousandsSeparator && (separateOneDigit || Number(num) >= 10000)) {\n-        num = thousands(num, thousandsSeparator);\n+        const point = num.indexOf('.');\n+        if (point === -1) {\n+            return thousands(num, thousandsSeparator);\n+        }\n+        return thousands(num.slice(0, point), thousandsSeparator) + (decimalSeparator || '.') + num.slice(point + 1);\n     }\n \n     if (decimalSeparator && decimalSeparator !== '.') {\n",
+  },
+  {
+    name: "solarlunar",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.0",
+    slug: "solarlunar-1933-leap-fifth-month",
+    file: "const/lunarInfo.js",
+    line: 8,
+    project: "solarlunar",
+    title: "The leap fifth month of 1933 ended a day early",
+    summary:
+      "`solarLunar.leapDays(1933)` returned `29` instead of `30`. July 22 appeared as the first day of month six.",
+    example:
+      "An archive listing the days of the leap fifth month would omit July 22. The [month length methods](https://github.com/yize/solarlunar/blob/df2cbf9851ac631fdeeb9ba08325ef8fed97a43d/src/solarLunar.js#L73-L98) distinguish the leap month from the ordinary one. The [Hong Kong Observatory table for 1933](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/1933e.pdf) shows the repeated fifth month beginning June 23 and ending July 22. [An earlier data correction](https://github.com/yize/solarlunar/issues/6) used the same source for other years.",
+    cause:
+      "The 1933 row assigns 29 days to the leap month and 30 to month six. Changing `0x06e95` to `0x16a95` swaps these lengths while preserving the total year length and the number of the leap month.",
+    action: "leapFifth()",
+    observation: "result",
+    actual: "29",
+    expected: "30",
+    invariant: "monthLengthMatchesTable",
+    property:
+      "`leapFifth` asks for the leap month length and `regularFifth` asks for the ordinary fifth month length. The Observatory table gives 30 days for each. `monthLengthMatchesTable` checks the displayed count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <leapFifth>\n/\\ tested = TRUE\n/\\ result = "29"\n/\\ expected = "30"',
+    states: 2,
+    model:
+      'import solarLunar from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const leapFifth = () => {\n  tested = true;\n  result = String(solarLunar.leapDays(1933));\n  expected = "30";\n};\n\nexport const regularFifth = () => {\n  tested = true;\n  result = String(solarLunar.monthDays(1933, 5));\n  expected = "30";\n};\n\nexport const monthLengthMatchesTable = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/const/lunarInfo.js b/const/lunarInfo.js\nindex 5b355da..18565cb 100644\n--- a/const/lunarInfo.js\n+++ b/const/lunarInfo.js\n@@ -5,7 +5,7 @@\n export default [0x04bd8, 0x04ae0, 0x0a570, 0x054d5, 0x0d260, 0x0d950, 0x16554, 0x056a0, 0x09ad0, 0x055d2,//1900-1909\n   0x04ae0, 0x0a5b6, 0x0a4d0, 0x0d250, 0x1d255, 0x0b540, 0x0d6a0, 0x0ada2, 0x095b0, 0x14977,//1910-1919\n   0x04970, 0x0a4b0, 0x0b4b5, 0x06a50, 0x06d40, 0x1ab54, 0x02b60, 0x09570, 0x052f2, 0x04970,//1920-1929\n-  0x06566, 0x0d4a0, 0x0ea50, 0x06e95, 0x05ad0, 0x02b60, 0x186e3, 0x092e0, 0x1c8d7, 0x0c950,//1930-1939\n+  0x06566, 0x0d4a0, 0x0ea50, 0x16a95, 0x05ad0, 0x02b60, 0x186e3, 0x092e0, 0x1c8d7, 0x0c950,//1930-1939\n   0x0d4a0, 0x1d8a6, 0x0b550, 0x056a0, 0x1a5b4, 0x025d0, 0x092d0, 0x0d2b2, 0x0a950, 0x0b557,//1940-1949\n   0x06ca0, 0x0b550, 0x15355, 0x04da0, 0x0a5b0, 0x14573, 0x052b0, 0x0a9a8, 0x0e950, 0x06aa0,//1950-1959\n   0x0aea6, 0x0ab50, 0x04b60, 0x0aae4, 0x0a570, 0x05260, 0x0f263, 0x0d950, 0x05b57, 0x056a0,//1960-1969\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/nl-NL.ts",
+    version: "7.7.3",
+    slug: "to-words-dutch-ordinal-lost-one-in-thousands",
+    file: "src/ToWordsCoreBase.ts",
+    line: 571,
+    project: "to-words",
+    title: "Dutch ordinals gave the 101,000th visitor the same rank as the 100,000th",
+    summary:
+      "`toOrdinal(101000)` from `to-words/nl-NL` returned `Honderdduizendste` instead of `Honderdeenduizendste`.",
+    example:
+      "A museum marks every thousandth visitor. Its 101,000th visitor gets the same certificate as its 100,000th. The [Dutch locale](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/nl-NL.ts#L142-L151) forms ordinals by adding a suffix to the cardinal. The cardinal for 101,000 is `Honderdeenduizend`. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/nl.xml#L96-L113) likewise retains the full multiplier before `duizendste`, in line with the [Dutch spelling guide](https://woordenlijst.org/zoeken/leidraad/6/9.html).",
+    cause:
+      "The formatter removes every nonfinal word that matches the form of one used before a scale word. This strips `Een` from the middle of 101 before joining it to `Duizendste`. The patch omits the scale multiplier when it is exactly one and preserves the digits within larger multipliers.",
+    action: "nextThousand()",
+    observation: "result",
+    actual: "Honderdduizendste",
+    expected: "Honderdeenduizendste",
+    invariant: "rankMatches",
+    property:
+      "`nextThousand` and `hundredThousand` request the ordinals for 101,000 and 100,000. `rankMatches` checks each full Dutch spelling, so the two ranks must stay distinct.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextThousand>\n/\\ tested = TRUE\n/\\ result = "Honderdduizendste"\n/\\ expected = "Honderdeenduizendste"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nextThousand = () => {\n  tested = true;\n  result = toOrdinal(101000);\n  expected = "Honderdeenduizendste";\n};\n\nexport const hundredThousand = () => {\n  tested = true;\n  result = toOrdinal(100000);\n  expected = "Honderdduizendste";\n};\n\nexport const rankMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/ToWordsCoreBase.ts b/src/ToWordsCoreBase.ts\nindex c208ff9..dd4f69a 100644\n--- a/src/ToWordsCoreBase.ts\n+++ b/src/ToWordsCoreBase.ts\n@@ -565,10 +565,7 @@ export class ToWordsCore {\n     // wordJoining.compoundOrdinals: an ordinal is one word even past a million, and a scale\'s\n     // spoken "one" is dropped (de 2 000 000. → Zweimillionste, 1 000 000. → Millionste; Duden D 65).\n     if (localeConfig.wordJoining?.compoundOrdinals) {\n-      const ones = new Set(\n-        localeConfig.numberWordsMapping.map((entry) => entry.multiplierForms?.[1]).filter((form) => form !== undefined),\n-      );\n-      const parts = words.filter((word, index) => word !== GLUE && !(ones.has(word) && index < words.length - 1));\n+      const parts = words.filter((word) => word !== GLUE);\n       return this.finishOutput(\n         parts.flatMap((word, index) => (index === 0 ? [word] : [GLUE, word])),\n         options,\n@@ -1862,7 +1859,9 @@ export class ToWordsCore {\n       }\n     }\n \n-    if ((quotient === BIGINT_1 && usesIgnoreOne) || usedPluralForm) {\n+    // Drop a scale\'s explicit "one" only for a multiplier of exactly one.\n+    const omitOrdinalOne = compoundOrdinal && match.multiplierForms?.[1] !== undefined;\n+    if ((quotient === BIGINT_1 && (usesIgnoreOne || omitOrdinalOne)) || usedPluralForm) {\n       // When ignoring "one" and quotient is exactly 1, use singularValue if available\n       let valueToUse: string;\n       if (usedPluralForm || usesPluralRule) {\n',
+  },
+  {
+    name: "@tonaljs/rhythm-pattern",
+    bundle: "browser",
+    version: "1.1.1",
+    slug: "tonal-euclid-shifted-a-beat-in-a-44-step-loop",
+    file: "packages/rhythm-pattern/index.ts",
+    line: 261,
+    project: "Tonal",
+    title: "Tonal delayed a beat in a 44-step Euclidean rhythm",
+    summary:
+      "`isMaximallyEven(euclid(44, 30))` returned `false`. The generated rhythm should pass this check.",
+    example:
+      "A drum machine spreads 30 hits over 44 steps. The [rhythm generator](https://github.com/tonaljs/tonal/blob/bac60f8b0d250c1f3478b5cac58981438daabbb6/packages/rhythm-pattern/index.ts#L239-L256) promises maximum evenness, and the [upstream test](https://github.com/tonaljs/tonal/blob/bac60f8b0d250c1f3478b5cac58981438daabbb6/packages/rhythm-pattern/test.ts#L212-L217) checks this through 24 steps. Two identical 22-step halves would each have 15 hits. Instead, the first hit of the second half lands one step late, so a pair of hits 15 hits apart spans 23 steps in one direction and 21 in the other.",
+    cause:
+      "The generator divides 30 by 44 before multiplying by the step index. At index 22 the product is `14.999999999999998`, so rounding down gives 14 and delays the hit. The patch multiplies the integer counts first and divides once, giving exactly 15.",
+    action: "fullLoop()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "rhythmIsEven",
+    property:
+      "`fullLoop` generates a 44-step rhythm with 30 hits and `halfLoop` generates a 22-step rhythm with 15. `rhythmIsEven` checks the result of Tonal's `isMaximallyEven` for each generated pattern.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fullLoop>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { euclid, isMaximallyEven } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fullLoop = () => {\n  tested = true;\n  result = String(isMaximallyEven(euclid(44, 30)));\n  expected = "true";\n};\n\nexport const halfLoop = () => {\n  tested = true;\n  result = String(isMaximallyEven(euclid(22, 15)));\n  expected = "true";\n};\n\nexport const rhythmIsEven = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/rhythm-pattern/index.ts b/packages/rhythm-pattern/index.ts\nindex 114b93d..5631fc5 100644\n--- a/packages/rhythm-pattern/index.ts\n+++ b/packages/rhythm-pattern/index.ts\n@@ -258,7 +258,7 @@ export function euclid(steps: number, beats: number): RhythmPattern {\n   let d = -1;\n \n   for (let i = 0; i < steps; i++) {\n-    const v = Math.floor(i * (beats / steps));\n+    const v = Math.floor((i * beats) / steps);\n     pattern[i] = beats > 0 && v !== d ? 1 : 0;\n     d = v;\n   }\n",
+  },
+  {
+    name: "vexflow",
+    dependencies: ["structured-clone-es@1.0.0"],
+    bundle: "browser",
+    version: "5.12.0",
+    slug: "vexflow-c-double-flat-lost-both-flats",
+    file: "src/music.ts",
+    line: 341,
+    project: "VexFlow",
+    title: "VexFlow spelled C double flat as C natural",
+    summary: '`new Music().getRelativeNoteName("c", 10)` returned `"c"` instead of `"cbb"`.',
+    example:
+      "A score editor needs to spell a B-flat pitch on the staff position for C. VexFlow's [note table](https://github.com/vexflow/vexflow/blob/7852b82fa1f5f47f469ffbdfcc6704711cf20ac8/src/music.ts#L167-L175) assigns pitch class 10 to C double flat and 0 to C natural. Its [relative spelling tests](https://github.com/vexflow/vexflow/blob/7852b82fa1f5f47f469ffbdfcc6704711cf20ac8/tests/music_tests.ts#L160-L167) show that the requested letter stays fixed even when a pitch needs two accidentals. Here the returned spelling sounds two semitones too high.",
+    cause:
+      "When the interval crosses the octave boundary, the calculation adds the pitch numbers and two before taking the remainder modulo 12. That produces zero for C and pitch 10. The patch shifts the signed difference by one octave, turning 10 into −2.",
+    action: "doubleFlat()",
+    observation: "result",
+    actual: "c",
+    expected: "cbb",
+    invariant: "spellingMatchesPitch",
+    property:
+      "`doubleFlat` and `singleFlat` request pitches 10 and 11 on C. `spellingMatchesPitch` requires the written names to be `cbb` and `cb`, respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <doubleFlat>\n/\\ tested = TRUE\n/\\ result = "c"\n/\\ expected = "cbb"',
+    states: 3,
+    model:
+      'import { Music } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const doubleFlat = () => {\n  tested = true;\n  result = new Music().getRelativeNoteName("c", 10);\n  expected = "cbb";\n};\n\nexport const singleFlat = () => {\n  tested = true;\n  result = new Music().getRelativeNoteName("c", 11);\n  expected = "cb";\n};\n\nexport const spellingMatchesPitch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/music.ts b/src/music.ts\nindex 7ed314a..ed48ad7 100644\n--- a/src/music.ts\n+++ b/src/music.ts\n@@ -334,17 +334,7 @@ export class Music {\n     let interval = noteValue - rootValue;\n \n     if (Math.abs(interval) > Music.NUM_TONES - 3) {\n-      let multiplier = 1;\n-      if (interval > 0) multiplier = -1;\n-\n-      // Possibly wrap around. (Add +1 for modulo operator)\n-      const reverseInterval = ((noteValue + 1 + (rootValue + 1)) % Music.NUM_TONES) * multiplier;\n-\n-      if (Math.abs(reverseInterval) > 2) {\n-        throw new RuntimeError('BadArguments', `Notes not related: ${root}, ${noteValue})`);\n-      } else {\n-        interval = reverseInterval;\n-      }\n+      interval += interval > 0 ? -Music.NUM_TONES : Music.NUM_TONES;\n     }\n \n     if (Math.abs(interval) > 2) {\n",
+  },
+  {
+    name: "vexflow",
+    dependencies: ["structured-clone-es@1.0.0"],
+    bundle: "browser",
+    entry: "src/tuning.ts",
+    version: "5.12.0",
+    slug: "vexflow-c-flat-open-string-an-octave-high",
+    file: "src/tables.ts",
+    line: 139,
+    project: "VexFlow",
+    title: "VexFlow put a C-flat open string an octave too high",
+    summary: '`new Tuning("Cb/5").getNoteForFret(0, 1)` returned `"B/5"` instead of `"B/4"`.',
+    example:
+      "A player tunes a string a semitone below C in octave 5. The [custom tuning API](https://github.com/vexflow/vexflow/blob/7852b82fa1f5f47f469ffbdfcc6704711cf20ac8/src/tuning.ts#L23-L30) accepts written pitches, and the [open string tests](https://github.com/vexflow/vexflow/blob/7852b82fa1f5f47f469ffbdfcc6704711cf20ac8/tests/tuning_tests.ts#L115-L122) check the octave of each returned note. C flat sounds like the B immediately below C. The first fret should therefore sound C in octave 5, but VexFlow puts it in octave 6.",
+    cause:
+      "The [pitch calculation](https://github.com/vexflow/vexflow/blob/7852b82fa1f5f47f469ffbdfcc6704711cf20ac8/src/tables.ts#L488-L498) adds the table entry to twelve times the written octave. The C-flat and C-double-flat entries contain pitch classes 11 and 10, which place them above C. The patch uses offsets −1 and −2 measured from C in the written octave.",
+    action: "lowerC()",
+    observation: "result",
+    actual: "B/5",
+    expected: "B/4",
+    invariant: "openStringPitch",
+    property:
+      "`lowerC` and `openB` name the same open string as C flat in octave 5 and B in octave 4. `openStringPitch` requires both spellings to sound as `B/4`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lowerC>\n/\\ tested = TRUE\n/\\ result = "B/5"\n/\\ expected = "B/4"',
+    states: 2,
+    model:
+      'import { Tuning } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lowerC = () => {\n  tested = true;\n  result = new Tuning("Cb/5").getNoteForFret(0, 1);\n  expected = "B/4";\n};\n\nexport const openB = () => {\n  tested = true;\n  result = new Tuning("B/4").getNoteForFret(0, 1);\n  expected = "B/4";\n};\n\nexport const openStringPitch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/tables.ts b/src/tables.ts\nindex 840e091..794f20c 100644\n--- a/src/tables.ts\n+++ b/src/tables.ts\n@@ -136,8 +136,8 @@ const notesInfo: Record<\n   CN: { index: 0, intVal: 0 },\n   'C#': { index: 0, intVal: 1 },\n   'C##': { index: 0, intVal: 2 },\n-  CB: { index: 0, intVal: 11 },\n-  CBB: { index: 0, intVal: 10 },\n+  CB: { index: 0, intVal: -1 },\n+  CBB: { index: 0, intVal: -2 },\n   D: { index: 1, intVal: 2 },\n   DN: { index: 1, intVal: 2 },\n   'D#': { index: 1, intVal: 3 },\n",
+  },
+  {
+    name: "vexflow",
+    dependencies: ["structured-clone-es@1.0.0"],
+    bundle: "browser",
+    version: "5.12.0",
+    slug: "vexflow-mixed-beat-count-repeated-whole-beats",
+    file: "src/fraction.ts",
+    line: 223,
+    project: "VexFlow",
+    title: "VexFlow counted whole beats twice in mixed fractions",
+    summary: '`new Fraction(5, 2).toMixedString()` returned `"2 5/2"` instead of `"2 1/2"`.',
+    example:
+      "Five eighth notes take two and a half quarter-note beats. The [fraction examples](https://github.com/vexflow/vexflow/blob/7852b82fa1f5f47f469ffbdfcc6704711cf20ac8/src/fraction.ts#L182-L190) give a quotient of 2 and a remainder of 1 for 5/2. The [mixed form formatter](https://github.com/vexflow/vexflow/blob/7852b82fa1f5f47f469ffbdfcc6704711cf20ac8/src/fraction.ts#L209-L224) prints the whole count alongside the entire duration, making the label read as four and a half beats.",
+    cause:
+      "After writing the quotient, the formatter appends a simplified copy of the original fraction. The patch truncates toward zero, formats the absolute remainder over the denominator and omits any zero part.",
+    action: "fiveEighths()",
+    observation: "result",
+    actual: "2 5/2",
+    expected: "2 1/2",
+    invariant: "mixedBeatsMatch",
+    property:
+      "`fiveEighths` and `oneEighth` express durations in quarter-note beats. `mixedBeatsMatch` requires `2 1/2` and `1/2` respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveEighths>\n/\\ tested = TRUE\n/\\ result = "2 5/2"\n/\\ expected = "2 1/2"',
+    states: 3,
+    model:
+      'import { Fraction } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveEighths = () => {\n  tested = true;\n  result = new Fraction(5, 2).toMixedString();\n  expected = "2 1/2";\n};\n\nexport const oneEighth = () => {\n  tested = true;\n  result = new Fraction(1, 2).toMixedString();\n  expected = "1/2";\n};\n\nexport const mixedBeatsMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/fraction.ts b/src/fraction.ts\nindex 17e5ec9..ecb1216 100644\n--- a/src/fraction.ts\n+++ b/src/fraction.ts\n@@ -208,27 +208,14 @@ export class Fraction {\n \n   /** Return string representation in mixed form. */\n   toMixedString(): string {\n-    let s = '';\n-    const q = this.quotient();\n-    const f = Fraction.fractionA.copy(this);\n-\n-    if (q < 0) {\n-      f.makeAbs();\n-    }\n-\n-    if (q !== 0) {\n-      s += q;\n-\n-      if (f.numerator !== 0) {\n-        s += ` ${f.toSimplifiedString()}`;\n-      }\n-    } else if (f.numerator === 0) {\n-      s = '0';\n-    } else {\n-      s = f.toSimplifiedString();\n-    }\n-\n-    return s;\n+    if (this.numerator === 0) return '0';\n+    const q = Math.trunc(this.value());\n+    if (q === 0) return this.toSimplifiedString();\n+\n+    const r = this.remainder();\n+    if (r === 0) return String(q);\n+    const f = Fraction.fractionA.set(r, this.denominator).makeAbs();\n+    return `${q} ${f.toSimplifiedString()}`;\n   }\n \n   /** Parse a fraction string. */\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -251069,6 +251778,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_22,
   ...STUDIES_23,
   ...STUDIES_24,
+  ...STUDIES_25,
   {
     name: "iconv-lite",
     version: "0.7.3",
