@@ -350,6 +350,38 @@ describe("reuse immutable per-module compilation units soundly", () => {
     });
   });
 
+  it("infers the same function names on cold, disk-warm and memory-warm compiles", async () => {
+    await withIsolatedUnitDir(async () => {
+      const files = new Map([
+        ["package.json", JSON.stringify({ name: "unit-names", type: "module" })],
+        [
+          "dep.cjs",
+          "const a = {};\nfunction Foo() { a.b = function () { return new Error(); }; }\nFoo();\nmodule.exports = a;\n",
+        ],
+      ]);
+      const getOutcome = async (frame: string) => {
+        const entry = `import a from "./dep.cjs";\nconst line = (a.b().stack ?? "").split("\\n")[1] ?? "";\nif (!line.startsWith(${JSON.stringify(frame)}) || !line.endsWith("dep.cjs:2:45)")) throw new Error(line);\n`;
+        const program = compileToJsTla(entry, "main.mjs", runtime, {
+          isModule: true,
+          system: createMemorySystem(files, { fileName: "main.mjs", source: entry }),
+        });
+        const result = await check({ ...program, workers: 1 });
+        return { code: program.loadModule("ProgramCode"), status: result.status };
+      };
+
+      process.env.TLA_TS_NO_MODULE_UNITS = "1";
+      const cold = await getOutcome("    at Foo.a.b (");
+      expect(cold.status).toBe("success");
+
+      delete process.env.TLA_TS_NO_MODULE_UNITS;
+      expect(await getOutcome("    at Foo.a.b (")).toEqual(cold);
+      clearMemoryModuleUnits();
+      expect(await getOutcome("    at Foo.a.b (")).toEqual(cold);
+      expect(await getOutcome("    at Foo.a.b (")).toEqual(cold);
+      expect((await getOutcome("    at a.b (")).status).not.toBe("success");
+    });
+  });
+
   it("invalidates units when environment variables or cross-file assumptions change", async () => {
     await withIsolatedUnitDir(async () => {
       const baseFiles = new Map([
