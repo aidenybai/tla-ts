@@ -944,7 +944,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     step: Omit<TraceStep, "state">,
     action: SpecAction | undefined,
   ): TraceStep => {
-    const state = search.getTraceRecord(incomplete);
+    const state = search.toRecord(incomplete);
     const alias = config.alias;
     const aliased =
       alias === undefined
