@@ -2748,14 +2748,6 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
   it.each([
     ["new Response(new Uint8Array(1))", "tla-ts can't run the host's Response"],
     ['new Response("x", 5)', "tla-ts can't run the host's Response"],
-    [
-      'new Response("x", { status: "201" })',
-      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
-    ],
-    [
-      'new Response("x", { status: 200.5 })',
-      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
-    ],
     ["Response()", "tla-ts can't run the host's Response"],
     ["Response.json({})", "tla-ts can't run the host's Response"],
     ['new Response("x").body', "tla-ts can't run the host's Response"],
@@ -2768,6 +2760,57 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
     ],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("converts a Response status as Node's unsigned short, as Hono's HTTPException passes it", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      for (const status of [-1, 65736, -65336, 4294967496, "201", 200.5, NaN, -0, 100, 70000, true, null,
+        { valueOf() { log.push("v"); return 202; } }, { valueOf() { throw new RangeError("inner"); } }, Symbol(), 1n]) {
+        try { log.push(new Response("x", { status }).status); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}\`); }
+      }
+      const init = { get status() { log.push("s"); return { valueOf() { log.push("v"); return 203; } }; }, get statusText() { log.push("t"); return ""; } };
+      log.push(new Response("x", init).status);
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const RANGE = 'RangeError:init["status"] must be in the range of 200 to 599, inclusive.';
+  const LOG = [
+    RANGE,
+    200,
+    RANGE,
+    200,
+    201,
+    200,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    "v",
+    202,
+    "RangeError:inner",
+    "TypeError:Cannot convert a Symbol value to a number",
+    RANGE,
+    "s",
+    "v",
+    "t",
+    203,
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(LOG.map((value, index) => (index === 1 ? RANGE : value))),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 });
 
