@@ -5,12 +5,21 @@ import type { TreeNameIndex } from "../../lazy-body";
 import type { ModuleTexts, PreparedModule } from "../../tlc/order";
 import {
   layOutLazyModule,
+  layOutLazyModuleFromHeader,
   layOutStoredModule,
   patchCachedStringModuleDef,
   printStoredModule,
+  type LayoutPrefixHint,
   type ShippedLayout,
 } from "./code-tree";
-import { type CodeNode, type CodeRows, getCodeStore, installCodeStore } from "./code-store";
+import {
+  type CodeNode,
+  type CodeRows,
+  createCodeStoreFromRows,
+  getCodeStore,
+  installCodeStore,
+} from "./code-store";
+import type { LazyProgramHeader } from "./module-unit";
 
 // A scope of its own, so that V8's closure context for getText doesn't hold compileToJsTla's files.
 const getProgramCode = (
@@ -43,11 +52,19 @@ export const getCodeFacts = (
   parts: readonly (string | number)[],
   _trees: readonly OperatorDefinition[],
 ) => ({
-  hasLetInstances: parts.some((part) => typeof part === "string" && /\bINSTANCE\b/.test(part)),
+  hasLetInstances: parts.some(
+    (part) =>
+      typeof part === "string" && part.indexOf("INSTANCE") !== -1 && /\bINSTANCE\b/.test(part),
+  ),
   isStoredLiteralsChecked: getCodeStore().isEveryNumberTlc() ? true : undefined,
 });
 
-export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKey?: string) => {
+export const layOutProgramCode = (
+  parts: readonly (string | CodeNode)[],
+  cacheKey?: string,
+  prefixHint?: LayoutPrefixHint,
+  allowLazyIntlParts?: boolean,
+) => {
   const letOwners: LetOwners = new WeakMap();
   const laidOut = layOutStoredModule(
     "ProgramCode",
@@ -56,6 +73,8 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKe
       noteLetOwners(definition, letOwners);
     },
     cacheKey,
+    prefixHint,
+    allowLazyIntlParts,
   );
   return {
     laidOut,
@@ -88,6 +107,83 @@ const decodeCachedStringModule = (bytes: Uint8Array | undefined): Module | undef
   }
 };
 
+export const layOutDeferredProgramCode = (
+  lazyHeader: LazyProgramHeader,
+  texts: ModuleTexts,
+  cacheKey?: string,
+  stringModuleBytes?: Uint8Array,
+  treeNameIndex?: TreeNameIndex,
+  hostProcessPatch?: readonly [oldPart: string, newPart: string],
+) => {
+  let cachedStringModule = decodeCachedStringModule(stringModuleBytes);
+  if (cachedStringModule === undefined) {
+    const body = lazyHeader.loadBody();
+    return layOutLazyProgramCode(
+      body.rows,
+      body.parts,
+      body.shipped,
+      texts,
+      cacheKey,
+      stringModuleBytes,
+      treeNameIndex,
+      hostProcessPatch,
+    );
+  }
+  if (hostProcessPatch !== undefined) {
+    cachedStringModule = patchCachedStringModuleDef(
+      cachedStringModule,
+      "ProgramHostProcess",
+      hostProcessPatch[0],
+      hostProcessPatch[1],
+    );
+    if (cachedStringModule === undefined) {
+      const body = lazyHeader.loadBody();
+      return layOutLazyProgramCode(
+        body.rows,
+        body.parts,
+        body.shipped,
+        texts,
+        cacheKey,
+        stringModuleBytes,
+        treeNameIndex,
+        hostProcessPatch,
+      );
+    }
+  }
+  const letOwners: LetOwners = new WeakMap();
+  const laidOut = layOutLazyModuleFromHeader(
+    "ProgramCode",
+    lazyHeader,
+    cachedStringModule,
+    (definition) => {
+      noteLetOwners(definition, letOwners);
+    },
+    cacheKey,
+    treeNameIndex,
+  );
+  const getText = () => {
+    const body = lazyHeader.loadBody();
+    return printStoredModule("ProgramCode", createCodeStoreFromRows(body.rows), body.parts);
+  };
+  return getProgramCode(laidOut.module, texts, getText, {
+    hasLetInstances: lazyHeader.hasLetInstances,
+    isStoredLiteralsChecked: lazyHeader.hasNonTlcNumber ? undefined : true,
+    layout: {
+      get rows() {
+        return lazyHeader.loadBody().rows;
+      },
+      get parts() {
+        return lazyHeader.loadBody().parts;
+      },
+      get shipped() {
+        return lazyHeader.loadBody().shipped;
+      },
+      cacheKey,
+    },
+    letOwners,
+  });
+};
+
 export const layOutLazyProgramCode = (
   rows: CodeRows,
   parts: readonly (string | CodeNode)[],
@@ -97,10 +193,11 @@ export const layOutLazyProgramCode = (
   stringModuleBytes?: Uint8Array,
   treeNameIndex?: TreeNameIndex,
   hostProcessPatch?: readonly [oldPart: string, newPart: string],
+  inMemoryStringModule?: Module,
 ) => {
   const store = installCodeStore(rows);
   const letOwners: LetOwners = new WeakMap();
-  let cachedStringModule = decodeCachedStringModule(stringModuleBytes);
+  let cachedStringModule = inMemoryStringModule ?? decodeCachedStringModule(stringModuleBytes);
   if (cachedStringModule !== undefined && hostProcessPatch !== undefined) {
     cachedStringModule = patchCachedStringModuleDef(
       cachedStringModule,

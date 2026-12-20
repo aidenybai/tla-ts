@@ -45,6 +45,7 @@ class LazyRecord implements FunctionValue {
   functionClass: FunctionValue["functionClass"] = "record";
   shape = 0;
   flags = VALUE_LAZY_RANGE;
+  fpCache = 0;
   builds = 0;
   made: FunctionValue | undefined = undefined;
 
@@ -106,6 +107,7 @@ class SharingRecord extends LazyRangeFunction implements FunctionValue {
   functionClass: FunctionValue["functionClass"] = "record";
   shape = 0;
   flags = VALUE_LAZY_RANGE;
+  fpCache = 0;
   builds = 0;
   made: FunctionValue | undefined = undefined;
   readonly descriptor: Value;

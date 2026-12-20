@@ -131,6 +131,7 @@ export const CODE_KINDS = {
 
 export interface StoredCodeView {
   readonly kinds: Uint8Array;
+  readonly placements?: Uint16Array;
   readonly names: Int32Array;
   readonly firsts: Int32Array;
   readonly counts: Int32Array;
@@ -156,7 +157,12 @@ export interface LazyStoredCode {
   readonly bodyNodes: Int32Array;
   readonly definitions: readonly OperatorDefinition[];
   readonly cacheKey?: string;
+  readonly prefixKey?: string;
+  readonly prefixTreeCount?: number;
+  readonly prefixStoreSize?: number;
+  readonly prefixTextCount?: number;
   readonly treeNameIndex?: TreeNameIndex;
+  readonly simpleCheckFlags?: number;
   accepted?: AcceptedResolver;
   resolvedKeys?: (string | undefined)[];
 }
@@ -169,6 +175,7 @@ export interface LazyBodies extends DeferredBodyGroup {
   build: (tree: number) => Expression;
   onBuilt: (definition: OperatorDefinition, names: number) => void;
   stored?: LazyStoredCode;
+  accepted?: AcceptedResolver;
   built?: OperatorDefinition[];
   moduleName?: string;
 }
@@ -221,6 +228,9 @@ export interface TreeNameIndex {
   readonly uniqueCount: number;
   readonly hasNonIdentifierName: boolean;
   readonly hasBang: boolean;
+  readonly cPrefixNames?: readonly string[];
+  readonly moduleNodeNames?: readonly string[];
+  readonly extraDefsDisjoint?: boolean;
 }
 
 export interface LazyDefinitionList {
@@ -237,6 +247,7 @@ export interface LazyDefinitionList {
   readonly getTreeNameAt: (tree: number) => string;
   readonly isLocalAt: (index: number) => boolean;
   readonly isZeroArityAt: (index: number) => boolean;
+  readonly getArityAt?: (index: number) => number | undefined;
   readonly treeNameIndex?: TreeNameIndex;
 }
 
@@ -344,6 +355,8 @@ export const buildTreeNameIndex = (
   let uniqueCount = 0;
   let hasNonIdentifierName = false;
   let hasBang = false;
+  const cPrefixNames: string[] = [];
+  const moduleNodeNames: string[] = [];
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     if (typeof part === "string") continue;
@@ -358,6 +371,11 @@ export const buildTreeNameIndex = (
         hasNonIdentifierName = true;
       }
       if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
+      if (first === 67 && (name.startsWith("Convert") || name.startsWith("Check"))) {
+        cPrefixNames.push(name);
+      } else if (first === 77 && name.startsWith("ModuleNode")) {
+        moduleNodeNames.push(name);
+      }
     }
     let slot = hashDefName(name) & mask;
     for (;;) {
@@ -374,7 +392,7 @@ export const buildTreeNameIndex = (
       slot = (slot + 1) & mask;
     }
   }
-  return { slots, uniqueCount, hasNonIdentifierName, hasBang };
+  return { slots, uniqueCount, hasNonIdentifierName, hasBang, cPrefixNames, moduleNodeNames };
 };
 
 export const findStoredTreeByName = (stored: LazyStoredCode, name: string): number => {
@@ -401,8 +419,10 @@ export class LazyDefinitionNameTable {
   readonly #mask: number;
   readonly #getNameAt: ((index: number) => string) | undefined;
   readonly #getTreeNameAt: ((tree: number) => string) | undefined;
+  readonly #getArityAt: ((index: number) => number | undefined) | undefined;
   readonly #extraByName: Map<string, number> | undefined;
   readonly #extraPositions: readonly number[] | undefined;
+  readonly #extraDefsDisjoint: boolean;
   readonly uniqueCount: number;
   readonly hasLocal: boolean;
   readonly hasNonIdentifierName: boolean;
@@ -411,6 +431,7 @@ export class LazyDefinitionNameTable {
   constructor(definitions: readonly Definition[]) {
     this.definitions = definitions;
     const meta = getLazyDefinitionList(definitions);
+    this.#getArityAt = meta?.getArityAt;
     const pre = meta?.treeNameIndex;
     if (
       meta !== undefined &&
@@ -427,6 +448,7 @@ export class LazyDefinitionNameTable {
       if (meta.map === undefined) {
         this.#extraByName = undefined;
         this.#extraPositions = undefined;
+        this.#extraDefsDisjoint = false;
         this.uniqueCount = pre.uniqueCount;
         this.hasLocal = false;
         this.hasNonIdentifierName = pre.hasNonIdentifierName;
@@ -436,6 +458,7 @@ export class LazyDefinitionNameTable {
       const extraDefs = meta.extraDefs;
       const extraPositions = meta.extraPositions!;
       const extraByName = new Map<string, number>();
+      const isDisjoint = pre.extraDefsDisjoint === true;
       let uniqueCount = pre.uniqueCount;
       let hasLocal = false;
       let hasNonIdentifierName = pre.hasNonIdentifierName;
@@ -455,24 +478,28 @@ export class LazyDefinitionNameTable {
           if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
         }
         if (!extraByName.has(name)) {
-          // Check if already in tree slots
-          let foundInTree = false;
-          let slot = hashDefName(name) & mask;
-          for (;;) {
-            const entry = slots[slot];
-            if (entry === 0) break;
-            if (getTreeNameAt(entry - 1) === name) {
-              foundInTree = true;
-              break;
+          if (isDisjoint) {
+            uniqueCount++;
+          } else {
+            let foundInTree = false;
+            let slot = hashDefName(name) & mask;
+            for (;;) {
+              const entry = slots[slot];
+              if (entry === 0) break;
+              if (getTreeNameAt(entry - 1) === name) {
+                foundInTree = true;
+                break;
+              }
+              slot = (slot + 1) & mask;
             }
-            slot = (slot + 1) & mask;
+            if (!foundInTree) uniqueCount++;
           }
-          if (!foundInTree) uniqueCount++;
         }
         extraByName.set(name, pos);
       }
       this.#extraByName = extraByName;
       this.#extraPositions = extraPositions;
+      this.#extraDefsDisjoint = isDisjoint;
       this.uniqueCount = uniqueCount;
       this.hasLocal = hasLocal;
       this.hasNonIdentifierName = hasNonIdentifierName;
@@ -482,6 +509,7 @@ export class LazyDefinitionNameTable {
     this.#getTreeNameAt = undefined;
     this.#extraByName = undefined;
     this.#extraPositions = undefined;
+    this.#extraDefsDisjoint = false;
     const getNameAt = meta?.getNameAt;
     this.#getNameAt = getNameAt;
     const len = definitions.length;
@@ -566,6 +594,11 @@ export class LazyDefinitionNameTable {
     const mask = this.#mask;
     const getTreeNameAt = this.#getTreeNameAt;
     if (getTreeNameAt !== undefined) {
+      const extraByName = this.#extraByName;
+      if (this.#extraDefsDisjoint && extraByName !== undefined) {
+        const extraIdx = extraByName.get(name);
+        if (extraIdx !== undefined) return extraIdx;
+      }
       let treeIdx = -1;
       let slot = hashDefName(name) & mask;
       for (;;) {
@@ -577,9 +610,8 @@ export class LazyDefinitionNameTable {
         }
         slot = (slot + 1) & mask;
       }
-      const extraByName = this.#extraByName;
       if (extraByName === undefined) return treeIdx;
-      const extraIdx = extraByName.get(name);
+      const extraIdx = this.#extraDefsDisjoint ? undefined : extraByName.get(name);
       if (treeIdx === -1) return extraIdx ?? -1;
       const extraPositions = this.#extraPositions!;
       let mergedPos = treeIdx;
@@ -611,6 +643,18 @@ export class LazyDefinitionNameTable {
   get(name: string): Definition | undefined {
     const index = this.getIndex(name);
     return index === -1 ? undefined : this.definitions[index];
+  }
+
+  getArity(name: string): number | undefined {
+    const index = this.getIndex(name);
+    if (index === -1) return undefined;
+    const getArityAt = this.#getArityAt;
+    if (getArityAt !== undefined) {
+      const arity = getArityAt(index);
+      if (arity !== undefined) return arity;
+    }
+    const def = this.definitions[index];
+    return def.kind === "Operator" ? def.params.length : 0;
   }
 }
 
@@ -647,7 +691,7 @@ class LazyOperatorDefinition implements OperatorDefinition {
       if (this.#body !== undefined) return this.#body;
       const body = this.#bodies.build(this.#tree);
       this.#body = body;
-      const accepted = this.#bodies.stored?.accepted;
+      const accepted = this.#bodies.stored?.accepted ?? this.#bodies.accepted;
       if (accepted !== undefined) accepted.resolveDefinition(this);
       this.#bodies.onBuilt(this, this.#names);
       (this.#bodies.built ??= []).push(this);
@@ -804,6 +848,15 @@ export const getDeferredBodyGroup = (definition: Definition): DeferredBodyGroup 
 
 export const deferNames = (definition: Definition, start: number) =>
   LazyOperatorDefinition.deferNames(definition, start);
+
+const pureConstantLazyDefinitions = new WeakSet<Definition>();
+
+export const markPureConstantLazyDefinition = (definition: Definition): void => {
+  pureConstantLazyDefinitions.add(definition);
+};
+
+export const isPureConstantLazyDefinition = (definition: Definition): boolean =>
+  pureConstantLazyDefinitions.has(definition);
 
 export const getBodyModule = (definition: Definition) =>
   LazyOperatorDefinition.getBodyModule(definition);
