@@ -249994,6 +249994,1056 @@ const STUDIES_23: NpmStudy[] = [
   },
 ];
 
+const STUDIES_24: NpmStudy[] = [
+  {
+    name: "d3-interpolate",
+    version: "3.0.2",
+    slug: "d3-interpolate-basis-negative-endpoint",
+    file: "src/basis.js",
+    line: 12,
+    project: "d3-interpolate",
+    title: "A spline ended below zero on a series that stopped at zero",
+    summary:
+      "`interpolateBasis([7, 6, 5, 4, 3, 2, 1, 0])(1)` returned `-4.440892098500626e-16` instead of `0`.",
+    example:
+      "A bubble chart shrinks a marker as stock runs out. Its radius is the square root of the interpolated count. The [spline contract](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-interpolate/value.md#L141-L149) promises the last value at progress 1. Even a tiny negative count gives a NaN radius. A [separate report](https://github.com/d3/d3-interpolate/pull/125) concerns arrays with just one value.",
+    cause:
+      "The endpoint is reconstructed by evaluating the cubic on the last segment. The [local parameter](https://github.com/d3/d3-interpolate/issues/46) is (1 − 6/7) × 7, which rounds slightly above 1 and extrapolates past zero. The patch returns the stored endpoint directly when progress reaches either end.",
+    action: "lastSample()",
+    observation: "result",
+    actual: "-4.440892098500626e-16",
+    expected: "0",
+    invariant: "endpointIsZero",
+    property:
+      "`lastSample` samples a countdown at its end. `firstSample` samples the reversed series at its start. `endpointIsZero` requires the original zero in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastSample>\n/\\ tested = TRUE\n/\\ result = "-4.440892098500626e-16"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import interpolateBasis from "./package/src/basis.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastSample = () => {\n  tested = true;\n  result = String(interpolateBasis([7, 6, 5, 4, 3, 2, 1, 0])(1));\n  expected = "0";\n};\n\nexport const firstSample = () => {\n  tested = true;\n  result = String(interpolateBasis([0, 1, 2, 3, 4, 5, 6, 7])(0));\n  expected = "0";\n};\n\nexport const endpointIsZero = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/basis.js b/src/basis.js\nindex 0d853f0..8f592ab 100644\n--- a/src/basis.js\n+++ b/src/basis.js\n@@ -9,7 +9,9 @@ export function basis(t1, v0, v1, v2, v3) {\n export default function(values) {\n   var n = values.length - 1;\n   return function(t) {\n-    var i = t <= 0 ? (t = 0) : t >= 1 ? (t = 1, n - 1) : Math.floor(t * n),\n+    if (t <= 0) return values[0];\n+    if (t >= 1) return values[n];\n+    var i = Math.floor(t * n),\n         v1 = values[i],\n         v2 = values[i + 1],\n         v0 = i > 0 ? values[i - 1] : 2 * v1 - v2,\n",
+  },
+  {
+    name: "d3-interpolate",
+    version: "3.0.2",
+    slug: "d3-interpolate-discrete-frame-boundary",
+    file: "src/discrete.js",
+    line: 4,
+    project: "d3-interpolate",
+    title: "Discrete interpolation showed the preceding frame at a boundary",
+    summary:
+      "`interpolateDiscrete([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22])(15 / 22)` returned `15`. Frame `16` starts at that boundary.",
+    example:
+      "A chart steps through 22 daily snapshots. At 15/22 of the animation, 15 intervals have elapsed. The [documented intervals](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-interpolate/value.md#L162-L170) include their left boundary, so this frame should show day 16. The chart still shows day 15.",
+    cause:
+      "Multiplying 15/22 by 22 gives 14.999999999999998. Taking the floor selects index 14. The patch locates the nearest boundary and compares progress with that boundary expressed as i/n. It selects the lower interval only when progress is strictly below the boundary and keeps the endpoint clamps.",
+    action: "atBoundary()",
+    observation: "result",
+    actual: "15",
+    expected: "16",
+    invariant: "frameMatchesDay",
+    property:
+      "`atBoundary` samples the start of day 16. `insideInterval` samples a point within that day. `frameMatchesDay` requires both samples to select day 16.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <atBoundary>\n/\\ tested = TRUE\n/\\ result = "15"\n/\\ expected = "16"',
+    states: 2,
+    model:
+      'import interpolateDiscrete from "./package/src/discrete.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const atBoundary = () => {\n  tested = true;\n  result = String(interpolateDiscrete([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22])(15 / 22));\n  expected = "16";\n};\n\nexport const insideInterval = () => {\n  tested = true;\n  result = String(interpolateDiscrete([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22])(15.5 / 22));\n  expected = "16";\n};\n\nexport const frameMatchesDay = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/discrete.js b/src/discrete.js\nindex b3d1e3b..6a341eb 100644\n--- a/src/discrete.js\n+++ b/src/discrete.js\n@@ -1,6 +1,7 @@\n export default function(range) {\n   var n = range.length;\n   return function(t) {\n-    return range[Math.max(0, Math.min(n - 1, Math.floor(t * n)))];\n+    var i = Math.floor(t * n + 0.5);\n+    return range[t <= 0 ? 0 : t >= 1 ? n - 1 : i - (t < i / n)];\n   };\n }\n",
+  },
+  {
+    name: "d3-shape",
+    dependencies: ["d3-path@3.1.1"],
+    bundle: "browser",
+    version: "3.2.1",
+    slug: "d3-shape-arc-negative-radius",
+    file: "src/arc.js",
+    line: 91,
+    project: "d3-shape",
+    title: "An arc with a negative inner radius extended past the center",
+    summary:
+      "`arc()({innerRadius: -10, outerRadius: 20, startAngle: 0, endAngle: Math.PI / 2})` returned `M0,-20A20,20,0,0,1,20,0L-10,0Z`. It should have returned `M0,-20A20,20,0,0,1,20,0L0,0Z`.",
+    example:
+      "During a donut chart transition, the inner radius dips ten pixels below zero. The [inner radius documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-shape/arc.md#L107) treats that value as zero. A quarter circle should close through the center. Instead the line crosses the center and adds a wedge on the left.",
+    cause:
+      "The generator uses the signed radius to calculate the endpoint of the closing line and the midpoint for labels. The patch applies the documented minimum of zero to both radius accessors before computing the path or its centroid.",
+    action: "negativeRadius()",
+    observation: "result",
+    actual: "M0,-20A20,20,0,0,1,20,0L-10,0Z",
+    expected: "M0,-20A20,20,0,0,1,20,0L0,0Z",
+    invariant: "sectorClosesAtCenter",
+    property:
+      "`negativeRadius` and `zeroRadius` draw the same quarter circle with inner radii of −10 and 0. `sectorClosesAtCenter` requires both SVG paths to return to the origin.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <negativeRadius>\n/\\ tested = TRUE\n/\\ result = "M0,-20A20,20,0,0,1,20,0L-10,0Z"\n/\\ expected = "M0,-20A20,20,0,0,1,20,0L0,0Z"',
+    states: 2,
+    model:
+      'import arc from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const negativeRadius = () => {\n  tested = true;\n  result = String(arc()({innerRadius: -10, outerRadius: 20, startAngle: 0, endAngle: Math.PI / 2}));\n  expected = "M0,-20A20,20,0,0,1,20,0L0,0Z";\n};\n\nexport const zeroRadius = () => {\n  tested = true;\n  result = String(arc()({innerRadius: 0, outerRadius: 20, startAngle: 0, endAngle: Math.PI / 2}));\n  expected = "M0,-20A20,20,0,0,1,20,0L0,0Z";\n};\n\nexport const sectorClosesAtCenter = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/arc.js b/src/arc.js\nindex f98e420..ba48b93 100644\n--- a/src/arc.js\n+++ b/src/arc.js\n@@ -88,8 +88,8 @@ export default function() {\n   function arc() {\n     var buffer,\n         r,\n-        r0 = +innerRadius.apply(this, arguments),\n-        r1 = +outerRadius.apply(this, arguments),\n+        r0 = max(0, innerRadius.apply(this, arguments)),\n+        r1 = max(0, outerRadius.apply(this, arguments)),\n         a0 = startAngle.apply(this, arguments) - halfPi,\n         a1 = endAngle.apply(this, arguments) - halfPi,\n         da = abs(a1 - a0),\n@@ -227,7 +227,7 @@ export default function() {\n   }\n \n   arc.centroid = function() {\n-    var r = (+innerRadius.apply(this, arguments) + +outerRadius.apply(this, arguments)) / 2,\n+    var r = (max(0, innerRadius.apply(this, arguments)) + max(0, outerRadius.apply(this, arguments))) / 2,\n         a = (+startAngle.apply(this, arguments) + +endAngle.apply(this, arguments)) / 2 - pi / 2;\n     return [cos(a) * r, sin(a) * r];\n   };\n",
+  },
+  {
+    name: "d3-time",
+    version: "3.1.1",
+    slug: "d3-time-year-step-one",
+    file: "src/year.js",
+    line: 40,
+    project: "d3-time",
+    title: "A one-year tick interval lost its counting method",
+    summary:
+      "`utcYear.every(1) === utcYear` returned `false` instead of `true`. The replacement interval lacked `count`.",
+    example:
+      "An animated timeline switches between yearly and five-year ticks. To compute the number of annual steps it uses `utcYear.every(1).count`. The [interval contract](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-time.md#L122-L128) returns the original interval at step one. The [maintainer's explanation of filtered intervals](https://github.com/d3/d3-time/issues/21) covers larger steps, where counting is unavailable by design.",
+    cause:
+      "The optimized year implementations create a filtered interval even when the step is one. That object has no counting method. The patch returns the original local or UTC interval when the normalized step equals one.",
+    action: "yearlyTicks()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "stepOneKeepsInterval",
+    property:
+      "`yearlyTicks` and `minuteTicks` compare each interval with the result of calling its own `every(1)` method. `stepOneKeepsInterval` requires object identity.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <yearlyTicks>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { utcYear } from "./package/src/year.js";\nimport { timeMinute } from "./package/src/minute.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const yearlyTicks = () => {\n  tested = true;\n  result = String(utcYear.every(1) === utcYear);\n  expected = "true";\n};\n\nexport const minuteTicks = () => {\n  tested = true;\n  result = String(timeMinute.every(1) === timeMinute);\n  expected = "true";\n};\n\nexport const stepOneKeepsInterval = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/year.js b/src/year.js\nindex 9eadff3..2488485 100644\n--- a/src/year.js\n+++ b/src/year.js\n@@ -13,7 +13,7 @@ export const timeYear = timeInterval((date) => {\n \n // An optimized implementation for this simple case.\n timeYear.every = (k) => {\n-  return !isFinite(k = Math.floor(k)) || !(k > 0) ? null : timeInterval((date) => {\n+  return !isFinite(k = Math.floor(k)) || !(k > 0) ? null : k === 1 ? timeYear : timeInterval((date) => {\n     date.setFullYear(Math.floor(date.getFullYear() / k) * k);\n     date.setMonth(0, 1);\n     date.setHours(0, 0, 0, 0);\n@@ -37,7 +37,7 @@ export const utcYear = timeInterval((date) => {\n \n // An optimized implementation for this simple case.\n utcYear.every = (k) => {\n-  return !isFinite(k = Math.floor(k)) || !(k > 0) ? null : timeInterval((date) => {\n+  return !isFinite(k = Math.floor(k)) || !(k > 0) ? null : k === 1 ? utcYear : timeInterval((date) => {\n     date.setUTCFullYear(Math.floor(date.getUTCFullYear() / k) * k);\n     date.setUTCMonth(0, 1);\n     date.setUTCHours(0, 0, 0, 0);\n",
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-croatian-future-monday",
+    file: "pkgs/core/src/locale/hr/_lib/formatRelative/index.ts",
+    line: 28,
+    project: "date-fns",
+    title: "The Croatian calendar described next Monday as last Monday",
+    summary:
+      "For January 3 relative to January 1, 2000, `hr.formatRelative(\"nextWeek\", new Date(2000, 0, 3, 9), new Date(2000, 0, 1, 9))` returned `\"'prošli' EEEE 'u' p\"` instead of `\"'idući' EEEE 'u' p\"`.",
+    example:
+      "On Saturday, a reminder for Monday at nine read `prošli ponedjeljak u 09:00`, meaning last Monday at nine. The [relative date contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L26-L38) distinguishes the previous six days from the next six. The [Croatian examples](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/hr/snapshot.md#L498-L508) use `prošli ponedjeljak` for the Monday five days earlier. The coming Monday should read `idući ponedjeljak u 09:00`.",
+    cause:
+      "The Croatian nextWeek template copies the past adjective for Monday, Tuesday, Thursday and Friday. The patch uses the masculine future adjective `idući` for those days and leaves the other weekday forms intact.",
+    action: "futureMonday()",
+    observation: "result",
+    actual: "39,112,114,111,353,108,105,39,32,69,69,69,69,32,39,117,39,32,112",
+    expected: "39,105,100,117,263,105,39,32,69,69,69,69,32,39,117,39,32,112",
+    invariant: "adjectiveMatchesDirection",
+    property:
+      "With the time zone set to UTC, `futureMonday` and `pastMonday` ask the Croatian locale for templates relative to the same Saturday. `adjectiveMatchesDirection` checks the complete template for the corresponding direction. The model stores the UTF-16 code units of each label as a comma-separated string.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <futureMonday>\n/\\ tested = TRUE\n/\\ result = "39,112,114,111,353,108,105,39,32,69,69,69,69,32,39,117,39,32,112"\n/\\ expected = "39,105,100,117,263,105,39,32,69,69,69,69,32,39,117,39,32,112"',
+    states: 3,
+    model:
+      'import { formatRelative } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const futureMonday = () => {\n  tested = true;\n  result = formatRelative("nextWeek", new Date(946890000000), new Date(946717200000)).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "39,105,100,117,263,105,39,32,69,69,69,69,32,39,117,39,32,112";\n};\n\nexport const pastMonday = () => {\n  tested = true;\n  result = formatRelative("lastWeek", new Date(946285200000), new Date(946717200000)).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "39,112,114,111,353,108,105,39,32,69,69,69,69,32,39,117,39,32,112";\n};\n\nexport const adjectiveMatchesDirection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/pkgs/core/src/locale/hr/_lib/formatRelative/index.ts b/pkgs/core/src/locale/hr/_lib/formatRelative/index.ts\nindex 03170cd..1a54518 100644\n--- a/pkgs/core/src/locale/hr/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/hr/_lib/formatRelative/index.ts\n@@ -25,7 +25,7 @@ const formatRelativeLocale = {\n       case 6:\n         return \"'iduću subotu u' p\";\n       default:\n-        return \"'prošli' EEEE 'u' p\";\n+        return \"'idući' EEEE 'u' p\";\n     }\n   },\n   other: \"P\",\n",
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/kk/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-kazakh-week-direction",
+    file: "pkgs/core/src/locale/kk/_lib/formatDistance/index.ts",
+    line: 254,
+    project: "date-fns",
+    title: "Kazakh week labels lost the distinction between past and future",
+    summary:
+      '`kk.formatDistance("xWeeks", 2, { addSuffix: true, comparison: 1 })` returned `"2 апта"` instead of `"2 аптадан кейін"`.',
+    example:
+      "A reminder due in two weeks had the same label as one overdue by two weeks. The [locale options](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L49-L66) assign a future suffix to comparison 1 and a past suffix to −1. Both [week tokens](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L99-L112) support these options. The [Kazakh week patterns](https://github.com/unicode-org/cldr/blob/release-47/common/main/kk.xml#L3110-L3123) distinguish `2 аптадан кейін` from `2 апта бұрын`.",
+    cause:
+      "The special branch for weeks returns the count and unit before checking addSuffix. The patch keeps that phrase for plain durations and adds the appropriate ending when a direction is requested.",
+    action: "futureWeeks()",
+    observation: "result",
+    actual: "50,32,1072,1087,1090,1072",
+    expected: "50,32,1072,1087,1090,1072,1076,1072,1085,32,1082,1077,1081,1110,1085",
+    invariant: "weekLabelMatchesOptions",
+    property:
+      "`futureWeeks` asks for the future form of two weeks and `plainWeeks` requests the same count without a suffix. `weekLabelMatchesOptions` checks both complete labels. The model stores the UTF-16 code units of each label as a comma-separated string.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <futureWeeks>\n/\\ tested = TRUE\n/\\ result = "50,32,1072,1087,1090,1072"\n/\\ expected = "50,32,1072,1087,1090,1072,1076,1072,1085,32,1082,1077,1081,1110,1085"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const futureWeeks = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,1072,1087,1090,1072,1076,1072,1085,32,1082,1077,1081,1110,1085";\n};\n\nexport const plainWeeks = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 2).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,1072,1087,1090,1072";\n};\n\nexport const weekLabelMatchesOptions = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/kk/_lib/formatDistance/index.ts b/pkgs/core/src/locale/kk/_lib/formatDistance/index.ts\nindex 556f0ce..5761fd0 100644\n--- a/pkgs/core/src/locale/kk/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/kk/_lib/formatDistance/index.ts\n@@ -251,9 +251,12 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   if (typeof tokenValue === "function") return tokenValue(options);\n \n   if (tokenValue.type === "weeks") {\n-    return count === 1\n-      ? tokenValue.one\n-      : tokenValue.other.replace("{{count}}", String(count));\n+    const weeks =\n+      count === 1\n+        ? tokenValue.one\n+        : tokenValue.other.replace("{{count}}", String(count));\n+    if (!options?.addSuffix) return weeks;\n+    return weeks + (options.comparison === 1 ? "дан кейін" : " бұрын");\n   }\n \n   if (options?.addSuffix) {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-strict-distance-sixty-seconds",
+    file: "pkgs/core/src/formatDistanceStrict/index.ts",
+    line: 184,
+    project: "date-fns",
+    title: "Rounding a duration left 60 seconds on the display",
+    summary:
+      '`formatDistanceStrict(59999, 0)` returned `"60 seconds"`. The documented range ends at 59 seconds, so the rounded label should be `"1 minute"`.',
+    example:
+      "A track lasting 59.999 seconds rounds to a minute. Its label should match the one on a track lasting exactly 60 seconds. The [strict distance table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistanceStrict/index.ts#L50-L62) gives seconds a range of 0 to 59 when the formatter chooses units. [Issue 4384](https://github.com/date-fns/date-fns/issues/4384) reports this behavior. [Pull request 4533](https://github.com/date-fns/date-fns/pull/4533) proposes carrying rounded counts into the next unit.",
+    cause:
+      "The formatter chose seconds before rounding and printed the rounded count in that same unit. Only the month branch checked for a carry, and it checked for exactly 12. The patch uses the next unit when an automatic label reaches the boundary, including months rounded past 12. An explicit unit still takes precedence.",
+    action: "justUnderMinute()",
+    observation: "result",
+    actual: "60 seconds",
+    expected: "1 minute",
+    invariant: "roundedMinuteLabel",
+    property:
+      '`justUnderMinute` and `exactMinute` compare fixed timestamps 59,999 and 60,000 milliseconds after zero. `roundedMinuteLabel` requires both automatic labels to be "1 minute".',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <justUnderMinute>\n/\\ tested = TRUE\n/\\ result = "60 seconds"\n/\\ expected = "1 minute"',
+    states: 2,
+    model:
+      'import { formatDistanceStrict } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const justUnderMinute = () => {\n  tested = true;\n  result = formatDistanceStrict(59999, 0);\n  expected = "1 minute";\n};\n\nexport const exactMinute = () => {\n  tested = true;\n  result = formatDistanceStrict(60000, 0);\n  expected = "1 minute";\n};\n\nexport const roundedMinuteLabel = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/formatDistanceStrict/index.ts b/pkgs/core/src/formatDistanceStrict/index.ts\nindex f38c9c3..1139d7b 100644\n--- a/pkgs/core/src/formatDistanceStrict/index.ts\n+++ b/pkgs/core/src/formatDistanceStrict/index.ts\n@@ -181,27 +181,35 @@ export function formatDistanceStrict(\n   // 0 up to 60 seconds\n   if (unit === "second") {\n     const seconds = roundingMethod(milliseconds / 1000);\n-    return locale.formatDistance("xSeconds", seconds, localizeOptions);\n+    return seconds === 60 && !defaultUnit\n+      ? locale.formatDistance("xMinutes", 1, localizeOptions)\n+      : locale.formatDistance("xSeconds", seconds, localizeOptions);\n \n     // 1 up to 60 mins\n   } else if (unit === "minute") {\n     const roundedMinutes = roundingMethod(minutes);\n-    return locale.formatDistance("xMinutes", roundedMinutes, localizeOptions);\n+    return roundedMinutes === 60 && !defaultUnit\n+      ? locale.formatDistance("xHours", 1, localizeOptions)\n+      : locale.formatDistance("xMinutes", roundedMinutes, localizeOptions);\n \n     // 1 up to 24 hours\n   } else if (unit === "hour") {\n     const hours = roundingMethod(minutes / 60);\n-    return locale.formatDistance("xHours", hours, localizeOptions);\n+    return hours === 24 && !defaultUnit\n+      ? locale.formatDistance("xDays", 1, localizeOptions)\n+      : locale.formatDistance("xHours", hours, localizeOptions);\n \n     // 1 up to 30 days\n   } else if (unit === "day") {\n     const days = roundingMethod(dstNormalizedMinutes / minutesInDay);\n-    return locale.formatDistance("xDays", days, localizeOptions);\n+    return days === 30 && !defaultUnit\n+      ? locale.formatDistance("xMonths", 1, localizeOptions)\n+      : locale.formatDistance("xDays", days, localizeOptions);\n \n     // 1 up to 12 months\n   } else if (unit === "month") {\n     const months = roundingMethod(dstNormalizedMinutes / minutesInMonth);\n-    return months === 12 && defaultUnit !== "month"\n+    return months >= 12 && !defaultUnit\n       ? locale.formatDistance("xYears", 1, localizeOptions)\n       : locale.formatDistance("xMonths", months, localizeOptions);\n \n',
+  },
+  {
+    name: "fabric",
+    bundle: "browser",
+    entry: "src/Point.ts",
+    version: "7.4.0",
+    slug: "fabric-negative-half-turn",
+    file: "src/util/misc/sin.ts",
+    line: 15,
+    project: "Fabric.js",
+    title: "Fabric.js lost exact coordinates on a negative half-turn",
+    summary:
+      "`new Point(5, 1).rotate(-Math.PI).eq(new Point(-5, -1))` returned `false`. Its y coordinate was `-1.0000000000000007`. A positive half-turn returned the exact point.",
+    example:
+      "A snap tool checks for an exact match after a 180° rotation. The [upstream point test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/Point.spec.ts#L560-L565) requires the exact coordinates (-5, -1) for a positive half-turn, and the [sine helper](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/sin.ts#L4-L25) explicitly aims to give exact values at known angles. Turning in the other direction misses the same snap point. Rounding down to a pixel also gives row -2 instead of -1.",
+    cause:
+      "The sine helper compares a signed count of quarter-turns against positive case labels. A negative half-turn misses the exact zero case and falls through to Math.sin. The patch uses the absolute angle for the case labels and keeps the original sign when returning a signed value.",
+    action: "negativeTurn()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "matchesSnapPoint",
+    property:
+      "`negativeTurn` and `positiveTurn` rotate (5, 1) about the origin by opposite half-turns. `matchesSnapPoint` requires Fabric's Point.eq to recognize (-5, -1) in both directions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <negativeTurn>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { Point } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (angle: number) => {\n  const point = new Point(5, 1).rotate(angle);\n  tested = true;\n  result = String(point.eq(new Point(-5, -1)));\n  expected = "true";\n};\n\nexport const negativeTurn = () => check(-Math.PI);\nexport const positiveTurn = () => check(Math.PI);\nexport const matchesSnapPoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/util/misc/sin.ts b/src/util/misc/sin.ts\nindex 2fd5701..289fced 100644\n--- a/src/util/misc/sin.ts\n+++ b/src/util/misc/sin.ts\n@@ -12,7 +12,7 @@ export const sin = (angle: TRadian): number => {\n   if (angle === 0) {\n     return 0;\n   }\n-  const angleSlice = angle / halfPI;\n+  const angleSlice = Math.abs(angle) / halfPI;\n   const value = Math.sign(angle);\n   switch (angleSlice) {\n     case 1:\n",
+  },
+  {
+    name: "fabric",
+    bundle: "browser",
+    version: "7.4.0",
+    slug: "fabric-reflex-angle-boundary-vector",
+    file: "src/util/misc/vectors.ts",
+    line: 99,
+    project: "Fabric.js",
+    title: "Fabric.js excluded a longer vector along the edge of a reflex angle",
+    summary:
+      "With Fabric Points, `util.isBetweenVectors(new Point(2, 0), new Point(1, 0), new Point(0, -1))` returned `false`. The first vector points along the included starting ray of the 270° sector.",
+    example:
+      "A drawing tool uses unit vectors to mark the edges of a 270° sector. A cursor two units to the right of its center lies exactly on the starting ray. The [angle test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.ts#L85-L99) includes both endpoints, yet it accepts the cursor at one unit and rejects it at two units. The [upstream tests](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/util/misc/vectors.spec.ts#L19-L64) also exercise vectors of different lengths.",
+    cause:
+      "The initial equality test only recognizes boundary vectors of exactly the same length. For angles over 180°, the cross product test then excludes the entire complementary sector including its edges. The patch accepts either inclusive half-plane so that only the open complementary sector is excluded.",
+    action: "longerVector()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "includesStartingRay",
+    property:
+      "`longerVector` and `unitVector` test points two units and one unit along the initial ray. `includesStartingRay` requires both to be included.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <longerVector>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { createVector, isBetweenVectors } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (length: number) => {\n  const origin = { x: 0, y: 0 };\n  const t = createVector(origin, { x: length, y: 0 });\n  const a = createVector(origin, { x: 1, y: 0 });\n  const b = createVector(origin, { x: 0, y: -1 });\n  tested = true;\n  result = String(isBetweenVectors(t, a, b));\n  expected = "true";\n};\n\nexport const longerVector = () => check(2);\nexport const unitVector = () => check(1);\nexport const includesStartingRay = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/util/misc/vectors.ts b/src/util/misc/vectors.ts\nindex b0ed47e..cd4ed42 100644\n--- a/src/util/misc/vectors.ts\n+++ b/src/util/misc/vectors.ts\n@@ -96,5 +96,5 @@ export const isBetweenVectors = (t: Point, a: Point, b: Point): boolean => {\n   const AxB = crossProduct(a, b),\n     AxT = crossProduct(a, t),\n     BxT = crossProduct(b, t);\n-  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : !(AxT <= 0 && BxT >= 0);\n+  return AxB >= 0 ? AxT >= 0 && BxT <= 0 : AxT >= 0 || BxT <= 0;\n };\n",
+  },
+  {
+    name: "@flatten-js/core",
+    dependencies: ["@flatten-js/interval-tree@2.0.3"],
+    bundle: "browser",
+    entry: "index.js",
+    version: "1.7.1",
+    slug: "flatten-js-arc-diagonal-mirror",
+    file: "src/classes/arc.js",
+    line: 444,
+    project: "Flatten.js",
+    title: "Flatten.js turned a quarter circle into a three-quarter circle in a diagonal mirror",
+    summary:
+      "`arc(point(0, 0), 2, 0, Math.PI / 2, true).transform(matrix(0, 1, 1, 0, 0, 0)).counterClockwise` returned `true` instead of `false`.",
+    example:
+      "Mirroring a rounded corner across the line y = x swaps its endpoints and keeps its length. [Arc.transform](https://github.com/alexbol99/flatten-js/blob/d5879168428a95ca12040decba42d4cd0789a600/src/classes/arc.js#L434-L447) drew the long way around instead. The [mirror test](https://github.com/alexbol99/flatten-js/blob/d5879168428a95ca12040decba42d4cd0789a600/test/classes/arc.js#L337-L348) and [earlier fix for axis reflections](https://github.com/alexbol99/flatten-js/pull/88) show that a reflection must reverse the direction.",
+    cause:
+      "The direction check multiplies the diagonal entries of the matrix. Both vanish when the matrix swaps x and y. The patch uses the full determinant, which is negative for this reflection.",
+    action: "mirrorDiagonal()",
+    observation: "result",
+    actual: "true",
+    expected: "false",
+    invariant: "mirrorReversesDirection",
+    property:
+      "`mirrorDiagonal` swaps coordinates and `mirrorVertical` negates x. Both transform the same quarter circle. `mirrorReversesDirection` requires both results to be clockwise.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <mirrorDiagonal>\n/\\ tested = TRUE\n/\\ result = "true"\n/\\ expected = "false"',
+    states: 2,
+    model:
+      'import { arc, matrix, point } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const mirrorDiagonal = () => {\n  tested = true;\n  result = String(arc(point(0, 0), 2, 0, Math.PI / 2, true).transform(matrix(0, 1, 1, 0, 0, 0)).counterClockwise);\n  expected = "false";\n};\n\nexport const mirrorVertical = () => {\n  tested = true;\n  result = String(arc(point(0, 0), 2, 0, Math.PI / 2, true).transform(matrix(-1, 0, 0, 1, 0, 0)).counterClockwise);\n  expected = "false";\n};\n\nexport const mirrorReversesDirection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/classes/arc.js b/src/classes/arc.js\nindex d2ee786..bdf9cb4 100644\n--- a/src/classes/arc.js\n+++ b/src/classes/arc.js\n@@ -441,7 +441,7 @@ export class Arc extends Shape {\n         let newEnd = this.end.transform(matrix);\n         let newCenter = this.pc.transform(matrix);\n         let newDirection = this.counterClockwise;\n-        if (matrix.a * matrix.d < 0) {\n+        if (matrix.a * matrix.d - matrix.b * matrix.c < 0) {\n           newDirection = !newDirection;\n         }\n         return Flatten.Arc.arcSE(newCenter, newStart, newEnd, newDirection);\n",
+  },
+  {
+    name: "@flatten-js/core",
+    dependencies: ["@flatten-js/interval-tree@2.0.3"],
+    bundle: "browser",
+    entry: "index.js",
+    version: "1.7.1",
+    slug: "flatten-js-circle-uniform-scale",
+    file: "src/classes/circle.js",
+    line: 142,
+    project: "Flatten.js",
+    title: "Flatten.js left the radius unchanged when doubling a circle",
+    summary:
+      "`circle(point(0, 0), 3).transform(matrix().scale(2, 2)).r` returned `3` instead of `6`.",
+    example:
+      "When a drawing doubles in size, a circular marker six units across should grow to twelve. [Circle.transform](https://github.com/alexbol99/flatten-js/blob/d5879168428a95ca12040decba42d4cd0789a600/src/classes/circle.js#L136-L143) accepts an affine matrix. With a [uniform scale matrix](https://github.com/alexbol99/flatten-js/blob/d5879168428a95ca12040decba42d4cd0789a600/src/classes/matrix.js#L141-L150) the marker stayed six units across, even though [scaling this circle directly](https://github.com/alexbol99/flatten-js/blob/d5879168428a95ca12040decba42d4cd0789a600/src/classes/circle.js#L122-L134) doubled its diameter.",
+    cause:
+      "The method transforms the center and copies the original radius. The patch detects matrices that preserve circles and multiplies the radius by the length of the first column of the linear part. It keeps the existing behavior for transforms that would produce ellipses.",
+    action: "matrixZoom()",
+    observation: "result",
+    actual: "3",
+    expected: "6",
+    invariant: "zoomDoublesRadius",
+    property:
+      "`matrixZoom` applies a scale matrix and `directZoom` uses the circle's own scale method. `zoomDoublesRadius` requires both radii to be six.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <matrixZoom>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "6"',
+    states: 2,
+    model:
+      'import { circle, matrix, point } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const matrixZoom = () => {\n  tested = true;\n  result = String(circle(point(0, 0), 3).transform(matrix().scale(2, 2)).r);\n  expected = "6";\n};\n\nexport const directZoom = () => {\n  tested = true;\n  result = String(circle(point(0, 0), 3).scale(2, 2).r);\n  expected = "6";\n};\n\nexport const zoomDoublesRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/classes/circle.js b/src/classes/circle.js\nindex 15d4ecd..307756a 100644\n--- a/src/classes/circle.js\n+++ b/src/classes/circle.js\n@@ -139,7 +139,13 @@ export class Circle extends Shape {\n      * @returns {Circle}\n      */\n     transform(matrix = new Flatten.Matrix()) {\n-        return new Flatten.Circle(this.pc.transform(matrix), this.r)\n+        const {a, b, c, d} = matrix;\n+        let r = this.r;\n+        if ((a === d && b === -c) || (a === -d && b === c)) {\n+            const squared = a * a + b * b;\n+            if (squared !== 1) r *= Math.hypot(a, b);\n+        }\n+        return new Flatten.Circle(this.pc.transform(matrix), r)\n     }\n \n     /**\n",
+  },
+  {
+    name: "@floating-ui/core",
+    dependencies: ["@floating-ui/utils@0.2.13"],
+    bundle: "browser",
+    entry: "packages/core/src/index.ts",
+    version: "1.8.1",
+    slug: "floating-ui-limit-shift-detached-label",
+    file: "packages/core/src/middleware/shift.ts",
+    line: 174,
+    project: "Floating UI",
+    title: "A positive shift limit detached a label from its button",
+    summary:
+      "For a right-hand label, limitShift({offset: ({rects}) => rects.reference.width}) moved y from 96 to 180. That left a 48-pixel gap below a button ending at y = 132.",
+    example:
+      "A 60 by 40 pixel label fits beside a 120 by 32 pixel button with both centers at y = 116. The [limiter documentation](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L183-L190) says the limiter prevents detachment. Its [positive offset example](https://github.com/floating-ui/floating-ui/blob/799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c/website/pages/docs/shift.mdx#L276-L302) uses the reference width to start limiting earlier. With that callback the label jumps entirely below the button. This happens even when the whole label fits on screen.",
+    cause:
+      "For right placement, the main axis runs vertically. An offset of 120 raises the lower limit to 180 and lowers the upper limit to 12. The first comparison then pushes the label to 180. When the two limits cross, the patch uses the point where they meet as the offset increases, keeping the centers aligned.",
+    action: "byReferenceWidth()",
+    observation: "result",
+    actual: "48",
+    expected: "0",
+    invariant: "labelTouchesButton",
+    property:
+      "Both actions call the public limitShift function and run the returned limiter on a centered label. byReferenceWidth uses the documented callback and fivePixels uses a smaller positive offset. labelTouchesButton checks that the vertical gap is zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <byReferenceWidth>\n/\\ tested = TRUE\n/\\ result = "48"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { limitShift, detectOverflow } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction place(byWidth: boolean) {\n  const reference = { x: 100, y: 100, width: 120, height: 32 };\n  const floating = { x: 0, y: 0, width: 60, height: 40 };\n  const rects = { reference, floating };\n  const platform = {\n    getElementRects: ({ reference, floating }) => ({ reference, floating }),\n    getClippingRect: () => ({ x: 0, y: 0, width: 640, height: 480 }),\n    getDimensions: ({ width, height }) => ({ width, height }),\n    detectOverflow\n  };\n  const x = reference.x + reference.width;\n  const y = reference.y + (reference.height - floating.height) / 2;\n  const limiter = limitShift({\n    offset: byWidth ? ({ rects }) => rects.reference.width : 5\n  });\n  const box = limiter.fn({\n    x, y, rects, elements: rects, platform, middlewareData: {},\n    initialPlacement: "right", placement: "right", strategy: "absolute"\n  });\n  tested = true;\n  result = String(Math.max(0, box.y - reference.y - reference.height,\n    reference.y - box.y - floating.height));\n  expected = "0";\n}\n\nexport const byReferenceWidth = () => place(true);\nexport const fivePixels = () => place(false);\nexport const labelTouchesButton = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/middleware/shift.ts b/packages/core/src/middleware/shift.ts\nindex e55b37e..245c2e7 100644\n--- a/packages/core/src/middleware/shift.ts\n+++ b/packages/core/src/middleware/shift.ts\n@@ -171,7 +171,12 @@ export const limitShift = (\n       const limitMax =\n         rects.reference[mainAxis] + rects.reference[len] - mainAxisOffset;\n \n-      if (mainAxisCoord < limitMin) {\n+      if (limitMin > limitMax) {\n+        // The requested limits cross. Stop at the center before they reverse.\n+        mainAxisCoord =\n+          rects.reference[mainAxis] +\n+          (rects.reference[len] - rects.floating[len]) / 2;\n+      } else if (mainAxisCoord < limitMin) {\n         mainAxisCoord = limitMin;\n       } else if (mainAxisCoord > limitMax) {\n         mainAxisCoord = limitMax;\n",
+  },
+  {
+    name: "@formulajs/formulajs",
+    dependencies: ["jstat@1.9.6"],
+    bundle: "browser",
+    entry: "src/date-time.js",
+    version: "4.6.1",
+    slug: "formulajs-day-moved-serial-59-into-march",
+    file: "src/utils/date.js",
+    line: 13,
+    project: "Formula.js",
+    title: "Formula.js DAY moved February 28, 1900 into March",
+    summary:
+      "`DAY(59)` returned `1`. Day 59 of the spreadsheet calendar is February 28, so the day of the month is `28`.",
+    example:
+      "An archive groups observations by the day of the month. [DAY](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/date-time.js#L205-L221) reads a spreadsheet serial, and [the calendar starts with January 1, 1900 as day 1](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/test/utils/date.js#L23-L32). January has 31 days, so the observation at serial 59 belongs to February 28. The [serial conversion discussion](https://github.com/formulajs/formulajs/pull/206) describes the conversion utilities.",
+    cause:
+      "To align early spreadsheet dates with the JavaScript epoch, the converter added one to serials below 60. It then treated the adjusted 59 as serial 60 and constructed the fictitious February 29, 1900, which JavaScript normalized to March 1. The patch uses the adjusted value only for the epoch calculation and checks for serial 60 on the original input.",
+    action: "lastFebruaryDay()",
+    observation: "result",
+    actual: "1",
+    expected: "28",
+    invariant: "februaryDays",
+    property:
+      "`lastFebruaryDay` calls `DAY(59)` and `precedingDay` calls `DAY(58)`. The invariant `februaryDays` requires the day numbers 28 and 27 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastFebruaryDay>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "28"',
+    states: 3,
+    model:
+      'import { DAY } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastFebruaryDay = () => {\n  tested = true;\n  result = String(DAY(59));\n  expected = "28";\n};\n\nexport const precedingDay = () => {\n  tested = true;\n  result = String(DAY(58));\n  expected = "27";\n};\n\nexport const februaryDays = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/utils/date.js b/src/utils/date.js\nindex e550d68..b1a2926 100644\n--- a/src/utils/date.js\n+++ b/src/utils/date.js\n@@ -9,11 +9,8 @@ export function useDate() {\n }\n \n export function serialToDate(serial) {\n-  if (serial < 60) {\n-    serial += 1\n-  }\n-\n-  const utc_days = Math.floor(serial - 25569)\n+  const adjusted = serial < 60 ? serial + 1 : serial\n+  const utc_days = Math.floor(adjusted - 25569)\n   const utc_value = utc_days * 86400\n   const date_info = new Date(utc_value * 1000)\n   const fractional_day = serial - Math.floor(serial) + 0.0000001\n",
+  },
+  {
+    name: "@formulajs/formulajs",
+    dependencies: ["jstat@1.9.6"],
+    bundle: "browser",
+    version: "4.6.1",
+    slug: "formulajs-sort-ordered-numbers-as-text",
+    file: "src/lookup-reference.js",
+    line: 497,
+    project: "Formula.js",
+    title: "Formula.js SORT placed 10 before 2 in ascending order",
+    summary: "`SORT([[2], [10]])` returned `[[10], [2]]` instead of `[[2], [10]]`.",
+    example:
+      "A warehouse sorts carton counts from smallest to largest. With two cartons in one shipment and ten in the other, the two-carton shipment should come first. [SORT defaults to ascending order](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/lookup-reference.js#L462-L472). The [original implementation discussion](https://github.com/formulajs/formulajs/pull/135) shows how to represent a single column.",
+    cause:
+      "The comparator converted both keys to strings, so the first digit of 10 put it ahead of 2. The patch compares numeric keys by value, orders numbers before text in ascending order, and returns zero for matching text keys.",
+    action: "differentWidths()",
+    observation: "result",
+    actual: "[[10],[2]]",
+    expected: "[[2],[10]]",
+    invariant: "ascendingCounts",
+    property:
+      "`differentWidths` sorts 2 and 10. The control `singleDigits` sorts 2 and 1. Both use the default row order. `ascendingCounts` checks the complete result against the numeric ordering.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <differentWidths>\n/\\ tested = TRUE\n/\\ result = "[[10],[2]]"\n/\\ expected = "[[2],[10]]"',
+    states: 3,
+    model:
+      'import { SORT } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const differentWidths = () => {\n  tested = true;\n  result = JSON.stringify(SORT([[2], [10]]));\n  expected = "[[2],[10]]";\n};\n\nexport const singleDigits = () => {\n  tested = true;\n  result = JSON.stringify(SORT([[2], [1]]));\n  expected = "[[1],[2]]";\n};\n\nexport const ascendingCounts = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lookup-reference.js b/src/lookup-reference.js\nindex ca37719..bf5649e 100644\n--- a/src/lookup-reference.js\n+++ b/src/lookup-reference.js\n@@ -495,10 +495,17 @@ export function SORT(array, sort_index = 1, sort_order = 1, by_col = false) {\n \n   const sortArray = (arr) =>\n     arr.sort((a, b) => {\n-      a = utils.parseString(a[sort_index - 1])\n-      b = utils.parseString(b[sort_index - 1])\n+      a = a[sort_index - 1]\n+      b = b[sort_index - 1]\n \n-      return sort_order === 1 ? (a < b ? sort_order * -1 : sort_order) : a > b ? sort_order : sort_order * -1\n+      if (typeof a === 'number' && typeof b === 'number') return (a - b) * sort_order\n+      if (typeof a === 'number') return -sort_order\n+      if (typeof b === 'number') return sort_order\n+\n+      a = utils.parseString(a)\n+      b = utils.parseString(b)\n+\n+      return a === b ? 0 : a < b ? -sort_order : sort_order\n     })\n \n   const matrix = utils.fillMatrix(array)\n",
+  },
+  {
+    name: "humanize-duration",
+    bundle: "browser",
+    version: "3.36.1",
+    slug: "humanize-duration-truncated-zero-seconds",
+    file: "humanize-duration.js",
+    line: 1506,
+    project: "HumanizeDuration.js",
+    title: "A minute label kept a zero-second remainder after truncation",
+    summary:
+      '`humanizeDuration(60500, { maxDecimalPoints: 0 })` returned `"1 minute, 0 seconds"`. With zero counts omitted, the label should be `"1 minute"`.',
+    example:
+      'A playlist shows track lengths in whole seconds. At exactly a minute it shows "1 minute", but half a second more adds "0 seconds". The [units documentation](https://github.com/EvanHahn/HumanizeDuration.js/blob/aa0899317a7780937484756cd2d99b81d930606f/README.md#L89-L93) says zero counts are skipped. The [decimal limit](https://github.com/EvanHahn/HumanizeDuration.js/blob/aa0899317a7780937484756cd2d99b81d930606f/README.md#L208-L230) truncates the fractional part, so both lengths should have the same label. [Upstream pull request 251](https://github.com/EvanHahn/HumanizeDuration.js/pull/251) reports the same behavior with hours and minutes.',
+    cause:
+      "`getPieces` checked the raw count, so half a second made it into the list. Only then did `renderPiece` truncate it to zero. The patch moves truncation before the zero check. The existing fallback still displays zero when every count vanishes.",
+    action: "extraHalfSecond()",
+    observation: "result",
+    actual: "1 minute, 0 seconds",
+    expected: "1 minute",
+    invariant: "omitZeroSeconds",
+    property:
+      '`extraHalfSecond` and `exactMinute` format 60,500 and 60,000 milliseconds with no decimal places. `omitZeroSeconds` requires both labels to read "1 minute".',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <extraHalfSecond>\n/\\ tested = TRUE\n/\\ result = "1 minute, 0 seconds"\n/\\ expected = "1 minute"',
+    states: 2,
+    model:
+      'import humanizeDuration from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const extraHalfSecond = () => {\n  tested = true;\n  result = humanizeDuration(60500, { maxDecimalPoints: 0 });\n  expected = "1 minute";\n};\n\nexport const exactMinute = () => {\n  tested = true;\n  result = humanizeDuration(60000, { maxDecimalPoints: 0 });\n  expected = "1 minute";\n};\n\nexport const omitZeroSeconds = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/humanize-duration.js b/humanize-duration.js\nindex 1ada535..0aa76e8 100644\n--- a/humanize-duration.js\n+++ b/humanize-duration.js\n@@ -1312,14 +1312,13 @@\n      * @internal\n      * @param {Piece} piece\n      * @param {Language} language\n-     * @param {Pick<NormalizedOptions, "decimal" | "spacer" | "maxDecimalPoints" | "digitReplacements">} options\n+     * @param {Pick<NormalizedOptions, "decimal" | "spacer" | "digitReplacements">} options\n      */\n     function renderPiece(piece, language, options) {\n       var unitName = piece.unitName;\n       var unitCount = piece.unitCount;\n \n       var spacer = options.spacer;\n-      var maxDecimalPoints = options.maxDecimalPoints;\n \n       /** @type {string} */\n       var decimal;\n@@ -1341,13 +1340,9 @@\n \n       /** @type {string} */\n       var formattedCount;\n-      var normalizedUnitCount =\n-        maxDecimalPoints === void 0\n-          ? unitCount\n-          : truncateCount(unitCount, maxDecimalPoints);\n-      var countStr = normalizedUnitCount.toString();\n+      var countStr = unitCount.toString();\n \n-      if (language._hideCountIf2 && normalizedUnitCount === 2) {\n+      if (language._hideCountIf2 && unitCount === 2) {\n         formattedCount = "";\n         spacer = "";\n       } else if (digitReplacements) {\n@@ -1372,7 +1367,7 @@\n       var languageWord = language[unitName];\n       var word;\n       if (typeof languageWord === "function") {\n-        word = languageWord(normalizedUnitCount);\n+        word = languageWord(unitCount);\n       } else {\n         word = languageWord;\n       }\n@@ -1393,7 +1388,7 @@\n     /**\n      * @internal\n      * @param {number} ms\n-     * @param {Pick<NormalizedOptions, "units" | "unitMeasures" | "largest" | "round">} options\n+     * @param {Pick<NormalizedOptions, "units" | "unitMeasures" | "largest" | "round" | "maxDecimalPoints">} options\n      * @returns {Piece[]}\n      */\n     function getPieces(ms, options) {\n@@ -1503,6 +1498,9 @@\n       for (i = 0; i < units.length && result.length < largest; i++) {\n         unitName = units[i];\n         unitCount = /** @type {number} */ (unitCounts[unitName]);\n+        if (unitCount && options.maxDecimalPoints !== void 0) {\n+          unitCount = truncateCount(unitCount, options.maxDecimalPoints);\n+        }\n         if (unitCount) {\n           result.push({ unitName: unitName, unitCount: unitCount });\n         }\n',
+  },
+  {
+    name: "@js-joda/core",
+    bundle: "browser",
+    entry: "packages/core/src/js-joda.js",
+    version: "6.3.2",
+    slug: "js-joda-core-fraction-of-day",
+    file: "packages/core/src/format/parser/FractionPrinterParser.js",
+    line: 134,
+    project: "js-joda",
+    title: "The formatter showed 94 percent of a day when exactly 95 percent had elapsed",
+    summary:
+      '`new DateTimeFormatterBuilder().appendFraction(ChronoField.NANO_OF_DAY, 2, 2, true).toFormatter().format(LocalTime.of(22, 48))` returned `".94"` instead of `".95"`.',
+    example:
+      "A daily progress report shows the fraction of the day that has passed. At 22:48 exactly 1,368 of 1,440 minutes have elapsed, or 95%. The [fraction formatter](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/src/format/DateTimeFormatterBuilder.js#L509-L519) drops digits after the requested precision. There are no extra nonzero digits here.",
+    cause:
+      "The formatter multiplies nanoseconds since midnight by a billion before dividing by the size of the field. That product loses precision and the quotient falls just below 950000000. The patch cancels the billion against the divisor first whenever it divides evenly.",
+    action: "lateEvening()",
+    observation: "result",
+    actual: ".94",
+    expected: ".95",
+    invariant: "fractionMatchesElapsedMinutes",
+    property:
+      "`lateEvening` and `midday` format two digits of the fraction of a day. `fractionMatchesElapsedMinutes` checks the exact decimal fractions for 22:48 and 12:00.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lateEvening>\n/\\ tested = TRUE\n/\\ result = ".94"\n/\\ expected = ".95"',
+    states: 3,
+    model:
+      'import { ChronoField, DateTimeFormatterBuilder, LocalTime } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lateEvening = () => {\n  tested = true;\n  result = new DateTimeFormatterBuilder().appendFraction(ChronoField.NANO_OF_DAY, 2, 2, true).toFormatter().format(LocalTime.of(22, 48));\n  expected = ".95";\n};\n\nexport const midday = () => {\n  tested = true;\n  result = new DateTimeFormatterBuilder().appendFraction(ChronoField.NANO_OF_DAY, 2, 2, true).toFormatter().format(LocalTime.of(12, 0));\n  expected = ".50";\n};\n\nexport const fractionMatchesElapsedMinutes = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/format/parser/FractionPrinterParser.js b/packages/core/src/format/parser/FractionPrinterParser.js\nindex 93b3565..e38879a 100644\n--- a/packages/core/src/format/parser/FractionPrinterParser.js\n+++ b/packages/core/src/format/parser/FractionPrinterParser.js\n@@ -131,7 +131,9 @@ export class FractionPrinterParser {\n         const _min = range.minimum();\n         const _range = range.maximum() - _min + 1;\n         const _value = value - _min;\n-        const _scaled = MathUtil.intDiv((_value * 1000000000),  _range);\n+        const _scaled = _range % 1000000000 === 0\n+            ? MathUtil.intDiv(_value, _range / 1000000000)\n+            : MathUtil.intDiv(_value * 1000000000, _range);\n         let fraction = `${_scaled}`;\n         while(fraction.length < 9){\n             fraction = zeroDigit + fraction;\n",
+  },
+  {
+    name: "@js-joda/core",
+    bundle: "browser",
+    entry: "packages/core/src/js-joda.js",
+    version: "6.3.2",
+    slug: "js-joda-core-microsecond-sign",
+    file: "packages/core/src/format/parser/NumberPrinterParser.js",
+    line: 93,
+    project: "js-joda",
+    title: "The formatter dropped the plus sign from an eleven-digit time",
+    summary:
+      'At noon, `new DateTimeFormatterBuilder().appendValue(ChronoField.MICRO_OF_DAY, 10, 11, SignStyle.EXCEEDS_PAD).toFormatter().format(LocalTime.of(12, 0))` returned `"43200000000"` instead of `"+43200000000"`.',
+    example:
+      "A log stores microseconds since midnight in a ten-digit column and marks longer values with a plus sign. One in the morning fits in ten digits. Noon takes eleven. The [formatter tests](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/test/reference/format/NumberPrinterTest.js#L264-L276) require the sign when the number exceeds the requested width. The [builder](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/src/format/DateTimeFormatterBuilder.js#L312-L334) accepts both widths.",
+    cause:
+      "The printer looks up a power of ten by minimum width. The table ends at index nine, so the comparison at index ten always fails. The patch compares the digit count of the number already prepared for output with the minimum width.",
+    action: "noon()",
+    observation: "result",
+    actual: "43200000000",
+    expected: "+43200000000",
+    invariant: "signMatchesWidth",
+    property:
+      "`noon` and `oneAM` format the microseconds since midnight at two fixed times. `signMatchesWidth` requires the full decimal value and a leading plus only for the eleven-digit value.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <noon>\n/\\ tested = TRUE\n/\\ result = "43200000000"\n/\\ expected = "+43200000000"',
+    states: 3,
+    model:
+      'import { ChronoField, DateTimeFormatterBuilder, LocalTime, SignStyle } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const noon = () => {\n  tested = true;\n  result = new DateTimeFormatterBuilder().appendValue(ChronoField.MICRO_OF_DAY, 10, 11, SignStyle.EXCEEDS_PAD).toFormatter().format(LocalTime.of(12, 0));\n  expected = "+43200000000";\n};\n\nexport const oneAM = () => {\n  tested = true;\n  result = new DateTimeFormatterBuilder().appendValue(ChronoField.MICRO_OF_DAY, 10, 11, SignStyle.EXCEEDS_PAD).toFormatter().format(LocalTime.of(1, 0));\n  expected = "3600000000";\n};\n\nexport const signMatchesWidth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/format/parser/NumberPrinterParser.js b/packages/core/src/format/parser/NumberPrinterParser.js\nindex e91f8f1..1dedd59 100644\n--- a/packages/core/src/format/parser/NumberPrinterParser.js\n+++ b/packages/core/src/format/parser/NumberPrinterParser.js\n@@ -90,7 +90,7 @@ export class NumberPrinterParser {\n         if (value >= 0) {\n             switch (this._signStyle) {\n                 case SignStyle.EXCEEDS_PAD:\n-                    if (this._minWidth < MAX_WIDTH && value >= EXCEED_POINTS[this._minWidth]) {\n+                    if (str.length > this._minWidth) {\n                         buf.append(symbols.positiveSign());\n                     }\n                     break;\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/hu-HU.js",
+    version: "6.4.0",
+    slug: "n2words-hungarian-thousands-after-million",
+    file: "src/hu-HU.js",
+    line: 164,
+    project: "n2words",
+    title: "Hungarian counts above a million lost a hyphen when the remainder was 1,001 to 1,999",
+    summary:
+      "In `n2words/hu-HU`, `toCardinal(1001001)` returned `egymillió-ezeregy`. The three nonzero groups should give `egymillió-ezer-egy`.",
+    example:
+      "A Hungarian report spells out a count of 1,001,001 visits. The [cardinal converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/hu-HU.js#L261-L267) shows the grouping convention in its [examples for thousands and millions](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/hu-HU.js#L55-L72). [Rule 291(a) of the Hungarian spelling rules](https://www.helyesiras.mta.hu/helyesiras/default/akh) joins the parts of 1,001 into a single word. For a count above 2,000, hyphens separate the nonzero groups of three digits, including the last two groups in 1,001,001.",
+    cause:
+      "`bigNumberToCardinal` passes the remainder to the same formatter used for a standalone number. The thousands formatter applies the 2,000 threshold to that remainder alone. The patch passes a flag when a larger scale precedes the remainder so that the formatter keeps the separator between thousands and units.",
+    action: "withMillion()",
+    observation: "result",
+    actual: "101,103,121,109,105,108,108,105,243,45,101,122,101,114,101,103,121",
+    expected: "101,103,121,109,105,108,108,105,243,45,101,122,101,114,45,101,103,121",
+    invariant: "groupsMatchTotal",
+    property:
+      "`withMillion` and `withoutMillion` spell counts ending in 1,001. `groupsMatchTotal` checks for two hyphens in the larger count and a single word in the smaller count. The model stores the two strings as comma-separated UTF-16 code units so the trace is printable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <withMillion>\n/\\ tested = TRUE\n/\\ result = "101,103,121,109,105,108,108,105,243,45,101,122,101,114,101,103,121"\n/\\ expected = "101,103,121,109,105,108,108,105,243,45,101,122,101,114,45,101,103,121"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./module.js";\n\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withMillion = () => {\n  tested = true;\n  result = codes(toCardinal(1001001));\n  expected = codes("egymillió-ezer-egy");\n};\n\nexport const withoutMillion = () => {\n  tested = true;\n  result = codes(toCardinal(1001));\n  expected = codes("ezeregy");\n};\n\nexport const groupsMatchTotal = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/hu-HU.js b/src/hu-HU.js\nindex 494a823..53cce51 100644\n--- a/src/hu-HU.js\n+++ b/src/hu-HU.js\n@@ -152,16 +152,17 @@ function hundredsToCardinal(n) {\n \n /**\n  * @param {bigint} n The integer (under one million) to convert\n+ * @param {boolean} followsScale Whether a higher group precedes this number\n  * @returns {string} The number in Hungarian words\n  */\n-function thousandsToCardinal(n) {\n+function thousandsToCardinal(n, followsScale) {\n   const thousands = n / 1000n\n   let prefix = 'ezer'\n   if (thousands !== 1n) {\n     prefix = integerToWordsInner(thousands, '') + prefix\n   }\n   const postfix = integerToWordsInner(n % 1000n, '')\n-  const middle = (n <= 2000n || postfix === '') ? '' : '-'\n+  const middle = ((!followsScale && n <= 2000n) || postfix === '') ? '' : '-'\n   return prefix + middle + postfix\n }\n \n@@ -192,7 +193,7 @@ function bigNumberToCardinal(n) {\n   }\n \n   const prefix = integerToWordsInner(n / exp, '')\n-  const rest = integerToWordsInner(n % exp, '')\n+  const rest = integerToWordsInner(n % exp, '', true)\n   const postfix = (rest === '') ? '' : ('-' + rest)\n   return prefix + wordForScale(exp) + postfix\n }\n@@ -200,9 +201,10 @@ function bigNumberToCardinal(n) {\n /**\n  * @param {bigint} n The integer to convert\n  * @param {string} [zeroWord] The word to use for zero (empty string in compound contexts)\n+ * @param {boolean} [followsScale] Whether a higher group precedes this number\n  * @returns {string} The number in Hungarian words\n  */\n-function integerToWordsInner(n, zeroWord = ZERO) {\n+function integerToWordsInner(n, zeroWord = ZERO, followsScale = false) {\n   // Normalize to BigInt for consistent comparisons\n   if (typeof n !== 'bigint') n = BigInt(n)\n \n@@ -222,7 +224,7 @@ function integerToWordsInner(n, zeroWord = ZERO) {\n     return hundredsToCardinal(n)\n   }\n   if (n < 1_000_000n) {\n-    return thousandsToCardinal(n)\n+    return thousandsToCardinal(n, followsScale)\n   }\n   return bigNumberToCardinal(n)\n }\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/ru-RU.js",
+    version: "6.4.0",
+    slug: "n2words-russian-compound-thousandth",
+    file: "src/ru-RU.js",
+    line: 487,
+    project: "n2words",
+    title: "Russian ordinals split the word for two thousandth after a million",
+    summary:
+      "In `n2words/ru-RU`, `toOrdinal(1002000)` returned `один миллион две тысячный`. The expected ordinal is `один миллион двухтысячный`.",
+    example:
+      "A museum identifies its 1,002,000th visitor in Russian. The [large ordinal formatter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/ru-RU.js#L429-L435) specifies a cardinal prefix followed by an ordinal final segment. The [2,000th fixture](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/ru-RU.js#L156-L163) spells the final part `двухтысячный`. The [Russian spelling rule for ordinals ending in -тысячный](https://azbyka.ru/otechnik/Spravochniki/pravila-russkoj-orfografii-i-punktuatsii/20) treats the multiplier and that ending as one word.",
+    cause:
+      "Below a million, the formatter combines the prefix `двух` with `тысячный`. The large number path instead combines the feminine cardinal `две` and the ordinal scale with a space. The patch routes a final thousands group through the existing ordinal formatter for values below one million.",
+    action: "afterMillion()",
+    observation: "result",
+    actual:
+      "1086,1076,1080,1085,32,1084,1080,1083,1083,1080,1086,1085,32,1076,1074,1077,32,1090,1099,1089,1103,1095,1085,1099,1081",
+    expected:
+      "1086,1076,1080,1085,32,1084,1080,1083,1083,1080,1086,1085,32,1076,1074,1091,1093,1090,1099,1089,1103,1095,1085,1099,1081",
+    invariant: "thousandsStayOrdinal",
+    property:
+      "`afterMillion` and `twoThousandth` spell the ordinals for 1,002,000 and 2,000. `thousandsStayOrdinal` checks the full spellings including the shared final word. The model stores the two strings as comma-separated UTF-16 code units so the trace is printable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <afterMillion>\n/\\ tested = TRUE\n/\\ result = "1086,1076,1080,1085,32,1084,1080,1083,1083,1080,1086,1085,32,1076,1074,1077,32,1090,1099,1089,1103,1095,1085,1099,1081"\n/\\ expected = "1086,1076,1080,1085,32,1084,1080,1083,1083,1080,1086,1085,32,1076,1074,1091,1093,1090,1099,1089,1103,1095,1085,1099,1081"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const afterMillion = () => {\n  tested = true;\n  result = codes(toOrdinal(1002000));\n  expected = codes("один миллион двухтысячный");\n};\n\nexport const twoThousandth = () => {\n  tested = true;\n  result = codes(toOrdinal(2000));\n  expected = codes("двухтысячный");\n};\n\nexport const thousandsStayOrdinal = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ru-RU.js b/src/ru-RU.js\nindex 3f38d06..f0130ac 100644\n--- a/src/ru-RU.js\n+++ b/src/ru-RU.js\n@@ -479,14 +479,15 @@ function buildLargeOrdinal(n) {\n         // Has scale word\n         if (isLastNonZero) {\n           // This scale position is the final ordinal\n-          if (segment === 1) {\n+          if (scaleIndex === 1) {\n+            parts.push(integerToOrdinal(BigInt(segment) * 1000n))\n+          }\n+          else if (segment === 1) {\n             parts.push(ORDINAL_SCALES[scaleIndex - 1])\n           }\n           else {\n             // Use cardinal segment + ordinal scale\n-            const isFeminine = scaleIndex === 1 // thousands are feminine\n-            const segmentWord = isFeminine ? buildSegmentFem(segment) : buildSegmentMasc(segment)\n-            parts.push(segmentWord + ' ' + ORDINAL_SCALES[scaleIndex - 1])\n+            parts.push(buildSegmentMasc(segment) + ' ' + ORDINAL_SCALES[scaleIndex - 1])\n           }\n         }\n         else {\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/th-TH.js",
+    version: "6.4.0",
+    slug: "n2words-thai-one-after-million",
+    file: "src/th-TH.js",
+    line: 153,
+    project: "n2words",
+    title: "Thai cardinals used the standalone word for one after a million",
+    summary:
+      "In `n2words/th-TH`, `toCardinal(1000001)` returned `หนึ่งล้านหนึ่ง`. The final one in this compound number should give `หนึ่งล้านเอ็ด`.",
+    example:
+      "A Thai reader announces the count when a channel reaches 1,000,001 subscribers. The [Thai converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/th-TH.js#L1-L11) uses `เอ็ด` for a final one in a compound, as in its [1,001 example](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/th-TH.js#L47-L49). The [Office of the Royal Society of Thailand](https://www.orst.go.th/iwfm_list.asp?i=0040002104011001%2F63ERK0020019%24%400001) gives the same rule even across two million groups, with 56,000,000,000,001 ending in `ล้านล้านเอ็ด`.",
+    cause:
+      "The converter splits the number into groups of six digits. It sends the last group to the small number formatter in isolation, so 000001 becomes a standalone one. The patch spells a group of one as `เอ็ด` when a higher group precedes it.",
+    action: "millionAndOne()",
+    observation: "result",
+    actual: "3627,3609,3638,3656,3591,3621,3657,3634,3609,3627,3609,3638,3656,3591",
+    expected: "3627,3609,3638,3656,3591,3621,3657,3634,3609,3648,3629,3655,3604",
+    invariant: "finalOneMatchesContext",
+    property:
+      "`millionAndOne` and `thousandAndOne` spell two compound numbers. `oneAlone` checks the standalone word. `finalOneMatchesContext` compares each result with its Thai spelling. The model stores the two strings as comma-separated UTF-16 code units so the trace is printable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <millionAndOne>\n/\\ tested = TRUE\n/\\ result = "3627,3609,3638,3656,3591,3621,3657,3634,3609,3627,3609,3638,3656,3591"\n/\\ expected = "3627,3609,3638,3656,3591,3621,3657,3634,3609,3648,3629,3655,3604"',
+    states: 4,
+    model:
+      'import { toCardinal } from "./module.js";\n\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const millionAndOne = () => {\n  tested = true;\n  result = codes(toCardinal(1000001));\n  expected = codes("หนึ่งล้านเอ็ด");\n};\n\nexport const thousandAndOne = () => {\n  tested = true;\n  result = codes(toCardinal(1001));\n  expected = codes("หนึ่งพันเอ็ด");\n};\n\nexport const oneAlone = () => {\n  tested = true;\n  result = codes(toCardinal(1));\n  expected = codes("หนึ่ง");\n};\n\nexport const finalOneMatchesContext = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/th-TH.js b/src/th-TH.js\nindex dba8fb4..d740a2d 100644\n--- a/src/th-TH.js\n+++ b/src/th-TH.js\n@@ -150,7 +150,7 @@ function integerToWords(n) {\n     const groupValue = groups[i]\n     if (groupValue === 0) continue\n \n-    parts.push(convertBelowMillion(groupValue))\n+    parts.push(i > 0 && groupValue === 1 ? 'เอ็ด' : convertBelowMillion(groupValue))\n     const remaining = groups.length - i - 1\n     if (remaining > 0) {\n       parts.push('ล้าน'.repeat(remaining))\n",
+  },
+  {
+    name: "remotion",
+    compile: { entry: "packages/core/src/interpolate.ts", outDir: "compiled" },
+    version: "4.0.550",
+    slug: "remotion-identity-inherited-spring-tail",
+    file: "packages/core/src/interpolate.ts",
+    line: 800,
+    project: "Remotion",
+    title: "An earlier spring changed the frame returned by identity extrapolation",
+    summary:
+      '`interpolate(12, [0, 10, 11], [0, 100, 11], {easing: [Easing.spring({allowTail: true, damping: 20, durationRestThreshold: 0.1}), Easing.linear], extrapolateRight: "identity"})` returned `7.226746711568381` instead of `12`.',
+    example:
+      "A playhead moves on a spring through frame 10, then returns to the timeline at frame 11. At frame 12 it should track the input again. The [identity option](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/interpolate.mdx#L249-L274) returns the input outside the range. The [discussion of spring tails](https://github.com/remotion-dev/remotion/pull/14387) concerns the separate clamp option. Here the final segment is linear, and only the earlier spring has a tail.",
+    cause:
+      "The last segment returned the input correctly. The loop over earlier segments then added a residual spring displacement to it. The patch returns the resolved input before segment processing for right identity extrapolation.",
+    action: "withTail()",
+    observation: "result",
+    actual: "7.226746711568381",
+    expected: "12",
+    invariant: "identityFrame",
+    property:
+      "The withTail and withoutTail actions sample frame 12 with the first spring tail enabled and disabled. The identityFrame invariant requires the returned value to equal 12 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <withTail>\n/\\ tested = TRUE\n/\\ result = "7.226746711568381"\n/\\ expected = "12"',
+    states: 2,
+    model:
+      'import { interpolate } from "./package/compiled/interpolate.js";\nimport { Easing } from "./package/compiled/easing.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withTail = () => {\n  tested = true;\n  result = String(interpolate(12, [0, 10, 11], [0, 100, 11], {easing: [Easing.spring({allowTail: true, damping: 20, durationRestThreshold: 0.1}), Easing.linear], extrapolateRight: "identity"}));\n  expected = "12";\n};\n\nexport const withoutTail = () => {\n  tested = true;\n  result = String(interpolate(12, [0, 10, 11], [0, 100, 11], {easing: [Easing.spring({allowTail: false, damping: 20, durationRestThreshold: 0.1}), Easing.linear], extrapolateRight: "identity"}));\n  expected = "12";\n};\n\nexport const identityFrame = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/interpolate.ts b/packages/core/src/interpolate.ts\nindex 705a51a..628e392 100644\n--- a/packages/core/src/interpolate.ts\n+++ b/packages/core/src/interpolate.ts\n@@ -782,6 +782,13 @@ const interpolateNumber = ({\n \t\tinputRange,\n \t\toptions: options ?? null,\n \t});\n+\tif (\n+\t\textrapolateRight === 'identity' &&\n+\t\tresolvedInput > inputRange[inputRange.length - 1]\n+\t) {\n+\t\treturn resolvedInput;\n+\t}\n+\n \tconst range = findRange(resolvedInput, inputRange);\n \tconst easing = resolveEasingForSegment({\n \t\teasing: easingOption,\n",
+  },
+  {
+    name: "remotion",
+    bundle: "browser",
+    entry: "packages/core/src/spring/index.ts",
+    version: "4.0.550",
+    slug: "remotion-spring-low-fps-lost-time",
+    file: "packages/core/src/spring/spring-utils.ts",
+    line: 36,
+    project: "Remotion",
+    title: "Remotion springs ran too slowly at low frame rates",
+    summary:
+      "`spring({fps: 10, frame: 1})` returned `0.16190932310375983`. At the same tenth of a second, frame 3 at 30 fps returned `0.3402998466082984`.",
+    example:
+      "A logo scales up on a spring. A tenth of a second into a 30 fps video it reaches 34% of its final size. In a 10 fps version it reaches just 16%. The [spring parameters](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/spring.mdx#L37-L43) define time in frames and the frame rate in frames per second. With the same spring, one frame at 10 fps and three at 30 fps represent the same elapsed time.",
+    cause:
+      "The solver took at most 64 milliseconds per frame but advanced its timestamp by the entire frame interval. At 10 fps it discarded 36 milliseconds every frame. The patch uses the full elapsed interval in the closed-form solution.",
+    action: "tenFps()",
+    observation: "result",
+    actual: "16",
+    expected: "34",
+    invariant: "samePosition",
+    property:
+      "`tenFps` and `thirtyFps` sample the default spring at 100 milliseconds and round the position to a percentage. `samePosition` requires 34% in either case, as given by the damped oscillator equation.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <tenFps>\n/\\ tested = TRUE\n/\\ result = "16"\n/\\ expected = "34"',
+    states: 5,
+    model:
+      'import { spring } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const tenFps = () => {\n  tested = true;\n  result = String(Math.round(100 * spring({fps: 10, frame: 1})));\n  expected = "34";\n};\n\nexport const thirtyFps = () => {\n  tested = true;\n  result = String(Math.round(100 * spring({fps: 30, frame: 3})));\n  expected = "34";\n};\n\nexport const samePosition = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/spring/spring-utils.ts b/packages/core/src/spring/spring-utils.ts\nindex 453b844..670720b 100644\n--- a/packages/core/src/spring/spring-utils.ts\n+++ b/packages/core/src/spring/spring-utils.ts\n@@ -33,7 +33,7 @@ function advance({\n }): AnimationNode {\n \tconst {toValue, lastTimestamp, current, velocity} = animation;\n \n-\tconst deltaTime = Math.min(now - lastTimestamp, 64);\n+\tconst deltaTime = now - lastTimestamp;\n \n \tif (config.damping <= 0) {\n \t\tthrow new Error(\n",
+  },
+  {
+    name: "slate",
+    bundle: "browser",
+    entry: "packages/slate/src/index.ts",
+    version: "0.148.0",
+    slug: "slate-levels-void-text-filter",
+    file: "packages/slate/src/editor/levels.ts",
+    line: 23,
+    project: "Slate",
+    title: "Filtering selection levels exposed the text child of a void element",
+    summary:
+      "For an image with one empty text child, `Array.from(Editor.levels(editor, { at: [0, 0], match: Text.isText, voids: false })).length` returned `1`. The expected count was `0`.",
+    example:
+      "A formatting toolbar looks for text at the selected image. Slate [requires an empty text child](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/docs/api/nodes/element.md#L38-L42) to position the selection. The [default traversal test](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/packages/slate/test/interfaces/Editor/levels/voids-false.tsx#L5-L23) stops at the image. Only the [voids enabled test](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/packages/slate/test/interfaces/Editor/levels/voids-true.tsx#L12-L26) includes the child. Filtering those levels for text should leave the toolbar with no text by default.",
+    cause:
+      "When the image fails the text predicate, `continue` skips the check that stops iteration at a void. The patch applies the predicate only when collecting results and checks whether to stop on every level.",
+    action: "imageSelection()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "textCountMatchesSelection",
+    property:
+      "`imageSelection` counts matching text levels at an image and `paragraphSelection` repeats the lookup in an ordinary paragraph. `textCountMatchesSelection` requires zero matches in the image and one in the paragraph.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <imageSelection>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { createEditor, Editor, Text } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst count = (type) => {\n  const editor = createEditor();\n  editor.children = [{ type, children: [{ text: "" }] }];\n  editor.isVoid = n => n.type === "image";\n  return String(Array.from(Editor.levels(editor, { at: [0, 0], match: Text.isText, voids: false })).length);\n};\n\nexport const imageSelection = () => {\n  tested = true;\n  result = count("image");\n  expected = "0";\n};\n\nexport const paragraphSelection = () => {\n  tested = true;\n  result = count("paragraph");\n  expected = "1";\n};\n\nexport const textCountMatchesSelection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/slate/src/editor/levels.ts b/packages/slate/src/editor/levels.ts\nindex 58d593d..1b414a2 100644\n--- a/packages/slate/src/editor/levels.ts\n+++ b/packages/slate/src/editor/levels.ts\n@@ -20,12 +20,10 @@ export function* levels<T extends Node>(\n   const path = Editor.path(editor, at)\n \n   for (const [n, p] of Node.levels(editor, path)) {\n-    if (!match(n, p)) {\n-      continue\n+    if (match(n, p)) {\n+      levels.push([n, p] as NodeEntry<T>)\n     }\n \n-    levels.push([n, p] as NodeEntry<T>)\n-\n     if (!voids && Node.isElement(n) && Editor.isVoid(editor, n)) {\n       break\n     }\n",
+  },
+  {
+    name: "slate",
+    bundle: "browser",
+    entry: "packages/slate/src/index.ts",
+    version: "0.148.0",
+    slug: "slate-universal-match-nested-formatting",
+    file: "packages/slate/src/editor/nodes.ts",
+    line: 73,
+    project: "Slate",
+    title: "A nested formatting match hid a matching parent from the next branch",
+    summary:
+      "With a highlighted paragraph containing a highlighted word and a plain word, `Array.from(Editor.nodes(editor, { at: [], universal: true, match: n => n.highlight === true })).length` returned `0`. Both the paragraph and first word match, and the paragraph covers both branches, so the count should be `2`.",
+    example:
+      "A toolbar checks whether every selected word lies inside a highlight. The first word has its own highlight and the whole paragraph is highlighted. Slate [requires a match in every branch](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/packages/slate/src/editor/nodes.ts#L110-L114), and [the default mode returns all matches](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/docs/api/nodes/editor.md#L165-L177). The [original feature request](https://github.com/ianstormtaylor/slate/issues/3248) describes the toolbar use case. The extra highlight on the first word made the toolbar report no matches.",
+    cause:
+      "The iterator used the latest matching path to decide whether each leaf had a matching ancestor. The first word replaced the paragraph as that path, so the second word looked uncovered. The patch tracks the highest matching ancestor separately from the hit used to choose which nodes to emit.",
+    action: "highlightedParagraph()",
+    observation: "result",
+    actual: "0",
+    expected: "2",
+    invariant: "countMatchesCoverage",
+    property:
+      "`highlightedParagraph` and `plainParagraph` both highlight the first of two text leaves. `countMatchesCoverage` expects two results with the enclosing highlight and none when the second leaf is uncovered.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <highlightedParagraph>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'import { createEditor, Editor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst count = (highlight) => {\n  const editor = createEditor();\n  editor.children = [{ highlight, children: [\n    { text: "North", highlight: true },\n    { text: " Star" }\n  ] }];\n  return String(Array.from(Editor.nodes(editor, {\n    at: [], universal: true, match: n => n.highlight === true\n  })).length);\n};\n\nexport const highlightedParagraph = () => {\n  tested = true;\n  result = count(true);\n  expected = "2";\n};\n\nexport const plainParagraph = () => {\n  tested = true;\n  result = count(false);\n  expected = "0";\n};\n\nexport const countMatchesCoverage = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/slate/src/editor/nodes.ts b/packages/slate/src/editor/nodes.ts\nindex e4b7715..2436380 100644\n--- a/packages/slate/src/editor/nodes.ts\n+++ b/packages/slate/src/editor/nodes.ts\n@@ -57,6 +57,7 @@ export function* nodes<T extends Node>(\n \n   const matches: NodeEntry<T>[] = []\n   let hit: NodeEntry<T> | undefined\n+  let covered: Path | undefined\n \n   for (const [node, path] of nodeEntries) {\n     const isLower = hit && Path.compare(path, hit[1]) === 0\n@@ -67,14 +68,19 @@ export function* nodes<T extends Node>(\n     }\n \n     if (!match(node, path)) {\n-      // If we've arrived at a leaf text node that is not lower than the last\n-      // hit, then we've found a branch that doesn't include a match, which\n-      // means the match is not universal.\n-      if (universal && !isLower && Node.isText(node)) {\n+      if (\n+        universal &&\n+        Node.isText(node) &&\n+        (!covered || !Path.isAncestor(covered, path))\n+      ) {\n         return\n-      } else {\n-        continue\n       }\n+      continue\n+    }\n+\n+    // Keep the highest match covering this branch, even after a deeper hit.\n+    if (universal && (!covered || !Path.isAncestor(covered, path))) {\n+      covered = path\n     }\n \n     // If there's a match and it's lower than the last, update the hit.\n",
+  },
+  {
+    name: "slate",
+    bundle: "browser",
+    entry: "packages/slate/src/index.ts",
+    version: "0.148.0",
+    slug: "slate-word-step-before-mention",
+    file: "packages/slate/src/editor/positions.ts",
+    line: 108,
+    project: "Slate",
+    title: "A word step skipped the end of the word before a mention",
+    summary:
+      'In `ab` followed by a mention and `cd`, the second point from `Editor.positions(editor, { at: [], unit: "word", isWordCharacter: c => /[a-z]/.test(c) })` was at `[0,1,0]` offset `0` inside the mention. The word ends at `[0,0]` offset `2`.',
+    example:
+      "An editor uses word steps to extend a selection just through the letters before a mention. Slate [moves to the end of the next word](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/docs/api/nodes/editor.md#L209-L222), and its [mention test](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/packages/slate/test/interfaces/Editor/word.spec.ts#L90-L110) treats the letters on each side as separate words. [An earlier fix](https://github.com/ianstormtaylor/slate/pull/6301) restarted traversal after the mention. The stop just before it is still missing.",
+    cause:
+      "The block text joins letters on opposite sides of an inline void. The resulting word step runs past the first text leaf. When traversal reaches the void, it discards the unfinished step. The patch remembers the edge of a partially consumed text leaf and yields it when a mention immediately follows. An empty text leaf between a link and the mention still clears that edge. Traversal can still cross adjacent text leaves with different marks.",
+    action: "touchingMention()",
+    observation: "result",
+    actual: "0,1,0@0",
+    expected: "0,0@2",
+    invariant: "stepEndsAtWord",
+    property:
+      "`touchingMention` and `separatedMention` take one word step with a lowercase letter predicate. `stepEndsAtWord` checks the path and offset against the end of the first word, whether the letters after the mention start immediately or after a space.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <touchingMention>\n/\\ tested = TRUE\n/\\ result = "0,1,0@0"\n/\\ expected = "0,0@2"',
+    states: 3,
+    model:
+      'import { createEditor, Editor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst move = (left, right) => {\n  const editor = createEditor();\n  editor.children = [{ children: [\n    { text: left },\n    { type: "mention", children: [{ text: "" }] },\n    { text: right }\n  ] }];\n  editor.isInline = n => n.type === "mention";\n  editor.isVoid = n => n.type === "mention";\n  const point = Array.from(Editor.positions(editor, {\n    at: [], unit: "word", isWordCharacter: c => /[a-z]/.test(c)\n  }))[1];\n  return point.path.join(",") + "@" + point.offset;\n};\n\nexport const touchingMention = () => {\n  tested = true;\n  result = move("ab", "cd");\n  expected = "0,0@2";\n};\n\nexport const separatedMention = () => {\n  tested = true;\n  result = move("ask", " now");\n  expected = "0,0@3";\n};\n\nexport const stepEndsAtWord = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/slate/src/editor/positions.ts b/packages/slate/src/editor/positions.ts\nindex 6db7e14..71431e2 100644\n--- a/packages/slate/src/editor/positions.ts\n+++ b/packages/slate/src/editor/positions.ts\n@@ -51,6 +51,7 @@ export function* positions(\n   let distance = 0 // Distance for leafText to catch up to blockText.\n   let leafTextRemaining = 0\n   let leafTextOffset = 0\n+  let pendingWordEdge: Point | undefined\n   const skippedPaths: Path[] = []\n   const isSelectablePoint = (point: Point) =>\n     !Editor.above(editor, {\n@@ -105,6 +106,11 @@ export function* positions(\n       // yield their first point. If the `voids` option is set to true,\n       // then we will iterate over their content.\n       if (!voids && (editor.isVoid(node) || editor.isElementReadOnly(node))) {\n+        // A word step crossing the void must end on its near side first.\n+        if (pendingWordEdge) {\n+          yield pendingWordEdge\n+          pendingWordEdge = undefined\n+        }\n         const point = firstSelectablePoint(node, path)\n         if (point) {\n           yield* maybeYield(point)\n@@ -167,6 +173,7 @@ export function* positions(\n      * positions every `distance` offset according to `unit`.\n      */\n     if (Node.isText(node)) {\n+      pendingWordEdge = undefined\n       const isFirst = Path.equals(path, first.path)\n \n       // Proof that we always exhaust text nodes before encountering a new one:\n@@ -217,6 +224,9 @@ export function* positions(\n         // and set distance to the overflow amount, so we'll (maybe)\n         // catch up to blockText in the next leaf text node.\n         if (leafTextRemaining < 0) {\n+          if (unit === 'word' && distance > -leafTextRemaining && !hasSkippedAncestor) {\n+            pendingWordEdge = { path, offset: reverse ? 0 : node.text.length }\n+          }\n           distance = -leafTextRemaining\n           break\n         }\n",
+  },
+  {
+    name: "@stdlib/array-base-cusome",
+    dependencies: [
+      "@stdlib/array-base-arraylike2object@0.2.2",
+      "@stdlib/array-base-assert-is-booleanarray@0.0.3",
+      "@stdlib/array-base-assert-is-complex128array@0.2.3",
+      "@stdlib/array-base-assert-is-complex64array@0.2.3",
+      "@stdlib/array-base-filled@0.2.3",
+      "@stdlib/strided-base-reinterpret-boolean@0.0.3",
+      "@stdlib/strided-base-reinterpret-complex128@0.2.3",
+      "@stdlib/strided-base-reinterpret-complex64@0.2.2",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-cusome-zero-threshold",
+    file: "lib/assign.js",
+    line: 57,
+    project: "@stdlib/array-base-cusome",
+    title: "cusome waited for a truthy value when the threshold was zero",
+    summary: "`cusome([false, true], 0)` returned `[false, true]` instead of `[true, true]`.",
+    example:
+      "Suppose a tracker checks whether the number of completed tasks so far meets a daily target. A rest day requires zero tasks. The [API contract](https://github.com/stdlib-js/array-base-cusome/blob/6c6930e0ad3f23c02e55e2e2c3e439019ffed02b/lib/main.js#L29-L41) accepts an integer threshold and asks whether at least that many elements are truthy. Even before the first completion, the count of zero meets that target.",
+    cause:
+      "All four traversal paths start with a false result and only compare the threshold after seeing a truthy value. The patch compares the initial count of zero with the threshold when initializing each path.",
+    action: "restDay()",
+    observation: "result",
+    actual: "[false,true]",
+    expected: "[true,true]",
+    invariant: "targetMetThroughout",
+    property:
+      "`restDay` checks a zero target with a first task still open. `firstTaskDone` checks a target of one with the first task complete. `targetMetThroughout` requires both prefixes to meet their target in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <restDay>\n/\\ tested = TRUE\n/\\ result = "[false,true]"\n/\\ expected = "[true,true]"',
+    states: 2,
+    model:
+      'import cusome from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const restDay = () => {\n  tested = true;\n  result = JSON.stringify(cusome([false, true], 0));\n  expected = "[true,true]";\n};\n\nexport const firstTaskDone = () => {\n  tested = true;\n  result = JSON.stringify(cusome([true, false], 1));\n  expected = "[true,true]";\n};\n\nexport const targetMetThroughout = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/assign.js b/lib/assign.js\nindex 02b63c5..365bec6 100644\n--- a/lib/assign.js\n+++ b/lib/assign.js\n@@ -54,7 +54,7 @@ function indexed( x, n, y, stride, offset ) {\n \tvar io;\n \tvar i;\n \n-\tflg = false;\n+\tflg = ( n <= 0 );\n \tio = offset;\n \tfor ( i = 0; i < x.length; i++ ) {\n \t\tif ( !flg && x[ i ] ) {\n@@ -119,7 +119,7 @@ function accessors( x, n, y, stride, offset ) {\n \txget = x.accessors[ 0 ];\n \tyset = y.accessors[ 1 ];\n \n-\tflg = false;\n+\tflg = ( n <= 0 );\n \tio = offset;\n \tfor ( i = 0; i < xdata.length; i++ ) {\n \t\tif ( !flg && xget( xdata, i ) ) {\n@@ -180,7 +180,7 @@ function complex( x, n, y, stride, offset ) {\n \tyset = y.accessors[ 1 ];\n \tydata = y.data;\n \n-\tflg = false;\n+\tflg = ( n <= 0 );\n \tio = offset;\n \tfor ( i = 0; i < x.length; i += 2 ) {\n \t\tif ( !flg && ( x[ i ] || x[ i+1 ] ) ) {\n@@ -241,7 +241,7 @@ function boolean( x, n, y, stride, offset ) {\n \tyset = y.accessors[ 1 ];\n \tydata = y.data;\n \n-\tflg = false;\n+\tflg = ( n <= 0 );\n \tio = offset;\n \tfor ( i = 0; i < x.length; i++ ) {\n \t\tif ( !flg && x[ i ] ) {\n",
+  },
+  {
+    name: "@stdlib/stats-incr-mprod",
+    dependencies: [
+      "@stdlib/array-float64@0.2.3",
+      "@stdlib/assert-is-positive-integer@0.2.3",
+      "@stdlib/math-base-assert-is-infinite@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-special-frexp@0.2.4",
+      "@stdlib/math-base-special-ldexp@0.2.5",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-moving-product-after-zero",
+    file: "lib/main.js",
+    line: 166,
+    project: "@stdlib/stats-incr-mprod",
+    title: "The moving product kept a zero after it left a one-value window",
+    summary:
+      "With `const p = incrmprod(1)`, calling `p(0)` followed by `p(2)` returned `0` on the second call. The only factor left was `2`.",
+    example:
+      "Consider a dashboard that multiplies daily growth factors over a selectable number of days. For one day, the [moving product](https://github.com/stdlib-js/stats-incr-mprod/blob/82ca70c4588c5cb60a99d72f72d92c3cf46e4b00/README.md#L87-L97) should show just the latest factor. A factor of zero yesterday leaves today's reading stuck at zero even when today's factor is two. This also appears in [issue 17634](https://github.com/stdlib-js/stdlib/issues/17634) and [pull request 17636](https://github.com/stdlib-js/stdlib/pull/17636).",
+    cause:
+      "When a zero leaves the window, the accumulator rebuilds its product. It discards the first multiplication's return value and assigns the result only while visiting the other slots. A one-value window has no other slots. The patch saves the first product immediately.",
+    action: "afterZero()",
+    observation: "result",
+    actual: "0",
+    expected: "2",
+    invariant: "latestFactor",
+    property:
+      "`afterZero` and `afterOne` each push two factors through a one-value window. `latestFactor` requires both products to equal the second factor.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <afterZero>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import incrmprod from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const afterZero = () => {\n  const p = incrmprod(1);\n  p(0);\n  result = String(p(2));\n  tested = true;\n  expected = "2";\n};\n\nexport const afterOne = () => {\n  const p = incrmprod(1);\n  p(1);\n  result = String(p(2));\n  tested = true;\n  expected = "2";\n};\n\nexport const latestFactor = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 3af935d..963924d 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -163,7 +163,7 @@ function incrmprod( W ) {\n \t\t\tN = 1;\n \t\t\tacc.frac = 0.5;\n \t\t\tacc.exp = 1.0;\n-\t\t\tproduct( parts, acc, x );\n+\t\t\tprod = product( parts, acc, x );\n \t\t\tfor ( k = 0; k < W; k++ ) {\n \t\t\t\tif ( k !== i ) {\n \t\t\t\t\tv = buf[ k ];\n",
+  },
+  {
+    name: "@stdlib/array-base-last-index-of-same-value",
+    dependencies: [
+      "@stdlib/array-base-assert-is-booleanarray@0.0.3",
+      "@stdlib/array-base-assert-is-complex-typed-array@0.1.3",
+      "@stdlib/array-base-resolve-getter@0.2.3",
+      "@stdlib/assert-is-accessor-array@0.2.3",
+      "@stdlib/assert-is-boolean@0.2.3",
+      "@stdlib/assert-is-complex-like@0.2.4",
+      "@stdlib/assert-is-same-value@0.2.3",
+      "@stdlib/complex-float64-imag@0.1.2",
+      "@stdlib/complex-float64-real@0.1.2",
+      "@stdlib/strided-base-reinterpret-boolean@0.0.3",
+      "@stdlib/strided-base-reinterpret-complex@0.1.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-same-value-search-past-last-element",
+    file: "lib/main.js",
+    line: 203,
+    project: "@stdlib/array-base-last-index-of-same-value",
+    title: "lastIndexOfSameValue found a missing reading past the end of the array",
+    summary:
+      "`lastIndexOfSameValue([10, undefined, 20], undefined, 3)` returned `3`. The only missing reading was at index `1`.",
+    example:
+      "When checking the latest missing sensor reading, a caller can start a backward search at the number of readings. The [search contract](https://github.com/stdlib-js/array-base-last-index-of-same-value/blob/2adff5228ca6b7b7db44cab0a7672b6a869f9a4a/README.md#L76-L103) requires the last matching element, and the [upstream test](https://github.com/stdlib-js/array-base-last-index-of-same-value/blob/2adff5228ca6b7b7db44cab0a7672b6a869f9a4a/test/test.js#L45-L67) explicitly starts beyond the array. Starting at 4 finds the missing reading at index 1, but starting at 3 reports an index outside the data.",
+    cause:
+      "The starting index is capped only when it exceeds the length. At the length itself, the first lookup yields undefined and matches the search value. The patch caps starts equal to the length as well.",
+    action: "startAtLength()",
+    observation: "result",
+    actual: "3",
+    expected: "1",
+    invariant: "foundLastMissingReading",
+    property:
+      "`startAtLength` and `startBeyondLength` search the same three readings for undefined. `foundLastMissingReading` requires both searches to return index 1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <startAtLength>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import lastIndexOfSameValue from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const startAtLength = () => {\n  tested = true;\n  result = JSON.stringify(lastIndexOfSameValue([10, undefined, 20], undefined, 3));\n  expected = "1";\n};\n\nexport const startBeyondLength = () => {\n  tested = true;\n  result = JSON.stringify(lastIndexOfSameValue([10, undefined, 20], undefined, 4));\n  expected = "1";\n};\n\nexport const foundLastMissingReading = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex d75da3c..ca7f361 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -200,7 +200,7 @@ function lastIndexOfSameValue( x, searchElement, fromIndex ) {\n \t\tif ( fromIndex < 0 ) {\n \t\t\treturn -1;\n \t\t}\n-\t} else if ( fromIndex > x.length ) {\n+\t} else if ( fromIndex >= x.length ) {\n \t\tfromIndex = x.length - 1;\n \t}\n \tif ( isAccessorArray( x ) ) {\n",
+  },
+  {
+    name: "@tonaljs/chord",
+    dependencies: [
+      "@tonaljs/chord-detect@4.12.1",
+      "@tonaljs/chord-type@5.5.0",
+      "@tonaljs/collection@4.9.4",
+      "@tonaljs/interval@5.2.1",
+      "@tonaljs/pcset@4.10.9",
+      "@tonaljs/pitch-distance@5.1.4",
+      "@tonaljs/pitch-note@6.2.2",
+      "@tonaljs/scale-type@4.11.0",
+    ],
+    bundle: "browser",
+    entry: "packages/chord/index.ts",
+    version: "6.9.0",
+    slug: "tonal-chord-scales-left-out-the-slash-bass",
+    file: "packages/chord/index.ts",
+    line: 374,
+    project: "Tonal",
+    title: "Chord.chordScales suggested scales missing the slash bass",
+    summary:
+      '`Chord.chordScales("C/Bb").includes("major")` returned `true`. C major lacks the B flat in the bass.',
+    example:
+      "A pianist plays C major over a sustained B flat. Tonal [includes B flat in the notes of C/Bb](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/chord/test.ts#L187-L201), and [chordScales](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/chord/index.ts#L333-L346) promises scales containing all the notes. The list includes C major, whose seventh is B natural. Moving the bass to E makes C major a valid choice.",
+    cause:
+      "The chord type stores the pitch classes of the C major triad. The scale search checked only that set, even when the bass added another note. The patch also requires the bass pitch class measured from the tonic to occur in the scale.",
+    action: "flatSeventhBass()",
+    observation: "result",
+    actual: "true",
+    expected: "false",
+    invariant: "majorContainsBass",
+    property:
+      "`flatSeventhBass` and `thirdBass` check for major in the returned scale types. `majorContainsBass` requires it to be absent for C/Bb and present for C/E.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <flatSeventhBass>\n/\\ tested = TRUE\n/\\ result = "true"\n/\\ expected = "false"',
+    states: 6,
+    model:
+      'import { chordScales } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const flatSeventhBass = () => {\n  tested = true;\n  result = String(chordScales("C/Bb").includes("major"));\n  expected = "false";\n};\n\nexport const thirdBass = () => {\n  tested = true;\n  result = String(chordScales("C/E").includes("major"));\n  expected = "true";\n};\n\nexport const majorContainsBass = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/chord/index.ts b/packages/chord/index.ts\nindex 65aee75..24882ee 100644\n--- a/packages/chord/index.ts\n+++ b/packages/chord/index.ts\n@@ -370,8 +370,10 @@ export function chordScales(\n ): string[] {\n   const s = get(name);\n   const isChordIncluded = isSupersetOf(s.chroma);\n+  // The chord type\'s chroma omits a bass outside the chord.\n+  const bass = s.bass ? (note(s.bass).chroma - note(s.tonic || "").chroma + 12) % 12 : 0;\n   const names = scaleTypes()\n-    .filter((scale) => isChordIncluded(scale.chroma))\n+    .filter((scale) => isChordIncluded(scale.chroma) && (!s.bass || scale.chroma[bass] === "1"))\n     .map((scale) => scale.name);\n   if (!options?.key) return names;\n   return rankScales(name, names, options);\n',
+  },
+  {
+    name: "@tonaljs/chord",
+    dependencies: [
+      "@tonaljs/chord-detect@4.12.1",
+      "@tonaljs/chord-type@5.5.0",
+      "@tonaljs/collection@4.9.4",
+      "@tonaljs/interval@5.2.1",
+      "@tonaljs/pcset@4.10.9",
+      "@tonaljs/pitch-distance@5.1.4",
+      "@tonaljs/pitch-note@6.2.2",
+      "@tonaljs/scale-type@4.11.0",
+    ],
+    bundle: "browser",
+    entry: "packages/chord/index.ts",
+    version: "6.9.0",
+    slug: "tonal-fit-degree-flattened-the-major-blues-third",
+    file: "packages/chord/fit.ts",
+    line: 66,
+    project: "Tonal",
+    title: "Chord.fitDegree flattened the major third in a major blues scale",
+    summary:
+      '`Chord.fitDegree("3", "C5", { scale: "C major blues" })` returned `"b3"`. The scale contains both thirds, so the matching `"3"` should win.',
+    example:
+      "A guitarist plays a C power chord under a major blues riff. The chord contains C and G, leaving the third to the scale. The [major blues scale](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/scale-type/data.ts#L11) contains both E flat and E. The [degree fitting rules](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/chord/index.ts#L900-L919) prefer the same alteration when there are multiple candidates. Fitting the riff turns both thirds into E flat.",
+    cause:
+      "The scale lookup stopped at the first note with the requested degree number. The minor third comes first in the scale. The patch passes every matching scale degree to the same nearest candidate selection already used for chord tones and tensions.",
+    action: "majorThird()",
+    observation: "result",
+    actual: "b3",
+    expected: "3",
+    invariant: "keepsMatchingThird",
+    property:
+      "`majorThird` and `minorThird` fit the two thirds over C5 using C major blues. `keepsMatchingThird` requires each to retain its own alteration.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <majorThird>\n/\\ tested = TRUE\n/\\ result = "b3"\n/\\ expected = "3"',
+    states: 3,
+    model:
+      'import { fitDegree } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const majorThird = () => {\n  tested = true;\n  result = fitDegree("3", "C5", { scale: "C major blues" });\n  expected = "3";\n};\n\nexport const minorThird = () => {\n  tested = true;\n  result = fitDegree("b3", "C5", { scale: "C major blues" });\n  expected = "b3";\n};\n\nexport const keepsMatchingThird = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/chord/fit.ts b/packages/chord/fit.ts\nindex 01bfc50..2ee0739 100644\n--- a/packages/chord/fit.ts\n+++ b/packages/chord/fit.ts\n@@ -63,8 +63,9 @@ export function fitDegreeIn(\n \n   // 3. the scale note with the same number, keeping the degree\'s number\n   if (scale) {\n-    const step = scale.find((d) => simple(d) === num);\n-    if (step) {\n+    const steps = sameNumber(scale);\n+    if (steps.length) {\n+      const step = closest(steps, degree);\n       const acc = step.replace(/\\d+$/, "");\n       return acc + degreeNum(degree);\n     }\n',
+  },
+  {
+    name: "@tonaljs/chord",
+    dependencies: [
+      "@tonaljs/chord-detect@4.12.1",
+      "@tonaljs/chord-type@5.5.0",
+      "@tonaljs/collection@4.9.4",
+      "@tonaljs/interval@5.2.1",
+      "@tonaljs/pcset@4.10.9",
+      "@tonaljs/pitch-distance@5.1.4",
+      "@tonaljs/pitch-note@6.2.2",
+      "@tonaljs/scale-type@4.11.0",
+    ],
+    bundle: "browser",
+    entry: "packages/chord/index.ts",
+    version: "6.9.0",
+    slug: "tonal-spell-dropped-octaves-above-g9",
+    file: "packages/chord/spell.ts",
+    line: 46,
+    project: "Tonal",
+    title: "Chord.spell dropped octaves above G9",
+    summary:
+      '`Chord.spell(["G9", "B9", "D10"])` returned `["G9", "B", "D"]`. All three names should retain their octaves.',
+    example:
+      "A synthesizer transposes a G major triad up to G9 and sends the note names to a score editor. The [spelling contract](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/chord/spell.ts#L106-L121) says that a name with an octave comes back with an octave. Only G9 keeps its register, leaving the editor without pitches for the third and fifth. Tonal [fixed similar octave loss in Note.simplify](https://github.com/tonaljs/tonal/pull/523) before [adding Chord.spell](https://github.com/tonaljs/tonal/pull/677).",
+    cause:
+      "The [note calculation](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/pitch-note/index.ts#L197-L202) sets midi to null for heights outside 0 through 127. Chord.spell uses that same null to represent a name without an octave. The patch carries the full semitone height for a name with an octave.",
+    action: "highTriad()",
+    observation: "result",
+    actual: "G9 B D",
+    expected: "G9 B9 D10",
+    invariant: "keepsOctaves",
+    property:
+      "`highTriad` and `middleTriad` spell G major in two registers. `keepsOctaves` requires all three spelled names to match the input pitches and their octaves.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <highTriad>\n/\\ tested = TRUE\n/\\ result = "G9 B D"\n/\\ expected = "G9 B9 D10"',
+    states: 9,
+    model:
+      'import { spell } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const highTriad = () => {\n  tested = true;\n  result = spell(["G9", "B9", "D10"]).join(" ");\n  expected = "G9 B9 D10";\n};\n\nexport const middleTriad = () => {\n  tested = true;\n  result = spell(["G4", "B4", "D5"]).join(" ");\n  expected = "G4 B4 D5";\n};\n\nexport const keepsOctaves = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/chord/spell.ts b/packages/chord/spell.ts\nindex 568dd16..960d6d4 100644\n--- a/packages/chord/spell.ts\n+++ b/packages/chord/spell.ts\n@@ -43,7 +43,7 @@ function readInput(value: unknown): Input {\n   if (n.empty) return null;\n   return n.oct === undefined\n     ? { chroma: n.chroma, midi: null }\n-    : { chroma: n.chroma, midi: n.midi as number };\n+    : { chroma: n.chroma, midi: n.height };\n }\n \n // the spelling of the pitch classes whose positions on the line of fifths\n",
+  },
+  {
+    name: "@univerjs/engine-formula",
+    bundle: "browser",
+    version: "1.6.3",
+    slug: "univer-combin-overflow-before-division",
+    file: "packages/engine-formula/src/basics/math.ts",
+    line: 44,
+    project: "Univer",
+    title: "Univer COMBIN overflowed before an intermediate division",
+    summary:
+      "`COMBIN(1024, 512)` returned `#NUM!`. The number of ways to choose 512 items from 1,024 is about `4.4812545521e306`, within the range of a JavaScript number.",
+    example:
+      "A researcher chooses half of 1,024 samples for a comparison group. [COMBIN counts these selections](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/engine-formula/src/locale/function-list/math/en-US.ts#L239-L252). The [worksheet implementation](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/engine-formula/src/functions/math/combin/index.ts#L72-L78) turns an infinite count into a numeric error. [PR #8271](https://github.com/dream-num/univer/pull/8271) also reports premature overflow in this calculation.",
+    cause:
+      "Each iteration multiplied the running count by the next numerator before dividing by the iteration number. The product can exceed the numeric range even when the quotient fits. The patch keeps the original arithmetic for finite products. When the product overflows it divides the previous count first, then multiplies.",
+    action: "halfSample()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "4481254552",
+    invariant: "combinationCount",
+    property:
+      "`halfSample` calls the worksheet's exported calculation helper `calculateCombin(1024, 512)`. It stores the result rounded to the nearest multiple of 1e297 in units of 1e297. `smallSample` calls the same helper for two of eight items without scaling. `combinationCount` compares each result to the corresponding exact integer calculation at the same precision.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <halfSample>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "4481254552"',
+    states: 3,
+    model:
+      'import { calculateCombin } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfSample = () => {\n  tested = true;\n  result = String(Math.round(calculateCombin(1024, 512) / 1e297));\n  expected = "4481254552";\n};\n\nexport const smallSample = () => {\n  tested = true;\n  result = String(calculateCombin(8, 2));\n  expected = "28";\n};\n\nexport const combinationCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/engine-formula/src/basics/math.ts b/packages/engine-formula/src/basics/math.ts\nindex e466b62..a60cfab 100644\n--- a/packages/engine-formula/src/basics/math.ts\n+++ b/packages/engine-formula/src/basics/math.ts\n@@ -37,12 +37,18 @@ export function calculateCombin(n: number, k: number): number {\n     let result = 1;\n \n     for (let i = 1; i <= t; i++) {\n-        if (!Number.isFinite(result)) {\n-            break;\n-        }\n+        const factor = n - i + 1;\n+        const product = result * factor;\n+\n+        if (Number.isFinite(product)) {\n+            result = product / i;\n+        } else {\n+            result = (result / i) * factor;\n \n-        result *= n - i + 1;\n-        result /= i;\n+            if (!Number.isFinite(result)) {\n+                break;\n+            }\n+        }\n     }\n \n     return result;\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -250018,6 +251068,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_21,
   ...STUDIES_22,
   ...STUDIES_23,
+  ...STUDIES_24,
   {
     name: "iconv-lite",
     version: "0.7.3",

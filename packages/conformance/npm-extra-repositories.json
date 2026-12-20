@@ -3363,5 +3363,60 @@
     "name": "zrender",
     "repository": "https://github.com/ecomfe/zrender.git",
     "commit": "32b6686724832dcea026e9443d056ea216ed0ab2"
+  },
+  {
+    "name": "fabric",
+    "repository": "https://github.com/fabricjs/fabric.js.git",
+    "commit": "ce64f450bad811750cb5a75aa749fc1502c644be"
+  },
+  {
+    "name": "@flatten-js/core",
+    "repository": "https://github.com/alexbol99/flatten-js.git",
+    "commit": "d5879168428a95ca12040decba42d4cd0789a600"
+  },
+  {
+    "name": "@floating-ui/core",
+    "repository": "https://github.com/floating-ui/floating-ui.git",
+    "commit": "799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c"
+  },
+  {
+    "name": "humanize-duration",
+    "repository": "https://github.com/EvanHahn/HumanizeDuration.js.git",
+    "commit": "aa0899317a7780937484756cd2d99b81d930606f"
+  },
+  {
+    "name": "remotion",
+    "repository": "https://github.com/remotion-dev/remotion.git",
+    "commit": "cb0fd4d3c3211ac016b6214925e7e93a422cde5e"
+  },
+  {
+    "name": "slate",
+    "repository": "https://github.com/ianstormtaylor/slate.git",
+    "commit": "b976c400dfadf9f8308e853d09262590974813d9"
+  },
+  {
+    "name": "@stdlib/array-base-cusome",
+    "repository": "https://github.com/stdlib-js/array-base-cusome.git",
+    "commit": "6c6930e0ad3f23c02e55e2e2c3e439019ffed02b"
+  },
+  {
+    "name": "@stdlib/stats-incr-mprod",
+    "repository": "https://github.com/stdlib-js/stats-incr-mprod.git",
+    "commit": "82ca70c4588c5cb60a99d72f72d92c3cf46e4b00"
+  },
+  {
+    "name": "@stdlib/array-base-last-index-of-same-value",
+    "repository": "https://github.com/stdlib-js/array-base-last-index-of-same-value.git",
+    "commit": "2adff5228ca6b7b7db44cab0a7672b6a869f9a4a"
+  },
+  {
+    "name": "@tonaljs/chord",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "@univerjs/engine-formula",
+    "repository": "https://github.com/dream-num/univer.git",
+    "commit": "fbd23961232b6704a14c4ff91ab567f20d89023e"
   }
 ]
