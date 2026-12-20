@@ -198,11 +198,16 @@ interface Domain {
   isTagged?: boolean;
 }
 
+interface Guard {
+  isDependent: boolean;
+  set: ts.Expression;
+}
+
 interface ExportFacts {
   parameters: Parameter[];
   domains: (Domain | Infinite)[];
   assumed: string[];
-  guarded: ReadonlyMap<Parameter, boolean>;
+  guarded: ReadonlyMap<Parameter, Guard>;
 }
 
 interface ReachedModule {
@@ -3549,15 +3554,15 @@ export const frameModel = (
       !isSetType(checker.getTypeAtLocation(set)) ||
       findWrittenState(set, new Set()) !== undefined
       ? undefined
-      : { parameter, isDependent: used.length > 0 };
+      : { parameter, guard: { isDependent: used.length > 0, set } };
   };
   const readGuards = (definition: Exported, parameters: Parameter[]) => {
     const statements = isBlock(definition.body) ? definition.body.statements : [];
-    const chosen = new Map<Parameter, boolean>();
+    const chosen = new Map<Parameter, Guard>();
     for (const statement of statements) {
-      const guard = getGuard(statement, parameters, new Set(chosen.keys()));
-      if (guard === undefined) break;
-      chosen.set(guard.parameter, guard.isDependent);
+      const found = getGuard(statement, parameters, new Set(chosen.keys()));
+      if (found === undefined) break;
+      chosen.set(found.parameter, found.guard);
     }
     return chosen;
   };
@@ -3593,6 +3598,72 @@ export const frameModel = (
         return isInfinite(findDomain(type, { node: entry[0].node.type })) || !isExact(type);
       }),
     );
+  const getLiteralText = (node: ts.Expression) =>
+    isStringLiteral(node) ||
+    isNumericLiteral(node) ||
+    (isPrefixUnaryExpression(node) &&
+      node.operator === ts.SyntaxKind.MinusToken &&
+      isNumericLiteral(node.operand))
+      ? getLiteral(checker.getTypeAtLocation(node))
+      : undefined;
+  const getGuardedValues = (set: ts.Expression) => {
+    const symbol = isIdentifier(set) ? getSymbol(set) : undefined;
+    const declaration = symbol?.valueDeclaration;
+    if (
+      symbol === undefined ||
+      declaration === undefined ||
+      !isVariableDeclaration(declaration) ||
+      declaration.parent.parent.parent !== sourceFile ||
+      (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0 ||
+      declaration.initializer === undefined ||
+      !isNewExpression(declaration.initializer)
+    ) {
+      return undefined;
+    }
+    const constructed = getSymbol(declaration.initializer.expression);
+    const initial = declaration.initializer.arguments ?? [];
+    const elements =
+      initial.length === 0
+        ? []
+        : initial.length === 1 && isArrayLiteralExpression(initial[0])
+          ? initial[0].elements
+          : undefined;
+    if (
+      constructed?.name !== "Set" ||
+      !(constructed.declarations ?? []).every((inner) => inner.getSourceFile().isDeclarationFile) ||
+      elements === undefined
+    ) {
+      return undefined;
+    }
+    const getAdded = (reference: ts.Identifier) => {
+      const access = reference.parent;
+      if (!isPropertyAccessExpression(access) || access.expression !== reference) return undefined;
+      if (access.name.text === "size") return [];
+      const call = access.parent;
+      if (!isCallExpression(call) || call.expression !== access) return undefined;
+      if (access.name.text === "has" || access.name.text === "delete") return [];
+      const scope = ts.findAncestor(call, isFunctionLike);
+      return access.name.text === "add" &&
+        call.arguments.length === 1 &&
+        isExpressionStatement(call.parent) &&
+        (scope === undefined || exported.some((definition) => definition.node === scope))
+        ? [getLiteralText(call.arguments[0])]
+        : undefined;
+    };
+    const values = elements.map(getLiteralText);
+    const findUnrecognized = (node: ts.Node): ts.Node | undefined => {
+      if (!isIdentifier(node) || node === declaration.name || getSymbol(node) !== symbol) {
+        return ts.forEachChild(node, findUnrecognized);
+      }
+      const added = getAdded(node);
+      if (added === undefined) return node;
+      values.push(...added);
+      return undefined;
+    };
+    if (findUnrecognized(sourceFile) !== undefined) return undefined;
+    const literals = values.flatMap((value) => (value === undefined ? [] : [value]));
+    return literals.length === values.length ? [...new Set(literals)] : undefined;
+  };
   const isStepExport = (definition: Exported) => {
     if (isStarted(definition)) return true;
     if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
@@ -3832,7 +3903,7 @@ export const frameModel = (
           })
         : findListedDomain(parameter.type, mask, { node: parameter.node.type }),
     );
-    const guarded: ReadonlyMap<Parameter, boolean> = isStep
+    const guarded: ReadonlyMap<Parameter, Guard> = isStep
       ? readGuards(definition, parameters)
       : new Map();
     return (index: number): ExportFacts => ({
@@ -4088,6 +4159,7 @@ export const frameModel = (
       ...parameter,
       tla: names.getFresh(parameter.name),
     }));
+  const unlistedNotes: string[] = [];
   const translateStep = (definition: Exported) => {
     const parameters = declareParameters(definition);
     const chosen = readStateGuards(definition, parameters);
@@ -4109,31 +4181,50 @@ export const frameModel = (
       chosen.has(parameter) ? GUARDED : getDomain(parameter),
     );
     const independent = parameters.flatMap((parameter, index) =>
-      chosen.get(parameter) === true ? [] : [`${parameter.tla} \\in ${domains[index]}`],
+      chosen.get(parameter)?.isDependent === true
+        ? []
+        : [`${parameter.tla} \\in ${domains[index]}`],
     );
-    const step = quantify(
-      "\\E",
-      independent,
-      [...chosen]
-        .filter((entry) => entry[1])
-        .reduceRight(
-          (inner, entry) =>
-            `\\E ${parameters.find((parameter) => parameter === entry[0])?.tla} \\in ${GUARDED} : ${inner}`,
-          head,
-        ),
-    );
+    const dependent = [...chosen]
+      .filter((entry) => entry[1].isDependent)
+      .reduceRight(
+        (inner, entry) =>
+          `\\E ${parameters.find((parameter) => parameter === entry[0])?.tla} \\in ${GUARDED} : ${inner}`,
+        head,
+      );
+    const step = quantify("\\E", independent, dependent);
     next.push(step);
     if (kind === undefined) return;
-    const typeDomains = parameters.map((parameter, index) =>
-      chosen.has(parameter)
-        ? findDomain(parameter.type, { node: parameter.node.type })
-        : domains[index],
-    );
-    const finite = typeDomains.flatMap((domain) =>
-      isInfinite(domain) ? [] : [writeBoundNames(domain)],
-    );
-    if (finite.length < typeDomains.length) {
-      fairness.push(`${kind}(${step})`);
+    const bounds = parameters.map((parameter, index) => {
+      const guard = chosen.get(parameter);
+      if (guard === undefined) return domains[index];
+      const values = getGuardedValues(guard.set);
+      return values === undefined ? undefined : `{${values.join(", ")}}`;
+    });
+    const unlisted = parameters.filter((_parameter, index) => bounds[index] === undefined);
+    for (const parameter of unlisted) {
+      unlistedNotes.push(
+        `tla-ts makes ${getShownName(definition)} fair for some value of ${parameter.name}, not for each one: it can't list every value that ${chosen.get(parameter)?.set.getText()} holds`,
+      );
+    }
+    if (unlisted.length > 0) {
+      fairness.push(
+        quantify(
+          "\\A",
+          parameters.flatMap((parameter, index) =>
+            chosen.has(parameter) ? [] : [`${parameter.tla} \\in ${domains[index]}`],
+          ),
+          `${kind}(${quantify(
+            "\\E",
+            parameters.flatMap((parameter) =>
+              chosen.get(parameter)?.isDependent === false
+                ? [`${parameter.tla} \\in ${GUARDED}`]
+                : [],
+            ),
+            dependent,
+          )})`,
+        ),
+      );
       return;
     }
     const conditions = parameters.flatMap((parameter) =>
@@ -4142,7 +4233,7 @@ export const frameModel = (
     fairness.push(
       quantify(
         "\\A",
-        parameters.map((parameter, index) => `${parameter.tla} \\in ${finite[index]}`),
+        parameters.map((parameter, index) => `${parameter.tla} \\in ${bounds[index]}`),
         `${kind}(${[...conditions, head].join(" /\\ ")})`,
       ),
     );
@@ -4373,6 +4464,16 @@ export const frameModel = (
       `tla-ts can't check a model whose states never end: an action counts ${endless.getText()} on at each step, and the model checks nothing that could stop it`,
       endless,
     );
+  }
+  if (
+    called.some((definition) => {
+      const tag = getTag(definition);
+      return (
+        tag !== undefined && (TEMPORAL_TAGS.has(tag) || tag === "leadsTo" || tag === "refines")
+      );
+    })
+  ) {
+    notes.push(...unlistedNotes);
   }
   const isGuarded = next.some((step) => step.includes(GUARDED));
   const stateNames = variables.map((variable) => variable.name);

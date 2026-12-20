@@ -1228,6 +1228,84 @@ export const measure = (box: Box) => {
     });
   });
 
+  describe("makes a step fair for each value that the set its guard reads can hold", () => {
+    const getSource = (type: string, values: string, body: string, extra: string) =>
+      `const initial = ["root", "guest"];\nlet users = new Set<${type}>(${values});\n/** @fair */\nexport const remove = (u: ${type}) => {\n  if (!users.has(u)) return;\n  ${body}\n};\n${extra}`;
+    const emptied = "/** @eventually */\nexport const emptied = () => users.size === 0;\n";
+    const note =
+      "tla-ts makes remove fair for some value of u, not for each one: it can't list every value that users holds\n";
+    const checkSource = (source: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "fair.ts"), source);
+      return runCli(directory, ["fair.ts"]);
+    };
+
+    it.each([
+      ["the strings that the set starts with", "string", '["root", "guest"]'],
+      ["the numbers, outside the ones it samples, that the set starts with", "number", "[10, 20]"],
+    ])("passes where the step deletes each of %s", (_label, type, values) => {
+      const result = checkSource(getSource(type, values, "users.delete(u);", emptied));
+      expect(result.stdout).toContain("Model checking completed. No error has been found.\n");
+      expect(result.stdout).not.toContain(note);
+      expect(getExit(result)).toEqual([0, ""]);
+    });
+
+    it("finds the violation where the step never deletes", () => {
+      const result = checkSource(
+        getSource(
+          "string",
+          '["root", "guest"]',
+          "calls = calls === 0 ? 1 : 0;",
+          `let calls = 0;\n${emptied}`,
+        ),
+      );
+      expect(result.stdout).toContain("Error: Temporal property emptied was violated.\n");
+      expect(result.stdout).not.toContain(note);
+      expect(getExit(result)[0]).toBe(13);
+    });
+
+    it("makes the step fair as one action where it can't list the values, and says so", () => {
+      const result = checkSource(getSource("string", "initial", "users.delete(u);", emptied));
+      expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.\n");
+      expect(getExit(result)).toEqual([0, ""]);
+    });
+
+    it("says nothing of the fairness where no property needs it", () => {
+      const result = checkSource(
+        getSource(
+          "string",
+          "initial",
+          "users.delete(u);",
+          "export const isSmall = () => users.size <= 2;\n",
+        ),
+      );
+      expect(result.stdout).not.toContain(note);
+      expect(getExit(result)).toEqual([0, ""]);
+    });
+
+    it.each([
+      ["a non-literal add", 'export const restore = (name: "root") => {\n  users.add(name);\n};\n'],
+      ["a reassignment", "export const reset = () => {\n  users = new Set<string>();\n};\n"],
+      ["an alias", "const listed = users;\nexport const isListed = () => listed.size <= 2;\n"],
+      [
+        "a call that takes the set",
+        "const getSize = (set: Set<string>) => set.size;\nexport const isSmall = () => getSize(users) <= 2;\n",
+      ],
+      ["a spread", "export const isSmall = () => [...users].length <= 2;\n"],
+      ["a clear", "export const reset = () => {\n  users.clear();\n};\n"],
+      [
+        "an add in a callback",
+        'export const later = () => {\n  [0].forEach(() => users.add("root"));\n};\n',
+      ],
+    ])("can't list the values where the program has %s", (_form, extra) => {
+      const result = checkSource(
+        getSource("string", '["root", "guest"]', "users.delete(u);", emptied + extra),
+      );
+      expect(result.stdout).toContain(note);
+    });
+  });
+
   it("calls no export whose parameter holds an integer past TLC's, and checks the others", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
