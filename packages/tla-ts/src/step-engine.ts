@@ -357,9 +357,7 @@ const getStepped = (
     if (callTla(engine.program, "IsFault@ProgramCode", [thrown, documented]) !== false) {
       throw new TlaStepEngineFallback("a check step that throws a fault");
     }
-    return EMPTY_SET;
-  }
-  if (
+  } else if (
     kind === "SettledStepOf" &&
     valuesEqual(toTla(toNative(result)), registers.constants.falseValue)
   ) {
@@ -452,23 +450,36 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
           ? (result) => getAssumed(getProgram(stepEngine, context), args, result)
           : undefined,
       )
-    : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
-        const id = name === "Program" ? 0 : getHookId(name, args);
-        const fragment =
-          name === "Program"
-            ? getFragment(natives, "Program@ProgramCode")
-            : name === "ProgramCallCode"
-              ? getCode(natives, id)
-              : getHookFragment(natives, `${name}@ProgramCode`, args, id);
-        if (fragment === null) {
-          addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
-          return NOT_COMPILED;
-        }
-        addCount(counts.entries, name);
-        return name === "ProgramCallCode"
-          ? runCode(natives, id, fromTla(args[1]), fromTla(args[2]), getList(args[3]).map(fromTla))
-          : runFragment(fragment, args.slice(1).map(fromTla));
-      });
+    : name === "RunModuleNode"
+      ? runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+          const runModule = natives.ports.get("RunModuleNode");
+          if (runModule === undefined) return NOT_COMPILED;
+          addCount(counts.entries, name);
+          return runModule.run(STATE, args[1]);
+        })
+      : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+          const id = name === "Program" ? 0 : getHookId(name, args);
+          const fragment =
+            name === "Program"
+              ? getFragment(natives, "Program@ProgramCode")
+              : name === "ProgramCallCode"
+                ? getCode(natives, id)
+                : getHookFragment(natives, `${name}@ProgramCode`, args, id);
+          if (fragment === null) {
+            addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
+            return NOT_COMPILED;
+          }
+          addCount(counts.entries, name);
+          return name === "ProgramCallCode"
+            ? runCode(
+                natives,
+                id,
+                fromTla(args[1]),
+                fromTla(args[2]),
+                getList(args[3]).map(fromTla),
+              )
+            : runFragment(fragment, args.slice(1).map(fromTla));
+        });
 
 const describeDifference = (native: Value, tla: Value): string => {
   if (getField(native, FIELDS.s) === undefined || getField(native, FIELDS.c) === undefined) {
@@ -550,6 +561,8 @@ const findDifference = (left: Value, right: Value, path: string): string => {
   return `${path}: native ${formatValue(left).slice(0, 600)}, JS.tla ${formatValue(right).slice(0, 600)}`;
 };
 
+const sharedEnginePrograms = new WeakMap<Environment, EngineProgram>();
+
 const HOOKS: [string, number][] = [
   ["Program", 1],
   ["ProgramCallCode", 5],
@@ -558,6 +571,71 @@ const HOOKS: [string, number][] = [
   ["AssumedOf", 4],
   ["ActionCall", 3],
 ];
+
+export const createStepEngineRunModuleNode = (
+  replaced: (name: string, args: Value[], context: Context | undefined) => Value,
+): Builtin => {
+  const stepEngine: StepEngine = {
+    programs: sharedEnginePrograms,
+    isComparing: false,
+    hookDepth: 0,
+    nativeDepth: 0,
+    fallbacks: 0,
+    conversions: new ConversionTable(),
+  };
+  return {
+    kind: "Builtin",
+    name: "RunModuleNode",
+    arity: 2,
+    evaluate: (args, context) => {
+      if (
+        STEP_ENGINE_MODE === "off" ||
+        stepEngine.isComparing ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
+        return replaced("RunModuleNode", args, context);
+      }
+      const isNested = stepEngine.hookDepth > 0;
+      stepEngine.hookDepth++;
+      let native: Value | undefined;
+      try {
+        native = runNativeHook(stepEngine, "RunModuleNode", args, context);
+      } finally {
+        stepEngine.hookDepth--;
+      }
+      if (native === undefined) {
+        stepEngine.fallbacks++;
+        return replaced("RunModuleNode", args, context);
+      }
+      if (STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested)) {
+        return native;
+      }
+      addCount(counts.entries, "RunModuleNode compared");
+      stepEngine.isComparing = true;
+      let tla: Value;
+      try {
+        tla = replaced("RunModuleNode", args, context);
+      } catch (error) {
+        if (!(error instanceof TlaError)) throw error;
+        throw new TlaStepEngineDifferenceError(
+          `The step engine's RunModuleNode returns a value where JS.tla stops:\n${error.message}`,
+        );
+      } finally {
+        stepEngine.isComparing = false;
+      }
+      if (!valuesEqual(native, tla)) {
+        throw new TlaStepEngineDifferenceError(
+          `The step engine's RunModuleNode differs from JS.tla's:\n${describeDifference(native, tla)}`,
+        );
+      }
+      return tla;
+    },
+    evaluateUnary: undefined,
+    evaluateBinary: undefined,
+    isReplacedBodyAnalyzed: false,
+  };
+};
 
 const CONVERTER = /^Convert\d+$/;
 
@@ -568,7 +646,7 @@ export const createStepEngineOperators = (
   definitionNames: readonly string[],
 ): Builtin[] => {
   const stepEngine: StepEngine = {
-    programs: new WeakMap(),
+    programs: sharedEnginePrograms,
     isComparing: false,
     hookDepth: 0,
     nativeDepth: 0,

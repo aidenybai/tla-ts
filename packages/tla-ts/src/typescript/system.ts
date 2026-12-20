@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import type { CompileOptions } from "../compile";
 import {
   getLiveHostNavigator,
   getLiveHostProcess,
@@ -170,3 +171,8 @@ export const createMemorySystem = (
     projects: new Map(),
   };
 };
+
+export const getProgramSystem = (options: CompileOptions, fileName: string): ProgramSystem =>
+  options.files === undefined && ts.sys !== undefined
+    ? getHostSystem()
+    : createMemorySystem(options.files ?? new Map(), { fileName, source: options.source });
