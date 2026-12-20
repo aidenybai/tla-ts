@@ -7,9 +7,9 @@ import { createNames, getFreshName } from "./names";
 import { isBooleanType } from "./proof-domains";
 import {
   createTranslator,
+  describe,
   MUTATORS,
   PROOF_NAMES,
-  type Action,
   type Definition,
   type FunctionNode,
   type Operator,
@@ -22,11 +22,6 @@ import { createLibrary, createProgram } from "./program";
 import { createMemorySystem, getHostSystem } from "./system";
 
 const Kind = ts.SyntaxKind;
-
-const describe = (node: ts.Node) => {
-  const text = node.getText().replace(/\s+/g, " ");
-  return text.length > 40 ? `${text.slice(0, 37)}...` : text;
-};
 
 const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
   if (
@@ -71,15 +66,10 @@ const getModuleName = (fileName: string) =>
     0,
   );
 
-const formatConjunction = (name: string, conjuncts: readonly string[]) =>
-  conjuncts.length === 1
-    ? `${name} == ${conjuncts[0]}`
-    : `${name} == ${conjuncts.map((conjunct) => `/\\ ${conjunct}`).join(`\n${" ".repeat(name.length + 4)}`)}`;
-
-const formatDisjunction = (name: string, disjuncts: readonly string[]) =>
-  disjuncts.length === 1
-    ? `${name} == ${disjuncts[0]}`
-    : `${name} == ${disjuncts.map((disjunct) => `\\/ ${disjunct}`).join(`\n${" ".repeat(name.length + 4)}`)}`;
+const formatList = (name: string, bullet: string, items: readonly string[]) =>
+  items.length === 1
+    ? `${name} == ${items[0]}`
+    : `${name} == ${items.map((item) => `${bullet} ${item}`).join(`\n${" ".repeat(name.length + 4)}`)}`;
 
 const formatBounds = (operator: Operator) =>
   operator.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", ");
@@ -257,7 +247,7 @@ const printProofModule = (name: string, module: ProofModule) => {
     if (!proofFunction.isWriting && !isInvariant(proofFunction))
       translator.defineOperator(proofFunction);
   }
-  const actions: Action[] = functions
+  const actions = functions
     .filter((proofFunction) => proofFunction.isExported && proofFunction.isWriting)
     .map((proofFunction) => translator.getAction(proofFunction));
   const invariantDefinitions: Definition[] = [];
@@ -277,12 +267,11 @@ const printProofModule = (name: string, module: ProofModule) => {
   );
   const steps = [
     ...actions.map((action, index) => {
-      const operator = { name: action.definition.name, parameters: action.parameters };
       const assumed =
         action.parameters.length === 0
-          ? formatCall(operator)
-          : `NEW ${action.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", NEW ")}, ${formatCall(operator)}`;
-      return `  <2>${index + 1}. ASSUME ${assumed} PROVE Inv'\n    BY <2>${index + 1} ${formatDefs("Inv", "TypeOK", operator.name, "vars")}`;
+          ? action.name
+          : `NEW ${action.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", NEW ")}, ${formatCall(action)}`;
+      return `  <2>${index + 1}. ASSUME ${assumed} PROVE Inv'\n    BY <2>${index + 1} ${formatDefs("Inv", "TypeOK", action.name, "vars")}`;
     }),
     `  <2>${actions.length + 1}. CASE UNCHANGED vars\n    BY <2>${actions.length + 1} ${formatDefs("Inv", "TypeOK", "vars")}`,
   ];
@@ -292,31 +281,33 @@ const printProofModule = (name: string, module: ProofModule) => {
     `vars == <<${variableNames.join(", ")}>>`,
     ...helpers.map((helper) => helper.text),
     ...translator.definitions.map((definition) => definition.text),
-    formatConjunction(
+    formatList(
       "TypeOK",
+      "/\\",
       module.variables.map(
         (variable) => `${variable.name} \\in ${translator.getVariableDomain(variable)}`,
       ),
     ),
-    formatConjunction(
+    formatList(
       "Init",
+      "/\\",
       module.variables.map((variable) => translator.getInit(variable)),
     ),
-    ...actions.map((action) => action.definition.text),
-    formatDisjunction(
+    ...actions.map((action) => action.text),
+    formatList(
       "Next",
+      "\\/",
       actions.length === 0
         ? ["UNCHANGED vars"]
-        : actions.map((action) => {
-            const operator = { name: action.definition.name, parameters: action.parameters };
-            return action.parameters.length === 0
-              ? operator.name
-              : `\\E ${formatBounds(operator)} : ${formatCall(operator)}`;
-          }),
+        : actions.map((action) =>
+            action.parameters.length === 0
+              ? action.name
+              : `\\E ${formatBounds(action)} : ${formatCall(action)}`,
+          ),
     ),
     "Spec == Init /\\ [][Next]_vars",
     ...invariantDefinitions.map((definition) => definition.text),
-    formatConjunction("Inv", ["TypeOK", ...invariantTexts]),
+    formatList("Inv", "/\\", ["TypeOK", ...invariantTexts]),
     [
       "THEOREM Invariance == Spec => []Inv",
       `<1>1. Init => Inv\n  BY ${formatDefs("Init", "Inv", "TypeOK")}`,

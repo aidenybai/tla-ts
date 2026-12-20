@@ -62,9 +62,8 @@ export interface Operator {
   parameters: Parameter[];
 }
 
-export interface Action {
-  parameters: Parameter[];
-  definition: Definition;
+export interface Action extends Operator {
+  text: string;
 }
 
 interface Conditional {
@@ -251,7 +250,7 @@ const formatLets = (lets: readonly Binding[], body: string, column: number | und
     : `LET ${bindings.join(`\n${pad(column + 4)}`)}\n${pad(column)}IN  ${body.replaceAll("\n", `\n${pad(4)}`)}`;
 };
 
-const describe = (node: ts.Node) => {
+export const describe = (node: ts.Node) => {
   const text = node.getText().replace(/\s+/g, " ");
   return text.length > 40 ? `${text.slice(0, 37)}...` : text;
 };
@@ -1158,7 +1157,7 @@ export const createTranslator = (module: ProofModule) => {
         const key: PathKey = isRecordMap(node.expression)
           ? { kind: "index", value: simple(formatProofString(node.name.text, node)) }
           : { kind: "field", name: node.name.text };
-        return { ...base, keys: [...base.keys, key], shape: `${base.shape}${getShape("", [key])}` };
+        return { ...base, keys: [...base.keys, key], shape: getShape(base.shape, [key]) };
       }
       if (!isArray(node.expression) && !isRecordMap(node.expression)) {
         throw new TlaTypeScriptError(
@@ -1661,14 +1660,12 @@ export const createTranslator = (module: ProofModule) => {
     const scope = createFunctionScope(parameters, names);
     const tree = runStatements(body.statements, 0, scope);
     return {
+      name: proofFunction.name,
       parameters: parameters.map((parameter) => parameter[1]),
-      definition: {
-        name: proofFunction.name,
-        text: joinDefinition(
-          getSignature(proofFunction.name, parameters),
-          formatLets(scope.lets, formatTree(tree, 2, formatStep), 2),
-        ),
-      },
+      text: joinDefinition(
+        getSignature(proofFunction.name, parameters),
+        formatLets(scope.lets, formatTree(tree, 2, formatStep), 2),
+      ),
     };
   };
 
