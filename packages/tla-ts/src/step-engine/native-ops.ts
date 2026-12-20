@@ -794,7 +794,8 @@ export const createNativePorts = (program: Program): NativePorts => {
   const getArrayLength = (value: NObj) => {
     if (heap().getClass(value.id) !== "array") return -1;
     const length = getChainValue(value, "length");
-    if (typeof length !== "number") throw new TlaStepEngineFallback("an array length of another rep");
+    if (typeof length !== "number")
+      throw new TlaStepEngineFallback("an array length of another rep");
     return length;
   };
   const isOfType = (value: NativeValue, term: Value): boolean => {
@@ -840,13 +841,17 @@ export const createNativePorts = (program: Program): NativePorts => {
     const types = getList(getFieldOf(term, FIELDS.types));
     for (let index = 0; index < keys.length; index++) {
       const key = fromTla(keys[index]);
-      if (typeof key !== "string") throw new TlaStepEngineFallback("a type term's key of another rep");
+      if (typeof key !== "string")
+        throw new TlaStepEngineFallback("a type term's key of another rep");
       if (!isAt(value, key, types[index])) return false;
     }
     return true;
   };
-  define("IsOfType", ["state", "n", "raw"], "raw", (_state: unknown, value: NativeValue, term: Value) =>
-    isOfType(value, term),
+  define(
+    "IsOfType",
+    ["state", "n", "raw"],
+    "raw",
+    (_state: unknown, value: NativeValue, term: Value) => isOfType(value, term),
   );
   const isKey = (key: NativeValue): key is NKey => typeof key === "string" || key instanceof NSym;
   const toKey = (name: NativeValue): NKey | undefined =>
