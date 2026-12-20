@@ -2394,5 +2394,49 @@
   "@turf/bezier-spline": {
     "downloads": 9463570,
     "stars": 10582
+  },
+  "@thi.ng/date": {
+    "downloads": 3486,
+    "stars": 3845
+  },
+  "@thi.ng/dsp": {
+    "downloads": 5113,
+    "stars": 3845
+  },
+  "@thi.ng/pixel": {
+    "downloads": 6180,
+    "stars": 3845
+  },
+  "@thi.ng/strings": {
+    "downloads": 105417,
+    "stars": 3845
+  },
+  "@thi.ng/geom-hull": {
+    "downloads": 8233,
+    "stars": 3845
+  },
+  "@thi.ng/geom": {
+    "downloads": 8337,
+    "stars": 3845
+  },
+  "@thi.ng/ramp": {
+    "downloads": 7475,
+    "stars": 3845
+  },
+  "@thi.ng/math": {
+    "downloads": 136602,
+    "stars": 3845
+  },
+  "@biggora/unit-converter": {
+    "downloads": 56,
+    "stars": 1
+  },
+  "@thi.ng/geom-poly-utils": {
+    "downloads": 7567,
+    "stars": 3845
+  },
+  "@thi.ng/text-canvas": {
+    "downloads": 8737,
+    "stars": 3845
   }
 }
