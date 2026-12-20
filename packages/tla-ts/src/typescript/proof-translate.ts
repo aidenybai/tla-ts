@@ -2305,10 +2305,10 @@ export const createTranslator = (module: ProofModule) => {
         [],
       );
       return runAfter(
-        mapLeaves(tree, (inner) =>
-          inner.exit?.kind === "break" && inner.exit.label === statement.label.text
-            ? leaf(inner.environment, undefined)
-            : inner,
+        mapLeaves(tree, (labeled) =>
+          labeled.exit?.kind === "break" && labeled.exit.label === statement.label.text
+            ? leaf(labeled.environment, undefined)
+            : labeled,
         ),
         rest,
       );
@@ -2729,15 +2729,6 @@ export const createTranslator = (module: ProofModule) => {
     return [...found];
   };
 
-  const requireUnbounded = (node: ts.Node, iterations: number): never => {
-    throw new TlaTypeScriptError(
-      iterations === UNROLL_LIMIT
-        ? `tla-ts can't prove a loop that runs more than ${UNROLL_LIMIT} times unless it counts by one to a bound or iterates over an array or a Set: TLAPS has no closed form of what its iterations do`
-        : `tla-ts can't prove a loop whose condition ${describe(node)} depends on what it can't know before the loop runs: count from a start to a bound by one, iterate over an array or a Set, or bound the loop with literals`,
-      node,
-    );
-  };
-
   const unroll = (
     scope: Scope,
     labels: readonly string[],
@@ -2750,21 +2741,33 @@ export const createTranslator = (module: ProofModule) => {
       const iterationScope = withEnvironment(scope, environment);
       const tree = runStatements([body], 0, iterationScope);
       return continueIteration(tree, labels, (proceeding) =>
-        advance(withEnvironment(scope, proceeding), (advanced) => test(advanced, iterations + 1)),
+        advance(withEnvironment(scope, proceeding), (advanced) =>
+          checkCondition(advanced, iterations + 1),
+        ),
       );
     };
-    const test = (environment: Environment, iterations: number): Tree => {
+    const checkCondition = (environment: Environment, iterations: number): Tree => {
       const tested =
         condition === undefined
           ? TRUE
           : requireBoolean(condition, withEnvironment(scope, environment));
       if (tested.constant === false) return leaf(environment, undefined);
-      if (tested.constant !== true || iterations === UNROLL_LIMIT) {
-        return requireUnbounded(condition ?? body, iterations);
+      const node = condition ?? body;
+      if (iterations === UNROLL_LIMIT) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't prove a loop that runs more than ${UNROLL_LIMIT} times unless it counts by one to a bound or iterates over an array or a Set: TLAPS has no closed form of what its iterations do`,
+          node,
+        );
+      }
+      if (tested.constant !== true) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't prove a loop whose condition ${describe(node)} depends on what it can't know before the loop runs: count from a start to a bound by one, iterate over an array or a Set, or bound the loop with literals`,
+          node,
+        );
       }
       return run(environment, iterations);
     };
-    return isTestedFirst ? test(scope.environment, 0) : run(scope.environment, 0);
+    return isTestedFirst ? checkCondition(scope.environment, 0) : run(scope.environment, 0);
   };
 
   const runLoop = (

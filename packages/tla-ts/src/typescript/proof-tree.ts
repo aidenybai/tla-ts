@@ -29,7 +29,11 @@ export interface Environment {
 
 export type Exit = { kind: "return" } | { kind: "break" | "continue"; label: string | undefined };
 
-export type Leaf = { kind: "leaf"; environment: Environment; exit: Exit | undefined };
+export interface Leaf {
+  kind: "leaf";
+  environment: Environment;
+  exit: Exit | undefined;
+}
 
 export type Tree = Leaf | { kind: "branch"; condition: Value; whenTrue: Tree; whenFalse: Tree };
 
