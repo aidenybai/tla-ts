@@ -1942,5 +1942,13 @@
   "vscode-html-languageservice": {
     "downloads": 32195840,
     "stars": 285
+  },
+  "@dagrejs/dagre": {
+    "downloads": 42742805,
+    "stars": 5890
+  },
+  "vis-data": {
+    "downloads": 4895375,
+    "stars": 124
   }
 }
