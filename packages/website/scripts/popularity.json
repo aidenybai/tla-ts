@@ -2606,5 +2606,37 @@
   "@stdlib/stats-strided-dnanmeanpn": {
     "downloads": 251,
     "stars": 0
+  },
+  "vega-statistics": {
+    "downloads": 11155480,
+    "stars": 12082
+  },
+  "@thi.ng/pixel-flow": {
+    "downloads": 1187,
+    "stars": 3845
+  },
+  "@thi.ng/rasterize": {
+    "downloads": 6314,
+    "stars": 3845
+  },
+  "@stdlib/stats-incr-mcovariance": {
+    "downloads": 503,
+    "stars": 1
+  },
+  "@observablehq/plot": {
+    "downloads": 5736476,
+    "stars": 5468
+  },
+  "@stdlib/stats-strided-nanvariancewd": {
+    "downloads": 151,
+    "stars": 0
+  },
+  "@stdlib/stats-incr-midrange": {
+    "downloads": 597,
+    "stars": 2
+  },
+  "@thi.ng/pixel-convolve": {
+    "downloads": 1564,
+    "stars": 3845
   }
 }

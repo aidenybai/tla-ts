@@ -262173,6 +262173,577 @@ const STUDIES_45: NpmStudy[] = [
   },
 ];
 
+const STUDIES_46: NpmStudy[] = [
+  {
+    name: "@fxts/core",
+    bundle: "browser",
+    version: "2.1.0",
+    slug: "fxts-intersection-by-duplicate-key",
+    file: "src/Lazy/intersectionBy.ts",
+    line: 25,
+    project: "FxTS",
+    title: "intersectionBy kept two matches for one key",
+    summary:
+      "`[...intersectionBy(Math.abs, [2], [2, -2, 3])]` returned `[2, -2]`. Both matches have the same absolute value, so only `[2]` should remain.",
+    example:
+      "A warehouse checks which adjustment sizes appeared in its daily log. A gain of two and a loss of two both match the requested size. The [intersectionBy contract](https://github.com/marpple/FxTS/blob/08be69be55617a023524c5ed561aaf9aa2c0b89f/src/Lazy/intersectionBy.ts#L71-L85) defines duplicates by the value of the supplied function. The [original proposal](https://github.com/marpple/FxTS/issues/82) illustrates key matching but does not cover repeated keys.",
+    cause:
+      "The synchronous filter checks the projected key against a set, then `uniq` compares the original values. The patch removes a matching key from the set when it first appears. Later values with that key cannot pass the filter.",
+    action: "oppositeSigns()",
+    observation: "result",
+    actual: "[2,-2]",
+    expected: "[2]",
+    invariant: "onePerSize",
+    property:
+      "`oppositeSigns` and `sameSign` match two adjustments against size two. `onePerSize` requires one copy of the first match in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oppositeSigns>\n/\\ tested = TRUE\n/\\ result = "[2,-2]"\n/\\ expected = "[2]"',
+    states: 2,
+    model:
+      'import intersectionBy from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oppositeSigns = () => {\n  tested = true;\n  result = JSON.stringify([...intersectionBy(Math.abs, [2], [2, -2, 3])]);\n  expected = "[2]";\n};\n\nexport const sameSign = () => {\n  tested = true;\n  result = JSON.stringify([...intersectionBy(Math.abs, [2], [2, 2, 3])]);\n  expected = "[2]";\n};\n\nexport const onePerSize = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/Lazy/intersectionBy.ts b/src/Lazy/intersectionBy.ts\nindex 8bc8cdd..40b3316 100644\n--- a/src/Lazy/intersectionBy.ts\n+++ b/src/Lazy/intersectionBy.ts\n@@ -22,8 +22,7 @@ function* sync<T>(\n \n   yield* pipe(\n     iterable2,\n-    filter((a) => pipe1(f(a), (b) => set.has(b))),\n-    uniq,\n+    filter((a) => pipe1(f(a), (b) => set.delete(b))),\n   );\n }\n \n",
+  },
+  {
+    name: "@observablehq/plot",
+    dependencies: ["d3@7.9.2", "isoformat@0.2.1", "interval-tree-1d@1.0.4"],
+    bundle: "browser",
+    version: "0.6.19",
+    slug: "observable-plot-center-facet-baseline",
+    file: "src/transforms/stack.js",
+    line: 222,
+    project: "Observable Plot",
+    title: "Centering two positive stacks pushed the taller one below zero",
+    summary:
+      'For `d = [1, 2, 3, 4]`, applying `Plot.stackY({offset: "center", y: d})` to facets `[[0, 1], [2, 3]]` gave `y1 = [0, 1, -2, 1]`. The expected starts are `[2, 3, 0, 3]`.',
+    example:
+      "Two panels compare stacks totaling 3 and 7 units. The [stack offset documentation](https://github.com/observablehq/plot/blob/1cc03956dbf752a7c6838a2c059ce86d5bd1263b/docs/transforms/stack.md#L379-L387) says the lowest element starts at zero, so the shared center should be 3.5 and the shorter stack should start at 2. [Issue #424](https://github.com/observablehq/plot/issues/424) prompted cross-panel alignment, and the [maintainer discussion](https://github.com/observablehq/plot/pull/444#issuecomment-870532025) explicitly calls for avoiding negative coordinates.",
+    cause:
+      "Each panel initially started at zero. Plot aligned every center to the smallest midpoint, shifting the taller stack down by two. The patch aligns the centers at the largest midpoint so the tallest stack stays at zero.",
+    action: "unequalPanels()",
+    observation: "result",
+    actual: "-2",
+    expected: "0",
+    invariant: "lowestStart",
+    property:
+      "`unequalPanels` compares totals of 3 and 7. `equalPanels` uses two totals of 3. `lowestStart` requires the minimum of the four starting coordinates to be zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <unequalPanels>\n/\\ tested = TRUE\n/\\ result = "-2"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { stackY } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const unequalPanels = () => {\n  const data = [1, 2, 3, 4];\n  const m = stackY({offset: "center", y: data});\n  m.transform(data, [[0, 1], [2, 3]]);\n  const starts = m.y1.transform();\n  tested = true;\n  result = String(Math.min(starts[0], starts[1], starts[2], starts[3]));\n  expected = "0";\n};\n\nexport const equalPanels = () => {\n  const data = [1, 2, 2, 1];\n  const m = stackY({offset: "center", y: data});\n  m.transform(data, [[0, 1], [2, 3]]);\n  const starts = m.y1.transform();\n  tested = true;\n  result = String(Math.min(starts[0], starts[1], starts[2], starts[3]));\n  expected = "0";\n};\n\nexport const lowestStart = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/transforms/stack.js b/src/transforms/stack.js\nindex f1f4e77..7fa9e1c 100644\n--- a/src/transforms/stack.js\n+++ b/src/transforms/stack.js\n@@ -219,7 +219,7 @@ function offsetCenterFacets(facetstacks, Y1, Y2) {\n   if (n === 1) return;\n   const facets = facetstacks.map((stacks) => stacks.flat());\n   const m = facets.map((I) => (min(I, (i) => Y1[i]) + max(I, (i) => Y2[i])) / 2);\n-  const m0 = min(m);\n+  const m0 = max(m);\n   for (let j = 0; j < n; j++) {\n     const p = m0 - m[j];\n     for (const i of facets[j]) {\n",
+  },
+  {
+    name: "@stdlib/stats-incr-mcovariance",
+    dependencies: [
+      "@stdlib/array-float64@0.2.3",
+      "@stdlib/assert-is-number@0.2.3",
+      "@stdlib/assert-is-positive-integer@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-moving-covariance-missing-pair",
+    file: "lib/main.js",
+    line: 371,
+    project: "@stdlib/stats-incr-mcovariance",
+    title: "Moving covariance dropped the newest pair after a missing reading",
+    summary:
+      "With `const acc = incrmcovariance(2, 0, 0)`, calling `acc(NaN, 0)`, `acc(1, 2)` and `acc(3, 4)` returned `1` on the last call. The two current pairs give `7`.",
+    example:
+      "Two sensors record deviations from known means of zero. After one missed reading, both sensors report twice. The [known-mean covariance formula](https://github.com/stdlib-js/stats-incr-mcovariance/blob/94ceedf425e70532626550ee9b5610de97a45d3d/README.md#L57-L68) averages the products in the window, so these readings give `(2 + 12) / 2 = 7`. The [missing-value tests](https://github.com/stdlib-js/stats-incr-mcovariance/blob/94ceedf425e70532626550ee9b5610de97a45d3d/test/test.js#L605-L667) also expect a finite result once the missing pair leaves. Their valid readings equal the supplied means, so every product is zero. A [type declaration comment](https://github.com/stdlib-js/stats-incr-mcovariance/blob/94ceedf425e70532626550ee9b5610de97a45d3d/docs/types/index.d.ts#L28) says the result stays `NaN` forever, which conflicts with those tests and the recovery code.",
+    cause:
+      "When the missing pair leaves, the known-mean calculation starts at zero and scans the other slots before writing the new pair. The patch starts the sum with the new pair's centered product.",
+    action: "missingPair()",
+    observation: "result",
+    actual: "1",
+    expected: "7",
+    invariant: "covarianceMatchesWindow",
+    property:
+      "`missingPair` starts with a missing reading. `completePairs` starts with the same two valid pairs that remain after the window slides. `covarianceMatchesWindow` requires both final covariances to equal 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingPair>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import incrmcovariance from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingPair = () => {\n  tested = true;\n  const acc = incrmcovariance(2, 0, 0);\n  acc(NaN, 0);\n  acc(1, 2);\n  result = String(acc(3, 4));\n  expected = "7";\n};\n\nexport const completePairs = () => {\n  tested = true;\n  const acc = incrmcovariance(2, 0, 0);\n  acc(1, 2);\n  result = String(acc(3, 4));\n  expected = "7";\n};\n\nexport const covarianceMatchesWindow = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 328b4ae..e4b8524 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -368,7 +368,7 @@ function incrmcovariance( W, meanx, meany ) {\n \t\t}\n \t\t// Case: an outgoing value is NaN, and, thus, we need to compute the accumulated values...\n \t\telse if ( isnan( buf[ i ] ) || isnan( buf[ i+1 ] ) ) {\n-\t\t\tC = 0.0;\n+\t\t\tC = ( x-mx ) * ( y-my );\n \t\t\tfor ( k = 0; k < W; k++ ) {\n \t\t\t\tj = 2 * k; // convert to a strided array index\n \t\t\t\tif ( j !== i ) {\n",
+  },
+  {
+    name: "@stdlib/stats-incr-midrange",
+    dependencies: [
+      "@stdlib/constants-float64-ninf@0.2.3",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-running-midrange-overflow",
+    file: "lib/main.js",
+    line: 85,
+    project: "@stdlib/stats-incr-midrange",
+    title: "The running midrange overflowed for two finite measurements",
+    summary:
+      "With `const acc = incrmidrange()`, `acc(8e307)` followed by `acc(1.2e308)` returned `Infinity` on the second call. The midpoint is `1e308`.",
+    example:
+      "A simulation tracks the center of its observed range. Even near the upper limit of floating-point numbers, the [midrange definition](https://github.com/stdlib-js/stats-incr-midrange/blob/1fb5fd7881967b218babe03ad887ac5b2cfe18aa/README.md#L36-L40) places that center between the two extrema. Here both measurements and their midpoint are finite. The accumulator also [returns the current midpoint on a read](https://github.com/stdlib-js/stats-incr-midrange/blob/1fb5fd7881967b218babe03ad887ac5b2cfe18aa/README.md#L72-L92), so the infinite result persisted when read again.",
+    cause:
+      "The accumulator stored the sum of the largest and smallest readings before dividing by two. Their sum overflowed. The patch stores the midpoint instead. If the sum is infinite, it adds the two half values. For smaller values it keeps the original arithmetic so tiny readings do not round to zero prematurely.",
+    action: "largeReadings()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "1e+308",
+    invariant: "midpointMatchesExtremes",
+    property:
+      "`largeReadings` computes the midpoint near the finite limit. `ordinaryReadings` reads the current midpoint for 8 and 12. `midpointMatchesExtremes` compares each result with its expected midpoint.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <largeReadings>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "1e+308"',
+    states: 3,
+    model:
+      'import incrmidrange from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const largeReadings = () => {\n  tested = true;\n  const acc = incrmidrange();\n  acc(8e307);\n  result = String(acc(1.2e308));\n  expected = "1e+308";\n};\n\nexport const ordinaryReadings = () => {\n  tested = true;\n  const acc = incrmidrange();\n  acc(8);\n  acc(12);\n  result = String(acc());\n  expected = "10";\n};\n\nexport const midpointMatchesExtremes = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 30b7411..3d1c8ff 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -53,7 +53,7 @@ var isnan = require( '@stdlib/math-base-assert-is-nan' );\n function incrmidrange() {\n \tvar max = NINF;\n \tvar min = PINF;\n-\tvar sum;\n+\tvar mid;\n \n \treturn accumulator;\n \n@@ -65,11 +65,12 @@ function incrmidrange() {\n \t* @returns {number} mid-range\n \t*/\n \tfunction accumulator( x ) {\n+\t\tvar sum;\n \t\tif ( arguments.length === 0 ) {\n-\t\t\tif ( sum === void 0 ) {\n+\t\t\tif ( mid === void 0 ) {\n \t\t\t\treturn null;\n \t\t\t}\n-\t\t\treturn sum / 2.0;\n+\t\t\treturn mid;\n \t\t}\n \t\tif ( isnan( x ) ) {\n \t\t\tmin = x;\n@@ -82,7 +83,12 @@ function incrmidrange() {\n \t\t\tmin = x;\n \t\t}\n \t\tsum = max + min;\n-\t\treturn sum / 2.0;\n+\t\tif ( sum === PINF || sum === NINF ) {\n+\t\t\tmid = ( max/2.0 ) + ( min/2.0 );\n+\t\t} else {\n+\t\t\tmid = sum / 2.0;\n+\t\t}\n+\t\treturn mid;\n \t}\n }\n \n",
+  },
+  {
+    name: "@stdlib/stats-strided-nanvariancewd",
+    dependencies: [
+      "@stdlib/array-base-arraylike2object@0.2.2",
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-welford-empty-window-correction",
+    file: "lib/ndarray.js",
+    line: 90,
+    project: "@stdlib/stats-strided-nanvariancewd",
+    title: "Welford variance returned zero for an all-missing sample with an adjusted divisor",
+    summary:
+      "`nanvariancewd(2, -1, [NaN, NaN], 1)` returned `0`. Reading the same two missing values with stride zero returned `NaN`.",
+    example:
+      "A sensor misses both readings in a window. The [variance function ignores missing observations](https://github.com/stdlib-js/stats-strided-nanvariancewd/blob/6d8ae40ae237447f04c5cb9aaf4e6272daa161d2/README.md#L134-L152), leaving no sample. Its [empty-input convention](https://github.com/stdlib-js/stats-strided-nanvariancewd/blob/6d8ae40ae237447f04c5cb9aaf4e6272daa161d2/README.md#L205-L209) and [tests for two missing readings](https://github.com/stdlib-js/stats-strided-nanvariancewd/blob/6d8ae40ae237447f04c5cb9aaf4e6272daa161d2/test/test.main.js#L59-L70) use `NaN`. A correction of -1 selects the [documented divisor n + 1](https://github.com/stdlib-js/stats-strided-nanvariancewd/blob/6d8ae40ae237447f04c5cb9aaf4e6272daa161d2/README.md#L100). Changing that divisor should leave the result for an empty sample independent of how the array is indexed.",
+    cause:
+      "The ordinary array loop counted no usable observations and left the sum of squared deviations at zero. Subtracting a negative correction produced a positive divisor, so the function divided zero by one. The patch returns `NaN` when the count itself is zero, matching the existing single-element and zero-stride paths.",
+    action: "twoSlots()",
+    observation: "result",
+    actual: "0",
+    expected: "NaN",
+    invariant: "emptySampleHasNoVariance",
+    property:
+      "`twoSlots` reads two separate missing entries. `oneSlot` reads a missing entry twice. `emptySampleHasNoVariance` requires both ordinary array calls to return `NaN`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoSlots>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "NaN"',
+    states: 2,
+    model:
+      'import nanvariancewd from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoSlots = () => {\n  tested = true;\n  result = String(nanvariancewd(2, -1, [NaN, NaN], 1));\n  expected = "NaN";\n};\n\nexport const oneSlot = () => {\n  tested = true;\n  result = String(nanvariancewd(2, -1, [NaN, NaN], 0));\n  expected = "NaN";\n};\n\nexport const emptySampleHasNoVariance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 48df5c4..0b93ad5 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -87,7 +87,7 @@ function nanvariancewd( N, correction, x, strideX, offsetX ) {\n \t\tix += strideX;\n \t}\n \tnc = n - correction;\n-\tif ( nc <= 0.0 ) {\n+\tif ( n === 0 || nc <= 0.0 ) {\n \t\treturn NaN;\n \t}\n \treturn M2 / nc;\n",
+  },
+  {
+    name: "@thi.ng/vectors",
+    bundle: "browser",
+    entry: "packages/vectors/src/compare.ts",
+    version: "8.7.3",
+    slug: "thi-ng-comparator4-ignored-final-component",
+    file: "packages/vectors/src/compare.ts",
+    line: 83,
+    project: "@thi.ng/vectors",
+    title: "comparator4 treated different fourth components as equal",
+    summary:
+      "`comparator4(0, 1, 2, 3)([1, 2, 3, 4], [1, 2, 3, 5])` returned `0`. The first difference is in the fourth component, so the result should be `-4`.",
+    example:
+      "Two animation samples share the same position but have different timestamps. With time as the last sorting key, the [four-component comparator](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/vectors/src/compare.ts#L66-L76) should put the earlier sample first. Its documentation gives this exact ordering rule for the fourth component.",
+    cause:
+      "The comparator reads both fourth values from the second vector, making the comparison a tie whenever the first three components match. The patch reads the first value from the first vector.",
+    action: "differentTimes()",
+    observation: "result",
+    actual: "0",
+    expected: "-4",
+    invariant: "firstDifference",
+    property:
+      "`differentTimes` compares two samples with different timestamps and `differentHeights` compares samples that first differ in height. `firstDifference` requires the signed positions -4 and -3 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <differentTimes>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "-4"',
+    states: 3,
+    model:
+      'import { comparator4 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const differentTimes = () => {\n  tested = true;\n  result = String(comparator4(0, 1, 2, 3)([1, 2, 3, 4], [1, 2, 3, 5]));\n  expected = "-4";\n};\n\nexport const differentHeights = () => {\n  tested = true;\n  result = String(comparator4(0, 1, 2, 3)([1, 2, 3, 4], [1, 2, 4, 4]));\n  expected = "-3";\n};\n\nexport const firstDifference = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vectors/src/compare.ts b/packages/vectors/src/compare.ts\nindex cc196e6..fdda1a9 100644\n--- a/packages/vectors/src/compare.ts\n+++ b/packages/vectors/src/compare.ts\n@@ -80,7 +80,7 @@ export const comparator4 =\n \t\tconst ax = a[o1];\n \t\tconst ay = a[o2];\n \t\tconst az = a[o3];\n-\t\tconst aw = b[o4];\n+\t\tconst aw = a[o4];\n \t\tconst bx = b[o1];\n \t\tconst by = b[o2];\n \t\tconst bz = b[o3];\n",
+  },
+  {
+    name: "@thi.ng/pixel-convolve",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/pixel@7.7.1",
+    ],
+    bundle: "browser",
+    entry: "packages/pixel-convolve/src/convolve.ts",
+    version: "1.1.41",
+    slug: "thi-ng-convolve-byte-kernel-normalization",
+    file: "packages/pixel-convolve/src/convolve.ts",
+    line: 308,
+    project: "@thi.ng/pixel-convolve",
+    title: "Normalizing byte weights turned a blur kernel into zeros",
+    summary:
+      "On a grayscale row `[0, 1, 0]`, `defLargeKernel(new Uint8Array([1, 2, 1]), 3, 1, true)(row)(1, 0, 0)` returned `0` instead of `0.5`.",
+    example:
+      "A blur filter stores its three weights as bytes, one of the supported [numeric array types](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/api/src/typedarray.ts#L6-L34). The [kernel contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel-convolve/src/convolve.ts#L255-L271) divides each weight by their sum when normalization is enabled. The bright center pixel should contribute half its intensity, just as it does with an ordinary array.",
+    cause:
+      "The TypeScript cast leaves the original typed array in place. Its `map` stores fractional weights in another byte array, truncating all three to zero. The patch writes normalized integer weights into a number array. Ordinary arrays and floating-point arrays from the same JavaScript realm keep the existing path.",
+    action: "byteWeights()",
+    observation: "result",
+    actual: "0",
+    expected: "0.5",
+    invariant: "centerKeepsHalf",
+    property:
+      "`byteWeights` and `arrayWeights` apply the same normalized filter to the center pixel. `centerKeepsHalf` requires a result of 0.5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <byteWeights>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "0.5"',
+    states: 2,
+    model:
+      'import { defLargeKernel } from "./module.js";\nimport { floatBuffer, FLOAT_GRAY } from "@thi.ng/pixel";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const byteWeights = () => {\n  tested = true;\n  const row = floatBuffer(3, 1, FLOAT_GRAY, new Float32Array([0, 1, 0]));\n  result = String(defLargeKernel(new Uint8Array([1, 2, 1]), 3, 1, true)(row)(1, 0, 0));\n  expected = "0.5";\n};\n\nexport const arrayWeights = () => {\n  tested = true;\n  const row = floatBuffer(3, 1, FLOAT_GRAY, new Float32Array([0, 1, 0]));\n  result = String(defLargeKernel([1, 2, 1], 3, 1, true)(row)(1, 0, 0));\n  expected = "0.5";\n};\n\nexport const centerKeepsHalf = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel-convolve/src/convolve.ts b/packages/pixel-convolve/src/convolve.ts\nindex 0e4524b..a8df48f 100644\n--- a/packages/pixel-convolve/src/convolve.ts\n+++ b/packages/pixel-convolve/src/convolve.ts\n@@ -305,7 +305,11 @@ export const defLargeKernel = (\n /** @internal */\n const __normalize = (kernel: NumericArray) => {\n \tconst scale = 1 / (<number[]>kernel).reduce((acc, x) => acc + x, 0);\n-\treturn (<number[]>kernel).map((x) => x * scale);\n+\tif (Array.isArray(kernel) || kernel instanceof Float32Array || kernel instanceof Float64Array)\n+\t\treturn kernel.map((x) => x * scale);\n+\tconst weights = new Array<number>(kernel.length);\n+\tfor (let i = 0; i < weights.length; i++) weights[i] = kernel[i] * scale;\n+\treturn weights;\n };\n \n export const POOL_NEAREST: PoolTemplate = (body, w, h) =>\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-fill-second-row-gap",
+    file: "packages/transducers/src/fill.ts",
+    line: 19,
+    project: "@thi.ng/transducers",
+    title: "fill skipped the first slot in the second row",
+    summary:
+      "`transduce(transduce(map(x => x * 2), fill()), push(), [[1], [2]])` returned `[[2], [<1 empty item>, 4]]` instead of `[[2], [4]]`.",
+    example:
+      "Two shops each report one order for a two-pack. A [nested transduction](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/transduce.ts#L9-L12) doubles each order and collects a fresh row per shop. The [fill contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/fill.ts#L6-L15) starts each array at index zero by default. The second shop gets an extra blank column.",
+    cause:
+      "The reducer stores its write position in the variable holding the starting index. It creates a fresh array for each row but keeps advancing the old position. The patch keeps the configured offset and resets a separate write position whenever the reducer initializes a new array.",
+    action: "twoRows()",
+    observation: "result",
+    actual: "[null,4]",
+    expected: "[4]",
+    invariant: "secondRowStartsAtZero",
+    property:
+      "`twoRows` and `emptyFirstRow` double the orders in each row. `secondRowStartsAtZero` requires the second row to contain exactly one value, 4, regardless of the first row.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoRows>\n/\\ tested = TRUE\n/\\ result = "[null,4]"\n/\\ expected = "[4]"',
+    states: 2,
+    model:
+      'import { transduce, map, fill, push } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoRows = () => {\n  tested = true;\n  result = JSON.stringify(transduce(transduce(map(x => x * 2), fill()), push(), [[1], [2]])[1]);\n  expected = "[4]";\n};\n\nexport const emptyFirstRow = () => {\n  tested = true;\n  result = JSON.stringify(transduce(transduce(map(x => x * 2), fill()), push(), [[], [2]])[1]);\n  expected = "[4]";\n};\n\nexport const secondRowStartsAtZero = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/fill.ts b/packages/transducers/src/fill.ts\nindex 4921fc4..abdca30 100644\n--- a/packages/transducers/src/fill.ts\n+++ b/packages/transducers/src/fill.ts\n@@ -16,10 +16,11 @@ export function fill<T>(start: number, src: Iterable<T>): T[];\n export function fill<T>(...args: any[]): any {\n \tconst res = $$reduce(fill, args);\n \tif (res !== undefined) return res;\n-\tlet start = args[0] || 0;\n+\tconst start = args[0] || 0;\n+\tlet i = start;\n \treturn reducer<T, T[]>(\n-\t\t() => [],\n-\t\t(acc, x) => ((acc[start++] = x), acc)\n+\t\t() => ((i = start), []),\n+\t\t(acc, x) => ((acc[i++] = x), acc)\n \t);\n }\n \n",
+  },
+  {
+    name: "@thi.ng/vectors",
+    bundle: "browser",
+    entry: "packages/vectors/src/dist-jaccard.ts",
+    version: "8.7.3",
+    slug: "thi-ng-jaccard-distance-identical-zero-vectors",
+    file: "packages/vectors/src/dist-jaccard.ts",
+    line: 77,
+    project: "@thi.ng/vectors",
+    title: "distJaccard gave identical all-zero vectors the maximum distance",
+    summary: "`distJaccard([0, 0], [0, 0])` returned `1`. Equal vectors should have distance `0`.",
+    example:
+      "Two survey respondents both left the same two boxes unchecked. The [distance contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/vectors/src/dist-jaccard.ts#L5-L11) assigns zero distance to equal responses. The [earlier implementation](https://github.com/thi-ng/umbrella/commit/fd2848358e859b372be5cebb7bac961e0f99f24a) also returned zero when neither vector had any active components.",
+    cause:
+      "`distJaccard` subtracts similarity from one. When the union is empty, the similarity helper returns zero, carrying over the old fallback for distance. Returning one for similarity in this case restores zero distance.",
+    action: "noneSelected()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "equalResponses",
+    property:
+      "`noneSelected` compares blank responses and `oneSelected` compares responses with the same box checked. `equalResponses` requires zero distance for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <noneSelected>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { distJaccard } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const noneSelected = () => {\n  tested = true;\n  result = String(distJaccard([0, 0], [0, 0]));\n  expected = "0";\n};\n\nexport const oneSelected = () => {\n  tested = true;\n  result = String(distJaccard([1, 0], [1, 0]));\n  expected = "0";\n};\n\nexport const equalResponses = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vectors/src/dist-jaccard.ts b/packages/vectors/src/dist-jaccard.ts\nindex a5c7dab..328c24b 100644\n--- a/packages/vectors/src/dist-jaccard.ts\n+++ b/packages/vectors/src/dist-jaccard.ts\n@@ -74,5 +74,5 @@ export const jaccardSimilarity: DistanceFn = (a, b) => {\n \t\tnumUnion += ~~(aa || bb);\n \t\tnumIsec += ~~(aa && bb);\n \t}\n-\treturn numUnion > 0 ? numIsec / numUnion : 0;\n+\treturn numUnion > 0 ? numIsec / numUnion : 1;\n };\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-partition-partial-batch-mean",
+    file: "packages/transducers/src/partition.ts",
+    line: 91,
+    project: "@thi.ng/transducers",
+    title: "A partial final batch gave a mean size of NaN",
+    summary:
+      "`transduce(comp(partition(2, true), length(), take(2)), mean(), [1, 2, 3])` returned `NaN`. The two batches have lengths 2 and 1, so the mean is `1.5`.",
+    example:
+      "A packing line groups three items into boxes of two and measures the average load of the first two boxes. [partition](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/partition.ts#L6-L24) includes the last partial box when its second argument is true. [take](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/take.ts#L9-L10) keeps both lengths and [mean](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/mean.ts#L6-L10) should average them.",
+    cause:
+      "The partial batch reaches `take` during completion. When it fills the quota, `take` wraps the running sum to signal termination. The completion path in `partition` passes that wrapper straight to `mean`, which divides it by two. The patch unwraps the sum before calling the next completion function.",
+    action: "partialBox()",
+    observation: "result",
+    actual: "NaN",
+    expected: "1.5",
+    invariant: "meanMatchesBoxes",
+    property:
+      "`partialBox` limits the calculation to two boxes and `spareCapacity` allows three. Both actions have the same three items. `meanMatchesBoxes` requires the average to be 1.5 either way.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <partialBox>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "1.5"',
+    states: 2,
+    model:
+      'import { comp, partition, length, take, mean, transduce } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const partialBox = () => {\n  tested = true;\n  result = String(transduce(comp(partition(2, true), length(), take(2)), mean(), [1, 2, 3]));\n  expected = "1.5";\n};\n\nexport const spareCapacity = () => {\n  tested = true;\n  result = String(transduce(comp(partition(2, true), length(), take(3)), mean(), [1, 2, 3]));\n  expected = "1.5";\n};\n\nexport const meanMatchesBoxes = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/partition.ts b/packages/transducers/src/partition.ts\nindex a27d6ca..d913347 100644\n--- a/packages/transducers/src/partition.ts\n+++ b/packages/transducers/src/partition.ts\n@@ -1,6 +1,7 @@\n // SPDX-License-Identifier: Apache-2.0\n import type { Reducer, Transducer } from "./api.js";\n import { __iter, iterator } from "./iterator.js";\n+import { unreduced } from "./reduced.js";\n \n /**\n  * Transducer to create overlapping and non-overlapping sliding windows\n@@ -88,7 +89,7 @@ export function partition<T>(...args: any[]): any {\n \t\t\tinit,\n \t\t\t(acc) => {\n \t\t\t\tif (all && buf.length > 0) {\n-\t\t\t\t\tacc = reduce(acc, buf);\n+\t\t\t\t\tacc = unreduced(reduce(acc, buf));\n \t\t\t\t\tbuf = [];\n \t\t\t\t}\n \t\t\t\treturn complete(acc);\n',
+  },
+  {
+    name: "@thi.ng/pixel-flow",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/pixel@7.7.1"],
+    bundle: "browser",
+    entry: "packages/pixel-flow/src/index.ts",
+    version: "1.0.40",
+    slug: "thi-ng-pixel-flow-amplitude-option",
+    file: "packages/pixel-flow/src/index.ts",
+    line: 158,
+    project: "@thi.ng/pixel-flow",
+    title: "Optical flow ignored the requested amplitude",
+    summary:
+      "When a white point moved one pixel left, `new OpticalFlow(start, { ...options, amp: 2, smooth: 1 }).update(end).data[0]` returned `1` instead of `2` with a one-pixel search radius.",
+    example:
+      "A motion indicator doubles its response to a moving dot. In a six-by-five grayscale frame the dot moves from (2, 2) to (1, 2). With a three-by-three sample window and no temporal averaging, that shift produces a unit horizontal response. The [flow options](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel-flow/src/index.ts#L72-L83) specify an independent amplitude multiplier, so doubling it should double the response.",
+    cause:
+      "The constructor reads `smooth` twice, assigning it to both amplitude and temporal smoothing. The patch reads `amp` for the amplitude, retaining the documented default of one.",
+    action: "doubleGain()",
+    observation: "result",
+    actual: "1",
+    expected: "2",
+    invariant: "horizontalResponseScales",
+    property:
+      "`doubleGain` and `unitGain` run one update on the same pair of frames with amplitudes two and one. `horizontalResponseScales` requires the respective horizontal responses to be two and one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <doubleGain>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'import { OpticalFlow } from "./module.js";\nimport { intBuffer, GRAY8 } from "@thi.ng/pixel";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const doubleGain = () => {\n  tested = true;\n  const start = intBuffer(6, 5, GRAY8);\n  const end = intBuffer(6, 5, GRAY8);\n  start.data[14] = 255;\n  end.data[13] = 255;\n  const flow = new OpticalFlow(start, { displace: 1, displaceStep: 1, windowSize: 1, windowStep: 1, threshold: -1, smooth: 1, amp: 2 });\n  result = String(flow.update(end).data[0]);\n  expected = "2";\n};\n\nexport const unitGain = () => {\n  tested = true;\n  const start = intBuffer(6, 5, GRAY8);\n  const end = intBuffer(6, 5, GRAY8);\n  start.data[14] = 255;\n  end.data[13] = 255;\n  const flow = new OpticalFlow(start, { displace: 1, displaceStep: 1, windowSize: 1, windowStep: 1, threshold: -1, smooth: 1, amp: 1 });\n  result = String(flow.update(end).data[0]);\n  expected = "1";\n};\n\nexport const horizontalResponseScales = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel-flow/src/index.ts b/packages/pixel-flow/src/index.ts\nindex 94ba355..e1f38c5 100644\n--- a/packages/pixel-flow/src/index.ts\n+++ b/packages/pixel-flow/src/index.ts\n@@ -155,7 +155,7 @@ export class OpticalFlow<T extends IPixelBuffer & ICopy<T>> {\n \t\tthis.displaceStep = opts?.displaceStep ?? 3;\n \t\tthis.windowSize = opts?.windowSize ?? 12;\n \t\tthis.windowStep = opts?.windowStep ?? 3;\n-\t\tthis.amp = opts?.smooth ?? 1;\n+\t\tthis.amp = opts?.amp ?? 1;\n \t\tthis.smooth = opts?.smooth ?? 0.25;\n \t\tthis.threshold = opts?.threshold ?? -1;\n \t\tthis.invRange = 1 / (opts?.range ?? 255);\n",
+  },
+  {
+    name: "@thi.ng/matrices",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    entry: "packages/matrices/src/quat-axis-angle.ts",
+    version: "3.0.57",
+    slug: "thi-ng-quat-to-axis-angle-lost-small-rotation",
+    file: "packages/matrices/src/quat-axis-angle.ts",
+    line: 27,
+    project: "@thi.ng/matrices",
+    title: "quatToAxisAngle lost a small rotation about the Z axis",
+    summary:
+      "`quatToAxisAngle(quatFromAxisAngle([0, 0, 1], 1e-8))[1]` returned `0`. The input angle was `1e-8` radians.",
+    example:
+      "An animation editor stores a small change in camera orientation as a quaternion. When it [converts that rotation back to an axis and angle](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/matrices/src/quat-axis-angle.ts#L6-L23), the angle reads as zero even though the quaternion still has a nonzero Z component.",
+    cause:
+      "The cosine of the half angle rounds to one. Taking its inverse cosine gives zero and the function also loses the axis scale. The patch takes the length of the three vector components, uses it with the scalar component in `atan2`, and divides the vector by its length when nonzero. Both steps work directly on the input because a common positive scale cancels.",
+    action: "fineRotation()",
+    observation: "result",
+    actual: "0",
+    expected: "10",
+    invariant: "rotationSurvives",
+    property:
+      "`fineRotation` and `quarterTurn` convert a rotation about Z to a quaternion and back. `rotationSurvives` checks the rounded angle in nanoradians against the input for both rotations.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fineRotation>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "10"',
+    states: 3,
+    model:
+      'import { quatFromAxisAngle, quatToAxisAngle } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fineRotation = () => {\n  tested = true;\n  result = String(Math.round(Number(quatToAxisAngle(quatFromAxisAngle([0, 0, 1], 1e-8))[1]) * 1000000000));\n  expected = "10";\n};\n\nexport const quarterTurn = () => {\n  tested = true;\n  result = String(Math.round(Number(quatToAxisAngle(quatFromAxisAngle([0, 0, 1], Math.PI / 2))[1]) * 1000000000));\n  expected = "1570796327";\n};\n\nexport const rotationSurvives = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/matrices/src/quat-axis-angle.ts b/packages/matrices/src/quat-axis-angle.ts\nindex 957e232..385a8b8 100644\n--- a/packages/matrices/src/quat-axis-angle.ts\n+++ b/packages/matrices/src/quat-axis-angle.ts\n@@ -1,7 +1,7 @@\n // SPDX-License-Identifier: Apache-2.0\n-import { EPS } from "@thi.ng/math/api";\n+import { mag3 } from "@thi.ng/vectors/mag";\n import type { ReadonlyVec } from "@thi.ng/vectors";\n-import { normalize3, normalize4 } from "@thi.ng/vectors/normalize";\n+import { normalize3 } from "@thi.ng/vectors/normalize";\n \n /**\n  * Computes a quaternion representing the rotation `theta` around\n@@ -21,11 +21,9 @@ export const quatFromAxisAngle = (axis: ReadonlyVec, theta: number) => {\n  * @param quat -\n  */\n export const quatToAxisAngle = (quat: ReadonlyVec) => {\n-\tconst n = normalize4([], quat);\n-\tconst w = n[3];\n-\tconst m = Math.sqrt(1 - w * w);\n-\tconst theta = 2 * Math.acos(w);\n-\treturn m > EPS\n-\t\t? [[n[0] / m, n[1] / m, n[2] / m], theta]\n-\t\t: [[n[0], n[1], n[2]], theta];\n+\tconst m = mag3(quat);\n+\tconst theta = 2 * Math.atan2(m, quat[3]);\n+\treturn m > 0\n+\t\t? [[quat[0] / m, quat[1] / m, quat[2] / m], theta]\n+\t\t: [[quat[0], quat[1], quat[2]], theta];\n };\n',
+  },
+  {
+    name: "@thi.ng/rasterize",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/grid-iterators@4.0.175",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/pixel@7.7.1",
+    ],
+    bundle: "browser",
+    entry: "packages/rasterize/src/rect.ts",
+    version: "1.0.203",
+    slug: "thi-ng-rasterize-single-row-outline",
+    file: "packages/rasterize/src/rect.ts",
+    line: 63,
+    project: "@thi.ng/rasterize",
+    title: "A one-pixel-high rectangle shaded every pixel twice",
+    summary:
+      "With a shader that adds one, `drawRect(img, 0, 0, 3, 1, shader, false)` changed a blank row to `[2, 2, 2]` instead of `[1, 1, 1]`.",
+    example:
+      "A coverage map counts how many shapes touch each pixel. The [shader documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/rasterize/README.md#L74-L95) promises at most one visit per pixel per draw call. A three-pixel underline drawn as a rectangular outline adds two counts to every pixel. The same rectangle drawn filled adds one.",
+    cause:
+      "The top and bottom edges coincide when the height is one. For a one-column rectangle, the left and right edges likewise overlap. The patch draws a single clipped line for each of these cases.",
+    action: "outlineRow()",
+    observation: "result",
+    actual: "2,2,2",
+    expected: "1,1,1",
+    invariant: "oneVisitPerPixel",
+    property:
+      "`outlineRow` and `fillRow` shade the same three-pixel row with a counter. `oneVisitPerPixel` checks that all three counts are one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <outlineRow>\n/\\ tested = TRUE\n/\\ result = "2,2,2"\n/\\ expected = "1,1,1"',
+    states: 2,
+    model:
+      'import { drawRect } from "./module.js";\nimport { intBuffer, GRAY8 } from "@thi.ng/pixel";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const outlineRow = () => {\n  tested = true;\n  const img = intBuffer(3, 1, GRAY8);\n  drawRect(img, 0, 0, 3, 1, (grid, x, y) => grid.getAtUnsafe(x, y) + 1, false);\n  result = img.data.join(",");\n  expected = "1,1,1";\n};\n\nexport const fillRow = () => {\n  tested = true;\n  const img = intBuffer(3, 1, GRAY8);\n  drawRect(img, 0, 0, 3, 1, (grid, x, y) => grid.getAtUnsafe(x, y) + 1, true);\n  result = img.data.join(",");\n  expected = "1,1,1";\n};\n\nexport const oneVisitPerPixel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/rasterize/src/rect.ts b/packages/rasterize/src/rect.ts\nindex f561653..0fea64d 100644\n--- a/packages/rasterize/src/rect.ts\n+++ b/packages/rasterize/src/rect.ts\n@@ -56,6 +56,8 @@ export const drawRect = <T extends any[] | TypedArray, P>(\n \t\t}\n \t\treturn grid;\n \t}\n+\tif (h === 1) return __draw2D(hlineClipped(x, y, w, 0, 0, width, height), grid, val);\n+\tif (w === 1) return __draw2D(vlineClipped(x, y, h, 0, 0, width, height), grid, val);\n \treturn __draw2D(\n \t\tconcat(\n \t\t\thlineClipped(x, y, w, 0, 0, width, height),\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-scan-lost-final-pair",
+    file: "packages/transducers/src/scan.ts",
+    line: 79,
+    project: "@thi.ng/transducers",
+    title: "scan lost both results when one reducer stopped early",
+    summary:
+      "`transduce(scan(juxtR(some(x => x === 0), count())), last(), [4, 0, 7])` returned `[undefined, undefined]` instead of `[true, 2]`.",
+    example:
+      "A stock check counts bins until it finds an empty one. [some](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/some.ts#L7-L14) succeeds on the second bin and [juxtR](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/juxtr.ts#L6-L14) stops both reducers there. Following the [scan example](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/scan.ts#L33-L48), `last()` keeps the final result. Both the match and the count disappear.",
+    cause:
+      "When its inner reducer stops, `scan` sends the unwrapped tuple downstream but stores the termination wrapper as its accumulator. On completion `juxtR` reads the two positions from that wrapper and finds neither. The patch stores the unwrapped tuple before forwarding it.",
+    action: "emptyBin()",
+    observation: "result",
+    actual: "[null,null]",
+    expected: "[true,2]",
+    invariant: "finalPairMatchesBins",
+    property:
+      "`emptyBin` looks for zero and `noEmptyBin` runs the same check on three positive counts. `finalPairMatchesBins` requires the final pair to show a match after two bins or no match after three.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <emptyBin>\n/\\ tested = TRUE\n/\\ result = "[null,null]"\n/\\ expected = "[true,2]"',
+    states: 3,
+    model:
+      'import { transduce, scan, juxtR, some, count, last } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const emptyBin = () => {\n  tested = true;\n  result = JSON.stringify(transduce(scan(juxtR(some(x => x === 0), count())), last(), [4, 0, 7]));\n  expected = "[true,2]";\n};\n\nexport const noEmptyBin = () => {\n  tested = true;\n  result = JSON.stringify(transduce(scan(juxtR(some(x => x === 0), count())), last(), [4, 1, 7]));\n  expected = "[false,3]";\n};\n\nexport const finalPairMatchesBins = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/scan.ts b/packages/transducers/src/scan.ts\nindex c2cee88..1c5c130 100644\n--- a/packages/transducers/src/scan.ts\n+++ b/packages/transducers/src/scan.ts\n@@ -76,7 +76,8 @@ export function scan<A, B>(...args: any[]): any {\n \t\t\t\t(_acc, x: A) => {\n \t\t\t\t\tacc = <any>reducei(acc, x);\n \t\t\t\t\tif (isReduced(acc)) {\n-\t\t\t\t\t\treturn ensureReduced(reduceo(_acc, (<any>acc).deref()));\n+\t\t\t\t\t\tacc = (<any>acc).deref();\n+\t\t\t\t\t\treturn ensureReduced(reduceo(_acc, acc));\n \t\t\t\t\t}\n \t\t\t\t\treturn reduceo(_acc, acc);\n \t\t\t\t},\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-select-keys-symbol-column",
+    file: "packages/transducers/src/key-selector.ts",
+    line: 5,
+    project: "@thi.ng/transducers",
+    title: "selectKeys dropped a column identified by a symbol",
+    summary:
+      'With `const qty = Symbol("qty")`, `[...selectKeys(["id", qty], [{id: 1, [qty]: 7}])][0][qty]` returned `undefined` instead of `7`.',
+    example:
+      "A store adds its own quantity field to each product using a symbol so the name can coexist with fields supplied by other shops. [selectKeys](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/select-keys.ts#L9-L39) accepts a list of property keys, including symbols. When asked for the product ID and quantity, it keeps only the ID.",
+    cause:
+      "The `keySelector` helper builds a mapping and gives it to `renamer`, which calls `Object.keys`. That list excludes symbols. The patch keeps the existing path for ordinary names and uses `Reflect.ownKeys` to copy requested fields when the list includes a symbol. As before, undefined values are omitted.",
+    action: "symbolQuantity()",
+    observation: "result",
+    actual: "undefined",
+    expected: "7",
+    invariant: "quantitySurvives",
+    property:
+      "`symbolQuantity` and `namedQuantity` select the same two columns with a symbol or a string as the second key. `quantitySurvives` checks that reading the selected quantity by its original key returns 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <symbolQuantity>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { selectKeys } from "./module.js";\n\nconst qty = Symbol("qty");\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const symbolQuantity = () => {\n  tested = true;\n  result = String([...selectKeys(["id", qty], [{id: 1, [qty]: 7}])][0][qty]);\n  expected = "7";\n};\n\nexport const namedQuantity = () => {\n  tested = true;\n  result = String([...selectKeys(["id", "qty"], [{id: 1, qty: 7}])][0].qty);\n  expected = "7";\n};\n\nexport const quantitySurvives = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/key-selector.ts b/packages/transducers/src/key-selector.ts\nindex e07055a..8717562 100644\n--- a/packages/transducers/src/key-selector.ts\n+++ b/packages/transducers/src/key-selector.ts\n@@ -1,5 +1,22 @@\n // SPDX-License-Identifier: Apache-2.0\n import { renamer } from "./renamer.js";\n \n-export const keySelector = (keys: PropertyKey[]) =>\n-\trenamer(keys.reduce((acc: any, x) => ((acc[x] = x), acc), {}));\n+export const keySelector = (keys: PropertyKey[]) => {\n+\tconst mapping: any = {};\n+\tlet symbols = false;\n+\tfor (const key of keys) {\n+\t\tmapping[key] = key;\n+\t\tif (typeof key === "symbol") symbols = true;\n+\t}\n+\tif (!symbols) return renamer(mapping);\n+\tconst ks = Reflect.ownKeys(mapping);\n+\treturn (x: any) => {\n+\t\tconst res: any = {};\n+\t\tfor (let i = ks.length; i-- > 0; ) {\n+\t\t\tconst k = ks[i];\n+\t\t\tconst v = x[k];\n+\t\t\tif (v !== undefined) res[k] = v;\n+\t\t}\n+\t\treturn res;\n+\t};\n+};\n',
+  },
+  {
+    name: "vega-statistics",
+    version: "2.0.1",
+    slug: "vega-statistics-dotbin-crossed-neighbors",
+    file: "packages/vega-statistics/src/dotbin.js",
+    line: 57,
+    project: "Vega",
+    title: "Dot plot smoothing put a higher reading to the left of a lower one",
+    summary:
+      "`dotbin([0, 10, 11, 12], 10, true)` returned positions `[0, 11, 0, 11]`. Balancing the two stacks in input order gives `[0, 0, 11, 11]`.",
+    example:
+      "A dot plot shows four delivery times, with a label for each order. The [dotbin contract](https://github.com/vega/vega/blob/b9fb458657e25dce6891c6968a0c62275dd69c59/packages/vega-statistics/README.md#L286-L290) pairs each position with its sorted input row. The two stacks start at 0 and 11. When smoothing moves one delivery to the left stack, the 11-minute delivery moves past the 10-minute delivery. The counts look right, but the labels cross.",
+    cause:
+      "When the right stack was taller, the loop wrote the element at the new boundary before decrementing. That skipped the nearest dot and moved its neighbor. The patch decrements first and reads the left stack's position next to the boundary, which also works after an earlier transfer.",
+    action: "rebalance()",
+    observation: "result",
+    actual: "0,11,0,11",
+    expected: "0,0,11,11",
+    invariant: "orderedDots",
+    property:
+      "`rebalance` smooths a one-to-three split and `alreadyEven` starts with two observations per stack. `orderedDots` requires both to assign the first two observations to 0 and the rest to 11.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rebalance>\n/\\ tested = TRUE\n/\\ result = "0,11,0,11"\n/\\ expected = "0,0,11,11"',
+    states: 2,
+    model:
+      'import dotbin from "./package/packages/vega-statistics/src/dotbin.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rebalance = () => {\n  tested = true;\n  result = String(dotbin([0, 10, 11, 12], 10, true));\n  expected = "0,0,11,11";\n};\n\nexport const alreadyEven = () => {\n  tested = true;\n  result = String(dotbin([0, 0, 10, 12], 10, true));\n  expected = "0,0,11,11";\n};\n\nexport const orderedDots = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vega-statistics/src/dotbin.js b/packages/vega-statistics/src/dotbin.js\nindex f106342..a3ee953 100644\n--- a/packages/vega-statistics/src/dotbin.js\n+++ b/packages/vega-statistics/src/dotbin.js\n@@ -54,7 +54,7 @@ function smoothing(v, thresh) {\n     if (v[b] - v[b-1] < thresh) {\n       d = b + ((a + c - b - b) >> 1);\n       while (d < b) v[d++] = v[b];\n-      while (d > b) v[d--] = v[a];\n+      while (d > b) v[--d] = v[b-1];\n     }\n \n     // update left stack indices\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -262219,6 +262790,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_43,
   ...STUDIES_44,
   ...STUDIES_45,
+  ...STUDIES_46,
   {
     name: "iconv-lite",
     version: "0.7.3",

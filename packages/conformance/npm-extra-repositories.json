@@ -4063,5 +4063,45 @@
     "name": "@stdlib/stats-incr-mean",
     "repository": "https://github.com/stdlib-js/stats-incr-mean.git",
     "commit": "468d49e0bbe206589590dc2a4a361af5905aebb5"
+  },
+  {
+    "name": "@observablehq/plot",
+    "repository": "https://github.com/observablehq/plot.git",
+    "commit": "1cc03956dbf752a7c6838a2c059ce86d5bd1263b"
+  },
+  {
+    "name": "@stdlib/stats-incr-mcovariance",
+    "repository": "https://github.com/stdlib-js/stats-incr-mcovariance.git",
+    "commit": "94ceedf425e70532626550ee9b5610de97a45d3d"
+  },
+  {
+    "name": "@stdlib/stats-incr-midrange",
+    "repository": "https://github.com/stdlib-js/stats-incr-midrange.git",
+    "commit": "1fb5fd7881967b218babe03ad887ac5b2cfe18aa"
+  },
+  {
+    "name": "@stdlib/stats-strided-nanvariancewd",
+    "repository": "https://github.com/stdlib-js/stats-strided-nanvariancewd.git",
+    "commit": "6d8ae40ae237447f04c5cb9aaf4e6272daa161d2"
+  },
+  {
+    "name": "@thi.ng/pixel-convolve",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/pixel-flow",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/rasterize",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "vega-statistics",
+    "repository": "https://github.com/vega/vega.git",
+    "commit": "b9fb458657e25dce6891c6968a0c62275dd69c59"
   }
 ]
