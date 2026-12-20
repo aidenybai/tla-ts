@@ -1,7 +1,55 @@
 import ts from "@typescript/typescript6";
-import { findPackageDirectory, readPackage } from "../common-js";
-import { skipCasts } from "../context";
-import { createCallerProgram, type Library } from "../program";
+import {
+  type BindingName,
+  type CallExpression,
+  type Declaration,
+  type Expression,
+  type Node,
+  type SourceFile,
+  SyntaxKind,
+} from "typescript/ast";
+import {
+  isArrayLiteralExpression,
+  isAsExpression,
+  isAwaitExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isExportAssignment,
+  isFunctionLike,
+  isIdentifier,
+  isImportClause,
+  isImportEqualsDeclaration,
+  isImportSpecifier,
+  isNamespaceImport,
+  isNonNullExpression,
+  isNumericLiteral,
+  isObjectBindingPattern,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPrefixUnaryExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isSatisfiesExpression,
+  isShorthandPropertyAssignment,
+  isSpreadElement,
+  isStringLiteral,
+  isStringLiteralLikeNode,
+  isTypeAssertion,
+  isVariableDeclaration,
+} from "typescript/ast/is";
+import { serverFS } from "typescript/fs";
+import {
+  API,
+  type Checker,
+  ModuleDetectionKind,
+  ModuleKind,
+  ModuleResolutionKind,
+  ScriptTarget,
+  type Symbol,
+  SymbolFlags,
+} from "typescript/sync";
+import { findPackageDirectory, readPackage, resolveImport, resolveRequire } from "../common-js";
+import { getProject, type Library } from "../program";
 import type { ProgramSystem } from "../system";
 
 interface PrimitiveLiteral {
@@ -31,96 +79,123 @@ interface CheckedProgram {
   checker: ts.TypeChecker;
 }
 
-interface CallerProgram {
-  checker: ts.TypeChecker;
-  files: CallerFile[];
-  root: string | undefined;
+interface CallerFile {
+  file: SourceFile;
+  calls: CallExpression[];
+  imported: Set<string>;
 }
 
-interface CallerFile {
-  file: ts.SourceFile;
-  calls: ts.CallExpression[];
-  imported: Set<string>;
+interface CallerCall {
+  name: string;
+  isImported: boolean;
+  reached: Set<string>;
+  site: CallSite | undefined;
 }
 
 const CODE_EXTENSIONS = [".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"];
 
-const getCalleeName = (call: ts.CallExpression) => {
+const COMPILER_OPTIONS = {
+  strict: true,
+  noEmit: true,
+  allowJs: true,
+  checkJs: true,
+  target: ScriptTarget.ESNext,
+  module: ModuleKind.ESNext,
+  moduleResolution: ModuleResolutionKind.Bundler,
+  moduleDetection: ModuleDetectionKind.Force,
+  allowImportingTsExtensions: true,
+  resolveJsonModule: true,
+  skipLibCheck: true,
+  lib: ["lib.esnext.d.ts"],
+  types: [],
+};
+
+const skipCasts = (node: Expression): Expression =>
+  isParenthesizedExpression(node) ||
+  isNonNullExpression(node) ||
+  isAsExpression(node) ||
+  isSatisfiesExpression(node) ||
+  isTypeAssertion(node)
+    ? skipCasts(node.expression)
+    : node;
+
+const getSpanKey = (fileName: string, node: { pos: number; end: number }) =>
+  `${fileName}\0${node.pos}\0${node.end}`;
+
+const getCalleeName = (call: CallExpression) => {
   const callee = skipCasts(call.expression);
-  return ts.isIdentifier(callee)
+  return isIdentifier(callee)
     ? callee.text
-    : ts.isPropertyAccessExpression(callee)
+    : isPropertyAccessExpression(callee)
       ? callee.name.text
       : undefined;
 };
 
-const isModuleValue = (node: ts.Expression): boolean => {
+const isModuleValue = (node: Expression): boolean => {
   const inner = skipCasts(node);
-  return ts.isAwaitExpression(inner) || ts.isPropertyAccessExpression(inner)
+  return isAwaitExpression(inner) || isPropertyAccessExpression(inner)
     ? isModuleValue(inner.expression)
-    : ts.isCallExpression(inner) &&
-        (inner.expression.kind === ts.SyntaxKind.ImportKeyword ||
-          (ts.isIdentifier(inner.expression) && inner.expression.text === "require"));
+    : isCallExpression(inner) &&
+        (inner.expression.kind === SyntaxKind.ImportKeyword ||
+          (isIdentifier(inner.expression) && inner.expression.text === "require"));
 };
 
-const getCallerFile = (file: ts.SourceFile): CallerFile => {
-  const calls: ts.CallExpression[] = [];
+const getCallerFile = (file: SourceFile): CallerFile => {
+  const calls: CallExpression[] = [];
   const imported = new Set<string>();
-  const bind = (name: ts.BindingName) => {
-    if (ts.isIdentifier(name)) imported.add(name.text);
-    else if (ts.isObjectBindingPattern(name))
+  const bind = (name: BindingName) => {
+    if (isIdentifier(name)) imported.add(name.text);
+    else if (isObjectBindingPattern(name))
       for (const element of name.elements)
-        if (ts.isIdentifier(element.name)) imported.add(element.name.text);
+        if (element.name !== undefined && isIdentifier(element.name))
+          imported.add(element.name.text);
   };
-  const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node)) calls.push(node);
-    if (ts.isImportClause(node) && node.name !== undefined) imported.add(node.name.text);
-    if (
-      ts.isNamespaceImport(node) ||
-      ts.isImportSpecifier(node) ||
-      ts.isImportEqualsDeclaration(node)
-    )
+  const visit = (node: Node) => {
+    if (isCallExpression(node)) calls.push(node);
+    if (isImportClause(node) && node.name !== undefined) imported.add(node.name.text);
+    if (isNamespaceImport(node) || isImportSpecifier(node) || isImportEqualsDeclaration(node))
       imported.add(node.name.text);
     if (
-      ts.isVariableDeclaration(node) &&
+      isVariableDeclaration(node) &&
       node.initializer !== undefined &&
       isModuleValue(node.initializer)
     )
       bind(node.name);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return { file, calls, imported };
 };
 
-const isCalling = (file: ts.SourceFile, names: ReadonlySet<string>, isDefaultExported: boolean) => {
+const isCalling = (file: SourceFile, names: ReadonlySet<string>, isDefaultExported: boolean) => {
   const callees = new Set(names);
-  const calls: ts.CallExpression[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node)) calls.push(node);
-    if (ts.isImportClause(node) && node.name !== undefined && isDefaultExported)
+  const calls: CallExpression[] = [];
+  const visit = (node: Node) => {
+    if (isCallExpression(node)) calls.push(node);
+    if (isImportClause(node) && node.name !== undefined && isDefaultExported)
       callees.add(node.name.text);
-    if (ts.isImportEqualsDeclaration(node)) callees.add(node.name.text);
-    if (ts.isImportSpecifier(node) && names.has((node.propertyName ?? node.name).text))
+    if (isImportEqualsDeclaration(node)) callees.add(node.name.text);
+    if (isImportSpecifier(node) && names.has((node.propertyName ?? node.name).text))
       callees.add(node.name.text);
     if (
-      ts.isVariableDeclaration(node) &&
+      isVariableDeclaration(node) &&
       node.initializer !== undefined &&
       isModuleValue(node.initializer)
     ) {
-      if (ts.isIdentifier(node.name)) callees.add(node.name.text);
-      else if (ts.isObjectBindingPattern(node.name))
+      if (isIdentifier(node.name)) callees.add(node.name.text);
+      else if (isObjectBindingPattern(node.name))
         for (const element of node.name.elements) {
           const property = element.propertyName ?? element.name;
           if (
-            ts.isIdentifier(element.name) &&
-            (!(ts.isIdentifier(property) || ts.isStringLiteral(property)) ||
-              names.has(property.text))
+            property !== undefined &&
+            element.name !== undefined &&
+            isIdentifier(element.name) &&
+            (!(isIdentifier(property) || isStringLiteral(property)) || names.has(property.text))
           )
             callees.add(element.name.text);
         }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return calls.some((call) => {
@@ -129,43 +204,43 @@ const isCalling = (file: ts.SourceFile, names: ReadonlySet<string>, isDefaultExp
   });
 };
 
-const getLiteral = (checker: ts.TypeChecker, node: ts.Expression): LiteralValue | undefined => {
+const getLiteral = (checker: Checker, node: Expression): LiteralValue | undefined => {
   const inner = skipCasts(node);
-  if (ts.isStringLiteralLike(inner)) return { kind: "primitive", value: inner.text };
-  if (ts.isNumericLiteral(inner)) return { kind: "primitive", value: Number(inner.text) };
+  if (isStringLiteralLikeNode(inner)) return { kind: "primitive", value: inner.text };
+  if (isNumericLiteral(inner)) return { kind: "primitive", value: Number(inner.text) };
   if (
-    ts.isPrefixUnaryExpression(inner) &&
-    inner.operator === ts.SyntaxKind.MinusToken &&
-    ts.isNumericLiteral(inner.operand)
+    isPrefixUnaryExpression(inner) &&
+    inner.operator === SyntaxKind.MinusToken &&
+    isNumericLiteral(inner.operand)
   )
     return { kind: "primitive", value: -Number(inner.operand.text) };
-  if (inner.kind === ts.SyntaxKind.TrueKeyword) return { kind: "primitive", value: true };
-  if (inner.kind === ts.SyntaxKind.FalseKeyword) return { kind: "primitive", value: false };
-  if (inner.kind === ts.SyntaxKind.NullKeyword) return { kind: "primitive", value: null };
-  if (ts.isIdentifier(inner))
+  if (inner.kind === SyntaxKind.TrueKeyword) return { kind: "primitive", value: true };
+  if (inner.kind === SyntaxKind.FalseKeyword) return { kind: "primitive", value: false };
+  if (inner.kind === SyntaxKind.NullKeyword) return { kind: "primitive", value: null };
+  if (isIdentifier(inner))
     return inner.text === "undefined" &&
       (checker.getSymbolAtLocation(inner)?.declarations ?? []).length === 0
       ? { kind: "primitive", value: undefined }
       : undefined;
-  if (ts.isArrayLiteralExpression(inner)) {
+  if (isArrayLiteralExpression(inner)) {
     const elements: LiteralValue[] = [];
     for (const element of inner.elements) {
-      const value = ts.isSpreadElement(element) ? undefined : getLiteral(checker, element);
+      const value = isSpreadElement(element) ? undefined : getLiteral(checker, element);
       if (value === undefined) return undefined;
       elements.push(value);
     }
     return { kind: "array", elements };
   }
-  if (!ts.isObjectLiteralExpression(inner)) return undefined;
+  if (!isObjectLiteralExpression(inner)) return undefined;
   const entries = new Map<string, LiteralValue>();
   for (const property of inner.properties) {
     const key =
-      ts.isPropertyAssignment(property) &&
-      (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))
+      isPropertyAssignment(property) &&
+      (isIdentifier(property.name) || isStringLiteralLikeNode(property.name))
         ? property.name.text
         : undefined;
     const value =
-      ts.isPropertyAssignment(property) &&
+      isPropertyAssignment(property) &&
       key !== undefined &&
       key !== "__proto__" &&
       !/^(?:0|[1-9]\d*)$/.test(key)
@@ -177,15 +252,15 @@ const getLiteral = (checker: ts.TypeChecker, node: ts.Expression): LiteralValue 
   return { kind: "object", entries: [...entries] };
 };
 
-const getDeclaredValue = (declaration: ts.Declaration): ts.Node | undefined => {
-  if (ts.isFunctionLike(declaration)) return declaration;
-  if (ts.isVariableDeclaration(declaration))
+const getDeclaredValue = (declaration: Declaration): Node | undefined => {
+  if (isFunctionLike(declaration)) return declaration;
+  if (isVariableDeclaration(declaration))
     return declaration.initializer === undefined ? undefined : skipCasts(declaration.initializer);
-  if (ts.isPropertyAssignment(declaration)) return skipCasts(declaration.initializer);
-  if (ts.isExportAssignment(declaration)) return skipCasts(declaration.expression);
-  if (ts.isBinaryExpression(declaration)) return skipCasts(declaration.right);
-  return ts.isPropertyAccessExpression(declaration) &&
-    ts.isBinaryExpression(declaration.parent) &&
+  if (isPropertyAssignment(declaration)) return skipCasts(declaration.initializer);
+  if (isExportAssignment(declaration)) return skipCasts(declaration.expression);
+  if (isBinaryExpression(declaration)) return skipCasts(declaration.right);
+  return isPropertyAccessExpression(declaration) &&
+    isBinaryExpression(declaration.parent) &&
     declaration.parent.left === declaration
     ? skipCasts(declaration.parent.right)
     : undefined;
@@ -200,8 +275,8 @@ export const createCallSiteFinder = (
   system: ProgramSystem,
 ) => {
   const realPath = system.realpath(path);
-  let found: CallerProgram | undefined;
-  const load = (): CallerProgram => {
+  let found: CallerCall[] | undefined;
+  const load = (): CallerCall[] => {
     const exports = checked.checker.getSymbolAtLocation(checked.sourceFile)?.exports;
     const isDefaultExported =
       exports === undefined ||
@@ -210,98 +285,169 @@ export const createCallSiteFinder = (
     const root = findPackageDirectory(system, path);
     const packageName = root === undefined ? undefined : readPackage(system, root)?.name;
     const base = path.slice(path.lastIndexOf("/") + 1).replace(/\.[cm]?[jt]sx?$/, "");
-    const callers = (
-      root === undefined ? [] : system.readDirectory(root, CODE_EXTENSIONS, ["**/node_modules"])
-    ).filter((caller) => {
-      if (/\.d\.[^/]*$|\.test-d\.[cm]?tsx?$/.test(caller) || system.realpath(caller) === realPath)
-        return false;
-      const text = system.readFile(caller) ?? "";
-      return (
-        [...names].some((name) => text.includes(name)) &&
-        (text.includes(base) || (typeof packageName === "string" && text.includes(packageName))) &&
-        isCalling(
-          ts.createSourceFile(caller, text, ts.ScriptTarget.Latest),
-          names,
-          isDefaultExported,
-        )
-      );
+    const api = new API({
+      cwd: system.getCurrentDirectory(),
+      fs: {
+        readFile: (fileName) => (fileName === path ? source : system.readFile(fileName)),
+        fileExists: (fileName) => fileName === path || system.fileExists(fileName),
+        directoryExists: system.directoryExists,
+        realpath: system.realpath,
+        getAccessibleEntries: serverFS.useOS,
+        stat: serverFS.useOS,
+        writeFile: serverFS.error,
+        removeFile: serverFS.error,
+      },
     });
-    if (root === undefined || callers.length === 0)
-      return { checker: checked.checker, files: [getCallerFile(checked.sourceFile)], root };
-    const program = createCallerProgram(source, path, callers, library, system);
-    const realRoot = system.realpath(root);
-    return {
-      checker: program.getTypeChecker(),
-      files: program
-        .getSourceFiles()
-        .filter((file) => {
-          const realFile = system.realpath(file.fileName);
-          return (
-            !file.isDeclarationFile &&
-            !/\.test-d\.[cm]?tsx?$/.test(file.fileName) &&
-            !(
-              realFile.startsWith(`${realRoot}/`) ? realFile.slice(realRoot.length) : realFile
-            ).includes("/node_modules/")
-          );
-        })
-        .map(getCallerFile),
-      root,
-    };
-  };
-  return (target: ts.Node, targetNames: ReadonlySet<string>): CallSite[] => {
-    if (target.getSourceFile() !== checked.sourceFile) return [];
-    const loaded = (found ??= load());
-    const checker = loaded.checker;
-    const isTarget = (node: ts.Node) =>
-      node.pos === target.pos &&
-      node.end === target.end &&
-      node.kind === target.kind &&
-      system.realpath(node.getSourceFile().fileName) === realPath;
-    const reachesTarget = (symbol: ts.Symbol | undefined, visited: Set<ts.Symbol>): boolean => {
-      if (symbol === undefined || visited.has(symbol)) return false;
-      visited.add(symbol);
-      const resolved =
-        symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-      return (resolved.declarations ?? []).some((declaration) => {
-        if (ts.isShorthandPropertyAssignment(declaration))
-          return reachesTarget(checker.getShorthandAssignmentValueSymbol(declaration), visited);
-        const value = getDeclaredValue(declaration);
+    try {
+      const callers = (
+        root === undefined ? [] : system.readDirectory(root, CODE_EXTENSIONS, ["**/node_modules"])
+      ).filter((caller) => {
+        if (/\.d\.[^/]*$|\.test-d\.[cm]?tsx?$/.test(caller) || system.realpath(caller) === realPath)
+          return false;
+        const text = system.readFile(caller) ?? "";
         return (
-          value !== undefined &&
-          (isTarget(value) ||
-            (ts.isIdentifier(value) && reachesTarget(checker.getSymbolAtLocation(value), visited)))
+          [...names].some((name) => text.includes(name)) &&
+          (text.includes(base) ||
+            (typeof packageName === "string" && text.includes(packageName))) &&
+          isCalling(api.createSourceFile(caller, text).sourceFile, names, isDefaultExported)
         );
       });
-    };
-    const sites: CallSite[] = [];
-    for (const caller of loaded.files) {
-      for (const call of caller.calls) {
-        const name = getCalleeName(call);
-        if (name === undefined || (!targetNames.has(name) && !caller.imported.has(name))) continue;
-        const callee = skipCasts(call.expression);
-        if (
-          !reachesTarget(
-            checker.getSymbolAtLocation(
-              ts.isPropertyAccessExpression(callee) ? callee.name : callee,
-            ),
-            new Set(),
-          )
-        )
-          continue;
+      const project =
+        library?.texts === undefined || !system.isHost ? getProject(path, system) : undefined;
+      const configPath = project?.options.configFilePath;
+      const compilerOptions =
+        typeof configPath === "string"
+          ? {
+              ...api.parseConfigFile(configPath).options,
+              strict: true,
+              strictNullChecks: true,
+              noImplicitAny: true,
+              allowJs: true,
+              checkJs: true,
+              moduleDetection: ModuleDetectionKind.Force,
+              noEmit: true,
+              composite: false,
+              incremental: false,
+              declaration: false,
+              declarationMap: false,
+              emitDeclarationOnly: false,
+              isolatedDeclarations: false,
+            }
+          : COMPILER_OPTIONS;
+      const typeScriptResolver = api.createModuleResolver(compilerOptions);
+      const moduleResolver = api.createModuleResolver(compilerOptions, {
+        resolveModuleName: (moduleName, containingDirectory, resolutionMode) => {
+          const resolved = (
+            resolutionMode === ModuleKind.CommonJS ? resolveRequire : resolveImport
+          )(system, moduleName, `${containingDirectory}/index.js`);
+          const fileName =
+            resolved !== undefined && /\.[cm]?jsx?$/.test(resolved)
+              ? resolved
+              : typeScriptResolver.resolveModuleName(
+                  moduleName,
+                  containingDirectory,
+                  resolutionMode,
+                ).resolvedModule?.resolvedFileName;
+          return fileName === undefined ? undefined : { resolvedFileName: fileName };
+        },
+      });
+      const program = api.createSnapshot({
+        createPrograms: [
+          { rootFiles: [path, ...callers], compilerOptions, options: { moduleResolver } },
+        ],
+      }).operation.createdPrograms[0];
+      const checker = program.getProject().checker;
+      const realRoot = root === undefined ? undefined : system.realpath(root);
+      const fileNames =
+        realRoot === undefined || callers.length === 0
+          ? [path]
+          : program.getSourceFileNames().filter((fileName) => {
+              const realFile = system.realpath(fileName);
+              return (
+                !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName) &&
+                !/\.test-d\.[cm]?tsx?$/.test(fileName) &&
+                !(
+                  realFile.startsWith(`${realRoot}/`) ? realFile.slice(realRoot.length) : realFile
+                ).includes("/node_modules/")
+              );
+            });
+      const callerFiles = api
+        .batch(...fileNames.map((fileName) => program.getSourceFile.gen(fileName)))
+        .flatMap((file) => (file === undefined ? [] : [getCallerFile(file)]));
+      const calls = callerFiles.flatMap((caller) =>
+        caller.calls.flatMap((call) => {
+          const name = getCalleeName(call);
+          return name === undefined || (!names.has(name) && !caller.imported.has(name))
+            ? []
+            : [{ caller, call, name }];
+        }),
+      );
+      const callees = checker.getSymbolAtLocation(
+        calls.map((entry) => {
+          const callee = skipCasts(entry.call.expression);
+          return isPropertyAccessExpression(callee) ? callee.name : callee;
+        }),
+      );
+      const reach = (symbol: Symbol | undefined, visited: Set<number>, reached: Set<string>) => {
+        if (symbol === undefined || visited.has(symbol.id)) return;
+        visited.add(symbol.id);
+        const resolved =
+          symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+        for (const handle of resolved.declarations) {
+          const declaration = handle.resolve();
+          if (declaration === undefined) continue;
+          if (isShorthandPropertyAssignment(declaration)) {
+            reach(checker.getShorthandAssignmentValueSymbol(declaration), visited, reached);
+            continue;
+          }
+          const value = getDeclaredValue(declaration);
+          if (value === undefined) continue;
+          if (isFunctionLike(value))
+            reached.add(getSpanKey(system.realpath(value.getSourceFile().fileName), value));
+          else if (isIdentifier(value)) reach(checker.getSymbolAtLocation(value), visited, reached);
+        }
+      };
+      return calls.map((entry, index): CallerCall => {
+        const reached = new Set<string>();
+        reach(callees[index], new Set(), reached);
         const args: LiteralValue[] = [];
-        for (const argument of call.arguments) {
-          const value = ts.isSpreadElement(argument) ? undefined : getLiteral(checker, argument);
+        for (const argument of entry.call.arguments) {
+          const value = isSpreadElement(argument) ? undefined : getLiteral(checker, argument);
           if (value === undefined) break;
           args.push(value);
         }
-        if (args.length < call.arguments.length) continue;
-        const fileName = caller.file.fileName;
-        sites.push({
-          origin: `${loaded.root !== undefined && fileName.startsWith(`${loaded.root}/`) ? fileName.slice(loaded.root.length + 1) : fileName}:${caller.file.getLineAndCharacterOfPosition(call.getStart()).line + 1}`,
-          args,
-        });
-      }
+        const fileName =
+          system.realpath(entry.caller.file.fileName) === realPath
+            ? path
+            : entry.caller.file.fileName;
+        return {
+          name: entry.name,
+          isImported: entry.caller.imported.has(entry.name),
+          reached,
+          site:
+            args.length < entry.call.arguments.length
+              ? undefined
+              : {
+                  origin: `${root !== undefined && fileName.startsWith(`${root}/`) ? fileName.slice(root.length + 1) : fileName}:${entry.caller.file.getLineAndCharacterOfPosition(entry.call.getStart()).line + 1}`,
+                  args,
+                },
+        };
+      });
+    } finally {
+      api.close();
     }
+  };
+  return (target: ts.Node, targetNames: ReadonlySet<string>): CallSite[] => {
+    if (target.getSourceFile() !== checked.sourceFile) return [];
+    const targetKey = getSpanKey(realPath, target);
+    const sites: CallSite[] = [];
+    for (const call of (found ??= load()))
+      if (
+        (targetNames.has(call.name) || call.isImported) &&
+        call.reached.has(targetKey) &&
+        call.site !== undefined
+      )
+        sites.push(call.site);
     return sites;
   };
 };

@@ -2396,18 +2396,3 @@ export const createProgram = (
     options: program.getCompilerOptions(),
   };
 };
-
-export const createCallerProgram = (
-  source: string,
-  path: string,
-  callers: readonly string[],
-  library: Library = getDefaultLibrary(),
-  system = getHostSystem(),
-) =>
-  createRootsProgram(
-    [path, ...callers],
-    library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
-    library,
-    system,
-    { path, text: source },
-  );

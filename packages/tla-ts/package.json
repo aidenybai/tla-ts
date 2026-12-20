@@ -88,7 +88,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@typescript/typescript6": "6.0.2"
+    "@typescript/typescript6": "6.0.2",
+    "typescript": "^7.1.2"
   },
   "devDependencies": {
     "@anomaly/tear": "0.3.1",
@@ -98,7 +99,6 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-reconciler": "0.33.0",
-    "typescript": "^7.1.2",
     "vite-plus": "1.11.0"
   }
 }
