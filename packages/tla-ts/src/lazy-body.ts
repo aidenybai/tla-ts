@@ -131,6 +131,7 @@ export const CODE_KINDS = {
 
 export interface StoredCodeView {
   readonly kinds: Uint8Array;
+  readonly placements?: Uint16Array;
   readonly names: Int32Array;
   readonly firsts: Int32Array;
   readonly counts: Int32Array;
@@ -156,6 +157,10 @@ export interface LazyStoredCode {
   readonly bodyNodes: Int32Array;
   readonly definitions: readonly OperatorDefinition[];
   readonly cacheKey?: string;
+  readonly prefixKey?: string;
+  readonly prefixTreeCount?: number;
+  readonly prefixStoreSize?: number;
+  readonly prefixTextCount?: number;
   readonly treeNameIndex?: TreeNameIndex;
   readonly simpleCheckFlags?: number;
   accepted?: AcceptedResolver;
@@ -170,6 +175,7 @@ export interface LazyBodies extends DeferredBodyGroup {
   build: (tree: number) => Expression;
   onBuilt: (definition: OperatorDefinition, names: number) => void;
   stored?: LazyStoredCode;
+  accepted?: AcceptedResolver;
   built?: OperatorDefinition[];
   moduleName?: string;
 }
@@ -685,7 +691,7 @@ class LazyOperatorDefinition implements OperatorDefinition {
       if (this.#body !== undefined) return this.#body;
       const body = this.#bodies.build(this.#tree);
       this.#body = body;
-      const accepted = this.#bodies.stored?.accepted;
+      const accepted = this.#bodies.stored?.accepted ?? this.#bodies.accepted;
       if (accepted !== undefined) accepted.resolveDefinition(this);
       this.#bodies.onBuilt(this, this.#names);
       (this.#bodies.built ??= []).push(this);
@@ -842,6 +848,15 @@ export const getDeferredBodyGroup = (definition: Definition): DeferredBodyGroup 
 
 export const deferNames = (definition: Definition, start: number) =>
   LazyOperatorDefinition.deferNames(definition, start);
+
+const pureConstantLazyDefinitions = new WeakSet<Definition>();
+
+export const markPureConstantLazyDefinition = (definition: Definition): void => {
+  pureConstantLazyDefinitions.add(definition);
+};
+
+export const isPureConstantLazyDefinition = (definition: Definition): boolean =>
+  pureConstantLazyDefinitions.has(definition);
 
 export const getBodyModule = (definition: Definition) =>
   LazyOperatorDefinition.getBodyModule(definition);

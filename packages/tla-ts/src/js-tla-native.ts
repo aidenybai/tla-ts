@@ -4,9 +4,14 @@ import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
 import { createLoweredEngine, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
-import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
+import {
+  createStepEngineOperators,
+  createStepEngineRunModuleNode,
+  IS_STEP_ENGINE_ON,
+} from "./step-engine";
 import { callOperatorCode, resolveStoredDispatchOperator } from "./step-engine/program";
 import {
+  createField,
   createShape,
   DECLARATIVE_KINDS,
   FIELDS,
@@ -49,6 +54,7 @@ import {
   isNormalizedSet,
   REJECTION_BITS,
   stringToUnits,
+  TextUnits,
   type FunctionValue,
   type OperatorValue,
   updateFunction,
@@ -2114,6 +2120,208 @@ const getFloatFromBytes = (bytes: number[], precision: number, exponentBits: num
   return isNegative ? -magnitude : magnitude;
 };
 
+const MOD_FIELDS = {
+  indirectExports: createField("indirectExports"),
+  starExports: createField("starExports"),
+  importName: createField("importName"),
+  isNamespace: createField("isNamespace"),
+  isDeferred: createField("isDeferred"),
+  isSource: createField("isSource"),
+  request: createField("request"),
+  node: createField("node"),
+  exportNames: createField("exportNames"),
+};
+
+const MOD_SHAPES = {
+  kindOnly: createShape(["kind"]),
+  resolved: createShape(["kind", "module", "name", "namespace", "deferred", "source"]),
+  resolveResult: createShape(["result", "set"]),
+  exportedNames: createShape(["names", "set"]),
+};
+
+const NO_RESOLUTION_VALUE = MOD_SHAPES.kindOnly(["null"]);
+const AMBIGUOUS_RESOLUTION_VALUE = MOD_SHAPES.kindOnly(["ambiguous"]);
+const EMPTY_TUPLE_VALUE = createTuple([]);
+const DEFAULT_EXPORT_UNITS = new TextUnits("default");
+
+const exportIndexCache = new WeakMap<object, Map<string, Value> | null>();
+
+const getUnitsText = (value: Value | undefined): string | undefined => {
+  if (typeof value !== "object" || value.kind !== "Function") return undefined;
+  if (value instanceof TextUnits) return value.text;
+  const elements = getTuple(value);
+  if (elements === undefined) return undefined;
+  const len = elements.length;
+  if (len === 0) return "";
+  let out = "";
+  for (let i = 0; i < len; i++) {
+    const unit = elements[i];
+    if (typeof unit !== "number" || unit < 0 || unit > 0xffff) return undefined;
+    out += String.fromCharCode(unit);
+  }
+  return out;
+};
+
+const getExportEntryMap = (listVal: Value | undefined): Map<string, Value> | null => {
+  if (typeof listVal !== "object" || listVal.kind !== "Function") return null;
+  const cached = exportIndexCache.get(listVal);
+  if (cached !== undefined) return cached;
+  const entries = getTuple(listVal);
+  if (entries === undefined) {
+    exportIndexCache.set(listVal, null);
+    return null;
+  }
+  const map = new Map<string, Value>();
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const key = getUnitsText(getField(entry, FIELDS.exportName));
+    if (key === undefined) {
+      exportIndexCache.set(listVal, null);
+      return null;
+    }
+    if (!map.has(key)) map.set(key, entry);
+  }
+  exportIndexCache.set(listVal, map);
+  return map;
+};
+
+const getSyntheticExportNames = (record: Value): Value[] | undefined => {
+  const node = getField(record, MOD_FIELDS.node);
+  if (node === undefined) return undefined;
+  if (isModelValue(node)) return [DEFAULT_EXPORT_UNITS];
+  return getTuple(getField(node, MOD_FIELDS.exportNames));
+};
+
+const getLoadedModuleIndex = (record: Value, request: Value | undefined): number | undefined => {
+  if (request === undefined) return undefined;
+  const loaded = getField(record, FIELDS.loaded);
+  if (!isFunctionValue(loaded)) return undefined;
+  const target = getEntry(loaded, request);
+  return typeof target === "number" ? target : undefined;
+};
+
+const resolveExportNative = (
+  modules: Value[],
+  modIndex: number,
+  nameVal: Value,
+  nameKey: string,
+  visitedPairs: Map<string, Value | null>,
+  trackSet: boolean,
+): Value | undefined => {
+  const record = modules[modIndex - 1];
+  if (record === undefined) return undefined;
+  const kind = getField(record, FIELDS.kind);
+  if (typeof kind !== "string") return undefined;
+  if (kind === "synthetic") {
+    const synNames = getSyntheticExportNames(record);
+    if (synNames === undefined) return undefined;
+    for (let i = 0; i < synNames.length; i++) {
+      if (getUnitsText(synNames[i]) === nameKey) {
+        return MOD_SHAPES.resolved(["binding", modIndex, nameVal, false, false, false]);
+      }
+    }
+    return NO_RESOLUTION_VALUE;
+  }
+  const pairKey = `${modIndex}\0${nameKey}`;
+  if (visitedPairs.has(pairKey)) return NO_RESOLUTION_VALUE;
+  visitedPairs.set(pairKey, trackSet ? createTuple([modIndex, nameVal]) : null);
+  const localMap = getExportEntryMap(getField(record, FIELDS.localExports));
+  const indirectMap = getExportEntryMap(getField(record, MOD_FIELDS.indirectExports));
+  if (localMap === null || indirectMap === null) return undefined;
+  const localEntry = localMap.get(nameKey);
+  if (localEntry !== undefined) {
+    const localName = getField(localEntry, FIELDS.localName);
+    if (localName === undefined) return undefined;
+    return MOD_SHAPES.resolved(["binding", modIndex, localName, false, false, false]);
+  }
+  const indirectEntry = indirectMap.get(nameKey);
+  if (indirectEntry !== undefined) {
+    const target = getLoadedModuleIndex(record, getField(indirectEntry, MOD_FIELDS.request));
+    if (target === undefined) return undefined;
+    if (getField(indirectEntry, MOD_FIELDS.isNamespace) === true) {
+      const isDeferred = getField(indirectEntry, MOD_FIELDS.isDeferred);
+      if (typeof isDeferred !== "boolean") return undefined;
+      return MOD_SHAPES.resolved(["binding", target, EMPTY_TUPLE_VALUE, true, isDeferred, false]);
+    }
+    if (getField(indirectEntry, MOD_FIELDS.isSource) === true) {
+      return MOD_SHAPES.resolved(["binding", target, EMPTY_TUPLE_VALUE, false, false, true]);
+    }
+    const importName = getField(indirectEntry, MOD_FIELDS.importName);
+    const importKey = getUnitsText(importName);
+    if (importName === undefined || importKey === undefined) return undefined;
+    return resolveExportNative(modules, target, importName, importKey, visitedPairs, trackSet);
+  }
+  if (nameKey === "default") return NO_RESOLUTION_VALUE;
+  const starExports = getTuple(getField(record, MOD_FIELDS.starExports));
+  if (starExports === undefined) return undefined;
+  let star: Value = NO_RESOLUTION_VALUE;
+  for (let i = 0; i < starExports.length; i++) {
+    const target = getLoadedModuleIndex(record, getField(starExports[i], MOD_FIELDS.request));
+    if (target === undefined) return undefined;
+    const resolved = resolveExportNative(modules, target, nameVal, nameKey, visitedPairs, trackSet);
+    if (resolved === undefined) return undefined;
+    if (resolved === AMBIGUOUS_RESOLUTION_VALUE) return AMBIGUOUS_RESOLUTION_VALUE;
+    if (resolved === NO_RESOLUTION_VALUE) continue;
+    if (star === NO_RESOLUTION_VALUE) {
+      star = resolved;
+    } else if (!valuesEqual(resolved, star)) {
+      return AMBIGUOUS_RESOLUTION_VALUE;
+    }
+  }
+  return star;
+};
+
+const getExportedNamesNative = (
+  modules: Value[],
+  modIndex: number,
+  visited: Set<number>,
+): Value[] | undefined => {
+  const record = modules[modIndex - 1];
+  if (record === undefined) return undefined;
+  const kind = getField(record, FIELDS.kind);
+  if (typeof kind !== "string") return undefined;
+  if (kind === "synthetic") return getSyntheticExportNames(record);
+  if (visited.has(modIndex)) return [];
+  visited.add(modIndex);
+  const localExports = getTuple(getField(record, FIELDS.localExports));
+  const indirectExports = getTuple(getField(record, MOD_FIELDS.indirectExports));
+  const starExports = getTuple(getField(record, MOD_FIELDS.starExports));
+  if (localExports === undefined || indirectExports === undefined || starExports === undefined) {
+    return undefined;
+  }
+  const names: Value[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < localExports.length; i++) {
+    const exportName = getField(localExports[i], FIELDS.exportName);
+    const key = getUnitsText(exportName);
+    if (exportName === undefined || key === undefined) return undefined;
+    names.push(exportName);
+    seen.add(key);
+  }
+  for (let i = 0; i < indirectExports.length; i++) {
+    const exportName = getField(indirectExports[i], FIELDS.exportName);
+    const key = getUnitsText(exportName);
+    if (exportName === undefined || key === undefined) return undefined;
+    names.push(exportName);
+    seen.add(key);
+  }
+  for (let i = 0; i < starExports.length; i++) {
+    const target = getLoadedModuleIndex(record, getField(starExports[i], MOD_FIELDS.request));
+    if (target === undefined) return undefined;
+    const more = getExportedNamesNative(modules, target, visited);
+    if (more === undefined) return undefined;
+    for (let j = 0; j < more.length; j++) {
+      const key = getUnitsText(more[j]);
+      if (key === undefined) return undefined;
+      if (key !== "default" && !seen.has(key)) {
+        seen.add(key);
+        names.push(more[j]);
+      }
+    }
+  }
+  return names;
+};
+
 const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
@@ -2243,6 +2451,107 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
     createNamespaceGet(callReplaced, shapes),
     createIdentifierValue(callReplaced, shapes),
+    ...(IS_STEP_ENGINE_ON ? [createStepEngineRunModuleNode(callReplaced)] : []),
+    define("SortDistinctUnits", 1, (args) => {
+      const list = getTuple(getValue(args[0]));
+      if (list === undefined) return undefined;
+      if (list.length <= 1) {
+        if (list.length === 1 && getUnitsText(list[0]) === undefined) return undefined;
+        return args[0];
+      }
+      const pairs: { key: string; value: Value }[] = [];
+      for (let i = 0; i < list.length; i++) {
+        const key = getUnitsText(list[i]);
+        if (key === undefined) return undefined;
+        pairs.push({ key, value: list[i] });
+      }
+      pairs.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      const out: Value[] = [pairs[0].value];
+      let prevKey = pairs[0].key;
+      for (let i = 1; i < pairs.length; i++) {
+        if (pairs[i].key !== prevKey) {
+          prevKey = pairs[i].key;
+          out.push(pairs[i].value);
+        }
+      }
+      return createTuple(out);
+    }),
+    define("GetExportedNames", 3, (args) => {
+      const state = getValue(args[0]);
+      const modIndex = getValue(args[1]);
+      const starSetVal = getValue(args[2]);
+      const modules = getTuple(getField(state, FIELDS.modules));
+      if (
+        modules === undefined ||
+        typeof modIndex !== "number" ||
+        typeof starSetVal !== "object" ||
+        starSetVal.kind !== "Set"
+      ) {
+        return undefined;
+      }
+      const visited = new Set<number>();
+      for (let i = 0; i < starSetVal.elements.length; i++) {
+        const el = starSetVal.elements[i];
+        if (typeof el !== "number") return undefined;
+        visited.add(el);
+      }
+      const names = getExportedNamesNative(modules, modIndex, visited);
+      if (names === undefined) return undefined;
+      return MOD_SHAPES.exportedNames([createTuple(names), createSet([...visited])]);
+    }),
+    define("ResolveExport", 4, (args) => {
+      const state = getValue(args[0]);
+      const modIndex = getValue(args[1]);
+      const nameVal = getValue(args[2]);
+      const resolveSetVal = getValue(args[3]);
+      const modules = getTuple(getField(state, FIELDS.modules));
+      const nameKey = getUnitsText(nameVal);
+      if (
+        modules === undefined ||
+        typeof modIndex !== "number" ||
+        nameVal === undefined ||
+        nameKey === undefined ||
+        typeof resolveSetVal !== "object" ||
+        resolveSetVal.kind !== "Set"
+      ) {
+        return undefined;
+      }
+      const visitedPairs = new Map<string, Value | null>();
+      for (let i = 0; i < resolveSetVal.elements.length; i++) {
+        const pair = getTuple(resolveSetVal.elements[i]);
+        if (pair === undefined || pair.length !== 2 || typeof pair[0] !== "number") {
+          return undefined;
+        }
+        const pk = getUnitsText(pair[1]);
+        if (pk === undefined) return undefined;
+        visitedPairs.set(`${pair[0]}\0${pk}`, resolveSetVal.elements[i]);
+      }
+      const result = resolveExportNative(modules, modIndex, nameVal, nameKey, visitedPairs, true);
+      if (result === undefined) return undefined;
+      const setElements: Value[] = [];
+      for (const el of visitedPairs.values()) {
+        if (el !== null) setElements.push(el);
+      }
+      return MOD_SHAPES.resolveResult([result, createSet(setElements)]);
+    }),
+    define("IsResolvable", 3, (args) => {
+      const state = getValue(args[0]);
+      const modIndex = getValue(args[1]);
+      const nameVal = getValue(args[2]);
+      const modules = getTuple(getField(state, FIELDS.modules));
+      const nameKey = getUnitsText(nameVal);
+      if (
+        modules === undefined ||
+        typeof modIndex !== "number" ||
+        nameVal === undefined ||
+        nameKey === undefined
+      ) {
+        return undefined;
+      }
+      const result = resolveExportNative(modules, modIndex, nameVal, nameKey, new Map(), false);
+      if (result === undefined) return undefined;
+      return getField(result, FIELDS.kind) === "binding";
+    }),
     define("KeyIndex", 2, (args, context) => {
       const list = getTuple(getValue(args[0]));
       const value = getValue(args[1]);

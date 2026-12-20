@@ -1,3 +1,4 @@
+import type { Module } from "../../ast";
 import type { CachedFactsImage } from "../../dependencies";
 import { TlaError } from "../../errors";
 import {
@@ -14,7 +15,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 15;
+export const UNIT_FORMAT_VERSION = 16;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -45,6 +46,7 @@ export interface ParsedFileMeta {
   readonly cjsExports: readonly string[];
   readonly cjsReexports: readonly string[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
+  readonly intlLiteralsJson?: string;
 }
 
 export interface CompiledFileUnit {
@@ -699,6 +701,7 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     meta.cjsReexports,
     envNames,
     envValues,
+    meta.intlLiteralsJson !== undefined ? [meta.intlLiteralsJson] : [],
   ]);
   const headerBytes = 10 * 4;
   let totalBytes = headerBytes;
@@ -782,8 +785,8 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     blobByteLength,
     (flags & 64) !== 0,
   );
-  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 6) return undefined;
-  const [specTexts, builtinModuleIds, cjsExports, cjsReexports, envNames, envValues] =
+  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 7) return undefined;
+  const [specTexts, builtinModuleIds, cjsExports, cjsReexports, envNames, envValues, intlLitGroup] =
     decoded.groups;
   if (envNames.length !== envLen || envValues.length !== envLen) return undefined;
   const specifiers: ParsedFileSpecifier[] = new Array(specLen);
@@ -811,14 +814,15 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     cjsExports,
     cjsReexports,
     envReads,
+    intlLiteralsJson: intlLitGroup.length > 0 ? intlLitGroup[0] : undefined,
   };
 };
 
 // ---- Immutable content-addressed memory + disk store ----
 
-const MAX_MEMORY_UNITS = 64;
-const MAX_MEMORY_META = 256;
-const memoryUnits = new Map<string, WeakRef<CompiledFileUnit>>();
+const MAX_MEMORY_UNITS = 256;
+const MAX_MEMORY_META = 512;
+const memoryUnits = new Map<string, CompiledFileUnit>();
 const memoryMeta = new Map<string, ParsedFileMeta>();
 
 const writeAtomic = (builtins: NodeBuiltins, filePath: string, data: Uint8Array) => {
@@ -837,9 +841,12 @@ const writeAtomic = (builtins: NodeBuiltins, filePath: string, data: Uint8Array)
 
 export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined => {
   if (!areModuleUnitsEnabled()) return undefined;
-  const inMemory = memoryUnits.get(key)?.deref();
-  if (inMemory !== undefined) return inMemory;
-  if (memoryUnits.has(key)) memoryUnits.delete(key);
+  const inMemory = memoryUnits.get(key);
+  if (inMemory !== undefined) {
+    memoryUnits.delete(key);
+    memoryUnits.set(key, inMemory);
+    return inMemory;
+  }
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
   const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlu`);
@@ -851,7 +858,7 @@ export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined 
       const oldest = memoryUnits.keys().next().value;
       if (oldest !== undefined) memoryUnits.delete(oldest);
     }
-    memoryUnits.set(key, new WeakRef(unit));
+    memoryUnits.set(key, unit);
     return unit;
   } catch {
     return undefined;
@@ -860,11 +867,13 @@ export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined 
 
 export const saveCompiledFileUnit = (key: string, unit: CompiledFileUnit): void => {
   if (!areModuleUnitsEnabled()) return;
-  if (memoryUnits.size >= MAX_MEMORY_UNITS) {
+  if (memoryUnits.has(key)) {
+    memoryUnits.delete(key);
+  } else if (memoryUnits.size >= MAX_MEMORY_UNITS) {
     const oldest = memoryUnits.keys().next().value;
     if (oldest !== undefined) memoryUnits.delete(oldest);
   }
-  memoryUnits.set(key, new WeakRef(unit));
+  memoryUnits.set(key, unit);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   const dir = getUnitDir(builtins);
@@ -961,6 +970,7 @@ export interface CompiledProgramImage {
   readonly regions: readonly ProgramRegion[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
   readonly stringModuleBytes?: Uint8Array;
+  readonly stringModule?: Module;
   readonly treeNameIndex?: TreeNameIndex;
   readonly extraDefLines?: Int32Array;
   readonly extraUnitLines?: Int32Array;
