@@ -1058,7 +1058,13 @@ const planModel = (
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
     ...(options.isService === true
-      ? [getIoDriverCode(startIndexes.size, options.calls ?? DEFAULT_CALLS)]
+      ? [
+          getIoDriverCode({
+            entries: startIndexes.size,
+            limit: options.calls ?? DEFAULT_CALLS,
+            hasSyncStarts: today.hasSyncStarts,
+          }),
+        ]
       : []),
     ...[...today.imported].map(
       (entry) =>
@@ -2643,7 +2649,7 @@ const planModel = (
         name,
         isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
-          : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
+          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${printed}`,
       );
       exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
     }
