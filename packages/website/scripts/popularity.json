@@ -2142,5 +2142,17 @@
   "tyme4ts": {
     "downloads": 88997,
     "stars": 529
+  },
+  "@devhaven/unit-conversion": {
+    "downloads": 195,
+    "stars": 4
+  },
+  "@turf/boolean-crosses": {
+    "downloads": 9924502,
+    "stars": 10582
+  },
+  "@turf/nearest-point-to-line": {
+    "downloads": 11102380,
+    "stars": 10582
   }
 }

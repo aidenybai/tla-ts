@@ -252408,6 +252408,809 @@ const STUDIES_26: NpmStudy[] = [
   },
 ];
 
+const STUDIES_27: NpmStudy[] = [
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/az.js",
+    version: "1.11.23",
+    slug: "dayjs-azerbaijani-year-suffix",
+    file: "src/locale/az.js",
+    line: 16,
+    project: "Day.js",
+    title: "Day.js added a Russian year abbreviation to Azerbaijani dates",
+    summary:
+      "With Azerbaijani active, `dayjs.localeData().longDateFormat('LL')` returned `D MMMM YYYY г.`. A localized date came out as `27 may 2024 г.` instead of `27 may 2024`.",
+    example:
+      "An event listing in Azerbaijani showed the Cyrillic abbreviation `г.` after each year. [Unicode CLDR for Azerbaijani](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/az/ca-gregorian.json#L318-L323) gives a day, full month and year without that suffix. [Day.js exposes the pattern](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/plugin/localeData.d.ts#L22-L30) that [LocalizedFormat uses](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/localizedFormat/index.js#L8-L13). Users reported this in [issue 2094](https://github.com/iamkun/dayjs/issues/2094). [Pull request 3365](https://github.com/iamkun/dayjs/pull/3365) follows [the closed proposal](https://github.com/iamkun/dayjs/pull/3115).",
+    cause:
+      "The Azerbaijani LL, LLL and LLLL patterns contain a literal Russian abbreviation for year. Removing it from all three keeps the weekday order and the time separator. Lowercase formats derived from those patterns inherit the correction.",
+    action: "longDate()",
+    observation: "result",
+    actual: "68 32 77 77 77 77 32 89 89 89 89 32 1075 46",
+    expected: "68 32 77 77 77 77 32 89 89 89 89",
+    invariant: "matchesAzerbaijaniPattern",
+    property:
+      "`longDate` reads the Azerbaijani LL pattern and `numericDate` reads L. `matchesAzerbaijaniPattern` checks each returned string against the intended pattern. The trace represents each full label as a sequence of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <longDate>\n/\\ tested = TRUE\n/\\ result = "68 32 77 77 77 77 32 89 89 89 89 32 1075 46"\n/\\ expected = "68 32 77 77 77 77 32 89 89 89 89"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport localeData from "dayjs/plugin/localeData.js";\nimport locale from "./module.js";\n\ndayjs.extend(localeData);\ndayjs.locale(locale);\n\nconst units = (label: string) => {\n  let codes = "";\n  for (let i = 0; i < label.length; i += 1) {\n    if (i > 0) codes += " ";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const longDate = () => {\n  tested = true;\n  result = units(dayjs.localeData().longDateFormat("LL"));\n  expected = units("D MMMM YYYY");\n};\n\nexport const numericDate = () => {\n  tested = true;\n  result = units(dayjs.localeData().longDateFormat("L"));\n  expected = units("DD.MM.YYYY");\n};\n\nexport const matchesAzerbaijaniPattern = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/az.js b/src/locale/az.js\nindex c6c608e..68f2a80 100644\n--- a/src/locale/az.js\n+++ b/src/locale/az.js\n@@ -13,9 +13,9 @@ const locale = {\n     LT: 'H:mm',\n     LTS: 'H:mm:ss',\n     L: 'DD.MM.YYYY',\n-    LL: 'D MMMM YYYY г.',\n-    LLL: 'D MMMM YYYY г., H:mm',\n-    LLLL: 'dddd, D MMMM YYYY г., H:mm'\n+    LL: 'D MMMM YYYY',\n+    LLL: 'D MMMM YYYY, H:mm',\n+    LLLL: 'dddd, D MMMM YYYY, H:mm'\n   },\n   relativeTime: {\n     future: '%s sonra',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/bn-bd.js",
+    version: "1.11.23",
+    slug: "dayjs-bangladesh-ordinal-suffixes",
+    file: "src/locale/bn-bd.js",
+    line: 44,
+    project: "Day.js",
+    title: "Day.js used the first day's Bengali suffix on the 21st",
+    summary:
+      "With AdvancedFormat enabled, `dayjs(new Date(2024, 1, 21)).locale('bn-bd').format('Do')` returned `21লা` instead of `21শে`.",
+    example:
+      "A Bengali calendar for Bangladesh could label February 21 with the ending reserved for the first day. [Bangladesh's teachers' portal](https://www.teachers.gov.bd/blog/details/632252) gives `২১শে ফেব্রুয়ারি` and lists day suffixes from the Bangla Academy dictionary. [Day.js sends Do to the locale's ordinal function](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/advancedFormat/index.js#L17-L26). With the default Latin digits, the same suffix belongs in `21শে`.",
+    cause:
+      "The locale chooses suffixes by the last digit after 20. This maps day 21 back to day 1. The patch uses the four early day endings, then ই through the 18th and শে from the 19th to the 31st. It leaves week ordinals untouched.",
+    action: "languageDay()",
+    observation: "result",
+    actual: "50 49 2482 2494",
+    expected: "50 49 2486 2503",
+    invariant: "suffixFitsDay",
+    property:
+      "`languageDay` and `firstDay` format February 21 and February 1 as `Do` in Bengali for Bangladesh. `suffixFitsDay` checks the complete day label for each date. The trace represents each full label as a sequence of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <languageDay>\n/\\ tested = TRUE\n/\\ result = "50 49 2482 2494"\n/\\ expected = "50 49 2486 2503"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport advancedFormat from "dayjs/plugin/advancedFormat.js";\nimport locale from "./module.js";\n\ndayjs.extend(advancedFormat);\ndayjs.locale(locale);\n\nconst units = (label: string) => {\n  let codes = "";\n  for (let i = 0; i < label.length; i += 1) {\n    if (i > 0) codes += " ";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const languageDay = () => {\n  tested = true;\n  result = units(dayjs(new Date(2024, 1, 21)).locale("bn-bd").format("Do"));\n  expected = units("21শে");\n};\n\nexport const firstDay = () => {\n  tested = true;\n  result = units(dayjs(new Date(2024, 1, 1)).locale("bn-bd").format("Do"));\n  expected = units("1লা");\n};\n\nexport const suffixFitsDay = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/bn-bd.js b/src/locale/bn-bd.js\nindex 4d94b96..f60b46d 100644\n--- a/src/locale/bn-bd.js\n+++ b/src/locale/bn-bd.js\n@@ -41,7 +41,11 @@ const locale = {\n   postformat(string) {\n     return string.replace(/\\d/g, match => symbolMap[match])\n   },\n-  ordinal: (n) => {\n+  ordinal: (n, period) => {\n+    if (period !== 'W' && n >= 1 && n <= 31) {\n+      const suffix = ['', 'লা', 'রা', 'রা', 'ঠা'][n] || (n < 19 ? 'ই' : 'শে')\n+      return `[${n}${suffix}]`\n+    }\n     const s = ['ই', 'লা', 'রা', 'ঠা', 'শে']\n     const v = n % 100\n     return `[${n}${s[(v - 20) % 10] || s[v] || s[0]}]`\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/be.js",
+    version: "1.11.23",
+    slug: "dayjs-belarusian-february-heading",
+    file: "src/locale/be.js",
+    line: 5,
+    project: "Day.js",
+    title: "Day.js misspelled February in Belarusian calendar headings",
+    summary:
+      "`dayjs(new Date(2024, 1, 15)).locale('be').format('MMMM')` returned `лютый` for February. The standalone Belarusian name is `люты`.",
+    example:
+      "A Belarusian calendar showed the correct date `15 лютага` below a misspelled heading. [Day.js tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/be.test.js#L123-L141) distinguish standalone and dated month forms. Unicode CLDR lists [`люты` for a heading](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/be/ca-gregorian.json#L84-L88) and [`лютага` with a day](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/be/ca-gregorian.json#L40-L45). [Pull request 2192](https://github.com/iamkun/dayjs/pull/2192) also uses the correct heading in its broader update to Belarusian grammar.",
+    cause:
+      "The second entry in the standalone month list ends in an extra `й`. The patch removes that letter. The separate list used after a day number stays intact.",
+    action: "february()",
+    observation: "result",
+    actual: "1083 1102 1090 1099 1081",
+    expected: "1083 1102 1090 1099",
+    invariant: "monthFormMatches",
+    property:
+      "`february` and `january` read two headings from the Belarusian `localeData().months()` array. `monthFormMatches` checks the standalone name of each month. The trace represents each full label as a sequence of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <february>\n/\\ tested = TRUE\n/\\ result = "1083 1102 1090 1099 1081"\n/\\ expected = "1083 1102 1090 1099"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport localeData from "dayjs/plugin/localeData.js";\nimport locale from "./module.js";\n\ndayjs.extend(localeData);\ndayjs.locale(locale);\n\nconst units = (label: string) => {\n  let codes = "";\n  for (let i = 0; i < label.length; i += 1) {\n    if (i > 0) codes += " ";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const february = () => {\n  tested = true;\n  result = units(dayjs.localeData().months()[1]);\n  expected = units("люты");\n};\n\nexport const january = () => {\n  tested = true;\n  result = units(dayjs.localeData().months()[0]);\n  expected = units("студзень");\n};\n\nexport const monthFormMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/be.js b/src/locale/be.js\nindex c35d565..4e14d52 100644\n--- a/src/locale/be.js\n+++ b/src/locale/be.js\n@@ -2,7 +2,7 @@\n import dayjs from 'dayjs'\n \n const monthFormat = 'студзеня_лютага_сакавіка_красавіка_траўня_чэрвеня_ліпеня_жніўня_верасня_кастрычніка_лістапада_снежня'.split('_')\n-const monthStandalone = 'студзень_лютый_сакавік_красавік_травень_чэрвень_ліпень_жнівень_верасень_кастрычнік_лістапад_снежань'.split('_')\n+const monthStandalone = 'студзень_люты_сакавік_красавік_травень_чэрвень_ліпень_жнівень_верасень_кастрычнік_лістапад_снежань'.split('_')\n \n const monthShortFormat = 'студ_лют_сак_крас_трав_чэрв_ліп_жнів_вер_каст_ліст_снеж.'.split('_')\n const monthShortStandalone = 'студ_лют_сак_крас_трав_чэрв_ліп_жнів_вер_каст_ліст_снеж'.split('_')\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/gu.js",
+    version: "1.11.23",
+    slug: "dayjs-gujarati-wednesday",
+    file: "src/locale/gu.js",
+    line: 6,
+    project: "Day.js",
+    title: "Day.js misspelled Wednesday in Gujarati",
+    summary:
+      'In UTC, `dayjs(1704240000000).locale("gu").format("dddd")` returned `બુધ્વાર` instead of `બુધવાર`.',
+    example:
+      "A weekly timetable for January 3, 2024 uses the [weekday format tokens](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/display.test.js#L43-L48) for its full and compact headings. The [Unicode Gregorian weekday entries for Gujarati](https://unicode.org/cldr/charts/49/summary/gu.html) give `બુધવાર` for Wednesday and `બુધ` for Wed. [PR #3362](https://github.com/iamkun/dayjs/pull/3362) reports the same spelling error.",
+    cause:
+      "An extra virama (U+0ACD) followed ધ in the Wednesday entries of both weekday lists. The patch removes it in the full and abbreviated names. The minimal form and all other weekdays stay unchanged.",
+    action: "wednesday()",
+    observation: "result",
+    actual: "2732,2753,2727,2765,2741,2750,2736",
+    expected: "2732,2753,2727,2741,2750,2736",
+    invariant: "weekdaySpelledCorrectly",
+    property:
+      "`wednesday` and `monday` request full Gujarati weekday names for January 3 and January 1, 2024. `weekdaySpelledCorrectly` compares each display with the Gregorian weekday entry. The model stores each complete label as a comma-separated list of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wednesday>\n/\\ tested = TRUE\n/\\ result = "2732,2753,2727,2765,2741,2750,2736"\n/\\ expected = "2732,2753,2727,2741,2750,2736"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wednesday = () => {\n  tested = true;\n  result = dayjs(1704240000000).locale(locale).format("dddd").split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "2732,2753,2727,2741,2750,2736";\n};\n\nexport const monday = () => {\n  tested = true;\n  result = dayjs(1704067200000).locale(locale).format("dddd").split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "2744,2763,2734,2741,2750,2736";\n};\n\nexport const weekdaySpelledCorrectly = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/gu.js b/src/locale/gu.js\nindex 5dd0384..9e8ec21 100644\n--- a/src/locale/gu.js\n+++ b/src/locale/gu.js\n@@ -3,9 +3,9 @@ import dayjs from 'dayjs'\n \n const locale = {\n   name: 'gu',\n-  weekdays: 'રવિવાર_સોમવાર_મંગળવાર_બુધ્વાર_ગુરુવાર_શુક્રવાર_શનિવાર'.split('_'),\n+  weekdays: 'રવિવાર_સોમવાર_મંગળવાર_બુધવાર_ગુરુવાર_શુક્રવાર_શનિવાર'.split('_'),\n   months: 'જાન્યુઆરી_ફેબ્રુઆરી_માર્ચ_એપ્રિલ_મે_જૂન_જુલાઈ_ઑગસ્ટ_સપ્ટેમ્બર_ઑક્ટ્બર_નવેમ્બર_ડિસેમ્બર'.split('_'),\n-  weekdaysShort: 'રવિ_સોમ_મંગળ_બુધ્_ગુરુ_શુક્ર_શનિ'.split('_'),\n+  weekdaysShort: 'રવિ_સોમ_મંગળ_બુધ_ગુરુ_શુક્ર_શનિ'.split('_'),\n   monthsShort: 'જાન્યુ._ફેબ્રુ._માર્ચ_એપ્રિ._મે_જૂન_જુલા._ઑગ._સપ્ટે._ઑક્ટ્._નવે._ડિસે.'.split('_'),\n   weekdaysMin: 'ર_સો_મં_બુ_ગુ_શુ_શ'.split('_'),\n   ordinal: n => n,\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/is.js",
+    version: "1.11.23",
+    slug: "dayjs-icelandic-eleven-days",
+    file: "src/locale/is.js",
+    line: 27,
+    project: "Day.js",
+    title: "Day.js used the singular for eleven days in Icelandic",
+    summary:
+      'In UTC, `dayjs(1705017600000).locale("is").from(dayjs(1704067200000), true)` returned `11 dagur` instead of `11 dagar`.',
+    example:
+      "A booking calendar labels the interval from January 1 to January 12. The [Icelandic tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/is.test.js#L17-L33) expect `2 dagar` and `21 dagur`, and [compare with Moment](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/is.test.js#L35-L50). Under the [Unicode Icelandic cardinal rule](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#is), whole numbers ending in 1 use the singular except when the last two digits are 11. [PR #3407](https://github.com/iamkun/dayjs/pull/3407) also reports this exception.",
+    cause:
+      "The locale selected a singular template whenever the last digit was 1. The patch checks the last two digits too, keeping the plural for 11 and 111 while preserving the singular for 21.",
+    action: "elevenDays()",
+    observation: "result",
+    actual: "11 dagur",
+    expected: "11 dagar",
+    invariant: "dayNumberAgrees",
+    property:
+      "`elevenDays` and `twentyOneDays` request Icelandic labels without a suffix for intervals starting January 1, 2024. `dayNumberAgrees` requires the plural at 11 and singular at 21.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <elevenDays>\n/\\ tested = TRUE\n/\\ result = "11 dagur"\n/\\ expected = "11 dagar"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport locale from "./module.js";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const elevenDays = () => {\n  tested = true;\n  result = dayjs(1705017600000).locale(locale).from(dayjs(1704067200000), true);\n  expected = "11 dagar";\n};\n\nexport const twentyOneDays = () => {\n  tested = true;\n  result = dayjs(1705881600000).locale(locale).from(dayjs(1704067200000), true);\n  expected = "21 dagur";\n};\n\nexport const dayNumberAgrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/is.js b/src/locale/is.js\nindex d3a12d8..067f92a 100644\n--- a/src/locale/is.js\n+++ b/src/locale/is.js\n@@ -24,7 +24,7 @@ function resolveTemplate(key, number, isFuture, withoutSuffix) {\n     ? 0\n     : suffixIndex\n \n-  const keyShouldBeSingular = key.length === 2 && number % 10 === 1\n+  const keyShouldBeSingular = key.length === 2 && number % 10 === 1 && number % 100 !== 11\n \n   const correctedKey = keyShouldBeSingular ? key[0] : key\n   const unitText = texts[correctedKey]\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/ar-iq.js",
+    version: "1.11.23",
+    slug: "dayjs-iraqi-november-space",
+    file: "src/locale/ar-iq.js",
+    line: 7,
+    project: "Day.js",
+    title: "Day.js added a space before November in Iraqi Arabic",
+    summary:
+      'With Iraqi Arabic active, `dayjs.localeData().months()[10]` returned `" تشرين الثاني"` instead of `"تشرين الثاني"`. The first character was an extra space.',
+    example:
+      "A calendar heading for November started one character later than the other months. In a printed date, `D MMMM YYYY` put two spaces after the day. Day.js [takes both month labels from the locale](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L295-L298). [Unicode CLDR for Iraq](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/ar-IQ/ca-gregorian.json#L56-L99) gives `تشرين الثاني` for both widths, with a single space between the words. [Day.js pull request 3405](https://github.com/iamkun/dayjs/pull/3405) reports the extra space.",
+    cause:
+      "Both Iraqi Arabic month lists have a space after the separator before the eleventh entry. Splitting on underscores keeps that space. Removing it in both lists preserves the space between the words.",
+    action: "november()",
+    observation: "result",
+    actual: "32 1578 1588 1585 1610 1606 32 1575 1604 1579 1575 1606 1610",
+    expected: "1578 1588 1585 1610 1606 32 1575 1604 1579 1575 1606 1610",
+    invariant: "monthLabelMatches",
+    property:
+      "`november` and `december` read the eleventh and twelfth calendar headings from the Iraqi Arabic `localeData().months()` array. `monthLabelMatches` compares each complete string, including whitespace, with its calendar label. The trace represents each full label as a sequence of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "32 1578 1588 1585 1610 1606 32 1575 1604 1579 1575 1606 1610"\n/\\ expected = "1578 1588 1585 1610 1606 32 1575 1604 1579 1575 1606 1610"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport localeData from "dayjs/plugin/localeData.js";\nimport locale from "./module.js";\n\ndayjs.extend(localeData);\ndayjs.locale(locale);\n\nconst units = (label: string) => {\n  let codes = "";\n  for (let i = 0; i < label.length; i += 1) {\n    if (i > 0) codes += " ";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = units(dayjs.localeData().months()[10]);\n  expected = units("تشرين الثاني");\n};\n\nexport const december = () => {\n  tested = true;\n  result = units(dayjs.localeData().months()[11]);\n  expected = units("كانون الأول");\n};\n\nexport const monthLabelMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/ar-iq.js b/src/locale/ar-iq.js\nindex 7878f64..cd78988 100644\n--- a/src/locale/ar-iq.js\n+++ b/src/locale/ar-iq.js\n@@ -4,10 +4,10 @@ import dayjs from 'dayjs'\n const locale = {\n   name: 'ar-iq',\n   weekdays: 'الأحد_الإثنين_الثلاثاء_الأربعاء_الخميس_الجمعة_السبت'.split('_'),\n-  months: 'كانون الثاني_شباط_آذار_نيسان_أيار_حزيران_تموز_آب_أيلول_تشرين الأول_ تشرين الثاني_كانون الأول'.split('_'),\n+  months: 'كانون الثاني_شباط_آذار_نيسان_أيار_حزيران_تموز_آب_أيلول_تشرين الأول_تشرين الثاني_كانون الأول'.split('_'),\n   weekStart: 1,\n   weekdaysShort: 'أحد_إثنين_ثلاثاء_أربعاء_خميس_جمعة_سبت'.split('_'),\n-  monthsShort: 'كانون الثاني_شباط_آذار_نيسان_أيار_حزيران_تموز_آب_أيلول_تشرين الأول_ تشرين الثاني_كانون الأول'.split('_'),\n+  monthsShort: 'كانون الثاني_شباط_آذار_نيسان_أيار_حزيران_تموز_آب_أيلول_تشرين الأول_تشرين الثاني_كانون الأول'.split('_'),\n   weekdaysMin: 'ح_ن_ث_ر_خ_ج_س'.split('_'),\n   ordinal: n => n,\n   formats: {\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-macedonian-weekday-letters",
+    file: "src/locale/mk.js",
+    line: 11,
+    project: "Day.js",
+    title: "Day.js mixed Latin and Cyrillic letters in Macedonian weekday labels",
+    summary:
+      'In UTC, `dayjs("2024-01-01").locale("mk").format("dd")` returned `пo` with Latin o (U+006F). Monday starts with `по` with Cyrillic о (U+043E).',
+    example:
+      "A calendar highlights the selected weekday by comparing its two-letter label with the start of the full name. Monday looks right on screen but fails the comparison. The [format table](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/display/format.md#L32-L35) defines `dd` as the minimal weekday name. The [Macedonian locale](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/locale/mk.js#L6-L11) lists two-letter abbreviations that look like the start of each weekday name. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/mk.xml#L2202-L2209) spells Monday `понеделник`, Sunday `недела` and Saturday `сабота` in Cyrillic.",
+    cause:
+      "The second letters of Sunday, Monday and Saturday in `weekdaysMin` are Latin e, o and a. The patch substitutes Cyrillic е, о and а, keeping the same abbreviations.",
+    action: "monday()",
+    observation: "result",
+    actual: "111",
+    expected: "1086",
+    invariant: "weekdayMatchesName",
+    property:
+      "`monday` and `tuesday` format consecutive dates with `dd` and read the second character code as a decimal string. `weekdayMatchesName` requires Cyrillic о (1086) on Monday and т (1090) on Tuesday.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monday>\n/\\ tested = TRUE\n/\\ result = "111"\n/\\ expected = "1086"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monday = () => {\n  tested = true;\n  result = String(dayjs(1704067200000).locale(locale).format("dd").charCodeAt(1));\n  expected = "1086";\n};\n\nexport const tuesday = () => {\n  tested = true;\n  result = String(dayjs(1704153600000).locale(locale).format("dd").charCodeAt(1));\n  expected = "1090";\n};\n\nexport const weekdayMatchesName = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/mk.js b/src/locale/mk.js\nindex 3e29cb9..a027558 100644\n--- a/src/locale/mk.js\n+++ b/src/locale/mk.js\n@@ -8,7 +8,7 @@ const locale = {\n   weekStart: 1,\n   weekdaysShort: 'нед_пон_вто_сре_чет_пет_саб'.split('_'),\n   monthsShort: 'јан_фев_мар_апр_мај_јун_јул_авг_сеп_окт_ное_дек'.split('_'),\n-  weekdaysMin: 'нe_пo_вт_ср_че_пе_сa'.split('_'),\n+  weekdaysMin: 'не_по_вт_ср_че_пе_са'.split('_'),\n   ordinal: n => n,\n   formats: {\n     LT: 'H:mm',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-maltese-relative-years",
+    file: "src/locale/mt.js",
+    line: 34,
+    project: "Day.js",
+    title: 'Day.js printed "5 sni ilu" for five years ago in Maltese',
+    summary:
+      'In UTC, `dayjs("2019-01-01").locale("mt").from(dayjs("2024-01-01"))` returned `5 sni ilu` with RelativeTime enabled. The Maltese phrase is `5 snin ilu`.',
+    example:
+      "An anniversary timeline shows how long ago each event occurred. The [Day.js relative time contract](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/customization/relative-time.md#L32-L55) lets a locale choose a plural label by count. [Unicode CLDR's Maltese year patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/mt.xml#L1563-L1576) give `sena ilu` for one year, `sentejn ilu` for two and `5 snin ilu` for five under the [Maltese plural rules](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/plurals.xml#L209-L215).",
+    cause:
+      "The plural year template appends `sni` to every count. The patch returns `sentejn` for two, uses `snin` for counts ending in 03 through 10 and `-il sena` for 11 through 19, and uses `sena` for the remaining plural counts.",
+    action: "fiveYearsAgo()",
+    observation: "result",
+    actual: "5 sni ilu",
+    expected: "5 snin ilu",
+    invariant: "yearLabelMatchesCount",
+    property:
+      "`fiveYearsAgo` and `oneYearAgo` call `from` relative to January 1, 2024. `yearLabelMatchesCount` checks each full Maltese past phrase.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveYearsAgo>\n/\\ tested = TRUE\n/\\ result = "5 sni ilu"\n/\\ expected = "5 snin ilu"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveYearsAgo = () => {\n  tested = true;\n  result = dayjs(1546300800000).locale(locale).from(dayjs(1704067200000));\n  expected = "5 snin ilu";\n};\n\nexport const oneYearAgo = () => {\n  tested = true;\n  result = dayjs(1672531200000).locale(locale).from(dayjs(1704067200000));\n  expected = "sena ilu";\n};\n\nexport const yearLabelMatchesCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/mt.js b/src/locale/mt.js\nindex f946e08..2da52ec 100644\n--- a/src/locale/mt.js\n+++ b/src/locale/mt.js\n@@ -1,6 +1,14 @@\n // Maltese (Malta) [mt]\n import dayjs from 'dayjs'\n \n+function years(number) {\n+  if (number === 2) return 'sentejn'\n+  const lastTwo = number % 100\n+  if (lastTwo >= 3 && lastTwo <= 10) return `${number} snin`\n+  if (lastTwo >= 11 && lastTwo <= 19) return `${number}-il sena`\n+  return `${number} sena`\n+}\n+\n const locale = {\n   name: 'mt',\n   weekdays: 'Il-Ħadd_It-Tnejn_It-Tlieta_L-Erbgħa_Il-Ħamis_Il-Ġimgħa_Is-Sibt'.split('_'),\n@@ -31,7 +39,7 @@ const locale = {\n     M: 'xahar',\n     MM: '%d xhur',\n     y: 'sena',\n-    yy: '%d sni'\n+    yy: years\n   }\n }\n \n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-punjabi-elapsed-time",
+    file: "src/locale/pa-in.js",
+    line: 22,
+    project: "Day.js",
+    title: 'Day.js used the Punjabi word for "last" after an elapsed time',
+    summary:
+      'In UTC, `dayjs("2023-12-20").locale("pa-in").from(dayjs("2024-01-01"))` returned `12 ਦਿਨ ਪਿਛਲੇ` with RelativeTime enabled. Twelve days ago is `12 ਦਿਨ ਪਹਿਲਾਂ`.',
+    example:
+      'An activity feed shows how long ago a customer placed an order. [Day.js uses the past template](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/customization/relative-time.md#L32-L55) to turn a duration into an elapsed-time label. [Unicode CLDR\'s Punjabi day patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/pa.xml#L2885-L2898) put `ਪਹਿਲਾਂ` after a count of days. [Open pull request 1771](https://github.com/iamkun/dayjs/pull/1771) explains why the existing word for "last" does not mean "ago" here.',
+    cause:
+      "The Punjabi past template appends `ਪਿਛਲੇ` to a duration. The patch replaces it with `ਪਹਿਲਾਂ`, leaving the future and bare duration labels alone.",
+    action: "elapsedDays()",
+    observation: "result",
+    actual: "49 50 32 2598 2623 2600 32 2602 2623 2587 2610 2631",
+    expected: "49 50 32 2598 2623 2600 32 2602 2617 2623 2610 2622 2562",
+    invariant: "elapsedLabelMatches",
+    property:
+      "`elapsedDays` and `bareDays` call `from` for the same twelve days with and without the suffix. `elapsedLabelMatches` compares the complete strings encoded as sequences of decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <elapsedDays>\n/\\ tested = TRUE\n/\\ result = "49 50 32 2598 2623 2600 32 2602 2623 2587 2610 2631"\n/\\ expected = "49 50 32 2598 2623 2600 32 2602 2617 2623 2610 2622 2562"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nconst codes = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(" ");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const elapsedDays = () => {\n  tested = true;\n  result = codes(dayjs(1703030400000).locale(locale).from(dayjs(1704067200000), false));\n  expected = codes("12 ਦਿਨ ਪਹਿਲਾਂ");\n};\n\nexport const bareDays = () => {\n  tested = true;\n  result = codes(dayjs(1703030400000).locale(locale).from(dayjs(1704067200000), true));\n  expected = codes("12 ਦਿਨ");\n};\n\nexport const elapsedLabelMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/pa-in.js b/src/locale/pa-in.js\nindex 174423c..12114c0 100644\n--- a/src/locale/pa-in.js\n+++ b/src/locale/pa-in.js\n@@ -19,7 +19,7 @@ const locale = {\n   },\n   relativeTime: {\n     future: '%s ਵਿੱਚ',\n-    past: '%s ਪਿਛਲੇ',\n+    past: '%s ਪਹਿਲਾਂ',\n     s: 'ਕੁਝ ਸਕਿੰਟ',\n     m: 'ਇਕ ਮਿੰਟ',\n     mm: '%d ਮਿੰਟ',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/sl.js",
+    version: "1.11.23",
+    slug: "dayjs-slovenian-century-year",
+    file: "src/locale/sl.js",
+    line: 58,
+    project: "Day.js",
+    title: "Day.js used a plural for 101 years in Slovenian",
+    summary:
+      'With RelativeTime, `dayjs("1924-01-01").locale("sl").from("2025-01-01")` returned `pred 101 leti` instead of `pred 101 letom`.',
+    example:
+      "A museum timeline shows how long ago a photograph was taken. The [Slovenian tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/sl.test.js#L52-L59) distinguish the forms for one, two, three and five years. [Unicode lists 101 in the same class as 1](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#sl), and its [relative year table](https://www.unicode.org/cldr/charts/49/summary/sl.html#54df72724602207e) gives `pred` with `letom` for that class. [Pull request 2396](https://github.com/iamkun/dayjs/pull/2396) covered other number endings.",
+    cause:
+      "The numeric year branch checks the last two digits for 02, 03 and 04. It drops 01 into the general plural branch. The patch handles 01 with `letom` after `pred` and `leto` for future and standalone labels.",
+    action: "centuryAndOne()",
+    observation: "result",
+    actual: "pred 101 leti",
+    expected: "pred 101 letom",
+    invariant: "correctYearForm",
+    property:
+      "`centuryAndOne` and `centuryAndTwo` ask how long before 2025 the years 1924 and 1923 were. The `correctYearForm` invariant checks the complete phrases with the singular and dual forms.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <centuryAndOne>\n/\\ result = "pred 101 leti"\n/\\ expected = "pred 101 letom"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nlet result = "";\nlet expected = "";\n\nexport const centuryAndOne = () => {\n  result = dayjs("1924-01-01").locale(locale).from("2025-01-01");\n  expected = "pred 101 letom";\n};\n\nexport const centuryAndTwo = () => {\n  result = dayjs("1923-01-01").locale(locale).from("2025-01-01");\n  expected = "pred 102 letoma";\n};\n\nexport const correctYearForm = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/sl.js b/src/locale/sl.js\nindex 1e0e4f8..c0153d8 100644\n--- a/src/locale/sl.js\n+++ b/src/locale/sl.js\n@@ -55,6 +55,9 @@ function translate(number, withoutSuffix, key, isFuture) {\n     case 'y': // a year / in a year / a year ago\n       return (withoutSuffix || isFuture) ? 'eno leto' : 'enim letom'\n     case 'yy': // 9 years / in 9 years / 9 years ago\n+      if (number % 100 === 1) {\n+        return result + ((withoutSuffix || isFuture) ? 'leto' : 'letom')\n+      }\n       if (dual(number)) { // 2 minutes / in 2 minutes\n         return result + ((withoutSuffix || isFuture) ? 'leti' : 'letoma')\n       }\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/sv.js",
+    version: "1.11.23",
+    slug: "dayjs-swedish-eleventh-ordinal",
+    file: "src/locale/sv.js",
+    line: 15,
+    project: "Day.js",
+    title: "Day.js used the wrong Swedish ordinal ending for the 11th and 12th",
+    summary:
+      'With AdvancedFormat and the Swedish locale, `dayjs("2024-01-11").locale("sv").format("Do")` returned `11a` instead of `11e`.',
+    example:
+      "A Swedish calendar showed the same suffix for the 11th and 21st. [Swedish ordinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#sv) put 11 and 12 in the group ending in e. The [Day.js Swedish tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/sv.test.js#L16-L21) write the suffix directly after the number. [Pull request 2685](https://github.com/iamkun/dayjs/pull/2685) also reports the two exceptions.",
+    cause:
+      "The Swedish ordinal function chose a for every number ending in 1 or 2. The patch checks the last two digits for 11 and 12 before choosing a. It keeps the brackets that protect the suffix during formatting.",
+    action: "eleventh()",
+    observation: "result",
+    actual: "11a",
+    expected: "11e",
+    invariant: "correctEnding",
+    property:
+      "`eleventh` and `twentyFirst` format two January dates using `Do`. The `correctEnding` invariant requires `11e` and `21a`, respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <eleventh>\n/\\ result = "11a"\n/\\ expected = "11e"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport advancedFormat from "dayjs/plugin/advancedFormat.js";\n\ndayjs.extend(advancedFormat);\n\nlet result = "";\nlet expected = "";\n\nexport const eleventh = () => {\n  result = dayjs("2024-01-11").locale(locale).format("Do");\n  expected = "11e";\n};\n\nexport const twentyFirst = () => {\n  result = dayjs("2024-01-21").locale(locale).format("Do");\n  expected = "21a";\n};\n\nexport const correctEnding = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/sv.js b/src/locale/sv.js\nindex cc8e8e7..56211ec 100644\n--- a/src/locale/sv.js\n+++ b/src/locale/sv.js\n@@ -12,7 +12,7 @@ const locale = {\n   yearStart: 4,\n   ordinal: (n) => {\n     const b = n % 10\n-    const o = (b === 1) || (b === 2) ? 'a' : 'e'\n+    const o = (b === 1 || b === 2) && n % 100 !== 11 && n % 100 !== 12 ? 'a' : 'e'\n     return `[${n}${o}]`\n   },\n   formats: {\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/tzm.js",
+    version: "1.11.23",
+    slug: "dayjs-tamazight-day-script",
+    file: "src/locale/tzm.js",
+    line: 30,
+    project: "Day.js",
+    title: "Day.js inserted a Latin letter in the Tamazight word for days",
+    summary:
+      'With RelativeTime, `dayjs("2024-01-04").locale("tzm").from("2024-01-01", true)` returned `3 oⵙⵙⴰⵏ` instead of `3 ⵓⵙⵙⴰⵏ`.',
+    example:
+      "A trip planner shows the length of a three-day stay. [Day.js selects the local day label](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/relativeTime/index.js#L51-L65), with the [tzm locale](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/locale/tzm.js#L21-L34) using Tifinagh. The Central Atlas entry in [Berber Roots](https://tam.etymodb.com/en/roots/FW) and the [Awal Amazigh dictionary](https://awalamazigh.com/word/ass-2) both give the plural of `ⴰⵙⵙ` as `ⵓⵙⵙⴰⵏ`.",
+    cause:
+      "The plural day template starts its word with Latin o (U+006F). The patch replaces that one letter with Tifinagh ⵓ (U+2D53).",
+    action: "threeDays()",
+    observation: 'String.fromCharCode(...result.split(",").map(Number))',
+    actual: "3 oⵙⵙⴰⵏ",
+    expected: "3 ⵓⵙⵙⴰⵏ",
+    invariant: "daysInTifinagh",
+    property:
+      "`threeDays` and `oneDay` request labels without a past or future prefix. The `daysInTifinagh` invariant checks the complete plural and singular labels. The model stores each string as a sequence of UTF-16 code units so the trace shows the spelling exactly.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeDays>\n/\\ result = "51,32,111,11609,11609,11568,11599"\n/\\ expected = "51,32,11603,11609,11609,11568,11599"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nconst codes = (text: string) => text.split("").map(char => char.charCodeAt(0)).join(",");\n\nlet result = "";\nlet expected = "";\n\nexport const threeDays = () => {\n  result = codes(dayjs("2024-01-04").locale(locale).from("2024-01-01", true));\n  expected = codes("3 ⵓⵙⵙⴰⵏ");\n};\n\nexport const oneDay = () => {\n  result = codes(dayjs("2024-01-02").locale(locale).from("2024-01-01", true));\n  expected = codes("ⴰⵙⵙ");\n};\n\nexport const daysInTifinagh = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/tzm.js b/src/locale/tzm.js\nindex 8718f35..27eafef 100644\n--- a/src/locale/tzm.js\n+++ b/src/locale/tzm.js\n@@ -27,7 +27,7 @@ const locale = {\n     h: 'ⵙⴰⵄⴰ',\n     hh: '%d ⵜⴰⵙⵙⴰⵄⵉⵏ',\n     d: 'ⴰⵙⵙ',\n-    dd: '%d oⵙⵙⴰⵏ',\n+    dd: '%d ⵓⵙⵙⴰⵏ',\n     M: 'ⴰⵢoⵓⵔ',\n     MM: '%d ⵉⵢⵢⵉⵔⵏ',\n     y: 'ⴰⵙⴳⴰⵙ',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/ta.js",
+    version: "1.11.23",
+    slug: "dayjs-tamil-tuesday-spelling",
+    file: "src/locale/ta.js",
+    line: 6,
+    project: "Day.js",
+    title: "Day.js dropped a consonant from the Tamil name for Tuesday",
+    summary:
+      'With Tamil loaded, `dayjs("2024-01-02").locale("ta").format("dddd")` returned `செவ்வாய்கிழமை` instead of `செவ்வாய்க்கிழமை`.',
+    example:
+      "A weekly timetable uses [full weekday names](https://day.js.org/docs/en/display/format). The [Day.js formatter](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L307-L310) uses a separate list for short labels. [Entry 460 in McAlpin's Tamil dictionary](https://dsal.uchicago.edu/dictionaries/mcalpin/McAlpin_Tamil.pdf#page=49) gives Tuesday as `செவ்வாய்க்கிழமை`. The short form `செவ்வாய்` is intact, but the full form lacks the `க்` before `கிழமை`.",
+    cause:
+      "The third entry in the Sunday-first weekday array joins the two parts of the full name without doubling the consonant. The patch inserts `க்` at the join and leaves both shorter labels unchanged.",
+    action: "tuesday()",
+    observation: 'String.fromCharCode(...result.split(",").map(Number))',
+    actual: "செவ்வாய்கிழமை",
+    expected: "செவ்வாய்க்கிழமை",
+    invariant: "tuesdaySpelling",
+    property:
+      "`tuesday` and `shortTuesday` request the full and abbreviated Tuesday labels. The `tuesdaySpelling` invariant checks the two strings independently. The model stores each string as a sequence of UTF-16 code units so the trace shows the spelling exactly.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <tuesday>\n/\\ result = "2970,3014,2997,3021,2997,3006,2991,3021,2965,3007,2996,2990,3016"\n/\\ expected = "2970,3014,2997,3021,2997,3006,2991,3021,2965,3021,2965,3007,2996,2990,3016"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\n\nconst codes = (text: string) => text.split("").map(char => char.charCodeAt(0)).join(",");\n\nlet result = "";\nlet expected = "";\n\nexport const tuesday = () => {\n  result = codes(dayjs("2024-01-02").locale(locale).format("dddd"));\n  expected = codes("செவ்வாய்க்கிழமை");\n};\n\nexport const shortTuesday = () => {\n  result = codes(dayjs("2024-01-02").locale(locale).format("ddd"));\n  expected = codes("செவ்வாய்");\n};\n\nexport const tuesdaySpelling = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/ta.js b/src/locale/ta.js\nindex 87db359..dcb1c90 100644\n--- a/src/locale/ta.js\n+++ b/src/locale/ta.js\n@@ -3,7 +3,7 @@ import dayjs from 'dayjs'\n \n const locale = {\n   name: 'ta',\n-  weekdays: 'ஞாயிற்றுக்கிழமை_திங்கட்கிழமை_செவ்வாய்கிழமை_புதன்கிழமை_வியாழக்கிழமை_வெள்ளிக்கிழமை_சனிக்கிழமை'.split('_'),\n+  weekdays: 'ஞாயிற்றுக்கிழமை_திங்கட்கிழமை_செவ்வாய்க்கிழமை_புதன்கிழமை_வியாழக்கிழமை_வெள்ளிக்கிழமை_சனிக்கிழமை'.split('_'),\n   months: 'ஜனவரி_பிப்ரவரி_மார்ச்_ஏப்ரல்_மே_ஜூன்_ஜூலை_ஆகஸ்ட்_செப்டெம்பர்_அக்டோபர்_நவம்பர்_டிசம்பர்'.split('_'),\n   weekdaysShort: 'ஞாயிறு_திங்கள்_செவ்வாய்_புதன்_வியாழன்_வெள்ளி_சனி'.split('_'),\n   monthsShort: 'ஜனவரி_பிப்ரவரி_மார்ச்_ஏப்ரல்_மே_ஜூன்_ஜூலை_ஆகஸ்ட்_செப்டெம்பர்_அக்டோபர்_நவம்பர்_டிசம்பர்'.split('_'),\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/uz.js",
+    version: "1.11.23",
+    slug: "dayjs-uzbek-minute-spelling",
+    file: "src/locale/uz.js",
+    line: 25,
+    project: "Day.js",
+    title: "Day.js misspelled the Uzbek word for minute in Cyrillic",
+    summary:
+      'With RelativeTime, `dayjs("2025-01-01T11:55").locale("uz").from("2025-01-01T12:00")` returned `5 дакика олдин` instead of `5 дақиқа олдин`.',
+    example:
+      "At noon an Uzbek activity feed labels a message sent at 11:55. [Day.js uses the locale's minute templates](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/relativeTime/index.js#L51-L70) to render the interval. The [Unicode Uzbek Cyrillic table](https://www.unicode.org/cldr/charts/49/summary/uz_Cyrl.html#2e0aa8dd28cb2f49) spells the unit `дақиқа`, consistent with [Day.js in Latin script](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/locale/uz-latn.js#L25-L26) and its two q letters. [Pull request 3367](https://github.com/iamkun/dayjs/pull/3367) also identifies this spelling.",
+    cause:
+      "Both minute templates use к where the word requires қ. The patch corrects both occurrences in each template and leaves the surrounding phrase unchanged.",
+    action: "fiveMinutes()",
+    observation: 'String.fromCharCode(...result.split(",").map(Number))',
+    actual: "5 дакика олдин",
+    expected: "5 дақиқа олдин",
+    invariant: "correctUnit",
+    property:
+      "`fiveMinutes` and `oneHour` format elapsed times relative to noon. The `correctUnit` invariant checks the Uzbek minute phrase and an unchanged hour label. The model stores each string as a sequence of UTF-16 code units so the trace shows the spelling exactly.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveMinutes>\n/\\ result = "53,32,1076,1072,1082,1080,1082,1072,32,1086,1083,1076,1080,1085"\n/\\ expected = "53,32,1076,1072,1179,1080,1179,1072,32,1086,1083,1076,1080,1085"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nconst codes = (text: string) => text.split("").map(char => char.charCodeAt(0)).join(",");\n\nlet result = "";\nlet expected = "";\n\nexport const fiveMinutes = () => {\n  result = codes(dayjs("2025-01-01T11:55").locale(locale).from("2025-01-01T12:00"));\n  expected = codes("5 дақиқа олдин");\n};\n\nexport const oneHour = () => {\n  result = codes(dayjs("2025-01-01T11:00").locale(locale).from("2025-01-01T12:00"));\n  expected = codes("бир соат олдин");\n};\n\nexport const correctUnit = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/uz.js b/src/locale/uz.js\nindex e705f68..3ce0aab 100644\n--- a/src/locale/uz.js\n+++ b/src/locale/uz.js\n@@ -22,8 +22,8 @@ const locale = {\n     future: 'Якин %s ичида',\n     past: '%s олдин',\n     s: 'фурсат',\n-    m: 'бир дакика',\n-    mm: '%d дакика',\n+    m: 'бир дақиқа',\n+    mm: '%d дақиқа',\n     h: 'бир соат',\n     hh: '%d соат',\n     d: 'бир кун',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/yo.js",
+    version: "1.11.23",
+    slug: "dayjs-yoruba-december-tone-mark",
+    file: "src/locale/yo.js",
+    line: 7,
+    project: "Day.js",
+    title: "Day.js doubled the last tone mark in the Yoruba name for December",
+    summary:
+      'With Yoruba loaded, `dayjs("2025-12-01").locale("yo").format("MMMM")` returned `Ọ̀pẹ̀̀` instead of `Ọ̀pẹ̀`. The result ended with two U+0300 characters.',
+    example:
+      "A calendar groups appointments under [full month names](https://day.js.org/docs/en/display/format). The [Day.js formatter](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L295-L298) reads the December label from the locale. The [Unicode Yoruba calendar](https://www.unicode.org/cldr/charts/49/summary/yo.html#677bb4a72253df63) gives `Oṣù Ọ̀pẹ̀` with a single grave accent on the final vowel. Day.js omits the generic word for month. Even when the extra mark overlaps the first on screen, the name fails a string comparison.",
+    cause:
+      "Both the full and short December entries repeat the final combining grave accent. The patch removes the second mark from each entry and leaves the other eleven months alone.",
+    action: "december()",
+    observation: 'String.fromCharCode(...result.split(",").map(Number))',
+    actual: "Ọ̀pẹ̀̀",
+    expected: "Ọ̀pẹ̀",
+    invariant: "correctMonth",
+    property:
+      "`december` and `november` format the full month name. The `correctMonth` invariant checks the exact strings, including every combining mark. The model stores each string as a sequence of UTF-16 code units so the trace shows the spelling exactly.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <december>\n/\\ result = "7884,768,112,7865,768,768"\n/\\ expected = "7884,768,112,7865,768"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\n\nconst codes = (text: string) => text.split("").map(char => char.charCodeAt(0)).join(",");\n\nlet result = "";\nlet expected = "";\n\nexport const december = () => {\n  result = codes(dayjs("2025-12-01").locale(locale).format("MMMM"));\n  expected = codes("Ọ̀pẹ̀");\n};\n\nexport const november = () => {\n  result = codes(dayjs("2025-11-01").locale(locale).format("MMMM"));\n  expected = codes("Bélú");\n};\n\nexport const correctMonth = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/yo.js b/src/locale/yo.js\nindex e5264a8..6939a2a 100644\n--- a/src/locale/yo.js\n+++ b/src/locale/yo.js\n@@ -4,10 +4,10 @@ import dayjs from 'dayjs'\n const locale = {\n   name: 'yo',\n   weekdays: 'Àìkú_Ajé_Ìsẹ́gun_Ọjọ́rú_Ọjọ́bọ_Ẹtì_Àbámẹ́ta'.split('_'),\n-  months: 'Sẹ́rẹ́_Èrèlè_Ẹrẹ̀nà_Ìgbé_Èbibi_Òkùdu_Agẹmo_Ògún_Owewe_Ọ̀wàrà_Bélú_Ọ̀pẹ̀̀'.split('_'),\n+  months: 'Sẹ́rẹ́_Èrèlè_Ẹrẹ̀nà_Ìgbé_Èbibi_Òkùdu_Agẹmo_Ògún_Owewe_Ọ̀wàrà_Bélú_Ọ̀pẹ̀'.split('_'),\n   weekStart: 1,\n   weekdaysShort: 'Àìk_Ajé_Ìsẹ́_Ọjr_Ọjb_Ẹtì_Àbá'.split('_'),\n-  monthsShort: 'Sẹ́r_Èrl_Ẹrn_Ìgb_Èbi_Òkù_Agẹ_Ògú_Owe_Ọ̀wà_Bél_Ọ̀pẹ̀̀'.split('_'),\n+  monthsShort: 'Sẹ́r_Èrl_Ẹrn_Ìgb_Èbi_Òkù_Agẹ_Ògú_Owe_Ọ̀wà_Bél_Ọ̀pẹ̀'.split('_'),\n   weekdaysMin: 'Àì_Aj_Ìs_Ọr_Ọb_Ẹt_Àb'.split('_'),\n   ordinal: n => n,\n   formats: {\n",
+  },
+  {
+    name: "@devhaven/unit-conversion",
+    bundle: "browser",
+    entry: "packages/unit-conversion/src/index.ts",
+    version: "0.1.3",
+    slug: "devhaven-unit-conversion-two-weight-bases",
+    file: "packages/unit-conversion/src/utils/conversion-factors.ts",
+    line: 119,
+    project: "@devhaven/unit-conversion",
+    title: "Devhaven marked both milligrams and grams as the base weight unit",
+    summary:
+      '`UNITS.weight.filter(u => CONVERSION_FACTORS.weight[u].isBaseUnit)` returned `["milligram", "gram"]`. The documented base for weight is `"gram"` alone.',
+    example:
+      "A recipe editor uses the [exported unit tables](https://github.com/BlankRiser/unit-conversion/blob/3a44a8364060e51b33d419b9ffec8083891ce68b/packages/unit-conversion/README.md#L236-L246) to label a converted quantity. The [base flag](https://github.com/BlankRiser/unit-conversion/blob/3a44a8364060e51b33d419b9ffec8083891ce68b/packages/unit-conversion/src/utils/conversion-factors.ts#L7-L20) identifies the unit used by `toBase`. Converting 1,000 mg gives 1, but taking the first flagged unit labels it 1 mg. The [weight table](https://github.com/BlankRiser/unit-conversion/blob/3a44a8364060e51b33d419b9ffec8083891ce68b/packages/unit-conversion/README.md#L173-L179) calls for 1 g.",
+    cause:
+      "The milligram entry carries the same base flag as the gram entry even though it divides its input by 1,000. Removing the extra flag leaves grams as the only reference unit. The numeric conversion functions themselves are unchanged.",
+    action: "weightBases()",
+    observation: "result",
+    actual: "milligram,gram",
+    expected: "gram",
+    invariant: "matchesBaseUnit",
+    property:
+      "`weightBases` lists the flagged weight units in their exported order. `lengthBases` does the same for lengths. `matchesBaseUnit` requires just gram for weights and just meter for lengths.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <weightBases>\n/\\ tested = TRUE\n/\\ result = "milligram,gram"\n/\\ expected = "gram"',
+    states: 3,
+    model:
+      'import { UNITS, CONVERSION_FACTORS } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const weightBases = () => {\n  tested = true;\n  result = UNITS.weight.filter(u => CONVERSION_FACTORS.weight[u].isBaseUnit).join(",");\n  expected = "gram";\n};\n\nexport const lengthBases = () => {\n  tested = true;\n  result = UNITS.length.filter(u => CONVERSION_FACTORS.length[u].isBaseUnit).join(",");\n  expected = "meter";\n};\n\nexport const matchesBaseUnit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/unit-conversion/src/utils/conversion-factors.ts b/packages/unit-conversion/src/utils/conversion-factors.ts\nindex b0ce484..4ba4699 100644\n--- a/packages/unit-conversion/src/utils/conversion-factors.ts\n+++ b/packages/unit-conversion/src/utils/conversion-factors.ts\n@@ -116,7 +116,6 @@ export const CONVERSION_FACTORS: ConversionFactorGroups = {\n       fromBase: (v: number) => v,\n     },\n     milligram: {\n-      isBaseUnit: true,\n       toBase: (v: number) => v / 1000,\n       fromBase: (v: number) => v * 1000,\n     },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/ar-DZ.ts",
+    version: "7.7.3",
+    slug: "to-words-algerian-arabic-quadrillion-dual",
+    file: "src/locales/ar-DZ.ts",
+    line: 64,
+    project: "to-words",
+    title: "Algerian Arabic left the quadrillion word singular for two quadrillion",
+    summary:
+      "In `to-words/ar-DZ`, `toWords(2000000000000000)` returned `اثنان كوادريليون` instead of the dual `كوادريليونان`.",
+    example:
+      "An Algerian data center displays a two-petabyte capacity in bytes and reads the count aloud. The [Arabic guide](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/locales/arabic.md#L20-L30) promises dual forms, and [ar-DZ supports quadrillions](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locale-manifest-data.ts#L191-L204). The [grammar of written Arabic](https://faculty.georgetown.edu/rtk8/Acquaviva%202008%20lexical%20plurals.pdf#page=210) gives the nominative dual ending. An [Algerian engineering thesis](https://repository.enp.edu.dz/server/api/core/bitstreams/554af57e-53b4-4f13-a19b-4c0f7e691a8c/content#page=149) lists the specific form `كوادريليونان` in its Arabic numeral appendix. The converter uses a separate two followed by the singular scale word.",
+    cause:
+      "The [scale table](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/ar-DZ.ts#L63-L68) defines a special phrase for two of each scale from thousand through trillion. Quadrillion lacks the entry, so the converter emits both the numeral and the singular word. The patch supplies the missing phrase for multiplier 2 in ar-DZ. Other Arabic locale files have the same omission and are outside this patch.",
+    action: "twoQuadrillion()",
+    observation: "result",
+    actual: "1575,1579,1606,1575,1606,32,1603,1608,1575,1583,1585,1610,1604,1610,1608,1606",
+    expected: "1603,1608,1575,1583,1585,1610,1604,1610,1608,1606,1575,1606",
+    invariant: "dualMatchesScale",
+    property:
+      "`twoQuadrillion` and `twoTrillion` convert safe integer byte counts. `dualMatchesScale` requires the correct dual spelling for each scale. The model initializes the locale with a call for one, then stores both strings as comma-separated UTF-16 units for an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoQuadrillion>\n/\\ tested = TRUE\n/\\ result = "1575,1579,1606,1575,1606,32,1603,1608,1575,1583,1585,1610,1604,1610,1608,1606"\n/\\ expected = "1603,1608,1575,1583,1585,1610,1604,1610,1608,1606,1575,1606"',
+    states: 3,
+    model:
+      'import { toWords } from "./module.js";\n\ntoWords(1);\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoQuadrillion = () => {\n  tested = true;\n  result = codes(toWords(2000000000000000));\n  expected = codes("كوادريليونان");\n};\n\nexport const twoTrillion = () => {\n  tested = true;\n  result = codes(toWords(2000000000000));\n  expected = codes("تريليونان");\n};\n\nexport const dualMatchesScale = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ar-DZ.ts b/src/locales/ar-DZ.ts\nindex 6c3e04f..291267e 100644\n--- a/src/locales/ar-DZ.ts\n+++ b/src/locales/ar-DZ.ts\n@@ -61,7 +61,7 @@ export default class Locale implements LocaleInterface {\n       point: 'فاصلة',\n     },\n     numberWordsMapping: [\n-      { number: 1000000000000000, value: 'كوادريليون' },\n+      { number: 1000000000000000, value: 'كوادريليون', multiplierPhrases: { 2: 'كوادريليونان' } },\n       { number: 1000000000000, value: 'تريليون', multiplierPhrases: { 2: 'تريليونان' } },\n       { number: 1000000000, value: 'مليار', multiplierPhrases: { 2: 'ملياران' } },\n       { number: 1000000, value: 'مليون', multiplierPhrases: { 2: 'مليونان' } },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/bg-BG.ts",
+    version: "7.7.3",
+    slug: "to-words-bulgarian-thirty-thousandth",
+    file: "src/locales/bg-BG.ts",
+    line: 167,
+    project: "to-words",
+    title: "Bulgarian split the 30,000th rank into ten, nine, eight and three",
+    summary:
+      "In `to-words/bg-BG`, `toOrdinal(30000)` returned `Десетдеветосемтрихиляден` instead of `Тридесетхиляден`.",
+    example:
+      "A museum prints the visitor's rank on a commemorative ticket. The [ordinal guide](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/guide/ordinal.md#L10-L22) promises full words, and the [Bulgarian locale](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/bg-BG.ts#L183-L195) joins a single multiplier to the scale. The [Bulgarian numeral dictionary](https://dumite-bg.com/part-of-speech/числителни-имена) lists `тридесетхиляден` for this form. The [Institute for Bulgarian Language](https://ibl.bas.bg/rbe/петдесетхиляден) also gives the parallel ordinal for 50,000th. The generated ticket spells out four smaller numbers in a row where the word for thirty belongs.",
+    cause:
+      "The [stem loop](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/ToWordsCoreBase.ts#L958-L985) takes each available multiplier at most once, largest first. The Bulgarian list jumps from 100 to 10, so 30 becomes 10 + 9 + 8 + 3. The patch supplies the eight missing round tens of thousands in the locale's exact ordinal table. This keeps the whole tens word intact without allowing it to combine greedily with other stems in unrelated numbers.",
+    action: "thirtyThousandth()",
+    observation: "result",
+    actual:
+      "1044,1077,1089,1077,1090,1076,1077,1074,1077,1090,1086,1089,1077,1084,1090,1088,1080,1093,1080,1083,1103,1076,1077,1085",
+    expected: "1058,1088,1080,1076,1077,1089,1077,1090,1093,1080,1083,1103,1076,1077,1085",
+    invariant: "rankMatchesTicket",
+    property:
+      "`thirtyThousandth` and `tenThousandth` call the public Bulgarian ordinal converter for 30,000 and 10,000. `rankMatchesTicket` compares the returned rank with its full Bulgarian spelling. The model initializes the locale with a call for one, then stores both strings as comma-separated UTF-16 units for an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <thirtyThousandth>\n/\\ tested = TRUE\n/\\ result = "1044,1077,1089,1077,1090,1076,1077,1074,1077,1090,1086,1089,1077,1084,1090,1088,1080,1093,1080,1083,1103,1076,1077,1085"\n/\\ expected = "1058,1088,1080,1076,1077,1089,1077,1090,1093,1080,1083,1103,1076,1077,1085"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\ntoOrdinal(1);\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thirtyThousandth = () => {\n  tested = true;\n  result = codes(toOrdinal(30000));\n  expected = codes("Тридесетхиляден");\n};\n\nexport const tenThousandth = () => {\n  tested = true;\n  result = codes(toOrdinal(10000));\n  expected = codes("Десетхиляден");\n};\n\nexport const rankMatchesTicket = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/bg-BG.ts b/src/locales/bg-BG.ts\nindex 5264a46..5bfd66d 100644\n--- a/src/locales/bg-BG.ts\n+++ b/src/locales/bg-BG.ts\n@@ -164,7 +164,18 @@ export default class Locale implements LocaleInterface {\n       { number: 1, value: 'Първи' },\n       { number: 0, value: 'Нулев' },\n     ],\n-    ordinalExactWordsMapping: [{ number: 100, value: 'Стотен' }],\n+    // Treat the tens as indivisible here. Greedy fusion can otherwise split 30 into 10 + 9 + 8 + 3.\n+    ordinalExactWordsMapping: [\n+      { number: 90000, value: 'Деветдесетхиляден' },\n+      { number: 80000, value: 'Осемдесетхиляден' },\n+      { number: 70000, value: 'Седемдесетхиляден' },\n+      { number: 60000, value: 'Шестдесетхиляден' },\n+      { number: 50000, value: 'Петдесетхиляден' },\n+      { number: 40000, value: 'Четиридесетхиляден' },\n+      { number: 30000, value: 'Тридесетхиляден' },\n+      { number: 20000, value: 'Двадесетхиляден' },\n+      { number: 100, value: 'Стотен' },\n+    ],\n     fractionDenominatorMapping: {\n       1: { singular: 'Десета', plural: 'Десети' },\n       2: { singular: 'Стотна', plural: 'Стотни' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/fr-FR.ts",
+    version: "7.7.3",
+    slug: "to-words-french-plural-trillions",
+    file: "src/locales/fr-FR.ts",
+    line: 145,
+    project: "to-words",
+    title: "French left trillion singular after five",
+    summary:
+      'In `to-words/fr-FR`, `toWords("5000000037000000000")` returned `Cinq Trillion Trente-Sept Milliards`. The correct plural is `Cinq Trillions Trente-Sept Milliards`.',
+    example:
+      "A storage report spells out a byte count in French. The [large-number guide](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/guide/bigint.md#L71-L82) specifies the long scale for France and the [French table](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/fr-FR.ts#L31-L39) assigns `Trillion` to 10¹⁸. The [Usito dictionary](https://usito.usherbrooke.ca/d%C3%A9finitions/E_3) gives this exact count with both nouns in the plural. [PR 2150](https://github.com/mastermunj/to-words/pull/2150) added support for large integers.",
+    cause:
+      "The French table names scales through 10²⁷, but its list of nouns that take a plural s stopped at 10¹⁵. The patch adds the four remaining nouns and marks the same scales as noun boundaries so that multipliers such as `Deux Cents` retain their ending.",
+    action: "fiveTrillions()",
+    observation: "result",
+    actual: "Cinq Trillion Trente-Sept Milliards",
+    expected: "Cinq Trillions Trente-Sept Milliards",
+    invariant: "scaleAgreesWithCount",
+    property:
+      "`fiveTrillions` spells out the dictionary example and `oneTrillion` checks the singular. `scaleAgreesWithCount` compares each complete phrase with its expected spelling.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveTrillions>\n/\\ tested = TRUE\n/\\ result = "Cinq Trillion Trente-Sept Milliards"\n/\\ expected = "Cinq Trillions Trente-Sept Milliards"',
+    states: 3,
+    model:
+      'import { toWords } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveTrillions = () => {\n  tested = true;\n  result = toWords("5000000037000000000");\n  expected = "Cinq Trillions Trente-Sept Milliards";\n};\n\nexport const oneTrillion = () => {\n  tested = true;\n  result = toWords("1000000000000000000");\n  expected = "Un Trillion";\n};\n\nexport const scaleAgreesWithCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/fr-FR.ts b/src/locales/fr-FR.ts\nindex e87b9b6..0d9a873 100644\n--- a/src/locales/fr-FR.ts\n+++ b/src/locales/fr-FR.ts\n@@ -142,7 +142,16 @@ export default class Locale implements LocaleInterface {\n     ],\n     ignoreOneForWords: ['Cent', 'Mille'],\n     pluralMark: 's',\n-    pluralWords: ['Billiard', 'Billion', 'Milliard', 'Million'],\n+    pluralWords: [\n+      'Quadrilliard',\n+      'Quadrillion',\n+      'Trilliard',\n+      'Trillion',\n+      'Billiard',\n+      'Billion',\n+      'Milliard',\n+      'Million',\n+    ],\n     pluralWordsOnlyWhenTrailing: ['Cent'],\n     useTrailingForCurrency: true,\n     // fr.wiktionary «million»: un million d’euros; de joins a round scale amount to the currency.\n@@ -151,7 +160,7 @@ export default class Locale implements LocaleInterface {\n     ordinalComposition: 'last-token',\n     // fr.wiktionary «cent»: cent/vingt take -s when multiplied and ending the numeral; million and\n     // milliard are nouns (deux cents millions), mille is not (deux cent mille).\n-    trailingBeforeScales: [1000000, 1000000000, 1000000000000, 1000000000000000],\n+    trailingBeforeScales: [1000000, 1000000000, 1000000000000, 1000000000000000, 1e18, 1e21, 1e24, 1e27],\n     ordinalWordsMapping: [\n       { number: 1000000000000, value: 'Billionième' },\n       { number: 1000000000, value: 'Milliardième' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/ko-KR.ts",
+    version: "7.7.3",
+    slug: "to-words-korean-repeated-gyeong",
+    file: "src/locales/ko-KR.ts",
+    line: 87,
+    project: "to-words",
+    title: "Korean repeated 경 when spelling a 120-petabyte count in bytes",
+    summary:
+      '`new ToWords().convert("120000000000000000")` from `to-words/ko-KR` returned `일십경이경`. The Korean spelling is `십이경`.',
+    example:
+      "A storage report lists 120 petabytes as 120,000,000,000,000,000 bytes. The [large integer API](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/README.md#L188-L199) accepts that count as a decimal string. The [Korean locale](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/locales/korean.md#L25-L41) groups digits in fours. The [Unicode CLDR Korean rules](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/ko.xml#L24-L48) give 경 for 10¹⁶, with the full multiplier in front. Twelve is 십이, so the report should read 십이경. The [original Korean implementation](https://github.com/mastermunj/to-words/pull/1551) explains the compact spacing.",
+    cause:
+      "The Korean table treats 십경, 백경 and 천경 as independent scales. The converter takes ten units of 경 first and then emits 경 again for the remaining two. Removing those three entries lets the existing four-digit grouping spell the entire multiplier once. The Korean manifest row mirrors the remaining scale exponents.",
+    action: "twelveGroups()",
+    observation: "result",
+    actual: "%EC%9D%BC%EC%8B%AD%EA%B2%BD%EC%9D%B4%EA%B2%BD",
+    expected: "%EC%8B%AD%EC%9D%B4%EA%B2%BD",
+    invariant: "groupSpelledOnce",
+    property:
+      "`twelveGroups` and `twoGroups` format decimal strings for twelve and two units of 경. `groupSpelledOnce` compares the result with the Korean multiplier followed by a single 경. The trace stores both strings in percent-encoded form.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveGroups>\n/\\ tested = TRUE\n/\\ result = "%EC%9D%BC%EC%8B%AD%EA%B2%BD%EC%9D%B4%EA%B2%BD"\n/\\ expected = "%EC%8B%AD%EC%9D%B4%EA%B2%BD"',
+    states: 3,
+    model:
+      'import { ToWords } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twelveGroups = () => {\n  tested = true;\n  result = encodeURIComponent(new ToWords().convert("120000000000000000"));\n  expected = "%EC%8B%AD%EC%9D%B4%EA%B2%BD";\n};\n\nexport const twoGroups = () => {\n  tested = true;\n  result = encodeURIComponent(new ToWords().convert("20000000000000000"));\n  expected = "%EC%9D%B4%EA%B2%BD";\n};\n\nexport const groupSpelledOnce = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale-manifest-data.ts b/src/locale-manifest-data.ts\nindex 7cf3d1d..4276a62 100644\n--- a/src/locale-manifest-data.ts\n+++ b/src/locale-manifest-data.ts\n@@ -1238,7 +1238,7 @@ export const LOCALE_CAPABILITY_DATA: Readonly<Record<GeneratedLocaleCode, Locale\n     2,\n     'east-asian',\n     [4],\n-    [3, 4, 8, 12, 16, 17, 18, 19, 20],\n+    [3, 4, 8, 12, 16, 20],\n     '100000000000000000000',\n     20,\n     24,\ndiff --git a/src/locales/ko-KR.ts b/src/locales/ko-KR.ts\nindex f04b017..195cd0a 100644\n--- a/src/locales/ko-KR.ts\n+++ b/src/locales/ko-KR.ts\n@@ -84,9 +84,6 @@ export default class Locale implements LocaleInterface {\n     ],\n     numberWordsMapping: [\n       { number: 100000000000000000000n, value: '해' },\n-      { number: 10000000000000000000n, value: '천경' },\n-      { number: 1000000000000000000n, value: '백경' },\n-      { number: 100000000000000000n, value: '십경' },\n       { number: 10000000000000000n, value: '경' },\n       { number: 1000000000000, value: '조' },\n       { number: 100000000, value: '억' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/ne-NP.ts",
+    version: "7.7.3",
+    slug: "to-words-nepali-billionth-cardinal",
+    file: "src/locales/ne-NP.ts",
+    line: 246,
+    project: "to-words",
+    title: "Nepali spelled the billionth visit as a count of one billion",
+    summary:
+      "`toOrdinal(1000000000)` from `to-words/ne-NP` returned `एक अर्ब`, the same as `toWords(1000000000)`. The locale's ordinal spelling is `एक अर्बौं`.",
+    example:
+      "A site marks its billionth visit in Nepali. The [Nepali ordinal API](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/ne-NP.ts#L285-L290) should express a rank. The [Unicode CLDR Nepali rules](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/ne.xml#L136-L169) attach an ordinal suffix to a round billion, just as they do for a crore. [Tools Nepal](https://www.toolsnepal.com/nepali-numbers/) also distinguishes the two forms. CLDR uses अरब and a chandrabindu. The package uses [अर्ब as the stem](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/ne-NP.ts#L32-L39) and [ौं as the ending](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/ne-NP.ts#L243-L246). Using those conventions gives एक अर्बौं.",
+    cause:
+      "The cardinal table includes five powers above a crore. The ordinal table stops at a crore, leaving the last word unchanged for exact multiples of a billion. The patch adds ordinal forms for those five scale names. Numbers with a smaller final component still take their existing ending.",
+    action: "billionthVisit()",
+    observation: "result",
+    actual: "2319-2325-32-2309-2352-2381-2348",
+    expected: "2319-2325-32-2309-2352-2381-2348-2380-2306",
+    invariant: "rankHasEnding",
+    property:
+      "`billionthVisit` and `tenMillionthVisit` ask for two round ranks. `rankHasEnding` checks the complete words for each rank in UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <billionthVisit>\n/\\ tested = TRUE\n/\\ result = "2319-2325-32-2309-2352-2381-2348"\n/\\ expected = "2319-2325-32-2309-2352-2381-2348-2380-2306"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\nfunction units(word: string): string {\n  let result = "";\n  for (let i = 0; i < word.length; i++) {\n    if (i > 0) result += "-";\n    result += String(word.charCodeAt(i));\n  }\n  return result;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const billionthVisit = () => {\n  tested = true;\n  result = units(toOrdinal(1000000000));\n  expected = units("एक अर्बौं");\n};\n\nexport const tenMillionthVisit = () => {\n  tested = true;\n  result = units(toOrdinal(10000000));\n  expected = units("एक करोडौं");\n};\n\nexport const rankHasEnding = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ne-NP.ts b/src/locales/ne-NP.ts\nindex b5ff19a..562804a 100644\n--- a/src/locales/ne-NP.ts\n+++ b/src/locales/ne-NP.ts\n@@ -244,6 +244,11 @@ export default class Locale implements LocaleInterface {\n       { number: 1000, value: 'हजारौं' },\n       { number: 100000, value: 'लाखौं' },\n       { number: 10000000, value: 'करोडौं' },\n+      { number: 1000000000n, value: 'अर्बौं' },\n+      { number: 100000000000n, value: 'खर्बौं' },\n+      { number: 10000000000000n, value: 'नीलौं' },\n+      { number: 1000000000000000n, value: 'पद्मौं' },\n+      { number: 100000000000000000n, value: 'शंखौं' },\n     ],\n     fractionDenominatorMapping: {\n       1: { singular: 'दशांश', plural: 'दशांश' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/sr-RS.ts",
+    version: "7.7.3",
+    slug: "to-words-serbian-thousandth-milestones",
+    file: "src/locales/sr-RS.ts",
+    line: 140,
+    project: "to-words",
+    title: "Serbian split the ordinal for the 2,000th finisher",
+    summary:
+      "`toOrdinal(2000)` from `to-words/sr-RS` returned `Dve Hiljaditi`. The Serbian ordinal is `Dvehiljaditi`.",
+    example:
+      "For the 2,000th competitor to finish a race, the [Serbian ordinal API](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/locales/serbian.md#L50-L56) should give a single word before `takmičar`. The [Foreign Service Institute numeral table](https://www.livelingua.com/fsi/FSI%20-%20Serbo-Croatian%20Basic%20Course%20-%20Volume%202%20-%20Student%20Text.pdf#page=92) distinguishes `dve hiljade` from `dvehiljaditi`. Serbia's [Odbrana magazine](https://www.odbrana.mod.gov.rs/odbrana/188/188%20Odbrana.pdf#page=39) uses the single-word forms for 2,000th, 3,000th and 4,000th in one account of parachute jumps.",
+    cause:
+      "Without an exact ordinal entry, the converter keeps the separate cardinal multiplier and replaces only the final scale word. The patch supplies exact whole-thousand ordinals for the three small multipliers that take the cardinal form hiljade (2 through 4). It leaves higher multipliers, including the existing 10,000th test, unchanged.",
+    action: "twoThousandth()",
+    observation: "result",
+    actual: "Dve Hiljaditi",
+    expected: "Dvehiljaditi",
+    invariant: "finishPositionMatches",
+    property:
+      "`twoThousandth` and `thousandth` request the two finish positions. `finishPositionMatches` checks the complete Serbian ordinal in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoThousandth>\n/\\ tested = TRUE\n/\\ result = "Dve Hiljaditi"\n/\\ expected = "Dvehiljaditi"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoThousandth = () => {\n  tested = true;\n  result = toOrdinal(2000);\n  expected = "Dvehiljaditi";\n};\n\nexport const thousandth = () => {\n  tested = true;\n  result = toOrdinal(1000);\n  expected = "Hiljaditi";\n};\n\nexport const finishPositionMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/sr-RS.ts b/src/locales/sr-RS.ts\nindex d33e2aa..218bb83 100644\n--- a/src/locales/sr-RS.ts\n+++ b/src/locales/sr-RS.ts\n@@ -137,7 +137,12 @@ export default class Locale implements LocaleInterface {\n       { number: 1, value: 'Prvi' },\n       { number: 0, value: 'Nulti' },\n     ],\n-    ordinalExactWordsMapping: [{ number: 100, value: 'Stoti' }],\n+    ordinalExactWordsMapping: [\n+      { number: 4000, value: 'Četirihiljaditi' },\n+      { number: 3000, value: 'Trihiljaditi' },\n+      { number: 2000, value: 'Dvehiljaditi' },\n+      { number: 100, value: 'Stoti' },\n+    ],\n     ignoreOneForWords: [\n       'Sto',\n       'Dvesta',\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/ur-PK.ts",
+    version: "7.7.3",
+    slug: "to-words-urdu-zeroth",
+    file: "src/locales/ur-PK.ts",
+    line: 243,
+    project: "to-words",
+    title: "Urdu returned the cardinal zero for the zeroth position",
+    summary:
+      "`toOrdinal(0)` from `to-words/ur-PK` returned `صفر` (zero) instead of `صفرواں` (zeroth).",
+    example:
+      "An Urdu physics lesson labels the zeroth and first laws of thermodynamics. The [ordinal guide](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/guide/ordinal.md#L38-L51) accepts non-negative integers, and the [Urdu locale](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/locales/urdu.md#L41-L47) supports ordinal words. [UrduPoint](https://www.urdupoint.com/dictionary/english-to-urdu/zeroth-meaning-in-urdu/98824.html) gives `صفرواں` for zeroth. The converter labels the first law correctly but uses the counting word for zero on the preceding law.",
+    cause:
+      "The Urdu ordinal table stops at one. With no entry for zero and no ordinal suffix, conversion falls back to the cardinal spelling. Adding the zero entry to the ordinal table leaves ordinary counting unchanged.",
+    action: "zerothLaw()",
+    observation: "result",
+    actual: "1589,1601,1585",
+    expected: "1589,1601,1585,1608,1575,1722",
+    invariant: "lawHasOrdinal",
+    property:
+      "`zerothLaw` and `firstLaw` spell out positions 0 and 1. `lawHasOrdinal` compares the UTF-16 codes of the returned word with those of the Urdu ordinal for that position.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zerothLaw>\n/\\ tested = TRUE\n/\\ result = "1589,1601,1585"\n/\\ expected = "1589,1601,1585,1608,1575,1722"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\nconst codes = (word: string) => Array.from(word, letter => letter.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zerothLaw = () => {\n  tested = true;\n  result = codes(toOrdinal(0));\n  expected = codes("صفرواں");\n};\n\nexport const firstLaw = () => {\n  tested = true;\n  result = codes(toOrdinal(1));\n  expected = codes("پہلا");\n};\n\nexport const lawHasOrdinal = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ur-PK.ts b/src/locales/ur-PK.ts\nindex bf5dcad..a14af49 100644\n--- a/src/locales/ur-PK.ts\n+++ b/src/locales/ur-PK.ts\n@@ -241,6 +241,7 @@ export default class Locale implements LocaleInterface {\n       { number: 3, value: 'تیسرا' },\n       { number: 2, value: 'دوسرا' },\n       { number: 1, value: 'پہلا' },\n+      { number: 0, value: 'صفرواں' },\n     ],\n     exactWordsMapping: [{ number: 100, value: 'ایک سو' }],\n     fractionDenominatorMapping: {\n",
+  },
+  {
+    name: "@turf/boolean-crosses",
+    dependencies: [
+      "@turf/boolean-equal@7.5.1",
+      "@turf/boolean-point-in-polygon@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/line-intersect@7.5.1",
+      "@turf/polygon-to-line@7.5.1",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-boolean-crosses-skipped-middle-marker",
+    file: "packages/turf-boolean-crosses/index.ts",
+    line: 83,
+    project: "Turf",
+    title: "Turf booleanCrosses missed a marker at the middle vertex of a two-segment line",
+    summary:
+      "For MultiPoint m = [[1,2],[12,12]] and LineString l = [[1,1],[1,2],[1,4]], `booleanCrosses(m, l)` returned `false`. One marker lies in the line's interior and the other lies outside, so the expected result is `true`.",
+    example:
+      "A map shows one marker on a vertical line and one off it. The [crossing rule](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-crosses/index.ts#L10-L19) and [upstream fixture](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-crosses/test/true/MultiPoint/LineString/MultiPointsCrossLine.geojson#L1-L28) count this as a crossing. Removing the unmarked vertex [1,3] leaves the line unchanged but reverses the answer. [PR #3079](https://github.com/Turfjs/turf/pull/3079) addressed marker order in the same function.",
+    cause:
+      "The first and last segments each excluded both of their ends. In a two-segment line that excluded the shared vertex twice. The patch checks whole segments and then sets aside only the boundary of the full line. A repeated coordinate matches only itself.",
+    action: "twoSegments()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "markerCrossing",
+    property:
+      "`twoSegments` omits the extra vertex and `threeSegments` uses the upstream fixture. `markerCrossing` requires true for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoSegments>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { booleanCrosses } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst markers = () => ({ type: "MultiPoint", coordinates: [[1, 2], [12, 12]] });\nconst line = (coordinates: number[][]) => ({ type: "LineString", coordinates });\n\nexport const twoSegments = () => {\n  tested = true;\n  result = String(booleanCrosses(markers(), line([[1, 1], [1, 2], [1, 4]])));\n  expected = "true";\n};\n\nexport const threeSegments = () => {\n  tested = true;\n  result = String(booleanCrosses(markers(), line([[1, 1], [1, 2], [1, 3], [1, 4]])));\n  expected = "true";\n};\n\nexport const markerCrossing = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-boolean-crosses/index.ts b/packages/turf-boolean-crosses/index.ts\nindex e504acf..dcfdf95 100644\n--- a/packages/turf-boolean-crosses/index.ts\n+++ b/packages/turf-boolean-crosses/index.ts\n@@ -75,27 +75,27 @@ function doMultiPointAndLineStringCross(\n ) {\n   var foundIntPoint = false;\n   var foundExtPoint = false;\n+  const coords = lineString.coordinates;\n+  const start = coords[0];\n+  const end = coords[coords.length - 1];\n+  const closed = start[0] === end[0] && start[1] === end[1];\n   var pointLength = multiPoint.coordinates.length;\n   for (var i = 0; i < pointLength && (!foundIntPoint || !foundExtPoint); i++) {\n+    const p = multiPoint.coordinates[i];\n     var pointOnLine = false;\n-    for (var i2 = 0; i2 < lineString.coordinates.length - 1; i2++) {\n-      var incEndVertices = true;\n-      if (i2 === 0 || i2 === lineString.coordinates.length - 2) {\n-        incEndVertices = false;\n-      }\n-      if (\n-        isPointOnLineSegment(\n-          lineString.coordinates[i2],\n-          lineString.coordinates[i2 + 1],\n-          multiPoint.coordinates[i],\n-          incEndVertices\n-        )\n-      ) {\n+    for (var i2 = 0; i2 < coords.length - 1; i2++) {\n+      if (isPointOnLineSegment(coords[i2], coords[i2 + 1], p)) {\n         pointOnLine = true;\n         break;\n       }\n     }\n     if (pointOnLine) {\n+      // An open line's two endpoints are neither interior nor exterior.\n+      if (\n+        !closed &&\n+        ((p[0] === start[0] && p[1] === start[1]) ||\n+          (p[0] === end[0] && p[1] === end[1]))\n+      ) continue;\n       foundIntPoint = true;\n     } else {\n       foundExtPoint = true;\n@@ -166,14 +166,12 @@ function doesMultiPointCrossPoly(multiPoint: MultiPoint, polygon: Polygon) {\n  * @param {number[]} lineSegmentStart coord pair of start of line\n  * @param {number[]} lineSegmentEnd coord pair of end of line\n  * @param {number[]} pt coord pair of point to check\n- * @param {boolean} incEnd whether the point is allowed to fall on the line ends\n  * @returns {boolean} true/false\n  */\n function isPointOnLineSegment(\n   lineSegmentStart: number[],\n   lineSegmentEnd: number[],\n-  pt: number[],\n-  incEnd: boolean\n+  pt: number[]\n ) {\n   var dxc = pt[0] - lineSegmentStart[0];\n   var dyc = pt[1] - lineSegmentStart[1];\n@@ -183,25 +181,15 @@ function isPointOnLineSegment(\n   if (cross !== 0) {\n     return false;\n   }\n-  if (incEnd) {\n-    if (Math.abs(dxl) >= Math.abs(dyl)) {\n-      return dxl > 0\n-        ? lineSegmentStart[0] <= pt[0] && pt[0] <= lineSegmentEnd[0]\n-        : lineSegmentEnd[0] <= pt[0] && pt[0] <= lineSegmentStart[0];\n-    }\n-    return dyl > 0\n-      ? lineSegmentStart[1] <= pt[1] && pt[1] <= lineSegmentEnd[1]\n-      : lineSegmentEnd[1] <= pt[1] && pt[1] <= lineSegmentStart[1];\n-  } else {\n-    if (Math.abs(dxl) >= Math.abs(dyl)) {\n-      return dxl > 0\n-        ? lineSegmentStart[0] < pt[0] && pt[0] < lineSegmentEnd[0]\n-        : lineSegmentEnd[0] < pt[0] && pt[0] < lineSegmentStart[0];\n-    }\n-    return dyl > 0\n-      ? lineSegmentStart[1] < pt[1] && pt[1] < lineSegmentEnd[1]\n-      : lineSegmentEnd[1] < pt[1] && pt[1] < lineSegmentStart[1];\n+  if (dxl === 0 && dyl === 0) return dxc === 0 && dyc === 0;\n+  if (Math.abs(dxl) >= Math.abs(dyl)) {\n+    return dxl > 0\n+      ? lineSegmentStart[0] <= pt[0] && pt[0] <= lineSegmentEnd[0]\n+      : lineSegmentEnd[0] <= pt[0] && pt[0] <= lineSegmentStart[0];\n   }\n+  return dyl > 0\n+    ? lineSegmentStart[1] <= pt[1] && pt[1] <= lineSegmentEnd[1]\n+    : lineSegmentEnd[1] <= pt[1] && pt[1] <= lineSegmentStart[1];\n }\n \n export { booleanCrosses };\n",
+  },
+  {
+    name: "@turf/nearest-point-to-line",
+    dependencies: [
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/meta@7.5.1",
+      "@turf/point-to-line-distance@7.5.1",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-nearest-point-to-line-reused-first-distance",
+    file: "packages/turf-nearest-point-to-line/index.ts",
+    line: 79,
+    project: "Turf",
+    title: "Turf nearestPointToLine reused the first distance when a marker lay on the second line",
+    summary:
+      'With markers at [0,0] and [5,0], calling `nearestPointToLine(points, line, { units: "degrees" }).properties.dist` for [[1,0],[1,1]] and then [[0,0],[0,1]] returned `1` both times. The second distance should be `0`.',
+    example:
+      "A map shows the distance from the closest marker to a highlighted line. When the highlight moves to a line starting at the marker, the [dist property](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-nearest-point-to-line/index.ts#L15-L25) should show zero. A fresh collection gives zero, while the reused collection still shows one degree. [PR #3197](https://github.com/Turfjs/turf/pull/3197) describes the same problem.",
+    cause:
+      "The first call wrote its distance onto the selected input feature. The next call merged those saved properties over its new distance. The patch returns a separate feature with the merged properties, preserving the priority of caller-provided values.",
+    action: "reused()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "distanceAtMarker",
+    property:
+      "`reused` measures both lines with the same markers. `fresh` measures only the line starting at the marker. `distanceAtMarker` requires zero degrees for that line in both actions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <reused>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { nearestPointToLine } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst markers = () => ({\n  type: "FeatureCollection",\n  features: [0, 5].map(x => ({\n    type: "Feature", properties: {},\n    geometry: { type: "Point", coordinates: [x, 0] }\n  }))\n});\n\nconst measure = (reuse: boolean) => {\n  const points = markers();\n  const line = (x: number) => ({ type: "LineString", coordinates: [[x, 0], [x, 1]] });\n  if (reuse) nearestPointToLine(points, line(1), { units: "degrees" });\n  return nearestPointToLine(points, line(0), { units: "degrees" }).properties.dist;\n};\n\nexport const reused = () => {\n  tested = true;\n  result = String(measure(true));\n  expected = "0";\n};\n\nexport const fresh = () => {\n  tested = true;\n  result = String(measure(false));\n  expected = "0";\n};\n\nexport const distanceAtMarker = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-nearest-point-to-line/index.ts b/packages/turf-nearest-point-to-line/index.ts\nindex f97f219..b34a283 100644\n--- a/packages/turf-nearest-point-to-line/index.ts\n+++ b/packages/turf-nearest-point-to-line/index.ts\n@@ -76,7 +76,7 @@ function nearestPointToLine<P = { dist: number; [key: string]: any }>(\n    * 3. dist custom properties created by NearestPointToLine\n    */\n   if (pt) {\n-    pt.properties = { ...{ dist }, ...pt.properties, ...properties };\n+    return { ...pt, properties: { dist, ...pt.properties, ...properties } };\n   }\n   return pt;\n }\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -252435,6 +253238,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_24,
   ...STUDIES_25,
   ...STUDIES_26,
+  ...STUDIES_27,
   {
     name: "iconv-lite",
     version: "0.7.3",

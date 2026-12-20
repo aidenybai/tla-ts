@@ -3483,5 +3483,20 @@
     "name": "tyme4ts",
     "repository": "https://github.com/6tail/tyme4ts.git",
     "commit": "8c6ca79baba49269508cae4f42e6d4697fd339ac"
+  },
+  {
+    "name": "@devhaven/unit-conversion",
+    "repository": "https://github.com/BlankRiser/unit-conversion.git",
+    "commit": "3a44a8364060e51b33d419b9ffec8083891ce68b"
+  },
+  {
+    "name": "@turf/boolean-crosses",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/nearest-point-to-line",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
   }
 ]
