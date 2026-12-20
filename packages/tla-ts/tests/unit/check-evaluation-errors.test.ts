@@ -2019,6 +2019,33 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    ["K", "x' = 1", []],
+    ["1..2", "x' = 1", []],
+    ["<<K>>", "x' = 1", []],
+    ["x + 0", "x' = 0", ["Line 5, column 6 to line 5, column 10 in M"]],
+  ])(
+    "leaves the body of N == %s off the call stack under UNCHANGED N only for a constant, whose value TLC's Tool#processUnchangedImpl0Arity finds precomputed",
+    async (body, step, bodyFrames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES x, y\nN == ${body}\nInit == x = 0 /\\ y = 0\nNext == ${step} /\\ UNCHANGED N /\\ y'[1] = 0\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTANT K = 3",
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        "Line 7, column 9 to line 7, column 42 in M",
+        "Line 7, column 9 to line 7, column 29 in M",
+        "Line 7, column 9 to line 7, column 14 in M",
+        "Line 7, column 19 to line 7, column 29 in M",
+        "Line 7, column 29 to line 7, column 29 in M",
+        ...bodyFrames,
+        "Line 7, column 34 to line 7, column 42 in M",
+        "Line 7, column 34 to line 7, column 38 in M",
+        "Line 7, column 34 to line 7, column 35 in M",
+        "Line 7, column 34 to line 7, column 34 in M",
+      ]);
+    },
+  );
+
   it("warns about a changed variable that a definition names under UNCHANGED at the name written there, as TLC's Tool#processUnchanged does", async () => {
     const warnings: string[] = [];
     await check({
