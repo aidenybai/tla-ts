@@ -2570,5 +2570,9 @@
   "@turf/tin": {
     "downloads": 9405434,
     "stars": 10583
+  },
+  "@github/relative-time-element": {
+    "downloads": 1384812,
+    "stars": 4075
   }
 }
