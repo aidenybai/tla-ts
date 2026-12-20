@@ -850,6 +850,23 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       expect(result.stdout).not.toContain("tla-ts can't check");
     });
 
+    it("notes a boolean export with parameters in a model with state, which it checks only for a throw", () => {
+      const result = check(
+        "balances.ts",
+        'let balances = { alice: 2, bob: 2 };\nexport const transfer = (from: "alice" | "bob", to: "alice" | "bob", amount: 1 | 2) => {\n  if (balances[to] + amount > 6) return;\n  balances[from] -= amount;\n  balances[to] += amount;\n};\nexport const nonNeg = (who: "alice" | "bob") => balances[who] >= 0;\n',
+      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts checks nonNeg only for a throw: it returns a boolean but takes parameters, and only a function with none is an invariant",
+      );
+    });
+
+    it("notes no boolean export with parameters in a module without state", () => {
+      const result = check("even.ts", "export const isEven = (value: 1 | 2) => value % 2 === 0;\n");
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("only for a throw");
+    });
+
     it("counts the exports that it calls where it calls some", () => {
       const result = check(
         "partial.ts",
