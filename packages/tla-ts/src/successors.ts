@@ -1090,10 +1090,9 @@ const compileIdentifier = (
   // TLC's lookup gives a name the configuration substitutes the substitute's OpDefNode, not its value.
   const isSubstituted =
     !isLocallyResolved(expression) && environment.substitutions.has(expression.name);
-  const variableIndex =
-    isInit && !isLocallyResolved(expression)
-      ? environment.variableIndex.get(expression.name)
-      : undefined;
+  const variableIndex = isLocallyResolved(expression)
+    ? undefined
+    : environment.variableIndex.get(expression.name);
   const isDefinitionReference = expression.resolution?.isDefinition === true;
   let bodyRunner: Runner | undefined;
   let calledRunner: Runner | undefined;
@@ -1154,7 +1153,13 @@ const compileIdentifier = (
         !isSubstituted &&
         (hasLiteralBody || hasStartupValue(definition, environment)))
     ) {
-      if (!binding && variableIndex !== undefined && partial[variableIndex] === undefined) {
+      const lookupState = isInit ? partial : run.isEnabled ? run.current : undefined;
+      if (
+        !binding &&
+        variableIndex !== undefined &&
+        lookupState !== undefined &&
+        lookupState[variableIndex] === undefined
+      ) {
         throw createUnassignedConjunctError(run, expression, variableIndex);
       }
       guard(run, scope, partial, action, isFixed, onComplete);

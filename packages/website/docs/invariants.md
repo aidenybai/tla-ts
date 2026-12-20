@@ -74,6 +74,8 @@ Finished in 04s at (2026-12-11 18:26:19)
 
 A check is an exported function that returns any value other than a boolean. TLA-ts calls it in every state. The run fails in a state where the call throws.
 
+An async function returns a promise, so it is a check. If one with no parameters resolves to `false`, the run stops, because TLA-ts can't tell whether you meant it as an invariant.
+
 A function that returns a boolean but takes parameters is a check too, so a call that returns `false` doesn't fail the run. In a model with state, TLA-ts prints a note that says so.
 
 This model keeps a list of accounts. `aliceBalance` returns a number, so it is a check:

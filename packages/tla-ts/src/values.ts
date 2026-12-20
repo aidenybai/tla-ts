@@ -258,7 +258,7 @@ const isLazySet = (value: ObjectValue): value is ConvertibleSetValue =>
 
 export const MAXIMUM_INTEGER = 2147483647;
 
-// A set that TLC has normalized, which it prints in sorted order.
+// A set that TLC has normalized, which it prints in sorted order, or a record TLC has sorted.
 const VALUE_NORMALIZED = 1;
 export const VALUE_SCALAR_RANGE = 2;
 // A value that compareWithItself walked, as TLC's equals and compareTo do once.
@@ -729,6 +729,10 @@ const compareFunctions = (
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
+  if (left.functionClass === "record" && right.functionClass === "record") {
+    left.flags |= VALUE_NORMALIZED;
+    right.flags |= VALUE_NORMALIZED;
+  }
   const sharedFlags = left.flags & right.flags;
   if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
     const leftText = (left as TextUnits).text;
@@ -1669,6 +1673,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       return compareWithItself(toFiniteFunction(value), isEquality);
     case "Function": {
       if ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)) return true;
+      if (value.functionClass === "record") value.flags |= VALUE_NORMALIZED;
       if (value.writtenKeys !== undefined) {
         if (literalSort === "building") {
           throw new TlaEvaluationError("The set literal holds a function in written order");
@@ -3052,7 +3057,7 @@ const normalizeChildrenWithin = (
       return pending;
     case "Function": {
       if ((value.flags & VALUE_ENUMERATED_WITHIN) !== 0) return pending;
-      value.flags |= VALUE_ENUMERATED_WITHIN;
+      value.flags |= VALUE_NORMALIZED | VALUE_ENUMERATED_WITHIN;
       walked.push(value);
       // TLC normalizes a function's values here, but only sorts its domain, and FcnRcdValue#sort compares its keys only when it holds two unsorted ones.
       const isKeyCompared = value.writtenKeys !== undefined && value.domain.length > 1;
@@ -4107,9 +4112,12 @@ export const isEnumerable = (value: Value): boolean => {
         isEnumerable(value.base) &&
         ((typeof value.base === "object" && value.base.kind === "Subset") ||
           (isEnumeratedSet(value.base)
-            ? getWrittenElements(value.base)
-            : getStreamedElements(value.base)
-          ).every(isEnumerable))
+            ? getWrittenElements(value.base).every(isEnumerable)
+            : !someOpenedElement(
+                value.base,
+                openSetStream(value.base),
+                (element) => !isEnumerable(element),
+              )))
       );
     case "SetOperation":
       if (value.operator === "\\cup") return isEnumerable(value.left) && isEnumerable(value.right);
@@ -6939,7 +6947,7 @@ const isCaughtFilterError = (error: unknown, depth: number) =>
 const describeUndecidedFilterMember = (element: Value, set: FilteredSetValue) =>
   `Cannot decide if element:\n${prettyPrint(formatValue(element))}\n is element of:\n${prettyPrint(formatValue(set.base))}\nand satisfies the predicate ${set.source?.predicate}`;
 
-const getUnionMemberSets = (base: SetValue | MixedSetValue | IntervalValue) => {
+const getUnionMemberSets = (base: SetValue | MixedSetValue) => {
   const sets = toFiniteSet(base).elements;
   if (sets.length > 1) {
     for (const inner of sets) {
@@ -7045,7 +7053,9 @@ const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElemen
       }
     }
     case "Union": {
-      if (!isReducibleSet(set.base)) return isStreamedUnionMember(element, set, isMember);
+      if (!isReducibleSet(set.base) || set.base.kind === "Interval") {
+        return isStreamedUnionMember(element, set, isMember);
+      }
       const sets = getUnionMemberSets(set.base);
       for (let index = 0; index < sets.length; index++) {
         if (isMember(element, sets[index])) return true;
@@ -7671,6 +7681,11 @@ export const applyFunctionWith = (
 export const getDomainInterval = (domain: Value[]) =>
   domain instanceof IntervalElements ? domain.interval : undefined;
 
+const isSortedRecord = (record: FunctionValue) =>
+  record.hash !== 0 ||
+  record.fingerprint !== 0 ||
+  (record.flags & (VALUE_NORMALIZED | VALUE_DEEPLY_NORMALIZED)) !== 0;
+
 export const getDomain = (functionValue: Value): Value => {
   if (
     typeof functionValue === "object" &&
@@ -7683,12 +7698,7 @@ export const getDomain = (functionValue: Value): Value => {
   const interval = getDomainInterval(finite.domain);
   if (interval) return interval;
   const set = createSortedSet(finite.domain);
-  if (
-    finite.functionClass === "record" &&
-    finite.hash === 0 &&
-    finite.fingerprint === 0 &&
-    (finite.flags & VALUE_DEEPLY_NORMALIZED) === 0
-  ) {
+  if (finite.functionClass === "record" && !isSortedRecord(finite)) {
     if (finite.writtenKeys) set.writtenElements = finite.writtenKeys;
     return set;
   }
@@ -8128,6 +8138,9 @@ const copyFunctionValue = (finite: FunctionValue, position: number, next: Value)
     finite.functionClass,
   );
   updated.writtenKeys = finite.writtenKeys;
+  if (finite.functionClass === "record" && isSortedRecord(finite)) {
+    updated.flags |= VALUE_NORMALIZED;
+  }
   const shape = getShape(finite);
   updated.shape = shape;
   const isInnerHashed = finite.hash !== 0 && finite.hash !== UNFINGERPRINTABLE_HASH;
@@ -8401,8 +8414,17 @@ export const getValueHash = (value: Value): number => {
       : UNFINGERPRINTABLE_HASH;
   }
   if (value.kind === "Interval") return getIntervalHash(value);
-  if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
+  if (!isEnumerable(value) && !hasEmptyFunctionBase(value)) return UNFINGERPRINTABLE_HASH;
   return getValueHash(convertAndCacheSet(value));
+};
+
+// TLC's SubsetValue#elementsNormalized enumerates SUBSET f of an empty function without converting f to a set.
+const hasEmptyFunctionBase = (value: Value) => {
+  if (typeof value !== "object" || value.kind !== "Subset" || typeof value.base !== "object")
+    return false;
+  const base = value.base;
+  if (base.kind === "Function") return base.domain.length === 0;
+  return base.kind === "LazyFunction" && getEmptiness(base.domain) === true;
 };
 
 const finalizeFingerprint = (hash: number) => {

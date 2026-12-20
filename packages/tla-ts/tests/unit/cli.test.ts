@@ -2910,6 +2910,26 @@ it.each([
   },
 );
 
+it.each([[[]], [["-simulate", "num=1"]], [["-dfid", "2"]]])(
+  "evaluates the VIEW -view %j prints on the initial state that leaves x unassigned, as TLC fails to look x up",
+  (args) => {
+    const directory = mkdtempSync(join(tmpdir(), "view-unassigned-init-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLES x, y\nview == <<x, y>>\nInit == y = 0\nNext == UNCHANGED <<x, y>>\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nVIEW view\n");
+    const result = cli.runCliWith(directory, ["-view", "-noGenerateSpecTE", ...args, "M.tla"]);
+    expect([result.status, result.stdout]).toEqual([
+      151,
+      expect.stringContaining(
+        "\nError: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\nFinished in ",
+      ),
+    ]);
+  },
+);
+
 describe("the CLI reruns a failed Init for TLC's positions without keeping each conjunct's value", () => {
   const CONJUNCTS = 80;
 

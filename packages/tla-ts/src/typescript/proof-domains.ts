@@ -87,7 +87,15 @@ export const getDomain = (checker: ts.TypeChecker, type: ts.Type, node: ts.Node)
       : typeArguments.map((element) => getDomain(checker, element, node)).join(" \\X ");
   }
   if (checker.isArrayType(type)) return `Seq(${getDomain(checker, typeArguments[0], node)})`;
-  if (isSetType(type)) return `SUBSET ${getDomain(checker, typeArguments[0], node)}`;
+  if (isSetType(type)) {
+    if (!isPrimitiveType(typeArguments[0])) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't prove a Set of objects, which JavaScript compares by identity: keep numbers, strings or booleans in it",
+        node,
+      );
+    }
+    return `SUBSET ${getDomain(checker, typeArguments[0], node)}`;
+  }
   const kind = getUnprovableKind(type) ?? checker.typeToString(type);
   if (getUnprovableKind(type) !== undefined || (type.flags & ts.TypeFlags.Object) === 0) {
     throw new TlaTypeScriptError(`tla-ts can't prove a value of type ${kind}`, node);
