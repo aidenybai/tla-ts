@@ -48,19 +48,51 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  it("stops under Bun, whose globals aren't Node's", () => {
-    const directory = copyFixtures("passing");
-    writeFileSync(
-      join(directory, "global.mjs"),
-      'if (typeof Object.getOwnPropertyDescriptor(globalThis, "process").get !== "function") throw new Error("data");\n',
-    );
-    expect(runNode(directory, "global.mjs").status).toBe(0);
-    const result = spawnSync("bun", [SOURCE_CLI, "global.mjs"], {
-      cwd: directory,
-      encoding: "utf8",
+  describe("checks under Bun the realm that the build recorded on Node", () => {
+    const writeGlobal = (comparison: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "global.mjs"),
+        `if (typeof Object.getOwnPropertyDescriptor(globalThis, "process").get ${comparison} "function") throw new Error("data");\n`,
+      );
+      return directory;
+    };
+    const runBun = (directory: string, args: string[]) =>
+      spawnSync("bun", args, { cwd: directory, encoding: "utf8" });
+
+    it("agrees with Node where Bun's own globals differ", () => {
+      const directory = writeGlobal("!==");
+      expect(runNode(directory, "global.mjs").status).toBe(0);
+      expect(runBun(directory, ["global.mjs"]).status).toBe(1);
+      const result = runBun(directory, [DIST_CLI, "global.mjs"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
-    expect(result.status).not.toBe(1);
-    expect(result.stderr).toMatch(/tla-ts can't record the host on Bun \d/);
+
+    it("rejects another result", () => {
+      const directory = writeGlobal("===");
+      const result = runBun(directory, [DIST_CLI, "global.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "global.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("finds a violated invariant", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "counter.ts"),
+        "let count = 0;\nexport const increment = () => { count = Math.min(3, count + 1); };\nexport const small = () => count < 3;\n",
+      );
+      const result = runBun(directory, [DIST_CLI, "counter.ts"]);
+      expect(result.status).toBe(12);
+      expect(result.stdout).toContain("Invariant small is violated");
+      expect(result.stdout).toContain("4 distinct states found");
+    });
+
+    it("stops where no build recorded a realm", () => {
+      const result = runBun(writeGlobal("!=="), [SOURCE_CLI, "global.mjs"]);
+      expect(result.status).not.toBe(1);
+      expect(result.stderr).toMatch(/tla-ts can't record the host on Bun \d/);
+    });
   });
 
   describe.each([
@@ -542,7 +574,45 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    describe("extends a class of node:stream as inferno-server does", () => {
+      const getStream = (check: string) =>
+        `import stream, { Readable, Stream } from "stream";\nimport { pipeline } from "node:stream/promises";\nclass RenderQueueStream extends Readable {\n  constructor() {\n    super();\n    this.collector = [Infinity];\n  }\n  _read() {}\n}\nconst facts = [typeof Readable, Object.getPrototypeOf(RenderQueueStream) === Readable, Object.getPrototypeOf(RenderQueueStream.prototype) === Readable.prototype, Stream === stream, stream.promises.pipeline === pipeline, typeof RenderQueueStream.prototype._read].join();\n${check}\n`;
+      const getRequired = (check: string) =>
+        `var stream = require("stream");\nclass RenderStream extends stream.Readable {\n  _read() {}\n}\nconst facts = [typeof stream, stream === require("node:stream"), stream.Stream === stream, Object.getPrototypeOf(RenderStream.prototype) === stream.Readable.prototype].join();\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("stream.mjs", getStream, false);
+        expect(runNode(directory, "stream.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["stream.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("stream.mjs", getStream, true);
+        const result = runCli(directory, ["stream.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "stream.mjs")));
+        expect(result.status).toBe(1);
+      });
+
+      it("agrees with Node where a CommonJS module requires it", () => {
+        const directory = writeFacts("stream.cjs", getRequired, false);
+        expect(runNode(directory, "stream.cjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["stream.cjs"]))).toEqual([0, ""]);
+        const wrong = writeFacts("stream.cjs", getRequired, true);
+        const result = runCli(wrong, ["stream.cjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(wrong, "stream.cjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
     it.each([
+      [
+        'import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nnew RenderStream();\n',
+        "tla-ts can't run Node's stream.Readable, which it doesn't model yet",
+      ],
+      [
+        'import { Readable } from "node:stream";\nclass RenderStream extends Readable {}\nRenderStream.prototype.push;\n',
+        "tla-ts can't run Node's stream.Readable, which it doesn't model yet",
+      ],
       [
         'import { getHeapStatistics } from "node:v8";\ngetHeapStatistics();\n',
         "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
@@ -1384,4 +1454,36 @@ registerHooks({
       });
     },
   );
+});
+
+describe("the CLI where V8 has no Uint8Array base64 methods, as on Node 24", () => {
+  const COUNTER =
+    "let count = 0;\n\nexport const increment = () => {\n  count += 1;\n};\n\nexport const small = () => count < 3;\n";
+  const runCounter = (directory: string, units: string, nodeArgs: string[]) =>
+    spawnSync(process.execPath, [...nodeArgs, DIST_CLI, "-noGenerateSpecTE", "counter.ts"], {
+      cwd: directory,
+      encoding: "utf8",
+      env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "", TLA_TS_UNIT_DIR: units },
+    });
+  const getReport = (result: ReturnType<typeof runCounter>) => [
+    result.status,
+    result.stdout.replace(/^(Starting|Finished|Running).*$/gm, ""),
+  ];
+  const directory = copyFixtures("passing");
+  writeFileSync(join(directory, "counter.ts"), COUNTER);
+  const units = join(directory, "units");
+  mkdirSync(units);
+  const withoutBase64 = runCounter(directory, units, ["--no-js-base-64"]);
+
+  it("finds the violated invariant that it finds with them", () => {
+    expect(withoutBase64.status, withoutBase64.stderr).toBe(12);
+    expect(withoutBase64.stdout).toContain("Invariant small is violated");
+    expect(getReport(withoutBase64)).toEqual(
+      getReport(runCounter(directory, join(directory, "fresh-units"), [])),
+    );
+  });
+
+  it("writes module units that a run with them reads back", () => {
+    expect(getReport(runCounter(directory, units, []))).toEqual(getReport(withoutBase64));
+  });
 });

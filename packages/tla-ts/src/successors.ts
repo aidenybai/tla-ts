@@ -1087,6 +1087,9 @@ const compileIdentifier = (
   const called = definition && getCalledBody(expression, definition.body, environment);
   const hasLiteralBody =
     definition !== undefined && getBodyLiteral(definition.body, environment) !== undefined;
+  // TLC's lookup gives a name the configuration substitutes the substitute's OpDefNode, not its value.
+  const isSubstituted =
+    !isLocallyResolved(expression) && environment.substitutions.has(expression.name);
   const variableIndex =
     isInit && !isLocallyResolved(expression)
       ? environment.variableIndex.get(expression.name)
@@ -1147,7 +1150,9 @@ const compileIdentifier = (
     if (
       binding ||
       !definition ||
-      (expression.location.range && (hasLiteralBody || hasStartupValue(definition, environment)))
+      (expression.location.range &&
+        !isSubstituted &&
+        (hasLiteralBody || hasStartupValue(definition, environment)))
     ) {
       if (!binding && variableIndex !== undefined && partial[variableIndex] === undefined) {
         throw createUnassignedConjunctError(run, expression, variableIndex);

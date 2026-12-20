@@ -24,7 +24,7 @@ import {
   type SourceRange,
   type TuplePattern,
 } from "./ast";
-import { getKindString } from "./builtins";
+import { getJavaFailure, getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -90,6 +90,7 @@ import {
 import {
   contextualApplications,
   frameSubstitutions,
+  getSubstitutedOccurrence,
   isCalledCopy,
   substitutedExpressions,
   substitutionFrames,
@@ -107,6 +108,7 @@ import {
   describeMissingArgument,
   compareValues,
   copyExceptPath,
+  combineFunctions,
   createFunction,
   addBoundedElement,
   createNonIntegerKeyError,
@@ -164,6 +166,7 @@ import {
   isTlcInteger,
   sortLikeFcnRcdValue,
   stringToUnits,
+  TextUnits,
   toBoundTuple,
   toFiniteFunction,
   toFiniteSet,
@@ -324,6 +327,69 @@ interface ExpressionCompiler {
   holdsComposition: (first: Expression, second: Expression, context: Context) => boolean;
 }
 
+export const DEFERRED_NONE = 0;
+export const DEFERRED_PENDING = 1;
+export const DEFERRED_WITHHELD = 2;
+
+export class DeferredStartupTable {
+  readonly states: Uint8Array;
+  readonly ids: ReadonlyMap<Definition, number>;
+  count = 0;
+  private fallback: Map<Definition, StartupDeferral> | undefined;
+
+  constructor(ids: ReadonlyMap<Definition, number>) {
+    this.ids = ids;
+    this.states = new Uint8Array(ids.size);
+  }
+
+  get size(): number {
+    return this.count + (this.fallback?.size ?? 0);
+  }
+
+  get(definition: Definition): StartupDeferral | undefined {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      const code = this.states[id];
+      return code === DEFERRED_NONE
+        ? undefined
+        : code === DEFERRED_PENDING
+          ? "deferred"
+          : "withheld";
+    }
+    return this.fallback?.get(definition);
+  }
+
+  has(definition: Definition): boolean {
+    const id = this.ids.get(definition);
+    if (id !== undefined) return this.states[id] !== DEFERRED_NONE;
+    return this.fallback?.has(definition) ?? false;
+  }
+
+  set(definition: Definition, value: StartupDeferral): this {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      const prev = this.states[id];
+      this.states[id] = value === "deferred" ? DEFERRED_PENDING : DEFERRED_WITHHELD;
+      if (prev === DEFERRED_NONE) this.count++;
+      return this;
+    }
+    this.fallback ??= new Map();
+    this.fallback.set(definition, value);
+    return this;
+  }
+
+  delete(definition: Definition): boolean {
+    const id = this.ids.get(definition);
+    if (id !== undefined) {
+      if (this.states[id] === DEFERRED_NONE) return false;
+      this.states[id] = DEFERRED_NONE;
+      this.count--;
+      return true;
+    }
+    return this.fallback?.delete(definition) ?? false;
+  }
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -344,11 +410,13 @@ export interface Environment {
   originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
-  narrowDefinitions: Pick<ReadonlySet<Definition>, "has">;
+  narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
+    readonly hasModule?: (moduleName: string) => boolean;
+  };
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
-  deferredStartup: Map<Definition, StartupDeferral>;
+  deferredStartup: DeferredStartupTable;
   startupErrors: (TlaAssertionError | undefined)[];
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
@@ -375,6 +443,8 @@ export interface Environment {
   unchangedWrappers: WeakMap<Expression, Expression>;
   enabledUnchangedWrappers: WeakMap<Expression, Expression>;
   isCodeGenerationAllowed: boolean;
+  programCodeCacheKey?: string;
+  recordedStartupIds?: number[];
   callStack?: CallStack;
   coverage?: Coverage;
 }
@@ -514,7 +584,7 @@ export const createJunctionError = (
     range.start.column === expression.location.column;
   if (isBulleted || !range) {
     return new TlaEvaluationError(
-      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(expression.operands[index])}`,
+      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(getSubstitutedOccurrence(expression.operands[index]) ?? expression.operands[index])}`,
     );
   }
   const end = expression.prefixEnds?.[Math.max(index, 1) - 1] ?? range.end;
@@ -1463,13 +1533,15 @@ export const getStartupValue = (definition: Definition, environment: Environment
     const decoded = prepared.get(definition);
     if (decoded !== undefined) {
       environment.startupValues[definitionId] = decoded;
+      environment.recordedStartupIds?.push(definitionId);
       return decoded;
     }
   }
-  const deferral = environment.deferredStartup.get(definition);
-  if (deferral === undefined) return value;
-  if (deferral === "withheld") throw new TlaWithheldValueError(definition.name);
-  environment.deferredStartup.delete(definition);
+  const deferralCode = environment.deferredStartup.states[definitionId];
+  if (deferralCode === DEFERRED_NONE) return value;
+  if (deferralCode === DEFERRED_WITHHELD) throw new TlaWithheldValueError(definition.name);
+  environment.deferredStartup.states[definitionId] = DEFERRED_NONE;
+  environment.deferredStartup.count--;
   try {
     evaluateAtStartup(definition, definitionId, environment);
   } catch (error) {
@@ -1510,11 +1582,14 @@ export const getDeferredValue = (
     const decoded = prepared.get(definition);
     if (decoded !== undefined) {
       environment.startupValues[definitionId] = decoded;
+      environment.recordedStartupIds?.push(definitionId);
       return decoded;
     }
   }
   const value =
-    environment.deferredStartup.size === 0 ? undefined : getStartupValue(definition, environment);
+    environment.deferredStartup.states[definitionId] === DEFERRED_NONE
+      ? undefined
+      : getStartupValue(definition, environment);
   const failure = environment.startupErrors[definitionId];
   if (value === undefined && failure !== undefined && isStartupErrorRethrown(environment)) {
     throw failure;
@@ -1536,9 +1611,11 @@ export const getLookupValue = (definition: Definition, environment: Environment)
   (definition.kind === "Operator" ? getBodyLiteral(definition.body, environment) : undefined);
 
 export const hasStartupValue = (definition: Definition, environment: Environment) => {
-  if (environment.deferredStartup.get(definition) === "withheld") return true;
   const definitionId = environment.facts.ids.get(definition);
-  if (definitionId !== undefined && environment.preparedStartup[definitionId] !== undefined) {
+  if (definitionId !== undefined) {
+    if (environment.deferredStartup.states[definitionId] === DEFERRED_WITHHELD) return true;
+    if (environment.preparedStartup[definitionId] !== undefined) return true;
+  } else if (environment.deferredStartup.get(definition) === "withheld") {
     return true;
   }
   return getStartupValue(definition, environment) !== undefined;
@@ -1562,6 +1639,7 @@ export interface StartupDefinition {
 export interface StartupModule {
   substitutes: StartupSubstitute[];
   definitions: StartupDefinition[];
+  deferredIds?: readonly number[];
   getOrderedDefinitions?: () => StartupDefinition[];
 }
 
@@ -1611,7 +1689,7 @@ const evaluateStoredConstant = (
   };
 
   const evalNode = (node: number, depth: number): Value | undefined => {
-    if (depth > 16) return undefined;
+    if (depth > 64) return undefined;
     const kind = kinds[node];
     if (kind === CODE_KINDS.Units) {
       return stringToUnits(texts[names[node]]);
@@ -1647,27 +1725,87 @@ const evaluateStoredConstant = (
     }
     if (kind === CODE_KINDS.Apply) {
       const count = counts[node];
-      if (count !== 1) return undefined;
       const nameId = names[node];
       const rawName = texts[nameId];
-      if (rawName === "-.") {
-        const arg = operands[firsts[node]];
-        if (kinds[arg] !== CODE_KINDS.Number) return undefined;
-        const numeric = -Number(texts[names[arg]]);
-        return isTlcInteger(numeric) ? numeric : undefined;
+      if (count === 1) {
+        if (rawName === "-.") {
+          const arg = operands[firsts[node]];
+          if (kinds[arg] !== CODE_KINDS.Number) return undefined;
+          const numeric = -Number(texts[names[arg]]);
+          return isTlcInteger(numeric) ? numeric : undefined;
+        }
+        if (rawName === "StringUnits") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "StringUnits") return undefined;
+          const arg = operands[firsts[node]];
+          if (kinds[arg] !== CODE_KINDS.String) return undefined;
+          const text = texts[names[arg]];
+          for (let index = 0; index < text.length; index++) {
+            if (!isStringUnitsChar(text.charCodeAt(index))) return undefined;
+          }
+          return stringToUnits(text);
+        }
+        return undefined;
       }
-      if (rawName === "StringUnits") {
+      if (count === 2) {
+        if (rawName === "+") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "+") return undefined;
+          const first = firsts[node];
+          const left = evalNode(operands[first], depth + 1);
+          if (typeof left !== "number") return undefined;
+          const right = evalNode(operands[first + 1], depth + 1);
+          if (typeof right !== "number") return undefined;
+          const sum = left + right;
+          return isTlcInteger(sum) ? sum : undefined;
+        }
+        if (rawName === ":>") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== ":>") return undefined;
+          const first = firsts[node];
+          const domainKey = evalNode(operands[first], depth + 1);
+          if (domainKey === undefined) return undefined;
+          const rangeVal = evalNode(operands[first + 1], depth + 1);
+          if (rangeVal === undefined) return undefined;
+          isDeep = true;
+          return createFunction([[domainKey, rangeVal]]);
+        }
+        if (rawName === "@@") {
+          const key = resolveKey(nameId, rawName);
+          if (hasConstants && environment.constants.has(key)) return undefined;
+          const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
+          if (environment.builtins.get(target)?.name !== "@@") return undefined;
+          const first = firsts[node];
+          const left = evalNode(operands[first], depth + 1);
+          if (left === undefined || !isFunctionValue(left)) return undefined;
+          const right = evalNode(operands[first + 1], depth + 1);
+          if (right === undefined || !isFunctionValue(right)) return undefined;
+          isDeep = true;
+          return combineFunctions(toFunctionRecord(left), toFunctionRecord(right));
+        }
+        return undefined;
+      }
+      if (count === 3 && rawName === "SubSeq") {
         const key = resolveKey(nameId, rawName);
         if (hasConstants && environment.constants.has(key)) return undefined;
         const target = hasSubstitutions ? (environment.substitutions.get(key) ?? key) : key;
-        if (environment.builtins.get(target)?.name !== "StringUnits") return undefined;
-        const arg = operands[firsts[node]];
-        if (kinds[arg] !== CODE_KINDS.String) return undefined;
-        const text = texts[names[arg]];
-        for (let index = 0; index < text.length; index++) {
-          if (!isStringUnitsChar(text.charCodeAt(index))) return undefined;
-        }
-        return stringToUnits(text);
+        if (environment.builtins.get(target)?.name !== "SubSeq") return undefined;
+        const first = firsts[node];
+        const seq = evalNode(operands[first], depth + 1);
+        if (typeof seq !== "object" || !(seq instanceof TextUnits)) return undefined;
+        const start = evalNode(operands[first + 1], depth + 1);
+        const end = evalNode(operands[first + 2], depth + 1);
+        if (typeof start !== "number" || typeof end !== "number") return undefined;
+        if (start < 0 || end < 0) return undefined;
+        if (start > end) return createTuple([]);
+        if (start < 1 || end > seq.length) return undefined;
+        return stringToUnits(seq.text.slice(start - 1, end));
       }
       return undefined;
     }
@@ -1725,6 +1863,7 @@ const evaluateAtStartup = (
   definitionId: number,
   environment: Environment,
   enumerateCompiled?: StartupEnumerator,
+  isOverride = false,
 ) => {
   if (
     definition.kind === "Operator" &&
@@ -1766,13 +1905,14 @@ const evaluateAtStartup = (
   markNormalized(value);
   environment.startupValues[definitionId] = value;
   environment.preparedStartup[definitionId] = undefined;
+  if (!isOverride) environment.recordedStartupIds?.push(definitionId);
   environment.releaseExportInput?.(definition);
 };
 
 const getPendingSubstitute = (substitute: StartupSubstitute, environment: Environment) => {
   const definitionId = environment.facts.ids.get(substitute.definition);
   return definitionId !== undefined &&
-    environment.deferredStartup.get(substitute.definition) !== "withheld" &&
+    environment.deferredStartup.states[definitionId] !== DEFERRED_WITHHELD &&
     ((environment.startupValues[definitionId] === undefined &&
       environment.preparedStartup[definitionId] === undefined) ||
       isReevaluationShown(substitute.definition, environment))
@@ -1786,7 +1926,7 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
   if (!isEvaluatedAtStartup(definition, environment)) return undefined;
   const definitionId = environment.facts.ids.get(definition);
   return definitionId !== undefined &&
-    environment.deferredStartup.get(definition) !== "withheld" &&
+    environment.deferredStartup.states[definitionId] !== DEFERRED_WITHHELD &&
     ((environment.startupValues[definitionId] === undefined &&
       environment.preparedStartup[definitionId] === undefined) ||
       (entry.isOverride && isReevaluationShown(definition, environment)))
@@ -1873,23 +2013,52 @@ export const evaluateStartupDefinitions = (
         );
       }
     }
+    if (options.isDeferring !== false && module.deferredIds !== undefined) {
+      const deferredIds = module.deferredIds;
+      const states = environment.deferredStartup.states;
+      const startupValues = environment.startupValues;
+      const preparedStartup = environment.preparedStartup;
+      let added = 0;
+      for (let index = 0; index < deferredIds.length; index++) {
+        const id = deferredIds[index];
+        if (
+          states[id] === DEFERRED_NONE &&
+          startupValues[id] === undefined &&
+          preparedStartup[id] === undefined
+        ) {
+          states[id] = DEFERRED_PENDING;
+          added++;
+        }
+      }
+      environment.deferredStartup.count += added;
+    }
     const entries =
       options.isDeferring === false && module.getOrderedDefinitions !== undefined
         ? module.getOrderedDefinitions()
         : module.definitions;
+    const deferredStates = environment.deferredStartup.states;
     for (const entry of entries) {
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
       if (
         !entry.isOverride &&
-        (environment.deferredStartup.has(definition) || isDeferred(definition))
+        (deferredStates[definitionId] !== DEFERRED_NONE || isDeferred(definition))
       ) {
-        environment.deferredStartup.set(definition, "deferred");
+        if (deferredStates[definitionId] === DEFERRED_NONE) {
+          deferredStates[definitionId] = DEFERRED_PENDING;
+          environment.deferredStartup.count++;
+        }
         continue;
       }
       try {
-        evaluateAtStartup(definition, definitionId, environment, options.enumerateCompiled);
+        evaluateAtStartup(
+          definition,
+          definitionId,
+          environment,
+          options.enumerateCompiled,
+          entry.isOverride,
+        );
       } catch (error) {
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
@@ -2010,22 +2179,24 @@ export const isUnassigned = (state: State | undefined) => {
 
 const forceThunk = (thunk: Thunk, context: Context) => {
   const cache = thunk.cache;
-  const isUncached = context.isPrimed === true && !thunk.isReleased;
   const control = context.environment.runtime.evalControl;
-  const isCached =
-    !isUncached &&
+  if (
     cache !== undefined &&
     thunk.control === control &&
-    isStateWithin(context.state, thunk.state) &&
-    isStateWithin(context.next, thunk.next) &&
+    (thunk.isReleased || context.isPrimed !== true) &&
+    (context.state === thunk.state || isStateWithin(context.state, thunk.state)) &&
+    (context.next === thunk.next || isStateWithin(context.next, thunk.next)) &&
     // TLC builds the function again at each reference, and outside KeepLazy evaluates each element.
     !(
       thunk.isRebuilt &&
       !context.isKeepLazy &&
       typeof cache === "object" &&
       cache.kind === "LazyFunction"
-    );
-  if (isCached) return cache;
+    )
+  ) {
+    return cache;
+  }
+  const isUncached = context.isPrimed === true && !thunk.isReleased;
   const environment = context.environment;
   const coverage = environment.coverage;
   const node = coverage?.values.get(thunk);
@@ -2070,15 +2241,27 @@ const isReadCached = (binding: Binding | undefined, value: Value, context: Conte
     (binding.state === undefined || binding.state === context.state) &&
     (binding.next === undefined || binding.next === context.next));
 
-export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure => ({
-  kind: "Closure",
-  name: definition.name,
-  params: definition.params,
-  body: definition.body,
-  scope: undefined,
-  site: undefined,
-  definition,
-});
+class DefinitionClosure implements Closure {
+  readonly kind = "Closure" as const;
+  readonly name: string;
+  readonly params: OperatorParam[];
+  readonly scope: Scope | undefined = undefined;
+  readonly site: CodeSite | undefined = undefined;
+  readonly definition: Definition & { kind: "Operator" };
+
+  constructor(definition: Definition & { kind: "Operator" }) {
+    this.name = definition.name;
+    this.params = definition.params;
+    this.definition = definition;
+  }
+
+  get body(): Expression {
+    return this.definition.body;
+  }
+}
+
+export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure =>
+  new DefinitionClosure(definition);
 
 export const resolveGlobalOperator = (
   name: string,
@@ -2998,6 +3181,7 @@ const getTracedValue = (computed: Value, tracing: Environment): Value => {
 // Holds undefined, as a state's slots do, so V8 gives it the states' elements kind.
 export const NULL_STATE: State = [undefined];
 
+// Deviation from TLC: a prime inside a primed expression, which SANY lets through when TLC's PrintT(out) == TRUE levels it constant, reads a null state, and TLC throws a NullPointerException.
 export const toNextContext = (context: Context): Context => ({
   environment: context.environment,
   scope: context.scope,
@@ -3076,7 +3260,16 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      const value = getTracedValue(computed, environment);
+      const traced = getTracedValue(computed, environment);
+      // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
+      const value =
+        traced === computed &&
+        typeof computed === "object" &&
+        expression.kind === "Apply" &&
+        (expression.operator === "\\cap" || expression.operator === "\\") &&
+        expression.args.some((argument) => getChildValue(callStack, argument) === computed)
+          ? { ...computed }
+          : traced;
       const coverage = environment.coverage;
       if (
         coverage &&
@@ -3563,7 +3756,7 @@ export const compileArgumentScope = (
     }
     const binding: Binding = {
       kind: "Operator",
-      operator: { ...operator, site: createCodeSite(operator.body) },
+      operator: { ...operator, body: operator.body, site: createCodeSite(operator.body) },
     };
     return () => binding;
   });
@@ -4042,11 +4235,17 @@ const compileCoveredBuiltin = (
   ) {
     const set = getEvaluator(args[0], environment);
     const isFinite = builtin.evaluateUnary;
+    const signature = builtin.signature;
     return (context) => {
       const value = set(context);
-      const result = isFinite(value);
-      chargeIsFinite(coverage, value);
-      return result;
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        chargeIsFinite(coverage, value);
+      } catch (error) {
+        // TLC's UnionValue#isFinite charges each set it draws, also the one that fails inside MethodValue.
+        throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
+      }
+      return isFinite(value);
     };
   }
   if (

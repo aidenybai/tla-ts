@@ -4259,6 +4259,117 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  // Each frame as Node 26 writes it for node /tla-ts/stack.ts.
+  describe("names a function by the name V8 infers only while V8's map for it keeps that name", () => {
+    const getSource = (setup: string, name: string) =>
+      `const a: { b: () => Error } = { b: () => new Error() };\na.b = function () { return new Error(); };\n${setup}\nError.stackTraceLimit = 1;\nconst result = a.b().stack;\nif (result !== "Error\\n    at ${name} (file:///tla-ts/stack.ts:2:28)") throw new Error(result);`;
+    const cases = [
+      { name: "no change to the function", setup: "", expected: "a.b" },
+      {
+        name: "a class that extends it",
+        setup: "class Derived extends (a.b as unknown as new () => object) {}",
+        expected: "a.b",
+      },
+      { name: "a property added to it", setup: "Object.assign(a.b, { x: 1 });", expected: "a.b" },
+      { name: "Object.freeze", setup: "Object.freeze(a.b);", expected: "a.b" },
+      {
+        name: "a define that changes nothing",
+        setup: 'Object.defineProperty(a.b, "name", { writable: false });',
+        expected: "a.b",
+      },
+      {
+        name: "15 keyed properties",
+        setup: 'for (let i = 0; i < 15; i++) Reflect.set(a.b, "p" + i, i);',
+        expected: "a.b",
+      },
+      {
+        name: "a deleted name",
+        setup: 'Reflect.deleteProperty(a.b, "name");',
+        expected: "Object.b",
+      },
+      {
+        name: "a name defined again",
+        setup: 'Object.defineProperty(a.b, "name", { value: "" });',
+        expected: "Object.b",
+      },
+      {
+        name: "an enumerable name",
+        setup: 'Object.defineProperty(a.b, "name", { enumerable: true });',
+        expected: "Object.b",
+      },
+      {
+        name: "a length defined again",
+        setup: 'Object.defineProperty(a.b, "length", { value: 0 });',
+        expected: "Object.b",
+      },
+      {
+        name: "a deleted property",
+        setup: 'Object.assign(a.b, { x: 1, y: 2 });\nReflect.deleteProperty(a.b, "x");',
+        expected: "Object.b",
+      },
+    ];
+
+    for (const entry of cases) {
+      it(`agrees with Node on ${entry.name}`, async () => {
+        expect((await checkModule(getSource(entry.setup, entry.expected))).message).toBeUndefined();
+      });
+
+      it(`rejects another result for ${entry.name}`, async () => {
+        const wrong = entry.expected === "a.b" ? "Object.b" : "a.b";
+        expect((await checkModule(getSource(entry.setup, wrong))).message).toContain(THREW);
+      });
+    }
+
+    const stops = [
+      { name: "Object.setPrototypeOf", setup: "Object.setPrototypeOf({}, a.b);" },
+      { name: "Reflect.setPrototypeOf", setup: "Reflect.setPrototypeOf({}, a.b);" },
+      { name: "a literal's __proto__", setup: "const derived = { __proto__: a.b };" },
+      {
+        name: "the __proto__ setter",
+        setup: "const derived: { __proto__?: unknown } = {};\nderived.__proto__ = a.b;",
+      },
+      { name: "Object.create", setup: "Object.create(a.b);" },
+      { name: "a function's prototype", setup: "function F() {}\nF.prototype = a.b;" },
+      {
+        name: "16 keyed properties",
+        setup: 'for (let i = 0; i < 16; i++) Reflect.set(a.b, "p" + i, i);',
+      },
+      {
+        name: "a property made an accessor",
+        setup: 'Object.assign(a.b, { x: 1 });\nObject.defineProperty(a.b, "x", { get: () => 1 });',
+      },
+      {
+        name: "a prototype that a property read may make fast again",
+        setup: "Object.setPrototypeOf({}, a.b);\na.b.length;",
+      },
+    ];
+
+    for (const entry of stops) {
+      it(`stops at ${entry.name}`, async () => {
+        expect((await checkModule(getSource(entry.setup, "Object.b"))).message).toContain(
+          "tla-ts can't tell whether V8 still names this function by the name it infers",
+        );
+      });
+    }
+
+    const getClassSource = (name: string) =>
+      `const a: { C: new () => { e: Error } } = { C: class { e = new Error(); } };\na.C = class { static length() { return 0; } static x = 1; e: Error; constructor() { this.e = new Error(); } };\nError.stackTraceLimit = 1;\nconst result = new a.C().e.stack;\nif (result !== "Error\\n    at ${name} (file:///tla-ts/stack.ts:2:94)") throw new Error(result);`;
+
+    it("agrees with Node on a class's static length method", async () => {
+      expect((await checkModule(getClassSource("new a.C"))).message).toBeUndefined();
+    });
+
+    it("rejects another result for a class's static length method", async () => {
+      expect((await checkModule(getClassSource("new <anonymous>"))).message).toContain(THREW);
+    });
+
+    it("doesn't stop where nothing reads the stack", async () => {
+      const source =
+        "const a: { b: () => Error } = { b: () => new Error() };\na.b = function () { return new Error(); };\nObject.setPrototypeOf({}, a.b);\na.b();";
+      expect((await checkModule(source)).message).toBeUndefined();
+    });
+  });
+
   describe("keeps an error that JS.tla throws exact but for the message Node writes", () => {
     const getSource = (expected: string) => `
       let caught: unknown;
@@ -7088,6 +7199,16 @@ if (view !== "${expected}") throw new Error(view);
     it("runs a strict script whose comment ends in a parenthesis above a line of slashes", async () => {
       const source = `"use strict";\n// ToInteger(undefined)\n${"/".repeat(78)}\nvar x;\n`;
       expect((await checkScript(source, false)).message).toBeUndefined();
+    });
+
+    it("runs a sloppy script whose comment ends in with above a line of slashes", async () => {
+      const source = `// A counter that starts with\n${"/".repeat(78)}\nvar x;\n`;
+      expect((await checkScript(source, false)).message).toBeUndefined();
+    });
+
+    it("runs a module whose comment ends in with above a line of slashes", async () => {
+      const source = `// A counter that starts with\n${"/".repeat(78)}\nexport const x = 1;\n`;
+      expect((await checkModule(source)).message).toBeUndefined();
     });
   });
 

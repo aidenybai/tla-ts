@@ -1,20 +1,24 @@
 # Temporal properties
 
-JSDoc tags state rules about steps and about the future, such as `@always`, `@eventually` and `@fair`. This page runs one model for each of the 8 tags.
+JSDoc tags state rules about steps, abstract contracts, state-space reduction, and the future, such as `@always`, `@eventually`, `@fair`, `@view`, `@symmetric`, and `@refines`.
 
 ## The tags
 
-Write a tag in a JSDoc comment above an exported function.
+Write a tag in a JSDoc comment above an exported function (or above a `type` alias for `@symmetric`).
 
-| Tag                    | Description                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| `@always`              | The function returns `true` for every step. It takes the state before the step |
-| `@eventually`          | The function returns `true` at some point                                      |
-| `@alwaysEventually`    | The function returns `true` again and again, forever                           |
-| `@eventuallyAlways`    | From some point on, the function returns `true` forever                        |
-| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                  |
-| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do            |
-| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`           |
+| Tag                    | Description                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| `@always`              | The function returns `true` for every step. It takes the state before the step                    |
+| `@eventually`          | The function returns `true` at some point                                                         |
+| `@alwaysEventually`    | The function returns `true` again and again, forever                                              |
+| `@eventuallyAlways`    | From some point on, the function returns `true` forever                                           |
+| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                                     |
+| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do                               |
+| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`                              |
+| `@actionConstraint`    | TLA-ts prunes transitions where the function returns `false` (may take the state before the step) |
+| `@view`                | Projects concrete state down to the abstract state used to deduplicate explored states            |
+| `@symmetric`           | Marks a union of string literals on a `type` alias as interchangeable (reduces states by N!)      |
+| `@refines path [Spec]` | Checks that the model refines an abstract `.tla` or `.tla.ts` contract via the refinement mapping |
 
 ## A liveness property fails when the model can stall
 
@@ -224,5 +228,115 @@ export const notNegative = () => count >= 0;
 ```
 
 The run passes with 3 distinct states, where `count` is 0, 1 or 2. A bug that needs `count = 3` is outside the search.
+
+## Prune transitions with `@actionConstraint`
+
+`@actionConstraint` prunes individual transitions instead of whole states. Like `@always`, it may take the state before the step as one parameter (including imported `const` objects):
+
+```ts
+import { Counter } from "./counter.ts";
+
+const counter = new Counter();
+
+export const jump = (delta: 1 | 2 | 5) => {
+  if (counter.value + delta <= 5) counter.add(delta);
+};
+
+/** @actionConstraint */
+export const smallStep = (prev: { counter: { value: number } }) =>
+  counter.value - prev.counter.value <= 1;
+
+export const maxFive = () => counter.value <= 5;
+```
+
+Transitions that jump by more than 1 are dropped before exploring further, keeping the search to 6 distinct states.
+
+## Collapse irrelevant fields with `@view`
+
+Real production code imported into a model often carries telemetry counters, timestamps, log arrays, or random nonces that multiply the state space without affecting correctness. `@view` projects the concrete heap down to the abstract state TLA-ts uses to deduplicate visited states, while invariants and actions still run against the real concrete objects:
+
+```ts
+import { Repo } from "./repo.ts";
+
+type Author = "alice" | "bob";
+type Nonce = "n1" | "n2";
+
+const repo = new Repo();
+
+export const commit = (author: Author, nonce: Nonce) => {
+  repo.commit(author, nonce);
+};
+
+/** @view */
+export const view = () => ({
+  count: repo.commits.length,
+  authors: new Set(repo.commits.map((c) => c.author)),
+});
+
+export const bounded = () => repo.commits.length <= 2;
+```
+
+Two concrete states that differ only in timestamps, nonces, or debug counters share the same `@view` value and collapse into one explored state.
+
+## Collapse interchangeable values with `@symmetric`
+
+Tag a union of distinct string literals with `@symmetric` to tell TLA-ts that its members are interchangeable (such as user IDs, node IDs, or keys). TLA-ts checks one representative per permutation orbit, cutting the state space by up to _N_!:
+
+```ts
+import { UserStore } from "./store.ts";
+
+/** @symmetric */
+type User = "u1" | "u2" | "u3";
+
+const store = new UserStore();
+
+export const activate = (u: User) => {
+  if (store.active.size < 3) store.activate(u);
+};
+
+/** @view */
+export const view = () => ({ active: new Set(store.active) });
+
+export const maxThree = () => store.active.size <= 3;
+```
+
+`@symmetric` works both standalone (canonicalizing imported heaps automatically) and combined with `@view`.
+
+The tag is your promise that no code singles out one member. TLA-ts trusts it, as TLC trusts `SYMMETRY`, so a check that names a member, such as `!active.has("u3")`, may miss a violation. TLA-ts notes the first place that names a member of a tagged type, such as `t_sym.ts:5 names "u3"`, and still checks the model up to permutations.
+
+## Prove refinement against an abstract contract with `@refines`
+
+`@refines` checks that a concrete TypeScript implementation refines an abstract `.tla` specification or an abstract `.tla.ts` contract. The tagged function defines the refinement mapping from concrete state to the abstract state's variables; concrete steps that leave the mapped abstract state unchanged are allowed as stuttering steps:
+
+```ts
+import { TwoPhaseLedger, type Account } from "./ledger.ts";
+
+const ledger = new TwoPhaseLedger({ a: 2, b: 2 });
+
+export const begin = (from: Account, to: Account, amt: 1 | 2) => {
+  ledger.begin(from, to, amt);
+};
+
+export const commit = () => {
+  ledger.commit();
+};
+
+export const rollback = () => {
+  ledger.rollback();
+};
+
+/** @view */
+export const view = () => ({
+  balances: { ...ledger.balances },
+  pending: ledger.pending === null ? null : { ...ledger.pending },
+});
+
+/** @refines ./AbstractBank.tla */
+export const refinesBank = () => ({
+  balances: { ...ledger.balances },
+});
+```
+
+You can target either a hand-written `.tla` file (optionally naming a `Spec` operator such as `@refines ./AbstractBank.tla Spec`; sibling `.cfg` `CONSTANT` and `SPECIFICATION` lines are loaded automatically) or another `.tla.ts` model.
 
 Next, read [Reading a failure](/docs/reading-a-failure) for the parts of these outputs line by line.

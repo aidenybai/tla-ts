@@ -1434,5 +1434,1093 @@
   "d3-force": {
     "downloads": 43781602,
     "stars": 2022
+  },
+  "asn1": {
+    "downloads": 200643092,
+    "stars": 64
+  },
+  "byline": {
+    "downloads": 60720667,
+    "stars": 323
+  },
+  "caldate": {
+    "downloads": 7716913,
+    "stars": 1
+  },
+  "cbor-js": {
+    "downloads": 4066832,
+    "stars": 340
+  },
+  "class-validator": {
+    "downloads": 81899615,
+    "stars": 11859
+  },
+  "cron": {
+    "downloads": 45569170,
+    "stars": 8958
+  },
+  "cron-validator": {
+    "downloads": 3926948,
+    "stars": 86
+  },
+  "discontinuous-range": {
+    "downloads": 60020776,
+    "stars": 13
+  },
+  "expr-eval": {
+    "downloads": 2537556,
+    "stars": 1353
+  },
+  "fastest-validator": {
+    "downloads": 892342,
+    "stars": 1459
+  },
+  "geolib": {
+    "downloads": 3397493,
+    "stars": 4277
+  },
+  "@hapi/ammo": {
+    "downloads": 9006149,
+    "stars": 1
+  },
+  "iso-datestring-validator": {
+    "downloads": 2304446,
+    "stars": 5
+  },
+  "js-big-decimal": {
+    "downloads": 460498,
+    "stars": 165
+  },
+  "js-sdsl": {
+    "downloads": 18794860,
+    "stars": 798
+  },
+  "jsonparse": {
+    "downloads": 121096828,
+    "stars": 371
+  },
+  "lru_map": {
+    "downloads": 39258382,
+    "stars": 796
+  },
+  "millify": {
+    "downloads": 1297635,
+    "stars": 183
+  },
+  "path-parse": {
+    "downloads": 871469083,
+    "stars": 58
+  },
+  "@renovatebot/pep440": {
+    "downloads": 18703499,
+    "stars": 20
+  },
+  "shell-escape": {
+    "downloads": 3426080,
+    "stars": 69
+  },
+  "sorted-btree": {
+    "downloads": 6717617,
+    "stars": 247
+  },
+  "stats-lite": {
+    "downloads": 2186180,
+    "stars": 75
+  },
+  "string-natural-compare": {
+    "downloads": 22605266,
+    "stars": 52
+  },
+  "tiny-relative-date": {
+    "downloads": 3667314,
+    "stars": 21
+  },
+  "ts-dedent": {
+    "downloads": 256004084,
+    "stars": 179
+  },
+  "@ungap/structured-clone": {
+    "downloads": 607945121,
+    "stars": 324
+  },
+  "url-search-params-polyfill": {
+    "downloads": 6286869,
+    "stars": 596
+  },
+  "validatorjs": {
+    "downloads": 400225,
+    "stars": 1821
+  },
+  "wordwrapjs": {
+    "downloads": 37810412,
+    "stars": 161
+  },
+  "xml-js": {
+    "downloads": 67082079,
+    "stars": 1339
+  },
+  "yamljs": {
+    "downloads": 9262504,
+    "stars": 880
+  },
+  "alphanum-sort": {
+    "downloads": 10414121,
+    "stars": 29
+  },
+  "arg": {
+    "downloads": 605917228,
+    "stars": 1295
+  },
+  "color-string": {
+    "downloads": 342587296,
+    "stars": 222
+  },
+  "concat-stream": {
+    "downloads": 196752576,
+    "stars": 576
+  },
+  "env-var": {
+    "downloads": 6669014,
+    "stars": 624
+  },
+  "event-emitter": {
+    "downloads": 63900107,
+    "stars": 244
+  },
+  "event-target-shim": {
+    "downloads": 523395006,
+    "stars": 132
+  },
+  "getopts": {
+    "downloads": 29329999,
+    "stars": 633
+  },
+  "immutable-json-patch": {
+    "downloads": 1560477,
+    "stars": 59
+  },
+  "mri": {
+    "downloads": 168124069,
+    "stars": 743
+  },
+  "node-html-parser": {
+    "downloads": 70963402,
+    "stars": 1247
+  },
+  "property-expr": {
+    "downloads": 65564656,
+    "stars": 26
+  },
+  "pubsub-js": {
+    "downloads": 2078501,
+    "stars": 4853
+  },
+  "shellwords": {
+    "downloads": 23236192,
+    "stars": 40
+  },
+  "slice-ansi": {
+    "downloads": 698530679,
+    "stars": 55
+  },
+  "streamsearch": {
+    "downloads": 201931173,
+    "stars": 75
+  },
+  "turndown": {
+    "downloads": 79723371,
+    "stars": 11553
+  },
+  "xpath": {
+    "downloads": 113003861,
+    "stars": 234
+  },
+  "to-regex-range": {
+    "downloads": 955711726,
+    "stars": 176
+  },
+  "ascii-table": {
+    "downloads": 2178435,
+    "stars": 181
+  },
+  "css-mediaquery": {
+    "downloads": 21857278,
+    "stars": 116
+  },
+  "csv-string": {
+    "downloads": 792734,
+    "stars": 86
+  },
+  "d3-interpolate-path": {
+    "downloads": 7078861,
+    "stars": 345
+  },
+  "fast-printf": {
+    "downloads": 9157887,
+    "stars": 16
+  },
+  "fill-range": {
+    "downloads": 982540700,
+    "stars": 64
+  },
+  "functional-red-black-tree": {
+    "downloads": 127846843,
+    "stars": 391
+  },
+  "geodesy": {
+    "downloads": 432885,
+    "stars": 1225
+  },
+  "graph-data-structure": {
+    "downloads": 3702653,
+    "stars": 268
+  },
+  "indefinite": {
+    "downloads": 3182909,
+    "stars": 57
+  },
+  "jexl": {
+    "downloads": 884620,
+    "stars": 661
+  },
+  "js-quantities": {
+    "downloads": 466558,
+    "stars": 399
+  },
+  "math-expression-evaluator": {
+    "downloads": 17455741,
+    "stars": 227
+  },
+  "object-treeify": {
+    "downloads": 112266631,
+    "stars": 30
+  },
+  "onecolor": {
+    "downloads": 1106625,
+    "stars": 536
+  },
+  "postgres-range": {
+    "downloads": 27133194,
+    "stars": 10
+  },
+  "prettier-bytes": {
+    "downloads": 533166,
+    "stars": 97
+  },
+  "prettysize": {
+    "downloads": 1513561,
+    "stars": 66
+  },
+  "quick-format-unescaped": {
+    "downloads": 296119871,
+    "stars": 18
+  },
+  "rrule": {
+    "downloads": 24776067,
+    "stars": 3759
+  },
+  "static-eval": {
+    "downloads": 25641047,
+    "stars": 177
+  },
+  "string-template": {
+    "downloads": 18751564,
+    "stars": 279
+  },
+  "svg-pathdata": {
+    "downloads": 93610369,
+    "stars": 215
+  },
+  "tinygradient": {
+    "downloads": 9233295,
+    "stars": 244
+  },
+  "transformation-matrix": {
+    "downloads": 3573268,
+    "stars": 390
+  },
+  "truncate": {
+    "downloads": 1761405,
+    "stars": 53
+  },
+  "colord": {
+    "downloads": 118415228,
+    "stars": 1912
+  },
+  "coordinate-parser": {
+    "downloads": 222171,
+    "stars": 39
+  },
+  "css-selector-parser": {
+    "downloads": 33330237,
+    "stars": 143
+  },
+  "d3-contour": {
+    "downloads": 160563998,
+    "stars": 525
+  },
+  "esquery": {
+    "downloads": 865501873,
+    "stars": 893
+  },
+  "@flatten-js/interval-tree": {
+    "downloads": 7133256,
+    "stars": 55
+  },
+  "ibantools": {
+    "downloads": 5649934,
+    "stars": 229
+  },
+  "interval-tree-1d": {
+    "downloads": 5976178,
+    "stars": 72
+  },
+  "jsbarcode": {
+    "downloads": 11513175,
+    "stars": 5905
+  },
+  "json-diff-ts": {
+    "downloads": 4845732,
+    "stars": 194
+  },
+  "jsonata": {
+    "downloads": 14497545,
+    "stars": 2716
+  },
+  "jsondiffpatch": {
+    "downloads": 14636973,
+    "stars": 5355
+  },
+  "n2words": {
+    "downloads": 401912,
+    "stars": 113
+  },
+  "outdent": {
+    "downloads": 40894952,
+    "stars": 181
+  },
+  "parse5": {
+    "downloads": 1131922412,
+    "stars": 3948
+  },
+  "@eslint-community/regexpp": {
+    "downloads": 851521114,
+    "stars": 34
+  },
+  "@turf/center-of-mass": {
+    "downloads": 10219877,
+    "stars": 10580
+  },
+  "@turf/directional-mean": {
+    "downloads": 3152975,
+    "stars": 10580
+  },
+  "@turf/distance": {
+    "downloads": 27358669,
+    "stars": 10580
+  },
+  "@turf/square": {
+    "downloads": 10084816,
+    "stars": 10580
+  },
+  "wildcard-match": {
+    "downloads": 13729714,
+    "stars": 54
+  },
+  "pure-color": {
+    "downloads": 6938938,
+    "stars": 62
+  },
+  "trie-prefix-tree": {
+    "downloads": 507819,
+    "stars": 52
+  },
+  "trie-search": {
+    "downloads": 545012,
+    "stars": 200
+  },
+  "astring": {
+    "downloads": 128916201,
+    "stars": 1248
+  },
+  "cytoscape": {
+    "downloads": 130245918,
+    "stars": 11337
+  },
+  "is-reference": {
+    "downloads": 182957176,
+    "stars": 26
+  },
+  "jsonc-parser": {
+    "downloads": 510689921,
+    "stars": 773
+  },
+  "minisearch": {
+    "downloads": 30752966,
+    "stars": 6241
+  },
+  "ngraph.graph": {
+    "downloads": 3857812,
+    "stars": 581
+  },
+  "periscopic": {
+    "downloads": 10567574,
+    "stars": 107
+  },
+  "regexp-tree": {
+    "downloads": 112299233,
+    "stars": 425
+  },
+  "regexpu-core": {
+    "downloads": 310639426,
+    "stars": 83
+  },
+  "structured-headers": {
+    "downloads": 75925908,
+    "stars": 39
+  },
+  "@mapbox/tilebelt": {
+    "downloads": 602379,
+    "stars": 289
+  },
+  "@turf/boolean-disjoint": {
+    "downloads": 11618262,
+    "stars": 10581
+  },
+  "@turf/boolean-point-in-polygon": {
+    "downloads": 26565369,
+    "stars": 10581
+  },
+  "@turf/boolean-touches": {
+    "downloads": 6041565,
+    "stars": 10581
+  },
+  "@turf/center-median": {
+    "downloads": 9592502,
+    "stars": 10581
+  },
+  "@turf/clusters-dbscan": {
+    "downloads": 9717543,
+    "stars": 10581
+  },
+  "@turf/distance-weight": {
+    "downloads": 7350661,
+    "stars": 10581
+  },
+  "@turf/line-chunk": {
+    "downloads": 9697683,
+    "stars": 10581
+  },
+  "@turf/standard-deviational-ellipse": {
+    "downloads": 9587307,
+    "stars": 10581
+  },
+  "bit-twiddle": {
+    "downloads": 5590306,
+    "stars": 55
+  },
+  "bn.js": {
+    "downloads": 347017465,
+    "stars": 1231
+  },
+  "cron-converter": {
+    "downloads": 214104,
+    "stars": 60
+  },
+  "cronosjs": {
+    "downloads": 357569,
+    "stars": 37
+  },
+  "@formulajs/formulajs": {
+    "downloads": 3628833,
+    "stars": 825
+  },
+  "vscode-css-languageservice": {
+    "downloads": 32937885,
+    "stars": 391
+  },
+  "vscode-html-languageservice": {
+    "downloads": 32195840,
+    "stars": 285
+  },
+  "@dagrejs/dagre": {
+    "downloads": 42742805,
+    "stars": 5890
+  },
+  "vis-data": {
+    "downloads": 4895375,
+    "stars": 124
+  },
+  "arquero": {
+    "downloads": 390915,
+    "stars": 1555
+  },
+  "parse-duration": {
+    "downloads": 6894542,
+    "stars": 346
+  },
+  "wgpu-matrix": {
+    "downloads": 1760284,
+    "stars": 488
+  },
+  "parse-ms": {
+    "downloads": 289144503,
+    "stars": 124
+  },
+  "@tonaljs/key": {
+    "downloads": 221117,
+    "stars": 4306
+  },
+  "motion-utils": {
+    "downloads": 287977887,
+    "stars": 37009
+  },
+  "playcanvas": {
+    "downloads": 829808,
+    "stars": 17543
+  },
+  "motion-dom": {
+    "downloads": 290680134,
+    "stars": 37010
+  },
+  "@tonaljs/voice-leading": {
+    "downloads": 97437,
+    "stars": 4306
+  },
+  "@turf/bbox-polygon": {
+    "downloads": 12114779,
+    "stars": 10582
+  },
+  "@stdlib/array-base-incrspace": {
+    "downloads": 5773,
+    "stars": 1
+  },
+  "@stdlib/array-base-linspace2d": {
+    "downloads": 60,
+    "stars": 0
+  },
+  "@ant-design/fast-color": {
+    "downloads": 22223103,
+    "stars": 23
+  },
+  "tex-linebreak": {
+    "downloads": 8004,
+    "stars": 201
+  },
+  "d3-geo-projection": {
+    "downloads": 20874163,
+    "stars": 1159
+  },
+  "@turf/meta": {
+    "downloads": 54484356,
+    "stars": 10582
+  },
+  "@stdlib/array-base-cuany-by-right": {
+    "downloads": 58,
+    "stars": 1
+  },
+  "data-forge": {
+    "downloads": 131837,
+    "stars": 1391
+  },
+  "@material/material-color-utilities": {
+    "downloads": 3786331,
+    "stars": 2330
+  },
+  "zrender": {
+    "downloads": 49278012,
+    "stars": 6319
+  },
+  "@turf/helpers": {
+    "downloads": 80546914,
+    "stars": 10582
+  },
+  "colorjs.io": {
+    "downloads": 70819933,
+    "stars": 2336
+  },
+  "@ctrl/tinycolor": {
+    "downloads": 32860245,
+    "stars": 615
+  },
+  "@react-pdf/textkit": {
+    "downloads": 44408577,
+    "stars": 16878
+  },
+  "fabric": {
+    "downloads": 6039356,
+    "stars": 31597
+  },
+  "remotion": {
+    "downloads": 17281290,
+    "stars": 80453
+  },
+  "@floating-ui/core": {
+    "downloads": 635614561,
+    "stars": 32984
+  },
+  "@tonaljs/chord": {
+    "downloads": 381210,
+    "stars": 4306
+  },
+  "humanize-duration": {
+    "downloads": 18663337,
+    "stars": 1732
+  },
+  "@stdlib/stats-incr-mprod": {
+    "downloads": 561,
+    "stars": 2
+  },
+  "@stdlib/array-base-last-index-of-same-value": {
+    "downloads": 65,
+    "stars": 0
+  },
+  "@flatten-js/core": {
+    "downloads": 446268,
+    "stars": 657
+  },
+  "@univerjs/engine-formula": {
+    "downloads": 3909396,
+    "stars": 32698
+  },
+  "slate": {
+    "downloads": 20487126,
+    "stars": 31762
+  },
+  "@stdlib/array-base-cusome": {
+    "downloads": 62,
+    "stars": 1
+  },
+  "to-words": {
+    "downloads": 872173,
+    "stars": 139
+  },
+  "numfmt": {
+    "downloads": 4151140,
+    "stars": 71
+  },
+  "@tonaljs/rhythm-pattern": {
+    "downloads": 90791,
+    "stars": 4306
+  },
+  "vexflow": {
+    "downloads": 474596,
+    "stars": 281
+  },
+  "solarlunar": {
+    "downloads": 24798,
+    "stars": 247
+  },
+  "opensheetmusicdisplay": {
+    "downloads": 993310,
+    "stars": 2055
+  },
+  "@tonaljs/harmony": {
+    "downloads": 208,
+    "stars": 4306
+  },
+  "@padmaj/duration": {
+    "downloads": 70,
+    "stars": 0
+  },
+  "@ember/string": {
+    "downloads": 919866,
+    "stars": 4
+  },
+  "titleize": {
+    "downloads": 12857987,
+    "stars": 54
+  },
+  "@hebcal/hdate": {
+    "downloads": 679905,
+    "stars": 4
+  },
+  "scribbletune": {
+    "downloads": 6662,
+    "stars": 3789
+  },
+  "tyme4ts": {
+    "downloads": 88997,
+    "stars": 529
+  },
+  "@devhaven/unit-conversion": {
+    "downloads": 195,
+    "stars": 4
+  },
+  "@turf/boolean-crosses": {
+    "downloads": 9924502,
+    "stars": 10582
+  },
+  "@turf/nearest-point-to-line": {
+    "downloads": 11102380,
+    "stars": 10582
+  },
+  "@full-ui/headless-calendar": {
+    "downloads": 3310976,
+    "stars": 20846
+  },
+  "fullcalendar": {
+    "downloads": 1710094,
+    "stars": 20846
+  },
+  "@rc-component/picker": {
+    "downloads": 9240400,
+    "stars": 306
+  },
+  "antd": {
+    "downloads": 23657624,
+    "stars": 100672
+  },
+  "element-plus": {
+    "downloads": 4008918,
+    "stars": 27903
+  },
+  "@mui/x-data-grid": {
+    "downloads": 20156760,
+    "stars": 5895
+  },
+  "@mui/x-date-pickers": {
+    "downloads": 32534130,
+    "stars": 5895
+  },
+  "quasar": {
+    "downloads": 2561566,
+    "stars": 27200
+  },
+  "@mui/material": {
+    "downloads": 64677905,
+    "stars": 99515
+  },
+  "naive-ui": {
+    "downloads": 1002480,
+    "stars": 18648
+  },
+  "@arco-design/web-react": {
+    "downloads": 407173,
+    "stars": 5791
+  },
+  "@douyinfe/semi-ui": {
+    "downloads": 164134,
+    "stars": 10854
+  },
+  "ng-zorro-antd": {
+    "downloads": 1104906,
+    "stars": 9200
+  },
+  "primelocale": {
+    "downloads": 355864,
+    "stars": 131
+  },
+  "rsuite": {
+    "downloads": 845940,
+    "stars": 8700
+  },
+  "vant": {
+    "downloads": 766637,
+    "stars": 24431
+  },
+  "@marceloterreiro/flash-calendar": {
+    "downloads": 351391,
+    "stars": 1501
+  },
+  "@blueprintjs/datetime": {
+    "downloads": 611915,
+    "stars": 22302
+  },
+  "linq-to-typescript": {
+    "downloads": 22288,
+    "stars": 156
+  },
+  "radashi": {
+    "downloads": 1475861,
+    "stars": 968
+  },
+  "@philiprehberger/sorted-array": {
+    "downloads": 88,
+    "stars": 1
+  },
+  "@stdlib/stats-ranks": {
+    "downloads": 14756,
+    "stars": 2
+  },
+  "@stdlib/dstructs-linked-list": {
+    "downloads": 185,
+    "stars": 0
+  },
+  "@stdlib/ndarray-base-ctor": {
+    "downloads": 35146,
+    "stars": 3
+  },
+  "rambda": {
+    "downloads": 10598501,
+    "stars": 1760
+  },
+  "@thi.ng/transducers": {
+    "downloads": 140200,
+    "stars": 3845
+  },
+  "@stdlib/ndarray-base-find": {
+    "downloads": 150,
+    "stars": 0
+  },
+  "@stdlib/stats-strided-minsorted": {
+    "downloads": 782,
+    "stars": 0
+  },
+  "@stdlib/ndarray-base-broadcast-array-except-dimensions": {
+    "downloads": 265,
+    "stars": 0
+  },
+  "@thi.ng/dcons": {
+    "downloads": 82077,
+    "stars": 3845
+  },
+  "@tsdotnet/linq": {
+    "downloads": 2236,
+    "stars": 43
+  },
+  "itertools-ts": {
+    "downloads": 6537,
+    "stars": 93
+  },
+  "@thi.ng/arrays": {
+    "downloads": 2736101,
+    "stars": 3845
+  },
+  "@thi.ng/heaps": {
+    "downloads": 8243,
+    "stars": 3845
+  },
+  "@thi.ng/geom-arc": {
+    "downloads": 7210,
+    "stars": 3845
+  },
+  "@thi.ng/color": {
+    "downloads": 32213,
+    "stars": 3845
+  },
+  "@thi.ng/grid-iterators": {
+    "downloads": 7385,
+    "stars": 3845
+  },
+  "@thi.ng/geom-splines": {
+    "downloads": 7182,
+    "stars": 3845
+  },
+  "@thi.ng/units": {
+    "downloads": 6516,
+    "stars": 3845
+  },
+  "@stdlib/string-base-format-interpolate": {
+    "downloads": 5429689,
+    "stars": 1
+  },
+  "@stdlib/array-base-slice": {
+    "downloads": 31877,
+    "stars": 1
+  },
+  "@stdlib/array-bool": {
+    "downloads": 205159,
+    "stars": 2
+  },
+  "@stdlib/string-truncate-middle": {
+    "downloads": 333,
+    "stars": 3
+  },
+  "@kurkle/color": {
+    "downloads": 66181281,
+    "stars": 43
+  },
+  "@xyflow/system": {
+    "downloads": 103741908,
+    "stars": 39445
+  },
+  "@antv/g-math": {
+    "downloads": 2782359,
+    "stars": 1215
+  },
+  "@antv/scale": {
+    "downloads": 4582194,
+    "stars": 60
+  },
+  "@stdlib/array-to-circular-iterator": {
+    "downloads": 278,
+    "stars": 2
+  },
+  "@stdlib/iter-pipeline-thunk": {
+    "downloads": 264,
+    "stars": 1
+  },
+  "@stdlib/array-to-iterator": {
+    "downloads": 2862,
+    "stars": 1
+  },
+  "@stdlib/array-base-dedupe": {
+    "downloads": 130,
+    "stars": 1
+  },
+  "@stdlib/iter-replicate-by": {
+    "downloads": 269,
+    "stars": 1
+  },
+  "@stdlib/iter-unitspace": {
+    "downloads": 222,
+    "stars": 2
+  },
+  "@stdlib/ndarray-base-remove-singleton-dimensions": {
+    "downloads": 205,
+    "stars": 1
+  },
+  "@stdlib/ndarray-base-expand-dimensions": {
+    "downloads": 219,
+    "stars": 1
+  },
+  "@stdlib/stats-incr-mmin": {
+    "downloads": 1263,
+    "stars": 1
+  },
+  "@stdlib/array-base-one-to": {
+    "downloads": 1470,
+    "stars": 1
+  },
+  "two.js": {
+    "downloads": 81274,
+    "stars": 9113
+  },
+  "ol": {
+    "downloads": 5089327,
+    "stars": 12715
+  },
+  "@turf/bezier-spline": {
+    "downloads": 9463570,
+    "stars": 10582
+  },
+  "@thi.ng/date": {
+    "downloads": 3486,
+    "stars": 3845
+  },
+  "@thi.ng/dsp": {
+    "downloads": 5113,
+    "stars": 3845
+  },
+  "@thi.ng/pixel": {
+    "downloads": 6180,
+    "stars": 3845
+  },
+  "@thi.ng/strings": {
+    "downloads": 105417,
+    "stars": 3845
+  },
+  "@thi.ng/geom-hull": {
+    "downloads": 8233,
+    "stars": 3845
+  },
+  "@thi.ng/geom": {
+    "downloads": 8337,
+    "stars": 3845
+  },
+  "@thi.ng/ramp": {
+    "downloads": 7475,
+    "stars": 3845
+  },
+  "@thi.ng/math": {
+    "downloads": 136602,
+    "stars": 3845
+  },
+  "@biggora/unit-converter": {
+    "downloads": 56,
+    "stars": 1
+  },
+  "@thi.ng/geom-poly-utils": {
+    "downloads": 7567,
+    "stars": 3845
+  },
+  "@thi.ng/text-canvas": {
+    "downloads": 8737,
+    "stars": 3845
+  },
+  "pixi.js": {
+    "downloads": 8692719,
+    "stars": 49193
+  },
+  "@stdlib/blas-base-drotg": {
+    "downloads": 132,
+    "stars": 1
+  },
+  "@stdlib/math-base-special-ceil2": {
+    "downloads": 482,
+    "stars": 2
+  },
+  "@stdlib/math-base-special-maxn": {
+    "downloads": 650,
+    "stars": 1
+  },
+  "tone": {
+    "downloads": 1601646,
+    "stars": 15101
+  },
+  "@univerjs/core": {
+    "downloads": 4066544,
+    "stars": 32698
+  },
+  "@tonaljs/beat-map": {
+    "downloads": 243,
+    "stars": 4306
+  },
+  "@stdlib/blas-base-drotm": {
+    "downloads": 217,
+    "stars": 1
+  },
+  "@thi.ng/matrices": {
+    "downloads": 8527,
+    "stars": 3845
+  },
+  "@thi.ng/vectors": {
+    "downloads": 50455,
+    "stars": 3845
+  },
+  "@stdlib/string-truncate": {
+    "downloads": 302,
+    "stars": 3
+  },
+  "@thi.ng/geom-isec": {
+    "downloads": 11303,
+    "stars": 3845
+  },
+  "@thi.ng/geom-closest-point": {
+    "downloads": 11000,
+    "stars": 3845
+  },
+  "@thi.ng/distance": {
+    "downloads": 6853,
+    "stars": 3845
+  },
+  "lunar-typescript": {
+    "downloads": 469615,
+    "stars": 380
+  },
+  "@acus9345/tinydur": {
+    "downloads": 86,
+    "stars": 2
+  },
+  "@fastkit/duration": {
+    "downloads": 518,
+    "stars": 6
+  },
+  "@foxglove/rostime": {
+    "downloads": 486856,
+    "stars": 32
+  },
+  "timecode-boss": {
+    "downloads": 1945,
+    "stars": 8
+  },
+  "@math.gl/geometry": {
+    "downloads": 71392,
+    "stars": 73
+  },
+  "@thi.ng/porter-duff": {
+    "downloads": 6960,
+    "stars": 3845
   }
 }

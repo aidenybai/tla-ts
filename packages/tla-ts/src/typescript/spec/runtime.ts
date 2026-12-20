@@ -57,45 +57,56 @@ const DEFINITIONS = [
                                [kind |-> "rejection"]))`,
   `ThrowRejection(s, promise) ==
   ThrowValue(SetSlots(s, promise, [isHandled |-> TRUE]), Slots(s, promise).result)`,
-  `RunTasks(s) ==
-  LET ready == SelectSeq(s.tasks, LAMBDA task : IsReadyTask(s, task)) IN
-  IF ready = <<>> THEN Ok(s, Undefined)
-  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
-  THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"} THEN RunUnrefTasks(s, ready)
+  `RunTasks(s) == RunTasksSince(s, s, 0, 1)`,
+  `RunTasksSince(s, mark, count, power) ==
+  IF count = power
+  THEN IF s = mark THEN Assert(FALSE, "tla-ts can't end the step: " \\o TasksRepeatName(s) \\o " repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call")
+       ELSE RunTasksSince(s, s, 0, 2 * power)
+  ELSE LET ready == SelectSeq(s.tasks, LAMBDA task : IsReadyTask(s, task)) IN
+  IF ready = <<>> THEN Ok(s, Undefined) ELSE
+  LET stop == TasksStop(s, ready) IN IF stop # <<>> THEN stop[1] ELSE
+  LET first == CHOOSE i \\in DOMAIN s.tasks : IsReadyTask(s, s.tasks[i]) /\\ \\A j \\in 1..(i - 1) : ~IsReadyTask(s, s.tasks[j])
+      task == s.tasks[first]
+      rest == SubSeq(s.tasks, 1, first - 1) \\o SubSeq(s.tasks, first + 1, Len(s.tasks))
+      r == RunTask([s EXCEPT !.tasks = IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" THEN StaleTasks(rest) ELSE rest, !.task = [kind |-> "timer"]], task)
+  IN IF IsAbrupt(r) THEN r ELSE
+  LET j == RunJobs([r.s EXCEPT !.task = s.task]) IN IF IsAbrupt(j) THEN j ELSE
+  LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasksSince(u.s, mark, count + 1, power)`,
+  // Node fires an unref'd timer only while a ref'd task keeps it running, so tla-ts marks one that waits past another task.
+  `TasksStop(s, ready) ==
+  IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
+  THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"}
+       THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
+            THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
+            ELSE <<>>
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
        THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
        THEN Assert(FALSE, "tla-ts can't tell when Node delivers a MessagePort's message among its timers and immediates")
        ELSE Assert(FALSE, "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides")
-  ELSE IF ready[1].kind = "unrefTimer" THEN RunUnrefTasks(s, ready)
+  ELSE IF ready[1].kind = "unrefTimer"
+  THEN IF \\A i \\in DOMAIN ready : ready[i].isFresh THEN <<Ok(s, Undefined)>>
+       ELSE Assert(FALSE, "tla-ts can't tell whether Node fires the timer of AbortSignal.timeout before it exits, which its clock decides")
   ELSE IF \\E i \\in DOMAIN ready : ready[1].kind = "message" /\\ ready[i].port # ready[1].port
   THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first")
-  ELSE RunFirstTask(s, FALSE)`,
-  // Node fires an unref'd timer only while a ref'd task keeps it running, so tla-ts marks one that waits past another task.
-  `RunUnrefTasks(s, ready) ==
-  IF \\A i \\in DOMAIN ready : ready[i].kind = "unrefTimer"
-  THEN IF \\A i \\in DOMAIN ready : ready[i].isFresh THEN Ok(s, Undefined)
-       ELSE Assert(FALSE, "tla-ts can't tell whether Node fires the timer of AbortSignal.timeout before it exits, which its clock decides")
-  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
-  THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
-  ELSE RunFirstTask(s, TRUE)`,
-  `RunFirstTask(s, isStale) ==
-  LET first == CHOOSE i \\in DOMAIN s.tasks : IsReadyTask(s, s.tasks[i]) /\\ \\A j \\in 1..(i - 1) : ~IsReadyTask(s, s.tasks[j])
-      task == s.tasks[first]
-      rest == SubSeq(s.tasks, 1, first - 1) \\o SubSeq(s.tasks, first + 1, Len(s.tasks))
-      r == RunTask([s EXCEPT !.tasks = IF isStale THEN StaleTasks(rest) ELSE rest, !.task = [kind |-> "timer"]], task)
-  IN IF IsAbrupt(r) THEN r ELSE
-  LET j == RunJobs([r.s EXCEPT !.task = s.task]) IN IF IsAbrupt(j) THEN j ELSE
-  LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasks(u.s)`,
+  ELSE <<>>`,
+  `TasksRepeatName(s) ==
+  LET task == Head(SelectSeq(s.tasks, LAMBDA t : IsReadyTask(s, t)))
+      d == IF "callback" \\in DOMAIN task THEN OrdinaryGetOwnProperty(O(s, task.callback), SV("name")) ELSE Absent
+  IN IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ d.value.value # <<>>
+     THEN "the tasks that start with a call of " \\o UnitsText(d.value.value)
+     ELSE "its tasks"`,
   `StaleTasks(tasks) == [i \\in DOMAIN tasks |-> IF tasks[i].kind = "unrefTimer" THEN [tasks[i] EXCEPT !.isFresh = FALSE] ELSE tasks[i]]`,
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,
   `RunTask(s, task) ==
   IF task.kind = "waiters" THEN Ok(ResolveWaiters(s, task.waiters, SV("ok")), Undefined) ELSE
-  IF task.kind # "message" THEN Call(s, task.callback, task.this, task.args) ELSE
-  LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessageEvent")]))
-      event == StoppingProxy(target.s, target.v, N("MessageEvent"), <<[trap |-> SV("get"), method |-> "messageEventGet", data |-> task.data]>>)
-  IN Call(event.s, PortField(s, task.port, SV("onmessage")), task.port, <<Val(event)>>)`,
+  LET r == IF task.kind # "message" THEN Call([s EXCEPT !.contextFrame = task.contextFrame], task.callback, task.this, task.args) ELSE
+           LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessageEvent")]))
+               event == StoppingProxy(target.s, target.v, N("MessageEvent"), <<[trap |-> SV("get"), method |-> "messageEventGet", data |-> task.data]>>)
+           IN Call([event.s EXCEPT !.contextFrame = PortField(s, task.port, SV("contextFrame"))],
+                   PortField(s, task.port, SV("onmessage")), task.port, <<Val(event)>>)
+  IN [r EXCEPT !.s.contextFrame = s.contextFrame]`,
   // An error that JS.tla throws with V8's message, which, as V8's, is the error's own property.
   `ThrowMessage(s, kind, units) ==
   LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind]))
@@ -207,7 +218,7 @@ const DEFINITIONS = [
              CASE e.kind = "method" -> DataDesc(e.value, TRUE, enumerable, TRUE)
                [] e.kind = "getter" -> AccessorDesc(e.get, Absent, enumerable, TRUE)
                [] OTHER -> AccessorDesc(Absent, e.set, enumerable, TRUE))
-  IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, e)`,
+  IN IF IsAbrupt(d) THEN d ELSE Ok(KeepNameLookup(d.s, home, r.s), e)`,
   `DefineElementsOn(s, home, elements) ==
   CASE elements = <<>> -> Ok(s, Empty)
     [] Len(elements) = 1 -> DefineElementOn(home, Ok(s, elements[1]), FALSE)
@@ -550,7 +561,7 @@ const DEFINITIONS = [
                                               p.isConstructor, p.name, s.realmId))
               IN Ok(a.s, a.v)
       target == CASE p.kind = "function" /\\ p.isConstructor -> HostPrototype(stop.s, Val(stop), p.name)
-                  [] p.kind = "function" -> stop
+                  [] p.kind \\in {"function", "Buffer"} -> stop
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
@@ -563,6 +574,9 @@ const DEFINITIONS = [
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
+                 [] p.kind = "Headers" -> HeadersConstructor(target.s)
+                 [] p.kind = "Response" -> ResponseConstructor(target.s)
+                 [] p.kind = "Buffer" -> HostBufferConstructor(target.s, Val(target))
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
@@ -742,6 +756,10 @@ const DEFINITIONS = [
   `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
   IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
+  `HostBufferConstructor(s, target) ==
+  LET toString == HostMethod(s, N("toString"), 3, FALSE, N("Buffer"), "bufferToString", Empty)
+      from == HostMethod(toString.s, N("from"), 3, FALSE, N("Buffer"), "bufferFrom", Val(toString))
+  IN StoppingProxy(from.s, target, N("Buffer"), <<[trap |-> SV("get"), method |-> "bufferGet", data |-> Val(from)]>>)`,
   `ThrowInvalidCharacter(s, message) ==
   LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
   IN ThrowValue(e.s, Val(e))`,
@@ -851,7 +869,8 @@ const DEFINITIONS = [
   IN StoppingProxy(withPort2.s, c.v, N("MessageChannel"), <<[trap |-> SV("get"), method |-> "messageChannelGet"]>>)`,
   `SetPortFields(s, target, peer) ==
   LET a == CreateDataProperty(s, target, SV("onmessage"), Null)
-      b == CreateDataProperty(a.s, target, SV("peer"), peer)
+      frame == CreateDataProperty(a.s, target, SV("contextFrame"), s.contextFrame)
+      b == CreateDataProperty(frame.s, target, SV("peer"), peer)
       c == CreateDataProperty(b.s, target, SV("started"), False)
   IN CreateDataProperty(c.s, target, SV("closed"), False).s`,
   `PortField(s, port, key) == OrdinaryGetOwnProperty(O(s, O(s, port).slots.target), key).value`,
@@ -935,10 +954,325 @@ const DEFINITIONS = [
       storage == Alloc(withResource.s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, <<>>, TRUE,
                                                      N("AsyncLocalStorage"), s.realmId))
       storageProxy == StoppingProxy(storage.s, storage.v, N("AsyncLocalStorage"),
-                                    <<[trap |-> SV("construct"), method |-> "asyncLocalStorageConstruct"]>>)
+                                    <<[trap |-> SV("construct"), method |-> "asyncLocalStorageConstruct"],
+                                      [trap |-> SV("get"), method |-> "asyncLocalStorageClassGet"]>>)
       withStorage == CreateDataProperty(storageProxy.s, Val(hooks), SV("AsyncLocalStorage"), Val(storageProxy))
       hooksProxy == StoppingProxy(withStorage.s, Val(hooks), N("async_hooks"), <<[trap |-> SV("get"), method |-> "asyncHooksGet"]>>)
   IN HoldModule(hooksProxy.s, 0, Val(hooksProxy))`,
+  `HeadersGuardName == [type |-> "private", id |-> -1, description |-> N("#guard")]`,
+  `HeadersListName == [type |-> "private", id |-> -2, description |-> N("#headersList")]`,
+  `HeadersTargetName == [type |-> "private", id |-> -3, description |-> N("#target")]`,
+  `HeadersKindName == [type |-> "private", id |-> -4, description |-> N("#kind")]`,
+  `HeadersIndexName == [type |-> "private", id |-> -5, description |-> N("#index")]`,
+  `HeadersConstructor(s) ==
+  LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "headers">>, 0, N("Headers"), TRUE, Empty, s.realmId))
+      p == OrdinaryObjectCreate(f.s, Intrinsic(s, "ObjectPrototype"))
+      d == DefinePropertyOrThrow(p.s, f.v, SV("prototype"), DataDesc(Val(p), FALSE, FALSE, FALSE))
+      c == DefinePropertyOrThrow(d.s, Val(p), SV("constructor"), DataDesc(f.v, TRUE, FALSE, TRUE))
+      methods == HeadersMethods(c.s, Val(p), <<<<"headersAppend", N("append"), 2>>, <<"headersDelete", N("delete"), 1>>, <<"headersGetValue", N("get"), 1>>,
+                                               <<"headersHas", N("has"), 1>>, <<"headersSet", N("set"), 2>>, <<"headersGetSetCookie", N("getSetCookie"), 0>>>>, FALSE)
+      inspect == NewSymbol(methods, SV("nodejs.util.inspect.custom"))
+      registered == [inspect.s EXCEPT !.symbolRegistry = Append(@, [key |-> SV("nodejs.util.inspect.custom"), symbol |-> inspect.v])]
+      custom == CreateBuiltinFunction(registered, <<"Module", "headersInspect">>, 2, N("[nodejs.util.inspect.custom]"), Empty)
+      withCustom == DefinePropertyOrThrow(custom.s, Val(p), inspect.v, DataDesc(Val(custom), TRUE, FALSE, TRUE))
+      iterator == OrdinaryObjectCreate(withCustom.s, Intrinsic(s, "IteratorPrototype"))
+      next == CreateBuiltinFunction(iterator.s, <<"Module", "headersNext">>, 0, N("next"), Empty)
+      withNext == DefinePropertyOrThrow(next.s, Val(iterator), SV("next"), DataDesc(Val(next), TRUE, TRUE, TRUE))
+      tag == DefinePropertyOrThrow(withNext.s, Val(iterator), SymToStringTag, DataDesc(SV("Headers Iterator"), FALSE, FALSE, TRUE))
+      mixin == HeadersMethods(tag.s, Val(p), <<<<"headersKeys", N("keys"), 0>>, <<"headersValues", N("values"), 0>>, <<"headersEntries", N("entries"), 0>>,
+                                                <<"headersForEach", N("forEach"), 1>>>>, TRUE)
+      entries == DefinePropertyOrThrow(mixin, Val(p), SymIterator, DataDesc(OwnDataValue(O(mixin, Val(p)), SV("entries")), TRUE, FALSE, TRUE))
+      withTag == DefinePropertyOrThrow(entries.s, Val(p), SymToStringTag, DataDesc(SV("Headers"), FALSE, FALSE, TRUE))
+  IN Ok(HiddenFields(withTag.s, s.hostHandler, <<<<SV("headersPrototype"), Val(p)>>, <<SV("headersIterator"), Val(iterator)>>>>), f.v)`,
+  `HeadersMethods(s, o, methods, isConstructor) ==
+  IF methods = <<>> THEN s ELSE
+  LET m == Head(methods)
+      f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", m[1]>>, m[3], m[2], FALSE, Empty, s.realmId))
+      made == IF isConstructor THEN MakeConstructor(f.s, f.v, TRUE, Empty) ELSE f.s
+  IN HeadersMethods(DefinePropertyOrThrow(made, o, Str(m[2]), DataDesc(f.v, TRUE, TRUE, TRUE)).s, o, Tail(methods), isConstructor)`,
+  `IsHeaders(s, v) == IsObject(v) /\\ PrivateElementFind(s, v, HeadersGuardName) # Empty`,
+  `IllegalInvocation(s) ==
+  LET a == Alloc(s, MakeObject(Obj(s.realm["TypeErrorPrototype"]), "error", [data |-> Empty, engine |-> "TypeError"]))
+      m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), SV("Illegal invocation"))
+      code == Set(m.s, a.v, SV("code"), SV("ERR_INVALID_THIS"), TRUE)
+  IN IF IsAbrupt(code) THEN code ELSE ThrowValue(code.s, a.v)`,
+  `HeadersNew(s, proto, guard) ==
+  LET o == Alloc(s, MakeObject(proto, "ordinary", [none |-> TRUE]))
+      list == Alloc(o.s, MakeObject(Null, "ordinary", [headersMap |-> <<>>, cookies |-> <<>>]))
+      withGuard == PrivateFieldAdd(list.s, o.v, HeadersGuardName, Str(guard))
+  IN ResultThen(o.v, PrivateFieldAdd(withGuard.s, o.v, HeadersListName, list.v))`,
+  `HeadersList(s, h) == O(s, PrivateElementFind(s, h, HeadersListName).value).slots`,
+  `HeadersListWith(s, h, map, cookies) ==
+  LET list == PrivateElementFind(s, h, HeadersListName).value
+  IN SetO(s, list, [O(s, list) EXCEPT !.slots = [headersMap |-> map, cookies |-> cookies]])`,
+  `HeaderFind(map, lower) == {i \\in DOMAIN map : map[i].lower = lower}`,
+  `HeadersListAppend(s, h, name, value) ==
+  LET list == HeadersList(s, h)
+      lower == HeaderLowercase(name)
+      found == HeaderFind(list.headersMap, lower)
+  IN HeadersListWith(s, h,
+       IF found = {} THEN Append(list.headersMap, [lower |-> lower, name |-> name, value |-> value])
+       ELSE [list.headersMap EXCEPT ![CHOOSE i \\in found : TRUE].value = @ \\o (IF lower = N("cookie") THEN N("; ") ELSE N(", ")) \\o value],
+       IF lower = N("set-cookie") THEN Append(list.cookies, value) ELSE list.cookies)`,
+  `HeadersListSet(s, h, name, value) ==
+  LET list == HeadersList(s, h)
+      lower == HeaderLowercase(name)
+      found == HeaderFind(list.headersMap, lower)
+      entry == [lower |-> lower, name |-> name, value |-> value]
+  IN HeadersListWith(s, h,
+       IF found = {} THEN Append(list.headersMap, entry) ELSE [list.headersMap EXCEPT ![CHOOSE i \\in found : TRUE] = entry],
+       IF lower = N("set-cookie") THEN <<value>> ELSE list.cookies)`,
+  `HeadersListDelete(s, h, lower) ==
+  LET list == HeadersList(s, h)
+  IN HeadersListWith(s, h, SelectSeq(list.headersMap, LAMBDA e : e.lower # lower), IF lower = N("set-cookie") THEN <<>> ELSE list.cookies)`,
+  `HeadersSorted(s, h) ==
+  LET list == HeadersList(s, h)
+      names == SortCodeUnits({list.headersMap[i].lower : i \\in DOMAIN list.headersMap})
+      value(name) == list.headersMap[CHOOSE i \\in DOMAIN list.headersMap : list.headersMap[i].lower = name].value
+  IN IF Len(list.cookies) <= 1 THEN [i \\in DOMAIN names |-> <<names[i], value(names[i])>>]
+     ELSE ConcatMap(names, LAMBDA name : IF name = N("set-cookie") THEN [j \\in DOMAIN list.cookies |-> <<name, list.cookies[j]>>] ELSE <<<<name, value(name)>>>>)`,
+  `HeadersEntriesList(s, h) ==
+  LET list == HeadersList(s, h)
+  IN ConcatMap(list.headersMap, LAMBDA e : IF e.lower = N("set-cookie") THEN [j \\in DOMAIN list.cookies |-> <<e.name, list.cookies[j]>>] ELSE <<<<e.name, e.value>>>>)`,
+  `IsHeaderName(units) ==
+  /\\ units # <<>>
+  /\\ \\A i \\in DOMAIN units : \\/ units[i] \\in 48..57 \\/ units[i] \\in 65..90 \\/ units[i] \\in 97..122
+                             \\/ units[i] \\in {33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 94, 95, 96, 124, 126}`,
+  `HeaderLowercase(units) == [i \\in DOMAIN units |-> IF units[i] \\in 65..90 THEN units[i] + 32 ELSE units[i]]`,
+  `HeaderValueNormalize(units) ==
+  LET kept == {i \\in DOMAIN units : units[i] \\notin {9, 10, 13, 32}}
+  IN IF kept = {} THEN <<>> ELSE SubSeq(units, CHOOSE i \\in kept : \\A j \\in kept : i <= j, CHOOSE i \\in kept : \\A j \\in kept : i >= j)`,
+  `HeaderInvalid(s, prefix, units, type) ==
+  ThrowMessage(s, "TypeError", prefix \\o N(": \\"") \\o units \\o N("\\" is an invalid header ") \\o type \\o N("."))`,
+  `HeadersArity(s, prefix, min, length) ==
+  ThrowMessage(s, "TypeError", prefix \\o N(": ") \\o IntUnits(min) \\o (IF min = 1 THEN N(" argument") ELSE N(" arguments")) \\o N(" required, but")
+                               \\o (IF length = 0 THEN <<>> ELSE N(" only")) \\o N(" ") \\o IntUnits(length) \\o N(" found."))`,
+  `ByteString(s, v, prefix, argument) ==
+  IF IsSymbol(v) THEN ThrowMessage(s, "TypeError", prefix \\o N(": ") \\o argument \\o N(" is a symbol, which cannot be converted to a ByteString."))
+  ELSE LET str == ToStr(s, v) IN
+  IF IsAbrupt(str) THEN str ELSE
+  LET units == Val(str).value
+      wide == {i \\in DOMAIN units : units[i] > 255}
+      i == CHOOSE i \\in wide : \\A j \\in wide : i <= j
+  IN IF wide = {} THEN str
+     ELSE ThrowMessage(str.s, "TypeError", N("Cannot convert argument to a ByteString because the character at index ") \\o IntUnits(i - 1)
+                                          \\o N(" has a value of ") \\o IntUnits(units[i]) \\o N(" which is greater than 255."))`,
+  `HeadersStringify(s, v) ==
+  CASE IsSymbol(v) -> N("Symbol(") \\o (IF s.syms[v.id] = Undefined THEN N("undefined") ELSE s.syms[v.id].value) \\o N(")")
+    [] IsString(v) -> <<34>> \\o v.value \\o <<34>>
+    [] v.type = "bigint" -> PrimitiveToUnits(v) \\o N("n")
+    [] OTHER -> PrimitiveToUnits(v)`,
+  `HeadersAppend(s, h, name, value, prefix, isAppend) ==
+  LET normal == HeaderValueNormalize(value) IN
+  IF ~IsHeaderName(name) THEN HeaderInvalid(s, prefix, name, N("name"))
+  ELSE IF \\E i \\in DOMAIN normal : normal[i] \\in {0, 10, 13} THEN HeaderInvalid(s, prefix, normal, N("value"))
+  ELSE Ok(IF isAppend THEN HeadersListAppend(s, h, name, normal) ELSE HeadersListSet(s, h, name, normal), Undefined)`,
+  `HeadersInit(s, init, prefix, argument) ==
+  IF ~IsObject(init)
+  THEN ThrowMessage(s, "TypeError", N("Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>."))
+  ELSE LET iterator == Get(s, init, SymIterator)
+           isProxy == O(s, init).class = "proxy"
+           entries == IF IsAbrupt(iterator) \\/ isProxy THEN iterator
+                      ELSE Get(iterator.s, HiddenGet(s, s.hostHandler, SV("headersPrototype")), SV("entries"))
+       IN CASE IsAbrupt(entries) -> entries
+            [] ~isProxy /\\ Val(iterator) = Val(entries) /\\ IsHeaders(entries.s, init) -> Ok(entries.s, HeadersEntriesList(entries.s, init))
+            [] IsCallable(entries.s, Val(iterator)) -> HeadersIterable(entries.s, init, Val(iterator), prefix, argument)
+            [] OTHER -> HeadersRecord(entries.s, init, prefix, argument)`,
+  `HeadersIterable(s, init, iterator, prefix, argument) ==
+  LET bind == Get(s, iterator, SV("bind"))
+      bound == CASE IsAbrupt(bind) -> bind
+                 [] ~IsCallable(bind.s, Val(bind)) -> ThrowMessage(bind.s, "TypeError", N("iterator.bind is not a function"))
+                 [] OTHER -> Call(bind.s, Val(bind), iterator, <<init>>)
+      method == CASE IsAbrupt(bound) -> bound
+                  [] ~IsCallable(bound.s, Val(bound)) -> Assert(FALSE, "tla-ts can't run Node's Headers on an iterator whose bind gives no function")
+                  [] OTHER -> Call(bound.s, Val(bound), Undefined, <<>>)
+  IN IF IsAbrupt(method) THEN method ELSE HeadersSequence(method.s, Val(method), prefix, argument, TRUE)`,
+  `HeadersElement(s, v, prefix, argument) ==
+  IF ~IsObject(v)
+  THEN ThrowMessage(s, "TypeError", prefix \\o N(": ") \\o argument \\o N(" (") \\o HeadersStringify(s, v) \\o N(") is not iterable."))
+  ELSE LET f == Get(s, v, SymIterator)
+           method == CASE IsAbrupt(f) -> f
+                       [] IsNullish(Val(f)) -> Ok(f.s, Undefined)
+                       [] ~IsCallable(f.s, Val(f)) -> ThrowMessage(f.s, "TypeError", N("V?.[Symbol.iterator] is not a function"))
+                       [] OTHER -> Call(f.s, Val(f), v, <<>>)
+       IN IF IsAbrupt(method) THEN method ELSE HeadersSequence(method.s, Val(method), prefix, argument, FALSE)`,
+  `HeadersSequence(s, method, prefix, argument, isOuter) ==
+  LET next == Get(s, method, SV("next")) IN
+  CASE method = Undefined -> ThrowMessage(s, "TypeError", prefix \\o N(": ") \\o argument \\o N(" is not iterable."))
+    [] ~IsObject(method) -> Assert(FALSE, "tla-ts can't run Node's Headers on an iterator that is a primitive")
+    [] IsAbrupt(next) -> next
+    [] ~IsCallable(next.s, Val(next)) -> ThrowMessage(next.s, "TypeError", prefix \\o N(": ") \\o argument \\o N(" is not iterable."))
+    [] OTHER -> HeadersSequenceStep(next.s, method, prefix, argument, isOuter, <<>>)`,
+  `HeadersSequenceStep(s, method, prefix, argument, isOuter, seq) ==
+  LET next == Get(s, method, SV("next"))
+      result == CASE IsAbrupt(next) -> next
+                  [] ~IsCallable(next.s, Val(next)) -> ThrowMessage(next.s, "TypeError", N("method.next is not a function"))
+                  [] OTHER -> Call(next.s, Val(next), method, <<>>)
+      done == IF IsAbrupt(result) \\/ ~IsObject(Val(result)) THEN result ELSE Get(result.s, Val(result), SV("done"))
+      value == IF IsAbrupt(done) \\/ ~IsObject(Val(result)) THEN done ELSE Get(done.s, Val(result), SV("value"))
+      index == argument \\o N("[") \\o IntUnits(Len(seq)) \\o N("]")
+      item == IF isOuter THEN HeadersElement(value.s, Val(value), prefix, index) ELSE ByteString(value.s, Val(value), prefix, index)
+  IN CASE IsAbrupt(value) -> value
+       [] ~IsObject(Val(result)) -> Assert(FALSE, "tla-ts can't run Node's Headers on an iterator whose next gives a primitive")
+       [] ToBooleanValue(Val(done)) -> Ok(value.s, seq)
+       [] IsAbrupt(item) -> item
+       [] OTHER -> HeadersSequenceStep(item.s, method, prefix, argument, isOuter, Append(seq, IF isOuter THEN Val(item) ELSE Val(item).value))`,
+  `HeadersRecord(s, init, prefix, argument) ==
+  LET result == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+      keys == OwnPropertyKeys(result.s, init)
+      filled == IF IsAbrupt(keys) THEN keys ELSE HeadersRecordKeys(keys.s, init, Val(result), Val(keys), prefix, argument, O(s, init).class = "proxy")
+      pairs == IF IsAbrupt(filled) THEN filled ELSE EnumerableOwnProperties(filled.s, Val(result), "pair")
+  IN IF IsAbrupt(pairs) THEN pairs ELSE Ok(pairs.s, [i \\in DOMAIN Val(pairs) |-> <<Val(pairs)[i][1].value, Val(pairs)[i][2].value>>])`,
+  `HeadersRecordKeys(s, init, result, keys, prefix, argument, isProxy) ==
+  IF keys = <<>> THEN Ok(s, result) ELSE
+  LET key == Head(keys)
+      desc == IF isProxy THEN GetOwnProperty(s, init, key) ELSE Ok(s, Empty)
+      name == HeadersStringify(s, key)
+      typedKey == IF IsAbrupt(desc) THEN desc ELSE ByteString(desc.s, key, prefix, IF isProxy THEN argument ELSE N("Key ") \\o name \\o N(" in ") \\o argument)
+      value == IF IsAbrupt(typedKey) THEN typedKey ELSE Get(typedKey.s, init, key)
+      typedValue == IF IsAbrupt(value) THEN value ELSE ByteString(value.s, Val(value), prefix, IF isProxy THEN argument ELSE argument \\o N("[") \\o name \\o N("]"))
+      set == IF IsAbrupt(typedValue) THEN typedValue ELSE Set(typedValue.s, result, Val(typedKey), Val(typedValue), TRUE)
+  IN CASE IsAbrupt(desc) -> desc
+       [] isProxy /\\ (Val(desc) = Absent \\/ Val(desc).enumerable # True) -> HeadersRecordKeys(desc.s, init, result, Tail(keys), prefix, argument, isProxy)
+       [] IsAbrupt(set) -> set
+       [] OTHER -> HeadersRecordKeys(set.s, init, result, Tail(keys), prefix, argument, isProxy)`,
+  `HeadersFill(s, h, list) ==
+  IF list = <<>> THEN Ok(s, h) ELSE
+  LET header == Head(list)
+      r == HeadersAppend(s, h, header[1], header[2], N("Headers.append"), TRUE)
+  IN IF Len(header) # 2
+     THEN ThrowMessage(s, "TypeError", N("Headers constructor: expected name/value pair to be length 2, found ") \\o IntUnits(Len(header)) \\o N("."))
+     ELSE IF IsAbrupt(r) THEN r ELSE HeadersFill(r.s, h, Tail(list))`,
+  `HeadersIterator(s, h, kind) ==
+  LET it == Alloc(s, MakeObject(HiddenGet(s, s.hostHandler, SV("headersIterator")), "ordinary", [none |-> TRUE]))
+      withTarget == PrivateFieldAdd(it.s, it.v, HeadersTargetName, h)
+      withKind == PrivateFieldAdd(withTarget.s, it.v, HeadersKindName, Str(kind))
+  IN ResultThen(it.v, PrivateFieldAdd(withKind.s, it.v, HeadersIndexName, IntV(0)))`,
+  `HasGlobalThis(s) ==
+  LET global == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("globalThis")) IN global # Absent /\\ IsDataDescriptor(global)`,
+  `IsIntrinsicSort(s) ==
+  LET d == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "ArrayPrototype")), SV("sort"))
+  IN d # Absent /\\ IsDataDescriptor(d) /\\ IsObject(d.value) /\\ O(s, d.value).class = "builtin" /\\ O(s, d.value).slots.id = <<"Array", "sort">>`,
+  `HeadersEach(s, it, fn, thisArg, h) ==
+  LET step == IteratorStepValue(s, it) IN
+  IF IsAbrupt(step) THEN step ELSE IF Val(step).done THEN Ok(step.s, Undefined)
+  ELSE IF ~IsObject(Val(step).value) THEN HostStop(N("Headers"))
+  ELSE LET pair == Val(step).value
+           key == Get(step.s, pair, SV("0"))
+           value == IF IsAbrupt(key) THEN key ELSE Get(key.s, pair, SV("1"))
+           call == IF IsAbrupt(value) THEN value ELSE Get(value.s, fn, SV("call"))
+           r == CASE IsAbrupt(call) -> call
+                  [] ~IsCallable(call.s, Val(call)) -> HostStop(N("Headers"))
+                  [] OTHER -> Call(call.s, Val(call), fn, <<thisArg, Val(value), Val(key), h>>)
+       IN IF IsAbrupt(r) THEN IteratorClose(r.s, Val(step).iterator, r.c) ELSE HeadersEach(r.s, Val(step).iterator, fn, thisArg, h)`,
+  `ResponseConstructor(s) ==
+  LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, N("Response"), TRUE, N("Response"), s.realmId))
+  IN StoppingProxy(f.s, f.v, N("Response"), <<[trap |-> SV("get"), method |-> "hostMethodGet", data |-> N("Response")],
+                                            [trap |-> SV("construct"), method |-> "responseConstruct"]>>)`,
+  `ResponseMethods(s) ==
+  IF HiddenGet(s, s.hostHandler, SV("responseMethods")) # Absent THEN s ELSE
+  LET methods == OrdinaryObjectCreate(s, Null)
+      text == CreateBuiltinFunction(methods.s, <<"Module", "responseText">>, 0, N("text"), Empty)
+      json == CreateBuiltinFunction(text.s, <<"Module", "responseJson">>, 0, N("json"), Empty)
+      target == Alloc(json.s, MakeObject(Null, "ordinary", [hostName |-> N("Response.prototype")]))
+      prototype == StoppingProxy(target.s, target.v, N("Response"),
+                                 <<[trap |-> SV("getPrototypeOf"), method |-> "hostGlobal", data |-> Intrinsic(s, "ObjectPrototype")]>>)
+      filled == HiddenFields(prototype.s, Val(methods), <<<<SV("text"), Val(text)>>, <<SV("json"), Val(json)>>, <<SV("prototype"), Val(prototype)>>>>)
+  IN HiddenSet(filled, s.hostHandler, SV("responseMethods"), Val(methods))`,
+  `ResponseInitGet(s, init, key) == IF IsNullish(init) THEN Ok(s, Undefined) ELSE Get(s, init, key)`,
+  `ResponseFromInit(s, body, init) ==
+  LET headers == ResponseInitGet(s, init, SV("headers"))
+      converted == CASE IsAbrupt(headers) -> headers
+                     [] Val(headers) = Undefined -> Ok(headers.s, <<>>)
+                     [] OTHER -> HeadersInit(headers.s, Val(headers), N("undefined"), N("undefined.headers"))
+      status == IF IsAbrupt(converted) THEN converted ELSE ResponseInitGet(converted.s, init, SV("status"))
+  IN IF IsAbrupt(status) THEN status
+     ELSE IF Val(status) # Undefined /\\ ~(IsNumber(Val(status)) /\\ Val(status).value.k = "int" /\\ Val(status).value.i \\in 0..65535)
+     THEN Assert(FALSE, "tla-ts can't convert a Response status other than an integer from 0 to 65535")
+     ELSE LET statusText == ResponseInitGet(status.s, init, SV("statusText"))
+              reason == CASE IsAbrupt(statusText) -> statusText
+                          [] Val(statusText) = Undefined -> Ok(statusText.s, EmptyStr)
+                          [] OTHER -> ByteString(statusText.s, Val(statusText), N("undefined"), N("undefined.statusText"))
+          IN IF IsAbrupt(reason) THEN reason
+             ELSE ResponseCreate(reason.s, body, IF Val(status) = Undefined THEN 200 ELSE Val(status).value.i, Val(reason).value, Val(converted))`,
+  `ResponseCreate(s, body, status, reason, headers) ==
+  LET h == HeadersNew(s, HiddenGet(s, s.hostHandler, SV("headersPrototype")), N("response"))
+      filled == HeadersFill(h.s, Val(h), headers)
+      typed == IF body = Null \\/ HeaderFind(HeadersList(filled.s, Val(h)).headersMap, N("content-type")) # {} THEN filled.s
+               ELSE HeadersListAppend(filled.s, Val(h), N("content-type"), N("text/plain;charset=UTF-8"))
+      target == Alloc(ResponseMethods(typed), MakeObject(Null, "ordinary", [hostName |-> N("Response")]))
+      held == HiddenFields(target.s, target.v, <<<<SV("status"), IntV(status)>>, <<SV("statusText"), Str(reason)>>, <<SV("headers"), Val(h)>>,
+                                                  <<SV("body"), body>>, <<SV("used"), False>>, <<SV("started"), False>>, <<SV("pending"), Undefined>>>>)
+      start == CreateBuiltinFunction(held, <<"Module", "responseStart">>, 0, <<>>, target.v)
+      queued == IF body = Null THEN held ELSE EnqueueJob(start.s, [kind |-> "microtask", callback |-> Val(start), contextFrame |-> s.contextFrame])
+  IN CASE status < 200 \\/ status > 599 -> ThrowMessage(s, "RangeError", N("init[\\"status\\"] must be in the range of 200 to 599, inclusive."))
+       [] \\E i \\in DOMAIN reason : ~(reason[i] = 9 \\/ reason[i] \\in 32..126 \\/ reason[i] \\in 128..255) -> ThrowMessage(s, "TypeError", N("Invalid statusText"))
+       [] IsAbrupt(filled) -> filled
+       [] body # Null /\\ status \\in {101, 204, 205, 304} ->
+            ThrowMessage(filled.s, "TypeError", N("Response constructor: Invalid response status code ") \\o IntUnits(status))
+       [] OTHER -> StoppingProxy(queued, target.v, N("Response"),
+                                 <<[trap |-> SV("get"), method |-> "responseGet"],
+                                   [trap |-> SV("getPrototypeOf"), method |-> "hostGlobal",
+                                    data |-> HiddenGet(queued, HiddenGet(queued, queued.hostHandler, SV("responseMethods")), SV("prototype"))]>>)`,
+  `ResponseDecode(units) ==
+  LET once == IF units # <<>> /\\ units[1] = 65279 THEN Tail(units) ELSE units
+  IN IF once # <<>> /\\ once[1] = 65279 THEN Tail(once) ELSE once`,
+  `ResponseSettle(s, units, isJson, resolve, reject) ==
+  LET text == Str(ResponseDecode(units))
+      json == Get(s, Intrinsic(s, "GlobalObject"), SV("JSON"))
+      parse == IF IsAbrupt(json) \\/ ~IsObject(Val(json)) THEN json ELSE Get(json.s, Val(json), SV("parse"))
+      value == CASE ~isJson -> Ok(s, text)
+                 [] IsAbrupt(parse) -> parse
+                 [] ~IsObject(Val(json)) \\/ ~IsCallable(parse.s, Val(parse)) -> Assert(FALSE, "tla-ts can't run Node's Response.json without a JSON.parse function")
+                 [] OTHER -> Call(parse.s, Val(parse), Val(json), <<text>>)
+  IN IF IsAbrupt(value) THEN Call(value.s, reject, Undefined, <<value.c.value>>) ELSE Call(value.s, resolve, Undefined, <<Val(value)>>)`,
+  `StorageMethods(s) ==
+  IF HiddenGet(s, s.hostHandler, SV("storageMethods")) # Absent THEN s ELSE
+  LET methods == OrdinaryObjectCreate(s, Null)
+      run == CreateBuiltinFunction(methods.s, <<"Module", "storageRun">>, 2, N("run"), Empty)
+      getStore == CreateBuiltinFunction(run.s, <<"Module", "storageGetStore">>, 0, N("getStore"), Empty)
+      enterWith == CreateBuiltinFunction(getStore.s, <<"Module", "storageEnterWith">>, 1, N("enterWith"), Empty)
+      exit == CreateBuiltinFunction(enterWith.s, <<"Module", "storageExit">>, 1, N("exit"), Empty)
+      disable == CreateBuiltinFunction(exit.s, <<"Module", "storageDisable">>, 0, N("disable"), Empty)
+      bind == CreateBuiltinFunction(disable.s, <<"Module", "storageBind">>, 1, N("bind"), Empty)
+      snapshot == CreateBuiltinFunction(bind.s, <<"Module", "storageSnapshot">>, 0, N("snapshot"), Empty)
+      filled == HiddenFields(snapshot.s, Val(methods), <<<<SV("run"), Val(run)>>, <<SV("getStore"), Val(getStore)>>,
+                                                         <<SV("enterWith"), Val(enterWith)>>, <<SV("exit"), Val(exit)>>,
+                                                         <<SV("disable"), Val(disable)>>, <<SV("bind"), Val(bind)>>,
+                                                         <<SV("snapshot"), Val(snapshot)>>>>)
+  IN HiddenSet(filled, s.hostHandler, SV("storageMethods"), Val(methods))`,
+  `StorageMethod(s, key) == HiddenGet(s, HiddenGet(s, s.hostHandler, SV("storageMethods")), key)`,
+  `IsStorage(s, v) == IsHostObject(s, v, N("AsyncLocalStorage"))`,
+  `FrameEntries(s, frame) == IF frame = Undefined THEN <<>> ELSE Val(CreateListFromArrayLike(s, HiddenGet(s, frame, SV("entries")), "all"))`,
+  `FrameIndex(entries, storage) == {i \\in DOMAIN entries : i % 2 = 1 /\\ entries[i] = storage}`,
+  `StoreOf(s, storage) ==
+  LET entries == FrameEntries(s, s.contextFrame)
+      found == FrameIndex(entries, storage)
+  IN IF found = {} THEN HiddenGet(s, O(s, storage).slots.target, SV("defaultValue")) ELSE entries[(CHOOSE i \\in found : TRUE) + 1]`,
+  `EnterWith(s, storage, data) ==
+  LET entries == FrameEntries(s, s.contextFrame)
+      found == FrameIndex(entries, storage)
+      list == CreateArrayFromList(s, IF found = {} THEN entries \\o <<storage, data>> ELSE [entries EXCEPT ![(CHOOSE i \\in found : TRUE) + 1] = data])
+      frame == OrdinaryObjectCreate(list.s, Null)
+  IN [HiddenSet(frame.s, Val(frame), SV("entries"), Val(list)) EXCEPT !.contextFrame = Val(frame)]`,
+  // Node's disable deletes the storage from the frame itself, which every job and task that holds the frame shares.
+  `DisableStorage(s, storage) ==
+  LET entries == FrameEntries(s, s.contextFrame)
+      kept == SelectSeq([i \\in DOMAIN entries |-> i], LAMBDA i : entries[i - ((i + 1) % 2)] # storage)
+      list == CreateArrayFromList(s, [i \\in DOMAIN kept |-> entries[kept[i]]])
+  IN IF FrameIndex(entries, storage) = {} THEN s ELSE HiddenSet(list.s, s.contextFrame, SV("entries"), Val(list))`,
+  `StorageRun(s, storage, data, fn, args) ==
+  LET prior == StoreOf(s, storage) IN
+  IF ~IsCallable(s, fn) THEN Assert(FALSE, "tla-ts can't throw V8's TypeError for a callback of AsyncLocalStorage's run that isn't a function")
+  ELSE IF SameValue(prior, data) THEN Call(s, fn, Null, args) ELSE
+  LET r == Call(EnterWith(s, storage, data), fn, Null, args) IN
+  IF IsExiting(r.s) THEN r ELSE [r EXCEPT !.s = EnterWith(r.s, storage, prior)]`,
+  `InContextFrame(s, frame, f, this, args) ==
+  LET r == Call([s EXCEPT !.contextFrame = frame], f, this, args) IN [r EXCEPT !.s.contextFrame = s.contextFrame]`,
+  `StorageBound(s, fn, length, name) ==
+  LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, length, N("bound"), TRUE, name, s.realmId))
+      held == HiddenFields(f.s, f.v, <<<<SV("fn"), fn>>, <<SV("contextFrame"), s.contextFrame>>>>)
+  IN StoppingProxy(held, f.v, name, <<[trap |-> SV("get"), method |-> "storageBoundGet", data |-> name], [trap |-> SV("apply"), method |-> "storageBound"]>>)`,
   `BuiltinModule(s, k, name, allowed, isFunction) ==
   IF k \\in DOMAIN s.required THEN Get(s, s.required[k].module, SV("exports")) ELSE
   LET target == IF isFunction
@@ -994,7 +1328,8 @@ const DEFINITIONS = [
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
   ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
-  ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
+  ELSE IF id \\in {SV("node:stream"), SV("stream")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets
+  THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
   ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
   ELSE IF ~IsString(id) THEN Assert(FALSE, "tla-ts can't require a module other than a file that a string names")
   ELSE IF id.value \\in ModuleNode(referrer).missing THEN RequireNotFound(s, referrer, id.value)
@@ -1266,8 +1601,46 @@ const STACK_DEFINITIONS = [
        [] o.class = "function" /\\ "naming" \\in DOMAIN o.slots.body ->
             IF o.slots.body.naming.naming \\in {"instanceInit", "staticInit"} THEN o.slots.body.naming.sfi
             ELSE IF isString /\\ (d.value.value # <<>> \\/ o.slots.body.naming.naming # "anonymous") THEN d.value.value
-            ELSE LiteralName(o.slots.body.naming)
+            ELSE DebugName(s, f)
        [] OTHER -> Assert(FALSE, "tla-ts can't tell the name V8 gives this function")`,
+  // V8 reads the "name" property instead of the inferred name once the function's map leaves its fast path (JSFunction::GetDebugName).
+  `DebugName(s, f) ==
+  LET o == O(s, f)
+      read == DataOnChain(s, f, SV("name"))
+      isRead == read # Absent /\\ IsString(read)
+      lookup == IF "nameLookup" \\in DOMAIN o.slots THEN o.slots.nameLookup
+                ELSE IF Len(SelectSeq(o.keys, IsAddedFunctionKey)) >= 16 THEN "unknown" ELSE "fast"
+  IN IF lookup = "slow" THEN (IF isRead THEN read.value ELSE LiteralName(o.slots.body.naming))
+     ELSE IF lookup = "fast" \\/ (isRead /\\ read.value = LiteralName(o.slots.body.naming)) THEN LiteralName(o.slots.body.naming)
+     ELSE Assert(FALSE, "tla-ts can't tell whether V8 still names this function by the name it infers")`,
+  `IsAddedFunctionKey(k) == k \\notin {SV("length"), SV("name"), SV("prototype"), SV("arguments"), SV("caller")}`,
+  // V8 can make a prototype's map fast again on any later property access, so only "slow" is settled.
+  `MarkNameLookup(s, f, lookup) ==
+  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN s ELSE
+  LET current == IF "nameLookup" \\in DOMAIN O(s, f).slots THEN O(s, f).slots.nameLookup ELSE "fast" IN
+  IF current = "prototype" \\/ (lookup = "unknown" /\\ current = "slow") THEN s
+  ELSE SetO(s, f, [O(s, f) EXCEPT !.slots = [nameLookup |-> lookup] @@ @])`,
+  // V8 keeps the fast path through a class's methods (ClassBoilerplate) and Object.freeze or Object.seal (integrity level transitions).
+  `KeepNameLookup(s, f, before) ==
+  IF O(s, f).class # "function" THEN s
+  ELSE IF "nameLookup" \\in DOMAIN O(before, f).slots THEN SetO(s, f, [O(s, f) EXCEPT !.slots.nameLookup = O(before, f).slots.nameLookup])
+  ELSE IF "nameLookup" \\in DOMAIN O(s, f).slots THEN SetO(s, f, [O(s, f) EXCEPT !.slots = [field \\in DOMAIN @ \\ {"nameLookup"} |-> @[field]]])
+  ELSE s`,
+  // A "name", "length" or "prototype" that V8 keeps as an AccessorInfo runs its setter unless the define changes nothing (JSReceiver::ValidateAndApplyPropertyDescriptor).
+  `FunctionDefined(s, f, k, d, current) ==
+  IF current = Absent \\/ (d.value = Absent /\\ ~IsAttributeChange(d, current)) THEN s
+  ELSE IF k \\in {SV("name"), SV("length")} THEN MarkNameLookup(s, f, "slow")
+  ELSE IF k = SV("prototype") /\\ IsDataDescriptor(current) THEN
+    MarkNameLookup(IF IsAttributeChange(d, current) THEN MarkNameLookup(s, f, "unknown") ELSE s,
+                   IF d.value = Absent THEN current.value ELSE d.value, "prototype")
+  ELSE IF IsAccessorDescriptor(current) \\/ IsAccessorDescriptor(d) THEN MarkNameLookup(s, f, "unknown")
+  ELSE s`,
+  `IsAttributeChange(d, current) ==
+  \\/ d.enumerable # Absent /\\ d.enumerable # current.enumerable
+  \\/ d.configurable # Absent /\\ d.configurable # current.configurable
+  \\/ d.writable # Absent /\\ d.writable # current.writable
+  \\/ d.get # Absent /\\ (current.get = Absent \\/ ~SameValue(d.get, current.get))
+  \\/ d.set # Absent /\\ (current.set = Absent \\/ ~SameValue(d.set, current.set))`,
   // The name of a function's literal, or the name V8 infers for it (SharedFunctionInfo::DebugName).
   `LiteralName(naming) ==
   IF naming.sfi # <<>> THEN naming.sfi
@@ -1459,6 +1832,48 @@ const HOST_PATCHES = [
   ...REGEXP_PATCHES,
   { name: "ParseDate", from: "ParseDate(u) ==", to: "ParseSpecDate(u) ==" },
   {
+    name: "SetPrototypeOf",
+    from: "ELSE Ok(SetO(s, v, [o EXCEPT !.proto = proto]), True)",
+    to: `ELSE Ok(MarkNameLookup(SetO(s, v, [o EXCEPT !.proto = proto]), proto, "prototype"), True)`,
+  },
+  {
+    name: "ObjectBuiltin",
+    from: "ELSE LET o == OrdinaryObjectCreate(s, a1) IN",
+    to: `ELSE LET o == OrdinaryObjectCreate(MarkNameLookup(s, a1, "prototype"), a1) IN`,
+  },
+  {
+    name: "OrdinaryDefineOwnProperty",
+    from: "IN Ok(SetO(s, v, r.o), Bool(r.ok))",
+    to: `IN Ok(IF o.class = "function" /\\ r.ok THEN FunctionDefined(SetO(s, v, r.o), v, k, d, OrdinaryGetOwnProperty(o, k)) ELSE SetO(s, v, r.o), Bool(r.ok))`,
+  },
+  {
+    name: "OrdinaryDelete",
+    from: "ELSE IF Val(r).configurable = True THEN Ok(SetO(r.s, v, DropProp(O(r.s, v), k)), True)",
+    to: `ELSE IF Val(r).configurable = True THEN
+    LET dropped == SetO(r.s, v, DropProp(O(r.s, v), k)) IN
+    Ok(IF O(r.s, v).class = "function" /\\ PropBucket(k) = NamedBucket THEN MarkNameLookup(dropped, v, "slow") ELSE dropped, True)`,
+  },
+  {
+    name: "DefineMethodProperty",
+    from: "IF IsAbrupt(d) THEN d ELSE Ok(d.s, Empty)",
+    to: "IF IsAbrupt(d) THEN d ELSE Ok(KeepNameLookup(d.s, obj, s), Empty)",
+  },
+  {
+    name: "MethodDefinitionThen",
+    from: "IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, Empty)",
+    to: "IN IF IsAbrupt(d) THEN d ELSE Ok(KeepNameLookup(d.s, obj, s1), Empty)",
+  },
+  {
+    name: "DefineElementThen",
+    from: "IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, e)",
+    to: "IN IF IsAbrupt(d) THEN d ELSE Ok(KeepNameLookup(d.s, home, r.s), e)",
+  },
+  {
+    name: "SetIntegrityLevel",
+    from: "IF IsAbrupt(r) THEN r ELSE Ok(r.s, True)",
+    to: "IF IsAbrupt(r) THEN r ELSE Ok(KeepNameLookup(r.s, v, s), True)",
+  },
+  {
     name: "LocalTime",
     from: "LocalTime(t) == t",
     to: `LocalTime(t) == IF HostRealmFact("isUtc") THEN t ELSE ${LOCAL_TIME_STOP}`,
@@ -1630,10 +2045,11 @@ const HOST_PATCHES = [
                                                 /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(1), Arg(args, 2).value)))
          THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times")
          ELSE IF s.hostHandler = Empty
-         THEN Ok([s EXCEPT !.tasks = Append(@, [kind |-> "timer", callback |-> Arg(args, 1), this |-> Undefined, args |-> Rest(args, 3)])], Undefined)
+         THEN Ok([s EXCEPT !.tasks = Append(@, [kind |-> "timer", callback |-> Arg(args, 1), this |-> Undefined, args |-> Rest(args, 3), contextFrame |-> s.contextFrame])], Undefined)
          ELSE LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("Timeout")]))
                   timeout == ProxyCreate(target.s, target.v, s.hostHandler)
-              IN Ok([timeout.s EXCEPT !.tasks = Append(@, [kind |-> "timer", callback |-> Arg(args, 1), this |-> Val(timeout), args |-> Rest(args, 3)])],
+              IN Ok([timeout.s EXCEPT !.tasks = Append(@, [kind |-> "timer", callback |-> Arg(args, 1), this |-> Val(timeout), args |-> Rest(args, 3),
+                                                            contextFrame |-> s.contextFrame])],
                     Val(timeout))
     [] m = "gc" ->`,
   },
@@ -1729,6 +2145,16 @@ const HOST_PATCHES = [
   ELSE IF job.kind = "thenable" THEN`,
   },
   {
+    name: "AddPromiseReactions",
+    from: `handler |-> IF IsCallable(s, handler) THEN handler ELSE Empty]`,
+    to: `handler |-> IF IsCallable(s, handler) THEN handler ELSE Empty, contextFrame |-> s.contextFrame]`,
+  },
+  {
+    name: "ResolvePromiseWith",
+    from: `[kind |-> "thenable", promise |-> promise, thenable |-> resolution, then |-> Val(then)]`,
+    to: `[kind |-> "thenable", promise |-> promise, thenable |-> resolution, then |-> Val(then), contextFrame |-> then.s.contextFrame]`,
+  },
+  {
     name: "RunJob",
     from: `        r == Call(fns.s, job.then, job.thenable, <<fns.resolve, fns.reject>>)
     IN IF IsAbrupt(r) THEN Call(r.s, fns.reject, Undefined, <<r.c.value>>) ELSE r
@@ -1745,7 +2171,12 @@ const HOST_PATCHES = [
   {
     name: "RunJobs",
     from: `IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)`,
-    to: `IF IsAbrupt(r) THEN r ELSE RunJobs([r.s EXCEPT !.task = s.task])`,
+    to: `IF IsAbrupt(r) THEN r ELSE RunJobs([r.s EXCEPT !.task = s.task, !.contextFrame = s.contextFrame])`,
+  },
+  {
+    name: "RunJobs",
+    from: `RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs))`,
+    to: `RunJob([s EXCEPT !.jobs = Tail(@), !.contextFrame = IF Head(s.jobs).kind = "reaction" THEN Head(s.jobs).reaction.contextFrame ELSE Head(s.jobs).contextFrame], Head(s.jobs))`,
   },
   {
     name: "ThrowError",
@@ -1890,7 +2321,7 @@ const HOST_PATCHES = [
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
          ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("queueMicrotask"))
-         ELSE Ok(EnqueueJob(list.s, [kind |-> "microtask", callback |-> Arg(Val(list), 1)]), Undefined)
+         ELSE Ok(EnqueueJob(list.s, [kind |-> "microtask", callback |-> Arg(Val(list), 1), contextFrame |-> list.s.contextFrame]), Undefined)
     [] m \\in {"atob", "btoa"} ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
@@ -1904,7 +2335,7 @@ const HOST_PATCHES = [
          LET target == Alloc(list.s, MakeObject(Null, "ordinary", [hostName |-> N("Immediate")]))
              immediate == ProxyCreate(target.s, target.v, s.hostHandler)
          IN Ok([immediate.s EXCEPT !.tasks = Append(@, [kind |-> "immediate", callback |-> Arg(Val(list), 1), this |-> Val(immediate),
-                                                        args |-> Rest(Val(list), 2)])], Val(immediate))
+                                                        args |-> Rest(Val(list), 2), contextFrame |-> s.contextFrame])], Val(immediate))
     [] m = "clearImmediate" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
              immediate == Arg(Val(list), 1)
@@ -1916,7 +2347,12 @@ const HOST_PATCHES = [
     [] m = "replaceableSet" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list ELSE Ok(SetO(list.s, data, [O(list.s, data) EXCEPT !.slots.value = Arg(Val(list), 1)]), Undefined)
-    [] m = "hostMethodGet" -> IF Arg(args, 2) \\notin {SV("name"), SV("length")} THEN HostStop(data) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "hostMethodGet" ->
+         CASE Arg(args, 2) = SymHasInstance -> Get(s, Intrinsic(s, "FunctionPrototype"), SymHasInstance)
+           [] data = N("Response") /\\ Arg(args, 2) = SV("prototype") ->
+                LET methods == ResponseMethods(s) IN Ok(methods, HiddenGet(methods, HiddenGet(methods, methods.hostHandler, SV("responseMethods")), SV("prototype")))
+           [] Arg(args, 2) \\notin {SV("name"), SV("length")} -> HostStop(data)
+           [] OTHER -> Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "performanceNow" ->
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
          THEN HostStop(N("performance.now")) ELSE ClockRead(s, "perf")
@@ -1925,6 +2361,122 @@ const HOST_PATCHES = [
                                   SV("group"), SV("groupCollapsed"), SV("groupEnd"), SV("createTask")}
          THEN Assert(FALSE, "tla-ts can't use the host's console other than to write primitives and createTask")
          ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "headers" ->
+         LET proto == GetPrototypeFromConstructor(s, nt, "ObjectPrototype")
+             h == IF IsAbrupt(proto) THEN proto ELSE HeadersNew(proto.s, Val(proto), N("none"))
+             init == IF IsAbrupt(h) \\/ Arg(args, 1) = Undefined THEN h ELSE HeadersInit(h.s, Arg(args, 1), N("Headers constructor"), N("init"))
+         IN CASE nt = Undefined -> ThrowMessage(s, "TypeError", N("Class constructor Headers cannot be invoked without 'new'"))
+              [] IsAbrupt(init) -> init
+              [] Arg(args, 1) = Undefined -> h
+              [] OTHER -> HeadersFill(init.s, Val(h), Val(init))
+    [] m = "headersForEach" /\\ Arg(args, 2) = Undefined /\\ ~HasGlobalThis(s) -> HostStop(N("Headers"))
+    [] m \\in {"headersKeys", "headersValues", "headersEntries", "headersForEach"} /\\ nt # Undefined ->
+         LET proto == GetPrototypeFromConstructor(s, nt, "ObjectPrototype") IN IF IsAbrupt(proto) THEN proto ELSE IllegalInvocation(proto.s)
+    [] m \\in {"headersAppend", "headersDelete", "headersGetValue", "headersHas", "headersSet", "headersGetSetCookie", "headersKeys", "headersValues",
+              "headersEntries", "headersForEach"} /\\ ~IsHeaders(s, this) -> IllegalInvocation(s)
+    [] m \\in {"headersAppend", "headersSet"} ->
+         LET prefix == IF m = "headersAppend" THEN N("Headers.append") ELSE N("Headers.set")
+             name == ByteString(s, Arg(args, 1), prefix, N("name"))
+             value == IF IsAbrupt(name) THEN name ELSE ByteString(name.s, Arg(args, 2), prefix, N("value"))
+         IN IF Len(args) < 2 THEN HeadersArity(s, prefix, 2, Len(args))
+            ELSE IF IsAbrupt(value) THEN value
+            ELSE HeadersAppend(value.s, this, Val(name).value, Val(value).value, prefix, m = "headersAppend")
+    [] m \\in {"headersDelete", "headersGetValue", "headersHas"} ->
+         LET prefix == CASE m = "headersDelete" -> N("Headers.delete") [] m = "headersGetValue" -> N("Headers.get") [] OTHER -> N("Headers.has")
+             name == ByteString(s, Arg(args, 1), prefix, N("name"))
+             lower == HeaderLowercase(Val(name).value)
+             map == HeadersList(name.s, this).headersMap
+             found == HeaderFind(map, lower)
+         IN CASE Len(args) < 1 -> HeadersArity(s, prefix, 1, 0)
+              [] IsAbrupt(name) -> name
+              [] ~IsHeaderName(Val(name).value) -> HeaderInvalid(name.s, prefix, Val(name).value, N("name"))
+              [] m = "headersDelete" -> Ok(IF found = {} THEN name.s ELSE HeadersListDelete(name.s, this, lower), Undefined)
+              [] m = "headersHas" -> Ok(name.s, Bool(found # {}))
+              [] found = {} -> Ok(name.s, Null)
+              [] OTHER -> Ok(name.s, Str(map[CHOOSE i \\in found : TRUE].value))
+    [] m = "headersGetSetCookie" ->
+         LET cookies == HeadersList(s, this).cookies
+             list == CreateArrayFromList(s, [i \\in DOMAIN cookies |-> Str(cookies[i])])
+             it == GetIterator(list.s, Val(list), "sync")
+             values == IF IsAbrupt(it) THEN it ELSE IteratorToList(it.s, Val(it), <<>>)
+         IN IF cookies = <<>> THEN CreateArrayFromList(s, <<>>)
+            ELSE IF IsAbrupt(values) THEN values ELSE CreateArrayFromList(values.s, Val(values))
+    [] m = "headersInspect" -> HostStop(N("Headers"))
+    [] m \\in {"headersKeys", "headersValues", "headersEntries"} ->
+         HeadersIterator(s, this, CASE m = "headersKeys" -> N("key") [] m = "headersValues" -> N("value") [] OTHER -> N("key+value"))
+    [] m = "headersForEach" ->
+         LET global == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("globalThis"))
+             it == HeadersIterator(s, this, N("key+value"))
+             record == GetIterator(it.s, Val(it), "sync")
+         IN CASE Len(args) < 1 -> HeadersArity(s, N("Headers.forEach"), 1, 0)
+              [] ~IsCallable(s, Arg(args, 1)) -> ThrowMessage(s, "TypeError", N("Failed to execute 'forEach' on 'Headers': parameter 1 is not of type 'Function'."))
+              [] IsAbrupt(record) -> record
+              [] OTHER -> HeadersEach(record.s, Val(record), Arg(args, 1), IF Arg(args, 2) = Undefined THEN global.value ELSE Arg(args, 2), this)
+    [] m = "headersNext" ->
+         LET target == PrivateElementFind(s, this, HeadersTargetName).value
+             kind == PrivateElementFind(s, this, HeadersKindName).value
+             index == PrivateElementFind(s, this, HeadersIndexName).value.value.i
+             values == HeadersSorted(s, target)
+             moved == PrivateSet(s, this, HeadersIndexName, IntV(index + 1)).s
+             entry == values[index + 1]
+         IN CASE ~IsObject(this) \\/ PrivateElementFind(s, this, HeadersTargetName) = Empty ->
+                   ThrowMessage(s, "TypeError", N("'next' called on an object that does not implement interface Headers Iterator."))
+              [] Len(HeadersList(s, target).headersMap) > 32 /\\ ~IsIntrinsicSort(s) -> Assert(FALSE, "tla-ts can't sort Node's Headers with a replaced Array.prototype.sort")
+              [] index >= Len(values) -> CreateIterResultObject(s, Undefined, TRUE)
+              [] kind = SV("key") -> CreateIterResultObject(moved, Str(entry[1]), FALSE)
+              [] kind = SV("value") -> CreateIterResultObject(moved, Str(entry[2]), FALSE)
+              [] OTHER -> LET pair == CreateArrayFromList(moved, <<Str(entry[1]), Str(entry[2])>>) IN CreateIterResultObject(pair.s, Val(pair), FALSE)
+    [] m = "responseConstruct" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 2), "all")
+             body == Arg(Val(list), 1)
+             init == Arg(Val(list), 2)
+         IN IF IsAbrupt(list) THEN list
+            ELSE IF ~IsHostView(list.s, Arg(args, 3), Arg(args, 1)) \\/ ~(IsNullish(body) \\/ IsString(body)) \\/ ~(IsNullish(init) \\/ IsObject(init))
+            THEN HostStop(N("Response"))
+            ELSE ResponseFromInit(list.s, IF IsString(body) THEN Str(ToWellFormed(body.value, 0, <<>>)) ELSE Null, init)
+    [] m = "responseGet" ->
+         LET target == Arg(args, 1)
+             key == Arg(args, 2)
+             status == HiddenGet(s, target, SV("status")).value.i
+         IN CASE ~IsHostView(s, Arg(args, 3), target) -> HostStop(N("Response"))
+              [] key \\in {SV("status"), SV("statusText"), SV("headers")} -> Ok(s, HiddenGet(s, target, key))
+              [] key = SV("bodyUsed") -> Ok(s, HiddenGet(s, target, SV("used")))
+              [] key = SV("ok") -> Ok(s, Bool(status >= 200 /\\ status <= 299))
+              [] key = SV("type") -> Ok(s, SV("default"))
+              [] key = SV("url") -> Ok(s, EmptyStr)
+              [] key = SV("redirected") -> Ok(s, False)
+              [] key = SV("body") /\\ HiddenGet(s, target, SV("body")) = Null -> Ok(s, Null)
+              [] key \\in {SV("text"), SV("json")} -> Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("responseMethods")), key))
+              [] key = SymToStringTag -> Ok(s, SV("Response"))
+              [] key # SymToPrimitive /\\ (IsSymbol(key) \\/ key \\in {SV("constructor"), SV("body"), SV("clone"), SV("arrayBuffer"), SV("blob"), SV("bytes"), SV("formData"),
+                                           SV("textStream")}) ->
+                   HostStop(N("Response"))
+              [] OTHER -> GetV(s, Intrinsic(s, "ObjectPrototype"), key, Arg(args, 3))
+    [] m \\in {"responseText", "responseJson"} ->
+         LET target == O(s, this).slots.target
+             body == HiddenGet(s, target, SV("body"))
+             cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
+             read == CreateBuiltinFunction(cap.s, <<"Module", "responseRead">>, 0, <<>>,
+                                           [target |-> target, resolve |-> Val(cap).resolve, reject |-> Val(cap).reject, isJson |-> m = "responseJson", hop |-> 1, contextFrame |-> s.contextFrame])
+             used == HiddenSet(read.s, target, SV("used"), True)
+             settled == ResponseSettle(cap.s, <<>>, m = "responseJson", Val(cap).resolve, Val(cap).reject)
+         IN CASE ~IsHostObject(s, this, N("Response")) -> HostStop(N("Response"))
+              [] IsAbrupt(cap) -> cap
+              [] body = Null -> IF IsAbrupt(settled) THEN settled ELSE Ok(settled.s, Val(cap).promise)
+              [] HiddenGet(s, target, SV("used")) = True ->
+                   RejectWith(ThrowMessage(cap.s, "TypeError", N("Body is unusable: Body has already been read")), Val(cap))
+              [] HiddenGet(s, target, SV("started")) = True -> Ok(EnqueueJob(used, [kind |-> "microtask", callback |-> Val(read), contextFrame |-> s.contextFrame]), Val(cap).promise)
+              [] OTHER -> Ok(HiddenSet(used, target, SV("pending"), Val(read)), Val(cap).promise)
+    [] m = "responseStart" ->
+         LET pending == HiddenGet(s, data, SV("pending"))
+             started == HiddenSet(s, data, SV("started"), True)
+         IN Ok(IF pending = Undefined THEN started ELSE EnqueueJob(started, [kind |-> "microtask", callback |-> pending, contextFrame |-> O(s, pending).slots.data.contextFrame]), Undefined)
+    [] m = "responseRead" ->
+         LET next == CreateBuiltinFunction(s, <<"Module", "responseRead">>, 0, <<>>, [data EXCEPT !.hop = 2])
+             settled == ResponseSettle(s, HiddenGet(s, data.target, SV("body")).value, data.isJson, data.resolve, data.reject)
+         IN CASE data.hop = 1 -> Ok(EnqueueJob(next.s, [kind |-> "microtask", callback |-> Val(next), contextFrame |-> data.contextFrame]), Undefined)
+              [] IsAbrupt(settled) -> settled
+              [] OTHER -> Ok(settled.s, Undefined)
     [] m = "messageChannelConstruct" ->
          IF ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("MessageChannel")) ELSE MessageChannelObject(s, data)
     [] m = "messageChannelGet" ->
@@ -2015,7 +2567,8 @@ const HOST_PATCHES = [
          LET signal == AbortSignalObject(s, False, Undefined)
              timedOut == HiddenGet(signal.s, HiddenGet(signal.s, signal.s.hostHandler, SV("signalMethods")), SV("timedOut"))
          IN Ok([signal.s EXCEPT !.tasks = Append(@, [kind |-> "unrefTimer", callback |-> timedOut, this |-> Val(signal), args |-> <<>>,
-                                                     isFresh |-> TRUE, isLate |-> NumLess(NumFromInt(1), delay.value)])], Val(signal))
+                                                     isFresh |-> TRUE, isLate |-> NumLess(NumFromInt(1), delay.value),
+                                                     contextFrame |-> s.contextFrame])], Val(signal))
     [] m = "signalTimedOut" ->
          LET reason == DOMExceptionObject(s, [name |-> SV("TimeoutError"), message |-> SV("The operation was aborted due to timeout"), code |-> IntV(23)])
          IN AbortSignalWith(reason.s, this, Val(reason))
@@ -2035,6 +2588,23 @@ const HOST_PATCHES = [
          IN IF Val(list) = <<>> THEN Ok(composite, Val(result)) ELSE AnyFrom(composite, Val(result), Val(list))
     [] m = "signalAbort" ->
          LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalObject(reason.s, True, Val(reason))
+    [] m = "bufferGet" -> IF Arg(args, 2) # SV("from") THEN HostStop(N("Buffer")) ELSE Ok(s, data)
+    [] m = "bufferFrom" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF ~IsString(Arg(Val(list), 1)) \\/ Arg(Val(list), 2) # SV("binary") THEN HostStop(N("Buffer")) ELSE
+         LET units == Arg(Val(list), 1).value
+             instance == Alloc(list.s, MakeObject(Null, "ordinary", [hostName |-> N("Buffer"), bytes |-> [i \\in DOMAIN units |-> units[i] % 256]]))
+         IN StoppingProxy(instance.s, instance.v, N("Buffer"), <<[trap |-> SV("get"), method |-> "bufferInstanceGet", data |-> data]>>)
+    [] m = "bufferInstanceGet" -> IF Arg(args, 2) # SV("toString") THEN HostStop(N("Buffer")) ELSE Ok(s, data)
+    [] m = "bufferToString" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
+             buffer == Arg(args, 2)
+         IN IF IsAbrupt(list) THEN list
+            ELSE IF ~IsObject(buffer) \\/ O(s, buffer).class # "proxy" \\/ "bytes" \\notin DOMAIN O(s, O(s, buffer).slots.target).slots
+                    \\/ Arg(Val(list), 1) # SV("base64")
+            THEN HostStop(N("Buffer"))
+            ELSE Btoa(list.s, O(s, O(s, buffer).slots.target).slots.bytes)
     [] m = "textEncoderGet" ->
          CASE Arg(args, 2) = SV("encode") -> Ok(s, data)
            [] Arg(args, 2) = SV("encoding") -> Ok(s, SV("utf-8"))
@@ -2154,12 +2724,60 @@ const HOST_PATCHES = [
     [] m = "asyncHooksGet" ->
          IF Arg(args, 2) \\notin {SV("AsyncResource"), SV("AsyncLocalStorage")} THEN HostStop(N("async_hooks")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "asyncLocalStorageConstruct" ->
-         LET list == CreateListFromArrayLike(s, Arg(args, 2), "all") IN
-         IF IsAbrupt(list) THEN list
-         ELSE IF Val(list) # <<>> \\/ ~IsObject(Arg(args, 3)) \\/ O(list.s, Arg(args, 3)).class # "proxy" \\/ O(list.s, Arg(args, 3)).slots.target # Arg(args, 1)
-         THEN HostStop(N("AsyncLocalStorage")) ELSE
-         LET instance == Alloc(list.s, MakeObject(Null, "ordinary", [hostName |-> N("AsyncLocalStorage")])) IN
-         StoppingProxy(instance.s, instance.v, N("AsyncLocalStorage"), <<>>)
+         LET list == CreateListFromArrayLike(s, Arg(args, 2), "all")
+             options == Arg(Val(list), 1)
+         IN IF IsAbrupt(list) THEN list
+            ELSE IF ~IsObject(Arg(args, 3)) \\/ O(list.s, Arg(args, 3)).class # "proxy" \\/ O(list.s, Arg(args, 3)).slots.target # Arg(args, 1)
+            THEN HostStop(N("AsyncLocalStorage"))
+            ELSE IF options # Undefined /\\ (~IsObject(options) \\/ IsCallable(list.s, options) \\/ O(list.s, options).class \\in {"array", "proxy"})
+            THEN Assert(FALSE, "tla-ts can't run Node's ERR_INVALID_ARG_TYPE, which it doesn't model yet") ELSE
+            LET default == IF options = Undefined THEN Ok(list.s, Undefined) ELSE Get(list.s, options, SV("defaultValue")) IN
+            IF IsAbrupt(default) THEN default ELSE
+            LET name == IF options = Undefined THEN Ok(default.s, Undefined) ELSE Get(default.s, options, SV("name")) IN
+            IF IsAbrupt(name) THEN name ELSE
+            LET text == IF Val(name) = Undefined THEN Ok(name.s, EmptyStr) ELSE
+                        LET again == Get(name.s, options, SV("name")) IN IF IsAbrupt(again) THEN again ELSE ToStr(again.s, Val(again))
+            IN IF IsAbrupt(text) THEN text ELSE
+            LET instance == Alloc(StorageMethods(text.s), MakeObject(Null, "ordinary", [hostName |-> N("AsyncLocalStorage")]))
+                filled == HiddenFields(instance.s, instance.v, <<<<SV("defaultValue"), Val(default)>>, <<SV("name"), Val(text)>>>>)
+            IN StoppingProxy(filled, instance.v, N("AsyncLocalStorage"), <<[trap |-> SV("get"), method |-> "asyncLocalStorageGet"]>>)
+    [] m = "asyncLocalStorageClassGet" ->
+         IF Arg(args, 2) \\notin {SV("bind"), SV("snapshot")} THEN HostStop(N("AsyncLocalStorage")) ELSE
+         LET methods == StorageMethods(s) IN Ok(methods, StorageMethod(methods, Arg(args, 2)))
+    [] m = "asyncLocalStorageGet" ->
+         CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("AsyncLocalStorage"))
+           [] Arg(args, 2) = SV("name") -> Ok(s, HiddenGet(s, Arg(args, 1), SV("name")))
+           [] Arg(args, 2) \\in {SV("run"), SV("getStore"), SV("enterWith"), SV("exit"), SV("disable")} -> Ok(s, StorageMethod(s, Arg(args, 2)))
+           [] OTHER -> HostStop(N("AsyncLocalStorage"))
+    [] m \\in {"storageRun", "storageGetStore", "storageEnterWith", "storageExit", "storageDisable"} /\\ ~IsStorage(s, this) -> HostStop(N("AsyncLocalStorage"))
+    [] m = "storageRun" -> StorageRun(s, this, Arg(args, 1), Arg(args, 2), Rest(args, 3))
+    [] m = "storageExit" -> StorageRun(s, this, Undefined, Arg(args, 1), Rest(args, 2))
+    [] m = "storageGetStore" -> Ok(s, StoreOf(s, this))
+    [] m = "storageEnterWith" -> Ok(EnterWith(s, this, Arg(args, 1)), Undefined)
+    [] m = "storageDisable" -> Ok(DisableStorage(s, this), Undefined)
+    [] m = "storageSnapshot" -> StorageBound(s, Undefined, 1, N("AsyncLocalStorage.snapshot"))
+    [] m = "storageBind" ->
+         IF ~IsCallable(s, Arg(args, 1)) THEN Assert(FALSE, "tla-ts can't throw Node's error for an argument of AsyncLocalStorage.bind that isn't a function") ELSE
+         LET name == Get(s, Arg(args, 1), SV("name")) IN
+         IF IsAbrupt(name) THEN name
+         ELSE IF ToBooleanValue(Val(name)) /\\ ~IsString(Val(name))
+         THEN Assert(FALSE, "tla-ts can't throw Node's ERR_INVALID_ARG_TYPE for a function of AsyncLocalStorage.bind whose name isn't a string") ELSE
+         LET length == Get(name.s, Arg(args, 1), SV("length")) IN
+         IF IsAbrupt(length) THEN length
+         ELSE IF ~IsNumber(Val(length)) \\/ IsClock(Val(length)) \\/ Val(length).value.k # "int" \\/ Val(length).value.i < 0
+         THEN Assert(FALSE, "tla-ts can't give the function of AsyncLocalStorage.bind a length that isn't a whole number")
+         ELSE StorageBound(length.s, Arg(args, 1), Val(length).value.i, N("AsyncLocalStorage.bind"))
+    [] m = "storageBoundGet" ->
+         IF Arg(args, 2) \\notin {SV("name"), SV("length"), SV("call"), SV("apply"), SV("bind")} THEN HostStop(data) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "storageBound" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
+             fn == HiddenGet(s, Arg(args, 1), SV("fn"))
+             frame == HiddenGet(s, Arg(args, 1), SV("contextFrame"))
+         IN IF IsAbrupt(list) THEN list
+            ELSE IF fn # Undefined THEN InContextFrame(list.s, frame, fn, Arg(args, 2), Val(list))
+            ELSE IF ~IsCallable(list.s, Arg(Val(list), 1))
+            THEN Assert(FALSE, "tla-ts can't throw V8's TypeError for a callback of AsyncLocalStorage.snapshot's function that isn't a function")
+            ELSE InContextFrame(list.s, frame, Arg(Val(list), 1), Undefined, Rest(Val(list), 2))
     [] m = "utilGet" ->
          LET own == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("TextEncoder")) IN
          IF Arg(args, 2) # SV("TextEncoder") \\/ own = Absent \\/ ~IsDataDescriptor(own) \\/ ~IsHostConstructor(s, own.value, N("TextEncoder"))
@@ -2179,7 +2797,8 @@ const HOST_PATCHES = [
          LET manual == IF Arg(args, 2) = Undefined THEN Ok(trigger.s, Undefined) ELSE Get(trigger.s, Arg(args, 2), SV("requireManualDestroy")) IN
          IF IsAbrupt(manual) THEN manual ELSE
          LET instance == Alloc(manual.s, MakeObject(Null, "ordinary", [asyncResource |-> TRUE])) IN
-         StoppingProxy(instance.s, instance.v, N("AsyncResource"), <<[trap |-> SV("get"), method |-> "asyncResourceGet", data |-> data]>>)
+         StoppingProxy(HiddenSet(instance.s, instance.v, SV("contextFrame"), manual.s.contextFrame), instance.v, N("AsyncResource"),
+                       <<[trap |-> SV("get"), method |-> "asyncResourceGet", data |-> data]>>)
     [] m = "asyncResourceGet" ->
          CASE Arg(args, 2) = SV("runInAsyncScope") -> Ok(s, data.run)
            [] Arg(args, 2) = SV("emitDestroy") -> Ok(s, data.destroy)
@@ -2192,7 +2811,8 @@ const HOST_PATCHES = [
                     \\/ "asyncResource" \\notin DOMAIN O(s, O(s, resource).slots.target).slots
             THEN HostStop(N("AsyncResource"))
             ELSE IF m = "asyncDestroy" THEN Ok(list.s, resource)
-            ELSE Call(list.s, Arg(Val(list), 1), Arg(Val(list), 2), Rest(Val(list), 3))
+            ELSE InContextFrame(list.s, HiddenGet(list.s, O(list.s, resource).slots.target, SV("contextFrame")),
+                                Arg(Val(list), 1), Arg(Val(list), 2), Rest(Val(list), 3))
     [] m = "consoleWrite" ->
          IF \\E i \\in DOMAIN args : IsObject(args[i])
          THEN Assert(FALSE, "tla-ts can't write an object to the host's console, which formats it")
@@ -2228,6 +2848,7 @@ const HOST_PATCHES = [
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
     [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
     [] m = "hostGet" ->
+         IF Arg(args, 2) = SymHasInstance /\\ IsCallable(s, Arg(args, 1)) THEN Get(s, Intrinsic(s, "FunctionPrototype"), SymHasInstance) ELSE
          LET own == IF Arg(args, 2) = SV("name") \\/ Arg(args, 2) = SV("length") THEN Absent ELSE OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2))
          IN IF own = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, own)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
@@ -2667,6 +3288,7 @@ const LOCAL_PATCHES = [
     ELSE IF v.base.constant THEN ThrowTypeError(s)
     ELSE LocalInitialize(s, v.base.slot, w)
   ELSE LET o == O(s, v.base) IN IF v.base.type = "object" /\\ v.this = Empty /\\ OwnNamedData(o, v.name, SetClasses) /\\ o.props[NamedBucket][v.name].writable = True
+     /\\ ~(o.class = "function" /\\ v.name = SV("prototype"))
   THEN Ok(SetO(s, v.base, [o EXCEPT !.props[NamedBucket][v.name].value = w]), Empty)`,
   },
   {

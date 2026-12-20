@@ -107,6 +107,8 @@ Trace exploration spec path: ./Program_TTrace_1797042398.tla
 
 Without the guard, bob sends 1 and then 2 from a balance of 2. Each state names the call that produced it, with its arguments.
 
+A parameter whose values come from a guard on the state, such as `if (!users.has(u)) return;` for `u: string`, is the exception. TLC can't list such values before the check starts, so the state names the call without its arguments, as in `<remove line 796, col 71 to line 796, col 130 of module ProgramCode>`.
+
 ## A state where no action runs
 
 A deadlock is a state where every action returns early. TLA-ts doesn't report a deadlock for a TypeScript file by default. Pass `-checkDeadlock` to make one fail the run.
