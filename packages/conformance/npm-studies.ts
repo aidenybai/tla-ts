@@ -248937,6 +248937,1063 @@ const STUDIES_22: NpmStudy[] = [
   },
 ];
 
+const STUDIES_23: NpmStudy[] = [
+  {
+    name: "chart.js",
+    dependencies: ["@kurkle/color@0.6.6"],
+    bundle: "browser",
+    version: "4.6.3",
+    slug: "chartjs-stepped-line-y-intersection",
+    file: "src/elements/element.line.ts",
+    line: 402,
+    project: "Chart.js",
+    title: "A height lookup returned a point off the stepped line",
+    summary:
+      'On a middle step from (0, 0) to (100, 100), `line.interpolate({x: 0, y: 25}, "y")` returned `{x: 25, y: 25}`. The line reaches that height at x = 50.',
+    example:
+      "A chart plugin marks where a stepped series crosses a threshold. The [interpolation method](https://github.com/chartjs/Chart.js/blob/027cc91d6ef936d545bb4eb630aecf298240c02a/src/elements/element.line.ts#L374-L380) promises a point on the line and the [public type](https://github.com/chartjs/Chart.js/blob/027cc91d6ef936d545bb4eb630aecf298240c02a/src/types/index.ts#L2032-L2037) accepts either axis. The [drawing code](https://github.com/chartjs/Chart.js/blob/027cc91d6ef936d545bb4eb630aecf298240c02a/src/helpers/helpers.canvas.ts#L344-L364) puts the vertical part of a middle step halfway between the two samples. [PR #12370](https://github.com/chartjs/Chart.js/pull/12370) discusses a separate error when looking up a plateau by x.",
+    cause:
+      "The method passes the fraction of the height to a helper that treats it as the fraction of the width. Then it overwrites y, leaving x on the diagonal. For an interior height the patch uses the x coordinate of the vertical segment for the selected step mode.",
+    action: "middleStep()",
+    observation: "result",
+    actual: "25",
+    expected: "50",
+    invariant: "crossingIsOnPath",
+    property:
+      "`middleStep` and `straightLine` query y = 25 on the same pair of points. `crossingIsOnPath` requires x = 50 for the step and x = 25 for the straight line.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <middleStep>\n/\\ tested = TRUE\n/\\ result = "25"\n/\\ expected = "50"',
+    states: 3,
+    model:
+      'import LineElement from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction crossing(stepped: boolean | string) {\n  const line = new LineElement({\n    points: [{x: 0, y: 0}, {x: 100, y: 100}],\n    options: {stepped}\n  });\n  tested = true;\n  result = String(line.interpolate({x: 0, y: 25}, "y").x);\n  expected = stepped ? "50" : "25";\n}\n\nexport const middleStep = () => { crossing("middle"); };\nexport const straightLine = () => { crossing(false); };\nexport const crossingIsOnPath = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/elements/element.line.ts b/src/elements/element.line.ts\nindex 047ddbb..637e106 100644\n--- a/src/elements/element.line.ts\n+++ b/src/elements/element.line.ts\n@@ -399,6 +399,13 @@ export default class LineElement<\n         continue;\n       }\n       const t = Math.abs((value - p1[property]) / (p2[property] - p1[property]));\n+      if (property === 'y' && options.stepped && t > 0 && t < 1) {\n+        // An interior y intersects the vertical part of the step drawn by _steppedLineTo.\n+        const x = options.stepped === 'middle' ? (p1.x + p2.x) / 2\n+          : options.stepped === 'after' ? p1.x : p2.x;\n+        result.push({x, y: value});\n+        continue;\n+      }\n       const interpolated = _interpolate(p1, p2, t, options.stepped);\n       interpolated[property] = point[property];\n       result.push(interpolated);\n",
+  },
+  {
+    name: "chart.js",
+    dependencies: ["@kurkle/color@0.6.6"],
+    bundle: "browser",
+    version: "4.6.3",
+    slug: "chartjs-timeseries-rounded-midpoint",
+    file: "src/scales/scale.timeseries.js",
+    line: 106,
+    project: "Chart.js",
+    title: "The time series axis misplaced a sample near the midpoint",
+    summary:
+      "For timestamps `[0, 2, 3]` on a 300-pixel time series axis, `getPixelForValue(2)` returned `200`. The middle sample belongs at pixel `150`.",
+    example:
+      "A sensor records three readings with gaps of two milliseconds and one millisecond. The [time series axis](https://github.com/chartjs/Chart.js/blob/027cc91d6ef936d545bb4eb630aecf298240c02a/docs/axes/cartesian/timeseries.md#L1-L3) gives each gap equal width. The [spacing test](https://github.com/chartjs/Chart.js/blob/027cc91d6ef936d545bb4eb630aecf298240c02a/test/specs/scale.time.spec.js#L799-L809) checks this for gaps of several years. An [earlier fix for scale bounds](https://github.com/chartjs/Chart.js/pull/11388) also aimed to preserve equal spacing. Here the axis limits already match the first and last readings.",
+    cause:
+      "The scale drops a sample from its interpolation table when its timestamp equals the rounded midpoint of its neighbors. Rounding 1.5 to 2 removes a sample that changes the slope. The patch drops a sample only if the two time gaps are equal.",
+    action: "shorterSecondGap()",
+    observation: "result",
+    actual: "200",
+    expected: "150",
+    invariant: "middleIsCentered",
+    property:
+      "`shorterSecondGap` and `equalGaps` supply three timestamps to a detached scale and call its pixel conversion after layout. `middleIsCentered` requires the second reading to land halfway across the axis.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shorterSecondGap>\n/\\ tested = TRUE\n/\\ result = "200"\n/\\ expected = "150"',
+    states: 2,
+    model:
+      'import TimeSeriesScale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction measure(last: number) {\n  const axis = new TimeSeriesScale({id: "x", type: "timeseries"});\n  axis.options = {axis: "x", position: "bottom", reverse: false, offset: false};\n  axis.min = 0;\n  axis.max = last;\n  axis.left = 0;\n  axis.right = 300;\n  axis._cache.all = [0, 2, last];\n  axis.configure();\n  axis.initOffsets();\n  tested = true;\n  result = String(axis.getPixelForValue(2));\n  expected = "150";\n}\n\nexport const shorterSecondGap = () => { measure(3); };\nexport const equalGaps = () => { measure(4); };\nexport const middleIsCentered = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/scales/scale.timeseries.js b/src/scales/scale.timeseries.js\nindex 0264b71..36f5537 100644\n--- a/src/scales/scale.timeseries.js\n+++ b/src/scales/scale.timeseries.js\n@@ -103,7 +103,7 @@ class TimeSeriesScale extends TimeScale {\n       curr = items[i];\n \n       // only add points that breaks the scale linearity\n-      if (Math.round((next + prev) / 2) !== curr) {\n+      if (next - curr !== curr - prev) {\n         table.push({time: curr, pos: i / (ilen - 1)});\n       }\n     }\n",
+  },
+  {
+    name: "colorjs.io",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "0.7.1",
+    slug: "colorjs-tonal-white-alpha",
+    file: "src/toGamut.js",
+    line: 138,
+    project: "Color.js",
+    title: "Color.js made a translucent swatch opaque at the top of a tonal palette",
+    summary:
+      '`new Color("hct", [120, 60, 100], 0.5).toGamut({ space: "srgb", method: "hct-tonal" }).alpha` returned `1` instead of `0.5`.',
+    example:
+      "A designer maps a half-transparent overlay to sRGB at the light end of a tonal palette. The [tonal palette test](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/test/gamut.js#L390-L399) expects white. [Gamut mapping](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/docs/gamut-mapping.md#L41-L49) updates the coordinates on the supplied color. Instead, this call returns a separate opaque white and leaves the original color outside sRGB. [Upstream pull request 784](https://github.com/color-js/color.js/pull/784) describes both symptoms.",
+    cause:
+      "The white and black branches return a freshly converted color with no alpha, so its opacity defaults to one. The patch copies the converted coordinates onto the input and returns it, preserving its alpha.",
+    action: "whiteEnd()",
+    observation: "result",
+    actual: "1",
+    expected: "0.5",
+    invariant: "preserveAlpha",
+    property:
+      "`whiteEnd` maps tone 100 and `blackEnd` maps tone 0 with the same hue, chroma and alpha. `preserveAlpha` requires both returned colors to keep alpha 0.5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <whiteEnd>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0.5"',
+    states: 3,
+    model:
+      'import Color from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const whiteEnd = () => {\n  tested = true;\n  result = String(new Color("hct", [120, 60, 100], 0.5).toGamut({ space: "srgb", method: "hct-tonal" }).alpha);\n  expected = "0.5";\n};\n\nexport const blackEnd = () => {\n  tested = true;\n  result = String(new Color("hct", [120, 60, 0], 0.5).toGamut({ space: "srgb", method: "hct-tonal" }).alpha);\n  expected = "0.5";\n};\n\nexport const preserveAlpha = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/toGamut.js b/src/toGamut.js\nindex 992712c..0cf4ab2 100644\n--- a/src/toGamut.js\n+++ b/src/toGamut.js\n@@ -134,11 +134,10 @@ export default function toGamut (\n \t\t\t\t\tif (util.isNone(channel)) {\n \t\t\t\t\t\tchannel = 0;\n \t\t\t\t\t}\n-\t\t\t\t\tif (channel >= blackWhiteClamp.max) {\n-\t\t\t\t\t\treturn to({ space: "xyz-d65", coords: WHITES["D65"] }, color.space);\n-\t\t\t\t\t}\n-\t\t\t\t\telse if (channel <= blackWhiteClamp.min) {\n-\t\t\t\t\t\treturn to({ space: "xyz-d65", coords: [0, 0, 0] }, color.space);\n+\t\t\t\t\tif (channel >= blackWhiteClamp.max || channel <= blackWhiteClamp.min) {\n+\t\t\t\t\t\tlet /** @type {import("./types.js").Coords} */ coords = channel >= blackWhiteClamp.max ? [...WHITES.D65] : [0, 0, 0];\n+\t\t\t\t\t\tcolor.coords = to({ space: "xyz-d65", coords }, color.space).coords;\n+\t\t\t\t\t\treturn color;\n \t\t\t\t\t}\n \t\t\t\t}\n \n',
+  },
+  {
+    name: "@ctrl/tinycolor",
+    bundle: "browser",
+    entry: "src/public_api.ts",
+    version: "4.3.2",
+    slug: "ctrl-tinycolor-transparent-background",
+    file: "src/index.ts",
+    line: 677,
+    project: "@ctrl/tinycolor",
+    title: "onBackground turned transparent blue into transparent black",
+    summary:
+      '`new TinyColor({ r: 255, g: 0, b: 0, a: 0 }).onBackground({ r: 0, g: 0, b: 255, a: 0 }).toHex8()` returned `"00000000"` instead of `"0000ff00"`.',
+    example:
+      "An editor composites a clear overlay onto a blue swatch at zero opacity. The [onBackground documentation](https://github.com/scttcper/tinycolor/blob/4e07401e9c649920e55077204e8141c3d3fcb7b9/README.md#L276-L284) says a fully transparent foreground returns the background color. Both colors look clear at first, but [raising the opacity](https://github.com/scttcper/tinycolor/blob/4e07401e9c649920e55077204e8141c3d3fcb7b9/README.md#L264-L273) of the saved result reveals black in place of blue. [Upstream pull request 236](https://github.com/scttcper/tinycolor/pull/236) corrected alpha for partially transparent layers.",
+    cause:
+      "Each output channel divides a weighted sum by the combined alpha. With both alphas zero, each division is zero over zero and the new swatch loses its RGB channels. The patch copies the background RGBA values directly when the foreground is transparent.",
+    action: "clearOnClear()",
+    observation: "result",
+    actual: "00000000",
+    expected: "0000ff00",
+    invariant: "keepBlueBackground",
+    property:
+      "`clearOnClear` and `clearOnOpaque` place transparent red over blue at zero and full opacity. `keepBlueBackground` checks that all eight hexadecimal digits match the background in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clearOnClear>\n/\\ tested = TRUE\n/\\ result = "00000000"\n/\\ expected = "0000ff00"',
+    states: 3,
+    model:
+      'import { TinyColor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clearOnClear = () => {\n  tested = true;\n  const overlay = new TinyColor({ r: 255, g: 0, b: 0, a: 0 });\n  result = overlay.onBackground({ r: 0, g: 0, b: 255, a: 0 }).toHex8();\n  expected = "0000ff00";\n};\n\nexport const clearOnOpaque = () => {\n  tested = true;\n  const overlay = new TinyColor({ r: 255, g: 0, b: 0, a: 0 });\n  result = overlay.onBackground({ r: 0, g: 0, b: 255, a: 1 }).toHex8();\n  expected = "0000ffff";\n};\n\nexport const keepBlueBackground = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex fb3d7f7..1a49afd 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -671,6 +671,10 @@ export class TinyColor {\n   onBackground(background: ColorInput): TinyColor {\n     const fg = this.toRgb();\n     const bg = new TinyColor(background).toRgb();\n+    if (fg.a === 0) {\n+      return new TinyColor(bg);\n+    }\n+\n     const alpha = fg.a + bg.a * (1 - fg.a);\n \n     return new TinyColor({\n",
+  },
+  {
+    name: "d3-format",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.3",
+    slug: "d3-format-group-lost-leading-digit",
+    file: "src/formatGroup.js",
+    line: 10,
+    project: "d3-format",
+    title: "Zero padding with thousands separators dropped a leading digit",
+    summary:
+      '`format("09,d")(24680135)` returned `"4,680,135"` instead of `"24,680,135"`. The field width is a minimum.',
+    example:
+      "A dashboard lists 24,680,135 visits in a nine-character column. Adding two commas takes ten characters. The [width documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-format.md#L164) and [overflow tests](https://github.com/d3/d3-format/blob/36eed1a337bac2e38b5b4d70cf7cb127f5de554f/test/format-type-d-test.js#L97-L105) allow the label to grow. Instead the dashboard loses 20 million visits. [Pull request 171](https://github.com/d3/d3-format/pull/171) reports the same problem.",
+    cause:
+      "The loop groups the padded digits from the right and stops when it exhausts the width. It assumes all remaining characters are padding. The patch skips only leading zeros within that excess and finishes grouping the remaining digits.",
+    action: "nineColumns()",
+    observation: "result",
+    actual: "4,680,135",
+    expected: "24,680,135",
+    invariant: "keepsAllDigits",
+    property:
+      "`nineColumns` and `eightColumns` format the same count with zero padding and comma grouping. `keepsAllDigits` requires the full grouped count for both widths.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nineColumns>\n/\\ tested = TRUE\n/\\ result = "4,680,135"\n/\\ expected = "24,680,135"',
+    states: 2,
+    model:
+      'import { format } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nineColumns = () => {\n  tested = true;\n  result = format("09,d")(24680135);\n  expected = "24,680,135";\n};\n\nexport const eightColumns = () => {\n  tested = true;\n  result = format("08,d")(24680135);\n  expected = "24,680,135";\n};\n\nexport const keepsAllDigits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/formatGroup.js b/src/formatGroup.js\nindex ae603d3..9933302 100644\n--- a/src/formatGroup.js\n+++ b/src/formatGroup.js\n@@ -4,12 +4,17 @@ export default function(grouping, thousands) {\n         t = [],\n         j = 0,\n         g = grouping[0],\n-        length = 0;\n+        length = 0,\n+        start = 0;\n \n-    while (i > 0 && g > 0) {\n-      if (length + g + 1 > width) g = Math.max(1, width - length);\n-      t.push(value.substring(i -= g, i + g));\n-      if ((length += g + 1) > width) break;\n+    while (i > start && g > 0) {\n+      if (length + g + 1 > width) {\n+        var limit = i - Math.max(1, width - length);\n+        while (start < limit && value.charCodeAt(start) === 48) ++start;\n+        width = Infinity;\n+      }\n+      t.push(value.substring(Math.max(start, i -= g), i + g));\n+      length += g + 1;\n       g = grouping[j = (j + 1) % grouping.length];\n     }\n \n",
+  },
+  {
+    name: "d3-format",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.3",
+    slug: "d3-format-precision-round-one-step",
+    file: "src/precisionRound.js",
+    line: 5,
+    project: "d3-format",
+    title: "precisionRound returned NaN for a single interval",
+    summary:
+      "`precisionRound(5, 5)` returned `NaN`. One significant digit suffices to label 0 and 5.",
+    example:
+      "A short axis has ticks at 0 and 5. Their spacing and largest absolute value are both 5, as required by the [precisionRound documentation](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-format.md#L351-L375). Following the documented recipe builds the invalid format `.NaNr` instead of `.1r`. [Pull request 162](https://github.com/d3/d3-format/pull/162) reported the same result with a fractional step.",
+    cause:
+      "The function subtracts the step from the maximum to find the previous tick. With a single interval this gives zero, whose decimal exponent helper returns NaN. The patch returns the minimum precision of one when a positive step equals the largest absolute tick value. A zero step still gives NaN.",
+    action: "oneInterval()",
+    observation: "result",
+    actual: "NaN",
+    expected: "1",
+    invariant: "suggestsDigits",
+    property:
+      "`oneInterval` asks for the precision for 0 and 5. `threeIntervals` extends the ticks through 10 and 15. `suggestsDigits` requires one and two significant digits respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneInterval>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "1"',
+    states: 3,
+    model:
+      'import { precisionRound } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneInterval = () => {\n  tested = true;\n  result = String(precisionRound(5, 5));\n  expected = "1";\n};\n\nexport const threeIntervals = () => {\n  tested = true;\n  result = String(precisionRound(5, 15));\n  expected = "2";\n};\n\nexport const suggestsDigits = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/precisionRound.js b/src/precisionRound.js\nindex 5c70437..03a2f95 100644\n--- a/src/precisionRound.js\n+++ b/src/precisionRound.js\n@@ -2,5 +2,6 @@ import exponent from "./exponent.js";\n \n export default function(step, max) {\n   step = Math.abs(step), max = Math.abs(max) - step;\n+  if (max === 0 && step > 0) return 1;\n   return Math.max(0, exponent(max) - exponent(step)) + 1;\n }\n',
+  },
+  {
+    name: "d3-format",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "3.1.3",
+    slug: "d3-format-yocto-rounding-carry",
+    file: "src/formatPrefixAuto.js",
+    line: 15,
+    project: "d3-format",
+    title: "Rounding just below one yocto moved the decimal point one place too far left",
+    summary: '`format(".3~s")(9.97e-25)` returned `"0.1y"` instead of `"1y"`.',
+    example:
+      "A chart labels photon energies in joules. A value of 9.97e-25 joules equals 0.997 yoctojoules. The [yocto examples](https://github.com/d3/d3-format/blob/36eed1a337bac2e38b5b4d70cf7cb127f5de554f/test/format-type-s-test.js#L48-L59) show seven decimal places below one yocto at precision eight. At precision three, the formatter rounds 0.997 to two significant digits. The patch gives `1.0y`, and [trimming zeros](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-format.md#L168-L183) leaves `1y`. The chart instead shows one tenth of a yoctojoule. [Pull request 157](https://github.com/d3/d3-format/pull/157) describes this carry.",
+    cause:
+      "Below one yocto the formatter rounds the coefficient again to fit the leading zeros. It keeps the earlier exponent even when rounding carries into the next power of ten. The patch uses the second coefficient and exponent together to position the decimal point.",
+    action: "nearYocto()",
+    observation: "result",
+    actual: "0.1y",
+    expected: "1y",
+    invariant: "roundsToOneYocto",
+    property:
+      "`nearYocto` formats 0.997 yocto and `oneYocto` formats one yocto. `roundsToOneYocto` requires both trimmed labels to read `1y`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nearYocto>\n/\\ tested = TRUE\n/\\ result = "0.1y"\n/\\ expected = "1y"',
+    states: 2,
+    model:
+      'import { format } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearYocto = () => {\n  tested = true;\n  result = format(".3~s")(9.97e-25);\n  expected = "1y";\n};\n\nexport const oneYocto = () => {\n  tested = true;\n  result = format(".3~s")(1e-24);\n  expected = "1y";\n};\n\nexport const roundsToOneYocto = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/formatPrefixAuto.js b/src/formatPrefixAuto.js\nindex 4392459..622c9ba 100644\n--- a/src/formatPrefixAuto.js\n+++ b/src/formatPrefixAuto.js\n@@ -9,8 +9,14 @@ export default function(x, p) {\n       exponent = d[1],\n       i = exponent - (prefixExponent = Math.max(-8, Math.min(8, Math.floor(exponent / 3))) * 3) + 1,\n       n = coefficient.length;\n+  if (i <= 0) { // less than 1y!\n+    d = formatDecimalParts(x, Math.max(0, p + i - 1));\n+    coefficient = d[0];\n+    i = d[1] - prefixExponent + 1;\n+    n = coefficient.length;\n+  }\n   return i === n ? coefficient\n       : i > n ? coefficient + new Array(i - n + 1).join("0")\n       : i > 0 ? coefficient.slice(0, i) + "." + coefficient.slice(i)\n-      : "0." + new Array(1 - i).join("0") + formatDecimalParts(x, Math.max(0, p + i - 1))[0]; // less than 1y!\n+      : "0." + new Array(1 - i).join("0") + coefficient;\n }\n',
+  },
+  {
+    name: "d3-geo",
+    dependencies: ["d3-array@3.2.4"],
+    bundle: "browser",
+    version: "3.1.2",
+    slug: "d3-geo-conic-equal-area-lost-longitude",
+    file: "src/projection/conicEqualArea.js",
+    line: 20,
+    project: "d3-geo",
+    title: "The conic equal-area inverse mapped 120°E to the prime meridian",
+    summary:
+      "With `p = geoConicEqualArea().parallels([30, 90])`, `p.invert(p([120, 45]))` returned `[0, 45.00000000000003]` instead of approximately `[120, 45]`.",
+    example:
+      "A northern hemisphere map uses standard parallels at 30°N and 90°N. Clicking the marker at 120°E, 45°N reports the correct latitude but puts the marker on the prime meridian. The [projection tests](https://github.com/d3/d3-geo/blob/bcfc112de60605429a9e9397109ae4de5b0674fa/test/projection/invert-test.js#L15-L38) require inversion to recover both coordinates with custom parallels. [Pull request 193](https://github.com/d3/d3-geo/pull/193) fixed other quadrants but left this case on the horizontal radius.",
+    cause:
+      "The inverse multiplies the angle by the sign of the vertical offset from the cone apex. On a horizontal radius the offset is zero, so the longitude vanishes. The patch orients the vertical coordinate using the cone direction and lets `atan2` select the quadrant. It preserves zero longitude at the apex where rounding can leave a tiny vertical offset.",
+    action: "horizontalRadius()",
+    observation: "result",
+    actual: "0",
+    expected: "120",
+    invariant: "longitudeMatches",
+    property:
+      "`horizontalRadius` and `slopingRadius` project markers at 120°E and 110°E on the same parallel. `longitudeMatches` requires the inverse longitude rounded to degrees to match the original marker.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <horizontalRadius>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "120"',
+    states: 3,
+    model:
+      'import geoConicEqualArea from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction readLongitude(longitude) {\n  const p = geoConicEqualArea().parallels([30, 90]);\n  tested = true;\n  result = String(Math.round(p.invert(p([longitude, 45]))[0]));\n  expected = String(longitude);\n}\n\nexport const horizontalRadius = () => { readLongitude(120); };\nexport const slopingRadius = () => { readLongitude(110); };\n\nexport const longitudeMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/projection/conicEqualArea.js b/src/projection/conicEqualArea.js\nindex b4238e4..bf7e5df 100644\n--- a/src/projection/conicEqualArea.js\n+++ b/src/projection/conicEqualArea.js\n@@ -1,4 +1,4 @@\n-import {abs, asin, atan2, cos, epsilon, pi, sign, sin, sqrt} from "../math.js";\n+import {abs, asin, atan2, cos, epsilon, sign, sin, sqrt} from "../math.js";\n import {conicProjection} from "./conic.js";\n import {cylindricalEqualAreaRaw} from "./cylindricalEqualArea.js";\n \n@@ -17,10 +17,8 @@ export function conicEqualAreaRaw(y0, y1) {\n \n   project.invert = function(x, y) {\n     var r0y = r0 - y,\n-        l = atan2(x, abs(r0y)) * sign(r0y);\n-    if (r0y * n < 0)\n-      l -= pi * sign(x) * sign(r0y);\n-    return [l / n, asin((c - (x * x + r0y * r0y) * n * n) / (2 * n))];\n+        l = atan2(x, !x && abs(r0y) < epsilon ? 0 : r0y * sign(n));\n+    return [l / abs(n), asin((c - (x * x + r0y * r0y) * n * n) / (2 * n))];\n   };\n \n   return project;\n',
+  },
+  {
+    name: "d3-geo-projection",
+    dependencies: ["d3-geo@3.1.2", "d3-array@3.2.4"],
+    bundle: "browser",
+    version: "4.0.1",
+    slug: "d3-geo-projection-aitoff-inverse-arctic",
+    file: "src/aitoff.js",
+    line: 13,
+    project: "d3-geo-projection",
+    title: "The Aitoff inverse placed an Arctic point at 100°N",
+    summary:
+      "With `p = geoAitoff()`, `p.invert(p([170, 80]))` returned `[169.9999999999996, 100]` instead of approximately `[170, 80]`.",
+    example:
+      "An Arctic map marker at 170°E, 80°N appears inside the oval outline. A tooltip that inverts the marker position displays an impossible latitude. The [Aitoff tests](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/aitoff-test.js#L6-L23) check points as far north as 87° and the [inverse symmetry tests](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L7-L111) check round trips. [Upstream pull request 230](https://github.com/d3/d3-geo-projection/pull/230) also reports inverse errors near the outline.",
+    cause:
+      "The inverse starts a Newton iteration at the planar coordinates. Near the rim it can converge to an angle beyond the pole. The forward projection halves longitude before applying the azimuthal equidistant formula and doubles the resulting x coordinate. The patch undoes those steps directly using the existing d3-geo inverse.",
+    action: "arcticMarker()",
+    observation: "result",
+    actual: "100",
+    expected: "80",
+    invariant: "latitudeMatches",
+    property:
+      "`arcticMarker` and `centralMarker` project two points and invert their screen coordinates. `latitudeMatches` requires the recovered latitude rounded to degrees to equal the input latitude.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <arcticMarker>\n/\\ tested = TRUE\n/\\ result = "100"\n/\\ expected = "80"',
+    states: 3,
+    model:
+      'import project from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const arcticMarker = () => {\n  const p = project();\n  tested = true;\n  result = String(Math.round(p.invert(p([170, 80]))[1]));\n  expected = "80";\n};\n\nexport const centralMarker = () => {\n  const p = project();\n  tested = true;\n  result = String(Math.round(p.invert(p([30, 25]))[1]));\n  expected = "25";\n};\n\nexport const latitudeMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/aitoff.js b/src/aitoff.js\nindex a88efe7..851125c 100644\n--- a/src/aitoff.js\n+++ b/src/aitoff.js\n@@ -1,5 +1,5 @@\n-import {geoProjection as projection} from "d3-geo";\n-import {abs, acos, cos, epsilon, pi, sin, sinci, sqrt} from "./math.js";\n+import {geoAzimuthalEquidistantRaw, geoProjection as projection} from "d3-geo";\n+import {acos, cos, epsilon, pi, sin, sinci} from "./math.js";\n \n export function aitoffRaw(x, y) {\n   var cosy = cos(y), sincia = sinci(acos(cosy * cos(x /= 2)));\n@@ -10,33 +10,9 @@ export function aitoffRaw(x, y) {\n // semi-major axis pi and semi-minor axis pi/2.\n aitoffRaw.invert = function(x, y) {\n   if (x * x + 4 * y * y > pi * pi + epsilon) return;\n-  var x1 = x, y1 = y, i = 25;\n-  do {\n-    var sinx = sin(x1),\n-        sinx_2 = sin(x1 / 2),\n-        cosx_2 = cos(x1 / 2),\n-        siny = sin(y1),\n-        cosy = cos(y1),\n-        sin_2y = sin(2 * y1),\n-        sin2y = siny * siny,\n-        cos2y = cosy * cosy,\n-        sin2x_2 = sinx_2 * sinx_2,\n-        c = 1 - cos2y * cosx_2 * cosx_2,\n-        e = c ? acos(cosy * cosx_2) * sqrt(f = 1 / c) : f = 0,\n-        f,\n-        fx = 2 * e * cosy * sinx_2 - x,\n-        fy = e * siny - y,\n-        dxdx = f * (cos2y * sin2x_2 + e * cosy * cosx_2 * sin2y),\n-        dxdy = f * (0.5 * sinx * sin_2y - e * 2 * siny * sinx_2),\n-        dydx = f * 0.25 * (sin_2y * sinx_2 - e * siny * cos2y * sinx),\n-        dydy = f * (sin2y * cosx_2 + e * sin2x_2 * cosy),\n-        z = dxdy * dydx - dydy * dxdx;\n-    if (!z) break;\n-    var dx = (fy * dxdy - fx * dydy) / z,\n-        dy = (fx * dydx - fy * dxdx) / z;\n-    x1 -= dx, y1 -= dy;\n-  } while ((abs(dx) > epsilon || abs(dy) > epsilon) && --i > 0);\n-  return [x1, y1];\n+  var p = geoAzimuthalEquidistantRaw.invert(x / 2, y);\n+  p[0] *= 2;\n+  return p;\n };\n \n export default function() {\n',
+  },
+  {
+    name: "d3-geo-projection",
+    dependencies: ["d3-geo@3.1.2", "d3-array@3.2.4"],
+    bundle: "browser",
+    version: "4.0.1",
+    slug: "d3-geo-projection-bonne-southern-parallel",
+    file: "src/bonne.js",
+    line: 16,
+    project: "d3-geo-projection",
+    title: "The Bonne inverse returned a latitude below −90° on a southern parallel",
+    summary:
+      "With `p = geoBonne().parallel(-30).center([0, -30])`, `p.invert(p([20, -30]))` returned `[-84.18103298654019, -228.47840235184518]` instead of approximately `[20, -30]`.",
+    example:
+      "A map of southern Africa uses 30°S as its standard parallel. Clicking a marker at 20°E on that parallel should recover its location. The [Bonne documentation](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/README.md#L132-L141) describes both signs and recommends changing the center with the parallel. The [inverse symmetry tests](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L7-L111) require the projected point to map back to its original coordinates.",
+    cause:
+      "The forward formula uses a negative radius for southern parallels. Taking the positive square root in the inverse loses that sign and also places the angle in the opposite quadrant. The patch restores the sign of the radius and orients both inputs to `atan2` accordingly.",
+    action: "southernParallel()",
+    observation: "result",
+    actual: "-228",
+    expected: "-30",
+    invariant: "latitudeMatches",
+    property:
+      "`southernParallel` and `northernParallel` project a marker at 20°E on their respective standard parallels and invert its screen position. `latitudeMatches` requires the recovered latitude rounded to degrees to match the marker.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <southernParallel>\n/\\ tested = TRUE\n/\\ result = "-228"\n/\\ expected = "-30"',
+    states: 3,
+    model:
+      'import project from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const southernParallel = () => {\n  const p = project().parallel(-30).center([0, -30]);\n  tested = true;\n  result = String(Math.round(p.invert(p([20, -30]))[1]));\n  expected = "-30";\n};\n\nexport const northernParallel = () => {\n  const p = project().parallel(30).center([0, 30]);\n  tested = true;\n  result = String(Math.round(p.invert(p([20, 30]))[1]));\n  expected = "30";\n};\n\nexport const latitudeMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/bonne.js b/src/bonne.js\nindex 68978e8..2f59c6a 100644\n--- a/src/bonne.js\n+++ b/src/bonne.js\n@@ -4,7 +4,8 @@ import {sinusoidalRaw} from "./sinusoidal.js";\n \n export function bonneRaw(phi0) {\n   if (!phi0) return sinusoidalRaw;\n-  var cotPhi0 = 1 / tan(phi0);\n+  var cotPhi0 = 1 / tan(phi0),\n+      s = phi0 < 0 ? -1 : 1;\n \n   function forward(lambda, phi) {\n     var rho = cotPhi0 + phi0 - phi,\n@@ -13,9 +14,9 @@ export function bonneRaw(phi0) {\n   }\n \n   forward.invert = function(x, y) {\n-    var rho = sqrt(x * x + (y = cotPhi0 - y) * y),\n+    var rho = s * sqrt(x * x + (y = cotPhi0 - y) * y),\n         phi = cotPhi0 + phi0 - rho;\n-    return [rho / cos(phi) * atan2(x, y), phi];\n+    return [rho / cos(phi) * atan2(s * x, s * y), phi];\n   };\n \n   return forward;\n',
+  },
+  {
+    name: "d3-geo-projection",
+    dependencies: ["d3-geo@3.1.2", "d3-array@3.2.4"],
+    bundle: "browser",
+    version: "4.0.1",
+    slug: "d3-geo-projection-larrivee-inverse-near-poles",
+    file: "src/larrivee.js",
+    line: 38,
+    project: "d3-geo-projection",
+    title: "The Larrivée inverse moved a marker at 86°N to nearly 90°N",
+    summary:
+      "With `p = geoLarrivee()`, `p.invert(p([160, 86]))` returned `[88.20354895346841, 89.99999884050115]` instead of approximately `[160, 86]`.",
+    example:
+      "A map shows a polar observation at 160°E, 86°N. Reading the location back from its screen coordinates moves it almost four degrees north and changes the longitude by nearly 72°. The [inverse symmetry tests](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L7-L111) cover the [Larrivée projection](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/README.md#L489-L494) and require the inverse to recover the original point.",
+    cause:
+      "For high map positions the inverse starts at the pole, where the horizontal coordinate changes very rapidly with latitude. The first corrections to both angles can be tiny while the projected position is still far from the target. The patch checks the remaining errors in the two projected coordinates instead of the size of the angular corrections.",
+    action: "polarObservation()",
+    observation: "result",
+    actual: "90",
+    expected: "86",
+    invariant: "latitudeMatches",
+    property:
+      "`polarObservation` and `temperateObservation` project points at 86°N and 45°N and invert their screen positions. `latitudeMatches` checks that the recovered latitude rounded to degrees equals the starting latitude.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <polarObservation>\n/\\ tested = TRUE\n/\\ result = "90"\n/\\ expected = "86"',
+    states: 3,
+    model:
+      'import project from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const polarObservation = () => {\n  const p = project();\n  tested = true;\n  result = String(Math.round(p.invert(p([160, 86]))[1]));\n  expected = "86";\n};\n\nexport const temperateObservation = () => {\n  const p = project();\n  tested = true;\n  result = String(Math.round(p.invert(p([30, 45]))[1]));\n  expected = "45";\n};\n\nexport const latitudeMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/larrivee.js b/src/larrivee.js\nindex cb65846..475a8a2 100644\n--- a/src/larrivee.js\n+++ b/src/larrivee.js\n@@ -35,7 +35,7 @@ larriveeRaw.invert = function(x, y) {\n         dLambda = (f1 * df0dPhi - f0 * df1dPhi) / denom;\n     phi -= dPhi;\n     lambda -= dLambda;\n-    if (abs(dPhi) < epsilon && abs(dLambda) < epsilon) break;\n+    if (abs(f0) < epsilon && abs(f1) < epsilon) break;\n   }\n   return [x < 0 ? -lambda : lambda, y < 0 ? -phi : phi];\n };\n",
+  },
+  {
+    name: "data-forge",
+    bundle: "browser",
+    version: "1.10.5",
+    slug: "data-forge-sort-selector-position",
+    file: "src/lib/iterables/ordered-iterable.ts",
+    line: 38,
+    project: "Data-Forge",
+    title: "Data-Forge passed zero for every row position in a sort",
+    summary:
+      "For order IDs 7 and 3, `df.orderByDescending((row, index) => index).toArray().map(row => row.id)` returned `[7,3]`. Descending position order is `[3,7]`.",
+    example:
+      "An order log lists purchases in arrival order. Order numbers come from different stores, so the dashboard uses the position in the log to show the newest entry first. [DataFrame.orderByDescending](https://github.com/data-forge/data-forge-ts/blob/4e19deeb5799be87e2b671afae1a7d0004df35d2/src/lib/dataframe.ts#L1941-L1955) takes a [selector with an index argument](https://github.com/data-forge/data-forge-ts/blob/4e19deeb5799be87e2b671afae1a7d0004df35d2/src/lib/series.ts#L70-L74). Both purchases receive position zero, leaving the oldest one first.",
+    cause:
+      "The sorting loop initializes the position to zero and never advances it. The patch increments the position after passing it to the selector for each row.",
+    action: "latestFirst()",
+    observation: "result",
+    actual: "7,3",
+    expected: "3,7",
+    invariant: "inOrder",
+    property:
+      "`latestFirst` and `byNumber` call the real [OrderedIterable used by DataFrame](https://github.com/data-forge/data-forge-ts/blob/4e19deeb5799be87e2b671afae1a7d0004df35d2/src/lib/dataframe.ts#L7457-L7498) with the same two orders. One sorts by descending position and the other by ascending order number. `inOrder` requires the IDs to be 3 then 7 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <latestFirst>\n/\\ result = "7,3"\n/\\ expected = "3,7"',
+    states: 2,
+    model:
+      'import { OrderedIterable, Direction } from "./module.js";\n\nlet result = "";\nlet expected = "";\n\nexport const latestFirst = () => {\n  const orders = new OrderedIterable([{ id: 7 }, { id: 3 }], [\n    { sortLevel: 0, selector: (row, index) => index, direction: Direction.Descending }\n  ]);\n  result = Array.from(orders).map(row => row.id).join(",");\n  expected = "3,7";\n};\n\nexport const byNumber = () => {\n  const orders = new OrderedIterable([{ id: 7 }, { id: 3 }], [\n    { sortLevel: 0, selector: row => row.id, direction: Direction.Ascending }\n  ]);\n  result = Array.from(orders).map(row => row.id).join(",");\n  expected = "3,7";\n};\n\nexport const inOrder = () => result === expected;\n',
+    patch:
+      "diff --git a/src/lib/iterables/ordered-iterable.ts b/src/lib/iterables/ordered-iterable.ts\nindex 4097c12..ca28bc1 100644\n--- a/src/lib/iterables/ordered-iterable.ts\n+++ b/src/lib/iterables/ordered-iterable.ts\n@@ -35,9 +35,9 @@ class SortOperation {\n             return;\n         }\n         \n-        const index = 0;\n+        let index = 0;\n         for (const value of this.values) {\n-            this.keys.push(this.sortSpec.selector(value, index));\n+            this.keys.push(this.sortSpec.selector(value, index++));\n         }        \n     }\n \n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/plugin/isoWeeksInYear/index.js",
+    version: "1.11.23",
+    slug: "dayjs-iso-weeks-in-year-moved-date",
+    file: "src/plugin/isoWeeksInYear/index.js",
+    line: 5,
+    project: "Day.js",
+    title: "Reading the ISO week count moved a date to December 31",
+    summary:
+      'With badMutable enabled, calling `isoWeeksInYear()` on `dayjs("2024-01-01")` changed the date to `2024-12-31`. The date should stay `2024-01-01`.',
+    example:
+      "A schedule starts January 1. A planner checks whether that year has 52 or 53 ISO weeks, then reads back the start date. Day.js [tests that week and day getters preserve the date in mutable mode](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/plugin/badMutable.test.js#L193-L205) and [defines the week count as a numeric getter](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/plugin/isoWeeksInYear.d.ts#L6-L10). [Pull request 3249](https://github.com/iamkun/dayjs/pull/3249) reports the same change to the date.",
+    cause:
+      'The count used `this.endOf("y")` to find the weekday of December 31. In mutable mode that call also moved the original date. The patch looks up the weekday on a separate UTC date set to December 31 of the same calendar year.',
+    action: "readCount()",
+    observation: "result",
+    actual: "2024-12-31",
+    expected: "2024-01-01",
+    invariant: "keepsStartDate",
+    property:
+      "`readCount` reads the ISO week count on January 1, 2024. `readLeapYear` checks the leap year flag instead. `keepsStartDate` requires the formatted date to remain January 1 after either getter.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readCount>\n/\\ tested = TRUE\n/\\ result = "2024-12-31"\n/\\ expected = "2024-01-01"',
+    states: 2,
+    model:
+      'import dayjs from "dayjs";\nimport isLeapYear from "dayjs/plugin/isLeapYear.js";\nimport badMutable from "dayjs/plugin/badMutable.js";\nimport isoWeeksInYear from "./module.js";\n\ndayjs.extend(isLeapYear);\ndayjs.extend(isoWeeksInYear);\ndayjs.extend(badMutable);\n\nconst read = (weeks: boolean) => {\n  const date = dayjs("2024-01-01");\n  if (weeks) date.isoWeeksInYear();\n  else date.isLeapYear();\n  return date.format("YYYY-MM-DD");\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readCount = () => {\n  tested = true;\n  result = String(read(true));\n  expected = "2024-01-01";\n};\n\nexport const readLeapYear = () => {\n  tested = true;\n  result = String(read(false));\n  expected = "2024-01-01";\n};\n\nexport const keepsStartDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/plugin/isoWeeksInYear/index.js b/src/plugin/isoWeeksInYear/index.js\nindex 644f934..651360e 100644\n--- a/src/plugin/isoWeeksInYear/index.js\n+++ b/src/plugin/isoWeeksInYear/index.js\n@@ -2,8 +2,9 @@ export default (o, c) => {\n   const proto = c.prototype\n   proto.isoWeeksInYear = function () {\n     const isLeapYear = this.isLeapYear()\n-    const last = this.endOf('y')\n-    const day = last.day()\n+    const last = new Date(0)\n+    last.setUTCFullYear(this.year(), 11, 31)\n+    const day = last.getUTCDay()\n     if (day === 4 || (isLeapYear && day === 5)) {\n       return 53\n     }\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/plugin/pluralGetSet/index.js",
+    version: "1.11.23",
+    slug: "dayjs-plural-quarters-plugin-order",
+    file: "src/plugin/pluralGetSet/index.js",
+    line: 19,
+    project: "Day.js",
+    title: "Loading pluralGetSet first left the quarters method undefined",
+    summary:
+      'After `dayjs.extend(pluralGetSet)` and `dayjs.extend(quarterOfYear)`, `dayjs("2024-05-15").quarters()` threw `TypeError`. It should return `2`.',
+    example:
+      "A report groups May sales by quarter. The [plural getter documentation](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/plugin/plural-get-set.md#L6) lists `quarters()`, and the [quarter tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/plugin/quarterOfYear.test.js#L16-L25) put April through June in quarter two. The singular getter worked with both plugins installed, but the plural getter failed when the plugin that added it loaded first. [Pull request 3412](https://github.com/iamkun/dayjs/pull/3412) reports this load order problem.",
+    cause:
+      "The plugin copied the singular method before it existed. The patch keeps direct copies for available methods. For missing methods it looks them up when the plural property is read, and allows later assignments to replace the alias.",
+    action: "readPlural()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "2",
+    invariant: "reportsSecondQuarter",
+    property:
+      "`readPlural` calls `quarters()` and `readSingular` calls `quarter()` on May 15 with the same plugin order. `reportsSecondQuarter` requires both calls to return 2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readPlural>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import dayjs from "dayjs";\nimport quarterOfYear from "dayjs/plugin/quarterOfYear.js";\nimport pluralGetSet from "./module.js";\n\ndayjs.extend(pluralGetSet);\ndayjs.extend(quarterOfYear);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readPlural = () => {\n  tested = true;\n  try {\n    result = String(dayjs("2024-05-15").quarters());\n  } catch (error) {\n    result = error.name;\n  }\n  expected = "2";\n};\n\nexport const readSingular = () => {\n  tested = true;\n  result = String(dayjs("2024-05-15").quarter());\n  expected = "2";\n};\n\nexport const reportsSecondQuarter = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/plugin/pluralGetSet/index.js b/src/plugin/pluralGetSet/index.js\nindex 3ac3bbd..07d1321 100644\n--- a/src/plugin/pluralGetSet/index.js\n+++ b/src/plugin/pluralGetSet/index.js\n@@ -16,6 +16,20 @@ export default (o, c) => {\n   ]\n \n   pluralAliases.forEach((alias) => {\n-    proto[alias] = proto[alias.replace(/s$/, '')]\n+    const singular = alias.replace(/s$/, '')\n+    if (proto[singular]) {\n+      proto[alias] = proto[singular]\n+    } else {\n+      Object.defineProperty(proto, alias, {\n+        configurable: true,\n+        enumerable: true,\n+        get() { return this[singular] },\n+        set(value) {\n+          Object.defineProperty(this, alias, {\n+            configurable: true, enumerable: true, writable: true, value\n+          })\n+        }\n+      })\n+    }\n   })\n }\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/plugin/relativeTime/index.js",
+    version: "1.11.23",
+    slug: "dayjs-relative-time-zero-bound",
+    file: "src/plugin/relativeTime/index.js",
+    line: 51,
+    project: "Day.js",
+    title: "Day.js described three minutes as a few seconds",
+    summary:
+      'With a zero upper bound for seconds, `dayjs(1704067380000).from(dayjs(1704067200000), true)` returned `"a few seconds"` instead of `"3 minutes"`.',
+    example:
+      'A timer displays its duration in minutes. Its [custom thresholds](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/plugin/relativeTime.d.ts#L3-L22) set the seconds limit to zero. After the fix, the plugin still shows the seconds label at one second. It displays "a minute" for 2 through 89 whole seconds and a minute count starting at 90 seconds. Before the fix, the seconds label matched even at 180 seconds. [Issue 3232](https://github.com/iamkun/dayjs/issues/3232) and [pull request 3233](https://github.com/iamkun/dayjs/pull/3233) describe the same mistake.',
+    cause:
+      "The threshold loop treated any falsy limit as unlimited. The patch checks for an omitted limit explicitly so zero can act as a numeric bound.",
+    action: "threeMinutes()",
+    observation: "result",
+    actual: "a few seconds",
+    expected: "3 minutes",
+    invariant: "usesConfiguredThreshold",
+    property:
+      "`threeMinutes` and `zeroSeconds` ask for a relative duration without a suffix. `usesConfiguredThreshold` requires the minutes label at 180 seconds and the seconds label at zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeMinutes>\n/\\ tested = TRUE\n/\\ result = "a few seconds"\n/\\ expected = "3 minutes"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport relativeTime from "./module.js";\n\ndayjs.extend(relativeTime, {\n  thresholds: [\n    { l: "s", r: 0, d: "second" },\n    { l: "m", r: 89 },\n    { l: "mm", d: "minute" }\n  ]\n});\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const threeMinutes = () => {\n  tested = true;\n  result = String(dayjs(1704067380000).from(dayjs(1704067200000), true));\n  expected = "3 minutes";\n};\n\nexport const zeroSeconds = () => {\n  tested = true;\n  result = String(dayjs(1704067200000).from(dayjs(1704067200000), true));\n  expected = "a few seconds";\n};\n\nexport const usesConfiguredThreshold = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/plugin/relativeTime/index.js b/src/plugin/relativeTime/index.js\nindex 8d61c45..c91873b 100644\n--- a/src/plugin/relativeTime/index.js\n+++ b/src/plugin/relativeTime/index.js\n@@ -48,7 +48,7 @@ export default (o, c, d) => {\n       }\n       let abs = (o.rounding || Math.round)(Math.abs(result))\n       isFuture = result > 0\n-      if (abs <= t.r || !t.r) {\n+      if (abs <= t.r || t.r === undefined) {\n         if (abs <= 1 && i > 0) t = T[i - 1] // 1 minutes -> a minute, 0 seconds -> 0 second\n         const format = loc[t.l]\n         if (postFormat) {\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/plugin/weekOfYear/index.js",
+    version: "1.11.23",
+    slug: "dayjs-week-of-year-last-millisecond",
+    file: "src/plugin/weekOfYear/index.js",
+    line: 21,
+    project: "Day.js",
+    title: "Day.js labeled the end of week 52 as week zero",
+    summary:
+      'With the weekOfYear plugin, `dayjs("2022-01-02").locale("en-gb").endOf("week").week()` returned `0`. That Sunday ends week `52` of 2021.',
+    example:
+      "A payroll report uses Sunday night as the cutoff. The [UK locale](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/locale/en-gb.js#L11-L12) starts weeks on Monday and puts January 4 in week one. Week one began on January 3 in 2022. The [weekOfYear tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/plugin/weekOfYear.test.js#L33-L55) compare New Year dates with Moment. [Pull request 3413](https://github.com/iamkun/dayjs/pull/3413) reports the same error at the end of week 53 a year earlier.",
+    cause:
+      "The calculation measures weeks from one millisecond before week one. At that exact time the difference is zero. The patch includes zero in the branch that looks up the week containing the preceding Monday.",
+    action: "closeWeek()",
+    observation: "result",
+    actual: "0",
+    expected: "52",
+    invariant: "staysInWeek52",
+    property:
+      "`closeWeek` reads the week number at the end of Sunday, January 2. `earlierOnSunday` reads it at midnight at the start of the same day. `staysInWeek52` requires both to give 52.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <closeWeek>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "52"',
+    states: 2,
+    model:
+      'import dayjs from "dayjs";\nimport "dayjs/locale/en-gb.js";\nimport weekOfYear from "./module.js";\n\ndayjs.extend(weekOfYear);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const closeWeek = () => {\n  tested = true;\n  result = String(dayjs("2022-01-02").locale("en-gb").endOf("week").week());\n  expected = "52";\n};\n\nexport const earlierOnSunday = () => {\n  tested = true;\n  result = String(dayjs("2022-01-02").locale("en-gb").week());\n  expected = "52";\n};\n\nexport const staysInWeek52 = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/plugin/weekOfYear/index.js b/src/plugin/weekOfYear/index.js\nindex 13ec97c..7344f5a 100644\n--- a/src/plugin/weekOfYear/index.js\n+++ b/src/plugin/weekOfYear/index.js\n@@ -18,7 +18,7 @@ export default (o, c, d) => {\n     const yearStartDay = d(this).startOf(Y).date(yearStart)\n     const yearStartWeek = yearStartDay.startOf(W).subtract(1, MS)\n     const diffInWeek = this.diff(yearStartWeek, W, true)\n-    if (diffInWeek < 0) {\n+    if (diffInWeek <= 0) {\n       return d(this).startOf('week').week()\n     }\n     return Math.ceil(diffInWeek)\n",
+  },
+  {
+    name: "es-toolkit",
+    bundle: "browser",
+    version: "1.54.0",
+    slug: "es-toolkit-xorby-nonadjacent-arrays",
+    file: "src/compat/array/xorBy.ts",
+    line: 110,
+    project: "es-toolkit",
+    title: "xorBy kept a value shared by the first and third arrays",
+    summary:
+      "The es-toolkit/compat call `xorBy([4], [6], [-4], Math.abs)` returned `[4, 6]`. Only `[6]` occurs by magnitude in exactly one array.",
+    example:
+      "Three shifts record stock adjustments of +4, +6 and −4. To find adjustment sizes unique to a shift, the [compatibility guide](https://github.com/toss/es-toolkit/blob/d1d1a4e964e087425f386ea04ebebfc6e034c775/docs/compat/reference/array/xorBy.md#L11-L28) says to keep values whose transformed key occurs in exactly one array. The size 4 occurs twice. Moving the third shift next to the first makes the extra 4 disappear. The [earlier single-array fix](https://github.com/toss/es-toolkit/pull/2098) covers a separate case.",
+    cause:
+      "The code subtracts intersections of neighboring arrays from the union. A key shared only by nonadjacent arrays survives. The patch records the first value and array index for each key, marks keys shared across arrays and returns unshared values in encounter order.",
+    action: "separated()",
+    observation: "result",
+    actual: "4,6",
+    expected: "6",
+    invariant: "onlySixIsUnique",
+    property:
+      "`separated` and `adjacent` call `xorBy` with the same three lists in different orders. `onlySixIsUnique` checks that the result string is `6` in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <separated>\n/\\ tested = TRUE\n/\\ result = "4,6"\n/\\ expected = "6"',
+    states: 2,
+    model:
+      'import { xorBy } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const separated = () => {\n  tested = true;\n  result = String(xorBy([4], [6], [-4], Math.abs));\n  expected = "6";\n};\n\nexport const adjacent = () => {\n  tested = true;\n  result = String(xorBy([4], [-4], [6], Math.abs));\n  expected = "6";\n};\n\nexport const onlySixIsUnique = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/compat/array/xorBy.ts b/src/compat/array/xorBy.ts\nindex 30d8a02..313d83b 100644\n--- a/src/compat/array/xorBy.ts\n+++ b/src/compat/array/xorBy.ts\n@@ -1,11 +1,8 @@\n-import { differenceBy } from './differenceBy.ts';\n-import { intersectionBy } from './intersectionBy.ts';\n import { last } from './last.ts';\n-import { unionBy } from './unionBy.ts';\n import { uniq } from './uniq.ts';\n-import { windowed } from '../../array/windowed.ts';\n import { identity } from '../../function/identity.ts';\n import type { ValueIteratee } from '../_internal/ValueIteratee.ts';\n+import { normalizeZero } from '../_internal/normalizeZero.ts';\n import { isArrayLikeObject } from '../predicate/isArrayLikeObject.ts';\n import { iteratee } from '../util/iteratee.ts';\n \n@@ -100,14 +97,32 @@ export function xorBy<T>(...values: Array<ArrayLike<T> | null | undefined | Valu\n     values = values.slice(0, -1);\n   }\n \n-  const arrays = values.filter(isArrayLikeObject) as [any];\n+  const arrays = values.filter(isArrayLikeObject) as ArrayLike<T>[];\n \n   if (arrays.length < 2) {\n     return uniq(arrays[0]);\n   }\n \n-  const union = unionBy(...arrays, mapper);\n-  const intersections = windowed(arrays, 2).map(([arr1, arr2]) => intersectionBy(arr1, arr2, mapper)) as [any];\n+  const entries = new Map<unknown, { owner: number; value: T }>();\n+  for (let i = 0; i < arrays.length; i++) {\n+    const array = arrays[i];\n+    for (let j = 0; j < array.length; j++) {\n+      const value = array[j];\n+      const key = mapper(value);\n+      const entry = entries.get(key);\n+      if (!entry) {\n+        entries.set(key, { owner: i, value });\n+      } else if (entry.owner !== i) {\n+        entry.owner = -1;\n+      }\n+    }\n+  }\n \n-  return differenceBy(union, unionBy(...intersections, mapper), mapper) as T[];\n+  const result: T[] = [];\n+  for (const { owner, value } of entries.values()) {\n+    if (owner !== -1) {\n+      result.push(normalizeZero(value));\n+    }\n+  }\n+  return result;\n }\n",
+  },
+  {
+    name: "@ant-design/fast-color",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "3.0.1",
+    slug: "fast-color-setr-kept-blue-hue",
+    file: "src/FastColor.ts",
+    line: 459,
+    project: "FastColor",
+    title: "FastColor kept the hue of blue after setR changed it to magenta",
+    summary:
+      "After `const blue = new FastColor({ r: 0, g: 0, b: 255 })` and `blue.getHue()`, `blue.setR(255).getHue()` returned `240`. Magenta has hue `300`.",
+    example:
+      "A color picker displays the hue of blue. Moving the red slider all the way up makes the swatch magenta. The [red setter](https://github.com/ant-design/fast-color/blob/c8c556dda85401879815092ec5da865f246b9a9d/src/FastColor.ts#L168-L180) returns [a new color with one channel changed](https://github.com/ant-design/fast-color/blob/c8c556dda85401879815092ec5da865f246b9a9d/src/FastColor.ts#L456-L461). Its [hue](https://github.com/ant-design/fast-color/blob/c8c556dda85401879815092ec5da865f246b9a9d/src/FastColor.ts#L213-L230) still reads 240 degrees. Skipping the first read gives 300 degrees. [Upstream pull request 100](https://github.com/ant-design/fast-color/pull/100) reports the same stale values.",
+    cause:
+      "The copy constructor copies the cached hue, both saturations, lightness and value. The setter writes the new channel to the copy and keeps those caches. The patch clears them when an RGB channel changes. Alpha edits and unchanged RGB values keep the original caches.",
+    action: "readThenEdit()",
+    observation: "result",
+    actual: "240",
+    expected: "300",
+    invariant: "magentaHue",
+    property:
+      "`readThenEdit` reads the hue before setting red to 255. `editDirectly` makes the same edit without reading first. `magentaHue` requires both results to be 300 degrees.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readThenEdit>\n/\\ tested = TRUE\n/\\ result = "240"\n/\\ expected = "300"',
+    states: 2,
+    model:
+      'import { FastColor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readThenEdit = () => {\n  tested = true;\n  const blue = new FastColor({ r: 0, g: 0, b: 255 });\n  blue.getHue();\n  result = String(blue.setR(255).getHue());\n  expected = "300";\n};\n\nexport const editDirectly = () => {\n  tested = true;\n  const blue = new FastColor({ r: 0, g: 0, b: 255 });\n  result = String(blue.setR(255).getHue());\n  expected = "300";\n};\n\nexport const magentaHue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/FastColor.ts b/src/FastColor.ts\nindex abb0b37..e7ca8a5 100644\n--- a/src/FastColor.ts\n+++ b/src/FastColor.ts\n@@ -457,6 +457,9 @@ export class FastColor {\n   private _sc(rgb: string, value: number, max?: number) {\n     const clone = this.clone();\n     clone[rgb] = limitRange(value, max);\n+    if (rgb !== 'a' && (clone.r !== this.r || clone.g !== this.g || clone.b !== this.b)) {\n+      clone._h = clone._hsl_s = clone._hsv_s = clone._l = clone._v = undefined;\n+    }\n     return clone;\n   }\n \n",
+  },
+  {
+    name: "@material/material-color-utilities",
+    bundle: "browser",
+    version: "0.4.0",
+    slug: "material-color-utilities-cam16-black-saturation",
+    file: "typescript/hct/cam16.ts",
+    line: 180,
+    project: "Material Color Utilities",
+    title: "Cam16.fromJch returned NaN for the saturation of black",
+    summary:
+      "`Cam16.fromJch(0, 0, 0).s` returned `NaN`. The same black supplied as `Cam16.fromInt(0xff000000).s` returned `0`.",
+    example:
+      "A palette editor saves a black swatch by lightness, chroma and hue. [CAM16 documents these three coordinates](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/hct/cam16.ts#L41-L56) as sufficient to reconstruct the other dimensions. The [test for black](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/hct/hct_test.ts#L77-L86) converts opaque black with `Cam16.fromInt` and checks that all three coordinates and saturation are close to zero. Reopening the saved swatch instead produces a missing saturation reading.",
+    cause:
+      "`fromJchInViewingConditions` divides chroma by the square root of scaled lightness. Both quantities are zero for black. The patch uses zero for this intermediate value when chroma is zero, as the [inverse conversion](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/hct/cam16.ts#L365-L372) does. This also covers black converted from CAM16-UCS.",
+    action: "blackFromCoordinates()",
+    observation: "result",
+    actual: "NaN",
+    expected: "0",
+    invariant: "blackHasZeroSaturation",
+    property:
+      "`blackFromCoordinates` reconstructs black from its CAM16 coordinates and `blackFromArgb` converts the opaque black integer. `blackHasZeroSaturation` requires both readings to equal zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blackFromCoordinates>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { Cam16 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blackFromCoordinates = () => {\n  tested = true;\n  result = String(Cam16.fromJch(0, 0, 0).s);\n  expected = "0";\n};\n\nexport const blackFromArgb = () => {\n  tested = true;\n  result = String(Cam16.fromInt(0xff000000).s);\n  expected = "0";\n};\n\nexport const blackHasZeroSaturation = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/typescript/hct/cam16.ts b/typescript/hct/cam16.ts\nindex 5d3f4fa..bc3f307 100644\n--- a/typescript/hct/cam16.ts\n+++ b/typescript/hct/cam16.ts\n@@ -177,7 +177,7 @@ export class Cam16 {\n     const q = (4.0 / viewingConditions.c) * Math.sqrt(j / 100.0) *\n         (viewingConditions.aw + 4.0) * viewingConditions.fLRoot;\n     const m = c * viewingConditions.fLRoot;\n-    const alpha = c / Math.sqrt(j / 100.0);\n+    const alpha = c === 0.0 ? 0.0 : c / Math.sqrt(j / 100.0);\n     const s = 50.0 *\n         Math.sqrt((alpha * viewingConditions.c) / (viewingConditions.aw + 4.0));\n     const hueRadians = (h * Math.PI) / 180.0;\n",
+  },
+  {
+    name: "mathjs",
+    dependencies: ["decimal.js@10.6.0"],
+    bundle: "browser",
+    entry: "src/type/bignumber/BigNumber.js",
+    version: "15.3.0",
+    slug: "mathjs-bignumber-engineering-carry",
+    file: "src/utils/bignumber/formatter.js",
+    line: 203,
+    project: "math.js",
+    title: "BigNumber engineering labels kept the old exponent after rounding to 1000",
+    summary:
+      '`format(bignumber("0.9999"), {notation: "engineering", precision: 3})` returned `"1000e-3"` instead of `"1.00e+0"`.',
+    example:
+      "A voltmeter shows 0.9999 volts with [three significant digits in engineering notation](https://github.com/josdejong/mathjs/blob/0f5c9095c38db71180a175990c73407db4a0db70/src/function/string/format.js#L32-L58). Rounding reaches one volt. The [BigNumber tests](https://github.com/josdejong/mathjs/blob/0f5c9095c38db71180a175990c73407db4a0db70/test/unit-tests/function/string/format.test.js#L388-L395) show how the coefficient shifts and keeps its trailing zeros. The label should change from millivolts to volts, as it does for a Number. [Pull request 3775](https://github.com/josdejong/mathjs/pull/3775) describes the discrepancy.",
+    cause:
+      "The BigNumber formatter chooses an exponent before rounding. When the coefficient reaches 1000 it leaves that exponent in place. With an explicit positive precision, the patch advances the exponent by three, writes a signed unit coefficient with the requested precision and takes the exponent sign from the updated exponent.",
+    action: "almostOne()",
+    observation: "result",
+    actual: "1000e-3",
+    expected: "1.00e+0",
+    invariant: "normalizedLabel",
+    property:
+      "`almostOne` and `oneMilli` format BigNumbers with three significant digits. `normalizedLabel` requires `1.00e+0` for 0.9999 and `1.00e-3` for 0.001.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <almostOne>\n/\\ tested = TRUE\n/\\ result = "1000e-3"\n/\\ expected = "1.00e+0"',
+    states: 3,
+    model:
+      'import { createBigNumberClass } from "./module.js";\n\nimport { format } from "./package/src/utils/string.js";\n\nconst BigNumber = createBigNumberClass({config: {precision: 64}});\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const almostOne = () => {\n  tested = true;\n  result = format(new BigNumber("0.9999"), {notation: "engineering", precision: 3});\n  expected = "1.00e+0";\n};\n\nexport const oneMilli = () => {\n  tested = true;\n  result = format(new BigNumber("0.001"), {notation: "engineering", precision: 3});\n  expected = "1.00e-3";\n};\n\nexport const normalizedLabel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/utils/bignumber/formatter.js b/src/utils/bignumber/formatter.js\nindex b33bc49..57c83d1 100644\n--- a/src/utils/bignumber/formatter.js\n+++ b/src/utils/bignumber/formatter.js\n@@ -195,7 +195,7 @@ export function format (value, options) {\n export function toEngineering (value, precision) {\n   // find nearest lower multiple of 3 for exponent\n   const e = value.e\n-  const newExp = e % 3 === 0 ? e : (e < 0 ? (e - 3) - (e % 3) : e - (e % 3))\n+  let newExp = e % 3 === 0 ? e : (e < 0 ? (e - 3) - (e % 3) : e - (e % 3))\n \n   // find difference in exponents, and calculate the value without exponent\n   const valueWithoutExp = value.mul(Math.pow(10, -newExp))\n@@ -206,7 +206,14 @@ export function toEngineering (value, precision) {\n     valueStr = new BigNumber(valueStr).toFixed()\n   }\n \n-  return valueStr + 'e' + (e >= 0 ? '+' : '') + newExp.toString()\n+  // Rounding the coefficient can carry into the next group of three digits.\n+  if (precision && /^-?1000(?:\\.0+)?$/.test(valueStr)) {\n+    const sign = value.isNegative() ? '-' : ''\n+    valueStr = sign + (precision === 1 ? '1' : '1.' + '0'.repeat(precision - 1))\n+    newExp += 3\n+  }\n+\n+  return valueStr + 'e' + (newExp >= 0 ? '+' : '') + newExp.toString()\n }\n \n /**\n",
+  },
+  {
+    name: "ramda",
+    bundle: "browser",
+    entry: "source/index.js",
+    version: "0.32.0",
+    slug: "ramda-into-lost-initial-items",
+    file: "source/internal/_stepCat.js",
+    line: 37,
+    project: "Ramda",
+    title: "into discarded the items already in its accumulator",
+    summary: "`R.into([10], R.map(R.inc), [2, 4])` returned `[3, 5]` instead of `[10, 3, 5]`.",
+    example:
+      "A list already contains ten units from a finished order. Two newer orders of two and four units each get one extra unit. The [into contract](https://github.com/ramda/ramda/blob/f0b1fb524a681bc8c37dd6c35886420f8c2470c3/source/into.js#L8-L14) says the transformed quantities should be appended, so all three quantities should remain. [PR #3594](https://github.com/ramda/ramda/pull/3594) describes the lost initial values.",
+    cause:
+      "The array and string transformers initialized every reduction with an empty value. The patch makes their initializers start with a shallow copy of the supplied array or the supplied string. The empty cases still use the existing transformers.",
+    action: "existingOrder()",
+    observation: "result",
+    actual: "3,5",
+    expected: "10,3,5",
+    invariant: "keepsAllOrders",
+    property:
+      "`existingOrder` starts with a completed quantity of ten and increments two new quantities. `allNewOrders` increments three quantities from an empty list. `keepsAllOrders` requires the same three final quantities in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <existingOrder>\n/\\ tested = TRUE\n/\\ result = "3,5"\n/\\ expected = "10,3,5"',
+    states: 2,
+    model:
+      'import * as R from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const existingOrder = () => {\n  tested = true;\n  result = R.into([10], R.map(R.inc), [2, 4]).join(",");\n  expected = "10,3,5";\n};\n\nexport const allNewOrders = () => {\n  tested = true;\n  result = R.into([], R.map(R.inc), [9, 2, 4]).join(",");\n  expected = "10,3,5";\n};\n\nexport const keepsAllOrders = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/internal/_stepCat.js b/source/internal/_stepCat.js\nindex 010f33f..dbad9ed 100644\n--- a/source/internal/_stepCat.js\n+++ b/source/internal/_stepCat.js\n@@ -29,15 +29,27 @@ var _stepCatObject = {\n   '@@transducer/result': _identity\n };\n \n+function _seededStepCat(transformer, init) {\n+  return {\n+    '@@transducer/init': init,\n+    '@@transducer/step': transformer['@@transducer/step'],\n+    '@@transducer/result': _identity\n+  };\n+}\n+\n export default function _stepCat(obj) {\n   if (_isTransformer(obj)) {\n     return obj;\n   }\n   if (_isArrayLike(obj)) {\n-    return _stepCatArray;\n+    return obj.length === 0 ? _stepCatArray : _seededStepCat(_stepCatArray, function() {\n+      return Array.prototype.slice.call(obj);\n+    });\n   }\n   if (typeof obj === 'string') {\n-    return _stepCatString;\n+    return obj.length === 0 ? _stepCatString : _seededStepCat(_stepCatString, function() {\n+      return obj;\n+    });\n   }\n   if (typeof obj === 'object') {\n     return _stepCatObject;\n",
+  },
+  {
+    name: "ramda",
+    bundle: "browser",
+    entry: "source/index.js",
+    version: "0.32.0",
+    slug: "ramda-reduceby-transducer-ignored-reduced",
+    file: "source/internal/_xreduceBy.js",
+    line: 31,
+    project: "Ramda",
+    title: "The reduceBy transducer kept reading after reduced",
+    summary:
+      '`R.into([], R.reduceBy((a, x) => x === 0 ? R.reduced(a) : x, 0, () => "price"), [12, 0, 18])` returned `[["price", 18]]` instead of `[["price", 12]]`.',
+    example:
+      "A store keeps the last price before a zero marks the end of a trading session. The first price of the next session overwrites the closing price. The [reduceBy documentation](https://github.com/ramda/ramda/blob/f0b1fb524a681bc8c37dd6c35886420f8c2470c3/source/reduceBy.js#L12-L21) allows the reducer to end iteration with `R.reduced`. [PR #3556](https://github.com/ramda/ramda/pull/3556) and [PR #3584](https://github.com/ramda/ramda/pull/3584) also report this behavior.",
+    cause:
+      "The transducer stored the stop signal as the new group value and returned the ordinary accumulator. That let the next price replace it. The patch checks the reducer output before storing the group and signals completion to the outer reduction. Finalization then emits only the groups accumulated before the stop.",
+    action: "nextSession()",
+    observation: "result",
+    actual: "price,18",
+    expected: "price,12",
+    invariant: "keepsClosingPrice",
+    property:
+      "`nextSession` includes a price after the zero. `oneSession` supplies only the first price. `keepsClosingPrice` checks that both calls emit a single price group with the value 12.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextSession>\n/\\ tested = TRUE\n/\\ result = "price,18"\n/\\ expected = "price,12"',
+    states: 2,
+    model:
+      'import * as R from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nextSession = () => {\n  tested = true;\n  result = R.into([], R.reduceBy((a, x) => x === 0 ? R.reduced(a) : x, 0, () => "price"), [12, 0, 18]).join("|");\n  expected = "price,12";\n};\n\nexport const oneSession = () => {\n  tested = true;\n  result = R.into([], R.reduceBy((a, x) => x === 0 ? R.reduced(a) : x, 0, () => "price"), [12]).join("|");\n  expected = "price,12";\n};\n\nexport const keepsClosingPrice = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/internal/_xreduceBy.js b/source/internal/_xreduceBy.js\nindex 1438350..98f834a 100644\n--- a/source/internal/_xreduceBy.js\n+++ b/source/internal/_xreduceBy.js\n@@ -1,5 +1,6 @@\n import _clone from './_clone.js';\n import _has from './_has.js';\n+import _reduced from './_reduced.js';\n import _xfBase from './_xfBase.js';\n \n \n@@ -27,8 +28,13 @@ XReduceBy.prototype['@@transducer/result'] = function(result) {\n };\n XReduceBy.prototype['@@transducer/step'] = function(result, input) {\n   var key = this.keyFn(input);\n-  this.inputs[key] = this.inputs[key] || [key, _clone(this.valueAcc, false)];\n-  this.inputs[key][1] = this.valueFn(this.inputs[key][1], input);\n+  var group = this.inputs[key] || [key, _clone(this.valueAcc, false)];\n+  var value = this.valueFn(group[1], input);\n+  if (value && value['@@transducer/reduced']) {\n+    return _reduced(result);\n+  }\n+  group[1] = value;\n+  this.inputs[key] = group;\n   return result;\n };\n \n",
+  },
+  {
+    name: "@stdlib/array-base-cuany-by-right",
+    dependencies: [
+      "@stdlib/array-base-arraylike2object@0.2.2",
+      "@stdlib/array-base-filled@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-cuany-by-right-callback-input",
+    file: "lib/assign.js",
+    line: 114,
+    project: "@stdlib/array-base-cuany-by-right",
+    title: "cuanyByRight passed metadata to the predicate in place of the input array",
+    summary:
+      "For an accessor column `x` containing `[0, 1]`, `cuanyByRight(x, (v, i, arr) => i === arr.length - 1 && v > 0)` returned `[false, false]` instead of `[true, true]`.",
+    example:
+      "A sheet scans sales from right to left and flags each running window that contains a positive final sale. The [callback contract](https://github.com/stdlib-js/array-base-cuany-by-right/blob/e7b29231e0c2341f5dc37dad09d79416be84ea6f/README.md#L67-L85) supplies the input array as the third argument. The [upstream accessor examples](https://github.com/stdlib-js/array-base-cuany-by-right/blob/e7b29231e0c2341f5dc37dad09d79416be84ea6f/test/test.main.js#L105-L129) exercise the same type of collection. Only the plain array lets the predicate identify the last sale.",
+    cause:
+      "The accessor loop reads values from `xdata` but passes the internal metadata object `x` to the callback. That object has no length. The patch passes `xdata`, the original input.",
+    action: "accessorColumn()",
+    observation: "result",
+    actual: "false,false",
+    expected: "true,true",
+    invariant: "includesLastSale",
+    property:
+      "`accessorColumn` scans a column with get and set methods. `plainColumn` scans the same two sales as an array. `includesLastSale` requires both cumulative results to be true.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <accessorColumn>\n/\\ tested = TRUE\n/\\ result = "false,false"\n/\\ expected = "true,true"',
+    states: 2,
+    model:
+      'import fn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const accessorColumn = () => {\n  tested = true;\n  result = fn({ length: 2, data: [0, 1], get(i) { return this.data[i] }, set(i, v) { this.data[i] = v } }, (v, i, arr) => i === arr.length - 1 && v > 0).join(",");\n  expected = "true,true";\n};\n\nexport const plainColumn = () => {\n  tested = true;\n  result = fn([0, 1], (v, i, arr) => i === arr.length - 1 && v > 0).join(",");\n  expected = "true,true";\n};\n\nexport const includesLastSale = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/assign.js b/lib/assign.js\nindex f61b422..ae3fa25 100644\n--- a/lib/assign.js\n+++ b/lib/assign.js\n@@ -111,7 +111,7 @@ function accessors( x, y, stride, offset, predicate, thisArg ) {\n \tflg = false;\n \tio = offset;\n \tfor ( i = xdata.length - 1; i >= 0; i-- ) {\n-\t\tif ( !flg && predicate.call( thisArg, xget( xdata, i ), i, x ) ) {\n+\t\tif ( !flg && predicate.call( thisArg, xget( xdata, i ), i, xdata ) ) {\n \t\t\tflg = true;\n \t\t}\n \t\tyset( ydata, io, flg );\n",
+  },
+  {
+    name: "@stdlib/array-base-incrspace",
+    dependencies: ["@stdlib/math-base-special-ceil@0.2.3"],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-incrspace-included-stop",
+    file: "lib/main.js",
+    line: 45,
+    project: "@stdlib/array-base-incrspace",
+    title: "incrspace included the excluded stop value",
+    summary:
+      "`incrspace(0, 0.27, 0.09)` returned `[0, 0.09, 0.18, 0.27]`. The range should end at `0.18`.",
+    example:
+      "For price bands nine cents wide below 27 cents, the starting prices are 0, 9 and 18 cents. The [range contract](https://github.com/stdlib-js/array-base-incrspace/blob/403dcc9993f9a9d8bf0589516fdacea0a74a2af5/README.md#L81-L90) allows rounding in individual values but explicitly excludes the stop. Here the fourth entry exactly equals the stop and starts a spurious price band.",
+    cause:
+      "The quotient `0.27 / 0.09` rounds to `3.0000000000000004`. Taking its ceiling schedules four entries. Multiplication by three then rounds back to exactly `0.27`. The patch removes trailing entries equal to the stop while preserving the required first entry.",
+    action: "exactBoundary()",
+    observation: "result",
+    actual: "0,0.09,0.18,0.27",
+    expected: "0,0.09,0.18",
+    invariant: "onlyBandStarts",
+    property:
+      "`exactBoundary` and `betweenBoundaries` generate steps of 0.09 up to 0.27 and 0.25 respectively. `onlyBandStarts` requires both results to contain the same three prices.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <exactBoundary>\n/\\ tested = TRUE\n/\\ result = "0,0.09,0.18,0.27"\n/\\ expected = "0,0.09,0.18"',
+    states: 2,
+    model:
+      'import fn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const exactBoundary = () => {\n  tested = true;\n  result = fn(0, 0.27, 0.09).join(",");\n  expected = "0,0.09,0.18";\n};\n\nexport const betweenBoundaries = () => {\n  tested = true;\n  result = fn(0, 0.25, 0.09).join(",");\n  expected = "0,0.09,0.18";\n};\n\nexport const onlyBandStarts = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 72373a5..5da2431 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -50,6 +50,9 @@ function incrspace( x1, x2, increment ) {\n \tfor ( i = 1; i < len; i++ ) {\n \t\tarr.push( x1 + (increment*i) );\n \t}\n+\twhile ( arr.length > 1 && arr[ arr.length-1 ] === x2 ) {\n+\t\tarr.pop();\n+\t}\n \treturn arr;\n }\n \n",
+  },
+  {
+    name: "@stdlib/array-base-linspace2d",
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-linspace2d-nonzero-final-cell",
+    file: "lib/main.js",
+    line: 72,
+    project: "@stdlib/array-base-linspace2d",
+    title: "linspace2d left a positive balance in the final cell",
+    summary:
+      "`linspace2d(15, 0, [3, 4], false)[2][3]` returned `1.7763568394002505e-15` instead of `0`.",
+    example:
+      "A worksheet lays out twelve monthly balances in three rows of four, falling from 15 to zero. A filter for positive balances still includes the last month. The [endpoint guarantee](https://github.com/stdlib-js/array-base-linspace2d/blob/4be8c720cf109b4ce8e4e5419b1076bf928de986/README.md#L78-L100) allows rounding only between the two specified values. A [separate upstream discussion](https://github.com/stdlib-js/stdlib/pull/16992) concerns a one-cell shape, which this example avoids.",
+    cause:
+      "The loop computes even the final cell from a rounded step. Eleven steps of `-15 / 11` fall just short of subtracting 15. In either storage order the bottom right cell is last, so the patch assigns it the supplied stop directly whenever the grid has at least two cells.",
+    action: "twelveMonths()",
+    observation: "result",
+    actual: "1.7763568394002505e-15",
+    expected: "0",
+    invariant: "endsAtZero",
+    property:
+      "`twelveMonths` reads the last cell of a three-by-four grid and `fourQuarters` reads the last cell of a two-by-two grid. `endsAtZero` requires both to equal the requested stop.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveMonths>\n/\\ tested = TRUE\n/\\ result = "1.7763568394002505e-15"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import fn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twelveMonths = () => {\n  tested = true;\n  result = String(fn(15, 0, [3, 4], false)[2][3]);\n  expected = "0";\n};\n\nexport const fourQuarters = () => {\n  tested = true;\n  result = String(fn(15, 0, [2, 2], false)[1][1]);\n  expected = "0";\n};\n\nexport const endsAtZero = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex a0e8c73..88df5ae 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -75,6 +75,9 @@ function linspace2d( start, stop, shape, colexicographic ) {\n \t\tout.push( tmp );\n \t\tidx += inc1;\n \t}\n+\tif ( n > 1 ) {\n+\t\tout[ s1-1 ][ s0-1 ] = stop;\n+\t}\n \treturn out;\n }\n \n",
+  },
+  {
+    name: "@tanstack/table-core",
+    dependencies: ["@tanstack/table-core@9.3.1", "@tanstack/store@0.11.3"],
+    bundle: "browser",
+    entry: "packages/table-core/src/index.ts",
+    version: "9.3.1",
+    slug: "tanstack-table-multiple-facet-values",
+    file: "packages/table-core/src/features/column-faceting/createFacetedMinMaxValues.ts",
+    line: 82,
+    project: "TanStack Table",
+    title: "The filter range skipped sizes listed together in one row",
+    summary:
+      'With size lists `[6,10]` and `[8]` and `getUniqueValues: row => row.sizes`, `table.getColumn("sizes").getFacetedMinMaxValues()` returned `[8,8]` instead of `[6,10]`.',
+    example:
+      "One shoe comes in sizes 6 and 10, another in size 8. A shopper using the range slider can only choose 8. The [column option](https://github.com/TanStack/table/blob/9fd5282b5d7d62401a7b60bcef21e7d0675f49c8/packages/table-core/src/types/ColumnDef.ts#L109-L114) specifies the values used for faceting. The [guide](https://github.com/TanStack/table/blob/9fd5282b5d7d62401a7b60bcef21e7d0675f49c8/docs/framework/react/guide/column-faceting.md#L139-L148) allows several values per row and defines the [slider bounds](https://github.com/TanStack/table/blob/9fd5282b5d7d62401a7b60bcef21e7d0675f49c8/docs/framework/react/guide/column-faceting.md#L179-L185) as the available numeric range. [TanStack PR 6679](https://github.com/TanStack/table/pull/6679) describes this problem.",
+    cause:
+      "The range calculation converts each raw cell to a number. Converting `[6,10]` yields `NaN`, so it discards both sizes. The patch visits each value returned by a custom facet accessor and keeps the direct read for a column with the default accessor.",
+    action: "severalSizes()",
+    observation: "result",
+    actual: "8,8",
+    expected: "6,10",
+    invariant: "coversSizes",
+    property:
+      "`severalSizes` and `oneEach` provide the same three sizes in two or three rows. `coversSizes` requires both layouts to return the minimum 6 and maximum 10.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <severalSizes>\n/\\ result = "8,8"\n/\\ expected = "6,10"',
+    states: 2,
+    model:
+      'import { constructTable, columnFacetingFeature, createFacetedMinMaxValues } from "./module.js";\nimport { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";\n\nlet result = "";\nlet expected = "";\n\nconst measure = (sizes) => {\n  if (result !== "") return;\n  const table = constructTable({\n    features: {\n      coreReactivityFeature: storeReactivityBindings(),\n      columnFacetingFeature,\n      facetedMinMaxValues: createFacetedMinMaxValues()\n    },\n    columns: [{ accessorKey: "sizes", getUniqueValues: row => row.sizes }],\n    data: sizes.map(values => ({ sizes: values }))\n  });\n  result = String(table.getColumn("sizes").getFacetedMinMaxValues());\n  expected = "6,10";\n};\n\nexport const severalSizes = () => measure([[6, 10], [8]]);\nexport const oneEach = () => measure([[6], [8], [10]]);\nexport const coversSizes = () => result === expected;\n',
+    patch:
+      "diff --git a/packages/table-core/src/features/column-faceting/createFacetedMinMaxValues.ts b/packages/table-core/src/features/column-faceting/createFacetedMinMaxValues.ts\nindex bd15972..2265ef7 100644\n--- a/packages/table-core/src/features/column-faceting/createFacetedMinMaxValues.ts\n+++ b/packages/table-core/src/features/column-faceting/createFacetedMinMaxValues.ts\n@@ -77,13 +77,26 @@ function _createFacetedMinMaxValues<\n   let facetedMaxValue = Number.NEGATIVE_INFINITY\n   let foundAny = false\n \n+  const custom = columnIds.map(\n+    (id) => table.getColumn(id)?.columnDef.getUniqueValues,\n+  )\n+  const include = (raw: unknown) => {\n+    const value = Number(raw)\n+    if (Number.isNaN(value)) return\n+    foundAny = true\n+    if (value < facetedMinValue) facetedMinValue = value\n+    if (value > facetedMaxValue) facetedMaxValue = value\n+  }\n+\n   for (let i = 0; i < flatRows.length; i++) {\n     for (let c = 0; c < columnIds.length; c++) {\n-      const value = Number(flatRows[i]!.getValue(columnIds[c]!))\n-      if (Number.isNaN(value)) continue\n-      foundAny = true\n-      if (value < facetedMinValue) facetedMinValue = value\n-      if (value > facetedMaxValue) facetedMaxValue = value\n+      const row = flatRows[i]!\n+      const id = columnIds[c]!\n+      if (custom[c]) {\n+        row.getUniqueValues(id)?.forEach(include)\n+      } else {\n+        include(row.getValue(id))\n+      }\n     }\n   }\n \n",
+  },
+  {
+    name: "tex-linebreak",
+    bundle: "browser",
+    version: "0.9.0",
+    slug: "tex-linebreak-rigid-space-lost-offset",
+    file: "src/layout.ts",
+    line: 702,
+    project: "tex-linebreak",
+    title: "A fixed space gave the next word a NaN position",
+    summary:
+      "`positionItems(items, 10, [0, 3])[1].xOffset` returned `NaN` for two boxes of widths 5 and 3 separated by a fixed space of width 1 and followed by a forced break. The second box starts at 6.",
+    example:
+      'In a monospaced caption reading "green tea", a [space with zero stretch and shrink](https://github.com/robertknight/tex-linebreak/blob/54c4ff244c1c4f4363bc0711e8963e428349d7e1/src/layout.ts#L10-L27) must stay one unit wide. The [line breaker accounts for rigid spaces](https://github.com/robertknight/tex-linebreak/blob/54c4ff244c1c4f4363bc0711e8963e428349d7e1/src/layout.ts#L534-L548) and returns `[0, 3]`. Giving that line an extra unit of room loses the [horizontal position](https://github.com/robertknight/tex-linebreak/blob/54c4ff244c1c4f4363bc0711e8963e428349d7e1/src/layout.ts#L580-L594) of "tea". [PR 120](https://github.com/robertknight/tex-linebreak/pull/120) addressed the related exact fit case.',
+    cause:
+      "Dividing the spare width by zero available stretch gives an infinite adjustment ratio. Multiplying that ratio by the fixed space's zero stretch makes the gap and subsequent offset NaN. The patch uses the preferred width directly when the gap cannot grow, leaving shrinkage intact.",
+    action: "spareRoom()",
+    observation: "result",
+    actual: "NaN",
+    expected: "6",
+    invariant: "fixedGap",
+    property:
+      "`spareRoom` and `exactFit` position the same pair of boxes at line widths 10 and 9. `fixedGap` requires the second box to start at 6 in either case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <spareRoom>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "6"',
+    states: 2,
+    model:
+      'import { positionItems, forcedBreak } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst offset = (width) => {\n  const items = [\n    {type: "box", width: 5},\n    {type: "glue", width: 1, stretch: 0, shrink: 0},\n    {type: "box", width: 3},\n    forcedBreak()\n  ];\n  return String(positionItems(items, width, [0, 3])[1].xOffset);\n};\n\nexport const spareRoom = () => {\n  tested = true;\n  result = offset(10);\n  expected = "6";\n};\n\nexport const exactFit = () => {\n  tested = true;\n  result = offset(9);\n  expected = "6";\n};\n\nexport const fixedGap = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/layout.ts b/src/layout.ts\nindex b813e11..c519e4b 100644\n--- a/src/layout.ts\n+++ b/src/layout.ts\n@@ -698,6 +698,8 @@ export function positionItems(\n         let gap;\n         if (adjustmentRatio < 0) {\n           gap = item.width + adjustmentRatio * item.shrink;\n+        } else if (item.stretch === 0) {\n+          gap = item.width;\n         } else {\n           gap = item.width + adjustmentRatio * item.stretch;\n         }\n",
+  },
+  {
+    name: "@react-pdf/textkit",
+    bundle: "browser",
+    entry: "packages/textkit/src/engines/justification/index.ts",
+    version: "7.1.0",
+    slug: "textkit-justification-dropped-space-before-glyph",
+    file: "packages/textkit/src/engines/justification/getDistances.ts",
+    line: 95,
+    project: "@react-pdf/textkit",
+    title: "Textkit left a justified line short of its target width",
+    summary:
+      '`justification({expandWhitespaceFactor: {before: 0.5, after: 0.5, unconstrained: true}})(line)` gave "buy now" a total advance of `44` instead of `45` when the seven original advances were 6 each.',
+    example:
+      'A caption measuring 42 points needs to fill a 45 point box. The [spacing option](https://github.com/diegomura/react-pdf/blob/3d0e2dad461f4896e40794932ebcd39e60da24b7/packages/textkit/src/types.ts#L161-L169) lets a space [consume the remaining gap](https://github.com/diegomura/react-pdf/blob/3d0e2dad461f4896e40794932ebcd39e60da24b7/packages/textkit/src/engines/justification/getDistances.ts#L42-L62). With equal weights before and after the space, the two sides should each gain 1.5 points. The side next to "buy" only gains 0.5.',
+    cause:
+      "A glyph's advance includes spacing after it and before its neighbor. The code applies both extra amounts only when the current glyph is unconstrained. A regular letter before a flexible space therefore loses the extra amount before the space. The patch checks each glyph's setting separately.",
+    action: "extraSpace()",
+    observation: "result",
+    actual: "44",
+    expected: "45",
+    invariant: "fillsBox",
+    property:
+      "`extraSpace` and `normalSpace` justify the same caption in boxes of width 45 and 43. `fillsBox` requires the sum of the returned advances to equal the selected width.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <extraSpace>\n/\\ tested = TRUE\n/\\ result = "44"\n/\\ expected = "45"',
+    states: 3,
+    model:
+      'import justification from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst advance = (width) => {\n  const string = "buy now";\n  const line = {\n    string,\n    box: { x: 0, y: 0, width, height: 12 },\n    runs: [{\n      start: 0, end: 7, attributes: { align: "justify" },\n      glyphs: Array.from(string, ch => ({ codePoints: [ch.codePointAt(0)], isMark: false })),\n      positions: Array.from(string, () => ({ xAdvance: 6, yAdvance: 0, xOffset: 0, yOffset: 0 }))\n    }]\n  };\n  const justify = justification({\n    expandWhitespaceFactor: { before: 0.5, after: 0.5, unconstrained: true }\n  });\n  return String(justify(line).runs[0].positions.reduce((sum, p) => sum + p.xAdvance, 0));\n};\n\nexport const extraSpace = () => {\n  tested = true;\n  result = advance(45);\n  expected = "45";\n};\n\nexport const normalSpace = () => {\n  tested = true;\n  result = advance(43);\n  expected = "43";\n};\n\nexport const fillsBox = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/textkit/src/engines/justification/getDistances.ts b/packages/textkit/src/engines/justification/getDistances.ts\nindex 440f1b5..6409a59 100644\n--- a/packages/textkit/src/engines/justification/getDistances.ts\n+++ b/packages/textkit/src/engines/justification/getDistances.ts\n@@ -92,9 +92,9 @@ const getDistances = (gap: number, factors: Factor[]): number[] => {\n     // if this glyph is unconstrained, add the unconstrained distance as well\n     if (f.unconstrained) {\n       dist += f.after * unconstrained[f.priority];\n-      if (next) {\n-        dist += next.before * unconstrained[next.priority];\n-      }\n+    }\n+    if (next?.unconstrained) {\n+      dist += next.before * unconstrained[next.priority];\n     }\n \n     distances.push(dist);\n",
+  },
+  {
+    name: "three",
+    version: "0.187.0",
+    slug: "three-bezier-flat-time",
+    file: "src/math/interpolants/BezierInterpolant.js",
+    line: 103,
+    project: "Three.js",
+    title: "Three.js moved a marker nearly 13 pixels too far on a Bézier track",
+    summary:
+      "With Bézier controls (0, 0), (0.002, 512), (0.17, 1024) and (55, 1536), `evaluate(1 / 64)[0]` returned `108.75065296218305`. The marker should be at pixel 96.",
+    example:
+      "An overlay moves quickly at first and then slows down. The [Bézier interpolant](https://github.com/mrdoob/three.js/blob/ede1556b8c9f2f5332fa8ccf9be2254db3b54d93/src/math/interpolants/BezierInterpolant.js#L3-L20) takes control points in seconds and pixels. At curve parameter 1/16, the time coordinate is (675 × 0.002 + 45 × 0.17 + 55) / 4096, or 1/64 second. The value controls are equally spaced, so the position is 1536 / 16, or 96 pixels. All four times increase strictly. An [earlier change to this solver](https://github.com/mrdoob/three.js/pull/33934) fixed a separate problem with stale values.",
+    cause:
+      "The solver starts from a linear estimate of the curve parameter. The shallow initial time slope causes a large first step. Eight Newton steps end before the time coordinate reaches the requested time. The patch keeps the fast return on convergence and uses bisection when the iterations stop early or run out.",
+    action: "fastStart()",
+    observation: "result",
+    actual: "109",
+    expected: "96",
+    invariant: "markerAtPixel96",
+    property:
+      "`fastStart` uses the steep motion curve and `linearTime` places the time handles one third and two thirds through a quarter second. Both curves should reach pixel 96 after 1/64 second. `markerAtPixel96` checks the rounded position.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fastStart>\n/\\ tested = TRUE\n/\\ result = "109"\n/\\ expected = "96"',
+    states: 2,
+    model:
+      'import { BezierInterpolant } from "./package/src/math/interpolants/BezierInterpolant.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fastStart = () => {\n  const track = new BezierInterpolant(new Float64Array([0, 55]), new Float64Array([0, 1536]), 1);\n  track.inTangents = new Float64Array([0, 0, 0.17, 1024]);\n  track.outTangents = new Float64Array([0.002, 512, 55, 1536]);\n  tested = true;\n  result = String(Math.round(track.evaluate(1 / 64)[0]));\n  expected = "96";\n};\n\nexport const linearTime = () => {\n  const track = new BezierInterpolant(new Float64Array([0, 0.25]), new Float64Array([0, 1536]), 1);\n  track.inTangents = new Float64Array([0, 0, 1 / 6, 1024]);\n  track.outTangents = new Float64Array([1 / 12, 512, 0.25, 1536]);\n  tested = true;\n  result = String(Math.round(track.evaluate(1 / 64)[0]));\n  expected = "96";\n};\n\nexport const markerAtPixel96 = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/math/interpolants/BezierInterpolant.js b/src/math/interpolants/BezierInterpolant.js\nindex b14b25b..b3b665a 100644\n--- a/src/math/interpolants/BezierInterpolant.js\n+++ b/src/math/interpolants/BezierInterpolant.js\n@@ -103,7 +103,7 @@ function solveBezierParameter( x, x0, x1, x2, x3 ) {\n \tfor ( let i = 0; i < 8; i ++ ) {\n \n \t\tconst error = cubicBezier( s, x0, x1, x2, x3 ) - x;\n-\t\tif ( Math.abs( error ) < 1e-10 ) break;\n+\t\tif ( Math.abs( error ) < 1e-10 ) return s;\n \n \t\tconst slope = cubicBezierSlope( s, x0, x1, x2, x3 );\n \t\tif ( Math.abs( slope ) < 1e-10 ) break;\n@@ -112,6 +112,21 @@ function solveBezierParameter( x, x0, x1, x2, x3 ) {\n \n \t}\n \n+\t// For flat time curves Newton's method may run out of steps.\n+\tlet low = 0, high = 1;\n+\n+\tfor ( let i = 0; i < 32; i ++ ) {\n+\n+\t\tconst time = cubicBezier( s, x0, x1, x2, x3 );\n+\t\tif ( time === x ) return s;\n+\n+\t\tif ( time < x ) low = s;\n+\t\telse high = s;\n+\n+\t\ts = ( low + high ) / 2;\n+\n+\t}\n+\n \treturn s;\n \n }\n",
+  },
+  {
+    name: "three",
+    version: "0.187.0",
+    slug: "three-cubic-end-slope",
+    file: "src/math/interpolants/CubicInterpolant.js",
+    line: 87,
+    project: "Three.js",
+    title: "Three.js left a moving object short of the midpoint when both ends had zero slope",
+    summary:
+      "For times [0, 1] and positions [0, 16] with both ends set to ZeroSlopeEnding, `CubicInterpolant.evaluate(0.5)[0]` returned `7`. The cubic with zero velocity at both ends reaches `8` halfway through.",
+    example:
+      "A camera dolly moves 16 meters in one second, starting and stopping at rest. Three.js provides a [zero slope ending](https://github.com/mrdoob/three.js/blob/ede1556b8c9f2f5332fa8ccf9be2254db3b54d93/src/constants.js#L1180-L1186) and [uses it for smooth animation](https://github.com/mrdoob/three.js/blob/ede1556b8c9f2f5332fa8ccf9be2254db3b54d93/src/animation/AnimationAction.js#L896-L917). The [cubic interpolant](https://github.com/mrdoob/three.js/blob/ede1556b8c9f2f5332fa8ccf9be2254db3b54d93/src/math/interpolants/CubicInterpolant.js#L4-L21) should follow 16 times (3t² − 2t³), the unique cubic with those positions and velocities. Instead the dolly only travels seven meters in the first half second and still has speed at the end.",
+    cause:
+      "The [final tangent calculation](https://github.com/mrdoob/three.js/blob/ede1556b8c9f2f5332fa8ccf9be2254db3b54d93/src/math/interpolants/CubicInterpolant.js#L80-L90) mirrors the time of the previous key across the endpoint but repeats the last value. This leaves half the segment slope at the end. The patch pairs the reflected time with the previous value so the neighboring slopes cancel.",
+    action: "stopAtBothEnds()",
+    observation: "result",
+    actual: "7",
+    expected: "8",
+    invariant: "midpointIsEight",
+    property:
+      "`stopAtBothEnds` evaluates the midpoint of the motion. `constantSpeed` evaluates the same two keys with the default settings. Both motions should be halfway to the destination, which `midpointIsEight` checks.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <stopAtBothEnds>\n/\\ tested = TRUE\n/\\ result = "7"\n/\\ expected = "8"',
+    states: 2,
+    model:
+      'import { CubicInterpolant } from "./package/src/math/interpolants/CubicInterpolant.js";\nimport { ZeroSlopeEnding } from "./package/src/constants.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const stopAtBothEnds = () => {\n  const path = new CubicInterpolant(new Float32Array([0, 1]), new Float32Array([0, 16]), 1);\n  path.settings = { endingStart: ZeroSlopeEnding, endingEnd: ZeroSlopeEnding };\n  tested = true;\n  result = String(path.evaluate(0.5)[0]);\n  expected = "8";\n};\n\nexport const constantSpeed = () => {\n  const path = new CubicInterpolant(new Float32Array([0, 1]), new Float32Array([0, 16]), 1);\n  tested = true;\n  result = String(path.evaluate(0.5)[0]);\n  expected = "8";\n};\n\nexport const midpointIsEight = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/math/interpolants/CubicInterpolant.js b/src/math/interpolants/CubicInterpolant.js\nindex 300f9d2..6159203 100644\n--- a/src/math/interpolants/CubicInterpolant.js\n+++ b/src/math/interpolants/CubicInterpolant.js\n@@ -84,7 +84,7 @@ class CubicInterpolant extends Interpolant {\n \t\t\t\tcase ZeroSlopeEnding:\n \n \t\t\t\t\t// f'(tN) = 0\n-\t\t\t\t\tiNext = i1;\n+\t\t\t\t\tiNext = i1 - 1;\n \t\t\t\t\ttNext = 2 * t1 - t0;\n \n \t\t\t\t\tbreak;\n",
+  },
+  {
+    name: "@turf/bbox-polygon",
+    dependencies: ["@turf/helpers@7.5.1"],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-bbox-polygon-first-corner-flipped-twice",
+    file: "packages/turf-bbox-polygon/index.ts",
+    line: 48,
+    project: "Turf",
+    title: "Turf bboxPolygon let an in-place axis swap flip one corner twice",
+    summary:
+      "After `flip(bboxPolygon([1,2,3,4]), {mutate: true})`, the first and last positions of the ring were both `[1,2]`. Both should be `[2,1]`.",
+    example:
+      "A map converts a rectangle from longitude-first to latitude-first coordinates for a display. [bboxPolygon](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-bbox-polygon/index.ts#L4-L20) builds the rectangle and [flip](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-flip/index.ts#L5-L19) supports swapping coordinates in place. The southwest corner stays put and the displayed rectangle becomes skewed. [Issue #2725](https://github.com/Turfjs/turf/issues/2725) reports distortion during scaling. [PR #3205](https://github.com/Turfjs/turf/pull/3205) traces it to the same shared corner and also mentions flip.",
+    cause:
+      "The first and last positions point to the same array. An in-place swap visits that array twice and undoes the first swap. The patch constructs an independent closing position with the same coordinates.",
+    action: "swapInPlace()",
+    observation: "result",
+    actual: "[[1,2],[2,3],[4,3],[4,1],[1,2]]",
+    expected: "[[2,1],[2,3],[4,3],[4,1],[2,1]]",
+    invariant: "swappedRectangle",
+    property:
+      "`swapInPlace` and `swapCopies` call bboxPolygon and swap both axes of every position in the returned ring, either directly or on a separate copy of each pair. `swappedRectangle` checks all five resulting positions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <swapInPlace>\n/\\ tested = TRUE\n/\\ result = "[[1,2],[2,3],[4,3],[4,1],[1,2]]"\n/\\ expected = "[[2,1],[2,3],[4,3],[4,1],[2,1]]"',
+    states: 2,
+    model:
+      'import { bboxPolygon } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const swapInPlace = () => {\n  tested = true;\n  result = JSON.stringify(bboxPolygon([1, 2, 3, 4]).geometry.coordinates[0].map(pair => pair.reverse()));\n  expected = "[[2,1],[2,3],[4,3],[4,1],[2,1]]";\n};\n\nexport const swapCopies = () => {\n  tested = true;\n  result = JSON.stringify(bboxPolygon([1, 2, 3, 4]).geometry.coordinates[0].map(pair => pair.slice().reverse()));\n  expected = "[[2,1],[2,3],[4,3],[4,1],[2,1]]";\n};\n\nexport const swappedRectangle = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-bbox-polygon/index.ts b/packages/turf-bbox-polygon/index.ts\nindex 6ae88a4..26dfdb6 100644\n--- a/packages/turf-bbox-polygon/index.ts\n+++ b/packages/turf-bbox-polygon/index.ts\n@@ -45,7 +45,7 @@ function bboxPolygon<P extends GeoJsonProperties = GeoJsonProperties>(\n   const lowRight = [east, south];\n \n   return polygon(\n-    [[lowLeft, lowRight, topRight, topLeft, lowLeft]],\n+    [[lowLeft, lowRight, topRight, topLeft, [west, south]]],\n     options.properties,\n     { bbox, id: options.id }\n   );\n",
+  },
+  {
+    name: "@turf/helpers",
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-helpers-feature-collection-zero-id",
+    file: "packages/turf-helpers/index.ts",
+    line: 523,
+    project: "Turf",
+    title: "Turf featureCollection dropped the identifier 0",
+    summary:
+      "`featureCollection([point([10, 30])], {id: 0}).id` returned `undefined`. The requested identifier was the number `0`.",
+    example:
+      "A map numbers its layers from zero. The first layer loses its identifier when the map groups its markers. [featureCollection](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-helpers/index.ts#L493-L525) accepts a [string or numeric Id](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-helpers/lib/geojson.ts#L1-L10). [Turf PR #3226](https://github.com/Turfjs/turf/pull/3226) reports this collection case. [Issue #1180](https://github.com/Turfjs/turf/issues/1180) covered individual points.",
+    cause:
+      "The collection builder copies the identifier only when it is truthy. The patch checks whether the option was supplied so that zero and the empty string both survive.",
+    action: "collectionId()",
+    observation: "result",
+    actual: "undefined",
+    expected: "0",
+    invariant: "keepsZero",
+    property:
+      "`collectionId` and `markerId` set a numeric zero identifier on a collection and on a single point. `keepsZero` checks that the returned identifier serializes as the number zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <collectionId>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { featureCollection, point } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const collectionId = () => {\n  tested = true;\n  result = String(JSON.stringify(featureCollection([point([10, 30])], { id: 0 }).id));\n  expected = "0";\n};\n\nexport const markerId = () => {\n  tested = true;\n  result = String(JSON.stringify(point([10, 30], {}, { id: 0 }).id));\n  expected = "0";\n};\n\nexport const keepsZero = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/turf-helpers/index.ts b/packages/turf-helpers/index.ts\nindex 9bf3aa1..5ea6695 100644\n--- a/packages/turf-helpers/index.ts\n+++ b/packages/turf-helpers/index.ts\n@@ -520,7 +520,7 @@ export function featureCollection<\n   options: { bbox?: BBox; id?: Id } = {}\n ): FeatureCollection<G, P> {\n   const fc: any = { type: "FeatureCollection" };\n-  if (options.id) {\n+  if (options.id !== undefined) {\n     fc.id = options.id;\n   }\n   if (options.bbox) {\n',
+  },
+  {
+    name: "@turf/meta",
+    dependencies: ["@turf/helpers@7.5.1"],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-meta-negative-multipolygon-segment",
+    file: "packages/turf-meta/index.ts",
+    line: 1583,
+    project: "Turf",
+    title: "Turf findSegment returned two undefined endpoints for the last edge of a MultiPolygon",
+    summary:
+      "For a MultiPolygon with coordinates `[[[[0,0],[2,0],[0,2],[0,0]]]]`, `findSegment(shape, {segmentIndex: -1}).geometry.coordinates` returned `[undefined, undefined]`. The closing edge is `[[0,2],[0,0]]`.",
+    example:
+      "To highlight the closing edge of a triangle on a map, a renderer asks for segment `-1`. The [findSegment contract](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-meta/index.ts#L1443-L1482) permits negative indices and shows that `-1` selects the last segment. The [original proposal](https://github.com/Turfjs/turf/pull/1205) describes the same convention. For this MultiPolygon, the equivalent positive index `2` returns the closing edge.",
+    cause:
+      "For a MultiPolygon, the code subtracts the negative index from the ring length before subtracting one. With four positions and index `-1`, that selects positions 4 and 5. The patch adds the signed index to the segment count, just as the Polygon branch does.",
+    action: "lastEdge()",
+    observation: "result",
+    actual: "[null,null]",
+    expected: "[[0,2],[0,0]]",
+    invariant: "closingEdgeMatches",
+    property:
+      "`lastEdge` and `thirdEdge` call findSegment on the same MultiPolygon with indices `-1` and `2`. `closingEdgeMatches` checks the serialized endpoints against the last two positions in the ring. JSON represents undefined array elements as null.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastEdge>\n/\\ tested = TRUE\n/\\ result = "[null,null]"\n/\\ expected = "[[0,2],[0,0]]"',
+    states: 2,
+    model:
+      'import { findSegment } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastEdge = () => {\n  tested = true;\n  result = JSON.stringify(findSegment({ type: "MultiPolygon", coordinates: [[[[0, 0], [2, 0], [0, 2], [0, 0]]]] }, { segmentIndex: -1 }).geometry.coordinates);\n  expected = "[[0,2],[0,0]]";\n};\n\nexport const thirdEdge = () => {\n  tested = true;\n  result = JSON.stringify(findSegment({ type: "MultiPolygon", coordinates: [[[[0, 0], [2, 0], [0, 2], [0, 0]]]] }, { segmentIndex: 2 }).geometry.coordinates);\n  expected = "[[0,2],[0,0]]";\n};\n\nexport const closingEdgeMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-meta/index.ts b/packages/turf-meta/index.ts\nindex 5490c6e..3e1a8cc 100644\n--- a/packages/turf-meta/index.ts\n+++ b/packages/turf-meta/index.ts\n@@ -1580,7 +1580,7 @@ function findSegment<\n       if (segmentIndex < 0)\n         segmentIndex =\n           // @ts-expect-error: Known type conflict\n-          coords[multiFeatureIndex][geometryIndex].length - segmentIndex - 1;\n+          coords[multiFeatureIndex][geometryIndex].length + segmentIndex - 1;\n       return lineString(\n         [\n           // @ts-expect-error: Known type conflict\n",
+  },
+  {
+    name: "zrender",
+    bundle: "browser",
+    version: "6.1.0",
+    slug: "zrender-anchor-only-translation",
+    file: "src/core/Transformable.ts",
+    line: 98,
+    project: "zrender",
+    title: "Coordinate conversion ignored an anchor at the chart origin",
+    summary:
+      "With `anchorX = 10` and no other changes, `updateTransform()` followed by `transformCoordToGlobal(10, 0)` returned `[10, 0]`. The anchor should land at `[0, 0]`.",
+    example:
+      "A marker is 20 pixels wide. The chart uses [anchorX](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/core/Transformable.ts#L35-L39) to put its center at the series position. The [change introducing anchors](https://github.com/ecomfe/zrender/pull/857) describes a translation by the negative anchor before other transforms. The [local matrix](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/core/Transformable.ts#L307-L326) includes it, but the marker jumps ten pixels right when its position reaches the origin.",
+    cause:
+      "The decision to compute a local matrix checks position, scale, skew and rotation but skips both anchor coordinates. With no other changes the global transform stays at identity. The patch checks both anchor offsets with the same tolerance as position.",
+    action: "atOrigin()",
+    observation: "result",
+    actual: "10",
+    expected: "0",
+    invariant: "anchorFollowsPosition",
+    property:
+      "`atOrigin` and `awayFromOrigin` convert a marker's local center to global coordinates. `anchorFollowsPosition` requires its x coordinate to match the marker position.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <atOrigin>\n/\\ tested = TRUE\n/\\ result = "10"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import Transformable from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction place(x: number) {\n  const marker = new Transformable();\n  marker.x = x;\n  marker.y = 0;\n  marker.anchorX = 10;\n  marker.anchorY = 0;\n  marker.scaleX = 1;\n  marker.scaleY = 1;\n  marker.originX = 0;\n  marker.originY = 0;\n  marker.rotation = 0;\n  marker.skewX = 0;\n  marker.skewY = 0;\n  marker.globalScaleRatio = 1;\n  marker.updateTransform();\n  tested = true;\n  result = String(marker.transformCoordToGlobal(10, 0)[0]);\n  expected = String(x);\n}\n\nexport const atOrigin = () => { place(0); };\nexport const awayFromOrigin = () => { place(20); };\nexport const anchorFollowsPosition = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/core/Transformable.ts b/src/core/Transformable.ts\nindex 0158de9..df01a27 100644\n--- a/src/core/Transformable.ts\n+++ b/src/core/Transformable.ts\n@@ -96,6 +96,8 @@ class Transformable {\n         return isNotAroundZero(this.rotation)\n             || isNotAroundZero(this.x)\n             || isNotAroundZero(this.y)\n+            || isNotAroundZero(this.anchorX)\n+            || isNotAroundZero(this.anchorY)\n             || isNotAroundZero(this.scaleX - 1)\n             || isNotAroundZero(this.scaleY - 1)\n             || isNotAroundZero(this.skewX)\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -248960,6 +250017,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_20,
   ...STUDIES_21,
   ...STUDIES_22,
+  ...STUDIES_23,
   {
     name: "iconv-lite",
     version: "0.7.3",
