@@ -880,6 +880,45 @@ export const measure = (box: Box) => {
     expect(result.stdout).toContain('the second argument was:\n"one"');
   });
 
+  describe.each([
+    ["a timer", "setTimeout(() => {\n    ticks += 1;\n    THROW\n  }, 0);"],
+    ["an immediate", "setImmediate(() => {\n    ticks += 1;\n    THROW\n  });"],
+    ["a microtask", "queueMicrotask(() => {\n    ticks += 1;\n    THROW\n  });"],
+  ])("agrees with Node where %s that an action queues throws", (_value, queued) => {
+    const getRun = (thrown: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "tick.ts"),
+        `let ticks = 0;\n\nexport const start = () => {\n  if (ticks > 0) return;\n  ${queued.replace("THROW", thrown)}\n};\n\nexport const counted = () => ticks <= 1;\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "tick.ts")).href)});\ntry {\n  model.start();\n} catch {}\n`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      return { node, cli: runCli(directory, ["tick.ts"]) };
+    };
+
+    it("stops without -strictThrows, as nothing catches the throw and Node exits", () => {
+      const result = getRun('throw new Error("tick");');
+      expect(result.node.status).toBe(1);
+      expect(result.node.stderr).toContain("Error: tick");
+      expect([result.cli.status, result.cli.stderr]).toEqual([14, ""]);
+      expect(result.cli.stdout).toContain('the second argument was:\n"tick"');
+    });
+
+    it("passes where the callback doesn't throw", () => {
+      const result = getRun("");
+      expect(getExit(result.node)).toEqual([0, ""]);
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.cli.status).toBe(0);
+    });
+  });
+
   it.skip("reads names that a module re-exports", () => {
     const result = runCli(copyFixtures("project"), ["relay.ts"]);
     expect(result.status).toBe(0);
