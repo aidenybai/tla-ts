@@ -259114,6 +259114,346 @@ const STUDIES_38: NpmStudy[] = [
   },
 ];
 
+const STUDIES_39: NpmStudy[] = [
+  {
+    name: "@fastkit/duration",
+    bundle: "browser",
+    entry: "packages/duration/src/index.ts",
+    version: "1.0.0",
+    slug: "fastkit-duration-day-to-hours",
+    file: "packages/duration/src/duration.ts",
+    line: 96,
+    project: "@fastkit/duration",
+    title: "Fastkit converted one day to 0.0004 hours",
+    summary:
+      "`Duration.days(1).hours` returned `0.0004` instead of `24`. The same duration correctly reported 1,440 minutes.",
+    example:
+      "A one-day equipment rental should be billed for 24 hours. The [unit conversion example](https://github.com/dadajam4/fastkit/blob/75df0c2e3c544ffeea61246bc42870e17b8ddf5f/packages/duration/README.md#L63-L68) explicitly gives 24 hours and 1,440 minutes for the same rental length. Reading the hours property produces a value 60,000 times too small.",
+    cause:
+      "The hours and days getters divided the number of minutes by the number of milliseconds in an hour or day. The patch uses the stored milliseconds as the numerator for both conversions.",
+    action: "hoursInDay()",
+    observation: "result",
+    actual: "0.0004",
+    expected: "24",
+    invariant: "dayConversionsMatch",
+    property:
+      "hoursInDay and minutesInDay read the same duration in two units. dayConversionsMatch requires 24 hours and 1,440 minutes respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <hoursInDay>\n/\\ tested = TRUE\n/\\ result = "0.0004"\n/\\ expected = "24"',
+    states: 3,
+    model:
+      'import { Duration } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const hoursInDay = () => {\n  tested = true;\n  result = String(Duration.days(1).hours);\n  expected = "24";\n};\n\nexport const minutesInDay = () => {\n  tested = true;\n  result = String(Duration.days(1).minutes);\n  expected = "1440";\n};\n\nexport const dayConversionsMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/duration/src/duration.ts b/packages/duration/src/duration.ts\nindex 40531eb..d3c7205 100644\n--- a/packages/duration/src/duration.ts\n+++ b/packages/duration/src/duration.ts\n@@ -93,11 +93,11 @@ export class Duration {\n   }\n \n   get hours() {\n-    return this.minutes / ONE_HOUR_MS;\n+    return this.milliseconds / ONE_HOUR_MS;\n   }\n \n   get days() {\n-    return this.minutes / ONE_DAY_MS;\n+    return this.milliseconds / ONE_DAY_MS;\n   }\n \n   /**\n",
+  },
+  {
+    name: "@foxglove/rostime",
+    bundle: "browser",
+    entry: "packages/rostime/src/index.ts",
+    version: "1.1.3",
+    slug: "foxglove-rostime-negative-quarter-second",
+    file: "packages/rostime/src/timeUtils.ts",
+    line: 45,
+    project: "@foxglove/rostime",
+    title: "A quarter second early appeared as 1.75 seconds early",
+    summary:
+      'For a difference of −250 ms, `toString({ sec: -1, nsec: 750000000 }, true)` returned `"-1.750000000"` instead of `"-0.250000000"`.',
+    example:
+      "A sample arrives a quarter second ahead of its target. Subtraction represents that offset as −1 second plus 750 million nanoseconds, following the [negative subtraction test](https://github.com/foxglove/ros-typescript/blob/f0b0b018da35a15048297eaf0b9c733d51f2d7f4/packages/rostime/src/timeUtils.test.ts#L341-L344). The [seconds formatter](https://github.com/foxglove/ros-typescript/blob/f0b0b018da35a15048297eaf0b9c733d51f2d7f4/packages/rostime/src/timeUtils.ts#L32-L39) accepts negative times when its second argument is true. It overstated this lead by 1.5 seconds.",
+    cause:
+      "The formatter put the fractional digits after the signed seconds field. For negative normalized differences the positive nanoseconds reduce the magnitude of the offset. The patch computes the total nanoseconds for signed fractions, then prints the sign and magnitude separately.",
+    action: "earlySample()",
+    observation: "result",
+    actual: "-1.750000000",
+    expected: "-0.250000000",
+    invariant: "signedSecondsMatch",
+    property:
+      "earlySample and lateSample subtract two offsets in opposite orders and format the result with negative output enabled. signedSecondsMatch requires the signed quarter second with nine decimal places.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <earlySample>\n/\\ tested = TRUE\n/\\ result = "-1.750000000"\n/\\ expected = "-0.250000000"',
+    states: 3,
+    model:
+      'import { toString as formatSeconds, subtract } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const earlySample = () => {\n  tested = true;\n  result = String(formatSeconds(subtract({ sec: 0, nsec: 0 }, { sec: 0, nsec: 250000000 }), true));\n  expected = "-0.250000000";\n};\n\nexport const lateSample = () => {\n  tested = true;\n  result = String(formatSeconds(subtract({ sec: 0, nsec: 250000000 }, { sec: 0, nsec: 0 }), true));\n  expected = "0.250000000";\n};\n\nexport const signedSecondsMatch = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/rostime/src/timeUtils.ts b/packages/rostime/src/timeUtils.ts\nindex 8b22d8b..7f36ee4 100644\n--- a/packages/rostime/src/timeUtils.ts\n+++ b/packages/rostime/src/timeUtils.ts\n@@ -42,6 +42,11 @@ export function toString(stamp: Time, allowNegative = false): string {\n   }\n   const sec = Math.floor(stamp.sec);\n   const nsec = Math.floor(stamp.nsec);\n+  if (nsec !== 0 && (sec < 0 || nsec < 0)) {\n+    const total = toNanoSec({ sec, nsec });\n+    const digits = (total < 0n ? -total : total).toString().padStart(10, "0");\n+    return `${total < 0n ? "-" : ""}${digits.slice(0, -9)}.${digits.slice(-9)}`;\n+  }\n   return `${sec}.${nsec.toFixed().padStart(9, "0")}`;\n }\n \n',
+  },
+  {
+    name: "linq-to-typescript",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "12.1.2",
+    slug: "linq-to-typescript-except-explicit-strict-comparer",
+    file: "src/sync/_private/except.ts",
+    line: 11,
+    project: "LINQ to TypeScript",
+    title: "Synchronous except ignored explicit strict equality for NaN",
+    summary:
+      "`from([NaN, 2]).except([NaN], StrictEqualityComparer).toArray()` returned `[2]` instead of `[NaN, 2]`.",
+    example:
+      "A lab excludes readings that strictly match a reference list. Two failed readings both carry NaN, but they do not compare equal under [StrictEqualityComparer](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/README.md#L209-L218). The [except contract](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/types/IEnumerable.ts#L189-L197) uses the supplied comparison. Passing the exported comparer should behave like passing `(a, b) => a === b`. The [default behavior](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/tests/unittests/tests/Except.ts#L35-L38) still treats NaN as equal when no comparer is supplied.",
+    cause:
+      "The default argument makes an explicit StrictEqualityComparer indistinguishable from an omitted comparer. Both take the Set path, whose membership test considers NaN equal to itself. The patch keeps the Set optimization and emits NaN even on a membership hit when strict equality was requested explicitly.",
+    action: "exportedComparer()",
+    observation: "result",
+    actual: "2",
+    expected: "NaN,2",
+    invariant: "strictDifference",
+    property:
+      "exportedComparer and inlineComparer subtract the same reference list with two implementations of strict equality. strictDifference requires both results to retain NaN followed by 2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <exportedComparer>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "NaN,2"',
+    states: 2,
+    model:
+      'import { from, StrictEqualityComparer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const exportedComparer = () => {\n  tested = true;\n  result = from([NaN, 2]).except([NaN], StrictEqualityComparer).toArray().join(",");\n  expected = "NaN,2";\n};\n\nexport const inlineComparer = () => {\n  tested = true;\n  result = from([NaN, 2]).except([NaN], (a, b) => a === b).toArray().join(",");\n  expected = "NaN,2";\n};\n\nexport const strictDifference = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/sync/_private/except.ts b/src/sync/_private/except.ts\nindex 7b21d61..014a7db 100644\n--- a/src/sync/_private/except.ts\n+++ b/src/sync/_private/except.ts\n@@ -5,14 +5,14 @@ import { BasicEnumerable } from "../BasicEnumerable"\n export const except = <TSource>(\n     first: Iterable<TSource>,\n     second: Iterable<TSource>,\n-    comparer: IEqualityComparer<TSource> = StrictEqualityComparer): IEnumerable<TSource> => {\n+    comparer?: IEqualityComparer<TSource>): IEnumerable<TSource> => {\n \n     function *iterator() {\n-        if (comparer === StrictEqualityComparer) {\n+        if (comparer === undefined || comparer === StrictEqualityComparer) {\n             // Hash fast path: O(n + m)\n             const seen = new Set(second)\n             for (const firstItem of first) {\n-                if (!seen.has(firstItem)) {\n+                if (!seen.has(firstItem) || (comparer && Number.isNaN(firstItem))) {\n                     seen.add(firstItem)\n                     yield firstItem\n                 }\n',
+  },
+  {
+    name: "lunar-typescript",
+    bundle: "browser",
+    entry: "src/lib/index.ts",
+    version: "1.8.8",
+    slug: "lunar-typescript-final-week-wrong-month",
+    file: "src/lib/SolarMonth.ts",
+    line: 62,
+    project: "lunar-typescript",
+    title: "January's last calendar row returned February dates",
+    summary:
+      '`SolarMonth.fromYm(2023, 1).getWeeks(1)[5].getFirstDayInMonth().toYmd()` returned `"2023-02-01"` instead of `"2023-01-30"`.',
+    example:
+      "The [month API](https://github.com/6tail/lunar-typescript/blob/8eb4c1b660cbf1c1b16013a01cc8cacd922996c8/src/lib/SolarMonth.ts#L46-L69) lists days and weeks. A planner showing only days in January can use [getDaysInMonth](https://github.com/6tail/lunar-typescript/blob/8eb4c1b660cbf1c1b16013a01cc8cacd922996c8/src/lib/SolarWeek.ts#L136-L147) on each row. The [tests for partial weeks](https://github.com/6tail/lunar-typescript/blob/8eb4c1b660cbf1c1b16013a01cc8cacd922996c8/src/test/SolarWeekTest.ts#L5-L23) distinguish the start of a week from the first day inside the requested month. With Monday first, January 2023 needs six rows. The last row lists February 1 through 5 and omits January 30 and 31.",
+    cause:
+      "`getWeeks` advances a representative date by seven days from the first of the month. The final week may start in January while its representative lands in February. The week then uses February for its month-specific queries. The patch uses the start of that final week as its representative when the advanced date left the month.",
+    action: "lastRow()",
+    observation: "result",
+    actual: "2023-02-01",
+    expected: "2023-01-30",
+    invariant: "januaryRowStart",
+    property:
+      "`lastRow` and `priorRow` ask for the first in-month day of January's sixth and fifth rows. `januaryRowStart` requires January 30 and January 23 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastRow>\n/\\ tested = TRUE\n/\\ result = "2023-02-01"\n/\\ expected = "2023-01-30"',
+    states: 3,
+    model:
+      'import { SolarMonth } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastRow = () => {\n  tested = true;\n  result = String(SolarMonth.fromYm(2023, 1).getWeeks(1)[5].getFirstDayInMonth().toYmd());\n  expected = "2023-01-30";\n};\n\nexport const priorRow = () => {\n  tested = true;\n  result = String(SolarMonth.fromYm(2023, 1).getWeeks(1)[4].getFirstDayInMonth().toYmd());\n  expected = "2023-01-23";\n};\n\nexport const januaryRowStart = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lib/SolarMonth.ts b/src/lib/SolarMonth.ts\nindex 489c952..b31d9d0 100644\n--- a/src/lib/SolarMonth.ts\n+++ b/src/lib/SolarMonth.ts\n@@ -64,6 +64,9 @@ export class SolarMonth {\n             if (firstDay.getYear() > this._year || firstDay.getMonth() > this._month) {\n                 break;\n             }\n+            if (week.getMonth() !== this._month) {\n+                week = SolarWeek.fromYmd(this._year, this._month, firstDay.getDay(), start);\n+            }\n         }\n         return l;\n     }\n",
+  },
+  {
+    name: "lunar-typescript",
+    bundle: "browser",
+    entry: "src/lib/index.ts",
+    version: "1.8.8",
+    slug: "lunar-typescript-julian-day-new-year",
+    file: "src/lib/Solar.ts",
+    line: 71,
+    project: "lunar-typescript",
+    title: "Rounding a Julian day to midnight produced December 32",
+    summary:
+      "`Solar.fromJulianDay(2460310.499999)` threw `Error: wrong day 32`. The nearest second was `2024-01-01 00:00:00`.",
+    example:
+      "An observation recorded as Julian day 2460310.499999 falls 0.0864 seconds before January 1, 2024. The [Julian day conversion tests](https://github.com/6tail/lunar-typescript/blob/8eb4c1b660cbf1c1b16013a01cc8cacd922996c8/src/test/SolarTest.ts#L65-L73) place midnight at a half-integer and the [conversion rounds to whole seconds](https://github.com/6tail/lunar-typescript/blob/8eb4c1b660cbf1c1b16013a01cc8cacd922996c8/src/lib/Solar.ts#L55-L73). Rounding the observation should yield the new year. Exactly one day earlier, the same fraction rounds to December 31 as expected.",
+    cause:
+      "The converter calculates the calendar date before rounding the fractional day. When rounding carries into midnight, it increments the day of the month without updating the month or year. The patch applies the carry to the whole Julian day first and then derives all three calendar fields.",
+    action: "yearEnd()",
+    observation: "result",
+    actual: "wrong day 32",
+    expected: "2024-01-01 00:00:00",
+    invariant: "roundedMidnight",
+    property:
+      "`yearEnd` and `dayBefore` convert observations just before midnight and save either the returned timestamp or the exception message. `roundedMidnight` requires January 1 and December 31 respectively at midnight.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <yearEnd>\n/\\ tested = TRUE\n/\\ result = "wrong day 32"\n/\\ expected = "2024-01-01 00:00:00"',
+    states: 3,
+    model:
+      'import { Solar } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const yearEnd = () => {\n  tested = true;\n  try {\n    result = String(Solar.fromJulianDay(2460310.499999).toYmdHms());\n  } catch (error) {\n    result = String(error.message);\n  }\n  expected = "2024-01-01 00:00:00";\n};\n\nexport const dayBefore = () => {\n  tested = true;\n  try {\n    result = String(Solar.fromJulianDay(2460309.499999).toYmdHms());\n  } catch (error) {\n    result = String(error.message);\n  }\n  expected = "2023-12-31 00:00:00";\n};\n\nexport const roundedMidnight = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lib/Solar.ts b/src/lib/Solar.ts\nindex 2cef634..25ba5f0 100644\n--- a/src/lib/Solar.ts\n+++ b/src/lib/Solar.ts\n@@ -31,23 +31,6 @@ export class Solar {\n         let d = Math.floor(julianDay + 0.5);\n         let f = julianDay + 0.5 - d;\n \n-        if (d >= 2299161) {\n-            const c = Math.floor((d - 1867216.25) / 36524.25);\n-            d += 1 + c - Math.floor(c / 4);\n-        }\n-        d += 1524;\n-        let year = Math.floor((d - 122.1) / 365.25);\n-        d -= Math.floor(365.25 * year);\n-        let month = Math.floor(d / 30.601);\n-        d -= Math.floor(30.601 * month);\n-        let day = d;\n-        if (month > 13) {\n-            month -= 13;\n-            year -= 4715;\n-        } else {\n-            month -= 1;\n-            year -= 4716;\n-        }\n         f *= 24;\n         let hour = Math.floor(f);\n \n@@ -68,7 +51,24 @@ export class Solar {\n         }\n         if (hour > 23) {\n             hour -= 24;\n-            day += 1;\n+            d += 1;\n+        }\n+        if (d >= 2299161) {\n+            const c = Math.floor((d - 1867216.25) / 36524.25);\n+            d += 1 + c - Math.floor(c / 4);\n+        }\n+        d += 1524;\n+        let year = Math.floor((d - 122.1) / 365.25);\n+        d -= Math.floor(365.25 * year);\n+        let month = Math.floor(d / 30.601);\n+        d -= Math.floor(30.601 * month);\n+        const day = d;\n+        if (month > 13) {\n+            month -= 13;\n+            year -= 4715;\n+        } else {\n+            month -= 1;\n+            year -= 4716;\n         }\n         return Solar.fromYmdHms(year, month, day, hour, minute, second);\n     }\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/fi-FI.js",
+    version: "6.4.0",
+    slug: "n2words-finnish-petabyte-as-exabyte",
+    file: "src/fi-FI.js",
+    line: 41,
+    project: "n2words",
+    title: "Finnish overstated the byte count in a petabyte by a factor of 1,000",
+    summary:
+      "`toCardinal(1000000000000000)` from `n2words/fi-FI` returned `yksi triljoona` (10¹⁸) instead of `yksi biljardi` (10¹⁵).",
+    example:
+      "A storage report spells out the byte count in one decimal petabyte. The [Finnish converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/fi-FI.js#L241-L254) uses the [long scale](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/fi-FI.js#L1-L11) and [supports values through 10¹⁸ − 1](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L137). The [Finnish government's table of decimal prefixes](https://www.finlex.fi/files/extra/statute-book-of-finland-pdf/fin/1997/19970040.pdf#page=6) pairs peta with `biljardi` and exa with `triljoona`. The report described an exabyte.",
+    cause:
+      "The formatter splits the integer into groups of three digits. The scale table jumps from `biljoona` at 10¹² to `triljoona` in the 10¹⁵ slot. The patch replaces the last entry with `biljardi`, keeping the same table size and supported range.",
+    action: "petabyte()",
+    observation: "result",
+    actual: "yksi triljoona",
+    expected: "yksi biljardi",
+    invariant: "bytesMatchScale",
+    property:
+      "`petabyte` and `terabyte` call the Finnish cardinal formatter with the byte counts for one decimal petabyte and one decimal terabyte. `bytesMatchScale` requires the words for 10¹⁵ and 10¹² respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <petabyte>\n/\\ tested = TRUE\n/\\ result = "yksi triljoona"\n/\\ expected = "yksi biljardi"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const petabyte = () => {\n  tested = true;\n  result = toCardinal(1000000000000000);\n  expected = "yksi biljardi";\n};\n\nexport const terabyte = () => {\n  tested = true;\n  result = toCardinal(1000000000000);\n  expected = "yksi biljoona";\n};\n\nexport const bytesMatchScale = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/fi-FI.js b/src/fi-FI.js\nindex 85c8b44..9428b4a 100644\n--- a/src/fi-FI.js\n+++ b/src/fi-FI.js\n@@ -38,7 +38,7 @@ const NEGATIVE = 'miinus'\n const DECIMAL_SEP = 'pilkku'\n \n // Long scale\n-const SCALES = ['miljoona', 'miljardi', 'biljoona', 'triljoona']\n+const SCALES = ['miljoona', 'miljardi', 'biljoona', 'biljardi']\n \n // Supported magnitude ceiling (checked at the public entry points). SCALES is\n // indexed [scaleIndex - 2] (units and thousands separate), so the ceiling is\n",
+  },
+  {
+    name: "radashi",
+    bundle: "browser",
+    version: "13.1.2",
+    slug: "radashi-intersects-route-separator",
+    file: "src/array/intersects.ts",
+    line: 21,
+    project: "Radashi",
+    title: "intersects missed a shared route when the key used a default separator",
+    summary:
+      "With `route = { from: 'SEA', to: 'LAX' }`, `intersects([route], [route], (r, sep = '-') => r.from + sep + r.to)` returned `false`. Both lists have the same route.",
+    example:
+      "Two flight schedules both include Seattle to Los Angeles. The same formatter generates a route key for either list, using a hyphen by default. The [intersects signature](https://github.com/radashi-org/radashi/blob/3b19db77ed0c502acd371e72cb246cbff2cd773f/src/array/intersects.ts#L1-L19) takes a key function of one item, and the [custom identity test](https://github.com/radashi-org/radashi/blob/3b19db77ed0c502acd371e72cb246cbff2cd773f/tests/array/intersects.test.ts#L16-L21) shows that matching keys suffice. The first list instead gets `SEA0LAX` while the second gets `SEA-LAX`. [PR #11](https://github.com/radashi-org/radashi/pull/11) broadened which keys this function can return.",
+    cause:
+      "`listA.map(identity)` supplies the index as the second argument, overriding the default separator. The other list calls `identity(item)`. The patch wraps the first call so both lists pass only the item.",
+    action: "formatRoute()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "sharedRouteFound",
+    property:
+      "`formatRoute` checks a shared route with an optional separator. `fixedRoute` checks the same route with a literal hyphen. `sharedRouteFound` requires both checks to return true.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <formatRoute>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { intersects } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const formatRoute = () => {\n  const route = { from: "SEA", to: "LAX" };\n  tested = true;\n  result = String(intersects([route], [route], (r, sep = "-") => r.from + sep + r.to));\n  expected = "true";\n};\n\nexport const fixedRoute = () => {\n  const route = { from: "SEA", to: "LAX" };\n  tested = true;\n  result = String(intersects([route], [route], r => r.from + "-" + r.to));\n  expected = "true";\n};\n\nexport const sharedRouteFound = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/array/intersects.ts b/src/array/intersects.ts\nindex 897cfd7..bce0c9e 100644\n--- a/src/array/intersects.ts\n+++ b/src/array/intersects.ts\n@@ -18,7 +18,7 @@ export function intersects<T, K>(\n   identity?: (t: T) => K,\n ): boolean {\n   if (identity) {\n-    const known = new Set(listA.map(identity))\n+    const known = new Set(listA.map(item => identity(item)))\n     return listB.some(item => known.has(identity(item)))\n   }\n   // Set.has uses the same equality as includes, including for NaN.\n",
+  },
+  {
+    name: "radashi",
+    bundle: "browser",
+    version: "13.1.2",
+    slug: "radashi-selectfirst-counted-delivery-twice",
+    file: "src/array/selectFirst.ts",
+    line: 39,
+    project: "Radashi",
+    title: "selectFirst counted the delivery that met the quota twice",
+    summary:
+      "With `total` starting at zero, `selectFirst([{ units: 3 }, { units: 4 }], row => (total += row.units) >= 5 ? total : undefined)` returned `11`. The first total to reach five was `7`.",
+    example:
+      "A shop needs five units to fill an order. Deliveries of three and four bring the stock to seven. The mapper returns `undefined` until enough stock arrives. The [selectFirst documentation](https://github.com/radashi-org/radashi/blob/3b19db77ed0c502acd371e72cb246cbff2cd773f/docs/array/selectFirst.mdx#L7-L17) promises the first non-nullish mapped value, which is seven. [PR #484](https://github.com/radashi-org/radashi/pull/484) addressed a different case where the matching element itself was undefined.",
+    cause:
+      "Without an explicit condition, `findIndex` calls the mapper to test each delivery. After finding a match, `selectFirst` calls the mapper on that same delivery again. The patch returns the first non-nullish value as soon as the mapper produces it. With an explicit condition it still maps only the first matching row.",
+    action: "stockQuota()",
+    observation: "result",
+    actual: "11",
+    expected: "7",
+    invariant: "firstTotalMatches",
+    property:
+      "`stockQuota` finds the running total when stock reaches five. `singleDelivery` uses a separate condition to pick a delivery of seven. `firstTotalMatches` requires both results to equal seven.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <stockQuota>\n/\\ tested = TRUE\n/\\ result = "11"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { selectFirst } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const stockQuota = () => {\n  let total = 0;\n  tested = true;\n  result = String(selectFirst([{ units: 3 }, { units: 4 }], row => {\n    total += row.units;\n    return total >= 5 ? total : undefined;\n  }));\n  expected = "7";\n};\n\nexport const singleDelivery = () => {\n  tested = true;\n  result = String(selectFirst([{ units: 7 }], row => row.units, row => row.units >= 5));\n  expected = "7";\n};\n\nexport const firstTotalMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/array/selectFirst.ts b/src/array/selectFirst.ts\nindex 4bf246e..7efa891 100644\n--- a/src/array/selectFirst.ts\n+++ b/src/array/selectFirst.ts\n@@ -31,10 +31,18 @@ export function selectFirst<T, U>(\n   mapper: (item: T, index: number) => U,\n   condition?: (item: T, index: number) => boolean,\n ): U | undefined {\n-  let foundItem!: T\n-  const foundIndex = array.findIndex((item, index) => {\n-    foundItem = item\n-    return condition ? condition(item, index) : mapper(item, index) != null\n-  })\n-  return foundIndex === -1 ? undefined : mapper(foundItem, foundIndex)\n+  for (let index = 0, length = array.length; index < length; index++) {\n+    const item = array[index]\n+    if (condition) {\n+      if (condition(item, index)) {\n+        return mapper(item, index)\n+      }\n+    } else {\n+      const mapped = mapper(item, index)\n+      if (mapped != null) {\n+        return mapped\n+      }\n+    }\n+  }\n+  return undefined\n }\n",
+  },
+  {
+    name: "timecode-boss",
+    bundle: "browser",
+    entry: "src/timecode.ts",
+    version: "7.0.1",
+    slug: "timecode-boss-copy-advanced-frame",
+    file: "src/timecode.ts",
+    line: 50,
+    project: "timecode-boss",
+    title: "Copying a 60 fps timecode moved it forward by half a second",
+    summary: "`new Timecode(new Timecode(45, 60)).frameCount()` returned `75` instead of `45`.",
+    example:
+      "An editor marks frame 45 of a 60 fps clip. The [constructor documentation](https://github.com/bradcordeiro/timecode-boss/blob/420294b9796e9d6cc7d2693f7cf59467d4f691f0/README.md#L85-L111) lists 60 fps and accepts another timecode. The [copy test](https://github.com/bradcordeiro/timecode-boss/blob/420294b9796e9d6cc7d2693f7cf59467d4f691f0/src/timecode.test.ts#L146-L158) checks that the frame count survives a copy. Here the duplicate mark lands at one second and 15 frames, half a second late.",
+    cause:
+      "The constructor normalized the fields at its default rate of 29.97 fps before reading the source rate. It carried 30 of the 45 frames into a second. That second then counted as 60 frames. The patch copies the rate first so the setters use the correct frame limit.",
+    action: "copyHighFrame()",
+    observation: "result",
+    actual: "75",
+    expected: "45",
+    invariant: "copyPreservesFrameCount",
+    property:
+      "copyHighFrame and copyLowFrame duplicate 60 fps timecodes at frames 45 and 15. copyPreservesFrameCount requires each copy to retain its original frame count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <copyHighFrame>\n/\\ tested = TRUE\n/\\ result = "75"\n/\\ expected = "45"',
+    states: 3,
+    model:
+      'import Timecode from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const copyHighFrame = () => {\n  tested = true;\n  result = String(new Timecode(new Timecode(45, 60)).frameCount());\n  expected = "45";\n};\n\nexport const copyLowFrame = () => {\n  tested = true;\n  result = String(new Timecode(new Timecode(15, 60)).frameCount());\n  expected = "15";\n};\n\nexport const copyPreservesFrameCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/timecode.ts b/src/timecode.ts\nindex 507caea..cc7b5a3 100644\n--- a/src/timecode.ts\n+++ b/src/timecode.ts\n@@ -47,10 +47,10 @@ export default class Timecode implements Required<TimecodeAttributes> {\n     } else if (typeof timecode === 'string') {\n       this.setFieldsFromString(timecode);\n     } else if (typeof timecode === 'object') {\n-      this.setFieldsFromObject(timecode);\n       if (timecode.frameRate) {\n         this.frameRate = timecode.frameRate;\n       }\n+      this.setFieldsFromObject(timecode);\n     }\n \n     /* aliases */\n",
+  },
+  {
+    name: "@acus9345/tinydur",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "0.2.0",
+    slug: "tinydur-double-rounded-seconds",
+    file: "src/index.ts",
+    line: 149,
+    project: "@acus9345/tinydur",
+    title: "Rounding twice pushed a duration below 1.5 seconds up to two seconds",
+    summary: '`format(1499.75, { units: 1 })` returned `"2s"` instead of `"1s"`.',
+    example:
+      "A timer records 1,499.75 milliseconds. One second is 499.75 ms away, while two seconds are 500.25 ms away. The [formatter contract](https://github.com/acus9345/tinydur/blob/222ce92593251b93ac34cc307efe03f4c6a08782/src/index.ts#L129-L138) says it rounds the remainder after choosing the displayed units. The [formatting tests](https://github.com/acus9345/tinydur/blob/222ce92593251b93ac34cc307efe03f4c6a08782/test/index.test.js#L69-L82) include fractional milliseconds. At one unit of precision the closer display is 1s.",
+    cause:
+      "The formatter first rounded 1,499.75 ms to 1,500 ms. The second rounding saw exactly 1.5 seconds and chose 2s. The patch retains the original magnitude until the display unit is known. Values below half a millisecond still display zero.",
+    action: "belowHalf()",
+    observation: "result",
+    actual: "2s",
+    expected: "1s",
+    invariant: "nearestSecond",
+    property:
+      "belowHalf and aboveHalf format durations a quarter millisecond to either side of the midpoint. nearestSecond requires one second below the midpoint and two seconds above it.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <belowHalf>\n/\\ tested = TRUE\n/\\ result = "2s"\n/\\ expected = "1s"',
+    states: 3,
+    model:
+      'import { format } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const belowHalf = () => {\n  tested = true;\n  result = String(format(1499.75, { units: 1 }));\n  expected = "1s";\n};\n\nexport const aboveHalf = () => {\n  tested = true;\n  result = String(format(1500.25, { units: 1 }));\n  expected = "2s";\n};\n\nexport const nearestSecond = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/index.ts b/src/index.ts\nindex 6ada7a4..ea31a77 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -146,8 +146,8 @@ export function format(ms: number, options: FormatOptions = {}): string {\n   }\n \n   const sign = ms < 0 ? "-" : "";\n-  let abs = Math.round(Math.abs(ms));\n-  if (abs === 0) return long ? "0 milliseconds" : "0ms";\n+  let abs = Math.abs(ms);\n+  if (abs < 0.5) return long ? "0 milliseconds" : "0ms";\n \n   // Round to the smallest shown unit; repeat if rounding carried into a bigger unit (59.9s -> 1m).\n   let first = largestUnit(abs);\n',
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/fa-IR.ts",
+    version: "7.7.3",
+    slug: "to-words-persian-tenth-of-a-toman",
+    file: "src/locales/fa-IR.ts",
+    line: 20,
+    project: "to-words",
+    title: "Persian switched from tomans to rials for one tenth of a toman",
+    summary:
+      '`new ToWords().convert("0.1", { currency: true })` from `to-words/fa-IR` returned `یک دهم ریال` (one tenth of a rial) instead of `یک دهم تومان` (one tenth of a toman).',
+    example:
+      "A Persian price list quotes rates per item in tomans. The [currency formatter](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/ToWordsCoreBase.ts#L1595-L1612) uses [tomans](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/fa-IR.ts#L13-L22) and writes [0.4 as four tenths of a toman](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/__tests__/fa-IR.test.ts#L163-L175). Reducing that rate to 0.1 should leave the unit unchanged. [Encyclopaedia Iranica](https://www.iranicaonline.org/articles/coins-and-coinage/coins-and-coinage-vi-later-persian-coinage/) gives ten rials per toman, so the displayed rate is one tenth of the intended value.",
+    cause:
+      "Persian spells out the denominator before adding the unit. The formatter chooses the singular unit when the numerator is one. The locale configured rial as the singular and toman as the plural, so the whole fraction changed units. The patch uses toman in both slots.",
+    action: "oneTenth()",
+    observation: "result",
+    actual: "%DB%8C%DA%A9%20%D8%AF%D9%87%D9%85%20%D8%B1%DB%8C%D8%A7%D9%84",
+    expected: "%DB%8C%DA%A9%20%D8%AF%D9%87%D9%85%20%D8%AA%D9%88%D9%85%D8%A7%D9%86",
+    invariant: "fractionIsInTomans",
+    property:
+      "`oneTenth` and `fourTenths` format 0.1 and 0.4 using separate Persian ToWords instances in currency mode. `fractionIsInTomans` requires both phrases to give the correct number of tenths in tomans. The model compares percent-encoded text so that the trace is ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneTenth>\n/\\ tested = TRUE\n/\\ result = "%DB%8C%DA%A9%20%D8%AF%D9%87%D9%85%20%D8%B1%DB%8C%D8%A7%D9%84"\n/\\ expected = "%DB%8C%DA%A9%20%D8%AF%D9%87%D9%85%20%D8%AA%D9%88%D9%85%D8%A7%D9%86"',
+    states: 3,
+    model:
+      'import { ToWords } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneTenth = () => {\n  tested = true;\n  result = encodeURIComponent(new ToWords().convert("0.1", { currency: true }));\n  expected = "%DB%8C%DA%A9%20%D8%AF%D9%87%D9%85%20%D8%AA%D9%88%D9%85%D8%A7%D9%86";\n};\n\nexport const fourTenths = () => {\n  tested = true;\n  result = encodeURIComponent(new ToWords().convert("0.4", { currency: true }));\n  expected = "%DA%86%D9%87%D8%A7%D8%B1%20%D8%AF%D9%87%D9%85%20%D8%AA%D9%88%D9%85%D8%A7%D9%86";\n};\n\nexport const fractionIsInTomans = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/fa-IR.ts b/src/locales/fa-IR.ts\nindex b4c1d69..da0332f 100644\n--- a/src/locales/fa-IR.ts\n+++ b/src/locales/fa-IR.ts\n@@ -17,7 +17,7 @@ export default class Locale implements LocaleInterface {\n       symbol: 'تومان',\n       fractionalUnit: {\n         name: '',\n-        singular: 'ریال',\n+        singular: 'تومان',\n         plural: 'تومان',\n         symbol: '',\n       },\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -259153,6 +259493,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_36,
   ...STUDIES_37,
   ...STUDIES_38,
+  ...STUDIES_39,
   {
     name: "iconv-lite",
     version: "0.7.3",
