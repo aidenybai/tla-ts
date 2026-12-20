@@ -255647,6 +255647,689 @@ const STUDIES_31: NpmStudy[] = [
   },
 ];
 
+const STUDIES_32: NpmStudy[] = [
+  {
+    name: "@stdlib/array-bool",
+    dependencies: [
+      "@stdlib/array-base-accessor-getter@0.2.3",
+      "@stdlib/array-base-getter@0.2.3",
+      "@stdlib/array-uint8@0.2.3",
+      "@stdlib/assert-has-iterator-symbol-support@0.2.3",
+      "@stdlib/assert-is-arraybuffer@0.2.3",
+      "@stdlib/assert-is-boolean@0.2.3",
+      "@stdlib/assert-is-collection@0.2.3",
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-integer@0.2.3",
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-object@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/assert-is-string-array@0.2.3",
+      "@stdlib/boolean-ctor@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/types@0.4.3",
+      "@stdlib/utils-define-nonenumerable-read-only-accessor@0.2.4",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.2",
+    slug: "stdlib-boolean-array-copy-lost-true-values",
+    file: "lib/main.js",
+    line: 178,
+    project: "@stdlib/array-bool",
+    title: "The BooleanArray copy constructor cleared every true value",
+    summary:
+      'For `flags = new BooleanArray([true, false, false, true])`, `new BooleanArray(flags).toString()` returned `"false,false,false,false"` instead of `"true,false,false,true"`.',
+    example:
+      "A schedule marks the first and last slots as available. Copying the schedule with the [documented BooleanArray constructor example](https://github.com/stdlib-js/array-bool/blob/c5b4fd1e3defa4562f141019bf01bfd1b892262b/README.md#L99-L112) preserves the number of slots but makes every slot appear unavailable. Constructing the copy from the original list of booleans preserves both openings.",
+    cause:
+      "The constructor treated another BooleanArray as an ordinary indexed collection. [The conversion loop](LINKlib/from_array.js#L36-L44) read each element with brackets, which returned `undefined` for the accessor-based array. For arrays created by the same BooleanArray constructor, the patch copies the input's byte view into a new Uint8Array, preserving the flags in independent storage.",
+    action: "copyFlags()",
+    observation: "result",
+    actual: "false,false,false,false",
+    expected: "true,false,false,true",
+    invariant: "flagsPreserved",
+    property:
+      "`copyFlags` constructs a second BooleanArray from the first. `plainFlags` builds one from the equivalent list. `flagsPreserved` requires both constructions to preserve all four flags in order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <copyFlags>\n/\\ tested = TRUE\n/\\ result = "false,false,false,false"\n/\\ expected = "true,false,false,true"',
+    states: 2,
+    model:
+      'import BooleanArray from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const copyFlags = () => {\n  const flags = new BooleanArray([true, false, false, true]);\n  tested = true;\n  result = new BooleanArray(flags).toString();\n  expected = "true,false,false,true";\n};\n\nexport const plainFlags = () => {\n  tested = true;\n  result = new BooleanArray([true, false, false, true]).toString();\n  expected = "true,false,false,true";\n};\n\nexport const flagsPreserved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 6448a45..f785d2f 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -174,6 +174,8 @@ function BooleanArray() {\n \t\targ = arguments[ 0 ];\n \t\tif ( isNonNegativeInteger( arg ) ) {\n \t\t\tbuf = new Uint8Array( arg );\n+\t\t} else if ( arg instanceof BooleanArray ) {\n+\t\t\tbuf = new Uint8Array( arg._buffer ); // eslint-disable-line no-underscore-dangle\n \t\t} else if ( isCollection( arg ) ) {\n \t\t\tbuf = fromArray( new Uint8Array( arg.length ), arg );\n \t\t} else if ( isArrayBuffer( arg ) ) {\n",
+  },
+  {
+    name: "@stdlib/string-base-format-interpolate",
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.4",
+    slug: "stdlib-interpolate-positive-zero-padding",
+    file: "lib/main.js",
+    line: 229,
+    project: "@stdlib/string-base-format-interpolate",
+    title: "Zero padding moved the plus sign inside a count",
+    summary:
+      '`formatInterpolate([{specifier: "i", flags: "+0", width: 4}], 9)` returned `"00+9"` instead of `"+009"`.',
+    example:
+      "A dashboard gives each change in word count four positions, including a sign. The [public token example](https://github.com/stdlib-js/string-base-format-interpolate/blob/c9a10ea0168a5126e03aaacdf7e6ff1eabb0eb80/README.md#L85-L101) shows how to supply the field directly. The [flag definitions and signed 9 example](https://github.com/stdlib-js/string-format/blob/3dcd319e83eea13c9fae3e4e9cce237b03618e4b/README.md#L160-L179) require a leading sign and allow zero padding. That formatter [uses this interpolator](https://github.com/stdlib-js/string-format/blob/3dcd319e83eea13c9fae3e4e9cce237b03618e4b/lib/main.js#L23-L58). The [upstream report](https://github.com/stdlib-js/stdlib/pull/16539) also describes the misplaced sign.",
+    cause:
+      "The field formatter sends the signed value to `zeroPad`, which moves only a minus sign ahead of the zeros. The patch reserves one column for an explicit plus or space on numeric fields and pads the remaining digits separately.",
+    action: "increase()",
+    observation: "result",
+    actual: "00+9",
+    expected: "+009",
+    invariant: "signPrecedesPadding",
+    property:
+      "`increase` and `decrease` interpolate opposite changes with the same flags and width. `signPrecedesPadding` checks the whole field including the leading sign.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <increase>\n/\\ tested = TRUE\n/\\ result = "00+9"\n/\\ expected = "+009"',
+    states: 3,
+    model:
+      'import formatInterpolate from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const increase = () => {\n  tested = true;\n  result = formatInterpolate([{specifier: "i", flags: "+0", width: 4}], 9);\n  expected = "+009";\n};\n\nexport const decrease = () => {\n  tested = true;\n  result = formatInterpolate([{specifier: "i", flags: "+0", width: 4}], -9);\n  expected = "-009";\n};\n\nexport const signPrecedesPadding = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex fdfe710..cf9c034 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -225,7 +225,9 @@ function formatInterpolate( tokens ) {\n \t\t\tif ( token.maxWidth >= 0 && token.arg.length > token.maxWidth ) {\n \t\t\t\ttoken.arg = token.arg.substring( 0, token.maxWidth );\n \t\t\t}\n-\t\t\tif ( token.padZeros ) {\n+\t\t\tif ( token.padZeros && token.sign && token.arg.length < token.width && token.specifier !== 's' && token.specifier !== 'c' && token.arg[ 0 ] === token.sign ) {\n+\t\t\t\ttoken.arg = token.sign + zeroPad( token.arg.slice( 1 ), token.width - 1, token.padRight );\n+\t\t\t} else if ( token.padZeros ) {\n \t\t\t\ttoken.arg = zeroPad( token.arg, token.width || token.precision, token.padRight ); // eslint-disable-line max-len\n \t\t\t} else if ( token.width ) {\n \t\t\t\ttoken.arg = spacePad( token.arg, token.width, token.padRight );\n",
+  },
+  {
+    name: "@stdlib/array-base-slice",
+    dependencies: [
+      "@stdlib/array-base-arraylike2object@0.2.2",
+      "@stdlib/types@0.4.3",
+      "@stdlib/array-base-to-accessor-array@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.3.1",
+    slug: "stdlib-slice-negative-end-accessor-array",
+    file: "lib/main.js",
+    line: 99,
+    project: "@stdlib/array-base-slice",
+    title:
+      "slice returned an empty array for accessor bounds 1 and -1 instead of the interior elements",
+    summary: "`slice(toAccessorArray([1, 2, 3, 4]), 1, -1)` returned `[]` instead of `[2, 3]`.",
+    example:
+      "A series of four readings begins and ends with calibration samples. The [slice documentation](https://github.com/stdlib-js/array-base-slice/blob/215bd024df23f5ba1a4c323aacd8d432326c4a60/README.md#L76-L106) specifies an inclusive start and an exclusive end. The [negative end test](https://github.com/stdlib-js/array-base-slice/blob/215bd024df23f5ba1a4c323aacd8d432326c4a60/test/test.js#L79-L105) uses `-1` to omit the last sample, and the [accessor example](https://github.com/stdlib-js/array-base-slice/blob/215bd024df23f5ba1a4c323aacd8d432326c4a60/test/test.js#L155-L181) uses `x.length - 1` to do the same. Using `-1` with the accessor array lost both interior readings.",
+    cause:
+      "Native slice resolves negative bounds relative to the array length. The accessor loop compared the starting position directly with the negative end and returned without reading a value. The patch translates negative bounds and clips the accessor loop to the input range.",
+    action: "relativeEnd()",
+    observation: "result",
+    actual: "[]",
+    expected: "[2,3]",
+    invariant: "keepsInterior",
+    property:
+      "`relativeEnd` and `absoluteEnd` each create an accessor array with the same four readings and use equivalent end positions. After either action, `keepsInterior` checks that the result contains the two interior readings in order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <relativeEnd>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "[2,3]"',
+    states: 2,
+    model:
+      'import slice from "./module.js";\nimport toAccessorArray from "./node_modules/@stdlib/array-base-to-accessor-array/lib/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const relativeEnd = () => {\n  const x = toAccessorArray([1, 2, 3, 4]);\n  tested = true;\n  result = JSON.stringify(slice(x, 1, -1));\n  expected = "[2,3]";\n};\n\nexport const absoluteEnd = () => {\n  const x = toAccessorArray([1, 2, 3, 4]);\n  tested = true;\n  result = JSON.stringify(slice(x, 1, x.length - 1));\n  expected = "[2,3]";\n};\n\nexport const keepsInterior = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 58482d2..223d55f 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -95,6 +95,17 @@ function accessors( x, start, end ) {\n \n \tdata = x.data;\n \tget = x.accessors[ 0 ];\n+\tif ( start < 0 ) {\n+\t\tstart += data.length;\n+\t\tif ( start < 0 ) {\n+\t\t\tstart = 0;\n+\t\t}\n+\t}\n+\tif ( end < 0 ) {\n+\t\tend += data.length;\n+\t} else if ( end > data.length ) {\n+\t\tend = data.length;\n+\t}\n \tout = [];\n \tfor ( i = start; i < end; i++ ) {\n \t\tout.push( get( data, i ) );\n",
+  },
+  {
+    name: "@stdlib/string-truncate-middle",
+    dependencies: [
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+      "@stdlib/math-base-special-round@0.3.1",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/string-next-grapheme-cluster-break@0.2.2",
+      "@stdlib/string-num-grapheme-clusters@0.2.2",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-truncate-middle-empty-tail",
+    file: "lib/main.js",
+    line: 113,
+    project: "@stdlib/string-truncate-middle",
+    title: "Middle truncation repeated the label when the dots filled the field",
+    summary:
+      '`truncateMiddle("Sales", 3)` returned `"Sales...Sales"` instead of `"..."`. A width of four returned `"S...Sales"` instead of `"S..."`.',
+    example:
+      "A narrow report column has room for just the three dots in the [documented truncation example](https://github.com/stdlib-js/string-truncate-middle/blob/d25a7f1ebc641bb21d1feeb3974c1aa509a4a8be/README.md#L76-L93). The [typed API](https://github.com/stdlib-js/string-truncate-middle/blob/d25a7f1ebc641bb21d1feeb3974c1aa509a4a8be/docs/types/index.d.ts#L23-L45) counts the replacement sequence toward the output length. [Issue 17617](https://github.com/stdlib-js/stdlib/issues/17617) and [PR 17620](https://github.com/stdlib-js/stdlib/pull/17620) describe the equal-width case. The same empty suffix occurs when one extra column goes to the first letter.",
+    cause:
+      "With no room for a suffix, the function either skips both index loops or reaches the end of the input looking for another break. The resulting undefined indices or negative suffix index cause substring to include the entire label. The patch initializes the prefix boundary to zero and returns the prefix and marker directly when the suffix is empty.",
+    action: "markerOnly()",
+    observation: "result",
+    actual: "Sales...Sales",
+    expected: "...",
+    invariant: "labelFitsColumn",
+    property:
+      "`markerOnly` and `firstLetter` fit the label into three or four columns. `wideColumn` leaves it intact. `labelFitsColumn` compares the complete displayed text with the expected label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <markerOnly>\n/\\ tested = TRUE\n/\\ result = "Sales...Sales"\n/\\ expected = "..."',
+    states: 4,
+    model:
+      'import truncateMiddle from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const markerOnly = () => {\n  tested = true;\n  result = truncateMiddle("Sales", 3);\n  expected = "...";\n};\n\nexport const firstLetter = () => {\n  tested = true;\n  result = truncateMiddle("Sales", 4);\n  expected = "S...";\n};\n\nexport const wideColumn = () => {\n  tested = true;\n  result = truncateMiddle("Sales", 6);\n  expected = "Sales";\n};\n\nexport const labelFitsColumn = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex b4f84ba..5ea5a5e 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -104,12 +104,16 @@ function truncateMiddle( str, len, seq ) {\n \t}\n \tseqStart = round( ( len - seqLength ) / 2 );\n \tseqEnd = strLength - floor( ( len - seqLength ) / 2 );\n+\tidx1 = 0;\n \tnVisual = 0;\n \twhile ( nVisual < seqStart ) {\n \t\tidx1 = nextGraphemeClusterBreak( str, fromIndex );\n \t\tfromIndex = idx1;\n \t\tnVisual += 1;\n \t}\n+\tif ( seqEnd === strLength ) {\n+\t\treturn str.substring( 0, idx1 ) + seq;\n+\t}\n \tidx2 = idx1;\n \twhile ( idx2 > 0 ) {\n \t\tidx2 = nextGraphemeClusterBreak( str, fromIndex );\n",
+  },
+  {
+    name: "@thi.ng/geom-arc",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    entry: "packages/geom-arc/src/bounds.ts",
+    version: "2.1.231",
+    slug: "thi-ng-arc-bounds-omitted-last-quadrant-peak",
+    file: "packages/geom-arc/src/bounds.ts",
+    line: 42,
+    project: "@thi.ng/geom-arc",
+    title: "Arc bounds missed the final interior quarter turn",
+    summary:
+      "`bounds([0,0], [2,2], 0, 0, 2)[1][1]` returned `1.8185948536513634`. The arc passes through `[0,2]` at π/2.",
+    example:
+      "A two-radian stroke rises to height 2 before turning down. Its [bounding rectangle](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bounds.ts#L56-L67) must include that peak. The [arc implementation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-arc/src/bounds.ts#L32-L47) explicitly includes multiples of π/2 within the sweep. [Issue 101](https://github.com/thi-ng/umbrella/issues/101) concerned inconsistent direction flags. This call uses the angle range directly.",
+    cause:
+      "The loop stopped before the nearest quarter turn to the end angle. When that quarter turn fell inside the arc it could be the highest point. Both endpoints are already included. The patch visits every quarter turn strictly between them.",
+    action: "shortSweep()",
+    observation: "result",
+    actual: "1.8185948536513634",
+    expected: "2",
+    invariant: "topIncludesPeak",
+    property:
+      "`shortSweep` and `halfCircle` both cross π/2. `topIncludesPeak` checks the maximum y coordinate of each returned box.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortSweep>\n/\\ tested = TRUE\n/\\ result = "1.8185948536513634"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { bounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortSweep = () => {\n  tested = true;\n  result = String(bounds([0,0], [2,2], 0, 0, 2)[1][1]);\n  expected = "2";\n};\n\nexport const halfCircle = () => {\n  tested = true;\n  result = String(bounds([0,0], [2,2], 0, 0, Math.PI)[1][1]);\n  expected = "2";\n};\n\nexport const topIncludesPeak = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/geom-arc/src/bounds.ts b/packages/geom-arc/src/bounds.ts\nindex 5ede418..a2695c7 100644\n--- a/packages/geom-arc/src/bounds.ts\n+++ b/packages/geom-arc/src/bounds.ts\n@@ -1,7 +1,5 @@\n // SPDX-License-Identifier: Apache-2.0\n import { HALF_PI } from "@thi.ng/math/api";\n-import { inRange } from "@thi.ng/math/interval";\n-import { roundTo } from "@thi.ng/math/prec";\n import {\n \tMAX2,\n \tMIN2,\n@@ -38,11 +36,11 @@ export const bounds = (\n \t}\n \t// include multiples of π/2 within [start,end] interval\n \tfor (\n-\t\tlet i = roundTo(start, HALF_PI), j = roundTo(end, HALF_PI);\n-\t\ti < j;\n+\t\tlet i = (Math.floor(start / HALF_PI) + 1) * HALF_PI;\n+\t\ti < end;\n \t\ti += HALF_PI\n \t) {\n-\t\tinRange(i, start, end) && update(i);\n+\t\tupdate(i);\n \t}\n \treturn [min, max];\n };\n',
+  },
+  {
+    name: "@thi.ng/geom-arc",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom-arc/src/sample.ts",
+    version: "2.1.231",
+    slug: "thi-ng-arc-sample-coarse-angle",
+    file: "packages/geom-arc/src/sample.ts",
+    line: 35,
+    project: "@thi.ng/geom-arc",
+    title: "Arc sampling lost the start point when the angular step exceeded twice the sweep",
+    summary:
+      "`sample([0,0], [2,2], 0, 0, Math.PI/6, {theta: Math.PI/2})` returned `[[NaN,NaN]]`. The first point should be `[2,0]`.",
+    example:
+      "A drawing app previews a 30° arc with a 90° sampling step. The [angular resolution option](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-resample/src/api.ts#L18-L30) calls for at most the endpoints and [last](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-resample/src/api.ts#L39-L48) defaults to true on open shapes. [Issue 345](https://github.com/thi-ng/umbrella/issues/345) confirms that arcs support this option. Both endpoints should remain drawable.",
+    cause:
+      "Rounding the sweep divided by the angular step produced zero segments. Dividing by zero then multiplying by the starting index zero made the first angle NaN. The patch counts at least one segment from the magnitude of the ratio and keeps the sweep direction in the angle increment.",
+    action: "coarseAngle()",
+    observation: "result",
+    actual: "NaN,NaN",
+    expected: "2,0",
+    invariant: "startsAtRadius",
+    property:
+      "`coarseAngle` uses the angular step and `singleStep` requests one segment directly. `startsAtRadius` compares the first sample coordinates to the point at zero radians.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <coarseAngle>\n/\\ tested = TRUE\n/\\ result = "NaN,NaN"\n/\\ expected = "2,0"',
+    states: 2,
+    model:
+      'import { sample } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const coarseAngle = () => {\n  tested = true;\n  result = String(sample([0,0], [2,2], 0, 0, Math.PI/6, {theta: Math.PI/2})[0]);\n  expected = "2,0";\n};\n\nexport const singleStep = () => {\n  tested = true;\n  result = String(sample([0,0], [2,2], 0, 0, Math.PI/6, {num: 1})[0]);\n  expected = "2,0";\n};\n\nexport const startsAtRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-arc/src/sample.ts b/packages/geom-arc/src/sample.ts\nindex a0ac534..d36b4ae 100644\n--- a/packages/geom-arc/src/sample.ts\n+++ b/packages/geom-arc/src/sample.ts\n@@ -32,7 +32,9 @@ export const sample = (\n \t\t? { num: opts, last: true }\n \t\t: { num: DEFAULT_SAMPLES, ...opts };\n \tlet delta = end - start;\n-\tlet num = opts.theta ? Math.round(delta / opts.theta) : opts.num!;\n+\tlet num = opts.theta\n+\t\t? Math.max(1, Math.round(Math.abs(delta / opts.theta)))\n+\t\t: opts.num!;\n \tdelta /= num;\n \topts.last !== false && num++;\n \tconst pts: Vec[] = new Array(num);\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/distance.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-blue-distance-used-green",
+    file: "packages/color/src/distance.ts",
+    line: 123,
+    project: "@thi.ng/color",
+    title: "The blue channel distance compared green values",
+    summary: "`distRgbBlue([0, 0, 0, 1], [0, 0, 1, 1])` returned `0` instead of `1`.",
+    example:
+      "A palette editor compares opaque black with pure blue. The [blue difference function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/distance.ts#L117-L123) should report a full unit because blue is the [third RGB channel](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/rgb/rgb.ts#L45-L48). The colors have equal green values, so the editor reports no difference.",
+    cause:
+      "Both the green and blue helpers selected index 1. The patch selects index 2 for blue, retaining the [absolute difference calculation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/distance.ts#L13-L22).",
+    action: "blueOnly()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "blueDistance",
+    property:
+      "`blueOnly` and `cyan` compare black with two colors at maximum blue. `blueDistance` requires the result to stay at one whether green is zero or one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blueOnly>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { distRgbBlue } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blueOnly = () => {\n  tested = true;\n  result = String(distRgbBlue([0, 0, 0, 1], [0, 0, 1, 1]));\n  expected = "1";\n};\n\nexport const cyan = () => {\n  tested = true;\n  result = String(distRgbBlue([0, 0, 0, 1], [0, 1, 1, 1]));\n  expected = "1";\n};\n\nexport const blueDistance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/distance.ts b/packages/color/src/distance.ts\nindex 5d74ee7..d050b58 100644\n--- a/packages/color/src/distance.ts\n+++ b/packages/color/src/distance.ts\n@@ -120,7 +120,7 @@ export const distRgbGreen = distChannel(1);\n  * @param a -\n  * @param b -\n  */\n-export const distRgbBlue = distChannel(1);\n+export const distRgbBlue = distChannel(2);\n \n const H6 = 6 * DEG2RAD;\n const H25 = 25 * DEG2RAD;\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/closest-hue.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-closest-primary-hue",
+    file: "packages/color/src/closest-hue.ts",
+    line: 17,
+    project: "@thi.ng/color",
+    title: "The nearest primary or secondary hue for 36 degrees came back red",
+    summary: "`closestPrimaryHue(0.1)` returned `0` (red) instead of `2` (yellow).",
+    example:
+      "A color picker snaps an HSV hue of 0.1 turns to the [nearest primary or secondary hue](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/closest-hue.ts#L12-L17). The [named hues](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/api.ts#L48-L64) occupy [twelfths of a turn](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/rgb/hue-rgb.ts#L25-L26). Yellow at 60 degrees is 24 degrees away, while red at zero is 36 degrees away.",
+    cause:
+      "The function rounded to one of twelve hues and always moved odd positions down to the previous even one. It therefore picked red for the entire orange sector. The patch rounds directly to six positions, keeps the earlier hue at exact ties and wraps the final position to red.",
+    action: "orangeSide()",
+    observation: "result",
+    actual: "0",
+    expected: "2",
+    invariant: "nearestHue",
+    property:
+      "`orangeSide` uses 0.1 turns and `yellow` uses one sixth of a turn. `nearestHue` requires the yellow enum value 2 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <orangeSide>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { closestPrimaryHue } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const orangeSide = () => {\n  tested = true;\n  result = String(closestPrimaryHue(0.1));\n  expected = "2";\n};\n\nexport const yellow = () => {\n  tested = true;\n  result = String(closestPrimaryHue(1 / 6));\n  expected = "2";\n};\n\nexport const nearestHue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/closest-hue.ts b/packages/color/src/closest-hue.ts\nindex ff28f34..d5c0387 100644\n--- a/packages/color/src/closest-hue.ts\n+++ b/packages/color/src/closest-hue.ts\n@@ -14,4 +14,5 @@ export const closestHue = (h: number): Hue => Math.round(fract(h) * 12) % 12;\n  *\n  * @param h - normalized hue\n  */\n-export const closestPrimaryHue = (h: number): Hue => closestHue(h) & 0xe;\n+export const closestPrimaryHue = (h: number): Hue =>\n+\t2 * (Math.max(0, Math.ceil(fract(h) * 6 - 0.5)) % 6);\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/hsl/hsl-hsv.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-hsl-black-saturation",
+    file: "packages/color/src/hsl/hsl-hsv.ts",
+    line: 11,
+    project: "@thi.ng/color",
+    title: "Converting black from HSL to HSV produced NaN saturation",
+    summary: "`hslHsv([], [0, 0, 0, 1])` returned `[0, NaN, 0, 1]` instead of `[0, 0, 0, 1]`.",
+    example:
+      "A color picker switches from HSL to HSV with opaque black selected. The [HSV factory](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/hsv/hsv.ts#L43-L54) uses `hslHsv` for this conversion. The [RGB route](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/rgb/rgb-hsv.ts#L6-L10) gives black zero saturation. The direct route instead produces a saturation that turns all three channels into `NaN` on [conversion back to RGB](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/hsv/hsv-rgb.ts#L7-L18).",
+    cause:
+      "The saturation formula divides twice the difference between value and lightness by value. Both are zero at black. The patch assigns zero saturation at zero value and keeps the formula elsewhere.",
+    action: "black()",
+    observation: "result",
+    actual: "0,NaN,0,1",
+    expected: "0,0,0,1",
+    invariant: "hsvChannels",
+    property:
+      "`black` and `red` convert opaque HSL colors with the same hue to HSV. `hsvChannels` checks all four output channels, including zero saturation for black and full saturation for red.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <black>\n/\\ tested = TRUE\n/\\ result = "0,NaN,0,1"\n/\\ expected = "0,0,0,1"',
+    states: 3,
+    model:
+      'import { hslHsv } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const black = () => {\n  tested = true;\n  result = String(hslHsv([], [0, 0, 0, 1]));\n  expected = "0,0,0,1";\n};\n\nexport const red = () => {\n  tested = true;\n  result = String(hslHsv([], [0, 1, 0.5, 1]));\n  expected = "0,1,1,1";\n};\n\nexport const hsvChannels = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/hsl/hsl-hsv.ts b/packages/color/src/hsl/hsl-hsv.ts\nindex fa186d8..30c0dad 100644\n--- a/packages/color/src/hsl/hsl-hsv.ts\n+++ b/packages/color/src/hsl/hsl-hsv.ts\n@@ -8,7 +8,7 @@ export const hslHsv: ColorOp = (out, src) => {\n \tconst l = out[2];\n \tconst l2 = 2 * l;\n \tconst v = (l2 + s * (1 - Math.abs(l2 - 1))) * 0.5;\n-\tout[1] = (2 * (v - l)) / v;\n+\tout[1] = v ? (2 * (v - l)) / v : 0;\n \tout[2] = v;\n \treturn out;\n };\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-hsl-white-at-full-lightness",
+    file: "packages/color/src/is-white.ts",
+    line: 30,
+    project: "@thi.ng/color",
+    title: "The white test rejected HSL white at full saturation",
+    summary:
+      "`isWhite(hsl(0, 1, 1))` returned `false` even though `rgb(hsl(0, 1, 1))` has channels `[1, 1, 1, 1]` and passes the same test.",
+    example:
+      "When a designer turns the lightness slider up to 100%, the [HSL conversion](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/hsl/hsl-rgb.ts#L8-L19) gives zero chroma and three RGB channels equal to one regardless of the saturation setting. This is exactly the [WHITE swatch](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/api/constants.ts#L12). The [white predicate](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/is-white.ts#L23-L44) changes its answer when that swatch is converted to RGB.",
+    cause:
+      "The predicate used the HSV rule for HSL, requiring low saturation even at full lightness. In HSV, full value can still produce saturated red. The patch handles full HSL lightness directly and retains the existing tolerance test for other HSL colors.",
+    action: "fullLightness()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "recognizedWhite",
+    property:
+      "`fullLightness` checks an HSL swatch and `convertedWhite` checks its RGB representation. `recognizedWhite` requires both to return true.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fullLightness>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { isWhite, hsl, rgb } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fullLightness = () => {\n  tested = true;\n  result = String(isWhite(hsl(0, 1, 1)));\n  expected = "true";\n};\n\nexport const convertedWhite = () => {\n  tested = true;\n  result = String(isWhite(rgb(hsl(0, 1, 1))));\n  expected = "true";\n};\n\nexport const recognizedWhite = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/color/src/is-white.ts b/packages/color/src/is-white.ts\nindex 2836df1..3b31574 100644\n--- a/packages/color/src/is-white.ts\n+++ b/packages/color/src/is-white.ts\n@@ -27,7 +27,6 @@ export const isWhite: IsGrayFn = defmulti<\n >(\n \t__dispatch0,\n \t{\n-\t\thsl: "hsv",\n \t\thsi: "hsv",\n \t\tlabD50: "lch",\n \t\tlabD65: "lch",\n@@ -37,6 +36,10 @@ export const isWhite: IsGrayFn = defmulti<\n \t{\n \t\t[DEFAULT]: (x: any) => __isWhiteRgb(rgb(x)),\n \t\thcy: (x, eps = EPS) => x[1] <= eps && x[2] >= 1 - eps,\n+\t\thsl: (x, eps = EPS) => {\n+\t\t\tconst l = x[2];\n+\t\t\treturn l === 1 || (l >= 1 - eps && x[1] <= eps);\n+\t\t},\n \t\thsv: __isWhiteHsv,\n \t\tlch: __isWhiteLch,\n \t\trgb: __isWhiteRgb,\n',
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/errors@2.6.19",
+    ],
+    bundle: "browser",
+    version: "9.7.2",
+    slug: "thi-ng-convolve-wrapped-kernel-offset",
+    file: "packages/transducers/src/convolve.ts",
+    line: 90,
+    project: "@thi.ng/transducers",
+    title: "convolve1d read the wrong neighbor across the end of an array",
+    summary:
+      "`[...convolve1d({ src: [1,2,3,4,5], width: 5, weights: [1,1,1,1,1], kwidth: 5 }, [1])]` returned `[14]` instead of `[15]`.",
+    example:
+      "Five sensors around a wheel report 1 through 5. With [wrap enabled by default](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/convolve.ts#L21-L42), a five-sensor sum should include each sensor once. At position 1, the neighbor two places to the left is sensor 4 with reading 5. The iterator counts reading 4 twice instead.",
+    cause:
+      "When an offset crosses an edge, the lookup uses the offset alone and loses the center coordinate. The patch wraps the sum of the center and the offset modulo the dimension. It applies the same correction to both axes in the two-dimensional lookup.",
+    action: "nearEdge()",
+    observation: "result",
+    actual: "[14]",
+    expected: "[15]",
+    invariant: "ringSum",
+    property:
+      "`nearEdge` and `atCenter` sum the five readings at positions 1 and 2. `ringSum` requires each iterator to yield exactly the total of 15.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nearEdge>\n/\\ tested = TRUE\n/\\ result = "[14]"\n/\\ expected = "[15]"',
+    states: 2,
+    model:
+      'import { convolve1d } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearEdge = () => {\n  tested = true;\n  result = JSON.stringify([...convolve1d({ src: [1,2,3,4,5], width: 5, weights: [1,1,1,1,1], kwidth: 5 }, [1])]);\n  expected = "[15]";\n};\n\nexport const atCenter = () => {\n  tested = true;\n  result = JSON.stringify([...convolve1d({ src: [1,2,3,4,5], width: 5, weights: [1,1,1,1,1], kwidth: 5 }, [2])]);\n  expected = "[15]";\n};\n\nexport const ringSum = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/convolve.ts b/packages/transducers/src/convolve.ts\nindex 6e34704..83c430d 100644\n--- a/packages/transducers/src/convolve.ts\n+++ b/packages/transducers/src/convolve.ts\n@@ -76,6 +76,10 @@ export const buildKernel2d = (\n \treturn [...zip(weights, range2d(-w2, w2 + 1, -h2, h2 + 1))];\n };\n \n+/** @internal */\n+const __wrapIndex = (i: number, size: number) =>\n+\ti >= 0 && i < size ? i : ((i % size) + size) % size;\n+\n /** @internal */\n const __kernelLookup1d = (\n \tsrc: ArrayLike<number>,\n@@ -86,8 +90,7 @@ const __kernelLookup1d = (\n ): Fn<[number, number], number> =>\n \twrap\n \t\t? ({ 0: w, 1: ox }) => {\n-\t\t\t\tconst xx =\n-\t\t\t\t\tx < -ox ? width + ox : x >= width - ox ? ox - 1 : x + ox;\n+\t\t\t\tconst xx = __wrapIndex(x + ox, width);\n \t\t\t\treturn w * src[xx];\n \t\t\t}\n \t\t: ({ 0: w, 1: ox }) => {\n@@ -106,10 +109,8 @@ const __kernelLookup2d = (\n ): Fn<[number, [number, number]], number> =>\n \twrap\n \t\t? ({ 0: w, 1: { 0: ox, 1: oy } }) => {\n-\t\t\t\tconst xx =\n-\t\t\t\t\tx < -ox ? width + ox : x >= width - ox ? ox - 1 : x + ox;\n-\t\t\t\tconst yy =\n-\t\t\t\t\ty < -oy ? height + oy : y >= height - oy ? oy - 1 : y + oy;\n+\t\t\t\tconst xx = __wrapIndex(x + ox, width);\n+\t\t\t\tconst yy = __wrapIndex(y + oy, height);\n \t\t\t\treturn w * src[yy * width + xx];\n \t\t\t}\n \t\t: ({ 0: w, 1: { 0: ox, 1: oy } }) => {\n",
+  },
+  {
+    name: "@thi.ng/geom-splines",
+    dependencies: ["@thi.ng/math@5.15.18"],
+    bundle: "browser",
+    entry: "packages/geom-splines/src/cubic-bounds.ts",
+    version: "2.3.98",
+    slug: "thi-ng-cubic-bounds-flat-start",
+    file: "packages/geom-splines/src/cubic-bounds.ts",
+    line: 49,
+    project: "@thi.ng/geom-splines",
+    title: "cubicBounds missed a peak after a horizontal start",
+    summary:
+      "`cubicBounds([0,0], [1,0], [2,4], [3,-4])` returned `[[0,-4],[3,0]]`. The cubic reaches `[1.5,1]` halfway along its parameter range.",
+    example:
+      "A path editor crops a Bézier stroke to its [cubic bounds](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-splines/src/cubic-bounds.ts#L5-L17). The [shape bounds operation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bounds.ts#L129-L134) uses these corners for the crop. The height function `12t² − 16t³` peaks at `t = 0.5`, so cropping at zero cuts off the crest. [Issue 100](https://github.com/thi-ng/umbrella/issues/100) reported occasional errors in cubic bounds. This example isolates a flat starting tangent.",
+    cause:
+      "The derivative in one coordinate is proportional to `k0 + 2k1 t + k2 t²`. When the first two heights match, k0 is zero. The two root expressions yield zero and 0/0, losing the interior root. The patch factors out t in that case and evaluates the remaining root directly.",
+    action: "flatStart()",
+    observation: "result",
+    actual: "[[0,-4],[3,0]]",
+    expected: "[[0,-4],[3,1]]",
+    invariant: "boxCoversCurve",
+    property:
+      "`flatStart` and `reversed` trace the same curve in opposite directions. `boxCoversCurve` requires both complete bounds to match the endpoint and peak values.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <flatStart>\n/\\ tested = TRUE\n/\\ result = "[[0,-4],[3,0]]"\n/\\ expected = "[[0,-4],[3,1]]"',
+    states: 2,
+    model:
+      'import { cubicBounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const flatStart = () => {\n  tested = true;\n  result = JSON.stringify(cubicBounds([0,0], [1,0], [2,4], [3,-4]));\n  expected = "[[0,-4],[3,1]]";\n};\n\nexport const reversed = () => {\n  tested = true;\n  result = JSON.stringify(cubicBounds([3,-4], [2,4], [1,0], [0,0]));\n  expected = "[[0,-4],[3,1]]";\n};\n\nexport const boxCoversCurve = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-splines/src/cubic-bounds.ts b/packages/geom-splines/src/cubic-bounds.ts\nindex 35dbc21..5270fca 100644\n--- a/packages/geom-splines/src/cubic-bounds.ts\n+++ b/packages/geom-splines/src/cubic-bounds.ts\n@@ -46,8 +46,12 @@ const __axisBounds = (\n \t\t\t}\n \t\t};\n \n-\t\tupdate(k0 / (-k1 - h));\n-\t\tupdate(k0 / (-k1 + h));\n+\t\tif (k0 === 0) {\n+\t\t\tupdate((-2 * k1) / k2);\n+\t\t} else {\n+\t\t\tupdate(k0 / (-k1 - h));\n+\t\t\tupdate(k0 / (-k1 + h));\n+\t\t}\n \t}\n };\n \n",
+  },
+  {
+    name: "@thi.ng/grid-iterators",
+    dependencies: ["@thi.ng/api@8.12.29"],
+    bundle: "browser",
+    version: "4.0.175",
+    slug: "thi-ng-diagonal-ends-reversed-all",
+    file: "packages/grid-iterators/src/diagonal-ends.ts",
+    line: 21,
+    project: "@thi.ng/grid-iterators",
+    title: "diagonalEnds2d reversed the all option",
+    summary:
+      "`[...diagonalEnds2d({ cols: 2 })]` returned `[[0,0],[1,0],[0,1],[1,1]]` instead of `[[1,0],[0,1]]`.",
+    example:
+      "A drawing tool can use each consecutive pair of endpoints for a diagonal stroke. The [diagonalEnds2d contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/grid-iterators/src/diagonal-ends.ts#L7-L16) skips the two single-point diagonals by default. On a two by two grid the only stroke should connect the top right to the bottom left. With the extra corners, the pairs instead trace the two horizontal edges.",
+    cause:
+      "The iterator applies the test that skips the first and last point when `all` is true. The patch selects that test only when `all` is false or absent.",
+    action: "defaultEnds()",
+    observation: "result",
+    actual: "[[0,0],[1,0],[0,1],[1,1]]",
+    expected: "[[1,0],[0,1]]",
+    invariant: "cornersMatchOption",
+    property:
+      "`defaultEnds` and `allEnds` collect endpoints on the same two by two grid. `cornersMatchOption` checks the exact sequence with the corners omitted by default and included on request.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultEnds>\n/\\ tested = TRUE\n/\\ result = "[[0,0],[1,0],[0,1],[1,1]]"\n/\\ expected = "[[1,0],[0,1]]"',
+    states: 3,
+    model:
+      'import { diagonalEnds2d } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultEnds = () => {\n  tested = true;\n  result = JSON.stringify([...diagonalEnds2d({ cols: 2 })]);\n  expected = "[[1,0],[0,1]]";\n};\n\nexport const allEnds = () => {\n  tested = true;\n  result = JSON.stringify([...diagonalEnds2d({ cols: 2, all: true })]);\n  expected = "[[0,0],[1,0],[0,1],[1,1]]";\n};\n\nexport const cornersMatchOption = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/grid-iterators/src/diagonal-ends.ts b/packages/grid-iterators/src/diagonal-ends.ts\nindex 272f137..9f0387b 100644\n--- a/packages/grid-iterators/src/diagonal-ends.ts\n+++ b/packages/grid-iterators/src/diagonal-ends.ts\n@@ -18,7 +18,7 @@ export function* diagonalEnds2d(opts: GridIterOpts2D & { all?: boolean }) {\n \tconst num = cols * rows - 1;\n \tconst maxX = cols - 1;\n \tconst maxY = rows - 1;\n-\tconst check = opts.all ? (i: number) => i > 0 && i < num : () => true;\n+\tconst check = !opts.all ? (i: number) => i > 0 && i < num : () => true;\n \tlet i = 0;\n \tfor (const p of diagonal2d({ cols, rows })) {\n \t\tif (check(i)) {\n",
+  },
+  {
+    name: "@thi.ng/grid-iterators",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "4.0.175",
+    slug: "thi-ng-diagonal-slope-x-repeated-first-row",
+    file: "packages/grid-iterators/src/diagonal-slope.ts",
+    line: 92,
+    project: "@thi.ng/grid-iterators",
+    title: "diagonalSlopeX repeated the first row when the step spanned the grid",
+    summary:
+      "`[...diagonalSlopeX({ cols: 2, slope: 2 })]` returned `[[1,0],[0,0],[1,0],[0,0]]` instead of `[[1,0],[0,0],[1,1],[0,1]]`.",
+    example:
+      "A tile renderer visiting a two by two image should reach all four tiles. The [diagonalSlopeX traversal](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/grid-iterators/src/diagonal-slope.ts#L74-L86) should visit each row from right to left for a slope of two, starting at the top right. It paints the top row twice and leaves both bottom tiles untouched.",
+    cause:
+      "The next starting column is capped at the right edge. The iterator starts the next run on row zero whenever that column is positive, even if the first run already started there. The patch stays on row zero only if the next starting column advances. Otherwise it starts on row one.",
+    action: "fullRow()",
+    observation: "result",
+    actual: "[[1,0],[0,0],[1,0],[0,0]]",
+    expected: "[[1,0],[0,0],[1,1],[0,1]]",
+    invariant: "gridOrder",
+    property:
+      "`fullRow` and `unitStep` traverse the same two by two grid at slopes two and one. `gridOrder` checks that both visit every cell once in the order for the selected slope.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fullRow>\n/\\ tested = TRUE\n/\\ result = "[[1,0],[0,0],[1,0],[0,0]]"\n/\\ expected = "[[1,0],[0,0],[1,1],[0,1]]"',
+    states: 3,
+    model:
+      'import { diagonalSlopeX } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fullRow = () => {\n  tested = true;\n  result = JSON.stringify([...diagonalSlopeX({ cols: 2, slope: 2 })]);\n  expected = "[[1,0],[0,0],[1,1],[0,1]]";\n};\n\nexport const unitStep = () => {\n  tested = true;\n  result = JSON.stringify([...diagonalSlopeX({ cols: 2, slope: 1 })]);\n  expected = "[[0,0],[1,0],[0,1],[1,1]]";\n};\n\nexport const gridOrder = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/grid-iterators/src/diagonal-slope.ts b/packages/grid-iterators/src/diagonal-slope.ts\nindex a2608b0..42f5b61 100644\n--- a/packages/grid-iterators/src/diagonal-slope.ts\n+++ b/packages/grid-iterators/src/diagonal-slope.ts\n@@ -89,7 +89,7 @@ export function* diagonalSlopeX(opts: DiagonalSlopeOpts) {\n \tlet y = 0;\n \tlet n = x + 1;\n \tlet nx = Math.min(x + slope, maxX);\n-\tlet ny = nx > 0 ? 0 : slope;\n+\tlet ny = nx > x ? 0 : 1;\n \tconst reset = () => {\n \t\tx = nx;\n \t\ty = ny;\n",
+  },
+  {
+    name: "@thi.ng/arrays",
+    bundle: "browser",
+    entry: "packages/arrays/src/filter-all.ts",
+    version: "2.14.28",
+    slug: "thi-ng-filter-all-extra-column",
+    file: "packages/arrays/src/filter-all.ts",
+    line: 41,
+    project: "@thi.ng/arrays",
+    title: "filterAll added an empty column",
+    summary:
+      "`filterAll(x => x > 0, [1, 0, 2], [5, 8, 9])` returned `[[1,2],[5,9],[]]` instead of `[[1,2],[5,9]]`.",
+    example:
+      "A report filters a quantity column and a price column together to skip zero quantities. The [documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/filter-all.ts#L5-L9) describes a tuple of filtered arrays, and the [return type](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/filter-all.ts#L37-L40) preserves the input tuple. With the predicate written as `(x: number) => x > 0`, TypeScript infers a tuple of length two. A loop over all the returned columns encounters a third, empty column.",
+    cause:
+      "The result allocation reserves one more array than the number of inputs. The inner loop only fills one array per input. The patch allocates exactly that many.",
+    action: "positiveQuantity()",
+    observation: "result",
+    actual: "[[1,2],[5,9],[]]",
+    expected: "[[1,2],[5,9]]",
+    invariant: "columnsMatch",
+    property:
+      "`positiveQuantity` keeps two rows and `soldOut` keeps none. `columnsMatch` compares the full returned tuple with the two expected filtered columns.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <positiveQuantity>\n/\\ tested = TRUE\n/\\ result = "[[1,2],[5,9],[]]"\n/\\ expected = "[[1,2],[5,9]]"',
+    states: 3,
+    model:
+      'import { filterAll } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const positiveQuantity = () => {\n  tested = true;\n  result = JSON.stringify(filterAll((x: number) => x > 0, [1, 0, 2], [5, 8, 9]));\n  expected = "[[1,2],[5,9]]";\n};\n\nexport const soldOut = () => {\n  tested = true;\n  result = JSON.stringify(filterAll((x: number) => x > 0, [0, 0], [5, 8]));\n  expected = "[[],[]]";\n};\n\nexport const columnsMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/arrays/src/filter-all.ts b/packages/arrays/src/filter-all.ts\nindex d68d3d3..e8d9f58 100644\n--- a/packages/arrays/src/filter-all.ts\n+++ b/packages/arrays/src/filter-all.ts\n@@ -38,7 +38,7 @@ export const filterAll = <A, Xs extends [A[], ...any[][]]>(\n \tpred: Predicate<A>,\n \t...xs: Xs\n ): Xs => {\n-\tconst res = <any>new Array(xs.length + 1).fill(0).map(() => []);\n+\tconst res = <any>new Array(xs.length).fill(0).map(() => []);\n \tconst a = xs[0];\n \tfor (let i = 0, n = a.length, m = xs.length; i < n; i++) {\n \t\tif (pred(a[i])) {\n",
+  },
+  {
+    name: "@thi.ng/arrays",
+    bundle: "browser",
+    entry: "packages/arrays/src/levenshtein.ts",
+    version: "2.14.28",
+    slug: "thi-ng-levenshtein-short-distance-limit",
+    file: "packages/arrays/src/levenshtein.ts",
+    line: 78,
+    project: "@thi.ng/arrays",
+    title: "levenshtein returned a finite distance above the limit",
+    summary: "`levenshtein([1, 2, 3], [1, 7, 8], 1)` returned `2` instead of `Infinity`.",
+    example:
+      "A melody search allows one edit. After the common first note, both remaining notes differ. The [distance contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/levenshtein.ts#L7-L11) specifies `Infinity` when the required number of edits exceeds `maxDist`. A caller that keeps finite results would include this two-edit melody.",
+    cause:
+      "The short-input path returns the remaining length without checking the limit. The general path checks intermediate minima, so its final cell can also exceed the limit. The patch applies the limit to both final distances and preserves the early exits.",
+    action: "oneEdit()",
+    observation: "result",
+    actual: "2",
+    expected: "Infinity",
+    invariant: "distanceRespectsLimit",
+    property:
+      "`oneEdit` and `twoEdits` compare the same notes with different limits. `distanceRespectsLimit` checks the string representation of each distance, including the infinity sentinel.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneEdit>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "Infinity"',
+    states: 3,
+    model:
+      'import { levenshtein } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneEdit = () => {\n  tested = true;\n  result = String(levenshtein([1, 2, 3], [1, 7, 8], 1));\n  expected = "Infinity";\n};\n\nexport const twoEdits = () => {\n  tested = true;\n  result = String(levenshtein([1, 2, 3], [1, 7, 8], 2));\n  expected = "2";\n};\n\nexport const distanceRespectsLimit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/arrays/src/levenshtein.ts b/packages/arrays/src/levenshtein.ts\nindex 801dd4e..e977c1c 100644\n--- a/packages/arrays/src/levenshtein.ts\n+++ b/packages/arrays/src/levenshtein.ts\n@@ -75,7 +75,7 @@ export const levenshtein = <T>(\n \tla -= offset;\n \tlb -= offset;\n \tif (la === 0 || lb < 3) {\n-\t\treturn lb;\n+\t\treturn lb > maxDist ? Infinity : lb;\n \t}\n \n \tlet x = 0;\n@@ -147,7 +147,7 @@ export const levenshtein = <T>(\n \t\tif (minDist > maxDist) return Infinity;\n \t}\n \n-\treturn dd!;\n+\treturn dd! > maxDist ? Infinity : dd!;\n };\n \n /**\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+    ],
+    bundle: "browser",
+    version: "9.7.2",
+    slug: "thi-ng-moving-median-partial-tail",
+    file: "packages/transducers/src/moving-median.ts",
+    line: 41,
+    project: "@thi.ng/transducers",
+    title: "movingMedian emitted an extra value when reduction finished",
+    summary:
+      "`transduce(movingMedian(3), push(), [1,2,3])` returned `[2,3]` instead of `[2]`. Direct iteration with `[...movingMedian(3, [1,2,3])]` returned `[2]`.",
+    example:
+      "Three consecutive meter readings make one full three-reading window. The [movingMedian overloads](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/moving-median.ts#L9-L32) expose the transducer and direct iterator as [alternative ways to apply the transformation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/README.md#L82-L88). Collecting the results with a reducer adds a second reading of 3 even though the only window has median 2.",
+    cause:
+      "The partitioner retains the last two readings for the next window. It also emits those readings at completion because movingMedian requests partial partitions. Sorting the pair and taking index one adds 3. The direct iterator skips completion. The patch disables partial partitions so both paths use only full windows.",
+    action: "reducedWindow()",
+    observation: "result",
+    actual: "[2,3]",
+    expected: "[2]",
+    invariant: "oneMedian",
+    property:
+      "`reducedWindow` runs the three stages of the movingMedian reducer with an array accumulator. `directWindow` uses its iterable overload. `oneMedian` requires exactly one result of 2 for both actions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <reducedWindow>\n/\\ tested = TRUE\n/\\ result = "[2,3]"\n/\\ expected = "[2]"',
+    states: 2,
+    model:
+      'import { movingMedian } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const reducedWindow = () => {\n  tested = true;\n  const [init, complete, step] = movingMedian(3)([() => [], xs => xs, (xs, x) => xs.concat([x])]);\n  result = JSON.stringify(complete([1,2,3].reduce(step, init())));\n  expected = "[2]";\n};\n\nexport const directWindow = () => {\n  tested = true;\n  result = JSON.stringify([...movingMedian(3, [1,2,3])]);\n  expected = "[2]";\n};\n\nexport const oneMedian = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/moving-median.ts b/packages/transducers/src/moving-median.ts\nindex 4f4b7bb..b11e6c5 100644\n--- a/packages/transducers/src/moving-median.ts\n+++ b/packages/transducers/src/moving-median.ts\n@@ -38,7 +38,7 @@ export function movingMedian<A, B>(...args: any[]): any {\n \tconst n = args[0];\n \tconst m = n >> 1;\n \treturn comp(\n-\t\tpartition<A>(n, 1, true),\n+\t\tpartition<A>(n, 1, false),\n \t\tmap(\n \t\t\t(window: A[]) =>\n \t\t\t\twindow.slice().sort((a, b) => compare(key(a), key(b)))[m]\n",
+  },
+  {
+    name: "@thi.ng/units",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/args@3.2.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/sexpr@1.1.41",
+      "@thi.ng/strings@3.12.12",
+    ],
+    bundle: "browser",
+    entry: "packages/units/src/index.ts",
+    version: "1.5.2",
+    slug: "thi-ng-units-scalar-minus-vector",
+    file: "packages/units/src/unit.ts",
+    line: 328,
+    project: "@thi.ng/units",
+    title: "Subtracting a vector from a scalar reversed the operands",
+    summary:
+      '`convert(sub(quantity(10, "m"), quantity([3, 7], "m")), "m")` returned `[-7, -3]` instead of `[7, 3]`.',
+    example:
+      "Two ten-meter rolls have supplied three and seven meters of fabric. The [subtraction example and overloads](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/units/src/unit.ts#L288-L318) put the starting quantity first and allow a scalar followed by a vector. Repeating the starting length in a vector gives the correct seven and three meters left.",
+    cause:
+      "The scalar-first branch mapped each component of the second quantity to that component minus the scalar. The patch subtracts each component from the scalar, keeping the same unit conversion.",
+    action: "scalarStart()",
+    observation: "result",
+    actual: "-7,-3",
+    expected: "7,3",
+    invariant: "remainingLengths",
+    property:
+      "`scalarStart` subtracts the used lengths from a single starting length. `pairedStarts` supplies that length twice. `remainingLengths` requires both answers in meters to be `7,3`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scalarStart>\n/\\ tested = TRUE\n/\\ result = "-7,-3"\n/\\ expected = "7,3"',
+    states: 2,
+    model:
+      'import { convert, quantity, sub } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scalarStart = () => {\n  tested = true;\n  result = String(convert(sub(quantity(10, "m"), quantity([3, 7], "m")), "m"));\n  expected = "7,3";\n};\n\nexport const pairedStarts = () => {\n  tested = true;\n  result = String(convert(sub(quantity([10, 10], "m"), quantity([3, 7], "m")), "m"));\n  expected = "7,3";\n};\n\nexport const remainingLengths = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/units/src/unit.ts b/packages/units/src/unit.ts\nindex f023e96..90181e1 100644\n--- a/packages/units/src/unit.ts\n+++ b/packages/units/src/unit.ts\n@@ -325,7 +325,7 @@ export function sub(a: Quantity<any>, b: Quantity<any>): any {\n \t\t\t? valA.map((x, i) => x - valB[i])\n \t\t\t: valA.map((x) => x - valB)\n \t\t: isArray(valB)\n-\t\t\t? valB.map((x) => x - valA)\n+\t\t\t? valB.map((x) => valA - x)\n \t\t\t: valA - valB;\n \treturn quantity(val, $unit);\n }\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -255679,6 +256362,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_29,
   ...STUDIES_30,
   ...STUDIES_31,
+  ...STUDIES_32,
   {
     name: "iconv-lite",
     version: "0.7.3",
