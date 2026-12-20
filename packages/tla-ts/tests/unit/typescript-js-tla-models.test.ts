@@ -867,6 +867,50 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       expect(isNotOk.name, isNotOk.message).toBe("runs_isOk");
     });
 
+    describe("calls a service's sync function as a call that returns in the step it starts", () => {
+      const getBump = (bound: number) =>
+        `let n = 0;\nexport const bump = () => {\n  if (n < 2) n += 1;\n};\nexport const isSmall = () => n <= ${bound};\n`;
+      const runBumps = (name: string) =>
+        runScript<boolean[]>(`const runs = await import(${JSON.stringify(`${runsUrl}?${name}`)});
+const holds = [runs.isSmall()];
+for (let index = 0; index < 3; index++) {
+  runs.bump();
+  holds.push(runs.isSmall());
+}
+console.log(JSON.stringify(holds));`);
+
+      it("agrees with Node", async () => {
+        const result = await checkRuns(getBump(2));
+        expect([result.status, result.message]).toEqual(["success", undefined]);
+        expect(runBumps("two")).toEqual([true, true, true, true]);
+      });
+
+      it("rejects another result", async () => {
+        const result = await checkRuns(getBump(1));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isSmall"]);
+        expect(result.trace?.map((state) => [state.running, state.returned])).toEqual([
+          ["<<>>", "<<>>"],
+          ["<<>>", '<<"runs.bump() returns undefined">>'],
+          ["<<>>", '<<"runs.bump() returns undefined">>'],
+        ]);
+        expect(runBumps("one")).toEqual([true, true, false, false]);
+      });
+
+      it.each([
+        ["sync", ""],
+        ["async", "async "],
+      ])("reports what a %s function throws as the call's result", async (_value, modifier) => {
+        const result = await checkRuns(
+          `let calls = 0;\nexport const fail = ${modifier}() => {\n  calls += 1;\n  throw new Error("boom");\n};\nexport const isUncalled = () => calls === 0;\n`,
+        );
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isUncalled"]);
+        expect(result.trace?.map((state) => state.returned)).toEqual([
+          "<<>>",
+          '<<"runs.fail() throws boom">>',
+        ]);
+      });
+    });
+
     it("passes where cancel checks and writes in one request", async () => {
       expectCounts(
         await checkService(`await updateUnless(id, "cancelling", "completed");`),
@@ -1165,6 +1209,29 @@ export const isAbove = () => x > ${limit};
       );
       expectCounts(await checkModel(getSource(-1))).toEqual(["deadlock", 3, 3]);
     });
+  });
+
+  it("stops at a step whose timers poll for a change that only a later call makes", async () => {
+    const result = await checkModel(`let isReady = false;
+let got = 0;
+const poll = () => {
+  if (isReady) {
+    got = 1;
+    return;
+  }
+  setTimeout(poll);
+};
+export const start = () => {
+  poll();
+};
+export const markReady = () => {
+  isReady = true;
+};
+export const isGotAtMostOne = () => got <= 1;
+`);
+    expect(result.message).toContain(
+      "tla-ts can't end the step: the tasks that start with a call of poll repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call",
+    );
   });
 
   describe("disposes a using declaration's resource in the step that leaves its block", () => {

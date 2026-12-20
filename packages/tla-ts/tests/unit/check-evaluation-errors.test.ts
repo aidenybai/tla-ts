@@ -3161,6 +3161,57 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["/\\", "K", "conjunction"],
+    ["/\\", "3", "conjunction"],
+    ["\\/", "K", "disjunction"],
+    ["\\/", "3", "disjunction"],
+  ])(
+    "reports a non-boolean %s junct that an INSTANCE substitutes with %s where the instanced module writes it",
+    async (junction, substitute, form) => {
+      const result = await check({
+        source: `---- MODULE M ----\nCONSTANT K\nVARIABLE x\n---- MODULE I ----\nCONSTANT L\nVARIABLE y\nBad == ${junction} L\n       ${junction} y = 0\n====\nT == INSTANCE I WITH y <- x, L <- ${substitute}\nInit == x = 0\nNext == UNCHANGED x\nInv == T!Bad\n====`,
+        config: "CONSTANT K = 3\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.failure?.message).toBe(
+        `A non-boolean expression (an integer) was used as a formula in a ${form}.\nline 7, col 11 to line 7, col 11 of module M`,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "a defined record",
+      "h == [a |-> 3, b |-> 2, c |-> 1]\nASSUME",
+      'Attempted to enumerate S \\cup T when S:\n"c"\nand T:\n"d"\nare not both enumerable',
+    ],
+    [
+      "a LET record",
+      "ASSUME LET h == [a |-> 3, b |-> 2, c |-> 1] IN",
+      'Attempted to check equality of string "a" with non-string:\n"c" \\cup "d"',
+    ],
+  ])(
+    "searches the DOMAIN of %s as TLC's SetEnumValue#member does",
+    async (_name, prefix, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\n${prefix} ("c" \\cup "d") \\in DOMAIN h\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
+  it("searches the DOMAIN of a record that TLC fingerprinted in a state as a sorted set", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nVARIABLE h\nInit == h = [c |-> 3, a |-> 1, b |-> 2]\nNext == UNCHANGED h\nInv == ("c" \\cup "d") \\in DOMAIN h\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(result.failure?.message).toContain(
+      'Attempted to enumerate S \\cup T when S:\n"c"\nand T:\n"d"\nare not both enumerable',
+    );
+  });
+
+  it.each([
     ["x /\\ TRUE", 255],
     ['Assert(FALSE, "a")', 14],
   ])(
