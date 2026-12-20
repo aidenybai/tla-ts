@@ -155,6 +155,10 @@ const assign = (partial: State, index: number, value: Value) => {
 const holds = (run: Run, expression: Expression, context: Context) =>
   holdsValue(run, expression, evaluate(expression, context));
 
+// TLC's enabledUnchanged compares the next value with the current one, where processUnchanged compares the current value with the next.
+const isUnchangedLikeTlc = (run: Run, value: Value, assigned: Value) =>
+  run.isEnabled ? isEqualLikeTlc(assigned, value) : isEqualLikeTlc(value, assigned);
+
 const holdsUnchanged = (run: Run, unchanged: Expression, context: Context) => {
   try {
     return holds(run, unchanged, context);
@@ -677,7 +681,7 @@ const compileConjunction = (
           if (assigned === undefined) {
             unchanged ??= current.slice();
             unchanged[variable.index] = value;
-          } else if (!isEqualLikeTlc(value, assigned)) {
+          } else if (!isUnchangedLikeTlc(run, value, assigned)) {
             warnChangedUnchanged(run.environment, variable.index, variable.expression);
             return;
           }
@@ -934,7 +938,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
         onComplete(assign(partial, index, value), action);
         return;
       }
-      if (!isEqualLikeTlc(value, assigned)) {
+      if (!isUnchangedLikeTlc(run, value, assigned)) {
         warnChangedUnchanged(run.environment, index, expression);
         return;
       }
