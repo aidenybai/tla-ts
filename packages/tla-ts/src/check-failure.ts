@@ -41,7 +41,7 @@ interface ReplayFailure {
 export interface FailureOptions {
   /** What TLC was doing: "behavior-graph" is a failed next state whose call stack comes from adding the state to the behavior graph, "liveness" a failed liveness check. */
   phase?: "initial" | "next" | "behavior-graph" | "liveness";
-  initialState?: Value[];
+  initialState?: (Value | undefined)[];
   outDegrees?: number[];
   callStack?: Expression[];
   liveCallStack?: Expression[];

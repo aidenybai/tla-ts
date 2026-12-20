@@ -2249,7 +2249,7 @@ const searchStates = (
         const illegal = createFailureResult(
           error,
           { trace: [], traceOutput: checked.lines },
-          { initialState: state },
+          { initialState: error.state },
         );
         return {
           ...illegal,
