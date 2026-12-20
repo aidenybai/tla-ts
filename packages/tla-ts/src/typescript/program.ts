@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
 import { createJavaScriptFile, resolveModule } from "./common-js";
 import { isJavaScriptFile } from "./context";
@@ -1480,6 +1481,9 @@ export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
   files: new Map(),
   texts,
 });
+
+export const getProgramLibrary = (options: CompileOptions) =>
+  options.libraries === undefined ? undefined : createLibrary(options.libraries);
 
 let defaultLibrary: Library | undefined;
 const getDefaultLibrary = () => (defaultLibrary ??= { files: new Map(), texts: undefined });

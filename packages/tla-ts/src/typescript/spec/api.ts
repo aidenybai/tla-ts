@@ -1,8 +1,8 @@
 import ts from "@typescript/typescript6";
 import { markAcceptedCompiledSpec, type CompiledSpec, type CompileOptions } from "../../compile";
 import { isEsModule } from "../context";
-import { createLibrary, type Library } from "../program";
-import { createMemorySystem, getHostSystem, type ProgramSystem } from "../system";
+import { getProgramLibrary, type Library } from "../program";
+import { getProgramSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { type ExportCounts, getScriptEntry } from "./frame";
@@ -60,18 +60,9 @@ export const compileJsTla = (
   sources: ProgramSources = {},
   heldExports?: ReadonlyMap<number, string>,
 ): JsTlaCompiled => {
-  const library =
-    sources.library ??
-    (options.libraries === undefined ? undefined : createLibrary(options.libraries));
-  const system =
-    sources.system ??
-    (options.files === undefined && ts.sys !== undefined
-      ? getHostSystem()
-      : createMemorySystem(options.files ?? new Map(), {
-          fileName: options.fileName ?? "spec.ts",
-          source: options.source,
-        }));
   const fileName = options.fileName ?? "spec.ts";
+  const library = sources.library ?? getProgramLibrary(options);
+  const system = sources.system ?? getProgramSystem(options, fileName);
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model =
     getScriptEntry(sourceFile) ??
