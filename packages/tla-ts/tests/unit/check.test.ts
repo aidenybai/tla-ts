@@ -18693,6 +18693,47 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "SUBSET <<>>",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 44 of module M: 4",
+        "|line 5, col 34 to line 5, col 44 of module M: 4:4",
+        "||line 5, col 41 to line 5, col 44 of module M: 4",
+      ],
+    ],
+    [
+      "SUBSET [i \\in {} |-> 1]",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 56 of module M: 4",
+        "|line 5, col 34 to line 5, col 56 of module M: 4:4",
+        "||line 5, col 41 to line 5, col 56 of module M: 4",
+        "|||line 5, col 48 to line 5, col 49 of module M: 4:4",
+      ],
+    ],
+    [
+      "{SUBSET <<>>}",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 46 of module M: 4",
+        "|line 5, col 34 to line 5, col 46 of module M: 4",
+        "||line 5, col 35 to line 5, col 45 of module M: 4:4",
+        "|||line 5, col 42 to line 5, col 45 of module M: 4",
+      ],
+    ],
+  ])(
+    "fingerprints %s, the SUBSET of an empty function, without charging it again under coverage as TLC does",
+    async (value, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES r, n\nInit == r = {} /\\ n = 0\nNext == n' = (n + 1) % 3 /\\ r' = ${value}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("charges SUBSET passed as an operator argument under coverage as TLC does inline", async () => {
     const invariant = "Ap1(SUBSET, {x}) # {}";
     const lines = await getCoverageLines(
