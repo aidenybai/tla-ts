@@ -2889,6 +2889,35 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     });
   });
 
+  describe("stops where an export that a call builds counts a captured let on forever", () => {
+    const getSource = (counted: string, invariant = "") => `
+      const getCounter = () => {
+        let count = 0;
+        return () => ${counted};
+      };
+      export const counter = getCounter();${invariant}
+    `;
+    const ENDLESS =
+      "tla-ts can't check a model whose states never end: an action counts counter's captured count on at each step";
+
+    it("stops where the model checks nothing", async () => {
+      const result = await checkModel(getSource("++count"));
+      expect([result.status, result.message]).toEqual(["error", expect.stringContaining(ENDLESS)]);
+    });
+
+    it("stops after the steps it checks where the model checks something", async () => {
+      const result = await checkModel(
+        getSource("++count", '\n      export const isKnown = () => typeof counter === "function";'),
+      );
+      expect(result.message).toContain(ENDLESS);
+    });
+
+    it("checks the model where a guard bounds the count", async () => {
+      const result = await checkModel(getSource("(count < 2 ? ++count : count)"));
+      expect([result.status, result.distinct]).toEqual(["success", 3]);
+    });
+  });
+
   describe("runs a step that reads a binding of the module's declarations", () => {
     const getSource = (declaration: string) => `
       ${declaration}

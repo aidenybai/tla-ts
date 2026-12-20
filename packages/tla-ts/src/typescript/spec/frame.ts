@@ -1180,12 +1180,13 @@ export const frameModel = (
     if (type !== undefined && isFunctionTypeNode(type)) {
       return [{ ...declared, node: type, body: initializer, tags: statementTags }];
     }
-    const signature = getCalledSignature(
-      type === undefined
-        ? checker.getTypeAtLocation(declared.identifier)
-        : checker.getTypeFromTypeNode(type),
-      initializer,
-    );
+    const aliased = skipCasts(initializer);
+    const signature =
+      type !== undefined
+        ? getCalledSignature(checker.getTypeFromTypeNode(type), initializer)
+        : isArrowFunction(aliased) || isFunctionExpression(aliased)
+          ? undefined
+          : getCalledSignature(checker.getTypeAtLocation(declared.identifier), initializer);
     const called = signature?.value.getDeclaration();
     return signature !== undefined &&
       called !== undefined &&
@@ -4238,7 +4239,7 @@ export const frameModel = (
     list("INVARIANTS", definition.name);
   }
   rung = RUNGS[0];
-  const endless = findEndlessCount(sourceFile, checker, steps, (target) => {
+  const endless = findEndlessCount(sourceFile, checker, steps, called, (target) => {
     const symbol = isIdentifier(target) ? getSymbol(target) : undefined;
     const declaration = symbol?.valueDeclaration;
     const initializer =
@@ -4262,9 +4263,20 @@ export const frameModel = (
   const isChecking = [...sections.entries()].some(
     ([sectionName, innerNames]) => sectionName !== "VIEW" && innerNames.length > 0,
   );
+  const endlessSymbol = endless === undefined ? undefined : getSymbol(endless);
+  const counter =
+    endless === undefined || endlessSymbol === undefined || stateSymbols.has(endlessSymbol)
+      ? undefined
+      : called.find(
+          (definition) => definition.node.pos <= endless.pos && endless.end <= definition.node.end,
+        );
+  const endlessText =
+    counter === undefined
+      ? endless?.getText()
+      : `${getShownName(counter)}'s captured ${endless?.getText()}`;
   if (endless !== undefined && !isChecking) {
     throw new TlaTypeScriptError(
-      `tla-ts can't check a model whose states never end: an action counts ${endless.getText()} on at each step, and the model checks nothing that could stop it`,
+      `tla-ts can't check a model whose states never end: an action counts ${endlessText} on at each step, and the model checks nothing that could stop it`,
       endless,
     );
   }
@@ -4342,7 +4354,7 @@ export const frameModel = (
     ),
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
-    endlessCount: endless?.getText(),
+    endlessCount: endlessText,
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),
     ),
@@ -4664,6 +4676,7 @@ const getCounted = (
 const findEndlessCount = (
   sourceFile: ts.SourceFile,
   checker: ts.TypeChecker,
+  steps: readonly Exported[],
   called: readonly Exported[],
   isState: (target: ts.Expression) => boolean,
 ): ts.Expression | undefined => {
@@ -4679,7 +4692,28 @@ const findEndlessCount = (
         (declaration) =>
           declaration.initializer === undefined || isInertValue(declaration.initializer),
       ));
-  if (!sourceFile.statements.every(isInertStatement)) return undefined;
+  const isInert = sourceFile.statements.every(isInertStatement);
+  const isCaptured = (target: ts.Expression) => {
+    const symbol = isIdentifier(target) ? checker.getSymbolAtLocation(target) : undefined;
+    const declaration = symbol?.valueDeclaration;
+    if (declaration === undefined || !isVariableDeclaration(declaration)) return false;
+    const scope = ts.findAncestor(declaration, isFunctionLike);
+    const isSealed = (node: ts.Node): boolean =>
+      (!isIdentifier(node) ||
+        node === target ||
+        node === declaration.name ||
+        checker.getSymbolAtLocation(node) !== symbol) &&
+      ts.forEachChild(node, (child) => (isSealed(child) ? undefined : true)) === undefined;
+    return (
+      scope !== undefined &&
+      (declaration.parent.flags & ts.NodeFlags.Let) !== 0 &&
+      declaration.initializer !== undefined &&
+      isNumericLiteral(declaration.initializer) &&
+      Number.isSafeInteger(Number(declaration.initializer.text)) &&
+      ts.findAncestor(target, isFunctionLike) !== scope &&
+      isSealed(scope)
+    );
+  };
   // The values of a type that is a union of literals, which TLC takes each of.
   const getLiterals = (node: ts.Node) => {
     const type = checker.getTypeAtLocation(node);
@@ -4690,16 +4724,21 @@ const findEndlessCount = (
       ? types
       : undefined;
   };
-  const counts = called.map((definition) =>
-    !definition.node.parameters.every((parameter) => getLiterals(parameter.name) !== undefined)
+  const getCounts = (definition: Exported, isCounted: (target: ts.Expression) => boolean) => {
+    const node = definition.node;
+    const body = "body" in node && node.body !== undefined ? node.body : definition.body;
+    return !node.parameters.every((parameter) => getLiterals(parameter.name) !== undefined)
       ? [undefined]
-      : (isBlock(definition.body)
-          ? definition.body.statements
-          : [ts.factory.createExpressionStatement(definition.body)]
-        ).map((statement) => getCounted(statement, isState, getLiterals)),
-  );
+      : (isBlock(body) ? body.statements : [ts.factory.createExpressionStatement(body)]).map(
+          (statement) => getCounted(statement, isCounted, getLiterals),
+        );
+  };
+  const counts = isInert ? steps.map((definition) => getCounts(definition, isState)) : [];
   const counted = counts.flat().at(0);
-  return counted === undefined || counts.some((count) => count.includes(undefined))
-    ? undefined
-    : counted;
+  return counted !== undefined && !counts.some((count) => count.includes(undefined))
+    ? counted
+    : called
+        .map((definition) => getCounts(definition, isCaptured))
+        .find((count) => count.length > 0 && !count.includes(undefined))
+        ?.at(0);
 };
