@@ -1742,5 +1742,249 @@
   "truncate": {
     "downloads": 1761405,
     "stars": 53
+  },
+  "colord": {
+    "downloads": 118415228,
+    "stars": 1912
+  },
+  "coordinate-parser": {
+    "downloads": 222171,
+    "stars": 39
+  },
+  "css-selector-parser": {
+    "downloads": 33330237,
+    "stars": 143
+  },
+  "d3-contour": {
+    "downloads": 160563998,
+    "stars": 525
+  },
+  "esquery": {
+    "downloads": 865501873,
+    "stars": 893
+  },
+  "@flatten-js/interval-tree": {
+    "downloads": 7133256,
+    "stars": 55
+  },
+  "ibantools": {
+    "downloads": 5649934,
+    "stars": 229
+  },
+  "interval-tree-1d": {
+    "downloads": 5976178,
+    "stars": 72
+  },
+  "jsbarcode": {
+    "downloads": 11513175,
+    "stars": 5905
+  },
+  "json-diff-ts": {
+    "downloads": 4845732,
+    "stars": 194
+  },
+  "jsonata": {
+    "downloads": 14497545,
+    "stars": 2716
+  },
+  "jsondiffpatch": {
+    "downloads": 14636973,
+    "stars": 5355
+  },
+  "n2words": {
+    "downloads": 401912,
+    "stars": 113
+  },
+  "outdent": {
+    "downloads": 40894952,
+    "stars": 181
+  },
+  "parse5": {
+    "downloads": 1131922412,
+    "stars": 3948
+  },
+  "@eslint-community/regexpp": {
+    "downloads": 851521114,
+    "stars": 34
+  },
+  "@turf/center-of-mass": {
+    "downloads": 10219877,
+    "stars": 10580
+  },
+  "@turf/directional-mean": {
+    "downloads": 3152975,
+    "stars": 10580
+  },
+  "@turf/distance": {
+    "downloads": 27358669,
+    "stars": 10580
+  },
+  "@turf/square": {
+    "downloads": 10084816,
+    "stars": 10580
+  },
+  "wildcard-match": {
+    "downloads": 13729714,
+    "stars": 54
+  },
+  "pure-color": {
+    "downloads": 6938938,
+    "stars": 62
+  },
+  "trie-prefix-tree": {
+    "downloads": 507819,
+    "stars": 52
+  },
+  "trie-search": {
+    "downloads": 545012,
+    "stars": 200
+  },
+  "astring": {
+    "downloads": 128916201,
+    "stars": 1248
+  },
+  "cytoscape": {
+    "downloads": 130245918,
+    "stars": 11337
+  },
+  "is-reference": {
+    "downloads": 182957176,
+    "stars": 26
+  },
+  "jsonc-parser": {
+    "downloads": 510689921,
+    "stars": 773
+  },
+  "minisearch": {
+    "downloads": 30752966,
+    "stars": 6241
+  },
+  "ngraph.graph": {
+    "downloads": 3857812,
+    "stars": 581
+  },
+  "periscopic": {
+    "downloads": 10567574,
+    "stars": 107
+  },
+  "regexp-tree": {
+    "downloads": 112299233,
+    "stars": 425
+  },
+  "regexpu-core": {
+    "downloads": 310639426,
+    "stars": 83
+  },
+  "structured-headers": {
+    "downloads": 75925908,
+    "stars": 39
+  },
+  "@mapbox/tilebelt": {
+    "downloads": 602379,
+    "stars": 289
+  },
+  "@turf/boolean-disjoint": {
+    "downloads": 11618262,
+    "stars": 10581
+  },
+  "@turf/boolean-point-in-polygon": {
+    "downloads": 26565369,
+    "stars": 10581
+  },
+  "@turf/boolean-touches": {
+    "downloads": 6041565,
+    "stars": 10581
+  },
+  "@turf/center-median": {
+    "downloads": 9592502,
+    "stars": 10581
+  },
+  "@turf/clusters-dbscan": {
+    "downloads": 9717543,
+    "stars": 10581
+  },
+  "@turf/distance-weight": {
+    "downloads": 7350661,
+    "stars": 10581
+  },
+  "@turf/line-chunk": {
+    "downloads": 9697683,
+    "stars": 10581
+  },
+  "@turf/standard-deviational-ellipse": {
+    "downloads": 9587307,
+    "stars": 10581
+  },
+  "bit-twiddle": {
+    "downloads": 5590306,
+    "stars": 55
+  },
+  "bn.js": {
+    "downloads": 347017465,
+    "stars": 1231
+  },
+  "cron-converter": {
+    "downloads": 214104,
+    "stars": 60
+  },
+  "cronosjs": {
+    "downloads": 357569,
+    "stars": 37
+  },
+  "@formulajs/formulajs": {
+    "downloads": 3628833,
+    "stars": 825
+  },
+  "vscode-css-languageservice": {
+    "downloads": 32937885,
+    "stars": 391
+  },
+  "vscode-html-languageservice": {
+    "downloads": 32195840,
+    "stars": 285
+  },
+  "@dagrejs/dagre": {
+    "downloads": 42742805,
+    "stars": 5890
+  },
+  "vis-data": {
+    "downloads": 4895375,
+    "stars": 124
+  },
+  "arquero": {
+    "downloads": 390915,
+    "stars": 1555
+  },
+  "parse-duration": {
+    "downloads": 6894542,
+    "stars": 346
+  },
+  "wgpu-matrix": {
+    "downloads": 1760284,
+    "stars": 488
+  },
+  "parse-ms": {
+    "downloads": 289144503,
+    "stars": 124
+  },
+  "@tonaljs/key": {
+    "downloads": 221117,
+    "stars": 4306
+  },
+  "motion-utils": {
+    "downloads": 287977887,
+    "stars": 37009
+  },
+  "playcanvas": {
+    "downloads": 829808,
+    "stars": 17543
+  },
+  "motion-dom": {
+    "downloads": 290680134,
+    "stars": 37010
+  },
+  "@tonaljs/voice-leading": {
+    "downloads": 97437,
+    "stars": 4306
   }
 }

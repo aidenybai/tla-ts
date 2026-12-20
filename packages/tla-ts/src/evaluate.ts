@@ -2240,15 +2240,27 @@ const isReadCached = (binding: Binding | undefined, value: Value, context: Conte
     (binding.state === undefined || binding.state === context.state) &&
     (binding.next === undefined || binding.next === context.next));
 
-export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure => ({
-  kind: "Closure",
-  name: definition.name,
-  params: definition.params,
-  body: definition.body,
-  scope: undefined,
-  site: undefined,
-  definition,
-});
+class DefinitionClosure implements Closure {
+  readonly kind = "Closure" as const;
+  readonly name: string;
+  readonly params: OperatorParam[];
+  readonly scope: Scope | undefined = undefined;
+  readonly site: CodeSite | undefined = undefined;
+  readonly definition: Definition & { kind: "Operator" };
+
+  constructor(definition: Definition & { kind: "Operator" }) {
+    this.name = definition.name;
+    this.params = definition.params;
+    this.definition = definition;
+  }
+
+  get body(): Expression {
+    return this.definition.body;
+  }
+}
+
+export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure =>
+  new DefinitionClosure(definition);
 
 export const resolveGlobalOperator = (
   name: string,
@@ -3168,6 +3180,7 @@ const getTracedValue = (computed: Value, tracing: Environment): Value => {
 // Holds undefined, as a state's slots do, so V8 gives it the states' elements kind.
 export const NULL_STATE: State = [undefined];
 
+// Deviation from TLC: a prime inside a primed expression, which SANY lets through when TLC's PrintT(out) == TRUE levels it constant, reads a null state, and TLC throws a NullPointerException.
 export const toNextContext = (context: Context): Context => ({
   environment: context.environment,
   scope: context.scope,
@@ -3246,7 +3259,16 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      const value = getTracedValue(computed, environment);
+      const traced = getTracedValue(computed, environment);
+      // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
+      const value =
+        traced === computed &&
+        typeof computed === "object" &&
+        expression.kind === "Apply" &&
+        (expression.operator === "\\cap" || expression.operator === "\\") &&
+        expression.args.some((argument) => getChildValue(callStack, argument) === computed)
+          ? { ...computed }
+          : traced;
       const coverage = environment.coverage;
       if (
         coverage &&
@@ -3733,7 +3755,7 @@ export const compileArgumentScope = (
     }
     const binding: Binding = {
       kind: "Operator",
-      operator: { ...operator, site: createCodeSite(operator.body) },
+      operator: { ...operator, body: operator.body, site: createCodeSite(operator.body) },
     };
     return () => binding;
   });

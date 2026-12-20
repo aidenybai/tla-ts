@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
-import { encodeGraph } from "../../graph-codec";
+import { getModuleUnitLocation } from "../../ast";
+import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
 import {
   TlaCommonJsLoadError,
   TlaLinkError,
@@ -3705,6 +3706,8 @@ interface SourceOptions {
   isModule?: boolean;
   model?: JsTlaSteps;
   system?: ProgramSystem;
+  /** Releases the TypeScript project after the last pass that loads imports. */
+  releaseParsedFiles?: () => void;
   learned?: readonly LearnedSource[];
   learnedHost?: readonly Value[];
 }
@@ -3864,6 +3867,7 @@ export const compileToJsTla = (
   const mostCharacters =
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   const canUseProgramImage =
+    system.isHost &&
     areModuleUnitsEnabled() &&
     globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
     learned.length === 0 &&
@@ -3899,6 +3903,7 @@ export const compileToJsTla = (
       "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
         ? pruned.value.files
         : load(false).files;
+    options.releaseParsedFiles?.();
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
@@ -4192,15 +4197,19 @@ export const compileToJsTla = (
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const getFileText = (file: ProgramFile) => file.rawText ?? file.sourceFile.text;
+  let joinedFileText: string | undefined;
+  const getJoinedFileText = () => (joinedFileText ??= files.map(getFileText).join("\n"));
   const intl = getHostIntl(
-    () =>
-      files.map((file) => {
+    files.map((file) => ({
+      cacheKey: file.rawTextHash,
+      getSourceFile: () => {
         if (file.ensureSourceFile !== undefined) {
           file.sourceFile = file.ensureSourceFile();
           file.ensureSourceFile = undefined;
         }
         return file.sourceFile;
-      }),
+      },
+    })),
     runtime.realm.getLocale === undefined ? new Set<string>() : words,
     getLearnedHostKeys(learnedHost, "intl"),
     runtime.realm.timeZone,
@@ -4252,11 +4261,11 @@ export const compileToJsTla = (
     {
       name: "HostParseDate",
       arity: 1,
-      ...getHostParseDate(files.map(getFileText).join("\n"), words, runtime.realm),
+      ...getHostParseDate(getJoinedFileText(), words, runtime.realm),
     },
     ...intl.definitions,
     ...(words.has("Temporal")
-      ? getHostIntlDataSync().getHostCalendars(files.map(getFileText).join("\n"), words)
+      ? getHostIntlDataSync().getHostCalendars(getJoinedFileText(), words)
       : [
           {
             name: "HostCalendarYear",
@@ -4273,7 +4282,7 @@ export const compileToJsTla = (
       name: "HostLocale",
       arity: 1,
       ...getHostLocale(
-        files.map(getFileText).join("\n"),
+        getJoinedFileText(),
         words,
         intl.strings,
         intl.literals,
@@ -4580,16 +4589,21 @@ export const compileToJsTla = (
       `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
     );
   }
-  let viewNames: string[];
+  let rawViewNames: string[];
   if (collectedNames !== undefined) {
     forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, collectedNames.add);
-    viewNames = collectedNames.list;
+    rawViewNames = collectedNames.list;
   } else {
     const names = new Set<string>();
     const addName = (name: string) => names.add(name);
     for (const item of named) for (const name of item.names) addName(name);
     forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${config}`, addName);
-    viewNames = [...names];
+    rawViewNames = [...names];
+  }
+  const viewNames: string[] = [];
+  for (let i = 0; i < rawViewNames.length; i++) {
+    const name = rawViewNames[i];
+    if (runtime.names.has(name)) viewNames.push(name);
   }
   const view = runtime.getView(
     viewNames,
@@ -4756,9 +4770,42 @@ export const compileToJsTla = (
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
   if (programImageKey !== undefined && code.programCode.layout !== undefined) {
     const savedEnvReads = [...recordedEnvReads.entries()];
-    const stringModuleBytes = new TextEncoder().encode(
-      JSON.stringify(encodeGraph(code.laidOut.stringModule)),
+    const encodedStringGraph = encodeGraph(code.laidOut.stringModule);
+    const converted = convertStreamToBinary(
+      encodedStringGraph.stream,
+      encodedStringGraph.tables[3],
+      encodedStringGraph.tables[5],
     );
+    const binaryTables = encodedStringGraph.tables.slice() as typeof encodedStringGraph.tables;
+    if (converted.starts !== undefined) binaryTables[3] = converted.starts;
+    if (converted.lazyStarts !== undefined) binaryTables[5] = converted.lazyStarts;
+    const headerBytes = new TextEncoder().encode(
+      JSON.stringify({
+        tables: binaryTables,
+        stream: "",
+        ...(encodedStringGraph.bytes === undefined ? {} : { bytes: encodedStringGraph.bytes }),
+      }),
+    );
+    const stringModuleBytes = new Uint8Array(
+      4 + headerBytes.byteLength + converted.bytes.byteLength,
+    );
+    new DataView(stringModuleBytes.buffer).setInt32(0, headerBytes.byteLength, true);
+    stringModuleBytes.set(headerBytes, 4);
+    stringModuleBytes.set(converted.bytes, 4 + headerBytes.byteLength);
+    const stringModule = code.laidOut.stringModule;
+    const smDefs = stringModule.definitions;
+    const extraDefLines = new Int32Array(smDefs.length);
+    // eslint-disable-next-line unicorn/no-new-array
+    const extraDefNames = new Array<string>(smDefs.length);
+    for (let i = 0; i < smDefs.length; i++) {
+      extraDefLines[i] = smDefs[i].location.line;
+      extraDefNames[i] = smDefs[i].name;
+    }
+    const smUnits = stringModule.units;
+    const extraUnitLines = new Int32Array(smUnits.length);
+    for (let i = 0; i < smUnits.length; i++) {
+      extraUnitLines[i] = getModuleUnitLocation(smUnits[i]).line;
+    }
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
       parts: code.programCode.layout.parts,
@@ -4771,6 +4818,9 @@ export const compileToJsTla = (
       regions: program.regions,
       envReads: savedEnvReads,
       stringModuleBytes,
+      extraDefLines,
+      extraUnitLines,
+      extraDefNames,
     });
     const hasProc = hasProcessWordInFiles(files);
     const resolvedEntry = system.resolvePath(fileName);

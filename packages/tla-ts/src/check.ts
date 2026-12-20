@@ -61,6 +61,7 @@ import {
 import {
   createStateTable,
   findFingerprintIndex,
+  findLazyFingerprintIndex,
   findStateIndex,
   fingerprintModelState,
   getModelStateHash,
@@ -1049,7 +1050,7 @@ const searchStates = (
     runtime.runWithStartupRandom(() =>
       getReplayFailure(environment, (tracing) => {
         const state = states[index];
-        const sourceState = stateWriter && getGraphState(state, depths[index]);
+        const sourceState = stateWriter && getStoredGraphState(index, state, depths[index]);
         const addReplayed = createReplayedStates(tracing);
         const addLiveSuccessor =
           search.properties.liveness.length > 0
@@ -1216,7 +1217,7 @@ const searchStates = (
               onSuccessors(successors);
             }
           },
-          getGraphState: (index, state) => getGraphState(state, depths[index] ?? 1),
+          getGraphState: (index, state) => getStoredGraphState(index, state, depths[index] ?? 1),
         },
         livenessDump?.createWriter,
         isStepTaken ? nextActions : undefined,
@@ -1232,8 +1233,11 @@ const searchStates = (
     stateWriter === undefined &&
     coverage === undefined &&
     !isCanonicalizedFirst;
+  const useLazyFingerprintLookup = liveness === undefined && options.natives !== undefined;
 
   const states: Value[][] = [];
+  const storedTlcFingerprints: (bigint | undefined)[] = [];
+  const canReuseStoredFingerprint = !search.isSymmetric && search.isViewPure;
   const fingerprintStates: Value[][] = [];
   const parents: number[] = [];
   const actions: (string | undefined)[] = [];
@@ -1474,7 +1478,22 @@ const searchStates = (
     runtime.distinctStates = states.length + exploredStates.length + 1;
     runtime.diameter = Math.max(runtime.diameter, depth);
   };
+  let successorWorkers: SuccessorWorkers | undefined;
   let storedFingerprints: Int32Array | undefined;
+  const scratchFingerprint = new Int32Array(2);
+  const ensureStoredFingerprint = (position: number): Int32Array => {
+    if (storedFingerprints === undefined) {
+      storedFingerprints = new Int32Array(Math.max(1024, 2 * states.length + 2));
+    } else if (2 * position + 2 > storedFingerprints.length) {
+      const grown = new Int32Array(Math.max(1024, 4 * position + 4));
+      grown.set(storedFingerprints);
+      storedFingerprints = grown;
+    }
+    if (storedFingerprints[2 * position] === 0) {
+      writeStateFingerprint(fingerprintStates[position], storedFingerprints.subarray(2 * position));
+    }
+    return storedFingerprints;
+  };
   const writeStoredFingerprint = (position: number, fingerprint?: Int32Array) => {
     if (storedFingerprints === undefined) return;
     if (2 * position + 2 > storedFingerprints.length) {
@@ -1483,10 +1502,12 @@ const searchStates = (
       storedFingerprints = grown;
     }
     const fingerprintState = fingerprintStates[position];
-    if (fingerprint !== undefined && fingerprintState === states[position]) {
-      storedFingerprints.set(fingerprint, 2 * position);
-    } else {
-      writeStateFingerprint(fingerprintState, storedFingerprints.subarray(2 * position));
+    if (storedFingerprints[2 * position] === 0) {
+      if (fingerprint !== undefined && fingerprintState === states[position]) {
+        storedFingerprints.set(fingerprint, 2 * position);
+      } else {
+        writeStateFingerprint(fingerprintState, storedFingerprints.subarray(2 * position));
+      }
     }
     successorWorkers?.addSeen(
       getStateHash(fingerprintState),
@@ -1512,7 +1533,7 @@ const searchStates = (
     actions.push(action);
     stepActions.push(specAction);
     depths.push(depth);
-    writeStoredFingerprint(states.length - 1, fingerprint);
+    if (successorWorkers !== undefined) writeStoredFingerprint(states.length - 1, fingerprint);
   };
 
   const current: SearchPosition = {
@@ -1636,6 +1657,23 @@ const searchStates = (
   });
   const getGraphState = (state: Value[], level: number) =>
     search.getGraphState(state, runtime.getFingerprint(state), level);
+  const getStoredGraphState = (
+    stateIndex: number,
+    state: Value[],
+    level: number,
+    fingerprintState?: Value[],
+  ) => {
+    if (!canReuseStoredFingerprint || stateIndex < 0) return getGraphState(state, level);
+    let fingerprint = storedTlcFingerprints[stateIndex];
+    if (fingerprint === undefined) {
+      fingerprint =
+        fingerprintState !== undefined
+          ? search.toTlcFingerprint(fingerprintState)
+          : runtime.getFingerprint(state);
+      storedTlcFingerprints[stateIndex] = fingerprint;
+    }
+    return search.getGraphState(state, fingerprint, level);
+  };
 
   const visitInitialState = (state: Value[]) => {
     runtime.generatedStates++;
@@ -1653,14 +1691,26 @@ const searchStates = (
       search.trackStatePossible(state);
       if (hash === -1) fingerprintModelState(fingerprintState);
     }
-    const isSeen = isInModel && findStateIndex(seenStates, hash, fingerprintState) !== -1;
+    const isSeen =
+      isInModel &&
+      (useLazyFingerprintLookup && exploredTable === undefined
+        ? findLazyFingerprintIndex(
+            seenStates,
+            hash,
+            fingerprintState,
+            ensureStoredFingerprint,
+            scratchFingerprint,
+          )
+        : findStateIndex(seenStates, hash, fingerprintState)) !== -1;
     if (isSeen) return undefined;
     unstoredFingerprint = isInModel ? fingerprintState : undefined;
     if (isInModel) {
       countDistinctState(1);
       runtime.queueSize++;
       liveness?.addInitialState(states.length, state);
-      stateWriter?.writeInitialState(getGraphState(state, 1));
+      stateWriter?.writeInitialState(
+        getStoredGraphState(states.length, state, 1, fingerprintState),
+      );
     }
     if (violatingStates) {
       search.forEachViolatedInvariant(state, (invariant) => {
@@ -1709,7 +1759,17 @@ const searchStates = (
       search.trackActionPossible(state, successor.state);
       if (hash === -1) fingerprintModelState(fingerprintState);
     }
-    const existing = isInModel ? findStateIndex(seenStates, hash, fingerprintState) : -1;
+    const existing = isInModel
+      ? useLazyFingerprintLookup && exploredTable === undefined
+        ? findLazyFingerprintIndex(
+            seenStates,
+            hash,
+            fingerprintState,
+            ensureStoredFingerprint,
+            scratchFingerprint,
+          )
+        : findStateIndex(seenStates, hash, fingerprintState)
+      : -1;
     return {
       fingerprintState,
       hash,
@@ -1749,7 +1809,16 @@ const searchStates = (
     if (sourceState && found.isInModel) {
       stateWriter?.writeSuccessor(
         sourceState,
-        getGraphState(successor.state, depths[index] + 1),
+        found.existing !== -1
+          ? getStoredGraphState(found.existing, successor.state, depths[index] + 1)
+          : !found.isSeen
+            ? getStoredGraphState(
+                states.length,
+                successor.state,
+                depths[index] + 1,
+                found.fingerprintState,
+              )
+            : getGraphState(successor.state, depths[index] + 1),
         found.isSeen,
         action && getGraphAction(action),
       );
@@ -2230,7 +2299,6 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
-  let successorWorkers: SuccessorWorkers | undefined;
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
     launched.workers = launchWorkers?.();
@@ -2324,7 +2392,7 @@ const searchStates = (
   };
   const addFailedLiveState = (index: number, liveSuccessors: LiveSuccessor[]): FailedLiveState => {
     if (liveness && stateWriter) {
-      stateWriter.writeStuttering(getGraphState(states[index], depths[index]));
+      stateWriter.writeStuttering(getStoredGraphState(index, states[index], depths[index]));
     }
     try {
       liveness?.addState(index, states[index], liveSuccessors);
@@ -2863,7 +2931,14 @@ const searchStates = (
       if (isWorkerStartDue && states.length - index > 1) {
         successorWorkers = startWorkers(index);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
-          storedFingerprints = new Int32Array(2 * states.length + 2);
+          if (
+            storedFingerprints === undefined ||
+            2 * states.length + 2 > storedFingerprints.length
+          ) {
+            const grown = new Int32Array(Math.max(1024, 2 * states.length + 2));
+            if (storedFingerprints !== undefined) grown.set(storedFingerprints);
+            storedFingerprints = grown;
+          }
           for (let position = 0; position < states.length; position++) {
             writeStoredFingerprint(position);
           }

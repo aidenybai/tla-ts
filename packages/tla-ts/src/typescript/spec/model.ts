@@ -678,6 +678,8 @@ const TABLE = "$tlaTsTable";
 
 const CONSTANT = "$tlaTsConstant";
 
+const PROMISED = "$tlaTsPromised";
+
 const isExpression = (node: object): node is Expression =>
   "kind" in node && typeof node.kind === "string";
 
@@ -712,6 +714,7 @@ const holdsFunction = (node: unknown): boolean =>
     (isTagged(node, "callback") ||
       isTagged(node, "guard") ||
       isTagged(node, "constant") ||
+      isTagged(node, "promised") ||
       getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
 
@@ -794,6 +797,8 @@ interface ModelOptions {
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number;
   system?: ProgramSystem;
+  /** Only an entry that owns the TypeScript project can release it. */
+  releaseParsedFiles?: () => void;
   isStrict?: boolean;
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
@@ -1412,6 +1417,21 @@ const planModel = (
                 ? "      ka == NewArray(k.s, k.args)\n      va == NewArray(ka.s, [i \\in DOMAIN keyOrder |-> Bool(IsOfType(ka.s, k.args[i], x.guard[keyOrder[i]]))])"
                 : `      e == ${defineList(values.name)}(k.s, [i \\in DOMAIN keyOrder |-> x.callback[keyOrder[i]]])\n      ka == NewArray(e.s, k.args)\n      va == NewArray(ka.s, e.args)`
             }\n      r == Completed(ModelCall(va.s, ${getUnitsOf(TABLE)}, <<ka.v, va.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
+        ),
+        undefined,
+      );
+    }
+    if (isTagged(domain, "promised") && domain.kind === "SetMap") {
+      const callback = getConverter(domain.bounds[0].set);
+      if (!entries.has(PROMISED)) {
+        appended.push(`const ${PROMISED} = (callback) => async (...args) => callback(...args);`);
+        entries.add(PROMISED);
+      }
+      return lowerAs(
+        define(
+          "Convert",
+          (name) =>
+            `${name}(s, x) ==\n  LET e == ${callback.name}(s, x.promised)\n      r == Completed(ModelCall(e.s, ${getUnitsOf(PROMISED)}, <<e.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );
@@ -3236,6 +3256,7 @@ export const compileModelToJsTla = (
   return plan.finish(
     compileToJsTla(plan.code, fileName, runtime, {
       isModule: plan.isModule,
+      releaseParsedFiles: options.releaseParsedFiles,
       model: {
         steps: plan.getSteps(),
         entries: [...plan.entries],
