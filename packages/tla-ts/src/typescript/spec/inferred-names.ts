@@ -880,7 +880,8 @@ export const getInferredNames = (
     const fileNames = new Map<ts.Node, string>();
     let isUnknown = false;
     const create = (record: FunctionRecord) => {
-      fileNames.set(record.key, record.inferredName);
+      // V8 keeps an inferred name only in UncompiledData, which a function it compiles eagerly never gets.
+      fileNames.set(record.key, record.isEager ? "" : record.inferredName);
       if (record.isEager) {
         for (const child of record.children) create(child);
       } else if (record.node !== undefined && (record.isPreparsed || record.children.length > 0)) {

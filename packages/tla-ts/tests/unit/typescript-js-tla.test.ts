@@ -4435,6 +4435,12 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         `let y;\nlet z;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction U() { take(${literal}, function () {}); class K {} z = new Object(); y = 3; }\nU();\nresult = frame(taken[0]());`,
       ],
       ["a.t", `let c;\nconst a = {};\nc = true ? (a.t = ${literal}) : 0;\nresult = frame(a.t());`],
+      ["Object.b", `const a = {};\na.b = (${literal});\nresult = frame(a.b());`],
+      ["Object.d", `const a = {};\na.d = (() => new Error());\nresult = frame(a.d());`],
+      [
+        "Object.q",
+        `const a = {};\nconst o = { p: undefined ?? (${literal}) };\na.q = o.p;\nresult = frame(a.q());`,
+      ],
     ];
     const getSource = (program: string, expected: string) =>
       `let result = "";\nfunction frame(error) {\n  const match = /^    at (.*) \\(/.exec(error.stack.split("\\n")[1]);\n  return match === null ? "<anonymous>" : match[1];\n}\n${program}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`;
