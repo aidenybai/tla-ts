@@ -79,6 +79,7 @@ const DEFINITIONS = [
        THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
             THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
             ELSE <<>>
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "delayTimer" THEN DelayTimerStop
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
        THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
@@ -87,9 +88,11 @@ const DEFINITIONS = [
   ELSE IF ready[1].kind = "unrefTimer"
   THEN IF \\A i \\in DOMAIN ready : ready[i].isFresh THEN <<Ok(s, Undefined)>>
        ELSE Assert(FALSE, "tla-ts can't tell whether Node fires the timer of AbortSignal.timeout before it exits, which its clock decides")
+  ELSE IF ready[1].kind = "delayTimer" /\\ Len(ready) > 1 THEN DelayTimerStop
   ELSE IF \\E i \\in DOMAIN ready : ready[1].kind = "message" /\\ ready[i].port # ready[1].port
   THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first")
   ELSE <<>>`,
+  `DelayTimerStop == Assert(FALSE, "tla-ts can't tell when Node fires a timer of a delay among other tasks, which its clock decides")`,
   `TasksRepeatName(s) ==
   LET task == Head(SelectSeq(s.tasks, LAMBDA t : IsReadyTask(s, t)))
       d == IF "callback" \\in DOMAIN task THEN OrdinaryGetOwnProperty(O(s, task.callback), SV("name")) ELSE Absent
@@ -572,7 +575,7 @@ const DEFINITIONS = [
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
-                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "clearTimeout", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "Headers" -> HeadersConstructor(target.s)
                  [] p.kind = "Response" -> ResponseConstructor(target.s)
@@ -1453,6 +1456,7 @@ const STACK_DEFINITIONS = [
      /\\ O(s, frame.f).slots.kind = "normal" /\\ IsAgentCallChain(s, frame.next))`,
   `PushFrame(s, f, this, args, isNew, site) ==
   [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers]]`,
+  `CallerThis(s) == s.callers.this`,
   `DataOnChain(s, o, k) ==
   IF o = Null THEN Absent
   ELSE IF O(s, o).class = "proxy" THEN Undefined
@@ -1474,11 +1478,35 @@ const STACK_DEFINITIONS = [
   `CaptureStack(s, o, newTarget) ==
   IF s.callers = Null \\/ ~IsErrorConstructor(s, s.callers.f) THEN s ELSE
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
-      trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
+      trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
+  // V8 14.6.202.34 finds an error's async frames when it makes the error, before their promises settle.
+  `StackTask(s) ==
+  IF s.task.kind # "reaction" THEN s.task
+  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
+  `JobHandler(frame) == IF frame.next = Null THEN frame.f ELSE JobHandler(frame.next)`,
+  `IsBuiltinOf(s, f, ids) == f # Empty /\\ O(s, f).class = "builtin" /\\ O(s, f).slots.id \\in ids`,
+  `AwaitResumes == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}`,
+  `TaskPromise(s, handler) ==
+  IF ~IsBuiltinOf(s, handler, AwaitResumes) THEN s.task.promise ELSE
+  LET owner == O(s, handler).slots.data.owner IN
+  IF owner.kind = "async" THEN owner.capability.promise
+  ELSE IF O(s, owner.generator).slots.queue = <<>> THEN Empty
+  ELSE Head(O(s, owner.generator).slots.queue).capability.promise`,
+  `MayHaveAsyncFrames(s, p) ==
+  IF p = Empty \\/ ~IsPromise(s, p) THEN FALSE ELSE
+  LET slots == O(s, p).slots IN
+  IF slots.state # "pending" \\/ Len(slots.fulfillReactions) # 1 THEN FALSE ELSE
+  LET reaction == slots.fulfillReactions[1] IN
+  IF IsBuiltinOf(s, reaction.handler, {<<"Await", "fulfilled">>, <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>}) \\/
+     IsBuiltinOf(s, slots.rejectReactions[1].handler, {<<"Promise", "anyReject">>}) THEN TRUE
+  ELSE IF IsBuiltinOf(s, reaction.handler, {<<"Promise", "resolveFunction">>}) THEN
+    LET resolved == O(s, O(s, reaction.handler).slots.data).slots.promise IN
+    resolved = Empty \\/ MayHaveAsyncFrames(s, resolved)
+  ELSE reaction.capability # Empty /\\ MayHaveAsyncFrames(s, reaction.capability.promise)`,
   `ThrowMessageAt(s, kind, units, pos) ==
   IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
-  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId, at |-> pos]
+  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]
       a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
@@ -1526,9 +1554,13 @@ const STACK_DEFINITIONS = [
                  ELSE WalkFrames(s, t, e.next, e.site, r)
             [] r.skipping /\\ t.target # Empty /\\ ~SameValue(e.f, t.target) -> WalkFrames(s, t, e.next, e.site, r)
             \\* An await's resumption, of which V8 shows the resumed code's frame, at its position.
-            [] ~r.isText /\\ o.class = "builtin" /\\ o.slots.id \\in {<<"Await", "fulfilled">>, <<"Await", "rejected">>} ->
-                 WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, [kind |-> "top", pos |-> pos], r))
+            [] o.class = "builtin" /\\ o.slots.id \\in AwaitResumes ->
+                 WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, ResumedFrame(s, r, o.slots.data.owner, pos), r))
             [] OTHER -> Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
+  `ResumedFrame(s, r, owner, pos) ==
+  CASE ~r.isText \\/ (owner.kind = "async" /\\ owner.f = Empty) -> [kind |-> "top", pos |-> pos]
+    [] owner.kind = "asyncGenerator" -> GeneratorFrame(s, owner.generator, pos)
+    [] OTHER -> [kind |-> "function", f |-> owner.f, this |-> owner.this, isNew |-> FALSE, pos |-> pos]`,
   `GeneratorFrame(s, gen, pos) ==
   LET ctx == O(s, gen).slots.ctx IN
   [kind |-> "function", f |-> ctx.fn, this |-> E(s, GetThisEnvironment(s, ctx.lex)).this, isNew |-> FALSE, pos |-> pos]`,
@@ -1545,12 +1577,7 @@ const STACK_DEFINITIONS = [
          ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
          ELSE VisitHostFrames(s, t, HostEntryFrames(1), top)
     [] t.task.kind = "reaction" /\\ pos = <<>> ->
-         IF t.task.promise # Empty /\\ O(s, t.task.promise).slots.state = "pending" /\\
-            Len(O(s, t.task.promise).slots.fulfillReactions) = 1 /\\
-            O(s, t.task.promise).slots.fulfillReactions[1].handler # Empty /\\
-            O(s, O(s, t.task.promise).slots.fulfillReactions[1].handler).class = "builtin"
-         THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does")
-         ELSE r
+         IF t.task.mayHaveAsyncFrames THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does") ELSE r
     [] ~r.isText /\\ pos # <<>> -> VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
     [] OTHER -> Assert(FALSE, "tla-ts can't tell the frames below this job's as Node writes them")`,
   `VisitHostFrames(s, t, lines, r) ==
@@ -2042,13 +2069,14 @@ const HOST_PATCHES = [
     to: `    [] m = "setTimeout" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN Unsupported(s, <<>>)
          ELSE IF ~(Arg(args, 2) = Undefined \\/ (IsNumber(Arg(args, 2)) /\\ ~IsClock(Arg(args, 2)) /\\ ~NumIsNaN(Arg(args, 2).value)
-                                                /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(1), Arg(args, 2).value)))
-         THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times")
-         ELSE IF s.hostHandler = Empty
-         THEN Ok([s EXCEPT !.tasks = Append(@, [kind |-> "timer", callback |-> Arg(args, 1), this |-> Undefined, args |-> Rest(args, 3), contextFrame |-> s.contextFrame])], Undefined)
+                                               /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(2147483647), Arg(args, 2).value)))
+         THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times") ELSE
+         LET kind == IF Arg(args, 2) # Undefined /\\ NumLess(NumFromInt(1), Arg(args, 2).value) THEN "delayTimer" ELSE "timer" IN
+         IF s.hostHandler = Empty
+         THEN Ok([s EXCEPT !.tasks = Append(@, [kind |-> kind, callback |-> Arg(args, 1), this |-> Undefined, args |-> Rest(args, 3), contextFrame |-> s.contextFrame])], Undefined)
          ELSE LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("Timeout")]))
                   timeout == ProxyCreate(target.s, target.v, s.hostHandler)
-              IN Ok([timeout.s EXCEPT !.tasks = Append(@, [kind |-> "timer", callback |-> Arg(args, 1), this |-> Val(timeout), args |-> Rest(args, 3),
+              IN Ok([timeout.s EXCEPT !.tasks = Append(@, [kind |-> kind, callback |-> Arg(args, 1), this |-> Val(timeout), args |-> Rest(args, 3),
                                                             contextFrame |-> s.contextFrame])],
                     Val(timeout))
     [] m = "gc" ->`,
@@ -2343,6 +2371,13 @@ const HOST_PATCHES = [
             ELSE IF ~ToBooleanValue(immediate) THEN Ok(list.s, Undefined)
             ELSE IF ~IsHostObject(list.s, immediate, N("Immediate")) THEN HostStop(N("clearImmediate"))
             ELSE Ok([list.s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # immediate)], Undefined)
+    [] m = "clearTimeout" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
+             timeout == Arg(Val(list), 1)
+         IN IF IsAbrupt(list) THEN list
+            ELSE IF ~ToBooleanValue(timeout) THEN Ok(list.s, Undefined)
+            ELSE IF ~IsHostObject(list.s, timeout, N("Timeout")) THEN HostStop(N("clearTimeout"))
+            ELSE Ok([list.s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # timeout)], Undefined)
     [] m = "replaceableGet" -> Ok(s, O(s, data).slots.value)
     [] m = "replaceableSet" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN

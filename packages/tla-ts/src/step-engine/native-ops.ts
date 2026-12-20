@@ -8076,6 +8076,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const limit = getStackTraceLimit();
     if (limit === NONE) return NONE;
+    const task = heap().getField(FIELDS.task);
+    if (getField(task, FIELDS.kind) === "reaction") return NONE;
     const empty = registers.constants.empty;
     const id = heap().allocObject(prototype.value, "error", createRecord([["data", empty]]));
     const stack = heap().getSlots(intrinsic("ErrorPrototype").id);
@@ -8099,7 +8101,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       ["callers", heap().getCallersTla()],
       ["target", toTla(target)],
       ["limit", limit],
-      ["task", heap().getField(FIELDS.task)],
+      ["task", task],
       ["realm", heap().realmId],
     ]);
     heap().setSlots(
@@ -8566,6 +8568,10 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("ModuleContext", ["raw"], "n", (environment: Value) => {
     const id = getNumber(environment);
     return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
+  });
+  define("CallerThis", ["state"], "n", () => {
+    const callers = heap().getCallers();
+    return callers instanceof NFrame ? callers.this : fromTla(getFieldOf(callers, FIELDS.this));
   });
   define("ScriptContext", ["state"], "n", () => {
     const id = getNumber(heap().getField(FIELDS.globalEnv));
