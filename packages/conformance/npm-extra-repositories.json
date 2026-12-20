@@ -3233,5 +3233,15 @@
     "name": "vscode-html-languageservice",
     "repository": "https://github.com/microsoft/vscode-html-languageservice.git",
     "commit": "8ad6d99dd1ddf6ddd123f5fbc024d7736e6f6c10"
+  },
+  {
+    "name": "@dagrejs/dagre",
+    "repository": "https://github.com/dagrejs/dagre.git",
+    "commit": "5217ed5eebcafd859dea05c9061e86315f2af41f"
+  },
+  {
+    "name": "vis-data",
+    "repository": "https://github.com/visjs/vis-data.git",
+    "commit": "63100c3d387b54c1ad64e4d3dbd795bc0af8d8bd"
   }
 ]

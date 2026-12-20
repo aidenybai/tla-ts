@@ -247380,6 +247380,391 @@ const STUDIES_20: NpmStudy[] = [
   },
 ];
 
+const STUDIES_21: NpmStudy[] = [
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-bfs-path-includes-unvisited-nodes-after-stop",
+    file: "src/collection/algorithms/bfs-dfs.mjs",
+    line: 99,
+    project: "Cytoscape.js",
+    title: "A stopped breadth-first search returned nodes it never visited",
+    summary:
+      'On the graph a, b, c with edges a-b and a-c, `cy.elements().bfs({ roots: "#a", visit: (v) => (v.id() === "b" ? true : undefined) })` visited a and b and returned the path a, ab, b, ac, c. The search stopped at b, so the path should be a, ab, b.',
+    example:
+      "The [search example](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/collection/breadthFirstSearch.md#L5-L36) uses `path.select()` to highlight the traversal. When the handler returns `true` or `false` at b, the highlight extends to c and the edge ac. The handler never ran for c. The path can include other branches the search visited before it stopped.",
+    cause:
+      "Breadth-first search adds each node to the path when it queues the node. The handler can stop the search while other nodes are still in the queue. The patch tracks visits and omits unvisited nodes and their incoming edges when the search stops early. It preserves the existing order of multiple roots.",
+    action: "searchForB()",
+    observation: "pathEnd",
+    actual: "c",
+    expected: "b",
+    invariant: "pathEndsAtFoundNode",
+    property:
+      "The graph is a, b, c with edges a-b and a-c. `searchForA`, `searchForB` and `searchForC` run a breadth-first search from a with a handler that returns true at the wanted node. Each stores the target ID and the ID of the last element of the returned path. `pathEndsAtFoundNode` requires the two IDs to match in this graph with one root.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ wanted = "a"\n/\\ pathEnd = "a"\n\nState 2: <searchForB>\n/\\ wanted = "b"\n/\\ pathEnd = "c"',
+    states: 4,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "ab", source: "a", target: "b" } },\n    { data: { id: "ac", source: "a", target: "c" } },\n  ],\n});\nlet wanted = "a";\nlet pathEnd = "a";\n\nconst search = (id: string) => {\n  wanted = id;\n  const result = cy.elements().bfs({ roots: "#a", visit: (node) => (node.id() === id ? true : undefined) });\n  pathEnd = result.path.last().id();\n};\n\nexport const searchForB = () => {\n  search("b");\n};\n\nexport const searchForA = () => {\n  search("a");\n};\n\nexport const searchForC = () => {\n  search("c");\n};\n\nexport const pathEndsAtFoundNode = () => pathEnd === wanted;\n',
+    patch:
+      "diff --git a/src/collection/algorithms/bfs-dfs.mjs b/src/collection/algorithms/bfs-dfs.mjs\nindex 168b1f191..56be22271 100644\n--- a/src/collection/algorithms/bfs-dfs.mjs\n+++ b/src/collection/algorithms/bfs-dfs.mjs\n@@ -25,9 +25,11 @@ let defineSearch = function( params ){\n     let connectedNodes = [];\n     let connectedBy = {};\n     let id2depth = {};\n+    let visitIndex = {};\n     let V = {};\n     let j = 0;\n     let found;\n+    let stoppedAt = null;\n     let { nodes, edges } = this.byGroup();\n \n     // enqueue v\n@@ -67,14 +69,18 @@ let defineSearch = function( params ){\n       let prevNode = prevEdge == null ? undefined : ( v.same(src) ? tgt[0] : src[0] );\n       let ret;\n \n+      visitIndex[ vId ] = j;\n+\n       ret = fn( v, prevEdge, prevNode, j++, depth );\n \n       if( ret === true ){\n         found = v;\n+        stoppedAt = j;\n         break;\n       }\n \n       if( ret === false ){\n+        stoppedAt = j;\n         break;\n       }\n \n@@ -107,6 +113,10 @@ let defineSearch = function( params ){\n \n     for( let i = 0; i < connectedNodes.length; i++ ){\n       let node = connectedNodes[ i ];\n+\n+      // a breadth-first search that stopped early has queued nodes that it never visited\n+      if( stoppedAt != null && visitIndex[ node.id() ] == null ){ continue; }\n+\n       let edge = connectedBy[ node.id() ];\n \n       if( edge != null ){\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-case-insensitive-selector-matches-missing-field",
+    file: "src/selector/data.mjs",
+    line: 27,
+    project: "Cytoscape.js",
+    title: "A case-insensitive selector matched nodes with a missing field",
+    summary:
+      'With the nodes a (name "alice"), b (name "Bob") and c (no name), `cy.$(\'[name @< "m"]\')` returned a, b and c. `cy.$(\'[name < "m"]\')` returned a and b. Node c has no name, so the selector with `@` should also return only a and b.',
+    example:
+      'The [selector documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/selectors.md#L112-L113) says `@` makes a comparison case insensitive. Adding it to `[name < "m"]` also selects nodes without a name. Those nodes match `[name @= ""]` too. [Issue #3630](https://github.com/cytoscape/cytoscape.js/issues/3630) describes the problem and [PR #3631](https://github.com/cytoscape/cytoscape.js/pull/3631) proposes a fix.',
+    cause:
+      '`valCmp` substitutes an empty string for a missing field. That string sorts before "m". The patch limits case-insensitive and substring comparisons to strings and numbers. The `!` modifier still negates the result. A negated inequality still excludes a missing field.',
+    action: "removeNameOfB()",
+    observation: "matched",
+    actual: 3,
+    expected: 2,
+    invariant: "selectorMatchesOnlyNamedNodes",
+    property:
+      'The graph holds the nodes a, b and c with the names "alice", "Bob" and "carol". `removeNameOfB` and `removeNameOfC` remove a name with `removeData`, and `restoreNames` sets both names again. The model stops after two steps. After each step it stores how many nodes `[name @< "m"]` selects and how many nodes have a name that sorts before "m" without regard to case. `selectorMatchesOnlyNamedNodes` requires the two counts to be equal.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ steps = 0\n/\\ named = 3\n/\\ matched = 3\n\nState 2: <removeNameOfB>\n/\\ steps = 1\n/\\ named = 2\n/\\ matched = 3",
+    states: 8,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "a", name: "alice" } },\n    { data: { id: "b", name: "Bob" } },\n    { data: { id: "c", name: "carol" } },\n  ],\n});\nlet steps = 0;\nlet named = 3;\nlet matched = 3;\n\nconst count = () => {\n  steps += 1;\n  named = cy.nodes().filter((node) => {\n    const name = node.data("name");\n    return typeof name === "string" && name.toLowerCase() < "m";\n  }).length;\n  matched = cy.$(\'[name @< "m"]\').length;\n};\n\nexport const removeNameOfB = () => {\n  if (steps >= 2) return;\n  cy.getElementById("b").removeData("name");\n  count();\n};\n\nexport const removeNameOfC = () => {\n  if (steps >= 2) return;\n  cy.getElementById("c").removeData("name");\n  count();\n};\n\nexport const restoreNames = () => {\n  if (steps >= 2) return;\n  cy.getElementById("b").data("name", "Bob");\n  cy.getElementById("c").data("name", "carol");\n  count();\n};\n\nexport const selectorMatchesOnlyNamedNodes = () => matched === named;\n',
+    patch:
+      "diff --git a/src/selector/data.mjs b/src/selector/data.mjs\nindex 4288b01ad..31fe382a1 100644\n--- a/src/selector/data.mjs\n+++ b/src/selector/data.mjs\n@@ -24,6 +24,14 @@ export const valCmp = (fieldVal, operator, value) => {\n   let isSubstrCmp = operator === '*=' || operator === '^=' || operator === '$=';\n \n   if( isFieldStr || isValStr || caseInsensitive || isSubstrCmp ){\n+    // a field that is neither a string nor a number has no string form, so a string comparison doesn't match it\n+    if( ( caseInsensitive || isSubstrCmp ) && !isFieldStr && !isFieldNum ){\n+      let isIneqOp = operator === '>' || operator === '>=' || operator === '<' || operator === '<=';\n+\n+      // as below, the not op doesn't apply to an inequality on a null val\n+      return notExpr && !( fieldVal == null && isIneqOp );\n+    }\n+\n     fieldStr = !isFieldStr && !isFieldNum ? '' : '' + fieldVal;\n     valStr = '' + value;\n   }\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-child-selector-matches-nodes-without-parent",
+    file: "src/selector/query-type-match.mjs",
+    line: 14,
+    project: "Cytoscape.js",
+    title: "The child selector matched nodes without a parent",
+    summary:
+      'On a graph with the nodes g, a and b and no compound parent, `cy.$("[^collapsed] > node")` returned g, a and b. `cy.$("* > node")` and `cy.$(":unlocked > node")` returned the same three nodes. No node has a parent, so each call should return an empty collection.',
+    example:
+      'The [child selector](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/selectors.md#L123-L124) should match direct children. If you style `[^collapsed] > node`, the style also applies to top-level nodes. The same happens with `* > node`, `:unlocked > node` and `[type != "x"] > node`. The selector `node > node` works as expected. The same check can also throw when the deprecated edge selector `:compound -> node` tests a node with no source.',
+    cause:
+      "The child check tests the parent side of the selector against `ele.parent()`. For a node without a parent that is an empty collection, and checks such as `*`, `[^name]`, `[!name]`, `[name != value]`, `:unlocked` and `:unselected` all hold for an empty collection. The edge checks test `ele.source()` and `ele.target()` of a node the same way. The fix makes `matches` return false for an empty collection.",
+    action: "putAInGroup()",
+    observation: "childrenListed",
+    actual: 3,
+    expected: 1,
+    invariant: "childSelectorListsChildren",
+    property:
+      'The graph holds the nodes g, a and b and the edge a to b. `putAInGroup`, `putBInGroup`, `takeAOut` and `takeBOut` move a and b into the compound node g and out of it with `node.move()`. Both counts start at zero as placeholders until the first move. The model stops after two moves. After each move it stores the number of children of g and the length of `cy.$("[^collapsed] > node")`. `childSelectorListsChildren` requires the two counts to be equal.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ steps = 0\n/\\ childrenInGroup = 0\n/\\ childrenListed = 0\n\nState 2: <putAInGroup>\n/\\ steps = 1\n/\\ childrenInGroup = 1\n/\\ childrenListed = 3",
+    states: 17,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "g" } },\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "ab", source: "a", target: "b" } },\n  ],\n});\nlet steps = 0;\nlet childrenInGroup = 0;\nlet childrenListed = 0;\n\nconst list = () => {\n  steps += 1;\n  childrenInGroup = cy.getElementById("g").children().length;\n  childrenListed = cy.$("[^collapsed] > node").length;\n};\n\nexport const putAInGroup = () => {\n  if (steps >= 2) return;\n  cy.getElementById("a").move({ parent: "g" });\n  list();\n};\n\nexport const putBInGroup = () => {\n  if (steps >= 2) return;\n  cy.getElementById("b").move({ parent: "g" });\n  list();\n};\n\nexport const takeAOut = () => {\n  if (steps >= 2) return;\n  cy.getElementById("a").move({ parent: null });\n  list();\n};\n\nexport const takeBOut = () => {\n  if (steps >= 2) return;\n  cy.getElementById("b").move({ parent: null });\n  list();\n};\n\nexport const childSelectorListsChildren = () => childrenListed === childrenInGroup;\n',
+    patch:
+      "diff --git a/src/selector/query-type-match.mjs b/src/selector/query-type-match.mjs\nindex 8f0377767..4654790d9 100644\n--- a/src/selector/query-type-match.mjs\n+++ b/src/selector/query-type-match.mjs\n@@ -11,6 +11,9 @@ export const match = [];\n  * @param ele The element to compare against\n */\n export const matches = (query, ele) => {\n+  // a missing parent, source or target is an empty collection, and it matches nothing\n+  if( ele.length === 0 ){ return false; }\n+\n   return query.checks.every( chk => match[chk.type](chk, ele) );\n };\n \n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-circle-layout-ignores-sort",
+    file: "src/extensions/layout/circle.mjs",
+    line: 100,
+    project: "Cytoscape.js",
+    title: "The circle layout ignored its `sort` option",
+    summary:
+      'With nodes a, b and c of weights 3, 1 and 2, `cy.layout({ name: "circle", sort: (x, y) => x.data("weight") - y.data("weight"), startAngle: 0 }).run()` put a at the start angle. The sort puts b first, so b should be at the start angle.',
+    example:
+      "The [circle layout](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/src/extensions/layout/circle.mjs#L16) accepts a function that orders the nodes. Sorting by weight still places the nodes in the order of the input collection. The grid layout respects the same option. The [unreleased v4 layout](https://github.com/cytoscape/cytoscape.js/blob/b45ec7a62a9cb66aaf2ad3960ca429182b2959d0/src/layout/circle.mts#L14-L17) already uses the sorted nodes.",
+    cause:
+      "The layout sorts a local collection, then calls `eles.nodes().layoutPositions()` on the original collection. Each position depends on the index in that collection. The patch calls `layoutPositions` on the sorted nodes. The method already skips compound parents.",
+    action: "makeAHeaviest()",
+    observation: "firstOnCircle",
+    actual: "a",
+    expected: "b",
+    invariant: "lightestNodeIsFirst",
+    property:
+      "The graph holds the nodes a, b and c with weights 3, 1 and 2. `makeAHeaviest`, `makeBHeaviest` and `makeCHeaviest` raise one weight above the others, and the model stops after two steps. After each step the model runs the circle layout with a sort by weight and a start angle of 0, and stores the id of the lightest node and the id of the node at the start angle. `lightestNodeIsFirst` requires the two ids to be equal.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ steps = 0\n/\\ lightest = "b"\n/\\ firstOnCircle = "b"\n\nState 2: <makeAHeaviest>\n/\\ steps = 1\n/\\ lightest = "b"\n/\\ firstOnCircle = "a"',
+    states: 13,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "a", weight: 3 } },\n    { data: { id: "b", weight: 1 } },\n    { data: { id: "c", weight: 2 } },\n  ],\n});\nlet steps = 0;\nlet lightest = "b";\nlet firstOnCircle = "b";\n\nconst layOut = (heaviest: string) => {\n  steps += 1;\n  cy.getElementById(heaviest).data("weight", 3 + steps);\n  cy.layout({\n    name: "circle",\n    fit: false,\n    boundingBox: { x1: 0, y1: 0, w: 200, h: 200 },\n    radius: 100,\n    startAngle: 0,\n    sort: (first, second) => first.data("weight") - second.data("weight"),\n  }).run();\n  lightest = cy.nodes().min((node) => node.data("weight")).ele.id();\n  firstOnCircle = cy.nodes().max((node) => node.position("x")).ele.id();\n};\n\nexport const makeAHeaviest = () => {\n  if (steps >= 2) return;\n  layOut("a");\n};\n\nexport const makeBHeaviest = () => {\n  if (steps >= 2) return;\n  layOut("b");\n};\n\nexport const makeCHeaviest = () => {\n  if (steps >= 2) return;\n  layOut("c");\n};\n\nexport const lightestNodeIsFirst = () => firstOnCircle === lightest;\n',
+    patch:
+      "diff --git a/src/extensions/layout/circle.mjs b/src/extensions/layout/circle.mjs\nindex 370d8af87..1f544c0b4 100644\n--- a/src/extensions/layout/circle.mjs\n+++ b/src/extensions/layout/circle.mjs\n@@ -97,7 +97,7 @@ CircleLayout.prototype.run = function(){\n     return pos;\n   };\n \n-  eles.nodes().layoutPositions( this, options, getPos );\n+  nodes.layoutPositions( this, options, getPos );\n \n   return this; // chaining\n };\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-eles-once-returns-undefined",
+    file: "src/collection/events.mjs",
+    line: 126,
+    project: "Cytoscape.js",
+    title: "Calling `once` on a collection returned `undefined`",
+    summary:
+      '`cy.nodes().once("tap", handler)` returned undefined. `cy.nodes().one("tap", handler)` and `cy.nodes().on("tap", handler)` return the collection, and the typings declare `this` for all three.',
+    example:
+      'TypeScript accepts `cy.nodes().once("tap", handler).addClass("armed")` because the [type declaration](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/index.d.ts#L1682) gives `once` a return type of `this`. The call registers the handler, then throws when it tries to read `addClass` on `undefined`. The [chaining rules](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/notation.md#L35) say methods return the calling object unless the documentation specifies a different result.',
+    cause:
+      "`once` registers the handler on each element and ends without a return statement. `on`, `one`, `removeListener` and `emit` in the same file end with `return this`. The fix adds the same line to `once`.",
+    action: "listenOnce()",
+    observation: "returned",
+    actual: "undefined",
+    expected: "collection",
+    invariant: "listenReturnsCollection",
+    property:
+      'The graph holds the nodes a and b. `listenOnce` registers a handler with `cy.nodes().once()`, `listenOne` registers it with `cy.nodes().one()`, and `tap` emits the event on a. The model stops after three steps. Each listen step stores "collection" when the call returned the calling collection and the type of the result otherwise. `listenReturnsCollection` requires "collection".',
+    trace:
+      'State 1: <Initial predicate>\n/\\ steps = 0\n/\\ handled = 0\n/\\ returned = "collection"\n\nState 2: <listenOnce>\n/\\ steps = 1\n/\\ handled = 0\n/\\ returned = "undefined"',
+    states: 36,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [{ data: { id: "a" } }, { data: { id: "b" } }],\n});\nlet steps = 0;\nlet handled = 0;\nlet returned = "collection";\n\nconst handler = () => {\n  handled += 1;\n};\n\nexport const listenOnce = () => {\n  if (steps >= 3) return;\n  steps += 1;\n  const nodes = cy.nodes();\n  const result = nodes.once("tap", handler);\n  returned = result === nodes ? "collection" : typeof result;\n};\n\nexport const listenOne = () => {\n  if (steps >= 3) return;\n  steps += 1;\n  const nodes = cy.nodes();\n  const result = nodes.one("tap", handler);\n  returned = result === nodes ? "collection" : typeof result;\n};\n\nexport const tap = () => {\n  if (steps >= 3) return;\n  steps += 1;\n  cy.getElementById("a").emit("tap");\n};\n\nexport const listenReturnsCollection = () => returned === "collection";\n',
+    patch:
+      "diff --git a/src/collection/events.mjs b/src/collection/events.mjs\nindex 52e7c9594..f832e81c7 100644\n--- a/src/collection/events.mjs\n+++ b/src/collection/events.mjs\n@@ -123,6 +123,8 @@ let elesfn = ({\n         onceCollection: this\n       } );\n     }\n+\n+    return this;\n   },\n \n   emit: function( events, extraParams ){\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-pagerank-throws-on-boundary-edge",
+    file: "src/collection/algorithms/page-rank.mjs",
+    line: 48,
+    project: "Cytoscape.js",
+    title: "PageRank threw when an edge led outside the collection",
+    summary:
+      'On the graph a, b, c with edges a to b, b to a and b to c, `cy.elements().not("#a").pageRank()` threw "Cannot read properties of undefined (reading \'index\')". The collection still holds the edges a to b and b to a, and node a is not in it.',
+    example:
+      'To [rank the nodes in a collection](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L3443), you can first exclude node a with `cy.elements().not("#a")`. If the collection retains a non-loop edge incident to a, `pageRank()` throws a TypeError. The maintainers [fixed a similar failure in Kruskal\'s algorithm](https://github.com/cytoscape/cytoscape.js/pull/3570). The [unreleased v4 PageRank implementation](https://github.com/cytoscape/cytoscape.js/blob/b45ec7a62a9cb66aaf2ad3960ca429182b2959d0/src/algorithms/page-rank.mts#L235-L240) skips edges with a missing endpoint.',
+    cause:
+      "`pageRank` calls `nodes.indexOfId` to get the matrix index of each endpoint. The lookup reads `index` from an undefined entry when an endpoint is outside the collection. The patch skips those edges, as `kruskal` and `hierholzer` do.",
+    action: "excludeA()",
+    observation: "rankTotal",
+    actual: -1,
+    expected: 1000,
+    invariant: "ranksSumToOne",
+    property:
+      "The graph is a, b, c with edges a to b, b to a and b to c. `excludeA`, `includeA`, `excludeC` and `includeC` choose which node the ranked collection leaves out, and at most one is left out. After each step the model calls `pageRank` on the collection and stores the sum of the ranks in thousandths, or -1 when the call throws. `ranksSumToOne` requires 1000.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ isAExcluded = FALSE\n/\\ isCExcluded = FALSE\n/\\ rankTotal = 1000\n\nState 2: <excludeA>\n/\\ isAExcluded = TRUE\n/\\ isCExcluded = FALSE\n/\\ rankTotal = -1",
+    states: 4,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "ab", source: "a", target: "b" } },\n    { data: { id: "ba", source: "b", target: "a" } },\n    { data: { id: "bc", source: "b", target: "c" } },\n  ],\n});\nlet isAExcluded = false;\nlet isCExcluded = false;\nlet rankTotal = 1000;\n\nconst rank = () => {\n  const withoutA = isAExcluded ? cy.elements().not("#a") : cy.elements();\n  const ranked = isCExcluded ? withoutA.not("#c") : withoutA;\n  try {\n    const result = ranked.pageRank();\n    let total = 0;\n    for (const node of ranked.nodes().toArray()) total += result.rank(node);\n    rankTotal = Math.round(total * 1000);\n  } catch {\n    rankTotal = -1;\n  }\n};\n\nexport const excludeA = () => {\n  if (isCExcluded) return;\n  isAExcluded = true;\n  rank();\n};\n\nexport const includeA = () => {\n  isAExcluded = false;\n  rank();\n};\n\nexport const excludeC = () => {\n  if (isAExcluded) return;\n  isCExcluded = true;\n  rank();\n};\n\nexport const includeC = () => {\n  isCExcluded = false;\n  rank();\n};\n\nexport const ranksSumToOne = () => rankTotal === 1000;\n',
+    patch:
+      "diff --git a/src/collection/algorithms/page-rank.mjs b/src/collection/algorithms/page-rank.mjs\nindex ac44a35bf..a7daabe7c 100644\n--- a/src/collection/algorithms/page-rank.mjs\n+++ b/src/collection/algorithms/page-rank.mjs\n@@ -45,6 +45,9 @@ let elesfn = ({\n       // Don't include loops in the matrix\n       if( srcId === tgtId ){ continue; }\n \n+      // Don't include edges that leave the collection\n+      if( !nodes.hasElementWithId( srcId ) || !nodes.hasElementWithId( tgtId ) ){ continue; }\n+\n       let s = nodes.indexOfId( srcId );\n       let t = nodes.indexOfId( tgtId );\n       let w = weight( edge );\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-style-json-exports-star-selector-as-empty",
+    file: "src/selector/parse.mjs",
+    line: 168,
+    project: "Cytoscape.js",
+    title: "Exporting a stylesheet replaced the `*` selector with an empty string",
+    summary:
+      'For the stylesheet `[{ selector: "*", style: { opacity: 0.5 } }]`, `cy.style().json()[0].selector` was "". With styling enabled on both graphs, a graph created from the export of `cy.json()` gave its nodes opacity 1, because the empty selector matches no element. The exported selector should be "*".',
+    example:
+      "Save a graph with styling enabled using [cy.json()](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/core/json.md#L3). Restore it with `cytoscape({ ...saved, styleEnabled: true })` or `cy.json(saved)` on another graph with styling enabled. Blocks that used `*` no longer style any element. The selector `*.foo` becomes `.foo`, which still matches the same elements.",
+    cause:
+      'The selector stores the groups as "nodes", "edges" and "*". `Selector.toString()` turns a group back into text by cutting off the last character, which removes the "s" of the first two and all of "*". The fix returns "*" unchanged.',
+    action: "styleAll()",
+    observation: "exported",
+    actual: "",
+    expected: "*",
+    invariant: "exportKeepsSelector",
+    property:
+      "The graph holds one node and runs headless with styling disabled. The model sets the stylesheet explicitly and exports it with `cy.style().json()`. `styleAll`, `styleNodes` and `styleEdges` replace the stylesheet with one block whose selector is `*`, `node` or `edge`. The model stops after two steps. Each step stores the selector it used and the selector that `cy.style().json()` exports for the block. `exportKeepsSelector` requires the two strings to be equal.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ steps = 0\n/\\ selector = "node"\n/\\ exported = "node"\n\nState 2: <styleAll>\n/\\ steps = 1\n/\\ selector = "*"\n/\\ exported = ""',
+    states: 7,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [{ data: { id: "a" } }],\n});\nlet steps = 0;\nlet selector = "node";\nlet exported = "node";\n\nconst restyle = (text: string) => {\n  if (steps >= 2) return;\n  steps += 1;\n  selector = text;\n  cy.style([{ selector: text, style: { opacity: 0.5 } }]);\n  exported = cy.style().json()[0].selector;\n};\n\nexport const styleAll = () => {\n  restyle("*");\n};\n\nexport const styleNodes = () => {\n  restyle("node");\n};\n\nexport const styleEdges = () => {\n  restyle("edge");\n};\n\nexport const exportKeepsSelector = () => exported === selector;\n',
+    patch:
+      "diff --git a/src/selector/parse.mjs b/src/selector/parse.mjs\nindex 483ff51b2..a532bb9ba 100644\n--- a/src/selector/parse.mjs\n+++ b/src/selector/parse.mjs\n@@ -165,7 +165,7 @@ export const toString = function(){\n       case Type.GROUP: {\n         let group = clean( value );\n \n-        return group.substring( 0, group.length - 1 );\n+        return group === '*' ? group : group.substring( 0, group.length - 1 );\n       }\n \n       case Type.DATA_COMPARE: {\n",
+  },
+  {
+    name: "@dagrejs/dagre",
+    dependencies: ["@dagrejs/graphlib@4.1.0"],
+    bundle: "node",
+    entry: "index.ts",
+    version: "3.1.5",
+    slug: "dagre-graph-width-ignores-edge-points",
+    file: "lib/layout.ts",
+    line: 587,
+    project: "dagre",
+    title: "Dagre left edge bends outside the graph bounds",
+    summary:
+      "For two nodes a and b of width 10 and height 30 with the edges a to b and b to a, `layout(g)` set `g.graph().width` to 10 and put the bend of one edge at x = -5 and the bend of the other at x = 15. Every x-coordinate should lie between 0 and the graph width.",
+    example:
+      "If you size a canvas from `g.graph().width` and `g.graph().height`, the canvas clips bends outside those bounds. Two narrow nodes joined in both directions show the problem. A single node with a self-loop can also trigger it. The [layout tests](https://github.com/dagrejs/dagre/blob/5217ed5eebcafd859dea05c9061e86315f2af41f/test/layout-test.ts#L413) check that coordinates fit the graph. [Issue #291](https://github.com/dagrejs/dagre/issues/291) reports the failure.",
+    cause:
+      "`translateGraph` computes the bounds from nodes and edge labels. It shifts edge points with the rest of the graph but leaves them out of the bounds. The patch includes the edge points available when `translateGraph` runs. A cluster with its own `rankdir` can still restore internal routes outside the box later.",
+    action: "addReturnEdge()",
+    observation: "leftmost",
+    actual: -5,
+    expected: 0,
+    invariant: "edgePointsAreInsideGraph",
+    property:
+      "The graph holds the nodes a and b, each 10 wide and 30 high, and starts with the edge a to b. `addReturnEdge`, `removeReturnEdge`, `removeForwardEdge` and `addForwardEdge` change which of the two edges exist, and the model stops after three steps. After each step the model runs `layout` and stores the graph width. It takes the minimum and maximum over zero and all edge point x-coordinates. `edgePointsAreInsideGraph` requires the smallest x to be at least 0 and the largest x to be at most the width. The model installs a JSON-based `structuredClone`, because TLA-ts has no host `structuredClone`. Dagre uses it in the layout only to copy an array of arrays of node ids.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ Graph = [function |-> "p"]\n/\\ layout = [function |-> "layout"]\n/\\ steps = 0\n/\\ hasForwardEdge = TRUE\n/\\ hasReturnEdge = FALSE\n/\\ width = 10\n/\\ leftmost = 0\n/\\ rightmost = 5\n\nState 2: <addReturnEdge>\n/\\ Graph = [function |-> "p"]\n/\\ layout = [function |-> "layout"]\n/\\ steps = 1\n/\\ hasForwardEdge = TRUE\n/\\ hasReturnEdge = TRUE\n/\\ width = 10\n/\\ leftmost = -5\n/\\ rightmost = 15',
+    states: 30,
+    model:
+      'import "node:path";\n\nObject.defineProperty(globalThis, "structuredClone", {\n  value: (value: unknown) => JSON.parse(JSON.stringify(value)),\n  configurable: true,\n  writable: true,\n});\nconst { Graph, layout } = await import("./module.js");\n\nlet steps = 0;\nlet hasForwardEdge = true;\nlet hasReturnEdge = false;\nlet width = 10;\nlet leftmost = 0;\nlet rightmost = 5;\n\nconst layOut = () => {\n  steps += 1;\n  const graph = new Graph().setGraph({}).setDefaultEdgeLabel(() => ({}));\n  graph.setNode("a", { width: 10, height: 30 });\n  graph.setNode("b", { width: 10, height: 30 });\n  if (hasForwardEdge) graph.setEdge("a", "b");\n  if (hasReturnEdge) graph.setEdge("b", "a");\n  layout(graph);\n  width = graph.graph().width;\n  leftmost = 0;\n  rightmost = 0;\n  for (const edge of graph.edges()) {\n    for (const point of graph.edge(edge).points) {\n      leftmost = Math.min(leftmost, point.x);\n      rightmost = Math.max(rightmost, point.x);\n    }\n  }\n};\n\nexport const addReturnEdge = () => {\n  if (steps >= 3) return;\n  hasReturnEdge = true;\n  layOut();\n};\n\nexport const removeReturnEdge = () => {\n  if (steps >= 3) return;\n  hasReturnEdge = false;\n  layOut();\n};\n\nexport const removeForwardEdge = () => {\n  if (steps >= 3) return;\n  hasForwardEdge = false;\n  layOut();\n};\n\nexport const addForwardEdge = () => {\n  if (steps >= 3) return;\n  hasForwardEdge = true;\n  layOut();\n};\n\nexport const edgePointsAreInsideGraph = () => leftmost >= 0 && rightmost <= width;\n',
+    patch:
+      'diff --git a/lib/layout.ts b/lib/layout.ts\nindex ee74c92..c1576d7 100644\n--- a/lib/layout.ts\n+++ b/lib/layout.ts\n@@ -589,6 +589,12 @@ function translateGraph(g: Graph<GraphLabel, NodeLabel, EdgeLabel>): void {\n         if (Object.hasOwn(edge, "x")) {\n             getExtremes(edge);\n         }\n+        edge.points!.forEach(p => {\n+            minX = Math.min(minX, p.x);\n+            maxX = Math.max(maxX, p.x);\n+            minY = Math.min(minY, p.y);\n+            maxY = Math.max(maxY, p.y);\n+        });\n     });\n \n     minX -= marginX;\n',
+  },
+  {
+    name: "jsonc-parser",
+    bundle: "node",
+    entry: "src/main.ts",
+    version: "3.3.1",
+    slug: "jsonc-parser-location-property-key-after-empty-object",
+    file: "src/impl/parser.ts",
+    line: 82,
+    project: "jsonc-parser",
+    title: "`getLocation` treated an array item after an empty object as a property key",
+    summary:
+      "`getLocation('[{}, 1]', 5)` returned the path `[1]` with `isAtPropertyKey: true`. Offset 5 is the number 1, the second item of the array.",
+    example:
+      "The [API](https://github.com/microsoft/node-jsonc-parser/blob/3c9b4203d663061d87d4d34dd0004690aef94db5/src/main.ts#L224-L227) defines `isAtPropertyKey` as a flag for offsets at property keys. After an object with a property, `getLocation('[{\"a\":2}, 1]', 10).isAtPropertyKey` correctly returns false. An empty object leaves the flag set even at the end of the document. For example, `getLocation('{}', 2).isAtPropertyKey` returns true. [PR #167](https://github.com/microsoft/node-jsonc-parser/pull/167) proposes a fix.",
+    cause:
+      "`onObjectBegin` sets the flag and a colon clears it. An empty object has no colon, and `onObjectEnd` does not clear the flag, so it stays set after the closing brace. The patch clears it in `onObjectEnd`. It also sets it in `onObjectProperty`, so a key that follows a value without a comma still reports true.",
+    action: "checkAfterEmptyObject()",
+    observation: "isAtPropertyKey",
+    actual: true,
+    expected: false,
+    invariant: "arrayItemIsNotPropertyKey",
+    property:
+      '`checkAfterEmptyObject` asks for the location of the 1 in `[{}, 1]` and stores its path and `isAtPropertyKey`. `checkAfterFilledObject` does the same for `[{"a":2}, 1]`. `arrayItemIsNotPropertyKey` requires the path `1` and a false flag.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ path = ""\n/\\ isAtPropertyKey = FALSE\n\nState 2: <checkAfterEmptyObject>\n/\\ tested = TRUE\n/\\ path = "1"\n/\\ isAtPropertyKey = TRUE',
+    states: 2,
+    model:
+      'import { getLocation } from "./module.js";\n\nlet tested = false;\nlet path = "";\nlet isAtPropertyKey = false;\n\nconst locateSecondItem = (source: string) => {\n  const location = getLocation(source, source.length - 2);\n  path = location.path.join("/");\n  isAtPropertyKey = location.isAtPropertyKey;\n};\n\nexport const checkAfterEmptyObject = () => {\n  tested = true;\n  locateSecondItem("[{}, 1]");\n};\n\nexport const checkAfterFilledObject = () => {\n  tested = true;\n  locateSecondItem(\'[{"a":2}, 1]\');\n};\n\nexport const arrayItemIsNotPropertyKey = () => !tested || (path === "1" && !isAtPropertyKey);\n',
+    patch:
+      "diff --git a/src/impl/parser.ts b/src/impl/parser.ts\nindex 08697f3..d5f010c 100644\n--- a/src/impl/parser.ts\n+++ b/src/impl/parser.ts\n@@ -74,6 +74,7 @@ export function getLocation(text: string, position: number): Location {\n \t\t\t\t\tthrow earlyReturnException;\n \t\t\t\t}\n \t\t\t\tsetPreviousNode(name, offset, length, 'property');\n+\t\t\t\tisAtPropertyKey = true;\n \t\t\t\tsegments[segments.length - 1] = name;\n \t\t\t\tif (position <= offset + length) {\n \t\t\t\t\tthrow earlyReturnException;\n@@ -84,6 +85,7 @@ export function getLocation(text: string, position: number): Location {\n \t\t\t\t\tthrow earlyReturnException;\n \t\t\t\t}\n \t\t\t\tpreviousNode = undefined;\n+\t\t\t\tisAtPropertyKey = false;\n \t\t\t\tsegments.pop();\n \t\t\t},\n \t\t\tonArrayBegin: (offset: number, length: number) => {\n",
+  },
+  {
+    name: "structured-headers",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.1.1",
+    slug: "structured-headers-date-before-other-members-throws",
+    file: "src/parser.ts",
+    line: 387,
+    project: "structured-headers",
+    title: "`parseList` rejected a Date followed by another member",
+    summary:
+      '`parseList("@1659578233, 2")` threw `Parse error: Expected a digit (0-9), whitespace or EOL at offset 12`. The value is a list of a Date and an Integer.',
+    example:
+      "`serializeList` writes a Date and the number 2 as `@1659578233, 2`. The parser rejects its own output. A parameter, a dictionary member or even a trailing space after a Date also triggers the error. [RFC 9651, section 4.2.9](https://www.rfc-editor.org/rfc/rfc9651#section-4.2.9) uses the number parsing steps, which stop at the first character outside the number. [PR #89](https://github.com/evert/structured-headers/pull/89) addresses Date parsing. [PR #90](https://github.com/evert/structured-headers/pull/90) covers Display Strings.",
+    cause:
+      '`parseDate` reads to the end of the input and throws on the first character outside 0-9. The patch leaves the delimiter for the caller, as the integer parser does. A decimal point still raises an error. Reading past the Date also exposes a second problem. In `@00012;a=%"X"`, replacing X with U+2028 made `parseDisplayString` keep the low byte as `(` once the Date parsed. The patch rejects code units from 0x7f up. [Section 4.2.10](https://www.rfc-editor.org/rfc/rfc9651#section-4.2.10) assumes ASCII input and rejects bytes from 0x7f through 0xff.',
+    action: "checkDateBeforeNumber()",
+    observation: "outcome",
+    actual: "Parse error: Expected a digit (0-9), whitespace or EOL at offset 12",
+    expected: "dates 1659578233 numbers 2",
+    invariant: "listHoldsDateAndNumber",
+    property:
+      "`checkDateBeforeNumber` parses the list `@1659578233, 2` and stores the dates and numbers it holds, or the error message. `checkDateAfterNumber` parses `2, @1659578233`. `listHoldsDateAndNumber` requires `dates 1659578233 numbers 2`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ outcome = ""\n\nState 2: <checkDateBeforeNumber>\n/\\ tested = TRUE\n/\\ outcome = "Parse error: Expected a digit (0-9), whitespace or EOL at offset 12"',
+    states: 3,
+    model:
+      'import { parseList } from "./module.js";\n\nlet tested = false;\nlet outcome = "";\n\nconst describeList = (input: string) => {\n  try {\n    const members = parseList(input);\n    const dates = members.filter((member) => member[0] instanceof Date).map((member) => (member[0] as Date).getTime() / 1000);\n    const numbers = members.filter((member) => typeof member[0] === "number");\n    return `dates ${dates.join(" ")} numbers ${numbers.map((member) => member[0]).join(" ")}`;\n  } catch (error) {\n    return error instanceof Error ? error.message : "threw";\n  }\n};\n\nexport const checkDateBeforeNumber = () => {\n  tested = true;\n  outcome = describeList("@1659578233, 2");\n};\n\nexport const checkDateAfterNumber = () => {\n  tested = true;\n  outcome = describeList("2, @1659578233");\n};\n\nexport const listHoldsDateAndNumber = () => !tested || outcome === "dates 1659578233 numbers 2";\n',
+    patch:
+      "diff --git a/src/parser.ts b/src/parser.ts\nindex dba6c6e..b21f412 100644\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -273,7 +273,7 @@ export default class Parser {\n       const char = this.getChar();\n       if (\n         char.charCodeAt(0) <= 0x1f ||\n-        (char.charCodeAt(0) >= 0x7f && char.charCodeAt(0) <= 0xff)\n+        char.charCodeAt(0) >= 0x7f\n       ) {\n         throw new ParseError(\n           this.pos,\n@@ -383,8 +383,12 @@ export default class Parser {\n       const char = this.getChar();\n       if (isDigit(char)) {\n         inputNumber += char;\n-      } else {\n+      } else if (char === '.') {\n         throw new ParseError(this.pos, 'Expected a digit (0-9), whitespace or EOL');\n+      } else {\n+        // We need to 'prepend' the character, so it's just a rewind\n+        this.pos--;\n+        break;\n       }\n     }\n \n",
+  },
+  {
+    name: "vis-data",
+    dependencies: ["vis-util@6.0.3", "uuid@14.0.3"],
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "8.0.6",
+    slug: "vis-data-add-with-repeated-id-leaves-items-without-event",
+    file: "src/data-set.ts",
+    line: 257,
+    project: "vis-data",
+    title: "DataSet.add stored part of a failed batch without sending an add event",
+    summary:
+      'Start with item 1 and a `DataView` on the same data set. `data.add([{ id: 2 }, { id: 2 }])` threw "Cannot add item: item with id 2 already exists". The data set then held two items, but the view still reported one.',
+    example:
+      "After the exception, `view.get()` can read both items. The view relies on the [add event](https://github.com/visjs/vis-data/blob/63100c3d387b54c1ad64e4d3dbd795bc0af8d8bd/src/data-set.ts#L222-L244) to update its cached length. No event arrived, so `view.length` stayed at 1. A [maintainer review](https://github.com/visjs/vis-data/pull/24#pullrequestreview-288109364) called for a failed batch to leave the data set unchanged. The earlier fix covers IDs already in the data set. It misses IDs repeated within the batch.",
+    cause:
+      "`add` checks each ID against the items already in the data set. Both copies of ID 2 pass that check. The loop stores the first copy, then throws on the second before sending the event. The patch removes the items it just inserted and rethrows the error. It can still leave an automatically assigned ID on an input object.",
+    action: "addRepeatedId()",
+    observation: "itemCount",
+    actual: 2,
+    expected: 1,
+    invariant: "viewMatchesDataSet",
+    property:
+      "Each action creates a data set with one item and a `DataView` on it. `addRepeatedId` adds an array that holds the id 2 twice and catches the error, `addTwoItems` adds the ids 2 and 3, and `addExistingId` adds an array with the ids 2 and 1 and catches the error. Each stores the length of the data set and the length of the view. `viewMatchesDataSet` requires the two lengths to be equal.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ itemCount = 1\n/\\ viewCount = 1\n\nState 2: <addRepeatedId>\n/\\ itemCount = 2\n/\\ viewCount = 1",
+    states: 2,
+    model:
+      'import { DataSet, DataView } from "./module.js";\n\nlet itemCount = 1;\nlet viewCount = 1;\n\nconst addAll = (items: { id: number }[]) => {\n  const data = new DataSet([{ id: 1 }]);\n  const view = new DataView(data);\n  try {\n    data.add(items);\n  } catch {\n    // the lengths below show what the failed call left behind\n  }\n  itemCount = data.length;\n  viewCount = view.length;\n};\n\nexport const addRepeatedId = () => {\n  addAll([{ id: 2 }, { id: 2 }]);\n};\n\nexport const addTwoItems = () => {\n  addAll([{ id: 2 }, { id: 3 }]);\n};\n\nexport const addExistingId = () => {\n  addAll([{ id: 2 }, { id: 1 }]);\n};\n\nexport const viewMatchesDataSet = () => viewCount === itemCount;\n',
+    patch:
+      'diff --git a/src/data-set.ts b/src/data-set.ts\nindex 77963e5..098adc4 100644\n--- a/src/data-set.ts\n+++ b/src/data-set.ts\n@@ -254,7 +254,16 @@ export class DataSet<\n         throw new Error("A duplicate id was found in the parameter array.");\n       }\n       for (let i = 0, len = data.length; i < len; i++) {\n-        id = this._addItem(data[i]);\n+        try {\n+          id = this._addItem(data[i]);\n+        } catch (error) {\n+          // an id is used twice in the parameter array: take the items of this call out again\n+          for (const addedId of addedIds) {\n+            this._data.delete(addedId);\n+            --this.length;\n+          }\n+          throw error;\n+        }\n         addedIds.push(id);\n       }\n     } else if (data && typeof data === "object") {\n',
+  },
+  {
+    name: "vis-data",
+    dependencies: ["vis-util@6.0.3", "uuid@14.0.3"],
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "8.0.6",
+    slug: "vis-data-updateonly-loses-earlier-update-of-same-item",
+    file: "src/data-set.ts",
+    line: 437,
+    project: "vis-data",
+    title: "DataSet.updateOnly lost the first of two updates to the same item in one call",
+    summary:
+      'For `new DataSet([{ id: 1, label: "a", count: 0 }])`, `data.updateOnly([{ id: 1, label: "b" }, { id: 1, count: 1 }])` left the item as `{ id: 1, label: "a", count: 1 }`. The first update is gone. `data.update()` with the same array leaves `{ id: 1, label: "b", count: 1 }`, and so should `updateOnly`.',
+    example:
+      "If you batch two changes to the same item, only the last one takes effect. The `update` event reports the original item as `oldData` for both changes. Separate `updateOnly` calls apply both changes, as does `update` with the same batch. The [method documentation](https://github.com/visjs/vis-data/blob/63100c3d387b54c1ad64e4d3dbd795bc0af8d8bd/src/data-set.ts#L372-L376) specifies a deep merge into the existing item.",
+    cause:
+      "`updateOnly` first reads the stored item for every update, to throw before any change when an id is missing. It then merges each update into the item it read in that first pass. A second update for the same id is merged into the item from before the first update and overwrites its result. The fix reads the stored item again when it applies each update.",
+    action: "updateInOneCall()",
+    observation: "label",
+    actual: "a",
+    expected: "b",
+    invariant: "bothUpdatesApplied",
+    property:
+      '`updateInOneCall` creates a data set with one item and applies a label update and a count update for that item in one `updateOnly` call. `updateInTwoCalls` applies them in two calls, and `updateTwoItems` updates two different items in one call. Each sets `itemsUpdated` to the number of distinct items in the example and reads the resulting label and count from the data set. `bothUpdatesApplied` requires the label "b" and the count 1.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ itemsUpdated = 0\n/\\ label = "b"\n/\\ count = 1\n\nState 2: <updateInOneCall>\n/\\ itemsUpdated = 1\n/\\ label = "a"\n/\\ count = 1',
+    states: 3,
+    model:
+      'import { DataSet } from "./module.js";\n\nlet itemsUpdated = 0;\nlet label = "b";\nlet count = 1;\n\nexport const updateInOneCall = () => {\n  const data = new DataSet([{ id: 1, label: "a", count: 0 }]);\n  data.updateOnly([\n    { id: 1, label: "b" },\n    { id: 1, count: 1 },\n  ]);\n  itemsUpdated = 1;\n  label = data.get(1).label;\n  count = data.get(1).count;\n};\n\nexport const updateInTwoCalls = () => {\n  const data = new DataSet([{ id: 1, label: "a", count: 0 }]);\n  data.updateOnly({ id: 1, label: "b" });\n  data.updateOnly({ id: 1, count: 1 });\n  itemsUpdated = 1;\n  label = data.get(1).label;\n  count = data.get(1).count;\n};\n\nexport const updateTwoItems = () => {\n  const data = new DataSet([\n    { id: 1, label: "a", count: 0 },\n    { id: 2, label: "a", count: 0 },\n  ]);\n  data.updateOnly([\n    { id: 1, label: "b" },\n    { id: 2, count: 1 },\n  ]);\n  itemsUpdated = 2;\n  label = data.get(1).label;\n  count = data.get(2).count;\n};\n\nexport const bothUpdatesApplied = () => label === "b" && count === 1;\n',
+    patch:
+      "diff --git a/src/data-set.ts b/src/data-set.ts\nindex 77963e5..457ff7f 100644\n--- a/src/data-set.ts\n+++ b/src/data-set.ts\n@@ -434,6 +434,8 @@ export class DataSet<\n           updatedData: FullItem<Item, IdProp>;\n         } => {\n           const id = oldData[this._idProp];\n+          // an earlier update of this call may have replaced the item\n+          oldData = this._data.get(id)!;\n           const updatedData = pureDeepObjectAssign(oldData, update);\n \n           this._data.set(id, updatedData);\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -247401,6 +247786,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_18,
   ...STUDIES_19,
   ...STUDIES_20,
+  ...STUDIES_21,
   {
     name: "iconv-lite",
     version: "0.7.3",
