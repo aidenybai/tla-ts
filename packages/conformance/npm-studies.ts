@@ -263960,6 +263960,560 @@ const STUDIES_48: NpmStudy[] = [
   },
 ];
 
+const STUDIES_49: NpmStudy[] = [
+  {
+    name: "@arco-design/web-react",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "2.66.20",
+    slug: "arco-design-malay-week-range-weekend",
+    file: "components/locale/ms-MY.tsx",
+    line: 83,
+    project: "Arco Design",
+    title: "The Malay week range picker called the ending week a weekend",
+    summary:
+      'Reading `msMY.DatePicker.placeholders.week[1]` returned `hujung minggu` ("weekend"). The second field asks for the last week of a range, such as `minggu tamat` ("ending week").',
+    example:
+      'When booking a course from week 12 to week 16, the second field needs a whole week. [RangePicker supports week mode](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/DatePicker/README.en-US.md#L109-L120) and [uses the locale pair](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/DatePicker/picker-range.tsx#L898) for [Start week and End week](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/locale/en-US.tsx#L88-L94). Malaysia\'s [Dewan Bahasa dan Pustaka dictionary](https://prpm.dbp.gov.my/Cari1?d=72508&keyword=weekend) translates `hujung minggu` as "weekend". [The original Malay locale](https://github.com/arco-design/arco-design/pull/1465) uses that narrower term.',
+    cause:
+      "The Malay pair ends with the name for the weekend. The patch pairs `minggu mula` with `minggu tamat`, following the existing `tarikh mula` and `tarikh tamat` pattern for dates.",
+    action: "endWeek()",
+    observation: "result",
+    actual: "hujung minggu",
+    expected: "minggu tamat",
+    invariant: "namesRangeEndpoint",
+    property:
+      "`endWeek` and `startWeek` read the two Malay placeholders. `namesRangeEndpoint` checks that each identifies the requested week.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <endWeek>\n/\\ tested = TRUE\n/\\ result = "hujung minggu"\n/\\ expected = "minggu tamat"',
+    states: 3,
+    model:
+      'import msMY from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const endWeek = () => {\n  tested = true;\n  result = msMY.DatePicker.placeholders.week[1];\n  expected = "minggu tamat";\n};\n\nexport const startWeek = () => {\n  tested = true;\n  result = msMY.DatePicker.placeholders.week[0];\n  expected = "minggu mula";\n};\n\nexport const namesRangeEndpoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/ms-MY.tsx b/components/locale/ms-MY.tsx\nindex 0146dfa..196ec88 100644\n--- a/components/locale/ms-MY.tsx\n+++ b/components/locale/ms-MY.tsx\n@@ -80,7 +80,7 @@ export default {\n     },\n     placeholders: {\n       date: ['tarikh mula', 'tarikh tamat'],\n-      week: ['minggu mula', 'hujung minggu'],\n+      week: ['minggu mula', 'minggu tamat'],\n       month: ['bulan permulaan', 'akhir bulan'],\n       year: ['tahun mula', 'akhir tahun'],\n       quarter: ['suku mula', 'akhir suku tahun'],\n",
+  },
+  {
+    name: "@arco-design/web-react",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "2.66.20",
+    slug: "arco-design-russian-single-time-period",
+    file: "components/locale/ru-RU.tsx",
+    line: 130,
+    project: "Arco Design",
+    title: "The Russian time picker asked for a period instead of a clock time",
+    summary:
+      'Reading `ruRU.TimePicker.placeholder` returned `период отбора` ("selection period"). For a single time the prompt should say `Выберите время` ("Select time").',
+    example:
+      "An appointment form needs one time such as 14:30. [Arco distinguishes \"Select time\" from the two range prompts](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/locale/en-US.tsx#L135-L139) and [reads the singular placeholder](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/TimePicker/picker.tsx#L277-L279) for the single input. The [Russian translation](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/locale/ru-RU.tsx#L128-L133) from [PR #922](https://github.com/arco-design/arco-design/pull/922) names a period. [Cambridge's English–Russian dictionary](https://dictionary.cambridge.org/dictionary/english-russian/period) gives `период` for a length of time. [Vuetify's Russian time picker](https://github.com/vuetifyjs/vuetify/blob/8a2c67e53a9df2ce29e23aa347cfa092183627f6/packages/vuetify/src/locale/ru.ts#L109-L112) uses `Выберите время`.",
+    cause:
+      "The Russian locale repeats the same noun phrase for the single time input and the [date picker's time selection button](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/DatePicker/panels/footer.tsx#L70-L76). The patch asks for a clock time in both places and keeps the separate start and end labels.",
+    action: "singleTime()",
+    observation: "result",
+    actual: "1087,1077,1088,1080,1086,1076,32,1086,1090,1073,1086,1088,1072",
+    expected: "1042,1099,1073,1077,1088,1080,1090,1077,32,1074,1088,1077,1084,1103",
+    invariant: "promptMatchesMode",
+    property:
+      "`singleTime` and `timeButton` read the prompts for choosing one time. `rangeStart` reads the first range prompt as a control. `promptMatchesMode` checks the UTF-16 code units of each returned label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <singleTime>\n/\\ tested = TRUE\n/\\ result = "1087,1077,1088,1080,1086,1076,32,1086,1090,1073,1086,1088,1072"\n/\\ expected = "1042,1099,1073,1077,1088,1080,1090,1077,32,1074,1088,1077,1084,1103"',
+    states: 3,
+    model:
+      'import ruRU from "./module.js";\nfunction units(text: string) {\n  let value = "";\n  for (let index = 0; index < text.length; index++) {\n    if (index > 0) value += ",";\n    value += String(text.charCodeAt(index));\n  }\n  return value;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const singleTime = () => {\n  tested = true;\n  result = units(ruRU.TimePicker.placeholder);\n  expected = "1042,1099,1073,1077,1088,1080,1090,1077,32,1074,1088,1077,1084,1103";\n};\n\nexport const timeButton = () => {\n  tested = true;\n  result = units(ruRU.DatePicker.selectTime);\n  expected = "1042,1099,1073,1077,1088,1080,1090,1077,32,1074,1088,1077,1084,1103";\n};\n\nexport const rangeStart = () => {\n  tested = true;\n  result = units(ruRU.TimePicker.placeholders[0]);\n  expected = "1042,1088,1077,1084,1103,32,1085,1072,1095,1072,1083,1072";\n};\n\nexport const promptMatchesMode = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/ru-RU.tsx b/components/locale/ru-RU.tsx\nindex 3fcfcfc..9837fd5 100644\n--- a/components/locale/ru-RU.tsx\n+++ b/components/locale/ru-RU.tsx\n@@ -85,7 +85,7 @@ export default {\n       year: ['год начала', 'конец года'],\n       quarter: ['стартовая четверть', 'конец квартала'],\n     },\n-    selectTime: 'период отбора',\n+    selectTime: 'Выберите время',\n     selectDate: 'выберите дату',\n     today: 'Cегодня',\n     now: 'В настоящее время',\n@@ -127,7 +127,7 @@ export default {\n   },\n   TimePicker: {\n     ok: 'OK',\n-    placeholder: 'период отбора',\n+    placeholder: 'Выберите время',\n     placeholders: ['Время начала', 'Время окончания'],\n     now: 'В настоящее время',\n   },\n",
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-brazilian-portuguese-hour-ordinal",
+    file: "pkgs/core/src/locale/pt-BR/_lib/localize/index.ts",
+    line: 145,
+    project: "date-fns",
+    title: "Brazilian Portuguese gave the eleventh hour a masculine ending",
+    summary:
+      'The call `ptBR.localize.ordinalNumber(11, { unit: "hour" })` returned `11º`. The ordinal for `hora` is `11ª`.',
+    example:
+      "A parking tariff lists the eleventh hour as `11ª Hora`, as in [Infraero's table](https://licitacao.infraero.gov.br/arquivos_licitacao/2017/CSAT/216_LALI-2_SBGO_2017_PG-e/Anexo_V_PII_TR.pdf#page=5). [Michaelis](https://michaelis.uol.com.br/palavra/Ykkz7/hora/) lists `hora` as feminine. The [date-fns locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L184-L186) directs locales to use the unit for grammatical agreement. [An earlier Portuguese correction](https://github.com/date-fns/date-fns/pull/1070) concerned weekdays.",
+    cause:
+      "The locale selected the feminine ordinal only for weeks. The patch reads the unit once and selects that ending for hours too.",
+    action: "eleventhHour()",
+    observation: "result",
+    actual: "49,49,186",
+    expected: "49,49,170",
+    invariant: "endingMatchesUnit",
+    property:
+      "The actions `eleventhHour` and `eleventhMinute` request the same ordinal for different units. The invariant `endingMatchesUnit` requires `11ª` for the hour and `11º` for the minute. The model records each label as a list of character codes joined by commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <eleventhHour>\n/\\ tested = TRUE\n/\\ result = "49,49,186"\n/\\ expected = "49,49,170"',
+    states: 3,
+    model:
+      'import { localize } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const eleventhHour = () => {\n  tested = true;\n  result = localize.ordinalNumber(11, { unit: "hour" }).split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "49,49,170";\n};\n\nexport const eleventhMinute = () => {\n  tested = true;\n  result = localize.ordinalNumber(11, { unit: "minute" }).split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "49,49,186";\n};\n\nexport const endingMatchesUnit = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/pt-BR/_lib/localize/index.ts b/pkgs/core/src/locale/pt-BR/_lib/localize/index.ts\nindex 462e826..49e2fac 100644\n--- a/pkgs/core/src/locale/pt-BR/_lib/localize/index.ts\n+++ b/pkgs/core/src/locale/pt-BR/_lib/localize/index.ts\n@@ -141,8 +141,9 @@ const formattingDayPeriodValues = {\n \n const ordinalNumber: LocalizeFn<number> = (dirtyNumber, options) => {\n   const number = Number(dirtyNumber);\n+  const unit = options?.unit;\n \n-  if (options?.unit === "week") {\n+  if (unit === "week" || unit === "hour") {\n     return number + "ª";\n   }\n   return number + "º";\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ka/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-georgian-afternoon-label",
+    file: "pkgs/core/src/locale/ka/_lib/localize/index.ts",
+    line: 112,
+    project: "date-fns",
+    title: "Georgian labeled the afternoon as evening",
+    summary:
+      'The call `ka.localize.dayPeriod("afternoon", { width: "wide", context: "standalone" })` returned `საღამო` (evening). The afternoon label is `ნაშუადღევი`.',
+    example:
+      "A booking form with separate afternoon and evening buttons would display `საღამო` on both. The [date-fns locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L520-L525) refers to CLDR for day periods. [Unicode's Georgian chart](https://unicode.org/cldr/charts/49/verify/dates/ka.html) gives `ნაშუადღევი` for afternoon and `საღამო` for evening in all three standalone widths. The [formatted Georgian labels](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ka/_lib/localize/index.ts#L139-L147) already distinguish the two.",
+    cause:
+      "All three standalone tables assigned the evening noun to both keys. The patch supplies the afternoon noun at each width and leaves the separate forms used with a time intact.",
+    action: "showAfternoon()",
+    observation: "result",
+    actual: "4321,4304,4326,4304,4315,4317",
+    expected: "4316,4304,4328,4323,4304,4307,4326,4308,4309,4312",
+    invariant: "labelMatchesPeriod",
+    property:
+      "The actions `showAfternoon` and `showEvening` request wide standalone day periods. The invariant `labelMatchesPeriod` checks each against its own Georgian name. The model records each label as a list of character codes joined by commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <showAfternoon>\n/\\ tested = TRUE\n/\\ result = "4321,4304,4326,4304,4315,4317"\n/\\ expected = "4316,4304,4328,4323,4304,4307,4326,4308,4309,4312"',
+    states: 3,
+    model:
+      'import { ka } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const showAfternoon = () => {\n  tested = true;\n  result = ka.localize.dayPeriod("afternoon", { width: "wide", context: "standalone" }).split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "4316,4304,4328,4323,4304,4307,4326,4308,4309,4312";\n};\n\nexport const showEvening = () => {\n  tested = true;\n  result = ka.localize.dayPeriod("evening", { width: "wide", context: "standalone" }).split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "4321,4304,4326,4304,4315,4317";\n};\n\nexport const labelMatchesPeriod = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ka/_lib/localize/index.ts b/pkgs/core/src/locale/ka/_lib/localize/index.ts\nindex c226328..072501e 100644\n--- a/pkgs/core/src/locale/ka/_lib/localize/index.ts\n+++ b/pkgs/core/src/locale/ka/_lib/localize/index.ts\n@@ -89,7 +89,7 @@ const dayPeriodValues = {\n     midnight: "შუაღამე",\n     noon: "შუადღე",\n     morning: "დილა",\n-    afternoon: "საღამო",\n+    afternoon: "ნაშუადღევი",\n     evening: "საღამო",\n     night: "ღამე",\n   },\n@@ -99,7 +99,7 @@ const dayPeriodValues = {\n     midnight: "შუაღამე",\n     noon: "შუადღე",\n     morning: "დილა",\n-    afternoon: "საღამო",\n+    afternoon: "ნაშუადღევი",\n     evening: "საღამო",\n     night: "ღამე",\n   },\n@@ -109,7 +109,7 @@ const dayPeriodValues = {\n     midnight: "შუაღამე",\n     noon: "შუადღე",\n     morning: "დილა",\n-    afternoon: "საღამო",\n+    afternoon: "ნაშუადღევი",\n     evening: "საღამო",\n     night: "ღამე",\n   },\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/format/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-half-past-noon",
+    file: "pkgs/core/src/_lib/format/formatters/index.ts",
+    line: 529,
+    project: "date-fns",
+    title: "The clock labeled half past twelve as noon",
+    summary:
+      'The call `format(new Date(2024, 0, 2, 12, 30), "h:mm b")` returned `12:30 noon`. The expected label was `12:30 PM`.',
+    example:
+      "A lunch schedule needs to distinguish a noon booking from one half an hour later. The [date-fns token table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L177-L180) offers separate PM and noon labels. The [Unicode rules referenced by date-fns](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L78-L79) define [noon and midnight as fixed times](https://www.unicode.org/reports/tr35/tr35-dates.html#Fixed_periods). At 12:30 the applicable period is PM.",
+    cause:
+      "The formatter chose the special labels from the hour alone. That also made 12:30 AM read as midnight. The patch requires zero minutes and seconds before choosing noon or midnight. It preserves the [upstream treatment of milliseconds](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/test.ts#L510-L522).",
+    action: "halfPastNoon()",
+    observation: "result",
+    actual: "12:30 noon",
+    expected: "12:30 PM",
+    invariant: "periodMatchesTime",
+    property:
+      "The actions `halfPastNoon` and `exactlyNoon` format the same date at two times. The invariant `periodMatchesTime` requires `12:30 PM` and `12:00 noon` respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <halfPastNoon>\n/\\ tested = TRUE\n/\\ result = "12:30 noon"\n/\\ expected = "12:30 PM"',
+    states: 3,
+    model:
+      'import { format } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfPastNoon = () => {\n  tested = true;\n  result = format(new Date(2024, 0, 2, 12, 30), "h:mm b");\n  expected = "12:30 PM";\n};\n\nexport const exactlyNoon = () => {\n  tested = true;\n  result = format(new Date(2024, 0, 2, 12, 0), "h:mm b");\n  expected = "12:00 noon";\n};\n\nexport const periodMatchesTime = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/_lib/format/formatters/index.ts b/pkgs/core/src/_lib/format/formatters/index.ts\nindex 589c07c..a63a1f2 100644\n--- a/pkgs/core/src/_lib/format/formatters/index.ts\n+++ b/pkgs/core/src/_lib/format/formatters/index.ts\n@@ -526,9 +526,10 @@ export const formatters: { [token: string]: Formatter } = {\n   b: function (date, token, localize) {\n     const hours = date.getHours();\n     let dayPeriodEnumValue: LocaleDayPeriod;\n-    if (hours === 12) {\n+    const onHour = date.getMinutes() === 0 && date.getSeconds() === 0;\n+    if (hours === 12 && onHour) {\n       dayPeriodEnumValue = dayPeriodEnum.noon;\n-    } else if (hours === 0) {\n+    } else if (hours === 0 && onHour) {\n       dayPeriodEnumValue = dayPeriodEnum.midnight;\n     } else {\n       dayPeriodEnumValue = hours / 12 >= 1 ? "pm" : "am";\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-leap-day-extra-duration-day",
+    file: "pkgs/core/src/intervalToDuration/index.ts",
+    line: 51,
+    project: "date-fns",
+    title: "A leap-day interval gained an extra day after thirteen months",
+    summary:
+      "`intervalToDuration({ start: new Date(2020, 1, 29), end: new Date(2021, 2, 29) })` returned `{ years: 1, months: 1, days: 1 }`. Adding that duration to the start reaches March 30 instead of March 29.",
+    example:
+      "A subscription starts on February 29, 2020 and ends on March 29, 2021. [Converting the interval to a duration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/intervalToDuration/index.ts#L16-L28) should give one year and one month, which [add](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/add/index.ts#L65-L81) maps back to the end date. [Issue 1778](https://github.com/date-fns/date-fns/issues/1778) reports this example. The [regression test](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/intervalToDuration/test.ts#L131-L142) covers only the first month, before the first anniversary.",
+    cause:
+      "Applying one year first clamps February 29 to February 28. Adding a month to that intermediate date leaves a spurious day after March 28. The patch applies years and months together from the original date, as add does. If the year adjustment changed the day and the combined step overshoots, it removes the incomplete month before measuring days.",
+    action: "thirteenMonths()",
+    observation: "result",
+    actual: '{"years":1,"months":1,"days":1}',
+    expected: '{"years":1,"months":1}',
+    invariant: "exactMonths",
+    property:
+      "`thirteenMonths` and `oneMonth` convert intervals beginning on the same leap day. `exactMonths` checks the entire duration, including the absence of any leftover days.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <thirteenMonths>\n/\\ tested = TRUE\n/\\ result = "{\\"years\\":1,\\"months\\":1,\\"days\\":1}"\n/\\ expected = "{\\"years\\":1,\\"months\\":1}"',
+    states: 3,
+    model:
+      'import { intervalToDuration } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thirteenMonths = () => {\n  tested = true;\n  result = JSON.stringify(intervalToDuration({ start: new Date(2020, 1, 29), end: new Date(2021, 2, 29) }));\n  expected = "{\\"years\\":1,\\"months\\":1}";\n};\n\nexport const oneMonth = () => {\n  tested = true;\n  result = JSON.stringify(intervalToDuration({ start: new Date(2020, 1, 29), end: new Date(2020, 2, 29) }));\n  expected = "{\\"months\\":1}";\n};\n\nexport const exactMonths = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/pkgs/core/src/intervalToDuration/index.ts b/pkgs/core/src/intervalToDuration/index.ts\nindex c0dd9ec..36392e4 100644\n--- a/pkgs/core/src/intervalToDuration/index.ts\n+++ b/pkgs/core/src/intervalToDuration/index.ts\n@@ -45,10 +45,17 @@ export function intervalToDuration(\n   if (years) duration.years = years;\n \n   const remainingMonths = add(start, { years: duration.years });\n-  const months = differenceInMonths(end, remainingMonths);\n+  let months = differenceInMonths(end, remainingMonths);\n+  // Apply years and months together, as add does, to avoid clamping twice.\n+  let remainingDays = add(start, { years, months });\n+  if (years && months && remainingMonths.getDate() !== start.getDate()) {\n+    if (months > 0 ? remainingDays > end : remainingDays < end) {\n+      months -= Math.sign(months);\n+      remainingDays = add(start, { years, months });\n+    }\n+  }\n   if (months) duration.months = months;\n \n-  const remainingDays = add(remainingMonths, { months: duration.months });\n   const days = differenceInDays(end, remainingDays);\n   if (days) duration.days = days;\n \n",
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-past-year-in-quarters",
+    file: "pkgs/core/src/intlFormatDistance/index.ts",
+    line: 185,
+    project: "date-fns",
+    title: "A one-year lookback used quarters instead of years",
+    summary:
+      'For January 1, 2025 relative to January 1, 2026, `intlFormatDistance(1735689600000, 1767225600000, { locale: "en-US" })` returned `"4 quarters ago"`. The documented result is `"last year"`.',
+    example:
+      'A yearly review compares two successive New Year\'s Days. The [unit table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/intlFormatDistance/index.ts#L56-L73) specifies "last year" and "next year" for a one-year distance. Looking forward works, but looking back gives four quarters. [PR #3258](https://github.com/date-fns/date-fns/pull/3258) and [PR #4663](https://github.com/date-fns/date-fns/pull/4663) also identified this asymmetry.',
+    cause:
+      "The 365 days between these dates fall just below the mean year of 365.2425 days. The formatter checks whether the signed calendar quarter count is less than four. Negative four passes that check. The patch takes the absolute value for the threshold while preserving the sign for display.",
+    action: "lookBack()",
+    observation: "result",
+    actual: "4 quarters ago",
+    expected: "last year",
+    invariant: "usesCalendarYear",
+    property:
+      '`lookBack` and `lookAhead` pass the same two UTC timestamps to `intlFormatDistance` in opposite orders with an explicit English locale. `usesCalendarYear` checks that the result is "last year" or "next year" in the corresponding direction.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lookBack>\n/\\ tested = TRUE\n/\\ result = "4 quarters ago"\n/\\ expected = "last year"',
+    states: 3,
+    model:
+      'import { intlFormatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lookBack = () => {\n  tested = true;\n  result = intlFormatDistance(1735689600000, 1767225600000, { locale: "en-US" });\n  expected = "last year";\n};\n\nexport const lookAhead = () => {\n  tested = true;\n  result = intlFormatDistance(1767225600000, 1735689600000, { locale: "en-US" });\n  expected = "next year";\n};\n\nexport const usesCalendarYear = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/intlFormatDistance/index.ts b/pkgs/core/src/intlFormatDistance/index.ts\nindex 38636e8..41b006b 100644\n--- a/pkgs/core/src/intlFormatDistance/index.ts\n+++ b/pkgs/core/src/intlFormatDistance/index.ts\n@@ -182,7 +182,7 @@ export function intlFormatDistance(\n       value = differenceInCalendarMonths(laterDate_, earlierDate_);\n       unit = "month";\n     } else if (Math.abs(diffInSeconds) < secondsInYear) {\n-      if (differenceInCalendarQuarters(laterDate_, earlierDate_) < 4) {\n+      if (Math.abs(differenceInCalendarQuarters(laterDate_, earlierDate_)) < 4) {\n         // To filter out cases that are less than a year but match 4 quarters\n         value = differenceInCalendarQuarters(laterDate_, earlierDate_);\n         unit = "quarter";\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-same-day-negative-iso-years",
+    file: "pkgs/core/src/differenceInISOWeekYears/index.ts",
+    line: 58,
+    project: "date-fns",
+    title: "A three-hour shift counted as minus one full ISO week-numbering year",
+    summary:
+      "`differenceInISOWeekYears(new Date(2024, 0, 2, 12), new Date(2024, 0, 2, 9))` returned `-1` instead of `0`.",
+    example:
+      "A shift runs from 9 a.m. to noon on January 2. Both times fall on the same Tuesday, so the [number of full ISO week-numbering years](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/differenceInISOWeekYears/index.ts#L13-L20) must be zero. [Pull request 4475](https://github.com/date-fns/date-fns/pull/4475) describes the midnight reset in the underlying date arithmetic and its effect on a multi-year comparison.",
+    cause:
+      "Even when the calendar years differ by zero, subtracting zero ISO week-numbering years moves noon to midnight. Midnight compares earlier than 9 a.m., so the partial-year adjustment subtracts one from zero. The patch returns zero directly when both dates are in the same ISO week-numbering year.",
+    action: "morningShift()",
+    observation: "result",
+    actual: "-1",
+    expected: "0",
+    invariant: "noFullYears",
+    property:
+      "`morningShift` and `midnightStart` compare noon with two earlier times on the same date. `noFullYears` requires zero for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <morningShift>\n/\\ tested = TRUE\n/\\ result = "-1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { differenceInISOWeekYears } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const morningShift = () => {\n  tested = true;\n  result = String(differenceInISOWeekYears(new Date(2024, 0, 2, 12), new Date(2024, 0, 2, 9)));\n  expected = "0";\n};\n\nexport const midnightStart = () => {\n  tested = true;\n  result = String(differenceInISOWeekYears(new Date(2024, 0, 2, 12), new Date(2024, 0, 2)));\n  expected = "0";\n};\n\nexport const noFullYears = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/pkgs/core/src/differenceInISOWeekYears/index.ts b/pkgs/core/src/differenceInISOWeekYears/index.ts\nindex 3596703..65f17f8 100644\n--- a/pkgs/core/src/differenceInISOWeekYears/index.ts\n+++ b/pkgs/core/src/differenceInISOWeekYears/index.ts\n@@ -55,6 +55,8 @@ export function differenceInISOWeekYears(\n     differenceInCalendarISOWeekYears(laterDate_, earlierDate_, options),\n   );\n \n+  if (diff === 0) return 0;\n+\n   const adjustedDate = subISOWeekYears(laterDate_, sign * diff, options);\n \n   const isLastISOWeekYearNotFull = Number(\n",
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-ukrainian-third-minute",
+    file: "pkgs/core/src/locale/uk/_lib/localize/index.ts",
+    line: 174,
+    project: "date-fns",
+    title: "Ukrainian used the wrong ordinal ending for the third minute",
+    summary:
+      'The call `uk.localize.ordinalNumber(3, { unit: "minute" })` returned `3-а`. The third minute takes `3-я`.',
+    example:
+      "A match timeline should label the third minute `3-я хвилина`. The [Dictionary of the Ukrainian Language](https://sum11.com.ua/khvylyna/) identifies `хвилина` as feminine. [Unicode's Ukrainian ordinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#uk) show the feminine ending `-я` for numbers ending in 3 except those ending in 13. The [date-fns guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L184-L186) explains how the ordinal depends on the unit.",
+    cause:
+      "The locale distinguished third from other dates but used a single ending for every hour, minute and second. The patch applies the Ukrainian ordinal rule to those three units, retaining `-а` for 13.",
+    action: "thirdMinute()",
+    observation: "result",
+    actual: "51,45,1072",
+    expected: "51,45,1103",
+    invariant: "minuteEndingAgrees",
+    property:
+      "The actions `thirdMinute` and `thirteenthMinute` check the ordinary third and the teen exception. The invariant `minuteEndingAgrees` requires `3-я` and `13-а` respectively. The model records each label as a list of character codes joined by commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <thirdMinute>\n/\\ tested = TRUE\n/\\ result = "51,45,1072"\n/\\ expected = "51,45,1103"',
+    states: 3,
+    model:
+      'import { localize } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thirdMinute = () => {\n  tested = true;\n  result = localize.ordinalNumber(3, { unit: "minute" }).split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "51,45,1103";\n};\n\nexport const thirteenthMinute = () => {\n  tested = true;\n  result = localize.ordinalNumber(13, { unit: "minute" }).split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "49,51,45,1072";\n};\n\nexport const minuteEndingAgrees = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/uk/_lib/localize/index.ts b/pkgs/core/src/locale/uk/_lib/localize/index.ts\nindex fc0c326..2df17db 100644\n--- a/pkgs/core/src/locale/uk/_lib/localize/index.ts\n+++ b/pkgs/core/src/locale/uk/_lib/localize/index.ts\n@@ -171,7 +171,7 @@ const ordinalNumber: LocalizeFn<number> = (dirtyNumber, options) => {\n       suffix = "-е";\n     }\n   } else if (unit === "minute" || unit === "second" || unit === "hour") {\n-    suffix = "-а";\n+    suffix = number % 10 === 3 && number % 100 !== 13 ? "-я" : "-а";\n   } else {\n     suffix = "-й";\n   }\n',
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-japanese-week-ordinal",
+    file: "src/locale/ja.js",
+    line: 11,
+    project: "Day.js",
+    title: "Day.js labeled a Japanese week number as a day",
+    summary:
+      'In UTC with the Japanese locale, AdvancedFormat and WeekOfYear loaded, `dayjs(1704672000000).locale("ja").format("wo")` returned `2日` instead of `第2週`.',
+    example:
+      "A weekly report for January 8 falls in the second week of 2024. The [AdvancedFormat tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/plugin/advancedFormat.test.js#L89-L94) use `wo` for the week of the year. [Unicode's Japanese date patterns](https://unicode.org/cldr/charts/45/summary/ja.html) use `Y年第w週` for a year and week but `d日` for a day. The heading `2日` reads as the second day. A [previous fix for Traditional Chinese](https://github.com/iamkun/dayjs/pull/1976) also distinguished week and day labels.",
+    cause:
+      "AdvancedFormat passes `W` to the ordinal function for `wo`. The Japanese function ignored that argument and always appended `日`. The patch wraps the number in `第` and `週` for weeks and preserves the day suffix for `Do`.",
+    action: "reportWeek()",
+    observation: "result",
+    actual: "50,26085",
+    expected: "31532,50,36913",
+    invariant: "unitMatches",
+    property:
+      "In UTC, `reportWeek` and `reportDay` format the same Monday and record each label as UTF-16 code units. `unitMatches` requires the second week to read `第2週` and the eighth day to read `8日`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <reportWeek>\n/\\ tested = TRUE\n/\\ result = "50,26085"\n/\\ expected = "31532,50,36913"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport weekOfYear from "dayjs/plugin/weekOfYear.js";\nimport advancedFormat from "dayjs/plugin/advancedFormat.js";\n\ndayjs.extend(weekOfYear);\ndayjs.extend(advancedFormat);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const reportWeek = () => {\n  tested = true;\n  result = dayjs(1704672000000).locale(locale).format("wo").split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "31532,50,36913";\n};\n\nexport const reportDay = () => {\n  tested = true;\n  result = dayjs(1704672000000).locale(locale).format("Do").split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "56,26085";\n};\n\nexport const unitMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/ja.js b/src/locale/ja.js\nindex 111d7d3..0112789 100644\n--- a/src/locale/ja.js\n+++ b/src/locale/ja.js\n@@ -8,7 +8,7 @@ const locale = {\n   weekdaysMin: '日_月_火_水_木_金_土'.split('_'),\n   months: '1月_2月_3月_4月_5月_6月_7月_8月_9月_10月_11月_12月'.split('_'),\n   monthsShort: '1月_2月_3月_4月_5月_6月_7月_8月_9月_10月_11月_12月'.split('_'),\n-  ordinal: n => `${n}日`,\n+  ordinal: (n, period) => (period === 'W' ? `第${n}週` : `${n}日`),\n   formats: {\n     LT: 'HH:mm',\n     LTS: 'HH:mm:ss',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/plugin/localizedFormat/index.js",
+    version: "1.11.23",
+    slug: "dayjs-lowercase-date-fallback",
+    file: "src/plugin/localizedFormat/utils.js",
+    line: 16,
+    project: "Day.js",
+    title: "Day.js lost the default short date when a locale customized only the time",
+    summary:
+      'With LocalizedFormat and an English locale whose formats were `{ LT: "HH:mm" }`, `dayjs("2024-01-08").locale(report).format("ll")` threw `TypeError` instead of returning `Jan 8, 2024`.',
+    example:
+      "A report uses a 24-hour clock and keeps the default English dates. The [locale type](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/locale/types.d.ts#L10-L17) permits a partial format table and the [fallback test](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/plugin/localizedFormat.test.js#L66-L76) expects English defaults. The [format reference](https://day.js.org/docs/en/display/format) specifies `MMM D, YYYY` for `ll`, consistent with [Unicode's English calendar](https://unicode.org/cldr/charts/45/summary/en.html). The long label works, but the compact label fails. [Pull request 3217](https://github.com/iamkun/dayjs/pull/3217) reports the same missing fallback.",
+    cause:
+      "The formatter uses English defaults for uppercase tokens. For lowercase tokens it shortens the locale's uppercase pattern directly. When the table defines only `LT`, the shortener tries to call `replace` on an absent `LL`. The patch supplies the English uppercase pattern before shortening it.",
+    action: "compactDate()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "Jan 8, 2024",
+    invariant: "dateMatches",
+    property:
+      "`compactDate` and `longDate` request the same date in one reporting locale. Each records the text or the exception name. `dateMatches` requires the expected English label in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <compactDate>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "Jan 8, 2024"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport localizedFormat from "./module.js";\n\ndayjs.extend(localizedFormat);\nconst report = { ...dayjs.en, name: "en-report", formats: { LT: "HH:mm" }, relativeTime: {} };\n\nconst display = (token: string) => {\n  try {\n    return dayjs("2024-01-08").locale(report).format(token);\n  } catch (error: any) {\n    return error.name;\n  }\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const compactDate = () => {\n  tested = true;\n  result = display("ll");\n  expected = "Jan 8, 2024";\n};\n\nexport const longDate = () => {\n  tested = true;\n  result = display("LL");\n  expected = "January 8, 2024";\n};\n\nexport const dateMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/plugin/localizedFormat/utils.js b/src/plugin/localizedFormat/utils.js\nindex b6284d8..4fde9ef 100644\n--- a/src/plugin/localizedFormat/utils.js\n+++ b/src/plugin/localizedFormat/utils.js\n@@ -13,5 +13,5 @@ export const englishFormats = {\n \n export const u = (formatStr, formats) => formatStr.replace(/(\\[[^\\]]+])|(LTS?|l{1,4}|L{1,4})/g, (_, a, b) => {\n   const B = b && b.toUpperCase()\n-  return a || formats[b] || englishFormats[b] || t(formats[B])\n+  return a || formats[b] || englishFormats[b] || t(formats[B] || englishFormats[B])\n })\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-saved-locale-month-names",
+    file: "src/plugin/localeData/index.js",
+    line: 47,
+    project: "Day.js",
+    title: "Day.js switched the language of a saved calendar's month names",
+    summary:
+      'After `dayjs.locale("fr")`, `const french = dayjs.localeData()` and `dayjs.locale("en")`, `french.months()[0]` returned `January` instead of `janvier`.',
+    example:
+      "A bilingual calendar keeps the French locale data while it builds the English view. The [global locale tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/plugin/localeData.test.js#L52-L66) compare the first weekday and all five lists of names with the selected locale. [Unicode's French calendar](https://unicode.org/cldr/charts/45/summary/fr.html) calls January `janvier`. As [issue 3228](https://github.com/iamkun/dayjs/issues/3228) reports, the saved calendar still starts weeks on Monday but now shows English month names.",
+    cause:
+      "The global localeData function captured the selected locale for date patterns and the first weekday. Its five name functions called global helpers that read the current locale each time. The patch looks up those lists on the captured locale using the existing abbreviation rules. Direct calls such as `dayjs.months()` still follow the active locale.",
+    action: "savedCalendar()",
+    observation: "result",
+    actual: "January",
+    expected: "janvier",
+    invariant: "monthMatchesCalendar",
+    property:
+      "`savedCalendar` reads January from the saved French data and `currentCalendar` reads it from the current English list. `monthMatchesCalendar` checks each label against its calendar language.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <savedCalendar>\n/\\ tested = TRUE\n/\\ result = "January"\n/\\ expected = "janvier"',
+    states: 3,
+    model:
+      'import localeData from "./module.js";\nimport "dayjs/locale/fr.js";\nimport dayjs from "dayjs";\n\n\ndayjs.extend(localeData);\ndayjs.locale("fr");\nconst french = dayjs.localeData();\ndayjs.locale("en");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const savedCalendar = () => {\n  tested = true;\n  result = french.months()[0];\n  expected = "janvier";\n};\n\nexport const currentCalendar = () => {\n  tested = true;\n  result = dayjs.months()[0];\n  expected = "January";\n};\n\nexport const monthMatchesCalendar = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/plugin/localeData/index.js b/src/plugin/localeData/index.js\nindex 763bfdb..da23066 100644\n--- a/src/plugin/localeData/index.js\n+++ b/src/plugin/localeData/index.js\n@@ -41,11 +41,11 @@ export default (o, c, dayjs) => { // locale needed later\n     const localeObject = getDayjsLocaleObject()\n     return {\n       firstDayOfWeek: () => localeObject.weekStart || 0,\n-      weekdays: () => dayjs.weekdays(),\n-      weekdaysShort: () => dayjs.weekdaysShort(),\n-      weekdaysMin: () => dayjs.weekdaysMin(),\n-      months: () => dayjs.months(),\n-      monthsShort: () => dayjs.monthsShort(),\n+      weekdays: () => getShort(localeObject, 'weekdays'),\n+      weekdaysShort: () => getShort(localeObject, 'weekdaysShort', 'weekdays', 3),\n+      weekdaysMin: () => getShort(localeObject, 'weekdaysMin', 'weekdays', 2),\n+      months: () => getShort(localeObject, 'months'),\n+      monthsShort: () => getShort(localeObject, 'monthsShort', 'months', 3),\n       longDateFormat: format => getLongDateFormat(localeObject, format),\n       meridiem: localeObject.meridiem,\n       ordinal: localeObject.ordinal\n",
+  },
+  {
+    name: "element-plus",
+    bundle: "browser",
+    version: "2.14.10",
+    slug: "element-plus-telugu-calendar-arrow-keys",
+    file: "packages/locale/lang/te.ts",
+    line: 28,
+    project: "Element Plus",
+    title: "The Telugu calendar instructions omitted the arrow keys",
+    summary:
+      "Reading `te.el.datepicker.monthTablePrompt` returned `నెలను ఎంచుకోవడానికి ఈతలు మరియు ఎంటర్ ఉపయోగించండి`. The instruction names Enter but uses `ఈతలు` where the arrow keys (`బాణం కీలు`) belong.",
+    example:
+      "The [month grid](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/packages/components/date-picker-panel/src/date-picker-com/basic-month-table.vue#L1-L5) uses this prompt as its accessible label. [Element Plus specifies arrow keys and Enter](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/packages/locale/lang/en.ts#L28-L32). In the [Telugu locale](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/docs/en-US/guide/i18n.md#L135), the prompt instead uses `ఈతలు`, a word used for swimming in a [Telangana school textbook](https://cdn1.byjus.com/wp-content/uploads/2021/09/TS-Board-Class-1-Telugu-Second-Language-Textbook-2021-22.pdf#page=42). [Cambridge's Telugu dictionary](https://dictionary.cambridge.org/dictionary/english-telugu/arrow) gives `బాణం` for arrow and [Multibhashi's keyboard example](https://multibhashi.com/scroll-meaning-in-telugu/) uses `బాణం కీలను` for arrow keys.",
+    cause:
+      "The [original Telugu locale](https://github.com/element-plus/element-plus/pull/19624) and [quarter picker addition](https://github.com/element-plus/element-plus/pull/24490) repeat the same incorrect term. The patch names the arrow keys in all four prompts and preserves the Enter instruction.",
+    action: "monthGrid()",
+    observation: "result",
+    actual:
+      "3112,3142,3122,3112,3137,32,3086,3074,3098,3137,3093,3147,3125,3105,3134,3112,3135,3093,3135,32,3080,3108,3122,3137,32,3118,3120,3135,3119,3137,32,3086,3074,3103,3120,3149,32,3081,3114,3119,3147,3095,3135,3074,3098,3074,3105,3135",
+    expected:
+      "3112,3142,3122,3112,3137,32,3086,3074,3098,3137,3093,3147,3125,3105,3134,3112,3135,3093,3135,32,3116,3134,3107,3074,32,3093,3136,3122,3137,32,3118,3120,3135,3119,3137,32,3086,3074,3103,3120,3149,32,3081,3114,3119,3147,3095,3135,3074,3098,3074,3105,3135",
+    invariant: "matchesCalendarControl",
+    property:
+      "`monthGrid` reads the Telugu month selection instructions. `monthForward` reads the next month control. `matchesCalendarControl` checks each complete label as UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monthGrid>\n/\\ tested = TRUE\n/\\ result = "3112,3142,3122,3112,3137,32,3086,3074,3098,3137,3093,3147,3125,3105,3134,3112,3135,3093,3135,32,3080,3108,3122,3137,32,3118,3120,3135,3119,3137,32,3086,3074,3103,3120,3149,32,3081,3114,3119,3147,3095,3135,3074,3098,3074,3105,3135"\n/\\ expected = "3112,3142,3122,3112,3137,32,3086,3074,3098,3137,3093,3147,3125,3105,3134,3112,3135,3093,3135,32,3116,3134,3107,3074,32,3093,3136,3122,3137,32,3118,3120,3135,3119,3137,32,3086,3074,3103,3120,3149,32,3081,3114,3119,3147,3095,3135,3074,3098,3074,3105,3135"',
+    states: 3,
+    model:
+      'import te from "./module.js";\nfunction units(text: string) {\n  let value = "";\n  for (let index = 0; index < text.length; index++) {\n    if (index > 0) value += ",";\n    value += String(text.charCodeAt(index));\n  }\n  return value;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monthGrid = () => {\n  tested = true;\n  result = units(te.el.datepicker.monthTablePrompt);\n  expected = "3112,3142,3122,3112,3137,32,3086,3074,3098,3137,3093,3147,3125,3105,3134,3112,3135,3093,3135,32,3116,3134,3107,3074,32,3093,3136,3122,3137,32,3118,3120,3135,3119,3137,32,3086,3074,3103,3120,3149,32,3081,3114,3119,3147,3095,3135,3074,3098,3074,3105,3135";\n};\n\nexport const monthForward = () => {\n  tested = true;\n  result = units(te.el.datepicker.nextMonth);\n  expected = "3108,3110,3137,3114,3120,3135,32,3112,3142,3122";\n};\n\nexport const matchesCalendarControl = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/locale/lang/te.ts b/packages/locale/lang/te.ts\nindex 4dd7f77..9d5899a 100644\n--- a/packages/locale/lang/te.ts\n+++ b/packages/locale/lang/te.ts\n@@ -24,10 +24,10 @@ export default {\n       cancel: 'రద్దు',\n       clear: 'తొలగించు',\n       confirm: 'సరే',\n-      dateTablePrompt: 'నెలలోని రోజును ఎంచుకోవడానికి ఈతలు మరియు ఎంటర్ ఉపయోగించండి',\n-      monthTablePrompt: 'నెలను ఎంచుకోవడానికి ఈతలు మరియు ఎంటర్ ఉపయోగించండి',\n-      quarterTablePrompt: 'త్రైమాసికాన్ని ఎంచుకోవడానికి ఈతలు మరియు ఎంటర్ ఉపయోగించండి',\n-      yearTablePrompt: 'సంవత్సరాన్ని ఎంచుకోవడానికి ఈతలు మరియు ఎంటర్ ఉపయోగించండి',\n+      dateTablePrompt: 'నెలలోని రోజును ఎంచుకోవడానికి బాణం కీలు మరియు ఎంటర్ ఉపయోగించండి',\n+      monthTablePrompt: 'నెలను ఎంచుకోవడానికి బాణం కీలు మరియు ఎంటర్ ఉపయోగించండి',\n+      quarterTablePrompt: 'త్రైమాసికాన్ని ఎంచుకోవడానికి బాణం కీలు మరియు ఎంటర్ ఉపయోగించండి',\n+      yearTablePrompt: 'సంవత్సరాన్ని ఎంచుకోవడానికి బాణం కీలు మరియు ఎంటర్ ఉపయోగించండి',\n       selectedDate: 'ఎంచుకున్న తేదీ',\n       selectDate: 'తేదీ ఎంచుకోండి',\n       selectTime: 'సమయం ఎంచుకోండి',\n",
+  },
+  {
+    name: "fullcalendar",
+    bundle: "browser",
+    version: "7.2.0",
+    slug: "fullcalendar-hindi-all-day-row",
+    file: "packages/preact/src/locales/hi.ts",
+    line: 18,
+    project: "FullCalendar",
+    title: 'The Hindi calendar labeled all-day events as "all days"',
+    summary:
+      'Reading `hi.allDayText` from `fullcalendar/locales/hi` returned `सभी दिन` ("all days"). The time label for an all-day event should say `पूरे दिन` ("all day").',
+    example:
+      "An office closure lasting only Monday belongs in the all-day row. [FullCalendar defines the row label](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/options.ts#L1481-L1485) and [uses it for the event time in list view](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/list/components/ListEvent.tsx#L20-L23). In Hindi, [Regional Science City's opening hours](https://rscl.nscd.gov.in/hi/opening-hours/) use `सभी दिन` for all days of the week. [Google Calendar's Hindi instructions](https://support.google.com/calendar/answer/16107253?hl=hi-in) use `पूरे दिन` for the all-day option.",
+    cause:
+      "The Hindi entry uses a quantifier that counts days. The patch changes that one label to express duration within a day. The ordinary day and week view labels stay unchanged.",
+    action: "allDayRow()",
+    observation: "result",
+    actual: "2360,2349,2368,32,2342,2367,2344",
+    expected: "2346,2370,2352,2375,32,2342,2367,2344",
+    invariant: "labelMatchesDuration",
+    property:
+      "`allDayRow` reads the Hindi all-day time label. `dayView` reads the day button as a control. `labelMatchesDuration` checks the UTF-16 code units of the two returned strings.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <allDayRow>\n/\\ tested = TRUE\n/\\ result = "2360,2349,2368,32,2342,2367,2344"\n/\\ expected = "2346,2370,2352,2375,32,2342,2367,2344"',
+    states: 3,
+    model:
+      'import hi from "./module.js";\nfunction units(text: string) {\n  let value = "";\n  for (let index = 0; index < text.length; index++) {\n    if (index > 0) value += ",";\n    value += String(text.charCodeAt(index));\n  }\n  return value;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const allDayRow = () => {\n  tested = true;\n  result = units(hi.allDayText);\n  expected = "2346,2370,2352,2375,32,2342,2367,2344";\n};\n\nexport const dayView = () => {\n  tested = true;\n  result = units(hi.dayText);\n  expected = "2342,2367,2344";\n};\n\nexport const labelMatchesDuration = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/preact/src/locales/hi.ts b/packages/preact/src/locales/hi.ts\nindex 0dd4afd..f479cd1 100644\n--- a/packages/preact/src/locales/hi.ts\n+++ b/packages/preact/src/locales/hi.ts\n@@ -15,7 +15,7 @@ export default {\n   weekTextShort: 'हफ्ता',\n   dayText: 'दिन',\n   listText: 'कार्यसूची',\n-  allDayText: 'सभी दिन',\n+  allDayText: 'पूरे दिन',\n   moreLinkText(n) {\n     return '+अधिक ' + n\n   },\n",
+  },
+  {
+    name: "primelocale",
+    bundle: "browser",
+    version: "2.9.0",
+    slug: "primelocale-persian-year-control",
+    file: "fa.json",
+    line: 11,
+    project: "PrimeLocale",
+    title: "The Persian year selector asked for a date",
+    summary:
+      'Reading `fa.chooseYear` returned `انتخاب تاریخ` ("Choose date"), identical to `fa.chooseDate`. The year selector should say `انتخاب سال` ("Choose year").',
+    example:
+      "A Persian calendar has a button for choosing a date and another for choosing just the year. [PrimeLocale documents separate labels](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L67-L69) for these actions. [Android's Persian picker](https://android.googlesource.com/platform/frameworks/base/+/2f431e264d886fd33d537802095e98e9c3425b7c/core/res/res/values-fa/strings.xml#:~:text=select_year) uses `انتخاب سال` for `select_year`. The [Persian locale update](https://github.com/primefaces/primelocale/pull/70/files) gave the year button the same prompt as the full date button.",
+    cause:
+      "The Persian table repeats the date noun `تاریخ` under `chooseYear`. The patch uses `سال`, the same year noun already used in `nextYear` and `prevYear`.",
+    action: "chooseYear()",
+    observation: "result",
+    actual: "1575,1606,1578,1582,1575,1576,32,1578,1575,1585,1740,1582",
+    expected: "1575,1606,1578,1582,1575,1576,32,1587,1575,1604",
+    invariant: "promptNamesSelection",
+    property:
+      "`chooseYear` and `chooseDate` read the published Persian locale keys. `promptNamesSelection` requires each label to name its own selection. The model stores the returned strings as UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <chooseYear>\n/\\ tested = TRUE\n/\\ result = "1575,1606,1578,1582,1575,1576,32,1578,1575,1585,1740,1582"\n/\\ expected = "1575,1606,1578,1582,1575,1576,32,1587,1575,1604"',
+    states: 3,
+    model:
+      'import { fa } from "./module.js";\nfunction units(text: string) {\n  let value = "";\n  for (let index = 0; index < text.length; index++) {\n    if (index > 0) value += ",";\n    value += String(text.charCodeAt(index));\n  }\n  return value;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const chooseYear = () => {\n  tested = true;\n  result = units(fa.chooseYear);\n  expected = "1575,1606,1578,1582,1575,1576,32,1587,1575,1604";\n};\n\nexport const chooseDate = () => {\n  tested = true;\n  result = units(fa.chooseDate);\n  expected = "1575,1606,1578,1582,1575,1576,32,1578,1575,1585,1740,1582";\n};\n\nexport const promptNamesSelection = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/fa.json b/fa.json\nindex d560095..38a9e2b 100644\n--- a/fa.json\n+++ b/fa.json\n@@ -8,7 +8,7 @@\n     "choose": "انتخاب",\n     "chooseDate": "انتخاب تاریخ",\n     "chooseMonth": "انتخاب ماه",\n-    "chooseYear": "انتخاب تاریخ",\n+    "chooseYear": "انتخاب سال",\n     "clear": "پاک کردن",\n     "completed": "تکمیل شد",\n     "contains": "حاوی",\n',
+  },
+  {
+    name: "relative-time-lite",
+    bundle: "browser",
+    version: "1.5.1",
+    slug: "relative-time-lite-past-zero-minutes",
+    file: "src/format.ts",
+    line: 83,
+    project: "relative-time-lite",
+    title: "A recent event appeared to be in the future",
+    summary:
+      '`relativeTime(1735689580000, { locale: "en-US", minUnit: "minute", numeric: "always", now: 1735689600000 })` returned `"in 0 minutes"` for an event 20 seconds ago. The expected label was `"0 minutes ago"`.',
+    example:
+      "A feed displays elapsed time in whole minutes. A post from 20 seconds ago and one scheduled for 20 seconds from now received the same future label. The [direction tests](https://github.com/PavelLazarchuk/relative-time-lite/blob/bde7d557baf8cd30690958eb7701b056cd3a8e87/test/relativeTime.test.ts#L50-L62) require past and future wording to match the event. The [unit options](https://github.com/PavelLazarchuk/relative-time-lite/blob/bde7d557baf8cd30690958eb7701b056cd3a8e87/README.md#L76-L85) allow a minimum of minutes. [ECMA-402](https://tc39.es/ecma402/#sec-partitionrelativetimepattern) selects the past pattern for negative zero.",
+    cause:
+      "The unit selector normalizes rounded zero to positive zero, as required for the public numeric result. Passing that value unchanged to Intl selects future wording. The patch uses negative zero only when formatting a zero count for a past timestamp. It preserves the returned value and unit and the inputs to custom formatters.",
+    action: "pastPost()",
+    observation: "result",
+    actual: "in 0 minutes",
+    expected: "0 minutes ago",
+    invariant: "keepsDirection",
+    property:
+      "`pastPost` and `futurePost` call `relativeTime` for timestamps 20 seconds either side of a fixed reference time. `keepsDirection` checks the numeric English label in each direction.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pastPost>\n/\\ tested = TRUE\n/\\ result = "in 0 minutes"\n/\\ expected = "0 minutes ago"',
+    states: 3,
+    model:
+      'import { relativeTime } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pastPost = () => {\n  tested = true;\n  result = relativeTime(1735689580000, { locale: "en-US", minUnit: "minute", numeric: "always", now: 1735689600000 });\n  expected = "0 minutes ago";\n};\n\nexport const futurePost = () => {\n  tested = true;\n  result = relativeTime(1735689620000, { locale: "en-US", minUnit: "minute", numeric: "always", now: 1735689600000 });\n  expected = "in 0 minutes";\n};\n\nexport const keepsDirection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/format.ts b/src/format.ts\nindex 1ac376c..04ad864 100644\n--- a/src/format.ts\n+++ b/src/format.ts\n@@ -73,6 +73,8 @@ export function formatAt(\n \n     const custom = format?.({ ...parts, date: targetMs, now: baseMs });\n \n+    // Intl uses the sign of zero for tense. Keep the public parts normalized.\n+    const value = parts.value === 0 && targetMs < baseMs ? -0 : parts.value;\n     const text =\n         custom !== undefined\n             ? custom\n@@ -80,7 +82,7 @@ export function formatAt(\n                 justNowSeconds > 0 &&\n                 Math.abs(targetMs - baseMs) < justNowSeconds * 1000\n               ? justNowText\n-              : getFormatter(options).format(parts.value, parts.unit);\n+              : getFormatter(options).format(value, parts.unit);\n \n     return { ...parts, text };\n }\n",
+  },
+  {
+    name: "spacetime",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "7.20.0",
+    slug: "spacetime-sunday-alias-next-week",
+    file: "src/data/days.ts",
+    line: 19,
+    project: "spacetime",
+    title: "The two-letter Sunday name selected a date one week late",
+    summary:
+      '`spacetime(1704672000000, "UTC").day("Su").date()` returned `14`. Starting on Monday, January 8, 2024, the Sunday in the same Sunday-based week was January `7`.',
+    example:
+      "A scheduling form uses `Su` from the [weekday aliases](https://github.com/spencermountain/spacetime/blob/43f4cdbcb29147e2326231618f64a8c2c0868772/src/data/days.ts#L12-L25). The [day setter](https://github.com/spencermountain/spacetime/blob/43f4cdbcb29147e2326231618f64a8c2c0868772/types/types.d.ts#L330-L333) accepts weekday names and numbers Sunday as zero. Without a direction it [shifts by weekday number](https://github.com/spencermountain/spacetime/blob/43f4cdbcb29147e2326231618f64a8c2c0868772/docs/setters.md#L32-L38), so choosing Sunday from Monday moves back one day. The full name selected January 7, but the abbreviation selected January 14.",
+    cause:
+      "The alias table assigns Sunday the number 7. From Monday, weekday 1, that moves six days forward. The patch assigns `su` the same value 0 that the setter uses for the full Sunday name.",
+    action: "shortSunday()",
+    observation: "result",
+    actual: "14",
+    expected: "7",
+    invariant: "sameSunday",
+    property:
+      "`shortSunday` and `fullSunday` set the weekday on the same Monday with `Su` and `sunday`. The `sameSunday` invariant requires each selected date to be January 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortSunday>\n/\\ tested = TRUE\n/\\ result = "14"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import spacetime from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortSunday = () => {\n  tested = true;\n  result = String(spacetime(1704672000000, "UTC").day("Su").date());\n  expected = "7";\n};\n\nexport const fullSunday = () => {\n  tested = true;\n  result = String(spacetime(1704672000000, "UTC").day("sunday").date());\n  expected = "7";\n};\n\nexport const sameSunday = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/data/days.ts b/src/data/days.ts\nindex 3828fd1..1244331 100644\n--- a/src/data/days.ts\n+++ b/src/data/days.ts\n@@ -16,7 +16,7 @@ export const aliases: Record<string, number> = {\n   th: 4,\n   fr: 5,\n   sa: 6,\n-  su: 7,\n+  su: 0,\n   tues: 2,\n   weds: 3,\n   wedn: 3,\n",
+  },
+  {
+    name: "@formkit/tempo",
+    bundle: "browser",
+    version: "1.6.0",
+    slug: "tempo-first-century-negative-week",
+    file: "src/weekNumber.ts",
+    line: 28,
+    project: "Tempo",
+    title: "January 4 in year 1 fell in week −99084",
+    summary:
+      "`weekNumber(new Date(-62135337600000))` returned `-99084` in UTC. The date is January 4, 0001 and the ISO week is `1`.",
+    example:
+      "A historical timeline groups dates by ISO week. The [weekNumber documentation](https://github.com/formkit/tempo/blob/e80e7f2d65cf429a086ee8fe9c1adb07b81c9917/src/weekNumber.ts#L5-L25) puts January 4 in the first week of every year. Tempo returned week 1 for that day in 2024, but a negative number for the same day in year 1. [Upstream pull request #113](https://github.com/formkit/tempo/pull/113) also describes the early-year error.",
+    cause:
+      "Tempo constructs the first week's January reference date with the numeric Date constructor, which adds 1900 to years 0 through 99. The input date keeps its original year. The patch restores the exact year with `setFullYear` before locating the start of that week.",
+    action: "firstCentury()",
+    observation: "result",
+    actual: "-99084",
+    expected: "1",
+    invariant: "januaryFourth",
+    property:
+      "`firstCentury` and `modernYear` pass Date objects for January 4 at midnight UTC in years 1 and 2024 to `weekNumber`. The `januaryFourth` invariant requires the result to be 1 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstCentury>\n/\\ tested = TRUE\n/\\ result = "-99084"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { weekNumber } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstCentury = () => {\n  tested = true;\n  result = String(weekNumber(new Date(-62135337600000)));\n  expected = "1";\n};\n\nexport const modernYear = () => {\n  tested = true;\n  result = String(weekNumber(new Date(1704326400000)));\n  expected = "1";\n};\n\nexport const januaryFourth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/weekNumber.ts b/src/weekNumber.ts\nindex f08722b..65438f2 100644\n--- a/src/weekNumber.ts\n+++ b/src/weekNumber.ts\n@@ -24,8 +24,11 @@ export function weekNumber(\n   firstWeekContainsDate = 4\n ): number {\n   const d = date(inputDate)\n-  const firstWeek = (year: number) =>\n-    weekStart(new Date(year, 0, firstWeekContainsDate), startOfWeekDay)\n+  const firstWeek = (year: number) => {\n+    const january = new Date(year, 0, firstWeekContainsDate)\n+    if (year >= 0 && year < 100) january.setFullYear(year)\n+    return weekStart(january, startOfWeekDay)\n+  }\n   const year = d.getFullYear()\n   let start = firstWeek(year + 1)\n   if (d < start) {\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -264009,6 +264563,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_46,
   ...STUDIES_47,
   ...STUDIES_48,
+  ...STUDIES_49,
   {
     name: "iconv-lite",
     version: "0.7.3",
