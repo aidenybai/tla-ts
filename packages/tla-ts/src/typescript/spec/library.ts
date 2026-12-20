@@ -231,16 +231,21 @@ interface JsTlaTexts {
   modules: [name: string, text: string][];
 }
 
+// Bun lists a directory in the order the file system keeps it, and Node sorts it.
+const readPartNames = (partsDirectory: string) =>
+  process
+    .getBuiltinModule("node:fs")
+    .readdirSync(partsDirectory)
+    .filter((name) => name.endsWith(".tla"))
+    .sort();
+
 export const readJsTlaTexts = (directory: string): JsTlaTexts => {
   const files = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const read = (...names: string[]) => files.readFileSync(path.join(directory, ...names), "utf8");
   return {
     core: read("JS.tla"),
-    parts: files
-      .readdirSync(path.join(directory, "parts"))
-      .filter((name) => name.endsWith(".tla"))
-      .map((name) => [name, read("parts", name)]),
+    parts: readPartNames(path.join(directory, "parts")).map((name) => [name, read("parts", name)]),
     modules: ["ESNumber", "ESBigNat"].map((name) => [name, read(`${name}.tla`)]),
   };
 };
@@ -270,10 +275,9 @@ export const getJsTlaDirectoryHash = (directory: string) => {
   };
   updateBuffer(files.readFileSync(path.join(directory, "JS.tla")));
   const partsDirectory = path.join(directory, "parts");
-  const partNames = files.readdirSync(partsDirectory);
+  const partNames = readPartNames(partsDirectory);
   for (let index = 0; index < partNames.length; index++) {
     const name = partNames[index];
-    if (!name.endsWith(".tla")) continue;
     updateString(name);
     updateBuffer(files.readFileSync(path.join(partsDirectory, name)));
   }

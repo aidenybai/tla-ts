@@ -1,4 +1,4 @@
-import { getBuiltBody } from "./lazy-body";
+import { getBuiltBody, getDefinitionNameTable, getLazyDefinitionList } from "./lazy-body";
 import {
   forEachChild,
   getChildren,
@@ -3012,6 +3012,37 @@ export const getRecursiveDefinitions = (
   definitions: Definition[],
 ) => {
   const names = new Set(declarations.map((declaration) => declaration.name));
+  if (names.size === 0) return new Map<string, Definition[]>();
+  const meta = getLazyDefinitionList(definitions);
+  if (meta !== undefined) {
+    const matched: Definition[] = [];
+    const table = getDefinitionNameTable(definitions);
+    if (table.uniqueCount === definitions.length) {
+      for (const name of names) {
+        const index = table.getIndex(name);
+        if (index !== -1) {
+          const definition = definitions[index];
+          if (!isTheoremDefinition(module, definition)) matched.push(definition);
+        }
+      }
+    } else {
+      const getNameAt = meta.getNameAt;
+      for (let index = 0; index < definitions.length; index++) {
+        if (names.has(getNameAt(index))) {
+          const definition = definitions[index];
+          if (!isTheoremDefinition(module, definition)) matched.push(definition);
+        }
+      }
+    }
+    if (module.theorems.length > 0) {
+      for (const definition of getProofDefinitions(module)) {
+        if (names.has(definition.name) && !isTheoremDefinition(module, definition)) {
+          matched.push(definition);
+        }
+      }
+    }
+    return Map.groupBy(matched, (definition) => definition.name);
+  }
   return Map.groupBy(
     [...definitions, ...getProofDefinitions(module)].filter(
       (definition) => names.has(definition.name) && !isTheoremDefinition(module, definition),

@@ -627,6 +627,7 @@ const renameParams = (definition: Definition, rename: (name: string) => string):
     ? { ...definition, bounds: renameBounds(definition.bounds, rename) }
     : {
         ...definition,
+        body: definition.body,
         params: definition.params.map((param) => ({
           name: rename(param.name),
           arity: param.arity,
@@ -1097,9 +1098,9 @@ export const getOperatorDefinition = (definition: Definition): OperatorDefinitio
       };
 
 export const withInstanceParams = (definition: Definition, params: OperatorParam[]): Definition => {
-  if (params.length === 0) return { ...definition };
+  if (params.length === 0) return { ...definition, body: definition.body };
   const operator = getOperatorDefinition(definition);
-  return { ...operator, params: [...params, ...operator.params] };
+  return { ...operator, body: operator.body, params: [...params, ...operator.params] };
 };
 
 const copyDefinition = (rewrite: Rewrite, key: string): string => {
@@ -1269,6 +1270,7 @@ export const createInstantiation = (instantiation: Instantiation) => {
       if (!definition) return key;
       return instantiation.addDefinition(key, definition.name, false, getNormalCopy, () => ({
         ...definition,
+        body: definition.body,
       }));
     },
     getQualifiedKey: (key: string, reservedKey?: string) => {

@@ -1,6 +1,6 @@
-# A memo kept a stale resource error in SolidJS
+# A memo kept a stale resource error in Solid 1.x
 
-After a failed fetch, a memo over `createResource` kept showing the old error while the next fetch ran.
+After a failed fetch, a memo over `createResource` kept showing the old error while the next fetch ran. This is Solid 1.x (solid-js 1.9.21). Solid 2 has no `createResource`.
 
 ## The bug
 
@@ -78,7 +78,7 @@ export const viewIsCurrent = () => view() === describe();
 
 ## What TLA-ts found
 
-`npx tla` on the code before the fix (trimmed):
+The fix is proposed. Branch 1.x still has both checks. `npx tla` on the code before the proposed fix (trimmed):
 
 ```text
 Error: Invariant viewIsCurrent is violated.
@@ -96,7 +96,7 @@ State 3: <set(1)>
 /\ moves = 1
 ```
 
-The first fetch fails, and the memo shows `error offline`. Then the source changes to 1, and a second fetch starts. The memo still shows `error offline`, while a direct read returns `value undefined`. After the fix, the same model checks all 5,434 distinct states and finds no violation.
+The first fetch fails, and the memo shows `error offline`. Then the source changes to 1, and a second fetch starts. The memo still shows `error offline`, while a direct read returns `value undefined`. After the proposed fix, the same model checks all 5,434 distinct states and finds no violation.
 
 ## The fix
 

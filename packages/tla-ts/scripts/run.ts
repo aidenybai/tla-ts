@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { getBuildId } from "./build-id";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 const buildIndex = process.argv.indexOf("--build");
@@ -23,6 +24,7 @@ const build = spawnSync(
     "scripts/js-tla-runtime.ts",
     "--target=node",
     "--packages=external",
+    `--define=__TLA_TS_BUILD_ID__=${JSON.stringify(getBuildId())}`,
     "--outdir",
     OUT_DIRECTORY,
     "--entry-naming",

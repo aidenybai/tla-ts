@@ -2,9 +2,6 @@ import type { NpmStudy } from "./npm-studies";
 
 interface FuzzStudy extends NpmStudy {
   slug: string;
-  actual: boolean;
-  expected: boolean;
-  record: string;
 }
 
 const model = `import { outputs } from "./outputs.ts";
@@ -175,9 +172,9 @@ export const NPM_FUZZ_STUDIES: FuzzStudy[] = [
   },
   {
     name: "underscore",
-    version: "1.13.8",
     bundle: "node",
     entry: "underscore-esm.js",
+    version: "1.13.8",
     slug: "underscore-constructor",
     file: "underscore-esm.js",
     line: 438,
@@ -186,24 +183,22 @@ export const NPM_FUZZ_STUDIES: FuzzStudy[] = [
     summary: "`isEqual({constructor: []}, {constructor: []})` returned false.",
     example:
       "The comparator compares `a.constructor` with `b.constructor`. When `constructor` is a data field holding an object, the two fields are different objects and the records compare unequal, so equal payloads take different paths.",
-    cause: comparisonFix,
-    ...contract,
-    record: getComparisonRecord("isEqual", "./module.js"),
-    model,
-    patch: `diff --git a/underscore-esm.js b/underscore-esm.js
---- a/underscore-esm.js
-+++ b/underscore-esm.js
-@@ -435,7 +435,8 @@
-\x20
-       // Objects with different constructors are not equivalent, but \`Object\`s or \`Array\`s
-       // from different frames are.
--      var aCtor = a.constructor, bCtor = b.constructor;
-+      var aCtor = has$1(a, 'constructor') ? Object : a.constructor;
-+      var bCtor = has$1(b, 'constructor') ? Object : b.constructor;
-       if (aCtor !== bCtor && !(isFunction$1(aCtor) && aCtor instanceof aCtor &&
-                                isFunction$1(bCtor) && bCtor instanceof bCtor)
-           && ('constructor' in a && 'constructor' in b)) {
-`,
+    cause:
+      "The fix reads an own `constructor` key as data, so two records that carry that field compare by value.",
+    action: "check()",
+    observation: "safe",
+    actual: false,
+    expected: true,
+    invariant: "keepsContract",
+    property:
+      "The first action compares two objects that each hold an empty array under the key constructor. The second uses the key items. The invariant requires isEqual to return true.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ safe = TRUE\n\nState 2: <check>\n/\\ tested = TRUE\n/\\ safe = FALSE",
+    states: 2,
+    model:
+      'import { isEqual } from "./module.js";\n\nlet tested = false;\nlet safe = true;\n\nexport const check = () => {\n  tested = true;\n  safe = isEqual({ ["constructor"]: [] }, { ["constructor"]: [] });\n};\n\nexport const checkOrdinaryKey = () => {\n  tested = true;\n  safe = isEqual({ ["items"]: [] }, { ["items"]: [] });\n};\n\nexport const keepsContract = () => !tested || safe;\n',
+    patch:
+      "diff --git a/underscore-esm.js b/underscore-esm.js\n--- a/underscore-esm.js\n+++ b/underscore-esm.js\n@@ -435,7 +435,8 @@\n \n       // Objects with different constructors are not equivalent, but `Object`s or `Array`s\n       // from different frames are.\n-      var aCtor = a.constructor, bCtor = b.constructor;\n+      var aCtor = has$1(a, 'constructor') ? Object : a.constructor;\n+      var bCtor = has$1(b, 'constructor') ? Object : b.constructor;\n       if (aCtor !== bCtor && !(isFunction$1(aCtor) && aCtor instanceof aCtor &&\n                                isFunction$1(bCtor) && bCtor instanceof bCtor)\n           && ('constructor' in a && 'constructor' in b)) {\n",
   },
   {
     name: "fast-equals",

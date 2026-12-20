@@ -1,7 +1,7 @@
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
-import type { EvalControl } from "./evaluate";
+import type { EvalControl, State } from "./evaluate";
 import type { LiveSource } from "./liveness-checker";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
@@ -52,7 +52,9 @@ export interface CheckerRuntime {
   printPrompt: (text: string, code?: number) => void;
   printed: number;
   warn: (code: number, text: string) => void;
+  hasWarned: boolean;
   isWarningEnabled: boolean;
+  usedStartupRandom: boolean;
   isTool: boolean;
   hasUserFile: boolean;
   version: TlcVersion;
@@ -62,7 +64,7 @@ export interface CheckerRuntime {
   isSeen: (state: Value[]) => boolean;
   markExplored: ((state: Value[]) => void) | undefined;
   getSuccessorAction: (state: Value[], next: Value[]) => SpecAction | undefined;
-  toRecord: (state: Value[]) => Record<string, Value>;
+  toRecord: (state: State) => Record<string, Value>;
   generatedStates: number;
   distinctStates: number;
   initialStates: number;
@@ -120,9 +122,15 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     setEveryWorkerRegister: undefined,
     sumPossibleCounts: undefined,
     getRandom: () => {
-      if (isStartup) return startupRandom;
+      if (isStartup) {
+        runtime.usedStartupRandom = true;
+        return startupRandom;
+      }
       const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
-      if (state === undefined && !isWorkerStateSet) return startupRandom;
+      if (state === undefined && !isWorkerStateSet) {
+        runtime.usedStartupRandom = true;
+        return startupRandom;
+      }
       if (state !== undefined) setSeedState(state);
       if (seedState !== undefined) {
         workerRandom.setSeed(runtime.getFingerprint(seedState) ^ BigInt.asUintN(64, seed));
@@ -197,7 +205,9 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     printPrompt: () => {},
     printed: 0,
     warn: () => {},
+    hasWarned: false,
     isWarningEnabled: true,
+    usedStartupRandom: false,
     isTool: false,
     hasUserFile: false,
     version: "master",

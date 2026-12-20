@@ -3021,6 +3021,69 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      "an operator",
+      "IF n = 0 THEN 0 ELSE LET rest == Sum(n - 1) IN n + rest",
+      [
+        "||line 4, col 11 to line 4, col 65 of module C: 1",
+        "|||line 4, col 14 to line 4, col 18 of module C: 1",
+        "|||line 4, col 44 to line 4, col 53 of module C: 1",
+        "||||line 4, col 11 to line 4, col 65 of module C: 3",
+        "|||||line 4, col 14 to line 4, col 18 of module C: 3",
+        "|||||line 4, col 44 to line 4, col 53 of module C: 2",
+        "|||||line 4, col 58 to line 4, col 65 of module C: 2",
+        "||||line 4, col 48 to line 4, col 52 of module C: 1",
+        "|||line 4, col 58 to line 4, col 65 of module C: 1",
+      ],
+    ],
+    [
+      "a recursive function",
+      "IF n = 0 THEN 0 ELSE LET g[k \\in 0..n] == IF k = 0 THEN Sum(n - 1) ELSE k + g[k - 1] IN g[n] - g[n - 1] + g[0]",
+      [
+        "||line 4, col 11 to line 4, col 120 of module C: 1",
+        "|||line 4, col 14 to line 4, col 18 of module C: 1",
+        "|||line 4, col 36 to line 4, col 94 of module C: 1",
+        "||||line 4, col 53 to line 4, col 94 of module C: 8",
+        "|||||line 4, col 56 to line 4, col 60 of module C: 8",
+        "|||||line 4, col 67 to line 4, col 76 of module C: 3",
+        "||||||line 4, col 11 to line 4, col 120 of module C: 39",
+        "|||||||line 4, col 14 to line 4, col 18 of module C: 39",
+        "|||||||line 4, col 36 to line 4, col 94 of module C: 12",
+        "||||||||line 4, col 53 to line 4, col 94 of module C: 54",
+        "|||||||||line 4, col 56 to line 4, col 60 of module C: 54",
+        "|||||||||line 4, col 67 to line 4, col 76 of module C: 36",
+        "|||||||||line 4, col 83 to line 4, col 94 of module C: 18",
+        "||||||||line 4, col 44 to line 4, col 47 of module C: 12",
+        "|||||||line 4, col 99 to line 4, col 120 of module C: 12",
+        "||||||line 4, col 71 to line 4, col 75 of module C: 3",
+        "|||||line 4, col 83 to line 4, col 94 of module C: 5",
+        "||||line 4, col 44 to line 4, col 47 of module C: 1",
+        "|||line 4, col 99 to line 4, col 120 of module C: 1",
+      ],
+    ],
+  ])(
+    "walks the body of a LET %s again under an instanced RECURSIVE operator, as TLC's CoverageHashTable stops only at a RECURSIVE operator",
+    async (_kind, body, lines) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nI == INSTANCE C\nInit == x = 0\nNext == UNCHANGED x\nInv == I!Sum(x + 3) = 6\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        coverage: 1,
+        loadModule: (name) =>
+          name === "C"
+            ? `---- MODULE C ----\nEXTENDS Naturals\nRECURSIVE Sum(_)\nSum(n) == ${body}\n====`
+            : undefined,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual([
+        "line 7, col 8 to line 7, col 23 of module M: 1",
+        "|line 7, col 8 to line 7, col 19 of module M: 1",
+        ...lines,
+        "||line 7, col 14 to line 7, col 18 of module M: 1",
+      ]);
+    },
+  );
+
   it("charges the domain elements drawn up to the one whose body fails while TLC's toFcnRcd prints the function", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nF[i \\in {1, 2, 3}] == IF i = 3 THEN x' ELSE i\nInit == x = 0\nNext == x < 2 /\\ x' = F[0]\n====",
@@ -7830,6 +7893,31 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     });
     expect([result.status, result.violation?.name]).toEqual(["invariant-violation", "Inv"]);
   });
+
+  it.each([
+    ["CONSTRAINT", "1", "TLC expected a boolean value, but did not find one. 1"],
+    [
+      "CONSTRAINT",
+      '"s"',
+      "TLC expected a boolean value, but did not find one. line 6, col 6 to line 6, col 8 of module M",
+    ],
+    [
+      "ACTION_CONSTRAINT",
+      "1",
+      `${UNEXPECTED_EXCEPTION}TLC expected a boolean value, but did not find one. 1`,
+    ],
+    [
+      "ACTION_CONSTRAINT",
+      '("s")',
+      `${UNEXPECTED_EXCEPTION}TLC expected a boolean value, but did not find one. line 6, col 7 to line 6, col 9 of module M`,
+    ],
+  ])(
+    "reports a %s whose literal body %s is not a boolean, where TLC throws a ClassCastException",
+    async (kind, body, message) => {
+      const result = await checkModule(`C == ${body}`, `${kind} C`);
+      expect([result.status, result.failure?.message]).toEqual(["error", message]);
+    },
+  );
 
   it("evaluates a constraint a [Mod] value gives a literal body, where TLC throws a ClassCastException", async () => {
     const results = await Promise.all(
@@ -17337,6 +17425,39 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ).toEqual(rows);
   });
 
+  it("counts the function set in a shared tuple that a union compares with itself", async () => {
+    const relations = await getCoverageLines(
+      `---- MODULE M ----
+EXTENDS Integers, FiniteSets, Sequences, TLC
+VARIABLE x
+Init == x = 0
+Next == /\\ x = 0
+        /\\ \\E shared \\in {<<[{x,1} -> {x+1,x+2}]>>} :
+           /\\ PrintT(Cardinality(UNION {{<<shared, i % 2>>} : i \\in 1..4}))
+           /\\ x' = x + 1
+====`,
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(relations?.at(-1)).toEqual([
+      "line 5, col 12 to line 5, col 16 of module M: 3",
+      "|line 5, col 12 to line 5, col 12 of module M: 2",
+      "line 7, col 15 to line 7, col 75 of module M: 1",
+      "|line 7, col 22 to line 7, col 74 of module M: 1",
+      "||line 7, col 34 to line 7, col 73 of module M: 1",
+      "|||line 7, col 40 to line 7, col 73 of module M: 1",
+      "||||line 7, col 41 to line 7, col 59 of module M: 4",
+      "||||line 7, col 69 to line 7, col 72 of module M: 1",
+      "line 8, col 15 to line 8, col 24 of module M: 1",
+      "line 6, col 26 to line 6, col 51 of module M: 1:2",
+      "|line 6, col 27 to line 6, col 50 of module M: 1",
+      "||line 6, col 29 to line 6, col 48 of module M: 1:12",
+      "|||line 6, col 30 to line 6, col 34 of module M: 1",
+      "|||line 6, col 39 to line 6, col 47 of module M: 1:10",
+      "||||line 6, col 40 to line 6, col 42 of module M: 1",
+      "||||line 6, col 44 to line 6, col 46 of module M: 1",
+    ]);
+  });
+
   it("keeps no set of a function set compared with itself in a spec with a union", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0 /\\ (SUBSET {1}) \\cup (SUBSET {2}) # {}\nNext == x' = 0 /\\ LET G == [{u \\in (0..1) \\X {1} : u[1] > 5} -> {u \\in (0..1) \\X {1} : u[1] < 5}] IN G = G /\\ \\A e \\in G : e = e\nInv == TRUE\n====",
@@ -18342,6 +18463,18 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       expect(lines?.[0]).toEqual(expected);
     },
   );
+
+  it("charges the element IsFiniteSet(UNION {1, 2}) draws before it fails, as TLC's UnionValue#isFinite does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == x = IsFiniteSet(UNION {1, 2})\nNext == UNCHANGED x\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 6, col 13 to line 6, col 37 of module M: 2",
+      "|line 6, col 25 to line 6, col 36 of module M: 2",
+      "||line 6, col 31 to line 6, col 36 of module M: 2:2",
+    ]);
+  });
 
   it.each([
     [

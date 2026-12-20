@@ -2387,23 +2387,510 @@ describe("runs Node's Headers, which keeps a sorted list of fields", () => {
   });
 
   it.each([
-    ['new Headers([["a", "b"]])', "tla-ts can't run the host's Headers"],
-    ["new Headers(new Proxy({}, {}))", "tla-ts can't run the host's Headers"],
-    ['new Headers({ [Symbol()]: "v" })', "tla-ts can't run the host's Headers"],
     [
-      'new Headers({ ["__proto__"]: "v" })',
-      "tla-ts can't run Node's Headers on a header named __proto__",
+      'new Headers()[Symbol.for("nodejs.util.inspect.custom")](2, {})',
+      "tla-ts can't run the host's Headers",
     ],
-    ["Headers.prototype", "tla-ts can't run the host's Headers"],
-    ["new Headers().constructor", "tla-ts can't run the host's Headers"],
-    ["Headers()", "tla-ts can't run the host's Headers"],
-    ['new Headers().get.call({}, "a")', "tla-ts can't run the host's Headers"],
+    [
+      "Function.prototype.toString.call(Headers)",
+      "tla-ts can't give the source text of the host's function",
+    ],
+    [
+      "new Headers({ [Symbol.iterator]() { return { next: () => 1 }; } })",
+      "tla-ts can't run Node's Headers on an iterator whose next gives a primitive",
+    ],
+    [
+      "const entries = function* () {}; entries.bind = () => 1; new Headers({ [Symbol.iterator]: entries })",
+      "tla-ts can't run Node's Headers on an iterator whose bind gives no function",
+    ],
     [
       'Array.prototype.sort = () => []; const many = new Headers(); for (let index = 0; index < 33; index++) many.set(`h${index}`, "v"); [...many]',
       "tla-ts can't sort Node's Headers with a replaced Array.prototype.sort",
     ],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("runs Node's Headers as undici defines its class", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}:\${error.code}\`); }
+      };
+      const flags = (o) => Reflect.ownKeys(o).map((key) => {
+        const d = Object.getOwnPropertyDescriptor(o, key);
+        return \`\${String(key)}:\${"value" in d ? typeof d.value : "accessor"}:\${+!!d.writable}\${+d.enumerable}\${+d.configurable}\`;
+      }).join();
+      const show = (h) => [...h].map((pair) => pair.join("=")).join("&");
+      const P = Headers.prototype;
+      log.push(flags(Headers), flags(P), Object.getPrototypeOf(Headers) === Function.prototype, P.constructor === Headers);
+      for (const key of Reflect.ownKeys(P)) {
+        const value = P[key];
+        if (typeof value === "function") log.push(\`\${value.name}/\${value.length}/\${flags(value)}/\${value.prototype ? flags(value.prototype) : "-"}\`);
+      }
+      log.push(P[Symbol.iterator] === P.entries, Object.prototype.toString.call(P), Headers[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance]);
+      const h = new Headers({ b: "2", A: "1" });
+      log.push(h instanceof Headers, ({}) instanceof Headers, Object.create(P) instanceof Headers, Reflect.ownKeys(h).length, Object.getPrototypeOf(h) === P);
+      attempt(() => Headers());
+      attempt(() => Headers.call(h));
+      class Sub extends Headers {
+        constructor(init) { super(init); this.extra = 1; }
+        get(name) { return \`sub:\${super.get(name)}\`; }
+      }
+      const sub = new Sub([["X", "y"]]);
+      log.push(sub.get("x"), sub instanceof Headers, sub instanceof Sub, Object.prototype.toString.call(sub), show(sub), Object.keys(sub).join());
+      function Plain() {}
+      const made = Reflect.construct(Headers, [{ a: "1" }], Plain);
+      log.push(Object.getPrototypeOf(made) === Plain.prototype, P.get.call(made, "a"));
+      Plain.prototype = 1;
+      log.push(Object.getPrototypeOf(Reflect.construct(Headers, [], Plain)) === Object.prototype);
+      const seen = [];
+      const target = new Proxy(function () {}, { get(t, key) { seen.push(String(key)); return Reflect.get(t, key); } });
+      Reflect.construct(Headers, [], target);
+      log.push(seen.join());
+      for (const f of [
+        () => P.append.call({}, "a", "b"),
+        () => P.get.call(Object.create(P), "a"),
+        () => P.has.call(new Proxy(h, {}), "a"),
+        () => P.keys.call(1),
+        () => P.getSetCookie.call(undefined),
+        () => P.forEach.call(null, () => {}),
+        () => new P.keys(),
+        () => new P.forEach(),
+        () => new P.append(),
+        () => new P[Symbol.iterator](),
+      ]) attempt(f);
+      const it = h.keys();
+      const IP = Object.getPrototypeOf(it);
+      log.push(flags(IP), Object.getPrototypeOf(IP) === Iterator.prototype, IP.next.name, IP.next.length, Reflect.ownKeys(it).length);
+      log.push(Object.prototype.toString.call(it), it.map((key) => key.toUpperCase()).toArray().join(), it.next().done);
+      attempt(() => IP.next.call({}));
+      attempt(() => IP.next.call(h));
+      attempt(() => h.entries().next.call(h.values()).value);
+      log.push(show(new Headers([["B", "1"], ["a", " 2 "], ["set-cookie", "x"], ["Set-Cookie", "y"]])));
+      log.push(show(new Headers(new Map([["m", "1"], ["n", "2"]]))));
+      log.push(show(new Headers((function* () { yield ["g", "1"]; yield new Set(["h", "2"]); })())));
+      log.push(show(new Headers({ [Symbol.iterator]: function* () { yield [this.k, "v"]; }, k: "self" })));
+      const own = new Headers({ a: "1" });
+      own[Symbol.iterator] = function* () { yield ["own", "1"]; };
+      log.push(show(new Headers(own)));
+      const cookies = new Headers([["X-A", "1"], ["set-cookie", "a"], ["set-cookie", "b"]]);
+      log.push(show(new Headers(cookies)), new Headers(cookies).getSetCookie().join());
+      const fake = { [Symbol.iterator]: P.entries };
+      attempt(() => new Headers(fake));
+      const order = [];
+      const proxy = new Proxy({ b: "2", 1: "one", hidden: "h" }, {
+        ownKeys(t) { order.push("ownKeys"); return ["b", "1", "hidden"]; },
+        getOwnPropertyDescriptor(t, key) { order.push(\`desc:\${key}\`); const d = Reflect.getOwnPropertyDescriptor(t, key); if (key === "hidden") d.enumerable = false; return d; },
+        get(t, key) { order.push(\`get:\${String(key)}\`); return Reflect.get(t, key); },
+      });
+      Object.defineProperty(proxy, "hidden", { enumerable: false });
+      log.push(show(new Headers(proxy)), order.join());
+      log.push(show(new Headers(JSON.parse('{"__proto__":"x","a":"1"}'))), show(new Headers({ ["__proto__"]: "v", b: "2" })));
+      const hidden = { a: "1" };
+      Object.defineProperty(hidden, "h", { value: "2", enumerable: false });
+      log.push(show(new Headers(hidden)));
+      let steps = 0;
+      const closing = { [Symbol.iterator]() { return { next() { steps++; return steps === 1 ? { value: ["a", "1"], done: false } : { value: 1, done: false }; }, return() { log.push("closed"); return {}; } }; } };
+      for (const f of [
+        () => new Headers([["a"]]),
+        () => new Headers([["a", "b", "c"]]),
+        () => new Headers([1]),
+        () => new Headers(["ab"]),
+        () => new Headers([Symbol("s")]),
+        () => new Headers([Symbol()]),
+        () => new Headers([10n]),
+        () => new Headers([undefined]),
+        () => new Headers([[Symbol("v"), "x"]]),
+        () => new Headers([["a", "b"], ["a b", "c"]]),
+        () => new Headers([["a b", "c"], [1]]),
+        () => new Headers({ [Symbol("s")]: "v" }),
+        () => new Headers(new Proxy({ [Symbol("p")]: "v" }, {})),
+        () => new Headers({ [Symbol.iterator]: 1 }),
+        () => new Headers({ [Symbol.iterator]() { return undefined; } }),
+        () => new Headers({ [Symbol.iterator]() { return {}; } }),
+        () => new Headers([{ [Symbol.iterator]: 1 }]),
+        () => new Headers([{ [Symbol.iterator]: null }]),
+        () => new Headers(closing),
+        () => new Headers((function* () { throw new RangeError("gen"); })()),
+        () => new Headers(1),
+        () => new Headers(() => {}),
+      ]) attempt(f);
+      log.push(steps);
+      const response = new Response("x", { headers: [["a", "1"]] });
+      log.push(response.headers instanceof Headers, Object.getPrototypeOf(response.headers) === P, show(response.headers));
+      const values = [new Headers(), {}, null, 1, new Map(), Object.create(P)];
+      log.push(typeof Headers === "undefined", values.map((value) => value instanceof Headers).join());
+      log.push(typeof Response === "undefined", [...values, response].map((value) => value instanceof Response).join(), Object.getPrototypeOf(response) === Response.prototype);
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = [
+    "length:number:001,name:string:001,prototype:object:000",
+    "constructor:function:101,append:function:111,delete:function:111,get:function:111,has:function:111,set:function:111,getSetCookie:function:111,keys:function:111,values:function:111,entries:function:111,forEach:function:111,Symbol(nodejs.util.inspect.custom):function:101,Symbol(Symbol.iterator):function:101,Symbol(Symbol.toStringTag):string:001",
+    true,
+    true,
+    "Headers/0/length:number:001,name:string:001,prototype:object:000/constructor:function:101,append:function:111,delete:function:111,get:function:111,has:function:111,set:function:111,getSetCookie:function:111,keys:function:111,values:function:111,entries:function:111,forEach:function:111,Symbol(nodejs.util.inspect.custom):function:101,Symbol(Symbol.iterator):function:101,Symbol(Symbol.toStringTag):string:001",
+    "append/2/length:number:001,name:string:001/-",
+    "delete/1/length:number:001,name:string:001/-",
+    "get/1/length:number:001,name:string:001/-",
+    "has/1/length:number:001,name:string:001/-",
+    "set/2/length:number:001,name:string:001/-",
+    "getSetCookie/0/length:number:001,name:string:001/-",
+    "keys/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "values/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "entries/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "forEach/1/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "[nodejs.util.inspect.custom]/2/length:number:001,name:string:001/-",
+    "entries/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    true,
+    "[object Headers]",
+    true,
+    true,
+    false,
+    true,
+    0,
+    true,
+    "TypeError:Class constructor Headers cannot be invoked without 'new':undefined",
+    "TypeError:Class constructor Headers cannot be invoked without 'new':undefined",
+    "sub:y",
+    true,
+    true,
+    "[object Headers]",
+    "x=y",
+    "extra",
+    true,
+    "1",
+    true,
+    "prototype",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:P.append is not a constructor:undefined",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "next:function:111,Symbol(Symbol.toStringTag):string:001",
+    true,
+    "next",
+    0,
+    0,
+    "[object Headers Iterator]",
+    "A,B",
+    true,
+    "TypeError:'next' called on an object that does not implement interface Headers Iterator.:undefined",
+    "TypeError:'next' called on an object that does not implement interface Headers Iterator.:undefined",
+    "1",
+    "a=2&b=1&set-cookie=x&set-cookie=y",
+    "m=1&n=2",
+    "g=1&h=2",
+    "self=v",
+    "own=1",
+    "set-cookie=a&set-cookie=b&x-a=1",
+    "a,b",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "1=one&b=2",
+    "get:Symbol(Symbol.iterator),ownKeys,desc:b,get:b,desc:1,get:1,desc:hidden",
+    "a=1",
+    "b=2",
+    "a=1&h=2",
+    "TypeError:Headers constructor: expected name/value pair to be length 2, found 1.:undefined",
+    "TypeError:Headers constructor: expected name/value pair to be length 2, found 3.:undefined",
+    "TypeError:Headers constructor: init[0] (1) is not iterable.:undefined",
+    'TypeError:Headers constructor: init[0] ("ab") is not iterable.:undefined',
+    "TypeError:Headers constructor: init[0] (Symbol(s)) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (Symbol(undefined)) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (10n) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (undefined) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0][0] is a symbol, which cannot be converted to a ByteString.:undefined",
+    'TypeError:Headers.append: "a b" is an invalid header name.:undefined',
+    'TypeError:Headers.append: "a b" is an invalid header name.:undefined',
+    "TypeError:Headers constructor: Key Symbol(s) in init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: Key Symbol(Symbol.iterator) in init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: init is not iterable.:undefined",
+    "TypeError:Headers constructor: init is not iterable.:undefined",
+    "TypeError:V?.[Symbol.iterator] is not a function:undefined",
+    "TypeError:Headers constructor: init[0] is not iterable.:undefined",
+    "TypeError:Headers constructor: init[1] (1) is not iterable.:undefined",
+    "RangeError:gen:undefined",
+    "TypeError:Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.:undefined",
+    {},
+    2,
+    true,
+    true,
+    "a=1&content-type=text/plain;charset=UTF-8",
+    false,
+    "true,false,false,false,false,true",
+    false,
+    "false,false,false,false,false,false,true",
+    true,
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(
+        LOG.map((value) =>
+          value === "TypeError:Illegal invocation:ERR_INVALID_THIS"
+            ? "TypeError:Illegal invocation:undefined"
+            : value,
+        ),
+      ),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+});
+
+describe("runs Node's Response with a string body, as Hono's c.text and c.json build it", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}\`); }
+      };
+      const settle = (promise) => promise.then((value) => log.push(value), (error) => log.push(\`\${error.constructor.name}:\${error.message}\`));
+      const show = (h) => [...h].map((pair) => pair.join("=")).join("&");
+      const describe = (r) => [r.status, r.ok, r.statusText, r.type, r.url, r.redirected, r.bodyUsed, show(r.headers)].join("|");
+      log.push(typeof Response, Response.name, Response.length);
+      const hello = new Response("Hello Hono!");
+      log.push(describe(hello), hello.headers === hello.headers, Object.prototype.toString.call(hello), String(hello));
+      log.push(await hello.text(), hello.bodyUsed, (await hello) === hello);
+      log.push(hello instanceof Promise, hello instanceof Object, Object.getPrototypeOf(Object.getPrototypeOf(hello)) === Object.prototype);
+      const book = new Response(JSON.stringify({ title: "SICP", year: 1985 }), { status: undefined, headers: { "Content-Type": "application/json" } });
+      log.push(describe(book), JSON.stringify(await book.json()));
+      const missing = new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
+      log.push(describe(missing), (await missing.json()).error);
+      const headers = new Headers();
+      headers.set("Content-Type", "application/json");
+      headers.set("Location", "/books/2");
+      headers.append("Set-Cookie", "a=1");
+      headers.append("Set-Cookie", "b=2");
+      const created = new Response('{"id":"2"}', { status: 201, headers });
+      headers.set("x-later", "1");
+      created.headers.append("x-added", "2");
+      log.push(describe(created), created.headers === headers, show(headers));
+      const redirect = new Response(null, { status: 302, headers: { Location: "/" } });
+      log.push(describe(redirect), redirect.body, await redirect.text(), await redirect.text(), redirect.bodyUsed);
+      const empty = new Response();
+      log.push(describe(empty), empty.body, describe(new Response(undefined, null)));
+      const seen = [];
+      const init = {};
+      for (const key of ["status", "statusText", "headers", "body"]) {
+        Object.defineProperty(init, key, { get() { seen.push(key); return undefined; } });
+      }
+      new Response("x", init);
+      log.push(seen.join());
+      log.push(describe(new Response("x", { status: 299, statusText: "\\tFine\\x80", headers: { "content-type": "a/b" } })));
+      log.push(describe(new Response("x", { status: 300, statusText: 42 })), describe(new Response(null, { status: 204 })));
+      log.push(await new Response("\\uFEFF\\uFEFF\\uFEFFhi").text(), (await new Response("a\\uD800b").text()).charCodeAt(1));
+      log.push(JSON.stringify(await new Response("\\uFEFF[1]").json()), await new Response("").text());
+      for (const f of [
+        () => new Response("x", { status: 99 }),
+        () => new Response("x", { status: 600 }),
+        () => new Response("x", { status: 99, headers: { "bad name": "v" } }),
+        () => new Response("x", { status: 99, headers: { ok: Symbol() } }),
+        () => new Response("x", { statusText: "a\\nb", headers: { "bad name": "v" } }),
+        () => new Response("x", { headers: { "bad name": "v" } }),
+        () => new Response("x", { statusText: "\\u0100" }),
+        () => new Response("x", { statusText: Symbol() }),
+        () => new Response("x", { headers: null }),
+        () => new Response("x", { headers: "a" }),
+        () => new Response("x", { headers: { ok: { toString() { throw new RangeError("inner"); } } } }),
+        () => new Response("", { status: 204 }),
+        () => new Response("x", { status: 205 }),
+        () => new Response("x", { status: 304 }),
+      ]) attempt(f);
+      await settle(new Response("hi").json());
+      await settle(new Response().json());
+      const read = new Response("x");
+      const first = read.text();
+      log.push(read.bodyUsed);
+      await settle(read.text());
+      await settle(first);
+      const parse = JSON.parse;
+      JSON.parse = function (text) { return \`\${this === JSON}:\${text}\`; };
+      await settle(new Response("1").json());
+      JSON.parse = parse;
+      const order = [];
+      const chain = (name, length) => {
+        let index = 0;
+        const step = () => {
+          order.push(\`\${name}\${++index}\`);
+          if (index < length) queueMicrotask(step);
+        };
+        queueMicrotask(step);
+      };
+      const watch = (promise, name) => promise.then((value) => order.push(\`\${name}=\${value}\`), (error) => order.push(\`\${name}!\${error.message}\`));
+      const measure = async (setup) => {
+        order.length = 0;
+        await setup();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        log.push(order.join(" "));
+      };
+      await measure(() => { chain("c", 6); watch(new Response("a").text(), "p"); });
+      await measure(() => { watch(new Response("a").text(), "p"); chain("c", 6); });
+      await measure(async () => { const r = new Response("a"); await null; chain("c", 6); watch(r.text(), "p"); });
+      await measure(async () => { const r = new Response("a"); await null; watch(r.text(), "p"); chain("c", 6); });
+      await measure(() => { const r = new Response("a"); queueMicrotask(() => watch(r.text(), "p")); chain("c", 6); });
+      await measure(() => { chain("c", 6); const r = new Response("{"); watch(r.json(), "p"); watch(r.text(), "q"); });
+      await measure(() => { chain("c", 4); watch(new Response(null).text(), "p"); watch(new Response().json(), "q"); });
+      await measure(async () => { const r = new Response(""); await null; chain("c", 6); watch(r.text(), "p"); });
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = [
+    "function",
+    "Response",
+    0,
+    "200|true||default||false|false|content-type=text/plain;charset=UTF-8",
+    true,
+    "[object Response]",
+    "[object Response]",
+    "Hello Hono!",
+    true,
+    true,
+    false,
+    true,
+    true,
+    "200|true||default||false|false|content-type=application/json",
+    '{"title":"SICP","year":1985}',
+    "404|false||default||false|false|content-type=application/json",
+    "not found",
+    "201|true||default||false|false|content-type=application/json&location=/books/2&set-cookie=a=1&set-cookie=b=2&x-added=2",
+    false,
+    "content-type=application/json&location=/books/2&set-cookie=a=1&set-cookie=b=2&x-later=1",
+    "302|false||default||false|false|location=/",
+    null,
+    "",
+    "",
+    false,
+    "200|true||default||false|false|",
+    null,
+    "200|true||default||false|false|",
+    "headers,status,statusText",
+    "299|true|\tFine\u0080|default||false|false|content-type=a/b",
+    "300|false|42|default||false|false|content-type=text/plain;charset=UTF-8",
+    "204|true||default||false|false|",
+    "\ufeffhi",
+    65533,
+    "[1]",
+    "",
+    'RangeError:init["status"] must be in the range of 200 to 599, inclusive.',
+    'RangeError:init["status"] must be in the range of 200 to 599, inclusive.',
+    'RangeError:init["status"] must be in the range of 200 to 599, inclusive.',
+    'TypeError:undefined: undefined.headers["ok"] is a symbol, which cannot be converted to a ByteString.',
+    "TypeError:Invalid statusText",
+    'TypeError:Headers.append: "bad name" is an invalid header name.',
+    "TypeError:Cannot convert argument to a ByteString because the character at index 0 has a value of 256 which is greater than 255.",
+    "TypeError:undefined: undefined.statusText is a symbol, which cannot be converted to a ByteString.",
+    "TypeError:Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.",
+    "TypeError:Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.",
+    "RangeError:inner",
+    "TypeError:Response constructor: Invalid response status code 204",
+    "TypeError:Response constructor: Invalid response status code 205",
+    "TypeError:Response constructor: Invalid response status code 304",
+    "SyntaxError:Unexpected token 'h', \"hi\" is not valid JSON",
+    "SyntaxError:Unexpected end of JSON input",
+    true,
+    "TypeError:Body is unusable: Body has already been read",
+    "x",
+    "true:1",
+    "c1 c2 c3 c4 p=a c5 c6",
+    "c1 c2 c3 p=a c4 c5 c6",
+    "c1 c2 c3 p=a c4 c5 c6",
+    "c1 c2 p=a c3 c4 c5 c6",
+    "c1 c2 c3 p=a c4 c5 c6",
+    "c1 q!Body is unusable: Body has already been read c2 c3 c4 p!Expected property name or '}' in JSON at position 1 (line 1 column 2) c5 c6",
+    "c1 p= q!Unexpected end of JSON input c2 c3 c4",
+    "c1 c2 c3 p= c4 c5 c6",
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(
+        LOG.map((value) => (value === "c1 c2 c3 c4 p=a c5 c6" ? "c1 c2 c3 p=a c4 c5 c6" : value)),
+      ),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["new Response(new Uint8Array(1))", "tla-ts can't run the host's Response"],
+    ['new Response("x", 5)', "tla-ts can't run the host's Response"],
+    [
+      'new Response("x", { status: "201" })',
+      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
+    ],
+    [
+      'new Response("x", { status: 200.5 })',
+      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
+    ],
+    ["Response()", "tla-ts can't run the host's Response"],
+    ["Response.json({})", "tla-ts can't run the host's Response"],
+    ['new Response("x").body', "tla-ts can't run the host's Response"],
+    ["new Response().clone()", "tla-ts can't run the host's Response"],
+    ["Object.getPrototypeOf(new Response()).constructor", "tla-ts can't run the host's Response"],
+    ["new Response().text.call({})", "tla-ts can't run the host's Response"],
+    [
+      'JSON.parse = 1; await new Response("1").json()',
+      "tla-ts can't run Node's Response.json without a JSON.parse function",
+    ],
+  ])("stops at %s", async (use, message) => {
+    expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("keeps an AsyncLocalStorage's store through a Response's text and json, as Node does", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `import { AsyncLocalStorage } from "node:async_hooks";
+      const log = [];
+      const storage = new AsyncLocalStorage();
+      const early = new Response('{"a":1}');
+      await Promise.all([
+        storage.run("text", async () => { const response = new Response("t"); await null; log.push(await response.text(), storage.getStore()); }),
+        storage.run("json", async () => { log.push(JSON.stringify(await early.json()), storage.getStore()); }),
+        storage.run("empty", async () => { log.push(await new Response().text(), storage.getStore()); }),
+      ]);
+      log.push(storage.getStore());
+      const parse = JSON.parse;
+      JSON.parse = (text) => \`\${text}:\${storage.getStore()}\`;
+      const unstarted = storage.run("made", () => new Response("p"));
+      const pending = storage.run("read", () => unstarted.json());
+      const started = storage.run("made", () => new Response("s"));
+      await null;
+      log.push(await storage.run("read", () => started.json()), await pending);
+      JSON.parse = parse;
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = ["", "empty", '{"a":1}', "json", "t", "text", null, "s:read", "p:read"];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(LOG.map((value) => (value === "p:read" ? "p:made" : value))),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 });
 

@@ -33,8 +33,13 @@ import { isDeserializer, isWideString, shareNumbers } from "./dependencies";
 import { CORE_SYMBOLS, DEFINITION_RESOLUTION, LOCAL_RESOLUTION, type Symbols } from "./resolve";
 import {
   deferNames,
+  getDefinitionNameTable,
+  getLazyBodiesGroup,
+  getLazyDefinitionList,
   getLazyStoredBody,
+  isPureConstantLazyDefinition,
   type AcceptedResolver,
+  type LazyBodies,
   type LazyStoredCode,
 } from "./lazy-body";
 import { CODE_KINDS } from "./typescript/spec/code-store";
@@ -56,6 +61,17 @@ interface PlainData {
   nonLeibniz: number;
   applied: number;
 }
+
+const MAX_PREFIX_SIMPLE_CHECK_CACHE = 8;
+const prefixSimpleCheckCache = new Map<
+  string,
+  {
+    readonly prefixSize: number;
+    readonly prefixTextCount: number;
+    readonly hasBang: boolean;
+    readonly hasWide: boolean;
+  }
+>();
 
 const NO_APPLIED = -1;
 
@@ -133,8 +149,10 @@ export const resolveAcceptedModule = (
   for (let index = 0; index < module.variables.length; index++) {
     if (imported.has(module.variables[index].name)) return undefined;
   }
-  for (let index = 0; index < module.units.length; index++) {
-    const unit = module.units[index];
+  const lazyDefMeta = getLazyDefinitionList(module.definitions);
+  const recursiveUnits = lazyDefMeta !== undefined ? lazyDefMeta.extraUnits : module.units;
+  for (let index = 0; index < recursiveUnits.length; index++) {
+    const unit = recursiveUnits[index];
     if (unit.kind === "Recursive") {
       for (let declIndex = 0; declIndex < unit.declarations.length; declIndex++) {
         baseOwn.add(unit.declarations[declIndex].name);
@@ -153,8 +171,61 @@ export const resolveAcceptedModule = (
   let lazyOwnTextIds: Uint8Array | undefined;
   let lazyExtraOwn: Set<string> | undefined;
   let lazyTextIds: ReadonlyMap<string, number> | undefined;
+  let lazyOwnBuilt = false;
+  let pendingLazyStored: LazyStoredCode | undefined;
+  const ensureLazyOwn = () => {
+    if (lazyOwnBuilt) return;
+    lazyOwnBuilt = true;
+    const stored = pendingLazyStored;
+    if (stored === undefined) return;
+    const code = stored.code;
+    const textCount = code.texts.length;
+    const ownTextIds = new Uint8Array(textCount);
+    const defNodes = stored.definitionNodes;
+    const codeNames = code.names;
+    for (let index = 0; index < defNodes.length; index++) {
+      ownTextIds[codeNames[defNodes[index]]] = 1;
+    }
+    const extraOwn = new Set<string>(baseOwn);
+    if (lazyDefMeta !== undefined && lazyDefMeta.stored === stored) {
+      const extraDefs = lazyDefMeta.extraDefs;
+      for (let index = 0; index < extraDefs.length; index++) {
+        extraOwn.add(extraDefs[index].name);
+      }
+    } else {
+      const storedDefs = stored.definitions;
+      if (storedDefs.length !== module.definitions.length) {
+        let storedIndex = 0;
+        for (let index = 0; index < module.definitions.length; index++) {
+          const def = module.definitions[index];
+          if (storedIndex < storedDefs.length && storedDefs[storedIndex] === def) {
+            storedIndex++;
+          } else {
+            extraOwn.add(def.name);
+          }
+        }
+      }
+    }
+    const hasTextIds = code.textIds !== undefined && code.textIds.size > 0;
+    if (hasTextIds && extraOwn.size > 0) {
+      for (const name of extraOwn) {
+        const id = code.textIds?.get(name);
+        if (id !== undefined && id < textCount) {
+          ownTextIds[id] = 1;
+          extraOwn.delete(name);
+        }
+      }
+    }
+    lazyOwnTextIds = ownTextIds;
+    lazyExtraOwn = extraOwn;
+    lazyTextIds = hasTextIds ? code.textIds : undefined;
+  };
   const isOwnName = (name: string): boolean => {
+    if (lazyDefMeta !== undefined) {
+      return baseOwn.has(name) || getDefinitionNameTable(module.definitions).getIndex(name) !== -1;
+    }
     if (fullOwn !== undefined) return fullOwn.has(name);
+    if (pendingLazyStored !== undefined && !lazyOwnBuilt) ensureLazyOwn();
     if (lazyOwnTextIds !== undefined) {
       if (lazyExtraOwn !== undefined && lazyExtraOwn.has(name)) return true;
       const id = lazyTextIds?.get(name);
@@ -392,41 +463,7 @@ export const resolveAcceptedModule = (
   let lazyStored: LazyStoredCode | undefined;
   let isLazySupported = true;
   const checkLazyStored = (stored: LazyStoredCode): boolean => {
-    const code = stored.code;
-    const texts = code.texts;
-    const textCount = texts.length;
-    const ownTextIds = new Uint8Array(textCount);
-    const defNodes = stored.definitionNodes;
-    const codeNames = code.names;
-    for (let index = 0; index < defNodes.length; index++) {
-      ownTextIds[codeNames[defNodes[index]]] = 1;
-    }
-    const extraOwn = new Set<string>(baseOwn);
-    const storedDefs = stored.definitions;
-    if (storedDefs.length !== module.definitions.length) {
-      let storedIndex = 0;
-      for (let index = 0; index < module.definitions.length; index++) {
-        const def = module.definitions[index];
-        if (storedIndex < storedDefs.length && storedDefs[storedIndex] === def) {
-          storedIndex++;
-        } else {
-          extraOwn.add(def.name);
-        }
-      }
-    }
-    const hasTextIds = code.textIds !== undefined && code.textIds.size > 0;
-    if (hasTextIds && extraOwn.size > 0) {
-      for (const name of extraOwn) {
-        const id = code.textIds?.get(name);
-        if (id !== undefined && id < textCount) {
-          ownTextIds[id] = 1;
-          extraOwn.delete(name);
-        }
-      }
-    }
-    lazyOwnTextIds = ownTextIds;
-    lazyExtraOwn = extraOwn;
-    lazyTextIds = hasTextIds ? code.textIds : undefined;
+    pendingLazyStored = stored;
     const keySuffix = getKey("");
     const hasKeySuffixBang = keySuffix.includes("!");
     let hasImportedBang = false;
@@ -442,12 +479,87 @@ export const resolveAcceptedModule = (
       }
     }
     const isSimpleKey = !hasKeySuffixBang && !hasImportedBang;
-    const prechecked = code.simpleCheckFlags;
+    const prechecked =
+      stored.simpleCheckFlags !== undefined && stored.simpleCheckFlags !== 0
+        ? stored.simpleCheckFlags
+        : stored.code.simpleCheckFlags;
     if (isSimpleKey && prechecked !== undefined && prechecked !== 0) {
       if (prechecked === 3) return false;
       if (prechecked === 2) isWide = true;
       return true;
     }
+    const code = stored.code;
+    const texts = code.texts;
+    const textCount = texts.length;
+    const pKey = isSimpleKey ? stored.prefixKey : undefined;
+    const pSize = stored.prefixStoreSize ?? 0;
+    const pTextCount = stored.prefixTextCount ?? 0;
+    const cachedSimple =
+      pKey !== undefined &&
+      pSize > 0 &&
+      pSize <= code.size &&
+      pTextCount > 0 &&
+      pTextCount <= textCount
+        ? prefixSimpleCheckCache.get(pKey)
+        : undefined;
+    if (
+      cachedSimple !== undefined &&
+      cachedSimple.prefixSize === pSize &&
+      cachedSimple.prefixTextCount === pTextCount
+    ) {
+      if (cachedSimple.hasBang) return false;
+      let tailWide = cachedSimple.hasWide;
+      let tailHasAnyBang = false;
+      let tailHasAnyWide = false;
+      let tailHasAnyDeserializer = false;
+      let tailBang: Uint8Array | undefined;
+      let tailWideArr: Uint8Array | undefined;
+      let tailDeser: Uint8Array | undefined;
+      for (let index = pTextCount; index < textCount; index++) {
+        const text = texts[index];
+        const len = text.length;
+        const bang = text.indexOf("!");
+        if (bang > 0 && bang + 1 < len && QUALIFIED_BANG.test(text) && !WHITESPACE.test(text)) {
+          tailHasAnyBang = true;
+          tailBang ??= new Uint8Array(textCount - pTextCount);
+          tailBang[index - pTextCount] = 1;
+        }
+        if (!tailWide && isWideString(text)) {
+          tailHasAnyWide = true;
+          tailWideArr ??= new Uint8Array(textCount - pTextCount);
+          tailWideArr[index - pTextCount] = 1;
+        }
+        if (!tailWide && (len === 15 || len === 17) && isDeserializer(text)) {
+          tailHasAnyDeserializer = true;
+          tailDeser ??= new Uint8Array(textCount - pTextCount);
+          tailDeser[index - pTextCount] = 1;
+        }
+      }
+      if (tailHasAnyBang || tailHasAnyWide || tailHasAnyDeserializer) {
+        const kinds = code.kinds;
+        const names = code.names;
+        const size = code.size;
+        for (let node = pSize; node < size; node++) {
+          const kind = kinds[node];
+          const nameId = names[node];
+          if (nameId < pTextCount) continue;
+          const rel = nameId - pTextCount;
+          if (kind === CODE_KINDS.Apply) {
+            if (tailBang !== undefined && tailBang[rel] === 1) return false;
+            if (tailDeser !== undefined && tailDeser[rel] === 1) tailWide = true;
+          } else if (kind === CODE_KINDS.Identifier) {
+            if (tailBang !== undefined && tailBang[rel] === 1) return false;
+          } else if (kind === CODE_KINDS.String) {
+            if (tailWideArr !== undefined && tailWideArr[rel] === 1) tailWide = true;
+          }
+        }
+      }
+      if (tailWide) isWide = true;
+      return true;
+    }
+    if (!isSimpleKey) ensureLazyOwn();
+    const ownTextIds = lazyOwnTextIds;
+    const extraOwn = lazyExtraOwn;
     let hasAnyBang = false;
     let hasAnyWide = false;
     let hasAnyDeserializer = false;
@@ -463,7 +575,9 @@ export const resolveAcceptedModule = (
         textHasBang ??= new Uint8Array(textCount);
         textHasBang[index] = 1;
       } else if (!isSimpleKey) {
-        const isOwn = ownTextIds[index] === 1 || (extraOwn.size > 0 && extraOwn.has(text));
+        const isOwn =
+          (ownTextIds !== undefined && ownTextIds[index] === 1) ||
+          (extraOwn !== undefined && extraOwn.size > 0 && extraOwn.has(text));
         const key = isOwn ? getKey(text) : imported.get(text)?.key;
         if (key !== undefined && key.includes("!")) {
           hasAnyBang = true;
@@ -482,56 +596,112 @@ export const resolveAcceptedModule = (
         textIsDeserializer[index] = 1;
       }
     }
-    if (!hasAnyBang && !hasAnyWide && !hasAnyDeserializer) return true;
+    const savePrefixSimple = (prefixBang: boolean, prefixWide: boolean) => {
+      if (
+        pKey === undefined ||
+        pSize <= 0 ||
+        pSize > code.size ||
+        pTextCount <= 0 ||
+        pTextCount > textCount
+      ) {
+        return;
+      }
+      if (prefixSimpleCheckCache.size >= MAX_PREFIX_SIMPLE_CHECK_CACHE) {
+        const oldest = prefixSimpleCheckCache.keys().next().value;
+        if (oldest !== undefined) prefixSimpleCheckCache.delete(oldest);
+      }
+      prefixSimpleCheckCache.set(pKey, {
+        prefixSize: pSize,
+        prefixTextCount: pTextCount,
+        hasBang: prefixBang,
+        hasWide: prefixWide,
+      });
+    };
+    if (!hasAnyBang && !hasAnyWide && !hasAnyDeserializer) {
+      savePrefixSimple(false, false);
+      return true;
+    }
     const kinds = code.kinds;
     const names = code.names;
     const size = code.size;
+    let prefixBangFound = false;
+    let prefixWideFound = false;
     if (textHasBang === undefined) {
       for (let node = 0; node < size; node++) {
         const kind = kinds[node];
         if (kind === CODE_KINDS.String) {
           if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
             isWide = true;
-            break;
+            if (node < pSize) prefixWideFound = true;
+            if (node >= pSize || pKey === undefined) break;
           }
         } else if (kind === CODE_KINDS.Apply) {
           if (textIsDeserializer !== undefined && textIsDeserializer[names[node]] === 1) {
             isWide = true;
-            break;
+            if (node < pSize) prefixWideFound = true;
+            if (node >= pSize || pKey === undefined) break;
           }
         }
       }
+      savePrefixSimple(false, prefixWideFound);
       return true;
     }
     for (let node = 0; node < size; node++) {
       const kind = kinds[node];
       if (kind === CODE_KINDS.Apply) {
         const nameId = names[node];
-        if (textHasBang[nameId] === 1) return false;
+        if (textHasBang[nameId] === 1) {
+          if (node < pSize) prefixBangFound = true;
+          savePrefixSimple(prefixBangFound, prefixWideFound);
+          return false;
+        }
         if (textIsDeserializer !== undefined && textIsDeserializer[nameId] === 1) {
           isWide = true;
+          if (node < pSize) prefixWideFound = true;
         }
       } else if (kind === CODE_KINDS.Identifier) {
-        if (textHasBang[names[node]] === 1) return false;
+        if (textHasBang[names[node]] === 1) {
+          if (node < pSize) prefixBangFound = true;
+          savePrefixSimple(prefixBangFound, prefixWideFound);
+          return false;
+        }
       } else if (kind === CODE_KINDS.String) {
         if (textIsWide !== undefined && textIsWide[names[node]] === 1) {
           isWide = true;
+          if (node < pSize) prefixWideFound = true;
         }
       }
     }
+    savePrefixSimple(false, prefixWideFound);
     return true;
   };
 
-  for (let index = 0; index < module.definitions.length; index++) {
-    const definition = module.definitions[index];
+  if (lazyDefMeta !== undefined) {
+    lazyStored = lazyDefMeta.stored;
+    isLazySupported = checkLazyStored(lazyStored);
+  }
+  let pureLazyGroups: Set<LazyBodies> | undefined;
+  const defsToWalk =
+    lazyDefMeta !== undefined && isLazySupported ? lazyDefMeta.extraDefs : module.definitions;
+  for (let index = 0; index < defsToWalk.length; index++) {
+    const definition = defsToWalk[index];
     if (definition.kind !== "Operator") return undefined;
-    const lazy = getLazyStoredBody(definition);
-    if (lazy !== undefined) {
-      if (lazyStored === undefined) {
-        lazyStored = lazy.stored;
-        isLazySupported = checkLazyStored(lazyStored);
+    if (isPureConstantLazyDefinition(definition)) {
+      const group = getLazyBodiesGroup(definition);
+      if (group !== undefined) {
+        (pureLazyGroups ??= new Set()).add(group);
+        continue;
       }
-      if (isLazySupported && lazy.stored === lazyStored) continue;
+    }
+    if (lazyDefMeta === undefined) {
+      const lazy = getLazyStoredBody(definition);
+      if (lazy !== undefined) {
+        if (lazyStored === undefined) {
+          lazyStored = lazy.stored;
+          isLazySupported = checkLazyStored(lazyStored);
+        }
+        if (isLazySupported && lazy.stored === lazyStored) continue;
+      }
     }
     localNames.length = 0;
     localKinds.length = 0;
@@ -557,8 +727,12 @@ export const resolveAcceptedModule = (
     if (expression.kind === "Identifier") expression.name = key;
     else expression.operator = key;
   }
-  if (lazyStored !== undefined && isLazySupported) {
-    const importedSnapshot = new Map(imported);
+  if ((lazyStored !== undefined && isLazySupported) || pureLazyGroups !== undefined) {
+    const snapshotFn = Reflect.get(imported, "snapshot");
+    const importedSnapshot: ReadonlyMap<string, { readonly key: string }> =
+      typeof snapshotFn === "function"
+        ? (Reflect.apply(snapshotFn, imported, []) as ReadonlyMap<string, { readonly key: string }>)
+        : new Map(imported);
     const resolveDefinition: AcceptedResolver["resolveDefinition"] = (definition) => {
       const defLocalNames: string[] = [];
       const defLocalKinds: number[] = [];
@@ -702,14 +876,40 @@ export const resolveAcceptedModule = (
       }
       walkDef(definition.body);
     };
-    lazyStored.accepted = {
+    const acceptedResolver: AcceptedResolver = {
       own: { has: isOwnName },
-      ownTextIds: lazyOwnTextIds,
-      extraOwn: lazyExtraOwn,
+      get ownTextIds() {
+        ensureLazyOwn();
+        return lazyOwnTextIds;
+      },
+      get extraOwn() {
+        ensureLazyOwn();
+        return lazyExtraOwn;
+      },
       imported: importedSnapshot,
       getKey,
       resolveDefinition,
     };
+    if (lazyStored !== undefined && isLazySupported) {
+      lazyStored.accepted = acceptedResolver;
+      const built = lazyDefMeta?.lazyBodies.built;
+      if (built !== undefined) {
+        for (let index = 0; index < built.length; index++) {
+          resolveDefinition(built[index]);
+        }
+      }
+    }
+    if (pureLazyGroups !== undefined) {
+      for (const group of pureLazyGroups) {
+        group.accepted = acceptedResolver;
+        const built = group.built;
+        if (built !== undefined) {
+          for (let index = 0; index < built.length; index++) {
+            resolveDefinition(built[index]);
+          }
+        }
+      }
+    }
   }
   return { isWide };
 };
@@ -782,18 +982,6 @@ export const checkPlainModule = (
     }
     return found;
   };
-  const getCalleeParams = (callee: OperatorLevels) => {
-    const params = getBits(callee.params);
-    if (params === undefined) return undefined;
-    if (callee.constraints.size === 0) return params;
-    for (const [name, level] of callee.constraints) {
-      const bit = getBit(name);
-      if (bit === undefined) return undefined;
-      constrained |= 1 << bit;
-      maxima[bit] = Math.min(maxima[bit], level);
-    }
-    return params;
-  };
   const isPlainCallee = (callee: OperatorLevels) =>
     callee.level === 0 &&
     callee.isCorrect &&
@@ -855,8 +1043,31 @@ export const checkPlainModule = (
       callee.nonLeibnizParams.size === 0 &&
       callee.appliedParams === undefined;
     if (!isSimpleCallee) {
-      const calleeParams = getCalleeParams(callee);
-      const all = getBits(callee.allParams);
+      let hasSameParams = callee.params.size === callee.allParams.size;
+      let remainingConstraints = callee.constraints.size;
+      if (callee.params.size > 0) {
+        for (const name of callee.params) {
+          const bit = getBit(name);
+          if (bit === undefined) return undefined;
+          const mask = 1 << bit;
+          params |= mask;
+          hasSameParams &&= callee.allParams.has(name);
+          if (remainingConstraints === 0) continue;
+          const maximum = callee.constraints.get(name);
+          if (maximum === undefined) continue;
+          constrain(mask, maximum);
+          remainingConstraints--;
+        }
+      }
+      if (remainingConstraints > 0) {
+        for (const [name, maximum] of callee.constraints) {
+          if (callee.params.has(name)) continue;
+          const bit = getBit(name);
+          if (bit === undefined) return undefined;
+          constrain(1 << bit, maximum);
+        }
+      }
+      const all = hasSameParams ? params : getBits(callee.allParams);
       const nonLeibniz = getBits(callee.nonLeibnizParams);
       let calleeApplied = 0;
       if (callee.appliedParams !== undefined && callee.appliedParams.size > 0) {
@@ -867,13 +1078,10 @@ export const checkPlainModule = (
           calleeApplied |= 1 << bit;
         }
       }
-      if (calleeParams === undefined || all === undefined || nonLeibniz === undefined) {
-        return undefined;
-      }
-      params = calleeParams;
+      if (all === undefined || nonLeibniz === undefined) return undefined;
       allParams = all;
       nonLeibnizParams = nonLeibniz;
-      applied = callee.appliedParams === undefined ? calleeParams : calleeApplied;
+      applied = callee.appliedParams === undefined ? params : calleeApplied;
       isApplied = callee.appliedParams !== undefined;
     }
     for (let index = 0; index < operands.length; index++) {

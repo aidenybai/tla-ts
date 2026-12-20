@@ -24,7 +24,7 @@ import {
   type SourceRange,
   type TuplePattern,
 } from "./ast";
-import { getKindString } from "./builtins";
+import { getJavaFailure, getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -90,6 +90,7 @@ import {
 import {
   contextualApplications,
   frameSubstitutions,
+  getSubstitutedOccurrence,
   isCalledCopy,
   substitutedExpressions,
   substitutionFrames,
@@ -409,7 +410,9 @@ export interface Environment {
   originalNames: ReadonlyMap<string, string>;
   variableLocations: SourceLocation[];
   facts: DefinitionFacts;
-  narrowDefinitions: Pick<ReadonlySet<Definition>, "has">;
+  narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
+    readonly hasModule?: (moduleName: string) => boolean;
+  };
   startupValues: (Value | undefined)[];
   preparedStartup: (ReadonlyMap<Definition, Value> | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
@@ -440,6 +443,8 @@ export interface Environment {
   unchangedWrappers: WeakMap<Expression, Expression>;
   enabledUnchangedWrappers: WeakMap<Expression, Expression>;
   isCodeGenerationAllowed: boolean;
+  programCodeCacheKey?: string;
+  recordedStartupIds?: number[];
   callStack?: CallStack;
   coverage?: Coverage;
 }
@@ -579,7 +584,7 @@ export const createJunctionError = (
     range.start.column === expression.location.column;
   if (isBulleted || !range) {
     return new TlaEvaluationError(
-      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(expression.operands[index])}`,
+      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(getSubstitutedOccurrence(expression.operands[index]) ?? expression.operands[index])}`,
     );
   }
   const end = expression.prefixEnds?.[Math.max(index, 1) - 1] ?? range.end;
@@ -1528,6 +1533,7 @@ export const getStartupValue = (definition: Definition, environment: Environment
     const decoded = prepared.get(definition);
     if (decoded !== undefined) {
       environment.startupValues[definitionId] = decoded;
+      environment.recordedStartupIds?.push(definitionId);
       return decoded;
     }
   }
@@ -1576,6 +1582,7 @@ export const getDeferredValue = (
     const decoded = prepared.get(definition);
     if (decoded !== undefined) {
       environment.startupValues[definitionId] = decoded;
+      environment.recordedStartupIds?.push(definitionId);
       return decoded;
     }
   }
@@ -1856,6 +1863,7 @@ const evaluateAtStartup = (
   definitionId: number,
   environment: Environment,
   enumerateCompiled?: StartupEnumerator,
+  isOverride = false,
 ) => {
   if (
     definition.kind === "Operator" &&
@@ -1897,6 +1905,7 @@ const evaluateAtStartup = (
   markNormalized(value);
   environment.startupValues[definitionId] = value;
   environment.preparedStartup[definitionId] = undefined;
+  if (!isOverride) environment.recordedStartupIds?.push(definitionId);
   environment.releaseExportInput?.(definition);
 };
 
@@ -2043,7 +2052,13 @@ export const evaluateStartupDefinitions = (
         continue;
       }
       try {
-        evaluateAtStartup(definition, definitionId, environment, options.enumerateCompiled);
+        evaluateAtStartup(
+          definition,
+          definitionId,
+          environment,
+          options.enumerateCompiled,
+          entry.isOverride,
+        );
       } catch (error) {
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
@@ -2164,22 +2179,24 @@ export const isUnassigned = (state: State | undefined) => {
 
 const forceThunk = (thunk: Thunk, context: Context) => {
   const cache = thunk.cache;
-  const isUncached = context.isPrimed === true && !thunk.isReleased;
   const control = context.environment.runtime.evalControl;
-  const isCached =
-    !isUncached &&
+  if (
     cache !== undefined &&
     thunk.control === control &&
-    isStateWithin(context.state, thunk.state) &&
-    isStateWithin(context.next, thunk.next) &&
+    (thunk.isReleased || context.isPrimed !== true) &&
+    (context.state === thunk.state || isStateWithin(context.state, thunk.state)) &&
+    (context.next === thunk.next || isStateWithin(context.next, thunk.next)) &&
     // TLC builds the function again at each reference, and outside KeepLazy evaluates each element.
     !(
       thunk.isRebuilt &&
       !context.isKeepLazy &&
       typeof cache === "object" &&
       cache.kind === "LazyFunction"
-    );
-  if (isCached) return cache;
+    )
+  ) {
+    return cache;
+  }
+  const isUncached = context.isPrimed === true && !thunk.isReleased;
   const environment = context.environment;
   const coverage = environment.coverage;
   const node = coverage?.values.get(thunk);
@@ -2224,15 +2241,27 @@ const isReadCached = (binding: Binding | undefined, value: Value, context: Conte
     (binding.state === undefined || binding.state === context.state) &&
     (binding.next === undefined || binding.next === context.next));
 
-export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure => ({
-  kind: "Closure",
-  name: definition.name,
-  params: definition.params,
-  body: definition.body,
-  scope: undefined,
-  site: undefined,
-  definition,
-});
+class DefinitionClosure implements Closure {
+  readonly kind = "Closure" as const;
+  readonly name: string;
+  readonly params: OperatorParam[];
+  readonly scope: Scope | undefined = undefined;
+  readonly site: CodeSite | undefined = undefined;
+  readonly definition: Definition & { kind: "Operator" };
+
+  constructor(definition: Definition & { kind: "Operator" }) {
+    this.name = definition.name;
+    this.params = definition.params;
+    this.definition = definition;
+  }
+
+  get body(): Expression {
+    return this.definition.body;
+  }
+}
+
+export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure =>
+  new DefinitionClosure(definition);
 
 export const resolveGlobalOperator = (
   name: string,
@@ -3152,6 +3181,7 @@ const getTracedValue = (computed: Value, tracing: Environment): Value => {
 // Holds undefined, as a state's slots do, so V8 gives it the states' elements kind.
 export const NULL_STATE: State = [undefined];
 
+// Deviation from TLC: a prime inside a primed expression, which SANY lets through when TLC's PrintT(out) == TRUE levels it constant, reads a null state, and TLC throws a NullPointerException.
 export const toNextContext = (context: Context): Context => ({
   environment: context.environment,
   scope: context.scope,
@@ -3230,7 +3260,16 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      const value = getTracedValue(computed, environment);
+      const traced = getTracedValue(computed, environment);
+      // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
+      const value =
+        traced === computed &&
+        typeof computed === "object" &&
+        expression.kind === "Apply" &&
+        (expression.operator === "\\cap" || expression.operator === "\\") &&
+        expression.args.some((argument) => getChildValue(callStack, argument) === computed)
+          ? { ...computed }
+          : traced;
       const coverage = environment.coverage;
       if (
         coverage &&
@@ -3717,7 +3756,7 @@ export const compileArgumentScope = (
     }
     const binding: Binding = {
       kind: "Operator",
-      operator: { ...operator, site: createCodeSite(operator.body) },
+      operator: { ...operator, body: operator.body, site: createCodeSite(operator.body) },
     };
     return () => binding;
   });
@@ -4196,11 +4235,17 @@ const compileCoveredBuiltin = (
   ) {
     const set = getEvaluator(args[0], environment);
     const isFinite = builtin.evaluateUnary;
+    const signature = builtin.signature;
     return (context) => {
       const value = set(context);
-      const result = isFinite(value);
-      chargeIsFinite(coverage, value);
-      return result;
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        chargeIsFinite(coverage, value);
+      } catch (error) {
+        // TLC's UnionValue#isFinite charges each set it draws, also the one that fails inside MethodValue.
+        throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
+      }
+      return isFinite(value);
     };
   }
   if (
