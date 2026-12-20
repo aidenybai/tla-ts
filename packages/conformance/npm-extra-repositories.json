@@ -4103,5 +4103,35 @@
     "name": "vega-statistics",
     "repository": "https://github.com/vega/vega.git",
     "commit": "b9fb458657e25dce6891c6968a0c62275dd69c59"
+  },
+  {
+    "name": "@stdlib/stats-incr-ewvariance",
+    "repository": "https://github.com/stdlib-js/stats-incr-ewvariance.git",
+    "commit": "cc924ec13bf5e04d7f0f280b3b4f0f6db552e7e2"
+  },
+  {
+    "name": "@stdlib/stats-strided-sstdevpn",
+    "repository": "https://github.com/stdlib-js/stats-strided-sstdevpn.git",
+    "commit": "0aa3e0e97cce32b31d722e12f151253f871b13e7"
+  },
+  {
+    "name": "@stdlib/stats-strided-dmaxabssorted",
+    "repository": "https://github.com/stdlib-js/stats-strided-dmaxabssorted.git",
+    "commit": "ac7623b779a58d92c756581b0d1dfa84e26fc34d"
+  },
+  {
+    "name": "@stdlib/stats-strided-dsemwd",
+    "repository": "https://github.com/stdlib-js/stats-strided-dsemwd.git",
+    "commit": "a8271c30e6f13eeb84594155e3fa50b9cdccc81a"
+  },
+  {
+    "name": "@thi.ng/transducers-stats",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@tidyjs/tidy",
+    "repository": "https://github.com/pbeshai/tidy.git",
+    "commit": "2ba22c8235e112e8394496179d2d854043d7a998"
   }
 ]

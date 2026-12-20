@@ -263539,6 +263539,427 @@ const STUDIES_47: NpmStudy[] = [
   },
 ];
 
+const STUDIES_48: NpmStudy[] = [
+  {
+    name: "simple-statistics",
+    bundle: "browser",
+    version: "8.0.0",
+    slug: "simple-statistics-skewness-symmetric-times",
+    file: "src/sample_skewness.js",
+    line: 38,
+    project: "Simple Statistics",
+    title: "Six evenly spaced timestamps showed negative skewness",
+    summary:
+      "`sampleSkewness([1700000000000000, 1700000000000001, 1700000000000002, 1700000000000003, 1700000000000004, 1700000000000005], true)` returned `-0.42844683456203114`. The symmetric sample has skewness `0`.",
+    example:
+      "A sensor logs six events a microsecond apart. Each timestamp has a partner equally far from the center on the opposite side, so their cubes cancel in the [documented third central moment](https://github.com/simple-statistics/simple-statistics/blob/cc130a5adac67d13fe775d98739b6692aaee379a/src/sample_skewness.js#L4-L25). Subtracting the first timestamp gives the correct zero. [Issue 919](https://github.com/simple-statistics/simple-statistics/issues/919) concerns overflow. Here all intermediate results stay finite.",
+    cause:
+      "The sum of the six timestamps rounded up before division, shifting the computed mean by a quarter of a microsecond. Cubing deviations around that point made the left side look heavier. The patch tracks the sum of the deviations and translates the second and third moments by the remaining mean error.",
+    action: "epochTimes()",
+    observation: "result",
+    actual: "-0.42844683456203114",
+    expected: "0",
+    invariant: "symmetricTimes",
+    property:
+      "`epochTimes` measures biased skewness in microseconds since the epoch. `elapsedTimes` measures the same events relative to the first. `symmetricTimes` requires zero skewness for either origin.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <epochTimes>\n/\\ tested = TRUE\n/\\ result = "-0.42844683456203114"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { default as sampleSkewness } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const epochTimes = () => {\n  tested = true;\n  result = String(sampleSkewness([1700000000000000, 1700000000000001, 1700000000000002, 1700000000000003, 1700000000000004, 1700000000000005], true));\n  expected = "0";\n};\n\nexport const elapsedTimes = () => {\n  tested = true;\n  result = String(sampleSkewness([0, 1, 2, 3, 4, 5], true));\n  expected = "0";\n};\n\nexport const symmetricTimes = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/sample_skewness.js b/src/sample_skewness.js\nindex dcbf4a0..0d331cb 100644\n--- a/src/sample_skewness.js\n+++ b/src/sample_skewness.js\n@@ -31,17 +31,24 @@ function sampleSkewness(x, biased = false) {\n \n     const meanValue = mean(x);\n     let tempValue;\n+    let sumDeviations = 0;\n     let sumSquaredDeviations = 0;\n     let sumCubedDeviations = 0;\n \n     for (let i = 0; i < x.length; i++) {\n         tempValue = x[i] - meanValue;\n+        sumDeviations += tempValue;\n         sumSquaredDeviations += tempValue * tempValue;\n         sumCubedDeviations += tempValue * tempValue * tempValue;\n     }\n \n     const n = x.length;\n \n+    // Recenter the moments by the mean residual left by rounding.\n+    const shift = sumDeviations / n;\n+    sumCubedDeviations -= shift * (3 * sumSquaredDeviations - 2 * shift * sumDeviations);\n+    sumSquaredDeviations -= shift * sumDeviations;\n+\n     if (biased) {\n         // The population moments, without Bessel's correction: the biased\n         // coefficient is the third central moment over the second raised\n",
+  },
+  {
+    name: "@stdlib/stats-incr-ewvariance",
+    dependencies: ["@stdlib/assert-is-nonnegative-number@0.2.3", "@stdlib/string-format@0.2.3"],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-ewvariance-missing-initial-reading",
+    file: "lib/main.js",
+    line: 80,
+    project: "@stdlib/stats-incr-ewvariance",
+    title: "Exponentially weighted variance started at zero for a missing first reading",
+    summary:
+      "For `const a = increwvariance(0.5)`, both `a(NaN)` and the next call `a()` returned `0`. The documented missing value should persist as `NaN`.",
+    example:
+      "A monitor starts up before its first temperature reading arrives. The first sample is missing, yet querying the variance suggests the readings are steady. The [accumulator notes](https://github.com/stdlib-js/stats-incr-ewvariance/blob/cc924ec13bf5e04d7f0f280b3b4f0f6db552e7e2/README.md#L97-L128) say that every future call after a NaN must return NaN. A query without a new reading is one such call.",
+    cause:
+      "The first update stored the observation as the mean and unconditionally initialized the variance to zero. The patch initializes the variance to NaN when the first observation is NaN, leaving the usual zero start for numeric data.",
+    action: "missingFirst()",
+    observation: "result",
+    actual: "0,0",
+    expected: "NaN,NaN",
+    invariant: "missingVariancePersists",
+    property:
+      "`missingFirst` starts with a missing observation. `missingSecond` supplies a real observation before the gap. `missingVariancePersists` requires both the update and the following query to report NaN.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingFirst>\n/\\ tested = TRUE\n/\\ result = "0,0"\n/\\ expected = "NaN,NaN"',
+    states: 2,
+    model:
+      'import increwvariance from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingFirst = () => {\n  const a = increwvariance(0.5);\n  result = String(a(NaN)) + "," + String(a());\n  tested = true;\n  expected = "NaN,NaN";\n};\n\nexport const missingSecond = () => {\n  const a = increwvariance(0.5);\n  a(22);\n  result = String(a(NaN)) + "," + String(a());\n  tested = true;\n  expected = "NaN,NaN";\n};\n\nexport const missingVariancePersists = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 66ab6d5..00fd3d2 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -77,7 +77,7 @@ function increwvariance( alpha ) {\n \t\t}\n \t\tif ( s2 === void 0 ) {\n \t\t\tm = x;\n-\t\t\ts2 = 0.0;\n+\t\t\ts2 = ( x !== x ) ? NaN : 0.0;\n \t\t} else {\n \t\t\tr = x - m;\n \t\t\tincr = alpha * r;\n",
+  },
+  {
+    name: "@stdlib/stats-strided-sstdevpn",
+    dependencies: [
+      "@stdlib/math-base-special-sqrtf@0.2.2",
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/stats-strided-svariancepn@0.1.1",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.1.1",
+    slug: "stdlib-float32-deviation-infinite-variance",
+    file: "lib/ndarray.js",
+    line: 48,
+    project: "@stdlib/stats-strided-sstdevpn",
+    title: "A finite float32 standard deviation became infinite when its variance overflowed",
+    summary:
+      "`sstdevpn(2, 0, new Float32Array([0, 2 ** 65]), 1)` returned `Infinity`. The population standard deviation is exactly `2 ** 64`.",
+    example:
+      "Two samples contain zero and 2⁶⁵ particles. Both counts lie exactly 2⁶⁴ particles from their mean. The [population standard deviation](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/README.md#L40-L55) therefore equals 2⁶⁴. The [population test](https://github.com/stdlib-js/stats-strided-sstdevpn/blob/0aa3e0e97cce32b31d722e12f151253f871b13e7/test/test.ndarray.js#L46-L59) takes the square root before rounding the result to single precision.",
+    cause:
+      "The JavaScript routine asks for a float32 variance and then takes its square root. The variance of these counts is 2¹²⁸, beyond the float32 range. When the variance is positive infinity, the patch recomputes the mean and squared deviations in JavaScript number precision and rounds only after taking the square root.",
+    action: "highCount()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "18446744073709552000",
+    invariant: "deviationIsHalfCount",
+    property:
+      "`highCount` and `lowerCount` each pair zero with a power of two. `deviationIsHalfCount` checks that the deviation equals half the larger count at each scale.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <highCount>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "18446744073709552000"',
+    states: 3,
+    model:
+      'import sstdevpn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const highCount = () => {\n  tested = true;\n  result = String(sstdevpn(2, 0, new Float32Array([0, 2 ** 65]), 1));\n  expected = "18446744073709552000";\n};\n\nexport const lowerCount = () => {\n  tested = true;\n  result = String(sstdevpn(2, 0, new Float32Array([0, 2 ** 63]), 1));\n  expected = "4611686018427388000";\n};\n\nexport const deviationIsHalfCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 843aff7..802de26 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -45,7 +45,26 @@ var sqrtf = require( '@stdlib/math-base-special-sqrtf' );\n * // returns 2.5\n */\n function sstdevpn( N, correction, x, strideX, offsetX ) {\n-\treturn sqrtf( svariancepn( N, correction, x, strideX, offsetX ) );\n+\tvar v = svariancepn( N, correction, x, strideX, offsetX );\n+\tvar mean;\n+\tvar d;\n+\tvar i;\n+\n+\tif ( v !== Infinity ) {\n+\t\treturn sqrtf( v );\n+\t}\n+\t// A finite standard deviation can have a variance outside the float32 range.\n+\tmean = 0.0;\n+\tfor ( i = 0; i < N; i++ ) {\n+\t\tmean += x[ offsetX+(i*strideX) ];\n+\t}\n+\tmean /= N;\n+\tv = 0.0;\n+\tfor ( i = 0; i < N; i++ ) {\n+\t\td = x[ offsetX+(i*strideX) ] - mean;\n+\t\tv += d * d;\n+\t}\n+\treturn Math.fround( Math.sqrt( v / (N-correction) ) );\n }\n \n \n",
+  },
+  {
+    name: "@stdlib/stats-strided-dmaxabssorted",
+    dependencies: [
+      "@stdlib/math-base-assert-is-nan@0.2.2",
+      "@stdlib/math-base-special-abs@0.2.3",
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-sorted-absolute-maximum-negative",
+    file: "lib/ndarray.js",
+    line: 54,
+    project: "@stdlib/stats-strided-dmaxabssorted",
+    title: "The maximum absolute value of a single negative reading stayed negative",
+    summary:
+      "`dmaxabssorted(1, new Float64Array([-3]), 1)` returned `-3`. The absolute value is `3`.",
+    example:
+      "A gauge reads three degrees below target. Its largest deviation in magnitude is three degrees, just as it would be three degrees above target. The [maximum absolute value examples](https://github.com/stdlib-js/stats-strided-dmaxabssorted/blob/ac7623b779a58d92c756581b0d1dfa84e26fc34d/README.md#L72-L92) show that negative readings produce positive magnitudes. The [singleton test](https://github.com/stdlib-js/stats-strided-dmaxabssorted/blob/ac7623b779a58d92c756581b0d1dfa84e26fc34d/test/test.ndarray.js#L105-L115) covers only a positive reading.",
+    cause:
+      "The shortcut for a single location returns a signed array value and skips the absolute value calculation. The patch takes the absolute value of the selected reading at the starting index.",
+    action: "belowTarget()",
+    observation: "result",
+    actual: "-3",
+    expected: "3",
+    invariant: "maximumIsMagnitude",
+    property:
+      "`belowTarget` and `aboveTarget` pass one deviation of equal magnitude with opposite signs. `maximumIsMagnitude` requires both results to be 3.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <belowTarget>\n/\\ tested = TRUE\n/\\ result = "-3"\n/\\ expected = "3"',
+    states: 2,
+    model:
+      'import dmaxabssorted from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const belowTarget = () => {\n  tested = true;\n  result = String(dmaxabssorted(1, new Float64Array([-3]), 1));\n  expected = "3";\n};\n\nexport const aboveTarget = () => {\n  tested = true;\n  result = String(dmaxabssorted(1, new Float64Array([3]), 1));\n  expected = "3";\n};\n\nexport const maximumIsMagnitude = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 5e6284b..fad7b75 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -51,7 +51,7 @@ function dmaxabssorted( N, x, strideX, offsetX ) {\n \t\treturn NaN;\n \t}\n \tif ( N === 1 || strideX === 0 ) {\n-\t\treturn x[ 0 ];\n+\t\treturn abs( x[ offsetX ] );\n \t}\n \tv1 = x[ offsetX ];\n \tv2 = x[ offsetX + ( ( N - 1 ) * strideX ) ];\n",
+  },
+  {
+    name: "@stdlib/stats-strided-dsemwd",
+    dependencies: [
+      "@stdlib/math-base-special-sqrt@0.2.3",
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/stats-strided-dvariancewd@0.1.1",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.1.1",
+    slug: "stdlib-standard-error-underflow",
+    file: "lib/ndarray.js",
+    line: 48,
+    project: "@stdlib/stats-strided-dsemwd",
+    title: "Dividing a positive variance by four erased the standard error",
+    summary:
+      "With `a = 2 ** -537`, `dsemwd(4, 0, new Float64Array([a, -a, -a, a]), 1)` returned `0`. The standard error is `1.1113793747425387e-162`.",
+    example:
+      "A numerical simulation scales four equal and opposite residuals by a power of two. Their mean is zero and their population standard deviation equals the scale. The [standard error formula](https://github.com/stdlib-js/stats-strided-dsemwd/blob/a8271c30e6f13eeb84594155e3fa50b9cdccc81a/README.md#L40-L55) divides this by the square root of four. The [population test](https://github.com/stdlib-js/stats-strided-dsemwd/blob/a8271c30e6f13eeb84594155e3fa50b9cdccc81a/test/test.ndarray.js#L45-L58) also takes the square root before dividing. Both the scale and its half are exactly representable.",
+    cause:
+      "Welford's algorithm returns the smallest positive double as the variance here. Dividing that number by four rounds it to zero before the square root. If a positive variance vanishes in this division, the JavaScript patch takes its square root first and divides by the square root of the count. The optional native implementation is unchanged.",
+    action: "tinyResiduals()",
+    observation: "result",
+    actual: "0",
+    expected: "1.1113793747425387e-162",
+    invariant: "errorIsHalfScale",
+    property:
+      "`tinyResiduals` and `unitResiduals` use the same signs at two scales. `errorIsHalfScale` checks that the reported standard error is half the magnitude of each reading.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <tinyResiduals>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1.1113793747425387e-162"',
+    states: 3,
+    model:
+      'import dsemwd from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const tinyResiduals = () => {\n  tested = true;\n  result = String(dsemwd(4, 0, new Float64Array([2 ** -537, -(2 ** -537), -(2 ** -537), 2 ** -537]), 1));\n  expected = "1.1113793747425387e-162";\n};\n\nexport const unitResiduals = () => {\n  tested = true;\n  result = String(dsemwd(4, 0, new Float64Array([1, -1, -1, 1]), 1));\n  expected = "0.5";\n};\n\nexport const errorIsHalfScale = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 709b2d0..1d628a7 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -45,7 +45,12 @@ var sqrt = require( '@stdlib/math-base-special-sqrt' );\n * // returns 1.25\n */\n function dsemwd( N, correction, x, strideX, offsetX ) {\n-\treturn sqrt( dvariancewd( N, correction, x, strideX, offsetX ) / N );\n+\tvar v = dvariancewd( N, correction, x, strideX, offsetX );\n+\tvar q = v / N;\n+\tif ( q === 0.0 && v > 0.0 ) {\n+\t\treturn sqrt( v ) / sqrt( N );\n+\t}\n+\treturn sqrt( q );\n }\n \n \n",
+  },
+  {
+    name: "@thi.ng/dsp",
+    bundle: "browser",
+    version: "4.7.125",
+    slug: "thi-ng-dsp-zero-factor-decay",
+    file: "packages/dsp/src/mul.ts",
+    line: 33,
+    project: "@thi.ng/dsp",
+    title: "A zero decay factor turned every sample into NaN",
+    summary: "`mul(0, 0.75).take(3)` returned `[NaN, NaN, NaN]` instead of `[0.75, 0, 0]`.",
+    example:
+      "A percussion envelope starts at 0.75 and multiplies each successive level by a decay factor. Setting it to zero should leave one audible sample followed by silence. The [multiplication rule](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/mul.ts#L5-L16) accepts a numeric factor and start value. The package also lists this generator under [exponential gain and decay](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/README.md#L210-L215).",
+    cause:
+      "Reset divides the start by the factor to reconstruct a previous sample. With a zero factor the first multiplication uses infinity times zero. The patch emits the start directly on the first call, including after reset. It preserves the initial readback for nonzero factors and avoids division for zero.",
+    action: "zeroDecay()",
+    observation: "result",
+    actual: "NaN,NaN,NaN",
+    expected: "0.75,0,0",
+    invariant: "samplesFollowDecay",
+    property:
+      "`zeroDecay` and `halfDecay` request the first three samples starting at 0.75. `samplesFollowDecay` checks the full sequence against repeated multiplication by zero or one half.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroDecay>\n/\\ tested = TRUE\n/\\ result = "NaN,NaN,NaN"\n/\\ expected = "0.75,0,0"',
+    states: 3,
+    model:
+      'import { mul } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroDecay = () => {\n  tested = true;\n  result = mul(0, 0.75).take(3).join(",");\n  expected = "0.75,0,0";\n};\n\nexport const halfDecay = () => {\n  tested = true;\n  result = mul(0.5, 0.75).take(3).join(",");\n  expected = "0.75,0.375,0.1875";\n};\n\nexport const samplesFollowDecay = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dsp/src/mul.ts b/packages/dsp/src/mul.ts\nindex b0c644c..7bb9a6c 100644\n--- a/packages/dsp/src/mul.ts\n+++ b/packages/dsp/src/mul.ts\n@@ -16,6 +16,8 @@ export const mul = (factor?: number, start?: number, clamp?: number) =>\n \tnew Mul(factor, start, clamp);\n \n export class Mul extends AGen<number> implements ICopy<Mul>, IReset {\n+\tprotected _fresh = true;\n+\n \tconstructor(\n \t\tprotected _factor = 1,\n \t\tprotected _start = 1,\n@@ -30,12 +32,17 @@ export class Mul extends AGen<number> implements ICopy<Mul>, IReset {\n \t}\n \n \treset() {\n-\t\tthis._val = this._start / this._factor;\n+\t\tthis._fresh = true;\n+\t\tthis._val = this._factor === 0 ? this._start : this._start / this._factor;\n \t\treturn this;\n \t}\n \n \tnext() {\n-\t\tlet v = this._val * this._factor;\n+\t\tif (this._fresh) {\n+\t\t\tthis._fresh = false;\n+\t\t\treturn (this._val = this._start);\n+\t\t}\n+\t\tconst v = this._val * this._factor;\n \t\treturn (this._val =\n \t\t\tthis._clamp !== undefined\n \t\t\t\t? this._start < this._clamp\n",
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    entry: "packages/math/src/fraction.ts",
+    version: "5.15.18",
+    slug: "thi-ng-math-lcm-fractional-period",
+    file: "packages/math/src/fraction.ts",
+    line: 41,
+    project: "@thi.ng/math",
+    title: "lcm returned a fractional tick count",
+    summary:
+      "`lcm(100000001, 200000002)` returned `200000001.99999997`. The second period is exactly twice the first, so the result should be `200000002`.",
+    example:
+      "Two timers fire every 100000001 and 200000002 nanoseconds. Their [least common multiple](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/fraction.ts#L26-L41) gives the first tick when they fire together. Rounding the reported time down to an integer would schedule that tick one nanosecond early.",
+    cause:
+      "The product of the two periods exceeds the range of exactly representable integers even though the result fits. The patch divides one period by the greatest common divisor before multiplying by the other.",
+    action: "nestedPeriods()",
+    observation: "result",
+    actual: "200000001.99999997",
+    expected: "200000002",
+    invariant: "firstCommonTick",
+    property:
+      "`nestedPeriods` uses a pair of timers where the longer period is a multiple of the shorter one. `overlappingPeriods` checks 12 and 18 ticks. `firstCommonTick` requires the first shared tick for both pairs.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nestedPeriods>\n/\\ tested = TRUE\n/\\ result = "200000001.99999997"\n/\\ expected = "200000002"',
+    states: 3,
+    model:
+      'import { lcm } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nestedPeriods = () => {\n  tested = true;\n  result = String(lcm(100000001, 200000002));\n  expected = "200000002";\n};\n\nexport const overlappingPeriods = () => {\n  tested = true;\n  result = String(lcm(12, 18));\n  expected = "36";\n};\n\nexport const firstCommonTick = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/math/src/fraction.ts b/packages/math/src/fraction.ts\nindex 6f0d355..fc78258 100644\n--- a/packages/math/src/fraction.ts\n+++ b/packages/math/src/fraction.ts\n@@ -38,7 +38,7 @@ export const gcd: FnN2 = (a, b) => {\n export const lcm: FnN2 = (a, b) => {\n \tif (!Number.isFinite(a) || !Number.isFinite(b))\n \t\tthrow new Error("both inputs must be finite");\n-\treturn a && b ? Math.abs(a * b) / gcd(a, b) : 0;\n+\treturn a && b ? Math.abs((a / gcd(a, b)) * b) : 0;\n };\n \n /**\n',
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    entry: "packages/math/src/extrema.ts",
+    version: "5.15.18",
+    slug: "thi-ng-math-maxima-indices-valleys",
+    file: "packages/math/src/extrema.ts",
+    line: 98,
+    project: "@thi.ng/math",
+    title: "maximaIndices reported valleys instead of peaks",
+    summary:
+      "`[...maximaIndices([1, 5, 2, 6, 1])]` returned `[2]`. The local peaks are at indices `[1, 3]`.",
+    example:
+      "A sound meter recorded five levels. To mark the two loudest local peaks, the [maximaIndices contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/extrema.ts#L88-L98) calls for the positions of 5 and 6. The iterator marked the quiet sample between them.",
+    cause:
+      "`maximaIndices` passed `minimaIndex` to the shared iterator. The patch supplies `maximaIndex`, which checks that both neighbors are smaller.",
+    action: "twoPeaks()",
+    observation: "result",
+    actual: "[2]",
+    expected: "[1,3]",
+    invariant: "peaksMatchNeighbors",
+    property:
+      "`twoPeaks` and `steadyRise` collect the indices from an alternating series and an increasing series. `peaksMatchNeighbors` requires exactly the two peak positions in the first case and no positions in the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoPeaks>\n/\\ tested = TRUE\n/\\ result = "[2]"\n/\\ expected = "[1,3]"',
+    states: 3,
+    model:
+      'import { maximaIndices } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoPeaks = () => {\n  tested = true;\n  result = JSON.stringify([...maximaIndices([1, 5, 2, 6, 1])]);\n  expected = "[1,3]";\n};\n\nexport const steadyRise = () => {\n  tested = true;\n  result = JSON.stringify([...maximaIndices([1, 2, 3, 4])]);\n  expected = "[]";\n};\n\nexport const peaksMatchNeighbors = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/math/src/extrema.ts b/packages/math/src/extrema.ts\nindex fb1a1eb..6024900 100644\n--- a/packages/math/src/extrema.ts\n+++ b/packages/math/src/extrema.ts\n@@ -95,4 +95,4 @@ export const minimaIndices = (values: number[], from = 0, to = values.length) =>\n  * @param to -\n  */\n export const maximaIndices = (values: number[], from = 0, to = values.length) =>\n-\tindices(minimaIndex, values, from, to);\n+\tindices(maximaIndex, values, from, to);\n",
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    entry: "packages/math/src/permutations.ts",
+    version: "5.15.18",
+    slug: "thi-ng-math-permutations-two-slots",
+    file: "packages/math/src/permutations.ts",
+    line: 33,
+    project: "@thi.ng/math",
+    title: "Counting ordered pairs from 200 choices returned NaN",
+    summary:
+      "`permutationsWithoutRep(200, 2)` returned `NaN`. There are `39800` ordered pairs of different items.",
+    example:
+      "A gallery has 200 images and two distinct slots on its front page. There are 200 choices for the first slot and 199 remaining for the second. The [permutation formula](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/permutations.ts#L22-L33) gives 39,800 layouts.",
+    cause:
+      "Both factorials overflow before the division, leaving infinity divided by infinity. The patch cancels the shared factors first and multiplies only the selected number of terms.",
+    action: "gallery()",
+    observation: "result",
+    actual: "NaN",
+    expected: "39800",
+    invariant: "orderedPairCount",
+    property:
+      "`gallery` and `smallAlbum` count ordered pairs from 200 and 5 choices. `orderedPairCount` requires the number of first choices times the number of remaining choices.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <gallery>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "39800"',
+    states: 3,
+    model:
+      'import { permutationsWithoutRep } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const gallery = () => {\n  tested = true;\n  result = String(permutationsWithoutRep(200, 2));\n  expected = "39800";\n};\n\nexport const smallAlbum = () => {\n  tested = true;\n  result = String(permutationsWithoutRep(5, 2));\n  expected = "20";\n};\n\nexport const orderedPairCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/math/src/permutations.ts b/packages/math/src/permutations.ts\nindex 41fe83d..e610431 100644\n--- a/packages/math/src/permutations.ts\n+++ b/packages/math/src/permutations.ts\n@@ -29,8 +29,12 @@ export const permutationsWithRep = (n: number, k: number) => n ** k;\n  * @param n number of choices\n  * @param k number of selected\n  */\n-export const permutationsWithoutRep = (n: number, k: number) =>\n-\tfactorial(n) / factorial(n - k);\n+export const permutationsWithoutRep = (n: number, k: number) => {\n+\tif (k < 0 || k > n) return factorial(n) / factorial(n - k);\n+\tlet res = 1;\n+\tfor (let i = 0; i < k; i++) res *= n - i;\n+\treturn res;\n+};\n \n /**\n  * Computes `(n + k - 1)! / (k! * (n - 1)!)`\n",
+  },
+  {
+    name: "@thi.ng/transducers-stats",
+    bundle: "browser",
+    entry: "packages/transducers-stats/src/mse.ts",
+    version: "2.2.76",
+    slug: "thi-ng-stats-mean-square-error",
+    file: "packages/transducers-stats/src/mse.ts",
+    line: 13,
+    project: "@thi.ng/transducers-stats",
+    title: "mse returned the sum of squared errors",
+    summary: "`mse([2, 4], 3)` returned `2`. Both squared errors are `1`, so their mean is `1`.",
+    example:
+      "A timing sensor reports two readings, 2 and 4 milliseconds. Each reading differs from the average by one millisecond. The [mse documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers-stats/src/mse.ts#L2-L8) promises a mean square error, so averaging the two squared differences should give one square millisecond.",
+    cause:
+      "`mse` accumulated the squares and returned the total. The patch divides by the number of samples for windows longer than one. It also removes the extra division from `sd` and `bollinger`, which previously normalized the sum themselves.",
+    action: "twoReadings()",
+    observation: "result",
+    actual: "2",
+    expected: "1",
+    invariant: "meanOfSquares",
+    property:
+      "`twoReadings` checks two equally distant readings and `steadyReadings` checks identical readings. `meanOfSquares` requires an error of one and zero respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoReadings>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "1"',
+    states: 3,
+    model:
+      'import { mse } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoReadings = () => {\n  tested = true;\n  result = String(mse([2, 4], 3));\n  expected = "1";\n};\n\nexport const steadyReadings = () => {\n  tested = true;\n  result = String(mse([2, 2, 2, 2], 2));\n  expected = "0";\n};\n\nexport const meanOfSquares = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers-stats/src/mse.ts b/packages/transducers-stats/src/mse.ts\nindex 05e95cc..d55cb52 100644\n--- a/packages/transducers-stats/src/mse.ts\n+++ b/packages/transducers-stats/src/mse.ts\n@@ -10,5 +10,5 @@ export const mse = (window: number[], mean: number) => {\n \tfor (let i = window.length - 1; i >= 0; i--) {\n \t\tsum += Math.pow(window[i] - mean, 2);\n \t}\n-\treturn sum;\n+\treturn window.length > 1 ? sum / window.length : sum;\n };\ndiff --git a/packages/transducers-stats/src/sd.ts b/packages/transducers-stats/src/sd.ts\nindex 4294940..6a373c2 100644\n--- a/packages/transducers-stats/src/sd.ts\n+++ b/packages/transducers-stats/src/sd.ts\n@@ -40,7 +40,7 @@ export function sd(...args: any[]): any {\n \t\tdrop(period - 1),\n \t\tmap(\n \t\t\t([window, mean]: [number[], number]) =>\n-\t\t\t\tMath.sqrt(mse(window, mean) / period) * scale\n+\t\t\t\tMath.sqrt(mse(window, mean)) * scale\n \t\t)\n \t);\n }\ndiff --git a/packages/transducers-stats/src/bollinger.ts b/packages/transducers-stats/src/bollinger.ts\nindex 2901ba9..2a7cf51 100644\n--- a/packages/transducers-stats/src/bollinger.ts\n+++ b/packages/transducers-stats/src/bollinger.ts\n@@ -54,7 +54,7 @@ export function bollinger(...args: any[]): any {\n \t\tmultiplex(partition(period, 1), sma(period)),\n \t\tdrop(period - 1),\n \t\tmap(([window, mean]: [number[], number]) => {\n-\t\t\tconst std = Math.sqrt(mse(window, mean) / period) * sd;\n+\t\t\tconst std = Math.sqrt(mse(window, mean)) * sd;\n \t\t\tconst min = mean - std;\n \t\t\tconst max = mean + std;\n \t\t\tconst pb = (window[period - 1] - min) / (max - min);\n",
+  },
+  {
+    name: "@tidyjs/tidy",
+    dependencies: ["d3-array@2.12.1"],
+    bundle: "browser",
+    version: "2.6.1",
+    slug: "tidyjs-distinct-repeated-key",
+    file: "packages/tidy/src/distinct.ts",
+    line: 41,
+    project: "Tidy.js",
+    title: "A repeated key made distinct count two days as one",
+    summary:
+      '`distinct(["site", "day", "site"])([{site: 1, day: 1}, {site: 1, day: 2}]).length` returned `1`. There were `2` different days.',
+    example:
+      "A dashboard counts days with readings at each site. The report includes site and day by default, and the user also selects site as a grouping field. The [distinct documentation](https://github.com/pbeshai/tidy/blob/2ba22c8235e112e8394496179d2d854043d7a998/packages/tidy/genai-docs/api-core.md#L219-L230) says duplicates match on the specified keys. Repeating site in the combined list still leaves two different days.",
+    cause:
+      "`distinct` compared each key with the name of the last key to decide when to stop. The first site field matched that name, so day was never compared. The patch tests the position of the key instead.",
+    action: "combinedKeys()",
+    observation: "result",
+    actual: "1",
+    expected: "2",
+    invariant: "twoDays",
+    property:
+      "`combinedKeys` counts distinct rows after combining two overlapping lists of fields. `baseKeys` uses site and day once each. `twoDays` requires both counts to be two.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <combinedKeys>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { distinct } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const combinedKeys = () => {\n  tested = true;\n  result = String(distinct(["site", "day", "site"])([{site: 1, day: 1}, {site: 1, day: 2}]).length);\n  expected = "2";\n};\n\nexport const baseKeys = () => {\n  tested = true;\n  result = String(distinct(["site", "day"])([{site: 1, day: 1}, {site: 1, day: 2}]).length);\n  expected = "2";\n};\n\nexport const twoDays = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/tidy/src/distinct.ts b/packages/tidy/src/distinct.ts\nindex 803f54e..2dcef53 100644\n--- a/packages/tidy/src/distinct.ts\n+++ b/packages/tidy/src/distinct.ts\n@@ -28,17 +28,18 @@ export function distinct<T extends object>(\n     // and arbitrary value.\n     const rootMap = new Map();\n     const distinctItems: T[] = [];\n-    const lastKey = keys[keys.length - 1];\n+    const lastIndex = keys.length - 1;\n     for (const item of items) {\n       let map = rootMap;\n       let hasItem = false;\n \n       // go through each key to find out if we have it\n-      for (const key of keys) {\n+      for (let i = 0; i <= lastIndex; i++) {\n+        const key = keys[i];\n         const mapItemKey =\n           typeof key === 'function' ? key(item) : item[key as keyof T];\n         // last key, check if we already added it\n-        if (key === lastKey) {\n+        if (i === lastIndex) {\n           hasItem = map.has(mapItemKey);\n           if (!hasItem) {\n             distinctItems.push(item);\n",
+  },
+  {
+    name: "@tidyjs/tidy",
+    dependencies: ["d3-array@2.12.1"],
+    bundle: "browser",
+    version: "2.6.1",
+    slug: "tidyjs-flat-group-counts",
+    file: "packages/tidy/src/groupBy.ts",
+    line: 557,
+    project: "Tidy.js",
+    title: "Flattening grouped counts left the entries array empty",
+    summary:
+      '`groupBy(["site", "day"], [], groupBy.levels({levels: ["entries", "object"], flat: true, mapLeaves: g => g.length}))([{site: 1, day: 1}, {site: 1, day: 2}]).length` returned `0`. The two site and day pairs should produce `2` entries.',
+    example:
+      "A site recorded one observation on each of two days. A dashboard normally shows entries by site with daily counts nested inside. The [levels API](https://github.com/pbeshai/tidy/blob/2ba22c8235e112e8394496179d2d854043d7a998/packages/tidy/genai-docs/api-grouping.md#L307-L318) also accepts [flat export](https://github.com/pbeshai/tidy/blob/2ba22c8235e112e8394496179d2d854043d7a998/packages/tidy/genai-docs/api-grouping.md#L355-L363) to put the counts at one level. Iterating the exported array yielded neither day.",
+    cause:
+      "Flattening skipped creation of the inner object but still used its writer. That attached the counts as named properties `1/1` and `1/2` on the outer array. The patch uses the outer format to append entries when exporting a single level.",
+    action: "flattenNested()",
+    observation: "result",
+    actual: "0",
+    expected: "2",
+    invariant: "bothCountsVisible",
+    property:
+      "`flattenNested` flattens an entries and object configuration. `entriesOnly` uses entries throughout. `bothCountsVisible` requires the flattened array to contain two entries in each action.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <flattenNested>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { groupBy } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const flattenNested = () => {\n  tested = true;\n  result = String(groupBy(["site", "day"], [], groupBy.levels({levels: ["entries", "object"], flat: true, mapLeaves: g => g.length}))([{site: 1, day: 1}, {site: 1, day: 2}]).length);\n  expected = "2";\n};\n\nexport const entriesOnly = () => {\n  tested = true;\n  result = String(groupBy(["site", "day"], [], groupBy.levels({levels: ["entries"], flat: true, mapLeaves: g => g.length}))([{site: 1, day: 1}, {site: 1, day: 2}]).length);\n  expected = "2";\n};\n\nexport const bothCountsVisible = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/tidy/src/groupBy.ts b/packages/tidy/src/groupBy.ts\nindex 61db4b4..3afe908 100644\n--- a/packages/tidy/src/groupBy.ts\n+++ b/packages/tidy/src/groupBy.ts\n@@ -554,7 +554,8 @@ function exportLevels<T extends object>(\n     values: T[],\n     level: number\n   ) => {\n-    const levelSpec = levelSpecs[level] ?? levelSpecs[levelSpecs.length - 1];\n+    const levelSpec =\n+      levelSpecs[options.flat ? 0 : level] ?? levelSpecs[levelSpecs.length - 1];\n     levelSpec!.addLeaf(\n       parentGrouped,\n       keyFn(keys),\n",
+  },
+  {
+    name: "@tidyjs/tidy",
+    dependencies: ["d3-array@2.12.1"],
+    bundle: "browser",
+    version: "2.6.1",
+    slug: "tidyjs-lag-previous-average",
+    file: "packages/tidy/src/vector/lag.ts",
+    line: 25,
+    project: "Tidy.js",
+    title: "Lag divided the previous total by the current day number",
+    summary:
+      "`lag((d, i) => d.total / (i + 1))([{total: 8}, {total: 12}])[1]` returned `4`. The first day's average was `8`.",
+    example:
+      "A shop sold eight units on day one and reached twelve in total on day two. Its running daily average was eight on the first day. The [lag contract](https://github.com/pbeshai/tidy/blob/2ba22c8235e112e8394496179d2d854043d7a998/packages/tidy/genai-docs/api-vector.md#L90-L101) asks for the value one row back. With an indexed accessor, the previous total came from day one while the divisor came from day two. [PR 32](https://github.com/pbeshai/tidy/pull/32) added lag and [PR 63](https://github.com/pbeshai/tidy/pull/63) added accessor arguments.",
+    cause:
+      "`lag` retrieved the row at `i - n` but passed `i` as its index. The patch passes `i - n` so that the row and its index agree.",
+    action: "previousAverage()",
+    observation: "result",
+    actual: "4",
+    expected: "8",
+    invariant: "firstDayAverage",
+    property:
+      "`previousAverage` computes the previous running average from the total and row index. `previousTotal` reads the previous total by key. `firstDayAverage` requires both to equal eight because the first total spans just one day.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <previousAverage>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "8"',
+    states: 2,
+    model:
+      'import { lag } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const previousAverage = () => {\n  tested = true;\n  result = String(lag((d, i) => d.total / (i + 1))([{total: 8}, {total: 12}])[1]);\n  expected = "8";\n};\n\nexport const previousTotal = () => {\n  tested = true;\n  result = String(lag("total")([{total: 8}, {total: 12}])[1]);\n  expected = "8";\n};\n\nexport const firstDayAverage = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/tidy/src/vector/lag.ts b/packages/tidy/src/vector/lag.ts\nindex 700adfe..d8eba51 100644\n--- a/packages/tidy/src/vector/lag.ts\n+++ b/packages/tidy/src/vector/lag.ts\n@@ -22,7 +22,7 @@ export function lag<T extends object>(\n   return (items: T[]) => {\n     return items.map((_, i) => {\n       const lagItem = items[i - n];\n-      return lagItem == null ? defaultValue : keyFn(lagItem, i, items);\n+      return lagItem == null ? defaultValue : keyFn(lagItem, i - n, items);\n     });\n   };\n }\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -263587,6 +264008,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_45,
   ...STUDIES_46,
   ...STUDIES_47,
+  ...STUDIES_48,
   {
     name: "iconv-lite",
     version: "0.7.3",
