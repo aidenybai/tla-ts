@@ -1384,6 +1384,7 @@ export const frameModel = (
       const rest = getInner(typeArguments[0]);
       return rest && { kind: "function", keys: { kind: "number" }, rest };
     }
+    if (getKeyedValue(type) !== undefined) return TAGGED_SHAPE;
     const properties = checker.isTupleType(type)
       ? typeArguments.map((inner, position) => ({ key: String(position), type: inner }))
       : type.getProperties().map((property) => ({
@@ -1672,6 +1673,35 @@ export const frameModel = (
       .find((keys) => innerNames.every((name) => keys.some((place) => place.includes(name))));
   };
   const getTarget = (type: ts.Type) => type.aliasSymbol ?? type.getSymbol();
+  const getKeyedValue = (type: ts.Type) => {
+    if (type.getProperties().length > 0 || type.getCallSignatures().length > 0) return undefined;
+    const infos = checker.getIndexInfosOfType(type);
+    if (infos.length > 0) {
+      return infos.length === 1 && infos[0].keyType.flags & ts.TypeFlags.String
+        ? infos[0].type
+        : undefined;
+    }
+    const alias = type.aliasSymbol?.declarations?.find(isTypeAliasDeclaration);
+    if (alias === undefined) return undefined;
+    const mapped = alias.type;
+    if (!isMappedTypeNode(mapped) || mapped.nameType !== undefined) return undefined;
+    const parameters = alias.typeParameters ?? [];
+    const getArgument = (node: ts.TypeNode | undefined) => {
+      if (node === undefined || !isTypeReferenceNode(node) || !isIdentifier(node.typeName)) {
+        return undefined;
+      }
+      for (let position = 0; position < parameters.length; position++) {
+        if (parameters[position].name.text === node.typeName.text) {
+          return type.aliasTypeArguments?.[position];
+        }
+      }
+      return undefined;
+    };
+    const key = getArgument(mapped.typeParameter.constraint);
+    return key !== undefined && getListed(key).flags & ts.TypeFlags.String
+      ? getArgument(mapped.type)
+      : undefined;
+  };
   const getOwnTargets = (type: ts.Type) => [
     getTarget(type),
     ...(isTypeReference(type) ? [type.target.getSymbol()] : []),
@@ -2724,6 +2754,7 @@ export const frameModel = (
     ((type.flags & ts.TypeFlags.TypeParameter) !== 0 && getConstraint(type) === undefined) ||
     checker.isArrayType(type) ||
     getTypeName(type) === "Iterable" ||
+    getKeyedValue(type) !== undefined ||
     (isTypeReference(type) &&
       isTupleTarget(type.target) &&
       type.target.elementFlags.some((flag) => (flag & ts.ElementFlags.Required) === 0));
@@ -3123,6 +3154,24 @@ export const frameModel = (
           );
     if (search.props !== undefined && properties.length === 0) {
       return getUniform({ text: `{[${getBoundName("field")} \\in {} |-> TRUE]}`, size: 1 });
+    }
+    const keyedValue = getKeyedValue(type);
+    if (keyedValue !== undefined) {
+      const values = findSizedDomain(keyedValue, mask);
+      return mapRungs(mask, [values, RUNGS], (index, group): Domain | Infinite => {
+        const value = values[index];
+        if (isUnlisted(value)) return value;
+        const strings = STRING_VALUES.slice(0, RUNGS[index].length);
+        const keys = `{${strings.map(formatString).join(", ")}}`;
+        addAssumed(group, `string keys as ${keys}`);
+        const record = getBoundName("record");
+        const keySet = getBoundName("keys");
+        return {
+          text: `{[record |-> ${record}] : ${record} \\in UNION {[${keySet} -> (${value.text})] : ${keySet} \\in SUBSET ${keys}}}`,
+          size: (1 + value.size) ** strings.length,
+          isTagged: true,
+        };
+      });
     }
     const objectTypes = type.isIntersection() ? type.types : [type];
     const isRecord =

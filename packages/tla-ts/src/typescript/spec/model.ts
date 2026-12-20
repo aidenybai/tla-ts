@@ -1578,6 +1578,25 @@ const planModel = (
             ),
       );
     }
+    if (isTagged(domain, "record") && domain.kind === "SetMap") {
+      const records = domain.bounds[0].set;
+      if (
+        records.kind !== "Apply" ||
+        records.args[0].kind !== "SetMap" ||
+        records.args[0].expression.kind !== "FunctionSet"
+      ) {
+        return unsupported(domain, type);
+      }
+      const value = getConverter(records.args[0].expression.range);
+      return lowerAs(
+        define(
+          "Convert",
+          (name) =>
+            `${name}(s, x) ==\n  LET keyOrder == SetToSeq(DOMAIN x.record)\n      e == ${defineList(value.name)}(s, [i \\in DOMAIN keyOrder |-> x.record[keyOrder[i]]])\n  IN NewRecord(e.s, [i \\in DOMAIN keyOrder |-> <<Str(StringUnits(keyOrder[i])), e.args[i]>>])`,
+        ),
+        undefined,
+      );
+    }
     if (
       domain.kind === "Apply" &&
       domain.operator === "UNION" &&

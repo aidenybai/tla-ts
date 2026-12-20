@@ -2943,6 +2943,76 @@ export async function refuse(flag: boolean): Promise<void> {
     expect(result.stdout).toContain(`"compose throws: ${fault}"`);
   });
 
+  it("lists a string-keyed record as the records over the strings it samples", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "keys.ts"),
+      "export const firstKey = (self: Record<string, number>): string =>\n  Object.keys(self)[0].toUpperCase();\n",
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { firstKey } from "./keys.ts";\ntry {\n  firstKey({});\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["keys.ts"]);
+    expect(result.stdout).toContain('tla-ts calls firstKey with string keys as {"", "a", "b"}\n');
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"firstKey throws: ${fault}"`);
+  });
+
+  it("lists a string-keyed record in a union with a number", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "keys.ts"),
+      'export const size = (input: number | Record<string, 1>): number =>\n  typeof input === "number" ? input : Object.keys(input)[0].length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { size } from "./keys.ts";\ntry {\n  size({});\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'length')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["keys.ts"]);
+    expect(result.stdout).toContain('tla-ts calls size with string keys as {"", "a", "b"}\n');
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("skips a union of an iterable and a string-keyed record, whose values TLC can't compare", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "keys.ts"),
+      "export const count = (input: Iterable<1 | 2> | Record<string, 1 | 2>): number =>\n  Symbol.iterator in input ? [...input].length : Object.keys(input).length;\nexport const one = (value: 1 | 2): number => value;\n",
+    );
+    const result = runCli(directory, ["keys.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls no count: its parameter input takes values it can't list: Iterable<1 | 2> | Record<string, 1 | 2> mixes values that TLC can't compare, such as a string and a number\n",
+    );
+    expect(result.stdout).toContain("tla-ts checks 1 of the 2 functions that keys.ts exports");
+    expect(result.status).toBe(0);
+  });
+
+  it("lists a mapped type over a string type parameter as a string-keyed record", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "keyed.ts"),
+      "export type Keyed<K extends string, A> = { readonly [P in K]: A };\nexport const read = <K extends string>(self: Keyed<K, number>, key: K): string =>\n  self[key].toFixed();\n",
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { read } from "./keyed.ts";\ntry {\n  read({}, "a");\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["keyed.ts"]);
+    expect(result.stdout).toContain(
+      'tla-ts calls read with K := {"", "a", "b"}; string keys as {"", "a", "b"}\n',
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"read throws: ${fault}"`);
+  });
+
   describe("builds a value with a module's other factories where one of them always throws", () => {
     const writeModules = (most: number) => {
       const directory = copyFixtures("passing");
