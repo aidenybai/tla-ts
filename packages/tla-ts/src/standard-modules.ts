@@ -72,6 +72,7 @@ import {
   isEqualLikeTlc,
   createEnumeratedSet,
   createUnion,
+  createProductSet,
   EMPTY_SET,
   hasTypedModelValues,
   isEnumeratedSet,
@@ -155,6 +156,8 @@ export const CORE_OPERATORS: Builtin[] = [
       combineSets(operator, getValue(args, 0, operator), getValue(args, 1, operator), undefined),
     ),
   ),
+  // Deviation from TLC: a LET INSTANCE can substitute SANY's built-in \X, which has no definition for TLC to evaluate, so TLC throws a NullPointerException.
+  defineBinary("\\X", (left, right) => createProductSet([left, right], undefined)),
   defineOperator("SUBSET", 1, (args) => ({
     kind: "Subset",
     base: getValue(args, 0, "SUBSET"),
