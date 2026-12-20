@@ -914,24 +914,21 @@ const SERVICES: Service[] = [
       const strings = [...literals.arguments].filter((text) => text.length <= 40);
       if (strings.length > most || strings.length ** 2 > MOST_COMPARES) return undefined;
       const count = strings.length;
-      const signs = new Int8Array(count * count);
-      const ranks = strings.map((left, leftIndex) => {
-        let rank = 0;
-        for (let rightIndex = 0; rightIndex < count; rightIndex++) {
-          const sign = Math.sign(collator.compare(left, strings[rightIndex]));
-          signs[leftIndex * count + rightIndex] = sign;
-          if (sign > 0) rank += 1;
+      const order = Array.from({ length: count }, (_unused, index) => index);
+      order.sort((left, right) => collator.compare(strings[left], strings[right]));
+      const ranks = new Int32Array(count);
+      let rank = 0;
+      for (let pos = 0; pos < count; pos++) {
+        if (pos > 0) {
+          const comparison = collator.compare(strings[order[pos]], strings[order[pos - 1]]);
+          if (comparison < 0) return undefined;
+          if (comparison > 0) rank = pos;
         }
-        return rank;
-      });
-      const isConsistent = signs.every(
-        (sign, index) =>
-          sign === Math.sign(ranks[Math.floor(index / count)] - ranks[index % count]),
-      );
-      if (!isConsistent) return undefined;
-      for (const [index, text] of strings.entries()) {
+        ranks[order[pos]] = rank;
+      }
+      for (let index = 0; index < count; index++) {
         methods.set(
-          `"rank", <<${getUnitsOf(text)}>>`,
+          `"rank", <<${getUnitsOf(strings[index])}>>`,
           `[found |-> "rank", rank |-> ${ranks[index]}]`,
         );
       }
