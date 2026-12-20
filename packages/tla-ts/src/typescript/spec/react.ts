@@ -1110,7 +1110,16 @@ export const rethrow = () => {
 const getElements = (node) =>
   node.childNodes.flatMap((child) => (child.nodeType === 1 ? [child, ...getElements(child)] : []));
 
-const getRendered = () => document.body.childNodes.flatMap(getElements);
+const containers = [];
+
+export const createContainer = () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  containers.push(container);
+  return container;
+};
+
+const getRendered = () => getElements(document.body).filter((element) => !containers.includes(element));
 
 const isInLink = (node) =>
   node.nodeType === 1 && ((node.tagName === "A" && node.hasAttribute("href")) || isInLink(node.parentNode));
@@ -1216,7 +1225,10 @@ const getHtml = (node) =>
       ? \`<\${node.tagName.toLowerCase()}>\${node.childNodes.map(getHtml).join("")}</\${node.tagName.toLowerCase()}>\`
       : "";
 
-export const getRenderedHtml = () => document.body.childNodes.map((container) => container.childNodes.map(getHtml).join("")).join("");
+export const getRenderedHtml = () =>
+  document.body.childNodes
+    .map((child) => (containers.includes(child) ? child.childNodes.map(getHtml).join("") : getHtml(child)))
+    .join("");
 `;
 
 const REACT_RUNTIMES = new Set(["react/jsx-runtime", "react/jsx-dev-runtime"]);
@@ -1260,7 +1272,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
@@ -1287,8 +1299,7 @@ const $tlaTsShow = (value) => {
 };
 const ${DRIVER.mount} = (component, props) => {
   $tlaTsEvent = \`mount \${component.name}\${props === undefined ? "" : \` \${$tlaTsShow(props)}\`}\`;
-  const container = document.createElement("div");
-  document.body.appendChild(container);
+  const container = $tlaTsDomContainer();
   const root = $tlaTsCreateRoot(container);
   try {
     $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));

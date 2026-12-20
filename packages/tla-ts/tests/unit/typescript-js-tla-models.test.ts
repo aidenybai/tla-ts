@@ -1144,6 +1144,171 @@ console.log(JSON.stringify(holds));`);
     });
   });
 
+  describe("checks a model that sleeps on a promise that setTimeout resolves", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-sleep-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (expected: string) => `let order = "";
+let isDone = false;
+export const run = async () => {
+  if (isDone) return;
+  isDone = true;
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  await sleep(0);
+  order += "slept";
+};
+export const isSleptAfterRun = () => !isDone || order === "${expected}";
+`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource("slept"));
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isSleptAfterRun: true },
+        { isSleptAfterRun: true },
+      ]);
+      expectCounts(await checkModel(getSource("slept"))).toEqual(["deadlock", 2, 2]);
+      writeFileSync(path, getSource(""));
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isSleptAfterRun: true },
+        { isSleptAfterRun: false },
+      ]);
+      const wrong = await checkModel(getSource(""));
+      expect(wrong.name, wrong.message).toBe("isSleptAfterRun");
+    });
+  });
+
+  describe("checks a model that awaits at its top level", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-top-level-await-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (limit: number) => `const load = async () => {
+  await null;
+  return 2;
+};
+let x = await load();
+export const dec = () => {
+  if (x <= 0) return;
+  x -= 1;
+};
+export const isAbove = () => x > ${limit};
+`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource(0));
+      expect(runStepsInNode(path, ["dec", "dec"])).toEqual([
+        { isAbove: true },
+        { isAbove: true },
+        { isAbove: false },
+      ]);
+      const result = await checkModel(getSource(0));
+      expect(result.name, result.message).toBe("isAbove");
+      expect(result.trace?.length).toBe(3);
+      writeFileSync(path, getSource(-1));
+      expect(runStepsInNode(path, ["dec", "dec", "dec"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isAbove: true })),
+      );
+      expectCounts(await checkModel(getSource(-1))).toEqual(["deadlock", 3, 3]);
+    });
+  });
+
+  describe("merges the states of a loop that pauses at the same place on each iteration", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-paused-loop-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const generator = (bits: string) => `function* forever() {
+  while (true) yield 1;
+}
+const iterator = forever();
+let n = 0;
+let budget = 3;
+const advance = (times: number) => {
+  if (budget === 0) return;
+  budget -= 1;
+  for (let index = 0; index < times; index++) {
+    iterator.next();
+    n = 1 - n;
+  }
+};
+export const stepOnce = () => advance(1);
+export const stepThrice = () => advance(3);
+export const isBit = () => ${bits};
+`;
+    const awaiting = (bits: string) => `let resolveNext: (() => void) | undefined;
+let n = 0;
+let budget = 3;
+let isStarted = false;
+export const spin = async () => {
+  if (isStarted) return;
+  isStarted = true;
+  while (true) {
+    await new Promise<void>((resolve) => {
+      resolveNext = resolve;
+    });
+    n = 1 - n;
+  }
+};
+const wake = () => {
+  const resolve = resolveNext;
+  resolveNext = undefined;
+  resolve?.();
+};
+export const fireOnce = () => {
+  if (budget === 0) return;
+  budget -= 1;
+  wake();
+};
+export const fireThrice = async () => {
+  if (budget === 0) return;
+  budget -= 1;
+  for (let index = 0; index < 3; index++) {
+    wake();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+};
+export const isBit = () => ${bits};
+`;
+
+    it.each([
+      ["yield", generator, ["stepOnce", "stepThrice", "stepOnce"], 4],
+      ["await", awaiting, ["spin", "fireOnce", "fireThrice", "fireOnce"], 13],
+    ])("at %s", async (_value, getSource, steps, distinct) => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource("n === 0 || n === 1"));
+      expect(runStepsInNode(path, steps)).toEqual(
+        Array.from({ length: steps.length + 1 }, () => ({ isBit: true })),
+      );
+      const result = await checkModel(getSource("n === 0 || n === 1"));
+      expect([result.status, result.distinct]).toEqual(["deadlock", distinct]);
+      writeFileSync(path, getSource("n === 0"));
+      expect(runStepsInNode(path, steps).map((checks) => checks.isBit)).toContain(false);
+      expect((await checkModel(getSource("n === 0"))).name).toBe("isBit");
+    });
+  });
+
+  it("stops at a step whose timers poll for a change that only a later call makes", async () => {
+    const result = await checkModel(`let isReady = false;
+let got = 0;
+const poll = () => {
+  if (isReady) {
+    got = 1;
+    return;
+  }
+  setTimeout(poll);
+};
+export const start = () => {
+  poll();
+};
+export const markReady = () => {
+  isReady = true;
+};
+export const isGotAtMostOne = () => got <= 1;
+`);
+    expect(result.message).toContain(
+      "tla-ts can't end the step: the tasks that start with a call of poll repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call",
+    );
+  });
+
   describe("disposes a using declaration's resource in the step that leaves its block", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-using-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -2286,6 +2451,110 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         false,
       );
       expect(result.status).toBe("invariant-violation");
+    });
+  });
+
+  describe("fails where a call leaves a promise rejected with no handler, as Node's process ends", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-floating-rejection-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (floated: string) => `
+      let cart: string[] = [];
+      const syncCart = async () => {
+        await null;
+        throw new Error("offline");
+      };
+      export const add = (item: "a" | "b") => {
+        if (cart.length >= 2) return;
+        cart.push(item);
+        ${floated}
+      };
+      export const noDuplicates = () => new Set(cart).size === cart.length;
+    `;
+    const FAILURE = '"a promise is left rejected with no handler: offline"';
+
+    it("fails at an action's floating promise, which Node ends the process on", async () => {
+      const path = join(directory, "cart.ts");
+      writeFileSync(path, getSource("void syncCart();"));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `(await import(${JSON.stringify(pathToFileURL(path).href)})).add("a");`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect([node.status, node.stderr]).toEqual([1, expect.stringContaining("Error: offline")]);
+      const result = await checkModel(
+        getSource("void syncCart();"),
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).toBe("error");
+      expect(result.message).toContain(FAILURE);
+    });
+
+    it("fails at a check's floating promise", async () => {
+      const result = await checkModel(
+        `let count = 0;
+        export const step = () => {
+          if (count < 1) count += 1;
+        };
+        export const look = () => {
+          if (count === 1) void Promise.reject(new Error("offline"));
+          return count;
+        };`,
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).toBe("error");
+      expect(result.message).toContain(FAILURE);
+    });
+
+    it("handles an async action's own promise, as a caller's await does", async () => {
+      const result = await checkModel(
+        getSource("").replace(
+          "export const add = (item",
+          `export const save = async (item: "a" | "b") => {
+        if (cart.includes(item)) throw new Error("saved");
+      };
+      export const add = (item`,
+        ),
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).toBe("invariant-violation");
+    });
+
+    it("fails at a floating promise that rejects after the action's own promise rejects", async () => {
+      const result = await checkModel(
+        getSource("").replace(
+          "export const add = (item",
+          `export const save = async (item: "a" | "b") => {
+        setTimeout(() => void syncCart(), 0);
+        throw new Error("saved");
+      };
+      export const add = (item`,
+        ),
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect([result.status, result.message]).toEqual([
+        "assumption-violation",
+        expect.stringContaining(FAILURE.slice(1, -1)),
+      ]);
     });
   });
 

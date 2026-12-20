@@ -2091,10 +2091,6 @@
     "downloads": 62,
     "stars": 1
   },
-  "pretty-num": {
-    "downloads": 9468,
-    "stars": 15
-  },
   "to-words": {
     "downloads": 872173,
     "stars": 139
@@ -2114,5 +2110,89 @@
   "solarlunar": {
     "downloads": 24798,
     "stars": 247
+  },
+  "opensheetmusicdisplay": {
+    "downloads": 993310,
+    "stars": 2055
+  },
+  "@tonaljs/harmony": {
+    "downloads": 208,
+    "stars": 4306
+  },
+  "@padmaj/duration": {
+    "downloads": 70,
+    "stars": 0
+  },
+  "@ember/string": {
+    "downloads": 919866,
+    "stars": 4
+  },
+  "titleize": {
+    "downloads": 12857987,
+    "stars": 54
+  },
+  "@hebcal/hdate": {
+    "downloads": 679905,
+    "stars": 4
+  },
+  "scribbletune": {
+    "downloads": 6662,
+    "stars": 3789
+  },
+  "tyme4ts": {
+    "downloads": 88997,
+    "stars": 529
+  },
+  "@devhaven/unit-conversion": {
+    "downloads": 195,
+    "stars": 4
+  },
+  "@turf/boolean-crosses": {
+    "downloads": 9924502,
+    "stars": 10582
+  },
+  "@turf/nearest-point-to-line": {
+    "downloads": 11102380,
+    "stars": 10582
+  },
+  "@full-ui/headless-calendar": {
+    "downloads": 3310976,
+    "stars": 20846
+  },
+  "fullcalendar": {
+    "downloads": 1710094,
+    "stars": 20846
+  },
+  "@rc-component/picker": {
+    "downloads": 9240400,
+    "stars": 306
+  },
+  "antd": {
+    "downloads": 23657624,
+    "stars": 100672
+  },
+  "element-plus": {
+    "downloads": 4008918,
+    "stars": 27903
+  },
+  "@mui/x-data-grid": {
+    "downloads": 20156760,
+    "stars": 5895
+  },
+  "@mui/x-date-pickers": {
+    "downloads": 32534130,
+    "stars": 5895
+  },
+  "quasar": {
+    "downloads": 2561566,
+    "stars": 27200
+  },
+  "@mui/material": {
+    "downloads": 64677905,
+    "stars": 99515
+  },
+  "naive-ui": {
+    "downloads": 1002480,
+    "stars": 18648
   }
 }

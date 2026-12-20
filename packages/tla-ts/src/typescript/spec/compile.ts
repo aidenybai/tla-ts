@@ -20,6 +20,7 @@ import {
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
+import { findTimerValue } from "../context";
 import { getCompiledText, getRunProgram, getRunSourceFile, parseFile } from "../program";
 import {
   createModuleResolver,
@@ -153,8 +154,6 @@ const {
   isIfStatement,
   isImportDeclaration,
   isIterationStatement,
-  isMethodDeclaration,
-  isMethodSignature,
   isNamedExports,
   isNamedImports,
   isNamespaceExport,
@@ -162,9 +161,6 @@ const {
   isOptionalChain,
   isParenthesizedExpression,
   isPropertyAccessExpression,
-  isPropertyAssignment,
-  isPropertyDeclaration,
-  isPropertySignature,
   isReturnStatement,
   isStringLiteral,
   isStringLiteralLike,
@@ -5582,25 +5578,6 @@ export const compileToJsTla = (
       ]),
       { hasFrameLocals: !isRunningAgents },
     );
-    const findTimerValue = (node: ts.Node): ts.Node | undefined =>
-      isIdentifier(node) &&
-      node.text === "setTimeout" &&
-      !(
-        isCallExpression(node.parent) &&
-        node.parent.expression === node &&
-        isExpressionStatement(node.parent.parent)
-      ) &&
-      !(
-        (isPropertyAccessExpression(node.parent) ||
-          isPropertyAssignment(node.parent) ||
-          isPropertyDeclaration(node.parent) ||
-          isPropertySignature(node.parent) ||
-          isMethodDeclaration(node.parent) ||
-          isMethodSignature(node.parent)) &&
-        node.parent.name === node
-      )
-        ? node
-        : forEachChild(node, findTimerValue);
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
         ? loaded
