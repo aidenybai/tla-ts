@@ -161,6 +161,34 @@ The command still exits with status 0, so read these lines. Give each parameter 
 
 TLA-ts also skips a function whose parameters make more than 1,000,000 argument lists. Three `number[]` parameters make 64,000,000.
 
+## Narrower bounds
+
+Some parameters make TLA-ts narrow the bounds instead of skipping the function. The run prints a note when it does. A passing run then covers only the narrower values:
+
+- A parameter of a function type becomes a table from its first argument to its result. The note says `callbacks as tables of their first argument`.
+- A function with a callback, a method, a type parameter or a class instance among its parameters gets at most 10,000 argument lists. Past that, TLA-ts tries arrays up to 2 long with numbers from -1 to 1, then arrays up to 1 long with the numbers 0 and 1.
+- An object type with more than 1,000,000 values gets the numbers from -1 to 1 in its fields.
+
+This function sets `hit` only for an array of 3 numbers:
+
+```ts
+let hit = false;
+
+export const run = (pred: (x: number) => boolean, xs: number[]) => {
+  if (xs.length === 3 && xs[2] === 3 && pred(0)) hit = true;
+};
+
+export const neverHit = () => !hit;
+```
+
+TLA-ts narrows `xs` to arrays up to 2 long:
+
+```text
+tla-ts calls run with callbacks as tables of their first argument; arrays up to length 2
+```
+
+The run passes and exits with status 0, though `run(() => true, [0, 0, 3])` sets `hit`.
+
 ## Changing the bounds
 
 The CLI has no flag that changes the range of `number`, the three strings or the array length. To reach other values, write them as a union of literals.

@@ -139,9 +139,6 @@ export const getAgentSteps = (options: AgentStepsOptions) =>
 AgentVars == <<agents, memory>>
 ${getClockRuns("ApplyTo(RunProgram, t)")}
 AgentLimit == 2
-AgentFrames(frames) ==
-  LET kept == SelectSeq(frames, LAMBDA frame : frame.step # "LoopRunThen")
-  IN [i \in DOMAIN kept |-> IF kept[i].step = "LoopFromThen" THEN [kept[i] EXCEPT !.args[2] = 0] ELSE kept[i]]
 AgentIsShared(w) == "agent" \in DOMAIN w \/ "block" \in DOMAIN w.buffer
 AgentWith(s) == [s EXCEPT !.blocks = memory.blocks, !.waiters = @ \o memory.waiters]
 AgentEnter(i, c) == AgentWith([EnterRealm(agents[i].heap, c.value.realmId) EXCEPT !.callers = c.value.callers])
@@ -160,7 +157,7 @@ AgentMainEnd(r) ==
   ELSE IF ${options.ended} THEN [kind |-> "ended"] ELSE Assert(FALSE, "the script didn't end")`
   }
 AgentSettle(i, r, ags) ==
-  LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> [r.c EXCEPT !.frames = AgentFrames(@)]]
+  LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> r.c]
                ELSE IF i = 1 THEN AgentMainEnd(r)
                ELSE IF r.c.type # "normal" THEN ${AGENT_STOPS.thrown}
                ELSE [kind |-> "idle"]
@@ -461,9 +458,13 @@ export const getGlobalNames = (properties: RealmQuery["properties"]) =>
 export const readPrepared = (
   prepared: PreparedHost,
   oobTexts?: readonly (() => string)[],
+  loadExtensionsGraph?: () => EncodedGraph,
 ): RuntimeParts => ({
   modules: readPreparedModules(prepared.graph, oobTexts),
-  getExtensions: () => readPreparedModules(prepared.extensions),
+  getExtensions: () =>
+    readPreparedModules(
+      loadExtensionsGraph !== undefined ? loadExtensionsGraph() : prepared.extensions,
+    ),
   families: prepared.families,
   gates: prepared.gates,
   internalKeys: prepared.internalKeys,
@@ -474,11 +475,27 @@ export const readPrepared = (
 export const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime => {
   let extensions: ReadonlyMap<string, PreparedModule> | undefined;
   const getView = createModuleView(parts.modules[parts.modules.length - 1]);
+  const viewCache = new Map<string, PreparedModule>();
+  const MAX_VIEW_CACHE = 16;
   return {
     modules: parts.modules.slice(0, -1),
     getView: (names, leaves) => {
+      const sortedNames = names.length > 1 ? names.toSorted() : names;
+      const sortedLeaves = leaves.length > 1 ? leaves.toSorted() : leaves;
+      const key = `${sortedNames.join("\0")}\u0001${sortedLeaves.join("\0")}`;
+      const cached = viewCache.get(key);
+      if (cached !== undefined) {
+        viewCache.delete(key);
+        viewCache.set(key, cached);
+        return cached;
+      }
       const viewed = getView(names, leaves);
       viewed.view = { names, leaves };
+      if (viewCache.size >= MAX_VIEW_CACHE) {
+        const oldest = viewCache.keys().next().value;
+        if (oldest !== undefined) viewCache.delete(oldest);
+      }
+      viewCache.set(key, viewed);
       return viewed;
     },
     names: new Set(
@@ -518,7 +535,13 @@ export const getPreparedRealm = (prepared: PreparedHost): HostRealm => {
 
 export const readPreparedHost = (
   forDifferential = false,
-): { prepared: PreparedHost; oobTexts: (() => string)[] } | undefined => {
+):
+  | {
+      prepared: PreparedHost;
+      oobTexts: (() => string)[];
+      loadExtensionsGraph?: () => EncodedGraph;
+    }
+  | undefined => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const getPath = (name: string) => path.join(import.meta.dirname, name);
@@ -529,23 +552,30 @@ export const readPreparedHost = (
   const buffer = fileSystem.readFileSync(getPath(STREAMS_FILE));
   const layout = written.binaryLayout;
   const textSlices = written.textSlices ?? [];
-  const sliceBytes = (index: number): Uint8Array | undefined => {
+  const sliceBytes = (index: number, align = 4): Uint8Array | undefined => {
     const [offset, length] = layout[index];
     if (length === 0) return undefined;
     const view = buffer.subarray(offset, offset + length);
-    return (view.byteOffset & 3) === 0 ? view : Uint8Array.from(view);
+    return (view.byteOffset & (align - 1)) === 0 ? view : Uint8Array.from(view);
   };
   const readInt32Slice = (index: number): Int32Array | undefined => {
     if (index >= layout.length) return undefined;
-    const bytes = sliceBytes(index);
+    const bytes = sliceBytes(index, 4);
     return bytes === undefined
       ? undefined
       : new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >>> 2);
   };
+  const readFloat64Slice = (index: number): Float64Array | undefined => {
+    if (index >= layout.length) return undefined;
+    const bytes = sliceBytes(index, 8);
+    return bytes === undefined
+      ? undefined
+      : new Float64Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >>> 3);
+  };
   const buildTables = (
     strings: string[],
     shapes: string[][],
-    numbers: number[],
+    numbers: number[] | Float64Array,
     segments: number[] | Int32Array | undefined,
     deferredShapes: number[] | undefined,
     lazyPool: number[] | Int32Array | undefined,
@@ -562,8 +592,18 @@ export const readPreparedHost = (
   const graphLazyStarts = hasBinaryStarts ? readInt32Slice(5) : written.graph.tables[5];
   const extensionStarts = hasBinaryStarts ? readInt32Slice(6) : written.extensions.tables[3];
   const extensionLazyStarts = hasBinaryStarts ? readInt32Slice(7) : written.extensions.tables[5];
+  const graphNumbers =
+    (layout.length > 8 ? readFloat64Slice(8) : undefined) ?? written.graph.tables[2];
+  const graphStringsBin = written.graph.tables[0];
+  const readExtTables = (): EncodedGraph["tables"] => {
+    if (layout.length > 9 && layout[9][1] > 0) {
+      const [offset, length] = layout[9];
+      return JSON.parse(buffer.toString("utf8", offset, offset + length)) as EncodedGraph["tables"];
+    }
+    return written.extensions.tables;
+  };
   if (forDifferential) {
-    const graphStrings = written.graph.tables[0].slice();
+    const graphStrings = graphStringsBin.slice();
     for (const [stringIndex, offset, length] of textSlices) {
       graphStrings[stringIndex] = buffer.toString("utf8", offset, offset + length);
     }
@@ -602,20 +642,21 @@ export const readPreparedHost = (
     const graphBytes = readBase64(1);
     const extBytes = readBase64(3);
     const { binaryLayout: _b, binaryStream: _bs, textSlices: _t, ...rest } = written;
+    const rawExtTables = readExtTables();
     const graphTables = buildTables(
       graphStrings,
       written.graph.tables[1],
-      written.graph.tables[2],
+      graphNumbers instanceof Float64Array ? Array.from(graphNumbers) : graphNumbers,
       graphDecoded.starts,
       written.graph.tables[4],
       graphDecoded.lazyStarts,
     );
     const extTables = buildTables(
-      written.extensions.tables[0],
-      written.extensions.tables[1],
-      written.extensions.tables[2],
+      rawExtTables[0],
+      rawExtTables[1],
+      rawExtTables[2],
       extDecoded.starts,
-      written.extensions.tables[4],
+      rawExtTables[4],
       extDecoded.lazyStarts,
     );
     return {
@@ -643,14 +684,31 @@ export const readPreparedHost = (
   const [gStreamOff, gStreamLen] = layout[0];
   const [eStreamOff, eStreamLen] = layout[2];
   const isBinaryStream = written.binaryStream === true;
+  const loadExtensionsGraph = (): EncodedGraph => {
+    const rawExtTables = readExtTables();
+    return {
+      tables: buildTables(
+        rawExtTables[0],
+        rawExtTables[1],
+        rawExtTables[2],
+        extensionStarts,
+        rawExtTables[4],
+        extensionLazyStarts,
+      ),
+      stream: "",
+      streamBytes: buffer.subarray(eStreamOff, eStreamOff + eStreamLen),
+      isBinaryStream,
+      rawBytes: sliceBytes(3),
+    };
+  };
   return {
     prepared: {
       ...written,
       graph: {
         tables: buildTables(
-          written.graph.tables[0],
+          graphStringsBin,
           written.graph.tables[1],
-          written.graph.tables[2],
+          graphNumbers,
           graphStarts,
           written.graph.tables[4],
           graphLazyStarts,
@@ -661,21 +719,12 @@ export const readPreparedHost = (
         rawBytes: sliceBytes(1),
       },
       extensions: {
-        tables: buildTables(
-          written.extensions.tables[0],
-          written.extensions.tables[1],
-          written.extensions.tables[2],
-          extensionStarts,
-          written.extensions.tables[4],
-          extensionLazyStarts,
-        ),
+        tables: [[], [], []],
         stream: "",
-        streamBytes: buffer.subarray(eStreamOff, eStreamOff + eStreamLen),
-        isBinaryStream,
-        rawBytes: sliceBytes(3),
       },
     },
     oobTexts,
+    loadExtensionsGraph,
   };
 };
 
@@ -699,5 +748,8 @@ export const tryPrepareFastRuntime = (directory: string): JsTlaRuntime | undefin
   const realm = getPreparedRealm(prepared);
   if (getRuntimeRealmKey(realm) !== prepared.realmKey) return undefined;
   applyPreparedModuleGlobals(realm, prepared);
-  return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
+  return createJsTlaRuntime(
+    readPrepared(prepared, loaded?.oobTexts, loaded?.loadExtensionsGraph),
+    realm,
+  );
 };
