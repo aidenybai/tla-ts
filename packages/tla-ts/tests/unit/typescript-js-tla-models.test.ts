@@ -334,6 +334,49 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("calls an export that a call builds, by its inferred type's signature", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-built-exports-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (built: string) => `
+      let n = 0;
+      const incImpl = () => {
+        if (n < 3) n += 1;
+      };
+      const makeInc = () => () => {
+        if (n < 3) n += 1;
+      };
+      const withLog = <T,>(fn: T): T => fn;
+      export const inc = ${built};
+      export const small = () => n < 2;
+    `;
+
+    it.each(["makeInc()", "withLog(incImpl)", "incImpl.bind(null)"])(
+      "finds Node's violation where %s builds the action",
+      async (built) => {
+        const source = getSource(built);
+        const path = join(directory, "built.ts");
+        writeFileSync(path, source);
+        expect(runStepsInNode(path, ["inc", "inc"]).at(-1)).toEqual({ small: false });
+        expect((await checkModel(source)).status).toBe("invariant-violation");
+      },
+    );
+
+    it("fails where a built check throws", async () => {
+      const result = await checkModel(`
+        let count = 0;
+        export function advance() {
+          count = 1;
+        }
+        const makeCheck = () => () => {
+          if (count === 1) throw new TypeError("broken");
+          return count;
+        };
+        export const read = makeCheck();
+      `);
+      expect(result.message).toContain("broken");
+    });
+  });
+
   describe("passes undefined to a parameter with a default, as a call without it does", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-default-parameter-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -2382,6 +2425,37 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("stops where an async function with no parameters resolves to false", () => {
+    const getSource = (isZ: boolean, declared: string, modifier = "async ") => `
+      let text = "abc";
+      export const append = () => {
+        if (text.length < 4) text += "${isZ ? "z" : "y"}";
+      };
+      export const hasNoZ = ${modifier}()${declared} => !text.includes("z");
+    `;
+    const STOP =
+      "tla-ts can't tell whether hasNoZ is an invariant: it resolves to false, and only a function that returns a boolean is one";
+
+    it.each(["", ": Promise<boolean>", ": Promise<any>", ": Promise<boolean | undefined>"])(
+      "stops for the return type %s",
+      async (declared) => {
+        const result = await checkModel(getSource(true, declared));
+        expect(result.status).not.toBe("success");
+        expect(result.message).toContain(STOP);
+      },
+    );
+
+    it("checks the rest of the states where it never resolves to false, as Node finds", async () => {
+      const explored = await exploreInNode(getSource(false, "", ""), "spec.ts");
+      expect(explored.status).toBe("deadlock");
+      expectCounts(await checkModel(getSource(false, ""))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
   describe("keeps what an action changed before it threw its own error, as Node does", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-thrown-step-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -2846,6 +2920,88 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("reads the tags of a function that a module re-exports from another .ts file", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-imported-tags-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const counter = `let count = 0;
+export const increment = () => {
+  count += 1;
+};
+/** @constraint */
+export const small = () => count < 3;
+`;
+    writeFileSync(join(directory, "c.ts"), counter);
+
+    it.each([
+      ["star.ts", 'export * as m from "./c.ts";\n'],
+      ["named.ts", 'export { increment, small } from "./c.ts";\n'],
+    ])(
+      "takes %s's re-exported @constraint as a constraint, as the file itself does",
+      async (file, source) => {
+        const direct = await checkModel(counter, join(directory, "c.ts"));
+        expect(getCounts(direct)).toEqual(["success", 3, 4]);
+        writeFileSync(join(directory, file), source);
+        expect(getCounts(await checkModel(source, join(directory, file)))).toEqual(
+          getCounts(direct),
+        );
+      },
+    );
+
+    it.each([
+      ["a @throws tag", "/**\n * @throws {RangeError} when b is 0n\n */"],
+      ["a sentence", "/**\n * Divides a by b.\n *\n * Throws a `RangeError` when b is 0n.\n */"],
+    ])(
+      "notes the error that %s documents on a re-exported function, as the file itself does",
+      async (kind, documentation) => {
+        const divide = `${documentation}\nexport const divide = (a: bigint, b: bigint) => a / b;\n`;
+        const file = kind === "a sentence" ? "sentence" : "tag";
+        writeFileSync(join(directory, `${file}.ts`), divide);
+        const direct = await checkModel(
+          divide,
+          join(directory, `${file}.ts`),
+          "canonical",
+          undefined,
+          undefined,
+          false,
+        );
+        expect(direct.status).toBe("success");
+        const source = `export { divide } from "./${file}.ts";\n`;
+        writeFileSync(join(directory, `${file}-named.ts`), source);
+        const named = await checkModel(
+          source,
+          join(directory, `${file}-named.ts`),
+          "canonical",
+          undefined,
+          undefined,
+          false,
+        );
+        expect([named.status, named.message]).toEqual([direct.status, direct.message]);
+      },
+    );
+
+    it("checks a re-exported function whose file has only tags it doesn't read, as the file itself does", async () => {
+      const library = `let count = 0;
+/**
+ * @since 1.0.0
+ * @category counters
+ */
+export const increment = () => {
+  if (count < 2) count += 1;
+};
+/** @since 1.0.0 */
+export const small = () => count < 2;
+`;
+      writeFileSync(join(directory, "library.ts"), library);
+      const direct = await checkModel(library, join(directory, "library.ts"));
+      expect(getCounts(direct)).toEqual(["invariant-violation", 3, 3]);
+      const source = 'export { increment, small } from "./library.ts";\n';
+      writeFileSync(join(directory, "library-named.ts"), source);
+      expect(getCounts(await checkModel(source, join(directory, "library-named.ts")))).toEqual(
+        getCounts(direct),
+      );
+    });
+  });
+
   describe("checks the exported functions of a model that imports a file", () => {
     const STOPPED_ASSUMPTION = ["assumption-violation", 0, 0];
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-plan-"));
@@ -3294,6 +3450,35 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     ])("checks the model where %s", async (_title, action, distinct) => {
       const result = await checkModel(`let count = 0;\nexport const step = ${action};\n`);
       expect([result.status, result.distinct]).toEqual(["deadlock", distinct]);
+    });
+  });
+
+  describe("stops where an export that a call builds counts a captured let on forever", () => {
+    const getSource = (counted: string, invariant = "") => `
+      const getCounter = () => {
+        let count = 0;
+        return () => ${counted};
+      };
+      export const counter = getCounter();${invariant}
+    `;
+    const ENDLESS =
+      "tla-ts can't check a model whose states never end: an action counts counter's captured count on at each step";
+
+    it("stops where the model checks nothing", async () => {
+      const result = await checkModel(getSource("++count"));
+      expect([result.status, result.message]).toEqual(["error", expect.stringContaining(ENDLESS)]);
+    });
+
+    it("stops after the steps it checks where the model checks something", async () => {
+      const result = await checkModel(
+        getSource("++count", '\n      export const isKnown = () => typeof counter === "function";'),
+      );
+      expect(result.message).toContain(ENDLESS);
+    });
+
+    it("checks the model where a guard bounds the count", async () => {
+      const result = await checkModel(getSource("(count < 2 ? ++count : count)"));
+      expect([result.status, result.distinct]).toEqual(["success", 3]);
     });
   });
 
