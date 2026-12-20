@@ -1,5 +1,17 @@
 # tla-ts
 
+## 0.0.24
+
+### Patch Changes
+
+- 6644ef6: Fixes the 0.0.23 crash on Node 24, where every TypeScript check stopped with `TypeError: toBase64 is not a function` (#2343). Effect checks now run up to 10× faster (#2317), with a faster typed tier for records read by a computed key. It also includes 36 other fixes and 4 features merged since 0.0.23, mostly in TypeScript checks, React and TLC parity.
+
+## 0.0.23
+
+### Patch Changes
+
+- d625082: Check TypeScript faster and on more of it, and match TLC in more places. Compile and check run through lazily loaded program code and native fragments, so Effect's programmatic checks run about 3.9 times faster. TypeScript checks now call async exports and check what their promises settle to, pass callbacks that return promises, pass a live and an aborted AbortSignal, call a rest parameter only with the argument lists its tuple type allows, list NoInfer type arguments, fail on any throw from a function tagged `@throws {never}`, and read `@refines`, `@view`, `@symmetric` and `@actionConstraint` across imported modules. `-github` prints annotations for failing exports, a GitHub Action compares a pull request's base and head, and `prove` proves the TypeScript that `compile` compiled. Node's Headers, Response, AsyncLocalStorage and `node:stream` run, and a binary Buffer encodes in base64. Fixes: RandomSubset and RandomSetOfSubsets draw in TLC's order; EXCEPT keys, SUBSET sizes and unsorted values compare and hash as TLC does; a LET instance applies the connective it substitutes; coverage walks LET definitions under instanced RECURSIVE operators; the trace reevaluates Init after a warning; a printed VIEW evaluates on the unassigned variables of an incomplete successor; a UNION whose first set fails to enumerate fingerprints as TLC's UnionValue does; comments before `with` parse in linear time; and return checks accept primitives and honest type predicates.
+
 ## 0.0.22
 
 ### Patch Changes

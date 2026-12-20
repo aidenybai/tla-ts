@@ -1819,6 +1819,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
     case "Union": {
+      if (!isTlcEnumerable(set.base)) return isFiniteSet(set);
       const elements = toFiniteSet(set.base).elements;
       const enumerator = createEnumerator(coverage, set.base, elements.length, false);
       for (let index = 0; index < elements.length; index++) {
