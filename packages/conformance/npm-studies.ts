@@ -255686,7 +255686,7 @@ const STUDIES_32: NpmStudy[] = [
     example:
       "A schedule marks the first and last slots as available. Copying the schedule with the [documented BooleanArray constructor example](https://github.com/stdlib-js/array-bool/blob/c5b4fd1e3defa4562f141019bf01bfd1b892262b/README.md#L99-L112) preserves the number of slots but makes every slot appear unavailable. Constructing the copy from the original list of booleans preserves both openings.",
     cause:
-      "The constructor treated another BooleanArray as an ordinary indexed collection. [The conversion loop](LINKlib/from_array.js#L36-L44) read each element with brackets, which returned `undefined` for the accessor-based array. For arrays created by the same BooleanArray constructor, the patch copies the input's byte view into a new Uint8Array, preserving the flags in independent storage.",
+      "The constructor treated another BooleanArray as an ordinary indexed collection. [The conversion loop](https://github.com/stdlib-js/array-bool/blob/c5b4fd1e3defa4562f141019bf01bfd1b892262b/lib/from_array.js#L36-L44) read each element with brackets, which returned `undefined` for the accessor-based array. For arrays created by the same BooleanArray constructor, the patch copies the input's byte view into a new Uint8Array, preserving the flags in independent storage.",
     action: "copyFlags()",
     observation: "result",
     actual: "false,false,false,false",
@@ -259764,7 +259764,7 @@ const STUDIES_40: NpmStudy[] = [
     example:
       "A wipe starts with zero visible columns. The [blend API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L308-L318) uses the [source region width and height](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L405-L442), which default to the full buffer when omitted. Even though [blend skips empty regions](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/int.ts#L269-L274), an explicit width of zero revealed the entire layer at the start of the wipe.",
     cause:
-      "The [shared region calculation](CITATION) used logical OR for both dimensions, substituting the full source size for zero. The patch defaults each dimension with nullish coalescing so the existing empty-region check receives the requested zero.",
+      "The [shared region calculation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/internal/utils.ts#L38-L56) used logical OR for both dimensions, substituting the full source size for zero. The patch defaults each dimension with nullish coalescing so the existing empty-region check receives the requested zero.",
     action: "startWipe()",
     observation: "result",
     actual: "4278190335",
@@ -260216,6 +260216,568 @@ const STUDIES_41: NpmStudy[] = [
   },
 ];
 
+const STUDIES_42: NpmStudy[] = [
+  {
+    name: "format-quantity",
+    dependencies: ["numeric-quantity@3.3.9"],
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "3.2.1",
+    slug: "format-quantity-exact-mixed-fifths",
+    file: "src/formatQuantity.ts",
+    line: 178,
+    project: "format-quantity",
+    title: "Zero tolerance skipped exact mixed fifths",
+    summary: '`formatQuantity(6 / 5, { tolerance: 0 })` returned `"1.2"` instead of `"1 1/5"`.',
+    example:
+      "A recipe calls for six fifths of a cup. Its author wants mixed numbers only for [exact quotients](https://github.com/jakeboone02/format-quantity/blob/2aa6ca0ff0da18170be5f68c52714f079304a81e/README.md#L105-L133). The formatter recognizes one fifth at zero tolerance and [supports fifths](https://github.com/jakeboone02/format-quantity/blob/2aa6ca0ff0da18170be5f68c52714f079304a81e/src/constants.ts#L58-L72). Adding one whole cup to that same fifth gives exactly the input number, yet the mixed quantity appears as a decimal.",
+    cause:
+      "Subtracting the whole part from 1.2 leaves 0.19999999999999996. Comparing this remainder directly with 1 / 5 rejects the match. The patch checks exact equality by adding the candidate fraction to the whole part. It still ranks nearby matches by distance.",
+    action: "sixFifths()",
+    observation: "result",
+    actual: "1.2",
+    expected: "1 1/5",
+    invariant: "exactFifths",
+    property:
+      "`sixFifths` and `oneFifth` call formatQuantity with zero tolerance. `exactFifths` requires the matching mixed or simple fraction for each quantity.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sixFifths>\n/\\ tested = TRUE\n/\\ result = "1.2"\n/\\ expected = "1 1/5"',
+    states: 3,
+    model:
+      'import { formatQuantity } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sixFifths = () => {\n  tested = true;\n  result = formatQuantity(6 / 5, { tolerance: 0 });\n  expected = "1 1/5";\n};\n\nexport const oneFifth = () => {\n  tested = true;\n  result = formatQuantity(1 / 5, { tolerance: 0 });\n  expected = "1/5";\n};\n\nexport const exactFifths = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/formatQuantity.ts b/src/formatQuantity.ts\nindex 47a3631..37bafbb 100644\n--- a/src/formatQuantity.ts\n+++ b/src/formatQuantity.ts\n@@ -174,8 +174,8 @@ export const formatQuantity: FormatQuantity = (qty, options) => {\n   if (opts.tolerance !== false) {\n     for (const [num, vf] of fractionDecimalMatches) {\n       const diff = Math.abs(decimalValue - num);\n-      // `diff === 0` keeps exact quotients matching even at `tolerance: 0`.\n-      if (diff < opts.tolerance || diff === 0) {\n+      // Subtracting the whole part can change an exact quotient (1.2 - 1 !== 1/5).\n+      if (diff < opts.tolerance || (flooredAbsVal as number) + num === absoluteValue) {\n         if (diff === 0) {\n           closestMatch = vf;\n           break;\n",
+  },
+  {
+    name: "mathjs",
+    bundle: "browser",
+    entry: "src/utils/string.js",
+    version: "15.3.0",
+    slug: "mathjs-negative-one-wide-hex",
+    file: "src/utils/number.js",
+    line: 161,
+    project: "math.js",
+    title: "Math.js printed a seventeenth hexadecimal digit for a 64-bit word",
+    summary:
+      '`format(-1, { notation: "hex", wordSize: 64 })` returned `"0x10000000000000000i64"` instead of `"0xffffffffffffffffi64"`.',
+    example:
+      "A register display shows a signed reading of −1 as a 64-bit hexadecimal word. The [wordSize contract](https://github.com/josdejong/mathjs/blob/0f5c9095c38db71180a175990c73407db4a0db70/src/function/string/format.js#L41-L51) calls for two's complement, so every bit should be set. The documented eight-bit example shows two f digits. The 64-bit version needs sixteen. Instead it displays a one beyond the end of the register and zeros in every visible position.",
+    cause:
+      "The Number formatter adds 2 raised to the word size to a negative integer. At 64 bits, the sum for −1 rounds back to 2⁶⁴. For widths above 53 the patch computes the unsigned bit pattern with BigInt.asUintN before writing the digits.",
+    action: "wideWord()",
+    observation: "result",
+    actual: "0x10000000000000000i64",
+    expected: "0xffffffffffffffffi64",
+    invariant: "allBitsSet",
+    property:
+      "`wideWord` and `byteWord` call the [format implementation](https://github.com/josdejong/mathjs/blob/0f5c9095c38db71180a175990c73407db4a0db70/src/function/string/format.js#L135-L138) used by the public number overload. `allBitsSet` requires the exact hexadecimal digits and suffix for −1 at each width.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wideWord>\n/\\ tested = TRUE\n/\\ result = "0x10000000000000000i64"\n/\\ expected = "0xffffffffffffffffi64"',
+    states: 3,
+    model:
+      'import { format } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wideWord = () => {\n  tested = true;\n  result = format(-1, { notation: "hex", wordSize: 64 });\n  expected = "0xffffffffffffffffi64";\n};\n\nexport const byteWord = () => {\n  tested = true;\n  result = format(-1, { notation: "hex", wordSize: 8 });\n  expected = "0xffi8";\n};\n\nexport const allBitsSet = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/utils/number.js b/src/utils/number.js\nindex 78dd910..cefd240 100644\n--- a/src/utils/number.js\n+++ b/src/utils/number.js\n@@ -158,7 +158,7 @@ function formatNumberToBase (n, base, size) {\n       throw new Error('Value must be an integer')\n     }\n     if (n < 0) {\n-      n = n + 2 ** size\n+      n = size > 53 ? BigInt.asUintN(size, BigInt(n)) : n + 2 ** size\n     }\n     suffix = `i${size}`\n   }\n",
+  },
+  {
+    name: "numfmt",
+    version: "4.1.5",
+    slug: "numfmt-bigint-singular-count",
+    file: "src/formatNumber.ts",
+    line: 19,
+    project: "numfmt",
+    title: "A BigInt count of one selected the plural label",
+    summary: '`format(\'[=1]0" item";0" items"\', 1n)` returned `"1 items"` instead of `"1 item"`.',
+    example:
+      "An inventory export uses a singular label when the count equals one. The [conditional examples](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/test/conditionals.spec.ts#L17-L24) show how equality selects a section. The [BigInt tests](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/test/bigint.spec.ts#L4-L11) and [support change](https://github.com/borgar/numfmt/pull/62) cover conversion of values that fit in a Number. A count of one fits exactly, yet changing its type changes the label.",
+    cause:
+      "The condition compares a BigInt count with a Number operand using strict equality. The [safe conversion](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/src/runPart.ts#L76-L84) occurs after the section has already been chosen. The patch performs the same conversion before section selection while preserving overflow handling for larger counts.",
+    action: "bigintCount()",
+    observation: "result",
+    actual: "1 items",
+    expected: "1 item",
+    invariant: "singularLabel",
+    property:
+      "`bigintCount` and `numberCount` call [the number formatting path](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/src/index.ts#L77-L86) with the package's prepareFormatterData, defaultOptions and formatValue. This avoids initializing the unrelated date reader. Both actions format one item using the same conditional sections. `singularLabel` requires the same singular text for both representations.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <bigintCount>\n/\\ tested = TRUE\n/\\ result = "1 items"\n/\\ expected = "1 item"',
+    states: 2,
+    model:
+      'import { formatValue } from "./package/src/formatNumber.ts";\nimport { prepareFormatterData } from "./package/src/prepareFormatterData.ts";\nimport { defaultOptions } from "./package/src/options.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const bigintCount = () => {\n  tested = true;\n  result = formatValue(1n, prepareFormatterData(\'[=1]0" item";0" items"\', true), defaultOptions);\n  expected = "1 item";\n};\n\nexport const numberCount = () => {\n  tested = true;\n  result = formatValue(1, prepareFormatterData(\'[=1]0" item";0" items"\', true), defaultOptions);\n  expected = "1 item";\n};\n\nexport const singularLabel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/formatNumber.ts b/src/formatNumber.ts\nindex 0a4f235..403c3ba 100644\n--- a/src/formatNumber.ts\n+++ b/src/formatNumber.ts\n@@ -33,6 +33,10 @@ function getPart (\n   parts: Partition[]\n ): [ number | string | bigint, Partition | undefined ] {\n   const sections = parts.slice(0, 3);\n+  // Use the same numeric value for condition matching and display.\n+  if (typeof value === 'bigint' && value <= Number.MAX_SAFE_INTEGER && value >= Number.MIN_SAFE_INTEGER) {\n+    value = Number(value);\n+  }\n   if (typeof value === 'number' && value > 0 && value < 2 ** -1026) {\n     value = 0;\n   }\n",
+  },
+  {
+    name: "@stdlib/blas-ext-base-dlinspace",
+    dependencies: [
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.1.1",
+    slug: "stdlib-dlinspace-infinite-midpoint",
+    file: "lib/ndarray.js",
+    line: 77,
+    project: "@stdlib/blas-ext-base-dlinspace",
+    title: "dlinspace put infinity between two finite endpoints",
+    summary:
+      "`dlinspace(3, -1e308, 1e308, true, new Float64Array(3), 1)` returned `[-1e308, Infinity, 1e308]`. The middle value should be `0`.",
+    example:
+      "To sample a scale at its lower bound, center and upper bound, ask for three [evenly spaced values including both endpoints](https://github.com/stdlib-js/blas-ext-base-dlinspace/blob/3c858fc66d03788b8b5df2b3959b192bc7175069/README.md#L66-L86). A symmetric interval has its center at zero. Here the middle sample fell outside the interval entirely.",
+    cause:
+      "Subtracting the lower bound from the upper bound overflowed before division by two. When the increment is infinite, the JavaScript patch weights each endpoint by its share of the interval and adds the two contributions. It keeps the usual increment for finite spans. The optional native C implementation still uses the original calculation.",
+    action: "wideInterval()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "0",
+    invariant: "centerIsZero",
+    property:
+      "`wideInterval` and `unitInterval` fill three slots between equal and opposite bounds. `centerIsZero` checks the middle slot in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wideInterval>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import dlinspace from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wideInterval = () => {\n  tested = true;\n  result = String(dlinspace(3, -1e308, 1e308, true, new Float64Array(3), 1)[1]);\n  expected = "0";\n};\n\nexport const unitInterval = () => {\n  tested = true;\n  result = String(dlinspace(3, -1, 1, true, new Float64Array(3), 1)[1]);\n  expected = "0";\n};\n\nexport const centerIsZero = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex b7cbf56..b3662e3 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -76,10 +76,17 @@ function dlinspace( N, start, stop, endpoint, x, strideX, offsetX ) {\n \t}\n \td = ( stop-start ) / N;\n \n-\t// Generate linearly spaced values:\n-\tfor ( i = 1; i < N; i++ ) {\n-\t\tx[ ix ] = start + (d*i);\n-\t\tix += strideX;\n+\t// Interpolate directly if subtracting the endpoints overflowed:\n+\tif ( d === Infinity || d === -Infinity ) {\n+\t\tfor ( i = 1; i < N; i++ ) {\n+\t\t\tx[ ix ] = (start*((N-i)/N)) + (stop*(i/N));\n+\t\t\tix += strideX;\n+\t\t}\n+\t} else {\n+\t\tfor ( i = 1; i < N; i++ ) {\n+\t\t\tx[ ix ] = start + (d*i);\n+\t\t\tix += strideX;\n+\t\t}\n \t}\n \t// Check whether to include the `stop` value:\n \tif ( endpoint ) {\n",
+  },
+  {
+    name: "@stdlib/blas-ext-base-dsumkbn",
+    dependencies: [
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/math-base-special-abs@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.3.1",
+    slug: "stdlib-dsumkbn-unbounded-duration",
+    file: "lib/ndarray.js",
+    line: 100,
+    project: "@stdlib/blas-ext-base-dsumkbn",
+    title: "dsumkbn turned a positive infinite total into NaN",
+    summary:
+      "`dsumkbn(2, new Float64Array([4, Infinity]), 1)` returned `NaN`. Adding four to positive infinity should leave `Infinity`.",
+    example:
+      "Suppose a schedule includes four minutes of setup and an indefinite hold represented by `Infinity`. The [sum of the selected durations](https://github.com/stdlib-js/blas-ext-base-dsumkbn/blob/925a3a08e5ece01c28bad4f47c2709133c017e4c/README.md#L72-L89) should still be unbounded. Summing just the hold gave infinity, but including the finite setup time lost that result.",
+    cause:
+      "The compensation term estimates rounding loss by subtracting the new total from a summand or the previous total. When both operands are infinite, this subtraction produces NaN. The JavaScript patch returns an infinite running sum directly. Opposite infinities and NaN inputs still propagate NaN through the running sum.",
+    action: "includeSetup()",
+    observation: "result",
+    actual: "NaN",
+    expected: "Infinity",
+    invariant: "totalStaysInfinite",
+    property:
+      "`includeSetup` sums two durations and `holdOnly` sums the second duration alone. `totalStaysInfinite` requires the same positive infinity in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <includeSetup>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "Infinity"',
+    states: 2,
+    model:
+      'import dsumkbn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const includeSetup = () => {\n  tested = true;\n  result = String(dsumkbn(2, new Float64Array([4, Infinity]), 1));\n  expected = "Infinity";\n};\n\nexport const holdOnly = () => {\n  tested = true;\n  result = String(dsumkbn(1, new Float64Array([Infinity]), 1));\n  expected = "Infinity";\n};\n\nexport const totalStaysInfinite = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 5b5e608..484aa5d 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -97,7 +97,7 @@ function dsumkbn( N, x, strideX, offsetX ) {\n \t\tsum = t;\n \t\tix += strideX;\n \t}\n-\treturn ( flg ) ? sum + c : sum;\n+\treturn ( flg && abs( sum ) !== Infinity ) ? sum + c : sum;\n }\n \n \n",
+  },
+  {
+    name: "@stdlib/blas-ext-base-sdssumpw",
+    dependencies: [
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/number-float64-base-to-float32@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.3.1",
+    slug: "stdlib-sdssumpw-rounded-partial-sums",
+    file: "lib/ndarray.js",
+    line: 128,
+    project: "@stdlib/blas-ext-base-sdssumpw",
+    title: "sdssumpw lost a unit when it split a sum into blocks",
+    summary:
+      "`sdssumpw(129, x, 1)` returned `0` instead of `1` for a zero-filled Float32Array with `x[0] = 16777216`, `x[1] = 1` and `x[128] = -16777216`.",
+    example:
+      "Two large opposite readings should cancel and leave one small reading. The [extended accumulation guarantee](https://github.com/stdlib-js/blas-ext-base-sdssumpw/blob/93f4dc590f827696ec724d875fa50e54512a1499/README.md#L150-L153) keeps intermediate values in double precision. It can hold 16,777,217 exactly, even though a single-precision value cannot. Putting the last reading one sample later changed the sum from one to zero.",
+    cause:
+      "At 129 elements the function splits the array into two blocks. It rounded the first subtotal to single precision, turning 16,777,217 into 16,777,216 before the subtraction. The JavaScript patch keeps the recursive accumulation in double precision and converts only the final result. The separate native implementation is unchanged.",
+    action: "splitBlocks()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "residualIsOne",
+    property:
+      "`splitBlocks` uses 129 readings and `singleBlock` uses 128. Both place the same three nonzero readings at the first, second and last positions. `residualIsOne` requires the result to be one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <splitBlocks>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import sdssumpw from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const splitBlocks = () => {\n  tested = true;\n  result = String(sdssumpw(129, new Float32Array([16777216, 1, ...new Float32Array(126), -16777216]), 1));\n  expected = "1";\n};\n\nexport const singleBlock = () => {\n  tested = true;\n  result = String(sdssumpw(128, new Float32Array([16777216, 1, ...new Float32Array(125), -16777216]), 1));\n  expected = "1";\n};\n\nexport const residualIsOne = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 5a491a5..a46fcbc 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -58,6 +58,11 @@ var BLOCKSIZE = 128;\n * // returns 5.0\n */\n function sdssumpw( N, x, strideX, offsetX ) {\n+\treturn f32( accumulate( N, x, strideX, offsetX ) );\n+}\n+\n+// Keep partial sums in double precision until the final conversion.\n+function accumulate( N, x, strideX, offsetX ) {\n \tvar ix;\n \tvar s0;\n \tvar s1;\n@@ -77,7 +82,7 @@ function sdssumpw( N, x, strideX, offsetX ) {\n \t}\n \tix = offsetX;\n \tif ( strideX === 0 ) {\n-\t\treturn f32( N * x[ ix ] );\n+\t\treturn N * x[ ix ];\n \t}\n \tif ( N < 8 ) {\n \t\t// Use simple summation...\n@@ -86,7 +91,7 @@ function sdssumpw( N, x, strideX, offsetX ) {\n \t\t\ts += x[ ix ];\n \t\t\tix += strideX;\n \t\t}\n-\t\treturn f32( s );\n+\t\treturn s;\n \t}\n \tif ( N <= BLOCKSIZE ) {\n \t\t// Sum a block with 8 accumulators (by loop unrolling, we lower the effective blocksize to 16)...\n@@ -120,12 +125,12 @@ function sdssumpw( N, x, strideX, offsetX ) {\n \t\t\ts += x[ ix ];\n \t\t\tix += strideX;\n \t\t}\n-\t\treturn f32( s );\n+\t\treturn s;\n \t}\n \t// Recurse by dividing by two, but avoiding non-multiples of unroll factor...\n \tn = floor( N/2 );\n \tn -= n % 8;\n-\treturn f32( sdssumpw( n, x, strideX, ix ) + sdssumpw( N-n, x, strideX, ix+(n*strideX) ) ); // eslint-disable-line max-len\n+\treturn accumulate( n, x, strideX, ix ) + accumulate( N-n, x, strideX, ix+(n*strideX) ); // eslint-disable-line max-len\n }\n \n \n",
+  },
+  {
+    name: "@react-pdf/textkit",
+    bundle: "browser",
+    entry: "packages/textkit/src/engines/textDecoration/index.ts",
+    version: "7.1.0",
+    slug: "textkit-leading-space-shifted-underline",
+    file: "packages/textkit/src/engines/textDecoration/index.ts",
+    line: 16,
+    project: "@react-pdf/textkit",
+    title: "Textkit counted a leading space twice when positioning underlines",
+    summary:
+      'For `" 42"` in three runs with advances 3, 8 and 9 and `overflowLeft: 3`, `textDecoration()(line)` returned underline positions and widths `[[6,8],[14,6]]` for the digits. The digits occupy `[[3,8],[11,9]]`.',
+    example:
+      "An indented count has one plain space followed by two underlined digits. The [decoration engine](https://github.com/diegomura/react-pdf/blob/3d0e2dad461f4896e40794932ebcd39e60da24b7/packages/textkit/src/engines/textDecoration/index.ts#L10-L36) generates underline rectangles for the runs. The [alignment step](https://github.com/diegomura/react-pdf/blob/3d0e2dad461f4896e40794932ebcd39e60da24b7/packages/textkit/src/layout/finalizeFragments.ts#L26-L48) already includes the leading space in the left overflow. The [upstream spacing test](https://github.com/diegomura/react-pdf/blob/3d0e2dad461f4896e40794932ebcd39e60da24b7/packages/textkit/tests/attributedString/leadingOffset.test.ts#L182-L219) counts spaces across runs. The underline began three points inside the first digit and ended at the right edge of the second.",
+    cause:
+      "The starting coordinate included left overflow, then the loop advanced by the leading space again. Right clipping shortened the final underline. The patch accumulates run advances from zero and clips each run to the visible interval before computing its rectangle.",
+    action: "separateRuns()",
+    observation: "result",
+    actual: "6,8/14,6",
+    expected: "3,8/11,9",
+    invariant: "underlineCoversDigits",
+    property:
+      "`separateRuns` draws a space and two digits as three runs. `oneRun` draws the same line with a single underline. `underlineCoversDigits` checks each rectangle's start and width so both layouts cover the digits from 3 to 20.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <separateRuns>\n/\\ tested = TRUE\n/\\ result = "6,8/14,6"\n/\\ expected = "3,8/11,9"',
+    states: 3,
+    model:
+      'import textDecoration from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst position = (xAdvance: number) => ({ xAdvance, yAdvance: 0, xOffset: 0, yOffset: 0 });\n\nexport const separateRuns = () => {\n  tested = true;\n  const line = textDecoration()({\n    string: " 42",\n    overflowLeft: 3,\n    runs: [\n      { start: 0, end: 1, attributes: { fontSize: 12 }, positions: [position(3)] },\n      { start: 1, end: 2, attributes: { fontSize: 12, underline: true }, positions: [position(8)] },\n      { start: 2, end: 3, attributes: { fontSize: 12, underline: true }, positions: [position(9)] },\n    ],\n  });\n  result = line.decorationLines.map(d => d.rect.x + "," + d.rect.width).join("/");\n  expected = "3,8/11,9";\n};\n\nexport const oneRun = () => {\n  tested = true;\n  const line = textDecoration()({\n    string: " 42",\n    overflowLeft: 3,\n    runs: [\n      { start: 0, end: 3, attributes: { fontSize: 12, underline: true }, positions: [position(3), position(8), position(9)] },\n    ],\n  });\n  result = line.decorationLines.map(d => d.rect.x + "," + d.rect.width).join("/");\n  expected = "3,17";\n};\n\nexport const underlineCoversDigits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/textkit/src/engines/textDecoration/index.ts b/packages/textkit/src/engines/textDecoration/index.ts\nindex c66c7e4..b681e1a 100644\n--- a/packages/textkit/src/engines/textDecoration/index.ts\n+++ b/packages/textkit/src/engines/textDecoration/index.ts\n@@ -13,7 +13,8 @@ const BASE_FONT_SIZE = 12;\n  * and strikes.\n  */\n const textDecoration = () => (line: AttributedString) => {\n-  let x = line.overflowLeft || 0;\n+  let advance = 0;\n+  const overflowLeft = line.overflowLeft || 0;\n   const overflowRight = line.overflowRight || 0;\n   const maxX = advanceWidth(line) - overflowRight;\n \n@@ -22,7 +23,9 @@ const textDecoration = () => (line: AttributedString) => {\n   for (let i = 0; i < line.runs.length; i += 1) {\n     const run = line.runs[i];\n \n-    const width = Math.min(maxX - x, runAdvanceWidth(run));\n+    const x = Math.min(maxX, Math.max(overflowLeft, advance));\n+    advance += runAdvanceWidth(run);\n+    const width = Math.max(0, Math.min(maxX, advance) - x);\n     const thickness = Math.max(\n       0.5,\n       Math.floor(run.attributes.fontSize / BASE_FONT_SIZE),\n@@ -57,8 +60,6 @@ const textDecoration = () => (line: AttributedString) => {\n \n       line.decorationLines.push(decorationLine);\n     }\n-\n-    x += width;\n   }\n \n   return line;\n",
+  },
+  {
+    name: "@thi.ng/geom-sdf",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "1.1.8",
+    slug: "thi-ng-ellipse-distance-equal-radii",
+    file: "packages/geom-sdf/src/dist.ts",
+    line: 239,
+    project: "@thi.ng/geom-sdf",
+    title: "An ellipse with equal radii returned NaN for a point outside it",
+    summary:
+      "`distEllipse2([5,0], [2,2])` returned `NaN`. The point is `3` units outside the circle.",
+    example:
+      "A drawing tool adjusts the height of an ellipse while keeping its horizontal radius at two. The [signed distance to the ellipse](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/src/dist.ts#L215-L228) at (5, 0) stays three units as the vertical radius grows from one to two. When the radii match, the tool loses that distance.",
+    cause:
+      "The general ellipse formula divides by the difference between the squared radii. That difference vanishes for a circle. The patch uses the distance to the center minus the common radius in this case.",
+    action: "roundEllipse()",
+    observation: "result",
+    actual: "NaN",
+    expected: "3",
+    invariant: "rightEdgeDistance",
+    property:
+      "`roundEllipse` and `wideEllipse` query the same point along the horizontal axis. `rightEdgeDistance` requires the distance to the rightmost point to equal three in either case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundEllipse>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "3"',
+    states: 2,
+    model:
+      'import { distEllipse2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundEllipse = () => {\n  tested = true;\n  result = String(distEllipse2([5, 0], [2, 2]));\n  expected = "3";\n};\n\nexport const wideEllipse = () => {\n  tested = true;\n  result = String(distEllipse2([5, 0], [2, 1]));\n  expected = "3";\n};\n\nexport const rightEdgeDistance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-sdf/src/dist.ts b/packages/geom-sdf/src/dist.ts\nindex a3813fc..596475a 100644\n--- a/packages/geom-sdf/src/dist.ts\n+++ b/packages/geom-sdf/src/dist.ts\n@@ -226,6 +226,7 @@ export const distEllipse2 = (\n \t[px, py]: ReadonlyVec,\n \t[abx, aby]: ReadonlyVec\n ) => {\n+\tif (abx === aby) return sqrt(px * px + py * py) - abx;\n \tpx = abs(px);\n \tpy = abs(py);\n \tif (px > py) {\n",
+  },
+  {
+    name: "@thi.ng/geom-sdf",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "1.1.8",
+    slug: "thi-ng-point-field-squared-distance",
+    file: "packages/geom-sdf/src/shapes.ts",
+    line: 90,
+    project: "@thi.ng/geom-sdf",
+    title: "A point cloud reported squared distance to the nearest point",
+    summary:
+      "`points2([[0,0],[10,0]])([3,4])` returned `25`. The closer point is five units away, so the distance should be `5`.",
+    example:
+      "A drawing program highlights points within six pixels of a cursor. The [distance field contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/README.md#L44-L78) includes point clouds. At (3, 4) the cursor is five pixels from the first point. The [points2 function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/src/shapes.ts#L85-L94) reports 25, putting that point outside the highlight range.",
+    cause:
+      "The reduction finds the minimum squared distance and passes that value directly to the distance modifiers. The patch takes one square root after choosing the minimum so offsets and other modifiers receive distances in the original units.",
+    action: "diagonalGap()",
+    observation: "result",
+    actual: "25",
+    expected: "5",
+    invariant: "nearestPointDistance",
+    property:
+      "`diagonalGap` queries a three-by-four displacement and `unitGap` moves one unit vertically. `nearestPointDistance` requires distances of five and one respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <diagonalGap>\n/\\ tested = TRUE\n/\\ result = "25"\n/\\ expected = "5"',
+    states: 3,
+    model:
+      'import { points2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const diagonalGap = () => {\n  tested = true;\n  result = String(points2([[0, 0], [10, 0]])([3, 4]));\n  expected = "5";\n};\n\nexport const unitGap = () => {\n  tested = true;\n  result = String(points2([[0, 0], [10, 0]])([0, 1]));\n  expected = "1";\n};\n\nexport const nearestPointDistance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-sdf/src/shapes.ts b/packages/geom-sdf/src/shapes.ts\nindex 6c675d3..7fd3ac0 100644\n--- a/packages/geom-sdf/src/shapes.ts\n+++ b/packages/geom-sdf/src/shapes.ts\n@@ -87,7 +87,8 @@ export const points2 = (\n \tattribs: Partial<SDFAttribs> = {}\n ): SDFn => {\n \tconst sdf = withSDFAttribs(\n-\t\t(p) => pts.reduce((acc, q) => Math.min(acc, distSq2(p, q)), Infinity),\n+\t\t(p) =>\n+\t\t\tMath.sqrt(pts.reduce((acc, q) => Math.min(acc, distSq2(p, q)), Infinity)),\n \t\tattribs\n \t);\n \treturn attribs.bounds ? withBoundingCircle(sdf, pts) : sdf;\n",
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    entry: "packages/strings/src/cursor.ts",
+    version: "3.12.12",
+    slug: "thi-ng-strings-cursor-crlf-column",
+    file: "packages/strings/src/cursor.ts",
+    line: 45,
+    project: "@thi.ng/strings",
+    title: "A two-character line break shifted the cursor one column right",
+    summary:
+      '`computeCursorPos("2\\r\\n14", 3, "\\r\\n")` returned `[2, 2]`. The digit 1 starts the second line at `[2, 1]`.',
+    example:
+      "A label editor displays two counts on separate lines. The [cursor position API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/cursor.ts#L2-L25) takes a linear index and an optional line delimiter and reports one-based coordinates. With a carriage return and line feed separating the counts, the first digit on line two appeared to be in column two.",
+    cause:
+      "The function split on the full delimiter but subtracted just one character for each line break. The patch subtracts the literal delimiter length, keeping positions within a break at the start of the next line. Regular expression delimiters retain the existing one-character assumption.",
+    action: "pairedBreak()",
+    observation: "result",
+    actual: "2,2",
+    expected: "2,1",
+    invariant: "firstColumn",
+    property:
+      "`pairedBreak` and `singleBreak` ask for the first digit after a CRLF or LF break. `firstColumn` checks both line and column in the returned coordinate pair.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pairedBreak>\n/\\ tested = TRUE\n/\\ result = "2,2"\n/\\ expected = "2,1"',
+    states: 2,
+    model:
+      'import { computeCursorPos } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pairedBreak = () => {\n  tested = true;\n  result = computeCursorPos("2\\r\\n14", 3, "\\r\\n").join(",");\n  expected = "2,1";\n};\n\nexport const singleBreak = () => {\n  tested = true;\n  result = computeCursorPos("2\\n14", 2).join(",");\n  expected = "2,1";\n};\n\nexport const firstColumn = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/cursor.ts b/packages/strings/src/cursor.ts\nindex d88d177..c624f72 100644\n--- a/packages/strings/src/cursor.ts\n+++ b/packages/strings/src/cursor.ts\n@@ -39,10 +39,11 @@ export const computeCursorPos = (\n \tpos = Math.min(Math.max(0, pos), str.length);\n \tconst lines = str.split(delim);\n \tconst n = lines.length;\n+\tconst step = typeof delim === "string" ? delim.length : 1;\n \tfor (let i = 0; i < n; i++) {\n \t\tconst l = lines[i];\n \t\tif (pos <= l.length) return [i + offset[0], pos + offset[1]];\n-\t\tpos -= l.length + 1;\n+\t\tpos = Math.max(0, pos - l.length - step);\n \t}\n \treturn [n + offset[0] - 1, offset[1]];\n };\n',
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    entry: "packages/strings/src/ruler.ts",
+    version: "3.12.12",
+    slug: "thi-ng-strings-grid-interior",
+    file: "packages/strings/src/ruler.ts",
+    line: 77,
+    project: "@thi.ng/strings",
+    title: "A three-character grid style filled blank cells with tick marks",
+    summary:
+      "The first interior row of `grid(1, 1, 4, 2, \"*_/\")` was `/'''/` instead of `/   /`.",
+    example:
+      "A seating chart uses asterisks for corners, underscores for horizontal lines and slashes for vertical lines. The [grid example](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/ruler.ts#L30-L54) shows spaces between the slashes when those three characters are supplied. The same style printed apostrophes in every open seat.",
+    cause:
+      "Destructuring a three-character style leaves the fourth character undefined. The internal ruler then uses its own default minor tick, an apostrophe. The patch supplies a space for the missing fill character at the grid boundary.",
+    action: "implicitFill()",
+    observation: "result",
+    actual: "/'''/",
+    expected: "/   /",
+    invariant: "interiorStaysBlank",
+    property:
+      "`implicitFill` and `explicitFill` draw one cell with the same border, omitting or specifying the space. `interiorStaysBlank` checks the complete interior row against two slashes separated by three spaces.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <implicitFill>\n/\\ tested = TRUE\n/\\ result = "/\'\'\'/"\n/\\ expected = "/   /"',
+    states: 2,
+    model:
+      'import { grid } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const implicitFill = () => {\n  tested = true;\n  result = grid(1, 1, 4, 2, "*_/").split("\\n")[1];\n  expected = "/   /";\n};\n\nexport const explicitFill = () => {\n  tested = true;\n  result = grid(1, 1, 4, 2, "*_/ ").split("\\n")[1];\n  expected = "/   /";\n};\n\nexport const interiorStaysBlank = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/ruler.ts b/packages/strings/src/ruler.ts\nindex eb27320..a8b2ebe 100644\n--- a/packages/strings/src/ruler.ts\n+++ b/packages/strings/src/ruler.ts\n@@ -74,7 +74,7 @@ export const grid = (\n \trows: number,\n \tw: number,\n \th: number,\n-\t[a, b, c, d] = "+-| "\n+\t[a, b, c, d = " "] = "+-| "\n ) => {\n \tconst major = ruler(cols * w, w, a, b) + a + "\\n";\n \tconst minor = ruler(cols * w, w, c, d) + c + "\\n";\n',
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    entry: "packages/strings/src/pad-left.ts",
+    version: "3.12.12",
+    slug: "thi-ng-strings-pad-left-number",
+    file: "packages/strings/src/pad-left.ts",
+    line: 18,
+    project: "@thi.ng/strings",
+    title: "Patterned left padding pushed a number past its column",
+    summary:
+      '`padLeft(6, "00")(12)` produced `"000000000012"`, twelve characters instead of the requested six, `"000012"`.',
+    example:
+      "A report prints a sequence number in six places. The [padLeft parameters](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/pad-left.ts#L5-L12) specify a target length and allow multiple pad characters. Grouping the zeros in pairs doubled the column width, even though the two digits already occupied part of the field.",
+    cause:
+      "The formatter repeated the pattern six times, then skipped two characters for the number and used the rest. The patch limits the buffer to the field width and takes exactly the missing number of characters from the beginning of the pattern.",
+    action: "pairedZeros()",
+    observation: "result",
+    actual: "000000000012",
+    expected: "000012",
+    invariant: "numberFitsColumn",
+    property:
+      "`pairedZeros` and `singleZero` format 12 in a six-character column. `numberFitsColumn` requires the four leading zeros and the two original digits in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pairedZeros>\n/\\ tested = TRUE\n/\\ result = "000000000012"\n/\\ expected = "000012"',
+    states: 5,
+    model:
+      'import { padLeft } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pairedZeros = () => {\n  tested = true;\n  result = padLeft(6, "00")(12);\n  expected = "000012";\n};\n\nexport const singleZero = () => {\n  tested = true;\n  result = padLeft(6, "0")(12);\n  expected = "000012";\n};\n\nexport const numberFitsColumn = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/pad-left.ts b/packages/strings/src/pad-left.ts\nindex 4fd2967..ab1286e 100644\n--- a/packages/strings/src/pad-left.ts\n+++ b/packages/strings/src/pad-left.ts\n@@ -10,12 +10,12 @@ export const padLeft: (\n \tn: number,\n \tch?: string | number\n ) => (x: any, length?: number) => string = memoizeO((n, ch = " ") => {\n-\tconst buf = repeat(String(ch), n);\n+\tconst buf = repeat(String(ch), n).substring(0, n);\n \treturn (x: any, len?: number) => {\n \t\tif (x == null) return buf;\n \t\tx = x.toString();\n \t\tlen = len !== undefined ? len : x.length;\n-\t\treturn len! < n ? buf.substring(len!) + x : x;\n+\t\treturn len! < n ? buf.substring(0, n - len!) + x : x;\n \t};\n });\n \n',
+  },
+  {
+    name: "@turf/line-slice",
+    dependencies: [
+      "@turf/invariant@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/nearest-point-on-line@7.5.1",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-line-slice-duplicated-interior-stop",
+    file: "packages/turf-line-slice/index.ts",
+    line: 65,
+    project: "Turf",
+    title: "Turf lineSlice copied an interior stop twice",
+    summary:
+      "For a line through `[0,0]`, `[1,0]` and `[1,1]`, `lineSlice([0,0], [1,0], line).geometry.coordinates` returned `[[0,0],[1,0],[1,0]]` instead of `[[0,0],[1,0]]`.",
+    example:
+      "A route turns north at a waypoint. Extracting the [route up to that waypoint](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-line-slice/index.ts#L6-L17) should leave a single eastbound leg. The [regression test](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-line-slice/test.ts#L68-L85) for [duplicate endpoints](https://github.com/Turfjs/turf/issues/2946) checks a stop at the route end. An interior stop still adds a zero-length leg. [PR #3096](https://github.com/Turfjs/turf/pull/3096) proposes changing the segment numbering used by the slicer.",
+    cause:
+      "When the stop lies at an interior vertex, the returned segment index points to the following segment. The loop copies its start and then appends the snapped stop again. The patch appends the stop only if its position differs from the last copied vertex or a second coordinate is needed for a zero-length slice.",
+    action: "interiorStop()",
+    observation: "result",
+    actual: "[[0,0],[1,0],[1,0]]",
+    expected: "[[0,0],[1,0]]",
+    invariant: "oneLeg",
+    property:
+      "`interiorStop` slices the first leg of a two-leg route. `terminalStop` slices the same leg on a route ending there. `oneLeg` requires exactly the original two positions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <interiorStop>\n/\\ tested = TRUE\n/\\ result = "[[0,0],[1,0],[1,0]]"\n/\\ expected = "[[0,0],[1,0]]"',
+    states: 2,
+    model:
+      'import { lineSlice } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const interiorStop = () => {\n  tested = true;\n  result = String(JSON.stringify(lineSlice([0, 0], [1, 0], {type: "LineString", coordinates: [[0, 0], [1, 0], [1, 1]]}).geometry.coordinates));\n  expected = "[[0,0],[1,0]]";\n};\n\nexport const terminalStop = () => {\n  tested = true;\n  result = String(JSON.stringify(lineSlice([0, 0], [1, 0], {type: "LineString", coordinates: [[0, 0], [1, 0]]}).geometry.coordinates));\n  expected = "[[0,0],[1,0]]";\n};\n\nexport const oneLeg = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/turf-line-slice/index.ts b/packages/turf-line-slice/index.ts\nindex d7294b0..c7cb9be 100644\n--- a/packages/turf-line-slice/index.ts\n+++ b/packages/turf-line-slice/index.ts\n@@ -62,7 +62,11 @@ function lineSlice(\n   ) {\n     clipCoords.push(coords[i]);\n   }\n-  clipCoords.push(ends[1].geometry.coordinates);\n+  const last = clipCoords[clipCoords.length - 1];\n+  const stop = ends[1].geometry.coordinates;\n+  if (clipCoords.length === 1 || last[0] !== stop[0] || last[1] !== stop[1]) {\n+    clipCoords.push(stop);\n+  }\n   return linestring(clipCoords, line.type === "Feature" ? line.properties : {});\n }\n \n',
+  },
+  {
+    name: "@turf/polygon-tangents",
+    dependencies: [
+      "@turf/bbox@7.5.1",
+      "@turf/explode@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/nearest-point@7.5.1",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-polygon-tangents-hole-nearest-vertex",
+    file: "packages/turf-polygon-tangents/index.ts",
+    line: 54,
+    project: "Turf",
+    title: "Turf polygonTangents failed when the closest vertex belonged to a hole",
+    summary:
+      "For the triangle at `[0,0]`, `[8,0]` and `[0,8]` with a square hole from `[2,2]` to `[3,3]`, `polygonTangents([5,5], polygon)` threw a `TypeError`. The tangent points are `[0,8]` and `[8,0]`.",
+    example:
+      "To draw sight lines from a point outside a triangular park, the [two tangent points](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-polygon-tangents/index.ts#L16-L22) should be the far ends of the diagonal edge facing the viewer. Removing a small square from the interior leaves those edges intact. Turf already has a [polygon with a hole](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-polygon-tangents/test/out/polygonWithHole.geojson#L1-L18) in its tests. Here a corner of the hole happens to be closer to the viewer than any exterior vertex.",
+    cause:
+      "The nearest vertex search numbers all rings together. The tangent walk uses the resulting index in the exterior ring alone, so a hole can leave the walk without a starting point. The patch searches only the exterior vertices when seeding a polygon with holes.",
+    action: "courtyard()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "[[0,8],[8,0]]",
+    invariant: "sameSightLines",
+    property:
+      "`courtyard` and `solid` use the same external viewpoint and triangular outline. The first adds a square hole. Both record the returned positions or the exception name, and `sameSightLines` requires the two supporting vertices.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <courtyard>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "[[0,8],[8,0]]"',
+    states: 2,
+    model:
+      'import { polygonTangents } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction view(rings: number[][][]) {\n  try {\n    const points = polygonTangents([5, 5], {type: "Polygon", coordinates: rings});\n    return JSON.stringify(points.features.map(p => p.geometry.coordinates));\n  } catch (error) {\n    return error.name;\n  }\n}\n\nexport const courtyard = () => {\n  tested = true;\n  result = String(view([[[0,0],[8,0],[0,8],[0,0]], [[2,2],[2,3],[3,3],[3,2],[2,2]]]));\n  expected = "[[0,8],[8,0]]";\n};\n\nexport const solid = () => {\n  tested = true;\n  result = String(view([[[0,0],[8,0],[0,8],[0,0]]]));\n  expected = "[[0,8],[8,0]]";\n};\n\nexport const sameSightLines = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/turf-polygon-tangents/index.ts b/packages/turf-polygon-tangents/index.ts\nindex 7e27783..019608f 100644\n--- a/packages/turf-polygon-tangents/index.ts\n+++ b/packages/turf-polygon-tangents/index.ts\n@@ -51,7 +51,12 @@ function polygonTangents<T extends Polygon | MultiPolygon>(\n     pointCoords[1] > bbox[1] &&\n     pointCoords[1] < bbox[3]\n   ) {\n-    nearest = nearestPoint(pt, explode(polygon));\n+    // For a Polygon the tangent indices refer to the exterior ring only.\n+    const boundary =\n+      getType(polygon) === "Polygon" && polyCoords.length > 1\n+        ? { type: "LineString" as const, coordinates: polyCoords[0] }\n+        : polygon;\n+    nearest = nearestPoint(pt, explode(boundary));\n     nearestPtIndex = nearest.properties.featureIndex;\n   }\n   const type = getType(polygon);\n',
+  },
+  {
+    name: "@turf/tin",
+    dependencies: ["@turf/helpers@7.5.1"],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-tin-small-right-triangle",
+    file: "packages/turf-tin/index.ts",
+    line: 173,
+    project: "Turf",
+    title: "Turf tin dropped a right triangle at survey scale",
+    summary:
+      "With samples at `[0,0]`, `[0.0000005,0]` and `[0,0.0000005]`, `tin(samples).features.length` returned `0` instead of `1`.",
+    example:
+      "Three survey samples about five centimeters apart along perpendicular axes form one face of an [elevation mesh](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-tin/index.ts#L17-L31). Doubling the spacing produces that face. The shorter legs yield an empty mesh, as in [issue #1809](https://github.com/Turfjs/turf/issues/1809). The triangle has a right angle at either scale.",
+    cause:
+      "The triangulator compares an area determinant to a fixed threshold of `1e-12`. Halving both legs quarters that determinant, so even a right triangle can fall below the threshold. The patch scales the tolerance by the square of the maximum span for extents smaller than one degree. It retains the original threshold for larger extents.",
+    action: "survey()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "oneFace",
+    property:
+      "`survey` and `wider` count triangles formed by three samples at two spacings. `oneFace` requires exactly one face in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <survey>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { tin } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction count(step: number) {\n  const positions = [[0, 0], [step, 0], [0, step]];\n  return tin({\n    type: "FeatureCollection",\n    features: positions.map(coordinates => ({\n      type: "Feature", properties: {},\n      geometry: {type: "Point", coordinates}\n    }))\n  }).features.length;\n}\n\nexport const survey = () => {\n  tested = true;\n  result = String(count(0.0000005));\n  expected = "1";\n};\n\nexport const wider = () => {\n  tested = true;\n  result = String(count(0.000001));\n  expected = "1";\n};\n\nexport const oneFace = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-tin/index.ts b/packages/turf-tin/index.ts\nindex 3843db9..bcfab76 100644\n--- a/packages/turf-tin/index.ts\n+++ b/packages/turf-tin/index.ts\n@@ -170,7 +170,6 @@ function triangulate(vertices: Vertice[]) {\n   const xmax = vertices[0].x;\n   let ymin = vertices[i].y;\n   let ymax = ymin;\n-  const epsilon = 1e-12;\n \n   let a;\n   let b;\n@@ -199,6 +198,8 @@ function triangulate(vertices: Vertice[]) {\n   let dx = xmax - xmin;\n   let dy = ymax - ymin;\n   const dmax = dx > dy ? dx : dy;\n+  // G is an area, so scale its tolerance quadratically for small extents.\n+  const epsilon = 1e-12 * Math.min(1, dmax * dmax);\n   const xmid = (xmax + xmin) * 0.5;\n   const ymid = (ymax + ymin) * 0.5;\n   const open = [\n",
+  },
+  {
+    name: "unitsnet-js",
+    bundle: "browser",
+    entry: "src/gen-units/length.g.ts",
+    version: "4.0.10",
+    slug: "unitsnet-js-nanometers-rounded-away-in-meters",
+    file: "src/base-unit.ts",
+    line: 151,
+    project: "unitsnet-js",
+    title: "The meter display rounded ten nanometers to zero with extended precision",
+    summary:
+      '`Length.FromNanometers(10).toString(LengthUnits.Meters, { fractionalDigits: 2, extendDigitsToFirstFraction: true })` returned `"0 m"` instead of `"1e-8 m"`.',
+    example:
+      "A coating is 10 nanometers thick. A report in meters can keep two decimal places for larger parts and use the [precision option](https://github.com/haimkastner/unitsnet-js/blob/dacde3fcd1341b6c0b98fb56440c8a072867213a/src/base-unit.ts#L11-L22) to show the first nonzero decimal for thin coatings. The [original request](https://github.com/haimkastner/unitsnet-js/issues/54) illustrated this with 0.002 m. At 0.00000001 m the option still displayed zero.",
+    cause:
+      "The formatter searched for a decimal point in the converted number. JavaScript writes this value as `1e-8`, so the search found no fractional digits. The patch reads the negative exponent to locate the first nonzero digit and rounds to one significant digit when the requested precision would omit it.",
+    action: "extendDigits()",
+    observation: "result",
+    actual: "0 m",
+    expected: "1e-8 m",
+    invariant: "lengthMatchesPrecision",
+    property:
+      "Both actions convert ten nanometers to meters and request two decimal places. The `lengthMatchesPrecision` invariant requires `extendDigits` to retain the first nonzero digit and `fixedDigits` to round to zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <extendDigits>\n/\\ tested = TRUE\n/\\ result = "0 m"\n/\\ expected = "1e-8 m"',
+    states: 3,
+    model:
+      'import { Length, LengthUnits } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const extendDigits = () => {\n  tested = true;\n  result = Length.FromNanometers(10).toString(LengthUnits.Meters, { fractionalDigits: 2, extendDigitsToFirstFraction: true });\n  expected = "1e-8 m";\n};\n\nexport const fixedDigits = () => {\n  tested = true;\n  result = Length.FromNanometers(10).toString(LengthUnits.Meters, { fractionalDigits: 2, extendDigitsToFirstFraction: false });\n  expected = "0 m";\n};\n\nexport const lengthMatchesPrecision = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/base-unit.ts b/src/base-unit.ts\nindex 89651cf..301e856 100644\n--- a/src/base-unit.ts\n+++ b/src/base-unit.ts\n@@ -148,6 +148,13 @@ export abstract class BaseUnit {\n         if (options.extendDigitsToFirstFraction) {\n             // Convert to string to analyze the decimal part\n             const numStr = num.toString();\n+            const exponent = numStr.indexOf('e-');\n+            if (exponent !== -1) {\n+                const firstDigit = Number(numStr.slice(exponent + 2));\n+                return firstDigit > options.fractionalDigits\n+                    ? Number(num.toPrecision(1))\n+                    : Number(num.toFixed(options.fractionalDigits));\n+            }\n             const decimalIndex = numStr.indexOf('.');\n             \n             // If we have a decimal part\n",
+  },
+  {
+    name: "vega-format",
+    dependencies: ["d3-array@3.2.5", "d3-format@3.1.3"],
+    bundle: "browser",
+    version: "2.1.4",
+    slug: "vega-format-arabic-digits-blank",
+    file: "packages/vega-format/src/number.js",
+    line: 33,
+    project: "Vega",
+    title: "Vega erased decimal labels written with Arabic digits",
+    summary:
+      'With the Egyptian Arabic definition, `numberFormatLocale(arEG).formatFloat("f")(1.25)` returned `""` instead of `"١٫٢٥"`.',
+    example:
+      "An axis on a logarithmic plot has a tick at 1.25. Vega's [number locale API](https://github.com/vega/vega/blob/b9fb458657e25dce6891c6968a0c62275dd69c59/packages/vega-format/README.md#L13-L35) accepts the [Egyptian Arabic definition from d3-format](https://github.com/d3/d3-format/blob/36eed1a337bac2e38b5b4d70cf7cb127f5de554f/locale/ar-EG.json#L1-L7). The tick reads ١٫٢٥ with explicit precision. Letting Vega choose the precision leaves the tick blank.",
+    cause:
+      "Vega strips trailing zeros after localization. Its search for the final digit only recognizes ASCII. When the search finds no digit after the decimal mark, the slice that should preserve the number becomes empty. The patch uses the d3-format trim option before numeral substitution and leaves explicit precision alone.",
+    action: "variablePrecision()",
+    observation: "result",
+    actual: "",
+    expected: "1633,1643,1634,1637",
+    invariant: "tickShowsValue",
+    property:
+      "`variablePrecision` and `fixedPrecision` call formatFloat for 1.25 with the same Egyptian definition. `tickShowsValue` requires the same two fractional digits in both labels. The model stores UTF-16 code units as comma-separated decimal values for an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <variablePrecision>\n/\\ tested = TRUE\n/\\ result = ""\n/\\ expected = "1633,1643,1634,1637"',
+    states: 2,
+    model:
+      'import { numberFormatLocale } from "./module.js";\n\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const variablePrecision = () => {\n  tested = true;\n  result = codes(numberFormatLocale({ decimal: "٫", thousands: "٬", grouping: [3], currency: ["", " ج.م."], numerals: ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"] }).formatFloat("f")(1.25));\n  expected = "1633,1643,1634,1637";\n};\n\nexport const fixedPrecision = () => {\n  tested = true;\n  result = codes(numberFormatLocale({ decimal: "٫", thousands: "٬", grouping: [3], currency: ["", " ج.م."], numerals: ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"] }).formatFloat(".2f")(1.25));\n  expected = "1633,1643,1634,1637";\n};\n\nexport const tickShowsValue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vega-format/src/number.js b/packages/vega-format/src/number.js\nindex ba00436..845aa24 100644\n--- a/packages/vega-format/src/number.js\n+++ b/packages/vega-format/src/number.js\n@@ -10,30 +10,6 @@ import {\n   precisionRound\n } from 'd3-format';\n \n-function trimZeroes(numberFormat, decimalChar) {\n-  return x => {\n-    const str = numberFormat(x),\n-        dec = str.indexOf(decimalChar);\n-\n-    if (dec < 0) return str;\n-\n-    let idx = rightmostDigit(str, dec);\n-    const end = idx < str.length ? str.slice(idx) : '';\n-    while (--idx > dec) if (str[idx] !== '0') { ++idx; break; }\n-\n-    return str.slice(0, idx) + end;\n-  };\n-}\n-\n-function rightmostDigit(str, dec) {\n-  let i = str.lastIndexOf('e'), c;\n-  if (i > 0) return i;\n-  for (i=str.length; --i > dec;) {\n-    c = str.charCodeAt(i);\n-    if (c >= 48 && c <= 57) return i + 1; // is digit\n-  }\n-}\n-\n function numberLocale(locale) {\n   const format = memoize(locale.format),\n         formatPrefix = locale.formatPrefix;\n@@ -49,13 +25,10 @@ function numberLocale(locale) {\n           case '%': s.precision -= 2; break;\n           case 'e': s.precision -= 1; break;\n         }\n-        return trimZeroes(\n-          format(s),          // number format\n-          format('.1f')(1)[1] // decimal point character\n-        );\n-      } else {\n-        return format(s);\n+        // Trim insignificant zeroes before d3-format localizes the digits.\n+        s.trim = true;\n       }\n+      return format(s);\n     },\n     formatSpan(start, stop, count, specifier) {\n       specifier = formatSpecifier(specifier == null ? ',f' : specifier);\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -260258,6 +260820,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_39,
   ...STUDIES_40,
   ...STUDIES_41,
+  ...STUDIES_42,
   {
     name: "iconv-lite",
     version: "0.7.3",
