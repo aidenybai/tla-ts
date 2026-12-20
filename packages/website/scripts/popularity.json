@@ -2514,5 +2514,13 @@
   "timecode-boss": {
     "downloads": 1945,
     "stars": 8
+  },
+  "@math.gl/geometry": {
+    "downloads": 71392,
+    "stars": 73
+  },
+  "@thi.ng/porter-duff": {
+    "downloads": 6960,
+    "stars": 3845
   }
 }

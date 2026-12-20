@@ -259454,6 +259454,424 @@ const STUDIES_39: NpmStudy[] = [
   },
 ];
 
+const STUDIES_40: NpmStudy[] = [
+  {
+    name: "@math.gl/geometry",
+    dependencies: ["@math.gl/core@5.0.7"],
+    bundle: "browser",
+    entry: "modules/geometry/src/culling/lib/perspective-frustum.ts",
+    version: "5.0.7",
+    slug: "math-gl-frustum-clone-offsets",
+    file: "modules/geometry/src/culling/lib/perspective-frustum.ts",
+    line: 110,
+    project: "math.gl",
+    title: "math.gl recentered a shifted camera when cloning its frustum",
+    summary:
+      "`new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1, xOffset: 0.5, yOffset: -0.25}).clone()` returned a frustum with offsets `[0, 0]` instead of `[0.5, -0.25]`.",
+    example:
+      "A camera operator saves an off-center view before a pan. Restoring the saved view shifts a subject on the camera's optical axis to the center of the frame. The [experimental camera export](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/index.ts#L30-L31) describes [both offsets and the promise to duplicate the frustum](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/lib/perspective-frustum.ts#L82-L116). The [clone test](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/test/culling/lib/perspective-frustum.spec.ts#L220-L224) checks equality for a centered view.",
+    cause:
+      "The clone method builds an options object containing just the aspect ratio, field of view and clipping distances. Both shifts default to zero. Passing the instance as the constructor options copies all six values while creating a fresh frustum.",
+    action: "saveShifted()",
+    observation: "result",
+    actual: "0,0",
+    expected: "0.5,-0.25",
+    invariant: "offsetsSurvive",
+    property:
+      "`saveShifted` and `saveCentered` duplicate cameras with and without offsets. `offsetsSurvive` checks that the two offsets on the copy match the originals.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <saveShifted>\n/\\ tested = TRUE\n/\\ result = "0,0"\n/\\ expected = "0.5,-0.25"',
+    states: 3,
+    model:
+      'import { PerspectiveFrustum as _PerspectiveFrustum } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const saveShifted = () => {\n  tested = true;\n  const copy = new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1, xOffset: 0.5, yOffset: -0.25}).clone();\n  result = String(copy.xOffset) + "," + String(copy.yOffset);\n  expected = "0.5,-0.25";\n};\n\nexport const saveCentered = () => {\n  tested = true;\n  const copy = new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1}).clone();\n  result = String(copy.xOffset) + "," + String(copy.yOffset);\n  expected = "0,0";\n};\n\nexport const offsetsSurvive = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/modules/geometry/src/culling/lib/perspective-frustum.ts b/modules/geometry/src/culling/lib/perspective-frustum.ts\nindex 60a2941..7975ddf 100644\n--- a/modules/geometry/src/culling/lib/perspective-frustum.ts\n+++ b/modules/geometry/src/culling/lib/perspective-frustum.ts\n@@ -107,12 +107,7 @@ export class PerspectiveFrustum {\n    * Returns a duplicate of a PerspectiveFrustum instance.\n    */\n   clone(): PerspectiveFrustum {\n-    return new PerspectiveFrustum({\n-      aspectRatio: this.aspectRatio,\n-      fov: this.fov,\n-      near: this.near,\n-      far: this.far\n-    });\n+    return new PerspectiveFrustum(this);\n   }\n \n   /**\n",
+  },
+  {
+    name: "@math.gl/geometry",
+    dependencies: ["@math.gl/core@5.0.7"],
+    bundle: "browser",
+    entry: "modules/geometry/src/culling/lib/perspective-frustum.ts",
+    version: "5.0.7",
+    slug: "math-gl-shifted-camera-pixel-width",
+    file: "modules/geometry/src/culling/lib/perspective-off-center-frustum.ts",
+    line: 322,
+    project: "math.gl",
+    title: "math.gl widened pixels when a camera shifted sideways",
+    summary:
+      "`new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1, xOffset: 0.5}).getPixelDimensions(1000, 1000, 1).x` returned `0.003` meters. The two-meter span gives `0.002` meters per pixel.",
+    example:
+      "A label anchored a meter ahead of a camera should keep its size during a lens shift. With a 90-degree field of view and a square image, shifting the window from [−1, 1] to [−0.5, 1.5] keeps it two meters wide. The [experimental camera export](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/index.ts#L30-L31) promises [pixel dimensions in meters](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/lib/perspective-frustum.ts#L192-L231) and [passes the offsets to the off-center projection](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/lib/perspective-frustum.ts#L275-L285).",
+    cause:
+      "Doubling the right and top coordinates only gives the full span of a centered view. The patch subtracts the left and bottom coordinates, scales each span to the requested distance and divides by the corresponding pixel count.",
+    action: "shiftView()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "pixelWidthMatchesSpan",
+    property:
+      "`shiftView` measures pixel width in millimeters at one meter in a shifted window. `centerView` checks a centered window at two meters. `pixelWidthMatchesSpan` requires two and four millimeters respectively, rounded to the nearest millimeter.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shiftView>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'import { PerspectiveFrustum as _PerspectiveFrustum } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shiftView = () => {\n  tested = true;\n  const camera = new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1, xOffset: 0.5});\n  result = String(Math.round(1000 * camera.getPixelDimensions(1000, 1000, 1).x));\n  expected = "2";\n};\n\nexport const centerView = () => {\n  tested = true;\n  const camera = new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1});\n  result = String(Math.round(1000 * camera.getPixelDimensions(1000, 1000, 2).x));\n  expected = "4";\n};\n\nexport const pixelWidthMatchesSpan = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/modules/geometry/src/culling/lib/perspective-off-center-frustum.ts b/modules/geometry/src/culling/lib/perspective-off-center-frustum.ts\nindex f630e59..512196e 100644\n--- a/modules/geometry/src/culling/lib/perspective-off-center-frustum.ts\n+++ b/modules/geometry/src/culling/lib/perspective-off-center-frustum.ts\n@@ -316,11 +316,9 @@ export class PerspectiveOffCenterFrustum {\n     assert(result);\n     // 'A result object is required.');\n \n-    const inverseNear = 1.0 / this.near;\n-    let tanTheta = this.top * inverseNear;\n-    const pixelHeight = (2.0 * distance * tanTheta) / drawingBufferHeight;\n-    tanTheta = this.right * inverseNear;\n-    const pixelWidth = (2.0 * distance * tanTheta) / drawingBufferWidth;\n+    const scale = distance / this.near;\n+    const pixelHeight = ((this.top - this.bottom) * scale) / drawingBufferHeight;\n+    const pixelWidth = ((this.right - this.left) * scale) / drawingBufferWidth;\n \n     result.x = pixelWidth;\n     result.y = pixelHeight;\n",
+  },
+  {
+    name: "remotion",
+    bundle: "browser",
+    entry: "packages/core/src/easing.ts",
+    version: "4.0.550",
+    slug: "remotion-bezier-backward-midpoint",
+    file: "packages/core/src/bezier.ts",
+    line: 3,
+    project: "Remotion",
+    title: "A Bézier easing moved backward near the halfway point",
+    summary:
+      "`Easing.bezier(1, 0, 0, 1)(0.4995)` returned `0.37334110918359437`. The cubic passes through `(0.4995, 0.42525)`.",
+    example:
+      "A graphic slides 1,000 pixels over 2,000 frames. On frame 999 the [cubic Bézier easing](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/easing.mdx#L317-L329) puts it at pixel 373, behind its position on frame 998. Substituting the curve parameter 0.45 into the cubic gives x = 0.4995 and y = 0.42525, so the graphic should be at pixel 425.",
+    cause:
+      "Near a horizontal time derivative of zero, the initial parameter estimate can be far from the solution. Four Newton steps stopped before convergence. The fallback subdivision also stopped on a coarse time tolerance. The patch allows more iterations in both paths and stops early on a small residual. Inputs very close to an endpoint can still lose precision.",
+    action: "beforeMidpoint()",
+    observation: "result",
+    actual: "373",
+    expected: "425",
+    invariant: "pixelMatchesCubic",
+    property:
+      "`beforeMidpoint` samples frame 999 and `midpoint` samples frame 1000 of the same 2,000-frame slide. `pixelMatchesCubic` checks the rounded displacement against the cubic at parameters 0.45 and 0.5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <beforeMidpoint>\n/\\ tested = TRUE\n/\\ result = "373"\n/\\ expected = "425"',
+    states: 3,
+    model:
+      'import { Easing } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const beforeMidpoint = () => {\n  tested = true;\n  result = String(Math.round(1000 * Easing.bezier(1, 0, 0, 1)(0.4995)));\n  expected = "425";\n};\n\nexport const midpoint = () => {\n  tested = true;\n  result = String(Math.round(1000 * Easing.bezier(1, 0, 0, 1)(0.5)));\n  expected = "500";\n};\n\nexport const pixelMatchesCubic = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/bezier.ts b/packages/core/src/bezier.ts\nindex b6fe802..e3209c2 100644\n--- a/packages/core/src/bezier.ts\n+++ b/packages/core/src/bezier.ts\n@@ -1,9 +1,9 @@\n // Taken from https://github.com/facebook/react-native/blob/0b9ea60b4fee8cacc36e7160e31b91fc114dbc0d/Libraries/Animated/src/bezier.js\n \n-const NEWTON_ITERATIONS = 4;\n+const NEWTON_ITERATIONS = 12;\n const NEWTON_MIN_SLOPE = 0.001;\n-const SUBDIVISION_PRECISION = 0.0000001;\n-const SUBDIVISION_MAX_ITERATIONS = 10;\n+const SUBDIVISION_PRECISION = 1e-13;\n+const SUBDIVISION_MAX_ITERATIONS = 24;\n \n const kSplineTableSize = 11;\n const kSampleStepSize = 1.0 / (kSplineTableSize - 1.0);\n@@ -80,6 +80,9 @@ function newtonRaphsonIterate(\n \t\t}\n \n \t\tconst currentX = calcBezier(aGuessT, mX1, mX2) - aX;\n+\t\tif (Math.abs(currentX) < 1e-13) {\n+\t\t\treturn aGuessT;\n+\t\t}\n \t\taGuessT -= currentX / currentSlope;\n \t}\n \n",
+  },
+  {
+    name: "remotion",
+    bundle: "browser",
+    version: "4.0.550",
+    slug: "remotion-reverse-spring-ignored-natural-duration",
+    file: "packages/core/src/spring/index.ts",
+    line: 49,
+    project: "Remotion",
+    title: "A rest threshold changed a reverse spring without a duration",
+    summary:
+      "`spring({fps: 30, frame: 30, reverse: true, durationRestThreshold: 0.001})` returned `1.1243547674084116`. With no duration specified it should return `0`, just like the same call without the threshold.",
+    example:
+      "A title shrinks out of view as a spring plays in reverse. At 30 fps the default spring takes 28 frames. If an editor removes the duration but keeps a threshold of 0.001, the title is still larger than its original size on frame 30. The [spring options](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/spring.mdx#L113-L117) say the threshold only applies when `durationInFrames` is specified. An [earlier fix for reversing a delayed spring](https://github.com/remotion-dev/remotion/pull/2464) concerned an explicit duration.",
+    cause:
+      "The reverse path measures the natural duration to locate its starting frame. It passed the custom threshold into that measurement even without a requested duration, moving the starting frame from 28 to 39. The patch uses the default threshold unless a duration was supplied.",
+    action: "withThreshold()",
+    observation: "result",
+    actual: "1.1243547674084116",
+    expected: "0",
+    invariant: "springHasReturned",
+    property:
+      "`withThreshold` and `withoutThreshold` sample the same reverse spring on frame 30 without setting a duration. `springHasReturned` requires the starting value of zero in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <withThreshold>\n/\\ tested = TRUE\n/\\ result = "1.1243547674084116"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { spring } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withThreshold = () => {\n  tested = true;\n  result = String(spring({fps: 30, frame: 30, reverse: true, durationRestThreshold: 0.001}));\n  expected = "0";\n};\n\nexport const withoutThreshold = () => {\n  tested = true;\n  result = String(spring({fps: 30, frame: 30, reverse: true}));\n  expected = "0";\n};\n\nexport const springHasReturned = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/spring/index.ts b/packages/core/src/spring/index.ts\nindex ca35899..2165faa 100644\n--- a/packages/core/src/spring/index.ts\n+++ b/packages/core/src/spring/index.ts\n@@ -46,7 +46,10 @@ export function spring({\n \t\t? measureSpring({\n \t\t\t\tfps,\n \t\t\t\tconfig,\n-\t\t\t\tthreshold: durationRestThreshold,\n+\t\t\t\tthreshold:\n+\t\t\t\t\tpassedDurationInFrames === undefined\n+\t\t\t\t\t\t? undefined\n+\t\t\t\t\t\t: durationRestThreshold,\n \t\t\t})\n \t\t: undefined;\n \n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "5.8.36",
+    slug: "thi-ng-color-single-cosine-swatch",
+    file: "packages/color/src/cosine-gradients.ts",
+    line: 206,
+    project: "@thi.ng/color",
+    title: "A one-color cosine gradient returned no swatches",
+    summary:
+      '`cosineGradient(1, COSINE_GRADIENTS["red-blue"])` returned `[]`. The requested palette should contain one color.',
+    example:
+      "A chart assigns one swatch per series. When only one series remains visible, the [gradient function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/cosine-gradients.ts#L185-L206) promises one sampled color. Instead it drops the last swatch. The [buffer version](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/cosine-gradients.ts#L209-L236) likewise leaves its target untouched.",
+    cause:
+      "The sampler asks [normRange](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/norm-range.ts#L4-L8) for one fewer interval than the requested color count. Zero intervals yield no positions. The patch supplies the start position for a single swatch in both APIs. The contract specifies the count and leaves the choice of position open.",
+    action: "oneSeries()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "oneSwatchPerSeries",
+    property:
+      "`oneSeries` requests one color and `twoSeries` requests two. `oneSwatchPerSeries` compares the returned array length with each requested count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneSeries>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 3,
+    model:
+      'import { cosineGradient, COSINE_GRADIENTS } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneSeries = () => {\n  tested = true;\n  result = String(cosineGradient(1, COSINE_GRADIENTS["red-blue"]).length);\n  expected = "1";\n};\n\nexport const twoSeries = () => {\n  tested = true;\n  result = String(cosineGradient(2, COSINE_GRADIENTS["red-blue"]).length);\n  expected = "2";\n};\n\nexport const oneSwatchPerSeries = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/cosine-gradients.ts b/packages/color/src/cosine-gradients.ts\nindex 9ea1561..807b3b7 100644\n--- a/packages/color/src/cosine-gradients.ts\n+++ b/packages/color/src/cosine-gradients.ts\n@@ -203,7 +203,7 @@ export const cosineGradient = (\n \ttransduce(\n \t\tcomp(map(partial(cosineColor, spec)), tx ? map(tx) : noop()),\n \t\tpush<Color>(),\n-\t\tnormRange(n - 1)\n+\t\tn === 1 ? [0] : normRange(n - 1)\n \t);\n \n /**\n@@ -229,7 +229,7 @@ export const cosineGradientBuffer = (\n \tcstride = 1,\n \testride = 4\n ) => {\n-\tfor (const t of normRange(n - 1)) {\n+\tfor (const t of n === 1 ? [0] : normRange(n - 1)) {\n \t\tsetS4(buffer, cosineColor(spec, t), offset, 0, cstride);\n \t\toffset += estride;\n \t}\n",
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/index.ts",
+    version: "8.3.41",
+    slug: "thi-ng-flip-3d-polygon-winding",
+    file: "packages/geom/src/flip.ts",
+    line: 63,
+    project: "@thi.ng/geom",
+    title: "flip left the vertices of a 3D polygon in their original order",
+    summary:
+      "`flip(polygon3([[1,2,3],[4,5,6],[1,4,2]])).points` returned `[[1,2,3],[4,5,6],[1,4,2]]`. Reversing the winding should give `[[1,4,2],[4,5,6],[1,2,3]]`.",
+    example:
+      "A modeler needs to reverse a triangular face so its normal points outward. The [flip contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/flip.ts#L21-L42) promises to reverse vertices in place and explicitly includes Polygon3. The face kept its original winding, even though the same operation reversed a 2D polygon.",
+    cause:
+      "The dispatch table omitted poly3, polyline3 and group3, so these shapes fell through to the identity operation. The patch routes the two vertex collections to the existing point reversal and routes 3D groups to the existing group operation.",
+    action: "face()",
+    observation: "result",
+    actual: "1,2|4,5|1,4",
+    expected: "1,4|4,5|1,2",
+    invariant: "orderReversed",
+    property:
+      "The `face` action flips a 3D polygon and `outline` flips its 2D projection. Both record the first two coordinates of each vertex in sequence. `orderReversed` requires the reversed order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <face>\n/\\ tested = TRUE\n/\\ result = "1,2|4,5|1,4"\n/\\ expected = "1,4|4,5|1,2"',
+    states: 2,
+    model:
+      'import { flip, polygon3, polygon } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const face = () => {\n  tested = true;\n  result = flip(polygon3([[1,2,3],[4,5,6],[1,4,2]])).points.map(p => p.slice(0, 2).join(",")).join("|");\n  expected = "1,4|4,5|1,2";\n};\n\nexport const outline = () => {\n  tested = true;\n  result = flip(polygon([[1,2],[4,5],[1,4]])).points.map(p => p.join(",")).join("|");\n  expected = "1,4|4,5|1,2";\n};\n\nexport const orderReversed = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/geom/src/flip.ts b/packages/geom/src/flip.ts\nindex 8e2b088..d5c7f56 100644\n--- a/packages/geom/src/flip.ts\n+++ b/packages/geom/src/flip.ts\n@@ -56,12 +56,15 @@ export const flip = <FlipFn>defmulti<any, IShape>(\n \t{\n \t\tcubic: "$pclike",\n \t\tcubic3: "$pclike",\n+\t\tgroup3: "group",\n \t\tline: "$pclike",\n \t\tline3: "$pclike",\n \t\tpoints: "$pclike",\n \t\tpoints3: "$pclike",\n \t\tpoly: "$pclike",\n+\t\tpoly3: "$pclike",\n \t\tpolyline: "$pclike",\n+\t\tpolyline3: "$pclike",\n \t\tquad: "$pclike",\n \t\tquad3: "$pclike",\n \t\tquadratic: "$pclike",\n',
+  },
+  {
+    name: "@thi.ng/geom-splines",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom-splines/src/cubic-sample.ts",
+    version: "2.3.98",
+    slug: "thi-ng-geom-splines-extra-cubic-endpoint",
+    file: "packages/geom-splines/src/internal/sample.ts",
+    line: 50,
+    project: "@thi.ng/geom-splines",
+    title: "Cubic path sampling included an endpoint the caller excluded",
+    summary:
+      "`sampleCubicArray([[[0,0],[1,2],[2,2],[3,0]]], false, {num: 2, last: false})` returned `[[0,0],[1.5,1.5],[3,0]]` instead of `[[0,0],[1.5,1.5]]`.",
+    example:
+      "An animator samples a cubic motion path in two sections. The second section starts at [3, 0], so the first should omit that position to avoid holding it for an extra frame. The [sampling options](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-resample/src/api.ts#L38-L54) describe this use of `last: false`. The [array sampler](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-splines/src/internal/sample.ts#L38-L50) accepts those options. The maintainer introduced [sampling a series of open cubics](https://github.com/thi-ng/umbrella/issues/208) using the same function.",
+    cause:
+      "The array helper replaced the caller's last setting with the default for the path type. The patch honors an explicit choice on the final segment and continues to exclude intermediate endpoints.",
+    action: "omitLast()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "sampleCountMatchesChoice",
+    property:
+      "`omitLast` and `includeLast` sample the same cubic at two equal intervals. `sampleCountMatchesChoice` requires two positions when the endpoint is excluded and three when included.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <omitLast>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'import { sampleCubicArray } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const omitLast = () => {\n  tested = true;\n  result = String(sampleCubicArray([[[0,0],[1,2],[2,2],[3,0]]], false, {num: 2, last: false}).length);\n  expected = "2";\n};\n\nexport const includeLast = () => {\n  tested = true;\n  result = String(sampleCubicArray([[[0,0],[1,2],[2,2],[3,0]]], false, {num: 2, last: true}).length);\n  expected = "3";\n};\n\nexport const sampleCountMatchesChoice = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-splines/src/internal/sample.ts b/packages/geom-splines/src/internal/sample.ts\nindex b305bf6..c48bce0 100644\n--- a/packages/geom-splines/src/internal/sample.ts\n+++ b/packages/geom-splines/src/internal/sample.ts\n@@ -42,12 +42,12 @@ export const __sampleArray =\n \t\tclosed = false,\n \t\topts: number | Partial<SamplingOpts>\n \t) => {\n-\t\tconst _opts = isNumber(opts) ? { num: opts } : opts;\n+\t\tconst _opts: Partial<SamplingOpts> = isNumber(opts) ? { num: opts } : opts;\n \t\tconst n = segments.length - 1;\n \t\treturn Array.prototype.concat.apply(\n \t\t\t[],\n \t\t\tsegments.map((seg, i) =>\n-\t\t\t\tfn(seg, { ..._opts, last: !closed && i === n })\n+\t\t\t\tfn(seg, { ..._opts, last: i === n && (_opts?.last ?? !closed) })\n \t\t\t)\n \t\t);\n \t};\n",
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    version: "5.15.18",
+    slug: "thi-ng-math-bounce-first-frame",
+    file: "packages/math/src/mix.ts",
+    line: 476,
+    project: "@thi.ng/math",
+    title: "A damped bounce returned NaN on the first frame",
+    summary: "`bounce(10, 1, 0)` returned `NaN` instead of `0`.",
+    example:
+      "A title moves from pixel 100 to pixel 200 using the [damped oscillator](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/mix.ts#L464-L477) as a [tween timing function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/mix.ts#L354-L377). The example starts sampling at zero. The oscillator uses the ratio of sine to its argument, which the library's [sinc documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/mix.ts#L511-L520) defines as one at zero. With unit amplitude the initial progress should be zero, placing the title at pixel 100.",
+    cause:
+      "The oscillator divided sin(0) by zero at the start. The patch reuses sinc, which supplies the continuous value at zero and computes the same ratio elsewhere.",
+    action: "firstFrame()",
+    observation: "result",
+    actual: "NaN",
+    expected: "0",
+    invariant: "bounceMatchesEndpoint",
+    property:
+      "`firstFrame` and `lastFrame` evaluate a unit-amplitude bounce at normalized times zero and one. `bounceMatchesEndpoint` checks for zero and one respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstFrame>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { bounce } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstFrame = () => {\n  tested = true;\n  result = String(bounce(10, 1, 0));\n  expected = "0";\n};\n\nexport const lastFrame = () => {\n  tested = true;\n  result = String(bounce(10, 1, 1));\n  expected = "1";\n};\n\nexport const bounceMatchesEndpoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/math/src/mix.ts b/packages/math/src/mix.ts\nindex 9bc1ff4..e9f4336 100644\n--- a/packages/math/src/mix.ts\n+++ b/packages/math/src/mix.ts\n@@ -473,7 +473,7 @@ export const decimated: FnN2 = (n, t) => Math.floor(t * n) / n;\n  */\n export const bounce: FnN3 = (k, amp, t) => {\n \tconst tk = t * k;\n-\treturn 1 - ((amp * Math.sin(tk)) / tk) * Math.cos(t * HALF_PI);\n+\treturn 1 - amp * sinc(tk) * Math.cos(t * HALF_PI);\n };\n \n /**\n",
+  },
+  {
+    name: "@thi.ng/pixel",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/canvas@1.1.21",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/porter-duff@2.1.141",
+    ],
+    bundle: "browser",
+    entry: "packages/pixel/src/int.ts",
+    version: "7.7.1",
+    slug: "thi-ng-pixel-zero-width-composite",
+    file: "packages/pixel/src/internal/utils.ts",
+    line: 52,
+    project: "@thi.ng/pixel",
+    title: "A zero-width blend copied the whole layer",
+    summary:
+      "On a one-pixel red layer over a transparent destination, `src.blend(x => x, dest, { w: 0 })` changed `dest.data[0]` from `0` to `4278190335`. A region with no columns should leave the destination transparent.",
+    example:
+      "A wipe starts with zero visible columns. The [blend API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L308-L318) uses the [source region width and height](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L405-L442), which default to the full buffer when omitted. Even though [blend skips empty regions](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/int.ts#L269-L274), an explicit width of zero revealed the entire layer at the start of the wipe.",
+    cause:
+      "The [shared region calculation](CITATION) used logical OR for both dimensions, substituting the full source size for zero. The patch defaults each dimension with nullish coalescing so the existing empty-region check receives the requested zero.",
+    action: "startWipe()",
+    observation: "result",
+    actual: "4278190335",
+    expected: "0",
+    invariant: "matchesVisibleColumns",
+    property:
+      "`startWipe` and `finishWipe` composite a red source pixel using widths of zero and one. `matchesVisibleColumns` checks the packed destination pixel after each blend.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <startWipe>\n/\\ tested = TRUE\n/\\ result = "4278190335"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { intBuffer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const startWipe = () => {\n  const src = intBuffer(1, 1);\n  const dest = intBuffer(1, 1);\n  src.data[0] = 0xff0000ff;\n  src.blend(x => x, dest, { w: 0 });\n  tested = true;\n  result = String(dest.data[0]);\n  expected = "0";\n};\n\nexport const finishWipe = () => {\n  const src = intBuffer(1, 1);\n  const dest = intBuffer(1, 1);\n  src.data[0] = 0xff0000ff;\n  src.blend(x => x, dest, { w: 1 });\n  tested = true;\n  result = String(dest.data[0]);\n  expected = "4278190335";\n};\n\nexport const matchesVisibleColumns = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel/src/internal/utils.ts b/packages/pixel/src/internal/utils.ts\nindex acdc509..7909b2e 100644\n--- a/packages/pixel/src/internal/utils.ts\n+++ b/packages/pixel/src/internal/utils.ts\n@@ -49,8 +49,8 @@ export const __prepRegions = (\n \t[sx, sy, rw, rh] = __clampRegion(\n \t\topts.sx || 0,\n \t\topts.sy || 0,\n-\t\topts.w || sw,\n-\t\topts.h || src.height,\n+\t\topts.w ?? sw,\n+\t\topts.h ?? src.height,\n \t\tsw,\n \t\tsrc.height\n \t);\n",
+  },
+  {
+    name: "@thi.ng/porter-duff",
+    bundle: "browser",
+    version: "2.1.141",
+    slug: "thi-ng-porter-duff-opacity-undershoot",
+    file: "packages/porter-duff/src/porter-duff.ts",
+    line: 391,
+    project: "@thi.ng/porter-duff",
+    title: "An eased fade produced negative opacity",
+    summary:
+      "`opacity([], [0.5, 0, 0, 0.5], -0.0625)` returned `[0.5, 0, 0, -0.03125]`. The clamped alpha should be zero.",
+    example:
+      "During a fade, a [back easing curve](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/easing.ts#L39-L47) can dip below zero before rising. The [floating-point opacity and dissolve modifiers](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/porter-duff/src/porter-duff.ts#L369-L391) promise to clamp the resulting alpha to the interval from zero to one. A small dip should therefore set alpha to zero. The opacity modifier preserves RGB, while dissolve multiplies RGB by the fade factor without clamping. The [packed integer modifiers](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/porter-duff/src/porter-duff.ts#L406-L427) specify a narrower input range and are outside this check.",
+    cause:
+      "Both float modifiers used a minimum with one, so they capped the upper end only. The patch uses the same two-sided clamp as the compositing operators and leaves the RGB calculations alone.",
+    action: "undershoot()",
+    observation: "result",
+    actual: "-0.03125",
+    expected: "0",
+    invariant: "alphaMatchesFade",
+    property:
+      "`undershoot` and `halfStrength` apply two fade factors to a half-transparent red layer. `alphaMatchesFade` checks that the resulting alpha is zero during the dip and one quarter at half strength.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <undershoot>\n/\\ tested = TRUE\n/\\ result = "-0.03125"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { opacity } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const undershoot = () => {\n  tested = true;\n  result = String(opacity([], [0.5, 0, 0, 0.5], -0.0625)[3]);\n  expected = "0";\n};\n\nexport const halfStrength = () => {\n  tested = true;\n  result = String(opacity([], [0.5, 0, 0, 0.5], 0.5)[3]);\n  expected = "0.25";\n};\n\nexport const alphaMatchesFade = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/porter-duff/src/porter-duff.ts b/packages/porter-duff/src/porter-duff.ts\nindex 04ca184..97df213 100644\n--- a/packages/porter-duff/src/porter-duff.ts\n+++ b/packages/porter-duff/src/porter-duff.ts\n@@ -376,7 +376,7 @@ export const darken = (out: Color | null, src: ReadonlyColor, t: number) =>\n  * @param t -\n  */\n export const dissolve = (out: Color | null, src: ReadonlyColor, t: number) =>\n-\tsetC4(out || src, src[0] * t, src[1] * t, src[2] * t, min(1, src[3] * t));\n+\tsetC4(out || src, src[0] * t, src[1] * t, src[2] * t, __clamp01(src[3] * t));\n \n /**\n  * Porter-Duff opacity modifier. Multiplies alpha component of `src` with `t`,\n@@ -388,7 +388,7 @@ export const dissolve = (out: Color | null, src: ReadonlyColor, t: number) =>\n  * @param t -\n  */\n export const opacity = (out: Color | null, src: ReadonlyColor, t: number) =>\n-\tsetC4(out || src, src[0], src[1], src[2], min(1, src[3] * t));\n+\tsetC4(out || src, src[0], src[1], src[2], __clamp01(src[3] * t));\n \n /**\n  * Porter-Duff darken modifier for packed ints. Multiplies RGB components of\n",
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/index.ts",
+    version: "8.3.41",
+    slug: "thi-ng-scale-path3-lost-depth",
+    file: "packages/geom/src/scale.ts",
+    line: 151,
+    project: "@thi.ng/geom",
+    title: "Uniform scaling replaced 3D path depths with NaN",
+    summary:
+      "For a path `p` from `[1,2,3]` to `[4,5,6]`, `scale(p, 2).segments[0].point` returned `[2,4,NaN]` instead of `[2,4,6]`.",
+    example:
+      "A designer doubles a 3D stroke to fit a larger model. The [scale documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/scale.ts#L35-L63) lists Path3 and accepts a single uniform factor. Doubling the stroke should double its depth just as passing `[2,2,2]` does. The move point and the line endpoints all lost their depths.",
+    cause:
+      "The shared path handler expanded a scalar into a two-component vector. Multiplication of the third coordinate by the missing component produced NaN. The patch passes the path dimension to the vector helper so that every component gets the factor.",
+    action: "uniform()",
+    observation: "result",
+    actual: "2,4,NaN",
+    expected: "2,4,6",
+    invariant: "movePointDoubled",
+    property:
+      "The `uniform` and `perAxis` actions scale the same path by a scalar and by three equal factors. `movePointDoubled` checks all three coordinates of the initial move.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <uniform>\n/\\ tested = TRUE\n/\\ result = "2,4,NaN"\n/\\ expected = "2,4,6"',
+    states: 2,
+    model:
+      'import { scale, path3, Line3 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const uniform = () => {\n  tested = true;\n  result = scale(path3([{type: "m", point: [1,2,3]}, {type: "l", geo: new Line3([[1,2,3],[4,5,6]])}]), 2).segments[0].point.join(",");\n  expected = "2,4,6";\n};\n\nexport const perAxis = () => {\n  tested = true;\n  result = scale(path3([{type: "m", point: [1,2,3]}, {type: "l", geo: new Line3([[1,2,3],[4,5,6]])}]), [2,2,2]).segments[0].point.join(",");\n  expected = "2,4,6";\n};\n\nexport const movePointDoubled = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom/src/scale.ts b/packages/geom/src/scale.ts\nindex d319a21..6f37519 100644\n--- a/packages/geom/src/scale.ts\n+++ b/packages/geom/src/scale.ts\n@@ -148,7 +148,7 @@ export const scale = <ScaleFn>defmulti<any, number | ReadonlyVec, IShape>(\n \t\tgroup: ($: Group, delta) => $.copyTransformed((x) => scale(x, delta)),\n \n \t\tpath: ($: Path, delta) => {\n-\t\t\tdelta = __asVec(delta);\n+\t\t\tdelta = __asVec(delta, $.dim);\n \t\t\treturn $.copyTransformed(\n \t\t\t\t__segmentTransformer(\n \t\t\t\t\t(geo) => scale(geo, delta),\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -259494,6 +259912,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_37,
   ...STUDIES_38,
   ...STUDIES_39,
+  ...STUDIES_40,
   {
     name: "iconv-lite",
     version: "0.7.3",
