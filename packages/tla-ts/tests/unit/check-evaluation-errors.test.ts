@@ -625,6 +625,20 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["1..36", "1..2147483647"])(
+    "fails to fingerprint SUBSET UNION (%s) at its first element that is no set, as for any interval",
+    async (interval) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = SUBSET UNION (${interval})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.exitCode, result.failure?.fingerprint?.reason]).toEqual([
+        75,
+        "Attempted to enumerate UNION(s), but some element of s is nonenumerable.",
+      ]);
+    },
+  );
+
   it.each([
     ["\\E g \\in UNION (1..4) : x' = g"],
     ["x' = CHOOSE g \\in UNION (1..4) : TRUE"],
