@@ -3733,5 +3733,55 @@
     "name": "@xyflow/system",
     "repository": "https://github.com/xyflow/xyflow.git",
     "commit": "fc211d90dcdf7cf41d5380d568c09343cd34a4d4"
+  },
+  {
+    "name": "@stdlib/array-to-iterator",
+    "repository": "https://github.com/stdlib-js/array-to-iterator.git",
+    "commit": "9ac25b88578dde8274b20becc6f5d0546e7eae0f"
+  },
+  {
+    "name": "@stdlib/array-to-circular-iterator",
+    "repository": "https://github.com/stdlib-js/array-to-circular-iterator.git",
+    "commit": "41a335a6fc34496acd2ed08b2f8b32087803813d"
+  },
+  {
+    "name": "@stdlib/array-base-dedupe",
+    "repository": "https://github.com/stdlib-js/array-base-dedupe.git",
+    "commit": "939ce1615bfd63cc23199080a1f5827e9407159d"
+  },
+  {
+    "name": "@stdlib/ndarray-base-expand-dimensions",
+    "repository": "https://github.com/stdlib-js/ndarray-base-expand-dimensions.git",
+    "commit": "d87b2357875c5996fd7876eb7405e02ae66e027b"
+  },
+  {
+    "name": "@stdlib/iter-pipeline-thunk",
+    "repository": "https://github.com/stdlib-js/iter-pipeline-thunk.git",
+    "commit": "9a193febae9fad19afa4701e09d302de0f7ac1c5"
+  },
+  {
+    "name": "@stdlib/iter-replicate-by",
+    "repository": "https://github.com/stdlib-js/iter-replicate-by.git",
+    "commit": "8e17730ad93eb9bbbb11800a90cfc5ebcedbec28"
+  },
+  {
+    "name": "@stdlib/iter-unitspace",
+    "repository": "https://github.com/stdlib-js/iter-unitspace.git",
+    "commit": "1878b77a4dd031927e616bb97b9880a7713f1f57"
+  },
+  {
+    "name": "@stdlib/stats-incr-mmin",
+    "repository": "https://github.com/stdlib-js/stats-incr-mmin.git",
+    "commit": "afb3720e24591436d4a6101ac149cc627e54d4b4"
+  },
+  {
+    "name": "@stdlib/array-base-one-to",
+    "repository": "https://github.com/stdlib-js/array-base-one-to.git",
+    "commit": "3e33784bc8a1fb1c398cc257385514c5c6511127"
+  },
+  {
+    "name": "@stdlib/ndarray-base-remove-singleton-dimensions",
+    "repository": "https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions.git",
+    "commit": "00396f08f2d64b482f49830c3f39c0622ba577fb"
   }
 ]

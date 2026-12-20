@@ -256643,6 +256643,398 @@ const STUDIES_33: NpmStudy[] = [
   },
 ];
 
+const STUDIES_34: NpmStudy[] = [
+  {
+    name: "@stdlib/array-to-iterator",
+    dependencies: [
+      "@stdlib/array-base-accessor-getter@0.2.3",
+      "@stdlib/array-base-assert-is-accessor-array@0.2.3",
+      "@stdlib/array-base-getter@0.2.3",
+      "@stdlib/array-dtype@0.3.1",
+      "@stdlib/assert-is-collection@0.2.3",
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-array-iterator-resumed-after-completion",
+    file: "lib/main.js",
+    line: 110,
+    project: "@stdlib/array-to-iterator",
+    title: "array2iterator resumed mapping values after it reported completion",
+    summary:
+      "With `a = [1]`, `it = array2iterator(a, x => x * 10)` yielded 10 and then reported completion. After `a.push(2, 3)`, `it.next()` returned `{ value: 30, done: false }` instead of `{ done: true }`.",
+    example:
+      "A reader scales each reading by ten. When two more readings arrive after the reader has finished, another poll skips the first new reading and processes the second. The [array2iterator example](https://github.com/stdlib-js/array-to-iterator/blob/9ac25b88578dde8274b20becc6f5d0546e7eae0f/README.md#L76-L119) documents the mapping callback and iterator protocol. The [ECMAScript iterator interface](https://tc39.es/ecma262/multipage/control-abstraction-objects.html#sec-iterator-interface) says later calls should keep reporting completion, although the language does not enforce this.",
+    cause:
+      "Each call advances the index and checks the current array length. Only an explicit `return()` records completion, so appending two values can put the index back inside the array. The patch sets the existing completion flag at the end of both mapped and plain iteration.",
+    action: "appendAfterEnd()",
+    observation: "result",
+    actual: "10,true,30",
+    expected: "10,true,done",
+    invariant: "staysFinished",
+    property:
+      "`appendAfterEnd` reads to the end and `appendAfterClose` closes the iterator explicitly. Each appends two readings and polls the same iterator again. `staysFinished` checks the first mapped value, the completion flag and the result of the final poll.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <appendAfterEnd>\n/\\ tested = TRUE\n/\\ result = "10,true,30"\n/\\ expected = "10,true,done"',
+    states: 2,
+    model:
+      'import array2iterator from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const appendAfterEnd = () => {\n  const values = [1];\n  const it = array2iterator(values, x => x * 10);\n  const first = it.next();\n  const last = it.next();\n  values.push(2, 3);\n  const retry = it.next();\n  tested = true;\n  result = String(first.value) + "," + String(last.done) + "," + (retry.done ? "done" : String(retry.value));\n  expected = "10,true,done";\n};\n\nexport const appendAfterClose = () => {\n  const values = [1];\n  const it = array2iterator(values, x => x * 10);\n  const first = it.next();\n  const last = it.return();\n  values.push(2, 3);\n  const retry = it.next();\n  tested = true;\n  result = String(first.value) + "," + String(last.done) + "," + (retry.done ? "done" : String(retry.value));\n  expected = "10,true,done";\n};\n\nexport const staysFinished = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 2df0ea0..fbcb6eb 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -108,6 +108,7 @@ function array2iterator( src ) {\n \tfunction next1() {\n \t\ti += 1;\n \t\tif ( FLG || i >= src.length ) {\n+\t\t\tFLG = true;\n \t\t\treturn {\n \t\t\t\t'done': true\n \t\t\t};\n@@ -127,6 +128,7 @@ function array2iterator( src ) {\n \tfunction next2() {\n \t\ti += 1;\n \t\tif ( FLG || i >= src.length ) {\n+\t\t\tFLG = true;\n \t\t\treturn {\n \t\t\t\t'done': true\n \t\t\t};\n",
+  },
+  {
+    name: "@stdlib/array-to-circular-iterator",
+    dependencies: [
+      "@stdlib/array-base-accessor-getter@0.2.3",
+      "@stdlib/array-base-assert-is-accessor-array@0.2.3",
+      "@stdlib/array-base-getter@0.2.3",
+      "@stdlib/array-dtype@0.3.1",
+      "@stdlib/assert-has-own-property@0.2.3",
+      "@stdlib/assert-is-collection@0.2.3",
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-plain-object@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-circular-iterator-removed-reading",
+    file: "lib/main.js",
+    line: 178,
+    project: "@stdlib/array-to-circular-iterator",
+    title: "Reverse circular iteration mapped a removed element after the array shrank",
+    summary:
+      "With `a = [1, 2, 3]`, `it = circarray2iterator(a, { dir: -1 }, x => x * 10)` first yielded 30. After `a.length = 1`, `it.next().value` was `NaN` instead of `10`.",
+    example:
+      "A display cycles backward through readings and scales them by ten. When two readings are removed, the display should keep showing the only remaining reading. The [reverse iteration and callback examples](https://github.com/stdlib-js/array-to-circular-iterator/blob/41a335a6fc34496acd2ed08b2f8b32087803813d/README.md#L149-L206) explain how to cycle and scale values. The [notes on array changes](https://github.com/stdlib-js/array-to-circular-iterator/blob/41a335a6fc34496acd2ed08b2f8b32087803813d/README.md#L264-L269) say that the iterator reflects changes to the original array.",
+    cause:
+      "The reverse cursor moves from index 2 to index 1 and only wraps when it becomes negative. After truncation, index 1 is already past the end, so the callback receives `undefined`. The patch moves either reverse cursor to the current last index whenever the next index is outside the array.",
+    action: "shortenList()",
+    observation: "result",
+    actual: "30,NaN",
+    expected: "30,10",
+    invariant: "mapsExistingValues",
+    property:
+      "`shortenList` shortens a three-element array to one element between calls. `keepList` leaves all readings in place. `mapsExistingValues` checks both scaled readings against the elements in the current array.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortenList>\n/\\ tested = TRUE\n/\\ result = "30,NaN"\n/\\ expected = "30,10"',
+    states: 3,
+    model:
+      'import circarray2iterator from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortenList = () => {\n  const values = [1, 2, 3];\n  const it = circarray2iterator(values, { dir: -1 }, x => x * 10);\n  const first = it.next();\n  values.length = 1;\n  const second = it.next();\n  tested = true;\n  result = String(first.value) + "," + String(second.value);\n  expected = "30,10";\n};\n\nexport const keepList = () => {\n  const values = [1, 2, 3];\n  const it = circarray2iterator(values, { dir: -1 }, x => x * 10);\n  const first = it.next();\n  const second = it.next();\n  tested = true;\n  result = String(first.value) + "," + String(second.value);\n  expected = "30,20";\n};\n\nexport const mapsExistingValues = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex bf42ae1..8a929ea 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -175,8 +175,8 @@ function circarray2iterator( src ) {\n \t*/\n \tfunction next1b() {\n \t\ti -= 1;\n-\t\tif ( i < 0 ) {\n-\t\t\ti += src.length;\n+\t\tif ( i < 0 || i >= src.length ) {\n+\t\t\ti = src.length - 1;\n \t\t}\n \t\tcount += 1;\n \t\tif ( FLG || count > opts.iter || src.length === 0 ) {\n@@ -218,8 +218,8 @@ function circarray2iterator( src ) {\n \t*/\n \tfunction next2b() {\n \t\ti -= 1;\n-\t\tif ( i < 0 ) {\n-\t\t\ti += src.length;\n+\t\tif ( i < 0 || i >= src.length ) {\n+\t\t\ti = src.length - 1;\n \t\t}\n \t\tcount += 1;\n \t\tif ( FLG || count > opts.iter || src.length === 0 ) {\n",
+  },
+  {
+    name: "@stdlib/array-base-dedupe",
+    dependencies: ["@stdlib/math-base-assert-is-nan@0.2.3"],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-dedupe-overwrote-retained-zero",
+    file: "lib/main.js",
+    line: 74,
+    project: "@stdlib/array-base-dedupe",
+    title: "dedupe changed the sign of a zero it kept",
+    summary:
+      "`dedupe([0, -0], 2, false)` returned `[0, 0]`. The limit allows both inputs, so the result should remain `[0, -0]`.",
+    example:
+      "Two velocities round to zero from opposite directions. The [dedupe limit example](https://github.com/stdlib-js/array-base-dedupe/blob/939ce1615bfd63cc23199080a1f5827e9407159d/README.md#L76-L109) allows two consecutive equal values. Even treating the two zeros as duplicates, neither exceeds the limit. After the call, `Object.is(x[1], -0)` changes from true to false, losing the direction of the second reading.",
+    cause:
+      "Strict equality groups both signs of zero together. When a duplicate is within the limit, the function writes the first value in the run over the retained value. The patch writes the current value in both NaN modes without changing which elements count as duplicates.",
+    action: "keepPair()",
+    observation: "result",
+    actual: "2,false",
+    expected: "2,true",
+    invariant: "retainedBoth",
+    property:
+      "`keepPair` passes consecutive zeros of opposite signs and `keepSeparated` passes a nonzero value followed by negative zero. With a limit of two, `retainedBoth` expects two outputs and checks the second with `Object.is`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <keepPair>\n/\\ tested = TRUE\n/\\ result = "2,false"\n/\\ expected = "2,true"',
+    states: 2,
+    model:
+      'import dedupe from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const keepPair = () => {\n  const out = dedupe([0, -0], 2, false);\n  tested = true;\n  result = String(out.length) + "," + String(Object.is(out[1], -0));\n  expected = "2,true";\n};\n\nexport const keepSeparated = () => {\n  const out = dedupe([1, -0], 2, false);\n  tested = true;\n  result = String(out.length) + "," + String(Object.is(out[1], -0));\n  expected = "2,true";\n};\n\nexport const retainedBoth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex a7ce66f..cfc7e90 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -71,7 +71,7 @@ function dedupeInPlace( x, limit ) {\n \t\tif ( v === prev ) {\n \t\t\tcount += 1;\n \t\t\tif ( count <= limit ) {\n-\t\t\t\tx[ ptr ] = prev;\n+\t\t\t\tx[ ptr ] = v;\n \t\t\t\tptr += 1;\n \t\t\t}\n \t\t} else {\n@@ -136,7 +136,7 @@ function dedupeEqualNaNs( x, limit ) {\n \t\tif ( v === prev || ( FLG && isnan( v ) ) ) {\n \t\t\tcount += 1;\n \t\t\tif ( count <= limit ) {\n-\t\t\t\tx[ ptr ] = prev;\n+\t\t\t\tx[ ptr ] = v;\n \t\t\t\tptr += 1;\n \t\t\t}\n \t\t} else {\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-expand-dimensions",
+    dependencies: [
+      "@stdlib/ndarray-base-assert-is-row-major-string@0.1.1",
+      "@stdlib/ndarray-base-ctor@0.3.1",
+      "@stdlib/ndarray-base-data-buffer@0.2.3",
+      "@stdlib/ndarray-base-dtype@0.2.3",
+      "@stdlib/ndarray-base-normalize-index@0.2.3",
+      "@stdlib/ndarray-base-offset@0.2.3",
+      "@stdlib/ndarray-base-order@0.2.3",
+      "@stdlib/ndarray-base-shape@0.2.3",
+      "@stdlib/ndarray-base-strides@0.2.3",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.3.1",
+    slug: "stdlib-expand-dimensions-scalar-reading",
+    file: "lib/main.js",
+    line: 87,
+    project: "@stdlib/ndarray-base-expand-dimensions",
+    title: "Expanding a scalar lost its only reading",
+    summary:
+      "For a row-major scalar `x` containing 12, `expandDimensions(x, 0, false).get(0)` returned `undefined` instead of `12`.",
+    example:
+      "A sensor reports a single reading of 12. A chart expects a vector, so the caller [adds a dimension at index zero](https://github.com/stdlib-js/ndarray-base-expand-dimensions/blob/d87b2357875c5996fd7876eb7405e02ae66e027b/README.md#L76-L127). The [ndarray constructor](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L104-L118) allows either storage order for a scalar with shape `[]` and strides `[0]`. Both should give a vector with one reading. Only the column-major vector returned 12 at index zero.",
+    cause:
+      "The row-major branch multiplies the first dimension size by the first stride. A scalar has no first dimension, so the multiplication yields `NaN`, and indexing the new view misses the reading. The patch uses the existing zero stride for a scalar and keeps the multiplication for higher ranks.",
+    action: "rowMajor()",
+    observation: "result",
+    actual: "undefined",
+    expected: "12",
+    invariant: "retainedReading",
+    property:
+      "`rowMajor` and `columnMajor` insert an axis at position zero in the same scalar reading. `retainedReading` compares element zero of the vector with the original scalar.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rowMajor>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "12"',
+    states: 2,
+    model:
+      'import expandDimensions from "./module.js";\nimport ndarray from "./node_modules/@stdlib/ndarray-base-ctor/lib/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rowMajor = () => {\n  const x = ndarray("generic", [12], [], [0], 0, "row-major");\n  tested = true;\n  result = String(expandDimensions(x, 0, false).get(0));\n  expected = String(x.get());\n};\n\nexport const columnMajor = () => {\n  const x = ndarray("generic", [12], [], [0], 0, "column-major");\n  tested = true;\n  result = String(expandDimensions(x, 0, false).get(0));\n  expected = String(x.get());\n};\n\nexport const retainedReading = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex cb6510c..ca03b7b 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -83,7 +83,7 @@ function expandDimensions( x, dim, writable ) {\n \tif ( d === 0 ) {\n \t\t// Prepend singleton dimension...\n \t\tshape.push( 1 );\n-\t\tif ( isrm ) {\n+\t\tif ( isrm && N > 0 ) {\n \t\t\tstrides.push( sh[ 0 ] * st[ 0 ] );\n \t\t} else {\n \t\t\tstrides.push( st[ 0 ] );\n",
+  },
+  {
+    name: "@stdlib/iter-pipeline-thunk",
+    dependencies: [
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-iterator-like@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-pipeline-thunk-extra-argument",
+    file: "lib/main.js",
+    line: 78,
+    project: "@stdlib/iter-pipeline-thunk",
+    title: "An iterator thunk added an extra argument",
+    summary:
+      "With `countBatch = (it, ...extra) => Array.from(it).length + extra.length`, `iterThunk(countBatch, 3)([1, 2].values())` returned `4` instead of `3`.",
+    example:
+      "Suppose two readings arrive through an iterator and a third is supplied when setting up a pipeline. A batch counter counts the readings in the iterator plus the supplied arguments. The [partial application contract](https://github.com/stdlib-js/iter-pipeline-thunk/blob/9a193febae9fad19afa4701e09d302de0f7ac1c5/README.md#L95-L112) says the wrapper passes the iterator and the previously supplied arguments. A direct call counts three readings. The deferred call counts a fourth because the wrapper appends an extra `undefined`.",
+    cause:
+      "The outer argument count includes the function itself. The saved array contains only the arguments that follow it. Using the outer count when copying that array reads one position past its end. The patch copies exactly the saved array length.",
+    action: "countDeferred()",
+    observation: "result",
+    actual: "4",
+    expected: "3",
+    invariant: "threeReadings",
+    property:
+      "`countDeferred` binds the last reading with `iterThunk` and `countDirect` passes it directly. `threeReadings` requires both calls to count the same three values.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <countDeferred>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "3"',
+    states: 2,
+    model:
+      'import iterThunk from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst countBatch = (it, ...extra) => Array.from(it).length + extra.length;\n\nexport const countDeferred = () => {\n  tested = true;\n  result = String(iterThunk(countBatch, 3)([1, 2].values()));\n  expected = "3";\n};\n\nexport const countDirect = () => {\n  tested = true;\n  result = String(countBatch([1, 2].values(), 3));\n  expected = "3";\n};\n\nexport const threeReadings = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 53fd0c1..03880d6 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -75,7 +75,7 @@ function iterThunk( iterFcn ) {\n \t\t\tthrow new TypeError( format( 'invalid argument. Must provide an iterator. Value: `%s`.', iter ) );\n \t\t}\n \t\targs = [ iter ];\n-\t\tfor ( i = 0; i < nargs; i++ ) {\n+\t\tfor ( i = 0; i < pargs.length; i++ ) {\n \t\t\targs.push( pargs[ i ] );\n \t\t}\n \t\treturn iterFcn.apply( null, args );\n",
+  },
+  {
+    name: "@stdlib/iter-replicate-by",
+    dependencies: [
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-integer@0.2.3",
+      "@stdlib/assert-is-iterator-like@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-replicate-by-counted-skips",
+    file: "lib/main.js",
+    line: 116,
+    project: "@stdlib/iter-replicate-by",
+    title: "Skipped values advanced the replication iterator's output index",
+    summary:
+      "`Array.from(iterReplicateBy([0, 7, 9].values(), (x, i, n) => x > 0 && n < 2 ? 1 : 0))` returned `[7]` instead of `[7, 9]`.",
+    example:
+      "Suppose a report needs the first two positive readings. The [callback contract](https://github.com/stdlib-js/iter-replicate-by/blob/8e17730ad93eb9bbbb11800a90cfc5ebcedbec28/README.md#L119-L123) distinguishes the source index from the iteration index. The [upstream example in the tests](https://github.com/stdlib-js/iter-replicate-by/blob/8e17730ad93eb9bbbb11800a90cfc5ebcedbec28/test/test.js#L371-L458) uses the latter to count positions in the output. [Returning zero skips a reading](https://github.com/stdlib-js/iter-replicate-by/blob/8e17730ad93eb9bbbb11800a90cfc5ebcedbec28/README.md#L168-L172). With 0, 7 and 9, skipping 0 uses up one of the two available positions, so 9 disappears.",
+    cause:
+      "The output counter advances inside the loop that searches for a value to emit. A skipped input increments the counter even when the same call to `next()` is still looking for its first value. The patch advances it once per call and keeps the source counter inside the loop.",
+    action: "skipZero()",
+    observation: "result",
+    actual: "7",
+    expected: "7,9",
+    invariant: "keepsBoth",
+    property:
+      "`skipZero` supplies a leading zero and `positiveOnly` supplies only the two positive readings. `keepsBoth` checks that the same callback emits 7 and 9 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <skipZero>\n/\\ tested = TRUE\n/\\ result = "7"\n/\\ expected = "7,9"',
+    states: 2,
+    model:
+      'import iterReplicateBy from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const skipZero = () => {\n  const it = iterReplicateBy([0, 7, 9].values(), (x, i, n) => x > 0 && n < 2 ? 1 : 0);\n  tested = true;\n  result = Array.from(it).join(",");\n  expected = "7,9";\n};\n\nexport const positiveOnly = () => {\n  const it = iterReplicateBy([7, 9].values(), (x, i, n) => x > 0 && n < 2 ? 1 : 0);\n  tested = true;\n  result = Array.from(it).join(",");\n  expected = "7,9";\n};\n\nexport const keepsBoth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 1b217f7..d08a54a 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -112,8 +112,8 @@ function iterReplicateBy( iterator, fcn, thisArg ) {\n \t\t\t\t'done': true\n \t\t\t};\n \t\t}\n+\t\tt += 1;\n \t\twhile ( true ) {\n-\t\t\tt += 1;\n \t\t\ti += 1;\n \t\t\tif ( i >= n ) {\n \t\t\t\tv = iterator.next();\n",
+  },
+  {
+    name: "@stdlib/iter-unitspace",
+    dependencies: [
+      "@stdlib/assert-is-number@0.2.3",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-unitspace-dropped-start",
+    file: "lib/main.js",
+    line: 72,
+    project: "@stdlib/iter-unitspace",
+    title: "Unitspace skipped the only value in a fractional range",
+    summary: "`Array.from(iterUnitspace(0.3, 0.3))` returned `[]` instead of `[0.3]`.",
+    example:
+      "Suppose a sampler starts at 0.3 seconds and then takes readings one second apart. A window ending at 0.3 seconds should contain the first reading. The [iterator documentation](https://github.com/stdlib-js/iter-unitspace/blob/1878b77a4dd031927e616bb97b9880a7713f1f57/README.md#L126-L131) guarantees the start value and says iteration stops only after the stop value is exceeded. The [fractional start test](https://github.com/stdlib-js/iter-unitspace/blob/1878b77a4dd031927e616bb97b9880a7713f1f57/test/test.js#L125-L144) uses 0.5, which survives the initial arithmetic exactly.",
+    cause:
+      "The iterator subtracts one from the start and then adds it back before the first bounds check. With 0.3 that gives 0.30000000000000004, already past the stop. The patch checks the supplied start directly and advances after saving the current value.",
+    action: "decimalWindow()",
+    observation: "result",
+    actual: "[]",
+    expected: "[0.3]",
+    invariant: "includesStart",
+    property:
+      "`decimalWindow` and `halfWindow` collect ranges with equal endpoints. `includesStart` requires each range to yield its sole endpoint.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <decimalWindow>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "[0.3]"',
+    states: 3,
+    model:
+      'import iterUnitspace from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const decimalWindow = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(iterUnitspace(0.3, 0.3)));\n  expected = "[0.3]";\n};\n\nexport const halfWindow = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(iterUnitspace(0.5, 0.5)));\n  expected = "[0.5]";\n};\n\nexport const includesStart = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex e7d8c95..84fb67a 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -69,7 +69,7 @@ function iterUnitspace( start, stop ) {\n \t} else {\n \t\tSTOP = PINF;\n \t}\n-\tcurr = start - 1;\n+\tcurr = start;\n \n \t// Create an iterator protocol-compliant object:\n \titer = {};\n@@ -89,20 +89,22 @@ function iterUnitspace( start, stop ) {\n \t* @returns {Object} iterator protocol-compliant object\n \t*/\n \tfunction next() {\n+\t\tvar v;\n \t\tif ( FLG ) {\n \t\t\treturn {\n \t\t\t\t'done': true\n \t\t\t};\n \t\t}\n-\t\tcurr += 1;\n \t\tif ( curr > STOP ) {\n \t\t\tFLG = true;\n \t\t\treturn {\n \t\t\t\t'done': true\n \t\t\t};\n \t\t}\n+\t\tv = curr;\n+\t\tcurr += 1;\n \t\treturn {\n-\t\t\t'value': curr,\n+\t\t\t'value': v,\n \t\t\t'done': false\n \t\t};\n \t}\n",
+  },
+  {
+    name: "@stdlib/stats-incr-mmin",
+    dependencies: [
+      "@stdlib/array-float64@0.2.3",
+      "@stdlib/assert-is-positive-integer@0.2.3",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-assert-is-negative-zero@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-moving-minimum-negative-zero",
+    file: "lib/main.js",
+    line: 127,
+    project: "@stdlib/stats-incr-mmin",
+    title: "The moving minimum missed negative zero when a larger reading left",
+    summary:
+      "With `const m = incrmmin(2)`, the calls `m(1), m(0), m(-0)` ended at `+0`. The minimum of the last two readings is `-0`.",
+    example:
+      "A sensor that rounds small negative temperatures to negative zero can preserve which side of freezing they came from. The [window definition](https://github.com/stdlib-js/stats-incr-mmin/blob/afb3720e24591436d4a6101ac149cc627e54d4b4/README.md#L66-L76) limits the minimum to the last two values. The [signed zero test](https://github.com/stdlib-js/stats-incr-mmin/blob/afb3720e24591436d4a6101ac149cc627e54d4b4/test/test.js#L117-L165) expects negative zero to win a tie. Starting directly with `[0, -0]` works. Prepending a reading of 1 changes the sign even after it leaves.",
+    cause:
+      "The sliding update handles a tie at zero only if the outgoing value equals the minimum. This skips an incoming negative zero when a larger value expires. The patch checks every zero tie and keeps the existing scan for a departing negative zero.",
+    action: "slideWindow()",
+    observation: "result",
+    actual: "+0",
+    expected: "-0",
+    invariant: "minimumKeepsSign",
+    property:
+      "`slideWindow` expires a positive reading and `fillWindow` starts with the same final pair. Both use `Object.is` to distinguish negative zero. `minimumKeepsSign` requires the result to be negative zero in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <slideWindow>\n/\\ tested = TRUE\n/\\ result = "+0"\n/\\ expected = "-0"',
+    states: 2,
+    model:
+      'import incrmmin from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const slideWindow = () => {\n  tested = true;\n  const m = incrmmin(2);\n  m(1);\n  m(0);\n  result = Object.is(m(-0), -0) ? "-0" : "+0";\n  expected = "-0";\n};\n\nexport const fillWindow = () => {\n  tested = true;\n  const m = incrmmin(2);\n  m(0);\n  result = Object.is(m(-0), -0) ? "-0" : "+0";\n  expected = "-0";\n};\n\nexport const minimumKeepsSign = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 21cc908..94f6dc2 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -123,8 +123,8 @@ function incrmmin( W ) {\n \t\t\t\t}\n \t\t\t}\n \t\t}\n-\t\t// Case: outgoing value is the current minimum, which is zero, and the new value is also zero, and, thus, we need to correctly handle signed zeros...\n-\t\telse if ( buf[ i ] === min && x === min && x === 0.0 ) {\n+\t\t// Case: incoming zero ties a zero minimum, regardless of which value leaves...\n+\t\telse if ( x === min && x === 0.0 ) {\n \t\t\tif ( isNegativeZero( x ) ) {\n \t\t\t\tmin = x;\n \t\t\t} else if ( isNegativeZero( buf[ i ] ) ) {\n@@ -137,7 +137,7 @@ function incrmmin( W ) {\n \t\t\t\t\t}\n \t\t\t\t}\n \t\t\t}\n-\t\t\t// Case: the outgoing and incoming values are both positive zero, so nothing changes\n+\t\t\t// Case: positive zero enters without discarding negative zero, so nothing changes\n \t\t}\n \t\t// Case: updating existing window; however, the minimum value does not change so nothing to do but update our buffer...\n \n",
+  },
+  {
+    name: "@stdlib/array-base-one-to",
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.2.3",
+    slug: "stdlib-one-to-missed-final-index",
+    file: "lib/main.js",
+    line: 41,
+    project: "@stdlib/array-base-one-to",
+    title: "oneTo omitted the second index for a count just above one",
+    summary: "`oneTo(1.0000000000000002)` returned `[1]`. Rounding the count up requires `[1,2]`.",
+    example:
+      "A chart labels each started interval with a number. Dividing a duration of 0.30000000000000004 seconds by 0.3 seconds gives 1.0000000000000002 intervals. The [oneTo documentation](https://github.com/stdlib-js/array-base-one-to/blob/3e33784bc8a1fb1c398cc257385514c5c6511127/README.md#L66-L90) specifies `ceil(n)` labels for a positive fractional count. The [fractional input test](https://github.com/stdlib-js/array-base-one-to/blob/3e33784bc8a1fb1c398cc257385514c5c6511127/test/test.main.js#L50-L63) likewise expects six labels for 5.0000001. Here the chart gets only one label for two intervals.",
+    cause:
+      "The loop started at one and compared the index with `n + 1`. That sum rounded to exactly 2, so the loop stopped before writing 2. The patch compares a zero-based counter directly with `n` and adds one only when writing the label.",
+    action: "justAboveOne()",
+    observation: "result",
+    actual: "[1]",
+    expected: "[1,2]",
+    invariant: "coversBothIntervals",
+    property:
+      "`justAboveOne` requests labels for 1.0000000000000002 intervals and `oneAndAHalf` requests labels for 1.5. Both counts round up to two. `coversBothIntervals` checks that both calls produce `[1,2]`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <justAboveOne>\n/\\ tested = TRUE\n/\\ result = "[1]"\n/\\ expected = "[1,2]"',
+    states: 2,
+    model:
+      'import oneTo from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const justAboveOne = () => {\n  tested = true;\n  result = JSON.stringify(oneTo(1.0000000000000002));\n  expected = "[1,2]";\n};\n\nexport const oneAndAHalf = () => {\n  tested = true;\n  result = JSON.stringify(oneTo(1.5));\n  expected = "[1,2]";\n};\n\nexport const coversBothIntervals = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex d1c25c9..559390f 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -38,8 +38,8 @@ function oneTo( n ) {\n \tif ( n <= 0 ) {\n \t\treturn arr;\n \t}\n-\tfor ( i = 1; i < n+1; i++ ) {\n-\t\tarr.push( i );\n+\tfor ( i = 0; i < n; i++ ) {\n+\t\tarr.push( i+1 );\n \t}\n \treturn arr;\n }\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-remove-singleton-dimensions",
+    dependencies: [
+      "@stdlib/ndarray-base-ctor@0.3.1",
+      "@stdlib/ndarray-base-assert-is-read-only@0.2.3",
+      "@stdlib/ndarray-base-dtype@0.2.3",
+      "@stdlib/ndarray-base-shape@0.2.3",
+      "@stdlib/ndarray-base-strides@0.2.3",
+      "@stdlib/ndarray-base-offset@0.2.3",
+      "@stdlib/ndarray-base-order@0.2.3",
+      "@stdlib/ndarray-base-data-buffer@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-squeezed-matrix-scalar-stride",
+    file: "lib/main.js",
+    line: 93,
+    project: "@stdlib/ndarray-base-remove-singleton-dimensions",
+    title: "Removing both axes of a one-cell matrix dropped the scalar stride",
+    summary:
+      "For a one-cell matrix `x` created with `@stdlib/ndarray-base-ctor` and shape `[1, 1]`, `removeSingletonDimensions(x).strides` returned `[]` instead of `[0]`.",
+    example:
+      "A measurement arrives as a one-cell matrix containing 12, created with `@stdlib/ndarray-base-ctor`. [Removing all size-one dimensions](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/00396f08f2d64b482f49830c3f39c0622ba577fb/README.md#L76-L106) should produce a scalar view. The [base ndarray constructor](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L104-L117) specifies shape `[]` and strides `[0]` for that view. The result still reads as 12 on its own, but adding a leading axis with `prependSingletonDimensions(y, 1, false)` gives a vector whose first element is `undefined`.",
+    cause:
+      "The loop keeps a stride only if it keeps the corresponding axis. Removing every axis therefore empties both arrays. When the new shape is empty the patch adds the required zero stride before constructing the view.",
+    action: "singleCell()",
+    observation: "result",
+    actual: "[]",
+    expected: "[0]",
+    invariant: "scalarStrides",
+    property:
+      "`singleCell` removes both dimensions of a one-cell matrix. `existingScalar` passes a scalar directly. The invariant `scalarStrides` checks that both views have the single zero stride required by the constructor.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <singleCell>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "[0]"',
+    states: 2,
+    model:
+      'import removeSingletonDimensions from "./module.js";\nimport ndarray from "./node_modules/@stdlib/ndarray-base-ctor/lib/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const singleCell = () => {\n  const x = ndarray("generic", [12], [1, 1], [1, 1], 0, "row-major");\n  tested = true;\n  result = JSON.stringify(removeSingletonDimensions(x).strides);\n  expected = "[0]";\n};\n\nexport const existingScalar = () => {\n  const x = ndarray("generic", [12], [], [0], 0, "row-major");\n  tested = true;\n  result = JSON.stringify(removeSingletonDimensions(x).strides);\n  expected = "[0]";\n};\n\nexport const scalarStrides = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 9f10a54..4d57bb7 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -97,6 +97,9 @@ function removeSingletonDimensions( x ) {\n \t\t// We did not find any singleton dimensions...\n \t\treturn x;\n \t}\n+\tif ( shape.length === 0 ) {\n+\t\tstrides.push( 0 );\n+\t}\n \tif ( isReadOnly( x ) ) {\n \t\t// If provided a read-only view, the returned array should also be read-only...\n \t\treturn new x.constructor( getDType( x ), getData( x ), shape, strides, getOffset( x ), getOrder( x ), { // eslint-disable-line max-len\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -256677,6 +257069,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_31,
   ...STUDIES_32,
   ...STUDIES_33,
+  ...STUDIES_34,
   {
     name: "iconv-lite",
     version: "0.7.3",
