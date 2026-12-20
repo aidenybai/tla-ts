@@ -202,8 +202,29 @@ export const hasNoLimbs = (number: number) =>
   Object.is(number, -0) ||
   (Number.isInteger(number) && Math.abs(number) < INT_LIMIT);
 
+const RAW_TRUE = new Raw(true);
+const RAW_FALSE = new Raw(false);
+const RAW_SMALL_INTS: Raw[] = Array.from({ length: 256 }, (_unused, index) => new Raw(index));
+
 export const numberToTla = (number: number): Value => {
   const constants = registers.constants;
+  if (
+    (number | 0) === number &&
+    number >= -1 &&
+    number <= 256 &&
+    (number !== 0 || 1 / number > 0)
+  ) {
+    const idx = number + 1;
+    let cached = constants.smallNumbers[idx];
+    if (cached === undefined) {
+      cached = constants.makeTyped([
+        "number",
+        constants.makeNumber(["int", number < 0, number, constants.emptyTuple, 0]),
+      ]);
+      constants.smallNumbers[idx] = cached;
+    }
+    return cached;
+  }
   const emptyTuple = constants.emptyTuple;
   const makeNumber = constants.makeNumber;
   const makeTyped = constants.makeTyped;
@@ -328,8 +349,14 @@ export const toTla = (value: NativeValue): Value => {
       return value ? constants.trueValue : constants.falseValue;
     case "number":
       return numberToTla(value);
-    case "string":
-      return constants.makeTyped(["string", stringToUnits(value)]);
+    case "string": {
+      const keys = constants.keys;
+      const cached = keys.get(value);
+      if (cached !== undefined) return cached;
+      const made = constants.makeTyped(["string", stringToUnits(value)]);
+      if (value.length <= 16 && keys.size < 4096) keys.set(value, made);
+      return made;
+    }
     case "symbol":
       return value === EMPTY
         ? constants.empty
@@ -384,53 +411,92 @@ export const isEmptyModel = (value: Value) =>
   isModelValue(value) && value.name === registers.constants.empty.name;
 
 export const fromTla = (value: Value): NativeValue => {
-  if (typeof value !== "object") return new Raw(value);
+  if (typeof value !== "object") {
+    if (typeof value === "boolean") return value ? RAW_TRUE : RAW_FALSE;
+    if (typeof value === "number" && (value | 0) === value && value >= 0 && value < 256) {
+      return RAW_SMALL_INTS[value];
+    }
+    return new Raw(value);
+  }
   const constants = registers.constants;
   if (value === constants.undefinedValue) return undefined;
   if (value === constants.nullValue) return null;
   if (value === constants.trueValue) return true;
   if (value === constants.falseValue) return false;
-  if (value === constants.absent) return ABSENT;
-  if (value === constants.empty) return EMPTY;
-  if (isModelValue(value)) {
-    if (value.name === constants.empty.name) return EMPTY;
-    if (value.name === constants.absent.name) return ABSENT;
+  if (value.kind !== "Function") {
+    if (value === constants.absent) return ABSENT;
+    if (value === constants.empty) return EMPTY;
+    if (value.kind === "ModelValue") {
+      if (value.name === constants.empty.name) return EMPTY;
+      if (value.name === constants.absent.name) return ABSENT;
+    }
     return value;
   }
-  if (value.kind !== "Function") return value;
   const shape = value.shape;
   if (shape > 0) {
+    if (shape === constants.makeObjectRef.shape) {
+      const range = value.range;
+      const refKind = range[constants.refSlotType];
+      if (refKind === "object") {
+        const id = range[constants.refSlotId];
+        return registers.nativeHeap.getRef(typeof id === "number" ? id : getNumber(id));
+      }
+      if (refKind === "symbol") {
+        const id = range[constants.refSlotId];
+        return registers.nativeHeap.getSymbol(typeof id === "number" ? id : getNumber(id));
+      }
+      return value;
+    }
     if (shape === constants.makeTyped.shape) {
       const range = value.range;
       const typedKind = range[constants.typedSlotType];
-      if (typedKind === "number") return numberFromTla(range[constants.typedSlotValue]);
-      if (typedKind === "string") return unitsToString(range[constants.typedSlotValue]);
+      if (typedKind === "string") {
+        const units = range[constants.typedSlotValue];
+        return units instanceof TextUnits ? units.text : unitsToString(units);
+      }
+      if (typedKind === "number") {
+        const numRec = range[constants.typedSlotValue];
+        if (
+          typeof numRec === "object" &&
+          numRec.kind === "Function" &&
+          numRec.shape === constants.makeNumber.shape
+        ) {
+          const numRange = numRec.range;
+          if (numRange[constants.numberSlotK] === "int") {
+            const integer = numRange[constants.numberSlotI];
+            if (typeof integer === "number") return integer;
+          }
+        }
+        return numberFromTla(numRec);
+      }
       if (typedKind === "boolean") return range[constants.typedSlotValue] === true;
       if (typedKind === "undefined") return undefined;
       if (typedKind === "null") return null;
       return value;
     }
-    if (shape === constants.makeObjectRef.shape) {
-      const range = value.range;
-      const refKind = range[constants.refSlotType];
-      if (refKind === "object") {
-        return registers.nativeHeap.getRef(getNumber(range[constants.refSlotId]));
-      }
-      if (refKind === "symbol") {
-        return registers.nativeHeap.getSymbol(getNumber(range[constants.refSlotId]));
-      }
+    if (shape === constants.makeType.shape) {
+      if (value === constants.undefinedValue) return undefined;
+      if (value === constants.nullValue) return null;
+      const type = value.range[0];
+      if (type === "undefined") return undefined;
+      if (type === "null") return null;
+      if (type === "unresolvable") return UNRESOLVABLE;
       return value;
     }
     if (shape === constants.makeContext.shape) {
       const range = value.range;
+      const lex = range[constants.contextSlotLex];
+      const varEnv = range[constants.contextSlotVar];
       return new NCtx(
-        getNumber(range[constants.contextSlotLex]),
-        getNumber(range[constants.contextSlotVar]),
+        typeof lex === "number" ? lex : getNumber(lex),
+        typeof varEnv === "number" ? varEnv : getNumber(varEnv),
         range[constants.contextSlotPriv],
         fromTla(range[constants.contextSlotFn]),
         fromTla(range[constants.contextSlotGen]),
       );
     }
+  } else if (value.functionClass === "tuple") {
+    return value;
   }
   const type = getField(value, FIELDS.type);
   if (type === undefined) {

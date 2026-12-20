@@ -102,9 +102,15 @@ const work = async (data: WorkerData) => {
   for (const entry of startup.classes) classes.set(entry[0], entry[1]);
   if (!extendStringOrder(startup.strings)) return end();
   const seeds = installWorkerValues(startup.values, preparedModules, environment);
-  reportStartup(specification, start.config, (progress) => {
-    if (progress.kind === "warning") isShown = true;
-  });
+  reportStartup(
+    specification,
+    start.config,
+    (progress) => {
+      if (progress.kind === "warning") isShown = true;
+    },
+    undefined,
+    false,
+  );
   const search = createSearch(
     start.config,
     environment,

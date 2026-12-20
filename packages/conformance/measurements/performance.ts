@@ -2188,7 +2188,7 @@ export const run = (n: number) => chunksOf(1)(range(1, n));`,
       [1176, 48],
       [2080, 64],
     ],
-    fix: "Keep an offset into the input. Create each chunk directly and fill it once, preserving the nonempty result type and the order of every item.",
+    fix: "Keep an offset into the input. Create each chunk directly and fill it once, preserving the nonempty result type and the order of every item. `ReadonlyNonEmptyArray.chunksOf`, and `ReadonlyArray.chunksOf` through it, has the same cost and this patch does not change it.",
     patch: `diff --git a/src/NonEmptyArray.ts b/src/NonEmptyArray.ts
 --- a/src/NonEmptyArray.ts
 +++ b/src/NonEmptyArray.ts
@@ -5389,7 +5389,7 @@ export const run = (n: number) => {
       [3528, 96],
       [6240, 128],
     ],
-    fix: "Recognize strictly increasing keys before copying and partitioning. Stop the scan on the first tie or inversion. Leave the original selection algorithm in charge of those cases. This assumes a pure ordering rule.",
+    fix: "Recognize strictly increasing keys before copying and partitioning. Stop the scan on the first tie or inversion. Leave the original selection algorithm in charge of those cases. Descending keys and sorted keys with ties stay quadratic after this patch (8,002,000 and 3,004,000 comparisons at n = 2000). This assumes a pure ordering rule.",
     patch: `diff --git a/packages/remeda/src/nthBy.ts b/packages/remeda/src/nthBy.ts
 --- a/packages/remeda/src/nthBy.ts
 +++ b/packages/remeda/src/nthBy.ts
@@ -13122,11 +13122,11 @@ export const run = (n: number) => {
     slug: "ramda-clone-identity",
     file: "source/internal/_clone.js",
     line: 104,
-    title: "A chain of identical record shapes makes cloning quadratic",
+    title: "Any collection of identical record shapes makes cloning quadratic",
     summary:
       "Ramda searches a list of previous objects to find a clone by identity. Its hash groups records by the types of their values, so every node with one object link lands in the same bucket.",
     workload:
-      "Make a chain of `n` records whose last link points back to itself. Count explicit identity comparisons in the lookup loops, including the visit that closes the cycle.",
+      "Make a chain of `n` records whose last link points back to itself. Count explicit identity comparisons in the lookup loops, including the visit that closes the cycle. Any collection of same-shaped records triggers the scan: 40,000 `{id, name}` rows take 11 s. Recursion depth caps the chain form at a few thousand links.",
     calculation:
       "Looking up new records scans zero through `n − 1` earlier entries. Resolving the last link checks `n` more. A native identity map removes these JavaScript scans. Its internal operations are outside the count.",
     unit: "explicit identity comparisons",

@@ -68,12 +68,12 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 
 ### Options TLA-ts adds
 
-| Option           | Description                                                                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-checkDeadlock` | Checks the model of a TypeScript file for deadlocks. Without it, a TypeScript check doesn't report one                                                     |
-| `-frame`         | Prints a short TLA+ module named `Frame` and its configuration before the check. It lists the state variables, actions and invariants of a TypeScript file |
-| `-strictThrows`  | Compiles a TypeScript file as strict-mode code                                                                                                             |
-| `-shared`        | Checks several TypeScript files in grouped child processes. It applies with one worker and without `-inv` or `-postCondition`                              |
+| Option           | Description                                                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-checkDeadlock` | Checks the model of a TypeScript file for deadlocks. Without it, a TypeScript check doesn't report one                                                                            |
+| `-frame`         | Prints a short TLA+ module named `Frame` and its configuration before the check. It lists the state variables, actions and invariants of a TypeScript file                        |
+| `-strictThrows`  | Fails a TypeScript check on every value an action or check throws, with status 14. Without it, only a `TypeError`, `RangeError` or `ReferenceError` from the engine fails the run |
+| `-shared`        | Checks several TypeScript files in grouped child processes. It applies with one worker and without `-inv` or `-postCondition`                                                     |
 
 ## Options for `tla tlapm`
 
@@ -113,8 +113,8 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 |    1 | The command line is wrong, or a TypeScript script threw an uncaught exception |
 |   10 | An assumption is violated                                                     |
 |   11 | A deadlock is reached                                                         |
-|   12 | An invariant or other safety property is violated                             |
-|   13 | A liveness property is violated                                               |
+|   12 | An invariant is violated                                                      |
+|   13 | A liveness or action property is violated, such as an `@always` export        |
 |   14 | An `Assert` is violated                                                       |
 |   75 | Evaluating the spec failed                                                    |
 |   76 | Evaluating a safety property failed                                           |

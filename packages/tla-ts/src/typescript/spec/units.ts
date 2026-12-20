@@ -134,5 +134,23 @@ export const getSourceUnits = (text: string) => {
   return getPatchedUnits(text);
 };
 
-export const getUnitsOf = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
+const MAX_UNITS_OF_CACHE = 4096;
+const unitsOfCache = new Map<string, string>();
+
+export const getUnitsOf = (text: string) => {
+  const len = text.length;
+  if (len === 0) return "<<>>";
+  if (len <= 64) {
+    const cached = unitsOfCache.get(text);
+    if (cached !== undefined) return cached;
+  }
+  let out = `<<${text.charCodeAt(0)}`;
+  for (let index = 1; index < len; index++) {
+    out += `, ${text.charCodeAt(index)}`;
+  }
+  out += ">>";
+  if (len <= 64 && unitsOfCache.size < MAX_UNITS_OF_CACHE) {
+    unitsOfCache.set(text, out);
+  }
+  return out;
+};

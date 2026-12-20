@@ -149,6 +149,32 @@ export const findFingerprintIndex = (
   }
 };
 
+export const findLazyFingerprintIndex = (
+  table: StateTable,
+  hash: number,
+  state: Value[],
+  ensureFingerprint: (position: number) => Int32Array,
+  scratch: Int32Array,
+) => {
+  const mask = table.slots.length - 1;
+  let hasCandidate = false;
+  for (let slot = getSlot(table, hash); ; slot = (slot + 2) & mask) {
+    const entry = table.slots[slot + 1];
+    if (entry === 0) return -1;
+    if (table.slots[slot] === hash) {
+      if (!hasCandidate) {
+        writeStateFingerprint(state, scratch);
+        hasCandidate = true;
+      }
+      const pos = entry - 1;
+      const fps = ensureFingerprint(pos);
+      if (fps[2 * pos] === scratch[0] && fps[2 * pos + 1] === scratch[1]) {
+        return pos;
+      }
+    }
+  }
+};
+
 const insertSeenState = (table: StateTable, hash: number, entry: number) => {
   const mask = table.slots.length - 1;
   let slot = getSlot(table, hash);

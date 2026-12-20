@@ -292,6 +292,18 @@ export const getContainsArguments = (node: ts.Node): boolean => {
   return forEachChild(node, findArgumentsChild) ?? false;
 };
 
+const findMayReadArgumentsChild = (child: ts.Node): true | undefined =>
+  getMayReadArguments(child) ? true : undefined;
+
+export const getMayReadArguments = (node: ts.Node): boolean => {
+  if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
+  if (node.kind <= SK.LastToken) return false;
+  if (isDirectEval(node)) return true;
+  const outer = getOuterParts(node);
+  if (outer !== undefined) return outer.some(getMayReadArguments);
+  return forEachChild(node, findMayReadArgumentsChild) ?? false;
+};
+
 const getEvalKey = (call: ts.CallExpression, source: string, outer: EvalScope): EvalKey => {
   let isStrict = outer.isStrict;
   let thisScope: Omit<EvalScope, "isStrict" | "privateNames"> | undefined;

@@ -1,6 +1,13 @@
 import ts from "@typescript/typescript6";
-import { listProcessKeys } from "../worker";
+import {
+  getLiveHostNavigator,
+  getLiveHostProcess,
+  type HostNavigator,
+  type HostProcess,
+} from "./host-env";
 import { joinPath } from "./common-js";
+
+export type { HostProcess };
 
 interface DirectoryEntries {
   files: string[];
@@ -53,32 +60,6 @@ export const createSingleFileReadDirectory = (
     );
 };
 
-interface HostStream {
-  isTTY: boolean;
-  columns: number | undefined;
-  rows: number | undefined;
-}
-
-export interface HostProcess {
-  execPath: string;
-  platform: string;
-  arch: string;
-  version: string;
-  cwd: string;
-  env: [string, string][];
-  versions: [string, string][];
-  stdin: HostStream;
-  stdout: HostStream;
-  stderr: HostStream;
-  keys: string[];
-}
-
-interface HostNavigator {
-  userAgent: string;
-  platform: string;
-  language: string;
-}
-
 interface ParsedProject {
   project: ts.ParsedCommandLine;
   fileNames: ReadonlySet<string>;
@@ -110,46 +91,6 @@ export interface ProgramSystem {
   projects: Map<string, ParsedProject>;
 }
 
-const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStream => {
-  const isTTY = process.getBuiltinModule("node:tty").isatty(descriptor);
-  return {
-    isTTY,
-    columns: isTTY ? stream.columns : undefined,
-    rows: isTTY ? stream.rows : undefined,
-  };
-};
-
-// A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
-const getProcessKeys = () => {
-  const mainKeys: unknown = Reflect.get(
-    Object(process.getBuiltinModule("node:worker_threads").workerData),
-    "mainProcessKeys",
-  );
-  return Array.isArray(mainKeys) ? mainKeys : listProcessKeys();
-};
-
-const getHostProcess = (): HostProcess => ({
-  execPath: process.execPath,
-  platform: process.platform,
-  arch: process.arch,
-  version: process.version,
-  cwd: process.cwd(),
-  env: Object.entries(process.env).flatMap((entry): [string, string][] =>
-    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-  ),
-  versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
-    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-  ),
-  stdin: {
-    isTTY: process.getBuiltinModule("node:tty").isatty(0),
-    columns: undefined,
-    rows: undefined,
-  },
-  stdout: getHostStream(1, process.stdout),
-  stderr: getHostStream(2, process.stderr),
-  keys: getProcessKeys(),
-});
-
 export const getHostSystem = (): ProgramSystem => {
   const system = ts.sys;
   return {
@@ -164,12 +105,8 @@ export const getHostSystem = (): ProgramSystem => {
     resolvePath: system.resolvePath,
     getCurrentDirectory: system.getCurrentDirectory,
     getEnvironmentVariable: (name) => process.env[name],
-    getProcess: getHostProcess,
-    getNavigator: () => ({
-      userAgent: navigator.userAgent,
-      platform: navigator.platform,
-      language: navigator.language,
-    }),
+    getProcess: getLiveHostProcess,
+    getNavigator: getLiveHostNavigator,
     projects: new Map(),
   };
 };
