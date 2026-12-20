@@ -55,6 +55,17 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("shows no user event for a step of an exported function", () => {
+    const outcome = checkComponents("ping.tsx", [
+      { kind: "mount", name: "Page" },
+      { kind: "call", name: "ping", args: [] },
+      { kind: "view" },
+    ]);
+    expect(outcome.node).toEqual(["<p>page</p>"]);
+    expect(outcome.events).toEqual(["mount Page", ""]);
+    expect(outcome.verdict).toBe("Error: Invariant neverPinged is violated.");
+  });
+
   const SEARCH: ComponentStep[] = [
     { kind: "mount", name: "Search" },
     { kind: "fire", event: 'change input 2 "b"', holds: "neverSendsB" },
@@ -80,6 +91,21 @@ describe("checks the React components a file exports as React renders them in No
       "submit form 1: neverSendsB is true",
     ]);
     expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("clicks the top element of a portal into the body", () => {
+    const outcome = checkComponents("portal.tsx", [
+      { kind: "mount", name: "Modal" },
+      { kind: "fire", event: "click button 2" },
+      { kind: "view" },
+      { kind: "fire", event: "click button 3", holds: "neverConfirmed" },
+    ]);
+    expect(outcome.node).toEqual([
+      "<div><button>open</button></div><button>confirm</button>",
+      "click button 3: neverConfirmed is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Modal", "click button 2", "click button 3"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverConfirmed is violated.");
   });
 
   const LATER: ComponentStep[] = [
