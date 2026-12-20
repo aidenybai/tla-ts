@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/microsoft/TypeScript.git",
+  "commit": "fa381208a351c8293d38ea796aed80374e92b87a",
+  "study": {
+    "name": "typescript",
+    "project": "TypeScript",
+    "file": "packages/typescript/src/api/path.ts",
+    "invariant": "retainsUnresolvedParentSegments",
+    "slug": "typescript",
+    "model": "import { normalizePath } from \"./package/packages/typescript/src/api/path.ts\";\n\nlet input = \"\";\nlet actual = \"\";\nlet expected = \"\";\n\nexport function normalize(path: \"a/../../b\" | \"a/../..\" | \"a/../../..\" | \"./a/../../b\"): void {\n  input = path;\n  actual = normalizePath(path);\n  expected = path.endsWith(\"b\") ? \"../b\" : path.endsWith(\"../../..\") ? \"../..\" : \"..\";\n}\n\nexport function retainsUnresolvedParentSegments(): boolean {\n  return input === \"\" || actual === expected;\n}"
+  }
+}

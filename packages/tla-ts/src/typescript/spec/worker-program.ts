@@ -3,7 +3,7 @@ import { TlaError, TlaGraphError } from "../../errors";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import { getBuiltBody, getDeferredBodyCheck } from "../../lazy-body";
 import { type PlainRecord, replayDefinitionNames } from "../../plain-module";
-import type { PreparedModule } from "../../tlc/order";
+import type { ModuleTexts, PreparedModule } from "../../tlc/order";
 import { type CodeRows, installCodeStore, shareCodeRows } from "./code-store";
 import { layOutLazyModule, type ShippedLayout } from "./code-tree";
 import type { JsTlaRuntime } from "./prepare";
@@ -18,6 +18,7 @@ type WorkerModule =
       parts: readonly (string | number)[];
       shipped: ShippedLayout;
       texts: PreparedModule["texts"];
+      cacheKey?: string;
     }
   | { kind: "program" };
 
@@ -48,16 +49,29 @@ const getWorkerModule = (prepared: PreparedModule): WorkerModule =>
           parts: prepared.layout.parts,
           shipped: prepared.layout.shipped,
           texts: prepared.texts,
+          cacheKey: prepared.layout.cacheKey,
         }
       : prepared.facts !== undefined
         ? { kind: "runtime", name: prepared.name }
         : { kind: "program" };
+
+const shareWorkerTexts = (texts: ModuleTexts | undefined): ModuleTexts | undefined => {
+  if (texts === undefined) return undefined;
+  if (texts.parsedLazy === undefined && texts.stringsLazy === undefined) return texts;
+  return {
+    parsed: Array.from(texts.parsed),
+    strings: Array.from(texts.strings),
+    parsedIndex: texts.parsedIndex,
+    stringsIndex: texts.stringsIndex,
+  };
+};
 
 const shareWorkerModule = (workerModule: WorkerModule): WorkerModule =>
   workerModule.kind === "layout"
     ? {
         ...workerModule,
         rows: shareCodeRows(workerModule.rows),
+        texts: shareWorkerTexts(workerModule.texts),
         shipped: {
           lines: shareNumbers(Int32Array, workerModule.shipped.lines),
           columns: shareNumbers(Int32Array, workerModule.shipped.columns),
@@ -120,6 +134,7 @@ export const readWorkerProgram = (
           }
           noteLetOwners(definition, letOwners);
         },
+        workerModule.cacheKey,
       );
       for (const definition of laidOut.module.definitions) {
         if (getBuiltBody(definition) !== undefined) noteLetOwners(definition, letOwners);

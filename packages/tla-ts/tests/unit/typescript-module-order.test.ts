@@ -1,6 +1,17 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { TlaTypeScriptError } from "../../src/errors";
 import { check } from "../../src/parallel";
@@ -10,6 +21,7 @@ import {
   getModuleBlocks,
   getModuleKeys,
 } from "../../src/typescript/spec/module-order";
+import { getBuildId } from "../../scripts/build-id";
 import {
   clearMemoryModuleUnits,
   decodeCompiledFileUnit,
@@ -19,6 +31,8 @@ import {
 } from "../../src/typescript/spec/module-unit";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem } from "../../src/typescript/system";
+
+const PACKAGE = join(import.meta.dirname, "../..");
 
 const system = createMemorySystem(new Map([["package.json", JSON.stringify({ name: "shop" })]]), {
   fileName: "main.ts",
@@ -399,5 +413,317 @@ describe("reuse immutable per-module compilation units soundly", () => {
       delete process.env.TLA_TS_NO_MODULE_UNITS;
       expect(warmEntry2.loadModule("ProgramCode")).toBe(coldEntry2.loadModule("ProgramCode"));
     });
+  });
+
+  it("keeps each build's units from every other build", () => {
+    const buildId = getBuildId();
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-unit-builds-"));
+    const getBuild = (stamp: string) => {
+      const build = join(directory, stamp);
+      cpSync(join(PACKAGE, "dist"), join(build, "dist"), { recursive: true });
+      cpSync(join(PACKAGE, "package.json"), join(build, "package.json"));
+      symlinkSync(join(PACKAGE, "ecmascript"), join(build, "ecmascript"));
+      symlinkSync(join(PACKAGE, "node_modules"), join(build, "node_modules"));
+      for (const name of readdirSync(join(build, "dist"))) {
+        if (extname(name) !== ".js" && extname(name) !== ".cjs") continue;
+        const path = join(build, "dist", name);
+        writeFileSync(path, readFileSync(path, "utf8").replaceAll(buildId, stamp));
+      }
+      return build;
+    };
+    const units = join(directory, "units");
+    const runIn = (build: string) =>
+      spawnSync(process.execPath, [join(build, "dist/cli.js"), "main.mjs"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
+      });
+    const getUnitKinds = () =>
+      readdirSync(units, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => extname(entry.name))
+        .toSorted();
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "lib.mjs"), "export const label = `v${1 + 2}`;\n");
+      writeFileSync(
+        join(directory, "main.mjs"),
+        'import { label } from "./lib.mjs";\nif (label !== "v3") throw new Error(label);\n',
+      );
+      const first = runIn(getBuild(buildId));
+      expect([first.status, first.stderr]).toEqual([0, ""]);
+      expect(first.stdout).toContain("No error has been found.");
+      const firstKinds = getUnitKinds();
+      expect(firstKinds).toEqual(expect.arrayContaining([".tlm", ".tlp", ".tlu"]));
+      const second = runIn(getBuild(createHash("sha256").update(buildId).digest("hex")));
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("No error has been found.");
+      expect(getUnitKinds()).toEqual([...firstKinds, ...firstKinds].toSorted());
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("reuses .tle warm entry manifests across unrelated env changes and invalidates on file edits", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-entry-cache-"));
+    const units = join(directory, "units");
+    const run = (extraEnv: Record<string, string> = {}) =>
+      spawnSync(
+        process.execPath,
+        [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_UNIT_DIR: units,
+            ...extraEnv,
+          },
+        },
+      );
+    const listFilesByExt = (ext: string) =>
+      readdirSync(units, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && extname(entry.name) === ext)
+        .map((entry) => entry.name);
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 2;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet count = 0;\nexport const inc = () => { if (count < limit) count++; };\nexport const ok = () => count <= limit;\n',
+      );
+      const first = run({ DUMMY_ENTRY_ENV: "1" });
+      expect([first.status, first.stderr]).toEqual([0, ""]);
+      expect(first.stdout).toContain("No error has been found.");
+      expect(listFilesByExt(".tle").length).toBe(1);
+      expect(listFilesByExt(".tlp").length).toBe(1);
+
+      // Unrelated env var change still hits .tle and .tlp without creating duplicates.
+      const second = run({ DUMMY_ENTRY_ENV: "2" });
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("No error has been found.");
+      expect(listFilesByExt(".tle").length).toBe(1);
+      expect(listFilesByExt(".tlp").length).toBe(1);
+
+      // Modifying an imported file invalidates .tle and produces the updated result.
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 0;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet count = 0;\nexport const inc = () => { count = 1; };\nexport const ok = () => count <= limit;\n',
+      );
+      const third = run({ DUMMY_ENTRY_ENV: "3" });
+      expect(third.status).not.toBe(0);
+      expect(third.stdout).toContain("Invariant ok is violated.");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("reuses a .tle warm entry manifest while NODE_ENV stays unset, and checks again once it is empty", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-entry-unset-"));
+    const units = join(directory, "units");
+    const run = (nodeEnv: string | undefined) =>
+      spawnSync(
+        process.execPath,
+        [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            NODE_ENV: nodeEnv,
+            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_UNIT_DIR: units,
+          },
+        },
+      );
+    const getEntryTime = () => {
+      const entries = readdirSync(units, { recursive: true, encoding: "utf8" }).filter((path) =>
+        path.endsWith(".tle"),
+      );
+      expect(entries.length).toBe(1);
+      return statSync(join(units, entries[0])).mtimeMs;
+    };
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 2;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet count = 0;\nexport const inc = () => { if (count < limit) count++; };\nexport const ok = () => count <= limit;\n',
+      );
+      expect(run(undefined).status).toBe(0);
+      const written = getEntryTime();
+      expect(run(undefined).status).toBe(0);
+      expect(getEntryTime()).toBe(written);
+      expect(run("").status).toBe(0);
+      expect(getEntryTime()).not.toBe(written);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("checks again when a Node hook redirects an import after a warm entry manifest", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-entry-hook-"));
+    const units = join(directory, "units");
+    const run = (nodeArguments: string[]) =>
+      spawnSync(process.execPath, [...nodeArguments, "model.ts"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          NODE_ENV: "production",
+          TLA_TS_NO_MODULE_UNITS: undefined,
+          TLA_TS_UNIT_DIR: units,
+        },
+      });
+    const cli = [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1"];
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 2;\n");
+      writeFileSync(
+        join(directory, "other.ts"),
+        'export const limit = 3;\nconsole.log("other.ts");\n',
+      );
+      writeFileSync(
+        join(directory, "loader.mjs"),
+        'import { registerHooks } from "node:module";\nregisterHooks({\n  resolve: (specifier, context, next) =>\n    next(specifier === "./dep.ts" ? "./other.ts" : specifier, context),\n});\n',
+      );
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet count = 0;\nexport const inc = () => { if (count < limit) count++; };\nexport const ok = () => count <= limit;\n',
+      );
+      expect(run(["--import", "./loader.mjs"]).stdout).toBe("other.ts\n");
+      const plain = run(cli);
+      expect([plain.status, plain.stderr]).toEqual([0, ""]);
+      const hooked = run(["--import", "./loader.mjs", ...cli]);
+      rmSync(units, { recursive: true, force: true });
+      const cold = run(["--import", "./loader.mjs", ...cli]);
+      expect(cold.stderr).toContain("tla-ts can't read the types of a module that Node loads");
+      expect([hooked.status, hooked.stdout, hooked.stderr]).toEqual([
+        cold.status,
+        cold.stdout,
+        cold.stderr,
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("persists .tlj compiled fragments on run 1, upgrades V8 bytecode on run 2, and reuses them on run 3", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-frag-cache-"));
+    const units = join(directory, "units");
+    const run = () =>
+      spawnSync(
+        process.execPath,
+        [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, TLA_TS_NO_MODULE_UNITS: undefined, TLA_TS_UNIT_DIR: units },
+        },
+      );
+    const getTljPaths = () =>
+      readdirSync(units, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && extname(entry.name) === ".tlj")
+        .map((entry) => join(entry.parentPath, entry.name));
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 3;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet x = 0;\nexport const step = () => { if (x < limit) x += 1; };\nexport const inv = () => x <= limit;\n',
+      );
+      const first = run();
+      expect([first.status, first.stderr]).toEqual([0, ""]);
+      expect(first.stdout).toContain("No error has been found.");
+      const tljAfter1 = getTljPaths();
+      expect(tljAfter1.length).toBe(1);
+      const sizeAfter1 = readFileSync(tljAfter1[0]).byteLength;
+
+      const second = run();
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("No error has been found.");
+      const tljAfter2 = getTljPaths();
+      expect(tljAfter2.length).toBe(1);
+      const sizeAfter2 = readFileSync(tljAfter2[0]).byteLength;
+      expect(sizeAfter2).toBeGreaterThan(sizeAfter1);
+
+      const third = run();
+      expect([third.status, third.stderr]).toEqual([0, ""]);
+      expect(third.stdout).toContain("No error has been found.");
+      expect(third.stdout).toContain("4 distinct states found");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("caches .tls startup snapshots, invalidates on file edits, and bypasses when disabled", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-startup-cache-"));
+    const units = join(directory, "units");
+    const run = (extraEnv: Record<string, string | undefined> = {}) =>
+      spawnSync(
+        process.execPath,
+        [join(PACKAGE, "dist/cli.js"), "-noTE", "-workers", "1", "model.ts"],
+        {
+          cwd: directory,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            TLA_TS_NO_MODULE_UNITS: undefined,
+            TLA_TS_UNIT_DIR: units,
+            ...extraEnv,
+          },
+        },
+      );
+    const listTls = () =>
+      readdirSync(units, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && extname(entry.name) === ".tls")
+        .map((entry) => entry.name);
+    try {
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 2;\n");
+      writeFileSync(
+        join(directory, "model.ts"),
+        'import { limit } from "./dep.ts";\nlet x = 0;\nexport const step = () => { if (x < limit) x += 1; };\nexport const inv = () => x <= limit;\n',
+      );
+      const disabled = run({ TLA_TS_NO_MODULE_UNITS: "1" });
+      expect([disabled.status, disabled.stderr]).toEqual([0, ""]);
+      expect(disabled.stdout).toContain("3 distinct states found");
+
+      const first = run();
+      expect([first.status, first.stderr]).toEqual([0, ""]);
+      expect(first.stdout).toContain("3 distinct states found");
+      const tlsAfter1 = listTls();
+      expect(tlsAfter1.length).toBe(1);
+      const tlsFile = readdirSync(units, { recursive: true, withFileTypes: true }).find(
+        (entry) => entry.isFile() && extname(entry.name) === ".tls",
+      );
+      expect(tlsFile).toBeDefined();
+      const tlsRaw = readFileSync(join(tlsFile!.parentPath, tlsFile!.name));
+      const tlsMetaLen = new DataView(tlsRaw.buffer, tlsRaw.byteOffset, tlsRaw.byteLength).getInt32(
+        8,
+        true,
+      );
+      const tlsMeta = JSON.parse(tlsRaw.subarray(28, 28 + tlsMetaLen).toString("utf8")) as {
+        is?: number;
+        iw?: number;
+      };
+      expect(tlsMeta.is).toBe(1);
+      expect(tlsMeta.iw).toBe(1);
+
+      const second = run();
+      expect([second.status, second.stderr]).toEqual([0, ""]);
+      expect(second.stdout).toContain("3 distinct states found");
+      expect(listTls()).toEqual(tlsAfter1);
+
+      writeFileSync(join(directory, "dep.ts"), "export const limit = 4;\n");
+      const third = run();
+      expect([third.status, third.stderr]).toEqual([0, ""]);
+      expect(third.stdout).toContain("5 distinct states found");
+      expect(listTls().length).toBe(2);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

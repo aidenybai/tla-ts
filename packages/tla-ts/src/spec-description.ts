@@ -66,7 +66,7 @@ import {
 import { LITERAL_KINDS } from "./tlc/replay";
 import { createTlcRecord } from "./tlc/tlcext-operators";
 import { resolveSynonym, TLC_RECORD_STRINGS, TLC_RUNTIME_STRINGS } from "./tlc/jar-data";
-import { getSanyStandardModules } from "./sany/modules";
+import { getSanyStandardModuleText } from "./sany/standard-loader";
 import { parseModule } from "./parser";
 import { getStandardModule } from "./standard-definitions";
 import type { TlcVersion } from "./tlc/version";
@@ -188,7 +188,7 @@ const getStandardDefinition = (name: string, environment: Environment) => {
   const source =
     module === undefined
       ? undefined
-      : getSanyStandardModules(environment.runtime.version).get(module);
+      : getSanyStandardModuleText(module, environment.runtime.version);
   const definition =
     source === undefined
       ? undefined
@@ -248,7 +248,13 @@ const isConstantDefinition = (
   environment: Environment,
 ) => {
   const definition = getCalledDefinition(expression, scope, environment);
-  return definition?.body === closure.body && hasLookupValue(definition, environment);
+  return (
+    definition?.body === closure.body &&
+    hasLookupValue(definition, environment) &&
+    // TLC's lookup gives a name the configuration substitutes the substitute's OpDefNode, not its value.
+    (isLocallyResolved(expression) ||
+      !environment.substitutions.has(getOperatorName(expression) ?? ""))
+  );
 };
 
 const getThunk = (expression: Expression, scope: Scope | undefined) => {

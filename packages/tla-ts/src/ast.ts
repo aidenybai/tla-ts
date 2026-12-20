@@ -1,3 +1,4 @@
+import { getLazyDefinitionList } from "./lazy-body";
 import type { DefEntryError } from "./sany/generator-def-entries";
 
 interface LocalResolution {
@@ -602,8 +603,11 @@ export const getModuleUnitLocation = (unit: ModuleUnit): SourceLocation => {
 };
 
 export const getRecursiveDeclarations = (module: Module): Declaration[] => {
+  const meta = getLazyDefinitionList(module.definitions);
+  const units = meta !== undefined ? meta.extraUnits : module.units;
   const declarations: Declaration[] = [];
-  for (const unit of module.units) {
+  for (let index = 0; index < units.length; index++) {
+    const unit = units[index];
     if (unit.kind !== "Recursive") continue;
     for (const declaration of unit.declarations) declarations.push(declaration);
   }

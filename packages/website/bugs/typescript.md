@@ -1,17 +1,17 @@
-# normalizePath dropped a parent segment in TypeScript
+# normalizePath dropped a parent segment in the TypeScript 7 JS API package
 
-`normalizePath("a/../../b")` returned `"b"` instead of `"../b"`.
+`normalizePath("a/../../b")` returned `"b"` instead of `"../b"`. `normalizePath` is the internal path helper of the TypeScript 7 JS API package (`packages/typescript/src/api/path.ts`). The Go compiler's `tspath` is correct, and no caller in the package passes an unrooted path.
 
 ## The bug
 
-`normalizePath` resolves the `..` segments of a path. In `a/../../b`, the first `..` cancels `a`. The second has nothing left to cancel, so it must stay in the path. `normalizePath` dropped it.
+`normalizePath` resolves the `..` segments of a path. In `a/../../b`, the first `..` should cancel `a`. The second has nothing left to cancel, so it must stay in the path. For this input `normalizePath` fails to remove the one-character segment `a` at the first `..`. The second `..` then removes it, which gives `"b"`. With a longer first segment `normalizePath` drops the second `..`: `"ab/../../b"` also gives `"b"`. The plainer symptom is that `normalizePath("a/..")` returns `"a"` and `normalizePath("a/../b")` returns `"a/b"`.
 
 ## The model
 
-The model imports the real path module. `normalize` picks one of four relative paths. `retainsUnresolvedParentSegments` compares the result with the expected path.
+The model imports the real path module. `normalize` picks one of four relative paths. One of them, `"./a/../../b"`, already returns `"../b"` before the fix, so three of the four inputs violate the invariant. `retainsUnresolvedParentSegments` compares the result with the expected path.
 
 ```ts
-import { normalizePath } from "../../src/api/path.ts";
+import { normalizePath } from "./package/packages/typescript/src/api/path.ts";
 
 let input = "";
 let actual = "";
@@ -30,7 +30,7 @@ export function retainsUnresolvedParentSegments(): boolean {
 
 ## What TLA-ts found
 
-`npx tla` on the code before the fix (trimmed):
+No fix is merged upstream, and main still returns `"b"`. An earlier report is https://github.com/microsoft/TypeScript/issues/63592. `npx tla` on the code before the proposed fix (trimmed):
 
 ```text
 Error: Invariant retainsUnresolvedParentSegments is violated.
