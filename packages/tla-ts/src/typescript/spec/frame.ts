@@ -1697,10 +1697,9 @@ export const frameModel = (
         : undefined;
     }
     const alias = type.aliasSymbol?.declarations?.find(isTypeAliasDeclaration);
-    const mapped = alias?.type;
-    if (mapped === undefined || !isMappedTypeNode(mapped) || mapped.nameType !== undefined) {
-      return undefined;
-    }
+    if (alias === undefined) return undefined;
+    const mapped = alias.type;
+    if (!isMappedTypeNode(mapped) || mapped.nameType !== undefined) return undefined;
     const parameters = alias.typeParameters ?? [];
     const getArgument = (node: ts.TypeNode | undefined) => {
       if (node === undefined || !isTypeReferenceNode(node) || !isIdentifier(node.typeName)) {
