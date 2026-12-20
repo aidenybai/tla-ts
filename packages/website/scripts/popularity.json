@@ -2154,5 +2154,45 @@
   "@turf/nearest-point-to-line": {
     "downloads": 11102380,
     "stars": 10582
+  },
+  "@full-ui/headless-calendar": {
+    "downloads": 3310976,
+    "stars": 20846
+  },
+  "fullcalendar": {
+    "downloads": 1710094,
+    "stars": 20846
+  },
+  "@rc-component/picker": {
+    "downloads": 9240400,
+    "stars": 306
+  },
+  "antd": {
+    "downloads": 23657624,
+    "stars": 100672
+  },
+  "element-plus": {
+    "downloads": 4008918,
+    "stars": 27903
+  },
+  "@mui/x-data-grid": {
+    "downloads": 20156760,
+    "stars": 5895
+  },
+  "@mui/x-date-pickers": {
+    "downloads": 32534130,
+    "stars": 5895
+  },
+  "quasar": {
+    "downloads": 2561566,
+    "stars": 27200
+  },
+  "@mui/material": {
+    "downloads": 64677905,
+    "stars": 99515
+  },
+  "naive-ui": {
+    "downloads": 1002480,
+    "stars": 18648
   }
 }

@@ -253211,6 +253211,585 @@ const STUDIES_27: NpmStudy[] = [
   },
 ];
 
+const STUDIES_28: NpmStudy[] = [
+  {
+    name: "antd",
+    bundle: "browser",
+    entry: "components/time-picker/locale/az_AZ.ts",
+    version: "6.7.4",
+    slug: "antd-azerbaijani-time-range-dates",
+    file: "components/time-picker/locale/az_AZ.ts",
+    line: 5,
+    project: "Ant Design",
+    title: "Azerbaijani time range prompts asked for dates",
+    summary:
+      'The default export of `antd/lib/time-picker/locale/az_AZ` gave `["Başlama tarixi", "Bitmə tarixi"]` for `rangePlaceholder`. The time fields need `["Başlama vaxtı", "Bitmə vaxtı"]`.',
+    example:
+      'An appointment from 09:00 to 11:00 needs a [start time and an end time](https://github.com/ant-design/ant-design/blob/f7d669e065e0d1a4cc0f36c9afbb37a98a699812/components/time-picker/index.en-US.md#L86-L90). Ant Design [supports Azerbaijani](https://github.com/ant-design/ant-design/blob/f7d669e065e0d1a4cc0f36c9afbb37a98a699812/docs/react/i18n.en-US.md#L29-L36) and [selects the time locale for both placeholders](https://github.com/ant-design/ant-design/blob/f7d669e065e0d1a4cc0f36c9afbb37a98a699812/components/date-picker/util.ts#L51-L57). [PR 49247](https://github.com/ant-design/ant-design/pull/49247) added prompts that match the [date range](https://github.com/ant-design/ant-design/blob/f7d669e065e0d1a4cc0f36c9afbb37a98a699812/components/date-picker/locale/az_AZ.ts#L7-L10). An [Azerbaijani government form](https://customs.gov.az/uploads/legislation/73/e6f7a091217405a5c5039e4e0a63352a.pdf?v=1642020815#page=6) uses "başlama vaxtı" and "bitmə vaxtı" for start and end times.',
+    cause:
+      "The time range pair used the date noun `tarixi` in both positions. The patch changes both to `vaxtı` and preserves the single time prompt and date picker labels.",
+    action: "timeRange()",
+    observation: "decodeURIComponent(result)",
+    actual: "Başlama tarixi / Bitmə tarixi",
+    expected: "Başlama vaxtı / Bitmə vaxtı",
+    invariant: "promptsAskForTimes",
+    property:
+      "`timeRange` joins the two exported prompts in order. `singleTime` reads the single prompt. `promptsAskForTimes` compares each result with its expected Azerbaijani text, using percent encoding in the trace to preserve diacritics.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <timeRange>\n/\\ tested = TRUE\n/\\ result = "Ba%C5%9Flama%20tarixi%20%2F%20Bitm%C9%99%20tarixi"\n/\\ expected = "Ba%C5%9Flama%20vaxt%C4%B1%20%2F%20Bitm%C9%99%20vaxt%C4%B1"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const timeRange = () => {\n  tested = true;\n  result = encodeURIComponent(locale.rangePlaceholder.join(" / "));\n  expected = encodeURIComponent("Başlama vaxtı / Bitmə vaxtı");\n};\n\nexport const singleTime = () => {\n  tested = true;\n  result = encodeURIComponent(locale.placeholder);\n  expected = encodeURIComponent("Vaxtı seç");\n};\n\nexport const promptsAskForTimes = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/time-picker/locale/az_AZ.ts b/components/time-picker/locale/az_AZ.ts\nindex 12e6563..d4853a7 100644\n--- a/components/time-picker/locale/az_AZ.ts\n+++ b/components/time-picker/locale/az_AZ.ts\n@@ -2,7 +2,7 @@ import type { TimePickerLocale } from '..';\n \n const locale: TimePickerLocale = {\n   placeholder: 'Vaxtı seç',\n-  rangePlaceholder: ['Başlama tarixi', 'Bitmə tarixi'],\n+  rangePlaceholder: ['Başlama vaxtı', 'Bitmə vaxtı'],\n };\n \n export default locale;\n",
+  },
+  {
+    name: "element-plus",
+    bundle: "browser",
+    version: "2.14.10",
+    slug: "element-plus-kyrgyz-sunday-heading",
+    file: "packages/locale/lang/ky.ts",
+    line: 58,
+    project: "Element Plus",
+    title: "The Kyrgyz date picker labeled Sunday as seven weeks",
+    summary:
+      "`ky.el.datepicker.weeks.sun` returned `жети жума` (seven weeks). The Kyrgyz name for Sunday is `жекшемби`.",
+    example:
+      "The [Kyrgyz locale](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/docs/en-US/guide/i18n.md#L120) supplies [visible weekday headers](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/packages/components/date-picker-panel/src/date-picker-com/basic-date-table.vue#L15-L23) for a date picker. A calendar showing Sunday, July 7, 2024 needs a day name above that column. The [Unicode CLDR Kyrgyz weekday list](https://github.com/unicode-org/cldr/blob/release-48/common/main/ky.xml#L1441-L1449) gives `жекшемби` for Sunday and matches the other six headings exactly.",
+    cause:
+      "The `sun` entry in the visible weekday table contained a duration. The patch replaces that entry with the full Kyrgyz day name, following the other six entries.",
+    action: "sunday()",
+    observation: "result",
+    actual: "1078,1077,1090,1080,32,1078,1091,1084,1072",
+    expected: "1078,1077,1082,1096,1077,1084,1073,1080",
+    invariant: "headingMatchesDay",
+    property:
+      "`sunday` and `monday` read the published locale's weekday keys. `headingMatchesDay` requires each heading to match the corresponding Kyrgyz day name. The model stores each exact string as a list of UTF-16 code units joined with commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sunday>\n/\\ tested = TRUE\n/\\ result = "1078,1077,1090,1080,32,1078,1091,1084,1072"\n/\\ expected = "1078,1077,1082,1096,1077,1084,1073,1080"',
+    states: 3,
+    model:
+      'import ky from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sunday = () => {\n  tested = true;\n  result = ky.el.datepicker.weeks.sun.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1078,1077,1082,1096,1077,1084,1073,1080";\n};\n\nexport const monday = () => {\n  tested = true;\n  result = ky.el.datepicker.weeks.mon.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1076,1199,1081,1096,1257,1084,1073,1199";\n};\n\nexport const headingMatchesDay = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/locale/lang/ky.ts b/packages/locale/lang/ky.ts\nindex 8fbcff6..b2db844 100644\n--- a/packages/locale/lang/ky.ts\n+++ b/packages/locale/lang/ky.ts\n@@ -55,7 +55,7 @@ export default {\n       month11: 'он биринчи ай',\n       month12: 'он экинчи айда',\n       weeks: {\n-        sun: 'жети жума',\n+        sun: 'жекшемби',\n         mon: 'дүйшөмбү',\n         tue: 'шейшемби',\n         wed: 'шаршемби',\n",
+  },
+  {
+    name: "@full-ui/headless-calendar",
+    dependencies: ["fullcalendar@7.2.0", "temporal-polyfill@1.0.9"],
+    bundle: "browser",
+    entry: "packages/headless-calendar/src/index.ts",
+    version: "7.2.0",
+    slug: "fullcalendar-missing-week-label",
+    file: "packages/headless-calendar/src/env.ts",
+    line: 79,
+    project: "FullCalendar",
+    title: "FullCalendar printed undefined in place of the week label",
+    summary:
+      'Using the English locale and week one of 2025, `joinDateTimeFormatParts(env.formatToParts(date, new NativeDateFormatter({ week: "long" })))` returned `"undefined 1"` instead of `"Week 1"`.',
+    example:
+      'A weekly shift report needs the heading "Week 1". FullCalendar\'s [week label contract](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/options.ts#L187-L199) takes the long label from the locale. The [English locale](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/locales/en.ts#L24-L45) supplies both "Week" and "W". In UTC the standalone call `formatDate(new Date(Date.UTC(2025, 0, 1)), { week: "long" })` also printed `"undefined 1"`. [Issue #8144](https://github.com/fullcalendar/fullcalendar/issues/8144) describes this symptom and [PR #8148](https://github.com/fullcalendar/fullcalendar/pull/8148) proposes a fix in the standalone caller.',
+    cause:
+      "The [standalone formatter](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/formatting-api.ts#L54-L64) provides a locale and omits the [optional week labels](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/headless-calendar/src/env.ts#L26-L35). DateEnv reads only the explicit settings. The formatter then includes an undefined literal in its parts. The patch lets DateEnv use the locale labels when the settings omit them. Explicit labels retain their original precedence.",
+    action: "longWeek()",
+    observation: "result",
+    actual: "undefined 1",
+    expected: "Week 1",
+    invariant: "usesWeekLabel",
+    property:
+      'longWeek and numericWeek construct a UTC DateEnv with the English locale options and call the published headless formatting API for January 1, 2025. usesWeekLabel requires "Week 1" in long form and "1" in numeric form.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <longWeek>\n/\\ tested = TRUE\n/\\ result = "undefined 1"\n/\\ expected = "Week 1"',
+    states: 3,
+    model:
+      'import { DateEnv, NativeDateFormatter, joinDateTimeFormatParts } from "./module.js";\nimport en from "fullcalendar/locales/en";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst formatWeek = (week: "long" | "numeric") => {\n  const env = new DateEnv({\n    timeZone: "UTC",\n    calendarSystem: "gregory",\n    locale: {\n      codeArg: "en",\n      codes: ["en"],\n      week: en.week,\n      simpleNumberFormat: new Intl.NumberFormat("en"),\n      options: en,\n    },\n  });\n  const date = new Date(Date.UTC(2025, 0, 1));\n  const formatter = new NativeDateFormatter({ week });\n  return joinDateTimeFormatParts(env.formatToParts(date, formatter));\n};\n\nexport const longWeek = () => {\n  tested = true;\n  result = formatWeek("long");\n  expected = "Week 1";\n};\n\nexport const numericWeek = () => {\n  tested = true;\n  result = formatWeek("numeric");\n  expected = "1";\n};\n\nexport const usesWeekLabel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/headless-calendar/src/env.ts b/packages/headless-calendar/src/env.ts\nindex be8aac0..0772fcb 100644\n--- a/packages/headless-calendar/src/env.ts\n+++ b/packages/headless-calendar/src/env.ts\n@@ -76,8 +76,9 @@ export class DateEnv {\n       this.weekNumberFunc = settings.weekNumberCalculation\n     }\n \n-    this.weekTextLong = settings.weekTextLong\n-    this.weekTextShort = settings.weekTextShort ?? settings.weekTextLong\n+    this.weekTextLong = settings.weekTextLong ?? this.locale.options.weekTextLong\n+    this.weekTextShort = settings.weekTextShort ?? settings.weekTextLong ??\n+      this.locale.options.weekTextShort ?? this.weekTextLong\n \n     this.cmdFormatter = settings.cmdFormatter\n   }\n",
+  },
+  {
+    name: "fullcalendar",
+    dependencies: ["@full-ui/headless-calendar@7.2.0", "temporal-polyfill@1.0.9"],
+    bundle: "browser",
+    version: "7.2.0",
+    slug: "fullcalendar-nepali-week-number",
+    file: "packages/preact/src/locales/ne.ts",
+    line: 6,
+    project: "FullCalendar",
+    title: "The Nepali locale put New Year's Day in week 52",
+    summary:
+      "With `ne` from `fullcalendar/locales/ne`, `weekOfYear(new Date(Date.UTC(2025, 0, 1)), ne.week.dow, ne.week.doy)` returned `52`. The expected local week was `1`.",
+    example:
+      "A team in Nepal labels shifts by [local week number](https://fullcalendar.io/docs/weekNumberCalculation). The [Nepali locale](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/locales/ne.ts#L3-L8) starts weeks on Sunday and places January 1 in week one. This agrees with [Unicode's week rules](https://unicode.org/reports/tr35/tr35-dates.html#Week_Data) and [CLDR data for Nepal](https://github.com/unicode-org/cldr/blob/790c106bb0e437e5374ce452dc72ae274025bd39/common/supplemental/supplementalData.xml#L4511-L4582). The shift on Wednesday, January 1, 2025 belongs to the first week, which began on December 29. The [original locale PR](https://github.com/fullcalendar/fullcalendar/pull/5574) introduced the settings.",
+    cause:
+      "FullCalendar [passes the locale settings to weekOfYear](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/headless-calendar/src/env.ts#L346-L351). The [week calculation](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/headless-calendar/src/marker.ts#L145-L153) uses `7 + dow - doy` as the January date that must fall in week one. The pair `7, 1` selects January 13. The patch uses Sunday's index `0` and `doy: 6` to select January 1.",
+    action: "localWeek()",
+    observation: "result",
+    actual: 52,
+    expected: 1,
+    invariant: "januaryFirstIsWeekOne",
+    property:
+      "The localWeek action calls the exported weekOfYear function with the Nepali locale settings. The isoWeek control calls the same function with ISO settings. For January 1, 2025, januaryFirstIsWeekOne requires both results to equal one.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <localWeek>\n/\\ tested = TRUE\n/\\ result = 52\n/\\ expected = 1",
+    states: 2,
+    model:
+      'import ne from "./module.js";\nimport { weekOfYear } from "@full-ui/headless-calendar";\n\nlet tested = false;\nlet result = 0;\nlet expected = 0;\n\nexport const localWeek = () => {\n  tested = true;\n  result = weekOfYear(new Date(Date.UTC(2025, 0, 1)), ne.week.dow, ne.week.doy);\n  expected = 1;\n};\n\nexport const isoWeek = () => {\n  tested = true;\n  result = weekOfYear(new Date(Date.UTC(2025, 0, 1)), 1, 4);\n  expected = 1;\n};\n\nexport const januaryFirstIsWeekOne = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/preact/src/locales/ne.ts b/packages/preact/src/locales/ne.ts\nindex 5a6e486..6f1aa95 100644\n--- a/packages/preact/src/locales/ne.ts\n+++ b/packages/preact/src/locales/ne.ts\n@@ -3,8 +3,8 @@ import { LocaleInput } from '../datelib/locale'\n export default {\n   code: 'ne', // code for nepal\n   week: {\n-    dow: 7, // Sunday is the first day of the week.\n-    doy: 1, // The week that contains Jan 1st is the first week of the year.\n+    dow: 0, // Sunday is the first day of the week.\n+    doy: 6, // The week that contains Jan 1st is the first week of the year.\n   },\n   prevText: 'अघिल्लो',\n   nextText: 'अर्को',\n",
+  },
+  {
+    name: "@mui/material",
+    bundle: "browser",
+    version: "9.6.0",
+    slug: "material-ui-azerbaijani-counted-stars",
+    file: "packages/mui-material/src/locale/azAZ.ts",
+    line: 36,
+    project: "Material UI",
+    title: "The Azerbaijani rating added a plural suffix after explicit star counts",
+    summary:
+      "`azAZ.components.MuiRating.defaultProps.getLabelText(3)` returned `3 Ulduzlar`. The expected label was `3 Ulduz`.",
+    example:
+      "When someone chooses three stars, the [rating label](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/packages/mui-material/src/Rating/Rating.d.ts#L94-L105) supplies the name of that choice to a screen reader. The [Azerbaijani locale](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/docs/data/material/guides/localization/localization.md#L37-L46) added in [the original translation](https://github.com/mui/material-ui/pull/18859) uses `Ulduz` at five stars but `Ulduzlar` at three. Azerbaijani requires a singular noun after [an exact cardinal number](https://unec.edu.az/application/uploads/2015/07/Az-dili-ve-nitq-medeniyyet-I-kollekvium-25-yaz-l-sual-ve-cavab.pdf#page=23) and [a fractional quantity](https://trims.edu.az/noduploads/book/dovlat-dili-quot-azarbaycan-dili-quot-fanni-uzra-6-ci-sinif-ucun-metodik-vasait-1757975935-274.pdf#page=88).",
+    cause:
+      "The callback added the plural ending `lar` when the remainder after division by ten was greater than one and less than five. Azerbaijani has no such exception for counted nouns. The patch appends the existing singular noun to every numeric rating.",
+    action: "threeStars()",
+    observation: "result",
+    actual: "3 Ulduzlar",
+    expected: "3 Ulduz",
+    invariant: "countedNounStaysSingular",
+    property:
+      "`threeStars`, `oneStar` and `fiveStars` call the Azerbaijani formatter for three choices on the default scale. `countedNounStaysSingular` checks that the label preserves each number and always uses `Ulduz`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeStars>\n/\\ tested = TRUE\n/\\ result = "3 Ulduzlar"\n/\\ expected = "3 Ulduz"',
+    states: 4,
+    model:
+      'import { azAZ } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const threeStars = () => {\n  tested = true;\n  result = azAZ.components.MuiRating.defaultProps.getLabelText(3);\n  expected = "3 Ulduz";\n};\n\nexport const oneStar = () => {\n  tested = true;\n  result = azAZ.components.MuiRating.defaultProps.getLabelText(1);\n  expected = "1 Ulduz";\n};\n\nexport const fiveStars = () => {\n  tested = true;\n  result = azAZ.components.MuiRating.defaultProps.getLabelText(5);\n  expected = "5 Ulduz";\n};\n\nexport const countedNounStaysSingular = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/mui-material/src/locale/azAZ.ts b/packages/mui-material/src/locale/azAZ.ts\nindex 632bce9..c12c3dd 100644\n--- a/packages/mui-material/src/locale/azAZ.ts\n+++ b/packages/mui-material/src/locale/azAZ.ts\n@@ -29,16 +29,7 @@ export const azAZ: Localization = {\n     },\n     MuiRating: {\n       defaultProps: {\n-        getLabelText: (value) => {\n-          let pluralForm = 'Ulduz';\n-          const lastDigit = value % 10;\n-\n-          if (lastDigit > 1 && lastDigit < 5) {\n-            pluralForm = 'Ulduzlar';\n-          }\n-\n-          return `${value} ${pluralForm}`;\n-        },\n+        getLabelText: (value) => `${value} Ulduz`,\n         emptyLabelText: 'Boş',\n       },\n     },\n",
+  },
+  {
+    name: "@mui/material",
+    bundle: "browser",
+    version: "9.6.0",
+    slug: "material-ui-russian-half-star-label",
+    file: "packages/mui-material/src/locale/ruRU.ts",
+    line: 39,
+    project: "Material UI",
+    title: "The Russian rating label used a plural noun for half a star",
+    summary:
+      "`ruRU.components.MuiRating.defaultProps.getLabelText(0.5)` returned `0.5 Звёзд`. The expected label was `0.5 Звезды`.",
+    example:
+      "A reviewer can select half a star using [the documented precision setting](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/docs/data/material/components/rating/rating.md#L20-L25). The [label callback](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/packages/mui-material/src/Rating/Rating.d.ts#L94-L105) names the current rating for screen readers. Under [Russian numeral agreement](https://gramota.ru/biblioteka/spravochniki/russkij-yazyk-kratkij-teoreticheskij-kurs-dlya-shkolnikov/grammaticheskie-priznaki-kolichestvennykh-chislitelnykh), half of one star takes the genitive singular [звезды](https://gramota.ru/poisk?mode=slovari&query=%D0%B7%D0%B2%D0%B5%D0%B7%D0%B4%D0%B0). The plural `звёзд` refers to a set of stars. The [original translation discussion](https://github.com/mui/material-ui/pull/18422) covered integer counts.",
+    cause:
+      "The label chose its noun from the remainder after division by ten. A remainder of 0.5 fell through to the same form as five whole stars. The patch selects the genitive singular whenever the remainder has a fractional part and preserves the existing number text and integer branches.",
+    action: "halfStar()",
+    observation: "result",
+    actual: "0.5%20%D0%97%D0%B2%D1%91%D0%B7%D0%B4",
+    expected: "0.5%20%D0%97%D0%B2%D0%B5%D0%B7%D0%B4%D1%8B",
+    invariant: "ratingNounAgrees",
+    property:
+      "`halfStar`, `twoAndHalfStars` and `fiveStars` call the Russian rating label. `ratingNounAgrees` checks that both fractional ratings use the genitive singular and the integer five keeps the genitive plural. The model percent-encodes the complete labels for an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <halfStar>\n/\\ tested = TRUE\n/\\ result = "0.5%20%D0%97%D0%B2%D1%91%D0%B7%D0%B4"\n/\\ expected = "0.5%20%D0%97%D0%B2%D0%B5%D0%B7%D0%B4%D1%8B"',
+    states: 4,
+    model:
+      'import { ruRU } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfStar = () => {\n  tested = true;\n  result = encodeURIComponent(ruRU.components.MuiRating.defaultProps.getLabelText(0.5));\n  expected = encodeURIComponent("0.5 Звезды");\n};\n\nexport const twoAndHalfStars = () => {\n  tested = true;\n  result = encodeURIComponent(ruRU.components.MuiRating.defaultProps.getLabelText(2.5));\n  expected = encodeURIComponent("2.5 Звезды");\n};\n\nexport const fiveStars = () => {\n  tested = true;\n  result = encodeURIComponent(ruRU.components.MuiRating.defaultProps.getLabelText(5));\n  expected = encodeURIComponent("5 Звёзд");\n};\n\nexport const ratingNounAgrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/mui-material/src/locale/ruRU.ts b/packages/mui-material/src/locale/ruRU.ts\nindex 5cb79b4..89f5051 100644\n--- a/packages/mui-material/src/locale/ruRU.ts\n+++ b/packages/mui-material/src/locale/ruRU.ts\n@@ -36,7 +36,7 @@ export const ruRU: Localization = {\n           let pluralForm = 'Звёзд';\n           const lastDigit = value % 10;\n \n-          if (lastDigit > 1 && lastDigit < 5) {\n+          if (!Number.isInteger(lastDigit) || (lastDigit > 1 && lastDigit < 5)) {\n             pluralForm = 'Звезды';\n           } else if (lastDigit === 1) {\n             pluralForm = 'Звезда';\n",
+  },
+  {
+    name: "@mui/x-data-grid",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-belarusian-selected-rows-112",
+    file: "packages/x-data-grid/src/locales/beBY.ts",
+    line: 21,
+    project: "MUI X",
+    title: "The Belarusian grid footer used the wrong plural form for 112 selected rows",
+    summary:
+      "`beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(112, String)` returned `112 абраных радка`. The expected label was `112 абраных радкоў`.",
+    example:
+      "When a user selects 12 more rows after selecting 100, the [grid footer](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/GridSelectedRowCount.tsx#L53-L62) passes 112 to the [selected row label](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/models/api/gridLocaleTextApi.ts#L222-L226). The [Belarusian cardinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#be) put counts ending in 12 through 14 in the same category as 12. The [translation](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/beBY.ts#L264-L273) supplies `абраных радкоў` for that category. [An earlier fix](https://github.com/mui/mui-x/pull/24511) applied plural rules to these callbacks in Croatian and Icelandic.",
+    cause:
+      "The shared helper excluded 12 through 14 by comparing the entire count with 10 and 20. At 112 the last digit qualified for the few form and the full count exceeded 20. The patch checks the last two digits for 12 through 14, including in both filter tooltips.",
+    action: "select112()",
+    observation: "result",
+    actual: "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%B0",
+    expected:
+      "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%BE%D1%9E",
+    invariant: "selectedRowsAgree",
+    property:
+      "`select112`, `select12` and `select22` call the published locale API with String as the number formatter. `selectedRowsAgree` checks the complete label against the many form for 112 and 12 and the few form for 22. Both labels are percent-encoded to preserve the complete Cyrillic text in an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <select112>\n/\\ tested = TRUE\n/\\ result = "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%B0"\n/\\ expected = "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%BE%D1%9E"',
+    states: 4,
+    model:
+      'import { beBY } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const select112 = () => {\n  tested = true;\n  result = encodeURIComponent(beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(112, String));\n  expected = encodeURIComponent("112 абраных радкоў");\n};\n\nexport const select12 = () => {\n  tested = true;\n  result = encodeURIComponent(beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(12, String));\n  expected = encodeURIComponent("12 абраных радкоў");\n};\n\nexport const select22 = () => {\n  tested = true;\n  result = encodeURIComponent(beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(22, String));\n  expected = encodeURIComponent("22 абраных радка");\n};\n\nexport const selectedRowsAgree = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-data-grid/src/locales/beBY.ts b/packages/x-data-grid/src/locales/beBY.ts\nindex 4062a0f..a19ec79 100644\n--- a/packages/x-data-grid/src/locales/beBY.ts\n+++ b/packages/x-data-grid/src/locales/beBY.ts\n@@ -18,7 +18,7 @@ const getPluralForm = (\n   let pluralForm = options.many;\n   const lastDigit = count % 10;\n \n-  if (lastDigit > 1 && lastDigit < 5 && (count < 10 || count > 20)) {\n+  if (lastDigit > 1 && lastDigit < 5 && (count % 100 < 12 || count % 100 > 14)) {\n     pluralForm = options.few;\n   } else if (lastDigit === 1 && count % 100 !== 11) {\n     pluralForm = options.one;\n",
+  },
+  {
+    name: "@mui/x-date-pickers",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-croatian-clock-midnight",
+    file: "packages/x-date-pickers/src/locales/hrHR.ts",
+    line: 55,
+    project: "MUI X",
+    title: "The Croatian clock labeled midnight with the hour form for two through four",
+    summary:
+      '`hrHR.components.MuiLocalizationProvider.defaultProps.localeText.hoursClockNumberText("00")` returned `00 sata`. The expected label was `00 sati`.',
+    example:
+      "The [24-hour clock](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/TimeClock/ClockNumbers.tsx#L54-L74) passes `00` for midnight to the [hour label callback](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/locales/utils/pickersLocaleTextApi.ts#L63-L67). [Unicode's Croatian rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#hr) put zero with `5 sati`, two with `2 sata` and 21 with `1 sat`. [The clock pluralization change](https://github.com/mui/mui-x/pull/23683) assumed Croatian already selected the correct forms. [The grid fix](https://github.com/mui/mui-x/pull/24511) corrected a similar distinction in a different component.",
+    cause:
+      "The hour and second callbacks treated every number below five except one as a count from two to four. All three callbacks also missed the repeating endings after twenty. The patch uses a shared unit selector for clock values from zero to 59. It checks the last digit, excludes 11 through 14 and preserves the original digit padding.",
+    action: "midnight()",
+    observation: "result",
+    actual: "00 sata",
+    expected: "00 sati",
+    invariant: "clockUnitAgrees",
+    property:
+      "`midnight`, `twoHours` and `evening` call the Croatian hour formatter with 00, 2 and 21. `clockUnitAgrees` requires the complete hour label to preserve the supplied digits and use the corresponding Croatian form.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <midnight>\n/\\ tested = TRUE\n/\\ result = "00 sata"\n/\\ expected = "00 sati"',
+    states: 4,
+    model:
+      'import { hrHR } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const midnight = () => {\n  tested = true;\n  result = hrHR.components.MuiLocalizationProvider.defaultProps.localeText.hoursClockNumberText("00");\n  expected = "00 sati";\n};\n\nexport const twoHours = () => {\n  tested = true;\n  result = hrHR.components.MuiLocalizationProvider.defaultProps.localeText.hoursClockNumberText("2");\n  expected = "2 sata";\n};\n\nexport const evening = () => {\n  tested = true;\n  result = hrHR.components.MuiLocalizationProvider.defaultProps.localeText.hoursClockNumberText("21");\n  expected = "21 sat";\n};\n\nexport const clockUnitAgrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-date-pickers/src/locales/hrHR.ts b/packages/x-date-pickers/src/locales/hrHR.ts\nindex d752a1d..1541a95 100644\n--- a/packages/x-date-pickers/src/locales/hrHR.ts\n+++ b/packages/x-date-pickers/src/locales/hrHR.ts\n@@ -10,6 +10,18 @@ const timeViews: Record<TimeViewWithMeridiem, string> = {\n   meridiem: 'meridiem',\n };\n \n+function clockNumberText(value: string, one: string, few: string, other: string) {\n+  const count = Number(value);\n+  const lastDigit = count % 10;\n+  let suffix = other;\n+  if (lastDigit === 1 && count !== 11) {\n+    suffix = one;\n+  } else if (lastDigit >= 2 && lastDigit <= 4 && (count < 12 || count > 14)) {\n+    suffix = few;\n+  }\n+  return `${value} ${suffix}`;\n+}\n+\n const hrHRPickers: Partial<PickersLocaleText> = {\n   // Calendar navigation\n   previousMonth: 'Prethodni mjesec',\n@@ -48,26 +60,9 @@ const hrHRPickers: Partial<PickersLocaleText> = {\n   // Clock labels\n   clockLabelText: (view, formattedTime) =>\n     `Odaberi ${timeViews[view] ?? view}. ${!formattedTime ? 'Vrijeme nije odabrano' : `Odabrano vrijeme je ${formattedTime}`}`,\n-  hoursClockNumberText: (hours) => {\n-    let suffix = 'sati';\n-    if (Number(hours) === 1) {\n-      suffix = 'sat';\n-    } else if (Number(hours) < 5) {\n-      suffix = 'sata';\n-    }\n-    return `${hours} ${suffix}`;\n-  },\n-  minutesClockNumberText: (minutes) =>\n-    `${minutes} ${Number(minutes) > 1 && Number(minutes) < 5 ? 'minute' : 'minuta'}`,\n-  secondsClockNumberText: (seconds) => {\n-    let suffix = 'sekundi';\n-    if (Number(seconds) === 1) {\n-      suffix = 'sekunda';\n-    } else if (Number(seconds) < 5) {\n-      suffix = 'sekunde';\n-    }\n-    return `${seconds} ${suffix}`;\n-  },\n+  hoursClockNumberText: (hours) => clockNumberText(hours, 'sat', 'sata', 'sati'),\n+  minutesClockNumberText: (minutes) => clockNumberText(minutes, 'minuta', 'minute', 'minuta'),\n+  secondsClockNumberText: (seconds) => clockNumberText(seconds, 'sekunda', 'sekunde', 'sekundi'),\n \n   // Digital clock labels\n   selectViewText: (view) => `Odaberi ${timeViews[view]}`,\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-khmer-date-prompt-for-time",
+    file: "src/locales/common/kmKH.ts",
+    line: 38,
+    project: "Naive UI",
+    title: "The Khmer date picker asked for a date in the time field",
+    summary:
+      "`kmKH.DatePicker.selectTime` returned `ជ្រើសរើសកាលបរិច្ឆេទ` (select a date), exactly the same as `selectDate`. The time field needs `ជ្រើសរើសម៉ោង` (select a time).",
+    example:
+      "A booking form with the [Khmer locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L85) can ask for a date and a time side by side. The [datetime panel](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/panel/datetime.tsx#L58-L75) gives the first prompt to the date input and the second to the time picker. Google's Khmer [date picker](https://github.com/material-components/material-components-android/blob/d925edbfdf673e5d4568e4754b831831b574e6cc/lib/java/com/google/android/material/datepicker/res/values-km/strings.xml#L19) and [time picker](https://github.com/material-components/material-components-android/blob/d925edbfdf673e5d4568e4754b831831b574e6cc/lib/java/com/google/android/material/timepicker/res/values-km/strings.xml#L19-L28) use distinct terms. [Element Plus](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/packages/locale/lang/km.ts#L32-L33) supplies both prompts with the same verb as Naive UI.",
+    cause:
+      "The [original translation](https://github.com/tusen-ai/naive-ui/pull/6589) gave both fields the date prompt. The patch keeps the verb and replaces the date noun in `selectTime` with the Khmer term for clock time.",
+    action: "timePrompt()",
+    observation: "result",
+    actual:
+      "6023,6098,6042,6078,6047,6042,6078,6047,6016,6070,6043,6036,6042,6071,6021,6098,6022,6081,6033",
+    expected: "6023,6098,6042,6078,6047,6042,6078,6047,6040,6089,6084,6020",
+    invariant: "promptMatchesField",
+    property:
+      "`timePrompt` and `datePrompt` read the two Khmer DatePicker prompts. `promptMatchesField` requires the corresponding time and date labels. The model stores each exact string as a list of UTF-16 code units joined with commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <timePrompt>\n/\\ tested = TRUE\n/\\ result = "6023,6098,6042,6078,6047,6042,6078,6047,6016,6070,6043,6036,6042,6071,6021,6098,6022,6081,6033"\n/\\ expected = "6023,6098,6042,6078,6047,6042,6078,6047,6040,6089,6084,6020"',
+    states: 3,
+    model:
+      'import kmKH from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const timePrompt = () => {\n  tested = true;\n  result = kmKH.DatePicker.selectTime.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "6023,6098,6042,6078,6047,6042,6078,6047,6040,6089,6084,6020";\n};\n\nexport const datePrompt = () => {\n  tested = true;\n  result = kmKH.DatePicker.selectDate.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "6023,6098,6042,6078,6047,6042,6078,6047,6016,6070,6043,6036,6042,6071,6021,6098,6022,6081,6033";\n};\n\nexport const promptMatchesField = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/kmKH.ts b/src/locales/common/kmKH.ts\nindex b2304d1..6e36544 100644\n--- a/src/locales/common/kmKH.ts\n+++ b/src/locales/common/kmKH.ts\n@@ -35,7 +35,7 @@ const kmKH: NLocale = {\n     clear: 'ច្បាស់',\n     now: 'ឥឡូវនេះ',\n     confirm: 'បញ្ជាក់',\n-    selectTime: 'ជ្រើសរើសកាលបរិច្ឆេទ',\n+    selectTime: 'ជ្រើសរើសម៉ោង',\n     selectDate: 'ជ្រើសរើសកាលបរិច្ឆេទ',\n     datePlaceholder: 'ជ្រើសរើសកាលបរិច្ឆេទ',\n     datetimePlaceholder: 'ជ្រើសរើសពេលវេលាកាលបរិច្ឆេទ',\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-persian-quarter-number",
+    file: "src/locales/common/faIR.ts",
+    line: 33,
+    project: "Naive UI",
+    title: "The Persian date picker format gave all four quarters the same label",
+    summary:
+      "`faIR.DatePicker.quarterFormat` returned `سه ماهه yyyy`. With that pattern date-fns formatted both January 1 and April 1 of 2024 as `سه ماهه 2024`, omitting the quarter number.",
+    example:
+      "A report from the first quarter and one from the second need distinct labels. The [quarter picker demo](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/demos/enUS/quarter.demo.vue#L8-L13) uses the default format. The [picker selects the quarter pattern](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/DatePicker.tsx#L142-L165) from the [configured locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L68) and [formats the input](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/DatePicker.tsx#L558-L568). The [Persian CLDR names](https://github.com/unicode-org/cldr/blob/release-48/common/main/fa.xml#L2016-L2019) distinguish all four quarters.",
+    cause:
+      "The [Persian locale](https://github.com/tusen-ai/naive-ui/pull/4714) specified a literal quarter label and a year. Only the year could vary. Adding the [numeric quarter token `q`](https://github.com/date-fns/date-fns/blob/v4.1.0/src/format/index.ts#L115) preserves the existing wording and gives `سه ماهه 1 2024` and `سه ماهه 2 2024` for the two dates.",
+    action: "quarter()",
+    observation: "result",
+    actual: "1587,1607,32,1605,1575,1607,1607,32,121,121,121,121",
+    expected: "1587,1607,32,1605,1575,1607,1607,32,113,32,121,121,121,121",
+    invariant: "patternMatchesPeriod",
+    property:
+      "`quarter` reads the Persian quarter pattern and `month` reads the month pattern. `patternMatchesPeriod` checks the respective numeric period token and year in the two formats. The model stores each exact string as a list of UTF-16 code units joined with commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <quarter>\n/\\ tested = TRUE\n/\\ result = "1587,1607,32,1605,1575,1607,1607,32,121,121,121,121"\n/\\ expected = "1587,1607,32,1605,1575,1607,1607,32,113,32,121,121,121,121"',
+    states: 3,
+    model:
+      'import faIR from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const quarter = () => {\n  tested = true;\n  result = faIR.DatePicker.quarterFormat.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1587,1607,32,1605,1575,1607,1607,32,113,32,121,121,121,121";\n};\n\nexport const month = () => {\n  tested = true;\n  result = faIR.DatePicker.monthTypeFormat.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "77,77,47,121,121,121,121";\n};\n\nexport const patternMatchesPeriod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/faIR.ts b/src/locales/common/faIR.ts\nindex 4dff668..d8ff71e 100644\n--- a/src/locales/common/faIR.ts\n+++ b/src/locales/common/faIR.ts\n@@ -30,7 +30,7 @@ const faIR: NLocale = {\n     monthTypeFormat: 'MM/yyyy',\n     dateFormat: 'yyyy/MM/dd',\n     dateTimeFormat: 'yyyy/MM/dd HH:mm:ss',\n-    quarterFormat: 'سه ماهه yyyy',\n+    quarterFormat: 'سه ماهه q yyyy',\n     weekFormat: 'YYYY-w',\n     clear: 'پاک کردن',\n     now: 'اکنون',\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-thai-time-picker-now",
+    file: "src/locales/common/thTH.ts",
+    line: 85,
+    project: "Naive UI",
+    title: "The Thai time picker labeled its Now button as Today",
+    summary:
+      "`thTH.TimePicker.now` returned `วันนี้` (today). The button sets the current clock time, which calls for `ขณะนี้` (now).",
+    example:
+      "When editing a time attached to a future date, the [Now action](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/tests/TimePicker.spec.ts#L12-L25) [copies hours, minutes and seconds onto that date](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/src/TimePicker.tsx#L750-L775). The [Thai locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L118) calls this action Today. Unicode CLDR distinguishes [the current day](https://github.com/unicode-org/cldr/blob/release-48/common/main/th.xml#L4295-L4301) from [the current instant](https://github.com/unicode-org/cldr/blob/release-48/common/main/th.xml#L4659-L4663).",
+    cause:
+      "The [time picker](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/src/TimePicker.tsx#L327-L332) reads its Now label from a field containing the same Thai term as the calendar's Today label. The patch changes only the time picker action and keeps the day label.",
+    action: "clockAction()",
+    observation: "result",
+    actual: "3623,3633,3609,3609,3637,3657",
+    expected: "3586,3603,3632,3609,3637,3657",
+    invariant: "labelMatchesTimeUnit",
+    property:
+      "`clockAction` reads `TimePicker.now` and `calendarDay` reads `DatePicker.today`. `labelMatchesTimeUnit` checks each against its Thai CLDR term. The model stores each exact string as a list of UTF-16 code units joined with commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clockAction>\n/\\ tested = TRUE\n/\\ result = "3623,3633,3609,3609,3637,3657"\n/\\ expected = "3586,3603,3632,3609,3637,3657"',
+    states: 3,
+    model:
+      'import thTH from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clockAction = () => {\n  tested = true;\n  result = thTH.TimePicker.now.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "3586,3603,3632,3609,3637,3657";\n};\n\nexport const calendarDay = () => {\n  tested = true;\n  result = thTH.DatePicker.today.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "3623,3633,3609,3609,3637,3657";\n};\n\nexport const labelMatchesTimeUnit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/thTH.ts b/src/locales/common/thTH.ts\nindex 5003d62..28a9367 100644\n--- a/src/locales/common/thTH.ts\n+++ b/src/locales/common/thTH.ts\n@@ -82,7 +82,7 @@ const thTH: NLocale = {\n     placeholder: 'เวลา',\n     positiveText: 'ตกลง',\n     negativeText: 'ยกเลิก',\n-    now: 'วันนี้',\n+    now: 'ขณะนี้',\n     clear: 'ล้าง'\n   },\n   Pagination: {\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-uzbek-week-start",
+    file: "src/locales/common/uzUZ.ts",
+    line: 53,
+    project: "Naive UI",
+    title: "The Uzbek date picker started each week on Tuesday",
+    summary:
+      "`uzUZ.DatePicker.firstDayOfWeek` returned `1`, the index for Tuesday. The locale specifies Monday, which Naive UI numbers `0`.",
+    example:
+      "The [Uzbek locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L123) should put Monday first, as stated in its [source comment](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/locales/common/uzUZ.ts#L53) and the [Unicode CLDR week data for Uzbekistan](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/supplementalData.xml#L4711-L4733). [DatePicker's API](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/demos/enUS/index.demo-entry.md#L53) numbers Monday zero. An [upstream test](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/tests/DatePicker.spec.tsx#L254-L268) explicitly checks that one puts Tuesday first. [PR 8265](https://github.com/tusen-ai/naive-ui/pull/8265) addresses other Uzbek translations.",
+    cause:
+      "The [original locale](https://github.com/tusen-ai/naive-ui/pull/6132) used one for Monday. In the absence of an override, the [calendar uses this index](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/panel/use-calendar.ts#L108-L116) to lay out dates and [derive their column headings](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/panel/use-calendar.ts#L151-L160). The patch sets the locale default to zero and preserves explicit overrides.",
+    action: "firstColumn()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "weekdaySettingsMatch",
+    property:
+      "`firstColumn` reads the Uzbek week start and `dayFormat` reads its weekday format. `weekdaySettingsMatch` checks for the Monday index and unchanged short day format.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstColumn>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import uzUZ from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstColumn = () => {\n  tested = true;\n  result = String(uzUZ.DatePicker.firstDayOfWeek);\n  expected = "0";\n};\n\nexport const dayFormat = () => {\n  tested = true;\n  result = uzUZ.DatePicker.dayFormat;\n  expected = "eeeeee";\n};\n\nexport const weekdaySettingsMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/uzUZ.ts b/src/locales/common/uzUZ.ts\nindex 007919b..c0f1530 100644\n--- a/src/locales/common/uzUZ.ts\n+++ b/src/locales/common/uzUZ.ts\n@@ -50,7 +50,7 @@ const uzUZ: NLocale = {\n     startMonthPlaceholder: 'Boshlang`ich oy',\n     endMonthPlaceholder: 'Oxirgi oy',\n     monthBeforeYear: true,\n-    firstDayOfWeek: 1 as 0 | 1 | 2 | 3 | 4 | 5 | 6, // in Uzbekistan monday\n+    firstDayOfWeek: 0 as 0 | 1 | 2 | 3 | 4 | 5 | 6, // in Uzbekistan monday\n     today: 'Bugun'\n   },\n   DataTable: {\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-vietnamese-time-empty-date-format",
+    file: "src/locales/common/viVN.ts",
+    line: 22,
+    project: "Naive UI",
+    title: "The Vietnamese Time locale supplied an empty date format",
+    summary:
+      '`viVN.Time.dateFormat` returned `""`. Calling date-fns `format(0, viVN.Time.dateFormat, { locale: dateViVN.locale })` in UTC threw a `TypeError` instead of returning `01-01-1970`.',
+    example:
+      "The [Time demo](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time/demos/enUS/type.demo.vue#L7-L14) asks for the date at timestamp zero. With the [Vietnamese locale pair](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L124), [Time takes the pattern from the locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time/src/Time.ts#L72-L86). The [Vietnamese CLDR data](https://github.com/unicode-org/cldr/blob/release-48/common/main/vi.xml#L3165) uses day, month, year order. The package already uses `dd-MM-yyyy` in its [datetime and DatePicker patterns](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/locales/common/viVN.ts#L21-L32). [PR 3458](https://github.com/tusen-ai/naive-ui/pull/3458) corrected the DatePicker pattern.",
+    cause:
+      "The [original translation](https://github.com/tusen-ai/naive-ui/pull/3164) left the date-only Time pattern empty. An empty format gives date-fns no tokens to process. The patch uses the date portion of the locale's datetime pattern.",
+    action: "dateOnly()",
+    observation: "result",
+    actual: "",
+    expected: "dd-MM-yyyy",
+    invariant: "timePatternMatchesMode",
+    property:
+      "`dateOnly` reads `viVN.Time.dateFormat` and `dateTime` reads `viVN.Time.dateTimeFormat`. `timePatternMatchesMode` requires the shared date pattern in both and time fields in datetime mode.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <dateOnly>\n/\\ tested = TRUE\n/\\ result = ""\n/\\ expected = "dd-MM-yyyy"',
+    states: 3,
+    model:
+      'import viVN from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const dateOnly = () => {\n  tested = true;\n  result = viVN.Time.dateFormat;\n  expected = "dd-MM-yyyy";\n};\n\nexport const dateTime = () => {\n  tested = true;\n  result = viVN.Time.dateTimeFormat;\n  expected = "HH:mm:ss dd-MM-yyyy";\n};\n\nexport const timePatternMatchesMode = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/viVN.ts b/src/locales/common/viVN.ts\nindex b42b8ce..fc10420 100644\n--- a/src/locales/common/viVN.ts\n+++ b/src/locales/common/viVN.ts\n@@ -19,7 +19,7 @@ const viVN: NLocale = {\n       `Vui lòng tải tất cả thông tin con của ${label} trước.`\n   },\n   Time: {\n-    dateFormat: '',\n+    dateFormat: 'dd-MM-yyyy',\n     dateTimeFormat: 'HH:mm:ss dd-MM-yyyy'\n   },\n   DatePicker: {\n",
+  },
+  {
+    name: "quasar",
+    version: "2.36.0",
+    slug: "quasar-guarani-next-month-year-label",
+    file: "ui/lang/gn.js",
+    line: 38,
+    project: "Quasar",
+    title: "Quasar's Guaraní next month label announced a year",
+    summary:
+      "Reading `gn.date.nextMonth` from `quasar/lang/gn.js` returned `Año próximo`, Spanish for next year. The label should say next month, `Jasy oúva`.",
+    example:
+      "A reader navigating from May to June would hear a label for moving a year. [Quasar documents separate month and year labels](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/plugins/lang/Lang.json#L239-L248) and [QDate chooses between them](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/components/date/QDate.js#L1455-L1465). The [Guaraní pack](https://github.com/quasarframework/quasar/pull/17884) supplies the text. [Paraguay's language secretariat](https://spl.gov.py/files/DGIL/Nombre_propio_%20guarani_ESP.pdf#page=20) lists `jasy` for month and [uses the phrase `jasy oúvape`](https://spl.gov.py/gn/2024/10/page/2/) for upcoming months.",
+    cause:
+      "The Guaraní pack stores the Spanish phrase for next year under `nextMonth`. The patch changes that entry to `Jasy oúva`, using the same word for next as [the pack's next page label](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/lang/gn.js#L64-L69).",
+    action: "advanceMonth()",
+    observation: "result",
+    actual: "65 241 111 32 112 114 243 120 105 109 111",
+    expected: "74 97 115 121 32 111 250 118 97",
+    invariant: "labelMatchesStep",
+    property:
+      "`advanceMonth` reads the month button label and `advancePage` reads the page button label from the same public language pack. `labelMatchesStep` checks that each names the right unit. The state stores character codes so the trace preserves both accented labels in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <advanceMonth>\n/\\ tested = TRUE\n/\\ result = "65 241 111 32 112 114 243 120 105 109 111"\n/\\ expected = "74 97 115 121 32 111 250 118 97"',
+    states: 3,
+    model:
+      'import gn from "./package/ui/lang/gn.js";\n\nfunction codes(label: string) {\n  return label.split("").map(c => c.charCodeAt(0)).join(" ");\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const advanceMonth = () => {\n  tested = true;\n  result = codes(gn.date.nextMonth);\n  expected = codes("Jasy oúva");\n};\n\nexport const advancePage = () => {\n  tested = true;\n  result = codes(gn.pagination.next);\n  expected = codes("Kuatia oúva");\n};\n\nexport const labelMatchesStep = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/ui/lang/gn.js b/ui/lang/gn.js\nindex e8cc830..6c25bf8 100644\n--- a/ui/lang/gn.js\n+++ b/ui/lang/gn.js\n@@ -35,7 +35,7 @@ export default {\n     format24h: true,\n     pluralDay: 'ára',\n     prevMonth: 'Aravó mês',\n-    nextMonth: 'Año próximo',\n+    nextMonth: 'Jasy oúva',\n     prevYear: 'Aravó ary',\n     nextYear: 'Año oúvo',\n     today: \"Ko'ẽ\",\n",
+  },
+  {
+    name: "quasar",
+    version: "2.36.0",
+    slug: "quasar-slovenian-selection-dual-count",
+    file: "ui/lang/sl.js",
+    line: 56,
+    project: "Quasar",
+    title: "Quasar used the wrong Slovenian row form for 102 selections",
+    summary:
+      "The Slovenian pack's `table.selectedRecords(102)` returned `102 izbranih vrstic.` The dual form is `102 izbrani vrstici.`",
+    example:
+      "A table has 102 selected orders. [Quasar's language API](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/plugins/lang/Lang.json#L332-L349) takes the selected row count and [QTable passes it to this label](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/components/table/QTable.js#L1005-L1015). [Unicode's Slovenian cardinal rules](https://www.unicode.org/cldr/charts/48/verify/numbers/sl.html) put 102 in the same dual category as 2. [The language pack](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/lang/sl.js#L53-L58) already uses `izbrani vrstici` for 2. A [previous correction to the Norwegian label](https://github.com/quasarframework/quasar/pull/18334) concerned a separate translation.",
+    cause:
+      "The function checked whether the entire count was 1 or 2. It used the same ending for all larger numbers. The patch selects the form using the last two digits, including the separate form for 3 and 4, and keeps the full count and the existing zero label.",
+    action: "selectBatch()",
+    observation: "result",
+    actual: "102 izbranih vrstic.",
+    expected: "102 izbrani vrstici.",
+    invariant: "selectionMatchesCount",
+    property:
+      "`selectBatch` and `selectPair` ask the Slovenian language pack for the labels for 102 and 2 selected rows. `selectionMatchesCount` requires each result to contain its full count with the dual ending.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <selectBatch>\n/\\ tested = TRUE\n/\\ result = "102 izbranih vrstic."\n/\\ expected = "102 izbrani vrstici."',
+    states: 3,
+    model:
+      'import sl from "./package/ui/lang/sl.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const selectBatch = () => {\n  tested = true;\n  result = sl.table.selectedRecords(102);\n  expected = "102 izbrani vrstici.";\n};\n\nexport const selectPair = () => {\n  tested = true;\n  result = sl.table.selectedRecords(2);\n  expected = "2 izbrani vrstici.";\n};\n\nexport const selectionMatchesCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/ui/lang/sl.js b/ui/lang/sl.js\nindex 913eb12..193bf3d 100644\n--- a/ui/lang/sl.js\n+++ b/ui/lang/sl.js\n@@ -50,12 +50,23 @@ export default {\n     noData: 'Ni dosegljivih podatkov',\n     noResults: 'Ne najdem ustreznic',\n     loading: 'Nalagam...',\n-    selectedRecords: rows =>\n-      rows === 1\n-        ? '1 izbrana vrstica.'\n-        : rows === 2\n-          ? '2 izbrani vrstici.'\n-          : (rows === 0 ? 'Ni' : rows) + ' izbranih vrstic.',\n+    selectedRecords: rows => {\n+      switch (rows % 100) {\n+        case 1: {\n+          return rows === 1 ? '1 izbrana vrstica.' : rows + ' izbrana vrstica.'\n+        }\n+        case 2: {\n+          return rows === 2 ? '2 izbrani vrstici.' : rows + ' izbrani vrstici.'\n+        }\n+        case 3:\n+        case 4: {\n+          return rows + ' izbrane vrstice.'\n+        }\n+        default: {\n+          return (rows === 0 ? 'Ni' : rows) + ' izbranih vrstic.'\n+        }\n+      }\n+    },\n     recordsPerPage: 'Vrstic na stran:',\n     allRows: 'Vse',\n     pagination: (start, end, total) => start + '-' + end + ' od ' + total,\n",
+  },
+  {
+    name: "quasar",
+    version: "2.36.0",
+    slug: "quasar-urdu-pagination-pashto",
+    file: "ui/lang/ur-PK.js",
+    line: 79,
+    project: "Quasar",
+    title: "Quasar's Urdu pack returned Pashto page navigation labels",
+    summary:
+      "Reading `urPK.pagination.prev` from `quasar/lang/ur-PK.js` returned the Pashto `مخکینۍ پاڼه`. The Urdu label is `پچھلا صفحہ`.",
+    example:
+      "With direction links enabled, a screen reader gets a Pashto name for the previous-page button in the Urdu interface. [The pack identifies itself as Urdu for Pakistan](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/lang/ur-PK.js#L14-L17). [QPagination](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/components/pagination/QPagination.js#L378-L425) takes all four button names from [the language API](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/types/lang.d.ts#L156-L161). The previous label uses ڼ and ۍ, letters in [Unicode's Pashto set](https://github.com/unicode-org/cldr/blob/release-48/common/main/ps.xml#L1005-L1006) absent from [the Urdu set](https://github.com/unicode-org/cldr/blob/release-48/common/main/ur.xml#L1071-L1072). [Mozilla's Urdu page controls](https://github.com/mozilla/pdf.js/blob/89c957dbc795793b7d6b5b98f305b9e1b4ef45c8/l10n/ur/viewer.ftl#L8-L13) give the Urdu previous and next labels.",
+    cause:
+      "The [follow-up to the Urdu pack](https://github.com/quasarframework/quasar/commit/8c1683a93628ac37026669c05163ee15f59e0296) supplied all four page controls in Pashto. The patch changes their names to Urdu and leaves the Urdu group label intact.",
+    action: "previousPage()",
+    observation: "result",
+    actual: "1605 1582 1705 1740 1606 1741 32 1662 1575 1724 1607",
+    expected: "1662 1670 1726 1604 1575 32 1589 1601 1581 1729",
+    invariant: "labelsInUrdu",
+    property:
+      "`previousPage` and `navigationGroup` read the previous button and the group name from the Urdu language pack. `labelsInUrdu` compares each label to its Urdu text. The state stores character codes so the trace preserves both scripts in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <previousPage>\n/\\ tested = TRUE\n/\\ result = "1605 1582 1705 1740 1606 1741 32 1662 1575 1724 1607"\n/\\ expected = "1662 1670 1726 1604 1575 32 1589 1601 1581 1729"',
+    states: 3,
+    model:
+      'import urPK from "./package/ui/lang/ur-PK.js";\n\nfunction codes(label: string) {\n  return label.split("").map(c => c.charCodeAt(0)).join(" ");\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const previousPage = () => {\n  tested = true;\n  result = codes(urPK.pagination.prev);\n  expected = codes("پچھلا صفحہ");\n};\n\nexport const navigationGroup = () => {\n  tested = true;\n  result = codes(urPK.pagination.label);\n  expected = codes("صفحہ بندی");\n};\n\nexport const labelsInUrdu = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/ui/lang/ur-PK.js b/ui/lang/ur-PK.js\nindex 7fb712b..f69bd6c 100644\n--- a/ui/lang/ur-PK.js\n+++ b/ui/lang/ur-PK.js\n@@ -75,10 +75,10 @@ export default {\n   },\n   pagination: {\n     label: 'صفحہ بندی',\n-    first: 'لومړی مخ',\n-    prev: 'مخکینۍ پاڼه',\n-    next: 'بل مخ',\n-    last: 'وروستۍ پاڼه'\n+    first: 'پہلا صفحہ',\n+    prev: 'پچھلا صفحہ',\n+    next: 'اگلا صفحہ',\n+    last: 'آخری صفحہ'\n   },\n   carousel: {\n     prevSlide: 'پچھلی سلائیڈ',\n",
+  },
+  {
+    name: "@rc-component/picker",
+    bundle: "browser",
+    entry: "src/locale/fr_BE.ts",
+    version: "1.18.0",
+    slug: "rc-picker-belgian-french-date-prompt",
+    file: "src/locale/fr_BE.ts",
+    line: 16,
+    project: "@rc-component/picker",
+    title: "The Belgian French date prompt asked for a time",
+    summary:
+      "The default export of `@rc-component/picker/locale/fr_BE` returned `Sélectionner l'heure` for `dateSelect`. The date prompt should be `Sélectionner la date`.",
+    example:
+      "A scheduling form using the [published locale objects](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/README.md#L89-L95) can ask for an appointment date and then its time. The [Locale type](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/interface.tsx#L59-L65) provides separate fields. In French, [date](https://www.cnrtl.fr/definition/date) identifies a calendar date and [heure](https://www.cnrtl.fr/definition/heure) can identify the time of day. A form reading these two Belgian French fields displays the same time prompt at both steps. The picker itself does not read dateSelect. This independently reproduces [issue 430](https://github.com/react-component/picker/issues/430), also addressed by [open PR 1003](https://github.com/react-component/picker/pull/1003).",
+    cause:
+      "The `dateSelect` entry repeated the value of `timeSelect`. The patch uses the [existing French date prompt](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/locale/fr_FR.ts#L15-L16) and leaves the time prompt intact.",
+    action: "read_dateSelect()",
+    observation: "decodeURIComponent(result)",
+    actual: "Sélectionner l'heure",
+    expected: "Sélectionner la date",
+    invariant: "promptNamesSelection",
+    property:
+      "The `read_dateSelect` and `read_timeSelect` actions read the corresponding locale fields. `promptNamesSelection` checks each against its expected French prompt. Both strings use percent encoding in the trace to preserve accents.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <read_dateSelect>\n/\\ tested = TRUE\n/\\ result = "S%C3%A9lectionner%20l\'heure"\n/\\ expected = "S%C3%A9lectionner%20la%20date"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const read_dateSelect = () => {\n  tested = true;\n  result = encodeURIComponent(locale.dateSelect);\n  expected = encodeURIComponent("Sélectionner la date");\n};\n\nexport const read_timeSelect = () => {\n  tested = true;\n  result = encodeURIComponent(locale.timeSelect);\n  expected = encodeURIComponent("Sélectionner l\'heure");\n};\n\nexport const promptNamesSelection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/fr_BE.ts b/src/locale/fr_BE.ts\nindex d7de697..5f8b7fa 100644\n--- a/src/locale/fr_BE.ts\n+++ b/src/locale/fr_BE.ts\n@@ -13,7 +13,7 @@ const locale: Locale = {\n   month: 'Mois',\n   year: 'Année',\n   timeSelect: \"Sélectionner l'heure\",\n-  dateSelect: \"Sélectionner l'heure\",\n+  dateSelect: 'Sélectionner la date',\n   monthSelect: 'Choisissez un mois',\n   yearSelect: 'Choisissez une année',\n   decadeSelect: 'Choisissez une décennie',\n",
+  },
+  {
+    name: "@rc-component/picker",
+    bundle: "browser",
+    entry: "src/locale/ca_ES.ts",
+    version: "1.18.0",
+    slug: "rc-picker-catalan-next-year",
+    file: "src/locale/ca_ES.ts",
+    line: 23,
+    project: "@rc-component/picker",
+    title: "The Catalan picker labeled the next year as the next month",
+    summary:
+      "The default export of `@rc-component/picker/locale/ca_ES` returned `Mes següent` for `nextYear`. The year label should be `Any següent`.",
+    example:
+      "In a booking calendar, advancing from June 2026 to June 2027 calls for a different label from advancing to July 2026. The [date panel](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/DatePanel/index.tsx#L188-L191) advances by month or year. Its [header](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/PanelHeader.tsx#L154-L171) takes the two button names from the [public locale](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/README.md#L89-L95). Unicode CLDR gives [any for year](https://github.com/unicode-org/cldr/blob/release-48/common/main/ca.xml#L2866-L2870) and [mes for month](https://github.com/unicode-org/cldr/blob/release-48/common/main/ca.xml#L2950-L2954). The Catalan export gave both buttons the month label.",
+    cause:
+      "The `nextYear` entry repeated `nextMonth`. The patch uses the same noun as `year` and `previousYear` and retains the forward direction.",
+    action: "read_nextYear()",
+    observation: "decodeURIComponent(result)",
+    actual: "Mes següent",
+    expected: "Any següent",
+    invariant: "navigationNamesUnit",
+    property:
+      "The `read_nextYear` and `read_nextMonth` actions read the two exported labels. `navigationNamesUnit` checks that each names the unit the button advances. Both strings use percent encoding in the trace to preserve accents.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <read_nextYear>\n/\\ tested = TRUE\n/\\ result = "Mes%20seg%C3%BCent"\n/\\ expected = "Any%20seg%C3%BCent"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const read_nextYear = () => {\n  tested = true;\n  result = encodeURIComponent(locale.nextYear);\n  expected = encodeURIComponent("Any següent");\n};\n\nexport const read_nextMonth = () => {\n  tested = true;\n  result = encodeURIComponent(locale.nextMonth);\n  expected = encodeURIComponent("Mes següent");\n};\n\nexport const navigationNamesUnit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/ca_ES.ts b/src/locale/ca_ES.ts\nindex 5ff39a1..7d34bea 100644\n--- a/src/locale/ca_ES.ts\n+++ b/src/locale/ca_ES.ts\n@@ -20,7 +20,7 @@ const locale: Locale = {\n   previousMonth: 'Mes anterior',\n   nextMonth: 'Mes següent',\n   previousYear: 'Any anterior',\n-  nextYear: 'Mes següent',\n+  nextYear: 'Any següent',\n   previousDecade: 'Dècada anterior',\n   nextDecade: 'Dècada següent',\n   previousCentury: 'Segle anterior',\n",
+  },
+  {
+    name: "@rc-component/picker",
+    bundle: "browser",
+    entry: "src/locale/km_KH.ts",
+    version: "1.18.0",
+    slug: "rc-picker-khmer-decade-age",
+    file: "src/locale/km_KH.ts",
+    line: 22,
+    project: "@rc-component/picker",
+    title: "The Khmer decade selector asked for an age",
+    summary:
+      "The default export of `@rc-component/picker/locale/km_KH` gave `ជ្រើសរើសអាយុ` for `decadeSelect`. Selecting a decade calls for `ជ្រើសរើសទសវត្សរ៍`.",
+    example:
+      "The picker groups [ten consecutive calendar years](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/YearPanel/index.tsx#L25-L32) such as 2020 through 2029. Its [decade button](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/YearPanel/index.tsx#L75-L87) takes its accessible name from the [public locale export](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/README.md#L89-L95). The Khmer label used [អាយុ, meaning age](https://en.wiktionary.org/wiki/%E1%9E%A2%E1%9E%B6%E1%9E%99%E1%9E%BB). Unicode CLDR gives [ទសវត្សរ៍ for decade and ឆ្នាំ for year](https://github.com/unicode-org/cldr/blob/release-48/common/main/km.xml#L7054-L7060).",
+    cause:
+      "The Khmer `decadeSelect` entry paired the selection verb with the noun for age. The patch keeps the verb used by the month and year controls and supplies the decade unit.",
+    action: "read_decadeSelect()",
+    observation: "decodeURIComponent(result)",
+    actual: "ជ្រើសរើសអាយុ",
+    expected: "ជ្រើសរើសទសវត្សរ៍",
+    invariant: "promptNamesPeriod",
+    property:
+      "The `read_decadeSelect` and `read_yearSelect` actions look up the decade and year prompts. `promptNamesPeriod` checks each against the corresponding Khmer label. Both strings use percent encoding in the trace to preserve Khmer text.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <read_decadeSelect>\n/\\ tested = TRUE\n/\\ result = "%E1%9E%87%E1%9F%92%E1%9E%9A%E1%9E%BE%E1%9E%9F%E1%9E%9A%E1%9E%BE%E1%9E%9F%E1%9E%A2%E1%9E%B6%E1%9E%99%E1%9E%BB"\n/\\ expected = "%E1%9E%87%E1%9F%92%E1%9E%9A%E1%9E%BE%E1%9E%9F%E1%9E%9A%E1%9E%BE%E1%9E%9F%E1%9E%91%E1%9E%9F%E1%9E%9C%E1%9E%8F%E1%9F%92%E1%9E%9F%E1%9E%9A%E1%9F%8D"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const read_decadeSelect = () => {\n  tested = true;\n  result = encodeURIComponent(locale.decadeSelect);\n  expected = encodeURIComponent("ជ្រើសរើសទសវត្សរ៍");\n};\n\nexport const read_yearSelect = () => {\n  tested = true;\n  result = encodeURIComponent(locale.yearSelect);\n  expected = encodeURIComponent("ជ្រើសរើសឆ្នាំ");\n};\n\nexport const promptNamesPeriod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/km_KH.ts b/src/locale/km_KH.ts\nindex 0db542a..8b8bc4a 100644\n--- a/src/locale/km_KH.ts\n+++ b/src/locale/km_KH.ts\n@@ -19,7 +19,7 @@ const locale: Locale = {\n   nextMonth: 'ខែបន្ទាប់',\n   monthSelect: 'ជ្រើសរើសខែ',\n   yearSelect: 'ជ្រើសរើសឆ្នាំ',\n-  decadeSelect: 'ជ្រើសរើសអាយុ',\n+  decadeSelect: 'ជ្រើសរើសទសវត្សរ៍',\n \n   previousYear: 'ឆ្នាំមុន',\n   nextYear: 'ឆ្នាំក្រោយ',\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -253239,6 +253818,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_25,
   ...STUDIES_26,
   ...STUDIES_27,
+  ...STUDIES_28,
   {
     name: "iconv-lite",
     version: "0.7.3",
