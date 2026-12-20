@@ -2,26 +2,55 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
-import { compileProof, prove, type ProofObligation } from "../../src";
+import { compile, prove, type ProofObligation } from "../../src";
+import { compileProofSpec } from "../../src/typescript/proof";
 import { FIXTURES } from "./check-harness";
 import { runTlapmIn } from "./cli-harness";
 
 const PROOFS = join(FIXTURES, "typescript/proof");
 
-const proveFixture = async (path: string) =>
-  prove(await compileProof({ source: readFileSync(path, "utf8"), fileName: path }));
+const DIST = join(import.meta.dirname, "../../dist/index.js");
+
+const tlaTs: typeof import("../../src") = await import(DIST);
+
+const compileFixture = (path: string) =>
+  compile({ source: readFileSync(path, "utf8"), fileName: path });
+
+const proveFixture = async (path: string) => prove(await compileFixture(path));
 
 const getUnproved = (obligations: readonly ProofObligation[]) =>
   obligations.filter(
     (obligation) => obligation.status !== "proved" && obligation.status !== "trivial",
   );
 
-describe("prove discharges the module compileProof writes", () => {
+describe("prove proves the invariants of the TypeScript that compile compiled", () => {
   it("proves a counter stays non-negative over Int", async () => {
     const result = await proveFixture(join(PROOFS, "counter.ts"));
     expect(getUnproved(result.obligations)).toEqual([]);
     expect(result.obligations).toHaveLength(19);
     expect(result.missingProofCount + result.omittedProofCount).toBe(0);
+  });
+
+  it("takes the spec with prove's own options, from the built package", async () => {
+    const path = join(PROOFS, "counter.ts");
+    const spec = await tlaTs.compile({ source: readFileSync(path, "utf8"), fileName: path });
+    const reported: ProofObligation[] = [];
+    const result = await tlaTs.prove({
+      ...spec,
+      workers: 2,
+      onObligation: (obligation) => reported.push(obligation),
+    });
+    expect(getUnproved(result.obligations)).toEqual([]);
+    expect(reported).toHaveLength(19);
+  });
+
+  it("proves the TLA+ of a spec whose source isn't the one compile compiled", async () => {
+    const spec = await compileFixture(join(PROOFS, "counter.ts"));
+    const result = await prove({
+      ...spec,
+      source: "---- MODULE Own ----\nTHEOREM TRUE OBVIOUS\n====",
+    });
+    expect(result.obligations.map((obligation) => obligation.status)).toEqual(["proved"]);
   });
 
   it("proves the invariants of a continuation runtime", async () => {
@@ -38,8 +67,7 @@ describe("prove discharges the module compileProof writes", () => {
   });
 
   it("fails the step of the action that breaks an invariant", async () => {
-    const spec = await compileProof({
-      source: `let count = 0;
+    const source = `let count = 0;
 export const increment = () => {
   count += 1;
 };
@@ -47,17 +75,15 @@ export const reset = () => {
   count = 0;
 };
 export const isSmall = () => count < 10;
-`,
-      fileName: "small.ts",
-    });
-    const result = await prove(spec);
+`;
+    const result = await prove(await compile({ source, fileName: "small.ts" }));
     const unproved = getUnproved(result.obligations);
     expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
     expect(unproved[0].text).toContain("increment == count' = count + 1");
     expect(unproved[0].text).toContain("<2>1 ");
     expect(unproved[0].text).not.toContain("<2>2");
     const line = Number(unproved[0].location.split(":")[0]);
-    expect(spec.source.split("\n")[line - 1]).toBe(
+    expect(compileProofSpec({ source, fileName: "small.ts" }).source.split("\n")[line - 1]).toBe(
       "    BY <2>1 DEF Inv, TypeOK, increment, vars, isSmall",
     );
   });

@@ -90,7 +90,7 @@ export const compileJsTla = (
       : /^CHECK_DEADLOCK /m.test(compiled.config)
         ? compiled.config
         : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`;
-    markAcceptedCompiledSpec(compiled.preparedModules, compiled.source, config);
+    markAcceptedCompiledSpec(compiled.preparedModules, compiled.source, config, options);
     return {
       name: compiled.name,
       source: compiled.source,

@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import type { CompileOptions, ProofSpec } from "../compile";
+import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
 import { hasModifier } from "./context";
@@ -22,6 +22,11 @@ import { createLibrary, createProgram } from "./program";
 import { createMemorySystem, getHostSystem } from "./system";
 
 const Kind = ts.SyntaxKind;
+
+interface ProofSpec {
+  name: string;
+  source: string;
+}
 
 const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
   if (

@@ -1,6 +1,7 @@
 import type { PreparedModule } from "./tlc/order";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
+import type { ProveOptions } from "./prover/prove";
 import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
 
 export interface CompileOptions {
@@ -24,15 +25,26 @@ export interface CompiledSpec {
 
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
-  { readonly source: string; readonly config: string }
+  { readonly source: string; readonly config: string; readonly program: CompileOptions }
 >();
 
 export const markAcceptedCompiledSpec = (
   preparedModules: readonly PreparedModule[],
   source: string,
   config: string,
+  program: CompileOptions,
 ) => {
-  acceptedCompiledSpecs.set(preparedModules, { source, config });
+  acceptedCompiledSpecs.set(preparedModules, { source, config, program });
+};
+
+const isPreparedModules = (value: unknown): value is readonly PreparedModule[] =>
+  Array.isArray(value);
+
+/** The TypeScript that compile() compiled into a spec that prove() is given, by the spec's source and prepared modules. */
+export const getCompiledProgram = (spec: ProveOptions): CompileOptions | undefined => {
+  if (!("preparedModules" in spec) || !isPreparedModules(spec.preparedModules)) return undefined;
+  const accepted = acceptedCompiledSpecs.get(spec.preparedModules);
+  return accepted?.source === spec.source ? accepted.program : undefined;
 };
 
 export const isAcceptedCompiledSpec = (
@@ -73,16 +85,4 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
   return api.compileJsTla(options, runtime);
-};
-
-export interface ProofSpec {
-  name: string;
-  /** A TLA+ module that states and proves each exported boolean function an invariant of the program. */
-  source: string;
-}
-
-/** Compiles a TypeScript model into a TLA+ module whose theorems prove() discharges over unbounded domains. */
-export const compileProof = async (options: CompileOptions): Promise<ProofSpec> => {
-  const proof = await import("./typescript/proof");
-  return proof.compileProofSpec(options);
 };

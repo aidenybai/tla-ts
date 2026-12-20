@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { compileProof } from "../../src";
 import { TlaTypeScriptError } from "../../src/errors";
+import { compileProofSpec } from "../../src/typescript/proof";
 import { FIXTURES } from "./check-harness";
 
 const PROOFS = join(FIXTURES, "typescript/proof");
 
 const readProof = (name: string) => readFileSync(join(PROOFS, name), "utf8");
 
-const compileSource = (source: string) => compileProof({ source, fileName: "spec.ts" });
+const compileSource = (source: string) => compileProofSpec({ source, fileName: "spec.ts" });
 
 const getSection = (source: string, start: string) => {
   const from = source.indexOf(start);
@@ -61,26 +61,24 @@ THEOREM Spec => []isNonNegative BY Invariance, PTL DEF Inv
 ====
 `;
 
-describe("compileProof writes a TLA+ module that proves the exported booleans invariant", () => {
-  it("writes a counter's state, actions, invariant and inductive proof", async () => {
-    const spec = await compileProof({ source: readProof("counter.ts"), fileName: "counter.ts" });
+describe("the proof compiler writes a TLA+ module that proves the exported booleans invariant", () => {
+  it("writes a counter's state, actions, invariant and inductive proof", () => {
+    const spec = compileProofSpec({ source: readProof("counter.ts"), fileName: "counter.ts" });
     expect(spec.name).toBe("counter");
     expect(spec.source).toBe(COUNTER_MODULE);
   });
 
-  it("names the module after the file", async () => {
+  it("names the module after the file", () => {
     const source = readProof("counter.ts");
-    expect((await compileProof({ source })).name).toBe("spec");
-    expect((await compileProof({ source, fileName: "lib/my-counter.tla.ts" })).name).toBe(
-      "my_counter",
-    );
-    expect((await compileProof({ source, fileName: "/counter.ts", files: new Map() })).name).toBe(
+    expect(compileProofSpec({ source }).name).toBe("spec");
+    expect(compileProofSpec({ source, fileName: "lib/my-counter.tla.ts" }).name).toBe("my_counter");
+    expect(compileProofSpec({ source, fileName: "/counter.ts", files: new Map() }).name).toBe(
       "counter",
     );
   });
 
-  it("writes records in a sequence, a pure helper, an inlined switch and a reused value", async () => {
-    const spec = await compileProof({
+  it("writes records in a sequence, a pure helper, an inlined switch and a reused value", () => {
+    const spec = compileProofSpec({
       source: readProof("continuations.ts"),
       fileName: "continuations.ts",
     });
@@ -127,8 +125,8 @@ describe("compileProof writes a TLA+ module that proves the exported booleans in
     );
   });
 
-  it("nests the branches of early returns", async () => {
-    const spec = await compileSource(
+  it("nests the branches of early returns", () => {
+    const spec = compileSource(
       `let x = 0;
 let y = 0;
 export const move = (n: number) => {
@@ -162,8 +160,8 @@ export const isOk = () => x >= 0;
     );
   });
 
-  it("merges the branches of a switch that goes on, grouping its cases", async () => {
-    const spec = await compileSource(
+  it("merges the branches of a switch that goes on, grouping its cases", () => {
+    const spec = compileSource(
       `let state: "a" | "b" | "c" = "a";
 let steps = 0;
 export const next = () => {
@@ -190,8 +188,8 @@ export const counted = () => steps >= 0;
     );
   });
 
-  it("binds a value that a later read reuses, once", async () => {
-    const spec = await compileSource(
+  it("binds a value that a later read reuses, once", () => {
+    const spec = compileSource(
       `let counts: Record<string, number> = { a: 0 };
 let done = false;
 const mark = (key: string) => {
@@ -224,8 +222,8 @@ export const ok = () => counts.a >= 0;
     );
   });
 
-  it("writes sets, tuples, strings, spreads, Math and the index parameter of every", async () => {
-    const spec = await compileSource(
+  it("writes sets, tuples, strings, spreads, Math and the index parameter of every", () => {
+    const spec = compileSource(
       `interface Job { id: number; tags: number[] }
 let jobs: Job[] = [];
 let slots: Set<number> = new Set([1]);
@@ -300,8 +298,8 @@ export const last = () => jobs.at(-1);
     );
   });
 
-  it("lets a state variable without a value start anywhere in its type", async () => {
-    const spec = await compileProof({
+  it("lets a state variable without a value start anywhere in its type", () => {
+    const spec = compileProofSpec({
       source: readFileSync(join(FIXTURES, "typescript/examples/hour-clock/hour-clock.ts"), "utf8"),
       fileName: "hour-clock.ts",
     });
@@ -310,8 +308,8 @@ export const last = () => jobs.at(-1);
     expect(spec.source).toContain("\ntick == hr' = IF hr # 12 THEN hr + 1 ELSE 1\n");
   });
 
-  it("quantifies an invariant with parameters and renames what TLA+ reserves", async () => {
-    const spec = await compileSource(
+  it("quantifies an invariant with parameters and renames what TLA+ reserves", () => {
+    const spec = compileSource(
       `let Len = 0;
 let Init = 1;
 const LIMIT = 2;
@@ -333,16 +331,14 @@ export const isSmall = (bound: number) => bound < 0 || Len <= bound + LIMIT;
     );
   });
 
-  it("proves only type correctness of a module without invariants", async () => {
-    const spec = await compileSource(
-      "let count = 0;\nexport const bump = () => {\n  count += 1;\n};\n",
-    );
+  it("proves only type correctness of a module without invariants", () => {
+    const spec = compileSource("let count = 0;\nexport const bump = () => {\n  count += 1;\n};\n");
     expect(spec.source).toContain("\nInv == TypeOK\n");
     expect(spec.source).not.toContain("THEOREM Spec => []");
   });
 
-  it("stutters where nothing changes the state", async () => {
-    const spec = await compileSource("let count = 0;\nexport const isZero = () => count === 0;\n");
+  it("stutters where nothing changes the state", () => {
+    const spec = compileSource("let count = 0;\nexport const isZero = () => count === 0;\n");
     expect(spec.source).toContain("\nNext == UNCHANGED vars\n");
     expect(spec.source).toContain(
       "  <2>1. CASE UNCHANGED vars\n    BY <2>1 DEF Inv, TypeOK, vars, isZero\n  <2>. QED BY <2>1 DEF Next\n",
@@ -350,7 +346,7 @@ export const isSmall = (bound: number) => bound < 0 || Len <= bound + LIMIT;
   });
 });
 
-describe("compileProof tells what lies outside the provable subset", () => {
+describe("the proof compiler tells what lies outside the provable subset", () => {
   const STATE = "let count = 0;\n";
   const INVARIANT = "export const isSmall = () => count < 10;\n";
   const getStep = (body: string) => `${STATE}export const step = () => {\n${body}};\n${INVARIANT}`;
@@ -516,12 +512,8 @@ describe("compileProof tells what lies outside the provable subset", () => {
       `${STATE}const bump = () => {\n  count += 1;\n};\nexport const isSmall = () => bump() === undefined;\n`,
       "spec.ts:5:24 tla-ts can't prove isSmall: an action that changes the state needs a block body",
     ],
-  ])("rejects %s", async (_name, source, message) => {
-    const failure = await compileSource(source).then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-    expect(failure).toBeInstanceOf(TlaTypeScriptError);
-    expect(failure instanceof Error ? failure.message : "").toBe(message);
+  ])("rejects %s", (_name, source, message) => {
+    expect(() => compileSource(source)).toThrow(TlaTypeScriptError);
+    expect(() => compileSource(source)).toThrow(message);
   });
 });
