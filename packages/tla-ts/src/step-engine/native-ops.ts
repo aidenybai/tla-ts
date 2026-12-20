@@ -8569,6 +8569,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     const id = getNumber(environment);
     return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);
   });
+  define("CallerThis", ["state"], "n", () => {
+    const callers = heap().getCallers();
+    return callers instanceof NFrame ? callers.this : fromTla(getFieldOf(callers, FIELDS.this));
+  });
   define("ScriptContext", ["state"], "n", () => {
     const id = getNumber(heap().getField(FIELDS.globalEnv));
     return new NCtx(id, id, registers.constants.noPrivateEnvironment, null, null);

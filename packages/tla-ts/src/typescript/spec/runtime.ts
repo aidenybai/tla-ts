@@ -1456,6 +1456,7 @@ const STACK_DEFINITIONS = [
      /\\ O(s, frame.f).slots.kind = "normal" /\\ IsAgentCallChain(s, frame.next))`,
   `PushFrame(s, f, this, args, isNew, site) ==
   [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers]]`,
+  `CallerThis(s) == s.callers.this`,
   `DataOnChain(s, o, k) ==
   IF o = Null THEN Absent
   ELSE IF O(s, o).class = "proxy" THEN Undefined
@@ -1553,9 +1554,13 @@ const STACK_DEFINITIONS = [
                  ELSE WalkFrames(s, t, e.next, e.site, r)
             [] r.skipping /\\ t.target # Empty /\\ ~SameValue(e.f, t.target) -> WalkFrames(s, t, e.next, e.site, r)
             \\* An await's resumption, of which V8 shows the resumed code's frame, at its position.
-            [] ~r.isText /\\ o.class = "builtin" /\\ o.slots.id \\in AwaitResumes ->
-                 WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, [kind |-> "top", pos |-> pos], r))
+            [] o.class = "builtin" /\\ o.slots.id \\in AwaitResumes ->
+                 WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, ResumedFrame(s, r, o.slots.data.owner, pos), r))
             [] OTHER -> Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
+  `ResumedFrame(s, r, owner, pos) ==
+  CASE ~r.isText \\/ (owner.kind = "async" /\\ owner.f = Empty) -> [kind |-> "top", pos |-> pos]
+    [] owner.kind = "asyncGenerator" -> GeneratorFrame(s, owner.generator, pos)
+    [] OTHER -> [kind |-> "function", f |-> owner.f, this |-> owner.this, isNew |-> FALSE, pos |-> pos]`,
   `GeneratorFrame(s, gen, pos) ==
   LET ctx == O(s, gen).slots.ctx IN
   [kind |-> "function", f |-> ctx.fn, this |-> E(s, GetThisEnvironment(s, ctx.lex)).this, isNew |-> FALSE, pos |-> pos]`,
