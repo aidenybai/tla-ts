@@ -1426,7 +1426,7 @@ ${trace}
 No order of the calls after state 1, run one at a time, gives these results and ends in state 6:
 runs.complete("a") returns undefined
 runs.cancel("a") returns undefined
-1346 states generated, 275 distinct states found, 0 states left on queue.`);
+3654 states generated, 735 distinct states found, 0 states left on queue.`);
     });
 
     it("reports a service's own invariant before the calls' order", () => {
@@ -1444,7 +1444,7 @@ export const staysCompleted = () => isCompletedKept();
         .toContain(`Error: Invariant runs.staysCompleted is violated.
 Error: The behavior up to this point is:
 ${trace}
-156 states generated, 86 distinct states found, 47 states left on queue.`);
+184 states generated, 118 distinct states found, 72 states left on queue.`);
     });
 
     it.each([["-simulate"], ["-dfid", "3"]])(
