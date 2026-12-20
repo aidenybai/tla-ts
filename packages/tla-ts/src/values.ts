@@ -37,6 +37,7 @@ export interface SetValue {
   hash: number;
   fingerprint: number;
   flags: number;
+  fpCache: number;
   costNode?: number;
 }
 
@@ -55,6 +56,7 @@ export interface FunctionValue {
   functionClass: "tuple" | "record" | undefined;
   shape: number;
   flags: number;
+  fpCache: number;
   costModel?: ValueCostModel;
 }
 
@@ -256,7 +258,7 @@ const isLazySet = (value: ObjectValue): value is ConvertibleSetValue =>
 
 export const MAXIMUM_INTEGER = 2147483647;
 
-// A set that TLC has normalized, which it prints in sorted order.
+// A set that TLC has normalized, which it prints in sorted order, or a record TLC has sorted.
 const VALUE_NORMALIZED = 1;
 export const VALUE_SCALAR_RANGE = 2;
 // A value that compareWithItself walked, as TLC's equals and compareTo do once.
@@ -280,6 +282,7 @@ export interface SharedParts {
 }
 
 export abstract class LazyRangeFunction {
+  fpCache = 0;
   abstract getSharedParts(): SharedParts | undefined;
 }
 
@@ -300,6 +303,20 @@ export const ENTRY_CLASS_BITS = WEAK_CLASS_BITS + PAGE_SIZE / 32;
 export const REJECTION_BITS = ENTRY_CLASS_BITS + PAGE_SIZE / 32;
 export const CLOCK_BITS = REJECTION_BITS + PAGE_SIZE / 32;
 export const EDGE_STARTS = CLOCK_BITS + PAGE_SIZE / 32;
+
+const hasClassBits = (edges: Int32Array) => {
+  for (let word = PROMISE_BITS; word < CLOCK_BITS; word++) {
+    if (edges[word] !== 0) return true;
+  }
+  return false;
+};
+
+const hasAnyMaterializedRecord = (records: (Value | undefined)[]) => {
+  for (let index = 0; index < records.length; index++) {
+    if (records[index] !== undefined) return true;
+  }
+  return false;
+};
 
 const hasRejectionBits = (edges: Int32Array) => {
   for (let word = REJECTION_BITS; word < CLOCK_BITS; word++) {
@@ -324,6 +341,7 @@ export class CanonicalPage implements FunctionValue {
   functionClass: FunctionValue["functionClass"] = "tuple";
   shape = 0;
   flags = VALUE_CANONICAL | VALUE_PAGE;
+  fpCache = 0;
   edges: Int32Array;
   locations: (number[] | Int32Array | undefined)[];
   plans: (Int32Array | undefined)[];
@@ -337,6 +355,8 @@ export class CanonicalPage implements FunctionValue {
   origin: CanonicalPage | undefined = undefined;
   hasRejection: boolean;
   hasClock: boolean;
+  hasClassBits: boolean;
+  hasMaterializedRecords: boolean;
 
   constructor(
     edges: Int32Array,
@@ -363,6 +383,8 @@ export class CanonicalPage implements FunctionValue {
     this.writtenSlots = writtenSlots;
     this.hasRejection = hasRejectionBits(edges);
     this.hasClock = hasClockBits(edges);
+    this.hasClassBits = hasClassBits(edges);
+    this.hasMaterializedRecords = hasAnyMaterializedRecord(records);
   }
 
   get range(): Value[] {
@@ -370,6 +392,7 @@ export class CanonicalPage implements FunctionValue {
     const made = this.records.map((record, slot) => record ?? makePageRecord(this, slot));
     this.records = made;
     this.made = made;
+    this.hasMaterializedRecords = made.length > 0;
     return made;
   }
 }
@@ -381,6 +404,7 @@ const makePageRecord = (page: CanonicalPage, slot: number): Value => {
   const record =
     page.origin === undefined ? page.makeRecord(page, slot) : getPageRecord(page.origin, slot);
   page.records[slot] = record;
+  page.hasMaterializedRecords = true;
   if ((page.flags & VALUE_NORMALIZE_ON_BUILD) !== 0) normalizeDeeply(record);
   if ((page.flags & VALUE_MARK_ON_BUILD) !== 0) markNormalized(record);
   return record;
@@ -619,6 +643,7 @@ export const getPrintedCopy = (value: Value): Value => {
         range,
         hash: 0,
         fingerprint: 0,
+        fpCache: 0,
         writtenKeys: keys === value.domain ? undefined : keys,
       };
 };
@@ -704,6 +729,10 @@ const compareFunctions = (
   right: FunctionValue,
   isEquality: boolean,
 ): number => {
+  if (left.functionClass === "record" && right.functionClass === "record") {
+    left.flags |= VALUE_NORMALIZED;
+    right.flags |= VALUE_NORMALIZED;
+  }
   const sharedFlags = left.flags & right.flags;
   if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
     const leftText = (left as TextUnits).text;
@@ -1034,9 +1063,18 @@ export const hashUniqueString = (text: string): number => {
   return h;
 };
 
+const uniqueStringIndexCache = new WeakMap<
+  readonly string[],
+  { readonly len: number; readonly slots: Int32Array | null }
+>();
+
 export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | undefined => {
   const len = texts.length;
   if (len === 0) return undefined;
+  const cached = uniqueStringIndexCache.get(texts);
+  if (cached !== undefined && cached.len === len) {
+    return cached.slots ?? undefined;
+  }
   let cap = 16;
   const needed = len * 2;
   while (cap < needed) cap <<= 1;
@@ -1051,10 +1089,14 @@ export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | u
         slots[slot] = i + 1;
         break;
       }
-      if (texts[entry - 1] === text) return undefined;
+      if (texts[entry - 1] === text) {
+        uniqueStringIndexCache.set(texts, { len, slots: null });
+        return undefined;
+      }
       slot = (slot + 1) & mask;
     }
   }
+  uniqueStringIndexCache.set(texts, { len, slots });
   return slots;
 };
 
@@ -1631,6 +1673,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       return compareWithItself(toFiniteFunction(value), isEquality);
     case "Function": {
       if ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)) return true;
+      if (value.functionClass === "record") value.flags |= VALUE_NORMALIZED;
       if (value.writtenKeys !== undefined) {
         if (literalSort === "building") {
           throw new TlaEvaluationError("The set literal holds a function in written order");
@@ -1831,6 +1874,7 @@ class SortedSet implements SetValue {
   hash = 0;
   fingerprint = 0;
   flags = 0;
+  fpCache = 0;
 
   constructor(elements: Value[]) {
     this.elements = elements;
@@ -1856,6 +1900,7 @@ class SortedFunction implements FunctionValue {
   functionClass: FunctionValue["functionClass"] = undefined;
   shape = 0;
   flags = 0;
+  fpCache = 0;
 
   constructor(domain: Value[], range: Value[]) {
     this.domain = domain;
@@ -2728,10 +2773,6 @@ const compareOrEqualLikeTlc = (left: Value, right: Value, isEquality: boolean): 
   if (left.kind === "Operator") {
     throw createAttemptError(describeOperatorComparison, isEquality, left, right);
   }
-  if (left === right) {
-    compareWithItself(left, isEquality);
-    return 0;
-  }
   if (isFunctionValue(left)) return compareFunctionLikeTlc(left, right, isEquality);
   return compareSetLikeTlc(left, right, isEquality);
 };
@@ -2868,6 +2909,7 @@ const markNormalizedWithin = (
   const flags = value.flags;
   if ((flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
     value.flags |= VALUE_MARK_ON_BUILD;
+    if (!value.hasMaterializedRecords) return pending;
     const records = value.records;
     for (let index = 0; index < records.length; index++) {
       const record = records[index];
@@ -3015,7 +3057,7 @@ const normalizeChildrenWithin = (
       return pending;
     case "Function": {
       if ((value.flags & VALUE_ENUMERATED_WITHIN) !== 0) return pending;
-      value.flags |= VALUE_ENUMERATED_WITHIN;
+      value.flags |= VALUE_NORMALIZED | VALUE_ENUMERATED_WITHIN;
       walked.push(value);
       // TLC normalizes a function's values here, but only sorts its domain, and FcnRcdValue#sort compares its keys only when it holds two unsorted ones.
       const isKeyCompared = value.writtenKeys !== undefined && value.domain.length > 1;
@@ -3027,6 +3069,7 @@ const normalizeChildrenWithin = (
       }
       if ((flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {
         value.flags |= VALUE_NORMALIZE_ON_BUILD;
+        if (!value.hasMaterializedRecords) return pending;
         const records = value.records;
         const isDirect = setTrace.sets === undefined && depth + 1 < MAXIMUM_MARK_DEPTH;
         for (let index = 0; index < records.length; index++) {
@@ -4069,9 +4112,12 @@ export const isEnumerable = (value: Value): boolean => {
         isEnumerable(value.base) &&
         ((typeof value.base === "object" && value.base.kind === "Subset") ||
           (isEnumeratedSet(value.base)
-            ? getWrittenElements(value.base)
-            : getStreamedElements(value.base)
-          ).every(isEnumerable))
+            ? getWrittenElements(value.base).every(isEnumerable)
+            : !someOpenedElement(
+                value.base,
+                openSetStream(value.base),
+                (element) => !isEnumerable(element),
+              )))
       );
     case "SetOperation":
       if (value.operator === "\\cup") return isEnumerable(value.left) && isEnumerable(value.right);
@@ -6901,7 +6947,7 @@ const isCaughtFilterError = (error: unknown, depth: number) =>
 const describeUndecidedFilterMember = (element: Value, set: FilteredSetValue) =>
   `Cannot decide if element:\n${prettyPrint(formatValue(element))}\n is element of:\n${prettyPrint(formatValue(set.base))}\nand satisfies the predicate ${set.source?.predicate}`;
 
-const getUnionMemberSets = (base: SetValue | MixedSetValue | IntervalValue) => {
+const getUnionMemberSets = (base: SetValue | MixedSetValue) => {
   const sets = toFiniteSet(base).elements;
   if (sets.length > 1) {
     for (const inner of sets) {
@@ -7007,7 +7053,9 @@ const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElemen
       }
     }
     case "Union": {
-      if (!isReducibleSet(set.base)) return isStreamedUnionMember(element, set, isMember);
+      if (!isReducibleSet(set.base) || set.base.kind === "Interval") {
+        return isStreamedUnionMember(element, set, isMember);
+      }
       const sets = getUnionMemberSets(set.base);
       for (let index = 0; index < sets.length; index++) {
         if (isMember(element, sets[index])) return true;
@@ -7633,6 +7681,11 @@ export const applyFunctionWith = (
 export const getDomainInterval = (domain: Value[]) =>
   domain instanceof IntervalElements ? domain.interval : undefined;
 
+const isSortedRecord = (record: FunctionValue) =>
+  record.hash !== 0 ||
+  record.fingerprint !== 0 ||
+  (record.flags & (VALUE_NORMALIZED | VALUE_DEEPLY_NORMALIZED)) !== 0;
+
 export const getDomain = (functionValue: Value): Value => {
   if (
     typeof functionValue === "object" &&
@@ -7645,7 +7698,7 @@ export const getDomain = (functionValue: Value): Value => {
   const interval = getDomainInterval(finite.domain);
   if (interval) return interval;
   const set = createSortedSet(finite.domain);
-  if (finite.functionClass === "record") {
+  if (finite.functionClass === "record" && !isSortedRecord(finite)) {
     if (finite.writtenKeys) set.writtenElements = finite.writtenKeys;
     return set;
   }
@@ -8085,6 +8138,9 @@ const copyFunctionValue = (finite: FunctionValue, position: number, next: Value)
     finite.functionClass,
   );
   updated.writtenKeys = finite.writtenKeys;
+  if (finite.functionClass === "record" && isSortedRecord(finite)) {
+    updated.flags |= VALUE_NORMALIZED;
+  }
   const shape = getShape(finite);
   updated.shape = shape;
   const isInnerHashed = finite.hash !== 0 && finite.hash !== UNFINGERPRINTABLE_HASH;
@@ -8414,6 +8470,20 @@ const getPageFingerprint = (page: CanonicalPage) => {
   }
   return fingerprint;
 };
+
+export const getFunctionKeyHashMuls = (fn: FunctionValue): Int32Array | undefined =>
+  fn.shape > 0
+    ? shapeKeyHashMuls[fn.shape]
+    : fn.functionClass === "tuple" && fn.domain.length <= TUPLE_KEY_LIMIT
+      ? TUPLE_KEY_HASH_MULS
+      : undefined;
+
+export const getFunctionKeyFingerprintMuls = (fn: FunctionValue): Int32Array | undefined =>
+  fn.shape > 0
+    ? shapeKeyFingerprintMuls[fn.shape]
+    : fn.functionClass === "tuple" && fn.domain.length <= TUPLE_KEY_LIMIT
+      ? TUPLE_KEY_FINGERPRINT_MULS
+      : undefined;
 
 const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   if ((value.flags & VALUE_PAGE) !== 0 && value instanceof CanonicalPage) {

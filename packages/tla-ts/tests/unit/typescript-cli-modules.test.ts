@@ -471,6 +471,34 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("stops when Node redirects a .ts import away from the file TypeScript checks", () => {
+    const directory = writeBundlerProject({
+      "tsconfig.json":
+        '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true } }\n',
+      "main.ts":
+        'import { read } from "./use.ts";\nexport const check = () => read() === "node";\nif (!check()) throw new Error();\n',
+      "use.ts": 'import { value } from "./value.ts";\nexport const read = () => value;\n',
+      "value.ts": 'export const value: string = "checker";\n',
+      "node.ts": 'export const value: string = "node";\n',
+      "loader.mjs": `import { registerHooks } from "node:module";
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(specifier === "./value.ts" ? "./node.ts" : specifier, context),
+});
+`,
+    });
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ["--import", "./loader.mjs", ...args], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+    expect(getExit(run("main.ts"))).toEqual([0, ""]);
+    expect(getExit(run(DIST_CLI, "main.ts"))).toEqual([
+      255,
+      `TlaTypeScriptError: ${join(realpathSync(directory), "use.ts")}:1:23 tla-ts can't read the types of a module that Node loads from another file than TypeScript reads\n`,
+    ]);
+  });
+
   describe("loads a specifier that a bundler project's tsconfig paths map, as Vite's build with those paths runs it", () => {
     const getRun = (two: string) => {
       const directory = join(copyFixtures("passing"), "app");
@@ -1325,6 +1353,39 @@ describe("the CLI with TypeScript files", () => {
     expect(isViolatedInNode(directory, "overdraft.ts", 2, result.stdout)).toBe("true");
   });
 
+  it.each([
+    [
+      "an alias",
+      "const ref = state;\n  if (ref.n >= 4) return ref.n;\n  ref.n += by;\n  return ref.n;",
+    ],
+    [
+      "a destructured alias",
+      "const { box } = state;\n  if (box.n >= 4) return box.n;\n  box.n += by;\n  return box.n;",
+    ],
+  ])(
+    "frames a function that writes state through %s and returns a value as an action",
+    (_kind, body) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "bump.ts"),
+        `let state = { n: 0, box: { n: 0 } };\nexport const bump = (by: 1 | 2): number => {\n  ${body}\n};\nexport const belowFour = () => state.n + state.box.n < 4;\n`,
+      );
+      writeFileSync(
+        join(directory, "run.ts"),
+        'import { belowFour, bump } from "./bump.ts";\nconsole.log(belowFour(), bump(2), belowFour(), bump(2), belowFour());\n',
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe("true 2 true 4 false\n");
+      const result = runCli(directory, ["-frame", "bump.ts"]);
+      expect(getFrame(result.stdout)).toEqual({
+        step: "bump",
+        values: [[null, null]],
+        check: "belowFour",
+      });
+      expect(result.stdout).toContain("Error: Invariant belowFour is violated.");
+      expect(result.status).toBe(12);
+    },
+  );
+
   it("checks TypeScript and TLA+ files together", () => {
     const directory = copyFixtures("failing");
     cpSync(join(FIXTURES, "../examples/hour-clock"), directory, { recursive: true });
@@ -2106,6 +2167,43 @@ describe("the CLI with TypeScript files", () => {
       expect(result.node).toBe(`[["dec",-1,0,1],["${name}",1,2,"two"]]`);
       expect(result.cli.stdout).toContain(`"${name} throws: two"`);
       expect(result.cli.status).toBe(10);
+    });
+  });
+
+  describe("names a function the file exports under another name by that name, as Node imports it", () => {
+    it.each([
+      [
+        "export",
+        'const inc = (n: 0 | 1 | 2) => {\n  if (n === 2) throw new Error("two");\n  return n + 1;\n};\nexport { inc as plusOne };\n',
+      ],
+      [
+        "module.exports",
+        'const inc = (n: 0 | 1 | 2) => {\n  if (n === 2) throw new Error("two");\n  return n + 1;\n};\nmodule.exports = { plusOne: inc };\n',
+      ],
+    ])("in what a stateless %s throws", (_kind, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "renamed.ts"), source);
+      writeFileSync(
+        join(directory, "node.cjs"),
+        'const renamed = require("./renamed.ts");\nconsole.log(JSON.stringify(Object.keys(renamed)));\n',
+      );
+      expect(runNode(directory, "node.cjs").stdout.trim()).toBe('["plusOne"]');
+      const result = runCli(directory, ["-strictThrows", "renamed.ts"]);
+      expect(result.stdout).toContain('"plusOne throws: two"');
+      expect(result.status).toBe(10);
+    });
+
+    it("in the trace of an action and the invariant it violates", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "renamed.ts"),
+        "let n = 0;\nconst step = (by: 1 | 2) => {\n  if (n < 3) n += by;\n};\nconst small = () => n < 3;\nexport { step as deposit, small as tiny };\n",
+      );
+      const result = runCli(directory, ["renamed.ts"]);
+      expect(result.stdout).toContain("Error: Invariant tiny is violated.");
+      expect(result.stdout).toMatch(/State 2: <deposit\([12]\) /);
+      expect(result.stdout).not.toContain("<step(");
+      expect(result.status).toBe(12);
     });
   });
 

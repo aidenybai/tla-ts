@@ -3288,5 +3288,685 @@
     "name": "wgpu-matrix",
     "repository": "https://github.com/greggman/wgpu-matrix.git",
     "commit": "3dba9013e3575c844c18a5bdb85981cd76c9a123"
+  },
+  {
+    "name": "colorjs.io",
+    "repository": "https://github.com/color-js/color.js.git",
+    "commit": "1251997f0dda2f95c41724e4981c071f1defb180"
+  },
+  {
+    "name": "@ctrl/tinycolor",
+    "repository": "https://github.com/scttcper/tinycolor.git",
+    "commit": "4e07401e9c649920e55077204e8141c3d3fcb7b9"
+  },
+  {
+    "name": "d3-geo-projection",
+    "repository": "https://github.com/d3/d3-geo-projection.git",
+    "commit": "868c4b17178b9c00998a06528da953b9324e8d1f"
+  },
+  {
+    "name": "data-forge",
+    "repository": "https://github.com/data-forge/data-forge-ts.git",
+    "commit": "4e19deeb5799be87e2b671afae1a7d0004df35d2"
+  },
+  {
+    "name": "@ant-design/fast-color",
+    "repository": "https://github.com/ant-design/fast-color.git",
+    "commit": "c8c556dda85401879815092ec5da865f246b9a9d"
+  },
+  {
+    "name": "@material/material-color-utilities",
+    "repository": "https://github.com/material-foundation/material-color-utilities.git",
+    "commit": "eeaf82b8e11bf20f6d8da7c76336575b69e79e01"
+  },
+  {
+    "name": "@stdlib/array-base-cuany-by-right",
+    "repository": "https://github.com/stdlib-js/array-base-cuany-by-right.git",
+    "commit": "e7b29231e0c2341f5dc37dad09d79416be84ea6f"
+  },
+  {
+    "name": "@stdlib/array-base-incrspace",
+    "repository": "https://github.com/stdlib-js/array-base-incrspace.git",
+    "commit": "403dcc9993f9a9d8bf0589516fdacea0a74a2af5"
+  },
+  {
+    "name": "@stdlib/array-base-linspace2d",
+    "repository": "https://github.com/stdlib-js/array-base-linspace2d.git",
+    "commit": "4be8c720cf109b4ce8e4e5419b1076bf928de986"
+  },
+  {
+    "name": "tex-linebreak",
+    "repository": "https://github.com/robertknight/tex-linebreak.git",
+    "commit": "54c4ff244c1c4f4363bc0711e8963e428349d7e1"
+  },
+  {
+    "name": "@react-pdf/textkit",
+    "repository": "https://github.com/diegomura/react-pdf.git",
+    "commit": "3d0e2dad461f4896e40794932ebcd39e60da24b7"
+  },
+  {
+    "name": "@turf/bbox-polygon",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/helpers",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/meta",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "zrender",
+    "repository": "https://github.com/ecomfe/zrender.git",
+    "commit": "32b6686724832dcea026e9443d056ea216ed0ab2"
+  },
+  {
+    "name": "fabric",
+    "repository": "https://github.com/fabricjs/fabric.js.git",
+    "commit": "ce64f450bad811750cb5a75aa749fc1502c644be"
+  },
+  {
+    "name": "@flatten-js/core",
+    "repository": "https://github.com/alexbol99/flatten-js.git",
+    "commit": "d5879168428a95ca12040decba42d4cd0789a600"
+  },
+  {
+    "name": "@floating-ui/core",
+    "repository": "https://github.com/floating-ui/floating-ui.git",
+    "commit": "799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c"
+  },
+  {
+    "name": "humanize-duration",
+    "repository": "https://github.com/EvanHahn/HumanizeDuration.js.git",
+    "commit": "aa0899317a7780937484756cd2d99b81d930606f"
+  },
+  {
+    "name": "remotion",
+    "repository": "https://github.com/remotion-dev/remotion.git",
+    "commit": "cb0fd4d3c3211ac016b6214925e7e93a422cde5e"
+  },
+  {
+    "name": "slate",
+    "repository": "https://github.com/ianstormtaylor/slate.git",
+    "commit": "b976c400dfadf9f8308e853d09262590974813d9"
+  },
+  {
+    "name": "@stdlib/array-base-cusome",
+    "repository": "https://github.com/stdlib-js/array-base-cusome.git",
+    "commit": "6c6930e0ad3f23c02e55e2e2c3e439019ffed02b"
+  },
+  {
+    "name": "@stdlib/stats-incr-mprod",
+    "repository": "https://github.com/stdlib-js/stats-incr-mprod.git",
+    "commit": "82ca70c4588c5cb60a99d72f72d92c3cf46e4b00"
+  },
+  {
+    "name": "@stdlib/array-base-last-index-of-same-value",
+    "repository": "https://github.com/stdlib-js/array-base-last-index-of-same-value.git",
+    "commit": "2adff5228ca6b7b7db44cab0a7672b6a869f9a4a"
+  },
+  {
+    "name": "@tonaljs/chord",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "@univerjs/engine-formula",
+    "repository": "https://github.com/dream-num/univer.git",
+    "commit": "fbd23961232b6704a14c4ff91ab567f20d89023e"
+  },
+  {
+    "name": "numfmt",
+    "repository": "https://github.com/borgar/numfmt.git",
+    "commit": "13628ebd19c91dffd128571d1c6840142f27b46a"
+  },
+  {
+    "name": "solarlunar",
+    "repository": "https://github.com/yize/solarlunar.git",
+    "commit": "df2cbf9851ac631fdeeb9ba08325ef8fed97a43d"
+  },
+  {
+    "name": "to-words",
+    "repository": "https://github.com/mastermunj/to-words.git",
+    "commit": "9c1e2f37d96dc1d7f81676ec41db9d99058151c5"
+  },
+  {
+    "name": "@tonaljs/rhythm-pattern",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "bac60f8b0d250c1f3478b5cac58981438daabbb6"
+  },
+  {
+    "name": "vexflow",
+    "repository": "https://github.com/vexflow/vexflow.git",
+    "commit": "7852b82fa1f5f47f469ffbdfcc6704711cf20ac8"
+  },
+  {
+    "name": "@ember/string",
+    "repository": "https://github.com/emberjs/ember-string.git",
+    "commit": "cdf86c304057fba7529055350eb09bdf243574f1"
+  },
+  {
+    "name": "@hebcal/hdate",
+    "repository": "https://github.com/hebcal/hdate-js.git",
+    "commit": "1de4171f1c5e71530e3725f7fb75a91faad7f836"
+  },
+  {
+    "name": "opensheetmusicdisplay",
+    "repository": "https://github.com/opensheetmusicdisplay/opensheetmusicdisplay.git",
+    "commit": "84f896a17d2613094b4d1ff6a082d1ab39ebe9e3"
+  },
+  {
+    "name": "@padmaj/duration",
+    "repository": "https://github.com/padmajp4/duration.git",
+    "commit": "411f0bb26d11aa020240743c975820c08c038f4d"
+  },
+  {
+    "name": "scribbletune",
+    "repository": "https://github.com/scribbletune/scribbletune.git",
+    "commit": "8a5bae6e01331d817aa3bf729b57c78168efbf93"
+  },
+  {
+    "name": "titleize",
+    "repository": "https://github.com/sindresorhus/titleize.git",
+    "commit": "2b0e933d7cda2e1938baa973a04b8398bd9ce9e2"
+  },
+  {
+    "name": "@tonaljs/harmony",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "tyme4ts",
+    "repository": "https://github.com/6tail/tyme4ts.git",
+    "commit": "8c6ca79baba49269508cae4f42e6d4697fd339ac"
+  },
+  {
+    "name": "@devhaven/unit-conversion",
+    "repository": "https://github.com/BlankRiser/unit-conversion.git",
+    "commit": "3a44a8364060e51b33d419b9ffec8083891ce68b"
+  },
+  {
+    "name": "@turf/boolean-crosses",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/nearest-point-to-line",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "antd",
+    "repository": "https://github.com/ant-design/ant-design.git",
+    "commit": "f7d669e065e0d1a4cc0f36c9afbb37a98a699812"
+  },
+  {
+    "name": "element-plus",
+    "repository": "https://github.com/element-plus/element-plus.git",
+    "commit": "e81168f14443995ef5650c3163d7ccc4c7d686e3"
+  },
+  {
+    "name": "@full-ui/headless-calendar",
+    "repository": "https://github.com/fullcalendar/fullcalendar.git",
+    "commit": "d61a2e1ce2cf227856ce9b1a37a4b1b60213d922"
+  },
+  {
+    "name": "fullcalendar",
+    "repository": "https://github.com/fullcalendar/fullcalendar.git",
+    "commit": "d61a2e1ce2cf227856ce9b1a37a4b1b60213d922"
+  },
+  {
+    "name": "@mui/material",
+    "repository": "https://github.com/mui/material-ui.git",
+    "commit": "595a6eb64f2c629d0bfaaad43aca86862e963d7c"
+  },
+  {
+    "name": "@mui/x-data-grid",
+    "repository": "https://github.com/mui/mui-x.git",
+    "commit": "23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58"
+  },
+  {
+    "name": "@mui/x-date-pickers",
+    "repository": "https://github.com/mui/mui-x.git",
+    "commit": "23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58"
+  },
+  {
+    "name": "naive-ui",
+    "repository": "https://github.com/tusen-ai/naive-ui.git",
+    "commit": "42a52e6436b38bed456fee19eb0b89cdcd00fcc2"
+  },
+  {
+    "name": "quasar",
+    "repository": "https://github.com/quasarframework/quasar.git",
+    "commit": "7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23"
+  },
+  {
+    "name": "@rc-component/picker",
+    "repository": "https://github.com/react-component/picker.git",
+    "commit": "b92dd5b71bfd2735d22950933b37ffce76bc8478"
+  },
+  {
+    "name": "@arco-design/web-react",
+    "repository": "https://github.com/arco-design/arco-design.git",
+    "commit": "f8cc4be8ad838902f14df4ca53892dcaf0343068"
+  },
+  {
+    "name": "@blueprintjs/datetime",
+    "repository": "https://github.com/palantir/blueprint.git",
+    "commit": "c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987"
+  },
+  {
+    "name": "@marceloterreiro/flash-calendar",
+    "repository": "https://github.com/MarceloPrado/flash-calendar.git",
+    "commit": "d15d0e53aaaeb85afff414440d68c09aaca0b200"
+  },
+  {
+    "name": "ng-zorro-antd",
+    "repository": "https://github.com/NG-ZORRO/ng-zorro-antd.git",
+    "commit": "d3093bfa34cada0c6429d62d73654aa66fe1f130"
+  },
+  {
+    "name": "primelocale",
+    "repository": "https://github.com/primefaces/primelocale.git",
+    "commit": "9ec64592ed4fa2064d9c6354d6f191e67da680d1"
+  },
+  {
+    "name": "rsuite",
+    "repository": "https://github.com/rsuite/rsuite.git",
+    "commit": "1e7fc65bfea02369bba8d067872a5c173329d95e"
+  },
+  {
+    "name": "@douyinfe/semi-ui",
+    "repository": "https://github.com/DouyinFE/semi-design.git",
+    "commit": "7db305200a2b0fd2b20f0559819f2fa55631e2ba"
+  },
+  {
+    "name": "vant",
+    "repository": "https://github.com/youzan/vant.git",
+    "commit": "89f46ccae0b74124b95c564559be4ea6ce821d39"
+  },
+  {
+    "name": "itertools-ts",
+    "repository": "https://github.com/Smoren/itertools-ts.git",
+    "commit": "b10b2db4ce2e9d2b33fcb35b363eec7b4699f9e7"
+  },
+  {
+    "name": "linq-to-typescript",
+    "repository": "https://github.com/arogozine/LinqToTypeScript.git",
+    "commit": "2a47717bbb3993cf5911291e7738abadf331cec0"
+  },
+  {
+    "name": "radashi",
+    "repository": "https://github.com/radashi-org/radashi.git",
+    "commit": "3b19db77ed0c502acd371e72cb246cbff2cd773f"
+  },
+  {
+    "name": "rambda",
+    "repository": "https://github.com/selfrefactor/rambda.git",
+    "commit": "09a5076b0e030945aded25906beea42b2c03385d"
+  },
+  {
+    "name": "@philiprehberger/sorted-array",
+    "repository": "https://github.com/philiprehberger/ts-sorted-array.git",
+    "commit": "8a0c441904a6fe3e6daf8f549e15aa38e27265c8"
+  },
+  {
+    "name": "@stdlib/ndarray-base-broadcast-array-except-dimensions",
+    "repository": "https://github.com/stdlib-js/ndarray-base-broadcast-array-except-dimensions.git",
+    "commit": "497694580904da20a779eda8c86b0f01de3d5355"
+  },
+  {
+    "name": "@stdlib/stats-ranks",
+    "repository": "https://github.com/stdlib-js/stats-ranks.git",
+    "commit": "37275772494b0bed4f1d9964ba59d508b2e37887"
+  },
+  {
+    "name": "@stdlib/ndarray-base-find",
+    "repository": "https://github.com/stdlib-js/ndarray-base-find.git",
+    "commit": "2d20c923568681097b658da00af72b9652f46fba"
+  },
+  {
+    "name": "@stdlib/dstructs-linked-list",
+    "repository": "https://github.com/stdlib-js/dstructs-linked-list.git",
+    "commit": "be7dd5ea36c642407171345ea6a015a8987f84d7"
+  },
+  {
+    "name": "@stdlib/stats-strided-minsorted",
+    "repository": "https://github.com/stdlib-js/stats-strided-minsorted.git",
+    "commit": "5a7f5828ee244b29466a6eb19b08fc34c47adcb0"
+  },
+  {
+    "name": "@stdlib/ndarray-base-ctor",
+    "repository": "https://github.com/stdlib-js/ndarray-base-ctor.git",
+    "commit": "8e39281fe3e7e956e84c43660aa9d70a801702c7"
+  },
+  {
+    "name": "@thi.ng/arrays",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/heaps",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/dcons",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/transducers",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@tsdotnet/linq",
+    "repository": "https://github.com/tsdotnet/linq.git",
+    "commit": "7a109fc5c8b25afbfebfbf263da25f61b18d1674"
+  },
+  {
+    "name": "@stdlib/array-bool",
+    "repository": "https://github.com/stdlib-js/array-bool.git",
+    "commit": "c5b4fd1e3defa4562f141019bf01bfd1b892262b"
+  },
+  {
+    "name": "@stdlib/string-base-format-interpolate",
+    "repository": "https://github.com/stdlib-js/string-base-format-interpolate.git",
+    "commit": "c9a10ea0168a5126e03aaacdf7e6ff1eabb0eb80"
+  },
+  {
+    "name": "@stdlib/array-base-slice",
+    "repository": "https://github.com/stdlib-js/array-base-slice.git",
+    "commit": "215bd024df23f5ba1a4c323aacd8d432326c4a60"
+  },
+  {
+    "name": "@stdlib/string-truncate-middle",
+    "repository": "https://github.com/stdlib-js/string-truncate-middle.git",
+    "commit": "d25a7f1ebc641bb21d1feeb3974c1aa509a4a8be"
+  },
+  {
+    "name": "@thi.ng/geom-arc",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/color",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom-splines",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/grid-iterators",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/units",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@antv/g-math",
+    "repository": "https://github.com/antvis/g.git",
+    "commit": "695c93a04e03289539a20bc551b086c34f84052f"
+  },
+  {
+    "name": "@antv/scale",
+    "repository": "https://github.com/antvis/scale.git",
+    "commit": "9d85dfa5a53564a857235f14dfbad8991409882a"
+  },
+  {
+    "name": "@kurkle/color",
+    "repository": "https://github.com/kurkle/color.git",
+    "commit": "95f376562d3440ee2293a561baad60d2f267d04e"
+  },
+  {
+    "name": "@xyflow/system",
+    "repository": "https://github.com/xyflow/xyflow.git",
+    "commit": "fc211d90dcdf7cf41d5380d568c09343cd34a4d4"
+  },
+  {
+    "name": "@stdlib/array-to-iterator",
+    "repository": "https://github.com/stdlib-js/array-to-iterator.git",
+    "commit": "9ac25b88578dde8274b20becc6f5d0546e7eae0f"
+  },
+  {
+    "name": "@stdlib/array-to-circular-iterator",
+    "repository": "https://github.com/stdlib-js/array-to-circular-iterator.git",
+    "commit": "41a335a6fc34496acd2ed08b2f8b32087803813d"
+  },
+  {
+    "name": "@stdlib/array-base-dedupe",
+    "repository": "https://github.com/stdlib-js/array-base-dedupe.git",
+    "commit": "939ce1615bfd63cc23199080a1f5827e9407159d"
+  },
+  {
+    "name": "@stdlib/ndarray-base-expand-dimensions",
+    "repository": "https://github.com/stdlib-js/ndarray-base-expand-dimensions.git",
+    "commit": "d87b2357875c5996fd7876eb7405e02ae66e027b"
+  },
+  {
+    "name": "@stdlib/iter-pipeline-thunk",
+    "repository": "https://github.com/stdlib-js/iter-pipeline-thunk.git",
+    "commit": "9a193febae9fad19afa4701e09d302de0f7ac1c5"
+  },
+  {
+    "name": "@stdlib/iter-replicate-by",
+    "repository": "https://github.com/stdlib-js/iter-replicate-by.git",
+    "commit": "8e17730ad93eb9bbbb11800a90cfc5ebcedbec28"
+  },
+  {
+    "name": "@stdlib/iter-unitspace",
+    "repository": "https://github.com/stdlib-js/iter-unitspace.git",
+    "commit": "1878b77a4dd031927e616bb97b9880a7713f1f57"
+  },
+  {
+    "name": "@stdlib/stats-incr-mmin",
+    "repository": "https://github.com/stdlib-js/stats-incr-mmin.git",
+    "commit": "afb3720e24591436d4a6101ac149cc627e54d4b4"
+  },
+  {
+    "name": "@stdlib/array-base-one-to",
+    "repository": "https://github.com/stdlib-js/array-base-one-to.git",
+    "commit": "3e33784bc8a1fb1c398cc257385514c5c6511127"
+  },
+  {
+    "name": "@stdlib/ndarray-base-remove-singleton-dimensions",
+    "repository": "https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions.git",
+    "commit": "00396f08f2d64b482f49830c3f39c0622ba577fb"
+  },
+  {
+    "name": "ol",
+    "repository": "https://github.com/openlayers/openlayers.git",
+    "commit": "88fc44564552176b761dbb9531f9977386d041c0"
+  },
+  {
+    "name": "@turf/bezier-spline",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "two.js",
+    "repository": "https://github.com/jonobr1/two.js.git",
+    "commit": "cee84c4aa7d20eceb2f0c75d6f342f2ff3002910"
+  },
+  {
+    "name": "@biggora/unit-converter",
+    "repository": "https://github.com/biggora/unit-converter.git",
+    "commit": "57b87d2ef9abc4c6e06ecfded82eb5e4f766ee60"
+  },
+  {
+    "name": "@thi.ng/geom-poly-utils",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/date",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/dsp",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom-hull",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/math",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/pixel",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/ramp",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/strings",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/text-canvas",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "pixi.js",
+    "repository": "https://github.com/pixijs/pixijs.git",
+    "commit": "faa85b9db4656c4cfcca7ad21a2d0049b18ff85b"
+  },
+  {
+    "name": "@stdlib/math-base-special-ceil2",
+    "repository": "https://github.com/stdlib-js/math-base-special-ceil2.git",
+    "commit": "8206ae5cba9e1d0da723d38f94520c5c01ee2541"
+  },
+  {
+    "name": "@stdlib/blas-base-drotg",
+    "repository": "https://github.com/stdlib-js/blas-base-drotg.git",
+    "commit": "def229173f590645254e6fbe7884a4766d55cc96"
+  },
+  {
+    "name": "@stdlib/blas-base-drotm",
+    "repository": "https://github.com/stdlib-js/blas-base-drotm.git",
+    "commit": "d8474649124fc74f5059f383f527c67a26aaeeff"
+  },
+  {
+    "name": "@stdlib/math-base-special-maxn",
+    "repository": "https://github.com/stdlib-js/math-base-special-maxn.git",
+    "commit": "84e7ab518f142d06c1f066f58c9a8a5f2aa9b1fd"
+  },
+  {
+    "name": "@tonaljs/beat-map",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "tone",
+    "repository": "https://github.com/Tonejs/Tone.js.git",
+    "commit": "d2d52ffa8803b35debd9f19f2da08ad1c3540de0"
+  },
+  {
+    "name": "@univerjs/core",
+    "repository": "https://github.com/dream-num/univer.git",
+    "commit": "fbd23961232b6704a14c4ff91ab567f20d89023e"
+  },
+  {
+    "name": "@stdlib/string-truncate",
+    "repository": "https://github.com/stdlib-js/string-truncate.git",
+    "commit": "3876343b01800c51105e141970d92b45035de8ad"
+  },
+  {
+    "name": "@thi.ng/matrices",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/vectors",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom-closest-point",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom-isec",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/distance",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@fastkit/duration",
+    "repository": "https://github.com/dadajam4/fastkit.git",
+    "commit": "75df0c2e3c544ffeea61246bc42870e17b8ddf5f"
+  },
+  {
+    "name": "@foxglove/rostime",
+    "repository": "https://github.com/foxglove/ros-typescript.git",
+    "commit": "f0b0b018da35a15048297eaf0b9c733d51f2d7f4"
+  },
+  {
+    "name": "lunar-typescript",
+    "repository": "https://github.com/6tail/lunar-typescript.git",
+    "commit": "8eb4c1b660cbf1c1b16013a01cc8cacd922996c8"
+  },
+  {
+    "name": "timecode-boss",
+    "repository": "https://github.com/bradcordeiro/timecode-boss.git",
+    "commit": "420294b9796e9d6cc7d2693f7cf59467d4f691f0"
+  },
+  {
+    "name": "@acus9345/tinydur",
+    "repository": "https://github.com/acus9345/tinydur.git",
+    "commit": "222ce92593251b93ac34cc307efe03f4c6a08782"
+  },
+  {
+    "name": "@math.gl/geometry",
+    "repository": "https://github.com/visgl/math.gl.git",
+    "commit": "af98bc943dfa4dedeb87cf602ce92f57415a3047"
+  },
+  {
+    "name": "@thi.ng/porter-duff",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@fxts/core",
+    "repository": "https://github.com/marpple/FxTS.git",
+    "commit": "08be69be55617a023524c5ed561aaf9aa2c0b89f"
+  },
+  {
+    "name": "@visactor/vutils",
+    "repository": "https://github.com/VisActor/VUtil.git",
+    "commit": "2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6"
   }
 ]

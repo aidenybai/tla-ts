@@ -20,13 +20,8 @@ import {
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
-import {
-  getCompiledText,
-  getRunProgram,
-  getRunSourceFile,
-  getTypedFile,
-  parseFile,
-} from "../program";
+import { findTimerValue } from "../context";
+import { getCompiledText, getRunProgram, getRunSourceFile, parseFile } from "../program";
 import {
   createModuleResolver,
   getModuleFormat,
@@ -36,6 +31,7 @@ import {
   hasModuleSyntax,
   isLinkedSyncEntry,
   isTypelessModule,
+  resolveTypedModule,
   type ResolutionFailure,
 } from "./resolve";
 import {
@@ -121,7 +117,7 @@ import {
   LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
-import { getHostIntl, getIntlAnswer } from "./intl";
+import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
 import { getHeapLimitMb } from "../../worker";
@@ -132,6 +128,7 @@ import {
   type CompiledProgramImage,
   computeFileMetaKey,
   hashString,
+  isDiskUnitCacheEnabled,
   loadCompiledProgramImage,
   loadParsedFileMeta,
   type ParsedFileMeta,
@@ -157,8 +154,6 @@ const {
   isIfStatement,
   isImportDeclaration,
   isIterationStatement,
-  isMethodDeclaration,
-  isMethodSignature,
   isNamedExports,
   isNamedImports,
   isNamespaceExport,
@@ -166,9 +161,6 @@ const {
   isOptionalChain,
   isParenthesizedExpression,
   isPropertyAccessExpression,
-  isPropertyAssignment,
-  isPropertyDeclaration,
-  isPropertySignature,
   isReturnStatement,
   isStringLiteral,
   isStringLiteralLike,
@@ -272,6 +264,10 @@ const createUnitsNames = () => {
     numbers: new Map<string, UnitsSequence>(),
   };
   const names = new Map<UnitsSequence, string>();
+  const baseAssignedNames = new Map<UnitsSequence, string>();
+  let baseUnits: CompactUnitsBase | undefined;
+  let baseOrigTextCount = 0;
+  let baseNamedCount = 0;
   const getSequence = (input: string | readonly string[]) => {
     const value =
       typeof input !== "string" && input.every(isCodeUnitText)
@@ -281,40 +277,176 @@ const createUnitsNames = () => {
     const key = typeof value === "string" ? value : `<<${value.join(", ")}>>`;
     const known = sequences[kind].get(key);
     if (known !== undefined) return known;
+    if (baseUnits !== undefined) {
+      const baseEntry = baseUnits[kind].get(key);
+      if (baseEntry !== undefined) {
+        const seq: UnitsSequence = {
+          kind,
+          key,
+          length: baseEntry.length,
+          uses: baseEntry.uses,
+          nameId: baseEntry.nameIdOffset >= 0 ? baseOrigTextCount + baseEntry.nameIdOffset : -1,
+        };
+        sequences[kind].set(key, seq);
+        if (baseEntry.name !== undefined) baseAssignedNames.set(seq, baseEntry.name);
+        return seq;
+      }
+    }
     const sequence: UnitsSequence = { kind, key, length: value.length, uses: 0, nameId: -1 };
     sequences[kind].set(key, sequence);
     return sequence;
   };
   const getName = (sequence: UnitsSequence) => {
+    const fromBase = baseAssignedNames.get(sequence);
+    if (fromBase !== undefined) return fromBase;
     const known = names.get(sequence);
     if (known !== undefined) return known;
-    const name = `Units${names.size + 1}`;
+    const name = `Units${baseNamedCount + names.size + 1}`;
     names.set(sequence, name);
     return name;
   };
-  const renameText = (text: string) =>
-    text.replace(/<<[\d, ]+>>/g, (sequence) => {
-      const parts = sequence.slice(2, -2).split(", ");
-      if (!parts.every((part) => /^\d+$/.test(part))) return sequence;
-      const found = getSequence(parts);
-      const name = getName(found);
-      if (found.nameId === -1) found.nameId = getCodeStore().getTextId(name);
-      else if (!getCodeStore().textIds.has(name)) getCodeStore().textIds.set(name, found.nameId);
-      return name;
-    });
-  const getDefinitions = (build: (name: string, code: CodeNode) => NamedDefinition) => {
+  const renameText = (text: string) => {
+    let open = text.indexOf("<<");
+    if (open === -1) return text;
+    const len = text.length;
     const store = getCodeStore();
+    let out = "";
+    let last = 0;
+    while (open !== -1) {
+      let j = open + 2;
+      if (j < len) {
+        const c0 = text.charCodeAt(j);
+        if (c0 >= 48 && c0 <= 57) {
+          const parts: string[] = [];
+          let ok = false;
+          for (;;) {
+            const dStart = j;
+            while (j < len) {
+              const dc = text.charCodeAt(j);
+              if (dc >= 48 && dc <= 57) j++;
+              else break;
+            }
+            if (j === dStart) break;
+            parts.push(text.slice(dStart, j));
+            if (j + 1 < len && text.charCodeAt(j) === 62 && text.charCodeAt(j + 1) === 62) {
+              j += 2;
+              ok = true;
+              break;
+            }
+            if (j + 1 < len && text.charCodeAt(j) === 44 && text.charCodeAt(j + 1) === 32) {
+              j += 2;
+              continue;
+            }
+            break;
+          }
+          if (ok) {
+            const found = getSequence(parts);
+            const name = getName(found);
+            if (found.nameId === -1) found.nameId = store.getTextId(name);
+            else if (!store.textIds.has(name)) store.textIds.set(name, found.nameId);
+            out += text.slice(last, open) + name;
+            last = j;
+            open = text.indexOf("<<", j);
+            continue;
+          }
+        }
+      }
+      open = text.indexOf("<<", open + 1);
+    }
+    return last === 0 ? text : out + text.slice(last);
+  };
+  const getDefinitions = (
+    build: (name: string, code: CodeNode) => NamedDefinition,
+    startIndex = 0,
+  ) => {
+    const store = getCodeStore();
+    const effectiveStart = baseUnits !== undefined ? 0 : startIndex;
+    const count = Math.max(0, names.size - effectiveStart);
     const definitions: NamedDefinition[] = [];
-    definitions.length = names.size;
+    definitions.length = count;
+    let seen = 0;
     let index = 0;
     for (const [sequence, name] of names) {
+      if (seen++ < effectiveStart) continue;
       const nameId = sequence.nameId === -1 ? store.addUniqueTextId(name) : sequence.nameId;
       sequence.nameId = nameId;
       definitions[index++] = build(name, defineOperator0Id(nameId, getSequenceBody(sequence)));
     }
     return definitions;
   };
-  return { getSequence, getName, renameText, getDefinitions };
+  const snapshotBase = (origTextCount: number): CompactUnitsBase => {
+    const units = new Map<string, CompactUnitsBaseEntry>();
+    for (const [key, seq] of sequences.units) {
+      units.set(key, {
+        length: seq.length,
+        uses: seq.uses,
+        nameIdOffset: seq.nameId >= origTextCount ? seq.nameId - origTextCount : -1,
+        name: names.get(seq),
+      });
+    }
+    const numbers = new Map<string, CompactUnitsBaseEntry>();
+    for (const [key, seq] of sequences.numbers) {
+      numbers.set(key, {
+        length: seq.length,
+        uses: seq.uses,
+        nameIdOffset: seq.nameId >= origTextCount ? seq.nameId - origTextCount : -1,
+        name: names.get(seq),
+      });
+    }
+    return { units, numbers, namedCount: names.size };
+  };
+  const attachBase = (base: CompactUnitsBase, currentOrigTextCount: number) => {
+    baseUnits = base;
+    baseOrigTextCount = currentOrigTextCount;
+    baseNamedCount = base.namedCount;
+  };
+  const getTailNamedCount = () => names.size;
+  const snapshotTailNamedFrom = (startIdx: number) => {
+    const out: {
+      readonly kind: "units" | "numbers";
+      readonly key: string;
+      readonly length: number;
+      readonly name: string;
+    }[] = [];
+    let idx = 0;
+    for (const [seq, name] of names) {
+      if (idx++ < startIdx) continue;
+      out.push({ kind: seq.kind, key: seq.key, length: seq.length, name });
+    }
+    return out;
+  };
+  const replayTailNamed = (
+    entries: readonly {
+      readonly kind: "units" | "numbers";
+      readonly key: string;
+      readonly length: number;
+      readonly name: string;
+    }[],
+    store: CodeStore,
+  ) => {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      let seq = sequences[entry.kind].get(entry.key);
+      if (seq === undefined) {
+        seq = { kind: entry.kind, key: entry.key, length: entry.length, uses: 0, nameId: -1 };
+        sequences[entry.kind].set(entry.key, seq);
+      }
+      names.set(seq, entry.name);
+      const id = store.getTextId(entry.name);
+      seq.nameId = id;
+    }
+  };
+  return {
+    getSequence,
+    getName,
+    renameText,
+    getDefinitions,
+    snapshotBase,
+    attachBase,
+    getTailNamedCount,
+    snapshotTailNamedFrom,
+    replayTailNamed,
+  };
 };
 
 const foldNode = (expression: Expression): Expression => {
@@ -547,17 +679,329 @@ interface CollectedNames {
   list: string[];
   add: (name: string) => void;
   lengthUpperBound?: number;
+  promotedCount?: number;
+  prefixUnitsCount?: number;
+  totalUnitsCount?: number;
+  keptPrefixCount?: number;
+  prefixSnap?: CompactPrefixSnapshot;
+  prefixCollectedCount?: number;
 }
+
+interface IntlTextTemplate {
+  readonly chunks: readonly string[];
+  readonly seqParts: readonly (readonly string[])[];
+  readonly bodyNames: readonly string[];
+  readonly baseReads: readonly string[];
+}
+
+const INTL_TEXT_DEF_NAME_RE = /^Intl(?:Table|Shared|Learned)\d+$/;
+const MAX_INTL_TEXT_TEMPLATE_CACHE = 4096;
+const intlTextTemplateCache = new Map<string, IntlTextTemplate>();
+
+const isWordCharCode = (ch: number): boolean =>
+  (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || (ch >= 48 && ch <= 57) || ch === 95;
+
+const getIntlBodyTemplate = (body: string): IntlTextTemplate => {
+  const hit = intlTextTemplateCache.get(body);
+  if (hit !== undefined) {
+    intlTextTemplateCache.delete(body);
+    intlTextTemplateCache.set(body, hit);
+    return hit;
+  }
+  const chunks: string[] = [];
+  const seqParts: string[][] = [];
+  const seenNames = new Set<string>();
+  const bodyNames: string[] = [];
+  const seenReads = new Set<string>();
+  const baseReads: string[] = [];
+  const addName = (name: string, isInString: boolean) => {
+    if (!seenNames.has(name)) {
+      seenNames.add(name);
+      bodyNames.push(name);
+    }
+    if (!isInString && !seenReads.has(name)) {
+      seenReads.add(name);
+      baseReads.push(name);
+    }
+  };
+  const len = body.length;
+  let lastIndex = 0;
+  let i = 0;
+  while (i < len) {
+    const ch = body.charCodeAt(i);
+    // String literal "..."
+    if (ch === 34) {
+      i++;
+      while (i < len) {
+        const c = body.charCodeAt(i);
+        if (c === 92) {
+          i += 2;
+          continue;
+        }
+        if (c === 34) {
+          i++;
+          break;
+        }
+        if (c >= 65 && c <= 90 && (i === 0 || !isWordCharCode(body.charCodeAt(i - 1)))) {
+          const start = i;
+          i++;
+          while (i < len && isWordCharCode(body.charCodeAt(i))) i++;
+          addName(body.slice(start, i), true);
+          continue;
+        }
+        i++;
+      }
+      continue;
+    }
+    // Tuple <<\d+(, \d+)*>>
+    if (ch === 60 && i + 4 < len && body.charCodeAt(i + 1) === 60) {
+      const firstDigit = body.charCodeAt(i + 2);
+      if (firstDigit >= 48 && firstDigit <= 57) {
+        let j = i + 2;
+        const parts: string[] = [];
+        let ok = true;
+        for (;;) {
+          const dStart = j;
+          while (j < len) {
+            const dc = body.charCodeAt(j);
+            if (dc >= 48 && dc <= 57) j++;
+            else break;
+          }
+          if (j === dStart) {
+            ok = false;
+            break;
+          }
+          parts.push(body.slice(dStart, j));
+          if (j + 1 < len && body.charCodeAt(j) === 62 && body.charCodeAt(j + 1) === 62) {
+            j += 2;
+            break;
+          }
+          if (j + 1 < len && body.charCodeAt(j) === 44 && body.charCodeAt(j + 1) === 32) {
+            j += 2;
+            continue;
+          }
+          ok = false;
+          break;
+        }
+        if (ok && parts.length > 0) {
+          chunks.push(body.slice(lastIndex, i));
+          seqParts.push(parts);
+          lastIndex = j;
+          i = j;
+          continue;
+        }
+      }
+      i += 2;
+      continue;
+    }
+    // Capitalized identifier outside string
+    if (ch >= 65 && ch <= 90 && (i === 0 || !isWordCharCode(body.charCodeAt(i - 1)))) {
+      const start = i;
+      i++;
+      while (i < len && isWordCharCode(body.charCodeAt(i))) i++;
+      addName(body.slice(start, i), false);
+      continue;
+    }
+    i++;
+  }
+  chunks.push(body.slice(lastIndex));
+  const template: IntlTextTemplate = { chunks, seqParts, bodyNames, baseReads };
+  if (intlTextTemplateCache.size >= MAX_INTL_TEXT_TEMPLATE_CACHE) {
+    const oldest = intlTextTemplateCache.keys().next().value;
+    if (oldest !== undefined) intlTextTemplateCache.delete(oldest);
+  }
+  intlTextTemplateCache.set(body, template);
+  return template;
+};
+
+export interface CompactPrefixHint {
+  readonly key: string;
+  readonly defCount: number;
+  readonly storeSize: number;
+  readonly operandSize: number;
+  readonly textCount: number;
+}
+
+interface CompactUnitsBaseEntry {
+  readonly length: number;
+  readonly uses: number;
+  readonly nameIdOffset: number;
+  readonly name: string | undefined;
+}
+
+interface CompactUnitsBase {
+  readonly units: ReadonlyMap<string, CompactUnitsBaseEntry>;
+  readonly numbers: ReadonlyMap<string, CompactUnitsBaseEntry>;
+  readonly namedCount: number;
+}
+
+interface CompactPrefixSnapshot {
+  readonly prefixDefCount: number;
+  readonly prefixSize: number;
+  readonly prefixOpSize: number;
+  readonly prefixTextCount: number;
+  readonly origStoreSize: number;
+  readonly origOpSize: number;
+  readonly origTextCount: number;
+  readonly prefixKinds: Uint8Array;
+  readonly prefixPlacements: Uint16Array;
+  readonly prefixNames: Int32Array;
+  readonly prefixFirsts: Int32Array;
+  readonly prefixCounts: Int32Array;
+  readonly prefixOperands: Int32Array;
+  readonly extraKinds: Uint8Array;
+  readonly extraPlacements: Uint16Array;
+  readonly extraNames: Int32Array;
+  readonly extraFirsts: Int32Array;
+  readonly extraCounts: Int32Array;
+  readonly extraOperands: Int32Array;
+  readonly extraTexts: readonly string[];
+  readonly prefixDeltaNameNodes: Int32Array;
+  readonly prefixDeltaOpIndices: Int32Array;
+  readonly extraDeltaNameNodes: Int32Array;
+  readonly extraDeltaOpIndices: Int32Array;
+  readonly readBufDeltaIndices: Int32Array;
+  readonly hasNonTlcNumber: boolean;
+  readonly shapesItems: Int32Array;
+  readonly shapesLength: number;
+  readonly shapeTable: Int32Array;
+  readonly shapeTableSize: number;
+  readonly shapeHashes: Int32Array;
+  readonly shapeStarts: Int32Array;
+  readonly shapeEnds: Int32Array;
+  readonly shapeNameIds: Int32Array;
+  readonly shapeNames: readonly string[];
+  readonly shapeCount: number;
+  readonly mergedIds: Int32Array;
+  readonly hasMerged: boolean;
+  readonly textMerged: ReadonlyMap<string, string> | undefined;
+  readonly firsts: ReadonlyMap<string, string>;
+  readonly foldedPrefix: readonly CodeDefinition[];
+  readonly prefixTextDefs: readonly (readonly [number, string])[];
+  readonly unitsBase: CompactUnitsBase;
+  readonly prefixUnitsDefs: readonly {
+    readonly name: string;
+    readonly codeOffset: number;
+    readonly readStart: number;
+    readonly readEnd: number;
+  }[];
+  readonly keptPrefix: readonly NamedDefinition[];
+  readonly readBuf: Int32Array;
+  readonly prefixTextFlags: Uint8Array;
+  readonly extraTextFlags: Uint8Array;
+  readonly collectedList: readonly string[];
+  readonly seenGlobalStrings: ReadonlySet<string>;
+  readonly lengthUpperBound: number;
+  readonly runtimeViewCache: WeakMap<ReadonlySet<string>, readonly string[]>;
+}
+
+interface CompactedIntlUnitEntry {
+  readonly kind: "units" | "numbers";
+  readonly key: string;
+  readonly length: number;
+  readonly name: string;
+}
+
+interface CompactedIntlBlock {
+  readonly rawTexts: readonly string[];
+  readonly items: readonly NamedDefinition[];
+  readonly newUnits: readonly CompactedIntlUnitEntry[];
+  readonly collectedTexts: readonly string[];
+  readonly nonUnitBaseNames: readonly string[];
+  readonly totalLengthUpperBound: number;
+}
+
+interface CompactedIntlDefEntry {
+  readonly item: NamedDefinition;
+  readonly collectedTexts: readonly string[];
+  readonly nonUnitBaseNames: readonly string[];
+  readonly len: number;
+}
+
+const compactIntlBlockCache = new WeakMap<CompactPrefixSnapshot, Map<string, CompactedIntlBlock>>();
+const compactIntlDefCache = new WeakMap<
+  CompactPrefixSnapshot,
+  Map<string, CompactedIntlDefEntry>
+>();
+
+interface CachedStepsAnalysis {
+  readonly defNames: readonly string[];
+  readonly stepDefinitions: ReadonlyMap<string, number>;
+  readonly bindings: ReturnType<typeof getBindings>;
+}
+
+const stepsAnalysisCache = new Map<string, CachedStepsAnalysis>();
+
+const getCachedStepsAnalysis = (steps: string): CachedStepsAnalysis => {
+  const hit = stepsAnalysisCache.get(steps);
+  if (hit !== undefined) return hit;
+  const defNames: string[] = [];
+  const stepDefinitions = new Map<string, number>();
+  const matches: (readonly [string, number])[] = [];
+  for (const match of steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)) {
+    defNames.push(match[1]);
+    matches.push([match[1], match.index]);
+  }
+  for (let i = matches.length - 1; i >= 0; i--) {
+    stepDefinitions.set(matches[i][0], matches[i][1]);
+  }
+  const entry: CachedStepsAnalysis = {
+    defNames,
+    stepDefinitions,
+    bindings: getBindings(steps),
+  };
+  if (stepsAnalysisCache.size >= 16) {
+    const oldest = stepsAnalysisCache.keys().next().value;
+    if (oldest !== undefined) stepsAnalysisCache.delete(oldest);
+  }
+  stepsAnalysisCache.set(steps, entry);
+  return entry;
+};
+
+const MAX_COMPACT_PREFIX_CACHE = 4;
+const compactPrefixCache = new Map<string, CompactPrefixSnapshot>();
+
+const getCompactPrefixSnapshot = (key: string): CompactPrefixSnapshot | undefined => {
+  const hit = compactPrefixCache.get(key);
+  if (hit !== undefined) {
+    compactPrefixCache.delete(key);
+    compactPrefixCache.set(key, hit);
+  }
+  return hit;
+};
+
+const saveCompactPrefixSnapshot = (key: string, snapshot: CompactPrefixSnapshot) => {
+  if (compactPrefixCache.size >= MAX_COMPACT_PREFIX_CACHE) {
+    const oldest = compactPrefixCache.keys().next().value;
+    if (oldest !== undefined) compactPrefixCache.delete(oldest);
+  }
+  compactPrefixCache.set(key, snapshot);
+};
 
 export const compactCode = (
   definitions: readonly CodeDefinition[],
   isRowsMoved: boolean,
   collectedNames?: CollectedNames,
+  prefixHint?: CompactPrefixHint,
 ): NamedDefinition[] => {
   const store = getCodeStore();
-  if (isRowsMoved) store.moveRows();
+  if (isRowsMoved) {
+    store.materializeDeferredPrefix();
+    store.moveRows();
+  }
   const walker = createStoredWalker(store);
+  const origStoreSize = store.size;
+  const origOpSize = store.operandSize;
   const initialTextCount = store.texts.length;
+  const canUsePrefix =
+    !isRowsMoved &&
+    collectedNames !== undefined &&
+    prefixHint !== undefined &&
+    prefixHint.defCount > 100 &&
+    definitions.length > prefixHint.defCount &&
+    prefixHint.storeSize <= origStoreSize &&
+    prefixHint.operandSize <= origOpSize &&
+    prefixHint.textCount <= initialTextCount;
   const hookTextIds = new Int32Array(initialTextCount);
   hookTextIds.fill(-1);
   for (const hook of HOOKS.keys()) {
@@ -607,17 +1051,53 @@ export const compactCode = (
     }
     return undefined;
   };
+  let baseSnap: CompactPrefixSnapshot | undefined;
+  let prefixTextDefs: (readonly [number, string])[] | undefined;
+  if (canUsePrefix && prefixHint !== undefined) {
+    const prefixDefCount = prefixHint.defCount;
+    prefixTextDefs = [];
+    for (let i = 0; i < prefixDefCount; i++) {
+      if (definitions[i].code === undefined) {
+        prefixTextDefs.push([i, definitions[i].text ?? ""]);
+      }
+    }
+    const candidate = getCompactPrefixSnapshot(prefixHint.key);
+    let isSnapValid =
+      candidate !== undefined &&
+      candidate.prefixDefCount === prefixDefCount &&
+      candidate.prefixSize === prefixHint.storeSize &&
+      candidate.prefixOpSize === prefixHint.operandSize &&
+      candidate.prefixTextCount === prefixHint.textCount &&
+      candidate.prefixTextDefs.length === prefixTextDefs.length;
+    if (isSnapValid && candidate !== undefined) {
+      for (let i = 0; i < prefixTextDefs.length; i++) {
+        if (
+          candidate.prefixTextDefs[i][0] !== prefixTextDefs[i][0] ||
+          candidate.prefixTextDefs[i][1] !== prefixTextDefs[i][1]
+        ) {
+          isSnapValid = false;
+          break;
+        }
+      }
+    }
+    if (isSnapValid) baseSnap = candidate;
+  }
   const firsts = new Map<string, string>();
-  const shapes = new StoredShapes(Math.max(1 << 16, store.size * 2));
-  const defCapacity = Math.max(16, definitions.length);
+  const shapes = new StoredShapes(
+    baseSnap !== undefined ? 4096 : Math.max(1 << 16, store.size * 2),
+  );
+  const defCapacity = Math.max(
+    16,
+    baseSnap !== undefined ? definitions.length - baseSnap.prefixDefCount : definitions.length,
+  );
   let shapeTableSize = 32;
   while (shapeTableSize < defCapacity * 2) shapeTableSize *= 2;
   let shapeTableMask = shapeTableSize - 1;
   let shapeTable = new Int32Array(shapeTableSize);
-  const shapeHashes = new Int32Array(defCapacity);
-  const shapeStarts = new Int32Array(defCapacity);
-  const shapeEnds = new Int32Array(defCapacity);
-  const shapeNameIds = new Int32Array(defCapacity);
+  let shapeHashes = new Int32Array(defCapacity);
+  let shapeStarts = new Int32Array(defCapacity);
+  let shapeEnds = new Int32Array(defCapacity);
+  let shapeNameIds = new Int32Array(defCapacity);
   const shapeNames: string[] = [];
   shapeNames.length = defCapacity;
   let shapeCount = 0;
@@ -630,6 +1110,21 @@ export const compactCode = (
       while (shapeTable[slot] !== 0) slot = (slot + 1) & shapeTableMask;
       shapeTable[slot] = index + 1;
     }
+  };
+  const ensureShapeCapacity = (needed: number) => {
+    if (needed <= shapeHashes.length) return;
+    let nextCap = shapeHashes.length;
+    while (nextCap < needed) nextCap *= 2;
+    const growArr = (arr: Int32Array) => {
+      const next = new Int32Array(nextCap);
+      next.set(arr);
+      return next;
+    };
+    shapeHashes = growArr(shapeHashes);
+    shapeStarts = growArr(shapeStarts);
+    shapeEnds = growArr(shapeEnds);
+    shapeNameIds = growArr(shapeNameIds);
+    shapeNames.length = nextCap;
   };
   const rename = (text: string) =>
     hasMerged
@@ -672,6 +1167,9 @@ export const compactCode = (
   const foldDefinition = (definition: CodeDefinition): CodeDefinition => {
     const code = definition.code;
     if (code === undefined) {
+      if (INTL_TEXT_DEF_NAME_RE.test(definition.name)) {
+        return definition;
+      }
       const isHook = HOOKS.has(definition.name);
       const name = isHook ? `Program${definition.name}` : definition.name;
       const isHookName = isHook || (name.startsWith("Program") && HOOKS.has(name.slice(7)));
@@ -680,7 +1178,7 @@ export const compactCode = (
       );
       if (!isHookName) {
         const key = `${definition.arity} ${rename(text).slice(name.length)}`;
-        const first = firsts.get(key);
+        const first = baseSnap?.firsts.get(key) ?? firsts.get(key);
         if (first === undefined) firsts.set(key, name);
         else recordMergedText(name, first);
       }
@@ -713,19 +1211,53 @@ export const compactCode = (
     let slot = hash & shapeTableMask;
     let foundName: string | undefined;
     let foundNameId = -1;
-    for (;;) {
-      const entry = shapeTable[slot];
-      if (entry === 0) break;
-      const index = entry - 1;
-      if (
-        shapeHashes[index] === hash &&
-        shapes.isSame(shapeStarts[index], shapeEnds[index], start, end)
-      ) {
-        foundName = shapeNames[index];
-        foundNameId = shapeNameIds[index];
-        break;
+    if (baseSnap !== undefined) {
+      const bTable = baseSnap.shapeTable;
+      const bMask = baseSnap.shapeTableSize - 1;
+      const bHashes = baseSnap.shapeHashes;
+      const bStarts = baseSnap.shapeStarts;
+      const bEnds = baseSnap.shapeEnds;
+      const bItems = baseSnap.shapesItems;
+      const bLen = end - start;
+      const sItems = shapes.items;
+      let bSlot = hash & bMask;
+      for (;;) {
+        const entry = bTable[bSlot];
+        if (entry === 0) break;
+        const index = entry - 1;
+        if (bHashes[index] === hash && bEnds[index] - bStarts[index] === bLen) {
+          const bOff = bStarts[index];
+          let same = true;
+          for (let k = 0; k < bLen; k++) {
+            if (bItems[bOff + k] !== sItems[start + k]) {
+              same = false;
+              break;
+            }
+          }
+          if (same) {
+            foundName = baseSnap.shapeNames[index];
+            foundNameId = baseSnap.shapeNameIds[index];
+            break;
+          }
+        }
+        bSlot = (bSlot + 1) & bMask;
       }
-      slot = (slot + 1) & shapeTableMask;
+    }
+    if (foundName === undefined) {
+      for (;;) {
+        const entry = shapeTable[slot];
+        if (entry === 0) break;
+        const index = entry - 1;
+        if (
+          shapeHashes[index] === hash &&
+          shapes.isSame(shapeStarts[index], shapeEnds[index], start, end)
+        ) {
+          foundName = shapeNames[index];
+          foundNameId = shapeNameIds[index];
+          break;
+        }
+        slot = (slot + 1) & shapeTableMask;
+      }
     }
     if (foundName !== undefined) {
       recordMergedId(store.names[code], foundNameId);
@@ -736,6 +1268,7 @@ export const compactCode = (
         slot = hash & shapeTableMask;
         while (shapeTable[slot] !== 0) slot = (slot + 1) & shapeTableMask;
       }
+      ensureShapeCapacity(shapeCount + 1);
       const index = shapeCount++;
       shapeHashes[index] = hash;
       shapeStarts[index] = start;
@@ -749,10 +1282,6 @@ export const compactCode = (
   const folded: CodeDefinition[] = [];
   folded.length = definitions.length;
   sequenceEnds.length = definitions.length;
-  for (let index = 0; index < definitions.length; index++) {
-    folded[index] = foldDefinition(definitions[index]);
-    sequenceEnds[index] = sequenceNodes.length;
-  }
   const isDefinitionMerged = (definition: CodeDefinition) => {
     const code = definition.code;
     if (code !== undefined) {
@@ -762,6 +1291,830 @@ export const compactCode = (
     return textMerged !== undefined && textMerged.has(definition.name);
   };
   const unitsNames = createUnitsNames();
+  const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
+    if (store.kinds[node] === CODE_KINDS.Identifier) return;
+    if (sequence.nameId === -1) {
+      sequence.nameId = store.addUniqueTextId(unitsNames.getName(sequence));
+    }
+    store.kinds[node] = CODE_KINDS.Identifier;
+    store.placements[node] = INLINE_PLACEMENT;
+    store.names[node] = sequence.nameId;
+    store.counts[node] = 0;
+  };
+  if (canUsePrefix && prefixHint !== undefined) {
+    const prefixDefCount = prefixHint.defCount;
+    const cachedSnap = baseSnap;
+    const isSnapValid = cachedSnap !== undefined;
+    const emptyNames: string[] = [];
+    const emptyReads: string[] = [];
+    const collectedList = collectedNames.list;
+    const seenGlobalStrings = new Set<string>();
+    const kept: NamedDefinition[] = [];
+    let textFlags = new Uint8Array(
+      Math.max(256, (store.texts.length + (cachedSnap?.extraTexts.length ?? 0)) * 2),
+    );
+    let seenReadEpoch = new Int32Array(textFlags.length);
+    const ensureTextTables = (id: number) => {
+      if (id < fastCollectCtx.textFlags.length) return;
+      let nextLength = fastCollectCtx.textFlags.length;
+      while (nextLength <= id) nextLength *= 2;
+      const nextFlags = new Uint8Array(nextLength);
+      nextFlags.set(fastCollectCtx.textFlags);
+      fastCollectCtx.textFlags = nextFlags;
+      const nextEpoch = new Int32Array(nextLength);
+      nextEpoch.set(fastCollectCtx.seenReadEpoch);
+      fastCollectCtx.seenReadEpoch = nextEpoch;
+    };
+    const addCollectedText = (word: string) => {
+      const id = store.textIds.get(word);
+      if (id !== undefined) {
+        if (id >= fastCollectCtx.textFlags.length) ensureTextTables(id);
+        if ((fastCollectCtx.textFlags[id] & 2) === 0) {
+          fastCollectCtx.textFlags[id] |= 2;
+          collectedList.push(word);
+        }
+        return;
+      }
+      if (!seenGlobalStrings.has(word)) {
+        seenGlobalStrings.add(word);
+        collectedList.push(word);
+      }
+    };
+    collectedNames.add = addCollectedText;
+    const onFastWord = (word: string, isInString: boolean) => {
+      const wordId = store.textIds.get(word);
+      if (wordId !== undefined) {
+        if (wordId >= fastCollectCtx.textFlags.length) ensureTextTables(wordId);
+        const flags = fastCollectCtx.textFlags[wordId];
+        if ((flags & 2) === 0) {
+          fastCollectCtx.textFlags[wordId] = flags | 2;
+          collectedList.push(word);
+        }
+        if (
+          !isInString &&
+          (flags & 1) !== 0 &&
+          fastCollectCtx.seenReadEpoch[wordId] !== fastCollectCtx.epoch
+        ) {
+          fastCollectCtx.seenReadEpoch[wordId] = fastCollectCtx.epoch;
+          let readBuf = fastCollectCtx.readBuf;
+          const readCount = fastCollectCtx.readCount;
+          if (readCount === readBuf.length) readBuf = fastCollectCtx.growReadBuf();
+          readBuf[readCount] = wordId;
+          fastCollectCtx.readCount = readCount + 1;
+        }
+        return;
+      }
+      if (!seenGlobalStrings.has(word)) {
+        seenGlobalStrings.add(word);
+        collectedList.push(word);
+      }
+    };
+    let packedReadBuf = new Int32Array(Math.max(1024, folded.length * 4));
+    const growReadBuf = () => {
+      const next = new Int32Array(packedReadBuf.length * 2);
+      next.set(packedReadBuf);
+      packedReadBuf = next;
+      fastCollectCtx.readBuf = next;
+      return next;
+    };
+    const fastCollectCtx = {
+      textFlags,
+      seenReadEpoch,
+      ensureTextTables,
+      epoch: 0,
+      currentNames: undefined as string[] | undefined,
+      readBuf: packedReadBuf,
+      readCount: 0,
+      growReadBuf,
+      collectedList,
+      seenGlobalStrings,
+      onTextWord: onFastWord,
+      renameIds: undefined as Int32Array | undefined,
+      lengthUpperBound: -1,
+    };
+    const prefixUnitsDefinitions: NamedDefinition[] = [];
+    let tailSeqStart = 0;
+    let activeSnap: CompactPrefixSnapshot | undefined = cachedSnap;
+    if (isSnapValid && cachedSnap !== undefined) {
+      store.clearDeferredPrefix();
+      const nodeDelta = origStoreSize - cachedSnap.origStoreSize;
+      const opDelta = origOpSize - cachedSnap.origOpSize;
+      const textDelta = initialTextCount - cachedSnap.origTextCount;
+      const extraNodeCount = cachedSnap.extraKinds.length;
+      const extraOpCount = cachedSnap.extraOperands.length;
+      store.ensureCapacity(origStoreSize + extraNodeCount, origOpSize + extraOpCount);
+      store.kinds.set(cachedSnap.prefixKinds, 0);
+      store.placements.set(cachedSnap.prefixPlacements, 0);
+      store.names.set(cachedSnap.prefixNames, 0);
+      store.firsts.set(cachedSnap.prefixFirsts, 0);
+      store.counts.set(cachedSnap.prefixCounts, 0);
+      store.operands.set(cachedSnap.prefixOperands, 0);
+      if (textDelta !== 0) {
+        const sNames = store.names;
+        const pDeltaNodes = cachedSnap.prefixDeltaNameNodes;
+        for (let i = 0; i < pDeltaNodes.length; i++) {
+          sNames[pDeltaNodes[i]] += textDelta;
+        }
+      }
+      if (nodeDelta !== 0) {
+        const sOps = store.operands;
+        const pDeltaOps = cachedSnap.prefixDeltaOpIndices;
+        for (let i = 0; i < pDeltaOps.length; i++) {
+          sOps[pDeltaOps[i]] += nodeDelta;
+        }
+      }
+      if (extraNodeCount > 0) {
+        store.kinds.set(cachedSnap.extraKinds, origStoreSize);
+        store.placements.set(cachedSnap.extraPlacements, origStoreSize);
+        store.names.set(cachedSnap.extraNames, origStoreSize);
+        store.counts.set(cachedSnap.extraCounts, origStoreSize);
+        const sFirsts = store.firsts;
+        const eFirsts = cachedSnap.extraFirsts;
+        for (let i = 0; i < extraNodeCount; i++) {
+          sFirsts[origStoreSize + i] = eFirsts[i] + opDelta;
+        }
+        if (textDelta !== 0) {
+          const sNames = store.names;
+          const eDeltaNodes = cachedSnap.extraDeltaNameNodes;
+          for (let i = 0; i < eDeltaNodes.length; i++) {
+            sNames[origStoreSize + eDeltaNodes[i]] += textDelta;
+          }
+        }
+        store.size = origStoreSize + extraNodeCount;
+      }
+      if (extraOpCount > 0) {
+        store.operands.set(cachedSnap.extraOperands, origOpSize);
+        if (nodeDelta !== 0) {
+          const sOps = store.operands;
+          const eDeltaOps = cachedSnap.extraDeltaOpIndices;
+          for (let i = 0; i < eDeltaOps.length; i++) {
+            sOps[origOpSize + eDeltaOps[i]] += nodeDelta;
+          }
+        }
+        store.operandSize = origOpSize + extraOpCount;
+      }
+      const extraTexts = cachedSnap.extraTexts;
+      const extraTextLen = extraTexts.length;
+      const sTexts = store.texts;
+      const sTextIds = store.textIds;
+      const baseTextLen = sTexts.length;
+      sTexts.length = baseTextLen + extraTextLen;
+      for (let i = 0; i < extraTextLen; i++) {
+        const t = extraTexts[i];
+        const nextId = baseTextLen + i;
+        sTexts[nextId] = t;
+        sTextIds.set(t, nextId);
+      }
+      if (cachedSnap.hasNonTlcNumber) store.hasNonTlcNumber = true;
+      if (mergedIds.length < cachedSnap.mergedIds.length) {
+        mergedIds = cachedSnap.mergedIds.slice();
+      } else {
+        mergedIds.set(cachedSnap.mergedIds, 0);
+      }
+      hasMerged = cachedSnap.hasMerged;
+      textMerged = cachedSnap.textMerged === undefined ? undefined : new Map(cachedSnap.textMerged);
+      for (let i = 0; i < prefixDefCount; i++) folded[i] = cachedSnap.foldedPrefix[i];
+      unitsNames.attachBase(cachedSnap.unitsBase, initialTextCount);
+      ensureTextTables(store.texts.length + 256);
+      fastCollectCtx.textFlags.set(cachedSnap.prefixTextFlags, 0);
+      fastCollectCtx.textFlags.set(cachedSnap.extraTextFlags, initialTextCount);
+      const snapCollected = cachedSnap.collectedList;
+      const snapCollectedLen = snapCollected.length;
+      const prevCollectedLen = collectedList.length;
+      collectedList.length = prevCollectedLen + snapCollectedLen;
+      for (let i = 0; i < snapCollectedLen; i++) {
+        collectedList[prevCollectedLen + i] = snapCollected[i];
+      }
+      if (prevCollectedLen === 0) {
+        collectedNames.prefixSnap = cachedSnap;
+        collectedNames.prefixCollectedCount = snapCollectedLen;
+      }
+      for (const s of cachedSnap.seenGlobalStrings) seenGlobalStrings.add(s);
+      while (fastCollectCtx.readBuf.length < cachedSnap.readBuf.length + 1024) {
+        growReadBuf();
+      }
+      const rBuf = fastCollectCtx.readBuf;
+      const snapRBuf = cachedSnap.readBuf;
+      rBuf.set(snapRBuf, 0);
+      if (textDelta !== 0) {
+        const rDeltaIdx = cachedSnap.readBufDeltaIndices;
+        for (let i = 0; i < rDeltaIdx.length; i++) {
+          rBuf[rDeltaIdx[i]] += textDelta;
+        }
+      }
+      fastCollectCtx.readCount = snapRBuf.length;
+      fastCollectCtx.lengthUpperBound = cachedSnap.lengthUpperBound;
+      const snapUnits = cachedSnap.prefixUnitsDefs;
+      prefixUnitsDefinitions.length = snapUnits.length;
+      for (let i = 0; i < snapUnits.length; i++) {
+        const u = snapUnits[i];
+        prefixUnitsDefinitions[i] = {
+          definition: { name: u.name, arity: 0, code: origStoreSize + u.codeOffset },
+          names: emptyNames,
+          reads: emptyReads,
+          readStart: u.readStart,
+          readEnd: u.readEnd,
+        };
+      }
+      const kp = cachedSnap.keptPrefix;
+      kept.length = kp.length;
+      for (let i = 0; i < kp.length; i++) kept[i] = kp[i];
+    } else {
+      store.materializeDeferredPrefix();
+      for (let index = 0; index < prefixDefCount; index++) {
+        folded[index] = foldDefinition(definitions[index]);
+        sequenceEnds[index] = sequenceNodes.length;
+      }
+      tailSeqStart = sequenceNodes.length;
+      const prefixSequences: UnitsSequence[] = [];
+      prefixSequences.length = tailSeqStart;
+      for (let index = 0; index < prefixDefCount; index++) {
+        if (isDefinitionMerged(folded[index])) continue;
+        for (
+          let position = index === 0 ? 0 : sequenceEnds[index - 1];
+          position < sequenceEnds[index];
+          position++
+        ) {
+          const node = sequenceNodes[position];
+          const sequence = unitsNames.getSequence(
+            store.kinds[node] === CODE_KINDS.Units
+              ? store.getName(node)
+              : Array.from({ length: store.counts[node] }, (_value, offset) =>
+                  store.getName(store.getOperand(node, offset)),
+                ),
+          );
+          prefixSequences[position] = sequence;
+          sequence.uses++;
+        }
+      }
+      for (let index = 0; index < prefixDefCount; index++) {
+        const definition = folded[index];
+        if (!isDefinitionMerged(definition)) {
+          const id =
+            definition.code !== undefined
+              ? store.names[definition.code]
+              : store.getTextId(definition.name);
+          ensureTextTables(id);
+          fastCollectCtx.textFlags[id] = 1;
+        }
+      }
+      for (const hook of HOOKS.keys()) {
+        const progId = store.textIds.get(`Program${hook}`);
+        if (progId !== undefined) {
+          ensureTextTables(progId);
+          fastCollectCtx.textFlags[progId] = 1;
+        }
+      }
+      const prefixRenameIds = hasMerged ? mergedIds : undefined;
+      for (let index = 0; index < prefixDefCount; index++) {
+        const definition = folded[index];
+        if (isDefinitionMerged(definition)) continue;
+        if (definition.code === undefined) {
+          const renamedText = unitsNames.renameText(rename(definition.text ?? ""));
+          fastCollectCtx.lengthUpperBound += 1 + renamedText.length;
+          const textWords = getTextWords({ ...definition, text: renamedText });
+          for (let wordIndex = 0; wordIndex < textWords.names.length; wordIndex++) {
+            addCollectedText(textWords.names[wordIndex]);
+          }
+          kept.push(textWords);
+          continue;
+        }
+        const seqStart = index === 0 ? 0 : sequenceEnds[index - 1];
+        const seqEnd = sequenceEnds[index];
+        for (let position = seqStart; position < seqEnd; position++) {
+          const sequence = prefixSequences[position];
+          const seqNode = sequenceNodes[position];
+          if (!isInlined(sequence)) {
+            nameSequence(seqNode, sequence);
+            const unitId = store.names[seqNode];
+            ensureTextTables(unitId);
+            fastCollectCtx.textFlags[unitId] |= 1;
+          }
+        }
+        const readStart = fastCollectCtx.readCount;
+        const words: NamedDefinition = {
+          definition,
+          names: emptyNames,
+          reads: emptyReads,
+          readStart,
+          readEnd: readStart,
+        };
+        fastCollectCtx.epoch++;
+        fastCollectCtx.renameIds = prefixRenameIds;
+        walker.walkCollectFast(definition.code, fastCollectCtx);
+        words.readEnd = fastCollectCtx.readCount;
+        kept.push(words);
+      }
+      const builtPrefixUnits = unitsNames.getDefinitions((name, code) => {
+        const readStart = fastCollectCtx.readCount;
+        const definition: CodeDefinition = { name, arity: 0, code };
+        const words: NamedDefinition = {
+          definition,
+          names: emptyNames,
+          reads: emptyReads,
+          readStart,
+          readEnd: readStart,
+        };
+        fastCollectCtx.epoch++;
+        fastCollectCtx.renameIds = undefined;
+        walker.walkCollectFast(code, fastCollectCtx);
+        words.readEnd = fastCollectCtx.readCount;
+        return words;
+      });
+      for (let i = 0; i < builtPrefixUnits.length; i++) {
+        prefixUnitsDefinitions.push(builtPrefixUnits[i]);
+      }
+      const extraTextCount = store.texts.length - initialTextCount;
+      const snapPrefixTextFlags = fastCollectCtx.textFlags.slice(0, prefixHint.textCount);
+      const snapExtraTextFlags = fastCollectCtx.textFlags.slice(
+        initialTextCount,
+        initialTextCount + extraTextCount,
+      );
+      const pDeltaNameList: number[] = [];
+      {
+        const sKinds = store.kinds;
+        const sNames = store.names;
+        for (let n = 0; n < prefixHint.storeSize; n++) {
+          if (sKinds[n] !== CODE_KINDS.Case && sNames[n] >= initialTextCount) {
+            pDeltaNameList.push(n);
+          }
+        }
+      }
+      const pDeltaOpList: number[] = [];
+      {
+        const sOps = store.operands;
+        for (let o = 0; o < prefixHint.operandSize; o++) {
+          if (sOps[o] >= origStoreSize) pDeltaOpList.push(o);
+        }
+      }
+      const extraKindsSlice = store.kinds.slice(origStoreSize, store.size);
+      const extraNamesSlice = store.names.slice(origStoreSize, store.size);
+      const extraOperandsSlice = store.operands.slice(origOpSize, store.operandSize);
+      const eDeltaNameList: number[] = [];
+      for (let i = 0; i < extraKindsSlice.length; i++) {
+        if (extraKindsSlice[i] !== CODE_KINDS.Case && extraNamesSlice[i] >= initialTextCount) {
+          eDeltaNameList.push(i);
+        }
+      }
+      const eDeltaOpList: number[] = [];
+      for (let i = 0; i < extraOperandsSlice.length; i++) {
+        if (extraOperandsSlice[i] >= origStoreSize) eDeltaOpList.push(i);
+      }
+      const snapReadBuf = fastCollectCtx.readBuf.slice(0, fastCollectCtx.readCount);
+      const rDeltaList: number[] = [];
+      for (let i = 0; i < snapReadBuf.length; i++) {
+        if (snapReadBuf[i] >= initialTextCount) rDeltaList.push(i);
+      }
+      const savedSnap: CompactPrefixSnapshot = {
+        prefixDefCount,
+        prefixSize: prefixHint.storeSize,
+        prefixOpSize: prefixHint.operandSize,
+        prefixTextCount: prefixHint.textCount,
+        origStoreSize,
+        origOpSize,
+        origTextCount: initialTextCount,
+        prefixKinds: store.kinds.slice(0, prefixHint.storeSize),
+        prefixPlacements: store.placements.slice(0, prefixHint.storeSize),
+        prefixNames: store.names.slice(0, prefixHint.storeSize),
+        prefixFirsts: store.firsts.slice(0, prefixHint.storeSize),
+        prefixCounts: store.counts.slice(0, prefixHint.storeSize),
+        prefixOperands: store.operands.slice(0, prefixHint.operandSize),
+        extraKinds: extraKindsSlice,
+        extraPlacements: store.placements.slice(origStoreSize, store.size),
+        extraNames: extraNamesSlice,
+        extraFirsts: store.firsts.slice(origStoreSize, store.size),
+        extraCounts: store.counts.slice(origStoreSize, store.size),
+        extraOperands: extraOperandsSlice,
+        extraTexts: store.texts.slice(initialTextCount),
+        prefixDeltaNameNodes: Int32Array.from(pDeltaNameList),
+        prefixDeltaOpIndices: Int32Array.from(pDeltaOpList),
+        extraDeltaNameNodes: Int32Array.from(eDeltaNameList),
+        extraDeltaOpIndices: Int32Array.from(eDeltaOpList),
+        readBufDeltaIndices: Int32Array.from(rDeltaList),
+        hasNonTlcNumber: store.hasNonTlcNumber,
+        shapesItems: shapes.items.slice(0, shapes.length),
+        shapesLength: shapes.length,
+        shapeTable: shapeTable.slice(),
+        shapeTableSize,
+        shapeHashes: shapeHashes.slice(0, shapeCount),
+        shapeStarts: shapeStarts.slice(0, shapeCount),
+        shapeEnds: shapeEnds.slice(0, shapeCount),
+        shapeNameIds: shapeNameIds.slice(0, shapeCount),
+        shapeNames: shapeNames.slice(0, shapeCount),
+        shapeCount,
+        mergedIds: mergedIds.slice(),
+        hasMerged,
+        textMerged: textMerged === undefined ? undefined : new Map(textMerged),
+        firsts: new Map(firsts),
+        foldedPrefix: folded.slice(0, prefixDefCount),
+        prefixTextDefs: prefixTextDefs ?? [],
+        unitsBase: unitsNames.snapshotBase(initialTextCount),
+        prefixUnitsDefs: builtPrefixUnits.map((item) => ({
+          name: item.definition.name,
+          codeOffset: item.definition.code! - origStoreSize,
+          readStart: item.readStart ?? 0,
+          readEnd: item.readEnd ?? 0,
+        })),
+        keptPrefix: kept.slice(),
+        readBuf: snapReadBuf,
+        prefixTextFlags: snapPrefixTextFlags,
+        extraTextFlags: snapExtraTextFlags,
+        collectedList: collectedList.slice(),
+        seenGlobalStrings: new Set(seenGlobalStrings),
+        lengthUpperBound: fastCollectCtx.lengthUpperBound,
+        runtimeViewCache: new WeakMap(),
+      };
+      saveCompactPrefixSnapshot(prefixHint.key, savedSnap);
+      activeSnap = savedSnap;
+      collectedNames.prefixSnap = savedSnap;
+      collectedNames.prefixCollectedCount = savedSnap.collectedList.length;
+    }
+    const keptPrefixCount = kept.length;
+    // Tail fold: prefixDefCount .. definitions.length - 1
+    for (let index = prefixDefCount; index < definitions.length; index++) {
+      folded[index] = foldDefinition(definitions[index]);
+      sequenceEnds[index] = sequenceNodes.length;
+    }
+    const tailSequences: UnitsSequence[] = [];
+    tailSequences.length = sequenceNodes.length - tailSeqStart;
+    for (let index = prefixDefCount; index < folded.length; index++) {
+      if (isDefinitionMerged(folded[index])) continue;
+      const seqStart = index === prefixDefCount ? tailSeqStart : sequenceEnds[index - 1];
+      const seqEnd = sequenceEnds[index];
+      for (let position = seqStart; position < seqEnd; position++) {
+        const node = sequenceNodes[position];
+        const sequence = unitsNames.getSequence(
+          store.kinds[node] === CODE_KINDS.Units
+            ? store.getName(node)
+            : Array.from({ length: store.counts[node] }, (_value, offset) =>
+                store.getName(store.getOperand(node, offset)),
+              ),
+        );
+        tailSequences[position - tailSeqStart] = sequence;
+        sequence.uses++;
+      }
+    }
+    for (let index = prefixDefCount; index < folded.length; index++) {
+      const definition = folded[index];
+      if (!isDefinitionMerged(definition)) {
+        const id =
+          definition.code !== undefined
+            ? store.names[definition.code]
+            : store.getTextId(definition.name);
+        ensureTextTables(id);
+        fastCollectCtx.textFlags[id] |= 1;
+      }
+    }
+    const renameIds = hasMerged ? mergedIds : undefined;
+    // Pre-compact IntlTable*/IntlShared*/IntlLearned* definitions BEFORE non-Intl tail defs assign
+    // Units* names so that Intl renamed texts stay byte-for-byte invariant across driver changes.
+    let precompactedIntlMap: Map<number, NamedDefinition> | undefined;
+    if (activeSnap !== undefined) {
+      const intlIndices: number[] = [];
+      for (let index = prefixDefCount; index < folded.length; index++) {
+        const def = folded[index];
+        if (
+          !isDefinitionMerged(def) &&
+          def.code === undefined &&
+          INTL_TEXT_DEF_NAME_RE.test(def.name)
+        ) {
+          intlIndices.push(index);
+        }
+      }
+      if (intlIndices.length > 0) {
+        const firstText = folded[intlIndices[0]].text ?? "";
+        const lastText = folded[intlIndices[intlIndices.length - 1]].text ?? "";
+        const blockKey = `${intlIndices.length}:${firstText.length}:${lastText.length}:${folded[intlIndices[0]].name}:${folded[intlIndices[intlIndices.length - 1]].name}`;
+        let snapBlocks = compactIntlBlockCache.get(activeSnap);
+        const cachedBlock = snapBlocks?.get(blockKey);
+        let blockHit = false;
+        if (cachedBlock !== undefined && cachedBlock.rawTexts.length === intlIndices.length) {
+          let textsMatch = true;
+          for (let k = 0; k < intlIndices.length; k++) {
+            if ((folded[intlIndices[k]].text ?? "") !== cachedBlock.rawTexts[k]) {
+              textsMatch = false;
+              break;
+            }
+          }
+          if (textsMatch && hasMerged) {
+            for (let k = 0; k < cachedBlock.nonUnitBaseNames.length; k++) {
+              if (lookupMergedName(cachedBlock.nonUnitBaseNames[k]) !== undefined) {
+                textsMatch = false;
+                break;
+              }
+            }
+          }
+          if (textsMatch) {
+            blockHit = true;
+            unitsNames.replayTailNamed(cachedBlock.newUnits, store);
+            for (let k = 0; k < cachedBlock.collectedTexts.length; k++) {
+              addCollectedText(cachedBlock.collectedTexts[k]);
+            }
+            fastCollectCtx.lengthUpperBound += cachedBlock.totalLengthUpperBound;
+            precompactedIntlMap = new Map();
+            for (let k = 0; k < intlIndices.length; k++) {
+              precompactedIntlMap.set(intlIndices[k], cachedBlock.items[k]);
+            }
+          }
+        }
+        if (!blockHit) {
+          const tailStart = unitsNames.getTailNamedCount();
+          const rawTexts: string[] = [];
+          const items: NamedDefinition[] = [];
+          const collectedSet = new Set<string>();
+          const nonUnitBaseSet = new Set<string>();
+          let totalLen = 0;
+          let allTemplated = true;
+          const builtMap = new Map<number, NamedDefinition>();
+          let perDefCache = compactIntlDefCache.get(activeSnap);
+          if (perDefCache === undefined) {
+            perDefCache = new Map();
+            compactIntlDefCache.set(activeSnap, perDefCache);
+          }
+          for (let k = 0; k < intlIndices.length; k++) {
+            const idx = intlIndices[k];
+            const definition = folded[idx];
+            const rawDefText = definition.text ?? "";
+            const cachedDef = perDefCache.get(rawDefText);
+            if (cachedDef !== undefined) {
+              let ok = true;
+              if (hasMerged) {
+                for (let i = 0; i < cachedDef.nonUnitBaseNames.length; i++) {
+                  if (lookupMergedName(cachedDef.nonUnitBaseNames[i]) !== undefined) {
+                    ok = false;
+                    break;
+                  }
+                }
+              }
+              if (ok) {
+                for (let i = 0; i < cachedDef.collectedTexts.length; i++) {
+                  const ct = cachedDef.collectedTexts[i];
+                  collectedSet.add(ct);
+                  addCollectedText(ct);
+                }
+                for (let i = 0; i < cachedDef.nonUnitBaseNames.length; i++) {
+                  nonUnitBaseSet.add(cachedDef.nonUnitBaseNames[i]);
+                }
+                totalLen += cachedDef.len;
+                fastCollectCtx.lengthUpperBound += cachedDef.len;
+                rawTexts.push(rawDefText);
+                items.push(cachedDef.item);
+                builtMap.set(idx, cachedDef.item);
+                continue;
+              }
+            }
+            const eqPos = rawDefText.indexOf(" ==");
+            if (eqPos === -1) {
+              allTemplated = false;
+              break;
+            }
+            const header = rawDefText.slice(0, eqPos + 3);
+            const tpl = getIntlBodyTemplate(rawDefText.slice(eqPos + 3));
+            let hasAnyMerged = false;
+            if (hasMerged) {
+              if (lookupMergedName(definition.name) !== undefined) {
+                hasAnyMerged = true;
+              } else {
+                for (let i = 0; i < tpl.bodyNames.length; i++) {
+                  if (lookupMergedName(tpl.bodyNames[i]) !== undefined) {
+                    hasAnyMerged = true;
+                    break;
+                  }
+                }
+              }
+            }
+            if (hasAnyMerged) {
+              allTemplated = false;
+              break;
+            }
+            const tailBeforeDef = unitsNames.getTailNamedCount();
+            const chunks = tpl.chunks;
+            const seqParts = tpl.seqParts;
+            let renamedText: string;
+            const reads = tpl.baseReads.slice();
+            const defCollected: string[] = [];
+            if (seqParts.length === 0) {
+              renamedText = rawDefText;
+            } else if (seqParts.length === 1) {
+              const found = unitsNames.getSequence(seqParts[0]);
+              const uName = unitsNames.getName(found);
+              if (found.nameId === -1) found.nameId = store.getTextId(uName);
+              else if (!store.textIds.has(uName)) store.textIds.set(uName, found.nameId);
+              renamedText = header + chunks[0] + uName + chunks[1];
+              reads.push(uName);
+              defCollected.push(uName);
+              collectedSet.add(uName);
+              addCollectedText(uName);
+            } else {
+              const outParts: string[] = Array.from({ length: seqParts.length * 2 + 2 });
+              outParts[0] = header;
+              outParts[1] = chunks[0];
+              const seenUnitNames = new Set<string>();
+              for (let i = 0; i < seqParts.length; i++) {
+                const found = unitsNames.getSequence(seqParts[i]);
+                const uName = unitsNames.getName(found);
+                if (found.nameId === -1) found.nameId = store.getTextId(uName);
+                else if (!store.textIds.has(uName)) store.textIds.set(uName, found.nameId);
+                outParts[i * 2 + 2] = uName;
+                outParts[i * 2 + 3] = chunks[i + 1];
+                if (!seenUnitNames.has(uName)) {
+                  seenUnitNames.add(uName);
+                  reads.push(uName);
+                  defCollected.push(uName);
+                  collectedSet.add(uName);
+                  addCollectedText(uName);
+                }
+              }
+              renamedText = outParts.join("");
+            }
+            const defNonUnitNames: string[] = [definition.name];
+            nonUnitBaseSet.add(definition.name);
+            defCollected.push(definition.name);
+            collectedSet.add(definition.name);
+            addCollectedText(definition.name);
+            for (let i = 0; i < tpl.bodyNames.length; i++) {
+              const bn = tpl.bodyNames[i];
+              defNonUnitNames.push(bn);
+              nonUnitBaseSet.add(bn);
+              defCollected.push(bn);
+              collectedSet.add(bn);
+              addCollectedText(bn);
+            }
+            const len = 1 + renamedText.length;
+            totalLen += len;
+            fastCollectCtx.lengthUpperBound += len;
+            const item: NamedDefinition = {
+              definition: { ...definition, text: renamedText },
+              names: emptyNames,
+              reads,
+            };
+            if (unitsNames.getTailNamedCount() === tailBeforeDef && perDefCache.size < 4096) {
+              perDefCache.set(rawDefText, {
+                item,
+                collectedTexts: defCollected,
+                nonUnitBaseNames: defNonUnitNames,
+                len,
+              });
+            }
+            rawTexts.push(rawDefText);
+            items.push(item);
+            builtMap.set(idx, item);
+          }
+          if (allTemplated) {
+            precompactedIntlMap = builtMap;
+            const newUnits = unitsNames.snapshotTailNamedFrom(tailStart);
+            if (snapBlocks === undefined) {
+              snapBlocks = new Map();
+              compactIntlBlockCache.set(activeSnap, snapBlocks);
+            }
+            if (snapBlocks.size >= 4) {
+              const oldest = snapBlocks.keys().next().value;
+              if (oldest !== undefined) snapBlocks.delete(oldest);
+            }
+            snapBlocks.set(blockKey, {
+              rawTexts,
+              items,
+              newUnits,
+              collectedTexts: [...collectedSet],
+              nonUnitBaseNames: [...nonUnitBaseSet],
+              totalLengthUpperBound: totalLen,
+            });
+          } else {
+            // Partial build before encountering a merged name: still keep already-built items.
+            precompactedIntlMap = builtMap;
+          }
+        }
+      }
+    }
+    for (let index = prefixDefCount; index < folded.length; index++) {
+      const definition = folded[index];
+      if (isDefinitionMerged(definition)) continue;
+      if (precompactedIntlMap !== undefined) {
+        const pre = precompactedIntlMap.get(index);
+        if (pre !== undefined) {
+          kept.push(pre);
+          continue;
+        }
+      }
+      if (definition.code === undefined) {
+        if (INTL_TEXT_DEF_NAME_RE.test(definition.name) && definition.text !== undefined) {
+          const rawDefText = definition.text;
+          const eqPos = rawDefText.indexOf(" ==");
+          if (eqPos > 0) {
+            const head = rawDefText.slice(0, eqPos + 3);
+            const tpl = getIntlBodyTemplate(rawDefText.slice(eqPos + 3));
+            let hasAnyMerged = hasMerged && lookupMergedName(definition.name) !== undefined;
+            if (hasMerged && !hasAnyMerged) {
+              for (let i = 0; i < tpl.bodyNames.length; i++) {
+                if (lookupMergedName(tpl.bodyNames[i]) !== undefined) {
+                  hasAnyMerged = true;
+                  break;
+                }
+              }
+            }
+            if (!hasAnyMerged) {
+              const chunks = tpl.chunks;
+              const seqParts = tpl.seqParts;
+              let renamedText = head + chunks[0];
+              const reads = tpl.baseReads.slice();
+              const seenUnitNames = new Set<string>();
+              for (let i = 0; i < seqParts.length; i++) {
+                const found = unitsNames.getSequence(seqParts[i]);
+                const uName = unitsNames.getName(found);
+                if (found.nameId === -1) found.nameId = store.getTextId(uName);
+                else if (!store.textIds.has(uName)) store.textIds.set(uName, found.nameId);
+                renamedText += uName + chunks[i + 1];
+                if (!seenUnitNames.has(uName)) {
+                  seenUnitNames.add(uName);
+                  reads.push(uName);
+                  addCollectedText(uName);
+                }
+              }
+              addCollectedText(definition.name);
+              for (let i = 0; i < tpl.bodyNames.length; i++) addCollectedText(tpl.bodyNames[i]);
+              fastCollectCtx.lengthUpperBound += 1 + renamedText.length;
+              kept.push({
+                definition: { ...definition, text: renamedText },
+                names: emptyNames,
+                reads,
+              });
+              continue;
+            }
+          }
+        }
+        const renamedText = unitsNames.renameText(rename(definition.text ?? ""));
+        fastCollectCtx.lengthUpperBound += 1 + renamedText.length;
+        const textWords = getTextWords({ ...definition, text: renamedText });
+        for (let wordIndex = 0; wordIndex < textWords.names.length; wordIndex++) {
+          addCollectedText(textWords.names[wordIndex]);
+        }
+        kept.push(textWords);
+        continue;
+      }
+      const seqStart = index === prefixDefCount ? tailSeqStart : sequenceEnds[index - 1];
+      const seqEnd = sequenceEnds[index];
+      for (let position = seqStart; position < seqEnd; position++) {
+        const sequence = tailSequences[position - tailSeqStart];
+        if (!isInlined(sequence)) {
+          const seqNode = sequenceNodes[position];
+          nameSequence(seqNode, sequence);
+          const unitId = store.names[seqNode];
+          ensureTextTables(unitId);
+          fastCollectCtx.textFlags[unitId] |= 1;
+        }
+      }
+      const readStart = fastCollectCtx.readCount;
+      const words: NamedDefinition = {
+        definition,
+        names: emptyNames,
+        reads: emptyReads,
+        readStart,
+        readEnd: readStart,
+      };
+      fastCollectCtx.epoch++;
+      fastCollectCtx.renameIds = renameIds;
+      walker.walkCollectFast(definition.code, fastCollectCtx);
+      words.readEnd = fastCollectCtx.readCount;
+      kept.push(words);
+    }
+    const tailUnitsDefinitions = unitsNames.getDefinitions((name, code) => {
+      const readStart = fastCollectCtx.readCount;
+      const definition: CodeDefinition = { name, arity: 0, code };
+      const words: NamedDefinition = {
+        definition,
+        names: emptyNames,
+        reads: emptyReads,
+        readStart,
+        readEnd: readStart,
+      };
+      fastCollectCtx.epoch++;
+      fastCollectCtx.renameIds = undefined;
+      walker.walkCollectFast(code, fastCollectCtx);
+      words.readEnd = fastCollectCtx.readCount;
+      return words;
+    }, prefixUnitsDefinitions.length);
+    const finalReadBuf = fastCollectCtx.readBuf;
+    for (let i = 0; i < prefixUnitsDefinitions.length; i++) {
+      prefixUnitsDefinitions[i].readIdsBuf = finalReadBuf;
+    }
+    for (let i = 0; i < tailUnitsDefinitions.length; i++) {
+      tailUnitsDefinitions[i].readIdsBuf = finalReadBuf;
+    }
+    for (let i = 0; i < kept.length; i++) {
+      if (kept[i].readStart !== undefined) kept[i].readIdsBuf = finalReadBuf;
+    }
+    collectedNames.lengthUpperBound = fastCollectCtx.lengthUpperBound;
+    collectedNames.promotedCount = 0;
+    collectedNames.prefixUnitsCount = prefixUnitsDefinitions.length;
+    collectedNames.totalUnitsCount = prefixUnitsDefinitions.length + tailUnitsDefinitions.length;
+    collectedNames.keptPrefixCount = keptPrefixCount;
+    return [...prefixUnitsDefinitions, ...tailUnitsDefinitions, ...kept];
+  }
+  store.materializeDeferredPrefix();
+  for (let index = 0; index < definitions.length; index++) {
+    folded[index] = foldDefinition(definitions[index]);
+    sequenceEnds[index] = sequenceNodes.length;
+  }
   const sequences: UnitsSequence[] = [];
   sequences.length = sequenceNodes.length;
   for (let index = 0; index < folded.length; index++) {
@@ -783,18 +2136,11 @@ export const compactCode = (
       sequence.uses++;
     }
   }
-  const nameSequence = (node: CodeNode, sequence: UnitsSequence) => {
-    if (store.kinds[node] === CODE_KINDS.Identifier) return;
-    if (sequence.nameId === -1) {
-      sequence.nameId = store.addUniqueTextId(unitsNames.getName(sequence));
-    }
-    store.kinds[node] = CODE_KINDS.Identifier;
-    store.placements[node] = INLINE_PLACEMENT;
-    store.names[node] = sequence.nameId;
-    store.counts[node] = 0;
-  };
   const renameIds = hasMerged ? mergedIds : undefined;
-  if (isRowsMoved) store.moveRows();
+  if (isRowsMoved) {
+    store.materializeDeferredPrefix();
+    store.moveRows();
+  }
   const kept: NamedDefinition[] = [];
   if (isRowsMoved) {
     let currentNames: string[] = [];
@@ -1044,6 +2390,46 @@ interface DefinitionBlock {
   recursive: Set<string>;
 }
 
+interface DefBlocksPrefixHint {
+  readonly key: string;
+  readonly prefixBlockCount: number;
+  readonly prefixUnitsCount: number;
+  readonly totalUnitsCount: number;
+  readonly keptPrefixCount: number;
+}
+
+interface DefBlocksPrefixSnapshot {
+  readonly prefixBlockCount: number;
+  readonly prefixUnitsCount: number;
+  readonly keptPrefixCount: number;
+  readonly blocks: readonly {
+    readonly refs: Int32Array;
+    readonly recursive: readonly string[];
+  }[];
+  readonly placedPrefixUnits: Uint8Array;
+  readonly placedKeptPrefix: Uint8Array;
+}
+
+const MAX_DEF_BLOCKS_PREFIX_CACHE = 8;
+const defBlocksPrefixCache = new Map<string, DefBlocksPrefixSnapshot>();
+
+const getDefBlocksPrefixSnapshot = (key: string): DefBlocksPrefixSnapshot | undefined => {
+  const hit = defBlocksPrefixCache.get(key);
+  if (hit !== undefined) {
+    defBlocksPrefixCache.delete(key);
+    defBlocksPrefixCache.set(key, hit);
+  }
+  return hit;
+};
+
+const saveDefBlocksPrefixSnapshot = (key: string, snapshot: DefBlocksPrefixSnapshot) => {
+  if (defBlocksPrefixCache.size >= MAX_DEF_BLOCKS_PREFIX_CACHE) {
+    const oldest = defBlocksPrefixCache.keys().next().value;
+    if (oldest !== undefined) defBlocksPrefixCache.delete(oldest);
+  }
+  defBlocksPrefixCache.set(key, snapshot);
+};
+
 const getDefinitionBlocks = (
   definitions: readonly NamedDefinition[],
   blockCount: number,
@@ -1052,10 +2438,60 @@ const getDefinitionBlocks = (
     blocks: Int32Array,
     rankPositions: Int32Array,
   ) => void,
+  prefixHint?: DefBlocksPrefixHint,
 ) => {
   const count = definitions.length;
   const store = getCodeStore();
   const textIds = store.textIds;
+  if (prefixHint !== undefined && prefixHint.prefixBlockCount > 0) {
+    const snap = getDefBlocksPrefixSnapshot(prefixHint.key);
+    if (
+      snap !== undefined &&
+      snap.prefixBlockCount === prefixHint.prefixBlockCount &&
+      snap.prefixUnitsCount === prefixHint.prefixUnitsCount &&
+      snap.keptPrefixCount === prefixHint.keptPrefixCount
+    ) {
+      const pUnits = prefixHint.prefixUnitsCount;
+      const tUnits = prefixHint.totalUnitsCount;
+      const kPrefix = prefixHint.keptPrefixCount;
+      const pBlocks = prefixHint.prefixBlockCount;
+      const result = Array.from({ length: blockCount + 1 }, (): DefinitionBlock => ({
+        sorted: [],
+        recursive: new Set(),
+      }));
+      for (let b = 0; b < pBlocks; b++) {
+        const snapBlock = snap.blocks[b];
+        const refs = snapBlock.refs;
+        const sorted: CodeDefinition[] = Array.from({ length: refs.length });
+        for (let i = 0; i < refs.length; i++) {
+          const r = refs[i];
+          sorted[i] =
+            r >= 0 ? definitions[r].definition : definitions[tUnits + (-r - 1)].definition;
+        }
+        result[b] = { sorted, recursive: new Set(snapBlock.recursive) };
+      }
+      const tailDefs: NamedDefinition[] = [];
+      for (let i = 0; i < pUnits; i++) {
+        if (snap.placedPrefixUnits[i] === 0) tailDefs.push(definitions[i]);
+      }
+      for (let i = pUnits; i < tUnits; i++) tailDefs.push(definitions[i]);
+      for (let i = 0; i < kPrefix; i++) {
+        if (snap.placedKeptPrefix[i] === 0) tailDefs.push(definitions[tUnits + i]);
+      }
+      for (let i = tUnits + kPrefix; i < count; i++) tailDefs.push(definitions[i]);
+      const tailBlocks = getDefinitionBlocks(tailDefs, blockCount, fillRanks);
+      for (let b = 0; b < pBlocks; b++) {
+        if (tailBlocks[b].sorted.length > 0) {
+          for (let i = 0; i < tailBlocks[b].sorted.length; i++) {
+            result[b].sorted.push(tailBlocks[b].sorted[i]);
+          }
+          for (const rec of tailBlocks[b].recursive) result[b].recursive.add(rec);
+        }
+      }
+      for (let b = pBlocks; b <= blockCount; b++) result[b] = tailBlocks[b];
+      return result;
+    }
+  }
   const defIndexByTextId = new Int32Array(store.texts.length);
   defIndexByTextId.fill(-1);
   let fallbackIndexes: Map<string, number> | undefined;
@@ -1236,6 +2672,45 @@ const getDefinitionBlocks = (
       stack[sp] = read;
       positions[sp] = readStarts[read];
       sp++;
+    }
+  }
+  if (prefixHint !== undefined && prefixHint.prefixBlockCount > 0) {
+    const pUnits = prefixHint.prefixUnitsCount;
+    const tUnits = prefixHint.totalUnitsCount;
+    const kPrefix = prefixHint.keptPrefixCount;
+    const pBlocks = prefixHint.prefixBlockCount;
+    const placedPrefixUnits = new Uint8Array(pUnits);
+    const placedKeptPrefix = new Uint8Array(kPrefix);
+    const defToIdx = new Map<CodeDefinition, number>();
+    for (let i = 0; i < pUnits; i++) defToIdx.set(definitions[i].definition, i);
+    for (let i = 0; i < kPrefix; i++) defToIdx.set(definitions[tUnits + i].definition, -(i + 1));
+    const snapBlocks: { readonly refs: Int32Array; readonly recursive: readonly string[] }[] = [];
+    let allPrefixOnly = true;
+    for (let b = 0; b < pBlocks; b++) {
+      const sorted = result[b].sorted;
+      const refs = new Int32Array(sorted.length);
+      for (let i = 0; i < sorted.length; i++) {
+        const r = defToIdx.get(sorted[i]);
+        if (r === undefined) {
+          allPrefixOnly = false;
+          break;
+        }
+        refs[i] = r;
+        if (r >= 0) placedPrefixUnits[r] = 1;
+        else placedKeptPrefix[-r - 1] = 1;
+      }
+      if (!allPrefixOnly) break;
+      snapBlocks.push({ refs, recursive: [...result[b].recursive] });
+    }
+    if (allPrefixOnly) {
+      saveDefBlocksPrefixSnapshot(prefixHint.key, {
+        prefixBlockCount: pBlocks,
+        prefixUnitsCount: pUnits,
+        keptPrefixCount: kPrefix,
+        blocks: snapBlocks,
+        placedPrefixUnits,
+        placedKeptPrefix,
+      });
     }
   }
   return result;
@@ -2645,6 +4120,49 @@ export const rejectModuleEntry = (
     }
   });
 
+const MAX_GLOBAL_TEXT_HASH_CACHE = 1024;
+const globalTextHashCache = new Map<string, { readonly text: string; readonly hash: string }>();
+const MAX_STUB_LITERAL_CACHE = 4096;
+const stubLiteralCache = new Map<string, ts.StringLiteral>();
+const getCachedStubLiteral = (
+  path: string,
+  spec: string,
+  isRequire: boolean,
+): ts.StringLiteral | undefined => {
+  const key = `${path}\0${isRequire ? 1 : 0}\0${spec}`;
+  const cached = stubLiteralCache.get(key);
+  if (cached !== undefined) return cached;
+  const stub = ts.createSourceFile(
+    path,
+    isRequire ? `require(${JSON.stringify(spec)})` : `import ${JSON.stringify(spec)}`,
+    ts.ScriptTarget.ESNext,
+    true,
+  );
+  const stmt = stub.statements[0];
+  const literal = isRequire
+    ? isExpressionStatement(stmt) &&
+      isCallExpression(stmt.expression) &&
+      isStringLiteral(stmt.expression.arguments[0])
+      ? stmt.expression.arguments[0]
+      : undefined
+    : isImportDeclaration(stmt) && isStringLiteral(stmt.moduleSpecifier)
+      ? stmt.moduleSpecifier
+      : undefined;
+  if (literal !== undefined) {
+    if (stubLiteralCache.size >= MAX_STUB_LITERAL_CACHE) {
+      const oldest = stubLiteralCache.keys().next().value;
+      if (oldest !== undefined) stubLiteralCache.delete(oldest);
+    }
+    stubLiteralCache.set(key, literal);
+  }
+  return literal;
+};
+const MAX_NODE_MODULES_REL_RESOLVE_CACHE = 4096;
+const nodeModulesRelResolveCache = new Map<
+  string,
+  { readonly file: string; readonly realFile: string }
+>();
+
 const loadFiles = (
   source: string,
   fileName: string,
@@ -2665,9 +4183,37 @@ const loadFiles = (
   const getRawTextHash = (path: string, text: string): string => {
     const cached = textHashCache.get(path);
     if (cached !== undefined) return cached;
+    const globalHit = globalTextHashCache.get(path);
+    if (globalHit !== undefined && globalHit.text === text) {
+      textHashCache.set(path, globalHit.hash);
+      return globalHit.hash;
+    }
     const hashed = hashString(text);
     textHashCache.set(path, hashed);
+    if (globalTextHashCache.size >= MAX_GLOBAL_TEXT_HASH_CACHE) {
+      const oldest = globalTextHashCache.keys().next().value;
+      if (oldest !== undefined) globalTextHashCache.delete(oldest);
+    }
+    globalTextHashCache.set(path, { text, hash: hashed });
     return hashed;
+  };
+  const dirFormatCache = new Map<string, "commonjs" | "module" | undefined>();
+  const getCachedStaticModuleFormat = (path: string): "commonjs" | "module" | undefined => {
+    if (path.endsWith(".mjs") || path.endsWith(".mts")) return "module";
+    if (path.endsWith(".cjs") || path.endsWith(".cts")) return "commonjs";
+    const slash = path.lastIndexOf("/");
+    const dir = slash === -1 ? "" : path.slice(0, slash);
+    if (dirFormatCache.has(dir)) return dirFormatCache.get(dir);
+    const fmt = getStaticModuleFormat(path, system);
+    dirFormatCache.set(dir, fmt);
+    return fmt;
+  };
+  const typelessManifestCache = new Map<string, string | undefined>();
+  const getCachedTypelessManifest = (target: string, targetText: string): string | undefined => {
+    if (typelessManifestCache.has(target)) return typelessManifestCache.get(target);
+    const m = getTypelessManifest(target, targetText, system);
+    typelessManifestCache.set(target, m);
+    return m;
   };
   const kindCache = new Map<string, "commonjs" | "module">();
   const moduleSyntaxCache = new Map<string, boolean>();
@@ -2762,24 +4308,38 @@ const loadFiles = (
   }
   const resolveModule = createModuleResolver(fileName, system);
   const resolve = (literal: ts.StringLiteralLike) => {
-    const resolved = resolveModule(
-      literal,
+    const isReq =
       isCallExpression(literal.parent) &&
-        isIdentifier(literal.parent.expression) &&
-        literal.parent.expression.text === "require",
-    );
-    const typed = resolved.file === undefined ? undefined : getTypedFile(literal, fileName, system);
-    if (
-      resolved.file !== undefined &&
-      typed !== undefined &&
-      getRealPath(resolved.file) !== getRealPath(typed)
-    ) {
-      throw new TlaTypeScriptError(
-        "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
-        literal,
-      );
+      isIdentifier(literal.parent.expression) &&
+      literal.parent.expression.text === "require";
+    const sfFileName = literal.getSourceFile().fileName;
+    const specText = literal.text;
+    const isFastNmRel =
+      !isReq &&
+      (sfFileName.includes("/node_modules/") || sfFileName.startsWith("node_modules/")) &&
+      (specText.startsWith("./") || specText.startsWith("../")) &&
+      /\.(?:[cm]?[jt]sx?|json)$/.test(specText);
+    const fastKey = isFastNmRel ? `${sfFileName}\0${specText}` : undefined;
+    if (fastKey !== undefined) {
+      const hit = nodeModulesRelResolveCache.get(fastKey);
+      if (
+        hit !== undefined &&
+        system.fileExists(hit.file) &&
+        getRealPath(hit.file) === hit.realFile
+      ) {
+        return hit.file;
+      }
     }
-    return resolved.file;
+    const file = resolveTypedModule(resolveModule, literal, isReq, fileName, system);
+    if (file === undefined) return undefined;
+    if (fastKey !== undefined) {
+      if (nodeModulesRelResolveCache.size >= MAX_NODE_MODULES_REL_RESOLVE_CACHE) {
+        const oldest = nodeModulesRelResolveCache.keys().next().value;
+        if (oldest !== undefined) nodeModulesRelResolveCache.delete(oldest);
+      }
+      nodeModulesRelResolveCache.set(fastKey, { file, realFile: getRealPath(file) });
+    }
+    return file;
   };
   const getRealPath = (path: string) => system.realpath(system.resolvePath(path));
   const entry = system.fileExists(fileName) ? getRealPath(fileName) : fileName;
@@ -2876,7 +4436,7 @@ const loadFiles = (
             ? "module"
             : host.isTest262Host === true
               ? "module"
-              : (getStaticModuleFormat(path, system) ?? "auto");
+              : (getCachedStaticModuleFormat(path) ?? "auto");
       rawTextHash = getRawTextHash(path, text);
       metaKey = computeFileMetaKey(formatHint, path, rawTextHash, nodeEnv);
       const cachedMeta = getValidMeta(path, text, formatHint);
@@ -2970,22 +4530,7 @@ const loadFiles = (
         const entrySpec = meta.specifiers[i];
         const spec = entrySpec.text;
         const isRequire = entrySpec.isRequire;
-        const stub = ts.createSourceFile(
-          path,
-          isRequire ? `require(${JSON.stringify(spec)})` : `import ${JSON.stringify(spec)}`,
-          ts.ScriptTarget.ESNext,
-          true,
-        );
-        const stmt = stub.statements[0];
-        const literal = isRequire
-          ? isExpressionStatement(stmt) &&
-            isCallExpression(stmt.expression) &&
-            isStringLiteral(stmt.expression.arguments[0])
-            ? stmt.expression.arguments[0]
-            : undefined
-          : isImportDeclaration(stmt) && isStringLiteral(stmt.moduleSpecifier)
-            ? stmt.moduleSpecifier
-            : undefined;
+        const literal = getCachedStubLiteral(path, spec, isRequire);
         if (literal === undefined) {
           canUseFastPath = false;
           break;
@@ -3039,7 +4584,7 @@ const loadFiles = (
           continue;
         }
         if (!isRequire && targetText !== undefined && !facades.has(path)) {
-          const manifest = getTypelessManifest(target, targetText, system);
+          const manifest = getCachedTypelessManifest(target, targetText);
           if (manifest !== undefined && manifest !== entryManifest) {
             canUseFastPath = false;
             break;
@@ -3489,6 +5034,7 @@ const loadFiles = (
       cjsExports: cjs?.exports ?? [],
       cjsReexports: cjs?.reexports ?? [],
       envReads: pending.envReads,
+      intlLiteralsJson: serializeFileLiterals(file.sourceFile, file.rawTextHash),
     };
     file.cachedMeta = meta;
     saveParsedFileMeta(pending.metaKey, meta);
@@ -3619,8 +5165,19 @@ const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => 
     [] key = "language" -> ${getUnitsOf(host.language)}`;
 };
 
+const parseDateStringsCache = new Map<string, readonly string[]>();
+const MAX_PARSE_DATE_CACHE = 1024;
+
+const extractParseDateStrings = (text: string): string[] => {
+  const out = new Set<string>();
+  for (const match of text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)) {
+    out.add(match[2]);
+  }
+  return [...out];
+};
+
 const getHostParseDate = (
-  text: string,
+  inputs: readonly { cacheKey?: string; getText: () => string }[],
   words: ReadonlySet<string>,
   realm: HostRealm,
 ): Pick<CodeDefinition, "code" | "text"> => {
@@ -3628,12 +5185,25 @@ const getHostParseDate = (
   if (!words.has("Date") || parseDate === undefined) {
     return { text: "HostParseDate(u) == [found |-> FALSE]" };
   }
-  const strings = new Set([
-    ...[...text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)].map((match) => match[2]),
-    "[object Object]",
-    ...STRING_VALUES,
-    ...DATE_VALUES,
-  ]);
+  const strings = new Set<string>(["[object Object]", ...STRING_VALUES, ...DATE_VALUES]);
+  for (let i = 0; i < inputs.length; i++) {
+    const item = inputs[i];
+    if (item.cacheKey !== undefined) {
+      let cached = parseDateStringsCache.get(item.cacheKey);
+      if (cached === undefined) {
+        cached = extractParseDateStrings(item.getText());
+        if (parseDateStringsCache.size >= MAX_PARSE_DATE_CACHE) {
+          const oldest = parseDateStringsCache.keys().next().value;
+          if (oldest !== undefined) parseDateStringsCache.delete(oldest);
+        }
+        parseDateStringsCache.set(item.cacheKey, cached);
+      }
+      for (let j = 0; j < cached.length; j++) strings.add(cached[j]);
+    } else {
+      const extracted = extractParseDateStrings(item.getText());
+      for (let j = 0; j < extracted.length; j++) strings.add(extracted[j]);
+    }
+  }
   return {
     code: defineOperator(
       "HostParseDate",
@@ -3687,7 +5257,8 @@ const checkReferenceLayout = (
       ? "the words of its definitions"
       : laidOut.length !== reference.length || laidOut.getText() !== reference.getText()
         ? "its text"
-        : JSON.stringify(laidOut.texts) !== JSON.stringify(reference.texts)
+        : JSON.stringify([laidOut.texts.parsed, laidOut.texts.strings]) !==
+            JSON.stringify([reference.texts.parsed, reference.texts.strings])
           ? "the texts it adds to TLC's order of strings"
           : definitions.length !== referenceDefinitions.length
             ? "its definitions"
@@ -3962,7 +5533,12 @@ export const compileToJsTla = (
             cachedImage =
               nextParts === found.parts
                 ? found
-                : { ...found, parts: nextParts, stringModuleBytes: undefined };
+                : {
+                    ...found,
+                    parts: nextParts,
+                    stringModuleBytes: undefined,
+                    stringModule: undefined,
+                  };
             cachedEntryCache =
               programImageKey === undefined
                 ? undefined
@@ -4002,25 +5578,6 @@ export const compileToJsTla = (
       ]),
       { hasFrameLocals: !isRunningAgents },
     );
-    const findTimerValue = (node: ts.Node): ts.Node | undefined =>
-      isIdentifier(node) &&
-      node.text === "setTimeout" &&
-      !(
-        isCallExpression(node.parent) &&
-        node.parent.expression === node &&
-        isExpressionStatement(node.parent.parent)
-      ) &&
-      !(
-        (isPropertyAccessExpression(node.parent) ||
-          isPropertyAssignment(node.parent) ||
-          isPropertyDeclaration(node.parent) ||
-          isPropertySignature(node.parent) ||
-          isMethodDeclaration(node.parent) ||
-          isMethodSignature(node.parent)) &&
-        node.parent.name === node
-      )
-        ? node
-        : forEachChild(node, findTimerValue);
     const timerValue =
       !isModule && specialized.identifiers.has("setTimeout")
         ? loaded
@@ -4053,6 +5610,8 @@ export const compileToJsTla = (
       programImageKey,
       cachedImage.stringModuleBytes,
       cachedImage.treeNameIndex,
+      undefined,
+      cachedImage.stringModule,
     );
     const view = runtime.getView(cachedImage.viewNames, cachedImage.leafNames);
     return {
@@ -4197,11 +5756,16 @@ export const compileToJsTla = (
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const getFileText = (file: ProgramFile) => file.rawText ?? file.sourceFile.text;
+  const fileTextInputs = files.map((file) => ({
+    cacheKey: file.rawTextHash,
+    getText: () => getFileText(file),
+  }));
   let joinedFileText: string | undefined;
   const getJoinedFileText = () => (joinedFileText ??= files.map(getFileText).join("\n"));
   const intl = getHostIntl(
     files.map((file) => ({
       cacheKey: file.rawTextHash,
+      precomputedLiteralsJson: file.cachedMeta?.intlLiteralsJson,
       getSourceFile: () => {
         if (file.ensureSourceFile !== undefined) {
           file.sourceFile = file.ensureSourceFile();
@@ -4230,14 +5794,17 @@ export const compileToJsTla = (
           : /\btimeZone\b/.test(file.sourceFile.text),
       )
         ? getHostIntlDataSync().getHostTimeZone(
-            [
-              ...files.map(getFileText),
-              ...(typeof model.steps === "string"
-                ? [...model.steps.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((found) =>
-                    JSON.stringify(found[1]),
-                  )
-                : []),
-            ].join("\n"),
+            typeof model.steps === "string"
+              ? [
+                  ...fileTextInputs,
+                  {
+                    getText: () =>
+                      [...model.steps.toString().matchAll(/"((?:[^"\\\n]|\\.)*)"/g)]
+                        .map((found) => JSON.stringify(found[1]))
+                        .join("\n"),
+                  },
+                ]
+              : fileTextInputs,
             runtime.realm,
           )
         : { text: `HostTimeZone(key) == [found |-> "unknown"]` }),
@@ -4261,7 +5828,7 @@ export const compileToJsTla = (
     {
       name: "HostParseDate",
       arity: 1,
-      ...getHostParseDate(getJoinedFileText(), words, runtime.realm),
+      ...getHostParseDate(fileTextInputs, words, runtime.realm),
     },
     ...intl.definitions,
     ...(words.has("Temporal")
@@ -4282,7 +5849,7 @@ export const compileToJsTla = (
       name: "HostLocale",
       arity: 1,
       ...getHostLocale(
-        getJoinedFileText(),
+        fileTextInputs,
         words,
         intl.strings,
         intl.literals,
@@ -4395,11 +5962,20 @@ export const compileToJsTla = (
                 tree: materializeDefinition(store, definition.code),
               },
         );
+  const suspendPrefixHint =
+    referenceTrees === undefined &&
+    program.prefixKey !== undefined &&
+    program.prefixDefCount !== undefined &&
+    program.prefixDefCount > 100 &&
+    suspendingCalls.size === 0
+      ? { key: program.prefixKey, defCount: program.prefixDefCount }
+      : undefined;
   const suspension = suspendDefinitions(
     [...program.definitions, ...hostDefinitions],
     runtime.resumableSteps,
     program.loopNames,
     suspendingCalls,
+    suspendPrefixHint,
   );
   const suspended = suspension.definitions;
   const getDefinitionFiles = () =>
@@ -4430,6 +6006,7 @@ export const compileToJsTla = (
     );
   };
   if (store.size * CHARACTERS_PER_NODE > mostCharacters) {
+    store.materializeDeferredPrefix();
     const leastLengths = getLeastLengths(suspended);
     const least = leastLengths.reduce((total, size) => total + size, -1);
     if (least > mostCharacters) {
@@ -4455,14 +6032,40 @@ export const compileToJsTla = (
   }
   const collectedNames: CollectedNames | undefined =
     referenceTrees === undefined ? { list: [], add: () => {} } : undefined;
-  const named = compactCode(suspended, referenceTrees !== undefined, collectedNames);
-  const definitions = named.map((item) => item.definition);
+  const compactPrefixHint: CompactPrefixHint | undefined =
+    referenceTrees === undefined &&
+    program.prefixKey !== undefined &&
+    program.prefixStoreSize !== undefined &&
+    program.prefixOperandSize !== undefined &&
+    program.prefixTextCount !== undefined &&
+    suspension.prefixDefCount > 100 &&
+    suspendingCalls.size === 0
+      ? {
+          key: program.prefixKey,
+          defCount: suspension.prefixDefCount,
+          storeSize: program.prefixStoreSize,
+          operandSize: program.prefixOperandSize,
+          textCount: program.prefixTextCount,
+        }
+      : undefined;
+  const compactUnitsBaseTextId = store.texts.length;
+  const named = compactCode(
+    suspended,
+    referenceTrees !== undefined,
+    collectedNames,
+    compactPrefixHint,
+  );
   const bound =
     collectedNames?.lengthUpperBound !== undefined &&
     collectedNames.lengthUpperBound <= mostCharacters
       ? collectedNames.lengthUpperBound
-      : getStoredLengthUpperBound(store, definitions, mostCharacters);
+      : getStoredLengthUpperBound(
+          store,
+          named.map((item) => item.definition),
+          mostCharacters,
+        );
   if (bound > mostCharacters) {
+    const definitions = named.map((item) => item.definition);
     const sizes = definitions.map(
       (definition) =>
         1 +
@@ -4517,8 +6120,8 @@ export const compileToJsTla = (
   }
   const seenDefFallback = new Set<string>();
   let twice: string | undefined;
-  for (let index = 0; index < definitions.length; index++) {
-    const definition = definitions[index];
+  for (let index = 0; index < named.length; index++) {
+    const definition = named[index].definition;
     const name = definition.name;
     if (definition.code !== undefined) {
       const id = store.names[definition.code];
@@ -4558,9 +6161,11 @@ export const compileToJsTla = (
     if (id !== undefined) seenDefBits[id >>> 5] |= 1 << (id & 31);
     else seenDefFallback.add(name);
   };
+  const cachedStepsAnalysis = getCachedStepsAnalysis(steps);
   if (twice === undefined) {
-    for (const match of steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)) {
-      const name = match[1];
+    const defNames = cachedStepsAnalysis.defNames;
+    for (let i = 0; i < defNames.length; i++) {
+      const name = defNames[i];
       if (hasSeenDef(name) || runtime.names.has(name)) {
         twice = name;
         break;
@@ -4573,12 +6178,8 @@ export const compileToJsTla = (
       `tla-ts can't name ${twice} in TLA+, which the program's spec defines twice or its runtime declares`,
     );
   }
-  const stepDefinitions = new Map(
-    [...steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)]
-      .toReversed()
-      .map((match) => [match[1], match.index] as const),
-  );
-  const rebound = getBindings(steps).find(
+  const stepDefinitions = cachedStepsAnalysis.stepDefinitions;
+  const rebound = cachedStepsAnalysis.bindings.find(
     (binding) =>
       runtime.names.has(binding.name) ||
       (hasSeenDef(binding.name) && !stepDefinitions.has(binding.name)) ||
@@ -4601,9 +6202,33 @@ export const compileToJsTla = (
     rawViewNames = [...names];
   }
   const viewNames: string[] = [];
-  for (let i = 0; i < rawViewNames.length; i++) {
-    const name = rawViewNames[i];
-    if (runtime.names.has(name)) viewNames.push(name);
+  const prefixSnapForView = collectedNames?.prefixSnap;
+  const prefixCollectedCount = collectedNames?.prefixCollectedCount ?? 0;
+  if (
+    prefixSnapForView !== undefined &&
+    prefixCollectedCount > 0 &&
+    prefixCollectedCount <= rawViewNames.length
+  ) {
+    let cachedPrefixView = prefixSnapForView.runtimeViewCache.get(runtime.names);
+    if (cachedPrefixView === undefined) {
+      const hits: string[] = [];
+      for (let i = 0; i < prefixCollectedCount; i++) {
+        const name = rawViewNames[i];
+        if (runtime.names.has(name)) hits.push(name);
+      }
+      cachedPrefixView = hits;
+      prefixSnapForView.runtimeViewCache.set(runtime.names, cachedPrefixView);
+    }
+    for (let i = 0; i < cachedPrefixView.length; i++) viewNames.push(cachedPrefixView[i]);
+    for (let i = prefixCollectedCount; i < rawViewNames.length; i++) {
+      const name = rawViewNames[i];
+      if (runtime.names.has(name)) viewNames.push(name);
+    }
+  } else {
+    for (let i = 0; i < rawViewNames.length; i++) {
+      const name = rawViewNames[i];
+      if (runtime.names.has(name)) viewNames.push(name);
+    }
   }
   const view = runtime.getView(
     viewNames,
@@ -4611,7 +6236,7 @@ export const compileToJsTla = (
   );
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
-  const moduleBlocks = getModuleBlocks(files, compiled.moduleKeys);
+  const moduleBlocks = getModuleBlocks(files, compiled.moduleKeys, program.prefixFileMask);
   const fileCount = files.length;
   const glueBlock = moduleBlocks.length;
   let totalRankedFiles = 0;
@@ -4719,11 +6344,89 @@ export const compileToJsTla = (
     out.length = cursor;
     return out;
   };
-  const parts = getParts(
-    getDefinitionBlocks(named, moduleBlocks.length, fillStoredRanks),
-    (definition) => definition.code,
+  let prefixBlockCount = 0;
+  if (
+    referenceTrees === undefined &&
+    program.prefixKey !== undefined &&
+    program.prefixDefCount !== undefined &&
+    program.prefixDefCount > 100 &&
+    program.prefixFileMask !== undefined &&
+    suspendingCalls.size === 0 &&
+    collectedNames?.promotedCount === 0
+  ) {
+    while (prefixBlockCount < moduleBlocks.length) {
+      const blockFiles = moduleBlocks[prefixBlockCount];
+      let allPrefix = true;
+      for (let i = 0; i < blockFiles.length; i++) {
+        if (program.prefixFileMask[blockFiles[i]] !== 1) {
+          allPrefix = false;
+          break;
+        }
+      }
+      if (!allPrefix) break;
+      prefixBlockCount++;
+    }
+  }
+  const defBlocksHint: DefBlocksPrefixHint | undefined =
+    prefixBlockCount > 0 &&
+    program.prefixKey !== undefined &&
+    collectedNames?.prefixUnitsCount !== undefined &&
+    collectedNames.totalUnitsCount !== undefined &&
+    collectedNames.keptPrefixCount !== undefined
+      ? {
+          key: program.prefixKey,
+          prefixBlockCount,
+          prefixUnitsCount: collectedNames.prefixUnitsCount,
+          totalUnitsCount: collectedNames.totalUnitsCount,
+          keptPrefixCount: collectedNames.keptPrefixCount,
+        }
+      : undefined;
+  const definitionBlocks = getDefinitionBlocks(
+    named,
+    moduleBlocks.length,
+    fillStoredRanks,
+    defBlocksHint,
   );
-  const code = layOutProgramCode(parts, programImageKey);
+  const parts = getParts(definitionBlocks, (definition) => definition.code);
+  let layoutPrefixHint:
+    | {
+        key: string;
+        startPart: number;
+        endPart: number;
+        textCount: number;
+        unitsBaseTextId: number;
+        storeSize: number;
+      }
+    | undefined;
+  if (
+    prefixBlockCount > 0 &&
+    program.prefixKey !== undefined &&
+    program.prefixTextCount !== undefined &&
+    program.prefixStoreSize !== undefined
+  ) {
+    const startPart = 2 + program.bases.length;
+    let endPart = startPart;
+    for (let b = 0; b < prefixBlockCount; b++) {
+      endPart += definitionBlocks[b].sorted.length + definitionBlocks[b].recursive.size;
+    }
+    if (endPart > startPart + 100) {
+      layoutPrefixHint = {
+        key: program.prefixKey,
+        startPart,
+        endPart,
+        textCount: program.prefixTextCount,
+        unitsBaseTextId: compactUnitsBaseTextId,
+        storeSize: program.prefixStoreSize,
+      };
+    }
+  }
+  const diskCacheEnabled = isDiskUnitCacheEnabled();
+  const code = layOutProgramCode(
+    parts,
+    programImageKey,
+    layoutPrefixHint,
+    programImageKey === undefined || !diskCacheEnabled,
+  );
   const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(
@@ -4770,41 +6473,45 @@ export const compileToJsTla = (
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
   if (programImageKey !== undefined && code.programCode.layout !== undefined) {
     const savedEnvReads = [...recordedEnvReads.entries()];
-    const encodedStringGraph = encodeGraph(code.laidOut.stringModule);
-    const converted = convertStreamToBinary(
-      encodedStringGraph.stream,
-      encodedStringGraph.tables[3],
-      encodedStringGraph.tables[5],
-    );
-    const binaryTables = encodedStringGraph.tables.slice() as typeof encodedStringGraph.tables;
-    if (converted.starts !== undefined) binaryTables[3] = converted.starts;
-    if (converted.lazyStarts !== undefined) binaryTables[5] = converted.lazyStarts;
-    const headerBytes = new TextEncoder().encode(
-      JSON.stringify({
-        tables: binaryTables,
-        stream: "",
-        ...(encodedStringGraph.bytes === undefined ? {} : { bytes: encodedStringGraph.bytes }),
-      }),
-    );
-    const stringModuleBytes = new Uint8Array(
-      4 + headerBytes.byteLength + converted.bytes.byteLength,
-    );
-    new DataView(stringModuleBytes.buffer).setInt32(0, headerBytes.byteLength, true);
-    stringModuleBytes.set(headerBytes, 4);
-    stringModuleBytes.set(converted.bytes, 4 + headerBytes.byteLength);
     const stringModule = code.laidOut.stringModule;
-    const smDefs = stringModule.definitions;
-    const extraDefLines = new Int32Array(smDefs.length);
-    // eslint-disable-next-line unicorn/no-new-array
-    const extraDefNames = new Array<string>(smDefs.length);
-    for (let i = 0; i < smDefs.length; i++) {
-      extraDefLines[i] = smDefs[i].location.line;
-      extraDefNames[i] = smDefs[i].name;
-    }
-    const smUnits = stringModule.units;
-    const extraUnitLines = new Int32Array(smUnits.length);
-    for (let i = 0; i < smUnits.length; i++) {
-      extraUnitLines[i] = getModuleUnitLocation(smUnits[i]).line;
+    let stringModuleBytes: Uint8Array | undefined;
+    let extraDefLines: Int32Array | undefined;
+    let extraUnitLines: Int32Array | undefined;
+    let extraDefNames: string[] | undefined;
+    if (diskCacheEnabled) {
+      const encodedStringGraph = encodeGraph(stringModule);
+      const converted = convertStreamToBinary(
+        encodedStringGraph.stream,
+        encodedStringGraph.tables[3],
+        encodedStringGraph.tables[5],
+      );
+      const binaryTables = encodedStringGraph.tables.slice() as typeof encodedStringGraph.tables;
+      if (converted.starts !== undefined) binaryTables[3] = converted.starts;
+      if (converted.lazyStarts !== undefined) binaryTables[5] = converted.lazyStarts;
+      const headerBytes = new TextEncoder().encode(
+        JSON.stringify({
+          tables: binaryTables,
+          stream: "",
+          ...(encodedStringGraph.bytes === undefined ? {} : { bytes: encodedStringGraph.bytes }),
+        }),
+      );
+      stringModuleBytes = new Uint8Array(4 + headerBytes.byteLength + converted.bytes.byteLength);
+      new DataView(stringModuleBytes.buffer).setInt32(0, headerBytes.byteLength, true);
+      stringModuleBytes.set(headerBytes, 4);
+      stringModuleBytes.set(converted.bytes, 4 + headerBytes.byteLength);
+      const smDefs = stringModule.definitions;
+      extraDefLines = new Int32Array(smDefs.length);
+      // eslint-disable-next-line unicorn/no-new-array
+      extraDefNames = new Array<string>(smDefs.length);
+      for (let i = 0; i < smDefs.length; i++) {
+        extraDefLines[i] = smDefs[i].location.line;
+        extraDefNames[i] = smDefs[i].name;
+      }
+      const smUnits = stringModule.units;
+      extraUnitLines = new Int32Array(smUnits.length);
+      for (let i = 0; i < smUnits.length; i++) {
+        extraUnitLines[i] = getModuleUnitLocation(smUnits[i]).line;
+      }
     }
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
@@ -4818,6 +6525,7 @@ export const compileToJsTla = (
       regions: program.regions,
       envReads: savedEnvReads,
       stringModuleBytes,
+      stringModule: diskCacheEnabled ? undefined : stringModule,
       extraDefLines,
       extraUnitLines,
       extraDefNames,

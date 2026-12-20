@@ -24,7 +24,7 @@ import {
   type SourceRange,
   type TuplePattern,
 } from "./ast";
-import { getKindString } from "./builtins";
+import { getJavaFailure, getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -90,6 +90,7 @@ import {
 import {
   contextualApplications,
   frameSubstitutions,
+  getSubstitutedOccurrence,
   isCalledCopy,
   substitutedExpressions,
   substitutionFrames,
@@ -583,7 +584,7 @@ export const createJunctionError = (
     range.start.column === expression.location.column;
   if (isBulleted || !range) {
     return new TlaEvaluationError(
-      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(expression.operands[index])}`,
+      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(getSubstitutedOccurrence(expression.operands[index]) ?? expression.operands[index])}`,
     );
   }
   const end = expression.prefixEnds?.[Math.max(index, 1) - 1] ?? range.end;
@@ -4234,11 +4235,17 @@ const compileCoveredBuiltin = (
   ) {
     const set = getEvaluator(args[0], environment);
     const isFinite = builtin.evaluateUnary;
+    const signature = builtin.signature;
     return (context) => {
       const value = set(context);
-      const result = isFinite(value);
-      chargeIsFinite(coverage, value);
-      return result;
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        chargeIsFinite(coverage, value);
+      } catch (error) {
+        // TLC's UnionValue#isFinite charges each set it draws, also the one that fails inside MethodValue.
+        throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
+      }
+      return isFinite(value);
     };
   }
   if (
