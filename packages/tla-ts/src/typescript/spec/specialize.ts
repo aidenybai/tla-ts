@@ -2149,7 +2149,7 @@ export const specialize = (
     }
     scanSourceFile(sourceFiles[fileIndex], fileIndex, true);
   }
-  const strictCodeTrees = process.env.TLA_TS_CODE_TREES === "1";
+  const strictCodeTrees = globalThis.process?.env?.TLA_TS_CODE_TREES === "1";
   const verifyUnit = (unit: CompiledFileUnit): boolean => {
     if (unit.usesDynamicImport && !hasHostFile) return false;
     for (let i = 0; i < unit.envReads.length; i++) {

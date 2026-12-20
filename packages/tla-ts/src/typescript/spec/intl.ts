@@ -2405,7 +2405,11 @@ const computeServiceEntriesKey = (
   words: ReadonlySet<string>,
   literals: Literals,
   bagKeys: readonly string[],
-  supportedLocales: readonly (readonly [string, readonly string[]])[],
+  supportedLocales: readonly (readonly [
+    string,
+    readonly string[],
+    string | string[] | undefined,
+  ])[],
   remainingBudget: number,
 ): string | undefined => {
   if (service.name === "Collator" && remainingBudget > 0) return undefined;
@@ -2732,7 +2736,7 @@ export const getHostIntl = (
       ? bags.map(() => undefined)
       : bags.map((bag, idx) => getCachedRead(service, bag, bagKeys[idx]));
     const seenRequested = new Set<string>();
-    const supportedLocales: [string, readonly string[]][] = [];
+    const supportedLocales: [string, readonly string[], string | string[] | undefined][] = [];
     for (const locales of getLocaleCandidates(service, literals)) {
       const requested = getCanonical(locales);
       if (requested === undefined) continue;
@@ -2745,7 +2749,7 @@ export const getHostIntl = (
         if (isUnsupported === undefined) {
           isUnsupported = ["best fit", "lookup"].every(
             (localeMatcher) =>
-              Constructor.supportedLocalesOf(requested, { localeMatcher }).length === 0,
+              Constructor.supportedLocalesOf(locales, { localeMatcher }).length === 0,
           );
           if (unsupportedLocaleCache.size < MAX_SUPPORTED_LOCALE_CACHE) {
             unsupportedLocaleCache.set(supportKey, isUnsupported);
@@ -2757,7 +2761,7 @@ export const getHostIntl = (
           continue;
         }
       }
-      supportedLocales.push([requestedKey, requested]);
+      supportedLocales.push([requestedKey, requested, locales]);
     }
     const remainingBudget = Math.max(0, MOST_ENTRIES - entries.size);
     const svcCacheKey = computeServiceEntriesKey(
@@ -2797,8 +2801,7 @@ export const getHostIntl = (
       }
     }
     const configs = new Map<string, { object: object; resolvedEntry: string }>();
-    for (const [requestedKey, requested] of supportedLocales) {
-      const locales = requested as string[];
+    for (const [requestedKey, requested, rawLocales] of supportedLocales) {
       const units = requested.map(getUnitsOf).join(", ");
       for (const [position, bag] of bags.entries()) {
         if (
@@ -2813,7 +2816,7 @@ export const getHostIntl = (
           let object: LocaleInformation | undefined;
           let errorName: string | undefined;
           try {
-            object = new Constructor(locales, bag);
+            object = new Constructor(rawLocales, bag);
           } catch (error) {
             errorName = error instanceof Error ? error.name : "Error";
           }

@@ -2010,6 +2010,7 @@ const createRootsProgram = (
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
   if (
     libraries === undefined &&
+    ts.sys !== undefined &&
     (project !== undefined || !system.isHost) &&
     roots.length === 1 &&
     project?.projectReferences === undefined
