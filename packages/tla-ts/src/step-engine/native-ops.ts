@@ -1,5 +1,9 @@
 import type { Expression } from "../ast";
-import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
+import {
+  TlaSequenceLimitError,
+  TlaStepEngineDifferenceError,
+  TlaStepEngineFallback,
+} from "../errors";
 import {
   CODE_KINDS,
   findStoredTreeByName,
@@ -243,6 +247,25 @@ const checkLocalExport = (record: Value, name: string, localName: string | undef
 // V8's String::kMaxLength on 64-bit, past which Node throws "Invalid string length".
 const STRING_MOST = 2 ** 29 - 24;
 const SUBSTITUTION_UNITS_LIMIT = 1 << 22;
+const getPieceCount = (text: string, separator: string) => {
+  if (separator.length === 0) return text.length;
+  let count = 1;
+  if (separator.length === 1) {
+    const unit = separator.charCodeAt(0);
+    for (let index = 0; index < text.length; index++) {
+      if (text.charCodeAt(index) === unit) count++;
+    }
+    return count;
+  }
+  for (
+    let index = text.indexOf(separator);
+    index !== -1;
+    index = text.indexOf(separator, index + separator.length)
+  ) {
+    count++;
+  }
+  return count;
+};
 const ASCII = /^\p{ASCII}*$/u;
 const LATIN1 = /^[\u0000-\u00ff]*$/;
 const NUMBER_TESTS = new Map([
@@ -4067,6 +4090,16 @@ export const createNativePorts = (program: Program): NativePorts => {
                 second <= 0xffffffff))
           ) {
             if (second === 0) return createArrayFromList([]);
+            if (
+              first !== undefined &&
+              thisValue.length >= MAXIMUM_ARRAY_LENGTH &&
+              (second === undefined || second > MAXIMUM_ARRAY_LENGTH)
+            ) {
+              const pieces = Math.min(getPieceCount(thisValue, first), second ?? Infinity);
+              if (pieces > MAXIMUM_ARRAY_LENGTH) {
+                throw new TlaSequenceLimitError(pieces, MAXIMUM_ARRAY_LENGTH);
+              }
+            }
             return createArrayFromList(
               first === undefined ? [thisValue] : thisValue.split(first, second),
             );

@@ -1391,6 +1391,47 @@ registerHooks({
     });
   });
 
+  it.each([
+    ["localeCompare", 's.localeCompare("x")', 134217729],
+    ['split("")', 's.split("")', 134217729],
+    ['split("x")', 's.split("x")', 134217730],
+  ])(
+    "stops where %s makes a sequence longer than V8's array limit",
+    (_name, expression, length) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "long.mjs"),
+        `const s = "x".repeat(2 ** 27 + 1);\ntry {\n  ${expression};\n} catch {}\n`,
+      );
+      const result = runCli(directory, ["long.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stderr).toContain(
+        `tla-ts can't hold a sequence of ${length} elements, which holds at most 134217728`,
+      );
+    },
+  );
+
+  describe.each([
+    ["with a limit", 's.split("x", 3).length, s.split("", 2).join("+"), s.split("x", 0).length'],
+    ["on a separator it doesn't hold", 's.split("y").length'],
+  ])("splits a string past V8's array limit as Node does %s", (_name, expressions) => {
+    const getText = (check: string) =>
+      `const s = "x".repeat(2 ** 27 + 1);\nconst facts = [${expressions}].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("long.mjs", getText, false);
+      expect(runNode(directory, "long.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["long.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("long.mjs", getText, true);
+      const result = runCli(directory, ["long.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "long.mjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
   describe.each(["cjs", "mjs"])(
     "runs a .%s file of thousands of function declarations as Node does",
     (extension) => {
