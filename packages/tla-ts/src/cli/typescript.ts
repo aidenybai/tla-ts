@@ -32,7 +32,7 @@ import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescr
 import { CANONICAL_MODULE } from "../typescript/spec/canonical";
 import { NATIVE_MODULE } from "../typescript/spec/native-module";
 import { ROOT } from "../typescript/spec/prepare-fast";
-import { layOutLazyProgramCode } from "../typescript/spec/program-code";
+import { layOutDeferredProgramCode, layOutLazyProgramCode } from "../typescript/spec/program-code";
 import { createCachedHostAnswer } from "../typescript/spec/host-answer";
 import {
   hashString,
@@ -876,33 +876,61 @@ const tryLoadCachedEntry = async (
     if (process.env[envName] !== envVal) return undefined;
   }
   const host = image.hasProcessWord ? getLiveHostProcess() : undefined;
-  const nextParts = patchProgramHostProcess(programImage.parts, host, resolve(resolvedPath));
-  let hostProcessPatch: readonly [string, string] | undefined;
-  if (nextParts !== programImage.parts) {
-    for (let i = 0; i < nextParts.length; i++) {
-      if (nextParts[i] !== programImage.parts[i]) {
-        const oldPart = programImage.parts[i];
-        const newPart = nextParts[i];
-        if (typeof oldPart === "string" && typeof newPart === "string") {
-          hostProcessPatch = [oldPart, newPart];
+  const runtime = await getJsTlaRuntime();
+  let code: ReturnType<typeof layOutLazyProgramCode>;
+  if (programImage.lazyHeader !== undefined) {
+    const stringParts = programImage.lazyHeader.stringParts;
+    const nextStringParts = patchProgramHostProcess(stringParts, host, resolve(resolvedPath));
+    let hostProcessPatch: readonly [string, string] | undefined;
+    if (nextStringParts !== stringParts) {
+      for (let i = 0; i < nextStringParts.length; i++) {
+        if (nextStringParts[i] !== stringParts[i]) {
+          const oldPart = stringParts[i];
+          const newPart = nextStringParts[i];
+          if (typeof oldPart === "string" && typeof newPart === "string") {
+            hostProcessPatch = [oldPart, newPart];
+            programImage.lazyHeader.applyHostProcessPatch(oldPart, newPart);
+          }
+          break;
         }
-        break;
       }
     }
+    code = layOutDeferredProgramCode(
+      programImage.lazyHeader,
+      programImage.texts,
+      image.programImageKey,
+      programImage.stringModuleBytes,
+      programImage.treeNameIndex,
+      hostProcessPatch,
+    );
+  } else {
+    const nextParts = patchProgramHostProcess(programImage.parts, host, resolve(resolvedPath));
+    let hostProcessPatch: readonly [string, string] | undefined;
+    if (nextParts !== programImage.parts) {
+      for (let i = 0; i < nextParts.length; i++) {
+        if (nextParts[i] !== programImage.parts[i]) {
+          const oldPart = programImage.parts[i];
+          const newPart = nextParts[i];
+          if (typeof oldPart === "string" && typeof newPart === "string") {
+            hostProcessPatch = [oldPart, newPart];
+          }
+          break;
+        }
+      }
+    }
+    code = layOutLazyProgramCode(
+      programImage.rows,
+      nextParts,
+      programImage.shipped,
+      programImage.texts,
+      image.programImageKey,
+      nextParts === programImage.parts || hostProcessPatch !== undefined
+        ? programImage.stringModuleBytes
+        : undefined,
+      programImage.treeNameIndex,
+      hostProcessPatch,
+    );
   }
-  const runtime = await getJsTlaRuntime();
-  const code = layOutLazyProgramCode(
-    programImage.rows,
-    nextParts,
-    programImage.shipped,
-    programImage.texts,
-    image.programImageKey,
-    nextParts === programImage.parts || hostProcessPatch !== undefined
-      ? programImage.stringModuleBytes
-      : undefined,
-    programImage.treeNameIndex,
-    hostProcessPatch,
-  );
   const view = runtime.getView(programImage.viewNames, programImage.leafNames);
   const preparedModules = [
     ...runtime.modules,

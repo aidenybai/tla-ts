@@ -19,8 +19,10 @@ import {
   createLazyArrayProxy,
   createLazyStoredShell,
   EMPTY_LAZY_PARAMS,
+  markPureConstantLazyDefinition,
   registerLazyDefinitionList,
   type LazyBodies,
+  type LazyStoredCode,
   type TreeNameIndex,
 } from "../../lazy-body";
 import { getParsedTexts } from "../../tlc/order";
@@ -28,6 +30,7 @@ import {
   CODE_KINDS,
   type CodeNode,
   type CodeStore,
+  createCodeStoreFromRows,
   getBlankIndent,
   getCodeStore,
   getIndent,
@@ -2472,6 +2475,7 @@ const createStoredLayouter = (
   layout: Layout,
   operatorFlags: Uint8Array,
   tracker: StoredTextTracker,
+  skipParams = false,
 ) => {
   const kinds = store.kinds;
   const placements = store.placements;
@@ -3036,8 +3040,17 @@ const createStoredLayouter = (
     const indent = PLACEMENTS[placement].indent;
     const name = writeHeadStoreId(nameId, indent === SPACE ? NO_GAP : indent);
     let paramList: OperatorDefinition["params"];
-    if (params === 0) {
+    if (params === 0 || skipParams) {
       paramList = EMPTY_LAZY_PARAMS;
+      if (params > 0) {
+        for (let position = 0; position < params; position++) {
+          if (position === 0) writeHeadFixed("(", 1, NO_GAP, TOK_LPAREN);
+          else writeHeadFixed(",", 1, NO_GAP, TOK_COMMA);
+          const paramId = names[operands[first + position]];
+          writeHeadStoreId(paramId, position === 0 ? NO_GAP : SPACE);
+        }
+        writeHeadFixed(")", 1, NO_GAP, TOK_RPAREN);
+      }
     } else {
       paramList = [];
       paramList.length = params;
@@ -3103,6 +3116,87 @@ interface StringChunkInfo {
   isFirst: boolean;
 }
 
+interface LazyIntlPartMeta {
+  readonly name: string;
+  readonly parsedTexts: readonly string[];
+  readonly parsedStrings: readonly string[];
+  readonly recordFields: readonly string[];
+  readonly lineCount: number;
+  readonly headEndColumn: number;
+  readonly bodyStartLineOffset: number;
+  readonly bodyStartColumn: number;
+  readonly endLineOffset: number;
+  readonly endColumn: number;
+}
+
+const LAZY_INTL_PART_RE = /^(Intl(?:Table|Shared|Learned)\d+) ==(?:\n| )/;
+const WIDE_INTL_CHAR_RE = /[\u0100-\uffff]/;
+const MAX_LAZY_INTL_CACHE = 512;
+const lazyIntlPartCache = new Map<string, LazyIntlPartMeta | null>();
+
+const getLazyIntlPartMeta = (part: string): LazyIntlPartMeta | undefined => {
+  if (part.length < 64 || !LAZY_INTL_PART_RE.test(part)) return undefined;
+  const cached = lazyIntlPartCache.get(part);
+  if (cached !== undefined) {
+    lazyIntlPartCache.delete(part);
+    lazyIntlPartCache.set(part, cached);
+    return cached ?? undefined;
+  }
+  let meta: LazyIntlPartMeta | null = null;
+  if (!WIDE_INTL_CHAR_RE.test(part) && !/\b(?:INSTANCE|RECURSIVE)\b/.test(part)) {
+    const rawTokens = tokenize(`---- MODULE _ ----\n${part}`);
+    rawTokens.pop();
+    const chunkTokens = rawTokens.slice(4);
+    if (
+      chunkTokens.length >= 3 &&
+      chunkTokens[0].kind === "Identifier" &&
+      chunkTokens[1].kind === "Operator" &&
+      chunkTokens[1].text === "=="
+    ) {
+      const parsedTexts = getParsedTexts(chunkTokens);
+      const parsedStrings: string[] = [];
+      const seenStr = new Set<string>();
+      const recordFields: string[] = [];
+      const seenField = new Set<string>();
+      for (let i = 0; i < chunkTokens.length; i++) {
+        const token = chunkTokens[i];
+        if (token.kind === "String" && !seenStr.has(token.text)) {
+          seenStr.add(token.text);
+          parsedStrings.push(token.text);
+        } else if (
+          token.kind === "Identifier" &&
+          i + 1 < chunkTokens.length &&
+          chunkTokens[i + 1].kind === "Operator" &&
+          chunkTokens[i + 1].text === "|->" &&
+          !seenField.has(token.text)
+        ) {
+          seenField.add(token.text);
+          recordFields.push(token.text);
+        }
+      }
+      const endTok = chunkTokens[chunkTokens.length - 1];
+      meta = {
+        name: chunkTokens[0].text,
+        parsedTexts,
+        parsedStrings,
+        recordFields,
+        lineCount: countLines(part),
+        headEndColumn: chunkTokens[0].endColumn,
+        bodyStartLineOffset: chunkTokens[2].line - 2,
+        bodyStartColumn: chunkTokens[2].column,
+        endLineOffset: endTok.line - 2,
+        endColumn: endTok.endColumn,
+      };
+    }
+  }
+  if (lazyIntlPartCache.size >= MAX_LAZY_INTL_CACHE) {
+    const oldest = lazyIntlPartCache.keys().next().value;
+    if (oldest !== undefined) lazyIntlPartCache.delete(oldest);
+  }
+  lazyIntlPartCache.set(part, meta);
+  return meta ?? undefined;
+};
+
 export const layOutStoredModule = (
   name: string,
   parts: readonly (string | CodeNode)[],
@@ -3143,6 +3237,10 @@ export const layOutStoredModule = (
     }
     return -1;
   };
+  const allowLazyIntlParts = cacheKey === undefined;
+  const lazyIntlPartMetas: (LazyIntlPartMeta | undefined)[] | undefined = allowLazyIntlParts
+    ? new Array(parts.length)
+    : undefined;
   const stringChunks: StringChunkInfo[] = [];
   const stringPartUnindexed = new Set<string>();
   {
@@ -3176,8 +3274,23 @@ export const layOutStoredModule = (
     };
     for (let index = 0; index < parts.length; index++) {
       const part = parts[index];
-      if (typeof part === "string") pending.push(part);
-      else collectChunk();
+      if (typeof part === "string") {
+        if (allowLazyIntlParts && !isFirstChunk) {
+          const meta = getLazyIntlPartMeta(part);
+          if (meta !== undefined) {
+            collectChunk();
+            lazyIntlPartMetas![index] = meta;
+            for (let pIndex = 0; pIndex < meta.parsedTexts.length; pIndex++) {
+              const parsedText = meta.parsedTexts[pIndex];
+              if (lookupBitId(parsedText) === -1) stringPartUnindexed.add(parsedText);
+            }
+            continue;
+          }
+        }
+        pending.push(part);
+      } else {
+        collectChunk();
+      }
     }
     collectChunk();
   }
@@ -3215,28 +3328,38 @@ export const layOutStoredModule = (
   const definitionNodes = new Int32Array(treeCount);
   const bodyNodes = new Int32Array(treeCount);
   const shippedTrees = new Int32Array(treeCount * 3);
+  const isLazyShells = treeCount > 256;
   const storedDefinitions: OperatorDefinition[] = [];
-  storedDefinitions.length = treeCount;
-  const lazyBodies: LazyBodies = {
-    build: (tree) => {
-      const eqToken = bodyStarts[tree] - 1;
-      const positions = layout.positions;
-      const replay = new Layout(name, true, undefined, false, 64, true);
-      replay.line = positions.lines[eqToken];
-      replay.column = positions.endColumns[eqToken] + 1;
-      return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
-    },
-    onBuilt,
-    moduleName: name,
-    stored: {
-      code: store,
-      definitionNodes,
-      bodyNodes,
-      definitions: storedDefinitions,
-      cacheKey,
-    },
-  };
-  const layOutDefinition = createStoredLayouter(store, layout, operatorFlags, tracker);
+  if (!isLazyShells) storedDefinitions.length = treeCount;
+  let lazyBodies!: LazyBodies;
+  if (!isLazyShells) {
+    lazyBodies = {
+      build: (tree) => {
+        const eqToken = bodyStarts[tree] - 1;
+        const positions = layout.positions;
+        const replay = new Layout(name, true, undefined, false, 64, true);
+        replay.line = positions.lines[eqToken];
+        replay.column = positions.endColumns[eqToken] + 1;
+        return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
+      },
+      onBuilt,
+      moduleName: name,
+      stored: {
+        code: store,
+        definitionNodes,
+        bodyNodes,
+        definitions: storedDefinitions,
+        cacheKey,
+      },
+    };
+  }
+  const layOutDefinition = createStoredLayouter(
+    store,
+    layout,
+    operatorFlags,
+    tracker,
+    isLazyShells,
+  );
   const tokens: Token[] = [];
   let lineCount = 0;
   let nextChunk = 0;
@@ -3268,9 +3391,89 @@ export const layOutStoredModule = (
     lastEnd = endToken;
     lineCount += chunkInfo.lineCount;
   };
+  const lazyIntlTexts: string[] = [];
+  const lazyIntlStartLines: number[] = [];
+  const lazyIntlDefs: OperatorDefinition[] = [];
+  const lazyIntlRecordFields: string[] = [];
+  const lazyIntlBodies: LazyBodies = {
+    build: (entryIndex) => {
+      const partText = lazyIntlTexts[entryIndex];
+      const startLine = lazyIntlStartLines[entryIndex];
+      const rawTokens = tokenize(`---- MODULE ${name} ----\n${partText}\n====`);
+      const shift = startLine - 2;
+      if (shift !== 0) {
+        for (let i = 4; i < rawTokens.length; i++) rawTokens[i].line += shift;
+      }
+      const parsed = parse("", "tlc", rawTokens);
+      const def = parsed.definitions[0];
+      if (def === undefined || def.kind !== "Operator") {
+        throw new TlaUnsupportedError(
+          `Expected lazy Intl operator definition at line ${startLine}`,
+        );
+      }
+      return def.body;
+    },
+    onBuilt,
+    moduleName: name,
+  };
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];
     if (typeof part === "string") {
+      const intlMeta = lazyIntlPartMetas?.[index];
+      if (intlMeta !== undefined) {
+        flushNextChunk();
+        lastEnd = undefined;
+        const startLine = lineCount + 1;
+        for (let pIndex = 0; pIndex < intlMeta.parsedStrings.length; pIndex++) {
+          const text = intlMeta.parsedStrings[pIndex];
+          if (!tracker.seenStrings.has(text)) {
+            tracker.seenStrings.add(text);
+            tracker.parsedStrings.push(text);
+          }
+        }
+        for (let pIndex = 0; pIndex < intlMeta.parsedTexts.length; pIndex++) {
+          addStringPartText(intlMeta.parsedTexts[pIndex]);
+        }
+        for (let fIndex = 0; fIndex < intlMeta.recordFields.length; fIndex++) {
+          lazyIntlRecordFields.push(intlMeta.recordFields[fIndex]);
+        }
+        const entryIndex = lazyIntlTexts.length;
+        lazyIntlTexts.push(part);
+        lazyIntlStartLines.push(startLine);
+        const endLine = startLine + intlMeta.endLineOffset;
+        const shell = createLazyStoredShell(
+          intlMeta.name,
+          EMPTY_LAZY_PARAMS,
+          {
+            module: name,
+            start: { line: startLine, column: 1 },
+            end: { line: startLine, column: intlMeta.headEndColumn },
+          },
+          {
+            module: name,
+            start: {
+              line: startLine + intlMeta.bodyStartLineOffset,
+              column: intlMeta.bodyStartColumn,
+            },
+            end: { line: endLine, column: intlMeta.endColumn },
+          },
+          {
+            line: startLine,
+            column: 1,
+            range: {
+              module: name,
+              start: { line: startLine, column: 1 },
+              end: { line: endLine, column: intlMeta.endColumn },
+            },
+          },
+          lazyIntlBodies,
+          entryIndex,
+        );
+        markPureConstantLazyDefinition(shell);
+        lazyIntlDefs.push(shell);
+        lineCount += intlMeta.lineCount;
+        continue;
+      }
       isInStringRun = true;
       continue;
     }
@@ -3290,15 +3493,17 @@ export const layOutStoredModule = (
     shippedTrees[base] = start;
     shippedTrees[base + 1] = end;
     shippedTrees[base + 2] = treeLine;
-    storedDefinitions[tree] = createLazyStoredShell(
-      written.definitionName,
-      written.params,
-      layout.getRange(written.name, written.head),
-      layout.getRange(written.bodyStart, end - 1),
-      layout.getLocation(written.name, written.name, end - 1),
-      lazyBodies,
-      tree,
-    );
+    if (!isLazyShells) {
+      storedDefinitions[tree] = createLazyStoredShell(
+        written.definitionName,
+        written.params,
+        layout.getRange(written.name, written.head),
+        layout.getRange(written.bodyStart, end - 1),
+        layout.getLocation(written.name, written.name, end - 1),
+        lazyBodies,
+        tree,
+      );
+    }
     if (layout.line > lineCount) lineCount = layout.line;
   }
   flushNextChunk();
@@ -3316,23 +3521,145 @@ export const layOutStoredModule = (
   }
   const module = parse("", "tlc", tokens);
   const recursiveNames = getRecursiveNames(module);
-  if (recursiveNames.length > 0) {
-    const recursive = new Set(recursiveNames);
-    for (let index = 0; index < storedDefinitions.length; index++) {
-      const def = storedDefinitions[index];
-      if (recursive.has(def.name)) def.isRecursive = true;
+  const recursiveSet = recursiveNames.length > 0 ? new Set(recursiveNames) : undefined;
+  const shippedLines = layout.positions.lines.subarray(0, layout.tokenCount);
+  const shippedColumns = layout.positions.columns.subarray(0, layout.tokenCount);
+  const shippedEndColumns = layout.positions.endColumns.subarray(0, layout.tokenCount);
+  const recordFields = [
+    ...new Set([...module.recordFields, ...layout.recordFields, ...lazyIntlRecordFields]),
+  ].sort();
+  const baseModule =
+    lazyIntlDefs.length > 0 ? mergeDefinitions(module, lazyIntlDefs, recordFields) : module;
+  let mergedModule: Module;
+  let treesOut: OperatorDefinition[];
+  if (isLazyShells) {
+    const positions: GrowingPositions = {
+      module: name,
+      lines: shippedLines,
+      columns: shippedColumns,
+      endColumns: shippedEndColumns,
+    };
+    const storeFirsts = store.firsts;
+    const storeCounts = store.counts;
+    const storeTexts = store.texts;
+    const storeNames = store.names;
+    const storeOperands = store.operands;
+    const makeShell = (tree: number): OperatorDefinition => {
+      const part = definitionNodes[tree];
+      const base = 3 * tree;
+      const start = shippedTrees[base];
+      const end = shippedTrees[base + 1];
+      const first = storeFirsts[part];
+      const paramCount = storeCounts[part] - 1;
+      const headToken = paramCount === 0 ? start : start + 2 * paramCount + 1;
+      const bodyStart = bodyStarts[tree];
+      let params: OperatorDefinition["params"];
+      if (paramCount === 0) {
+        params = EMPTY_LAZY_PARAMS;
+      } else if (paramCount === 1) {
+        const t0 = start + 2;
+        params = [
+          {
+            name: storeTexts[storeNames[storeOperands[first]]],
+            arity: 0,
+            location: new TokenLocation(shippedLines[t0], shippedColumns[t0], positions, t0, t0),
+          },
+        ];
+      } else if (paramCount === 2) {
+        const t0 = start + 2;
+        const t1 = start + 4;
+        params = [
+          {
+            name: storeTexts[storeNames[storeOperands[first]]],
+            arity: 0,
+            location: new TokenLocation(shippedLines[t0], shippedColumns[t0], positions, t0, t0),
+          },
+          {
+            name: storeTexts[storeNames[storeOperands[first + 1]]],
+            arity: 0,
+            location: new TokenLocation(shippedLines[t1], shippedColumns[t1], positions, t1, t1),
+          },
+        ];
+      } else {
+        // eslint-disable-next-line unicorn/no-new-array
+        params = new Array<OperatorDefinition["params"][number]>(paramCount);
+        for (let position = 0; position < paramCount; position++) {
+          const token = start + 2 * position + 2;
+          params[position] = {
+            name: storeTexts[storeNames[storeOperands[first + position]]],
+            arity: 0,
+            location: new TokenLocation(
+              shippedLines[token],
+              shippedColumns[token],
+              positions,
+              token,
+              token,
+            ),
+          };
+        }
+      }
+      const defName = storeTexts[storeNames[part]];
+      const shell = createLazyStoredShell(
+        defName,
+        params,
+        new TokenRange(name, positions, start, headToken),
+        new TokenRange(name, positions, bodyStart, end - 1),
+        new TokenLocation(shippedLines[start], shippedColumns[start], positions, start, end - 1),
+        lazyBodies,
+        tree,
+      );
+      if (recursiveSet !== undefined && recursiveSet.has(defName)) shell.isRecursive = true;
+      return shell;
+    };
+    const lazyDefs = createLazyArrayProxy(treeCount, makeShell);
+    lazyBodies = {
+      build: (tree) => {
+        const eqToken = bodyStarts[tree] - 1;
+        const replay = new Layout(name, true, undefined, false, 64, true);
+        replay.line = positions.lines[eqToken];
+        replay.column = positions.endColumns[eqToken] + 1;
+        return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
+      },
+      onBuilt,
+      moduleName: name,
+      stored: {
+        code: store,
+        definitionNodes,
+        bodyNodes,
+        definitions: lazyDefs,
+        cacheKey,
+      },
+    };
+    mergedModule = mergeLazyDefinitions(
+      baseModule,
+      lazyDefs,
+      treeCount,
+      recordFields,
+      shippedTrees,
+      lazyBodies,
+      store,
+      definitionNodes,
+    );
+    treesOut = lazyDefs;
+  } else {
+    if (recursiveSet !== undefined) {
+      for (let index = 0; index < storedDefinitions.length; index++) {
+        const def = storedDefinitions[index];
+        if (recursiveSet.has(def.name)) def.isRecursive = true;
+      }
     }
+    mergedModule = mergeDefinitions(baseModule, storedDefinitions, recordFields, shippedTrees);
+    treesOut = storedDefinitions;
   }
-  const recordFields = [...new Set([...module.recordFields, ...layout.recordFields])].sort();
   return {
-    module: mergeDefinitions(module, storedDefinitions, recordFields, shippedTrees),
+    module: mergedModule,
     stringModule: module,
     texts: { parsed: tracker.parsedTexts, strings: tracker.parsedStrings },
-    trees: storedDefinitions,
+    trees: treesOut,
     shipped: {
-      lines: layout.positions.lines.subarray(0, layout.tokenCount),
-      columns: layout.positions.columns.subarray(0, layout.tokenCount),
-      endColumns: layout.positions.endColumns.subarray(0, layout.tokenCount),
+      lines: shippedLines,
+      columns: shippedColumns,
+      endColumns: shippedEndColumns,
       trees: shippedTrees,
       recordFields,
     },
@@ -3487,6 +3814,294 @@ const mergeLazyDefinitions = (
     definitions: mergedDefs,
     units: mergedUnits,
     recordFields,
+  };
+};
+
+import type { LazyProgramHeader } from "./module-unit";
+
+export const layOutLazyModuleFromHeader = (
+  name: string,
+  header: LazyProgramHeader,
+  cachedStringModule: Module,
+  onBuilt: LazyBodies["onBuilt"],
+  cacheKey?: string,
+  treeNameIndex?: TreeNameIndex,
+) => {
+  const treeCount = header.treeCount;
+  const recursiveNames = getRecursiveNames(cachedStringModule);
+  const recursiveSet = recursiveNames.length > 0 ? new Set(recursiveNames) : undefined;
+  interface LoadedBodyState {
+    readonly store: CodeStore;
+    readonly positions: GrowingPositions;
+    readonly bodyStarts: Int32Array;
+    readonly definitionNodes: Int32Array;
+    readonly bodyNodes: Int32Array;
+    readonly shippedTrees: Int32Array;
+    readonly shippedLines: Int32Array;
+    readonly shippedColumns: Int32Array;
+  }
+  let loaded: LoadedBodyState | undefined;
+  const ensureBody = (): LoadedBodyState => {
+    if (loaded !== undefined) return loaded;
+    const body = header.loadBody();
+    const store = createCodeStoreFromRows(body.rows);
+    const shipped = body.shipped;
+    const positions: GrowingPositions = {
+      module: name,
+      lines: shipped.lines,
+      columns: shipped.columns,
+      endColumns: shipped.endColumns,
+    };
+    const bodyStarts = new Int32Array(treeCount);
+    const definitionNodes = new Int32Array(treeCount);
+    const bodyNodes = new Int32Array(treeCount);
+    const storeFirsts = store.firsts;
+    const storeCounts = store.counts;
+    const storeOperands = store.operands;
+    const shippedTrees = shipped.trees;
+    let nextTree = 0;
+    const parts = body.parts;
+    for (let partIndex = 0; partIndex < parts.length; partIndex++) {
+      const part = parts[partIndex];
+      if (typeof part === "string") continue;
+      const start = shippedTrees[3 * nextTree];
+      const first = storeFirsts[part];
+      const paramCount = storeCounts[part] - 1;
+      bodyStarts[nextTree] = (paramCount === 0 ? start : start + 2 * paramCount + 1) + 2;
+      definitionNodes[nextTree] = part;
+      bodyNodes[nextTree] = storeOperands[first + paramCount];
+      nextTree++;
+    }
+    loaded = {
+      store,
+      positions,
+      bodyStarts,
+      definitionNodes,
+      bodyNodes,
+      shippedTrees,
+      shippedLines: shipped.lines,
+      shippedColumns: shipped.columns,
+    };
+    return loaded;
+  };
+  let lazyBodies!: LazyBodies;
+  const makeShell = (tree: number): OperatorDefinition => {
+    const state = ensureBody();
+    const store = state.store;
+    const part = state.definitionNodes[tree];
+    const base = 3 * tree;
+    const start = state.shippedTrees[base];
+    const end = state.shippedTrees[base + 1];
+    const first = store.firsts[part];
+    const paramCount = store.counts[part] - 1;
+    const headToken = paramCount === 0 ? start : start + 2 * paramCount + 1;
+    const bodyStart = state.bodyStarts[tree];
+    const storeTexts = store.texts;
+    const storeNames = store.names;
+    const storeOperands = store.operands;
+    const shippedLines = state.shippedLines;
+    const shippedColumns = state.shippedColumns;
+    const positions = state.positions;
+    let params: OperatorDefinition["params"];
+    if (paramCount === 0) {
+      params = EMPTY_LAZY_PARAMS;
+    } else if (paramCount === 1) {
+      const t0 = start + 2;
+      params = [
+        {
+          name: storeTexts[storeNames[storeOperands[first]]],
+          arity: 0,
+          location: new TokenLocation(shippedLines[t0], shippedColumns[t0], positions, t0, t0),
+        },
+      ];
+    } else if (paramCount === 2) {
+      const t0 = start + 2;
+      const t1 = start + 4;
+      params = [
+        {
+          name: storeTexts[storeNames[storeOperands[first]]],
+          arity: 0,
+          location: new TokenLocation(shippedLines[t0], shippedColumns[t0], positions, t0, t0),
+        },
+        {
+          name: storeTexts[storeNames[storeOperands[first + 1]]],
+          arity: 0,
+          location: new TokenLocation(shippedLines[t1], shippedColumns[t1], positions, t1, t1),
+        },
+      ];
+    } else {
+      // eslint-disable-next-line unicorn/no-new-array
+      params = new Array<OperatorDefinition["params"][number]>(paramCount);
+      for (let position = 0; position < paramCount; position++) {
+        const token = start + 2 * position + 2;
+        params[position] = {
+          name: storeTexts[storeNames[storeOperands[first + position]]],
+          arity: 0,
+          location: new TokenLocation(
+            shippedLines[token],
+            shippedColumns[token],
+            positions,
+            token,
+            token,
+          ),
+        };
+      }
+    }
+    const defName = storeTexts[storeNames[part]];
+    const shell = createLazyStoredShell(
+      defName,
+      params,
+      new TokenRange(name, positions, start, headToken),
+      new TokenRange(name, positions, bodyStart, end - 1),
+      new TokenLocation(shippedLines[start], shippedColumns[start], positions, start, end - 1),
+      lazyBodies,
+      tree,
+    );
+    if (recursiveSet !== undefined && recursiveSet.has(defName)) shell.isRecursive = true;
+    return shell;
+  };
+  const definitions = createLazyArrayProxy(treeCount, makeShell);
+  const stored: LazyStoredCode = {
+    get code() {
+      return ensureBody().store;
+    },
+    get definitionNodes() {
+      return ensureBody().definitionNodes;
+    },
+    get bodyNodes() {
+      return ensureBody().bodyNodes;
+    },
+    definitions,
+    cacheKey,
+    treeNameIndex,
+    simpleCheckFlags: header.simpleCheckFlags,
+  };
+  lazyBodies = {
+    build: (tree) => {
+      const state = ensureBody();
+      const eqToken = state.bodyStarts[tree] - 1;
+      const replay = new Layout(name, true, undefined, false, 64, true);
+      replay.line = state.positions.lines[eqToken];
+      replay.column = state.positions.endColumns[eqToken] + 1;
+      return writeStoredExpression(state.store, state.bodyNodes[tree], SPACE, replay);
+    },
+    onBuilt,
+    moduleName: name,
+    stored,
+  };
+  const leftDefs = cachedStringModule.definitions;
+  let mergedDefs: Module["definitions"];
+  let defMap: Int32Array | undefined;
+  let extraPositions: number[] | undefined;
+  if (leftDefs.length === 0) {
+    mergedDefs = definitions;
+  } else {
+    const breaks = header.extraDefTreeBreaks;
+    const map = new Int32Array(leftDefs.length + treeCount);
+    extraPositions = [];
+    let written = 0;
+    let position = 0;
+    for (let i = 0; i < leftDefs.length; i++) {
+      const breakAt = breaks[i];
+      while (position < breakAt) map[written++] = position++;
+      extraPositions.push(written);
+      map[written++] = -(i + 1);
+    }
+    while (position < treeCount) map[written++] = position++;
+    defMap = map;
+    mergedDefs = createLazyArrayProxy(map.length, (index) => {
+      const m = map[index];
+      return m >= 0 ? definitions[m] : leftDefs[-m - 1];
+    });
+  }
+  const leftUnits = cachedStringModule.units;
+  const unitMap = new Int32Array(leftUnits.length + treeCount);
+  {
+    const breaks = header.extraUnitTreeBreaks;
+    let written = 0;
+    let position = 0;
+    for (let i = 0; i < leftUnits.length; i++) {
+      const breakAt = breaks[i];
+      while (position < breakAt) unitMap[written++] = position++;
+      unitMap[written++] = -(i + 1);
+    }
+    while (position < treeCount) unitMap[written++] = position++;
+  }
+  const mergedUnits = createLazyArrayProxy<ModuleUnit>(unitMap.length, (index) => {
+    const m = unitMap[index];
+    return m >= 0 ? { kind: "Definition", definition: definitions[m] } : leftUnits[-m - 1];
+  });
+  let isAllSimpleOperators = true;
+  for (let i = 0; i < leftDefs.length; i++) {
+    const def = leftDefs[i];
+    if (def.kind !== "Operator" || def.isLocal) {
+      isAllSimpleOperators = false;
+      break;
+    }
+  }
+  const rowTexts = header.rowTexts;
+  const treeNameTextIds = header.treeNameTextIds;
+  const treeArities = header.treeArities;
+  const getTreeNameAt = (tree: number) => rowTexts[treeNameTextIds[tree]];
+  registerLazyDefinitionList(mergedDefs, {
+    stored,
+    lazyBodies,
+    treeCount,
+    map: defMap,
+    unitMap,
+    extraDefs: leftDefs,
+    extraPositions,
+    extraUnits: leftUnits,
+    isAllSimpleOperators,
+    getNameAt:
+      defMap === undefined
+        ? getTreeNameAt
+        : (index: number) => {
+            const m = defMap[index];
+            return m >= 0 ? rowTexts[treeNameTextIds[m]] : leftDefs[-m - 1].name;
+          },
+    getTreeNameAt,
+    isLocalAt:
+      defMap === undefined
+        ? () => false
+        : (index: number) => {
+            const m = defMap[index];
+            return m >= 0 ? false : leftDefs[-m - 1].isLocal;
+          },
+    isZeroArityAt:
+      defMap === undefined
+        ? (index: number) => treeArities[index] === 0
+        : (index: number) => {
+            const m = defMap[index];
+            if (m >= 0) return treeArities[m] === 0;
+            const def = leftDefs[-m - 1];
+            return def.kind === "Operator" && def.params.length === 0;
+          },
+    getArityAt:
+      defMap === undefined
+        ? (index: number) => {
+            const a = treeArities[index];
+            return a < 255 ? a : undefined;
+          }
+        : (index: number) => {
+            const m = defMap[index];
+            if (m >= 0) {
+              const a = treeArities[m];
+              return a < 255 ? a : undefined;
+            }
+            const def = leftDefs[-m - 1];
+            return def.kind === "Operator" ? def.params.length : 0;
+          },
+    treeNameIndex,
+  });
+  return {
+    module: {
+      ...cachedStringModule,
+      definitions: mergedDefs,
+      units: mergedUnits,
+      recordFields: header.recordFields,
+    },
+    trees: definitions,
   };
 };
 

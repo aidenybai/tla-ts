@@ -1358,17 +1358,11 @@ const resolveLiteral = (
   host: ts.ModuleResolutionHost,
   redirectedReference: ts.ResolvedProjectReference | undefined,
   system: ProgramSystem,
+  cache?: ts.ModuleResolutionCache,
 ): ts.ResolvedModuleWithFailedLookupLocations => {
   const resolved = isJavaScriptFile(containingFile)
     ? undefined
-    : ts.resolveModuleName(
-        literal.text,
-        containingFile,
-        options,
-        host,
-        undefined,
-        redirectedReference,
-      );
+    : ts.resolveModuleName(literal.text, containingFile, options, host, cache, redirectedReference);
   const resolvedExtension = resolved?.resolvedModule?.extension;
   if (resolvedExtension === ts.Extension.Json) return { resolvedModule: undefined };
   if (
@@ -1704,6 +1698,16 @@ let runFiles: Map<string, ts.SourceFile> | undefined;
 
 let runProjects: Map<string, RunProject> | undefined;
 
+interface ReusableProgram {
+  readonly optionsKey: string;
+  readonly library: Library;
+  readonly isHost: boolean;
+  readonly program: ts.Program;
+}
+
+let lastReusableProgram: ReusableProgram | undefined;
+const sourceFileJsDocModes = new WeakMap<ts.SourceFile, ts.JSDocParsingMode>();
+
 interface RunProject {
   program: ts.Program;
 }
@@ -1834,16 +1838,71 @@ const createRootsProgram = (
         realpath: system.realpath,
         getCurrentDirectory: system.getCurrentDirectory,
       };
+  const optionsKey = JSON.stringify(options);
+  const reusedOldProgram =
+    !system.isHost &&
+    project?.projectReferences === undefined &&
+    lastReusableProgram !== undefined &&
+    lastReusableProgram.optionsKey === optionsKey &&
+    lastReusableProgram.library === library &&
+    lastReusableProgram.isHost === system.isHost
+      ? lastReusableProgram.program
+      : undefined;
   const rootNames = new Map(roots.map((root) => [system.resolvePath(root), root]));
+  const getExpectedJsDocMode = (languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions) =>
+    typeof languageVersion === "object"
+      ? (languageVersion.jsDocParsingMode ?? ts.JSDocParsingMode.ParseForTypeInfo)
+      : ts.JSDocParsingMode.ParseForTypeInfo;
+  const tryReuseOldFile = (
+    fileName: string,
+    text: string,
+    languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
+  ) => {
+    if (reusedOldProgram === undefined || isJavaScriptFile(fileName)) return undefined;
+    const oldFile = reusedOldProgram.getSourceFile(fileName);
+    if (oldFile === undefined || oldFile.text !== text) return undefined;
+    const targetVersion =
+      typeof languageVersion === "object" ? languageVersion.languageVersion : languageVersion;
+    const expectedJsDocMode = getExpectedJsDocMode(languageVersion);
+    if (
+      oldFile.languageVersion !== targetVersion ||
+      sourceFileJsDocModes.get(oldFile) !== expectedJsDocMode
+    ) {
+      return undefined;
+    }
+    return oldFile;
+  };
+  const rememberJsDocMode = (
+    file: ts.SourceFile | undefined,
+    languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
+  ) => {
+    if (file !== undefined) sourceFileJsDocModes.set(file, getExpectedJsDocMode(languageVersion));
+    return file;
+  };
   const getSourceFile = (
     fileName: string,
     languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
   ) => {
     if (fileName === JSON_DECLARATIONS.path) {
-      return ts.createSourceFile(fileName, JSON_DECLARATIONS.text, languageVersion);
+      const reused = tryReuseOldFile(fileName, JSON_DECLARATIONS.text, languageVersion);
+      return (
+        reused ??
+        rememberJsDocMode(
+          ts.createSourceFile(fileName, JSON_DECLARATIONS.text, languageVersion),
+          languageVersion,
+        )
+      );
     }
-    if (fileName === source?.path)
-      return createFile(fileName, source.text, languageVersion, system);
+    if (fileName === source?.path) {
+      const reused = tryReuseOldFile(fileName, source.text, languageVersion);
+      return (
+        reused ??
+        rememberJsDocMode(
+          createFile(fileName, source.text, languageVersion, system),
+          languageVersion,
+        )
+      );
+    }
     const declared = library.files.get(fileName);
     if (declared !== undefined) return declared;
     if (isLibraryFile(fileName)) {
@@ -1852,12 +1911,29 @@ const createRootsProgram = (
       return file;
     }
     if (/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(fileName)) {
-      return host.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS);
+      const text = host.readFile(fileName);
+      if (text !== undefined) {
+        const reused = tryReuseOldFile(fileName, text, LIBRARY_PARSE_OPTIONS);
+        if (reused !== undefined) return reused;
+      }
+      return rememberJsDocMode(
+        host.getSourceFile(fileName, LIBRARY_PARSE_OPTIONS),
+        LIBRARY_PARSE_OPTIONS,
+      );
     }
     const text = host.readFile(fileName);
-    return text === undefined ? undefined : createFile(fileName, text, languageVersion, system);
+    if (text === undefined) return undefined;
+    const reused = tryReuseOldFile(fileName, text, languageVersion);
+    return (
+      reused ??
+      rememberJsDocMode(createFile(fileName, text, languageVersion, system), languageVersion)
+    );
   };
-  const optionsKey = JSON.stringify(options);
+  const resolutionCache = ts.createModuleResolutionCache(
+    system.getCurrentDirectory(),
+    (fileName) => fileName,
+    options,
+  );
   const programHost: ts.CompilerHost & SourceRedirectingHost = {
     ...host,
     jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
@@ -1898,6 +1974,7 @@ const createRootsProgram = (
                 host,
                 redirectedReference,
                 system,
+                resolutionCache,
               );
               const module = found.resolvedModule;
               const root =
@@ -1916,7 +1993,7 @@ const createRootsProgram = (
     jsx: ts.JsxEmit.Preserve,
     jsxImportSource: undefined,
   };
-  let oldProgram: ts.Program | undefined;
+  let oldProgram: ts.Program | undefined = reusedOldProgram;
   if (
     libraries === undefined &&
     roots.length === 1 &&
@@ -1927,6 +2004,7 @@ const createRootsProgram = (
       options: { ...programOptions, types: [] },
       projectReferences: project?.projectReferences,
       host: programHost,
+      oldProgram,
     });
     const rootFile = withoutTypes.getSourceFile(roots[0]);
     if (
@@ -1934,17 +2012,24 @@ const createRootsProgram = (
       (isResolvedWithoutTypes(withoutTypes, rootFile) ||
         withoutTypes.getSemanticDiagnostics(rootFile).length === 0)
     ) {
+      if (!system.isHost && project?.projectReferences === undefined) {
+        lastReusableProgram = { optionsKey, library, isHost: system.isHost, program: withoutTypes };
+      }
       return withoutTypes;
     }
     oldProgram = withoutTypes;
   }
-  return ts.createProgram({
+  const created = ts.createProgram({
     rootNames: [...roots, JSON_DECLARATIONS.path],
     options: programOptions,
     projectReferences: project?.projectReferences,
     host: programHost,
     oldProgram,
   });
+  if (!system.isHost && project?.projectReferences === undefined) {
+    lastReusableProgram = { optionsKey, library, isHost: system.isHost, program: created };
+  }
+  return created;
 };
 
 export const getRunProgram = (fileName: string) => {

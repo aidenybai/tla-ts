@@ -1,13 +1,23 @@
 import {
+  CanonicalPage,
   createUnfingerprintableError,
   getIntervalSize,
+  getPageRecord,
+  getStringOrderEpoch,
   getStringRank,
+  isCanonicalPage,
   isFunctionValue,
   isModelValue,
   isNormalizedSet,
+  isWrittenSlot,
   setNormalized,
+  TextUnits,
   toFiniteFunction,
   toFiniteSet,
+  VALUE_TEXT_UNITS,
+  VALUE_UNSORTED,
+  valuesEqual,
+  type FunctionValue,
   type ModelValue,
   type ObjectValue,
   type Value,
@@ -161,6 +171,142 @@ const SLICE_LOW_3 = new Int32Array(256);
 const POLYNOMIAL_BYTE = 0x80;
 let high = 0;
 let low = 0;
+let activePolynomialIndex = 0;
+const zeroPowerTables: (Int32Array | undefined)[] = [];
+
+const MIN_CACHED_BYTES = 160;
+const MAX_CACHED_VALUES = 1 << 20;
+const MAX_HASH_PAGES = 4096;
+const MAX_HASH_SLOTS = 32768;
+let cacheSlab = new Int32Array(3 * 4096);
+let cacheCount = 0;
+let valueExtCache = new WeakMap<object, number>();
+const pageByHash = new Map<number, CanonicalPage>();
+const slotByHash = new Map<number, FunctionValue>();
+let cacheEpoch = -1;
+
+const syncFingerprintCache = () => {
+  const epoch = getStringOrderEpoch() * 256 + activePolynomialIndex;
+  if (epoch !== cacheEpoch) {
+    cacheEpoch = epoch;
+    valueExtCache = new WeakMap();
+    pageByHash.clear();
+    slotByHash.clear();
+    cacheCount = 0;
+  }
+};
+
+const storeCachedExtension = (target: object, byteLen: number, subHigh: number, subLow: number) => {
+  if (cacheCount >= MAX_CACHED_VALUES) {
+    valueExtCache = new WeakMap();
+    pageByHash.clear();
+    slotByHash.clear();
+    cacheCount = 0;
+  }
+  const offset = cacheCount * 3;
+  if (offset + 3 > cacheSlab.length) {
+    const grown = new Int32Array(cacheSlab.length * 2);
+    grown.set(cacheSlab);
+    cacheSlab = grown;
+  }
+  cacheSlab[offset] = byteLen;
+  cacheSlab[offset + 1] = subHigh;
+  cacheSlab[offset + 2] = subLow;
+  cacheCount++;
+  valueExtCache.set(target, offset);
+};
+
+const applyZeroTable = (table: Int32Array) => {
+  const m = low;
+  const g = high;
+  low =
+    table[m & 255] ^
+    table[256 | ((m >>> 8) & 255)] ^
+    table[512 | ((m >>> 16) & 255)] ^
+    table[768 | (m >>> 24)] ^
+    table[1024 | (g & 255)] ^
+    table[1280 | ((g >>> 8) & 255)] ^
+    table[1536 | ((g >>> 16) & 255)] ^
+    table[1792 | (g >>> 24)];
+  high =
+    table[2048 | (m & 255)] ^
+    table[2304 | ((m >>> 8) & 255)] ^
+    table[2560 | ((m >>> 16) & 255)] ^
+    table[2816 | (m >>> 24)] ^
+    table[3072 | (g & 255)] ^
+    table[3328 | ((g >>> 8) & 255)] ^
+    table[3584 | ((g >>> 16) & 255)] ^
+    table[3840 | (g >>> 24)];
+};
+
+const squareZeroTable = (source: Int32Array): Int32Array => {
+  const next = new Int32Array(4096);
+  for (let pos = 0; pos < 8; pos++) {
+    const base = pos << 8;
+    const hiBase = 2048 | base;
+    for (let bit = 1; bit < 256; bit <<= 1) {
+      const m = source[base | bit];
+      const g = source[hiBase | bit];
+      next[base | bit] =
+        source[m & 255] ^
+        source[256 | ((m >>> 8) & 255)] ^
+        source[512 | ((m >>> 16) & 255)] ^
+        source[768 | (m >>> 24)] ^
+        source[1024 | (g & 255)] ^
+        source[1280 | ((g >>> 8) & 255)] ^
+        source[1536 | ((g >>> 16) & 255)] ^
+        source[1792 | (g >>> 24)];
+      next[hiBase | bit] =
+        source[2048 | (m & 255)] ^
+        source[2304 | ((m >>> 8) & 255)] ^
+        source[2560 | ((m >>> 16) & 255)] ^
+        source[2816 | (m >>> 24)] ^
+        source[3072 | (g & 255)] ^
+        source[3328 | ((g >>> 8) & 255)] ^
+        source[3584 | ((g >>> 16) & 255)] ^
+        source[3840 | (g >>> 24)];
+    }
+    for (let byte = 3; byte < 256; byte++) {
+      const lowBit = byte & -byte;
+      const rest = byte ^ lowBit;
+      if (rest === 0) continue;
+      next[base | byte] = next[base | rest] ^ next[base | lowBit];
+      next[hiBase | byte] = next[hiBase | rest] ^ next[hiBase | lowBit];
+    }
+  }
+  return next;
+};
+
+const getZeroPowerTable = (power: number): Int32Array => {
+  let table = zeroPowerTables[power];
+  if (table !== undefined) return table;
+  table = power === 4 ? getZeroRunTable(16) : squareZeroTable(getZeroPowerTable(power - 1));
+  zeroPowerTables[power] = table;
+  return table;
+};
+
+const shiftHighLowByBytes = (length: number) => {
+  if (high === 0 && low === 0) return;
+  let remaining = length & 15;
+  for (; remaining >= 4; remaining -= 4) {
+    const first = low & 0xff;
+    const second = (low >>> 8) & 0xff;
+    const third = (low >>> 16) & 0xff;
+    const fourth = low >>> 24;
+    low =
+      high ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
+    high = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
+  }
+  for (; remaining > 0; remaining--) {
+    const index = low & 0xff;
+    low = ((low >>> 8) | (high << 24)) ^ SLICE_LOW_0[index];
+    high = (high >>> 8) ^ SLICE_HIGH_0[index];
+  }
+  let blocks = length >>> 4;
+  for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
+    if ((blocks & 1) !== 0) applyZeroTable(getZeroPowerTable(power));
+  }
+};
 
 export const getFingerprintPolynomial = () =>
   (BigInt(SLICE_HIGH_0[POLYNOMIAL_BYTE] >>> 0) << 32n) | BigInt(SLICE_LOW_0[POLYNOMIAL_BYTE] >>> 0);
@@ -185,6 +331,9 @@ const extendSlice = (
 };
 
 export const setFingerprintPolynomial = (index: number) => {
+  activePolynomialIndex = index;
+  zeroPowerTables.length = 0;
+  cacheEpoch = -1;
   const polynomial = POLYNOMIALS[index];
   const powers: bigint[] = [];
   for (let power = 1n << 63n; powers.length < 72;) {
@@ -258,6 +407,7 @@ const extendScalar = (value: boolean | number | string | ModelValue) => {
 };
 
 export const getExtension = (value: Value) => {
+  syncFingerprintCache();
   const outerHigh = high;
   const outerLow = low;
   high = 0;
@@ -269,6 +419,7 @@ export const getExtension = (value: Value) => {
 };
 
 export const getPairExtension = (first: Value, second: Value) => {
+  syncFingerprintCache();
   const outerHigh = high;
   const outerLow = low;
   high = 0;
@@ -299,6 +450,7 @@ export const getRecordHeaderValueExtension = (
   firstFieldName: string,
   firstValue: Value,
 ) => {
+  syncFingerprintCache();
   const outerHigh = high;
   const outerLow = low;
   high = 0;
@@ -319,6 +471,7 @@ export const getRecordTwoFieldExtension = (
   secondFieldName: string,
   secondValue: Value,
 ) => {
+  syncFingerprintCache();
   const outerHigh = high;
   const outerLow = low;
   high = 0;
@@ -343,6 +496,7 @@ export const getQuadExtension = (
   secondKey: Value,
   secondValue: Value,
 ) => {
+  syncFingerprintCache();
   const outerHigh = high;
   const outerLow = low;
   high = 0;
@@ -387,6 +541,17 @@ export const extendZeros = (
   startLow: number,
   length: number,
 ): [number, number] => {
+  if (length >= 16) {
+    const outerHigh = high;
+    const outerLow = low;
+    high = startHigh;
+    low = startLow;
+    shiftHighLowByBytes(length);
+    const result: [number, number] = [high, low];
+    high = outerHigh;
+    low = outerLow;
+    return result;
+  }
   let h = startHigh;
   let l = startLow;
   let remaining = length;
@@ -541,6 +706,7 @@ export const getFingerprintTables = () => ({
 });
 
 export const extendFingerprint = (state: Int32Array, value: Value) => {
+  syncFingerprintCache();
   const outerHigh = high;
   const outerLow = low;
   low = state[0];
@@ -575,6 +741,182 @@ const extendValue = (value: Value): number => {
   if (isFunctionValue(value)) {
     const functionValue = toFiniteFunction(value);
     if (functionValue.writtenKeys !== undefined) functionValue.writtenKeys = undefined;
+    if ((functionValue.flags & VALUE_UNSORTED) === 0) {
+      if ((functionValue.flags & VALUE_TEXT_UNITS) !== 0 && functionValue instanceof TextUnits) {
+        const text = functionValue.text;
+        const count = text.length;
+        if (count === 0) {
+          extendFunction(0);
+          return 5;
+        }
+        if (count >= 16) {
+          const cached = valueExtCache.get(functionValue);
+          if (cached !== undefined) {
+            const byteLen = cacheSlab[cached];
+            shiftHighLowByBytes(byteLen);
+            high ^= cacheSlab[cached + 1];
+            low ^= cacheSlab[cached + 2];
+            return byteLen;
+          }
+          const outerHigh = high;
+          const outerLow = low;
+          high = 0;
+          low = 0;
+          extendFunction(count);
+          for (let index = 0; index < count; index++) {
+            extendByte(INT_VALUE);
+            extendInt(index + 1);
+            extendByte(INT_VALUE);
+            extendInt(text.charCodeAt(index));
+          }
+          const byteLen = 5 + count * 10;
+          const subHigh = high;
+          const subLow = low;
+          storeCachedExtension(functionValue, byteLen, subHigh, subLow);
+          high = outerHigh;
+          low = outerLow;
+          shiftHighLowByBytes(byteLen);
+          high ^= subHigh;
+          low ^= subLow;
+          return byteLen;
+        }
+        extendFunction(count);
+        for (let index = 0; index < count; index++) {
+          extendByte(INT_VALUE);
+          extendInt(index + 1);
+          extendByte(INT_VALUE);
+          extendInt(text.charCodeAt(index));
+        }
+        return 5 + count * 10;
+      }
+      if (isCanonicalPage(functionValue)) {
+        const cached = valueExtCache.get(functionValue);
+        if (cached !== undefined) {
+          const byteLen = cacheSlab[cached];
+          shiftHighLowByBytes(byteLen);
+          high ^= cacheSlab[cached + 1];
+          low ^= cacheSlab[cached + 2];
+          return byteLen;
+        }
+        const pageHash = functionValue.hash;
+        if (pageHash !== 0 && pageHash !== -1) {
+          const prevPage = pageByHash.get(pageHash);
+          if (prevPage !== undefined) {
+            const prevOff = valueExtCache.get(prevPage);
+            if (prevOff !== undefined && valuesEqual(functionValue, prevPage)) {
+              valueExtCache.set(functionValue, prevOff);
+              const byteLen = cacheSlab[prevOff];
+              shiftHighLowByBytes(byteLen);
+              high ^= cacheSlab[prevOff + 1];
+              low ^= cacheSlab[prevOff + 2];
+              return byteLen;
+            }
+          }
+        }
+        const outerHigh = high;
+        const outerLow = low;
+        high = 0;
+        low = 0;
+        const recordCount = functionValue.records.length;
+        const hashes = functionValue.hashes;
+        extendFunction(recordCount);
+        let byteLen = 5;
+        for (let slot = 0; slot < recordCount; slot++) {
+          byteLen += extendScalar(slot + 1);
+          const record = getPageRecord(functionValue, slot);
+          if (
+            typeof record === "object" &&
+            record.kind === "Function" &&
+            (record.flags & VALUE_UNSORTED) === 0
+          ) {
+            const cachedSlot = valueExtCache.get(record);
+            if (cachedSlot !== undefined) {
+              if (record.writtenKeys !== undefined) record.writtenKeys = undefined;
+              const sLen = cacheSlab[cachedSlot];
+              shiftHighLowByBytes(sLen);
+              high ^= cacheSlab[cachedSlot + 1];
+              low ^= cacheSlab[cachedSlot + 2];
+              byteLen += sLen;
+              continue;
+            }
+            const slotHash = isWrittenSlot(functionValue, slot) ? record.hash : hashes[slot];
+            if (slotHash !== 0 && slotHash !== -1) {
+              const prevSlot = slotByHash.get(slotHash);
+              if (prevSlot !== undefined) {
+                const prevOff = valueExtCache.get(prevSlot);
+                if (prevOff !== undefined && valuesEqual(record, prevSlot)) {
+                  if (record.writtenKeys !== undefined) record.writtenKeys = undefined;
+                  valueExtCache.set(record, prevOff);
+                  const sLen = cacheSlab[prevOff];
+                  shiftHighLowByBytes(sLen);
+                  high ^= cacheSlab[prevOff + 1];
+                  low ^= cacheSlab[prevOff + 2];
+                  byteLen += sLen;
+                  continue;
+                }
+              }
+            }
+            const sLen = extendValue(record);
+            byteLen += sLen;
+            if (slotHash !== 0 && slotHash !== -1 && valueExtCache.has(record)) {
+              if (slotByHash.size >= MAX_HASH_SLOTS) slotByHash.clear();
+              slotByHash.set(slotHash, record);
+            }
+            continue;
+          }
+          byteLen += extendValue(record);
+        }
+        const subHigh = high;
+        const subLow = low;
+        storeCachedExtension(functionValue, byteLen, subHigh, subLow);
+        if (pageHash !== 0 && pageHash !== -1) {
+          if (pageByHash.size >= MAX_HASH_PAGES) pageByHash.clear();
+          pageByHash.set(pageHash, functionValue);
+        }
+        high = outerHigh;
+        low = outerLow;
+        shiftHighLowByBytes(byteLen);
+        high ^= subHigh;
+        low ^= subLow;
+        return byteLen;
+      }
+      const domain = functionValue.domain;
+      const count = domain.length;
+      if (count === 0) {
+        extendFunction(0);
+        return 5;
+      }
+      const cached = valueExtCache.get(functionValue);
+      if (cached !== undefined) {
+        const byteLen = cacheSlab[cached];
+        shiftHighLowByBytes(byteLen);
+        high ^= cacheSlab[cached + 1];
+        low ^= cacheSlab[cached + 2];
+        return byteLen;
+      }
+      const outerHigh = high;
+      const outerLow = low;
+      high = 0;
+      low = 0;
+      const range = functionValue.range;
+      extendFunction(count);
+      let byteLen = 5;
+      for (let index = 0; index < count; index++) {
+        byteLen += extendValue(domain[index]);
+        byteLen += extendValue(range[index]);
+      }
+      const subHigh = high;
+      const subLow = low;
+      if (byteLen >= MIN_CACHED_BYTES) {
+        storeCachedExtension(functionValue, byteLen, subHigh, subLow);
+      }
+      high = outerHigh;
+      low = outerLow;
+      shiftHighLowByBytes(byteLen);
+      high ^= subHigh;
+      low ^= subLow;
+      return byteLen;
+    }
     extendFunction(functionValue.domain.length);
     let length = 5;
     for (let index = 0; index < functionValue.domain.length; index++) {
@@ -594,13 +936,41 @@ const extendValue = (value: Value): number => {
   const set = value.kind === "Set" ? value : toFingerprintedSet(value);
   if (!isNormalizedSet(set)) setNormalized(set, true);
   const elements = set.elements;
-  extendSet(elements.length);
-  let length = 5;
-  for (const element of elements) length += extendValue(element);
-  return length;
+  const count = elements.length;
+  if (count === 0) {
+    extendSet(0);
+    return 5;
+  }
+  const cached = valueExtCache.get(set);
+  if (cached !== undefined) {
+    const byteLen = cacheSlab[cached];
+    shiftHighLowByBytes(byteLen);
+    high ^= cacheSlab[cached + 1];
+    low ^= cacheSlab[cached + 2];
+    return byteLen;
+  }
+  const outerHigh = high;
+  const outerLow = low;
+  high = 0;
+  low = 0;
+  extendSet(count);
+  let byteLen = 5;
+  for (let index = 0; index < count; index++) byteLen += extendValue(elements[index]);
+  const subHigh = high;
+  const subLow = low;
+  if (byteLen >= MIN_CACHED_BYTES) {
+    storeCachedExtension(set, byteLen, subHigh, subLow);
+  }
+  high = outerHigh;
+  low = outerLow;
+  shiftHighLowByBytes(byteLen);
+  high ^= subHigh;
+  low ^= subLow;
+  return byteLen;
 };
 
 export const getTlcFingerprint = (state: Value[]) => {
+  syncFingerprintCache();
   const outerHigh = high;
   const outerLow = low;
   high = SLICE_HIGH_0[POLYNOMIAL_BYTE];
@@ -613,6 +983,7 @@ export const getTlcFingerprint = (state: Value[]) => {
 };
 
 const getExtendedFingerprints = (count: number, extend: (position: number) => void) => {
+  syncFingerprintCache();
   const fingerprints = new BigInt64Array(count);
   const words = new Int32Array(fingerprints.buffer);
   const outerHigh = high;
