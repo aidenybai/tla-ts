@@ -1950,5 +1950,41 @@
   "vis-data": {
     "downloads": 4895375,
     "stars": 124
+  },
+  "arquero": {
+    "downloads": 390915,
+    "stars": 1555
+  },
+  "parse-duration": {
+    "downloads": 6894542,
+    "stars": 346
+  },
+  "wgpu-matrix": {
+    "downloads": 1760284,
+    "stars": 488
+  },
+  "parse-ms": {
+    "downloads": 289144503,
+    "stars": 124
+  },
+  "@tonaljs/key": {
+    "downloads": 221117,
+    "stars": 4306
+  },
+  "motion-utils": {
+    "downloads": 287977887,
+    "stars": 37009
+  },
+  "playcanvas": {
+    "downloads": 829808,
+    "stars": 17543
+  },
+  "motion-dom": {
+    "downloads": 290680134,
+    "stars": 37010
+  },
+  "@tonaljs/voice-leading": {
+    "downloads": 97437,
+    "stars": 4306
   }
 }
