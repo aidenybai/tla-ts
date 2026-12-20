@@ -469,15 +469,16 @@ const DEFINITIONS = [
       fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostStatus", "hostError", "hostInstantiate", "hostHasAsyncGraph", "hostEvaluate", "hostEvaluateSync", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
       r == Call(fns.s, f.v, Undefined, fns.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.hostImport = Val(r)], Empty)`,
-  `SetupEventTarget(s, id) ==
+  `SetupGlobals(s, id, names, isAccessor) ==
   LET exports == RequireFile(s, id, 0) IN
-  IF IsAbrupt(exports) THEN exports ELSE SetEventTargetGlobals(exports.s, Val(exports), <<SV("EventTarget"), SV("Event"), SV("CustomEvent")>>)`,
-  `SetEventTargetGlobals(s, exports, names) ==
+  IF IsAbrupt(exports) THEN exports ELSE SetGlobals(exports.s, Val(exports), names, isAccessor)`,
+  `SetGlobals(s, exports, names, isAccessor) ==
   IF names = <<>> THEN Ok(s, Empty) ELSE
   LET value == Get(s, exports, Head(names))
       d == IF IsAbrupt(value) THEN value
+           ELSE IF isAccessor THEN ReplaceableAccessor(value.s, Intrinsic(s, "GlobalObject"), Head(names).value, Val(value), N("get"), N("set"), FALSE)
            ELSE DefinePropertyOrThrow(value.s, Intrinsic(s, "GlobalObject"), Head(names), DataDesc(Val(value), TRUE, FALSE, TRUE))
-  IN IF IsAbrupt(d) THEN d ELSE SetEventTargetGlobals(d.s, exports, Tail(names))`,
+  IN IF IsAbrupt(d) THEN d ELSE SetGlobals(d.s, exports, Tail(names), isAccessor)`,
   `HostImportFunctions(s, methods, acc) ==
   IF methods = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET f == CreateBuiltinFunction(s, <<"Module", Head(methods)>>, 0, <<>>, Empty) IN
@@ -564,7 +565,7 @@ const DEFINITIONS = [
                                               p.isConstructor, p.name, s.realmId))
               IN Ok(a.s, a.v)
       target == CASE p.kind = "function" /\\ p.isConstructor -> HostPrototype(stop.s, Val(stop), p.name)
-                  [] p.kind \\in {"function", "Buffer"} -> stop
+                  [] p.kind = "function" -> stop
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
@@ -579,7 +580,6 @@ const DEFINITIONS = [
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "Headers" -> HeadersConstructor(target.s)
                  [] p.kind = "Response" -> ResponseConstructor(target.s)
-                 [] p.kind = "Buffer" -> HostBufferConstructor(target.s, Val(target))
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
@@ -588,16 +588,16 @@ const DEFINITIONS = [
                  [] OTHER -> ProxyCreate(target.s, Val(target), handler)
       getter == IF p.kind = "accessor" THEN Ok(value.s, Val(stop))
                 ELSE CreateBuiltinFunction(value.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(value))
-      d == IF p.kind = "performance" THEN ReplaceableAccessor(value.s, Intrinsic(s, p.owner), p.name, Val(value))
+      d == IF p.kind = "performance" THEN ReplaceableAccessor(value.s, Intrinsic(s, p.owner), p.name, Val(value), N("get ") \\o p.name, N("set ") \\o p.name, TRUE)
            ELSE IF p.isAccessor
            THEN DefinePropertyOrThrow(getter.s, Intrinsic(s, p.owner), Str(p.name), AccessorDesc(Val(getter), Val(stop), p.enumerable, p.configurable))
            ELSE DefinePropertyOrThrow(value.s, Intrinsic(s, p.owner), Str(p.name), DataDesc(Val(value), p.writable, p.enumerable, p.configurable))
   IN IF IsAbrupt(d) THEN d ELSE DefineHostWith(d.s, handler, Tail(properties))`,
-  `ReplaceableAccessor(s, owner, name, value) ==
+  `ReplaceableAccessor(s, owner, name, value, getName, setName, isEnumerable) ==
   LET cell == Alloc(s, MakeObject(Null, "cell", [value |-> value]))
-      get == HostMethod(cell.s, N("get ") \\o name, 0, TRUE, name, "replaceableGet", cell.v)
-      set == HostMethod(get.s, N("set ") \\o name, 1, TRUE, name, "replaceableSet", cell.v)
-  IN DefinePropertyOrThrow(set.s, owner, Str(name), AccessorDesc(Val(get), Val(set), TRUE, TRUE))`,
+      get == HostMethod(cell.s, getName, 0, TRUE, name, "replaceableGet", cell.v)
+      set == HostMethod(get.s, setName, 1, TRUE, name, "replaceableSet", cell.v)
+  IN DefinePropertyOrThrow(set.s, owner, Str(name), AccessorDesc(Val(get), Val(set), isEnumerable, TRUE))`,
   `ImportMeta(s, m) ==
   LET o == OrdinaryObjectCreate(s, Null)
       file == ModuleAt(s, m).node.file
@@ -759,10 +759,6 @@ const DEFINITIONS = [
   `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
   IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
-  `HostBufferConstructor(s, target) ==
-  LET toString == HostMethod(s, N("toString"), 3, FALSE, N("Buffer"), "bufferToString", Empty)
-      from == HostMethod(toString.s, N("from"), 3, FALSE, N("Buffer"), "bufferFrom", Val(toString))
-  IN StoppingProxy(from.s, target, N("Buffer"), <<[trap |-> SV("get"), method |-> "bufferGet", data |-> Val(from)]>>)`,
   `ThrowInvalidCharacter(s, message) ==
   LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
   IN ThrowValue(e.s, Val(e))`,
@@ -2625,23 +2621,6 @@ const HOST_PATCHES = [
          IN IF Val(list) = <<>> THEN Ok(composite, Val(result)) ELSE AnyFrom(composite, Val(result), Val(list))
     [] m = "signalAbort" ->
          LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalObject(reason.s, True, Val(reason))
-    [] m = "bufferGet" -> IF Arg(args, 2) # SV("from") THEN HostStop(N("Buffer")) ELSE Ok(s, data)
-    [] m = "bufferFrom" ->
-         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
-         IF IsAbrupt(list) THEN list
-         ELSE IF ~IsString(Arg(Val(list), 1)) \\/ Arg(Val(list), 2) # SV("binary") THEN HostStop(N("Buffer")) ELSE
-         LET units == Arg(Val(list), 1).value
-             instance == Alloc(list.s, MakeObject(Null, "ordinary", [hostName |-> N("Buffer"), bytes |-> [i \\in DOMAIN units |-> units[i] % 256]]))
-         IN StoppingProxy(instance.s, instance.v, N("Buffer"), <<[trap |-> SV("get"), method |-> "bufferInstanceGet", data |-> data]>>)
-    [] m = "bufferInstanceGet" -> IF Arg(args, 2) # SV("toString") THEN HostStop(N("Buffer")) ELSE Ok(s, data)
-    [] m = "bufferToString" ->
-         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
-             buffer == Arg(args, 2)
-         IN IF IsAbrupt(list) THEN list
-            ELSE IF ~IsObject(buffer) \\/ O(s, buffer).class # "proxy" \\/ "bytes" \\notin DOMAIN O(s, O(s, buffer).slots.target).slots
-                    \\/ Arg(Val(list), 1) # SV("base64")
-            THEN HostStop(N("Buffer"))
-            ELSE Btoa(list.s, O(s, O(s, buffer).slots.target).slots.bytes)
     [] m = "textEncoderGet" ->
          CASE Arg(args, 2) = SV("encode") -> Ok(s, data)
            [] Arg(args, 2) = SV("encoding") -> Ok(s, SV("utf-8"))
@@ -2733,6 +2712,9 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:listener")
          THEN Assert(FALSE, "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick")
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:align") THEN AlignedOffset(list.s, Arg(Val(list), 2), NumToSmallInt(Arg(Val(list), 3).value))
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:view") THEN LibViewGet(list.s, Arg(Val(list), 2), Arg(Val(list), 3), Arg(Val(list), 4))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
