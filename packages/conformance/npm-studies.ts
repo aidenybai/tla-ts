@@ -253790,6 +253790,500 @@ const STUDIES_28: NpmStudy[] = [
   },
 ];
 
+const STUDIES_29: NpmStudy[] = [
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-azerbaijani-five-minutes",
+    file: "pkgs/core/src/locale/az/_lib/formatDistance/index.ts",
+    line: 25,
+    project: "date-fns",
+    title: "Azerbaijani printed both five and one for a five-minute limit",
+    summary:
+      '`az.formatDistance("lessThanXMinutes", 5)` returned `5 bir dəqiqədən az` instead of `5 dəqiqədən az`.',
+    example:
+      'The [locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008) uses this exact call to display "less than 5 minutes." In an Azerbaijani wait estimate, the [word `bir` means one](https://dergipark.anas.az/index.php/phas/article/view/4145). The [Unicode minute patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/az.xml#L7472-L7476) pair the count directly with `dəqiqə`. Keeping `bir` after `5` gives the estimate two numbers.',
+    cause:
+      "The plural minute limit inserts a count before the entire one-minute phrase. The patch removes `bir` from the plural template and retains the ablative ending in `dəqiqədən`.",
+    action: "fiveMinutes()",
+    observation: "result",
+    actual: "5 bir d{0259}qiq{0259}d{0259}n az",
+    expected: "5 d{0259}qiq{0259}d{0259}n az",
+    invariant: "minuteLimitHasOneCount",
+    property:
+      "`fiveMinutes` and `oneMinute` call the Azerbaijani locale formatter for a minute limit. `minuteLimitHasOneCount` checks the full label for `5` or `bir` as the only count. Both labels use {0259} for each ə so the entire result fits in the ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveMinutes>\n/\\ tested = TRUE\n/\\ result = "5 bir d{0259}qiq{0259}d{0259}n az"\n/\\ expected = "5 d{0259}qiq{0259}d{0259}n az"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveMinutes = () => {\n  tested = true;\n  result = formatDistance("lessThanXMinutes", 5).replaceAll("ə", "{0259}");\n  expected = "5 d{0259}qiq{0259}d{0259}n az";\n};\n\nexport const oneMinute = () => {\n  tested = true;\n  result = formatDistance("lessThanXMinutes", 1).replaceAll("ə", "{0259}");\n  expected = "bir d{0259}qiq{0259}d{0259}n az";\n};\n\nexport const minuteLimitHasOneCount = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/az/_lib/formatDistance/index.ts b/pkgs/core/src/locale/az/_lib/formatDistance/index.ts\nindex e78a68e..b1e3494 100644\n--- a/pkgs/core/src/locale/az/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/az/_lib/formatDistance/index.ts\n@@ -22,7 +22,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   lessThanXMinutes: {\n     one: "bir dəqiqədən az",\n-    other: "{{count}} bir dəqiqədən az",\n+    other: "{{count}} dəqiqədən az",\n   },\n \n   xMinutes: {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-belarusian-about-one-week",
+    file: "pkgs/core/src/locale/be/_lib/formatDistance/index.ts",
+    line: 184,
+    project: "date-fns",
+    title: "Belarusian used a plural ending for an estimate of about one week",
+    summary:
+      '`be.formatDistance("aboutXWeeks", 1)` returned `каля 1 тыдні` instead of `каля 1 тыдня`.',
+    example:
+      "A delivery estimate can use the [approximate week token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L100-L110) to display a wait of about one week. The Belarusian explanatory dictionary lists [`каля` with the genitive](https://verbum.by/tsbm/kalia) and [`тыдня` as the genitive singular of `тыдзень`](https://verbum.by/tsbm/tydzien). [An earlier correction](https://github.com/date-fns/date-fns/pull/3720) replaced month labels with week labels but used `тыдні` here.",
+    cause:
+      "The regular approximate-week template for singular counts contains the plural form used for two or three exact weeks. The patch uses the singular genitive after `каля`. The separate future template starts with different words and stays unchanged.",
+    action: "aboutOneWeek()",
+    observation: "result",
+    actual: " 1082 1072 1083 1103 32 49 32 1090 1099 1076 1085 1110",
+    expected: " 1082 1072 1083 1103 32 49 32 1090 1099 1076 1085 1103",
+    invariant: "weekFormMatchesCount",
+    property:
+      "`aboutOneWeek` and `aboutTwoWeeks` call the Belarusian locale formatter for an approximate duration. `weekFormMatchesCount` compares the full labels as sequences of UTF-16 code units to keep Cyrillic text readable by the trace checker.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <aboutOneWeek>\n/\\ tested = TRUE\n/\\ result = " 1082 1072 1083 1103 32 49 32 1090 1099 1076 1085 1110"\n/\\ expected = " 1082 1072 1083 1103 32 49 32 1090 1099 1076 1085 1103"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nfunction units(text: string) {\n  let out = "";\n  for (let i = 0; i < text.length; i++) {\n    out += " " + text.charCodeAt(i);\n  }\n  return out;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const aboutOneWeek = () => {\n  tested = true;\n  result = units(formatDistance("aboutXWeeks", 1));\n  expected = units("каля 1 тыдня");\n};\n\nexport const aboutTwoWeeks = () => {\n  tested = true;\n  result = units(formatDistance("aboutXWeeks", 2));\n  expected = units("каля 2 тыдняў");\n};\n\nexport const weekFormMatchesCount = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/be/_lib/formatDistance/index.ts b/pkgs/core/src/locale/be/_lib/formatDistance/index.ts\nindex fbe6bc5..5978727 100644\n--- a/pkgs/core/src/locale/be/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/be/_lib/formatDistance/index.ts\n@@ -181,7 +181,7 @@ const formatDistanceLocale = {\n \n   aboutXWeeks: buildLocalizeTokenFn({\n     regular: {\n-      singularNominative: "каля {{count}} тыдні",\n+      singularNominative: "каля {{count}} тыдня",\n       singularGenitive: "каля {{count}} тыдняў",\n       pluralGenitive: "каля {{count}} тыдняў",\n     },\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-finnish-two-weeks-ahead",
+    file: "pkgs/core/src/locale/fi/_lib/formatDistance/index.ts",
+    line: 26,
+    project: "date-fns",
+    title: "Finnish left an extra vowel in a two-week reminder",
+    summary:
+      '`fi.formatDistance("xWeeks", 2, { addSuffix: true, comparison: 1 })` returned `2 viikona kuluttua` instead of `2 viikon kuluttua`.',
+    example:
+      "A reminder due in two weeks uses the [week token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L105-L110) with [future direction](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L60-L65). The phrase takes the genitive, as in [`kahden viikon kuluttua` in Finnish government text](https://www.finlex.fi/fi/lainsaadanto/1994/750). [Unicode's Finnish week forms](https://github.com/unicode-org/cldr/blob/release-48/common/main/fi.xml#L8978-L8986) give `viikkoa` for the standalone count and `viikon` for the genitive.",
+    cause:
+      "The first alternative in `(viikko|viikkoa)` matches the beginning of `viikkoa`. Replacing that prefix with `viikon` leaves the final `a` behind. The patch makes the final vowel optional so the match consumes it when present.",
+    action: "twoWeeksAhead()",
+    observation: "result",
+    actual: "2 viikona kuluttua",
+    expected: "2 viikon kuluttua",
+    invariant: "futureWeekUsesGenitive",
+    property:
+      "`twoWeeksAhead` and `oneWeekAhead` call the Finnish locale formatter with future suffixes. `futureWeekUsesGenitive` checks the complete phrase for each count, preserving the existing one-week wording.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoWeeksAhead>\n/\\ tested = TRUE\n/\\ result = "2 viikona kuluttua"\n/\\ expected = "2 viikon kuluttua"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoWeeksAhead = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 2, { addSuffix: true, comparison: 1 });\n  expected = "2 viikon kuluttua";\n};\n\nexport const oneWeekAhead = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 1, { addSuffix: true, comparison: 1 });\n  expected = "viikon kuluttua";\n};\n\nexport const futureWeekUsesGenitive = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/fi/_lib/formatDistance/index.ts b/pkgs/core/src/locale/fi/_lib/formatDistance/index.ts\nindex 9673fc2..c283a7d 100644\n--- a/pkgs/core/src/locale/fi/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/fi/_lib/formatDistance/index.ts\n@@ -23,7 +23,7 @@ function futureDays(text: string): string {\n }\n \n function futureWeeks(text: string): string {\n-  return text.replace(/(viikko|viikkoa)/, "viikon");\n+  return text.replace(/viikkoa?/, "viikon");\n }\n \n function futureMonths(text: string): string {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-frisian-over-two-years",
+    file: "pkgs/core/src/locale/fy/_lib/formatDistance/index.ts",
+    line: 80,
+    project: "date-fns",
+    title: "A West Frisian age label added an s to the year count",
+    summary:
+      '`fy.formatDistance("overXYears", 2)` returned `mear as 2s jier` instead of `mear as 2 jier`.',
+    example:
+      "A photo taken two and a half years ago falls in the [over N years interval](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L45-L47). The [locale API](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008) takes the number of units to display. [Unicode's West Frisian year patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/fy.xml#L7652-L7656) put a space between the number and `jier`. The formatter does that for one year but prints `2s` for two.",
+    cause:
+      "The plural `overXYears` template has a literal `s` immediately after the count placeholder. Substitution leaves it attached to the number. The patch removes that letter.",
+    action: "overTwoYears()",
+    observation: "result",
+    actual: "mear as 2s jier",
+    expected: "mear as 2 jier",
+    invariant: "yearCountIsPlain",
+    property:
+      "`overTwoYears` and `overOneYear` call the West Frisian locale formatter with counts 2 and 1. `yearCountIsPlain` requires the full label to contain the requested number followed by a space and `jier`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <overTwoYears>\n/\\ tested = TRUE\n/\\ result = "mear as 2s jier"\n/\\ expected = "mear as 2 jier"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const overTwoYears = () => {\n  tested = true;\n  result = formatDistance("overXYears", 2);\n  expected = "mear as 2 jier";\n};\n\nexport const overOneYear = () => {\n  tested = true;\n  result = formatDistance("overXYears", 1);\n  expected = "mear as 1 jier";\n};\n\nexport const yearCountIsPlain = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/fy/_lib/formatDistance/index.ts b/pkgs/core/src/locale/fy/_lib/formatDistance/index.ts\nindex 4121b8b..9ce2f8b 100644\n--- a/pkgs/core/src/locale/fy/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/fy/_lib/formatDistance/index.ts\n@@ -77,7 +77,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   overXYears: {\n     one: "mear as 1 jier",\n-    other: "mear as {{count}}s jier",\n+    other: "mear as {{count}} jier",\n   },\n \n   almostXYears: {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/gd/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-gaelic-about-two-hours",
+    file: "pkgs/core/src/locale/gd/_lib/formatDistance/index.ts",
+    line: 41,
+    project: "date-fns",
+    title: "Scottish Gaelic lost the two-hour form when the wait was approximate",
+    summary:
+      '`gd.formatDistance("aboutXHours", 2)` returned `"mu 2 uairean de thìde"` instead of `"mu 2 uair de thìde"`.',
+    example:
+      'A two-hour wait reaches [aboutXHours](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L162-L166) in ordinary distance formatting. The [Gaelic correction reported in issue 1913](https://github.com/date-fns/date-fns/issues/1913) and the [two-hour duration snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/gd/snapshot.md#L528) use `2 uair de thìde`. [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/gd.html#2f8eb45fe80b0f8) likewise uses `uair` for two. Adding `mu` for "about" should keep that counted form.',
+    cause:
+      "The locale checks for special entries at two and twenty. The exact hour table defines both, but the approximate hour table omits them and falls back to uairean. The patch adds the two missing entries using the exact hour forms with mu.",
+    action: "approximateHours()",
+    observation: "result",
+    actual: "109,117,32,50,32,117,97,105,114,101,97,110,32,100,101,32,116,104,236,100,101",
+    expected: "109,117,32,50,32,117,97,105,114,32,100,101,32,116,104,236,100,101",
+    invariant: "twoHourFormMatches",
+    property:
+      "`approximateHours` and `exactHours` request a two-hour label with and without the approximation. `twoHourFormMatches` compares each complete label with its expected text. Both strings are stored as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <approximateHours>\n/\\ tested = TRUE\n/\\ result = "109,117,32,50,32,117,97,105,114,101,97,110,32,100,101,32,116,104,236,100,101"\n/\\ expected = "109,117,32,50,32,117,97,105,114,32,100,101,32,116,104,236,100,101"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const approximateHours = () => {\n  tested = true;\n  result = formatDistance("aboutXHours", 2).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "109,117,32,50,32,117,97,105,114,32,100,101,32,116,104,236,100,101";\n};\n\nexport const exactHours = () => {\n  tested = true;\n  result = formatDistance("xHours", 2).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,117,97,105,114,32,100,101,32,116,104,236,100,101";\n};\n\nexport const twoHourFormMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/gd/_lib/formatDistance/index.ts b/pkgs/core/src/locale/gd/_lib/formatDistance/index.ts\nindex 201d958..3492d38 100644\n--- a/pkgs/core/src/locale/gd/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/gd/_lib/formatDistance/index.ts\n@@ -38,6 +38,8 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   aboutXHours: {\n     one: "mu uair de thìde",\n+    two: "mu 2 uair de thìde",\n+    twenty: "mu 20 uair de thìde",\n     other: "mu {{count}} uairean de thìde",\n   },\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ka/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-georgian-weeks-ago",
+    file: "pkgs/core/src/locale/ka/_lib/formatDistance/index.ts",
+    line: 65,
+    project: "date-fns",
+    title: "The Georgian label for two weeks ago repeated the week word",
+    summary:
+      '`ka.formatDistance("xWeeks", 2, { addSuffix: true, comparison: -1 })` returned `"2 კვირას კვირა"` instead of `"2 კვირის წინ"`.',
+    example:
+      "An activity feed asks for the age of a post in weeks. The [locale interface](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) uses a comparison of −1 with addSuffix for elapsed time and [supports xWeeks](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L99-L115). [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/ka.html#67f8aae12bf2f9ea) gives `{0} კვირის წინ` for weeks ago. The displayed phrase lacks `წინ`, the word that marks the past.",
+    cause:
+      "The past xWeeks template places two forms of the week word together. The patch replaces that phrase with the Georgian genitive followed by წინ. The future and standalone templates stay unchanged.",
+    action: "weeksAgo()",
+    observation: "result",
+    actual: "50,32,4313,4309,4312,4320,4304,4321,32,4313,4309,4312,4320,4304",
+    expected: "50,32,4313,4309,4312,4320,4312,4321,32,4332,4312,4316",
+    invariant: "weekPhraseMatchesDirection",
+    property:
+      "`weeksAgo` and `weeksAhead` request the past and future forms of the same two-week interval. `weekPhraseMatchesDirection` compares each complete label with its expected text. Both strings are stored as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <weeksAgo>\n/\\ tested = TRUE\n/\\ result = "50,32,4313,4309,4312,4320,4304,4321,32,4313,4309,4312,4320,4304"\n/\\ expected = "50,32,4313,4309,4312,4320,4312,4321,32,4332,4312,4316"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const weeksAgo = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 2, { addSuffix: true, comparison: -1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,4313,4309,4312,4320,4312,4321,32,4332,4312,4316";\n};\n\nexport const weeksAhead = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,4313,4309,4312,4320,4304,4328,4312";\n};\n\nexport const weekPhraseMatchesDirection = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ka/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ka/_lib/formatDistance/index.ts\nindex dc1384a..d59884d 100644\n--- a/pkgs/core/src/locale/ka/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ka/_lib/formatDistance/index.ts\n@@ -62,7 +62,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   },\n \n   xWeeks: {\n-    past: "{{count}} კვირას კვირა",\n+    past: "{{count}} კვირის წინ",\n     present: "{{count}} კვირა",\n     future: "{{count}} კვირაში",\n   },\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/he/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-hebrew-zero-days",
+    file: "pkgs/core/src/locale/he/_lib/formatDistance/index.ts",
+    line: 107,
+    project: "date-fns",
+    title: "Hebrew described a wait of zero days as the day after tomorrow",
+    summary:
+      '`he.formatDistance("xDays", 0, { addSuffix: true, comparison: 1 })` returned `"מחרתיים"` instead of `"בעוד 0 ימים"`.',
+    example:
+      "A reminder due in one hour rounds to zero days when the caller forces the day unit. [Strict day formatting](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistanceStrict/index.ts#L196-L200) sends that rounded count to the [locale function](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66). The [Hebrew CLDR table](https://www.unicode.org/cldr/charts/48/summary/he.html#77fb211a314469b1) reserves `מחרתיים` for two days ahead. Its numeric future pattern gives `בעוד 0 ימים` for zero.",
+    cause:
+      "With addSuffix enabled, the formatter uses the special day names for any count at most two. Zero falls through to the two-day name. The patch reserves those names for exactly one or two days and lets zero take the ordinary numeric path.",
+    action: "zeroDays()",
+    observation: "result",
+    actual: "1502,1495,1512,1514,1497,1497,1501",
+    expected: "1489,1506,1493,1491,32,48,32,1497,1502,1497,1501",
+    invariant: "futureDayCountMatches",
+    property:
+      "`zeroDays` and `twoDays` request future labels for the rounded count and the two-day control. `futureDayCountMatches` compares each complete label with its expected text. Both strings are stored as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroDays>\n/\\ tested = TRUE\n/\\ result = "1502,1495,1512,1514,1497,1497,1501"\n/\\ expected = "1489,1506,1493,1491,32,48,32,1497,1502,1497,1501"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 0, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1489,1506,1493,1491,32,48,32,1497,1502,1497,1501";\n};\n\nexport const twoDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1502,1495,1512,1514,1497,1497,1501";\n};\n\nexport const futureDayCountMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/he/_lib/formatDistance/index.ts b/pkgs/core/src/locale/he/_lib/formatDistance/index.ts\nindex 35b271c..718b346 100644\n--- a/pkgs/core/src/locale/he/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/he/_lib/formatDistance/index.ts\n@@ -104,7 +104,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   // Return word instead of `in one day` or `one day ago`\n-  if (token === "xDays" && options?.addSuffix && count <= 2) {\n+  if (token === "xDays" && options?.addSuffix && (count === 1 || count === 2)) {\n     if (options.comparison && options.comparison > 0) {\n       return count === 1 ? "מחר" : "מחרתיים";\n     }\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/lv/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-latvian-almost-three-years",
+    file: "pkgs/core/src/locale/lv/_lib/formatDistance/index.ts",
+    line: 163,
+    project: "date-fns",
+    title: "Latvian described almost three years as more than three years",
+    summary:
+      '`lv.formatDistance("almostXYears", 3)` returned `"vairāk nekā 3 gadi"` instead of `"gandrīz 3 gadi"`.',
+    example:
+      "A service record spanning two years and eleven months is still short of its third anniversary. The [distance table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L42-L47) and [upstream example](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/test.ts#L162-L168) call this almost three years. In Latvian, [gandrīz](https://tezaurs.lv/gandr%C4%ABz%3A1) means almost. [Vairāk nekā](https://dict.lv/word/nek%C4%81?lang=en) puts the duration above the threshold.",
+    cause:
+      "The plural template for almostXYears repeats the wording for overXYears. The patch uses the same adverb as the singular almostXYears entry and keeps the existing year endings.",
+    action: "almostThreeYears()",
+    observation: "result",
+    actual: "118,97,105,114,257,107,32,110,101,107,257,32,51,32,103,97,100,105",
+    expected: "103,97,110,100,114,299,122,32,51,32,103,97,100,105",
+    invariant: "anniversarySideMatches",
+    property:
+      "`almostThreeYears` and `overThreeYears` request labels on opposite sides of the third anniversary. `anniversarySideMatches` compares each complete label with its expected text. Both strings are stored as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <almostThreeYears>\n/\\ tested = TRUE\n/\\ result = "118,97,105,114,257,107,32,110,101,107,257,32,51,32,103,97,100,105"\n/\\ expected = "103,97,110,100,114,299,122,32,51,32,103,97,100,105"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const almostThreeYears = () => {\n  tested = true;\n  result = formatDistance("almostXYears", 3).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "103,97,110,100,114,299,122,32,51,32,103,97,100,105";\n};\n\nexport const overThreeYears = () => {\n  tested = true;\n  result = formatDistance("overXYears", 3).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "118,97,105,114,257,107,32,110,101,107,257,32,51,32,103,97,100,105";\n};\n\nexport const anniversarySideMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/lv/_lib/formatDistance/index.ts b/pkgs/core/src/locale/lv/_lib/formatDistance/index.ts\nindex bf65936..9e1bc0e 100644\n--- a/pkgs/core/src/locale/lv/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/lv/_lib/formatDistance/index.ts\n@@ -160,7 +160,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   almostXYears: buildLocalizeTokenFn({\n     one: ["gandrīz 1 {{time}}", "gads", "gada"],\n-    other: ["vairāk nekā {{count}} {{time}}", "gads", "gadi", "gada", "gadiem"],\n+    other: ["gandrīz {{count}} {{time}}", "gads", "gadi", "gada", "gadiem"],\n   }),\n };\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-maltese-twelve-years",
+    file: "pkgs/core/src/locale/mt/_lib/formatDistance/index.ts",
+    line: 78,
+    project: "date-fns",
+    title: "A Maltese anniversary label used the six-year plural for twelve years",
+    summary:
+      '`mt.formatDistance("xYears", 12, { addSuffix: true, comparison: -1 })` returned `"12 snin ilu"` instead of `"12-il sena ilu"`.',
+    example:
+      "A Maltese account history shows how long ago someone joined. The [locale API](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L55) uses [comparison -1 with a suffix](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L60-L66) for past events. [Unicode CLDR plural rules](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/plurals.xml#L209-L215) put six in the few category and twelve in many. The [Maltese past-year patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/mt.xml#L1570-L1576) distinguish `6 snin ilu` from `12-il sena ilu`. The formatter kept the first pattern for both.",
+    cause:
+      "All four year templates had dedicated forms for one and two but used `snin` for every other count. The patch adds the few and many forms to the year templates. It selects `snin` for zero or final digit pairs 03 through 10, `-il sena` for 11 through 19 and `sena` for the remaining plural counts.",
+    action: "twelveYearsAgo()",
+    observation: "result",
+    actual: "12 snin ilu",
+    expected: "12-il sena ilu",
+    invariant: "pastYearsUseTheRightForm",
+    property:
+      "`twelveYearsAgo` and `sixYearsAgo` call the Maltese formatter with the past suffix. `pastYearsUseTheRightForm` checks the full label for each count against its CLDR pattern.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveYearsAgo>\n/\\ tested = TRUE\n/\\ result = "12 snin ilu"\n/\\ expected = "12-il sena ilu"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twelveYearsAgo = () => {\n  tested = true;\n  result = formatDistance("xYears", 12, { addSuffix: true, comparison: -1 });\n  expected = "12-il sena ilu";\n};\n\nexport const sixYearsAgo = () => {\n  tested = true;\n  result = formatDistance("xYears", 6, { addSuffix: true, comparison: -1 });\n  expected = "6 snin ilu";\n};\n\nexport const pastYearsUseTheRightForm = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/mt/_lib/formatDistance/index.ts b/pkgs/core/src/locale/mt/_lib/formatDistance/index.ts\nindex 5bd3a65..5ea7663 100644\n--- a/pkgs/core/src/locale/mt/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/mt/_lib/formatDistance/index.ts\n@@ -5,6 +5,8 @@ type FormatDistanceTokenValue =\n   | {\n       one: string;\n       two?: string;\n+      few?: string;\n+      many?: string;\n       other: string;\n     };\n \n@@ -69,25 +71,33 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   aboutXYears: {\n     one: "madwar sena",\n     two: "madwar sentejn",\n-    other: "madwar {{count}} snin",\n+    few: "madwar {{count}} snin",\n+    many: "madwar {{count}}-il sena",\n+    other: "madwar {{count}} sena",\n   },\n \n   xYears: {\n     one: "sena",\n     two: "sentejn",\n-    other: "{{count}} snin",\n+    few: "{{count}} snin",\n+    many: "{{count}}-il sena",\n+    other: "{{count}} sena",\n   },\n \n   overXYears: {\n     one: "aktar minn sena",\n     two: "aktar minn sentejn",\n-    other: "aktar minn {{count}} snin",\n+    few: "aktar minn {{count}} snin",\n+    many: "aktar minn {{count}}-il sena",\n+    other: "aktar minn {{count}} sena",\n   },\n \n   almostXYears: {\n     one: "kważi sena",\n     two: "kważi sentejn",\n-    other: "kważi {{count}} snin",\n+    few: "kważi {{count}} snin",\n+    many: "kważi {{count}}-il sena",\n+    other: "kważi {{count}} sena",\n   },\n };\n \n@@ -102,7 +112,16 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   } else if (count === 2 && tokenValue.two) {\n     result = tokenValue.two;\n   } else {\n-    result = tokenValue.other.replace("{{count}}", String(count));\n+    let template = tokenValue.other;\n+    if (tokenValue.few && tokenValue.many && Number.isInteger(count)) {\n+      const lastTwo = Math.abs(count) % 100;\n+      if (count === 0 || (lastTwo >= 3 && lastTwo <= 10)) {\n+        template = tokenValue.few;\n+      } else if (lastTwo >= 11 && lastTwo <= 19) {\n+        template = tokenValue.many;\n+      }\n+    }\n+    result = template.replace("{{count}}", String(count));\n   }\n \n   if (options?.addSuffix) {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/se/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-northern-sami-minute-bound",
+    file: "pkgs/core/src/locale/se/_lib/formatDistance/index.ts",
+    line: 24,
+    project: "date-fns",
+    title: "The Northern Sámi formatter cut the one-minute limit in half",
+    summary:
+      '`se.formatDistance("lessThanXMinutes", 1)` returned `unnit go bealle minuhta`, less than half a minute. It should say `unnit go ovtta minuhta`, less than one minute.',
+    example:
+      'A 45-second wait exceeds half a minute. With seconds enabled the [distance table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L49-L57) calls for "less than a minute" and [passes a count of one](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L139-L143). The [locale](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/se/_lib/formatDistance/index.ts#L10-L26) uses `bealle minuhta` for half a minute and `ovtta` for one in the parallel seconds phrase. [UN Association of Norway teaching material](https://fn.no/assets/images/Sami/Undervisningshefter/Guoddeva%C5%A1vuohta-undervisningshefte-barneskole-h%C3%B8y-oppl%C3%B8sning.pdf#page=16) uses `ovtta minuhta` for one minute.',
+    cause:
+      "The singular less-than template repeats the half-minute label after `unnit go`. The patch changes the quantity word to `ovtta`, leaving the separate half-minute token intact.",
+    action: "underOneMinute()",
+    observation: "result",
+    actual: "unnit go bealle minuhta",
+    expected: "unnit go ovtta minuhta",
+    invariant: "minuteBoundMatches",
+    property:
+      "`underOneMinute` asks for the one-minute upper limit. `halfMinute` asks for the separate half-minute label. `minuteBoundMatches` checks the phrase for each token.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <underOneMinute>\n/\\ tested = TRUE\n/\\ result = "unnit go bealle minuhta"\n/\\ expected = "unnit go ovtta minuhta"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const underOneMinute = () => {\n  tested = true;\n  result = formatDistance("lessThanXMinutes", 1);\n  expected = "unnit go ovtta minuhta";\n};\n\nexport const halfMinute = () => {\n  tested = true;\n  result = formatDistance("halfAMinute", 0);\n  expected = "bealle minuhta";\n};\n\nexport const minuteBoundMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/se/_lib/formatDistance/index.ts b/pkgs/core/src/locale/se/_lib/formatDistance/index.ts\nindex 5134ddc..e14331d 100644\n--- a/pkgs/core/src/locale/se/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/se/_lib/formatDistance/index.ts\n@@ -21,7 +21,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   halfAMinute: "bealle minuhta",\n \n   lessThanXMinutes: {\n-    one: "unnit go bealle minuhta",\n+    one: "unnit go ovtta minuhta",\n     other: "unnit go {{count}} minuhta",\n   },\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-nynorsk-negative-hours",
+    file: "pkgs/core/src/locale/nn/_lib/formatDistance/index.ts",
+    line: 116,
+    project: "date-fns",
+    title: "A Nynorsk duration displayed undefined in place of a negative hour count",
+    summary:
+      '`nn.formatDistance("xHours", -11)` returned `"undefined timar"` instead of `"-11 timar"`. The same text appeared in `formatDuration({ hours: -11 }, { locale: nn })`.',
+    example:
+      "A shift moved eleven hours earlier. The [interval tests](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/intervalToDuration/test.ts#L238-L246) include a duration with `hours: -11`. [formatDuration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDuration/index.ts#L100-L108) passes that number straight to the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008). The [Nynorsk hours pattern](https://github.com/unicode-org/cldr/blob/release-48/common/main/nn.xml#L8143-L8150) places the count before `timar`. A [proposal to remove spelled-out numbers](https://github.com/date-fns/date-fns/pull/3824) addressed a different concern. The fix keeps `elleve timar` for positive eleven.",
+    cause:
+      "When filling the plural template, the formatter used counts below 13 as indices into a list of number words from zero to twelve. The lookup for -11 returned undefined, which the string replacement inserted as text. The patch uses the numeric string whenever the list has no entry.",
+    action: "earlierShift()",
+    observation: "result",
+    actual: "undefined timar",
+    expected: "-11 timar",
+    invariant: "hoursKeepTheirCount",
+    property:
+      "`earlierShift` and `laterShift` call the Nynorsk formatter for -11 and 11 hours. `hoursKeepTheirCount` requires the signed numeric label for -11 and the existing word for 11.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <earlierShift>\n/\\ tested = TRUE\n/\\ result = "undefined timar"\n/\\ expected = "-11 timar"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const earlierShift = () => {\n  tested = true;\n  result = formatDistance("xHours", -11);\n  expected = "-11 timar";\n};\n\nexport const laterShift = () => {\n  tested = true;\n  result = formatDistance("xHours", 11);\n  expected = "elleve timar";\n};\n\nexport const hoursKeepTheirCount = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/nn/_lib/formatDistance/index.ts b/pkgs/core/src/locale/nn/_lib/formatDistance/index.ts\nindex b9977d5..d6fd659 100644\n--- a/pkgs/core/src/locale/nn/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/nn/_lib/formatDistance/index.ts\n@@ -113,7 +113,7 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   } else {\n     result = tokenValue.other.replace(\n       "{{count}}",\n-      count < 13 ? wordMapping[count] : String(count),\n+      wordMapping[count] ?? String(count),\n     );\n   }\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/sr/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-serbian-standalone-week",
+    file: "pkgs/core/src/locale/sr/_lib/formatDistance/index.ts",
+    line: 100,
+    project: "date-fns",
+    title: "The Serbian one-week duration used the ending for a future reminder",
+    summary: '`sr.formatDistance("xWeeks", 1)` returned `1 недељу` instead of `1 недеља`.',
+    example:
+      "A subscription table lists the duration of a trial. [formatDuration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDuration/index.ts#L100-L108) asks for a standalone unit. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/sr.xml#L8911-L8918) gives `недеља` for one week and `недељу` in the accusative, as in [the future phrase](https://github.com/unicode-org/cldr/blob/release-48/common/main/sr.xml#L2921-L2925) `за 1 недељу`. The published `formatDuration({ weeks: 1 }, { locale: sr })` used that accusative ending even without the preposition.",
+    cause:
+      "The Serbian `xWeeks.one` entry repeats the same accusative form in every grammatical context. The patch changes only the standalone entry to the nominative. The test covers the Cyrillic locale and leaves other cases and scripts alone.",
+    action: "trialLength()",
+    observation: "result",
+    actual: "49,32,1085,1077,1076,1077,1113,1091",
+    expected: "49,32,1085,1077,1076,1077,1113,1072",
+    invariant: "weekLabelMatchesContext",
+    property:
+      "`trialLength` asks for a standalone week and `trialReminder` asks for a week in the future. `weekLabelMatchesContext` checks the nominative in the first label and the accusative after `за` in the second. The model stores complete strings as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <trialLength>\n/\\ tested = TRUE\n/\\ result = "49,32,1085,1077,1076,1077,1113,1091"\n/\\ expected = "49,32,1085,1077,1076,1077,1113,1072"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const trialLength = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 1).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "49,32,1085,1077,1076,1077,1113,1072";\n};\n\nexport const trialReminder = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 1, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1079,1072,32,49,32,1085,1077,1076,1077,1113,1091";\n};\n\nexport const weekLabelMatchesContext = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/sr/_lib/formatDistance/index.ts b/pkgs/core/src/locale/sr/_lib/formatDistance/index.ts\nindex 1487c84..96ddb86 100644\n--- a/pkgs/core/src/locale/sr/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/sr/_lib/formatDistance/index.ts\n@@ -97,7 +97,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xWeeks: {\n     one: {\n-      standalone: "1 недељу",\n+      standalone: "1 недеља",\n       withPrepositionAgo: "1 недељу",\n       withPrepositionIn: "1 недељу",\n     },\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ta/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-tamil-approximate-hours-reversed",
+    file: "pkgs/core/src/locale/ta/_lib/formatDistance/index.ts",
+    line: 87,
+    project: "date-fns",
+    title: "Tamil reminders put future events in the past",
+    summary:
+      '`ta.formatDistance("aboutXHours", 2, { addSuffix: true, comparison: 1 })` returned `சுமார் 2 மணி நேரத்திற்கு முன்பு`, meaning about two hours ago. The future label is `சுமார் 2 மணி நேரத்தில்`.',
+    example:
+      "A meeting starts in about two hours. The [locale contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) assigns 1 to future and -1 to past. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/ta.xml#L3458-L3468) distinguishes the future hour ending from the past marker. The [Tamil formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts#L79-L103) uses these directions correctly for exact hours and for about one hour, but reverses them for about two hours.",
+    cause:
+      "The plural `aboutXHours` entry stores the past phrase under `in` and the future phrase under `ago`. The patch swaps those two strings.",
+    action: "upcomingMeeting()",
+    observation: "result",
+    actual:
+      "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009",
+    expected:
+      "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021",
+    invariant: "hourDirectionMatches",
+    property:
+      "`upcomingMeeting` and `previousMeeting` ask for about two hours with opposite comparison signs. `hourDirectionMatches` checks the full Tamil phrase for the selected direction. The model stores complete strings as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <upcomingMeeting>\n/\\ tested = TRUE\n/\\ result = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009"\n/\\ expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const upcomingMeeting = () => {\n  tested = true;\n  result = formatDistance("aboutXHours", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021";\n};\n\nexport const previousMeeting = () => {\n  tested = true;\n  result = formatDistance("aboutXHours", 2, { addSuffix: true, comparison: -1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009";\n};\n\nexport const hourDirectionMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\nindex 448eeb4..c45ff39 100644\n--- a/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\n@@ -84,8 +84,8 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n     },\n     other: {\n       default: "சுமார் {{count}} மணி நேரம்",\n-      in: "சுமார் {{count}} மணி நேரத்திற்கு முன்பு",\n-      ago: "சுமார் {{count}} மணி நேரத்தில்",\n+      in: "சுமார் {{count}} மணி நேரத்தில்",\n+      ago: "சுமார் {{count}} மணி நேரத்திற்கு முன்பு",\n     },\n   },\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/te/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-telugu-standalone-seconds",
+    file: "pkgs/core/src/locale/te/_lib/formatDistance/index.ts",
+    line: 30,
+    project: "date-fns",
+    title: "The Telugu formatter left plural seconds in a form that needs a following word",
+    summary:
+      '`te.formatDistance("xSeconds", 2)` returned `2 సెకన్ల`. The standalone duration is `2 సెకన్లు`.',
+    example:
+      "A timer shows a two-second interval on its own. [formatDuration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDuration/index.ts#L100-L108) requests the unit without a preposition. The [Telugu source](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/te/_lib/formatDistance/index.ts#L1-L13) cites Unicode CLDR and distinguishes standalone phrases from those used with a preposition. [CLDR's duration entry](https://github.com/unicode-org/cldr/blob/release-48/common/main/te.xml#L7487-L7492) gives `సెకన్లు` as the plural for seconds. The published `formatDuration({ seconds: 2 }, { locale: te })` showed the incomplete form.",
+    cause:
+      "Both plural entries for `xSeconds` contain `సెకన్ల`, the form used before words such as `క్రితం` (ago). The patch supplies the standalone plural only in the branch without a suffix.",
+    action: "elapsedSeconds()",
+    observation: "result",
+    actual: "50,32,3128,3142,3093,3112,3149,3122",
+    expected: "50,32,3128,3142,3093,3112,3149,3122,3137",
+    invariant: "secondsMatchContext",
+    property:
+      "`elapsedSeconds` requests a bare two-second label. `secondsAgo` requests the same count in the past. `secondsMatchContext` checks the complete standalone and relative phrases. The model stores complete strings as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <elapsedSeconds>\n/\\ tested = TRUE\n/\\ result = "50,32,3128,3142,3093,3112,3149,3122"\n/\\ expected = "50,32,3128,3142,3093,3112,3149,3122,3137"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const elapsedSeconds = () => {\n  tested = true;\n  result = formatDistance("xSeconds", 2).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,3128,3142,3093,3112,3149,3122,3137";\n};\n\nexport const secondsAgo = () => {\n  tested = true;\n  result = formatDistance("xSeconds", 2, { addSuffix: true, comparison: -1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,3128,3142,3093,3112,3149,3122,32,3093,3149,3120,3135,3108,3074";\n};\n\nexport const secondsMatchContext = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/te/_lib/formatDistance/index.ts b/pkgs/core/src/locale/te/_lib/formatDistance/index.ts\nindex b7af6e4..2ce0e0a 100644\n--- a/pkgs/core/src/locale/te/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/te/_lib/formatDistance/index.ts\n@@ -27,7 +27,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   xSeconds: {\n     standalone: {\n       one: "ఒక సెకను", // CLDR #1314\n-      other: "{{count}} సెకన్ల",\n+      other: "{{count}} సెకన్లు",\n     },\n     withPreposition: {\n       one: "ఒక సెకను",\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ug/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-uyghur-duration-count-placement",
+    file: "pkgs/core/src/locale/ug/_lib/formatDistance/index.ts",
+    line: 45,
+    project: "date-fns",
+    title: "Uyghur durations put each number after its unit",
+    summary:
+      '`ug.formatDistance("xDays", 3)` returned `كۈن 3` (day, then 3). The expected sequence is `3 كۈن` (3, then day).',
+    example:
+      "A delivery estimate is three days and seven hours. [formatDuration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDuration/index.ts#L100-L108) joins the unit labels in order. The published call `formatDuration({ days: 3, hours: 7 }, { locale: ug })` gave the sequence day, 3, hour, 7. That puts 3 immediately before the word for hour and leaves 7 at the end. [Unicode CLDR's Uyghur duration patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/ug.xml#L5128-L5162) put the numeral before each unit in logical string order. The [locale itself](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts#L38-L46) puts the word for one before day and hour.",
+    cause:
+      "The seven exact duration templates for counts other than one put the placeholder at the end. The patch moves the placeholder before the unit in those templates. It keeps the words, singular expressions and separate approximation templates unchanged.",
+    action: "deliveryDays()",
+    observation: "result",
+    actual: "1603,1736,1606,32,51",
+    expected: "51,32,1603,1736,1606",
+    invariant: "dayCountPrecedesUnit",
+    property:
+      "`deliveryDays` requests three days and `singleDay` requests one. `dayCountPrecedesUnit` checks that the quantity comes first in both strings. The model stores complete strings as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <deliveryDays>\n/\\ tested = TRUE\n/\\ result = "1603,1736,1606,32,51"\n/\\ expected = "51,32,1603,1736,1606"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const deliveryDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 3).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "51,32,1603,1736,1606";\n};\n\nexport const singleDay = () => {\n  tested = true;\n  result = formatDistance("xDays", 1).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1576,1609,1585,32,1603,1736,1606";\n};\n\nexport const dayCountPrecedesUnit = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\nindex 31e3efa..ec95429 100644\n--- a/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\n@@ -15,7 +15,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xSeconds: {\n     one: "بىر سىكۇنت",\n-    other: "سىكۇنت {{count}}",\n+    other: "{{count}} سىكۇنت",\n   },\n \n   halfAMinute: "يىرىم مىنۇت",\n@@ -27,7 +27,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xMinutes: {\n     one: "بىر مىنۇت",\n-    other: "مىنۇت {{count}}",\n+    other: "{{count}} مىنۇت",\n   },\n \n   aboutXHours: {\n@@ -37,12 +37,12 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xHours: {\n     one: "بىر سائەت",\n-    other: "سائەت {{count}}",\n+    other: "{{count}} سائەت",\n   },\n \n   xDays: {\n     one: "بىر كۈن",\n-    other: "كۈن {{count}}",\n+    other: "{{count}} كۈن",\n   },\n \n   aboutXWeeks: {\n@@ -52,7 +52,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xWeeks: {\n     one: "بىرھەپتە",\n-    other: "ھەپتە {{count}}",\n+    other: "{{count}} ھەپتە",\n   },\n \n   aboutXMonths: {\n@@ -62,7 +62,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xMonths: {\n     one: "بىر ئاي",\n-    other: "ئاي {{count}}",\n+    other: "{{count}} ئاي",\n   },\n \n   aboutXYears: {\n@@ -72,7 +72,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xYears: {\n     one: "بىر يىل",\n-    other: "يىل {{count}}",\n+    other: "{{count}} يىل",\n   },\n \n   overXYears: {\n',
+  },
+  {
+    name: "@js-joda/core",
+    bundle: "browser",
+    entry: "packages/core/src/js-joda.js",
+    version: "6.3.2",
+    slug: "js-joda-core-local-time-adjustment",
+    file: "packages/core/src/LocalTime.js",
+    line: 1019,
+    project: "js-joda",
+    title: "Applying a new clock time to a UTC appointment threw a TypeError",
+    summary:
+      "`LocalTime.of(9, 30).adjustInto(LocalDateTime.of(2025, 7, 1, 8, 15).atZone(ZoneOffset.UTC))` threw `TypeError` instead of returning `2025-07-01T09:30Z`.",
+    example:
+      "A clinic moves an appointment from 08:15 to 09:30 UTC on July 1. The [time adjustment contract](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/src/LocalTime.js#L995-L1009) says that `time.adjustInto(appointment)` and `appointment.with(time)` are equivalent. Only the second worked. [Upstream PR #868](https://github.com/js-joda/js-joda/pull/868) reports the missing field.",
+    cause:
+      "`adjustInto` reads `NANO_OF_DAY` from `LocalTime`, which has no such field. The patch passes `ChronoField.NANO_OF_DAY` to the target with the new time in nanoseconds.",
+    action: "applyTime()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "2025-07-01T09:30Z",
+    invariant: "appointmentMoved",
+    property:
+      "`applyTime` adjusts the appointment directly and `useWith` applies the same change in reverse. `appointmentMoved` requires the new time on the original date. A thrown exception records its name.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <applyTime>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "2025-07-01T09:30Z"',
+    states: 2,
+    model:
+      'import { LocalTime, LocalDateTime, ZoneOffset } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const applyTime = () => {\n  tested = true;\n  expected = "2025-07-01T09:30Z";\n  try {\n    result = LocalTime.of(9, 30).adjustInto(LocalDateTime.of(2025, 7, 1, 8, 15).atZone(ZoneOffset.UTC)).toString();\n  } catch (error) {\n    result = error.name;\n  }\n};\n\nexport const useWith = () => {\n  tested = true;\n  expected = "2025-07-01T09:30Z";\n  result = LocalDateTime.of(2025, 7, 1, 8, 15).atZone(ZoneOffset.UTC).with(LocalTime.of(9, 30)).toString();\n};\n\nexport const appointmentMoved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/LocalTime.js b/packages/core/src/LocalTime.js\nindex d224433..c76f0d9 100644\n--- a/packages/core/src/LocalTime.js\n+++ b/packages/core/src/LocalTime.js\n@@ -1016,7 +1016,7 @@ export class LocalTime extends Temporal /** implements Temporal, TemporalAdjuste\n      * @throws {ArithmeticException} if numeric overflow occurs\n      */\n     adjustInto(temporal) {\n-        return temporal.with(LocalTime.NANO_OF_DAY, this.toNanoOfDay());\n+        return temporal.with(ChronoField.NANO_OF_DAY, this.toNanoOfDay());\n     }\n \n     /**\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -253819,6 +254313,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_26,
   ...STUDIES_27,
   ...STUDIES_28,
+  ...STUDIES_29,
   {
     name: "iconv-lite",
     version: "0.7.3",
