@@ -856,6 +856,50 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       ]);
     });
 
+    it("compares the fields of an error that a call rejects with", async () => {
+      const result = await checkRuns(`import { request } from "tla-ts:io";
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+let isTaken = false;
+export const book = async () => {
+  if (await request("is taken", () => isTaken)) throw new HttpError(409, "seat taken");
+  await request("take", () => {
+    if (isTaken) throw new HttpError(500, "seat taken");
+    isTaken = true;
+  });
+  return "booked";
+};
+`);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      expect(
+        runScript(`const { isDeepStrictEqual } = await import("node:util");
+const runs = await import(${JSON.stringify(runsUrl)});
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const complete = async (label) => {
+  io.complete(io.getLabels().indexOf(label));
+  await settle();
+};
+const first = runs.book();
+const second = runs.book().catch((error) => error);
+await settle();
+await complete("is taken");
+await complete("is taken");
+await complete("take");
+await complete("take");
+const alone = runs.book().catch((error) => error);
+await settle();
+await complete("is taken");
+const concurrent = await second;
+const sequential = await alone;
+console.log(JSON.stringify([await first, concurrent.status, sequential.status, concurrent.message === sequential.message, isDeepStrictEqual(concurrent, sequential)]));`),
+      ).toEqual(["booked", 500, 409, true, false]);
+    });
+
     const faulting = `const status = ((await select(id)) as unknown as { status: string }).status.length;
   if (status === 0) await update(id, "cancelling");`;
 

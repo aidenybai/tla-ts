@@ -72,6 +72,13 @@ RECURSIVE IoJoined(_)
 IoJoined(values) ==
   IF values = <<>> THEN "" ELSE IoValueText(Head(values)) \o (IF Len(values) = 1 THEN "" ELSE ", " \o IoJoined(Tail(values)))
 IoCallText(call) == IoNames[call[1] + 1] \o "(" \o IoJoined(call[2]) \o ")"
+IoThrownText(call, e) ==
+  LET v == e.c.value IN
+  IF ~IsObject(v) THEN "throws " \o IoValueText(Shown(e.s, v, 0))
+  ELSE IF O(e.s, v).class # "error" THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " throws: it throws an object other than an error")
+  ELSE IF IsHostMessage(e) THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " throws: its " \o ThrownErrorName(e) \o " has the message that Node writes")
+  ELSE LET fields == Shown(e.s, v, 0) IN
+  "throws " \o ThrownErrorName(e) \o ": " \o ThrownText(e) \o (IF DOMAIN fields = {} THEN "" ELSE " " \o ToString(fields))
 RECURSIVE IoReturns(_, _)
 IoReturns(s, returns) ==
   LET f == Completed(ModelCall(s, N("${IO_DRIVER.returned}"), <<>>)) IN
@@ -81,7 +88,7 @@ IoReturns(s, returns) ==
       e == Abrupt(v.s, Completion("throw", Val(v), Empty))
   IN IF Val(Get(f.s, Val(f), SV("isRejected"))) = True
      THEN IF IoStops(e) THEN [fault |-> OutcomeText(e)]
-          ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), result |-> "throws " \o OutcomeText(e)]))
+          ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), result |-> IoThrownText(call, e)]))
      ELSE IF IsObject(Val(v)) THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " returns: it returns an object")
      ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), result |-> "returns " \o IoValueText(Shown(v.s, Val(v), 0))]))
 IoSettled(r, started) ==
