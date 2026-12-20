@@ -6942,7 +6942,7 @@ const isCaughtFilterError = (error: unknown, depth: number) =>
 const describeUndecidedFilterMember = (element: Value, set: FilteredSetValue) =>
   `Cannot decide if element:\n${prettyPrint(formatValue(element))}\n is element of:\n${prettyPrint(formatValue(set.base))}\nand satisfies the predicate ${set.source?.predicate}`;
 
-const getUnionMemberSets = (base: SetValue | MixedSetValue | IntervalValue) => {
+const getUnionMemberSets = (base: SetValue | MixedSetValue) => {
   const sets = toFiniteSet(base).elements;
   if (sets.length > 1) {
     for (const inner of sets) {
@@ -7048,7 +7048,9 @@ const isElementOfAnySet = (element: Value, set: Value, isMember: typeof isElemen
       }
     }
     case "Union": {
-      if (!isReducibleSet(set.base)) return isStreamedUnionMember(element, set, isMember);
+      if (!isReducibleSet(set.base) || set.base.kind === "Interval") {
+        return isStreamedUnionMember(element, set, isMember);
+      }
       const sets = getUnionMemberSets(set.base);
       for (let index = 0; index < sets.length; index++) {
         if (isMember(element, sets[index])) return true;
