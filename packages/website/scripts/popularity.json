@@ -1838,5 +1838,81 @@
   "trie-search": {
     "downloads": 545012,
     "stars": 200
+  },
+  "astring": {
+    "downloads": 128916201,
+    "stars": 1248
+  },
+  "cytoscape": {
+    "downloads": 130245918,
+    "stars": 11337
+  },
+  "is-reference": {
+    "downloads": 182957176,
+    "stars": 26
+  },
+  "jsonc-parser": {
+    "downloads": 510689921,
+    "stars": 773
+  },
+  "minisearch": {
+    "downloads": 30752966,
+    "stars": 6241
+  },
+  "ngraph.graph": {
+    "downloads": 3857812,
+    "stars": 581
+  },
+  "periscopic": {
+    "downloads": 10567574,
+    "stars": 107
+  },
+  "regexp-tree": {
+    "downloads": 112299233,
+    "stars": 425
+  },
+  "regexpu-core": {
+    "downloads": 310639426,
+    "stars": 83
+  },
+  "structured-headers": {
+    "downloads": 75925908,
+    "stars": 39
+  },
+  "@mapbox/tilebelt": {
+    "downloads": 602379,
+    "stars": 289
+  },
+  "@turf/boolean-disjoint": {
+    "downloads": 11618262,
+    "stars": 10581
+  },
+  "@turf/boolean-point-in-polygon": {
+    "downloads": 26565369,
+    "stars": 10581
+  },
+  "@turf/boolean-touches": {
+    "downloads": 6041565,
+    "stars": 10581
+  },
+  "@turf/center-median": {
+    "downloads": 9592502,
+    "stars": 10581
+  },
+  "@turf/clusters-dbscan": {
+    "downloads": 9717543,
+    "stars": 10581
+  },
+  "@turf/distance-weight": {
+    "downloads": 7350661,
+    "stars": 10581
+  },
+  "@turf/line-chunk": {
+    "downloads": 9697683,
+    "stars": 10581
+  },
+  "@turf/standard-deviational-ellipse": {
+    "downloads": 9587307,
+    "stars": 10581
   }
 }
