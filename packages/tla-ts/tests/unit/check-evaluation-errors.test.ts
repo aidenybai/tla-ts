@@ -1089,6 +1089,27 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    ["a \\cap {1, 2}", 26, 31],
+    ["a \\ {3}", 20, 25],
+  ])(
+    "leaves the source of %s off the set it keeps whole, as TLC's \\cap and \\ return a new value",
+    async (operation, end, start) => {
+      const result = await check({
+        source: `---- MODULE M ----\nVARIABLES a, b\nInit == a = {1, 2} /\\ b = {}\nNext == a' = ${operation} /\\ b' = a \\ {[k |-> 1]}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        `Line 4, column 9 to line 4, column ${start + 19} in M`,
+        `Line 4, column 9 to line 4, column ${end} in M`,
+        `Line 4, column ${start} to line 4, column ${start + 19} in M`,
+        `Line 4, column ${start + 5} to line 4, column ${start + 19} in M`,
+        `Line 4, column ${start + 9} to line 4, column ${start + 19} in M`,
+        `Line 4, column ${start + 10} to line 4, column ${start + 18} in M`,
+      ]);
+    },
+  );
+
+  it.each([
     [
       "<<>>",
       "57",

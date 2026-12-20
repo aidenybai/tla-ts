@@ -3258,7 +3258,16 @@ const traceEvaluator =
     setTrace.callStack = callStack;
     try {
       const computed = evaluator(context);
-      const value = getTracedValue(computed, environment);
+      const traced = getTracedValue(computed, environment);
+      // TLC's CallStackTool#eval hands out a new value for \cap and \, so their source never lands on an operand they return whole.
+      const value =
+        traced === computed &&
+        typeof computed === "object" &&
+        expression.kind === "Apply" &&
+        (expression.operator === "\\cap" || expression.operator === "\\") &&
+        expression.args.some((argument) => getChildValue(callStack, argument) === computed)
+          ? { ...computed }
+          : traced;
       const coverage = environment.coverage;
       if (
         coverage &&
