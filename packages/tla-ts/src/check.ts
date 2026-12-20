@@ -1271,7 +1271,7 @@ const searchStates = (
     ? (state: Value[]) => state
     : shouldDeferCanonicalize
       ? (state: Value[]) => {
-          if (states.length < 64) return state;
+          if (states.length < 512) return state;
           deferredCanonicalizer ??= createCanonicalizer(search.isViewed, kept);
           return deferredCanonicalizer(state);
         }

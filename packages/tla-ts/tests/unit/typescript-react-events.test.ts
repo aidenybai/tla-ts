@@ -82,6 +82,21 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("clicks the top element of a portal into the body", () => {
+    const outcome = checkComponents("portal.tsx", [
+      { kind: "mount", name: "Modal" },
+      { kind: "fire", event: "click button 2" },
+      { kind: "view" },
+      { kind: "fire", event: "click button 3", holds: "neverConfirmed" },
+    ]);
+    expect(outcome.node).toEqual([
+      "<div><button>open</button></div><button>confirm</button>",
+      "click button 3: neverConfirmed is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Modal", "click button 2", "click button 3"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverConfirmed is violated.");
+  });
+
   const LATER: ComponentStep[] = [
     { kind: "mount", name: "Later" },
     { kind: "fire", event: "click button 1" },

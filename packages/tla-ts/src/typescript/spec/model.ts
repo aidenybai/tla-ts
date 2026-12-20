@@ -5,7 +5,7 @@ import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import { getCommonJsExports, hasModifier, isCast } from "../context";
+import { getCommonJsExports, hasModifier, hasTopLevelAwait, isCast } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -879,7 +879,8 @@ const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      (hasTopLevelAwait(file) ||
+        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
         isReadingImportMeta(file) ||
         [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
   const module = today.source;
@@ -1058,7 +1059,13 @@ const planModel = (
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
     ...(options.isService === true
-      ? [getIoDriverCode(startIndexes.size, options.calls ?? DEFAULT_CALLS)]
+      ? [
+          getIoDriverCode({
+            entries: startIndexes.size,
+            limit: options.calls ?? DEFAULT_CALLS,
+            hasSyncStarts: today.hasSyncStarts,
+          }),
+        ]
       : []),
     ...[...today.imported].map(
       (entry) =>
@@ -2643,7 +2650,7 @@ const planModel = (
         name,
         isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
-          : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
+          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${printed}`,
       );
       exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
     }
