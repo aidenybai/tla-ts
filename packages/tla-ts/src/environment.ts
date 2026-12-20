@@ -5,6 +5,7 @@ import {
   getLazyBodiesGroup,
   getLazyDefinitionList,
   getStoredBody,
+  isPureConstantLazyDefinition,
   type LazyDefinitionNameTable,
 } from "./lazy-body";
 import {
@@ -1820,7 +1821,9 @@ export const createEnvironment = (
         const unit = units[i];
         if (
           unit.kind === "Definition" &&
-          (unit.definition.kind !== "Operator" || getStoredBody(unit.definition) === undefined) &&
+          (unit.definition.kind !== "Operator" ||
+            (getStoredBody(unit.definition) === undefined &&
+              !isPureConstantLazyDefinition(unit.definition))) &&
           checked?.has(unit.definition) !== true
         ) {
           uncheckedDefs.push(unit.definition);

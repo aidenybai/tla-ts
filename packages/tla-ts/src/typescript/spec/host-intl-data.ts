@@ -17,20 +17,70 @@ import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
 import { REJECTED_TIME_ZONES, TIME_ZONE_DATA, TIME_ZONES } from "../time-zones";
 
-const getZoneNames = (text: string) =>
-  [...text.matchAll(/["'`]([^"'`\n]{1,60})["'`]/g)].flatMap((match) => [
-    match[1],
-    ...[...match[1].matchAll(/\[!?([^\]=]+)\]/g)].map((annotation) => annotation[1]),
-  ]);
+export interface TimeZoneTextInput {
+  readonly cacheKey?: string;
+  readonly getText: () => string;
+}
+
+interface CachedZoneText {
+  readonly names: readonly string[];
+  readonly hasSupportedValuesOf: boolean;
+}
+
+const zoneTextCache = new Map<string, CachedZoneText>();
+const MAX_ZONE_TEXT_CACHE = 1024;
+
+const extractZoneText = (text: string): CachedZoneText => {
+  const unique = new Set<string>();
+  for (const match of text.matchAll(/["'`]([^"'`\n]{1,60})["'`]/g)) {
+    unique.add(match[1].toLowerCase());
+    if (match[1].includes("[")) {
+      for (const annotation of match[1].matchAll(/\[!?([^\]=]+)\]/g)) {
+        unique.add(annotation[1].toLowerCase());
+      }
+    }
+  }
+  return { names: [...unique], hasSupportedValuesOf: /\bsupportedValuesOf\b/.test(text) };
+};
 
 export const getHostTimeZone = (
-  text: string,
+  text: string | readonly TimeZoneTextInput[],
   realm: HostRealm,
 ): { code?: number; text?: string } => {
-  const names = [...new Set(getZoneNames(text).map((name) => name.toLowerCase()))];
+  let names: string[];
+  let hasSupportedValuesOf = false;
+  if (typeof text === "string") {
+    const extracted = extractZoneText(text);
+    names = [...extracted.names];
+    hasSupportedValuesOf = extracted.hasSupportedValuesOf;
+  } else {
+    const unique = new Set<string>();
+    for (let i = 0; i < text.length; i++) {
+      const item = text[i];
+      let extracted: CachedZoneText;
+      if (item.cacheKey !== undefined) {
+        const cached = zoneTextCache.get(item.cacheKey);
+        if (cached !== undefined) {
+          extracted = cached;
+        } else {
+          extracted = extractZoneText(item.getText());
+          if (zoneTextCache.size >= MAX_ZONE_TEXT_CACHE) {
+            const oldest = zoneTextCache.keys().next().value;
+            if (oldest !== undefined) zoneTextCache.delete(oldest);
+          }
+          zoneTextCache.set(item.cacheKey, extracted);
+        }
+      } else {
+        extracted = extractZoneText(item.getText());
+      }
+      if (extracted.hasSupportedValuesOf) hasSupportedValuesOf = true;
+      for (let j = 0; j < extracted.names.length; j++) unique.add(extracted.names[j]);
+    }
+    names = [...unique];
+  }
   const prefixes = names.filter((name) => /[/+-]$/.test(name));
   const supported =
-    /\bsupportedValuesOf\b/.test(text) && realm.getLocale !== undefined
+    hasSupportedValuesOf && realm.getLocale !== undefined
       ? Intl.supportedValuesOf("timeZone").map((zone) => zone.toLowerCase())
       : [];
   const keys = [

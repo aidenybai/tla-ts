@@ -40,8 +40,48 @@ export const getLocaleEntry = (locale: HostLocale | undefined) =>
         ["differs", setOf(locale.differs.map(string))],
       ]);
 
+export interface TextSourceInput {
+  readonly cacheKey?: string;
+  readonly getText: () => string;
+}
+
+const localeTagsCache = new Map<string, readonly string[]>();
+const MAX_LOCALE_TAGS_CACHE = 1024;
+
+const extractLocaleTags = (text: string): string[] => {
+  const out = new Set<string>();
+  for (const match of text.matchAll(/["'`]([A-Za-z0-9_-]{1,60})["'`]/g)) {
+    out.add(match[1]);
+  }
+  return [...out];
+};
+
+const collectLocaleTags = (input: string | readonly TextSourceInput[]): string[] => {
+  if (typeof input === "string") return extractLocaleTags(input);
+  const out: string[] = [];
+  for (let i = 0; i < input.length; i++) {
+    const item = input[i];
+    if (item.cacheKey !== undefined) {
+      let cached = localeTagsCache.get(item.cacheKey);
+      if (cached === undefined) {
+        cached = extractLocaleTags(item.getText());
+        if (localeTagsCache.size >= MAX_LOCALE_TAGS_CACHE) {
+          const oldest = localeTagsCache.keys().next().value;
+          if (oldest !== undefined) localeTagsCache.delete(oldest);
+        }
+        localeTagsCache.set(item.cacheKey, cached);
+      }
+      for (let j = 0; j < cached.length; j++) out.push(cached[j]);
+    } else {
+      const extracted = extractLocaleTags(item.getText());
+      for (let j = 0; j < extracted.length; j++) out.push(extracted[j]);
+    }
+  }
+  return out;
+};
+
 export const getHostLocale = (
-  text: string,
+  text: string | readonly TextSourceInput[],
   words: ReadonlySet<string>,
   answers: ReadonlySet<string>,
   literals: ReadonlySet<string>,
@@ -58,7 +98,7 @@ export const getHostLocale = (
   const recorded = new Map(realm.recordedLocales.map((entry) => [entry.tag, entry]));
   const tags = [
     ...new Set([
-      ...[...text.matchAll(/["'`]([A-Za-z0-9_-]{1,60})["'`]/g)].map((match) => match[1]),
+      ...collectLocaleTags(text),
       ...[...literals].filter((literal) => literal.length <= 60),
       realm.locale,
       ...[...answers].filter((answer) => /^[A-Za-z0-9-]{2,60}$/.test(answer)),
