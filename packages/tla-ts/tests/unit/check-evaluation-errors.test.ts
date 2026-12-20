@@ -625,6 +625,20 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["1..36", "1..2147483647"])(
+    "fails to fingerprint SUBSET UNION (%s) at its first element that is no set, as for any interval",
+    async (interval) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = SUBSET UNION (${interval})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.exitCode, result.failure?.fingerprint?.reason]).toEqual([
+        75,
+        "Attempted to enumerate UNION(s), but some element of s is nonenumerable.",
+      ]);
+    },
+  );
+
   it.each([
     ["\\E g \\in UNION (1..4) : x' = g"],
     ["x' = CHOOSE g \\in UNION (1..4) : TRUE"],
@@ -645,6 +659,19 @@ describe("evaluation errors match TLC", () => {
         "Attempted to enumerate UNION(s), but some element of s is nonenumerable.",
         ["Apply"],
       ]);
+    },
+  );
+
+  it.each(["1..4", "1..2147483647"])(
+    "checks membership in UNION (%s) at the interval's first element, as TLC's UnionValue#member does",
+    async (interval) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0 /\\ 3 \\notin UNION (${interval})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(
+        "Attempted to check if the value:\n3\nis an element of the integer 1",
+      );
     },
   );
 
@@ -3585,6 +3612,10 @@ describe("evaluation errors match TLC", () => {
       [
         "SelectSeq(<<1>>, LAMBDA e: 1) = <<>>",
         "The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Operator LAMBDA>",
+      ],
+      [
+        "SelectSeq(<<<<1>>>>, Tail) = <<>>",
+        "The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Java Method: public static tlc2.value.impl.Value tlc2.module.Sequences.Tail(tlc2.value.impl.Value)>",
       ],
       ["Cardinality(Nat) = 0", "Attempted to compute cardinality of the value\nNat"],
       ...[

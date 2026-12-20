@@ -5,7 +5,13 @@ import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import { getCommonJsExports, hasModifier, hasTopLevelAwait, isCast } from "../context";
+import {
+  findTimerValue,
+  getCommonJsExports,
+  hasModifier,
+  hasTopLevelAwait,
+  isCast,
+} from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -42,6 +48,7 @@ import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
+import { getDocumentedErrors } from "./tags";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
@@ -89,6 +96,12 @@ PathRead(r, this, path) ==
   ELSE IF ~IsObject(Val(r)) THEN Assert(FALSE, "tla-ts can't read a constructor from a value that isn't an object")
   ELSE PathRead(Get(r.s, Val(r), Str(Head(path))), Val(r), Tail(path))
 NotExited(r) == IF IsExiting(r.s) THEN Assert(FALSE, "tla-ts can't check a function that calls process.exit") ELSE r
+\* The jobs and tasks that a call r leaves, where the model awaits the promise that r returns, as
+\* await does: it handles the promise, and throws its reason where it rejects.
+ModelAwait(r) ==
+  IF ~IsPromise(r.s, Val(r)) THEN ModelSettle(r) ELSE
+  LET t == ModelSettle([r EXCEPT !.s = SetSlots(r.s, Val(r), [isHandled |-> TRUE])]) IN
+  IF IsAbrupt(t) \/ Slots(t.s, Val(r)).state # "rejected" THEN t ELSE ThrowValue(t.s, Slots(t.s, Val(r)).result)
 \* A call of the function that the module's binding Head(path) holds at the properties Tail(path),
 \* as Node calls ns.f(...) with ns as its this, or, where isNew, a new of it, and the jobs and
 \* tasks it leaves.
@@ -98,7 +111,7 @@ PathCall(s, path, isNew, args) ==
   IN IF IsAbrupt(f) THEN f ELSE
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
-  NotExited(IF IsAbrupt(r) THEN r ELSE ModelSettle(r))
+  NotExited(IF IsAbrupt(r) THEN r ELSE ModelAwait(r))
 \* A call of the function that name names, or, where helper names one of the module's bindings, a
 \* call of the function that it holds with that function and args, and the jobs and tasks it leaves,
 \* which may exit the process.
@@ -107,7 +120,7 @@ HelperCall(s, name, helper, args) ==
       g == IF IsAbrupt(f) \/ helper = <<>> THEN f ELSE BindingValue(f.s, helper)
   IN IF IsAbrupt(g) THEN g ELSE
   LET r == Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args) IN
-  IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
+  IF IsAbrupt(r) THEN r ELSE ModelAwait(r)
 \* The driver's function that a call of name goes through: where name names a React component, a
 \* render of it with the props args, as react-dom/server's renderToString renders it, or, where it
 \* names a React hook, a render of a component that calls it with args, and <<>> for a plain call.
@@ -145,11 +158,14 @@ ThrownText(r) ==
 CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the message that Node writes" ELSE ThrownText(r)
 \* Whether a step threw an error that the engine raised itself, rather than one the program made.
 IsEngineError(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "engine" \in DOMAIN O(r.s, r.c.value).slots
+\* Whether a step left a promise rejected with no handler, which ends Node's process.
+IsUnhandled(r) == r.c.target # Empty /\ r.c.target.kind = "rejection"
 \* Whether a step threw a fault: an engine's error of a kind that marks a bug, as reading a property
 \* of undefined or calling a value that isn't a function does, which the function's documentation,
-\* of the names in documented, doesn't say it throws, or any error where documented holds never.
+\* of the names in documented, doesn't say it throws, or any error where documented holds never, or
+\* left a promise rejected with no handler.
 IsFault(r, documented) ==
-  "never" \in documented \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
+  "never" \in documented \/ IsUnhandled(r) \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
 \* Whether a step threw an error that React or React DOM made, as they do where a component loops on
 \* its updates or changes its hooks, which the top frame of the error's stack shows.
 IsReactError(r) ==
@@ -167,14 +183,17 @@ IsReactError(r) ==
 IsMountable(thrown) == thrown = <<>> \/ IsReactError(thrown[1])
 \* The text of an engine's error, as Node prints it: the error's name, then its message.
 EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
-\* The text of what a check's call threw, as a violation or a note shows it.
-OutcomeText(r) == IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r)
+\* The text of what a check's call threw, or of the reason of a promise that it left rejected with no
+\* handler, as a violation or a note shows it.
+OutcomeText(r) ==
+  (IF IsUnhandled(r) THEN "a promise is left rejected with no handler: " ELSE "")
+  \o (IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r))
 \* The text of what the user's event a, <<state, kind, target, value>>, threw, or of the reason of a
 \* promise that it left rejected with no handler, as a violation shows it.
 EventText(a, r) ==
   LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
-  IN IF r.c.target # Empty /\ r.c.target.kind = "rejection" THEN name \o " leaves a promise rejected with no handler: " \o text
+  IN IF IsUnhandled(r) THEN name \o " leaves a promise rejected with no handler: " \o text
      ELSE name \o " throws: " \o text
 Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
@@ -280,6 +299,13 @@ UnsettledText(name) ==
 \* which stops where it returns false, as there it fails as an invariant and holds as a check.
 SettledOf(s, name, args) ==
   IF Val(Completed(CheckCall(s, name, args))) = False THEN Assert(FALSE, UnsettledText(name)) ELSE TRUE
+AwaitedText(name) ==
+  "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it resolves to false, and only a function that returns a boolean is one. Make it return a boolean to check that it holds, or resolve to another type to check that it resolves"
+\* Whether the promise of an async function's call r is fulfilled with false.
+IsFulfilledFalse(r) == Slots(r.s, Val(r)).state = "fulfilled" /\ Slots(r.s, Val(r)).result = False
+\* SettledOf for an async function, which stops where its promise is fulfilled with false.
+AwaitedSettledOf(s, name, args) ==
+  IF IsFulfilledFalse(Completed(CheckCall(s, name, args))) THEN Assert(FALSE, AwaitedText(name)) ELSE TRUE
 \* What a check shows of a value: TLA+'s values of today's compiler's model, where a number is an
 \* integer, a string a string, an array a sequence, a Set a set, a Map a function, and another
 \* object a record of its enumerable own data properties.
@@ -400,19 +426,6 @@ const printExpression = (expression: Expression) =>
     isRecursive: false,
     location: expression.location,
   }).replace(/^X ==\s*/, "");
-
-const getDocumentedErrors = (node: ts.Node) =>
-  ts
-    .getJSDocCommentsAndTags(node)
-    .flatMap((doc) =>
-      [
-        ...doc
-          .getText()
-          .matchAll(
-            /(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b|@throws\s*\{\s*(never)\s*\}/g,
-          ),
-      ].map((match) => match[1] ?? match[2]),
-    );
 
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 
@@ -638,7 +651,10 @@ FaultStepOf(s, name, args, documented) ==
 \* A call as a step of a check whose return type may be a boolean, which stops where it returns
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
-  UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
+  UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}
+\* SettledStepOf for an async function, which stops where its promise is fulfilled with false.
+AwaitedSettledStepOf(s, name, args) ==
+  UNION {LET r == Completed(NotExited(x)) IN IF IsFulfilledFalse(r) THEN Assert(FALSE, AwaitedText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
 
 const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 
@@ -650,9 +666,11 @@ type CheckKind =
   | "SettledOf"
   | "CheckStepOf"
   | "SettledStepOf"
+  | "AwaitedSettledOf"
+  | "AwaitedSettledStepOf"
   | "AssumedOf";
 
-const getNativeOutcome = (kind: CheckKind, name: string) => {
+const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
   const changed = String.raw`IF n.w /\ n.m # a[1] THEN {n.m} ELSE {}`;
   const settled = (rest: string) =>
     `IF n.v = False THEN Assert(FALSE, UnsettledText(${name})) ELSE ${rest}`;
@@ -664,6 +682,8 @@ const getNativeOutcome = (kind: CheckKind, name: string) => {
     FaultReturnsOf: "TRUE",
     FaultStepOf: changed,
     SettledStepOf: settled(changed),
+    AwaitedSettledOf: `${operator}(a)`,
+    AwaitedSettledStepOf: `${operator}(a)`,
     AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1], returned |-> ""]`,
   };
   return outcomes[kind];
@@ -880,6 +900,7 @@ const planModel = (
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
       (hasTopLevelAwait(file) ||
+        findTimerValue(file) !== undefined ||
         hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
         isReadingImportMeta(file) ||
         [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
@@ -2241,7 +2262,7 @@ const planModel = (
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -2310,7 +2331,7 @@ const planModel = (
         : define(
             "NativeCheck",
             (operatorName) =>
-              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${kind === "AssumedOf" && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name))}`,
+              `${operatorName}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail"${kind === "AssumedOf" && today.returns.has(name) ? ` \\/ ~(LIsPrimitive(n.v) /\\ IsOfType(a[1], n.v, ${getReturns(name)}))` : ""} THEN ${operator}(a) ELSE ${getNativeOutcome(kind, getBinding(name), operator)}`,
           );
     return (state: string, values: string[]) =>
       `ApplyTo(${checked}, <<${[state, ...values].join(", ")}>>)`;
@@ -2426,7 +2447,7 @@ const planModel = (
   };
   const defineCheckStep = (
     name: string,
-    kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf",
+    kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf" | "AwaitedSettledStepOf",
     bounds: Bound[],
     isSkippable: boolean,
   ): Expression => {
@@ -2476,10 +2497,13 @@ const planModel = (
     const bounds = getBounds(name, body);
     const names = boundNames(bounds);
     const isSettled = today.unsettled.has(name);
+    const isAwaited = today.awaited.has(name);
     const kind = !isCallCheck(body)
       ? "HoldsOf"
       : isSettled
-        ? "SettledOf"
+        ? isAwaited
+          ? "AwaitedSettledOf"
+          : "SettledOf"
         : isStrict
           ? "ReturnsOf"
           : "FaultReturnsOf";
@@ -2490,7 +2514,13 @@ const planModel = (
       checkSteps.push(
         defineCheckStep(
           name,
-          isSettled ? "SettledStepOf" : isStrict ? "CheckStepOf" : "FaultStepOf",
+          isSettled
+            ? isAwaited
+              ? "AwaitedSettledStepOf"
+              : "SettledStepOf"
+            : isStrict
+              ? "CheckStepOf"
+              : "FaultStepOf",
           bounds,
           false,
         ),
@@ -2625,7 +2655,13 @@ const planModel = (
       if (!isCallCheck(body) || bounds.some((bound) => bound.pattern.kind !== "Name")) {
         const check = defineCheck(
           name,
-          isCallCheck(body) ? (today.unsettled.has(name) ? "SettledOf" : "ReturnsOf") : "HoldsOf",
+          !isCallCheck(body)
+            ? "HoldsOf"
+            : !today.unsettled.has(name)
+              ? "ReturnsOf"
+              : today.awaited.has(name)
+                ? "AwaitedSettledOf"
+                : "SettledOf",
           bounds,
         );
         const holds = quantify(bounds, check(started, names));

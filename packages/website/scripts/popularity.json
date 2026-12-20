@@ -2194,5 +2194,205 @@
   "naive-ui": {
     "downloads": 1002480,
     "stars": 18648
+  },
+  "@arco-design/web-react": {
+    "downloads": 407173,
+    "stars": 5791
+  },
+  "@douyinfe/semi-ui": {
+    "downloads": 164134,
+    "stars": 10854
+  },
+  "ng-zorro-antd": {
+    "downloads": 1104906,
+    "stars": 9200
+  },
+  "primelocale": {
+    "downloads": 355864,
+    "stars": 131
+  },
+  "rsuite": {
+    "downloads": 845940,
+    "stars": 8700
+  },
+  "vant": {
+    "downloads": 766637,
+    "stars": 24431
+  },
+  "@marceloterreiro/flash-calendar": {
+    "downloads": 351391,
+    "stars": 1501
+  },
+  "@blueprintjs/datetime": {
+    "downloads": 611915,
+    "stars": 22302
+  },
+  "linq-to-typescript": {
+    "downloads": 22288,
+    "stars": 156
+  },
+  "radashi": {
+    "downloads": 1475861,
+    "stars": 968
+  },
+  "@philiprehberger/sorted-array": {
+    "downloads": 88,
+    "stars": 1
+  },
+  "@stdlib/stats-ranks": {
+    "downloads": 14756,
+    "stars": 2
+  },
+  "@stdlib/dstructs-linked-list": {
+    "downloads": 185,
+    "stars": 0
+  },
+  "@stdlib/ndarray-base-ctor": {
+    "downloads": 35146,
+    "stars": 3
+  },
+  "rambda": {
+    "downloads": 10598501,
+    "stars": 1760
+  },
+  "@thi.ng/transducers": {
+    "downloads": 140200,
+    "stars": 3845
+  },
+  "@stdlib/ndarray-base-find": {
+    "downloads": 150,
+    "stars": 0
+  },
+  "@stdlib/stats-strided-minsorted": {
+    "downloads": 782,
+    "stars": 0
+  },
+  "@stdlib/ndarray-base-broadcast-array-except-dimensions": {
+    "downloads": 265,
+    "stars": 0
+  },
+  "@thi.ng/dcons": {
+    "downloads": 82077,
+    "stars": 3845
+  },
+  "@tsdotnet/linq": {
+    "downloads": 2236,
+    "stars": 43
+  },
+  "itertools-ts": {
+    "downloads": 6537,
+    "stars": 93
+  },
+  "@thi.ng/arrays": {
+    "downloads": 2736101,
+    "stars": 3845
+  },
+  "@thi.ng/heaps": {
+    "downloads": 8243,
+    "stars": 3845
+  },
+  "@thi.ng/geom-arc": {
+    "downloads": 7210,
+    "stars": 3845
+  },
+  "@thi.ng/color": {
+    "downloads": 32213,
+    "stars": 3845
+  },
+  "@thi.ng/grid-iterators": {
+    "downloads": 7385,
+    "stars": 3845
+  },
+  "@thi.ng/geom-splines": {
+    "downloads": 7182,
+    "stars": 3845
+  },
+  "@thi.ng/units": {
+    "downloads": 6516,
+    "stars": 3845
+  },
+  "@stdlib/string-base-format-interpolate": {
+    "downloads": 5429689,
+    "stars": 1
+  },
+  "@stdlib/array-base-slice": {
+    "downloads": 31877,
+    "stars": 1
+  },
+  "@stdlib/array-bool": {
+    "downloads": 205159,
+    "stars": 2
+  },
+  "@stdlib/string-truncate-middle": {
+    "downloads": 333,
+    "stars": 3
+  },
+  "@kurkle/color": {
+    "downloads": 66181281,
+    "stars": 43
+  },
+  "@xyflow/system": {
+    "downloads": 103741908,
+    "stars": 39445
+  },
+  "@antv/g-math": {
+    "downloads": 2782359,
+    "stars": 1215
+  },
+  "@antv/scale": {
+    "downloads": 4582194,
+    "stars": 60
+  },
+  "@stdlib/array-to-circular-iterator": {
+    "downloads": 278,
+    "stars": 2
+  },
+  "@stdlib/iter-pipeline-thunk": {
+    "downloads": 264,
+    "stars": 1
+  },
+  "@stdlib/array-to-iterator": {
+    "downloads": 2862,
+    "stars": 1
+  },
+  "@stdlib/array-base-dedupe": {
+    "downloads": 130,
+    "stars": 1
+  },
+  "@stdlib/iter-replicate-by": {
+    "downloads": 269,
+    "stars": 1
+  },
+  "@stdlib/iter-unitspace": {
+    "downloads": 222,
+    "stars": 2
+  },
+  "@stdlib/ndarray-base-remove-singleton-dimensions": {
+    "downloads": 205,
+    "stars": 1
+  },
+  "@stdlib/ndarray-base-expand-dimensions": {
+    "downloads": 219,
+    "stars": 1
+  },
+  "@stdlib/stats-incr-mmin": {
+    "downloads": 1263,
+    "stars": 1
+  },
+  "@stdlib/array-base-one-to": {
+    "downloads": 1470,
+    "stars": 1
+  },
+  "two.js": {
+    "downloads": 81274,
+    "stars": 9113
+  },
+  "ol": {
+    "downloads": 5089327,
+    "stars": 12715
+  },
+  "@turf/bezier-spline": {
+    "downloads": 9463570,
+    "stars": 10582
   }
 }

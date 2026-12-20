@@ -44,6 +44,26 @@ export const hasTopLevelAwait = (node: ts.Node): boolean => {
   return ts.forEachChild(node, (child) => (hasTopLevelAwait(child) ? true : undefined)) ?? false;
 };
 
+export const findTimerValue = (node: ts.Node): ts.Node | undefined =>
+  ts.isIdentifier(node) &&
+  node.text === "setTimeout" &&
+  !(
+    ts.isCallExpression(node.parent) &&
+    node.parent.expression === node &&
+    ts.isExpressionStatement(node.parent.parent)
+  ) &&
+  !(
+    (ts.isPropertyAccessExpression(node.parent) ||
+      ts.isPropertyAssignment(node.parent) ||
+      ts.isPropertyDeclaration(node.parent) ||
+      ts.isPropertySignature(node.parent) ||
+      ts.isMethodDeclaration(node.parent) ||
+      ts.isMethodSignature(node.parent)) &&
+    node.parent.name === node
+  )
+    ? node
+    : ts.forEachChild(node, findTimerValue);
+
 export const isModuleFile = (file: ts.SourceFile) =>
   isJavaScriptFile(file.fileName)
     ? file.impliedNodeFormat === ts.ModuleKind.ESNext

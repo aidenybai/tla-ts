@@ -499,9 +499,9 @@ const SET_LAST_OPERATOR = action((state) => {
 const isUnprefixedId = (node: SyntaxNode) =>
   node.kind === "GeneralId" && node.heirs[0].kind !== "IdPrefix";
 
-// Deviation from SANY: TLAplusParser#isLabel takes A!B!lbl(x) for a label, its bug tlaplus/tlaplus#885.
+// Deviation from SANY: TLAplusParser#isLabel takes A!B!lbl(x) for a label, its bug tlaplus/tlaplus#885, and takes an operator symbol such as + for a label name.
 const isLabel = (node: SyntaxNode) =>
-  isUnprefixedId(node) ||
+  (isUnprefixedId(node) && node.heirs[node.heirs.length - 1].first.kind === IDENTIFIER) ||
   (node.kind === "OpApplication" &&
     isUnprefixedId(node.heirs[0]) &&
     node.heirs[1].heirs.every((argument, index) => index % 2 === 0 || isUnprefixedId(argument)));
