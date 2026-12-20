@@ -483,7 +483,7 @@ const isSourced = (expression: Expression) =>
   SOURCED_KINDS.has(expression.kind) ||
   (expression.kind === "Apply" && SOURCED_OPERATORS.has(expression.operator));
 
-const setSource = (callStack: CallStack, value: Value, expression: Expression) => {
+export const setSource = (callStack: CallStack, value: Value, expression: Expression) => {
   if (callStack.isSourcing && typeof value === "object" && value.kind !== "FilteredSet") {
     callStack.sources.set(value, expression);
   }
