@@ -3948,5 +3948,15 @@
     "name": "@acus9345/tinydur",
     "repository": "https://github.com/acus9345/tinydur.git",
     "commit": "222ce92593251b93ac34cc307efe03f4c6a08782"
+  },
+  {
+    "name": "@math.gl/geometry",
+    "repository": "https://github.com/visgl/math.gl.git",
+    "commit": "af98bc943dfa4dedeb87cf602ce92f57415a3047"
+  },
+  {
+    "name": "@thi.ng/porter-duff",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
   }
 ]
