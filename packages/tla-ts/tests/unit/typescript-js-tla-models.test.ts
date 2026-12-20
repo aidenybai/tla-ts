@@ -2454,6 +2454,110 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("fails where a call leaves a promise rejected with no handler, as Node's process ends", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-floating-rejection-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (floated: string) => `
+      let cart: string[] = [];
+      const syncCart = async () => {
+        await null;
+        throw new Error("offline");
+      };
+      export const add = (item: "a" | "b") => {
+        if (cart.length >= 2) return;
+        cart.push(item);
+        ${floated}
+      };
+      export const noDuplicates = () => new Set(cart).size === cart.length;
+    `;
+    const FAILURE = '"a promise is left rejected with no handler: offline"';
+
+    it("fails at an action's floating promise, which Node ends the process on", async () => {
+      const path = join(directory, "cart.ts");
+      writeFileSync(path, getSource("void syncCart();"));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `(await import(${JSON.stringify(pathToFileURL(path).href)})).add("a");`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect([node.status, node.stderr]).toEqual([1, expect.stringContaining("Error: offline")]);
+      const result = await checkModel(
+        getSource("void syncCart();"),
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).toBe("error");
+      expect(result.message).toContain(FAILURE);
+    });
+
+    it("fails at a check's floating promise", async () => {
+      const result = await checkModel(
+        `let count = 0;
+        export const step = () => {
+          if (count < 1) count += 1;
+        };
+        export const look = () => {
+          if (count === 1) void Promise.reject(new Error("offline"));
+          return count;
+        };`,
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).toBe("error");
+      expect(result.message).toContain(FAILURE);
+    });
+
+    it("handles an async action's own promise, as a caller's await does", async () => {
+      const result = await checkModel(
+        getSource("").replace(
+          "export const add = (item",
+          `export const save = async (item: "a" | "b") => {
+        if (cart.includes(item)) throw new Error("saved");
+      };
+      export const add = (item`,
+        ),
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).toBe("invariant-violation");
+    });
+
+    it("fails at a floating promise that rejects after the action's own promise rejects", async () => {
+      const result = await checkModel(
+        getSource("").replace(
+          "export const add = (item",
+          `export const save = async (item: "a" | "b") => {
+        setTimeout(() => void syncCart(), 0);
+        throw new Error("saved");
+      };
+      export const add = (item`,
+        ),
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect([result.status, result.message]).toEqual([
+        "assumption-violation",
+        expect.stringContaining(FAILURE.slice(1, -1)),
+      ]);
+    });
+  });
+
   describe("keeps a CommonJS module's require in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-require-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
