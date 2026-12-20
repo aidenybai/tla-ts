@@ -1189,15 +1189,17 @@ const DEFINITIONS = [
                      [] Val(headers) = Undefined -> Ok(headers.s, <<>>)
                      [] OTHER -> HeadersInit(headers.s, Val(headers), N("undefined"), N("undefined.headers"))
       status == IF IsAbrupt(converted) THEN converted ELSE ResponseInitGet(converted.s, init, SV("status"))
-  IN IF IsAbrupt(status) THEN status
-     ELSE IF Val(status) # Undefined /\\ ~(IsNumber(Val(status)) /\\ Val(status).value.k = "int" /\\ Val(status).value.i \\in 0..65535)
-     THEN Assert(FALSE, "tla-ts can't convert a Response status other than an integer from 0 to 65535")
-     ELSE LET statusText == ResponseInitGet(status.s, init, SV("statusText"))
+      numeric == IF IsAbrupt(status) \\/ Val(status) = Undefined THEN status ELSE ToNumeric(status.s, Val(status))
+      code == IF IsAbrupt(numeric) \\/ ~IsBigInt(Val(numeric)) THEN numeric ELSE Ok(numeric.s, Num(BigIntToNumber(Val(numeric).value)))
+  IN IF IsAbrupt(code) THEN code
+     ELSE LET statusText == ResponseInitGet(code.s, init, SV("statusText"))
               reason == CASE IsAbrupt(statusText) -> statusText
                           [] Val(statusText) = Undefined -> Ok(statusText.s, EmptyStr)
                           [] OTHER -> ByteString(statusText.s, Val(statusText), N("undefined"), N("undefined.statusText"))
           IN IF IsAbrupt(reason) THEN reason
-             ELSE ResponseCreate(reason.s, body, IF Val(status) = Undefined THEN 200 ELSE Val(status).value.i, Val(reason).value, Val(converted))`,
+             ELSE ResponseCreate(reason.s, body, (CASE Val(code) = Undefined -> 200
+                                                     [] NumLess(Val(code).value, PosZero) -> -NumToUint16(NumUnaryMinus(Val(code).value))
+                                                     [] OTHER -> NumToUint16(Val(code).value)), Val(reason).value, Val(converted))`,
   `ResponseCreate(s, body, status, reason, headers) ==
   LET h == HeadersNew(s, HiddenGet(s, s.hostHandler, SV("headersPrototype")), N("response"))
       filled == HeadersFill(h.s, Val(h), headers)
