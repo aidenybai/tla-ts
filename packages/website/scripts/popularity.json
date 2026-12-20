@@ -1914,5 +1914,33 @@
   "@turf/standard-deviational-ellipse": {
     "downloads": 9587307,
     "stars": 10581
+  },
+  "bit-twiddle": {
+    "downloads": 5590306,
+    "stars": 55
+  },
+  "bn.js": {
+    "downloads": 347017465,
+    "stars": 1231
+  },
+  "cron-converter": {
+    "downloads": 214104,
+    "stars": 60
+  },
+  "cronosjs": {
+    "downloads": 357569,
+    "stars": 37
+  },
+  "@formulajs/formulajs": {
+    "downloads": 3628833,
+    "stars": 825
+  },
+  "vscode-css-languageservice": {
+    "downloads": 32937885,
+    "stars": 391
+  },
+  "vscode-html-languageservice": {
+    "downloads": 32195840,
+    "stars": 285
   }
 }
