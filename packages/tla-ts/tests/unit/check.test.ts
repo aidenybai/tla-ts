@@ -18431,6 +18431,18 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("charges the element IsFiniteSet(UNION {1, 2}) draws before it fails, as TLC's UnionValue#isFinite does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == x = IsFiniteSet(UNION {1, 2})\nNext == UNCHANGED x\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 6, col 13 to line 6, col 37 of module M: 2",
+      "|line 6, col 25 to line 6, col 36 of module M: 2",
+      "||line 6, col 31 to line 6, col 36 of module M: 2:2",
+    ]);
+  });
+
   it.each([
     [
       "x \\cup ({2} \\X {1})",
