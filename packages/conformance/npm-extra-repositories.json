@@ -3923,5 +3923,30 @@
     "name": "@thi.ng/distance",
     "repository": "https://github.com/thi-ng/umbrella.git",
     "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@fastkit/duration",
+    "repository": "https://github.com/dadajam4/fastkit.git",
+    "commit": "75df0c2e3c544ffeea61246bc42870e17b8ddf5f"
+  },
+  {
+    "name": "@foxglove/rostime",
+    "repository": "https://github.com/foxglove/ros-typescript.git",
+    "commit": "f0b0b018da35a15048297eaf0b9c733d51f2d7f4"
+  },
+  {
+    "name": "lunar-typescript",
+    "repository": "https://github.com/6tail/lunar-typescript.git",
+    "commit": "8eb4c1b660cbf1c1b16013a01cc8cacd922996c8"
+  },
+  {
+    "name": "timecode-boss",
+    "repository": "https://github.com/bradcordeiro/timecode-boss.git",
+    "commit": "420294b9796e9d6cc7d2693f7cf59467d4f691f0"
+  },
+  {
+    "name": "@acus9345/tinydur",
+    "repository": "https://github.com/acus9345/tinydur.git",
+    "commit": "222ce92593251b93ac34cc307efe03f4c6a08782"
   }
 ]

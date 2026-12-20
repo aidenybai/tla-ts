@@ -2494,5 +2494,25 @@
   "@thi.ng/distance": {
     "downloads": 6853,
     "stars": 3845
+  },
+  "lunar-typescript": {
+    "downloads": 469615,
+    "stars": 380
+  },
+  "@acus9345/tinydur": {
+    "downloads": 86,
+    "stars": 2
+  },
+  "@fastkit/duration": {
+    "downloads": 518,
+    "stars": 6
+  },
+  "@foxglove/rostime": {
+    "downloads": 486856,
+    "stars": 32
+  },
+  "timecode-boss": {
+    "downloads": 1945,
+    "stars": 8
   }
 }
