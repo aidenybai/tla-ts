@@ -604,6 +604,58 @@ describe("captures the script context before installing global declarations", ()
   });
 });
 
+describe("stops where V8 may throw RangeError for an array longer than 2^27", () => {
+  const checkStop = async (source: string) => {
+    const native = await checkTest262Script(source, "differential");
+    expect(native.message).toContain(
+      "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements",
+    );
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
+  };
+
+  it("stops before Array.from stores an array-like's elements, where Node throws after 11184812", () =>
+    checkStop("Array.from({ length: 2 ** 27 + 1 }, (_value, index) => index);"));
+
+  it("stops before fill stores an array's elements, where Node throws after 11184812", () =>
+    checkStop("new Array(2 ** 27 + 1).fill(0);"));
+
+  it("hands JS.tla a store and a length past 2^27, where the stop is", async () => {
+    const source = `
+      const keyless = [];
+      keyless.length = 2 ** 27 + 1;
+      const last = [0, 1];
+      last[4294967294] = 2;
+    `;
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["DefineOwnProperty"])).toEqual([["DefineOwnProperty@ESRuntime", 2]]);
+  });
+
+  const getSparseSource = (expected: string) => `
+    const keyless = [];
+    keyless.length = 2 ** 27 + 1;
+    const filled = new Array(2 ** 27 + 1).fill(1, 0, 3);
+    const last = [0, 1];
+    last[4294967294] = 2;
+    const result = [Object.keys(keyless).length, filled[2], filled[3], last.indexOf(2, 4294967290)].join();
+    if (result !== "${expected}") throw new Error(result);
+  `;
+
+  it("runs the sparse arrays past 2^27 that Node runs", async () => {
+    const source = getSparseSource("0,1,,4294967294");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("rejects another result for the sparse arrays", async () => {
+    const source = getSparseSource("0,1,1,4294967294");
+    expect(() => runInNewContext(source)).toThrow("0,1,,4294967294");
+    expect((await checkTest262Script(source, "differential")).status).toBe("error");
+  });
+});
+
 describe("runs a script's typed array operations on the native heap", () => {
   const checkScript = async (source: string) => {
     expect(() => runInNewContext(source)).not.toThrow();

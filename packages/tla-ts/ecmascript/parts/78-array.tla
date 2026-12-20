@@ -153,7 +153,9 @@ ArrayFrom(s, c, items, mapfn, thisArg) ==
     IN IF IsAbrupt(len) THEN len ELSE
        LET a == IF IsConstructor(len.s, c) THEN Construct(len.s, c, <<Val(len)>>, c)
                 ELSE ArrayCreateLength(len.s, Val(len).value)
-       IN IF IsAbrupt(a) THEN a ELSE
+       IN IF IsAbrupt(a) THEN a
+          ELSE IF O(a.s, Val(a)).class = "array" /\ NumLess(ElementsMost, Val(len).value) THEN Assert(FALSE, ElementsLimitText)
+          ELSE
           LET r == ArrayFromArrayLike(a.s, Val(a), Val(arrayLike), PosZero, Val(len).value, mapfn, thisArg) IN
           IF IsAbrupt(r) THEN r ELSE SetLength(r.s, Val(a), Val(len).value, Val(a))
 
@@ -358,8 +360,11 @@ ArrayMethod(s, o, len, m, args) ==
     \* Array.prototype.fill (§23.1.3.7).
     [] m = "fill" ->
          LET k == RelativeIndex(s, Arg(args, 2), len, PosZero) IN IF IsAbrupt(k) THEN k ELSE
-         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final ELSE
-         FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
+         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final
+         ELSE IF O(final.s, o).class = "array" /\ NumLess(ElementsMost, len) /\ NumLess(Val(k), Val(final))
+                 /\ MayPassElementsLimit(O(final.s, o), NumToInt(NumSub(Val(final), Val(k))))
+         THEN Assert(FALSE, ElementsLimitText)
+         ELSE FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
     \* Array.prototype.filter (§23.1.3.8).
     [] m = "filter" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)

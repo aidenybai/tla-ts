@@ -1041,6 +1041,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const length = heap().getOwn(id, "length");
     if (length === undefined || typeof length.value !== "number") return undefined;
     const index = Number(key);
+    if (index >= MAXIMUM_ARRAY_LENGTH || length.value > MAXIMUM_ARRAY_LENGTH) return undefined;
     if (index >= length.value && length.writable === false) return false;
     const defined = defineOwn(id, key, descriptor);
     if (defined === undefined || defined === false) return defined;
@@ -1073,6 +1074,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (value === ABSENT) return defineOwn(id, "length", descriptor);
     if (typeof value !== "number" || value >>> 0 !== value) return undefined;
     const length = value >>> 0;
+    if (length > MAXIMUM_ARRAY_LENGTH) return undefined;
     const old = heap().getOwn(id, "length");
     if (old === undefined || typeof old.value !== "number") return undefined;
     const updated = new NDesc(
@@ -7014,7 +7016,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     end: NativeValue,
   ): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
-    if (length === undefined || !isOptionalNumber(start) || !isOptionalNumber(end)) return NONE;
+    if (
+      length === undefined ||
+      length > MAXIMUM_ARRAY_LENGTH ||
+      !isOptionalNumber(start) ||
+      !isOptionalNumber(end)
+    ) {
+      return NONE;
+    }
     const array = toObject(target);
     let index = getRelativeIndex(start, length, 0);
     const final = getRelativeIndex(end, length, length);
