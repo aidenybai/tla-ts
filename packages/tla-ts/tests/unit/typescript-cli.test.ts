@@ -2292,8 +2292,8 @@ export const describe = (
 ): "anonymous" => (isNamed(value) ? "named" : "anonymous") as "anonymous";
 let TypeTerm = 0;
 export const bump = (): Named => {
+  if (TypeTerm > 0) throw new RangeError("count " + TypeTerm);
   TypeTerm += 1;
-  if (TypeTerm > 1) throw new RangeError("count " + TypeTerm);
   return { name: "x" };
 };
 `,
