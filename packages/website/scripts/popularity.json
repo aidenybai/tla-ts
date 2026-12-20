@@ -2290,5 +2290,41 @@
   "@thi.ng/heaps": {
     "downloads": 8243,
     "stars": 3845
+  },
+  "@thi.ng/geom-arc": {
+    "downloads": 7210,
+    "stars": 3845
+  },
+  "@thi.ng/color": {
+    "downloads": 32213,
+    "stars": 3845
+  },
+  "@thi.ng/grid-iterators": {
+    "downloads": 7385,
+    "stars": 3845
+  },
+  "@thi.ng/geom-splines": {
+    "downloads": 7182,
+    "stars": 3845
+  },
+  "@thi.ng/units": {
+    "downloads": 6516,
+    "stars": 3845
+  },
+  "@stdlib/string-base-format-interpolate": {
+    "downloads": 5429689,
+    "stars": 1
+  },
+  "@stdlib/array-base-slice": {
+    "downloads": 31877,
+    "stars": 1
+  },
+  "@stdlib/array-bool": {
+    "downloads": 205159,
+    "stars": 2
+  },
+  "@stdlib/string-truncate-middle": {
+    "downloads": 333,
+    "stars": 3
   }
 }

@@ -3668,5 +3668,50 @@
     "name": "@tsdotnet/linq",
     "repository": "https://github.com/tsdotnet/linq.git",
     "commit": "7a109fc5c8b25afbfebfbf263da25f61b18d1674"
+  },
+  {
+    "name": "@stdlib/array-bool",
+    "repository": "https://github.com/stdlib-js/array-bool.git",
+    "commit": "c5b4fd1e3defa4562f141019bf01bfd1b892262b"
+  },
+  {
+    "name": "@stdlib/string-base-format-interpolate",
+    "repository": "https://github.com/stdlib-js/string-base-format-interpolate.git",
+    "commit": "c9a10ea0168a5126e03aaacdf7e6ff1eabb0eb80"
+  },
+  {
+    "name": "@stdlib/array-base-slice",
+    "repository": "https://github.com/stdlib-js/array-base-slice.git",
+    "commit": "215bd024df23f5ba1a4c323aacd8d432326c4a60"
+  },
+  {
+    "name": "@stdlib/string-truncate-middle",
+    "repository": "https://github.com/stdlib-js/string-truncate-middle.git",
+    "commit": "d25a7f1ebc641bb21d1feeb3974c1aa509a4a8be"
+  },
+  {
+    "name": "@thi.ng/geom-arc",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/color",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom-splines",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/grid-iterators",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/units",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
   }
 ]
