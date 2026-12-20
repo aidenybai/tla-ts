@@ -131,6 +131,7 @@ export const CODE_KINDS = {
 
 export interface StoredCodeView {
   readonly kinds: Uint8Array;
+  readonly placements?: Uint16Array;
   readonly names: Int32Array;
   readonly firsts: Int32Array;
   readonly counts: Int32Array;
@@ -156,6 +157,10 @@ export interface LazyStoredCode {
   readonly bodyNodes: Int32Array;
   readonly definitions: readonly OperatorDefinition[];
   readonly cacheKey?: string;
+  readonly prefixKey?: string;
+  readonly prefixTreeCount?: number;
+  readonly prefixStoreSize?: number;
+  readonly prefixTextCount?: number;
   readonly treeNameIndex?: TreeNameIndex;
   readonly simpleCheckFlags?: number;
   accepted?: AcceptedResolver;

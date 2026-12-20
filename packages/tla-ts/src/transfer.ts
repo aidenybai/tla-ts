@@ -83,6 +83,11 @@ export interface StateEncoder {
 
 const isPlain = (value: object) => Object.getPrototypeOf(value) === Object.prototype;
 
+const hasOnlyKnownFields = (value: object, expectedCount: number) => {
+  const count = Object.keys(value).length;
+  return count === expectedCount || (count === expectedCount + 1 && "fpCache" in value);
+};
+
 export interface StateEncoderOptions {
   readonly allowObservedEnumerated?: boolean;
 }
@@ -197,7 +202,7 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
       return true;
     }
     if (value.kind === "Set") {
-      if (isPlain(value) && Object.keys(value).length !== SET_FIELD_COUNT) return false;
+      if (isPlain(value) && !hasOnlyKnownFields(value, SET_FIELD_COUNT)) return false;
       return pushObject(value, () => {
         pushWord(SET_TAG);
         pushHeader(value.flags, value.hash, value.fingerprint);
@@ -226,7 +231,7 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
       });
     }
     if (value.kind === "Function") {
-      if (isPlain(value) && Object.keys(value).length !== FUNCTION_FIELD_COUNT) return false;
+      if (isPlain(value) && !hasOnlyKnownFields(value, FUNCTION_FIELD_COUNT)) return false;
       return pushObject(value, () => encodeFunction(value));
     }
     const enumerated = value.kind === "LazyFunction" ? value.enumerated : undefined;
