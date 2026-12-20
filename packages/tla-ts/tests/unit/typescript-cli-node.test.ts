@@ -1414,3 +1414,35 @@ registerHooks({
     },
   );
 });
+
+describe("the CLI where V8 has no Uint8Array base64 methods, as on Node 24", () => {
+  const COUNTER =
+    "let count = 0;\n\nexport const increment = () => {\n  count += 1;\n};\n\nexport const small = () => count < 3;\n";
+  const runCounter = (directory: string, units: string, nodeArgs: string[]) =>
+    spawnSync(process.execPath, [...nodeArgs, DIST_CLI, "-noGenerateSpecTE", "counter.ts"], {
+      cwd: directory,
+      encoding: "utf8",
+      env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "", TLA_TS_UNIT_DIR: units },
+    });
+  const getReport = (result: ReturnType<typeof runCounter>) => [
+    result.status,
+    result.stdout.replace(/^(Starting|Finished|Running).*$/gm, ""),
+  ];
+  const directory = copyFixtures("passing");
+  writeFileSync(join(directory, "counter.ts"), COUNTER);
+  const units = join(directory, "units");
+  mkdirSync(units);
+  const withoutBase64 = runCounter(directory, units, ["--no-js-base-64"]);
+
+  it("finds the violated invariant that it finds with them", () => {
+    expect(withoutBase64.status, withoutBase64.stderr).toBe(12);
+    expect(withoutBase64.stdout).toContain("Invariant small is violated");
+    expect(getReport(withoutBase64)).toEqual(
+      getReport(runCounter(directory, join(directory, "fresh-units"), [])),
+    );
+  });
+
+  it("writes module units that a run with them reads back", () => {
+    expect(getReport(runCounter(directory, units, []))).toEqual(getReport(withoutBase64));
+  });
+});

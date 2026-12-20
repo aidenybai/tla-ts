@@ -11,6 +11,17 @@ const readProof = (name: string) => readFileSync(join(PROOFS, name), "utf8");
 
 const compileSource = (source: string) => compileProofSpec({ source, fileName: "spec.ts" });
 
+const compileModules = (source: string, files: Record<string, string>) =>
+  compileProofSpec({ source, fileName: "/spec.ts", files: new Map(Object.entries(files)) });
+
+const PACKAGE = {
+  "/node_modules/pkg/package.json":
+    '{"name":"pkg","type":"module","exports":"./index.js","types":"index.d.ts"}',
+  "/node_modules/pkg/index.js": "export const helper = (n) => n;\n",
+  "/node_modules/pkg/index.d.ts":
+    "export interface Shape { size: number }\nexport declare const helper: (n: number) => number;\n",
+};
+
 const getSection = (source: string, start: string) => {
   const from = source.indexOf(start);
   if (from === -1) throw new Error(`no section ${start}`);
@@ -337,12 +348,462 @@ export const isSmall = (bound: number) => bound < 0 || Len <= bound + LIMIT;
     expect(spec.source).not.toContain("THEOREM Spec => []");
   });
 
+  it("parenthesizes an operand of another operator of the same precedence, and a value it equates", () => {
+    const spec = compileSource(
+      `let ok = true;
+let count = 0;
+let seen: Set<number> = new Set([1, 2]);
+export const step = (a: boolean, b: boolean, c: boolean, d: boolean, n: number) => {
+  ok = (a && b) || (c && d);
+  count = (n + 1) - (n - 1) - -n - -(-n);
+  seen.add(n);
+  seen.delete(n - 1);
+};
+export const flip = (n: number) => {
+  ok = n > 0 && false;
+};
+export const isOk = () => ok && (count > 0 || !ok);
+`,
+    );
+    expect(getSection(spec.source, "step(a, b, c, d, n) ==")).toBe(
+      `step(a, b, c, d, n) ==
+  LET seen_1 == seen \\cup {n}
+  IN  /\\ ok' = ((a /\\ b) \\/ (c /\\ d))
+      /\\ count' = (n + 1) - (n - 1) - -n - -(-n)
+      /\\ seen' = seen_1 \\ {n - 1}`,
+    );
+    expect(getSection(spec.source, "flip(n) ==")).toBe(
+      "flip(n) ==\n  /\\ ok' = (n > 0 /\\ FALSE)\n  /\\ UNCHANGED <<count, seen>>",
+    );
+    expect(spec.source).toContain("\nisOk == ok /\\ (count > 0 \\/ ~ok)\n");
+  });
+
   it("stutters where nothing changes the state", () => {
     const spec = compileSource("let count = 0;\nexport const isZero = () => count === 0;\n");
     expect(spec.source).toContain("\nNext == UNCHANGED vars\n");
     expect(spec.source).toContain(
       "  <2>1. CASE UNCHANGED vars\n    BY <2>1 DEF Inv, TypeOK, vars, isZero\n  <2>. QED BY <2>1 DEF Next\n",
     );
+  });
+});
+
+describe("the proof compiler reads the modules a program imports, as compile loads them", () => {
+  it("names each module's state apart, and loads a module that two modules import once", () => {
+    const spec = compileModules(
+      `import { bump } from "./left.ts";
+import { bumpRight } from "./right.ts";
+import { count as shared } from "./shared.ts";
+let count = 0;
+export const step = () => {
+  bump();
+  bumpRight();
+  count += 1;
+};
+export const agrees = () => shared >= 0 && count >= 0;
+`,
+      {
+        "/shared.ts":
+          "export let count = 0;\nexport const add = (n: number) => {\n  count += n;\n};\n",
+        "/left.ts": 'import { add } from "./shared.ts";\nexport const bump = () => add(1);\n',
+        "/right.ts":
+          'import * as Shared from "./shared.ts";\nexport const bumpRight = () => Shared.add(2);\n',
+      },
+    );
+    expect(spec.source).toContain("\nVARIABLES count, count_1\n");
+    expect(getSection(spec.source, "step ==")).toBe(
+      `step ==
+  LET count_2 == count_1 + 1
+  IN  /\\ count' = count + 1
+      /\\ count_1' = count_2 + 2`,
+    );
+    expect(spec.source).toContain("\nagrees == count_1 >= 0 /\\ count >= 0\n");
+  });
+
+  it("follows default, namespace and star exports, and leaves out what only types import", () => {
+    const spec = compileModules(
+      `import { type Effect, isSuccess } from "./effect.ts";
+import type { Shape } from "pkg";
+import * as Runtime from "./runtime/index.ts";
+import { double } from "./runtime/index.ts";
+let results: number[] = [];
+let runs = 0;
+let shape: Shape = { size: 1 };
+export const run = (effect: Effect) => {
+  Runtime.record();
+  runs += 1;
+  if (isSuccess(effect)) results.push(double(effect.value));
+};
+export const tracks = () => Runtime.runs === runs && shape.size > 0;
+`,
+      {
+        ...PACKAGE,
+        "/effect.ts": `export interface Effect { kind: "succeed" | "fail"; value: number }
+export const succeed = (value: number): Effect => ({ kind: "succeed", value });
+export const isSuccess = (effect: Effect) => effect.kind === "succeed";
+export let runs = 0;
+export const record = () => {
+  runs += 1;
+};
+`,
+        "/runtime/index.ts":
+          'export * from "../effect.ts";\nexport { default as double } from "./double.ts";\n',
+        "/runtime/double.ts": "export default (n: number) => n * 2;\n",
+      },
+    );
+    expect(spec.source).toContain("\nVARIABLES results, runs, shape, runs_1\n");
+    expect(spec.source).toContain(
+      '\nisSuccess(effect) == effect.kind = "succeed"\n\ndefault(n) == n * 2\n',
+    );
+    expect(spec.source).not.toContain("succeed(value)");
+    expect(getSection(spec.source, "run(effect) ==")).toBe(
+      `run(effect) ==
+  /\\ results' = IF isSuccess(effect)
+                  THEN Append(results, default(effect.value))
+                  ELSE results
+  /\\ runs' = runs + 1
+  /\\ runs_1' = runs_1 + 1
+  /\\ UNCHANGED shape`,
+    );
+    expect(spec.source).toContain("\ntracks == runs_1 = runs /\\ shape.size > 0\n");
+  });
+
+  it("reads modules that import each other, and an imported enum as its values", () => {
+    const cycle = compileModules(
+      `import { even } from "./even.ts";
+let parity = true;
+export const step = (n: 0 | 1 | 2) => {
+  parity = even(n);
+};
+export const isBoolean = () => parity || !parity;
+`,
+      {
+        "/even.ts":
+          'import { isZero } from "./odd.ts";\nexport const even = (n: number) => isZero(n % 2);\nexport const one = 1;\n',
+        "/odd.ts":
+          'import { one } from "./even.ts";\nexport const isZero = (n: number) => n !== one;\n',
+      },
+    );
+    expect(cycle.source).toContain(
+      "\none == 1\n\nisZero(n) == n # one\n\neven(n) == isZero(Remainder(n, 2))\n",
+    );
+    const light = compileModules(
+      `import { Light, next } from "./light.ts";
+let light: Light = Light.Red;
+export const step = () => {
+  light = next(light);
+};
+export const isLit = () => light === Light.Red || light === Light.Green || light === Light.Yellow;
+`,
+      {
+        "/light.ts": `export enum Light { Red = "red", Green = "green", Yellow = "yellow" }
+export const next = (light: Light) =>
+  light === Light.Red ? Light.Green : light === Light.Green ? Light.Yellow : Light.Red;
+`,
+      },
+    );
+    expect(light.source).toContain('\nTypeOK == light \\in {"red", "green", "yellow"}\n');
+    expect(light.source).toContain(
+      '\nnext(light_1) ==\n  IF light_1 = "red" THEN "green" ELSE IF light_1 = "green" THEN "yellow" ELSE "red"\n',
+    );
+  });
+
+  it("loads x.ts for ./x.js, takes the entry's re-exports, and changes what a module exports", () => {
+    expect(
+      compileModules(
+        'import { double } from "./math.js";\nlet n = 0;\nexport const step = () => {\n  n = double(n);\n};\nexport const isEven = () => n % 2 === 0;\n',
+        { "/math.ts": "export const double = (n: number) => n * 2;\n" },
+      ).source,
+    ).toContain("\ndouble(n_1) == n_1 * 2\n");
+    const reexported = compileModules(
+      'export { step } from "./store.ts";\nexport { isSmall } from "./store.ts";\n',
+      {
+        "/store.ts":
+          "let count = 0;\nexport const step = () => {\n  count = 0;\n};\nexport const isSmall = () => count < 10;\n",
+      },
+    );
+    expect(reexported.source).toContain("\nNext == step\n");
+    expect(reexported.source).toContain("\nTHEOREM Spec => []isSmall BY Invariance, PTL DEF Inv\n");
+    expect(
+      compileModules(
+        'import { items } from "./store.ts";\nexport const step = (n: number) => {\n  items.push(n);\n};\nexport const ok = () => items.length >= 0;\n',
+        { "/store.ts": "export const items: number[] = [];\n" },
+      ).source,
+    ).toContain("\nstep(n) == items' = Append(items, n)\n");
+  });
+
+  const STEP = "let n = 0;\nexport const ok = () => n >= 0;\n";
+
+  it.each([
+    [
+      "an import without the extension that Node needs",
+      `import { double } from "./math";\n${STEP}`,
+      { "/math.ts": "export const double = (n: number) => n * 2;\n" },
+      "/spec.ts:1:24 tla-ts can't load the module ./math",
+    ],
+    [
+      "an import of a directory",
+      `import { double } from "./math";\n${STEP}`,
+      { "/math/index.ts": "export const double = (n: number) => n * 2;\n" },
+      "/spec.ts:1:24 tla-ts can't load the module ./math",
+    ],
+    [
+      "a value from a package",
+      `import { helper } from "pkg";\nlet n = 0;\nexport const step = () => {\n  n = helper(n);\n};\nexport const ok = () => n >= 0;\n`,
+      PACKAGE,
+      "/spec.ts:4:7 tla-ts can't prove helper, which /node_modules/pkg/index.d.ts declares: it proves the program's own TypeScript modules",
+    ],
+    [
+      "a module that runs a statement as it loads",
+      `import "./setup.ts";\n${STEP}`,
+      { "/setup.ts": "console.log(1);\n" },
+      "/setup.ts:1:1 tla-ts can't prove the top-level statement console.log(1);: it proves let, const, function, interface, type, enum, import and export declarations",
+    ],
+    [
+      "a write to an import",
+      `import { count } from "./store.ts";\n${STEP}export const step = () => {\n  count = 1;\n};\n`,
+      { "/store.ts": "export let count = 0;\n" },
+      "/spec.ts:5:3 tla-ts can't prove a write to the import count: JavaScript's imports are read-only, so call a function of its module that writes it",
+    ],
+    [
+      "a module as a value",
+      `import * as Store from "./store.ts";\n${STEP}export const step = () => {\n  n = Store;\n};\n`,
+      { "/store.ts": "export let count = 0;\n" },
+      "/spec.ts:5:7 tla-ts can't prove the module Store as a value: read or call what it exports",
+    ],
+    [
+      "an exported state variable",
+      "let count = 0;\nexport { count };\nexport const ok = () => count >= 0;\n",
+      {},
+      "/spec.ts:2:10 tla-ts can't prove the exported value count: export functions, and keep the state in a let",
+    ],
+  ])("rejects %s", (_name, source, files, message) => {
+    expect(() => compileModules(source, files)).toThrow(TlaTypeScriptError);
+    expect(() => compileModules(source, files)).toThrow(message);
+  });
+});
+
+describe("the proof compiler runs a local function where the code calls it", () => {
+  it("inlines closures that read and write what's around them, callbacks and made functions", () => {
+    const spec = compileSource(
+      `let total = 0;
+let items: number[] = [];
+const twice = (f: (n: number) => number, n: number) => f(f(n));
+const makeAdder = (k: number) => (n: number) => n + k;
+export const step = (n: number) => {
+  const add = (m: number) => m + n;
+  const bump = (by: number) => {
+    total += by;
+  };
+  bump(add(1));
+  const add2 = makeAdder(2);
+  total = twice(add2, total);
+  function helper(x: number, y = 3) {
+    return x * y;
+  }
+  items.push(helper(n));
+  const ok = items.every((item) => item >= add(0) - n);
+  if (!ok) return;
+  bump(1);
+};
+export const isNonNegative = () => total >= 0;
+`,
+    );
+    expect(spec.source).not.toContain("twice");
+    expect(getSection(spec.source, "step(n) ==")).toBe(
+      `step(n) ==
+  LET by == 1 + n
+      total_1 == total + by
+      n_1 == total_1 + 2
+      items_1 == Append(items, n * 3)
+      ok == \\A i \\in DOMAIN items_1 : items_1[i] >= (0 + n) - n
+      total_2 == n_1 + 2
+  IN  IF ~ok
+        THEN /\\ total' = n_1 + 2
+             /\\ items' = items_1
+        ELSE /\\ total' = total_2 + 1
+             /\\ items' = items_1`,
+    );
+  });
+
+  it("reads what a closure captures when it runs, and what a made function captured when made", () => {
+    expect(
+      compileSource(
+        "let flag = false;\nexport const step = () => {\n  let ready = false;\n  const check = () => ready;\n  ready = true;\n  flag = check();\n};\nexport const isOff = () => !flag;\n",
+      ).source,
+    ).toContain("\nstep == flag' = TRUE\n");
+    expect(
+      compileSource(
+        "let n = 0;\nconst make = (k: number) => () => k;\nexport const step = () => {\n  const one = make(1);\n  const two = make(2);\n  n = one() + two();\n};\nexport const ok = () => n >= 0;\n",
+      ).source,
+    ).toContain("\nstep == n' = 3\n");
+  });
+
+  it("runs a helper's body where the action has changed the state that the helper reads", () => {
+    const spec = compileSource(
+      "let count = 0;\nconst isBig = () => count > 5;\nexport const step = () => {\n  count = 10;\n  if (!isBig()) count = 0;\n};\nexport const isSmall = () => count <= 5;\n",
+    );
+    expect(spec.source).toContain("\nstep == count' = 10\n");
+  });
+
+  it("reads a new object that a function built, after a write to the state", () => {
+    expect(
+      compileSource(
+        `interface Effect { status: "succeed" | "fail"; value: number }
+const succeed = (value: number): Effect => ({ status: "succeed", value });
+let items: number[] = [];
+let total = 0;
+export const step = (n: number) => {
+  const effect = succeed(n);
+  items.push(2);
+  total = effect.value;
+};
+export const ok = () => total >= 0;
+`,
+      ).source,
+    ).toContain("\n  IN  /\\ items' = Append(items, 2)\n      /\\ total' = effect.value\n");
+  });
+
+  it("runs forEach as a loop, and a reduce of an array whose length is fixed", () => {
+    const spec = compileSource(
+      `let total = 0;
+let seen: Set<number> = new Set();
+const WEIGHTS = [1, 2, 3];
+export const step = (xs: number[]) => {
+  xs.forEach((x) => {
+    seen.add(x);
+  });
+  total = WEIGHTS.reduce((sum, weight) => sum + weight, total);
+};
+export const ok = () => total >= 0;
+`,
+    );
+    expect(getSection(spec.source, "step(xs) ==")).toBe(
+      `step(xs) ==
+  LET accumulated == total + WEIGHTS[1]
+      accumulated_1 == accumulated + WEIGHTS[2]
+      accumulated_2 == accumulated_1 + WEIGHTS[3]
+  IN  /\\ total' = accumulated_2
+      /\\ seen' = seen \\cup {xs[i] : i \\in DOMAIN xs}`,
+    );
+  });
+});
+
+describe("the proof compiler unrolls loops with literal bounds and summarizes loops over collections", () => {
+  it("unrolls loops whose conditions fold, with break, continue, labels and do...while", () => {
+    const spec = compileProofSpec({ source: readProof("loops.ts"), fileName: "loops.ts" });
+    expect(getSection(spec.source, "settle ==")).toBe(
+      `settle ==
+  LET steps_1 == steps + 1
+      steps_2 == steps_1 + 2
+      steps_3 == steps_2 + 1
+      steps_4 == steps_3 + 1
+      steps_5 == steps_4 + 2
+      steps_6 == steps_5 + 1
+  IN  /\\ steps' = steps_6 + 1
+      /\\ UNCHANGED <<grid, tags, isFlagged>>`,
+    );
+  });
+
+  it("summarizes loops over arrays, sets and ranges as sequences, set images and quantifiers", () => {
+    const spec = compileProofSpec({ source: readProof("loops.ts"), fileName: "loops.ts" });
+    expect(getSection(spec.source, "fill(n) ==")).toBe(
+      `fill(n) ==
+  LET row == [j \\in 1..Max(n, 0) |-> LET i == j - 1 IN i]
+  IN  /\\ grid' = row
+      /\\ UNCHANGED <<tags, steps, isFlagged>>`,
+    );
+    expect(getSection(spec.source, "tally(xs) ==")).toBe(
+      `tally(xs) ==
+  /\\ tags' = tags \\cup {xs[i] : i \\in {i \\in DOMAIN xs : ~(xs[i] < 0)}}
+  /\\ steps' = steps + Len(xs)
+  /\\ isFlagged' = IF \\E i_1 \\in DOMAIN xs : xs[i_1] > 1000
+                    THEN TRUE
+                    ELSE isFlagged
+  /\\ UNCHANGED grid`,
+    );
+    expect(spec.source).toContain(
+      "\nisGridNatural == IF \\E i \\in DOMAIN grid : grid[i] < 0 THEN FALSE ELSE TRUE\n",
+    );
+  });
+
+  it("counts down, nests loops over collections, and runs no iteration of an empty loop", () => {
+    expect(
+      compileSource(
+        "let out: number[] = [];\nexport const step = (n: number) => {\n  for (let i = n; i >= 1; i--) out.push(i);\n};\nexport const ok = () => out.every((x) => x >= 1);\n",
+      ).source,
+    ).toContain(
+      "\nstep(n) == out' = out \\o [j \\in 1..Max(n, 0) |-> LET i == n - (j - 1) IN i]\n",
+    );
+    expect(
+      compileSource(
+        "let seen: Set<number> = new Set();\nexport const step = (rows: number[][]) => {\n  for (const row of rows) {\n    for (const cell of row) seen.add(cell);\n  }\n};\nexport const ok = () => !seen.has(-1);\n",
+      ).source,
+    ).toContain(
+      "\nstep(rows) ==\n  seen' = seen \\cup UNION {{rows[i][i_1] : i_1 \\in DOMAIN rows[i]} : i \\in DOMAIN rows}\n",
+    );
+    expect(
+      compileSource(
+        "let total = 0;\nexport const step = () => {\n  for (const x of []) total += 1;\n  for (let i = 0; i < 0; i++) total += 1;\n  for (let i = 5; i < 2; i++) total += 1;\n};\nexport const ok = () => total >= 0;\n",
+      ).source,
+    ).toContain("\nstep == UNCHANGED vars\n");
+  });
+
+  it("gives each iteration its own let, and folds a switch on the counter of an unrolled loop", () => {
+    expect(
+      compileSource(
+        "let out: number[] = [];\nexport const step = () => {\n  for (let i = 0; i < 3; i++) {\n    const get = () => i * 2;\n    out.push(get());\n  }\n};\nexport const ok = () => out.length >= 0;\n",
+      ).source,
+    ).toContain(
+      "\nstep ==\n  LET out_1 == Append(out, 0)\n      out_2 == Append(out_1, 2)\n  IN  out' = Append(out_2, 4)\n",
+    );
+    expect(
+      compileSource(
+        "let total = 0;\nexport const step = () => {\n  for (let i = 0; i < 4; i++) {\n    switch (i) {\n      case 1:\n        continue;\n      case 2:\n        break;\n      default:\n        total += 10;\n    }\n    total += 1;\n  }\n};\nexport const ok = () => total >= 0;\n",
+      ).source,
+    ).toContain(
+      "\nstep ==\n  LET total_1 == total + 10\n      total_2 == total_1 + 1\n      total_3 == total_2 + 1\n      total_4 == total_3 + 10\n  IN  total' = total_4 + 1\n",
+    );
+  });
+
+  it("iterates over the keys of a Record and the elements of a Set", () => {
+    expect(
+      getSection(
+        compileSource(
+          'let seen: Set<string> = new Set();\nlet marks: Set<number> = new Set();\nexport const step = (counts: Record<string, number>, xs: Set<number>) => {\n  for (const key in counts) seen.add(key);\n  xs.forEach((x) => {\n    if (x > 0) marks.add(x);\n  });\n};\nexport const ok = () => !seen.has("") || marks.size >= 0;\n',
+        ).source,
+        "step(counts, xs) ==",
+      ),
+    ).toBe(
+      "step(counts, xs) ==\n  /\\ seen' = seen \\cup DOMAIN counts\n  /\\ marks' = marks \\cup {x \\in xs : x > 0}",
+    );
+  });
+
+  it("inlines a function called where it's written, a generic helper, and a default of an earlier parameter", () => {
+    expect(
+      compileSource(
+        "let n = 0;\nexport const step = (k: number) => {\n  n = ((a: number, b = a + 1) => a + b)(k);\n};\nexport const ok = () => n >= 0;\n",
+      ).source,
+    ).toContain("\nstep(k) ==\n  LET b == k + 1\n  IN  n' = k + b\n");
+    expect(
+      compileSource(
+        "let n = 0;\nconst first = <T>(xs: T[], fallback: T) => (xs.length > 0 ? xs[0] : fallback);\nexport const step = (xs: number[]) => {\n  n = first(xs, 0);\n};\nexport const ok = () => n >= 0;\n",
+      ).source,
+    ).toContain("\nstep(xs) == n' = IF Len(xs) > 0 THEN xs[1] ELSE 0\n");
+  });
+
+  it("changes a new local array, and breaks out of a labeled block", () => {
+    expect(
+      compileSource(
+        "let out: number[] = [];\nexport const step = (n: number) => {\n  const local: number[] = [];\n  local.push(n);\n  local.push(n + 1);\n  local[0] = 7;\n  out = local;\n};\nexport const ok = () => out.length >= 0;\n",
+      ).source,
+    ).toContain(
+      "\nstep(n) ==\n  LET local == Append(<<>>, n)\n      local_1 == Append(local, n + 1)\n      local_2 == [local_1 EXCEPT ![1] = 7]\n  IN  out' = local_2\n",
+    );
+    expect(
+      compileSource(
+        "let n = 0;\nexport const step = (k: number) => {\n  done: {\n    if (k > 3) break done;\n    n = k;\n  }\n};\nexport const ok = () => n <= 3;\n",
+      ).source,
+    ).toContain("\nstep(k) == n' = IF k > 3 THEN n ELSE k\n");
   });
 });
 
@@ -353,9 +814,9 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
 
   it.each([
     [
-      "a loop",
+      "a loop whose end depends on the state",
       getStep("  while (count < 3) count += 1;\n"),
-      "spec.ts:3:3 tla-ts can't prove a loop: write the iteration with every, some or map",
+      "spec.ts:3:10 tla-ts can't prove a loop whose condition count < 3 depends on what it can't know before the loop runs: count from a start to a bound by one, iterate over an array or a Set, or bound the loop with literals",
     ],
     [
       "a throw",
@@ -383,9 +844,9 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
       "spec.ts:1:13 tla-ts can't prove the number 0.5: it proves integers",
     ],
     [
-      "an import",
+      "an import of a module it can't find",
       `import { x } from "./x";\n${STATE}${INVARIANT}`,
-      "spec.ts:1:1 tla-ts proves one file: move what it imports into the file",
+      "spec.ts:1:19 tla-ts can't load the module ./x",
     ],
     [
       "a module without state",
@@ -395,7 +856,7 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
     [
       "a top-level statement",
       `${STATE}console.log(count);\n${INVARIANT}`,
-      "spec.ts:2:1 tla-ts can't prove the top-level statement console.log(count);: it proves let, const, function, interface and type declarations",
+      "spec.ts:2:1 tla-ts can't prove the top-level statement console.log(count);: it proves let, const, function, interface, type, enum, import and export declarations",
     ],
     [
       "an exported value",
@@ -511,6 +972,130 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
       "a state-changing call inside an expression",
       `${STATE}const bump = () => {\n  count += 1;\n};\nexport const isSmall = () => bump() === undefined;\n`,
       "spec.ts:5:24 tla-ts can't prove isSmall: an action that changes the state needs a block body",
+    ],
+    [
+      "a local function that calls itself",
+      getStep(
+        "  const down = (k: number): number => (k === 0 ? 0 : down(k - 1));\n  count = down(3);\n",
+      ),
+      "spec.ts:3:54 tla-ts can't prove down: it calls itself",
+    ],
+    [
+      "local functions that call each other",
+      getStep(
+        "  function isEven(k: number): boolean {\n    return k === 0 ? true : isOdd(k - 1);\n  }\n  function isOdd(k: number): boolean {\n    return k === 0 ? false : isEven(k - 1);\n  }\n  count = isEven(2) ? 1 : 0;\n",
+      ),
+      "spec.ts:7:30 tla-ts can't prove isEven: it calls itself",
+    ],
+    [
+      "a returned function that reads a let of the function that returns it",
+      `${STATE}const make = () => {\n  let c = 0;\n  const get = () => c;\n  c = 5;\n  return get;\n};\nexport const step = () => {\n  const get = make();\n  count = get();\n};\n${INVARIANT}`,
+      "spec.ts:4:21 tla-ts can't prove make, which returns a function that reads c after make returns, while c may change: pass c to the function instead",
+    ],
+    [
+      "a function in a let",
+      getStep("  let f = (k: number) => k;\n  count = f(1);\n"),
+      "spec.ts:3:7 tla-ts can't prove the function in the let f: keep a function in a const",
+    ],
+    [
+      "a var",
+      getStep("  var k = 1;\n  count = k;\n"),
+      "spec.ts:3:3 tla-ts can't prove a var inside a function: declare it with let or const",
+    ],
+    [
+      "a callback of every that writes",
+      `let items: number[] = [];\n${getStep("  const isAll = items.every((item) => {\n    count += 1;\n    return item > 0;\n  });\n  if (isAll) count = 0;\n")}`,
+      "spec.ts:5:5 tla-ts can't prove a write to count inside a function that runs in an expression or as a callback of every, some or map: such a function may change only its own locals, so call it as a statement",
+    ],
+    [
+      "a call without a parameter that has no default",
+      getStep("  const add = (a: number, b?: number) => a + 1;\n  count = add(1);\n"),
+      "spec.ts:4:11 tla-ts can't prove a call of add without its parameter b, which would be undefined",
+    ],
+    [
+      "a sum over a collection of unknown size",
+      `${STATE}export const step = (xs: number[]) => {\n  for (const x of xs) count += x;\n};\n${INVARIANT}`,
+      "spec.ts:3:23 tla-ts can't prove a loop over a collection of unknown size that adds xs[i] to count, which changes from one iteration to the next: TLAPS has no sum over a collection, so write the loop with a literal bound",
+    ],
+    [
+      "a push on only some iterations",
+      `let out: number[] = [];\n${STATE}export const step = (xs: number[]) => {\n  for (const x of xs) if (x > 0) out.push(x);\n};\n${INVARIANT}`,
+      "spec.ts:4:34 tla-ts can't prove a loop over a collection of unknown size that pushes to out on only some iterations: TLAPS can't filter a sequence, so push on every iteration, or write the loop with a literal bound",
+    ],
+    [
+      "a count on only some iterations",
+      `${STATE}export const step = (xs: number[]) => {\n  for (const x of xs) if (x > 0) count += 1;\n};\n${INVARIANT}`,
+      "spec.ts:3:34 tla-ts can't prove a loop over a collection of unknown size that counts on only some iterations with count: TLAPS can't prove that the Cardinality of the iterations it counts is an integer, so count on every iteration over an array or a range, or write the loop with a literal bound",
+    ],
+    [
+      "a count over a set",
+      `${STATE}export const step = (xs: Set<number>) => {\n  for (const x of xs) count += 1;\n};\n${INVARIANT}`,
+      "spec.ts:3:23 tla-ts can't prove a loop over a set or a record that counts with count: TLAPS can't prove that the Cardinality of a set is an integer, so count on every iteration over an array or a range, or write the loop with a literal bound",
+    ],
+    [
+      "a read of what a loop over a collection of unknown size changes",
+      `${STATE}export const step = (xs: number[]) => {\n  for (const x of xs) {\n    if (count > 3) break;\n    count += 1;\n  }\n};\n${INVARIANT}`,
+      "spec.ts:4:9 tla-ts can't prove a read of count in a loop over a collection of unknown size that changes it: each iteration would read what the one before wrote, so write the loop with a literal bound",
+    ],
+    [
+      "a loop that grows the array it iterates over",
+      `let xs: number[] = [];\n${STATE}export const step = () => {\n  for (const x of xs) xs.push(x);\n};\n${INVARIANT}`,
+      "spec.ts:4:23 tla-ts can't prove a loop that changes xs, which decides how many times it runs",
+    ],
+    [
+      "a loop that runs past the unrolling limit",
+      getStep("  let i = 0;\n  while (i < 100) {\n    count += i;\n    i += 1;\n  }\n"),
+      "spec.ts:4:10 tla-ts can't prove a loop that runs more than 64 times unless it counts by one to a bound or iterates over an array or a Set: TLAPS has no closed form of what its iterations do",
+    ],
+    [
+      "a loop that stops with the element it stops at",
+      `${STATE}export const step = (xs: number[]) => {\n  for (const x of xs) {\n    if (x > 0) {\n      count = x;\n      break;\n    }\n  }\n};\n${INVARIANT}`,
+      "spec.ts:3:3 tla-ts can't prove a loop over a collection of unknown size that stops with what depends on the element it stops at: TLAPS can't find the first such element, so test the elements with every or some, or write the loop with a literal bound",
+    ],
+    [
+      "a push in a loop over a set",
+      `let out: number[] = [];\n${STATE}export const step = (xs: Set<number>) => {\n  for (const x of xs) out.push(x);\n};\n${INVARIANT}`,
+      "spec.ts:4:23 tla-ts can't prove a loop over a set or a record that pushes to out: the order of the pushes depends on an order TLA+ leaves out",
+    ],
+    [
+      "a read through a local, after a write, of an object that a LET binding named",
+      "interface Frame { value: number }\nlet stack: Frame[] = [{ value: 0 }];\nlet cont = 0;\nexport const step = () => {\n  const top = stack[0];\n  const before = top.value;\n  stack[0].value = 5;\n  cont = top.value + before;\n};\nexport const isSmall = () => cont < 10;\n",
+      "spec.ts:8:10 tla-ts can't prove a read of top after a write to stack[].value, which may have changed the object it holds: read the state again",
+    ],
+    [
+      "a read through a new array of a state object written since",
+      "interface Frame { value: number }\nlet current: Frame = { value: 0 };\nlet cont = 0;\nexport const step = () => {\n  const held = [current];\n  current.value = 5;\n  cont = held[0].value;\n};\nexport const isSmall = () => cont < 10;\n",
+      "spec.ts:7:10 tla-ts can't prove a read of held after a write to current.value, which may have changed the object it holds: read the state again",
+    ],
+    [
+      "a read through a local after a loop writes the object it holds",
+      "interface Frame { value: number }\nlet stack: Frame[] = [{ value: 0 }];\nlet cont = 0;\nexport const step = () => {\n  const top = stack[0];\n  for (let i = 0; i < 2; i++) stack[0].value += 1;\n  cont = top.value;\n};\nexport const isSmall = () => cont < 10;\n",
+      "spec.ts:7:10 tla-ts can't prove a read of top after a write to stack[].value, which may have changed the object it holds: read the state again",
+    ],
+    [
+      "a function returned from inside a loop over a collection of unknown size",
+      `${STATE}const pick = (xs: number[]) => {\n  for (const x of xs) {\n    if (x > 0) return () => x;\n  }\n  return () => 0;\n};\nexport const step = (xs: number[]) => {\n  const f = pick(xs);\n  count = f();\n};\n${INVARIANT}`,
+      "spec.ts:4:23 tla-ts can't prove a function returned from inside a loop over a collection of unknown size: return it after the loop",
+    ],
+    [
+      "an exported function that takes a function",
+      `${STATE}export const step = (f: (k: number) => number) => {\n  count = f(count);\n};\n${INVARIANT}`,
+      "spec.ts:2:25 tla-ts can't prove a value of type a function",
+    ],
+    [
+      "a read after a write of the state object that a helper returned",
+      "interface Frame { value: number }\nlet stack: Frame[] = [{ value: 0 }];\nlet cont = 0;\nconst top = () => stack[0];\nexport const step = () => {\n  const frame = top();\n  stack[0].value = 5;\n  cont = frame.value;\n};\nexport const isSmall = () => cont < 10;\n",
+      "spec.ts:8:10 tla-ts can't prove a read of frame after a write to stack[].value, which may have changed the object it holds: read the state again",
+    ],
+    [
+      "a Set of objects",
+      "interface P { x: number }\nlet points: Set<P> = new Set();\nexport const isSmall = () => points.size >= 0;\n",
+      "spec.ts:2:13 tla-ts can't prove a Set of objects, which JavaScript compares by identity: keep numbers, strings or booleans in it",
+    ],
+    [
+      "a change to a new array after the state holds it",
+      "let out: number[] = [];\nexport const step = (n: number) => {\n  const local: number[] = [];\n  out = local;\n  local.push(n);\n};\nexport const isSmall = () => out.length < 10;\n",
+      "spec.ts:5:3 tla-ts can't prove local.push(n), which may change an object the state holds: call push on the state variable",
     ],
   ])("rejects %s", (_name, source, message) => {
     expect(() => compileSource(source)).toThrow(TlaTypeScriptError);
