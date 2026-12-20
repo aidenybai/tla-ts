@@ -65,3 +65,25 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
     ]);
   });
 });
+
+describe("call no function that tells a missing optional argument from undefined", () => {
+  const getSource = (parameter: string) => `let missed = false;
+export function submit(${parameter}) {
+  if (arguments.length === 0) missed = true;
+}
+export const safe = () => !missed;
+`;
+
+  it.each(["value?: boolean", "value = false"])(
+    "notes a function that reads arguments and takes %s",
+    (parameter) => {
+      expect(frameModel(getSource(parameter), "/project/optional.ts").notes).toContain(
+        "tla-ts calls no submit: it reads arguments, and tla-ts can't leave value out of a call, which arguments tells from a call that passes undefined",
+      );
+    },
+  );
+
+  it("calls a function that reads arguments and takes no optional parameter", () => {
+    expect(frameModel(getSource("value: boolean"), "/project/optional.ts").notes).toEqual([]);
+  });
+});

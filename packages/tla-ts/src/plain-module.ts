@@ -34,9 +34,12 @@ import { CORE_SYMBOLS, DEFINITION_RESOLUTION, LOCAL_RESOLUTION, type Symbols } f
 import {
   deferNames,
   getDefinitionNameTable,
+  getLazyBodiesGroup,
   getLazyDefinitionList,
   getLazyStoredBody,
+  isPureConstantLazyDefinition,
   type AcceptedResolver,
+  type LazyBodies,
   type LazyStoredCode,
 } from "./lazy-body";
 import { CODE_KINDS } from "./typescript/spec/code-store";
@@ -450,7 +453,6 @@ export const resolveAcceptedModule = (
   let isLazySupported = true;
   const checkLazyStored = (stored: LazyStoredCode): boolean => {
     pendingLazyStored = stored;
-    const code = stored.code;
     const keySuffix = getKey("");
     const hasKeySuffixBang = keySuffix.includes("!");
     let hasImportedBang = false;
@@ -466,12 +468,16 @@ export const resolveAcceptedModule = (
       }
     }
     const isSimpleKey = !hasKeySuffixBang && !hasImportedBang;
-    const prechecked = code.simpleCheckFlags;
+    const prechecked =
+      stored.simpleCheckFlags !== undefined && stored.simpleCheckFlags !== 0
+        ? stored.simpleCheckFlags
+        : stored.code.simpleCheckFlags;
     if (isSimpleKey && prechecked !== undefined && prechecked !== 0) {
       if (prechecked === 3) return false;
       if (prechecked === 2) isWide = true;
       return true;
     }
+    const code = stored.code;
     const texts = code.texts;
     const textCount = texts.length;
     if (!isSimpleKey) ensureLazyOwn();
@@ -557,11 +563,19 @@ export const resolveAcceptedModule = (
     lazyStored = lazyDefMeta.stored;
     isLazySupported = checkLazyStored(lazyStored);
   }
+  let pureLazyGroups: Set<LazyBodies> | undefined;
   const defsToWalk =
     lazyDefMeta !== undefined && isLazySupported ? lazyDefMeta.extraDefs : module.definitions;
   for (let index = 0; index < defsToWalk.length; index++) {
     const definition = defsToWalk[index];
     if (definition.kind !== "Operator") return undefined;
+    if (isPureConstantLazyDefinition(definition)) {
+      const group = getLazyBodiesGroup(definition);
+      if (group !== undefined) {
+        (pureLazyGroups ??= new Set()).add(group);
+        continue;
+      }
+    }
     if (lazyDefMeta === undefined) {
       const lazy = getLazyStoredBody(definition);
       if (lazy !== undefined) {
@@ -596,7 +610,7 @@ export const resolveAcceptedModule = (
     if (expression.kind === "Identifier") expression.name = key;
     else expression.operator = key;
   }
-  if (lazyStored !== undefined && isLazySupported) {
+  if ((lazyStored !== undefined && isLazySupported) || pureLazyGroups !== undefined) {
     const snapshotFn = Reflect.get(imported, "snapshot");
     const importedSnapshot: ReadonlyMap<string, { readonly key: string }> =
       typeof snapshotFn === "function"
@@ -745,7 +759,7 @@ export const resolveAcceptedModule = (
       }
       walkDef(definition.body);
     };
-    lazyStored.accepted = {
+    const acceptedResolver: AcceptedResolver = {
       own: { has: isOwnName },
       get ownTextIds() {
         ensureLazyOwn();
@@ -759,6 +773,10 @@ export const resolveAcceptedModule = (
       getKey,
       resolveDefinition,
     };
+    if (lazyStored !== undefined && isLazySupported) lazyStored.accepted = acceptedResolver;
+    if (pureLazyGroups !== undefined) {
+      for (const group of pureLazyGroups) group.accepted = acceptedResolver;
+    }
   }
   return { isWide };
 };
@@ -831,18 +849,6 @@ export const checkPlainModule = (
     }
     return found;
   };
-  const getCalleeParams = (callee: OperatorLevels) => {
-    const params = getBits(callee.params);
-    if (params === undefined) return undefined;
-    if (callee.constraints.size === 0) return params;
-    for (const [name, level] of callee.constraints) {
-      const bit = getBit(name);
-      if (bit === undefined) return undefined;
-      constrained |= 1 << bit;
-      maxima[bit] = Math.min(maxima[bit], level);
-    }
-    return params;
-  };
   const isPlainCallee = (callee: OperatorLevels) =>
     callee.level === 0 &&
     callee.isCorrect &&
@@ -904,8 +910,31 @@ export const checkPlainModule = (
       callee.nonLeibnizParams.size === 0 &&
       callee.appliedParams === undefined;
     if (!isSimpleCallee) {
-      const calleeParams = getCalleeParams(callee);
-      const all = getBits(callee.allParams);
+      let hasSameParams = callee.params.size === callee.allParams.size;
+      let remainingConstraints = callee.constraints.size;
+      if (callee.params.size > 0) {
+        for (const name of callee.params) {
+          const bit = getBit(name);
+          if (bit === undefined) return undefined;
+          const mask = 1 << bit;
+          params |= mask;
+          hasSameParams &&= callee.allParams.has(name);
+          if (remainingConstraints === 0) continue;
+          const maximum = callee.constraints.get(name);
+          if (maximum === undefined) continue;
+          constrain(mask, maximum);
+          remainingConstraints--;
+        }
+      }
+      if (remainingConstraints > 0) {
+        for (const [name, maximum] of callee.constraints) {
+          if (callee.params.has(name)) continue;
+          const bit = getBit(name);
+          if (bit === undefined) return undefined;
+          constrain(1 << bit, maximum);
+        }
+      }
+      const all = hasSameParams ? params : getBits(callee.allParams);
       const nonLeibniz = getBits(callee.nonLeibnizParams);
       let calleeApplied = 0;
       if (callee.appliedParams !== undefined && callee.appliedParams.size > 0) {
@@ -916,13 +945,10 @@ export const checkPlainModule = (
           calleeApplied |= 1 << bit;
         }
       }
-      if (calleeParams === undefined || all === undefined || nonLeibniz === undefined) {
-        return undefined;
-      }
-      params = calleeParams;
+      if (all === undefined || nonLeibniz === undefined) return undefined;
       allParams = all;
       nonLeibnizParams = nonLeibniz;
-      applied = callee.appliedParams === undefined ? calleeParams : calleeApplied;
+      applied = callee.appliedParams === undefined ? params : calleeApplied;
       isApplied = callee.appliedParams !== undefined;
     }
     for (let index = 0; index < operands.length; index++) {

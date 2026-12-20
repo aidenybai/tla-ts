@@ -2,7 +2,7 @@ import type { ViewTables } from "../module-view";
 import type { CodeRows } from "../typescript/spec/code-store";
 import type { ShippedLayout } from "../typescript/spec/code-tree";
 import type { PlainRecord } from "../plain-module";
-import type { StringInterner } from "../values";
+import type { LazyStringList, StringInterner } from "../values";
 import {
   type Definition,
   type Expression,
@@ -70,6 +70,9 @@ export interface ModuleTexts {
   parsed: readonly string[];
   strings: readonly string[];
   parsedIndex?: Int32Array;
+  stringsIndex?: Int32Array;
+  parsedLazy?: LazyStringList;
+  stringsLazy?: LazyStringList;
 }
 
 interface ModuleFile extends ParsedModule {
@@ -1228,7 +1231,7 @@ const collectStringOrder = (
     if (parsedUnits.has(name)) continue;
     parsedUnits.add(name);
     const unit = getParsed(name);
-    if (unit.tokens.length === 0 && !unit.isTreeOnly) {
+    if (!unit.isStandard && unit.tokens.length === 0 && !unit.isTreeOnly) {
       const importer = module.unit ?? getModuleName(getParsed(undefined).tokens);
       throw createMissingModuleError(name, importer);
     }
@@ -1238,7 +1241,11 @@ const collectStringOrder = (
     }
     const precomputedParsed = precomputedTexts?.parsed;
     if (precomputedParsed !== undefined && intern.internUniqueBatch !== undefined) {
-      intern.internUniqueBatch(precomputedParsed, precomputedTexts?.parsedIndex);
+      intern.internUniqueBatch(
+        precomputedParsed,
+        precomputedTexts?.parsedIndex,
+        precomputedTexts?.parsedLazy,
+      );
     } else {
       const parsedTexts = precomputedParsed ?? getTokenTexts(getUnitTokens(name));
       for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
@@ -1260,9 +1267,14 @@ const collectStringOrder = (
       internStrings(source, intern);
       return;
     }
-    const precomputedStrings = getParsed(name).texts?.strings;
+    const precomputedTexts = getParsed(name).texts;
+    const precomputedStrings = precomputedTexts?.strings;
     if (precomputedStrings !== undefined && intern.internUniqueBatch !== undefined) {
-      intern.internUniqueBatch(precomputedStrings);
+      intern.internUniqueBatch(
+        precomputedStrings,
+        precomputedTexts?.stringsIndex,
+        precomputedTexts?.stringsLazy,
+      );
     } else {
       const unitStrings = precomputedStrings ?? getStrings(getUnitTokens(name));
       for (let index = 0; index < unitStrings.length; index++) intern(unitStrings[index]);

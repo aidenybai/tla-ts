@@ -1,3 +1,4 @@
+import { getCompiledProgram } from "../compile";
 import { TlaMethodError, TlaProverError, TlaUnsupportedError } from "../errors";
 import {
   getChildren,
@@ -730,11 +731,19 @@ export const proveObligations = async (
   return reports;
 };
 
+/** Proves the theorems of a TLA+ module, or the invariants of the TypeScript program that compile() compiled into the spec it's given. */
 export const prove = async (options: ProveOptions): Promise<ProveResult> => {
+  const program = getCompiledProgram(options);
+  const source =
+    program === undefined
+      ? options.source
+      : (await import("../typescript/proof")).compileProofSpec(program).source;
   const results = getObligations(
-    [{ file: `${getModuleName(options.source)}.tla`, source: options.source }],
+    [{ file: `${getModuleName(source)}.tla`, source }],
     (moduleName) => {
-      const loaded = options.loadModule?.(moduleName) ?? TLAPM_LIBRARY.get(moduleName);
+      const loaded =
+        (program === undefined ? options.loadModule?.(moduleName) : undefined) ??
+        TLAPM_LIBRARY.get(moduleName);
       return loaded === undefined ? undefined : { file: `${moduleName}.tla`, source: loaded };
     },
   );
