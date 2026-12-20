@@ -1144,6 +1144,40 @@ console.log(JSON.stringify(holds));`);
     });
   });
 
+  describe("checks a model that awaits at its top level", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-top-level-await-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (limit: number) => `const load = async () => {
+  await null;
+  return 2;
+};
+let x = await load();
+export const dec = () => {
+  if (x <= 0) return;
+  x -= 1;
+};
+export const isAbove = () => x > ${limit};
+`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource(0));
+      expect(runStepsInNode(path, ["dec", "dec"])).toEqual([
+        { isAbove: true },
+        { isAbove: true },
+        { isAbove: false },
+      ]);
+      const result = await checkModel(getSource(0));
+      expect(result.name, result.message).toBe("isAbove");
+      expect(result.trace?.length).toBe(3);
+      writeFileSync(path, getSource(-1));
+      expect(runStepsInNode(path, ["dec", "dec", "dec"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isAbove: true })),
+      );
+      expectCounts(await checkModel(getSource(-1))).toEqual(["deadlock", 3, 3]);
+    });
+  });
+
   describe("disposes a using declaration's resource in the step that leaves its block", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-using-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
