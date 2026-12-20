@@ -270,9 +270,9 @@ const VALUE_ENUMERATED_WITHIN = 128;
 export const VALUE_LAZY_RANGE = 256;
 const VALUE_NORMALIZE_ON_BUILD = 512;
 const VALUE_MARK_ON_BUILD = 1024;
-const VALUE_UNSORTED = 2048;
+export const VALUE_UNSORTED = 2048;
 export const VALUE_UNSHARED = 4096;
-const VALUE_TEXT_UNITS = 8192;
+export const VALUE_TEXT_UNITS = 8192;
 
 export interface SharedParts {
   keys: Value[];
@@ -1169,7 +1169,12 @@ export interface StringInterner {
   ) => void;
 }
 
+let stringOrderEpoch = 0;
+
+export const getStringOrderEpoch = () => stringOrderEpoch;
+
 export const resetStringOrder = (): StringInterner => {
+  stringOrderEpoch++;
   const ranks = new Map<string, number>();
   const batches: IndexedStringBatch[] = [];
   const segments: (PlainStringSegment | IndexedStringBatch)[] = [];
@@ -2154,6 +2159,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   }
   if (isModelValue(left) || isModelValue(right)) {
     if (left.kind === "LazyFunction") toFiniteFunction(left);
+    if (left.kind !== "MixedSet" && left.kind !== "Operator" && isLazySet(left)) toFiniteSet(left);
     if (left.kind === "Function" && left.functionClass === "tuple") toFunctionRecord(left);
     checkModelValueTypes(left, right, true);
     return isModelValue(left) && isModelValue(right) && left.name === right.name;
@@ -2721,10 +2727,6 @@ const compareOrEqualLikeTlc = (left: Value, right: Value, isEquality: boolean): 
   }
   if (left.kind === "Operator") {
     throw createAttemptError(describeOperatorComparison, isEquality, left, right);
-  }
-  if (left === right) {
-    compareWithItself(left, isEquality);
-    return 0;
   }
   if (isFunctionValue(left)) return compareFunctionLikeTlc(left, right, isEquality);
   return compareSetLikeTlc(left, right, isEquality);
@@ -4030,6 +4032,8 @@ const describeUnenumerableUnionSet = (set: Value, index: number, union: UnionVal
 
 const getUnionSet = (set: Value, index: number, union: UnionValue) => {
   if (isTlcEnumerable(set)) return set;
+  // TLC's UnionValue.Enumerator checks the first set as elements() opens it, so the failure names the union as its source.
+  if (index === 0) setTrace.sets?.push(union);
   throw createAttemptError(describeUnenumerableUnionSet, set, index, union);
 };
 
@@ -6113,6 +6117,12 @@ const someOpenedElement = (
     ) {
       return someSubset(getSubsetBase(value), visit, value.cost?.node);
     }
+  }
+  if (value.kind === "Interval") {
+    for (let element = value.low; element <= value.high; element++) {
+      if (visit(element)) return true;
+    }
+    return false;
   }
   if (value.kind !== "SetOperation") return getUnboundedElements(value).some(visit);
   if (value.operator === "\\cup") {
@@ -8949,7 +8959,13 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
       return writeParenthesized(writer, value.right, isStrict, isParenthesizedOperand(value.right));
     case "FilteredSet":
       writeText(writer, value.source ? `{${value.source.names} \\in ` : "{x \\in ");
-      writeInner(writer, value.base, isStrict, false);
+      // TLC's SetPredValue#convertAndCache replaces inVal, which toString prints, with the filtered elements.
+      writeInner(
+        writer,
+        value.isCached && value.enumerated ? value.enumerated : value.base,
+        isStrict,
+        false,
+      );
       return writeText(
         writer,
         value.source ? ` : <expression ${value.source.predicate}> }` : " : ...}",

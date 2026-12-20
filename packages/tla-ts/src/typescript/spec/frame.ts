@@ -23,6 +23,7 @@ import {
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
+import { getMayReadArguments } from "./eval-code";
 import { getOuterParts } from "./locals";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
@@ -162,6 +163,7 @@ interface SymmetricType {
   name: string;
   values: string[];
   explicit?: boolean;
+  named?: { value: string; at: string };
 }
 
 interface Parameter {
@@ -1023,15 +1025,38 @@ export const frameModel = (
     return { name: getName(declared, "state variable"), symbol, declared };
   });
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
+  const getBound = (node: ts.Node | undefined): ts.Node | undefined =>
+    node !== undefined &&
+    (isBindingElement(node) || isObjectBindingPattern(node) || isArrayBindingPattern(node))
+      ? getBound(node.parent)
+      : node;
+  const isStateReference = (node: ts.Expression, visited: Set<ts.Node>): boolean => {
+    if (!isIdentifier(node)) return false;
+    const symbol = getSymbol(node);
+    if (symbol === undefined) return false;
+    if (stateSymbols.has(symbol)) return true;
+    const declaration = getBound(symbol.valueDeclaration);
+    if (
+      declaration === undefined ||
+      !isVariableDeclaration(declaration) ||
+      (declaration.parent.flags & ts.NodeFlags.Const) === 0 ||
+      declaration.initializer === undefined ||
+      visited.has(declaration)
+    ) {
+      return false;
+    }
+    visited.add(declaration);
+    return isStateReference(getRoot(skipCasts(declaration.initializer)), visited);
+  };
   const findWrittenState = (node: ts.Node, visited: Set<ts.Node>): ts.Identifier | undefined => {
     const written = getWritten(node);
     const root =
       written === undefined
         ? undefined
-        : getWrittenRoots(written).find((candidate): candidate is ts.Identifier => {
-            const symbol = isIdentifier(candidate) ? getSymbol(candidate) : undefined;
-            return symbol !== undefined && stateSymbols.has(symbol);
-          });
+        : getWrittenRoots(written).find(
+            (candidate): candidate is ts.Identifier =>
+              isIdentifier(candidate) && isStateReference(candidate, new Set()),
+          );
     if (root !== undefined) return root;
     if (isCallExpression(node)) {
       const helper = getTopLevelDeclaration(getSymbol(node.expression));
@@ -1070,11 +1095,14 @@ export const frameModel = (
   };
   const helpers = declarations.filter((declared) => !isLet(declared));
   const commonJs = getCommonJsExports(sourceFile);
-  const commonJsLocals = new Set(commonJs.locals.values());
-  const listed = new Set([
+  const listedNames: (readonly [ts.Symbol, string])[] = [
     ...declarations.flatMap((declared) => {
       const symbol = getSymbol(declared.identifier);
-      return commonJsLocals.has(declared.name) && symbol !== undefined ? [symbol] : [];
+      return symbol === undefined
+        ? []
+        : [...commonJs.locals].flatMap((entry) =>
+            entry[1] === declared.name ? [[symbol, entry[0]] as const] : [],
+          );
     }),
     ...sourceFile.statements.flatMap((statement) =>
       isExportDeclaration(statement) &&
@@ -1086,7 +1114,7 @@ export const frameModel = (
             const local = element.isTypeOnly
               ? undefined
               : checker.getExportSpecifierLocalTargetSymbol(element);
-            return local === undefined ? [] : [local];
+            return local === undefined ? [] : [[local, element.name.text] as const];
           })
         : [],
     ),
@@ -1097,9 +1125,9 @@ export const frameModel = (
         isIdentifier(statement.expression)
           ? checker.getSymbolAtLocation(statement.expression)
           : undefined;
-      return local === undefined ? [] : [local];
+      return local === undefined ? [] : [[local, local.name] as const];
     }),
-  ]);
+  ];
   const getCalledSignature = (type: ts.Type, initializer?: ts.Expression) => {
     const signatures = type.getCallSignatures();
     if (signatures.length === 0) return undefined;
@@ -1138,13 +1166,17 @@ export const frameModel = (
     tags: getTags(exported.tagged),
     label: exported.label,
   });
-  const isExportedDeclared = (declared: Declared) => {
+  const getExportNames = (declared: Declared) => {
     const symbol = getSymbol(declared.identifier);
-    return (
-      isExportAssignment(declared.declaration) ||
-      (ts.getCombinedModifierFlags(declared.declaration) & ts.ModifierFlags.Export) !== 0 ||
-      (symbol !== undefined && listed.has(symbol))
-    );
+    return [
+      ...new Set([
+        ...(isExportAssignment(declared.declaration) ||
+        (ts.getCombinedModifierFlags(declared.declaration) & ts.ModifierFlags.Export) !== 0
+          ? [declared.name]
+          : []),
+        ...listedNames.flatMap((entry) => (entry[0] === symbol ? [entry[1]] : [])),
+      ]),
+    ];
   };
   const getExported = (declared: Declared): Exported[] => {
     const declaration = declared.declaration;
@@ -1207,9 +1239,14 @@ export const frameModel = (
         ]
       : [];
   };
-  const boundExported = helpers.flatMap((declared) =>
-    isExportedDeclared(declared) ? getExported(declared) : [],
-  );
+  const boundExported = helpers.flatMap((declared) => {
+    const declaredNames = getExportNames(declared);
+    return declaredNames.length === 0
+      ? []
+      : getExported(declared).flatMap((definition) =>
+          declaredNames.map((name) => ({ ...definition, name })),
+        );
+  });
   // Node finds a module by its real path, from the real path of the file that imports it.
   const getPath = (file: ts.SourceFile) =>
     system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
@@ -1268,7 +1305,7 @@ export const frameModel = (
     return found?.body !== undefined &&
       found.asteriskToken !== undefined &&
       !boundDeclarations.has(declared.declaration) &&
-      isExportedDeclared(declared)
+      getExportNames(declared).length > 0
       ? [{ name: declared.name, node: found }]
       : [];
   });
@@ -1297,6 +1334,7 @@ export const frameModel = (
     string,
     { specifier: string; name: string; path: string; node: Exported["node"]; statement: ts.Node }
   >();
+  const exportNames = new Map<string, string>();
   for (const definition of exported) {
     const name = getExportName(definition.name);
     if (definition.imported !== undefined) {
@@ -1311,6 +1349,12 @@ export const frameModel = (
           ? definition.declaration.parent.parent
           : definition.declaration,
       });
+    } else if (
+      isIdentifier(definition.identifier) &&
+      definition.identifier.text !== definition.name
+    ) {
+      bindings.set(name, definition.identifier.text);
+      exportNames.set(name, definition.name);
     } else if (name !== definition.name) bindings.set(name, definition.name);
     definition.name = name;
   }
@@ -2937,8 +2981,25 @@ export const frameModel = (
     }
     const literal = getLiteral(type);
     if (literal !== undefined) return getUniform({ text: `{${literal}}`, size: 1 });
-    if (type.isNumberLiteral() && Number.isInteger(type.value)) {
-      return getUniform({ type, reason: "is outside the 32-bit integers that TLC lists" });
+    if (type.isNumberLiteral()) {
+      return getUniform({
+        type,
+        reason: Number.isInteger(type.value)
+          ? "is outside the 32-bit integers that TLC lists"
+          : "isn't an integer, and tla-ts lists only integers",
+      });
+    }
+    const bigint = type.isLiteral() && typeof type.value === "object" ? type.value : undefined;
+    if (bigint !== undefined) {
+      const value = Number(`${bigint.negative ? "-" : ""}${bigint.base10Value}`);
+      if (!isTlcInteger(value)) {
+        return getUniform({ type, reason: "is outside the 32-bit integers that TLC lists" });
+      }
+      const integer = getBoundName("integer");
+      return getUniform({
+        text: `{[bigint |-> ${integer}] : ${integer} \\in {${value}}}`,
+        size: 1,
+      });
     }
     if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
     if (type.flags & ts.TypeFlags.BigInt) {
@@ -3310,14 +3371,18 @@ export const frameModel = (
   const getParameters = (definition: Exported): Parameter[] =>
     definition.node.parameters.slice(0, keptCounts.get(definition)).map((node, index) => {
       const symbol = definition.signature?.value.getParameters()[index];
+      const type =
+        symbol === undefined
+          ? getType(node)
+          : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration);
       return {
         node,
         name: node.name.getText(),
         symbol: isIdentifier(node.name) ? getSymbol(node.name) : undefined,
         type:
-          symbol === undefined
-            ? getType(node)
-            : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration),
+          node.initializer === undefined
+            ? type
+            : checker.getNullableType(type, ts.TypeFlags.Undefined),
         props: index === 0 ? keptProps.get(definition) : undefined,
       };
     });
@@ -3468,7 +3533,8 @@ export const frameModel = (
     return parameter === undefined ||
       chosen.has(parameter) ||
       !used.every((candidate) => chosen.has(candidate)) ||
-      !isSetType(checker.getTypeAtLocation(set))
+      !isSetType(checker.getTypeAtLocation(set)) ||
+      findWrittenState(set, new Set()) !== undefined
       ? undefined
       : { parameter, isDependent: used.length > 0 };
   };
@@ -3620,6 +3686,18 @@ export const frameModel = (
   };
   const getUncalledReason = (definition: Exported, facts: ExportFacts) => {
     if (getTag(definition) !== undefined) return undefined;
+    const node = definition.node;
+    const omitted = node.parameters.find(
+      (parameter) => parameter.questionToken !== undefined || parameter.initializer !== undefined,
+    );
+    if (
+      omitted !== undefined &&
+      (isFunctionDeclaration(node) || isFunctionExpression(node)) &&
+      ((node.body !== undefined && getMayReadArguments(node.body)) ||
+        node.parameters.some(getMayReadArguments))
+    ) {
+      return `it reads arguments, and tla-ts can't leave ${omitted.name.getText()} out of a call, which arguments tells from a call that passes undefined`;
+    }
     const found = findUnlisted(facts);
     const count = getListCount(facts);
     if (found === undefined && count > setBound) {
@@ -3797,7 +3875,10 @@ export const frameModel = (
         statement.moduleSpecifier.text === "react",
     );
   const getShownName = (definition: Exported) =>
-    definition.imported?.path ?? bindings.get(definition.name) ?? definition.name;
+    definition.imported?.path ??
+    exportNames.get(definition.name) ??
+    bindings.get(definition.name) ??
+    definition.name;
   const hooks = new Set(
     exported.filter(
       (definition) =>
@@ -4237,6 +4318,16 @@ export const frameModel = (
       (returnType.flags & ts.TypeFlags.BooleanLike) === 0 ||
       isBuilt
     ) {
+      if (
+        variables.length > 0 &&
+        definition.node.parameters.length > 0 &&
+        returnType !== undefined &&
+        (returnType.flags & ts.TypeFlags.BooleanLike) !== 0
+      ) {
+        notes.push(
+          `tla-ts checks ${getShownName(definition)} only for a throw: it returns a boolean but takes parameters, and only a function with none is an invariant`,
+        );
+      }
       translateCall(definition);
       continue;
     }
@@ -4323,6 +4414,7 @@ export const frameModel = (
     notes,
     bindings,
     imported,
+    exportNames,
     constructors: calledPaths,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),
@@ -4612,7 +4704,22 @@ const getSymmetricTypes = (
   const disjoint = candidates.filter((type) =>
     type.values.every((value) => counts.get(value) === 1),
   );
-  const explicit = disjoint.filter((type) => type.explicit === true);
+  const explicit = disjoint
+    .filter((type) => type.explicit === true)
+    .map((type) => {
+      const found = findAsymmetry(sourceFile, checker, [type], false);
+      return found === undefined ||
+        !(isIdentifier(found) || isStringLiteralLike(found)) ||
+        !type.values.includes(found.text)
+        ? type
+        : {
+            ...type,
+            named: {
+              value: found.text,
+              at: `${sourceFile.fileName}:${sourceFile.getLineAndCharacterOfPosition(found.getStart()).line + 1}`,
+            },
+          };
+    });
   const implicit = getUnnamedTypes(
     sourceFile,
     checker,

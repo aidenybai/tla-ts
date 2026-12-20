@@ -1029,16 +1029,45 @@ const getSequenceTail = (program: Program, list: NativeValue): Value => {
 };
 
 const concatSequences = (program: Program, left: NativeValue, right: NativeValue): Value => {
-  const rightElements = getTupleElements(right);
-  if (!Array.isArray(left) || rightElements === undefined) {
+  const leftArray = Array.isArray(left);
+  const rightArray = Array.isArray(right);
+  const leftElements = leftArray ? undefined : getTupleElements(left);
+  const rightElements = rightArray ? undefined : getTupleElements(right);
+  if ((!leftArray && leftElements === undefined) || (!rightArray && rightElements === undefined)) {
     return callPure(program, "\\o", ["n", "n"], [left, right]);
   }
-  if (left.length === 0 && isTlaFunction(right) && getFunctionClass(right) === "tuple")
+  const leftLength = leftArray ? left.length : leftElements!.length;
+  const rightLength = rightArray ? right.length : rightElements!.length;
+  if (
+    leftLength === 0 &&
+    rightElements !== undefined &&
+    isTlaFunction(right) &&
+    getFunctionClass(right) === "tuple"
+  ) {
     return right;
-  const elements: Value[] = Array.from({ length: left.length + rightElements.length });
-  for (let index = 0; index < left.length; index++) elements[index] = toTla(left[index]);
-  for (let index = 0; index < rightElements.length; index++) {
-    elements[left.length + index] = rightElements[index];
+  }
+  if (
+    rightLength === 0 &&
+    leftElements !== undefined &&
+    isTlaFunction(left) &&
+    getFunctionClass(left) === "tuple"
+  ) {
+    return left;
+  }
+  const elements: Value[] = Array.from({ length: leftLength + rightLength });
+  if (leftArray) {
+    for (let index = 0; index < leftLength; index++) elements[index] = toTla(left[index]);
+  } else {
+    for (let index = 0; index < leftLength; index++) elements[index] = leftElements![index];
+  }
+  if (rightArray) {
+    for (let index = 0; index < rightLength; index++) {
+      elements[leftLength + index] = toTla(right[index]);
+    }
+  } else {
+    for (let index = 0; index < rightLength; index++) {
+      elements[leftLength + index] = rightElements![index];
+    }
   }
   return createTuple(elements);
 };
@@ -8148,7 +8177,15 @@ const compileStoredFragment = (
   const templates = natives.templates;
   let run = templates.get(templateKey);
   if (run === undefined) {
-    run = compileDirectRun(paramNames, source);
+    run = sharedDirectRuns.get(templateKey);
+    if (run === undefined) {
+      run = compileDirectRun(paramNames, source);
+      if (sharedDirectRuns.size >= MAX_SHARED_DIRECT_RUNS) {
+        const oldest = sharedDirectRuns.keys().next().value;
+        if (oldest !== undefined) sharedDirectRuns.delete(oldest);
+      }
+      sharedDirectRuns.set(templateKey, run);
+    }
     templates.set(templateKey, run);
   }
   return {
@@ -8294,6 +8331,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   return placeholder;
 };
 
+const MAX_SHARED_DIRECT_RUNS = 16384;
+const sharedDirectRuns = new Map<string, DirectRun>();
 const compileDirectRun: (args: string, body: string) => DirectRun = Object(Function);
 
 const compileFragment = (
@@ -8336,7 +8375,15 @@ const compileFragment = (
   const templates = natives.templates;
   let run = templates.get(templateKey);
   if (run === undefined) {
-    run = compileDirectRun(paramNames, source);
+    run = sharedDirectRuns.get(templateKey);
+    if (run === undefined) {
+      run = compileDirectRun(paramNames, source);
+      if (sharedDirectRuns.size >= MAX_SHARED_DIRECT_RUNS) {
+        const oldest = sharedDirectRuns.keys().next().value;
+        if (oldest !== undefined) sharedDirectRuns.delete(oldest);
+      }
+      sharedDirectRuns.set(templateKey, run);
+    }
     templates.set(templateKey, run);
   }
   return {

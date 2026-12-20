@@ -2768,12 +2768,9 @@ const loadFiles = (
         isIdentifier(literal.parent.expression) &&
         literal.parent.expression.text === "require",
     );
-    const typed = resolved.file === undefined ? undefined : getTypedFile(literal, fileName, system);
-    if (
-      resolved.file !== undefined &&
-      typed !== undefined &&
-      getRealPath(resolved.file) !== getRealPath(typed)
-    ) {
+    if (resolved.file === undefined || resolved.isCheckedFile) return resolved.file;
+    const typed = getTypedFile(literal, fileName, system);
+    if (typed !== undefined && getRealPath(resolved.file) !== getRealPath(typed)) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
         literal,
@@ -3867,6 +3864,7 @@ export const compileToJsTla = (
   const mostCharacters =
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   const canUseProgramImage =
+    system.isHost &&
     areModuleUnitsEnabled() &&
     globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
     learned.length === 0 &&
@@ -4196,15 +4194,19 @@ export const compileToJsTla = (
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const getFileText = (file: ProgramFile) => file.rawText ?? file.sourceFile.text;
+  let joinedFileText: string | undefined;
+  const getJoinedFileText = () => (joinedFileText ??= files.map(getFileText).join("\n"));
   const intl = getHostIntl(
-    () =>
-      files.map((file) => {
+    files.map((file) => ({
+      cacheKey: file.rawTextHash,
+      getSourceFile: () => {
         if (file.ensureSourceFile !== undefined) {
           file.sourceFile = file.ensureSourceFile();
           file.ensureSourceFile = undefined;
         }
         return file.sourceFile;
-      }),
+      },
+    })),
     runtime.realm.getLocale === undefined ? new Set<string>() : words,
     getLearnedHostKeys(learnedHost, "intl"),
     runtime.realm.timeZone,
@@ -4256,11 +4258,11 @@ export const compileToJsTla = (
     {
       name: "HostParseDate",
       arity: 1,
-      ...getHostParseDate(files.map(getFileText).join("\n"), words, runtime.realm),
+      ...getHostParseDate(getJoinedFileText(), words, runtime.realm),
     },
     ...intl.definitions,
     ...(words.has("Temporal")
-      ? getHostIntlDataSync().getHostCalendars(files.map(getFileText).join("\n"), words)
+      ? getHostIntlDataSync().getHostCalendars(getJoinedFileText(), words)
       : [
           {
             name: "HostCalendarYear",
@@ -4277,7 +4279,7 @@ export const compileToJsTla = (
       name: "HostLocale",
       arity: 1,
       ...getHostLocale(
-        files.map(getFileText).join("\n"),
+        getJoinedFileText(),
         words,
         intl.strings,
         intl.literals,
