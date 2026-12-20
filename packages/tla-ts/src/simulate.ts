@@ -11,6 +11,7 @@ import {
   FILE_NOT_FOUND_EXCEPTION,
   getTracePrintFailure,
   isStackOverflow,
+  isTraceStateFailure,
   TlaEvaluationError,
   TlaHeadedError,
   TlaFileError,
@@ -424,7 +425,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       case "queue":
         throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
       case "action":
-        return node && toActionValue(node.action);
+        return node
+          ? toActionValue(node.action)
+          : evaluatedAction && toActionValue(evaluatedAction);
       case "all":
         return workers.length > 1 ? getRegisterFunction(registers) : undefined;
       case "all:named":
@@ -512,7 +515,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     evaluatedNode = node;
     return node;
   };
-  const toRecord = search.getTraceRecord;
+  const toRecord = search.toRecord;
   const getTraceStep = (node: TraceNode, successor = node): TraceStep => {
     const isInitial = node.level === 1;
     const action = is174 && isInitial ? undefined : node.action;
@@ -521,7 +524,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       label: action && getActionLabel(action, { version: options.version, isInitial }),
       state:
         config.alias === undefined
-          ? toRecord(node.state)
+          ? toRecord(node.incomplete ?? node.state)
           : search.evaluateAlias(
               config.alias,
               node.incomplete ?? node.state,
@@ -895,6 +898,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       let successors: TraceNode[] = [];
       for (let attempt = 0; attempt < nextActions.length; attempt++) {
         const result = getSuccessors(currentNode, actionIndex);
+        evaluatedAction = undefined;
         // Deviation from TLC: TLCSet("exit") interrupts TLC's SimulationWorker, whose BlockingQueue#put then drops a violation found in the same step.
         if (result.error) return result.error;
         successors = result.successors;
@@ -1025,13 +1029,18 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (traceDepth === INFINITE_DEPTH) {
       // TLC prints the error state of an unbounded behavior alone, as TLCState#toString does, without the alias.
       const last = trace[trace.length - 1];
-      output({ kind: "error-state", state: toRecord(last.state), level: last.level });
+      output({
+        kind: "error-state",
+        state: toRecord(last.incomplete ?? last.state),
+        level: last.level,
+      });
       return;
     }
     const steps: TraceStep[] = [];
     const printedStates: string[] = [];
     const traceSpecStates: Record<string, string>[] = [];
     let printFailure: string | undefined;
+    let stateFailure: WorkerError | undefined;
     for (const [index, position] of positions.entries()) {
       const node = trace[position];
       const compared = comparisons.slice((positions[index - 1] ?? -1) + 1, position + 1).flat();
@@ -1056,7 +1065,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           ),
         );
       } catch (error) {
-        printFailure = getTracePrintFailure(error);
+        if (isTraceStateFailure(error)) stateFailure = toException(error, node);
+        else printFailure = getTracePrintFailure(error);
         break;
       }
       const viewOutput = isFingerprinted ? getPrintedViewOutput(node, step.state) : [];
@@ -1085,6 +1095,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       undefined,
     );
     if (traceSpec !== undefined) output({ kind: "trace-spec", text: traceSpec });
+    return stateFailure;
   };
 
   const printError = (error: WorkerError) => {
@@ -1107,8 +1118,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       options.isDiffTrace && traceDepth !== INFINITE_DEPTH
         ? getDiffTracePositions(trace)
         : { positions: trace.map((_node, index) => index), comparisons: [], failure: undefined };
-    printBehavior(trace, shown.positions, shown.comparisons);
-    const failure = shown.failure;
+    const failure = printBehavior(trace, shown.positions, shown.comparisons) ?? shown.failure;
     if (failure) {
       reportMessage(failure.code, failure.message, failure.toolMessage);
       return getMessageExitStatus(failure.code);

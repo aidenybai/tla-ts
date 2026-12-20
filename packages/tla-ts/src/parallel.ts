@@ -1,4 +1,5 @@
 import type { Expression } from "./ast";
+import { isAcceptedCompiledSpec } from "./compile";
 import {
   checkSequentially,
   type Clock,
@@ -223,12 +224,26 @@ export const checkWithClock = async (
     const hostKeys: Value[] = [];
     const answerHost = attemptOptions.answerHost;
     const natives = attemptOptions.natives;
+    const isSanyAccepted =
+      attemptOptions.isSanyAccepted ??
+      (attemptOptions.preparedModules !== undefined &&
+        (attemptOptions.moduleOperators === undefined ||
+          attemptOptions.moduleOperators.length === 0) &&
+        isAcceptedCompiledSpec(
+          attemptOptions.preparedModules,
+          attemptOptions.source,
+          attemptOptions.config,
+        ));
+    const effectiveOptions =
+      isSanyAccepted === attemptOptions.isSanyAccepted
+        ? attemptOptions
+        : { ...attemptOptions, isSanyAccepted };
     try {
       const result = await checkAttempt(
         answerHost === undefined || natives === undefined
-          ? attemptOptions
+          ? effectiveOptions
           : {
-              ...attemptOptions,
+              ...effectiveOptions,
               natives: {
                 ...natives,
                 getOverrides: (name, callReplaced, definitionNames) =>

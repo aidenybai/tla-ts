@@ -17425,6 +17425,39 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ).toEqual(rows);
   });
 
+  it("counts the function set in a shared tuple that a union compares with itself", async () => {
+    const relations = await getCoverageLines(
+      `---- MODULE M ----
+EXTENDS Integers, FiniteSets, Sequences, TLC
+VARIABLE x
+Init == x = 0
+Next == /\\ x = 0
+        /\\ \\E shared \\in {<<[{x,1} -> {x+1,x+2}]>>} :
+           /\\ PrintT(Cardinality(UNION {{<<shared, i % 2>>} : i \\in 1..4}))
+           /\\ x' = x + 1
+====`,
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(relations?.at(-1)).toEqual([
+      "line 5, col 12 to line 5, col 16 of module M: 3",
+      "|line 5, col 12 to line 5, col 12 of module M: 2",
+      "line 7, col 15 to line 7, col 75 of module M: 1",
+      "|line 7, col 22 to line 7, col 74 of module M: 1",
+      "||line 7, col 34 to line 7, col 73 of module M: 1",
+      "|||line 7, col 40 to line 7, col 73 of module M: 1",
+      "||||line 7, col 41 to line 7, col 59 of module M: 4",
+      "||||line 7, col 69 to line 7, col 72 of module M: 1",
+      "line 8, col 15 to line 8, col 24 of module M: 1",
+      "line 6, col 26 to line 6, col 51 of module M: 1:2",
+      "|line 6, col 27 to line 6, col 50 of module M: 1",
+      "||line 6, col 29 to line 6, col 48 of module M: 1:12",
+      "|||line 6, col 30 to line 6, col 34 of module M: 1",
+      "|||line 6, col 39 to line 6, col 47 of module M: 1:10",
+      "||||line 6, col 40 to line 6, col 42 of module M: 1",
+      "||||line 6, col 44 to line 6, col 46 of module M: 1",
+    ]);
+  });
+
   it("keeps no set of a function set compared with itself in a spec with a union", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0 /\\ (SUBSET {1}) \\cup (SUBSET {2}) # {}\nNext == x' = 0 /\\ LET G == [{u \\in (0..1) \\X {1} : u[1] > 5} -> {u \\in (0..1) \\X {1} : u[1] < 5}] IN G = G /\\ \\A e \\in G : e = e\nInv == TRUE\n====",
@@ -18430,6 +18463,18 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
       expect(lines?.[0]).toEqual(expected);
     },
   );
+
+  it("charges the element IsFiniteSet(UNION {1, 2}) draws before it fails, as TLC's UnionValue#isFinite does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == x = IsFiniteSet(UNION {1, 2})\nNext == UNCHANGED x\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 6, col 13 to line 6, col 37 of module M: 2",
+      "|line 6, col 25 to line 6, col 36 of module M: 2",
+      "||line 6, col 31 to line 6, col 36 of module M: 2:2",
+    ]);
+  });
 
   it.each([
     [

@@ -249,7 +249,9 @@ export interface NativePorts {
   calls: (Fragment | null)[];
   callKeys: (string | null)[];
   bodies: (Fragment | null)[];
+  bodyKeys: (string | null)[];
   declarations: Map<number, Fragment | null>;
+  declarationKeys: Map<number, string | null>;
   instantiations: (Fragment | null)[];
   instantiationKeys: (string | null)[];
   iterations: (Fragment | null)[];
@@ -375,6 +377,34 @@ const ensureDenseTable = <T>(table: (T | null)[], id: number): void => {
   }
 };
 
+const lookupCachedDispatch = (
+  natives: NativePorts,
+  hook: string,
+  id: number,
+): string | null | undefined => {
+  const cache = natives.fragmentCache;
+  if (cache === undefined) return undefined;
+  let map: Map<number, string | null> | undefined;
+  switch (hook) {
+    case "ProgramCallCode@ProgramCode":
+      map = cache.callDispatches;
+      break;
+    case "ProgramInstantiateCode@ProgramCode":
+      map = cache.instantiationDispatches;
+      break;
+    case "ProgramLoopIteration@ProgramCode":
+      map = cache.iterationDispatches;
+      break;
+    case "ProgramRunBody@ProgramCode":
+      map = cache.bodyDispatches;
+      break;
+    default:
+      map = cache.declarationDispatches;
+      break;
+  }
+  return map !== undefined && map.has(id) ? map.get(id) : undefined;
+};
+
 const getDispatched = (
   natives: NativePorts,
   table: (Fragment | null)[],
@@ -386,7 +416,8 @@ const getDispatched = (
 ) => {
   const found = table[id];
   if (found !== undefined) return found;
-  const key = resolveDispatch(natives, hook, args);
+  const cachedKey = lookupCachedDispatch(natives, hook, id);
+  const key = cachedKey !== undefined ? cachedKey : resolveDispatch(natives, hook, args);
   if (keys !== undefined) {
     ensureDenseTable(keys, id);
     keys[id] = key;
@@ -541,7 +572,18 @@ const fromCompletion = (record: Value): NativeValue | typeof ABRUPT => {
   return abrupt(completion);
 };
 
+let crossingKeyObserver: ((key: string) => void) | undefined;
+
+export const setCrossingKeyObserver = (
+  observer: ((key: string) => void) | undefined,
+): ((key: string) => void) | undefined => {
+  const prev = crossingKeyObserver;
+  crossingKeyObserver = observer;
+  return prev;
+};
+
 const callCrossing = (program: Program, key: string, reps: Rep[], args: Slot[]) => {
+  if (crossingKeyObserver !== undefined) crossingKeyObserver(key);
   const isCarrying = reps.some((rep) => rep === "state" || rep === "result" || rep === "iterated");
   addCount(counts.crossings, key);
   const state = isCarrying ? registers.nativeHeap.materialize() : undefined;
@@ -998,16 +1040,45 @@ const getSequenceTail = (program: Program, list: NativeValue): Value => {
 };
 
 const concatSequences = (program: Program, left: NativeValue, right: NativeValue): Value => {
-  const rightElements = getTupleElements(right);
-  if (!Array.isArray(left) || rightElements === undefined) {
+  const leftArray = Array.isArray(left);
+  const rightArray = Array.isArray(right);
+  const leftElements = leftArray ? undefined : getTupleElements(left);
+  const rightElements = rightArray ? undefined : getTupleElements(right);
+  if ((!leftArray && leftElements === undefined) || (!rightArray && rightElements === undefined)) {
     return callPure(program, "\\o", ["n", "n"], [left, right]);
   }
-  if (left.length === 0 && isTlaFunction(right) && getFunctionClass(right) === "tuple")
+  const leftLength = leftArray ? left.length : leftElements!.length;
+  const rightLength = rightArray ? right.length : rightElements!.length;
+  if (
+    leftLength === 0 &&
+    rightElements !== undefined &&
+    isTlaFunction(right) &&
+    getFunctionClass(right) === "tuple"
+  ) {
     return right;
-  const elements: Value[] = Array.from({ length: left.length + rightElements.length });
-  for (let index = 0; index < left.length; index++) elements[index] = toTla(left[index]);
-  for (let index = 0; index < rightElements.length; index++) {
-    elements[left.length + index] = rightElements[index];
+  }
+  if (
+    rightLength === 0 &&
+    leftElements !== undefined &&
+    isTlaFunction(left) &&
+    getFunctionClass(left) === "tuple"
+  ) {
+    return left;
+  }
+  const elements: Value[] = Array.from({ length: leftLength + rightLength });
+  if (leftArray) {
+    for (let index = 0; index < leftLength; index++) elements[index] = toTla(left[index]);
+  } else {
+    for (let index = 0; index < leftLength; index++) elements[index] = leftElements![index];
+  }
+  if (rightArray) {
+    for (let index = 0; index < rightLength; index++) {
+      elements[leftLength + index] = toTla(right[index]);
+    }
+  } else {
+    for (let index = 0; index < rightLength; index++) {
+      elements[leftLength + index] = rightElements![index];
+    }
   }
   return createTuple(elements);
 };
@@ -7272,6 +7343,38 @@ const CACHE_REPS: readonly Rep[] = [
   "iterated",
 ];
 
+export interface CachedDomTablesJson {
+  readonly kinds: readonly (readonly [string, readonly string[]])[];
+  readonly members: readonly (readonly [string, readonly string[]])[];
+  readonly optional: readonly string[];
+}
+
+export interface CachedProgramMeta {
+  calls?: [number, string | null][];
+  instantiations?: [number, string | null][];
+  iterations?: [number, string | null][];
+  bodies?: [number, string | null][];
+  declarations?: [number, string | null][];
+  localExports?: [number, [string, string][]][];
+  builtinOperators?: [string, string][];
+  domTables?: CachedDomTablesJson | null;
+}
+
+const cachedDomTablesByKey = new Map<string, CachedDomTablesJson | null>();
+const recordedDomTablesByKey = new Map<string, CachedDomTablesJson | null>();
+
+export const getCachedDomTablesJson = (
+  cacheKey: string | undefined,
+): CachedDomTablesJson | null | undefined =>
+  cacheKey === undefined ? undefined : cachedDomTablesByKey.get(cacheKey);
+
+export const recordCachedDomTablesJson = (
+  cacheKey: string | undefined,
+  tables: CachedDomTablesJson | null,
+): void => {
+  if (cacheKey !== undefined) recordedDomTablesByKey.set(cacheKey, tables);
+};
+
 interface FragmentCacheRecorder {
   readonly cacheKey: string;
   readonly templateIds: Map<string, number>;
@@ -7281,7 +7384,8 @@ interface FragmentCacheRecorder {
   readonly refObjIds: Map<unknown, number>;
   readonly records: CachedFragmentRecord[];
   readonly recordedKeys: Set<string>;
-  readonly portKeyByRun: Map<unknown, string>;
+  portKeyByRun: Map<unknown, string> | undefined;
+  readonly meta: CachedProgramMeta;
   flushed: boolean;
 }
 
@@ -7291,6 +7395,12 @@ interface FragmentCacheState {
   readonly loadedImage: BinaryFragmentsImage | undefined;
   readonly decodedRefPool: unknown[] | undefined;
   readonly recorder: FragmentCacheRecorder | undefined;
+  readonly loadedMeta: CachedProgramMeta | undefined;
+  readonly callDispatches: Map<number, string | null> | undefined;
+  readonly instantiationDispatches: Map<number, string | null> | undefined;
+  readonly iterationDispatches: Map<number, string | null> | undefined;
+  readonly bodyDispatches: Map<number, string | null> | undefined;
+  readonly declarationDispatches: Map<number, string | null> | undefined;
 }
 
 const getFragStr = (image: BinaryFragmentsImage, id: number): string => {
@@ -7708,21 +7818,39 @@ const initFragmentCacheState = (
         const decodedRefPool = new Array<unknown>(loaded.poolOffsets.length).fill(
           UNDECODED_POOL_SLOT,
         );
+        let loadedMeta: CachedProgramMeta | undefined;
+        if (loaded.extraMetaJson.length > 0) {
+          try {
+            loadedMeta = JSON.parse(loaded.extraMetaJson) as CachedProgramMeta;
+          } catch {
+            loadedMeta = undefined;
+          }
+        }
+        if (loadedMeta !== undefined && loadedMeta.domTables !== undefined) {
+          cachedDomTablesByKey.set(cacheKey, loadedMeta.domTables);
+        }
         return {
           cacheKey,
           loadedRuns: runs,
           loadedImage: loaded,
           decodedRefPool,
           recorder: undefined,
+          loadedMeta,
+          callDispatches: loadedMeta?.calls !== undefined ? new Map(loadedMeta.calls) : undefined,
+          instantiationDispatches:
+            loadedMeta?.instantiations !== undefined
+              ? new Map(loadedMeta.instantiations)
+              : undefined,
+          iterationDispatches:
+            loadedMeta?.iterations !== undefined ? new Map(loadedMeta.iterations) : undefined,
+          bodyDispatches: loadedMeta?.bodies !== undefined ? new Map(loadedMeta.bodies) : undefined,
+          declarationDispatches:
+            loadedMeta?.declarations !== undefined ? new Map(loadedMeta.declarations) : undefined,
         };
       }
     } catch {
       // Corrupt cache; fall back to normal compilation.
     }
-  }
-  const portKeyByRun = new Map<unknown, string>();
-  for (const [portName, port] of natives.ports) {
-    portKeyByRun.set(port.run, portName);
   }
   const recorder: FragmentCacheRecorder = {
     cacheKey,
@@ -7733,19 +7861,41 @@ const initFragmentCacheState = (
     refObjIds: new Map(),
     records: [],
     recordedKeys: new Set(),
-    portKeyByRun,
+    portKeyByRun: undefined,
+    meta: {},
     flushed: false,
+  };
+  const collectDenseKeys = (arr: (string | null)[]): [number, string | null][] => {
+    const out: [number, string | null][] = [];
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i] !== undefined) out.push([i, arr[i]]);
+    }
+    return out;
   };
   registerFragmentCacheFlusher(() => {
     if (recorder.flushed || recorder.records.length === 0) return;
     recorder.flushed = true;
     const bundleJs = `[\n${recorder.templateSources.join(",\n")}\n]`;
+    const meta: CachedProgramMeta = { ...recorder.meta };
+    const callEntries = collectDenseKeys(natives.callKeys);
+    if (callEntries.length > 0) meta.calls = callEntries;
+    const instEntries = collectDenseKeys(natives.instantiationKeys);
+    if (instEntries.length > 0) meta.instantiations = instEntries;
+    const iterEntries = collectDenseKeys(natives.iterationKeys);
+    if (iterEntries.length > 0) meta.iterations = iterEntries;
+    const bodyEntries = collectDenseKeys(natives.bodyKeys);
+    if (bodyEntries.length > 0) meta.bodies = bodyEntries;
+    if (natives.declarationKeys.size > 0) meta.declarations = [...natives.declarationKeys];
+    if (recordedDomTablesByKey.has(recorder.cacheKey)) {
+      meta.domTables = recordedDomTablesByKey.get(recorder.cacheKey);
+    }
     saveCompiledFragmentsImage(recorder.cacheKey, {
       nodeVersion: "",
       refPool: recorder.refPool,
       fragments: recorder.records,
       bundleJs,
       v8CachedData: EMPTY_BYTES,
+      extraMetaJson: JSON.stringify(meta),
     });
   });
   return {
@@ -7754,6 +7904,12 @@ const initFragmentCacheState = (
     loadedImage: undefined,
     decodedRefPool: undefined,
     recorder,
+    loadedMeta: undefined,
+    callDispatches: undefined,
+    instantiationDispatches: undefined,
+    iterationDispatches: undefined,
+    bodyDispatches: undefined,
+    declarationDispatches: undefined,
   };
 };
 
@@ -7766,6 +7922,20 @@ const initFragmentCache = (
   const state = initFragmentCacheState(natives, cacheKey);
   if (state !== undefined) natives.fragmentCache = state;
   return state;
+};
+
+export const initProgramFragmentCache = (natives: NativePorts): CachedProgramMeta | undefined => {
+  const cacheKey = natives.program.context.environment.programCodeCacheKey;
+  if (cacheKey === undefined) return undefined;
+  return initFragmentCache(natives, cacheKey)?.loadedMeta;
+};
+
+export const recordProgramFragmentMeta = (
+  natives: NativePorts,
+  patch: Partial<CachedProgramMeta>,
+): void => {
+  const recorder = natives.fragmentCache?.recorder;
+  if (recorder !== undefined) Object.assign(recorder.meta, patch);
 };
 
 const hydrateCachedFragment = (
@@ -7891,6 +8061,14 @@ const recordCompiledFragment = (
   const refObjIds = recorder.refObjIds;
   const refKeyIds = recorder.refKeyIds;
   const refPool = recorder.refPool;
+  if (recorder.portKeyByRun === undefined) {
+    const portKeyByRun = new Map<unknown, string>();
+    for (const [portName, port] of natives.ports) {
+      portKeyByRun.set(port.run, portName);
+    }
+    recorder.portKeyByRun = portKeyByRun;
+  }
+  const portKeyByRun = recorder.portKeyByRun;
   for (let i = 0; i < refs.length; i++) {
     const ref = refs[i];
     if (
@@ -7904,7 +8082,7 @@ const recordCompiledFragment = (
     }
     let poolId = refObjIds.get(ref);
     if (poolId === undefined) {
-      const encoded = encodeFragmentRef(ref, natives, recorder.portKeyByRun);
+      const encoded = encodeFragmentRef(ref, natives, portKeyByRun);
       if (encoded === UNSERIALIZABLE_REF) return;
       const serializedKey = getEncodedRefKey(encoded);
       poolId = refKeyIds.get(serializedKey);
@@ -7943,7 +8121,7 @@ const compileStoredFragment = (
   accepted: NonNullable<LazyStoredCode["accepted"]>,
   tree: number,
   isLoop = false,
-): { readonly fragment: Fragment; readonly source: string } => {
+): { readonly fragment: Fragment; readonly source: string; readonly inlined: number } => {
   if (!natives.program.context.environment.isCodeGenerationAllowed) {
     throw new TlaStepEngineFallback("a fragment where code generation isn't allowed");
   }
@@ -8010,7 +8188,15 @@ const compileStoredFragment = (
   const templates = natives.templates;
   let run = templates.get(templateKey);
   if (run === undefined) {
-    run = compileDirectRun(paramNames, source);
+    run = sharedDirectRuns.get(templateKey);
+    if (run === undefined) {
+      run = compileDirectRun(paramNames, source);
+      if (sharedDirectRuns.size >= MAX_SHARED_DIRECT_RUNS) {
+        const oldest = sharedDirectRuns.keys().next().value;
+        if (oldest !== undefined) sharedDirectRuns.delete(oldest);
+      }
+      sharedDirectRuns.set(templateKey, run);
+    }
     templates.set(templateKey, run);
   }
   return {
@@ -8024,6 +8210,301 @@ const compileStoredFragment = (
       run,
     },
     source,
+    inlined: unit.inlined,
+  };
+};
+
+type MemRefSlot =
+  | { readonly kind: "const"; readonly value: unknown }
+  | { readonly kind: "program" }
+  | { readonly kind: "port"; readonly portKey: string }
+  | { readonly kind: "fragment"; readonly key: string; readonly rep?: Fragment["rep"] }
+  | { readonly kind: "lazySlot"; readonly key: string; readonly reps: readonly Rep[] };
+
+const MAX_STORED_CONTENT_FRAG_CACHE = 4096;
+const storedContentFragCache = new Map<string, MemCachedFragment>();
+const contentHashStack: number[] = [];
+
+const isCrossPrefixCacheableKey = (key: string): boolean => {
+  const ch = key.charCodeAt(0);
+  // Code*, Loop*, Body*, Instantiation*, ModuleDeclarations*
+  if (ch === 67) return key.startsWith("Code");
+  if (ch === 76) return key.startsWith("Loop");
+  if (ch === 66) return key.startsWith("Body");
+  if (ch === 73) return key.startsWith("Instantiation");
+  if (ch === 77) return key.startsWith("ModuleDeclarations");
+  return false;
+};
+
+const hashStrMix = (s: string, h: number): number => {
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  }
+  return h;
+};
+
+const computeStoredContentKey = (
+  sc: StoredCompilerState,
+  key: string,
+  definition: Definition & { kind: "Operator" },
+  tree: number,
+  isLoop: boolean,
+  rep: Fragment["rep"],
+): string | undefined => {
+  if (!isCrossPrefixCacheableKey(key)) return undefined;
+  const code = sc.code;
+  const kinds = code.kinds;
+  const placements = code.placements;
+  const names = code.names;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  const texts = code.texts;
+  const defIndexByTextId = sc.defIndexByTextId;
+  const defNodes = sc.stored.definitionNodes;
+  const bodyNodes = sc.stored.bodyNodes;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  let h3 = 0x85ebca6b;
+  let nodeCount = 0;
+  const params = definition.params;
+  for (let i = 0; i < params.length; i++) {
+    h1 = hashStrMix(params[i].name, h1 ^ 17);
+    h2 = Math.imul(h2 ^ params[i].arity ^ (params[i].name.length << 5), 2246822519);
+  }
+  let sp = 0;
+  contentHashStack[sp++] = bodyNodes[tree];
+  while (sp > 0) {
+    const node = contentHashStack[--sp];
+    nodeCount++;
+    const kind = kinds[node];
+    const count = counts[node];
+    const nameId = names[node];
+    h1 = Math.imul(
+      h1 ^ kind ^ (count << 8) ^ ((placements !== undefined ? placements[node] : 0) << 16),
+      16777619,
+    );
+    h2 = Math.imul(h2 ^ (kind * 31 + count), 2246822519);
+    h3 = Math.imul(h3 ^ (nodeCount * 17 + kind), 3266489917);
+    if (kind === CODE_KINDS.Case) {
+      h1 = Math.imul(h1 ^ nameId, 16777619);
+      h2 = Math.imul(h2 ^ (nameId + 7), 2246822519);
+    } else if (kind === CODE_KINDS.Identifier && nameId < defIndexByTextId.length) {
+      const refTree = defIndexByTextId[nameId];
+      if (refTree >= 0) {
+        const refText = texts[nameId];
+        if (refText.startsWith("Units") || refText.includes("Base")) {
+          const refDefNode = defNodes[refTree];
+          if (counts[refDefNode] === 1) {
+            const refBody = bodyNodes[refTree];
+            const refKind = kinds[refBody];
+            if (
+              refKind === CODE_KINDS.Units ||
+              refKind === CODE_KINDS.Number ||
+              refKind === CODE_KINDS.String
+            ) {
+              const resolvedText = texts[names[refBody]];
+              h1 = hashStrMix(resolvedText, h1 ^ (refKind + 101));
+              h2 = Math.imul(h2 ^ resolvedText.length ^ (refKind << 11), 2246822519);
+              h3 = hashStrMix(resolvedText, h3 ^ 0x5bd1e995);
+              continue;
+            }
+            if (refKind === CODE_KINDS.Tuple) {
+              const rFirst = firsts[refBody];
+              const rCount = counts[refBody];
+              h1 = Math.imul(h1 ^ (rCount + 203), 16777619);
+              for (let ri = rCount - 1; ri >= 0; ri--) {
+                contentHashStack[sp++] = operands[rFirst + ri];
+              }
+              continue;
+            }
+            return undefined;
+          }
+        } else if (counts[defNodes[refTree]] === 1) {
+          return undefined;
+        }
+      }
+      const text = texts[nameId];
+      h1 = hashStrMix(text, h1 ^ 31);
+      h2 = Math.imul(h2 ^ text.length, 2246822519);
+      h3 = hashStrMix(text, h3 ^ 0x27d4eb2d);
+    } else if (nameId >= 0 && nameId < texts.length) {
+      const text = texts[nameId];
+      h1 = hashStrMix(text, h1 ^ 31);
+      h2 = Math.imul(h2 ^ text.length, 2246822519);
+      h3 = hashStrMix(text, h3 ^ 0x27d4eb2d);
+    }
+    if (count > 0) {
+      const first = firsts[node];
+      for (let i = count - 1; i >= 0; i--) {
+        contentHashStack[sp++] = operands[first + i];
+      }
+    }
+  }
+  return `${key}\0${isLoop ? 1 : 0}${definition.isRecursive ? 1 : 0}${rep}\0${nodeCount}:${h1 >>> 0}:${h2 >>> 0}:${h3 >>> 0}`;
+};
+
+interface MemCachedFragment {
+  readonly rep: Fragment["rep"];
+  readonly slotCount: number;
+  readonly arity: number;
+  readonly isCrossing: boolean;
+  readonly isLoop: boolean | undefined;
+  readonly run: DirectRun;
+  readonly refs: readonly MemRefSlot[];
+}
+
+const MAX_PREFIX_FRAG_CACHES = 8;
+const prefixFragmentCaches = new Map<string, Map<string, MemCachedFragment | null>>();
+const portKeyByRunCache = new WeakMap<NativePorts, Map<unknown, string>>();
+
+const getPortKeyByRun = (natives: NativePorts): Map<unknown, string> => {
+  let map = portKeyByRunCache.get(natives);
+  if (map === undefined) {
+    map = new Map();
+    for (const [portName, port] of natives.ports) map.set(port.run, portName);
+    portKeyByRunCache.set(natives, map);
+  }
+  return map;
+};
+
+const getPrefixFragmentMap = (prefixKey: string): Map<string, MemCachedFragment | null> => {
+  let map = prefixFragmentCaches.get(prefixKey);
+  if (map !== undefined) {
+    prefixFragmentCaches.delete(prefixKey);
+    prefixFragmentCaches.set(prefixKey, map);
+    return map;
+  }
+  if (prefixFragmentCaches.size >= MAX_PREFIX_FRAG_CACHES) {
+    const oldest = prefixFragmentCaches.keys().next().value;
+    if (oldest !== undefined) prefixFragmentCaches.delete(oldest);
+  }
+  map = new Map();
+  prefixFragmentCaches.set(prefixKey, map);
+  return map;
+};
+
+const isSafeMemConst = (val: unknown): boolean => {
+  if (val === null || (typeof val !== "object" && typeof val !== "function")) return true;
+  if (typeof val === "function") return false;
+  if (
+    val instanceof TextUnits ||
+    val instanceof NObj ||
+    val instanceof NSym ||
+    val instanceof NRef ||
+    val instanceof NLocalBase ||
+    val instanceof Raw ||
+    val instanceof NCompletion ||
+    val instanceof NCtx ||
+    val instanceof NCallee ||
+    val instanceof NRecord ||
+    val instanceof NSavedFrame
+  ) {
+    return true;
+  }
+  if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) {
+      if (!isSafeMemConst(val[i])) return false;
+    }
+    return true;
+  }
+  if ("location" in val || "natives" in val || "context" in val || "environment" in val) {
+    return false;
+  }
+  const obj = val as Record<string, unknown>;
+  if (typeof obj.name === "string" && Array.isArray(obj.slots)) return true;
+  const kind = obj.kind;
+  if (kind === "ModelValue" || kind === "Interval") return true;
+  if (kind === "Function" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
+    return true;
+  }
+  if (kind === "Set" && !("body" in val) && !("expression" in val) && !("scope" in val)) {
+    return true;
+  }
+  return false;
+};
+
+const encodeMemRefs = (
+  refs: readonly unknown[],
+  natives: NativePorts,
+): MemRefSlot[] | undefined => {
+  const portKeyByRun = getPortKeyByRun(natives);
+  const out: MemRefSlot[] = Array.from({ length: refs.length });
+  for (let i = 0; i < refs.length; i++) {
+    const ref = refs[i];
+    if (ref === natives.program) {
+      out[i] = { kind: "program" };
+      continue;
+    }
+    if (typeof ref === "function") {
+      const portKey = portKeyByRun.get(ref);
+      if (portKey === undefined) return undefined;
+      out[i] = { kind: "port", portKey };
+      continue;
+    }
+    if (typeof ref === "object" && ref !== null) {
+      const fragKey = fragmentKeyByObj.get(ref as Fragment);
+      if (fragKey !== undefined) {
+        out[i] = { kind: "fragment", key: fragKey, rep: (ref as Fragment).rep };
+        continue;
+      }
+      if ("natives" in ref && (ref as LazyFragmentSlot).natives === natives) {
+        const slot = ref as LazyFragmentSlot;
+        out[i] = { kind: "lazySlot", key: slot.key, reps: slot.reps };
+        continue;
+      }
+      if (!isSafeMemConst(ref)) return undefined;
+    }
+    out[i] = { kind: "const", value: ref };
+  }
+  return out;
+};
+
+const hydrateMemFragment = (
+  entry: MemCachedFragment,
+  natives: NativePorts,
+): Fragment | undefined => {
+  const refs: unknown[] = Array.from({ length: entry.refs.length });
+  for (let i = 0; i < entry.refs.length; i++) {
+    const slot = entry.refs[i];
+    switch (slot.kind) {
+      case "const":
+        refs[i] = slot.value;
+        break;
+      case "program":
+        refs[i] = natives.program;
+        break;
+      case "port": {
+        const port = natives.ports.get(slot.portKey);
+        if (port === undefined) return undefined;
+        refs[i] = port.run;
+        break;
+      }
+      case "fragment": {
+        const target = getFragment(natives, slot.key);
+        if (target === null || (slot.rep !== undefined && target.rep !== slot.rep))
+          return undefined;
+        refs[i] = target;
+        break;
+      }
+      case "lazySlot":
+        refs[i] = {
+          fragment: undefined,
+          natives,
+          key: slot.key,
+          reps: slot.reps.slice(),
+        } satisfies LazyFragmentSlot;
+        break;
+    }
+  }
+  return {
+    rep: entry.rep,
+    slotCount: entry.slotCount,
+    arity: entry.arity,
+    isCrossing: entry.isCrossing,
+    isLoop: entry.isLoop,
+    refs,
+    run: entry.run,
   };
 };
 
@@ -8075,8 +8556,43 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   natives.fragments.set(key, placeholder);
   let compiled: Fragment | null = null;
   let compiledSource: string | undefined;
+  let compiledInlined = -1;
+  let contentCacheKey: string | undefined;
   let activeRecorder: FragmentCacheRecorder | undefined;
   const lazy = getLazyStoredBody(definition);
+  const memPrefixKey =
+    lazy !== undefined &&
+    lazy.stored.accepted !== undefined &&
+    lazy.stored.prefixKey !== undefined &&
+    lazy.stored.prefixTreeCount !== undefined &&
+    lazy.tree < lazy.stored.prefixTreeCount
+      ? lazy.stored.prefixKey
+      : undefined;
+  const memPrefixMap =
+    memPrefixKey !== undefined && natives.program.context.environment.isCodeGenerationAllowed
+      ? getPrefixFragmentMap(memPrefixKey)
+      : undefined;
+  if (memPrefixMap !== undefined && memPrefixMap.has(key)) {
+    const cachedMem = memPrefixMap.get(key);
+    if (cachedMem === null) {
+      natives.fragments.set(key, null);
+      return null;
+    }
+    if (cachedMem !== undefined) {
+      const hydrated = hydrateMemFragment(cachedMem, natives);
+      if (hydrated !== undefined) {
+        placeholder.rep = hydrated.rep;
+        placeholder.slotCount = hydrated.slotCount;
+        placeholder.arity = hydrated.arity;
+        placeholder.isCrossing = hydrated.isCrossing;
+        placeholder.isLoop = hydrated.isLoop;
+        placeholder.refs = hydrated.refs;
+        placeholder.run = hydrated.run;
+        natives.fragments.set(key, placeholder);
+        return placeholder;
+      }
+    }
+  }
   if (lazy !== undefined && lazy.stored.accepted !== undefined) {
     const cacheKey = lazy.stored.cacheKey;
     const cacheState = cacheKey !== undefined ? initFragmentCache(natives, cacheKey) : undefined;
@@ -8098,6 +8614,30 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       }
     }
     if (compiled === null) {
+      if (natives.program.context.environment.isCodeGenerationAllowed) {
+        const sc = getStoredCompiler(natives, lazy.stored, lazy.stored.accepted);
+        contentCacheKey = computeStoredContentKey(sc, key, definition, lazy.tree, isLoop, rep);
+        if (contentCacheKey !== undefined) {
+          const cachedContent = storedContentFragCache.get(contentCacheKey);
+          if (cachedContent !== undefined) {
+            const hydrated = hydrateMemFragment(cachedContent, natives);
+            if (hydrated !== undefined) {
+              storedContentFragCache.delete(contentCacheKey);
+              storedContentFragCache.set(contentCacheKey, cachedContent);
+              placeholder.rep = hydrated.rep;
+              placeholder.slotCount = hydrated.slotCount;
+              placeholder.arity = hydrated.arity;
+              placeholder.isCrossing = hydrated.isCrossing;
+              placeholder.isLoop = hydrated.isLoop;
+              placeholder.refs = hydrated.refs;
+              placeholder.run = hydrated.run;
+              natives.fragments.set(key, placeholder);
+              if (memPrefixMap !== undefined) memPrefixMap.set(key, cachedContent);
+              return placeholder;
+            }
+          }
+        }
+      }
       activeRecorder = cacheState?.recorder;
       try {
         const result = compileStoredFragment(
@@ -8110,6 +8650,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         );
         compiled = result.fragment;
         compiledSource = result.source;
+        compiledInlined = result.inlined;
       } catch (error) {
         if (!(error instanceof TlaStepEngineFallback)) throw error;
         addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
@@ -8140,6 +8681,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   }
   if (compiled === null) {
     natives.fragments.set(key, null);
+    if (memPrefixMap !== undefined) memPrefixMap.set(key, null);
     return null;
   }
   placeholder.rep = compiled.rep;
@@ -8150,12 +8692,36 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   placeholder.refs = compiled.refs;
   placeholder.run = compiled.run;
   natives.fragments.set(key, placeholder);
+  if (memPrefixMap !== undefined || (contentCacheKey !== undefined && compiledInlined === 0)) {
+    const encoded = encodeMemRefs(compiled.refs, natives);
+    if (encoded !== undefined) {
+      const memEntry: MemCachedFragment = {
+        rep: compiled.rep,
+        slotCount: compiled.slotCount,
+        arity: compiled.arity,
+        isCrossing: compiled.isCrossing,
+        isLoop: compiled.isLoop,
+        run: compiled.run,
+        refs: encoded,
+      };
+      if (memPrefixMap !== undefined) memPrefixMap.set(key, memEntry);
+      if (contentCacheKey !== undefined && compiledInlined === 0) {
+        if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE) {
+          const oldest = storedContentFragCache.keys().next().value;
+          if (oldest !== undefined) storedContentFragCache.delete(oldest);
+        }
+        storedContentFragCache.set(contentCacheKey, memEntry);
+      }
+    }
+  }
   if (activeRecorder !== undefined && compiledSource !== undefined) {
     recordCompiledFragment(activeRecorder, key, placeholder, compiledSource, natives);
   }
   return placeholder;
 };
 
+const MAX_SHARED_DIRECT_RUNS = 16384;
+const sharedDirectRuns = new Map<string, DirectRun>();
 const compileDirectRun: (args: string, body: string) => DirectRun = Object(Function);
 
 const compileFragment = (
@@ -8198,7 +8764,15 @@ const compileFragment = (
   const templates = natives.templates;
   let run = templates.get(templateKey);
   if (run === undefined) {
-    run = compileDirectRun(paramNames, source);
+    run = sharedDirectRuns.get(templateKey);
+    if (run === undefined) {
+      run = compileDirectRun(paramNames, source);
+      if (sharedDirectRuns.size >= MAX_SHARED_DIRECT_RUNS) {
+        const oldest = sharedDirectRuns.keys().next().value;
+        if (oldest !== undefined) sharedDirectRuns.delete(oldest);
+      }
+      sharedDirectRuns.set(templateKey, run);
+    }
     templates.set(templateKey, run);
   }
   return {
@@ -8228,11 +8802,13 @@ export const getHookFragment = (natives: NativePorts, hook: string, args: Value[
   if (hook === "ProgramRunBody@ProgramCode") {
     const cached = natives.bodies[id];
     if (cached !== undefined) return cached;
-    return getDispatched(natives, natives.bodies, undefined, hook, args, id);
+    return getDispatched(natives, natives.bodies, natives.bodyKeys, hook, args, id);
   }
   const found = natives.declarations.get(id);
   if (found !== undefined) return found;
-  const key = resolveDispatch(natives, hook, args);
+  const cachedKey = lookupCachedDispatch(natives, hook, id);
+  const key = cachedKey !== undefined ? cachedKey : resolveDispatch(natives, hook, args);
+  natives.declarationKeys.set(id, key);
   const fragment = key === null ? null : getFragment(natives, key);
   natives.declarations.set(id, fragment);
   return fragment;
