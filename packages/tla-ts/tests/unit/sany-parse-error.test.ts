@@ -349,6 +349,20 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
       ],
     },
     {
+      check: "a :: after an operator symbol, which SANY takes for a label name",
+      body: "F == + :: 1",
+      report: [
+        "`::' at line 2, col 8 to line 2, col 9 of module Test does not follow a label.",
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 2, column 6.",
+        "Expression starting at line 2, column 6.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    },
+    {
       check: "a label whose removal would change the parse",
       body: "F == a * l(u, v) :: b + c",
       report: [
