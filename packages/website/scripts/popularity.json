@@ -2382,5 +2382,17 @@
   "@stdlib/array-base-one-to": {
     "downloads": 1470,
     "stars": 1
+  },
+  "two.js": {
+    "downloads": 81274,
+    "stars": 9113
+  },
+  "ol": {
+    "downloads": 5089327,
+    "stars": 12715
+  },
+  "@turf/bezier-spline": {
+    "downloads": 9463570,
+    "stars": 10582
   }
 }
