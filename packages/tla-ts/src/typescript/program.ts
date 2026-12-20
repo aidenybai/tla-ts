@@ -1447,6 +1447,30 @@ export const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptio
   ignoreDeprecations: "6.0",
 });
 
+export const hasCheckedImport = (literal: ts.StringLiteralLike, entry: string, target: string) => {
+  const program = runProjects?.get(entry.replaceAll("\\", "/"))?.program;
+  if (program === undefined || program.getProjectReferences() !== undefined) return false;
+  const file = literal.getSourceFile();
+  if (
+    program.getSourceFile(file.fileName) !== file ||
+    isTypeImport(literal) ||
+    program.getModeForUsageLocation(file, literal) !== ts.ModuleKind.ESNext
+  ) {
+    return false;
+  }
+  // HACK: TypeScript omits getResolvedModule from the public Program interface.
+  const getResolvedModule: (
+    source: ts.SourceFile,
+    specifier: string,
+    mode: ts.ResolutionMode,
+  ) => ts.ResolvedModuleWithFailedLookupLocations | undefined = Reflect.get(
+    program,
+    "getResolvedModule",
+  );
+  const resolved = getResolvedModule(file, literal.text, ts.ModuleKind.ESNext)?.resolvedModule;
+  return resolved?.extension === ts.Extension.Ts && resolved.resolvedFileName === target;
+};
+
 export const getTypedFile = (
   literal: ts.StringLiteralLike,
   entry: string,
