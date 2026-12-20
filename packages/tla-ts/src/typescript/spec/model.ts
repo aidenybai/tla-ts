@@ -317,10 +317,12 @@ Shown(s, v, depth) ==
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
 ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE Shown(v.s, Val(v), 0)
-\* The elements of the Set that a call returns, which a guard chooses a parameter from.
+\* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
+\* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==
-  LET r == Completed(ModelCall(s, name, args)) IN
-  IF ~IsObject(Val(r)) \/ O(r.s, Val(r)).class # "set" THEN Assert(FALSE, "tla-ts can't choose a parameter from a value other than a Set")
+  LET r == Completed(ModelCall(StepStart(s), name, args)) IN
+  IF r.s.written THEN Assert(FALSE, "tla-ts can't choose a parameter from a Set whose read changes the state")
+  ELSE IF ~IsObject(Val(r)) \/ O(r.s, Val(r)).class # "set" THEN Assert(FALSE, "tla-ts can't choose a parameter from a value other than a Set")
   ELSE [state |-> r.s, elements |-> Range(SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty))]
 \* The built-in methods that change the collection or array they're called on, as today's compiler
 \* reads a step's changes: a step that calls one on what existed before it changes the state, as
@@ -1854,7 +1856,7 @@ const planModel = (
         : define(
             "NativeGuardDomain",
             (name) =>
-              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN {Shown(ModelBase, e, 0) : e \\in Range(n.v.elems)} ELSE ${jsTla}(a)`,
+              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ ~n.w /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN {Shown(ModelBase, e, 0) : e \\in Range(n.v.elems)} ELSE ${jsTla}(a)`,
           );
     guardChoices.set(
       action,
@@ -2083,7 +2085,7 @@ const planModel = (
         const call = getNativeGuardCall(argumentsOf, guard, model, values);
         return call === undefined
           ? undefined
-          : `LET g == ${call} IN IF g.type = "bail" \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) \\/ ~\\E e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)} THEN LBail ELSE CHOOSE e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)}`;
+          : `LET g == ${call} IN IF g.type = "bail" \\/ g.w \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) \\/ ~\\E e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)} THEN LBail ELSE CHOOSE e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)}`;
       }
       return converter === undefined || opaque.has(converter)
         ? undefined

@@ -4140,6 +4140,50 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("chooses no parameter from a guard whose Set read changes the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-guard-writes-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (read: string) => `
+      let failed = false;
+      let allowed = new Set<number>([1]);
+      ${read}
+      export function take(id: number) {
+        if (!read().has(id)) return;
+        failed = false;
+      }
+      export const safe = () => !failed;
+    `;
+
+    it("calls the function with the values it would skip, as Node runs them", async () => {
+      const source = getSource(
+        "function read() {\n        failed = true;\n        return allowed;\n      }",
+      );
+      const path = join(directory, "guard.ts");
+      writeFileSync(path, source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(pathToFileURL(path).href)});\nm.take(0);\nconsole.log(m.safe());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout).toBe("false\n");
+      expect((await checkModel(source)).status).toBe("invariant-violation");
+    });
+
+    it("stops where a method's write hides from the guard", async () => {
+      const source = getSource(
+        "const store = {\n        read() {\n          failed = true;\n          return allowed;\n        },\n      };",
+      ).replace("!read().has(id)", "!store.read().has(id)");
+      const result = await checkModel(source);
+      expect(result.message).toContain(
+        "tla-ts can't choose a parameter from a Set whose read changes the state",
+      );
+    });
+  });
+
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
       export const stop = () => process.exit();
