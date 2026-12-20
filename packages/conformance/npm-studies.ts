@@ -256330,6 +256330,319 @@ const STUDIES_32: NpmStudy[] = [
   },
 ];
 
+const STUDIES_33: NpmStudy[] = [
+  {
+    name: "@antv/g-math",
+    dependencies: ["gl-matrix@3.4.4", "@antv/util@3.3.12"],
+    bundle: "browser",
+    entry: "packages/g-math/src/index.ts",
+    version: "3.1.0",
+    slug: "antv-g-math-circle-center-projection",
+    file: "packages/g-math/src/ellipse.ts",
+    line: 63,
+    project: "@antv/g-math",
+    title: "The nearest point on a circular arc had NaN coordinates for a query at its center",
+    summary:
+      "`arcNearestPoint(0, 0, 5, 5, 0, 0, Math.PI / 2, 0, 0)` returned `{x: NaN, y: NaN}`. Every point on the quarter circle is exactly five units from the query.",
+    example:
+      "A drawing tool snapping the center of a dial to its rim has many equally good choices. The [public arc projection](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/arc.ts#L170-L202) must still return coordinates on the rim. The [ellipse helper](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/ellipse.ts#L20-L42) takes the local query and both radii. For this circle, (5, 0) is one valid answer.",
+    cause:
+      "For a circle the two squared radii cancel in each offset. At the center the remaining query vector has length zero, so the iteration divides zero by zero. The patch picks the positive x extremity for this tie and lets the existing arc logic restrict it to the requested sweep.",
+    action: "atCenter()",
+    observation: "result",
+    actual: "NaN",
+    expected: "25",
+    invariant: "squaredRadius",
+    property:
+      "`atCenter` and `onRim` ask for a nearest point from the center and from the point (3, 4). `squaredRadius` checks that the returned coordinates have squared radius 25 without prescribing a unique tie winner.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <atCenter>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "25"',
+    states: 2,
+    model:
+      'import { arcNearestPoint } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const atCenter = () => {\n  tested = true;\n  result = (() => { const p = arcNearestPoint(0, 0, 5, 5, 0, 0, Math.PI / 2, 0, 0); return String(p.x * p.x + p.y * p.y); })();\n  expected = "25";\n};\n\nexport const onRim = () => {\n  tested = true;\n  result = (() => { const p = arcNearestPoint(0, 0, 5, 5, 0, 0, Math.PI / 2, 3, 4); return String(p.x * p.x + p.y * p.y); })();\n  expected = "25";\n};\n\nexport const squaredRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/g-math/src/ellipse.ts b/packages/g-math/src/ellipse.ts\nindex 8d13309..c660e7a 100644\n--- a/packages/g-math/src/ellipse.ts\n+++ b/packages/g-math/src/ellipse.ts\n@@ -39,6 +39,9 @@ export function nearestPoint(\n   const relativeY = y0 - y;\n   const px = Math.abs(relativeX);\n   const py = Math.abs(relativeY);\n+  if (a === b && px === 0 && py === 0) {\n+    return { x: x + a, y };\n+  }\n   const squareA = a * a;\n   const squareB = b * b;\n   // const angle0 = Math.atan2(relativeY, relativeX);\n",
+  },
+  {
+    name: "@antv/g-math",
+    dependencies: ["gl-matrix@3.4.4", "@antv/util@3.3.12"],
+    bundle: "browser",
+    entry: "packages/g-math/src/index.ts",
+    version: "3.1.0",
+    slug: "antv-g-math-cubic-box-extrapolation",
+    file: "packages/g-math/src/cubic.ts",
+    line: 49,
+    project: "@antv/g-math",
+    title: "A cubic Bézier bounding box included a point beyond the end of the curve",
+    summary:
+      "`cubicBox(0, 0, 4, 1, 6, 2, 7, 3).width` returned `8`. The curve runs from x = 0 to x = 7 and never leaves that interval.",
+    example:
+      "A drawing tool fitting a selection to this stroke would leave an extra unit on the right. G uses [cubicBox](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/cubic.ts#L133-L154) for [the bounds of a cubic segment](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-lite/src/utils/path.ts#L134-L164). All four x coordinates lie between 0 and 7, and the endpoints attain both limits. The [box utility](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/util.ts#L9-L19) takes the difference between maximum and minimum.",
+    cause:
+      "The x derivative is 3(t − 2)². The solver accepted its repeated root at t = 2 and evaluated the extended curve there. The patch checks the same interval from 0 to 1 that the solver already uses for distinct roots.",
+    action: "outsideRoot()",
+    observation: "result",
+    actual: "8",
+    expected: "7",
+    invariant: "widthMatchesSpan",
+    property:
+      "`outsideRoot` and `linearX` read the width of a cubic with the same endpoints. The control uses evenly spaced x coordinates. `widthMatchesSpan` requires a width of 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <outsideRoot>\n/\\ tested = TRUE\n/\\ result = "8"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { cubicBox } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const outsideRoot = () => {\n  tested = true;\n  result = String(cubicBox(0, 0, 4, 1, 6, 2, 7, 3).width);\n  expected = "7";\n};\n\nexport const linearX = () => {\n  tested = true;\n  result = String(cubicBox(0, 0, 7 / 3, 1, 14 / 3, 2, 7, 3).width);\n  expected = "7";\n};\n\nexport const widthMatchesSpan = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/g-math/src/cubic.ts b/packages/g-math/src/cubic.ts\nindex 8eae0c4..4c82f5a 100644\n--- a/packages/g-math/src/cubic.ts\n+++ b/packages/g-math/src/cubic.ts\n@@ -46,7 +46,10 @@ function extrema(p0: number, p1: number, p2: number, p3: number) {\n   } else {\n     const disc = b * b - 4 * a * c;\n     if (isNumberEqual(disc, 0)) {\n-      extremas.push(-b / (2 * a));\n+      t1 = -b / (2 * a);\n+      if (t1 >= 0 && t1 <= 1) {\n+        extremas.push(t1);\n+      }\n     } else if (disc > 0) {\n       discSqrt = Math.sqrt(disc);\n       t1 = (-b + discSqrt) / (2 * a);\n",
+  },
+  {
+    name: "@antv/g-math",
+    dependencies: ["gl-matrix@3.4.4", "@antv/util@3.3.12"],
+    bundle: "browser",
+    entry: "packages/g-math/src/index.ts",
+    version: "3.1.0",
+    slug: "antv-g-math-polyline-missing-endpoint",
+    file: "packages/g-math/src/segments.ts",
+    line: 63,
+    project: "@antv/g-math",
+    title: "Polyline interpolation returned null at the final vertex",
+    summary:
+      "`polylinePointAt([[0,0],[1,0],[1,4],[2,4]], 1)` returned `null` instead of `{x: 2, y: 4}`.",
+    example:
+      "An animation sampling this route at 100% needs the final position of its marker. The [interpolation contract](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/segments.ts#L37-L48) includes both 0 and 1. G's separate display-object implementation has an [upstream polyline test](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/__tests__/unit/display-objects/polyline.spec.ts#L117-L130) that checks the last vertex at 1. [PR #2288](https://github.com/antvis/g/pull/2288) concerns repeated starting vertices. Here all three edges have positive length.",
+    cause:
+      "Adding the three fractions 1/6, 4/6 and 1/6 in order gives 0.9999999999999999. No segment accepts 1, so the initial null survives. The patch returns the last vertex directly when the requested fraction is exactly 1.",
+    action: "threeEdges()",
+    observation: "result",
+    actual: "null",
+    expected: "2,4",
+    invariant: "endsAtLastVertex",
+    property:
+      "`threeEdges` and `twoEdges` sample different routes to (2, 4) at fraction 1. `endsAtLastVertex` requires both coordinates of the endpoint.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeEdges>\n/\\ tested = TRUE\n/\\ result = "null"\n/\\ expected = "2,4"',
+    states: 2,
+    model:
+      'import { polylinePointAt } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const threeEdges = () => {\n  tested = true;\n  result = (() => { const p = polylinePointAt([[0, 0], [1, 0], [1, 4], [2, 4]], 1); return p === null ? "null" : p.x + "," + p.y; })();\n  expected = "2,4";\n};\n\nexport const twoEdges = () => {\n  tested = true;\n  result = (() => { const p = polylinePointAt([[0, 0], [2, 0], [2, 4]], 1); return p === null ? "null" : p.x + "," + p.y; })();\n  expected = "2,4";\n};\n\nexport const endsAtLastVertex = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/g-math/src/segments.ts b/packages/g-math/src/segments.ts\nindex 13ff93d..b3cf0bf 100644\n--- a/packages/g-math/src/segments.ts\n+++ b/packages/g-math/src/segments.ts\n@@ -45,6 +45,10 @@ export function pointAtSegments(points: PointTuple[], t: number): Point | null {\n   if (t > 1 || t < 0 || points.length < 2) {\n     return null;\n   }\n+  if (t === 1) {\n+    const last = points[points.length - 1];\n+    return { x: last[0], y: last[1] };\n+  }\n   const { segments, totalLength } = analyzePoints(points);\n   // 多个点有可能重合\n   if (totalLength === 0) {\n",
+  },
+  {
+    name: "@antv/scale",
+    dependencies: ["@antv/util@3.3.12", "color-string@1.9.1", "fecha@4.2.3"],
+    bundle: "browser",
+    version: "0.5.2",
+    slug: "antv-scale-hundredth-tick-at-start",
+    file: "src/tick-methods/d3-ticks.ts",
+    line: 44,
+    project: "@antv/scale",
+    title: "d3Ticks skipped the first hundredth on a rate axis",
+    summary:
+      "`d3Ticks(0.07, 0.12, 5)` returned `[0.08,0.09,0.1,0.11,0.12]`. The tick at `0.07` was missing.",
+    example:
+      "A plot of rates from 7% through 12% needs a tick at each percentage point. The [D3 tick method](https://github.com/antvis/scale/blob/9d85dfa5a53564a857235f14dfbad8991409882a/docs/api/tick-methods.md#L12-L27) includes aligned decimal endpoints in the [upstream example](https://github.com/antvis/scale/blob/9d85dfa5a53564a857235f14dfbad8991409882a/__tests__/unit/tick-methods/d3-ticks.spec.ts#L19-L21). The first label here was 8%. [Pull request 220](https://github.com/antvis/scale/pull/220) reported the corresponding loss at the upper end.",
+    cause:
+      "Multiplying `0.07` by 100 gives `7.000000000000001`, so taking the ceiling starts at index 8. The patch rounds to the nearest index first and compares the actual tick value with each limit. It moves the index inward only when the tick would lie outside the domain.",
+    action: "sevenPercent()",
+    observation: "result",
+    actual: "[0.08,0.09,0.1,0.11,0.12]",
+    expected: "[0.07,0.08,0.09,0.1,0.11,0.12]",
+    invariant: "everyHundredth",
+    property:
+      "`sevenPercent` and `eightPercent` ask for five intervals spanning five percentage points. `everyHundredth` checks the complete series including both endpoints.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sevenPercent>\n/\\ tested = TRUE\n/\\ result = "[0.08,0.09,0.1,0.11,0.12]"\n/\\ expected = "[0.07,0.08,0.09,0.1,0.11,0.12]"',
+    states: 3,
+    model:
+      'import { d3Ticks } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sevenPercent = () => {\n  tested = true;\n  result = JSON.stringify(d3Ticks(0.07, 0.12, 5));\n  expected = "[0.07,0.08,0.09,0.1,0.11,0.12]";\n};\n\nexport const eightPercent = () => {\n  tested = true;\n  result = JSON.stringify(d3Ticks(0.08, 0.13, 5));\n  expected = "[0.08,0.09,0.1,0.11,0.12,0.13]";\n};\n\nexport const everyHundredth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/tick-methods/d3-ticks.ts b/src/tick-methods/d3-ticks.ts\nindex 857ccf3..ebcde76 100644\n--- a/src/tick-methods/d3-ticks.ts\n+++ b/src/tick-methods/d3-ticks.ts\n@@ -41,8 +41,10 @@ export const d3Ticks: TickMethod = (begin: number, end: number, count: number, b\n     }\n   } else {\n     step = -step;\n-    start = Math.ceil(start * step);\n-    stop = Math.floor(stop * step);\n+    start = Math.round(start * step);\n+    stop = Math.round(stop * step);\n+    if (start / step < begin) start += 1;\n+    if (stop / step > end) stop -= 1;\n     ticks = new Array((n = Math.ceil(stop - start + 1)));\n     for (let i = 0; i < n; i += 1) {\n       ticks[i] = (start + i) / step;\n",
+  },
+  {
+    name: "@antv/scale",
+    dependencies: ["@antv/util@3.3.12", "color-string@1.9.1", "fecha@4.2.3"],
+    bundle: "browser",
+    version: "0.5.2",
+    slug: "antv-scale-zero-threshold-extent",
+    file: "src/scales/quantize.ts",
+    line: 65,
+    project: "@antv/scale",
+    title: "Quantize extended the middle bin past a zero boundary",
+    summary:
+      "After `scale.update({ domain: [-2, 4], range: [1, 2, 3] })` on a new `Quantize`, `scale.invert(2)` returned `[-2,2]` instead of `[0,2]`.",
+    example:
+      "A temperature legend divides −2 to 4 degrees into three equal bands. The middle band starts at freezing. The [inverse mapping](https://github.com/antvis/scale/blob/9d85dfa5a53564a857235f14dfbad8991409882a/docs/api/scales/quantize.md#L48-L54) should give its extent between the [two thresholds](https://github.com/antvis/scale/blob/9d85dfa5a53564a857235f14dfbad8991409882a/docs/api/scales/quantize.md#L23-L28). The reported interval also included the entire coldest band.",
+    cause:
+      "The inverse lookup gets the correct thresholds, then replaces each falsy endpoint with the corresponding domain limit. Zero is a legitimate threshold. The patch uses nullish coalescing so only missing bounds fall back to the domain limits.",
+    action: "freezingBoundary()",
+    observation: "result",
+    actual: "[-2,2]",
+    expected: "[0,2]",
+    invariant: "middleBinMatchesThresholds",
+    property:
+      "`freezingBoundary` and `positiveBoundary` update a Quantize scale and read the middle band. `middleBinMatchesThresholds` requires the interval between the two cuts, either `[0,2]` or `[2,4]`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <freezingBoundary>\n/\\ tested = TRUE\n/\\ result = "[-2,2]"\n/\\ expected = "[0,2]"',
+    states: 3,
+    model:
+      'import { Quantize } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const freezingBoundary = () => {\n  tested = true;\n  const scale = new Quantize();\n  scale.update({ domain: [-2, 4], range: [1, 2, 3] });\n  result = JSON.stringify(scale.invert(2));\n  expected = "[0,2]";\n};\n\nexport const positiveBoundary = () => {\n  tested = true;\n  const scale = new Quantize();\n  scale.update({ domain: [0, 6], range: [1, 2, 3] });\n  result = JSON.stringify(scale.invert(2));\n  expected = "[2,4]";\n};\n\nexport const middleBinMatchesThresholds = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/scales/quantize.ts b/src/scales/quantize.ts\nindex 6c02a34..97b8de6 100644\n--- a/src/scales/quantize.ts\n+++ b/src/scales/quantize.ts\n@@ -62,7 +62,7 @@ export class Quantize extends Threshold<QuantizeOptions> {\n   public invert(y: Range<QuantizeOptions>) {\n     const [a, b] = super.invert(y);\n     const [x0, x1] = this.options.domain;\n-    return a === undefined && b === undefined ? [a, b] : [a || x0, b || x1];\n+    return a === undefined && b === undefined ? [a, b] : [a ?? x0, b ?? x1];\n   }\n \n   public getThresholds() {\n",
+  },
+  {
+    name: "fabric",
+    bundle: "browser",
+    version: "7.4.0",
+    slug: "fabric-zero-black-white-threshold",
+    file: "src/color/Color.ts",
+    line: 164,
+    project: "Fabric.js",
+    title: "Fabric.js turned red black when the threshold fell to zero",
+    summary:
+      "`new Color([255, 0, 0]).toBlackWhite(0).getSource()` returned `[0, 0, 0, 1]`. Red has a grayscale value of 77, so the result should be white, `[255, 255, 255, 1]`.",
+    example:
+      "A designer lowers a black and white filter from 1 to 0. The [threshold comparison](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/color/Color.ts#L157-L167) makes any shade at or above the threshold white. The [red swatch test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/color/color.test.ts#L155-L167) already expects white at 1. Lowering the threshold should keep red white. [Open pull request 11296](https://github.com/fabricjs/fabric.js/pull/11296) reports the same reversal for dark gray.",
+    cause:
+      "The expression `threshold || 127` replaced zero with 127, putting red below the cutoff. The patch uses `??` to keep zero and retain the fallback for a missing threshold.",
+    action: "zeroThreshold()",
+    observation: "result",
+    actual: "[0,0,0,1]",
+    expected: "[255,255,255,1]",
+    invariant: "redStaysWhite",
+    property:
+      "`zeroThreshold` and `oneThreshold` apply the two cutoffs to fresh red swatches. `redStaysWhite` requires opaque white for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroThreshold>\n/\\ tested = TRUE\n/\\ result = "[0,0,0,1]"\n/\\ expected = "[255,255,255,1]"',
+    states: 2,
+    model:
+      'import { Color } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroThreshold = () => {\n  tested = true;\n  result = JSON.stringify(new Color([255, 0, 0]).toBlackWhite(0).getSource());\n  expected = "[255,255,255,1]";\n};\n\nexport const oneThreshold = () => {\n  tested = true;\n  result = JSON.stringify(new Color([255, 0, 0]).toBlackWhite(1).getSource());\n  expected = "[255,255,255,1]";\n};\n\nexport const redStaysWhite = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/color/Color.ts b/src/color/Color.ts\nindex 2787df0..fb7179c 100644\n--- a/src/color/Color.ts\n+++ b/src/color/Color.ts\n@@ -161,7 +161,7 @@ export class Color {\n    */\n   toBlackWhite(threshold: number) {\n     const [average, , , a] = greyAverage(this.getSource()),\n-      bOrW = average < (threshold || 127) ? 0 : 255;\n+      bOrW = average < (threshold ?? 127) ? 0 : 255;\n     this.setSource([bOrW, bOrW, bOrW, a]);\n     return this;\n   }\n",
+  },
+  {
+    name: "@kurkle/color",
+    bundle: "browser",
+    entry: "src/index.esm.ts",
+    version: "0.6.6",
+    slug: "kurkle-color-clone-lost-alpha-byte",
+    file: "src/color.ts",
+    line: 228,
+    project: "@kurkle/color",
+    title: "Cloning a red swatch erased its last byte of opacity",
+    summary:
+      "`new Color([255, 0, 0, 1 / 255]).clone().hexString()` returned `#F000`, fully transparent red. The original swatch was `#FF000001`.",
+    example:
+      "A palette editor duplicates a faint red overlay before adjusting its hue. The [clone test](https://github.com/kurkle/color/blob/95f376562d3440ee2293a561baad60d2f267d04e/src/color.test.ts#L188-L196) requires a distinct instance with the same values, and [hex output](https://github.com/kurkle/color/blob/95f376562d3440ee2293a561baad60d2f267d04e/docs/src/content/docs/formatting.md#L9-L13) includes the alpha channel. The original opacity of one unit out of 255 disappeared on the copy.",
+    cause:
+      "`clone()` rebuilt the color from the public `rgb` getter. That getter rounds opacity to hundredths, turning 1/255 into zero before the constructor converts it back to a byte. The patch copies the stored channels and validity flag directly into a separate Color instance.",
+    action: "faintRed()",
+    observation: "result",
+    actual: "#F000",
+    expected: "#FF000001",
+    invariant: "copyKeepsColor",
+    property:
+      "`faintRed` and `opaqueRed` clone numeric RGBA swatches. `copyKeepsColor` compares each copy with the original swatch in hex, including any alpha byte.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <faintRed>\n/\\ tested = TRUE\n/\\ result = "#F000"\n/\\ expected = "#FF000001"',
+    states: 3,
+    model:
+      'import { Color } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const faintRed = () => {\n  tested = true;\n  result = new Color([255, 0, 0, 1 / 255]).clone().hexString();\n  expected = "#FF000001";\n};\n\nexport const opaqueRed = () => {\n  tested = true;\n  result = new Color([255, 0, 0, 1]).clone().hexString();\n  expected = "#F00";\n};\n\nexport const copyKeepsColor = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/color.ts b/src/color.ts\nindex c8967ac..a57e4e3 100644\n--- a/src/color.ts\n+++ b/src/color.ts\n@@ -225,7 +225,10 @@ export default class Color {\n    * @returns {Color}\n    */\n   clone(): Color {\n-    return new Color(this.rgb)\n+    const copy = Object.create(Color.prototype) as Color\n+    copy._rgb = clone(this._rgb)!\n+    copy._valid = this._valid\n+    return copy\n   }\n \n   /**\n",
+  },
+  {
+    name: "@kurkle/color",
+    bundle: "browser",
+    version: "0.6.6",
+    slug: "kurkle-color-gradient-start-channels",
+    file: "src/srgb.ts",
+    line: 38,
+    project: "@kurkle/color",
+    title: "Linear sRGB interpolation changed the first color at position zero",
+    summary:
+      "`interpolate({r:12,g:34,b:56,a:255}, {r:255,g:255,b:255,a:255}, 0)` returned RGB `[13,33,56]`. The first swatch should stay `[12,34,56]`.",
+    example:
+      "A designer starts a gradient at #0C2238 and fades to white. The [endpoint tests](https://github.com/kurkle/color/blob/95f376562d3440ee2293a561baad60d2f267d04e/src/srgb.test.ts#L9-L18) require the first color at zero and the last at one. The [linear sRGB interpolation](https://github.com/kurkle/color/blob/95f376562d3440ee2293a561baad60d2f267d04e/src/srgb.ts#L26-L37) instead starts the gradient at #0D2138.",
+    cause:
+      "The function used `b2n`, which rounds normalized channels to hundredths before converting them to linear light. The patch divides each byte by 255 directly. It interpolates bytes 0 through 10 directly when both endpoints lie in that linear region so rounding ties survive the conversion.",
+    action: "blueStart()",
+    observation: "result",
+    actual: "[13,33,56]",
+    expected: "[12,34,56]",
+    invariant: "firstSwatchMatches",
+    property:
+      "`blueStart` and `blackStart` sample two gradients to white at position zero. `firstSwatchMatches` compares the returned RGB channels with the exact starting triplet.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blueStart>\n/\\ tested = TRUE\n/\\ result = "[13,33,56]"\n/\\ expected = "[12,34,56]"',
+    states: 3,
+    model:
+      'import { interpolate } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blueStart = () => {\n  tested = true;\n  result = (() => { const color = interpolate({ r: 12, g: 34, b: 56, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }, 0); return JSON.stringify([color.r, color.g, color.b]); })();\n  expected = "[12,34,56]";\n};\n\nexport const blackStart = () => {\n  tested = true;\n  result = (() => { const color = interpolate({ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }, 0); return JSON.stringify([color.r, color.g, color.b]); })();\n  expected = "[0,0,0]";\n};\n\nexport const firstSwatchMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/srgb.ts b/src/srgb.ts\nindex 50beead..8b9b500 100644\n--- a/src/srgb.ts\n+++ b/src/srgb.ts\n@@ -5,7 +5,7 @@\n \n import type { RGBA } from './color.js'\n \n-import { b2n, n2b } from './byte.js'\n+import { n2b } from './byte.js'\n \n /**\n  * Convert a linear-light sRGB component (0..1) to a gamma-encoded sRGB component (0..1)\n@@ -35,13 +35,19 @@ export function srgb2linear(srgb: number): number {\n  * @returns interpolated\n  */\n export function interpolate(from: RGBA, to: RGBA, t: number): RGBA {\n-  const r = srgb2linear(b2n(from.r))\n-  const g = srgb2linear(b2n(from.g))\n-  const b = srgb2linear(b2n(from.b))\n   return {\n     a: from.a + t * (to.a - from.a),\n-    b: n2b(linear2srgb(b + t * (srgb2linear(b2n(to.b)) - b))),\n-    g: n2b(linear2srgb(g + t * (srgb2linear(b2n(to.g)) - g))),\n-    r: n2b(linear2srgb(r + t * (srgb2linear(b2n(to.r)) - r))),\n+    b: interpolateChannel(from.b, to.b, t),\n+    g: interpolateChannel(from.g, to.g, t),\n+    r: interpolateChannel(from.r, to.r, t),\n   }\n }\n+\n+function interpolateChannel(from: number, to: number, t: number): number {\n+  // The first eleven sRGB bytes are linear. Keep half-byte ties exact.\n+  if (from <= 10 && to <= 10 && t >= 0 && t <= 1) {\n+    return Math.round(from + t * (to - from))\n+  }\n+  const start = srgb2linear(from / 255)\n+  return n2b(linear2srgb(start + t * (srgb2linear(to / 255) - start)))\n+}\n",
+  },
+  {
+    name: "@xyflow/system",
+    bundle: "browser",
+    version: "1.0.2",
+    slug: "xyflow-asymmetric-viewport-padding",
+    file: "packages/system/src/utils/general.ts",
+    line: 299,
+    project: "xyflow",
+    title: "xyflow shifted fitted bounds half a pixel outside the viewport",
+    summary:
+      "`getViewportForBounds({ x: 0, y: 0, width: 99, height: 50 }, 100, 100, 0.5, 2, { left: 1 })` returned `{ x: 1.5, y: 25, zoom: 1 }`. The right edge landed at 100.5. An x translation of 1 fits both sides.",
+    example:
+      "A 99-pixel diagram fits exactly in a 100-pixel preview with one pixel reserved on the left. The [viewport contract](https://github.com/xyflow/xyflow/blob/fc211d90dcdf7cf41d5380d568c09343cd34a4d4/packages/system/src/utils/general.ts#L306-L329) promises to enclose the bounds with padding. An extra half pixel of movement clips the far edge. [Upstream pull request 6217](https://github.com/xyflow/xyflow/pull/6217) reports the same rounding error for a 101-pixel viewport.",
+    cause:
+      "Centering leaves half a pixel on either side. Rounding those margins down to zero makes the left margin look a full pixel short. The patch keeps the measured margins fractional when computing the translation.",
+    action: "oddGap()",
+    observation: "result",
+    actual: "100.5",
+    expected: "100",
+    invariant: "rightEdgeFits",
+    property:
+      "`oddGap` fits 99 pixels with one pixel of padding. `evenGap` fits 98 pixels with two. `rightEdgeFits` computes the transformed right edge and requires it to land at 100 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oddGap>\n/\\ tested = TRUE\n/\\ result = "100.5"\n/\\ expected = "100"',
+    states: 2,
+    model:
+      'import { getViewportForBounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction fit(width: number, left: number) {\n  const view = getViewportForBounds({x: 0, y: 0, width, height: 50}, 100, 100, 0.5, 2, {left});\n  tested = true;\n  result = String(view.x + width * view.zoom);\n  expected = "100";\n}\n\nexport const oddGap = () => { fit(99, 1); };\nexport const evenGap = () => { fit(98, 2); };\nexport const rightEdgeFits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/system/src/utils/general.ts b/packages/system/src/utils/general.ts\nindex a16c63a..6c72932 100644\n--- a/packages/system/src/utils/general.ts\n+++ b/packages/system/src/utils/general.ts\n@@ -296,10 +296,10 @@ function calculateAppliedPaddings(bounds: Rect, x: number, y: number, zoom: numb\n   const bottom = height - boundBottom;\n \n   return {\n-    left: Math.floor(left),\n-    top: Math.floor(top),\n-    right: Math.floor(right),\n-    bottom: Math.floor(bottom),\n+    left,\n+    top,\n+    right,\n+    bottom,\n   };\n }\n \n",
+  },
+  {
+    name: "@xyflow/system",
+    dependencies: ["d3-drag@3.0.1", "d3-interpolate@3.0.2", "d3-selection@3.0.1", "d3-zoom@3.0.1"],
+    bundle: "browser",
+    version: "1.0.2",
+    slug: "xyflow-stepped-edge-label-offset",
+    file: "packages/system/src/utils/edges/smoothstep-edge.ts",
+    line: 216,
+    project: "xyflow",
+    title: "xyflow reported a label offset of 100 for a step 60 pixels below the source",
+    summary:
+      "`getSmoothStepPath({ sourceX: 0, sourceY: 0, targetX: 100, targetY: 200, stepPosition: 0.25 })` placed the label at (50,60) but returned `offsetY` of `100`. The vertical distance from the source is `60`.",
+    example:
+      "A diagram editor can use the edge offsets to place a label relative to its source. The [stepped path documentation](https://github.com/xyflow/xyflow/blob/fc211d90dcdf7cf41d5380d568c09343cd34a4d4/packages/system/src/utils/edges/smoothstep-edge.ts#L240-L254) defines those offsets as the absolute differences between the source and label coordinates. With 20 pixels at each end, the step sits a quarter of the way along the remaining 160 pixels. Using the reported offset places the label 40 pixels below that step.",
+    cause:
+      "The function computed offsets by taking half the difference between endpoints before routing the edge. Moving the bend changed the label position without changing those offsets. The patch computes both differences from the final label coordinates.",
+    action: "quarterStep()",
+    observation: "result",
+    actual: "60/100",
+    expected: "60/60",
+    invariant: "labelOffset",
+    property:
+      "`quarterStep` and `middleStep` route edges of different heights so the label stays at y = 60. `labelOffset` requires both the label height and the vertical offset from y = 0 to equal 60.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <quarterStep>\n/\\ tested = TRUE\n/\\ result = "60/100"\n/\\ expected = "60/60"',
+    states: 2,
+    model:
+      'import { getSmoothStepPath } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction route(targetY: number, stepPosition: number) {\n  const edge = getSmoothStepPath({sourceX: 0, sourceY: 0, targetX: 100, targetY, stepPosition});\n  tested = true;\n  result = String(edge[2]) + "/" + String(edge[4]);\n  expected = "60/60";\n}\n\nexport const quarterStep = () => { route(200, 0.25); };\nexport const middleStep = () => { route(120, 0.5); };\nexport const labelOffset = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/system/src/utils/edges/smoothstep-edge.ts b/packages/system/src/utils/edges/smoothstep-edge.ts\nindex 613782f..6fa2fc6 100644\n--- a/packages/system/src/utils/edges/smoothstep-edge.ts\n+++ b/packages/system/src/utils/edges/smoothstep-edge.ts\n@@ -1,4 +1,3 @@\n-import { getEdgeCenter } from './general';\n import { Position, type XYPosition } from '../../types';\n \n export interface GetSmoothStepPathParams {\n@@ -101,13 +100,6 @@ function getPoints({\n   const sourceGapOffset = { x: 0, y: 0 };\n   const targetGapOffset = { x: 0, y: 0 };\n \n-  const [, , defaultOffsetX, defaultOffsetY] = getEdgeCenter({\n-    sourceX: source.x,\n-    sourceY: source.y,\n-    targetX: target.x,\n-    targetY: target.y,\n-  });\n-\n   // opposite handle positions, default case\n   if (sourceDir[dirAccessor] * targetDir[dirAccessor] === -1) {\n     if (dirAccessor === 'x') {\n@@ -213,7 +205,7 @@ function getPoints({\n     pathPoints.push(point);\n   }\n \n-  return [pathPoints, centerX, centerY, defaultOffsetX, defaultOffsetY];\n+  return [pathPoints, centerX, centerY, Math.abs(centerX - source.x), Math.abs(centerY - source.y)];\n }\n \n function getBend(a: XYPosition, b: XYPosition, c: XYPosition, size: number): string {\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -256363,6 +256676,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_30,
   ...STUDIES_31,
   ...STUDIES_32,
+  ...STUDIES_33,
   {
     name: "iconv-lite",
     version: "0.7.3",
