@@ -245847,6 +245847,1009 @@ const STUDIES_18: NpmStudy[] = [
   },
 ];
 
+const STUDIES_19: NpmStudy[] = [
+  {
+    name: "astring",
+    version: "1.9.0",
+    slug: "astring-dynamic-import-options",
+    file: "src/astring.js",
+    line: 603,
+    project: "Astring",
+    title: "generate dropped the second argument of a dynamic import",
+    summary:
+      '`generate` returned `import("./data.json");` for the tree of `import("./data.json", {with: {type: "json"}});`. The import attributes are gone, so the JSON import fails to load.',
+    example:
+      'Node and browsers need `with: {type: "json"}` to load a JSON module. Acorn and Meriyah put the second argument of `import()` in `options`. Astring prints the first argument and no more. Code that loaded JSON before it went through Astring then fails at run time, because the `import()` promise rejects. Version 1.9.0 added import attributes for static `import` and `export` and left `import()` out.',
+    cause:
+      "The `ImportExpression` generator writes `node.source` and the closing parenthesis. It never reads `node.options`. The patch writes a comma and the options expression when `options` is set.",
+    action: "checkImportOptions()",
+    observation: "code",
+    actual: 'import("./data.json");',
+    expected: 'import("./data.json", {\n  with: {\n    type: "json"\n  }\n});',
+    invariant: "keepsImportOptions",
+    property:
+      '`checkImportOptions` generates code for the tree Acorn builds from `import("./data.json", {with: {type: "json"}});` and stores it. `checkPlainImport` does the same for `import("./data.json");`. `keepsImportOptions` requires the first output to have the options object and the second to stay as it is.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ code = ""\n/\\ plainCode = ""\n\nState 2: <checkImportOptions>\n/\\ tested = TRUE\n/\\ code = "import(\\"./data.json\\");"\n/\\ plainCode = ""',
+    states: 4,
+    model:
+      'import { generate } from "./package/src/astring.js";\n\nconst property = (name: string, value: object) => ({\n  type: "Property",\n  method: false,\n  shorthand: false,\n  computed: false,\n  key: { type: "Identifier", name },\n  value,\n  kind: "init",\n});\n\nconst makeImport = (options: object | null) => ({\n  type: "Program",\n  sourceType: "module",\n  body: [\n    {\n      type: "ExpressionStatement",\n      expression: {\n        type: "ImportExpression",\n        source: { type: "Literal", value: "./data.json", raw: \'"./data.json"\' },\n        options,\n      },\n    },\n  ],\n});\n\nlet tested = false;\nlet code = "";\nlet plainCode = "";\n\nexport const checkImportOptions = () => {\n  tested = true;\n  code = generate(\n    makeImport({\n      type: "ObjectExpression",\n      properties: [\n        property("with", {\n          type: "ObjectExpression",\n          properties: [property("type", { type: "Literal", value: "json", raw: \'"json"\' })],\n        }),\n      ],\n    }),\n  ).trim();\n};\n\nexport const checkPlainImport = () => {\n  plainCode = generate(makeImport(null)).trim();\n};\n\nexport const keepsImportOptions = () =>\n  (!tested || code === \'import("./data.json", {\\n  with: {\\n    type: "json"\\n  }\\n});\') &&\n  (plainCode === "" || plainCode === \'import("./data.json");\');',
+    patch:
+      "diff --git a/src/astring.js b/src/astring.js\nindex 974b2ab..ba4e00f 100644\n--- a/src/astring.js\n+++ b/src/astring.js\n@@ -603,6 +603,10 @@ export const GENERATOR = {\n   ImportExpression(node, state) {\n     state.write('import(')\n     this[node.source.type](node.source, state)\n+    if (node.options != null) {\n+      state.write(', ')\n+      this[node.options.type](node.options, state)\n+    }\n     state.write(')')\n   },\n   ExportDefaultDeclaration(node, state) {\n",
+  },
+  {
+    name: "astring",
+    version: "1.9.0",
+    slug: "astring-optional-chain-parentheses",
+    file: "src/astring.js",
+    line: 1032,
+    project: "Astring",
+    title: "generate dropped the parentheses that end an optional chain",
+    summary:
+      "`generate` returned `a?.b.c;` for the tree of `(a?.b).c;`. The first expression gives undefined when `a` is null. The source throws a TypeError.",
+    example:
+      "A tool that parses `(a?.b).c` with Acorn and prints it with Astring gets `a?.b.c`. The property read `.c` joins the optional chain and the null check now covers it. `(a?.b)()` becomes `a?.b()` the same way. `new (a?.b)()` becomes `new a?.b()`, which is a syntax error. The ESTree spec lists `(a?.b).c` and `a?.b.c` as two different trees. Open upstream PR: https://github.com/davidbonnet/astring/pull/739",
+    cause:
+      "`MemberExpression`, `CallExpression` and `NewExpression` wrap their object or callee in parentheses only when its precedence is lower. `ChainExpression` has precedence 19, the same as the three, so a chain in that position is printed bare. The patch adds parentheses when the object or callee is a `ChainExpression`.",
+    action: "checkClosedChain()",
+    observation: "code",
+    actual: "a?.b.c;",
+    expected: "(a?.b).c;",
+    invariant: "keepsChainBoundary",
+    property:
+      "`checkClosedChain` generates code for the tree Acorn builds from `(a?.b).c;` and stores it. `checkOpenChain` does the same for the tree of `a?.b.c;`. `keepsChainBoundary` requires `(a?.b).c;` for the first and `a?.b.c;` for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ code = ""\n/\\ openCode = ""\n\nState 2: <checkClosedChain>\n/\\ tested = TRUE\n/\\ code = "a?.b.c;"\n/\\ openCode = ""',
+    states: 4,
+    model:
+      'import { generate } from "./package/src/astring.js";\n\nconst identifier = (name: string) => ({ type: "Identifier", name });\n\nconst member = (object: object, name: string, optional: boolean) => ({\n  type: "MemberExpression",\n  object,\n  property: identifier(name),\n  computed: false,\n  optional,\n});\n\nconst statement = (expression: object) => ({\n  type: "Program",\n  sourceType: "script",\n  body: [{ type: "ExpressionStatement", expression }],\n});\n\nlet tested = false;\nlet code = "";\nlet openCode = "";\n\nexport const checkClosedChain = () => {\n  tested = true;\n  code = generate(\n    statement(\n      member({ type: "ChainExpression", expression: member(identifier("a"), "b", true) }, "c", false),\n    ),\n  ).trim();\n};\n\nexport const checkOpenChain = () => {\n  openCode = generate(\n    statement({\n      type: "ChainExpression",\n      expression: member(member(identifier("a"), "b", true), "c", false),\n    }),\n  ).trim();\n};\n\nexport const keepsChainBoundary = () =>\n  (!tested || code === "(a?.b).c;") && (openCode === "" || openCode === "a?.b.c;");',
+    patch:
+      "diff --git a/src/astring.js b/src/astring.js\nindex 974b2ab..a104fde 100644\n--- a/src/astring.js\n+++ b/src/astring.js\n@@ -998,6 +998,7 @@ export const GENERATOR = {\n     if (\n       precedence === NEEDS_PARENTHESES ||\n       precedence < state.expressionsPrecedence.CallExpression ||\n+      node.callee.type === 'ChainExpression' ||\n       hasCallExpression(node.callee)\n     ) {\n       state.write('(')\n@@ -1012,7 +1013,8 @@ export const GENERATOR = {\n     const precedence = state.expressionsPrecedence[node.callee.type]\n     if (\n       precedence === NEEDS_PARENTHESES ||\n-      precedence < state.expressionsPrecedence.CallExpression\n+      precedence < state.expressionsPrecedence.CallExpression ||\n+      node.callee.type === 'ChainExpression'\n     ) {\n       state.write('(')\n       this[node.callee.type](node.callee, state)\n@@ -1032,7 +1034,8 @@ export const GENERATOR = {\n     const precedence = state.expressionsPrecedence[node.object.type]\n     if (\n       precedence === NEEDS_PARENTHESES ||\n-      precedence < state.expressionsPrecedence.MemberExpression\n+      precedence < state.expressionsPrecedence.MemberExpression ||\n+      node.object.type === 'ChainExpression'\n     ) {\n       state.write('(')\n       this[node.object.type](node.object, state)\n",
+  },
+  {
+    name: "astring",
+    version: "1.9.0",
+    slug: "astring-string-export-name",
+    file: "src/astring.js",
+    line: 570,
+    project: "Astring",
+    title: "generate wrote undefined for an import or export name that is a string",
+    summary:
+      '`generate` returned `import {undefined as value} from "m";` for the tree of `import {"my-name" as value} from "m";`. The output imports a binding named `undefined`, which the module does not export.',
+    example:
+      'ES2022 lets a module name its exports with any string, as in `export * as "my-name" from "m"`. The feature exists for WebAssembly interop, where export names can be any string. Astring prints the word `undefined` in place of each string name. `export {"a-b" as "c-d"} from "m"` becomes `export {undefined} from "m";` and `export * as "my-name" from "m"` becomes `export * as undefined from "m";`. Upstream issue: https://github.com/davidbonnet/astring/issues/713',
+    cause:
+      "The `ImportDeclaration`, `ExportNamedDeclaration` and `ExportAllDeclaration` generators read `.name` from each specifier name. ESTree allows a string `Literal` there, and a `Literal` has no `name`. The patch reads the name through one helper that returns the literal's source text when the node is a `Literal`.",
+    action: "checkStringName()",
+    observation: "code",
+    actual: 'import {undefined as value} from "m";',
+    expected: 'import {"my-name" as value} from "m";',
+    invariant: "keepsImportedName",
+    property:
+      '`checkStringName` generates code for the tree Acorn builds from `import {"my-name" as value} from "m";` and stores it. `checkIdentifierName` does the same for `import {name as value} from "m";`. `keepsImportedName` requires each output to equal its source.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ code = ""\n/\\ identifierCode = ""\n\nState 2: <checkStringName>\n/\\ tested = TRUE\n/\\ code = "import {undefined as value} from \\"m\\";"\n/\\ identifierCode = ""',
+    states: 4,
+    model:
+      'import { generate } from "./package/src/astring.js";\n\nconst makeImport = (imported: object) => ({\n  type: "Program",\n  sourceType: "module",\n  body: [\n    {\n      type: "ImportDeclaration",\n      specifiers: [\n        { type: "ImportSpecifier", imported, local: { type: "Identifier", name: "value" } },\n      ],\n      source: { type: "Literal", value: "m", raw: \'"m"\' },\n      attributes: [],\n    },\n  ],\n});\n\nlet tested = false;\nlet code = "";\nlet identifierCode = "";\n\nexport const checkStringName = () => {\n  tested = true;\n  code = generate(makeImport({ type: "Literal", value: "my-name", raw: \'"my-name"\' })).trim();\n};\n\nexport const checkIdentifierName = () => {\n  identifierCode = generate(makeImport({ type: "Identifier", name: "name" })).trim();\n};\n\nexport const keepsImportedName = () =>\n  (!tested || code === \'import {"my-name" as value} from "m";\') &&\n  (identifierCode === "" || identifierCode === \'import {name as value} from "m";\');',
+    patch:
+      "diff --git a/src/astring.js b/src/astring.js\nindex 974b2ab..fcdae85 100644\n--- a/src/astring.js\n+++ b/src/astring.js\n@@ -205,6 +205,16 @@ function formatComments(state, comments, indent, lineEnd) {\n   }\n }\n \n+function getModuleExportName(node) {\n+  /*\n+  Returns the source text of a module export name, which is an identifier or a string literal.\n+  */\n+  if (node.type[0] !== 'L') {\n+    return node.name\n+  }\n+  return node.raw != null ? node.raw : stringify(node.value)\n+}\n+\n function hasCallExpression(node) {\n   /*\n   Returns `true` if the provided `node` contains a call expression and `false` otherwise.\n@@ -567,7 +577,7 @@ export const GENERATOR = {\n         state.write('{')\n         for (;;) {\n           const specifier = specifiers[i]\n-          const { name } = specifier.imported\n+          const name = getModuleExportName(specifier.imported)\n           state.write(name, specifier)\n           if (name !== specifier.local.name) {\n             state.write(' as ' + specifier.local.name)\n@@ -627,10 +637,11 @@ export const GENERATOR = {\n       if (length > 0) {\n         for (let i = 0; ; ) {\n           const specifier = specifiers[i]\n-          const { name } = specifier.local\n+          const name = getModuleExportName(specifier.local)\n+          const exportedName = getModuleExportName(specifier.exported)\n           state.write(name, specifier)\n-          if (name !== specifier.exported.name) {\n-            state.write(' as ' + specifier.exported.name)\n+          if (name !== exportedName) {\n+            state.write(' as ' + exportedName)\n           }\n           if (++i < length) {\n             state.write(', ')\n@@ -660,7 +671,7 @@ export const GENERATOR = {\n   },\n   ExportAllDeclaration(node, state) {\n     if (node.exported != null) {\n-      state.write('export * as ' + node.exported.name + ' from ')\n+      state.write('export * as ' + getModuleExportName(node.exported) + ' from ')\n     } else {\n       state.write('export * from ')\n     }\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-bellman-ford-throws-on-negative-cycle-through-root",
+    file: "src/collection/algorithms/bellman-ford.mjs",
+    line: 158,
+    project: "Cytoscape.js",
+    title:
+      "bellmanFord threw a TypeError instead of reporting a negative weight cycle through the root",
+    summary:
+      'On the directed cycle c to a, b to c, a to b with weights 1, 1 and -3, `eles.bellmanFord({ root: "#a", directed: true, weight })` threw "Cannot read properties of null (reading \'id\')". The cycle has weight -1, so the call should return `hasNegativeWeightCycle: true` and the cycle.',
+    example:
+      'A caller runs `eles.bellmanFord()` with weights that may be negative and reads `hasNegativeWeightCycle`. For some graphs with a negative cycle the call throws a TypeError before it returns. The docs list `hasNegativeWeightCycle` and `negativeWeightCycles` as results and say the algorithm "is good at detecting negative weight cycles": https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/collection/bellmanFord.md#L16-L27',
+    cause:
+      "After the relaxation rounds the function finds an edge that still relaxes and walks predecessor links back from its source to collect the cycle. When the walk reaches the root, the root has no predecessor yet, so the loop pushes a null edge and a null node and later calls `id()` on null. The fix stops the walk at a missing predecessor and closes the cycle over the edge that still relaxes. Walks that already closed are not changed.",
+    action: "cheapenFirstEdge()",
+    observation: "cyclesFound",
+    actual: -1,
+    expected: 1,
+    invariant: "negativeCycleIsReported",
+    property:
+      "The graph is the directed cycle a to b to c to a with weight 1 on each edge. `cheapenFirstEdge` and `cheapenSecondEdge` set a weight to -3, the two reset actions set it back to 1, and the model keeps the cycle weight. After each step the model runs `bellmanFord` from a and stores the number of negative cycles, or -1 when the call throws. `negativeCycleIsReported` requires 1 when the cycle weight is negative and 0 otherwise.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ cycleWeight = 3\n/\\ cyclesFound = 0\n\nState 2: <cheapenFirstEdge>\n/\\ cycleWeight = -1\n/\\ cyclesFound = -1",
+    states: 5,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "ca", source: "c", target: "a", weight: 1 } },\n    { data: { id: "bc", source: "b", target: "c", weight: 1 } },\n    { data: { id: "ab", source: "a", target: "b", weight: 1 } },\n  ],\n});\nlet cycleWeight = 3;\nlet cyclesFound = 0;\n\nconst search = () => {\n  cycleWeight = cy.getElementById("ab").data("weight") + cy.getElementById("bc").data("weight") + 1;\n  try {\n    const result = cy.elements().bellmanFord({ root: "#a", directed: true, weight: (edge) => edge.data("weight") });\n    cyclesFound = result.negativeWeightCycles.length;\n  } catch {\n    cyclesFound = -1;\n  }\n};\n\nexport const cheapenFirstEdge = () => {\n  cy.getElementById("ab").data("weight", -3);\n  search();\n};\n\nexport const cheapenSecondEdge = () => {\n  cy.getElementById("bc").data("weight", -3);\n  search();\n};\n\nexport const resetFirstEdge = () => {\n  cy.getElementById("ab").data("weight", 1);\n  search();\n};\n\nexport const resetSecondEdge = () => {\n  cy.getElementById("bc").data("weight", 1);\n  search();\n};\n\nexport const negativeCycleIsReported = () => cyclesFound === (cycleWeight < 0 ? 1 : 0);\n',
+    patch:
+      "diff --git a/src/collection/algorithms/bellman-ford.mjs b/src/collection/algorithms/bellman-ford.mjs\nindex fb5a961..371a6b3 100644\n--- a/src/collection/algorithms/bellman-ford.mjs\n+++ b/src/collection/algorithms/bellman-ford.mjs\n@@ -156,12 +156,23 @@ let elesfn = ({\n               cycle.push(getInfo(start).edge);\n \n               let node = getInfo(start).pred;\n-              while( cycle.indexOf(node) === -1 ){\n+              while( node != null && cycle.indexOf(node) === -1 ){\n                 cycle.push(node);\n                 cycle.push(getInfo(node).edge);\n                 node = getInfo(node).pred;\n               }\n-              cycle = cycle.slice(cycle.indexOf(node));\n+\n+              if( node == null ){\n+                // the walk ran back to the root, so the cycle closes over the edge that still relaxes\n+                const relaxedIndex = cycle.indexOf(start === src ? tgt : src);\n+\n+                if( relaxedIndex === -1 ){ continue; }\n+\n+                cycle = cycle.slice(0, relaxedIndex + 1);\n+                cycle.push(edge);\n+              } else {\n+                cycle = cycle.slice(cycle.indexOf(node));\n+              }\n \n               let smallestId = cycle[0].id();\n               let smallestIndex = 0;\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-closeness-normalized-throws-on-boundary-edge",
+    file: "src/collection/algorithms/floyd-warshall.mjs",
+    line: 52,
+    project: "Cytoscape.js",
+    title:
+      "closenessCentralityNormalized threw a TypeError when the collection held an edge to a node outside it",
+    summary:
+      'On the graph a, b, c with edges a-b and b-c, `cy.elements().not("#a").closenessCentralityNormalized()` threw "Cannot read properties of undefined (reading \'index\')". The collection still holds the edge a-b, and node a is not in it.',
+    example:
+      'A caller drops some nodes from a collection, for example with `cy.elements().not("#a")` or a node filter, and asks for normalised closeness. The edges of the dropped nodes stay in the collection, and the call throws a TypeError. `eles.floydWarshall()` throws the same way, and `eles.closenessCentrality({ root })` on the same collection returns a value. The docs say: "Considering only the elements in the calling collection, calculate the closeness centrality of the nodes." https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L3409',
+    cause:
+      "`closenessCentralityNormalized` calls `floydWarshall`, which looks up the matrix index of both endpoints of every edge in the collection. `nodes.indexOf` dereferences a missing map entry when an endpoint is not among the collection's nodes. The fix skips an edge when one of its endpoints is outside the collection, as kruskal and hierholzer do.",
+    action: "excludeA()",
+    observation: "closenessOfB",
+    actual: -1,
+    expected: 1,
+    invariant: "middleNodeIsClosest",
+    property:
+      "The graph is a, b, c with edges a-b and b-c. `excludeA`, `includeA`, `excludeC` and `includeC` choose which end nodes the analysed collection leaves out, and at most one is left out. After each step the model reads the normalised closeness of b, or -1 when the call throws. `middleNodeIsClosest` requires 1, because b always keeps a neighbour.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ isAExcluded = FALSE\n/\\ isCExcluded = FALSE\n/\\ closenessOfB = 1\n\nState 2: <excludeA>\n/\\ isAExcluded = TRUE\n/\\ isCExcluded = FALSE\n/\\ closenessOfB = -1",
+    states: 4,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "ab", source: "a", target: "b" } },\n    { data: { id: "bc", source: "b", target: "c" } },\n  ],\n});\nlet isAExcluded = false;\nlet isCExcluded = false;\nlet closenessOfB = 1;\n\nconst measure = () => {\n  const withoutA = isAExcluded ? cy.elements().not("#a") : cy.elements();\n  const analysed = isCExcluded ? withoutA.not("#c") : withoutA;\n  try {\n    closenessOfB = analysed.closenessCentralityNormalized().closeness("#b");\n  } catch {\n    closenessOfB = -1;\n  }\n};\n\nexport const excludeA = () => {\n  if (isCExcluded) return;\n  isAExcluded = true;\n  measure();\n};\n\nexport const includeA = () => {\n  isAExcluded = false;\n  measure();\n};\n\nexport const excludeC = () => {\n  if (isAExcluded) return;\n  isCExcluded = true;\n  measure();\n};\n\nexport const includeC = () => {\n  isCExcluded = false;\n  measure();\n};\n\nexport const middleNodeIsClosest = () => closenessOfB === 1;\n',
+    patch:
+      "diff --git a/src/collection/algorithms/floyd-warshall.mjs b/src/collection/algorithms/floyd-warshall.mjs\nindex fd75e0f..cb8eb01 100644\n--- a/src/collection/algorithms/floyd-warshall.mjs\n+++ b/src/collection/algorithms/floyd-warshall.mjs\n@@ -49,6 +49,9 @@ let elesfn = ({\n \n       if( src === tgt ){ continue; } // exclude loops\n \n+      // exclude edges that leave the collection\n+      if( !nodes.hasElementWithId( src.id() ) || !nodes.hasElementWithId( tgt.id() ) ){ continue; }\n+\n       let s = indexOf( src );\n       let t = indexOf( tgt );\n       let st = s * N + t; // source to target index\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-tsc-components-include-excluded-edges",
+    file: "src/collection/algorithms/tarjan-strongly-connected.mjs",
+    line: 47,
+    project: "Cytoscape.js",
+    title:
+      "tarjanStronglyConnected put edges from outside the calling collection into its components",
+    summary:
+      "With edges a to b and b to a in the collection and a third edge a to b left out of it, `eles.tarjanStronglyConnected()` returned a component that contained the left-out edge.",
+    example:
+      'A caller filters some edges out and runs `eles.tarjanStronglyConnected()` on the rest. Each returned component holds every graph edge between its nodes, also the ones the caller filtered out. Code that styles or removes the component then touches edges the caller excluded. The docs say: "this function identifies strongly connected components only within the subset of the graph in the calling collection." https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/collection/tarjanStronglyConnected.md#L3',
+    cause:
+      "The search follows only edges of the calling collection, but it builds each component with `componentNodes.edgesWith(componentNodes)`, which reads every edge of the graph. It also follows a collection edge to a target node that is not in the collection. The fix intersects the component edges with the calling collection and skips targets outside it.",
+    action: "addDraftEdge()",
+    observation: "outside",
+    actual: 1,
+    expected: 0,
+    invariant: "componentsStayInside",
+    property:
+      "The graph starts with nodes a and b and the edges a to b and b to a. `addDraftEdge` adds an edge marked as a draft, `addEdge` adds a normal edge and `removeReturnEdge` removes b to a. After each step the model runs `tarjanStronglyConnected` on the elements that are not drafts and counts the component elements that are not in that collection. `componentsStayInside` requires the count to be 0.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ steps = 0\n/\\ analysed = 4\n/\\ outside = 0\n\nState 2: <addDraftEdge>\n/\\ steps = 1\n/\\ analysed = 4\n/\\ outside = 1",
+    states: 13,
+    model:
+      'import "node:path";\n\nconst hostConsole = console;\nObject.defineProperty(globalThis, "console", {\n  value: { warn: () => {}, error: () => {}, trace: () => {}, log: (text: string) => hostConsole.log(text) },\n  configurable: true,\n  writable: true,\n});\nconst cytoscape = (await import("./module.js")).default;\n\nconst cy = cytoscape({\n  headless: true,\n  elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "ab", source: "a", target: "b" } },\n    { data: { id: "ba", source: "b", target: "a" } },\n  ],\n});\nlet steps = 0;\nlet analysed = 4;\nlet outside = 0;\n\nconst analyse = () => {\n  steps += 1;\n  const kept = cy.elements().filter((ele) => !ele.data("draft"));\n  const result = kept.tarjanStronglyConnected();\n  analysed = kept.length;\n  outside = 0;\n  for (const component of result.components) outside += component.difference(kept).length;\n};\n\nexport const addDraftEdge = () => {\n  if (steps >= 2) return;\n  cy.add({ data: { id: "draft" + steps, source: "a", target: "b", draft: true } });\n  analyse();\n};\n\nexport const addEdge = () => {\n  if (steps >= 2) return;\n  cy.add({ data: { id: "edge" + steps, source: "b", target: "a" } });\n  analyse();\n};\n\nexport const removeReturnEdge = () => {\n  if (steps >= 2) return;\n  cy.remove("#ba");\n  analyse();\n};\n\nexport const componentsStayInside = () => outside === 0;\n',
+    patch:
+      "diff --git a/src/collection/algorithms/tarjan-strongly-connected.mjs b/src/collection/algorithms/tarjan-strongly-connected.mjs\nindex 1fc1acd..4c914bc 100644\n--- a/src/collection/algorithms/tarjan-strongly-connected.mjs\n+++ b/src/collection/algorithms/tarjan-strongly-connected.mjs\n@@ -21,7 +21,7 @@ let tarjanStronglyConnected = function() {\n \n     connectedEdges.forEach(edge => {\n       let targetNodeId = edge.target().id();\n-      if (targetNodeId !== sourceNodeId) {\n+      if (targetNodeId !== sourceNodeId && eles.hasElementWithId(targetNodeId)) {\n         if (!(targetNodeId in nodes)) {\n           stronglyConnectedSearch(targetNodeId);\n         }\n@@ -44,7 +44,7 @@ let tarjanStronglyConnected = function() {\n         }\n       }\n \n-      let componentEdges = componentNodes.edgesWith(componentNodes);\n+      let componentEdges = componentNodes.edgesWith(componentNodes).intersection(eles);\n       let component = componentNodes.merge(componentEdges);\n       components.push(component);\n       cut = cut.difference(component);\n",
+  },
+  {
+    name: "is-reference",
+    version: "3.0.3",
+    slug: "is-reference-export-all-name",
+    file: "src/index.js",
+    line: 49,
+    project: "is-reference",
+    title: "is_reference called the name in `export * as name` a reference",
+    summary:
+      "`is_reference(node, parent)` returned `true` for the identifier `foo` in `export * as foo from 'x'`. `foo` there is an export name. It refers to no variable.",
+    example:
+      "The README says `foo` is not a reference in `export { x as foo }`. In `export * as foo from 'x'` the same kind of name got `true`. A tool that collects references with this function, such as a plugin that injects imports for free variables, treats the export name as a use of a variable `foo`. The key of an import attribute, `type` in `import data from './data.json' with { type: 'json' }`, got `true` the same way.",
+    cause:
+      "The function decides by the type of the parent node. It has cases for `ExportSpecifier`, `Property`, labels and others, and the default case returns true. `ExportAllDeclaration` and `ImportAttribute` have no case. The patch adds both and returns false.",
+    action: "checkExportAllName()",
+    observation: "exportAllName",
+    actual: "true",
+    expected: "false",
+    invariant: "exportNamesAreNotReferences",
+    property:
+      "`checkExportAllName` asks about `foo` in the tree of `export * as foo from 'x'` and stores the answer as text. `checkExportAsName` asks about `foo` in `export { bar as foo }`, the upstream test case. `checkExportedLocal` asks about `bar` in the same statement. `exportNamesAreNotReferences` requires false, false and true.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ exportAllName = ""\n/\\ exportAsName = ""\n/\\ exportedLocal = ""\n\nState 2: <checkExportAllName>\n/\\ tested = TRUE\n/\\ exportAllName = "true"\n/\\ exportAsName = ""\n/\\ exportedLocal = ""',
+    states: 8,
+    model:
+      'import isReference from "./package/src/index.js";\n\nconst identifier = (name: string) => ({ type: "Identifier", name });\n\nconst exportAll = {\n  type: "ExportAllDeclaration",\n  exported: identifier("foo"),\n  source: { type: "Literal", value: "x", raw: "\'x\'" },\n  attributes: [],\n};\n\nconst exportSpecifier = {\n  type: "ExportSpecifier",\n  local: identifier("bar"),\n  exported: identifier("foo"),\n};\n\nlet tested = false;\nlet exportAllName = "";\nlet exportAsName = "";\nlet exportedLocal = "";\n\nexport const checkExportAllName = () => {\n  tested = true;\n  exportAllName = String(isReference(exportAll.exported, exportAll));\n};\n\nexport const checkExportAsName = () => {\n  exportAsName = String(isReference(exportSpecifier.exported, exportSpecifier));\n};\n\nexport const checkExportedLocal = () => {\n  exportedLocal = String(isReference(exportSpecifier.local, exportSpecifier));\n};\n\nexport const exportNamesAreNotReferences = () =>\n  (!tested || exportAllName === "false") &&\n  (exportAsName === "" || exportAsName === "false") &&\n  (exportedLocal === "" || exportedLocal === "true");',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex 23f8714..9d89bac 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -45,6 +45,12 @@ export default function is_reference(node, parent) {\n \t\tcase 'ContinueStatement':\n \t\t\treturn false;\n \n+\t\t// disregard the `foo` in `export * as foo from 'x'` and\n+\t\t// the `type` in `import x from 'y' with { type: 'json' }`\n+\t\tcase 'ExportAllDeclaration':\n+\t\tcase 'ImportAttribute':\n+\t\t\treturn false;\n+\n \t\tdefault:\n \t\t\treturn true;\n \t}\n",
+  },
+  {
+    name: "jsonc-parser",
+    bundle: "node",
+    entry: "src/main.ts",
+    version: "3.3.1",
+    slug: "jsonc-parser-format-undefined-at-200-indent",
+    file: "src/impl/format.ts",
+    line: 62,
+    project: "jsonc-parser",
+    title: "format returned an edit with no content for a line indented by 200 characters",
+    summary:
+      "Formatting 50 nested arrays with `{ tabSize: 4, insertSpaces: true }` returned one edit whose `content` is undefined. `applyEdits` then wrote the text `undefined` into the document: the innermost line became `[undefined1`.",
+    example:
+      "The line that needs 200 characters of indent gets `content: undefined` in place of a line break and spaces. That is nesting level 50 with a tab size of 4, level 100 with a tab size of 2 and level 200 with tabs. `applyEdits` pastes the word `undefined` there, so the formatted file is no longer JSON. Adding a second item to that innermost array with `modify` and the same formatting options throws `Cannot read properties of undefined (reading 'length')`. The `Edit` type declares `content: string` (https://github.com/microsoft/node-jsonc-parser/blob/3c9b4203d663061d87d4d34dd0004690aef94db5/src/main.ts#L310-L326). A user hit this in the JSON language server: https://github.com/microsoft/vscode-json-languageservice/issues/262",
+    cause:
+      "`newLinesAndIndent` reads line breaks with indentation from a cache of 200 strings, indexes 0 to 199. It builds the string itself only when the indent is greater than 200, so an indent of exactly 200 reads index 200 and gets undefined. The patch changes `>` to `>=`.",
+    action: "checkFiftyLevels()",
+    observation: "innermostLine",
+    actual: "[undefined1",
+    expected: "1",
+    invariant: "innermostItemHasOwnLine",
+    property:
+      "`checkFiftyLevels` formats 50 nested arrays around the number 1 with a tab size of 4, applies the edits and stores the trimmed line that holds the 1. `checkFortyNineLevels` does the same with 49 arrays. `innermostItemHasOwnLine` requires `1`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ innermostLine = ""\n\nState 2: <checkFiftyLevels>\n/\\ tested = TRUE\n/\\ innermostLine = "[undefined1"',
+    states: 2,
+    model:
+      'import { applyEdits, format } from "./module.js";\n\nlet tested = false;\nlet innermostLine = "";\n\nconst formatNestedArrays = (depth: number) => {\n  const source = "[".repeat(depth) + "1" + "]".repeat(depth);\n  const formatted = applyEdits(source, format(source, undefined, { tabSize: 4, insertSpaces: true }));\n  return (formatted.split("\\n").find((line) => line.includes("1")) ?? "").trim();\n};\n\nexport const checkFiftyLevels = () => {\n  tested = true;\n  innermostLine = formatNestedArrays(50);\n};\n\nexport const checkFortyNineLevels = () => {\n  tested = true;\n  innermostLine = formatNestedArrays(49);\n};\n\nexport const innermostItemHasOwnLine = () => !tested || innermostLine === "1";\n',
+    patch:
+      "diff --git a/src/impl/format.ts b/src/impl/format.ts\nindex 383f2fb..9b4b562 100644\n--- a/src/impl/format.ts\n+++ b/src/impl/format.ts\n@@ -59,7 +59,7 @@ export function format(documentText: string, range: Range | undefined, options:\n \n \t\tconst amountOfSpaces = indentValue.length * (initialIndentLevel + indentLevel);\n \n-\t\tif (!eolFastPathSupported || amountOfSpaces > cachedBreakLinesWithSpaces[indentType][eol as SupportedEOL].length) {\n+\t\tif (!eolFastPathSupported || amountOfSpaces >= cachedBreakLinesWithSpaces[indentType][eol as SupportedEOL].length) {\n \t\t\treturn eol + repeat(indentValue, initialIndentLevel + indentLevel);\n \t\t}\n \n",
+  },
+  {
+    name: "jsonc-parser",
+    bundle: "node",
+    entry: "src/main.ts",
+    version: "3.3.1",
+    slug: "jsonc-parser-remove-only-property-leaves-comma",
+    file: "src/impl/edit.ts",
+    line: 57,
+    project: "jsonc-parser",
+    title:
+      "modify left a lone comma when it removed the only property of an object with a trailing comma",
+    summary:
+      '`modify(\'{"a": 1,}\', ["a"], undefined, {})` produced the text `{,}`. That text has a parse error, also with `allowTrailingComma`.',
+    example:
+      'JSONC files such as editor settings may keep a trailing comma. Removing the last remaining property of such an object leaves the comma behind. With formatting options the result is an open brace, a line with a lone comma and a closing brace. With two properties the result is fine: removing `a` from `{"a": 1,"b": 2,}` gives `{"b": 2,}`. Arrays are handled too: removing the only item of `[1,]` gives `[]`. The docs of `modify` say: "If the value is undefined, the property or item will be removed." (https://github.com/microsoft/node-jsonc-parser/blob/3c9b4203d663061d87d4d34dd0004690aef94db5/src/main.ts#L400-L411). Open fix: https://github.com/microsoft/node-jsonc-parser/pull/147',
+    cause:
+      "For the first property `setProperty` removes from the opening brace to the end of the property, or to the start of the next property when there is one. With no next property the comma after it stays. The patch scans past the removed property and removes the next token too when it is a comma.",
+    action: "checkRemoveBeforeTrailingComma()",
+    observation: "text",
+    actual: "{,}",
+    expected: "{}",
+    invariant: "removalLeavesEmptyObject",
+    property:
+      '`checkRemoveBeforeTrailingComma` removes `a` from `{"a": 1,}` and stores the edited text. `checkRemoveWithoutTrailingComma` does the same for `{"a": 1}`. `removalLeavesEmptyObject` requires `{}`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkRemoveBeforeTrailingComma>\n/\\ tested = TRUE\n/\\ text = "{,}"',
+    states: 2,
+    model:
+      'import { applyEdits, modify } from "./module.js";\n\nlet tested = false;\nlet text = "";\n\nconst removeOnlyProperty = (source: string) => applyEdits(source, modify(source, ["a"], undefined, {}));\n\nexport const checkRemoveBeforeTrailingComma = () => {\n  tested = true;\n  text = removeOnlyProperty(\'{"a": 1,}\');\n};\n\nexport const checkRemoveWithoutTrailingComma = () => {\n  tested = true;\n  text = removeOnlyProperty(\'{"a": 1}\');\n};\n\nexport const removalLeavesEmptyObject = () => !tested || text === "{}";\n',
+    patch:
+      "diff --git a/src/impl/edit.ts b/src/impl/edit.ts\nindex e810c6b..b8d4af5 100644\n--- a/src/impl/edit.ts\n+++ b/src/impl/edit.ts\n@@ -4,9 +4,10 @@\n  *--------------------------------------------------------------------------------------------*/\n 'use strict';\n \n-import { Edit, ParseError, Node, JSONPath, Segment, ModificationOptions } from '../main';\n+import { Edit, ParseError, Node, JSONPath, Segment, ModificationOptions, SyntaxKind } from '../main';\n import { format, isEOL } from './format';\n import { parseTree, findNodeAtLocation } from './parser';\n+import { createScanner } from './scanner';\n \n export function removeProperty(text: string, path: JSONPath, options: ModificationOptions): Edit[] {\n \treturn setProperty(text, path, void 0, options);\n@@ -59,6 +60,13 @@ export function setProperty(text: string, originalPath: JSONPath, value: any, op\n \t\t\t\t\t\t// remove the comma of the next node\n \t\t\t\t\t\tlet next = parent.children[1];\n \t\t\t\t\t\tremoveEnd = next.offset;\n+\t\t\t\t\t} else {\n+\t\t\t\t\t\t// remove the trailing comma of the only property\n+\t\t\t\t\t\tconst scanner = createScanner(text, true);\n+\t\t\t\t\t\tscanner.setPosition(removeEnd);\n+\t\t\t\t\t\tif (scanner.scan() === SyntaxKind.CommaToken) {\n+\t\t\t\t\t\t\tremoveEnd = scanner.getTokenOffset() + scanner.getTokenLength();\n+\t\t\t\t\t\t}\n \t\t\t\t\t}\n \t\t\t\t}\n \t\t\t\treturn withFormatting(text, { offset: removeBegin, length: removeEnd - removeBegin, content: '' }, options);\n",
+  },
+  {
+    name: "jsonc-parser",
+    bundle: "node",
+    entry: "src/main.ts",
+    version: "3.3.1",
+    slug: "jsonc-parser-remove-under-missing-parent-throws",
+    file: "src/impl/edit.ts",
+    line: 39,
+    project: "jsonc-parser",
+    title:
+      "modify threw 'Can not delete in empty document' for a removal under a parent that does not exist",
+    summary:
+      '`modify(\'{"a":1}\', ["b", "c"], undefined, {})` threw `Can not delete in empty document`. The document is not empty, and there is nothing to remove.',
+    example:
+      'Removing `["b"]` from the same text returns no edits, because the property does not exist. One level deeper the call throws. A tool that clears a nested setting such as `["[typescript]", "editor.formatOnSave"]` fails when the section is absent. VS Code carries a copy of this function. Its maintainer, who also maintains this package, changed that copy to return no edits in https://github.com/microsoft/vscode/pull/210025. The docs of `modify`: https://github.com/microsoft/node-jsonc-parser/blob/3c9b4203d663061d87d4d34dd0004690aef94db5/src/main.ts#L400-L411. Open fix here: https://github.com/microsoft/node-jsonc-parser/pull/153',
+    cause:
+      "`setProperty` walks up the path to find the closest parent that exists. For a removal it stops at the first missing parent and falls into the branch for an empty document, which throws. The patch returns no edits when the document has a root value and the path is not empty. A removal in an empty document still throws.",
+    action: "checkRemoveUnderMissingParent()",
+    observation: "outcome",
+    actual: "Can not delete in empty document",
+    expected: "0 edits",
+    invariant: "missingPropertyNeedsNoEdit",
+    property:
+      '`checkRemoveUnderMissingParent` asks `modify` to remove `["b", "c"]` from `{"a":1}` and stores the number of edits or the error message. `checkRemoveMissingProperty` removes `["b"]`. `missingPropertyNeedsNoEdit` requires `0 edits`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ outcome = ""\n\nState 2: <checkRemoveUnderMissingParent>\n/\\ tested = TRUE\n/\\ outcome = "Can not delete in empty document"',
+    states: 2,
+    model:
+      'import { modify } from "./module.js";\n\nlet tested = false;\nlet outcome = "";\n\nconst removeAt = (path: string[]) => {\n  try {\n    return `${modify(\'{"a":1}\', path, undefined, {}).length} edits`;\n  } catch (error) {\n    return error instanceof Error ? error.message : "threw";\n  }\n};\n\nexport const checkRemoveUnderMissingParent = () => {\n  tested = true;\n  outcome = removeAt(["b", "c"]);\n};\n\nexport const checkRemoveMissingProperty = () => {\n  tested = true;\n  outcome = removeAt(["b"]);\n};\n\nexport const missingPropertyNeedsNoEdit = () => !tested || outcome === "0 edits";\n',
+    patch:
+      "diff --git a/src/impl/edit.ts b/src/impl/edit.ts\nindex e810c6b..1af1d06 100644\n--- a/src/impl/edit.ts\n+++ b/src/impl/edit.ts\n@@ -36,6 +36,9 @@ export function setProperty(text: string, originalPath: JSONPath, value: any, op\n \tif (!parent) {\n \t\t// empty document\n \t\tif (value === void 0) { // delete\n+\t\t\tif (root && lastSegment !== void 0) {\n+\t\t\t\treturn []; // the parent does not exist, nothing to do\n+\t\t\t}\n \t\t\tthrow new Error('Can not delete in empty document');\n \t\t}\n \t\treturn withFormatting(text, { offset: root ? root.offset : 0, length: root ? root.length : 0, content: JSON.stringify(value) }, options);\n",
+  },
+  {
+    name: "jsonc-parser",
+    bundle: "node",
+    entry: "src/main.ts",
+    version: "3.3.1",
+    slug: "jsonc-parser-strip-comments-replace-adds-character",
+    file: "src/impl/scanner.ts",
+    line: 249,
+    project: "jsonc-parser",
+    title: "stripComments with a replacement character returned text longer than its input",
+    summary:
+      '`stripComments("{} // end", "*")` returned `{} *******`. That is 10 characters for a 9 character input, and 7 stars for a comment of 6 characters.',
+    example:
+      'Each replaced comment that does not start the text adds one character, so the result no longer lines up with the input. When a comment starts a line, the added character is a line break: `stripComments("{\\n// c\\n}", " ")` returns 4 lines for a 3 line input. The scanner shows the cause. For `{} // end` the comment token has offset 3 and length 6, and `getTokenValue()` returns 7 characters that start with the space before the comment. The docs say `stripComments` "Optionally replaces every none-newline character of comments with a replaceCharacter" (https://github.com/microsoft/node-jsonc-parser/blob/3c9b4203d663061d87d4d34dd0004690aef94db5/src/main.ts#L136-L141). Open fix: https://github.com/microsoft/node-jsonc-parser/pull/148',
+    cause:
+      "The scanner's comment branch sets `start = pos - 1`, but `pos` is already at the first slash. The token value starts one character early. `stripComments` writes that value back with each character except line breaks replaced. The patch sets `start = pos`.",
+    action: "checkCommentAfterBraces()",
+    observation: "text",
+    actual: "{} *******",
+    expected: "{} ******",
+    invariant: "replacementKeepsLength",
+    property:
+      '`checkCommentAfterBraces` calls `stripComments("{} // end", "*")` and stores the input and the result. `checkCommentAtStart` does the same for `// end`, where the comment starts the text. `replacementKeepsLength` requires the result to be as long as the input.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ source = ""\n/\\ text = ""\n\nState 2: <checkCommentAfterBraces>\n/\\ tested = TRUE\n/\\ source = "{} // end"\n/\\ text = "{} *******"',
+    states: 3,
+    model:
+      'import { stripComments } from "./module.js";\n\nlet tested = false;\nlet source = "";\nlet text = "";\n\nconst replaceComments = (input: string) => {\n  source = input;\n  text = stripComments(input, "*");\n};\n\nexport const checkCommentAfterBraces = () => {\n  tested = true;\n  replaceComments("{} // end");\n};\n\nexport const checkCommentAtStart = () => {\n  tested = true;\n  replaceComments("// end");\n};\n\nexport const replacementKeepsLength = () => !tested || text.length === source.length;\n',
+    patch:
+      "diff --git a/src/impl/scanner.ts b/src/impl/scanner.ts\nindex 8ef32f9..c019ad6 100644\n--- a/src/impl/scanner.ts\n+++ b/src/impl/scanner.ts\n@@ -246,7 +246,7 @@ export function createScanner(text: string, ignoreTrivia: boolean = false): JSON\n \n \t\t\t// comments\n \t\t\tcase CharacterCodes.slash:\n-\t\t\t\tconst start = pos - 1;\n+\t\t\t\tconst start = pos;\n \t\t\t\t// Single-line comment\n \t\t\t\tif (text.charCodeAt(pos + 1) === CharacterCodes.slash) {\n \t\t\t\t\tpos += 2;\n",
+  },
+  {
+    name: "jsonc-parser",
+    bundle: "node",
+    entry: "src/main.ts",
+    version: "3.3.1",
+    slug: "jsonc-parser-visit-skip-without-end-callback",
+    file: "src/impl/parser.ts",
+    line: 415,
+    project: "jsonc-parser",
+    title:
+      "visit stopped reporting values after a skipped object when the visitor had no onObjectEnd",
+    summary:
+      "`visit('[1,{\"skip\":2},3]', { onObjectBegin: () => false, onLiteralValue })` reported the literal 1 and did not report 3. Returning false should skip the properties of that one object.",
+    example:
+      'A visitor that returns false from `onObjectBegin` and has no `onObjectEnd` gets the literal 1 and then nothing. The 3 after the skipped object is lost. Adding an empty `onObjectEnd` makes the same call report 1 and 3. The doc comment of `onObjectBegin` says: "When `false` is returned, the object properties will not be visited." (https://github.com/microsoft/node-jsonc-parser/blob/3c9b4203d663061d87d4d34dd0004690aef94db5/src/main.ts#L248-L252). A visitor with `onArrayEnd` and no `onArrayBegin` has the opposite fault: `visit(\'[{"skip":[1],"hidden":2},3]\', { onObjectBegin: () => false, onArrayEnd: () => {}, onLiteralValue })` reports the hidden 2. Upstream issue: https://github.com/microsoft/node-jsonc-parser/issues/158. Open fix: https://github.com/microsoft/node-jsonc-parser/pull/159',
+    cause:
+      "`toBeginVisit` and `toEndVisit` return a no-op when the visitor lacks that callback. The no-op also skips the depth counter `suppressedCallbacks`. With no `onObjectEnd` the counter stays at 1 after the skipped object closes, so later callbacks stay muted. The patch updates the counter at each object and array boundary and calls a handler only when the visitor has one.",
+    action: "checkSkipWithoutEndCallback()",
+    observation: "values",
+    actual: "1",
+    expected: "1,3",
+    invariant: "skippedObjectKeepsSiblings",
+    property:
+      '`checkSkipWithoutEndCallback` visits `[1,{"skip":2},3]` with an `onObjectBegin` that returns false and stores the literals it gets. `checkSkipWithEndCallback` adds an empty `onObjectEnd`. `skippedObjectKeepsSiblings` requires `1,3`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ values = ""\n\nState 2: <checkSkipWithoutEndCallback>\n/\\ tested = TRUE\n/\\ values = "1"',
+    states: 2,
+    model:
+      'import { visit } from "./module.js";\n\nlet tested = false;\nlet values = "";\n\nconst collectLiterals = (withEndCallback: boolean) => {\n  const seen: string[] = [];\n  visit(\'[1,{"skip":2},3]\', {\n    onObjectBegin: () => false,\n    onObjectEnd: withEndCallback ? () => {} : undefined,\n    onLiteralValue: (value) => {\n      seen.push(String(value));\n    },\n  });\n  return seen.join(",");\n};\n\nexport const checkSkipWithoutEndCallback = () => {\n  tested = true;\n  values = collectLiterals(false);\n};\n\nexport const checkSkipWithEndCallback = () => {\n  tested = true;\n  values = collectLiterals(true);\n};\n\nexport const skippedObjectKeepsSiblings = () => !tested || values === "1,3";\n',
+    patch:
+      "diff --git a/src/impl/parser.ts b/src/impl/parser.ts\nindex 08697f3..c235159 100644\n--- a/src/impl/parser.ts\n+++ b/src/impl/parser.ts\n@@ -404,23 +404,19 @@ export function visit(text: string, visitor: JSONVisitor, options: ParseOptions\n \t\treturn visitFunction ? (arg: T) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice()) : () => true;\n \t}\n \tfunction toBeginVisit(visitFunction?: (offset: number, length: number, startLine: number, startCharacter: number, pathSupplier: () => JSONPath) => boolean | void): () => void {\n-\t\treturn visitFunction ?\n-\t\t\t() => {\n-\t\t\t\tif (suppressedCallbacks > 0) { suppressedCallbacks++; }\n-\t\t\t\telse {\n-\t\t\t\t\tlet cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());\n-\t\t\t\t\tif (cbReturn === false) { suppressedCallbacks = 1; }\n-\t\t\t\t}\n+\t\treturn () => {\n+\t\t\tif (suppressedCallbacks > 0) { suppressedCallbacks++; }\n+\t\t\telse if (visitFunction) {\n+\t\t\t\tlet cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());\n+\t\t\t\tif (cbReturn === false) { suppressedCallbacks = 1; }\n \t\t\t}\n-\t\t\t: () => true;\n+\t\t};\n \t}\n \tfunction toEndVisit(visitFunction?: (offset: number, length: number, startLine: number, startCharacter: number) => void): () => void {\n-\t\treturn visitFunction ?\n-\t\t\t() => {\n-\t\t\t\tif (suppressedCallbacks > 0) { suppressedCallbacks--; }\n-\t\t\t\tif (suppressedCallbacks === 0) { visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()); }\n-\t\t\t}\n-\t\t\t: () => true;\n+\t\treturn () => {\n+\t\t\tif (suppressedCallbacks > 0) { suppressedCallbacks--; }\n+\t\t\tif (suppressedCallbacks === 0 && visitFunction) { visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()); }\n+\t\t};\n \t}\n \n \tconst onObjectBegin = toBeginVisit(visitor.onObjectBegin),\n",
+  },
+  {
+    name: "minisearch",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "7.2.0",
+    slug: "minisearch-discard-skews-scores-of-remaining-documents",
+    file: "src/MiniSearch.ts",
+    line: 1893,
+    project: "MiniSearch",
+    title: "MiniSearch search gave lower scores to the remaining documents right after discard",
+    summary:
+      'With three documents that contain "tea", `discard(3)` followed by `search("tea")` scored the two remaining documents -0.2312 each. After `remove` of the same document the scores are 0.2735.',
+    example:
+      'A caller replaces or discards a document and searches. On the first search for a term of the discarded document, the documents listed before the stale entry get a score that still counts it, so they score lower, can score below zero and can rank below documents that should tie with them. A second identical search returns the right scores when the discarded document held the term once; when it held the term several times, the wrong scores last for that many searches. The docs say `discard` "has the same visible effect of MiniSearch.remove": https://github.com/lucaong/minisearch/blob/3d239d1c3ae7aef1bf5d8945dd7b5f0709f646f5/src/MiniSearch.ts#L908-L911. Open upstream PR: https://github.com/lucaong/minisearch/pull/318',
+    cause:
+      "`termResults` takes the number of documents that match a term from the size of the posting list, which still lists discarded documents, and lowers it only when the loop reaches each stale entry. Documents scored earlier in the loop use the inflated count in the BM25 formula. The fix counts the stale entries before scoring when discarded documents are pending. Indexes without pending discards take the old path.",
+    action: "dropThird()",
+    observation: "scoreAfterDiscard",
+    actual: -2312,
+    expected: 2735,
+    invariant: "discardScoresLikeRemove",
+    property:
+      'Two indexes start with the same three documents. `dropThird` and `dropSecond` take a document out of the first index with `discard` and out of the second with `remove`, and `addFourth` adds one to both. After each step the model searches both for "tea" and stores the top score times 10,000, rounded. `discardScoresLikeRemove` requires the two numbers to be equal.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ isThirdGone = FALSE\n/\\ isSecondGone = FALSE\n/\\ isFourthAdded = FALSE\n/\\ scoreAfterDiscard = 0\n/\\ scoreAfterRemove = 0\n\nState 2: <dropThird>\n/\\ isThirdGone = TRUE\n/\\ isSecondGone = FALSE\n/\\ isFourthAdded = FALSE\n/\\ scoreAfterDiscard = -2312\n/\\ scoreAfterRemove = 2735",
+    states: 8,
+    model:
+      'import MiniSearch from "./module.js";\n\nconst discarding = new MiniSearch({ fields: ["text"] });\nconst removing = new MiniSearch({ fields: ["text"] });\nfor (const id of [1, 2, 3]) {\n  discarding.add({ id, text: "tea" });\n  removing.add({ id, text: "tea" });\n}\nlet isThirdGone = false;\nlet isSecondGone = false;\nlet isFourthAdded = false;\nlet scoreAfterDiscard = 0;\nlet scoreAfterRemove = 0;\n\nconst topScore = (index) => {\n  const results = index.search("tea");\n  return results.length > 0 ? Math.round(results[0].score * 10000) : 0;\n};\n\nconst compare = () => {\n  scoreAfterDiscard = topScore(discarding);\n  scoreAfterRemove = topScore(removing);\n};\n\nexport const dropThird = () => {\n  if (isThirdGone) return;\n  isThirdGone = true;\n  discarding.discard(3);\n  removing.remove({ id: 3, text: "tea" });\n  compare();\n};\n\nexport const dropSecond = () => {\n  if (isSecondGone) return;\n  isSecondGone = true;\n  discarding.discard(2);\n  removing.remove({ id: 2, text: "tea" });\n  compare();\n};\n\nexport const addFourth = () => {\n  if (isFourthAdded) return;\n  isFourthAdded = true;\n  discarding.add({ id: 4, text: "tea" });\n  removing.add({ id: 4, text: "tea" });\n  compare();\n};\n\nexport const discardScoresLikeRemove = () => scoreAfterDiscard === scoreAfterRemove;\n',
+    patch:
+      "diff --git a/src/MiniSearch.ts b/src/MiniSearch.ts\nindex 20a9ed0..14345b2 100644\n--- a/src/MiniSearch.ts\n+++ b/src/MiniSearch.ts\n@@ -1891,12 +1891,17 @@ export default class MiniSearch<T = any> {\n       if (fieldTermFreqs == null) continue\n \n       let matchingFields = fieldTermFreqs.size\n+      if (this._dirtCount > 0) {\n+        // Discarded documents that are still listed must not count as matches\n+        for (const docId of fieldTermFreqs.keys()) {\n+          if (!this._documentIds.has(docId)) matchingFields -= 1\n+        }\n+      }\n       const avgFieldLength = this._avgFieldLength[fieldId]\n \n       for (const docId of fieldTermFreqs.keys()) {\n         if (!this._documentIds.has(docId)) {\n           this.removeTerm(fieldId, docId, derivedTerm)\n-          matchingFields -= 1\n           continue\n         }\n \n",
+  },
+  {
+    name: "ngraph.graph",
+    dependencies: ["ngraph.events@1.4.0"],
+    bundle: "node",
+    version: "20.1.2",
+    slug: "ngraph-graph-removelink-stale-link-removes-replacement",
+    file: "index.js",
+    line: 428,
+    project: "ngraph.graph",
+    title:
+      "removeLink with an already removed link object took the new link between the same nodes out of the link map",
+    summary:
+      'After `removeLink(old)`, a new `addLink("a", "b")` and a second `removeLink(old)`, the call returned true and `getLinkCount()` returned 0. The new link was still in the link sets of nodes a and b, and `forEachLinkedNode("a")` still visited it.',
+    example:
+      'A caller keeps a link object, removes it, and later code removes the same object again after a new link joined the same two nodes. The second call deletes the new link from the graph\'s link map only. `getLinkCount()`, `forEachLink` and `hasLink` report no link, while `getLinks("a")` and `forEachLinkedNode` still return it. The doc comment says: "Removes link from the graph. If link does not exist does nothing." https://github.com/anvaka/ngraph.graph/blob/c082b7ce8489bdc823db44ef4985ba7408f1d61b/index.js#L107-L113. Open upstream PR: https://github.com/anvaka/ngraph.graph/pull/56',
+    cause:
+      "`removeLinkInstance` checks `links.get(link.id)` for any value. A new link between the same nodes has the same id, so the check passes for the old object. The function then deletes the id from the link map and tries to delete the old object from the node sets, which hold the new one. The fix requires the stored link to be the object passed in.",
+    action: "removeOldLinkAgain()",
+    observation: "counted",
+    actual: 0,
+    expected: 1,
+    invariant: "countMatchesNodeLinks",
+    property:
+      'The graph starts after `removeLink(old)` and a new `addLink("a", "b")`. `removeOldLinkAgain` calls `removeLink(old)`, `removeCurrentLink` calls `removeLink("a", "b")` and `addOtherLink` adds a link from a to c. After each step the model stores `getLinkCount()` and the number of links `forEachLinkedNode("a")` visits. `countMatchesNodeLinks` requires them to be equal.',
+    trace:
+      "State 1: <Initial predicate>\n/\\ steps = 0\n/\\ counted = 1\n/\\ visited = 1\n\nState 2: <removeOldLinkAgain>\n/\\ steps = 1\n/\\ counted = 0\n/\\ visited = 1",
+    states: 12,
+    model:
+      'import createGraph from "./module.js";\n\nconst graph = createGraph();\nconst old = graph.addLink("a", "b");\ngraph.removeLink(old);\ngraph.addLink("a", "b");\nlet steps = 0;\nlet counted = 1;\nlet visited = 1;\n\nconst look = () => {\n  steps += 1;\n  counted = graph.getLinkCount();\n  visited = 0;\n  graph.forEachLinkedNode("a", () => {\n    visited += 1;\n  });\n};\n\nexport const removeOldLinkAgain = () => {\n  if (steps >= 3) return;\n  graph.removeLink(old);\n  look();\n};\n\nexport const removeCurrentLink = () => {\n  if (steps >= 3) return;\n  graph.removeLink("a", "b");\n  look();\n};\n\nexport const addOtherLink = () => {\n  if (steps >= 3) return;\n  graph.addLink("a", "c");\n  look();\n};\n\nexport const countMatchesNodeLinks = () => counted === visited;\n',
+    patch:
+      "diff --git a/index.js b/index.js\nindex de4e397..8584cfc 100644\n--- a/index.js\n+++ b/index.js\n@@ -425,7 +425,7 @@ function createGraph(options) {\n     if (!link) {\n       return false;\n     }\n-    if (!links.get(link.id)) return false;\n+    if (links.get(link.id) !== link) return false;\n \n     enterModification();\n \n",
+  },
+  {
+    name: "periscopic",
+    dependencies: ["is-reference@3.0.3", "zimmerframe@1.1.5"],
+    version: "4.0.3",
+    slug: "periscopic-class-expression-name-global",
+    file: "src/index.js",
+    line: 86,
+    project: "periscopic",
+    title: "analyze reported the name of a class expression as an undeclared global",
+    summary:
+      "For `use(class Widget {});`, `analyze` returned `globals` with `Widget` and `use`. The class expression declares `Widget` itself. For `use(function widget() {});` the result has `use` alone.",
+    example:
+      "`const Button = class Widget { clone() { return new Widget(); } }` is ordinary code, and `Widget` is bound inside the class. periscopic lists `Widget` in `globals`, so a tool that treats globals as free variables injects, renames or warns about a name that is local. A named function expression in the same place is handled. Upstream issue: https://github.com/Rich-Harris/periscopic/issues/32",
+    cause:
+      "The walker opens a scope for a `FunctionExpression` and declares its name there. `ClassExpression` has no case. Its `id` is still collected as a reference, finds no declaration and lands in `globals`. The patch opens a block scope for a named class expression and declares the name in it.",
+    action: "checkClassExpression()",
+    observation: "classExpression",
+    actual: "globals: Widget,use; declared: ",
+    expected: "globals: use; declared: ",
+    invariant: "expressionNamesAreLocal",
+    property:
+      "`checkClassExpression` analyzes the tree Acorn builds from `use(class Widget {});` and stores the names in `globals` and in the top-level declarations. `checkFunctionExpression` does the same for `use(function Widget() {});`. `expressionNamesAreLocal` requires `use` to be the only global in both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ classExpression = ""\n/\\ functionExpression = ""\n\nState 2: <checkClassExpression>\n/\\ tested = TRUE\n/\\ classExpression = "globals: Widget,use; declared: "\n/\\ functionExpression = ""',
+    states: 4,
+    model:
+      'import { analyze } from "./package/src/index.js";\n\nconst identifier = (name: string) => ({ type: "Identifier", name });\n\nconst literal = (value: string | number) => ({ type: "Literal", value, raw: JSON.stringify(value) });\n\nconst program = (body: object[]) => ({ type: "Program", sourceType: "module", body });\n\nconst describe = (ast: object) => {\n  const result = analyze(ast);\n  const globals = [...result.globals.keys()].sort().join(",");\n  const declared = [...result.scope.declarations.keys()].sort().join(",");\n  return "globals: " + globals + "; declared: " + declared;\n};\n\nconst makeCall = (argument: object) =>\n  program([\n    {\n      type: "ExpressionStatement",\n      expression: {\n        type: "CallExpression",\n        callee: identifier("use"),\n        arguments: [argument],\n        optional: false,\n      },\n    },\n  ]);\n\nlet tested = false;\nlet classExpression = "";\nlet functionExpression = "";\n\nexport const checkClassExpression = () => {\n  tested = true;\n  classExpression = describe(\n    makeCall({\n      type: "ClassExpression",\n      id: identifier("Widget"),\n      superClass: null,\n      body: { type: "ClassBody", body: [] },\n    }),\n  );\n};\n\nexport const checkFunctionExpression = () => {\n  functionExpression = describe(\n    makeCall({\n      type: "FunctionExpression",\n      id: identifier("Widget"),\n      expression: false,\n      generator: false,\n      async: false,\n      params: [],\n      body: { type: "BlockStatement", body: [] },\n    }),\n  );\n};\n\nexport const expressionNamesAreLocal = () =>\n  (!tested || classExpression === "globals: use; declared: ") &&\n  (functionExpression === "" || functionExpression === "globals: use; declared: ");',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex dbd6035..63dbf16 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -88,6 +88,14 @@ export function analyze(expression) {\n \t\t\t\t\tcurrent_scope.add_declaration(node);\n \t\t\t\t\tbreak;\n \n+\t\t\t\tcase 'ClassExpression':\n+\t\t\t\t\tif (node.id) {\n+\t\t\t\t\t\t// the name of a class expression is only bound inside the class\n+\t\t\t\t\t\tpush(node, true);\n+\t\t\t\t\t\tcurrent_scope.declarations.set(node.id.name, node);\n+\t\t\t\t\t}\n+\t\t\t\t\tbreak;\n+\n \t\t\t\tcase 'CatchClause':\n \t\t\t\t\tpush(node, true);\n \n",
+  },
+  {
+    name: "periscopic",
+    dependencies: ["is-reference@3.0.3", "zimmerframe@1.1.5"],
+    version: "4.0.3",
+    slug: "periscopic-namespace-import-global",
+    file: "src/index.js",
+    line: 40,
+    project: "periscopic",
+    title: "analyze reported a namespace import as an undeclared global",
+    summary:
+      'For `import * as utils from "./utils.js"; utils.run();`, `analyze` put `utils` in `globals` and left it out of `scope.declarations`. A default import of the same name is declared and is not a global.',
+    example:
+      '`globals` should hold the names a module uses and never declares. A tool that reads it to find free variables, for example to inject or warn about them, sees a namespace import as one. `import * as utils from "./utils.js"` followed by `utils.run()` gives `globals` of `utils` and no declarations. Upstream issue: https://github.com/Rich-Harris/periscopic/issues/34',
+    cause:
+      "The walker adds a declaration for `ImportDefaultSpecifier` and `ImportSpecifier` nodes. `ImportNamespaceSpecifier` has no case, so its local name is never declared and each use resolves to no scope. The patch adds the missing case.",
+    action: "checkNamespaceImport()",
+    observation: "namespaceImport",
+    actual: "globals: utils; declared: ",
+    expected: "globals: ; declared: utils",
+    invariant: "importsAreDeclared",
+    property:
+      '`checkNamespaceImport` analyzes the tree Acorn builds from `import * as utils from "./utils.js"; utils.run();` and stores the names in `globals` and in the top-level declarations. `checkDefaultImport` does the same with `import utils from "./utils.js"`. `importsAreDeclared` requires `utils` to be declared and not global in both.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ namespaceImport = ""\n/\\ defaultImport = ""\n\nState 2: <checkNamespaceImport>\n/\\ tested = TRUE\n/\\ namespaceImport = "globals: utils; declared: "\n/\\ defaultImport = ""',
+    states: 4,
+    model:
+      'import { analyze } from "./package/src/index.js";\n\nconst identifier = (name: string) => ({ type: "Identifier", name });\n\nconst literal = (value: string | number) => ({ type: "Literal", value, raw: JSON.stringify(value) });\n\nconst program = (body: object[]) => ({ type: "Program", sourceType: "module", body });\n\nconst describe = (ast: object) => {\n  const result = analyze(ast);\n  const globals = [...result.globals.keys()].sort().join(",");\n  const declared = [...result.scope.declarations.keys()].sort().join(",");\n  return "globals: " + globals + "; declared: " + declared;\n};\n\nconst makeModule = (specifierType: string) =>\n  program([\n    {\n      type: "ImportDeclaration",\n      specifiers: [{ type: specifierType, local: identifier("utils") }],\n      source: literal("./utils.js"),\n      attributes: [],\n    },\n    {\n      type: "ExpressionStatement",\n      expression: {\n        type: "CallExpression",\n        callee: {\n          type: "MemberExpression",\n          object: identifier("utils"),\n          property: identifier("run"),\n          computed: false,\n          optional: false,\n        },\n        arguments: [],\n        optional: false,\n      },\n    },\n  ]);\n\nlet tested = false;\nlet namespaceImport = "";\nlet defaultImport = "";\n\nexport const checkNamespaceImport = () => {\n  tested = true;\n  namespaceImport = describe(makeModule("ImportNamespaceSpecifier"));\n};\n\nexport const checkDefaultImport = () => {\n  defaultImport = describe(makeModule("ImportDefaultSpecifier"));\n};\n\nexport const importsAreDeclared = () =>\n  (!tested || namespaceImport === "globals: ; declared: utils") &&\n  (defaultImport === "" || defaultImport === "globals: ; declared: utils");',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex dbd6035..5703435 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -38,6 +38,7 @@ export function analyze(expression) {\n \t\t\t\t\treturn;\n \n \t\t\t\tcase 'ImportDefaultSpecifier':\n+\t\t\t\tcase 'ImportNamespaceSpecifier':\n \t\t\t\tcase 'ImportSpecifier':\n \t\t\t\t\tcurrent_scope.declarations.set(node.local.name, node);\n \t\t\t\t\treturn;\n",
+  },
+  {
+    name: "periscopic",
+    dependencies: ["is-reference@3.0.3", "zimmerframe@1.1.5"],
+    version: "4.0.3",
+    slug: "periscopic-reexport-scope-not-restored",
+    file: "src/index.js",
+    line: 50,
+    project: "periscopic",
+    title: "analyze lost the top-level declarations that followed a re-export",
+    summary:
+      'For `export { foo } from "./foo.js"; const bar = 1;`, the top-level `scope.declarations` returned by `analyze` was empty. With the two statements in the other order it holds `bar`.',
+    example:
+      'A module that re-exports a name and then declares its own variables is common: an index file with `export { foo } from "./foo.js"` followed by `const bar = 1`. After the re-export, periscopic records `bar` and later top-level declarations on a hidden child scope. `scope.declarations` and `scope.has("bar")` on the top-level scope miss them. Upstream issue: https://github.com/Rich-Harris/periscopic/issues/30',
+    cause:
+      "The `ExportNamedDeclaration` case makes a child scope the current scope for a re-export and returns early. The early return skips the code after `context.next()` that puts the parent scope back, so the child stays current for the rest of the program. The patch restores the parent before it returns.",
+    action: "checkDeclarationAfterReexport()",
+    observation: "afterReexport",
+    actual: "globals: ; declared: ",
+    expected: "globals: ; declared: bar",
+    invariant: "topLevelDeclarationsAreKept",
+    property:
+      '`checkDeclarationAfterReexport` analyzes the tree Acorn builds from `export { foo } from "./foo.js"; const bar = 1;` and stores the names in `globals` and in the top-level declarations. `checkDeclarationBeforeReexport` does the same with the two statements swapped. `topLevelDeclarationsAreKept` requires `bar` to be declared in both.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ afterReexport = ""\n/\\ beforeReexport = ""\n\nState 2: <checkDeclarationAfterReexport>\n/\\ tested = TRUE\n/\\ afterReexport = "globals: ; declared: "\n/\\ beforeReexport = ""',
+    states: 4,
+    model:
+      'import { analyze } from "./package/src/index.js";\n\nconst identifier = (name: string) => ({ type: "Identifier", name });\n\nconst literal = (value: string | number) => ({ type: "Literal", value, raw: JSON.stringify(value) });\n\nconst program = (body: object[]) => ({ type: "Program", sourceType: "module", body });\n\nconst describe = (ast: object) => {\n  const result = analyze(ast);\n  const globals = [...result.globals.keys()].sort().join(",");\n  const declared = [...result.scope.declarations.keys()].sort().join(",");\n  return "globals: " + globals + "; declared: " + declared;\n};\n\nconst makeReexport = () => ({\n  type: "ExportNamedDeclaration",\n  declaration: null,\n  specifiers: [{ type: "ExportSpecifier", local: identifier("foo"), exported: identifier("foo") }],\n  source: literal("./foo.js"),\n  attributes: [],\n});\n\nconst makeDeclaration = () => ({\n  type: "VariableDeclaration",\n  kind: "const",\n  declarations: [{ type: "VariableDeclarator", id: identifier("bar"), init: literal(1) }],\n});\n\nlet tested = false;\nlet afterReexport = "";\nlet beforeReexport = "";\n\nexport const checkDeclarationAfterReexport = () => {\n  tested = true;\n  afterReexport = describe(program([makeReexport(), makeDeclaration()]));\n};\n\nexport const checkDeclarationBeforeReexport = () => {\n  beforeReexport = describe(program([makeDeclaration(), makeReexport()]));\n};\n\nexport const topLevelDeclarationsAreKept = () =>\n  (!tested || afterReexport === "globals: ; declared: bar") &&\n  (beforeReexport === "" || beforeReexport === "globals: ; declared: bar");',
+    patch:
+      "diff --git a/src/index.js b/src/index.js\nindex dbd6035..52dcb1c 100644\n--- a/src/index.js\n+++ b/src/index.js\n@@ -47,6 +47,7 @@ export function analyze(expression) {\n \t\t\t\t\t\tfor (const specifier of node.specifiers) {\n \t\t\t\t\t\t\tcurrent_scope.declarations.set(specifier.local.name, specifier);\n \t\t\t\t\t\t}\n+\t\t\t\t\t\tcurrent_scope = /** @type {Scope} */ (current_scope.parent);\n \t\t\t\t\t\treturn;\n \t\t\t\t\t}\n \t\t\t\t\tbreak;\n",
+  },
+  {
+    name: "regexp-tree",
+    version: "0.1.27",
+    slug: "regexp-tree-optimize-bracket-disjunction",
+    file: "src/optimizer/transforms/group-single-chars-to-char-class.js",
+    line: 29,
+    project: "regexp-tree",
+    title: "optimize turned a choice between two brackets into a class that matches neither",
+    summary:
+      "`regexpTree.optimize('/\\\\[|\\\\]/').toString()` returned `/[[]]/`. The input matches one `[` or one `]`. The output matches the two characters `[]` and nothing shorter.",
+    example:
+      "`text.replace(/\\[|\\]/g, '')` strips square brackets. The optimizer, which also runs inside eslint-plugin-optimize-regex, rewrites the pattern to `/[[]]/g`. That is the class `[[]` followed by a literal `]`, so it leaves single brackets in place. `/\\)|\\]/` becomes `/[)]]/` the same way. Upstream issue: https://github.com/DmitrySoshnikov/regexp-tree/issues/255",
+    cause:
+      "An earlier transform removes the backslash from `\\]`, which is fine outside of a class. `groupSingleCharsToCharClass` then moves the bare `]` into a new class, where it closes the class. The patch marks a bare `]` as escaped when the transform puts it into the class. The patch is partial. When a disjunction holds both `]` and a bare `-`, the output stays wrong or becomes a regexp that does not compile.",
+    action: "checkBracketChoice()",
+    observation: "optimized",
+    actual: "/[[]]/",
+    expected: "/\\[|]/",
+    invariant: "keepsBothBrackets",
+    property:
+      "`checkBracketChoice` optimizes `/\\[|\\]/` and stores the result as text. `checkLetterChoice` optimizes `/a|b|c/`. `keepsBothBrackets` requires `/\\[|]/` for the first, which still matches either bracket, and `/[a-c]/` for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ optimized = ""\n/\\ letters = ""\n\nState 2: <checkBracketChoice>\n/\\ tested = TRUE\n/\\ optimized = "/[[]]/"\n/\\ letters = ""',
+    states: 5,
+    model:
+      'import regexpTree from "./package/src/regexp-tree.js";\n\nlet tested = false;\nlet optimized = "";\nlet letters = "";\n\nexport const checkBracketChoice = () => {\n  tested = true;\n  optimized = regexpTree.optimize("/\\\\[|\\\\]/").toString();\n};\n\nexport const checkLetterChoice = () => {\n  letters = regexpTree.optimize("/a|b|c/").toString();\n};\n\nexport const keepsBothBrackets = () =>\n  (!tested || optimized === "/\\\\[|]/") && (letters === "" || letters === "/[a-c]/");',
+    patch:
+      "diff --git a/src/optimizer/transforms/group-single-chars-to-char-class.js b/src/optimizer/transforms/group-single-chars-to-char-class.js\nindex 3f65fa8..532ca61 100644\n--- a/src/optimizer/transforms/group-single-chars-to-char-class.js\n+++ b/src/optimizer/transforms/group-single-chars-to-char-class.js\n@@ -31,13 +31,21 @@ module.exports = {\n       type: 'CharacterClass',\n       expressions: Array.from(charset.keys())\n         .sort()\n-        .map(key => charset.get(key)),\n+        .map(key => escapeClassEnd(charset.get(key))),\n     };\n \n     handlers[parent.type](path.getParent(), characterClass);\n   },\n };\n \n+// A bare `]` is a literal outside of a class and ends the class inside of one.\n+function escapeClassEnd(node) {\n+  if (node.kind === 'simple' && node.value === ']' && !node.escaped) {\n+    return Object.assign({}, node, {escaped: true});\n+  }\n+  return node;\n+}\n+\n const handlers = {\n   RegExp(path, characterClass) {\n     const {node} = path;\n",
+  },
+  {
+    name: "regexpu-core",
+    dependencies: [
+      "regenerate@1.5.0",
+      "regenerate-unicode-properties@10.3.0",
+      "regjsgen@0.9.0",
+      "regjsparser@1.0.2",
+      "unicode-match-property-ecmascript@2.0.0",
+      "unicode-match-property-value-ecmascript@2.2.1",
+    ],
+    bundle: "browser",
+    entry: "rewrite-pattern.js",
+    version: "6.6.0",
+    slug: "regexpu-core-backreference-before-digit",
+    file: "rewrite-pattern.js",
+    line: 904,
+    project: "regexpu-core",
+    title: "rewritePattern merged a named back reference with the digit after it",
+    summary:
+      "`rewritePattern('(?<year>\\\\d{4})-\\\\k<year>0', '', { namedGroups: 'transform' })` returned `(\\d{4})-\\10`. `\\10` is an octal escape for a backspace here, so the result no longer matches `2024-20240`.",
+    example:
+      "The pattern says: four digits, a dash, the same four digits, then `0`. After the rewrite the tail `\\10` is one escape. Without the `u` flag it matches a backspace character. With the `u` flag `new RegExp('(\\\\d{4})-\\\\10', 'u')` throws \"Invalid escape\". Babel uses this package to compile named groups, so the compiled regular expression stops matching with no warning. `unicodeFlag: 'transform'` does the same to `(a)\\1[1]` with the `u` flag, which becomes `(a)\\11`.",
+    cause:
+      "The `reference` case replaces `\\k<year>` with a node that prints as `\\1`. The `alternative` case then prints the terms one after another, and a digit that follows becomes part of the escape. The patch wraps a numbered reference in `(?:...)` when the next term starts with a digit.",
+    action: "checkReferenceBeforeDigit()",
+    observation: "pattern",
+    actual: "(\\d{4})-\\10",
+    expected: "(\\d{4})-(?:\\1)0",
+    invariant: "referenceStaysSeparate",
+    property:
+      "`checkReferenceBeforeDigit` rewrites `(?<year>\\d{4})-\\k<year>0` with `namedGroups: 'transform'` and stores the result. `checkReference` rewrites the README example `(?<name>.)\\k<name>`. `referenceStaysSeparate` requires `(\\d{4})-(?:\\1)0` for the first and `(.)\\1` for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ pattern = ""\n/\\ readmePattern = ""\n\nState 2: <checkReferenceBeforeDigit>\n/\\ tested = TRUE\n/\\ pattern = "(\\\\d{4})-\\\\10"\n/\\ readmePattern = ""',
+    states: 5,
+    model:
+      'import rewritePattern from "./module.js";\n\nlet tested = false;\nlet pattern = "";\nlet readmePattern = "";\n\nexport const checkReferenceBeforeDigit = () => {\n  tested = true;\n  pattern = rewritePattern("(?<year>\\\\d{4})-\\\\k<year>0", "", { namedGroups: "transform" });\n};\n\nexport const checkReference = () => {\n  readmePattern = rewritePattern("(?<name>.)\\\\k<name>", "", { namedGroups: "transform" });\n};\n\nexport const referenceStaysSeparate = () =>\n  (!tested || pattern === "(\\\\d{4})-(?:\\\\1)0") &&\n  (readmePattern === "" || readmePattern === "(.)\\\\1");',
+    patch:
+      "diff --git a/rewrite-pattern.js b/rewrite-pattern.js\nindex 1e5cdc7..f27733a 100644\n--- a/rewrite-pattern.js\n+++ b/rewrite-pattern.js\n@@ -702,6 +702,11 @@ const processCharacterClass = (\n \treturn characterClassItem;\n };\n \n+const startsWithDigit = (term) => {\n+\tconst first = term.type === 'quantifier' ? term.body[0] : term;\n+\treturn first.type === 'value' && first.kind === 'symbol' && first.codePoint >= 0x30 && first.codePoint <= 0x39;\n+};\n+\n const assertNoUnmatchedReferences = (groups) => {\n \tconst unmatchedReferencesNames = Object.keys(groups.unmatchedReferences);\n \tif (unmatchedReferencesNames.length > 0) {\n@@ -881,6 +886,13 @@ const processTerm = (item, regenerateOptions, groups) => {\n \t\t\t\t// Alternatives cannot contain alternatives; flatten them.\n \t\t\t\treturn res.type === 'alternative' ? res.body : res;\n \t\t\t});\n+\t\t\t// `\\1` directly followed by a digit would be read as one longer escape.\n+\t\t\tfor (let i = 0; i < item.body.length - 1; i++) {\n+\t\t\t\tconst term = item.body[i];\n+\t\t\t\tif (term.type === 'reference' && term.matchIndex !== undefined && startsWithDigit(item.body[i + 1])) {\n+\t\t\t\t\titem.body[i] = wrap(term, generate(term));\n+\t\t\t\t}\n+\t\t\t}\n \t\t\tbreak;\n \t\tcase 'value':\n \t\t\tconst codePoint = item.codePoint;\n",
+  },
+  {
+    name: "regexpu-core",
+    dependencies: [
+      "regenerate@1.5.0",
+      "regenerate-unicode-properties@10.3.0",
+      "regjsgen@0.9.0",
+      "regjsparser@1.0.2",
+      "unicode-match-property-ecmascript@2.0.0",
+      "unicode-match-property-value-ecmascript@2.2.1",
+    ],
+    bundle: "browser",
+    entry: "rewrite-pattern.js",
+    version: "6.6.0",
+    slug: "regexpu-core-unicode-sets-punctuator-escape",
+    file: "rewrite-pattern.js",
+    line: 564,
+    project: "regexpu-core",
+    title: "rewritePattern kept a v-only escape in a pattern it rewrote for the u flag",
+    summary:
+      "`rewritePattern('[a\\\\&]', 'v', { unicodeSetsFlag: 'transform' })` returned `[a\\&]`. The result is meant for the `u` flag, and `new RegExp('[a\\\\&]', 'u')` throws \"Invalid escape\".",
+    example:
+      "With the `v` flag a class may escape `&`, `!`, `#`, `%`, `,`, `:`, `;`, `<`, `=`, `>`, `@`, a backtick and `~`. Authors do this to avoid the reserved pairs such as `&&`. The `u` flag rejects each of these escapes. A build that compiles `/[a\\&]/v` for older engines, as Babel does through this package, ships `/[a\\&]/u`, and the script then fails to parse. With `unicodeFlag: 'transform'` as well the output is `[&a]`, which is right.",
+    cause:
+      "`computeCharacterClass` marks a class as transformed only when it holds a nested class, a set operation, a string or a case change. A class of plain values is printed back by regjsgen, which writes an identity escape as a backslash and the character. The patch turns the 13 escapes that only `v` allows into plain characters when it rewrites `v` to `u`.",
+    action: "checkEscapedAmpersand()",
+    observation: "pattern",
+    actual: "[a\\&]",
+    expected: "[a&]",
+    invariant: "outputIsValidWithU",
+    property:
+      "`checkEscapedAmpersand` rewrites the `v` pattern `[a\\&]` with `unicodeSetsFlag: 'transform'` and stores the result. `checkIntersection` rewrites the README example `[^[a-h]&&[f-z]]`. `outputIsValidWithU` requires `[a&]` for the first and `[^f-h]` for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ pattern = ""\n/\\ intersection = ""\n\nState 2: <checkEscapedAmpersand>\n/\\ tested = TRUE\n/\\ pattern = "[a\\\\&]"\n/\\ intersection = ""',
+    states: 5,
+    model:
+      'import rewritePattern from "./module.js";\n\nlet tested = false;\nlet pattern = "";\nlet intersection = "";\n\nexport const checkEscapedAmpersand = () => {\n  tested = true;\n  pattern = rewritePattern("[a\\\\&]", "v", { unicodeSetsFlag: "transform" });\n};\n\nexport const checkIntersection = () => {\n  intersection = rewritePattern("[^[a-h]&&[f-z]]", "v", { unicodeSetsFlag: "transform" });\n};\n\nexport const outputIsValidWithU = () =>\n  (!tested || pattern === "[a&]") && (intersection === "" || intersection === "[^f-h]");',
+    patch:
+      "diff --git a/rewrite-pattern.js b/rewrite-pattern.js\nindex 1e5cdc7..6e89504 100644\n--- a/rewrite-pattern.js\n+++ b/rewrite-pattern.js\n@@ -536,6 +536,20 @@ const getCharacterClassComplementData = (nestedData, caseEqFlags) => {\n \treturn data;\n };\n \n+// `\\&`, `\\!`, `\\#`, `\\%`, `\\,`, `\\:`, `\\;`, `\\<`, `\\=`, `\\>`, `\\@`, `` \\` `` and `\\~`\n+// are identity escapes with the `v` flag only. They are syntax errors with the\n+// `u` flag, where the bare character means the same.\n+const UNICODE_SETS_ONLY_ESCAPES = new Set(Array.from('&!#%,:;<=>@`~', (ch) => ch.codePointAt(0)));\n+const unescapeUnicodeSetsOnlyEscape = (item) => {\n+\tif (\n+\t\tconfig.transform.unicodeSetsFlag &&\n+\t\titem.kind === 'identifier' &&\n+\t\tUNICODE_SETS_ONLY_ESCAPES.has(item.codePoint)\n+\t) {\n+\t\titem.kind = 'symbol';\n+\t}\n+};\n+\n const computeCharacterClass = (characterClassItem, regenerateOptions, shouldApplySCF) => {\n \tlet data = getCharacterClassEmptyData();\n \n@@ -562,6 +576,7 @@ const computeCharacterClass = (characterClassItem, regenerateOptions, shouldAppl\n \t\tconst handler = SET_OPERATION_HANDLERS[index === 0 ? 'union' : characterClassItem.kind];\n \t\tswitch (item.type) {\n \t\t\tcase 'value':\n+\t\t\t\tunescapeUnicodeSetsOnlyEscape(item);\n \t\t\t\tconst codePoint = shouldApplySCF ? simpleCaseFolding(item.codePoint) : item.codePoint;\n \t\t\t\tconst list = concatCaseEquivalents(codePoint, caseEqFlags);\n \t\t\t\thandler.regSet(data, regenerate(list));\n@@ -570,6 +585,8 @@ const computeCharacterClass = (characterClassItem, regenerateOptions, shouldAppl\n \t\t\t\t}\n \t\t\t\tbreak;\n \t\t\tcase 'characterClassRange':\n+\t\t\t\tunescapeUnicodeSetsOnlyEscape(item.min);\n+\t\t\t\tunescapeUnicodeSetsOnlyEscape(item.max);\n \t\t\t\tconst min = item.min.codePoint;\n \t\t\t\tconst max = item.max.codePoint;\n \t\t\t\tif (shouldApplySCF) {\n",
+  },
+  {
+    name: "structured-headers",
+    dependencies: ["text-encoding-utf-8"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.1.1",
+    slug: "structured-headers-display-string-keeps-low-byte",
+    file: "src/parser.ts",
+    line: 276,
+    project: "structured-headers",
+    title:
+      "parseItem read an unescaped letter above U+00FF in a Display String as a different character",
+    summary:
+      "`parseItem` of a Display String that holds the raw letter U+0141 returned the Display String `A`. The parser must reject a character that is not percent-encoded, as it does for U+00E9.",
+    example:
+      'A sender that forgets to percent-encode a letter gets an error for U+00E9, with the message "Invalid char found in DisplayString. Did you forget to escape?". For a letter above U+00FF the parser keeps the low byte of the code unit and returns other text: U+0141 becomes `A`, and U+4E16 becomes the control character U+0016. RFC 9651 section 4.2.10 says to fail parsing when a character "is not in VCHAR or SP" (https://www.rfc-editor.org/rfc/rfc9651#section-4.2.10). Open fix: https://github.com/evert/structured-headers/pull/90 Node and fetch hand header values over as Latin-1, so a header read from the wire never holds such a character. The fault shows for strings built in code, tests or configuration.',
+    cause:
+      "`parseDisplayString` rejects code units up to 0x1f and from 0x7f to 0xff. A code unit above 0xff passes the check and is pushed into a byte array, which keeps its low 8 bits. The patch rejects each code unit from 0x7f up.",
+    action: "checkUnescapedLetterAboveLatin1()",
+    observation: "outcome",
+    actual: "parsed A",
+    expected:
+      "Parse error: Invalid char found in DisplayString. Did you forget to escape? at offset 3",
+    invariant: "unescapedLetterIsRejected",
+    property:
+      "`checkUnescapedLetterAboveLatin1` parses a Display String that holds the raw letter U+0141 and stores the parsed text or the error message. `checkUnescapedLatin1Letter` does the same with U+00E9. `unescapedLetterIsRejected` requires the invalid character error. The model installs the `text-encoding-utf-8` package as `TextDecoder`, which the parser calls and TLA-ts does not provide.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ outcome = ""\n\nState 2: <checkUnescapedLetterAboveLatin1>\n/\\ tested = TRUE\n/\\ outcome = "parsed A"',
+    states: 2,
+    model:
+      'import { TextDecoder as Utf8Decoder } from "text-encoding-utf-8";\nimport { parseItem } from "./module.js";\n\nObject.defineProperty(globalThis, "TextDecoder", { value: Utf8Decoder, configurable: true, writable: true });\n\nlet tested = false;\nlet outcome = "";\n\nconst readDisplayString = (input: string) => {\n  try {\n    return `parsed ${String(parseItem(input)[0])}`;\n  } catch (error) {\n    return error instanceof Error ? error.message : "threw";\n  }\n};\n\nexport const checkUnescapedLetterAboveLatin1 = () => {\n  tested = true;\n  outcome = readDisplayString(\'%"Ł"\');\n};\n\nexport const checkUnescapedLatin1Letter = () => {\n  tested = true;\n  outcome = readDisplayString(\'%"é"\');\n};\n\nexport const unescapedLetterIsRejected = () =>\n  !tested || outcome === "Parse error: Invalid char found in DisplayString. Did you forget to escape? at offset 3";\n',
+    patch:
+      "diff --git a/src/parser.ts b/src/parser.ts\nindex dba6c6e..f5e066e 100644\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -273,7 +273,7 @@ export default class Parser {\n       const char = this.getChar();\n       if (\n         char.charCodeAt(0) <= 0x1f ||\n-        (char.charCodeAt(0) >= 0x7f && char.charCodeAt(0) <= 0xff)\n+        char.charCodeAt(0) >= 0x7f\n       ) {\n         throw new ParseError(\n           this.pos,\n",
+  },
+  {
+    name: "@mapbox/tilebelt",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.0.3",
+    slug: "tilebelt-point-to-tile-row-outside-grid-at-mercator-limit",
+    file: "src/index.ts",
+    line: 62,
+    project: "tilebelt",
+    title: "tilebelt pointToTile returned row -1 for the north edge of its own world tile",
+    summary:
+      "`tileToBBOX([0, 0, 0])` returns 85.0511287798066 as the north edge. `pointToTile(0, 85.0511287798066, 5)` returned `[16, -1, 5]`. Zoom 5 has rows 0 to 31, so the tile is `[16, 0, 5]`. The south edge gives row 32.",
+    example:
+      "A map clamps latitudes to the Web Mercator limit before it looks up tiles. With the limit that tilebelt itself reports, or with 85.051129, the lookup asks for a tile in row -1, which no tile server has. The same row makes `bboxToTile([10, 80, 20, 85.0511287798066])` return `[0, 0, 0]`. The [JSDoc](https://github.com/mapbox/tilebelt/blob/a6aaec0fe8a8c70dccc3f5435986ecba80f448b0/src/index.ts#L54) says the function gets the tile for a point, and the function already wraps the column into the grid. The open PR [#59](https://github.com/mapbox/tilebelt/pull/59) reports this.",
+    cause:
+      "`pointToTile` floors the fractional row from `pointToTileFraction`. At the Mercator limit the fraction is a rounding error below 0 at the north edge, about -1.6e-15 at zoom 1, and a rounding error above 2^z at the south edge. The floor turns these into -1 and 2^z. The column is wrapped into the grid and the row is not bounded. The patch bounds the row to 0 and 2^z - 1 after the floor. `pointToTileFraction` is unchanged.",
+    action: "tileAtNorthEdgeOfWorld()",
+    observation: "tile",
+    actual: "16,-1,5",
+    expected: "16,0,5",
+    invariant: "rowIsInsideGrid",
+    property:
+      "`tileAtNorthEdgeOfWorld` reads the north edge of `tileToBBOX([0, 0, 0])`, calls `pointToTile(0, north, 5)` and stores the tile as text. `tileNearNorthEdge` calls `pointToTile(0, 85, 5)`. `rowIsInsideGrid` requires `16,0,5` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ tile = ""\n\nState 2: <tileAtNorthEdgeOfWorld>\n/\\ tested = TRUE\n/\\ tile = "16,-1,5"',
+    states: 2,
+    model:
+      'import { pointToTile, tileToBBOX } from "./module.js";\n\nlet tested = false;\nlet tile = "";\n\nexport const tileAtNorthEdgeOfWorld = () => {\n  tested = true;\n  const north = tileToBBOX([0, 0, 0])[3];\n  tile = pointToTile(0, north, 5).join(",");\n};\n\nexport const tileNearNorthEdge = () => {\n  tested = true;\n  tile = pointToTile(0, 85, 5).join(",");\n};\n\nexport const rowIsInsideGrid = () => !tested || tile === "16,0,5";\n',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex fde9171..271e784 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -59,7 +59,10 @@ export function tileToGeoJSON(tile: Tile): Geometry {\n export function pointToTile(lon: number, lat: number, z: number): Tile {\n   const tile = pointToTileFraction(lon, lat, z);\n   tile[0] = Math.floor(tile[0]);\n-  tile[1] = Math.floor(tile[1]);\n+  // A latitude at or past the Mercator limit rounds to a row outside the grid\n+  const row = Math.floor(tile[1]);\n+  const lastRow = Math.pow(2, z) - 1;\n+  tile[1] = row < 0 ? 0 : row > lastRow ? lastRow : row;\n   return tile;\n }\n \n",
+  },
+  {
+    name: "@turf/boolean-disjoint",
+    dependencies: [
+      "@turf/boolean-point-in-polygon@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/line-intersect@7.5.1",
+      "@turf/meta@7.5.1",
+      "@turf/polygon-to-line@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-boolean-disjoint/index.ts",
+    version: "7.5.1",
+    slug: "turf-boolean-disjoint-repeated-vertex-matches-far-point",
+    file: "packages/turf-boolean-disjoint/index.ts",
+    line: 214,
+    project: "Turf",
+    title:
+      "Turf booleanDisjoint said a point 4 degrees north of a line touched it when the line repeated a vertex",
+    summary:
+      "`booleanDisjoint(point([1, 5]), lineString([[0, 0], [1, 1], [1, 1], [2, 2]]))` returned `false`. The point is 4 degrees north of the line, so the answer is `true`. Without the repeated `[1, 1]` the call returns `true`.",
+    example:
+      "A GPS track holds the same fix twice in a row. An app asks which stops lie on the track, and Turf reports every stop that shares its longitude with the repeated fix. `booleanIntersects` is the negation of this function and returns `true` for the same input. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-disjoint/index.ts#L15) says the function returns true if the intersection of the two geometries is an empty set. The maintainers fixed the same case in `booleanPointOnLine` for issue [#2750](https://github.com/Turfjs/turf/issues/2750). The open PR [#3227](https://github.com/Turfjs/turf/pull/3227) reports it for `booleanDisjoint`.",
+    cause:
+      "`isPointOnLineSegment` first checks that the cross product of the segment and the point is zero. For a segment whose two ends are equal the cross product is zero for every point. The range check that follows then compares only the first coordinate, so any point with the same longitude passes. The patch makes such a segment hold only its own position when a point is tested against a line. The line to line check calls the same helper and is left as it is, so a far line that shares its longitude with a repeated vertex still counts as touching.",
+    action: "pointBesideRepeatedVertex()",
+    observation: "answer",
+    actual: "false",
+    expected: "true",
+    invariant: "disjointMatchesGeometry",
+    property:
+      "`pointBesideRepeatedVertex` calls `booleanDisjoint` with the point `[1, 5]` and a line that repeats the vertex `[1, 1]`, and stores the answer as text. `pointOnRepeatedVertex` does the same for the point `[1, 1]`, which is on the line. `disjointMatchesGeometry` requires `true` for the first and `false` for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ answer = ""\n\nState 2: <pointBesideRepeatedVertex>\n/\\ tested = TRUE\n/\\ wanted = "true"\n/\\ answer = "false"',
+    states: 3,
+    model:
+      'import { booleanDisjoint } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet answer = "";\n\nconst track = { type: "LineString", coordinates: [[0, 0], [1, 1], [1, 1], [2, 2]] };\n\nexport const pointBesideRepeatedVertex = () => {\n  tested = true;\n  wanted = "true";\n  answer = String(booleanDisjoint({ type: "Point", coordinates: [1, 5] }, track));\n};\n\nexport const pointOnRepeatedVertex = () => {\n  tested = true;\n  wanted = "false";\n  answer = String(booleanDisjoint({ type: "Point", coordinates: [1, 1] }, track));\n};\n\nexport const disjointMatchesGeometry = () => !tested || answer === wanted;\n',
+    patch:
+      'diff --git a/packages/turf-boolean-disjoint/index.ts b/packages/turf-boolean-disjoint/index.ts\nindex ea3de597d..bb70e95d4 100644\n--- a/packages/turf-boolean-disjoint/index.ts\n+++ b/packages/turf-boolean-disjoint/index.ts\n@@ -68,7 +68,7 @@ function disjoint(geom1: any, geom2: any, ignoreSelfIntersections: boolean) {\n         case "Point":\n           return !compareCoords(geom1.coordinates, geom2.coordinates);\n         case "LineString":\n-          return !isPointOnLine(geom2, geom1);\n+          return !isPointOnLine(geom2, geom1, true);\n         case "Polygon":\n           return !booleanPointInPolygon(geom1, geom2);\n       }\n@@ -77,7 +77,7 @@ function disjoint(geom1: any, geom2: any, ignoreSelfIntersections: boolean) {\n     case "LineString":\n       switch (geom2.type) {\n         case "Point":\n-          return !isPointOnLine(geom1, geom2);\n+          return !isPointOnLine(geom1, geom2, true);\n         case "LineString":\n           return !isLineOnLine(geom1, geom2, ignoreSelfIntersections);\n         case "Polygon":\n@@ -99,13 +99,18 @@ function disjoint(geom1: any, geom2: any, ignoreSelfIntersections: boolean) {\n }\n \n // http://stackoverflow.com/a/11908158/1979085\n-function isPointOnLine(lineString: LineString, pt: Point) {\n+function isPointOnLine(\n+  lineString: LineString,\n+  pt: Point,\n+  isRepeatExact = false\n+) {\n   for (let i = 0; i < lineString.coordinates.length - 1; i++) {\n     if (\n       isPointOnLineSegment(\n         lineString.coordinates[i],\n         lineString.coordinates[i + 1],\n-        pt.coordinates\n+        pt.coordinates,\n+        isRepeatExact\n       )\n     ) {\n       return true;\n@@ -200,7 +205,8 @@ function isPolyInPoly(\n function isPointOnLineSegment(\n   lineSegmentStart: Position,\n   lineSegmentEnd: Position,\n-  pt: Position\n+  pt: Position,\n+  isRepeatExact: boolean\n ) {\n   const dxc = pt[0] - lineSegmentStart[0];\n   const dyc = pt[1] - lineSegmentStart[1];\n@@ -210,6 +216,10 @@ function isPointOnLineSegment(\n   if (cross !== 0) {\n     return false;\n   }\n+  // A repeated position is a zero length segment that holds only itself\n+  if (isRepeatExact && dxl === 0 && dyl === 0) {\n+    return dxc === 0 && dyc === 0;\n+  }\n   if (Math.abs(dxl) >= Math.abs(dyl)) {\n     if (dxl > 0) {\n       return lineSegmentStart[0] <= pt[0] && pt[0] <= lineSegmentEnd[0];\n',
+  },
+  {
+    name: "@turf/boolean-point-in-polygon",
+    dependencies: ["@turf/helpers@7.5.1", "@turf/invariant@7.5.1", "point-in-polygon-hao@1.2.4"],
+    bundle: "browser",
+    entry: "packages/turf-boolean-point-in-polygon/index.ts",
+    version: "7.5.1",
+    slug: "turf-boolean-point-in-polygon-3d-bbox-rejects-inside-point",
+    file: "packages/turf-boolean-point-in-polygon/index.ts",
+    line: 94,
+    project: "Turf",
+    title:
+      "Turf booleanPointInPolygon returned false for a point inside a polygon that carried a 3D bbox",
+    summary:
+      "For the square from 10 to 20 degrees east and 40 to 50 degrees north with `bbox: [10, 40, 0, 20, 50, 100]`, `booleanPointInPolygon([15, 45], polygon)` returned `false`. The point is in the middle of the square. Without the `bbox` member, or with `bbox: [10, 40, 20, 50]`, the call returns `true`.",
+    example:
+      "A terrain service exports parcels with elevations and writes the six-number bounding box that RFC 7946 defines for 3D data. A point-in-parcel lookup then misses every point whose longitude is above the lowest elevation of the box, which here is 0. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-point-in-polygon/index.ts#L16-L25) says the function returns true if the point is inside the polygon. The open PR [#3215](https://github.com/Turfjs/turf/pull/3215) reports this.",
+    cause:
+      "Before the full test the function rejects points outside `polygon.bbox`. The helper `inBBox` reads `bbox[2]` as east and `bbox[3]` as north. In a bbox of six numbers those two entries are the lowest elevation and east. The patch reads the upper corner from index 3 when the bbox has six numbers.",
+    action: "pointInPolygonWithBoxOfSix()",
+    observation: "answer",
+    actual: "false",
+    expected: "true",
+    invariant: "bboxDoesNotHideInsidePoint",
+    property:
+      "`pointInPolygonWithBoxOfSix` calls `booleanPointInPolygon` with the point `[15, 45]` and the square with its 3D coordinates and six-number bbox, and stores the answer as text. `pointInPolygonWithBoxOfFour` does the same for the square with a four-number bbox. `bboxDoesNotHideInsidePoint` requires `true` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ answer = ""\n\nState 2: <pointInPolygonWithBoxOfSix>\n/\\ tested = TRUE\n/\\ answer = "false"',
+    states: 2,
+    model:
+      'import { booleanPointInPolygon } from "./module.js";\n\nlet tested = false;\nlet answer = "";\n\nconst parcel = (bbox: number[]) => ({\n  type: "Feature",\n  bbox,\n  properties: {},\n  geometry: {\n    type: "Polygon",\n    coordinates: [[[10, 40, 0], [20, 40, 100], [20, 50, 100], [10, 50, 0], [10, 40, 0]]],\n  },\n});\n\nexport const pointInPolygonWithBoxOfSix = () => {\n  tested = true;\n  answer = String(booleanPointInPolygon([15, 45], parcel([10, 40, 0, 20, 50, 100])));\n};\n\nexport const pointInPolygonWithBoxOfFour = () => {\n  tested = true;\n  answer = String(booleanPointInPolygon([15, 45], parcel([10, 40, 20, 50])));\n};\n\nexport const bboxDoesNotHideInsidePoint = () => !tested || answer === "true";\n',
+    patch:
+      "diff --git a/packages/turf-boolean-point-in-polygon/index.ts b/packages/turf-boolean-point-in-polygon/index.ts\nindex 121cf6d0a..a6a3fd3b9 100644\n--- a/packages/turf-boolean-point-in-polygon/index.ts\n+++ b/packages/turf-boolean-point-in-polygon/index.ts\n@@ -90,8 +90,13 @@ function booleanPointInPolygon<\n  * @returns {boolean} true/false if point is inside BBox\n  */\n function inBBox(pt: number[], bbox: BBox) {\n+  // A bbox of six numbers lists its upper corner from index 3 (RFC 7946, section 5)\n+  const upper = bbox.length === 6 ? 3 : 2;\n   return (\n-    bbox[0] <= pt[0] && bbox[1] <= pt[1] && bbox[2] >= pt[0] && bbox[3] >= pt[1]\n+    bbox[0] <= pt[0] &&\n+    bbox[1] <= pt[1] &&\n+    bbox[upper] >= pt[0] &&\n+    bbox[upper + 1] >= pt[1]\n   );\n }\n \n",
+  },
+  {
+    name: "@turf/boolean-touches",
+    dependencies: [
+      "@turf/boolean-point-in-polygon@7.5.1",
+      "@turf/boolean-point-on-line@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-boolean-touches/index.ts",
+    version: "7.5.1",
+    slug: "turf-boolean-touches-multiline-multipoint-wrong-index",
+    file: "packages/turf-boolean-touches/index.ts",
+    line: 336,
+    project: "Turf",
+    title: "Turf booleanTouches missed a point on the end of the second line of a MultiLineString",
+    summary:
+      "`booleanTouches(multiLineString([[[0, 0], [1, 1]], [[5, 5], [6, 6]]]), multiPoint([[5, 5], [9, 9]]))` returned `false`. The point `[5, 5]` is the start of the second line, so the answer is `true`, and the call with the two arguments swapped returns `true`. With three points and two lines, as in `multiPoint([[9, 9], [8, 8], [5, 5]])`, the call throws a TypeError.",
+    example:
+      "A rail map checks which sets of stations sit on the ends of a set of tracks. The answer depends on the position of the station in its list: the first station is only compared with the first track and the second with the second. When there are more stations than tracks the call throws `Cannot read properties of undefined (reading '0')`, unless an earlier station lies inside the track with the same index. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-touches/index.ts#L7-L8) defines touching by the points common to both geometries, and the package's own [MultiPoint and MultiLineString case](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-touches/index.ts#L98-L121) compares every point with every line. The open PR [#3189](https://github.com/Turfjs/turf/pull/3189) rewrites the function and notes indexing bugs in several branches.",
+    cause:
+      "The MultiLineString and MultiPoint case loops over the lines with `i` and over the points with `ii`. Inside the loop it reads the line as `geom1.coordinates[ii]`, with the index of the point. So point number `ii` is only compared with line number `ii`, and a point index beyond the last line reads `undefined`. The patch reads the line with `i` in both places.",
+    action: "stopAtStartOfSecondTrack()",
+    observation: "answer",
+    actual: "false",
+    expected: "true",
+    invariant: "pointOnLineEndTouches",
+    property:
+      "`stopAtStartOfSecondTrack` calls `booleanTouches` with two tracks and the points `[5, 5]` and `[9, 9]`, where `[5, 5]` is the start of the second track, and stores the answer as text. `stopAtStartOfFirstTrack` does the same with the points `[0, 0]` and `[9, 9]`, where `[0, 0]` is the start of the first track. `pointOnLineEndTouches` requires `true` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ answer = ""\n\nState 2: <stopAtStartOfSecondTrack>\n/\\ tested = TRUE\n/\\ answer = "false"',
+    states: 2,
+    model:
+      'import { booleanTouches } from "./module.js";\n\nlet tested = false;\nlet answer = "";\n\nconst tracks = { type: "MultiLineString", coordinates: [[[0, 0], [1, 1]], [[5, 5], [6, 6]]] };\n\nexport const stopAtStartOfSecondTrack = () => {\n  tested = true;\n  answer = String(booleanTouches(tracks, { type: "MultiPoint", coordinates: [[5, 5], [9, 9]] }));\n};\n\nexport const stopAtStartOfFirstTrack = () => {\n  tested = true;\n  answer = String(booleanTouches(tracks, { type: "MultiPoint", coordinates: [[0, 0], [9, 9]] }));\n};\n\nexport const pointOnLineEndTouches = () => !tested || answer === "true";\n',
+    patch:
+      'diff --git a/packages/turf-boolean-touches/index.ts b/packages/turf-boolean-touches/index.ts\nindex a1f4d7791..732bf06e9 100644\n--- a/packages/turf-boolean-touches/index.ts\n+++ b/packages/turf-boolean-touches/index.ts\n@@ -333,7 +333,7 @@ function booleanTouches(\n                 if (\n                   isPointOnLineEnd(\n                     { type: "Point", coordinates: geom2.coordinates[ii] },\n-                    { type: "LineString", coordinates: geom1.coordinates[ii] }\n+                    { type: "LineString", coordinates: geom1.coordinates[i] }\n                   )\n                 )\n                   foundTouchingPoint = true;\n@@ -341,7 +341,7 @@ function booleanTouches(\n               if (\n                 booleanPointOnLine(\n                   { type: "Point", coordinates: geom2.coordinates[ii] },\n-                  { type: "LineString", coordinates: geom1.coordinates[ii] },\n+                  { type: "LineString", coordinates: geom1.coordinates[i] },\n                   { ignoreEndVertices: true }\n                 )\n               )\n',
+  },
+  {
+    name: "@turf/center-median",
+    dependencies: [
+      "@turf/center-mean@7.5.1",
+      "@turf/centroid@7.5.1",
+      "@turf/distance@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/meta@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-center-median/index.ts",
+    version: "7.5.1",
+    slug: "turf-center-median-weights-cancel-out",
+    file: "packages/turf-center-median/index.ts",
+    line: 146,
+    project: "Turf",
+    title:
+      "Turf centerMedian placed the weighted median near the unweighted one because the weights cancelled",
+    summary:
+      'For the points `[0, 0]` and `[10, 0]` with weight 1 and `[0, 10]` with weight 5, `centerMedian(points, { weight: "w" })` returned about `[2.143, 2.145]`. The point of weight 5 outweighs the other two together, so the median center is at `[0, 10]`. Without weights the function returns about `[2.125, 2.125]`.',
+    example:
+      "A planner looks for the depot site with the least total travel to three towns, weighted by population. One town has five times the population of each of the others, so the best site is that town. Turf returns a site about 900 km away from it, close to the answer for three equal towns. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-center-median/index.ts#L49) says the `weight` option names the property used to weight the center, and the [description](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-center-median/index.ts#L8-L10) defines the median center as the point with the least total travel. The open PR [#3199](https://github.com/Turfjs/turf/pull/3199) reports this.",
+    cause:
+      "Each step of the iteration gives every point the factor `k = weight / distanceFromCandidate`. The code first sets `distanceFromCandidate` to `weight * distance(...)`, so the weight divides out and `k` is `1 / distance` for every point. The weights only move the starting point, which is the weighted mean. The patch sets `distanceFromCandidate` to the distance alone.",
+    action: "medianWithHeavyPoint()",
+    observation: "north",
+    actual: 2145,
+    expected: 10000,
+    invariant: "medianFollowsWeights",
+    property:
+      "`medianWithHeavyPoint` calls `centerMedian` with weights 1, 1 and 5 and stores the latitude of the result in thousandths of a degree. `medianWithoutWeights` does the same for the three points without weights. `medianFollowsWeights` requires 10000 for the first and 2125 for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = 0\n/\\ north = 0\n\nState 2: <medianWithHeavyPoint>\n/\\ tested = TRUE\n/\\ wanted = 10000\n/\\ north = 2145",
+    states: 3,
+    model:
+      'import { centerMedian } from "./module.js";\n\nlet tested = false;\nlet wanted = 0;\nlet north = 0;\n\nconst town = (coordinates: number[], w: number) => ({\n  type: "Feature",\n  properties: { w },\n  geometry: { type: "Point", coordinates },\n});\nconst towns = { type: "FeatureCollection", features: [town([0, 0], 1), town([10, 0], 1), town([0, 10], 5)] };\n\nexport const medianWithHeavyPoint = () => {\n  tested = true;\n  wanted = 10000;\n  north = Math.round(centerMedian(towns, { weight: "w" }).geometry.coordinates[1] * 1000);\n};\n\nexport const medianWithoutWeights = () => {\n  tested = true;\n  wanted = 2125;\n  north = Math.round(centerMedian(towns).geometry.coordinates[1] * 1000);\n};\n\nexport const medianFollowsWeights = () => !tested || north === wanted;\n',
+    patch:
+      'diff --git a/packages/turf-center-median/index.ts b/packages/turf-center-median/index.ts\nindex b0240ece9..b3b2d0aad 100644\n--- a/packages/turf-center-median/index.ts\n+++ b/packages/turf-center-median/index.ts\n@@ -142,8 +142,7 @@ function findMedian(\n     if (!isNumber(weight)) throw new Error("weight value must be a number");\n     if (weight > 0) {\n       centroidCount += 1;\n-      var distanceFromCandidate =\n-        weight * distance(theCentroid, candidateMedian);\n+      var distanceFromCandidate = distance(theCentroid, candidateMedian);\n       if (distanceFromCandidate === 0) distanceFromCandidate = 1;\n       var k = weight / distanceFromCandidate;\n       candidateXsum += theCentroid.geometry.coordinates[0] * k;\n',
+  },
+  {
+    name: "@turf/clusters-dbscan",
+    dependencies: [
+      "@turf/clone@7.5.1",
+      "@turf/distance@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/meta@7.5.1",
+      "rbush@3.0.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-clusters-dbscan/index.ts",
+    version: "7.5.1",
+    slug: "turf-clusters-dbscan-border-point-labelled-core",
+    file: "packages/turf-clusters-dbscan/index.ts",
+    line: 194,
+    project: "Turf",
+    title:
+      "Turf clustersDbscan labelled the last point of a row of three as core and the first as edge",
+    summary:
+      "For three points on the equator at 0, 1 and 2 degrees east, `clustersDbscan(points, 150)` labelled them `edge`, `core`, `core`. Each end point has two points within 150 km, itself included, which is below the default `minPoints` of 3. Both ends are `edge`.",
+    example:
+      "A map styles core points of a cluster as solid dots and edge points as hollow ones. Two points in mirrored positions at the two ends of a row get different styles, and which one is wrong depends on the order of the features. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-clusters-dbscan/index.ts#L45-L49) says points that do not meet the minPoints requirement are classified as 'edge' or 'noise'. The open PR [#3195](https://github.com/Turfjs/turf/pull/3195) reports this.",
+    cause:
+      "The label is `isnoise[index] ? \"edge\" : \"core\"`. `isnoise` is set only when the main loop visits a point that has too few neighbours. A point with too few neighbours that is first reached while a cluster is expanded gets a cluster id and never gets the flag, so it is labelled 'core'. The patch records for each point whether it had at least minPoints neighbours when it was examined, and labels every other clustered point 'edge'. Cluster ids do not change.",
+    action: "rowOfThree()",
+    observation: "labels",
+    actual: "edge core core",
+    expected: "edge core edge",
+    invariant: "endsOfRowAreEdges",
+    property:
+      "`rowOfThree` clusters three points at 0, 1 and 2 degrees east on the equator with a 150 km reach and stores the three labels. `threeCloseTogether` does the same for three points half a degree apart, which are all within reach of each other. `endsOfRowAreEdges` requires `edge core edge` for the first and `core core core` for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = ""\n/\\ labels = ""\n\nState 2: <rowOfThree>\n/\\ tested = TRUE\n/\\ wanted = "edge core edge"\n/\\ labels = "edge core core"',
+    states: 3,
+    model:
+      'import { clustersDbscan } from "./module.js";\n\nlet tested = false;\nlet wanted = "";\nlet labels = "";\n\nconst stop = (east: number) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [east, 0] } });\nconst classify = (easts: number[]) =>\n  clustersDbscan({ type: "FeatureCollection", features: easts.map(stop) }, 150)\n    .features.map((feature) => feature.properties.dbscan)\n    .join(" ");\n\nexport const rowOfThree = () => {\n  tested = true;\n  wanted = "edge core edge";\n  labels = classify([0, 1, 2]);\n};\n\nexport const threeCloseTogether = () => {\n  tested = true;\n  wanted = "core core core";\n  labels = classify([0, 0.5, 1]);\n};\n\nexport const endsOfRowAreEdges = () => !tested || labels === wanted;\n',
+    patch:
+      'diff --git a/packages/turf-clusters-dbscan/index.ts b/packages/turf-clusters-dbscan/index.ts\nindex e3038ea12..428c4d073 100644\n--- a/packages/turf-clusters-dbscan/index.ts\n+++ b/packages/turf-clusters-dbscan/index.ts\n@@ -92,8 +92,8 @@ function clustersDbscan(\n   // Keeps track of whether a point is assigned to a cluster or not.\n   var assigned = points.features.map((_) => false);\n \n-  // Keeps track of whether a point is noise|edge or not.\n-  var isnoise = points.features.map((_) => false);\n+  // Keeps track of whether a point has at least minPoints neighbors.\n+  var isCore = points.features.map((_) => false);\n \n   // Keeps track of the clusterId for each point\n   var clusterIds: number[] = points.features.map((_) => -1);\n@@ -158,6 +158,7 @@ function clustersDbscan(\n         visited[neighborIndex] = true;\n         const nextNeighbors = regionQuery(neighborIndex);\n         if (nextNeighbors.length >= minPoints) {\n+          isCore[neighborIndex] = true;\n           neighbors.push(...nextNeighbors);\n         }\n       }\n@@ -177,9 +178,8 @@ function clustersDbscan(\n       const clusteredId = nextClusteredId;\n       nextClusteredId++;\n       visited[index] = true;\n+      isCore[index] = true;\n       expandCluster(clusteredId, neighbors);\n-    } else {\n-      isnoise[index] = true;\n     }\n   });\n \n@@ -191,7 +191,7 @@ function clustersDbscan(\n     }\n \n     if (clusterIds[index] >= 0) {\n-      clusterPoint.properties.dbscan = isnoise[index] ? "edge" : "core";\n+      clusterPoint.properties.dbscan = isCore[index] ? "core" : "edge";\n       clusterPoint.properties.cluster = clusterIds[index];\n     } else {\n       clusterPoint.properties.dbscan = "noise";\n',
+  },
+  {
+    name: "@turf/distance-weight",
+    dependencies: [
+      "@turf/centroid@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/meta@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-distance-weight/index.ts",
+    version: "7.5.1",
+    slug: "turf-distance-weight-odd-p-norm-signed-differences",
+    file: "packages/turf-distance-weight/index.ts",
+    line: 26,
+    project: "Turf",
+    title:
+      "Turf distanceWeight gave two points one degree apart on each axis a weight of 0 with p = 3",
+    summary:
+      "`distanceWeight(featureCollection([point([0, 0]), point([1, 1])]), { p: 3 })` returned `[[0, 0], [0, 0]]`. The Minkowski distance of order 3 between the points is the cube root of 2, so each weight is its inverse, about 0.794.",
+    example:
+      "A spatial statistics script builds a weight matrix with the Minkowski distance of order 3. Every pair whose second point lies to the north-east of the first gets the weight 0, as if the two were not neighbours. With `[0, 0]` and `[1, -1]` the distance comes out as exactly 0. `moranIndex` passes its `p` option to this function. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-distance-weight/index.ts#L37-L38) says `p` is the Minkowski p-norm parameter with 1 <= p <= infinity. The open PR [#3198](https://github.com/Turfjs/turf/pull/3198) reports this.",
+    cause:
+      "`pNormDistance` raises the signed coordinate differences to the power `p`. For an even `p` the sign drops out. For an odd `p` a negative difference stays negative, so the sum can be zero or negative, and the root of a negative sum is NaN. A fractional `p` gives NaN for any negative difference. The caller turns a NaN distance into the weight 0. The patch takes the absolute value of both differences first.",
+    action: "cubicNormOfDiagonalPair()",
+    observation: "weight",
+    actual: 0,
+    expected: 794,
+    invariant: "weightIsInverseMinkowskiDistance",
+    property:
+      "`cubicNormOfDiagonalPair` calls `distanceWeight` on the points `[0, 0]` and `[1, 1]` with `p: 3` and stores the weight between them in thousandths. `euclideanNormOfDiagonalPair` does the same with `p: 2`. `weightIsInverseMinkowskiDistance` requires 794 for the first and 707 for the second.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = 0\n/\\ weight = 0\n\nState 2: <cubicNormOfDiagonalPair>\n/\\ tested = TRUE\n/\\ wanted = 794\n/\\ weight = 0",
+    states: 3,
+    model:
+      'import { distanceWeight } from "./module.js";\n\nlet tested = false;\nlet wanted = 0;\nlet weight = 0;\n\nconst place = (coordinates: number[]) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates } });\nconst pair = { type: "FeatureCollection", features: [place([0, 0]), place([1, 1])] };\n\nexport const cubicNormOfDiagonalPair = () => {\n  tested = true;\n  wanted = 794;\n  weight = Math.round(distanceWeight(pair, { p: 3 })[0][1] * 1000);\n};\n\nexport const euclideanNormOfDiagonalPair = () => {\n  tested = true;\n  wanted = 707;\n  weight = Math.round(distanceWeight(pair, { p: 2 })[0][1] * 1000);\n};\n\nexport const weightIsInverseMinkowskiDistance = () => !tested || weight === wanted;\n',
+    patch:
+      "diff --git a/packages/turf-distance-weight/index.ts b/packages/turf-distance-weight/index.ts\nindex bb966dd2b..5227be556 100644\n--- a/packages/turf-distance-weight/index.ts\n+++ b/packages/turf-distance-weight/index.ts\n@@ -18,10 +18,10 @@ function pNormDistance(\n ): number {\n   const coordinate1 = getCoord(feature1);\n   const coordinate2 = getCoord(feature2);\n-  const xDiff = coordinate1[0] - coordinate2[0];\n-  const yDiff = coordinate1[1] - coordinate2[1];\n+  const xDiff = Math.abs(coordinate1[0] - coordinate2[0]);\n+  const yDiff = Math.abs(coordinate1[1] - coordinate2[1]);\n   if (p === 1) {\n-    return Math.abs(xDiff) + Math.abs(yDiff);\n+    return xDiff + yDiff;\n   }\n   return Math.pow(Math.pow(xDiff, p) + Math.pow(yDiff, p), 1 / p);\n }\n",
+  },
+  {
+    name: "@turf/line-chunk",
+    dependencies: [
+      "@turf/helpers@7.5.1",
+      "@turf/length@7.5.1",
+      "@turf/line-slice-along@7.5.1",
+      "@turf/meta@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-line-chunk/index.ts",
+    version: "7.5.1",
+    slug: "turf-line-chunk-reverse-reverses-the-input",
+    file: "packages/turf-line-chunk/index.ts",
+    line: 62,
+    project: "Turf",
+    title: "Turf lineChunk with reverse: true reversed the caller's line in place",
+    summary:
+      "After `lineChunk(route, 100, { reverse: true })` on a route from `[0, 0]` through `[0, 1]` to `[0, 3]`, the route itself started at `[0, 3]`. The call should leave the route as it was, starting at `[0, 0]`.",
+    example:
+      'An app cuts a route into 100 km pieces counted from the destination and then draws the route with an arrow. After the call the route points the other way. A second call with the same arguments starts its pieces at the opposite end. The upstream test ["Prevent input mutation"](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-line-chunk/test.ts#L93-L107) asserts that lineChunk leaves its input unchanged, and it does not cover the `reverse` option. The open PR [#3238](https://github.com/Turfjs/turf/pull/3238) reports this.',
+    cause:
+      "For `reverse: true` the function calls `feature.geometry.coordinates.reverse()`. `Array.prototype.reverse` reverses the array in place, and that array is the caller's own coordinate list. The patch reverses a copy of the list inside a copy of the feature and leaves the input alone. The returned chunks are the same as before.",
+    action: "chunkFromTheEnd()",
+    observation: "start",
+    actual: "0,3",
+    expected: "0,0",
+    invariant: "routeKeepsItsDirection",
+    property:
+      "`chunkFromTheEnd` builds a route from `[0, 0]` to `[0, 3]`, calls `lineChunk` on it with `reverse: true`, and stores the first position of the route afterwards. `chunkFromTheStart` does the same without `reverse`. `routeKeepsItsDirection` requires `0,0` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ start = ""\n\nState 2: <chunkFromTheEnd>\n/\\ tested = TRUE\n/\\ start = "0,3"',
+    states: 2,
+    model:
+      'import { lineChunk } from "./module.js";\n\nlet tested = false;\nlet start = "";\n\nconst makeRoute = () => ({\n  type: "Feature",\n  properties: {},\n  geometry: { type: "LineString", coordinates: [[0, 0], [0, 1], [0, 3]] },\n});\n\nexport const chunkFromTheEnd = () => {\n  tested = true;\n  const route = makeRoute();\n  lineChunk(route, 100, { reverse: true });\n  start = route.geometry.coordinates[0].join(",");\n};\n\nexport const chunkFromTheStart = () => {\n  tested = true;\n  const route = makeRoute();\n  lineChunk(route, 100);\n  start = route.geometry.coordinates[0].join(",");\n};\n\nexport const routeKeepsItsDirection = () => !tested || start === "0,0";\n',
+    patch:
+      "diff --git a/packages/turf-line-chunk/index.ts b/packages/turf-line-chunk/index.ts\nindex 34d8e3da6..264082846 100644\n--- a/packages/turf-line-chunk/index.ts\n+++ b/packages/turf-line-chunk/index.ts\n@@ -59,7 +59,14 @@ function lineChunk<T extends LineString | MultiLineString>(\n   flattenEach(geojson, (feature: Feature<T>) => {\n     // reverses coordinates to start the first chunked segment at the end\n     if (reverse) {\n-      feature.geometry.coordinates = feature.geometry.coordinates.reverse();\n+      // The caller's line keeps its order. Only a copy is reversed.\n+      feature = {\n+        ...feature,\n+        geometry: {\n+          ...feature.geometry,\n+          coordinates: feature.geometry.coordinates.slice().reverse(),\n+        },\n+      };\n     }\n \n     sliceLineSegments(\n",
+  },
+  {
+    name: "@turf/standard-deviational-ellipse",
+    dependencies: [
+      "@turf/center-mean@7.5.1",
+      "@turf/ellipse@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/meta@7.5.1",
+      "@turf/points-within-polygon@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-standard-deviational-ellipse/index.ts",
+    version: "7.5.1",
+    slug: "turf-standard-deviational-ellipse-zero-weight-counts-as-one",
+    file: "packages/turf-standard-deviational-ellipse/index.ts",
+    line: 106,
+    project: "Turf",
+    title:
+      "Turf standardDeviationalEllipse counted a point of weight 0 as weight 1 when it sized the ellipse",
+    summary:
+      'Four sites of weight 1 at `[0, 0]`, `[2, 0]`, `[0, 1]` and `[2, 1]` give an ellipse with a `semiMinorAxis` of about 1.414 degrees. With a fifth site at `[40, 40]` of weight 0, `standardDeviationalEllipse(points, { weight: "count" })` returned the same center `[1, 0.5]` and a `semiMinorAxis` of about 35.121 degrees.',
+    example:
+      "A health map weights each clinic by its number of cases and draws the ellipse of the outbreak. A clinic far away with 0 cases leaves the center where it was and stretches the ellipse across the map. The [JSDoc](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-standard-deviational-ellipse/index.ts#L56) says the `weight` option names the property used to weight the center, and [centerMean](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-center-mean/index.ts#L40-L46), which the function calls for the center, skips points of weight 0. The open PR [#3200](https://github.com/Turfjs/turf/pull/3200) reports this.",
+    cause:
+      "The weight of a point is read as `point.properties?.[weightTerm] || 1`. The `|| 1` is there for points without the property, and it also turns the number 0 into 1. The center comes from `centerMean`, which leaves out a point of weight 0, so the two halves of the function disagree. The patch keeps a weight of 0 as 0 and reads every other value as before.",
+    action: "ellipseWithEmptySite()",
+    observation: "spread",
+    actual: 35121,
+    expected: 1414,
+    invariant: "zeroWeightAddsNothing",
+    property:
+      "`ellipseWithEmptySite` calls `standardDeviationalEllipse` on four sites of weight 1 and a fifth site of weight 0 at `[40, 40]`, and stores `semiMinorAxis` in thousandths of a degree. `ellipseOfCorners` does the same for the four sites alone. `zeroWeightAddsNothing` requires 1414 for both.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ wanted = 0\n/\\ spread = 0\n\nState 2: <ellipseWithEmptySite>\n/\\ tested = TRUE\n/\\ wanted = 1414\n/\\ spread = 35121",
+    states: 2,
+    model:
+      'import { standardDeviationalEllipse } from "./module.js";\n\nlet tested = false;\nlet wanted = 0;\nlet spread = 0;\n\nconst site = (coordinates: number[], count: number) => ({\n  type: "Feature",\n  properties: { count },\n  geometry: { type: "Point", coordinates },\n});\nconst corners = [site([0, 0], 1), site([2, 0], 1), site([0, 1], 1), site([2, 1], 1)];\nconst measure = (features: unknown[]) =>\n  Math.round(\n    standardDeviationalEllipse({ type: "FeatureCollection", features }, { weight: "count", steps: 4 }).properties\n      .standardDeviationalEllipse.semiMinorAxis * 1000,\n  );\n\nexport const ellipseWithEmptySite = () => {\n  tested = true;\n  wanted = 1414;\n  spread = measure([...corners, site([40, 40], 0)]);\n};\n\nexport const ellipseOfCorners = () => {\n  tested = true;\n  wanted = 1414;\n  spread = measure(corners);\n};\n\nexport const zeroWeightAddsNothing = () => !tested || spread === wanted;\n',
+    patch:
+      "diff --git a/packages/turf-standard-deviational-ellipse/index.ts b/packages/turf-standard-deviational-ellipse/index.ts\nindex a3c9204b5..8e35bde30 100644\n--- a/packages/turf-standard-deviational-ellipse/index.ts\n+++ b/packages/turf-standard-deviational-ellipse/index.ts\n@@ -103,7 +103,7 @@ function standardDeviationalEllipse(\n \n   featureEach(points, function (point) {\n     // weightTerm or point.properties might be undefined, hence this check.\n-    const weight = weightTerm ? point.properties?.[weightTerm] || 1 : 1;\n+    const weight = getWeight(point, weightTerm);\n     const deviation = getDeviations(getCoords(point), getCoords(meanCenter));\n     xDeviationSquaredSum += Math.pow(deviation.x, 2) * weight;\n     yDeviationSquaredSum += Math.pow(deviation.y, 2) * weight;\n@@ -124,7 +124,7 @@ function standardDeviationalEllipse(\n   let weightsum = 0;\n   featureEach(points, function (point) {\n     // weightTerm or point.properties might be undefined, hence this check.\n-    const weight = weightTerm ? point.properties?.[weightTerm] || 1 : 1;\n+    const weight = getWeight(point, weightTerm);\n     const deviation = getDeviations(getCoords(point), getCoords(meanCenter));\n     sigmaXsum +=\n       Math.pow(\n@@ -171,6 +171,20 @@ function standardDeviationalEllipse(\n   return theEllipse as StandardDeviationalEllipse;\n }\n \n+/**\n+ * Get the weight of a point. A missing weight counts as 1 and a weight of 0 stays 0.\n+ *\n+ * @private\n+ * @param {Feature<Point>} point the point\n+ * @param {string} [weightTerm] the property name that holds the weight\n+ * @returns {number} the weight\n+ */\n+function getWeight(point: Feature<Point>, weightTerm?: string) {\n+  if (!weightTerm) return 1;\n+  const weight = point.properties?.[weightTerm];\n+  return weight === 0 ? 0 : weight || 1;\n+}\n+\n /**\n  * Get x_i - X and y_i - Y\n  *\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -245866,6 +246869,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_16,
   ...STUDIES_17,
   ...STUDIES_18,
+  ...STUDIES_19,
   {
     name: "iconv-lite",
     version: "0.7.3",
