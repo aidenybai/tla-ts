@@ -41,7 +41,7 @@ export interface EncodedGraph {
   tables: [
     strings: string[],
     shapes: string[][],
-    numbers: number[],
+    numbers: number[] | Float64Array,
     segments?: number[] | Int32Array,
     deferredShapes?: number[],
     lazyPool?: number[] | Int32Array,
@@ -837,6 +837,11 @@ registerStaticMaker(["kind", "declarations", "location"], (r) => ({
   location: r(),
 }));
 registerStaticMaker(["parsed", "strings"], (r) => ({ parsed: r(), strings: r() }));
+registerStaticMaker(["parsed", "strings", "parsedIndex"], (r) => ({
+  parsed: r(),
+  strings: r(),
+  parsedIndex: r(),
+}));
 registerStaticMaker(
   [
     "words",
