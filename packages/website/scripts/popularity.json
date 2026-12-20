@@ -2046,5 +2046,49 @@
   "@react-pdf/textkit": {
     "downloads": 44408577,
     "stars": 16878
+  },
+  "fabric": {
+    "downloads": 6039356,
+    "stars": 31597
+  },
+  "remotion": {
+    "downloads": 17281290,
+    "stars": 80453
+  },
+  "@floating-ui/core": {
+    "downloads": 635614561,
+    "stars": 32984
+  },
+  "@tonaljs/chord": {
+    "downloads": 381210,
+    "stars": 4306
+  },
+  "humanize-duration": {
+    "downloads": 18663337,
+    "stars": 1732
+  },
+  "@stdlib/stats-incr-mprod": {
+    "downloads": 561,
+    "stars": 2
+  },
+  "@stdlib/array-base-last-index-of-same-value": {
+    "downloads": 65,
+    "stars": 0
+  },
+  "@flatten-js/core": {
+    "downloads": 446268,
+    "stars": 657
+  },
+  "@univerjs/engine-formula": {
+    "downloads": 3909396,
+    "stars": 32698
+  },
+  "slate": {
+    "downloads": 20487126,
+    "stars": 31762
+  },
+  "@stdlib/array-base-cusome": {
+    "downloads": 62,
+    "stars": 1
   }
 }
