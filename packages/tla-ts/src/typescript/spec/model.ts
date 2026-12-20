@@ -2888,7 +2888,7 @@ const planModel = (
   steps.push(
     ...(isStateless
       ? [
-          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {}`}${idleInit}`,
+          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `(IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {})`}${idleInit}`,
           "ModuleRuns == ModelStartState.objs.size > 0",
           "ASSUME ModuleRuns",
         ]
