@@ -257402,6 +257402,652 @@ const STUDIES_35: NpmStudy[] = [
   },
 ];
 
+const STUDIES_36: NpmStudy[] = [
+  {
+    name: "@biggora/unit-converter",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "1.0.0",
+    slug: "biggora-julian-month-seconds",
+    file: "src/constants/time.ts",
+    line: 56,
+    project: "@biggora/unit-converter",
+    title: "Twelve Julian months fell 648 seconds short of a year",
+    summary:
+      '`time(12, "month").to("s")` returned `31556952`. The documented 365.25-day Julian year contains `31557600` seconds.',
+    example:
+      "A simulation scheduled to run for twelve monthly intervals would finish 10 minutes and 48 seconds earlier than one scheduled for a year. The [time conversion API](https://github.com/biggora/unit-converter/blob/57b87d2ef9abc4c6e06ecfded82eb5e4f766ee60/src/categories/time.ts#L1-L9) defines a month as 30.4375 days. The [factor definitions](https://github.com/biggora/unit-converter/blob/57b87d2ef9abc4c6e06ecfded82eb5e4f766ee60/src/constants/time.ts#L55-L58) explicitly put twelve such months in one Julian year.",
+    cause:
+      "The month factor used 2,629,746 seconds, the average for a Gregorian month. The patch sets it to 2,629,800 seconds, which is 30.4375 times 86,400. The year factor already used the Julian convention.",
+    action: "twelveMonths()",
+    observation: "result",
+    actual: 31556952,
+    expected: 31557600,
+    invariant: "julianYearSeconds",
+    property:
+      "`twelveMonths` and `oneYear` convert the same fixed interval to seconds. The `julianYearSeconds` invariant requires both results to equal 31,557,600.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <twelveMonths>\n/\\ tested = TRUE\n/\\ result = 31556952\n/\\ expected = 31557600",
+    states: 2,
+    model:
+      'import { time } from "./module.js";\n\nlet tested = false;\nlet result = 0;\nlet expected = 0;\n\nexport const twelveMonths = () => {\n  tested = true;\n  result = time(12, "month").to("s");\n  expected = 31557600;\n};\n\nexport const oneYear = () => {\n  tested = true;\n  result = time(1, "year").to("s");\n  expected = 31557600;\n};\n\nexport const julianYearSeconds = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/constants/time.ts b/src/constants/time.ts\nindex d9959fb..7fa1f55 100644\n--- a/src/constants/time.ts\n+++ b/src/constants/time.ts\n@@ -53,6 +53,6 @@ export const WEEK_TO_SECOND = 604_800;\n export const WEEK_TO_NANOSECOND_BIGINT = 604_800_000_000_000n;\n \n /** Average Julian month = 365.25 / 12 days. */\n-export const MONTH_TO_SECOND = 2_629_746;\n+export const MONTH_TO_SECOND = 2_629_800;\n /** Julian year = 365.25 days. */\n export const YEAR_TO_SECOND = 31_557_600;\n",
+  },
+  {
+    name: "@thi.ng/geom-poly-utils",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "3.1.35",
+    slug: "thi-ng-bounding-circle-increasing-points",
+    file: "packages/geom-poly-utils/src/bounds.ts",
+    line: 128,
+    project: "@thi.ng/geom-poly-utils",
+    title: "boundingCircle returned an infinite radius for two increasing points",
+    summary:
+      "`boundingCircle([[0,0],[6,8]])` returned `[[-Infinity,-Infinity],Infinity]`. Reversing the endpoints returned `[[3,4],5]`.",
+    example:
+      "A line runs from (0,0) to (6,8). The [bounding circle API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-poly-utils/src/bounds.ts#L107-L120) promises a center and radius for a set of 2D points. The endpoints are ten units apart and their midpoint is (3,4). A circle centered there with radius five touches both ends.",
+    cause:
+      "The reverse scan tested a maximum only when the coordinate failed its minimum test. Each point set a new minimum on both axes, leaving both maxima at negative infinity. The patch checks each maximum independently.",
+    action: "increasing()",
+    observation: "result",
+    actual: "-Infinity,-Infinity,Infinity",
+    expected: "3,4,5",
+    invariant: "circleMatchesDiameter",
+    property:
+      "`increasing` and `decreasing` pass the same endpoints in opposite orders. `circleMatchesDiameter` checks the returned center coordinates and radius.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <increasing>\n/\\ tested = TRUE\n/\\ result = "-Infinity,-Infinity,Infinity"\n/\\ expected = "3,4,5"',
+    states: 2,
+    model:
+      'import { boundingCircle } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const increasing = () => {\n  tested = true;\n  result = String(boundingCircle([[0,0],[6,8]]));\n  expected = "3,4,5";\n};\n\nexport const decreasing = () => {\n  tested = true;\n  result = String(boundingCircle([[6,8],[0,0]]));\n  expected = "3,4,5";\n};\n\nexport const circleMatchesDiameter = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-poly-utils/src/bounds.ts b/packages/geom-poly-utils/src/bounds.ts\nindex 9922694..7037d62 100644\n--- a/packages/geom-poly-utils/src/bounds.ts\n+++ b/packages/geom-poly-utils/src/bounds.ts\n@@ -125,9 +125,9 @@ export const boundingCircle = (pts: ReadonlyVec[]): [Vec, number] => {\n \tfor (let i = pts.length; i-- > 0; ) {\n \t\tconst p = pts[i];\n \t\tif (p[0] < xmin[0]) xmin = p;\n-\t\telse if (p[0] > xmax[0]) xmax = p;\n+\t\tif (p[0] > xmax[0]) xmax = p;\n \t\tif (p[1] < ymin[1]) ymin = p;\n-\t\telse if (p[1] > ymax[1]) ymax = p;\n+\t\tif (p[1] > ymax[1]) ymax = p;\n \t}\n \tconst xspan = distSq2(xmin, xmax);\n \tconst yspan = distSq2(ymin, ymax);\n",
+  },
+  {
+    name: "@thi.ng/date",
+    dependencies: ["@thi.ng/checks@3.11.3", "@thi.ng/strings@3.12.12"],
+    bundle: "browser",
+    version: "3.0.4",
+    slug: "thi-ng-date-duration-zero-seconds",
+    file: "packages/date/src/format.ts",
+    line: 513,
+    project: "@thi.ng/date",
+    title: "A duration lost a second when rounding just past a minute",
+    summary: '`formatDuration(60900, "s")` returned `"1 min"` instead of `"1 min, 1 s"`.',
+    example:
+      "A timer shows a run of 60.9 seconds to the nearest second. The [duration documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/date/src/format.ts#L473-L501) shows rounding to the requested unit, and the [upstream test](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/date/test/format.test.ts#L82-L87) rounds 98.765 seconds to one minute and 39 seconds. At 60.9 seconds the timer dropped the entire fraction, leaving one minute.",
+    cause:
+      "The formatter skipped zero-valued trailing units before rounding, so a zero seconds field made it round minutes using zero seconds. The patch rounds at the requested precision first, then suppresses trailing zeros. It preserves the less-than label for durations below the requested unit.",
+    action: "nearMinute()",
+    observation: "result",
+    actual: "1 min",
+    expected: "1 min, 1 s",
+    invariant: "roundedTime",
+    property:
+      "`nearMinute` and `referenceTime` format 60,900 and 98,765 milliseconds at second precision. `roundedTime` checks both minute and second counts.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nearMinute>\n/\\ tested = TRUE\n/\\ result = "1 min"\n/\\ expected = "1 min, 1 s"',
+    states: 3,
+    model:
+      'import { formatDuration } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearMinute = () => {\n  tested = true;\n  result = formatDuration(60900, "s");\n  expected = "1 min, 1 s";\n};\n\nexport const referenceTime = () => {\n  tested = true;\n  result = formatDuration(98765, "s");\n  expected = "1 min, 39 s";\n};\n\nexport const roundedTime = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/date/src/format.ts b/packages/date/src/format.ts\nindex 1f543bb..84de724 100644\n--- a/packages/date/src/format.ts\n+++ b/packages/date/src/format.ts\n@@ -510,15 +510,15 @@ export const formatDuration = (dur: number, prec: Precision = "s") =>\n export const formatDurationParts = (parts: number[], prec: Precision = "s") => {\n \tconst precID = __precisionToID(prec);\n \tlet maxID = precID;\n-\twhile (!parts[maxID] && maxID > 0) maxID--;\n \tlet minID = parts.findIndex((x) => x > 0);\n-\tminID < 0 && (minID = maxID);\n-\tmaxID = Math.min(Math.max(maxID, minID), precID);\n-\tif (minID <= precID && precID < 6) {\n+\tif (minID >= 0 && minID <= precID && precID < 6) {\n \t\tparts[maxID] = Math.round(\n \t\t\tparts[maxID] + parts[maxID + 1] / [12, 31, 24, 60, 60, 1000][maxID]\n \t\t);\n \t}\n+\twhile (!parts[maxID] && maxID > 0) maxID--;\n+\tminID < 0 && (minID = maxID);\n+\tmaxID = Math.min(Math.max(maxID, minID), precID);\n \treturn parts\n \t\t.slice(0, maxID + 1)\n \t\t.map((x, i) => {\n',
+  },
+  {
+    name: "@thi.ng/date",
+    dependencies: ["@thi.ng/strings@3.12.12"],
+    bundle: "browser",
+    version: "3.0.4",
+    slug: "thi-ng-date-timecode-half-second",
+    file: "packages/date/src/timecode.ts",
+    line: 98,
+    project: "@thi.ng/date",
+    title: "The timecode showed frame 14 at the start of frame 15",
+    summary: '`defTimecode(30)(500)` returned `"00:00:00:14"` instead of `"00:00:00:15"`.',
+    example:
+      "An editor places a marker half a second into a 30 fps video. The [timecode example](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/date/src/timecode.ts#L31-L56) shows that four frame intervals give frame 04. At 500 milliseconds exactly 15 intervals have passed. The marker should show frame 15, just as it does one millisecond later.",
+    cause:
+      "`defTimecode` divided the milliseconds by a rounded frame duration. At 30 fps, `500 / (1000 / 30)` is just below 15 and integer truncation drops it to 14. For integer milliseconds and frame rates, the patch multiplies before dividing by 1000. It keeps the original calculation for fractional inputs. That still puts 62.5 milliseconds at 240 fps one frame early.",
+    action: "atBoundary()",
+    observation: "result",
+    actual: "00:00:00:14",
+    expected: "00:00:00:15",
+    invariant: "sameFrame",
+    property:
+      "`atBoundary` and `justAfter` format 500 and 501 milliseconds at 30 fps. `sameFrame` requires both timestamps to display frame 15 in the first second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <atBoundary>\n/\\ tested = TRUE\n/\\ result = "00:00:00:14"\n/\\ expected = "00:00:00:15"',
+    states: 2,
+    model:
+      'import { defTimecode } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const atBoundary = () => {\n  tested = true;\n  result = defTimecode(30)(500);\n  expected = "00:00:00:15";\n};\n\nexport const justAfter = () => {\n  tested = true;\n  result = defTimecode(30)(501);\n  expected = "00:00:00:15";\n};\n\nexport const sameFrame = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/date/src/timecode.ts b/packages/date/src/timecode.ts\nindex d111dae..668dda3 100644\n--- a/packages/date/src/timecode.ts\n+++ b/packages/date/src/timecode.ts\n@@ -95,7 +95,13 @@ export const defTimecode = (fps: number, opts: Partial<TimecodeOpts> = {}) => {\n \t\tif (d || day) parts += Z2(d) + $sep(0);\n \t\tif (h || d || day || hour) parts += Z2(h) + $sep(1);\n \t\tparts += Z2(m) + $sep(2) + Z2(s);\n-\t\tif (useFrame) parts += $sep(3) + fmtFrame((ms / frame) | 0);\n+\t\tif (useFrame) {\n+\t\t\tconst frames =\n+\t\t\t\tNumber.isInteger(ms) && Number.isInteger(fps)\n+\t\t\t\t\t? (ms * fps) / 1000\n+\t\t\t\t\t: ms / frame;\n+\t\t\tparts += $sep(3) + fmtFrame(frames | 0);\n+\t\t}\n \t\treturn parts;\n \t};\n };\n",
+  },
+  {
+    name: "@thi.ng/dsp",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    version: "4.7.125",
+    slug: "thi-ng-dsp-delay-tap-wrapped-sample",
+    file: "packages/dsp/src/delay.ts",
+    line: 100,
+    project: "@thi.ng/dsp",
+    title: "A delay tap read the wrong sample after the buffer wrapped",
+    summary:
+      "After writing `0.25, 0.5, 0.75, 1` to `delay(3)`, `tap(-1)` returned `0.5` instead of `0.75`.",
+    example:
+      "A short audio echo mixes the current sample with its immediate predecessor. The [tap contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/delay.ts#L92-L101) specifies that `tap(-1)` returns the second most recent write. When the newest sample landed in slot zero, the echo skipped the sample in the final slot.",
+    cause:
+      "The index calculation wrapped across the difference between the first and last indices. A three-slot buffer therefore used a period of two. The patch takes the remainder by the full buffer length and moves negative indices back into the array.",
+    action: "wrapped()",
+    observation: "result",
+    actual: "0.5",
+    expected: "0.75",
+    invariant: "previousSample",
+    property:
+      "`wrapped` and `beforeWrap` write the same three most recent samples with different cursor positions. `previousSample` requires both reads to return 0.75.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wrapped>\n/\\ tested = TRUE\n/\\ result = "0.5"\n/\\ expected = "0.75"',
+    states: 2,
+    model:
+      'import { delay } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wrapped = () => {\n  tested = true;\n  const d = delay(3);\n  d.next(0.25);\n  d.next(0.5);\n  d.next(0.75);\n  d.next(1);\n  result = String(d.tap(-1));\n  expected = "0.75";\n};\n\nexport const beforeWrap = () => {\n  tested = true;\n  const d = delay(3);\n  d.next(0.5);\n  d.next(0.75);\n  d.next(1);\n  result = String(d.tap(-1));\n  expected = "0.75";\n};\n\nexport const previousSample = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/dsp/src/delay.ts b/packages/dsp/src/delay.ts\nindex aebe72a..71977d1 100644\n--- a/packages/dsp/src/delay.ts\n+++ b/packages/dsp/src/delay.ts\n@@ -2,7 +2,6 @@\n import type { Fn0, IClear, ICopy, ILength, IReset } from "@thi.ng/api";\n import { isFunction } from "@thi.ng/checks/is-function";\n import { illegalArgs } from "@thi.ng/errors/illegal-arguments";\n-import { wrap } from "@thi.ng/math/interval";\n import { AProc } from "./aproc.js";\n \n /**\n@@ -97,7 +96,9 @@ export class Delay<T>\n \t * @param t -\n \t */\n \ttap(t: number) {\n-\t\treturn this._buf[wrap((t | 0) + this._wpos, 0, this._buf.length - 1)];\n+\t\tconst n = this._buf.length;\n+\t\tconst i = (this._wpos + (t | 0)) % n;\n+\t\treturn this._buf[i < 0 ? i + n : i];\n \t}\n \n \t/**\n',
+  },
+  {
+    name: "@thi.ng/dsp",
+    bundle: "browser",
+    entry: "packages/dsp/src/line.ts",
+    version: "4.7.125",
+    slug: "thi-ng-dsp-line-single-step-clamp",
+    file: "packages/dsp/src/add.ts",
+    line: 41,
+    project: "@thi.ng/dsp",
+    title: "A one-step fade rose past its end after skipping the initial sample",
+    summary: "`line(0, 1, 1, true, true).take(3)` returned `[1, 2, 3]` instead of `[1, 1, 1]`.",
+    example:
+      "An audio editor has already emitted silence. It brings the gain up to one in the next sample and holds it there. The [line options](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/line.ts#L24-L43) let the editor skip the initial value and clamp at the end. The third sample instead applied triple gain.",
+    cause:
+      "In the one-step fade from zero to one, skipping the start puts the first sample exactly at the clamp. With some decimal endpoints, rounding can put that sample past the clamp, a case this patch leaves unchanged. `Add.next` treated equality as a descending line and applied a lower bound. The patch uses the step direction to select the upper bound when an increasing line starts at the clamp.",
+    action: "fadeIn()",
+    observation: "result",
+    actual: "1,2,3",
+    expected: "1,1,1",
+    invariant: "heldGain",
+    property:
+      "`fadeIn` and `fadeOut` skip the first sample of a one-step line and request three clamped samples. `heldGain` checks that each sequence holds its target.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fadeIn>\n/\\ tested = TRUE\n/\\ result = "1,2,3"\n/\\ expected = "1,1,1"',
+    states: 3,
+    model:
+      'import { line } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fadeIn = () => {\n  tested = true;\n  result = line(0, 1, 1, true, true).take(3).join(",");\n  expected = "1,1,1";\n};\n\nexport const fadeOut = () => {\n  tested = true;\n  result = line(1, 0, 1, true, true).take(3).join(",");\n  expected = "0,0,0";\n};\n\nexport const heldGain = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dsp/src/add.ts b/packages/dsp/src/add.ts\nindex ee1be9b..6413c98 100644\n--- a/packages/dsp/src/add.ts\n+++ b/packages/dsp/src/add.ts\n@@ -38,7 +38,8 @@ export class Add extends AGen<number> implements ICopy<Add>, IReset {\n \t\tlet v = this._val + this._step;\n \t\treturn (this._val =\n \t\t\tthis._clamp !== undefined\n-\t\t\t\t? this._start < this._clamp\n+\t\t\t\t? this._start < this._clamp ||\n+\t\t\t\t\t(this._start === this._clamp && this._step > 0)\n \t\t\t\t\t? Math.min(v, this._clamp)\n \t\t\t\t\t: Math.max(v, this._clamp)\n \t\t\t\t: v);\n",
+  },
+  {
+    name: "@thi.ng/dsp",
+    dependencies: ["@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "4.7.125",
+    slug: "thi-ng-dsp-modosc-start-phase",
+    file: "packages/dsp/src/osc.ts",
+    line: 81,
+    project: "@thi.ng/dsp",
+    title: "modOsc ignored the starting phase of a fixed-frequency wave",
+    summary: "`modOsc(t => t % 1, 0.125, 0, 1, 0, 0.25).next()` returned `0` instead of `0.25`.",
+    example:
+      "A looping animation uses a rising sawtooth to drive progress. With no frequency modulation, a quarter-cycle offset should start the animation 25% of the way through. The [modOsc parameters](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/osc.ts#L62-L76) specify a normalized starting phase. The [upstream phase discussion](https://github.com/thi-ng/umbrella/issues/340) and [osc tests](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/test/osc.test.ts#L9-L18) illustrate that convention for the regular oscillator.",
+    cause:
+      "`modOsc` turned a numeric frequency into a phase generator starting at zero. It passed the phase argument to `Osc`, which ignores it when a generator supplies the phase. The patch initializes the numeric carrier generator at the requested phase.",
+    action: "modulated()",
+    observation: "result",
+    actual: "0",
+    expected: "0.25",
+    invariant: "startsAtQuarter",
+    property:
+      "`modulated` and `plain` request the first sample of a rising ramp with the same quarter-cycle offset. `startsAtQuarter` checks that both begin at 0.25 when modulation is zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <modulated>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "0.25"',
+    states: 2,
+    model:
+      'import { modOsc, osc } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const modulated = () => {\n  tested = true;\n  result = String(modOsc((t) => t % 1, 0.125, 0, 1, 0, 0.25).next());\n  expected = "0.25";\n};\n\nexport const plain = () => {\n  tested = true;\n  result = String(osc((t) => t % 1, 0.125, 1, 0, 0.25).next());\n  expected = "0.25";\n};\n\nexport const startsAtQuarter = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dsp/src/osc.ts b/packages/dsp/src/osc.ts\nindex 0ad5620..38a682e 100644\n--- a/packages/dsp/src/osc.ts\n+++ b/packages/dsp/src/osc.ts\n@@ -78,7 +78,7 @@ export const modOsc = (\n \t\tosc,\n \t\tsum(\n \t\t\tisNumber(fmod) ? new Const(fmod) : fmod,\n-\t\t\tisNumber(freq) ? add(freq) : freq\n+\t\t\tisNumber(freq) ? add(freq, phase) : freq\n \t\t),\n \t\tamod,\n \t\tdc,\n",
+  },
+  {
+    name: "@thi.ng/geom-hull",
+    dependencies: ["@thi.ng/math@5.15.18"],
+    bundle: "browser",
+    version: "2.1.226",
+    slug: "thi-ng-graham-scan-vertical-points",
+    file: "packages/geom-hull/src/graham-scan.ts",
+    line: 36,
+    project: "@thi.ng/geom-hull",
+    title: "Graham scan lost the far endpoint of a vertical segment",
+    summary:
+      "`grahamScan2([[0,0],[0,4],[0,2],[0,1]])` returned `[[0,0],[0,1]]`. The segment must reach `[0,4]` to contain every input point.",
+    example:
+      "A drawing contains four marks on a vertical guide. The [convex hull API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-hull/src/graham-scan.ts#L7-L17) should return the segment between the two outermost marks. Reordering the marks cannot shorten the guide.",
+    cause:
+      "The scan breaks ties in polar angle by x alone. On a vertical ray every x is the same, so a near point can arrive last and displace a farther one. The patch orders equal angles by increasing y, then x. From the lowest and leftmost base point, this visits nearer points first even on rays extending to the left.",
+    action: "unorderedMarks()",
+    observation: "result",
+    actual: "0,0,0,1",
+    expected: "0,0,0,4",
+    invariant: "hullSpansMarks",
+    property:
+      "`unorderedMarks` and `orderedMarks` call the hull function on two permutations. `hullSpansMarks` checks the coordinates of both endpoints.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <unorderedMarks>\n/\\ tested = TRUE\n/\\ result = "0,0,0,1"\n/\\ expected = "0,0,0,4"',
+    states: 2,
+    model:
+      'import { grahamScan2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const unorderedMarks = () => {\n  tested = true;\n  result = String(grahamScan2([[0,0],[0,4],[0,2],[0,1]]));\n  expected = "0,0,0,4";\n};\n\nexport const orderedMarks = () => {\n  tested = true;\n  result = String(grahamScan2([[0,0],[0,1],[0,2],[0,4]]));\n  expected = "0,0,0,4";\n};\n\nexport const hullSpansMarks = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-hull/src/graham-scan.ts b/packages/geom-hull/src/graham-scan.ts\nindex f76c398..6890c97 100644\n--- a/packages/geom-hull/src/graham-scan.ts\n+++ b/packages/geom-hull/src/graham-scan.ts\n@@ -33,7 +33,9 @@ export const grahamScan2 = (pts: ReadonlyVec[], eps = EPS) => {\n \t\tp = pts[i];\n \t\tsorted[i] = { p, t: atan2(p[1] - ry, p[0] - rx) };\n \t}\n-\tsorted.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.p[0] - b.p[0]));\n+\tsorted.sort(\n+\t\t(a, b) => a.t - b.t || a.p[1] - b.p[1] || a.p[0] - b.p[0]\n+\t);\n \tconst hull: Vec[] = [sorted[0].p];\n \tfor (i = 1; i < num; i++) {\n \t\tp = hull[h - 2];\n",
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    version: "5.15.18",
+    slug: "thi-ng-math-negative-dms-round-trip",
+    file: "packages/math/src/angle.ts",
+    line: 172,
+    project: "@thi.ng/math",
+    title: "fromDMS added minutes and seconds to negative degrees instead of subtracting them",
+    summary: "`fromDMS(...toDMS(-73.5))` returned `-72.5` instead of `-73.5`.",
+    example:
+      "A camera keyframe stores a rotation of −73.5° as `[-73, 30, 0]`. The [conversion contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/angle.ts#L158-L192) puts the sign on the degrees and identifies the two conversions as inverses. Restoring the keyframe shifted the camera by a full degree.",
+    cause:
+      "`fromDMS` added the fractional degrees even when the degree field was negative. The patch subtracts minutes and seconds for negative degrees, including the negative zero emitted for angles between −1° and 0°.",
+    action: "clockwise()",
+    observation: "result",
+    actual: "-72.5",
+    expected: "-73.5",
+    invariant: "rotationPreserved",
+    property:
+      "`clockwise` and `counterclockwise` convert opposite camera rotations to degrees, minutes and seconds and back. `rotationPreserved` requires each result to equal its starting angle.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clockwise>\n/\\ tested = TRUE\n/\\ result = "-72.5"\n/\\ expected = "-73.5"',
+    states: 3,
+    model:
+      'import { fromDMS, toDMS } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clockwise = () => {\n  tested = true;\n  result = String(fromDMS(...toDMS(-73.5)));\n  expected = "-73.5";\n};\n\nexport const counterclockwise = () => {\n  tested = true;\n  result = String(fromDMS(...toDMS(73.5)));\n  expected = "73.5";\n};\n\nexport const rotationPreserved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/math/src/angle.ts b/packages/math/src/angle.ts\nindex 387046a..5e9a997 100644\n--- a/packages/math/src/angle.ts\n+++ b/packages/math/src/angle.ts\n@@ -169,7 +169,9 @@ export const fastSin: FnN = (theta) => fastCos(HALF_PI - theta);\n  * @param sec\n  */\n export const fromDMS = (deg: number, min: number, sec: number) =>\n-\tdeg + min / 60 + sec / 3600;\n+\tdeg < 0 || Object.is(deg, -0)\n+\t\t? deg - min / 60 - sec / 3600\n+\t\t: deg + min / 60 + sec / 3600;\n \n /**\n  * Converts decimal angle to DMS. Returns result as 3-tuple with the first item\n",
+  },
+  {
+    name: "@thi.ng/pixel",
+    dependencies: [
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/canvas@1.1.21",
+      "@thi.ng/porter-duff@2.1.141",
+    ],
+    bundle: "browser",
+    version: "7.7.1",
+    slug: "thi-ng-pixel-float-rotation-row-stride",
+    file: "packages/pixel/src/float.ts",
+    line: 589,
+    project: "@thi.ng/pixel",
+    title: "Rotating a rectangular float buffer left the wrong row stride",
+    summary:
+      "After `setAt(1, 2, [1, 0, 0, 1])` on a new 2 by 3 RGBA FloatBuffer, `rotateCW().getChannelAt(0, 1, 0)` returned `0` instead of `1`.",
+    example:
+      "A red mark in the bottom right of a small tile belongs in the bottom left after a [clockwise quarter turn](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L358-L377). The rotated tile is three pixels wide. Reading the first pixel of its second row picked up the last pixel of the first row.",
+    cause:
+      "Both quarter turns rearranged the data and swapped the dimensions but kept the old distance between rows. The patch updates the row stride to the new width times the number of channels.",
+    action: "rectangle()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "redMovedLeft",
+    property:
+      "`rectangle` and `square` mark the lower right pixel before rotating clockwise. `redMovedLeft` checks the red channel at the new lower left.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rectangle>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { FloatBuffer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rectangle = () => {\n  tested = true;\n  const tile = new FloatBuffer(2, 3);\n  tile.setAt(1, 3 - 1, [1, 0, 0, 1]);\n  result = String(tile.rotateCW().getChannelAt(0, 1, 0));\n  expected = "1";\n};\n\nexport const square = () => {\n  tested = true;\n  const tile = new FloatBuffer(2, 2);\n  tile.setAt(1, 2 - 1, [1, 0, 0, 1]);\n  result = String(tile.rotateCW().getChannelAt(0, 1, 0));\n  expected = "1";\n};\n\nexport const redMovedLeft = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel/src/float.ts b/packages/pixel/src/float.ts\nindex ee925c3..2a753f9 100644\n--- a/packages/pixel/src/float.ts\n+++ b/packages/pixel/src/float.ts\n@@ -588,6 +588,7 @@ export class FloatBuffer\n \t\tthis._rotate((x, y) => x * height + h1 - y);\n \t\tthis.size[0] = height;\n \t\tthis.size[1] = width;\n+\t\tthis.stride[1] = height * this.stride[0];\n \t\treturn this;\n \t}\n \n@@ -597,6 +598,7 @@ export class FloatBuffer\n \t\tthis._rotate((x, y) => (w1 - x) * height + y);\n \t\tthis.size[0] = height;\n \t\tthis.size[1] = width;\n+\t\tthis.stride[1] = height * this.stride[0];\n \t\treturn this;\n \t}\n \n",
+  },
+  {
+    name: "@thi.ng/pixel",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    entry: "packages/pixel/src/format/indexed.ts",
+    version: "7.7.1",
+    slug: "thi-ng-pixel-indexed32-color-channel",
+    file: "packages/pixel/src/format/int-format.ts",
+    line: 19,
+    project: "@thi.ng/pixel",
+    title: "The 32-bit palette accessor read every index as zero",
+    summary:
+      "`defIndexed32([0xff000000, 0xffffffff], true).channels[0].int(1)` returned `0` instead of `1`.",
+    example:
+      "A two-color palette puts black at index zero and white at index one. The [indexed formats](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/format/indexed.ts#L46-L68) store a [palette index per pixel](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/README.md#L105-L111). For a white pixel in a 32-bit buffer, the [integer channel](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L109-L115) returned the index for black. Direct palette lookup with `toABGR(1)` still returned white.",
+    cause:
+      "The channel builder computed the number of values with `1 << 32`. JavaScript reduces that shift to zero, giving one possible value and a zero mask. The patch uses the full count for a 32-bit channel and keeps extracted values unsigned.",
+    action: "wideIndex()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "indexIsPreserved",
+    property:
+      "`wideIndex` and `shortIndex` read index one in the same palette using 32-bit and 16-bit storage. `indexIsPreserved` requires both reads to return one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wideIndex>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { defIndexed32, defIndexed16 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wideIndex = () => {\n  tested = true;\n  const palette = defIndexed32([0xff000000, 0xffffffff], true);\n  result = String(palette.channels[0].int(1));\n  expected = "1";\n};\n\nexport const shortIndex = () => {\n  tested = true;\n  const palette = defIndexed16([0xff000000, 0xffffffff], true);\n  result = String(palette.channels[0].int(1));\n  expected = "1";\n};\n\nexport const indexIsPreserved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel/src/format/int-format.ts b/packages/pixel/src/format/int-format.ts\nindex 64bf585..6ad638d 100644\n--- a/packages/pixel/src/format/int-format.ts\n+++ b/packages/pixel/src/format/int-format.ts\n@@ -16,12 +16,12 @@ const __defChannel = (\n \tidx: number,\n \tshift: number\n ): IntChannel => {\n-\tconst num = 1 << ch.size;\n+\tconst num = ch.size === 32 ? 0x100000000 : 1 << ch.size;\n \tconst mask0 = num - 1;\n \tconst maskA = (mask0 << shift) >>> 0;\n \tconst invMask = ~maskA >>> 0;\n \tconst lane = ch.lane != null ? ch.lane : idx;\n-\tconst int: FnN = (x) => (x >>> shift) & mask0;\n+\tconst int: FnN = (x) => ((x >>> shift) & mask0) >>> 0;\n \tconst setInt: FnN2 = (src, x) => (src & invMask) | ((x & mask0) << shift);\n \treturn {\n \t\tsize: ch.size,\n",
+  },
+  {
+    name: "@thi.ng/pixel",
+    dependencies: [
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/canvas@1.1.21",
+      "@thi.ng/porter-duff@2.1.141",
+    ],
+    bundle: "browser",
+    version: "7.7.1",
+    slug: "thi-ng-pixel-integer-channel-write",
+    file: "packages/pixel/src/int.ts",
+    line: 265,
+    project: "@thi.ng/pixel",
+    title: "IntBuffer discarded single-pixel channel updates",
+    summary:
+      "On a new 1 by 1 IntBuffer, `setChannelAt(0, 0, 3, 125).getChannelAt(0, 0, 3)` returned `0` instead of `125`.",
+    example:
+      "Changing the red channel of one pixel should affect the value read back at that position. The [integer setter and getter](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/int.ts#L250-L267) use the same coordinates and channel index. The [channel setter contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L47-L56) says the setter returns the updated pixel.",
+    cause:
+      "The setter computed an updated packed color and discarded it. The patch looks up the pixel once and stores the color returned by the integer or normalized setter at that position.",
+    action: "paintRed()",
+    observation: "result",
+    actual: "0",
+    expected: "125",
+    invariant: "readBackMatchesWrite",
+    property:
+      "`paintRed` and `keepZero` set the red channel on separate one-pixel buffers. `readBackMatchesWrite` requires the selected channel to contain the requested value.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <paintRed>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "125"',
+    states: 3,
+    model:
+      'import { IntBuffer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const paintRed = () => {\n  tested = true;\n  const tile = new IntBuffer(1, 1);\n  result = String(tile.setChannelAt(0, 0, 3, 125).getChannelAt(0, 0, 3));\n  expected = "125";\n};\n\nexport const keepZero = () => {\n  tested = true;\n  const tile = new IntBuffer(1, 1);\n  result = String(tile.setChannelAt(0, 0, 3, 0).getChannelAt(0, 0, 3));\n  expected = "0";\n};\n\nexport const readBackMatchesWrite = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel/src/int.ts b/packages/pixel/src/int.ts\nindex e729717..1003af8 100644\n--- a/packages/pixel/src/int.ts\n+++ b/packages/pixel/src/int.ts\n@@ -261,8 +261,13 @@ export class IntBuffer\n \t\tnormalized = false\n \t) {\n \t\tconst chan = <IntChannel>ensureChannel(this.format, id);\n-\t\tconst src = this.getAt(x, y);\n-\t\tnormalized ? chan.setFloat(src, col) : chan.setInt(src, col);\n+\t\tif (this.includes(x, y)) {\n+\t\t\tconst i = this.indexAtUnsafe(x, y);\n+\t\t\tconst src = this.data[i];\n+\t\t\tthis.data[i] = normalized\n+\t\t\t\t? chan.setFloat(src, col)\n+\t\t\t\t: chan.setInt(src, col);\n+\t\t}\n \t\treturn this;\n \t}\n \n",
+  },
+  {
+    name: "@thi.ng/pixel",
+    dependencies: [
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/canvas@1.1.21",
+      "@thi.ng/porter-duff@2.1.141",
+    ],
+    bundle: "browser",
+    entry: "packages/pixel/src/index.ts",
+    version: "7.7.1",
+    slug: "thi-ng-pixel-wrap-negative-fraction",
+    file: "packages/pixel/src/sample.ts",
+    line: 94,
+    project: "@thi.ng/pixel",
+    title: "Wrapped sampling chose the wrong pixel left of a tile",
+    summary:
+      'On a two-pixel GRAY8 row containing 5 and 9, `defSampler(row, "nearest", "wrap")(-0.5, 0.5)` returned `5` instead of `9`.',
+    example:
+      "A repeating pattern with alternating dark and light columns should repeat every two pixels. With [infinite tiling and fractional sampling](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/README.md#L140-L170), the sample half a pixel left of the tile should match the one at x = 1.5, the center of the last column.",
+    cause:
+      "The integer and float samplers truncated coordinates toward zero before wrapping them. This sent -0.5 to column zero. The patch floors coordinates before taking the modulus so that -0.5 selects column -1 and wraps to the final column.",
+    action: "leftCopy()",
+    observation: "result",
+    actual: "5",
+    expected: "9",
+    invariant: "tileRepeats",
+    property:
+      "`leftCopy` and `originalTile` sample the same column one tile apart. `tileRepeats` requires a value of 9 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <leftCopy>\n/\\ tested = TRUE\n/\\ result = "5"\n/\\ expected = "9"',
+    states: 2,
+    model:
+      'import { IntBuffer, GRAY8, defSampler } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const leftCopy = () => {\n  tested = true;\n  const row = new IntBuffer(2, 1, GRAY8, new Uint8Array([5, 9]));\n  result = String(defSampler(row, "nearest", "wrap")(-0.5, 0.5));\n  expected = "9";\n};\n\nexport const originalTile = () => {\n  tested = true;\n  const row = new IntBuffer(2, 1, GRAY8, new Uint8Array([5, 9]));\n  result = String(defSampler(row, "nearest", "wrap")(1.5, 0.5));\n  expected = "9";\n};\n\nexport const tileRepeats = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel/src/sample.ts b/packages/pixel/src/sample.ts\nindex fc0c4ff..617235a 100644\n--- a/packages/pixel/src/sample.ts\n+++ b/packages/pixel/src/sample.ts\n@@ -91,7 +91,7 @@ const __sampleINC =\n const __sampleINW =\n \t({ data, width, height }: IPixelBuffer): IntSampler =>\n \t(x, y) =>\n-\t\tdata[mod(y | 0, height) * width + mod(x | 0, width)];\n+\t\tdata[mod(Math.floor(y), height) * width + mod(Math.floor(x), width)];\n \n /** @internal */\n const __sampleINR = ({ data, width, height }: IPixelBuffer): IntSampler => {\n@@ -125,7 +125,7 @@ const __sampleFNW =\n \t\tstride: [stride, rowStride],\n \t}: FloatBuffer): FloatSampler =>\n \t(x, y) => {\n-\t\tlet i = mod(y | 0, height) * rowStride + mod(x | 0, width) * stride;\n+\t\tlet i = mod(Math.floor(y), height) * rowStride + mod(Math.floor(x), width) * stride;\n \t\treturn data.slice(i, i + stride);\n \t};\n \n",
+  },
+  {
+    name: "@thi.ng/ramp",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/ramp/src/index.ts",
+    version: "3.3.98",
+    slug: "thi-ng-ramp-copy-dropped-loop",
+    file: "packages/ramp/src/ramp.ts",
+    line: 51,
+    project: "@thi.ng/ramp",
+    title: "Copying a looping ramp stopped the animation at its last keyframe",
+    summary:
+      "`linear([[0, 0], [20, 100]], { domain: wrap }).copy().at(30)` returned `100`. The original returned `50`.",
+    example:
+      "A designer duplicates a looping 20-frame timeline to animate a second layer. The [published example](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/ramp/README.md#L227-L244) puts the first layer halfway across the screen at frame 30. The [copy contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/api/src/copy.ts#L3-L10) permits sharing data, but the copy lost the [looping time mapping](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/ramp/src/domain.ts#L19-L24).",
+    cause:
+      "`Ramp.copy` passed the interpolation implementation and copied keyframes to the new ramp but omitted the time domain. The patch passes the current domain to the constructor so both timelines map time the same way.",
+    action: "duplicate()",
+    observation: "result",
+    actual: "100",
+    expected: "50",
+    invariant: "loopPosition",
+    property:
+      "`duplicate` samples a copy at frame 30 and `original` samples its source. `loopPosition` requires both to return 50.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <duplicate>\n/\\ tested = TRUE\n/\\ result = "100"\n/\\ expected = "50"',
+    states: 2,
+    model:
+      'import { linear, wrap } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const duplicate = () => {\n  tested = true;\n  result = String(linear([[0, 0], [20, 100]], { domain: wrap }).copy().at(30));\n  expected = "50";\n};\n\nexport const original = () => {\n  tested = true;\n  result = String(linear([[0, 0], [20, 100]], { domain: wrap }).at(30));\n  expected = "50";\n};\n\nexport const loopPosition = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/ramp/src/ramp.ts b/packages/ramp/src/ramp.ts\nindex 9cd72b6..b7c6084 100644\n--- a/packages/ramp/src/ramp.ts\n+++ b/packages/ramp/src/ramp.ts\n@@ -48,7 +48,8 @@ export class Ramp<T> implements ICopy<IRamp<T>>, IEmpty<IRamp<T>>, IRamp<T> {\n \tcopy() {\n \t\treturn new Ramp<T>(\n \t\t\tthis.impl,\n-\t\t\tthis.stops.map((x) => <Frame<T>>x.slice())\n+\t\t\tthis.stops.map((x) => <Frame<T>>x.slice()),\n+\t\t\t{ domain: this.domain }\n \t\t);\n \t}\n \n",
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/geom@8.3.41",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/equiv@2.1.118",
+    ],
+    bundle: "browser",
+    version: "8.3.41",
+    slug: "thi-ng-split-arclength-full-group",
+    file: "packages/geom/src/split-arclength.ts",
+    line: 104,
+    project: "@thi.ng/geom",
+    title: "splitArcLength overfilled a group after an exact fit",
+    summary:
+      "`splitArcLength(strokes, 4)` packed two strokes of lengths 4 and 3 into groups of lengths `[7,0]`. The maximum is 4, so the lengths should be `[4,3]`.",
+    example:
+      "A plotter divides a drawing into passes of at most four units. The [length partition API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/split-arclength.ts#L19-L37) should put a four-unit stroke in its own pass. Instead the next three-unit stroke joined the full pass and left an empty polyline for the second pass.",
+    cause:
+      "The loop kept the current group open when the accumulated length exactly reached the limit. It then tried to split the next stroke at zero. The [sampler](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-resample/src/sampler.ts#L106-L109) returns the whole stroke in the first slot at that position. The patch closes a full group immediately. It leaves rounding errors in sums of fractional lengths unchanged.",
+    action: "exactFit()",
+    observation: "result",
+    actual: "7,0",
+    expected: "4,3",
+    invariant: "passesRespectLimit",
+    property:
+      "`exactFit` puts the four-unit stroke first and `partialFit` puts the three-unit stroke first. Both actions sum the horizontal distances of the returned strokes in each group. `passesRespectLimit` requires the lengths 4 and 3 in that order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <exactFit>\n/\\ tested = TRUE\n/\\ result = "7,0"\n/\\ expected = "4,3"',
+    states: 2,
+    model:
+      'import { splitArcLength } from "./module.js";\nimport { Group } from "@thi.ng/geom/api/group";\nimport { Polyline } from "@thi.ng/geom/api/polyline";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst measure = (a: number, b: number) => {\n  const strokes = new Group({}, [\n    new Polyline([[0,0],[a,0]]),\n    new Polyline([[0,1],[b,1]])\n  ]);\n  const passes = splitArcLength(strokes, 4);\n  return String(passes.children.map((pass: Group) =>\n    pass.children.reduce((sum: number, stroke: Polyline) => {\n      const pts = stroke.points;\n      return sum + (pts.length ? pts[pts.length - 1][0] - pts[0][0] : 0);\n    }, 0)\n  ));\n};\n\nexport const exactFit = () => {\n  tested = true;\n  result = measure(4, 3);\n  expected = "4,3";\n};\n\nexport const partialFit = () => {\n  tested = true;\n  result = measure(3, 4);\n  expected = "4,3";\n};\n\nexport const passesRespectLimit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom/src/split-arclength.ts b/packages/geom/src/split-arclength.ts\nindex 61df0e5..823b273 100644\n--- a/packages/geom/src/split-arclength.ts\n+++ b/packages/geom/src/split-arclength.ts\n@@ -102,6 +102,11 @@ export const splitArcLength = <SplitArcLengthFn>defmulti<any, number, Group>(\n \t\t\t\tif (currLen + len <= d) {\n \t\t\t\t\tcurr.push(polyline);\n \t\t\t\t\tcurrLen += len;\n+\t\t\t\t\tif (currLen === d) {\n+\t\t\t\t\t\tgroups.push(new Group({}, curr));\n+\t\t\t\t\t\tcurr = [];\n+\t\t\t\t\t\tcurrLen = 0;\n+\t\t\t\t\t}\n \t\t\t\t} else {\n \t\t\t\t\tconst remainingLen = d - currLen;\n \t\t\t\t\tconst [fill, next] = sampler.splitAt(remainingLen / len)!;\n",
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    version: "3.12.12",
+    slug: "thi-ng-strings-center-empty-field",
+    file: "packages/strings/src/center.ts",
+    line: 46,
+    project: "@thi.ng/strings",
+    title: "Centering a missing label doubled the width of a patterned field",
+    summary: '`center(6, "<>")(null)` returned `"<><><><><><>"` instead of `"<><><>"`.',
+    example:
+      "A report reserves six characters for a status label. The [center documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/center.ts#L7-L24) promises fixed width, explicitly supports multicharacter padding and specifies padding alone for null or undefined values. A missing status took twelve characters, shifting the next column by six.",
+    cause:
+      "The formatter repeated the entire pad string six times and returned that buffer unchanged for a missing value. The patch cuts the buffer to the target width when creating the formatter.",
+    action: "missingStatus()",
+    observation: "result",
+    actual: "<><><><><><>",
+    expected: "<><><>",
+    invariant: "matchesField",
+    property:
+      "`missingStatus` and `presentStatus` center a null value and the label `OK` in a six-character field. `matchesField` checks the full field against the expected padded string in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingStatus>\n/\\ tested = TRUE\n/\\ result = "<><><><><><>"\n/\\ expected = "<><><>"',
+    states: 3,
+    model:
+      'import { center } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingStatus = () => {\n  tested = true;\n  result = center(6, "<>")(null);\n  expected = "<><><>";\n};\n\nexport const presentStatus = () => {\n  tested = true;\n  result = center(6, "<>")("OK");\n  expected = "<>OK<>";\n};\n\nexport const matchesField = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/center.ts b/packages/strings/src/center.ts\nindex b39dc52..e1e2741 100644\n--- a/packages/strings/src/center.ts\n+++ b/packages/strings/src/center.ts\n@@ -43,7 +43,7 @@ export const center: (\n \tlineWidth: number,\n \tpad?: string | number\n ) => Stringer<any> = memoizeO((n, pad = " ") => {\n-\tconst buf = repeat(String(pad), n);\n+\tconst buf = repeat(String(pad), n).substring(0, n);\n \treturn (x: any) => {\n \t\tif (x == null) return buf;\n \t\tx = x.toString();\n',
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    version: "3.12.12",
+    slug: "thi-ng-strings-float-negative-boundary",
+    file: "packages/strings/src/float.ts",
+    line: 46,
+    project: "@thi.ng/strings",
+    title: "Formatting −1000 overflowed an eight-character number column",
+    summary:
+      '`floatFixedWidth(8)(-1000)` returned `"-1000.000"` instead of the eight-character `"-1000.00"`.',
+    example:
+      "A printout reserves eight characters for a temperature change. The [fixed-width formatter](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/float.ts#L23-L32) uses three fractional digits by default and reduces precision to fit a minus sign. It fit `-1001.00` but printed nine characters for exactly −1000.",
+    cause:
+      "The formatter dropped a fractional digit only below the negative threshold. At the threshold itself, the extra integer digit was already present. The patch includes equality when a fractional digit is available to remove.",
+    action: "atThreshold()",
+    observation: "result",
+    actual: "-1000.000",
+    expected: "-1000.00",
+    invariant: "fitsColumn",
+    property:
+      "`atThreshold` and `pastThreshold` format −1000 and −1001 in eight columns. `fitsColumn` checks the entire numeral including its sign and two decimal places.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <atThreshold>\n/\\ tested = TRUE\n/\\ result = "-1000.000"\n/\\ expected = "-1000.00"',
+    states: 3,
+    model:
+      'import { floatFixedWidth } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const atThreshold = () => {\n  tested = true;\n  result = floatFixedWidth(8)(-1000);\n  expected = "-1000.00";\n};\n\nexport const pastThreshold = () => {\n  tested = true;\n  result = floatFixedWidth(8)(-1001);\n  expected = "-1001.00";\n};\n\nexport const fitsColumn = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/float.ts b/packages/strings/src/float.ts\nindex 48f0efd..a340139 100644\n--- a/packages/strings/src/float.ts\n+++ b/packages/strings/src/float.ts\n@@ -43,7 +43,7 @@ export const floatFixedWidth: (\n \t\t\t\t\t? "0"\n \t\t\t\t\t: ax < pr || ax >= pl\n \t\t\t\t\t\t? __exp(x, width)\n-\t\t\t\t\t\t: x.toFixed(prec - (x < pln ? 1 : 0)))\n+\t\t\t\t\t\t: x.toFixed(prec - (prec > 0 && x <= pln ? 1 : 0)))\n \t\t);\n \t};\n });\n',
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    version: "3.12.12",
+    slug: "thi-ng-strings-vector-formatter-reuse",
+    file: "packages/strings/src/vector.ts",
+    line: 22,
+    project: "@thi.ng/strings",
+    title: "A vector label kept the previous formatter's units",
+    summary:
+      'After `vector(2, x => x + "m")([1, 2])`, `vector(2, x => x + "ft")([1, 2])` returned `"[1m,2m]"` instead of `"[1ft,2ft]"`.',
+    example:
+      "A catalog lists one product measured in meters and another measured in feet. The [vector API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/vector.ts#L6-L22) accepts a number formatter to use for every element. With equal dimensions and punctuation, the second product inherited the first product's unit label.",
+    cause:
+      "`vector` cached its formatter using a JSON key. Functions inside the argument array all became `null`, so a second callback retrieved the first formatter. The patch builds directly when given a callback and retains the cache for numeric precision.",
+    action: "bothUnits()",
+    observation: "result",
+    actual: "[1m,2m] / [1m,2m]",
+    expected: "[1m,2m] / [1ft,2ft]",
+    invariant: "usesRequestedFormat",
+    property:
+      "`bothUnits` formats a pair of dimensions twice and checks both labels together. `numericPrecision` formats the same pair with one fractional digit. `usesRequestedFormat` compares the full result with the requested labels.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <bothUnits>\n/\\ tested = TRUE\n/\\ result = "[1m,2m] / [1m,2m]"\n/\\ expected = "[1m,2m] / [1ft,2ft]"',
+    states: 4,
+    model:
+      'import { vector } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const bothUnits = () => {\n  tested = true;\n  result = vector(2, (x) => x + "m")([1, 2]) + " / " + vector(2, (x) => x + "ft")([1, 2]);\n  expected = "[1m,2m] / [1ft,2ft]";\n};\n\nexport const numericPrecision = () => {\n  tested = true;\n  result = vector(2, 1)([1, 2]);\n  expected = "[1.0,2.0]";\n};\n\nexport const usesRequestedFormat = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/vector.ts b/packages/strings/src/vector.ts\nindex 5db391b..dbdad41 100644\n--- a/packages/strings/src/vector.ts\n+++ b/packages/strings/src/vector.ts\n@@ -19,7 +19,10 @@ export const vector: (\n \tdelim?: string,\n \tpre?: string,\n \tpost?: string\n-) => Stringer<ArrayLike<number>> = memoizeJ(\n+) => Stringer<ArrayLike<number>> = (...args) =>\n+\ttypeof args[1] === "function" ? __vector(...args) : __cached(...args);\n+\n+const __vector: typeof vector = (\n \t(\n \t\tsize: number,\n \t\tprec: number | Stringer<number> = 3,\n@@ -53,3 +56,5 @@ export const vector: (\n \t\t}\n \t}\n );\n+\n+const __cached = memoizeJ(__vector);\n',
+  },
+  {
+    name: "@thi.ng/text-canvas",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/text-format@2.2.69",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    version: "3.0.132",
+    slug: "thi-ng-text-canvas-table-padding",
+    file: "packages/text-canvas/src/table.ts",
+    line: 155,
+    project: "@thi.ng/text-canvas",
+    title: "A long table label spilled into the right padding",
+    summary:
+      '`tableCanvas({ cols: [{ width: 3 }], padding: [1, 0] }, [["Sales"]])` drew `"| Sale|"` instead of `"| Sal |"`.',
+    example:
+      "A report gives a heading three characters of content and one space on each side. The [table documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/README.md#L316-L334) promises that an oversized word is truncated at the configured width unless hard wrapping is enabled. The [drawing loop](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/table.ts#L151-L164) included a fourth letter in the space next to the border.",
+    cause:
+      "The clipping rectangle allowed both padding spaces, while the text started after the left padding. The patch ends the clipping rectangle at the last content column, preserving the space on the right.",
+    action: "longHeading()",
+    observation: "result",
+    actual: "| Sale|",
+    expected: "| Sal |",
+    invariant: "paddingPreserved",
+    property:
+      "`longHeading` and `shortHeading` draw a padded table with a single three-character column. `paddingPreserved` checks the seven characters of the middle row, including both borders.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <longHeading>\n/\\ tested = TRUE\n/\\ result = "| Sale|"\n/\\ expected = "| Sal |"',
+    states: 3,
+    model:
+      'import { tableCanvas } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const longHeading = () => {\n  tested = true;\n  result = String.fromCharCode(...tableCanvas({ cols: [{ width: 3 }], padding: [1, 0] }, [["Sales"]]).data.slice(7, 14));\n  expected = "| Sal |";\n};\n\nexport const shortHeading = () => {\n  tested = true;\n  result = String.fromCharCode(...tableCanvas({ cols: [{ width: 3 }], padding: [1, 0] }, [["SKU"]]).data.slice(7, 14));\n  expected = "| SKU |";\n};\n\nexport const paddingPreserved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/text-canvas/src/table.ts b/packages/text-canvas/src/table.ts\nindex 9e8b1e4..baab6df 100644\n--- a/packages/text-canvas/src/table.ts\n+++ b/packages/text-canvas/src/table.ts\n@@ -152,7 +152,7 @@ export const drawTable = (\n \t\t\tconst col = cols[j];\n \t\t\tconst curr = row[j];\n \t\t\tif (curr.body) {\n-\t\t\t\tbeginClip(canvas, xx, yy, col.width + padH, rowH + padV);\n+\t\t\t\tbeginClip(canvas, xx, yy, col.width + padH / 2, rowH + padV);\n \t\t\t\ttextLines(\n \t\t\t\t\tcanvas,\n \t\t\t\t\txx + padH / 2,\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -257438,6 +258084,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_33,
   ...STUDIES_34,
   ...STUDIES_35,
+  ...STUDIES_36,
   {
     name: "iconv-lite",
     version: "0.7.3",
