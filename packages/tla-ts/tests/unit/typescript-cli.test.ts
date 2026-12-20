@@ -2864,6 +2864,38 @@ export async function refuse(flag: boolean): Promise<void> {
     expect(result.stdout).toContain(`"firstKey throws: ${fault}"`);
   });
 
+  it("lists a string-keyed record in a union with a number", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "keys.ts"),
+      'export const size = (input: number | Record<string, 1>): number =>\n  typeof input === "number" ? input : Object.keys(input)[0].length;\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { size } from "./keys.ts";\ntry {\n  size({});\n} catch (error) {\n  console.log(String(error));\n}\n',
+    );
+    const fault = "TypeError: Cannot read properties of undefined (reading 'length')";
+    expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+    const result = runCli(directory, ["keys.ts"]);
+    expect(result.stdout).toContain('tla-ts calls size with string keys as {"", "a", "b"}\n');
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(`"size throws: ${fault}"`);
+  });
+
+  it("skips a union of an iterable and a string-keyed record, whose values TLC can't compare", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "keys.ts"),
+      "export const count = (input: Iterable<1 | 2> | Record<string, 1 | 2>): number =>\n  Symbol.iterator in input ? [...input].length : Object.keys(input).length;\nexport const one = (value: 1 | 2): number => value;\n",
+    );
+    const result = runCli(directory, ["keys.ts"]);
+    expect(result.stdout).toContain(
+      "tla-ts calls no count: its parameter input takes values it can't list: Iterable<1 | 2> | Record<string, 1 | 2> mixes values that TLC can't compare, such as a string and a number\n",
+    );
+    expect(result.stdout).toContain("tla-ts checks 1 of the 2 functions that keys.ts exports");
+    expect(result.status).toBe(0);
+  });
+
   it("lists a mapped type over a string type parameter as a string-keyed record", () => {
     const directory = copyFixtures("passing");
     writeFileSync(

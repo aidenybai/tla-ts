@@ -1400,6 +1400,7 @@ export const frameModel = (
       const rest = getInner(typeArguments[0]);
       return rest && { kind: "function", keys: { kind: "number" }, rest };
     }
+    if (getKeyedValue(type) !== undefined) return TAGGED_SHAPE;
     const properties = checker.isTupleType(type)
       ? typeArguments.map((inner, position) => ({ key: String(position), type: inner }))
       : type.getProperties().map((property) => ({
@@ -3067,16 +3068,18 @@ export const frameModel = (
     const keyedValue = getKeyedValue(type);
     if (keyedValue !== undefined) {
       const values = findSizedDomain(keyedValue, mask);
-      return mapRungs(mask, [values], (index, group): Domain | Infinite => {
+      return mapRungs(mask, [values, RUNGS], (index, group): Domain | Infinite => {
         const value = values[index];
         if (isUnlisted(value)) return value;
-        const keys = `{${STRING_VALUES.map(formatString).join(", ")}}`;
+        const strings = STRING_VALUES.slice(0, RUNGS[index].length);
+        const keys = `{${strings.map(formatString).join(", ")}}`;
         addAssumed(group, `string keys as ${keys}`);
         const record = getBoundName("record");
         const keySet = getBoundName("keys");
         return {
           text: `{[record |-> ${record}] : ${record} \\in UNION {[${keySet} -> (${value.text})] : ${keySet} \\in SUBSET ${keys}}}`,
-          size: (1 + value.size) ** STRING_VALUES.length,
+          size: (1 + value.size) ** strings.length,
+          isTagged: true,
         };
       });
     }
