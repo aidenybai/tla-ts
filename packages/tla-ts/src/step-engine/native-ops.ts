@@ -8,6 +8,7 @@ import {
   createSortedFunction,
   createTuple,
   EMPTY_SET,
+  isFunctionValue,
   isModelValue,
   MAXIMUM_ARRAY_LENGTH,
   setFunctionValue,
@@ -22,6 +23,7 @@ import { registers, STATE } from "./engine";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
   createField,
+  createShape,
   DECLARATIVE_KINDS,
   FIELDS,
   findRecordKey,
@@ -46,6 +48,7 @@ import {
   loopContinues,
   NIterated,
   getFragment,
+  getHookFragment,
   getCachedDomTablesJson,
   initProgramFragmentCache,
   recordCachedDomTablesJson,
@@ -255,6 +258,7 @@ const checkLocalExport = (record: Value, name: string, localName: string | undef
 const PAD_MOST = 1 << 20;
 const SUBSTITUTION_UNITS_LIMIT = 1 << 22;
 const ASCII = /^\p{ASCII}*$/u;
+const LATIN1 = /^[\u0000-\u00ff]*$/;
 const NUMBER_TESTS = new Map([
   ["isFinite", Number.isFinite],
   ["isInteger", Number.isInteger],
@@ -528,6 +532,8 @@ const FIELD_NS = createField("ns");
 const FIELD_INF = createField("inf");
 const FIELD_MARKER = createField("marker");
 const FIELD_OPS = createField("ops");
+const FIELD_ASYNC_RESOURCE = createField("asyncResource");
+const ASYNC_RESOURCE_SLOTS = createRecord([["asyncResource", true]]);
 
 const PROCESS_KEYS = new Set([
   "argv",
@@ -3004,6 +3010,24 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
+  define("GetIteratorSpread", ["state", "n"], "result", (_state: unknown, value: NativeValue) => {
+    if (!(value instanceof NObj)) {
+      return crossing("GetIteratorSpread", ["state", "n"], [STATE, value]);
+    }
+    const method = getV(value, iteratorSymbol, value);
+    if (method === ABRUPT) return ABRUPT;
+    if (!isCallable(method)) {
+      return crossing("GetIteratorSpread", ["state", "n"], [STATE, value]);
+    }
+    const iterator = callFunction(method, value, []);
+    if (iterator === ABRUPT) return ABRUPT;
+    if (!(iterator instanceof NObj)) {
+      return crossing("GetIteratorSpread", ["state", "n"], [STATE, value]);
+    }
+    const next = get(iterator, "next");
+    if (next === ABRUPT) return ABRUPT;
+    return registers.constants.makeJsIterator(["js", toTla(iterator), toTla(next), false]);
+  });
   define(
     "GetIterator",
     ["state", "n", "raw"],
@@ -3577,7 +3601,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         : (builtin === "Error" && method === "constructor") || builtin === "NativeError"
           ? constructError(func, args, newTarget)
           : builtin === "Module"
-            ? runModuleBuiltin(method, func, thisValue, args)
+            ? runModuleBuiltin(method, func, thisValue, args, newTarget)
             : runBuiltin(builtin, method, thisValue, args, newTarget);
     if (native !== NONE) return native;
     const operator = LOCALE_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
@@ -3657,6 +3681,7 @@ export const createNativePorts = (program: Program): NativePorts => {
             : NONE;
         case "toLowerCase":
         case "toUpperCase":
+          return LATIN1.test(thisValue) ? thisValue[method]() : NONE;
         case "trim":
         case "trimStart":
         case "trimEnd":
@@ -4168,6 +4193,122 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (last === undefined || !isData(last) || last.configurable !== true) return NONE;
     heap().dropOwn(target.id, key);
     return setLength(target, length.value - 1, last.value);
+  };
+  const shiftArray = (target: NativeValue): Result | typeof NONE => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return NONE;
+    const length = heap().getOwn(target.id, "length");
+    if (
+      length === undefined ||
+      !isData(length) ||
+      typeof length.value !== "number" ||
+      length.writable !== true
+    ) {
+      return NONE;
+    }
+    const len = length.value;
+    if (len === 0) return setLength(target, 0, undefined);
+    if (len === 1) {
+      const first = heap().getOwn(target.id, "0");
+      if (first === undefined || !isData(first) || first.configurable !== true) return NONE;
+      heap().dropOwn(target.id, "0");
+      return setLength(target, 0, first.value);
+    }
+    if (len > CREATE_LIST_FROM_ARRAY_LIKE_LIMIT) return NONE;
+    const values: NativeValue[] = Array.from({ length: len });
+    const enums: boolean[] = Array.from({ length: len });
+    for (let index = 0; index < len; index++) {
+      const own = heap().getOwn(target.id, String(index));
+      if (
+        own === undefined ||
+        !isData(own) ||
+        own.configurable !== true ||
+        (index < len - 1 && own.writable !== true)
+      ) {
+        return NONE;
+      }
+      values[index] = own.value;
+      enums[index] = own.enumerable === true;
+    }
+    for (let index = 0; index < len - 1; index++) {
+      heap().putOwn(
+        target.id,
+        String(index),
+        dataDesc(values[index + 1], true, enums[index], true),
+      );
+    }
+    heap().dropOwn(target.id, String(len - 1));
+    return setLength(target, len - 1, values[0]);
+  };
+  const createCollectionIterator = (
+    isMap: boolean,
+    method: string,
+    target: NativeValue,
+  ): Result | typeof NONE => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== (isMap ? "map" : "set")) {
+      return NONE;
+    }
+    const kind = method === "entries" ? "key+value" : method === "keys" ? "key" : "value";
+    const id = heap().allocObject(
+      intrinsic(isMap ? "MapIteratorPrototype" : "SetIteratorPrototype"),
+      isMap ? "mapIterator" : "setIterator",
+      createRecord([
+        ["collection", toTla(target)],
+        ["index", 0],
+        ["kind", kind],
+      ]),
+    );
+    return heap().getRef(id);
+  };
+  const collectionIteratorNext = (target: NativeValue, isMap: boolean): Result | typeof NONE => {
+    const expectedClass = isMap ? "mapIterator" : "setIterator";
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== expectedClass) return NONE;
+    const slots = heap().getSlots(target.id);
+    const collection = fromTla(getFieldOf(slots, FIELDS.collection));
+    if (collection === undefined) return createIterResult(undefined, true);
+    if (!(collection instanceof NObj)) return NONE;
+    const startIndex = getNumber(getFieldOf(slots, FIELDS.index));
+    const kind = getString(getFieldOf(slots, FIELDS.kind));
+    const field = isMap ? FIELDS.mapData : FIELDS.setData;
+    const data = heap().getCollection(collection.id, field);
+    let foundIndex = -1;
+    let entry: Value | undefined;
+    if (data !== undefined) {
+      const length = data.length;
+      for (let pos = startIndex; pos < length; pos++) {
+        const candidate = data.getEntry(pos);
+        if (!isEmptyModel(candidate)) {
+          foundIndex = pos;
+          entry = candidate;
+          break;
+        }
+      }
+    } else {
+      const list = getList(getFieldOf(heap().getSlots(collection.id), field));
+      for (let pos = startIndex; pos < list.length; pos++) {
+        const candidate = list[pos];
+        if (!isEmptyModel(candidate)) {
+          foundIndex = pos;
+          entry = candidate;
+          break;
+        }
+      }
+    }
+    if (foundIndex === -1 || entry === undefined) {
+      heap().setSlots(
+        target.id,
+        updateFunction(slots, ["collection"], 0, () => registers.constants.undefinedValue),
+      );
+      return createIterResult(undefined, true);
+    }
+    heap().setSlots(
+      target.id,
+      updateFunction(slots, ["index"], 0, () => foundIndex + 1),
+    );
+    const key = fromTla(isMap ? getFieldOf(entry, FIELDS.key) : entry);
+    const value = fromTla(isMap ? getFieldOf(entry, FIELDS.value) : entry);
+    if (kind === "key") return createIterResult(key, false);
+    if (kind === "value") return createIterResult(value, false);
+    return createIterResult(createArrayFromList([key, value]), false);
   };
   const parseJson = (text: NativeValue, reviver: NativeValue): Result | typeof NONE => {
     if (typeof text !== "string" || text.length > MAXIMUM_ARRAY_LENGTH || isCallable(reviver)) {
@@ -5426,11 +5567,97 @@ export const createNativePorts = (program: Program): NativePorts => {
     func: NObj,
     thisValue: NativeValue,
     args: NativeValue[],
+    newTarget: NativeValue,
   ): Result | typeof NONE => {
     const first = args.length > 0 ? args[0] : undefined;
     const second = args.length > 1 ? args[1] : undefined;
     const third = args.length > 2 ? args[2] : undefined;
     const fourth = args.length > 3 ? args[3] : undefined;
+    if (method === "asyncResourceGet") {
+      if (second === "runInAsyncScope") {
+        return fromTla(getFieldOf(getFieldOf(heap().getSlots(func.id), FIELDS.data), FIELDS.run));
+      }
+      if (second === "emitDestroy") {
+        return fromTla(
+          getFieldOf(getFieldOf(heap().getSlots(func.id), FIELDS.data), FIELDS.destroy),
+        );
+      }
+      return NONE;
+    }
+    if (method === "asyncRun" || method === "asyncDestroy") {
+      const list = readPureDenseArray(third);
+      if (
+        list === undefined ||
+        !(second instanceof NObj) ||
+        heap().getClass(second.id) !== "proxy"
+      ) {
+        return NONE;
+      }
+      const target = fromTla(getFieldOf(heap().getSlots(second.id), FIELDS.target));
+      if (
+        !(target instanceof NObj) ||
+        getField(heap().getSlots(target.id), FIELD_ASYNC_RESOURCE) === undefined
+      ) {
+        return NONE;
+      }
+      if (method === "asyncDestroy") return second;
+      const savedDesc = heap().getOwn(target.id, "contextFrame");
+      if (savedDesc === undefined || !isData(savedDesc)) return NONE;
+      const prevFrame = heap().getField(FIELDS.contextFrame);
+      heap().setField("contextFrame", toTla(savedDesc.value));
+      const fn = list.length > 0 ? list[0] : undefined;
+      const callThis = list.length > 1 ? list[1] : undefined;
+      const callArgs = list.length > 2 ? list.slice(2) : [];
+      try {
+        return callFunction(fn, callThis, callArgs);
+      } finally {
+        heap().setField("contextFrame", prevFrame);
+      }
+    }
+    if (method === "asyncResourceClassGet") {
+      return (second === "name" || second === "length") && first instanceof NObj
+        ? getV(first, second, first)
+        : NONE;
+    }
+    if (method === "asyncResourceConstruct") {
+      const list = readPureDenseArray(second);
+      if (
+        list !== undefined &&
+        first instanceof NObj &&
+        third instanceof NObj &&
+        heap().getClass(third.id) === "proxy"
+      ) {
+        const proxyTarget = fromTla(getFieldOf(heap().getSlots(third.id), FIELDS.target));
+        if (proxyTarget instanceof NObj && proxyTarget.id === first.id) {
+          return constructObjectAt(first, list, first, emptyTuple());
+        }
+      }
+      return NONE;
+    }
+    if (method === "asyncResource") {
+      if (
+        !(newTarget instanceof NObj) ||
+        newTarget.id !== func.id ||
+        typeof first !== "string" ||
+        (second !== undefined && !(second instanceof NObj))
+      ) {
+        return NONE;
+      }
+      if (second instanceof NObj) {
+        const trigger = get(second, "triggerAsyncId");
+        if (trigger === ABRUPT) return ABRUPT;
+        if (trigger !== undefined) return NONE;
+        const manual = get(second, "requireManualDestroy");
+        if (manual === ABRUPT) return ABRUPT;
+      }
+      const instanceId = heap().allocObject(null, "ordinary", ASYNC_RESOURCE_SLOTS);
+      const contextFrame = fromTla(heap().getField(FIELDS.contextFrame));
+      heap().putOwn(instanceId, "contextFrame", dataDesc(contextFrame, true, true, true));
+      const data = getFieldOf(heap().getSlots(func.id), FIELDS.data);
+      return createStoppingProxy(heap().getRef(instanceId), "AsyncResource", [
+        { trap: "get", method: "asyncResourceGet", data },
+      ]);
+    }
     if (method === "textEncode") return textEncode(thisValue, first);
     if (method === "hostGlobal") {
       return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
@@ -5839,6 +6066,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     if (builtin === "ForInIterator" && method === "next") return forInIteratorNext(thisValue);
+    if (builtin === "SetIterator" && method === "next") {
+      return collectionIteratorNext(thisValue, false);
+    }
+    if (builtin === "MapIterator" && method === "next") {
+      return collectionIteratorNext(thisValue, true);
+    }
+    if (builtin === "Set" && (method === "values" || method === "entries")) {
+      return createCollectionIterator(false, method, thisValue);
+    }
+    if (builtin === "Map" && (method === "values" || method === "keys" || method === "entries")) {
+      return createCollectionIterator(true, method, thisValue);
+    }
     if (builtin === "Module" && method === "textEncode") return textEncode(thisValue, first);
     if (builtin === "Date") return runDateMethod(method, thisValue, args);
     if (
@@ -5872,6 +6111,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (builtin === "Array" && method === "push") return pushArray(thisValue, args);
     if (builtin === "Array" && method === "pop") return popArray(thisValue);
+    if (builtin === "Array" && method === "shift") return shiftArray(thisValue);
     if (builtin === "Array" && method === "join") return joinArray(thisValue, first);
     if (builtin === "Array" && method === "includes")
       return includesArray(thisValue, first, second);
@@ -6551,39 +6791,50 @@ export const createNativePorts = (program: Program): NativePorts => {
     return heap().getRef(result);
   };
   define(
+    "IteratorToList",
+    ["state", "raw", "n"],
+    "result",
+    (_state: unknown, iteratorRecord: Value, acc: NativeValue) => {
+      const items = toList(acc).slice();
+      if (getField(iteratorRecord, FIELDS.kind) === "list") {
+        const rest = getList(getFieldOf(iteratorRecord, FIELDS.list));
+        for (let index = 0; index < rest.length; index++) items.push(fromTla(rest[index]));
+        return items;
+      }
+      for (;;) {
+        const stepped = stepIterator(iteratorRecord);
+        if (stepped === NONE) {
+          return crossing(
+            "IteratorToList",
+            ["state", "raw", "raw"],
+            [STATE, iteratorRecord, createTuple(items.map(toTla))],
+          );
+        }
+        if (stepped === ABRUPT) return ABRUPT;
+        if (stepped.isDone) return items;
+        items.push(stepped.value);
+      }
+    },
+  );
+  define(
     "SpreadIntoArray",
     ["state", "n", "raw", "raw"],
     "result",
     (_state: unknown, array: NativeValue, iterator: Value, start: Value) => {
-      const next = fromTla(getFieldOf(iterator, FIELDS.next));
-      const isArrayNext =
-        getField(iterator, FIELDS.kind) !== "list" &&
-        next instanceof NObj &&
-        heap().getClass(next.id) === "builtin" &&
-        valuesEqual(getFieldOf(heap().getSlots(next.id), FIELDS.id), ARRAY_ITERATOR_NEXT);
       for (let index = getNumber(start); ; index++) {
-        if (!isArrayNext) {
+        const stepped = stepIterator(iterator);
+        if (stepped === NONE) {
           return crossing(
             "SpreadIntoArray",
             ["state", "n", "raw", "raw"],
             [STATE, array, iterator, index],
           );
         }
-        const realmId = heap().realmId;
-        enterRealm(getFieldOf(heap().getSlots(toObject(next).id), FIELDS.realm));
-        const resumed = arrayIteratorResume(fromTla(getFieldOf(iterator, FIELDS.iterator)));
-        enterRealm(realmId);
-        if (resumed === NONE) {
-          return crossing(
-            "SpreadIntoArray",
-            ["state", "n", "raw", "raw"],
-            [STATE, array, iterator, index],
-          );
-        }
-        if (resumed === ABRUPT) return ABRUPT;
-        if (resumed.isDone) return new Raw(index);
-        if (createDataPropertyOrThrow(array, String(index), resumed.value) === ABRUPT)
+        if (stepped === ABRUPT) return ABRUPT;
+        if (stepped.isDone) return new Raw(index);
+        if (createDataPropertyOrThrow(array, String(index), stepped.value) === ABRUPT) {
           return ABRUPT;
+        }
       }
     },
   );
@@ -7526,5 +7777,777 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return result;
   });
+
+  const RM_FIELDS = {
+    requests: createField("requests"),
+    phases: createField("phases"),
+    imports: createField("imports"),
+    exports: createField("exports"),
+    hasTopLevelAwait: createField("hasTopLevelAwait"),
+    targets: createField("targets"),
+    specifier: createField("specifier"),
+    attributes: createField("attributes"),
+    request: createField("request"),
+    phase: createField("phase"),
+    form: createField("form"),
+    exportName: createField("exportName"),
+    localName: createField("localName"),
+    importName: createField("importName"),
+    isNamespace: createField("isNamespace"),
+    isDeferred: createField("isDeferred"),
+    isSource: createField("isSource"),
+    resolve: createField("resolve"),
+    reject: createField("reject"),
+    state: createField("state"),
+    namespace: createField("namespace"),
+    moduleIds: createField("moduleIds"),
+    fulfillReactions: createField("fulfillReactions"),
+    isHandled: createField("isHandled"),
+  };
+  const RM_SHAPES = {
+    cellSlots: createShape(["reject", "resolve"]),
+    promiseCellSlots: createShape(["promise"]),
+    promiseSlots: createShape([
+      "fulfillReactions",
+      "isHandled",
+      "rejectReactions",
+      "result",
+      "state",
+    ]),
+    capability: createShape(["promise", "reject", "resolve"]),
+    localExport: createShape(["exportName", "localName"]),
+    indirectExport: createShape([
+      "exportName",
+      "importName",
+      "isDeferred",
+      "isNamespace",
+      "isSource",
+      "request",
+    ]),
+    starExport: createShape(["request"]),
+    namespaceSlots: createShape(["deferred", "exports", "module"]),
+    importTarget: createShape(["module", "name", "type"]),
+    moduleRecord: createShape([
+      "asyncOrder",
+      "asyncParents",
+      "capability",
+      "cycleRoot",
+      "deferredNamespace",
+      "dfsAncestorIndex",
+      "env",
+      "error",
+      "hasTLA",
+      "imports",
+      "indirectExports",
+      "kind",
+      "loaded",
+      "localExports",
+      "meta",
+      "moduleSource",
+      "namespace",
+      "node",
+      "pendingAsync",
+      "phases",
+      "requests",
+      "starExports",
+      "status",
+      "value",
+    ]),
+  };
+  const PROMISE_CAPABILITY_EXECUTOR_ID = createTuple(["Promise", "capabilityExecutor"]);
+  const PROMISE_RESOLVE_FN_ID = createTuple(["Promise", "resolveFunction"]);
+  const PROMISE_REJECT_FN_ID = createTuple(["Promise", "rejectFunction"]);
+
+  define("RunModuleNode", ["state", "raw"], "result", (_state: unknown, rootNode: Value) => {
+    const h = heap();
+    const constants = registers.constants;
+    const empty = constants.empty;
+    const emptySeq = constants.emptyTuple;
+    const undefinedVal = constants.undefinedValue;
+    const existingModules = getList(h.getField(FIELDS.modules));
+    if (existingModules.length > 0) {
+      throw new TlaStepEngineFallback("RunModuleNode with pre-loaded modules");
+    }
+    if (getField(rootNode, FIELDS.kind) !== "module") {
+      throw new TlaStepEngineFallback("RunModuleNode of non-source module");
+    }
+
+    interface ModEntry {
+      m: number;
+      node: Value;
+      fileId: number;
+      requests: Value[];
+      phases: Value[];
+      imports: Value[];
+      localExports: Value;
+      indirectExports: Value;
+      starExports: Value;
+      localExportMap: Map<string, Value>;
+      indirectExportMap: Map<
+        string,
+        {
+          request: Value;
+          isNamespace: boolean;
+          isDeferred: boolean;
+          isSource: boolean;
+          importName: Value;
+          importNameKey: string;
+        }
+      >;
+      starRequests: Value[];
+      loaded: Value;
+      loadedByReqKey: Map<string, number>;
+      status: string;
+      env: number;
+      cycleRoot: number;
+      namespace: Value;
+      capability: Value;
+      dfsAncestorIndex: number;
+      dirty: boolean;
+    }
+
+    const mods: ModEntry[] = [];
+    const tlaModules: Value[] = [];
+    const fileToMod = new Map<number, number>();
+    let moduleIds = h.getField(RM_FIELDS.moduleIds);
+    const realmId = h.realmId;
+
+    const getRequestKey = (req: Value): string => {
+      const spec = unitsToString(getFieldOf(req, RM_FIELDS.specifier));
+      const attrs = getFieldOf(req, RM_FIELDS.attributes);
+      if (!isFunctionValue(attrs) || (Array.isArray(attrs.domain) && attrs.domain.length === 0)) {
+        return spec;
+      }
+      throw new TlaStepEngineFallback("module request with import attributes");
+    };
+
+    const buildTlaMod = (mod: ModEntry): Value =>
+      RM_SHAPES.moduleRecord([
+        0,
+        emptySeq,
+        mod.capability,
+        mod.cycleRoot,
+        empty,
+        mod.dfsAncestorIndex,
+        mod.env,
+        empty,
+        false,
+        getFieldOf(mod.node, RM_FIELDS.imports),
+        mod.indirectExports,
+        "source",
+        mod.loaded,
+        mod.localExports,
+        empty,
+        empty,
+        mod.namespace,
+        mod.node,
+        0,
+        getFieldOf(mod.node, RM_FIELDS.phases),
+        getFieldOf(mod.node, RM_FIELDS.requests),
+        mod.starExports,
+        mod.status,
+        undefinedVal,
+      ]);
+
+    const flushModules = (): Value => {
+      for (let i = 0; i < mods.length; i++) {
+        if (mods[i].dirty) {
+          tlaModules[i] = buildTlaMod(mods[i]);
+          mods[i].dirty = false;
+        }
+      }
+      const tuple = createTuple(tlaModules);
+      h.setField("modules", tuple);
+      return tuple;
+    };
+
+    const syncModulesAfterBody = (flushed: Value) => {
+      const current = h.getField(FIELDS.modules);
+      if (current === flushed) return;
+      const list = getList(current);
+      if (list.length !== mods.length) {
+        throw new TlaStepEngineFallback("module body loaded additional modules");
+      }
+      for (let i = 0; i < list.length; i++) {
+        if (list[i] !== tlaModules[i]) {
+          tlaModules[i] = list[i];
+          const ns = getFieldOf(list[i], RM_FIELDS.namespace);
+          mods[i].namespace = ns;
+          const meta = getField(list[i], createField("meta"));
+          if (meta !== undefined && !isEmptyModel(meta)) {
+            throw new TlaStepEngineFallback("module body initialized import.meta");
+          }
+        }
+      }
+    };
+
+    const loadModuleNode = (node: Value): number => {
+      if (getField(node, FIELDS.kind) !== "module") {
+        throw new TlaStepEngineFallback("RunModuleNode imported non-source module");
+      }
+      if (getFieldOf(node, RM_FIELDS.hasTopLevelAwait) === true) {
+        throw new TlaStepEngineFallback("RunModuleNode with top-level await");
+      }
+      const fileVal = getFieldOf(node, FIELDS.file);
+      const fileId = getNumber(fileVal);
+      const existing = fileToMod.get(fileId);
+      if (existing !== undefined) return existing;
+
+      const imports = getList(getFieldOf(node, RM_FIELDS.imports));
+      const exportsList = getList(getFieldOf(node, RM_FIELDS.exports));
+      const importByLocal = new Map<string, Value>();
+      for (let i = 0; i < imports.length; i++) {
+        const imp = imports[i];
+        const lk = unitsToString(getFieldOf(imp, RM_FIELDS.localName));
+        if (!importByLocal.has(lk)) importByLocal.set(lk, imp);
+      }
+
+      const localExportsArr: Value[] = [];
+      const indirectExportsArr: Value[] = [];
+      const starExportsArr: Value[] = [];
+      const localExportMap = new Map<string, Value>();
+      const indirectExportMap = new Map<
+        string,
+        {
+          request: Value;
+          isNamespace: boolean;
+          isDeferred: boolean;
+          isSource: boolean;
+          importName: Value;
+          importNameKey: string;
+        }
+      >();
+      const starRequests: Value[] = [];
+
+      for (let i = 0; i < exportsList.length; i++) {
+        const e = exportsList[i];
+        const form = getString(getFieldOf(e, RM_FIELDS.form));
+        if (form === "local") {
+          const localName = getFieldOf(e, RM_FIELDS.localName);
+          const localKey = unitsToString(localName);
+          const exportName = getFieldOf(e, RM_FIELDS.exportName);
+          const exportKey = unitsToString(exportName);
+          const imp = importByLocal.get(localKey);
+          if (imp === undefined) {
+            localExportsArr.push(RM_SHAPES.localExport([exportName, localName]));
+            if (!localExportMap.has(exportKey)) localExportMap.set(exportKey, localName);
+          } else {
+            const req = getFieldOf(imp, RM_FIELDS.request);
+            const isNs = getFieldOf(imp, RM_FIELDS.isNamespace) === true;
+            const isDef = isNs && getField(imp, RM_FIELDS.isDeferred) === true;
+            const isSrc = getFieldOf(imp, RM_FIELDS.isSource) === true;
+            const impName = getFieldOf(imp, RM_FIELDS.importName);
+            indirectExportsArr.push(
+              RM_SHAPES.indirectExport([exportName, impName, isDef, isNs, isSrc, req]),
+            );
+            if (!indirectExportMap.has(exportKey)) {
+              indirectExportMap.set(exportKey, {
+                request: req,
+                isNamespace: isNs,
+                isDeferred: isDef,
+                isSource: isSrc,
+                importName: impName,
+                importNameKey: isNs || isSrc ? "" : unitsToString(impName),
+              });
+            }
+          }
+        } else if (form === "name" || form === "namespace") {
+          const exportName = getFieldOf(e, RM_FIELDS.exportName);
+          const exportKey = unitsToString(exportName);
+          const req = getFieldOf(e, RM_FIELDS.request);
+          const isNs = form === "namespace";
+          const impName = getFieldOf(e, RM_FIELDS.importName);
+          indirectExportsArr.push(
+            RM_SHAPES.indirectExport([exportName, impName, false, isNs, false, req]),
+          );
+          if (!indirectExportMap.has(exportKey)) {
+            indirectExportMap.set(exportKey, {
+              request: req,
+              isNamespace: isNs,
+              isDeferred: false,
+              isSource: false,
+              importName: impName,
+              importNameKey: isNs ? "" : unitsToString(impName),
+            });
+          }
+        } else if (form === "star") {
+          const req = getFieldOf(e, RM_FIELDS.request);
+          starExportsArr.push(RM_SHAPES.starExport([req]));
+          starRequests.push(req);
+        } else {
+          throw new TlaStepEngineFallback(`unknown export form ${form}`);
+        }
+      }
+
+      const m = mods.length + 1;
+      const entry: ModEntry = {
+        m,
+        node,
+        fileId,
+        requests: getList(getFieldOf(node, RM_FIELDS.requests)),
+        phases: getList(getFieldOf(node, RM_FIELDS.phases)),
+        imports,
+        localExports: createTuple(localExportsArr),
+        indirectExports: createTuple(indirectExportsArr),
+        starExports: createTuple(starExportsArr),
+        localExportMap,
+        indirectExportMap,
+        starRequests,
+        loaded: emptySeq,
+        loadedByReqKey: new Map(),
+        status: "new",
+        env: 0,
+        cycleRoot: 0,
+        namespace: empty,
+        capability: empty,
+        dfsAncestorIndex: 0,
+        dirty: true,
+      };
+      mods.push(entry);
+      tlaModules.push(empty);
+      fileToMod.set(fileId, m);
+      const idKey = createTuple([realmId, fileVal]);
+      moduleIds = combineFunctions(createFunction([[idKey, m]]), getFunction(moduleIds));
+      return m;
+    };
+
+    const newPromiseCapability = (): {
+      promise: NObj;
+      resolveCellId: number;
+      record: Value;
+    } => {
+      const promiseCtor = intrinsic("Promise");
+      if (!(promiseCtor instanceof NObj) || h.getClass(promiseCtor.id) !== "builtin") {
+        throw new TlaStepEngineFallback("Promise is not builtin constructor");
+      }
+      const promiseProto = get(promiseCtor, "prototype");
+      if (promiseProto === ABRUPT) {
+        throw new TlaStepEngineFallback("Promise.prototype threw");
+      }
+      const protoObj = promiseProto instanceof NObj ? promiseProto : intrinsic("PromisePrototype");
+      const cellId = h.allocObject(null, "cell", RM_SHAPES.cellSlots([undefinedVal, undefinedVal]));
+      const cellRef = h.getRef(cellId);
+      createBuiltinObject(PROMISE_CAPABILITY_EXECUTOR_ID, 2, "", false, toTla(cellRef));
+      const promiseId = h.allocObject(
+        protoObj,
+        "promise",
+        RM_SHAPES.promiseSlots([emptySeq, false, emptySeq, undefinedVal, "pending"]),
+      );
+      const promiseRef = h.getRef(promiseId);
+      const promiseTla = toTla(promiseRef);
+      const resolveCellId = h.allocObject(null, "cell", RM_SHAPES.promiseCellSlots([promiseTla]));
+      const resolveCellTla = toTla(h.getRef(resolveCellId));
+      const resolveFn = createBuiltinObject(PROMISE_RESOLVE_FN_ID, 1, "", false, resolveCellTla);
+      const rejectFn = createBuiltinObject(PROMISE_REJECT_FN_ID, 1, "", false, resolveCellTla);
+      const resolveTla = toTla(resolveFn);
+      const rejectTla = toTla(rejectFn);
+      h.setSlots(cellId, RM_SHAPES.cellSlots([rejectTla, resolveTla]));
+      return {
+        promise: promiseRef,
+        resolveCellId,
+        record: RM_SHAPES.capability([promiseTla, rejectTla, resolveTla]),
+      };
+    };
+
+    const fulfillCapabilityWithUndefined = (cap: { promise: NObj; resolveCellId: number }) => {
+      const pSlots = h.getSlots(cap.promise.id);
+      const reactions = getList(getFieldOf(pSlots, RM_FIELDS.fulfillReactions));
+      if (reactions.length > 0) {
+        throw new TlaStepEngineFallback("promise capability has fulfill reactions");
+      }
+      const isHandled = getFieldOf(pSlots, RM_FIELDS.isHandled);
+      h.setSlots(cap.resolveCellId, RM_SHAPES.promiseCellSlots([empty]));
+      h.setSlots(
+        cap.promise.id,
+        RM_SHAPES.promiseSlots([emptySeq, isHandled, emptySeq, undefinedVal, "fulfilled"]),
+      );
+    };
+
+    // Phase 1: LoadModuleNode + LoadRequestedModules
+    const rootM = loadModuleNode(rootNode);
+    const loadCap = newPromiseCapability();
+    const visitedLoad = new Set<number>();
+    const visitedLoadOrder: number[] = [];
+
+    const innerLoad = (m: number) => {
+      const mod = mods[m - 1];
+      if (mod.status !== "new" || visitedLoad.has(m)) return;
+      visitedLoad.add(m);
+      visitedLoadOrder.push(m);
+      const targets = getFieldOf(mod.node, RM_FIELDS.targets);
+      for (let i = 0; i < mod.requests.length; i++) {
+        const req = mod.requests[i];
+        const reqKey = getRequestKey(req);
+        let targetM = mod.loadedByReqKey.get(reqKey);
+        if (targetM === undefined) {
+          const specVal = getFieldOf(req, RM_FIELDS.specifier);
+          const targetFileId = lookup(targets, specVal);
+          if (targetFileId === undefined) {
+            throw new TlaStepEngineFallback("unresolved module specifier");
+          }
+          const targetNode = callTla(program, moduleNodeKey, [targetFileId]);
+          targetM = loadModuleNode(targetNode);
+          mod.loadedByReqKey.set(reqKey, targetM);
+          mod.loaded = combineFunctions(createFunction([[req, targetM]]), getFunction(mod.loaded));
+          mod.dirty = true;
+        }
+        innerLoad(targetM);
+      }
+    };
+    innerLoad(rootM);
+    for (let i = 0; i < visitedLoadOrder.length; i++) {
+      const mod = mods[visitedLoadOrder[i] - 1];
+      if (mod.status === "new") {
+        mod.status = "unlinked";
+        mod.dirty = true;
+      }
+    }
+    h.setField("moduleIds", moduleIds);
+    flushModules();
+    fulfillCapabilityWithUndefined(loadCap);
+
+    // Export resolution helpers (100% matching 88-modules.tla)
+    type ResolveOutcome =
+      | { kind: "null" }
+      | { kind: "ambiguous" }
+      | {
+          kind: "binding";
+          module: number;
+          name: Value;
+          nameKey: string;
+          namespace: boolean;
+          deferred: boolean;
+          source: boolean;
+        };
+
+    const resolveExport = (
+      m: number,
+      nameVal: Value,
+      nameKey: string,
+      visited: Set<string>,
+    ): ResolveOutcome => {
+      const pairKey = `${m}\0${nameKey}`;
+      if (visited.has(pairKey)) return { kind: "null" };
+      visited.add(pairKey);
+      const mod = mods[m - 1];
+      const localName = mod.localExportMap.get(nameKey);
+      if (localName !== undefined) {
+        return {
+          kind: "binding",
+          module: m,
+          name: localName,
+          nameKey: unitsToString(localName),
+          namespace: false,
+          deferred: false,
+          source: false,
+        };
+      }
+      const indirect = mod.indirectExportMap.get(nameKey);
+      if (indirect !== undefined) {
+        const targetM = mod.loadedByReqKey.get(getRequestKey(indirect.request));
+        if (targetM === undefined) throw new TlaStepEngineFallback("missing loaded module");
+        if (indirect.isNamespace) {
+          return {
+            kind: "binding",
+            module: targetM,
+            name: emptySeq,
+            nameKey: "",
+            namespace: true,
+            deferred: indirect.isDeferred,
+            source: false,
+          };
+        }
+        if (indirect.isSource) {
+          return {
+            kind: "binding",
+            module: targetM,
+            name: emptySeq,
+            nameKey: "",
+            namespace: false,
+            deferred: false,
+            source: true,
+          };
+        }
+        return resolveExport(targetM, indirect.importName, indirect.importNameKey, visited);
+      }
+      if (nameKey === "default") return { kind: "null" };
+      let starRes: ResolveOutcome = { kind: "null" };
+      for (let i = 0; i < mod.starRequests.length; i++) {
+        const targetM = mod.loadedByReqKey.get(getRequestKey(mod.starRequests[i]));
+        if (targetM === undefined) throw new TlaStepEngineFallback("missing star module");
+        const r = resolveExport(targetM, nameVal, nameKey, visited);
+        if (r.kind === "ambiguous") return r;
+        if (r.kind === "null") continue;
+        if (starRes.kind === "null") {
+          starRes = r;
+        } else if (
+          starRes.module !== r.module ||
+          starRes.nameKey !== r.nameKey ||
+          starRes.namespace !== r.namespace ||
+          starRes.deferred !== r.deferred ||
+          starRes.source !== r.source
+        ) {
+          return { kind: "ambiguous" };
+        }
+      }
+      return starRes;
+    };
+
+    const getExportedNames = (m: number, visited: Set<number>): Value[] => {
+      if (visited.has(m)) return [];
+      visited.add(m);
+      const mod = mods[m - 1];
+      const names: Value[] = [];
+      const seen = new Set<string>();
+      const localList = getList(mod.localExports);
+      for (let i = 0; i < localList.length; i++) {
+        const en = getFieldOf(localList[i], RM_FIELDS.exportName);
+        names.push(en);
+        seen.add(unitsToString(en));
+      }
+      const indList = getList(mod.indirectExports);
+      for (let i = 0; i < indList.length; i++) {
+        const en = getFieldOf(indList[i], RM_FIELDS.exportName);
+        names.push(en);
+        seen.add(unitsToString(en));
+      }
+      for (let i = 0; i < mod.starRequests.length; i++) {
+        const targetM = mod.loadedByReqKey.get(getRequestKey(mod.starRequests[i]));
+        if (targetM === undefined) throw new TlaStepEngineFallback("missing star module");
+        const more = getExportedNames(targetM, visited);
+        for (let j = 0; j < more.length; j++) {
+          const key = unitsToString(more[j]);
+          if (key !== "default" && !seen.has(key)) {
+            seen.add(key);
+            names.push(more[j]);
+          }
+        }
+      }
+      return names;
+    };
+
+    const getOrCreateNamespace = (m: number): NObj => {
+      const mod = mods[m - 1];
+      if (!isEmptyModel(mod.namespace)) {
+        const existing = fromTla(mod.namespace);
+        if (existing instanceof NObj) return existing;
+        throw new TlaStepEngineFallback("invalid namespace object");
+      }
+      const allNames = getExportedNames(m, new Set());
+      const pairs: { key: string; value: Value }[] = [];
+      for (let i = 0; i < allNames.length; i++) {
+        const nv = allNames[i];
+        const nk = unitsToString(nv);
+        if (resolveExport(m, nv, nk, new Set()).kind === "binding") {
+          pairs.push({ key: nk, value: nv });
+        }
+      }
+      pairs.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      const sorted: Value[] = [];
+      let prev: string | undefined;
+      for (let i = 0; i < pairs.length; i++) {
+        if (pairs[i].key !== prev) {
+          prev = pairs[i].key;
+          sorted.push(pairs[i].value);
+        }
+      }
+      const nsId = h.allocObject(
+        null,
+        "namespace",
+        RM_SHAPES.namespaceSlots([false, createTuple(sorted), m]),
+      );
+      h.ext[nsId] = false;
+      h.putOwn(nsId, toStringTagSymbol, dataDesc("Module", false, false, false));
+      const nsRef = h.getRef(nsId);
+      mod.namespace = toTla(nsRef);
+      mod.dirty = true;
+      return nsRef;
+    };
+
+    // Phase 2: ModuleLink (InnerModuleLinking + InitializeEnvironment + ProgramModuleDeclarations)
+    const linkStack: number[] = [];
+    let linkIndex = 0;
+    const globalEnv = getNumber(h.getField(FIELDS.globalEnv));
+
+    const innerLink = (m: number) => {
+      const mod = mods[m - 1];
+      if (
+        mod.status === "linking" ||
+        mod.status === "linked" ||
+        mod.status === "evaluating-async" ||
+        mod.status === "evaluated"
+      ) {
+        return;
+      }
+      const myIndex = linkIndex++;
+      mod.status = "linking";
+      mod.dfsAncestorIndex = myIndex;
+      mod.dirty = true;
+      linkStack.push(m);
+      for (let i = 0; i < mod.requests.length; i++) {
+        const targetM = mod.loadedByReqKey.get(getRequestKey(mod.requests[i]))!;
+        innerLink(targetM);
+        const targetMod = mods[targetM - 1];
+        if (targetMod.status === "linking" && targetMod.dfsAncestorIndex < mod.dfsAncestorIndex) {
+          mod.dfsAncestorIndex = targetMod.dfsAncestorIndex;
+          mod.dirty = true;
+        }
+      }
+      // InitializeEnvironment
+      const indList = getList(mod.indirectExports);
+      for (let i = 0; i < indList.length; i++) {
+        const en = getFieldOf(indList[i], RM_FIELDS.exportName);
+        if (resolveExport(m, en, unitsToString(en), new Set()).kind !== "binding") {
+          throw new TlaStepEngineFallback("unresolvable indirect export");
+        }
+      }
+      const envId = h.allocEnvironment("module", globalEnv, constants.moduleEnvironment, [
+        "module",
+        globalEnv,
+        m,
+      ]);
+      h.envsHeld = h.environmentSize;
+      mod.env = envId;
+      mod.dirty = true;
+      // BindImports
+      for (let i = 0; i < mod.imports.length; i++) {
+        const imp = mod.imports[i];
+        const isSrc = getFieldOf(imp, RM_FIELDS.isSource) === true;
+        const isNs = getFieldOf(imp, RM_FIELDS.isNamespace) === true;
+        const isDef = isNs && getField(imp, RM_FIELDS.isDeferred) === true;
+        if (isSrc || isDef) {
+          throw new TlaStepEngineFallback("source or deferred import");
+        }
+        const targetM = mod.loadedByReqKey.get(getRequestKey(getFieldOf(imp, RM_FIELDS.request)))!;
+        const localName = unitsToString(getFieldOf(imp, RM_FIELDS.localName));
+        if (isNs) {
+          const nsObj = getOrCreateNamespace(targetM);
+          h.setBinding(envId, localName, new NBinding(nsObj, false, true, true, false));
+        } else {
+          const impName = getFieldOf(imp, RM_FIELDS.importName);
+          const res = resolveExport(targetM, impName, unitsToString(impName), new Set());
+          if (res.kind !== "binding" || res.source || res.deferred) {
+            throw new TlaStepEngineFallback("unresolvable or special import");
+          }
+          if (res.namespace) {
+            const nsObj = getOrCreateNamespace(res.module);
+            h.setBinding(envId, localName, new NBinding(nsObj, false, true, true, false));
+          } else {
+            const target = RM_SHAPES.importTarget([res.module, res.name, "import"]);
+            h.setBinding(envId, localName, new NBinding(target, false, true, true, false));
+          }
+        }
+      }
+      // Run ProgramModuleDeclarations natively on the same NativeHeap!
+      const flushed = flushModules();
+      const moduleCtx = new NCtx(envId, envId, constants.noPrivateEnvironment, null, null);
+      const declFrag = getHookFragment(
+        natives,
+        "ProgramModuleDeclarations@ProgramCode",
+        [h.state, empty, mod.node],
+        mod.fileId,
+      );
+      if (declFrag === null) {
+        throw new TlaStepEngineFallback(`ModuleDeclarations ${mod.fileId} did not compile`);
+      }
+      const declResult = runFragment(declFrag, [moduleCtx, fromTla(mod.node)]);
+      if (declResult === ABRUPT) {
+        throw new TlaStepEngineFallback(`ModuleDeclarations ${mod.fileId} threw`);
+      }
+      syncModulesAfterBody(flushed);
+
+      if (mod.dfsAncestorIndex === myIndex) {
+        for (;;) {
+          const top = linkStack.pop()!;
+          const topMod = mods[top - 1];
+          topMod.status = "linked";
+          topMod.dirty = true;
+          if (top === m) break;
+        }
+      }
+    };
+    innerLink(rootM);
+
+    // Phase 3: ModuleEvaluate (InnerModuleEvaluation + ExecuteModule -> ProgramRunBody)
+    const evalCap = newPromiseCapability();
+    mods[rootM - 1].capability = evalCap.record;
+    mods[rootM - 1].dirty = true;
+    const evalStack: number[] = [];
+    let evalIndex = 0;
+
+    const innerEval = (m: number) => {
+      const mod = mods[m - 1];
+      if (
+        mod.status === "evaluating" ||
+        mod.status === "evaluating-async" ||
+        mod.status === "evaluated"
+      ) {
+        return;
+      }
+      const myIndex = evalIndex++;
+      mod.status = "evaluating";
+      mod.dfsAncestorIndex = myIndex;
+      mod.dirty = true;
+      evalStack.push(m);
+
+      // BuildEvaluationList
+      const seenEval = new Set<number>();
+      for (let i = 0; i < mod.phases.length; i++) {
+        const p = mod.phases[i];
+        const phaseStr = getString(getFieldOf(p, RM_FIELDS.phase));
+        if (phaseStr !== "evaluation") {
+          throw new TlaStepEngineFallback(`non-evaluation phase ${phaseStr}`);
+        }
+        const targetM = mod.loadedByReqKey.get(getRequestKey(getFieldOf(p, RM_FIELDS.request)))!;
+        if (seenEval.has(targetM)) continue;
+        seenEval.add(targetM);
+        innerEval(targetM);
+        const targetMod = mods[targetM - 1];
+        if (
+          targetMod.status === "evaluating" &&
+          targetMod.dfsAncestorIndex < mod.dfsAncestorIndex
+        ) {
+          mod.dfsAncestorIndex = targetMod.dfsAncestorIndex;
+          mod.dirty = true;
+        }
+      }
+
+      // ExecuteModule -> ProgramRunBody natively on the same NativeHeap!
+      const flushed = flushModules();
+      const bodyVal = getFieldOf(mod.node, FIELDS.body);
+      const bodyCodeId = getNumber(getFieldOf(bodyVal, FIELDS.code));
+      const moduleCtx = new NCtx(mod.env, mod.env, constants.noPrivateEnvironment, null, null);
+      const bodyFrag = getHookFragment(
+        natives,
+        "ProgramRunBody@ProgramCode",
+        [h.state, empty, bodyVal],
+        bodyCodeId,
+      );
+      if (bodyFrag === null) {
+        throw new TlaStepEngineFallback(`RunBody ${bodyCodeId} did not compile`);
+      }
+      const bodyResult = runFragment(bodyFrag, [moduleCtx, fromTla(bodyVal)]);
+      if (bodyResult === ABRUPT) {
+        throw new TlaStepEngineFallback(`RunBody ${bodyCodeId} threw`);
+      }
+      syncModulesAfterBody(flushed);
+
+      if (mod.dfsAncestorIndex === myIndex) {
+        for (;;) {
+          const top = evalStack.pop()!;
+          const topMod = mods[top - 1];
+          topMod.status = "evaluated";
+          topMod.cycleRoot = m;
+          topMod.dirty = true;
+          if (top === m) break;
+        }
+      }
+    };
+    innerEval(rootM);
+    flushModules();
+    fulfillCapabilityWithUndefined(evalCap);
+    return evalCap.promise;
+  });
+
   return natives;
 };
