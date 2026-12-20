@@ -2828,12 +2828,12 @@ const planModel = (
     const mount = define(
       "Mount",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN {StepEnd(r.s)}\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE {}\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN {} ELSE {}`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN StepEnd(r.s)\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE Empty\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN Empty ELSE Empty`,
     );
     const calls = callTables.get(name);
     return bounds.length === 0
-      ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN UNION {ApplyTo(${mount}, <<s>>) : s \\in InitialSet} ELSE {})`
-      : `(UNION {ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}})`;
+      ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN ({ApplyTo(${mount}, <<s>>) : s \\in InitialSet} \\ {Empty}) ELSE {})`
+      : `({ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}} \\ {Empty})`;
   });
   if (isMounting) {
     const events = define(
