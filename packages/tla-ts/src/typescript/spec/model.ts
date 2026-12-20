@@ -2941,7 +2941,7 @@ const planModel = (
       ).map((error) => JSON.stringify(error));
       const shown = `new ${instance.name}`;
       const thrown = `r${index + 1}`;
-      return `LET e${index + 1} == Get(s, Intrinsic(s, "GlobalObject"), Str(${getUnitsOf(instance.thrown)}))\n         ${thrown} == [s |-> s, c |-> [type |-> "throw", value |-> Val(e${index + 1})]]\n     IN IF ~IsAbrupt(e${index + 1}) /\\ Val(e${index + 1}) # Undefined THEN IF ${isStrict ? "TRUE" : `IsFault(${thrown}, {${documented.join(", ")}})`} THEN {[fault |-> [text |-> ${thrownText}(${thrown}), shown |-> ${JSON.stringify(`${shown} throws: `)} \\o ${thrownText}(${thrown}), call |-> [function |-> ${JSON.stringify(shown)}, arguments |-> ${chosen.length === 0 ? "<<>>" : chosen.join(" \\o ")}]]]} ELSE {}\n     ELSE `;
+      return `LET e${index + 1} == Get(s, Intrinsic(s, "GlobalObject"), Str(${getUnitsOf(instance.thrown)}))\n         ${thrown} == ThrowValue(s, Val(e${index + 1}))\n     IN IF ~IsAbrupt(e${index + 1}) /\\ Val(e${index + 1}) # Undefined THEN IF ${isStrict ? "TRUE" : `IsFault(${thrown}, {${documented.join(", ")}})`} THEN {[fault |-> [text |-> ${thrownText}(${thrown}), shown |-> ${JSON.stringify(`${shown} throws: `)} \\o ${thrownText}(${thrown}), call |-> [function |-> ${JSON.stringify(shown)}, arguments |-> ${chosen.length === 0 ? "<<>>" : chosen.join(" \\o ")}]]]} ELSE {}\n     ELSE `;
     })
     .join("")}{}`;
   const initialSteps = [
