@@ -1311,6 +1311,86 @@ registerHooks({
     expect(getExit(run)).toEqual([0, ""]);
   });
 
+  describe("converts each substitution of a template with ToString, as Node does", () => {
+    const getText = (check: string) =>
+      `const o = { valueOf() { return 1; }, toString() { return "two"; } };\nlet symbol;\ntry {\n  \`\${Symbol("s")}\`;\n} catch (error) {\n  symbol = [error instanceof TypeError, error.message].join(":");\n}\nconst facts = [\`a\${o}b\`, "a" + o + "b", \`\${o}\${o}\`, \`\${10n ** 20n}\`, \`\${-0}|\${[1, [2, 3]]}|\${null}\${undefined}\`, symbol].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("template.mjs", getText, false);
+      expect(runNode(directory, "template.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["template.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("template.mjs", getText, true);
+      const result = runCli(directory, ["template.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "template.mjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
+  describe("throws the program's RangeError for a string past V8's maximum length", () => {
+    describe.each([
+      ["+", "s = s + s"],
+      ["+=", "s += s"],
+      ["a template", "s = `${s}${s}`"],
+      ["a template, before its next substitution", 's = `${s}${s}${(i -= 0.25, "")}`'],
+      ["join", 's = [s, s].join("")'],
+      ["join with its default separator", "s = [s, s].join()"],
+      ["concat", "s = s.concat(s)"],
+      ["repeat", "s = s.repeat(2)"],
+      ["padStart", "s = s.padStart(s.length * 2, s)"],
+      ["padEnd", "s = s.padEnd(s.length * 2, s)"],
+    ])("built by %s", (_name, step) => {
+      const getText = (check: string) =>
+        `let s = "x";\nlet i = 0;\nlet facts;\ntry {\n  for (; i < 40; i++) ${step};\n} catch (error) {\n  facts = [i, s.length, error instanceof RangeError, error.message].join("|");\n}\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("long.mjs", getText, false);
+        expect(runNode(directory, "long.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["long.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("long.mjs", getText, true);
+        const result = runCli(directory, ["long.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "long.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    describe("pads, repeats and joins as Node does at and past the maximum length", () => {
+      const getText = (check: string) =>
+        `const get = (make) => {\n  try {\n    const made = make();\n    return made.length > 64 ? \`\${made.length}\` : made;\n  } catch (error) {\n    return \`\${error.constructor.name}:\${error.message}\`;\n  }\n};\nconst facts = [\n  get(() => "x".padEnd(2 ** 30, "")),\n  get(() => "x".padStart(Infinity, "")),\n  get(() => "ab".padStart(5)),\n  get(() => "ab".padEnd(5, "xy")),\n  get(() => "ab".padEnd(NaN, "xy")),\n  get(() => "x".padEnd(2 ** 29 - 24)),\n  get(() => "x".padEnd(2 ** 30)),\n  get(() => "x".padStart(Infinity)),\n  get(() => "ab".repeat(0)),\n  get(() => "".repeat(2 ** 40)),\n  get(() => "ab".repeat(2.7)),\n  get(() => "ab".repeat(NaN)),\n  get(() => "ab".repeat(-0.5)),\n  get(() => "x".repeat(2 ** 29 - 24)),\n  get(() => "x".repeat(2 ** 29)),\n  get(() => "x".repeat(-1)),\n  get(() => "x".repeat(Infinity)),\n  get(() => [1, null, undefined, true, "a", , -0, 2.5, NaN].join("-")),\n  get(() => [].join()),\n  get(() => [{ toString: () => "o" }, "p"].join("")),\n  get(() => {\n    const array = ["a", "b"];\n    Object.defineProperty(array, 1, { get: () => "g" });\n    return array.join("+");\n  }),\n  get(() => ["x".repeat(2 ** 28), "x".repeat(2 ** 28)].join("")),\n].join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("edges.mjs", getText, false);
+        expect(runNode(directory, "edges.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["edges.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("edges.mjs", getText, true);
+        const result = runCli(directory, ["edges.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "edges.mjs")));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops where Node prints the uncaught error at its operator", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "long.mjs"),
+        'let s = "x";\nfor (let i = 0; i < 40; i++) s = s + s;\nconsole.log(s.length);\n',
+      );
+      const result = runCli(directory, ["long.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout).toContain(
+        "tla-ts can't print what Node prints for this uncaught exception",
+      );
+    });
+  });
+
   describe.each(["cjs", "mjs"])(
     "runs a .%s file of thousands of function declarations as Node does",
     (extension) => {
@@ -1333,4 +1413,36 @@ registerHooks({
       });
     },
   );
+});
+
+describe("the CLI where V8 has no Uint8Array base64 methods, as on Node 24", () => {
+  const COUNTER =
+    "let count = 0;\n\nexport const increment = () => {\n  count += 1;\n};\n\nexport const small = () => count < 3;\n";
+  const runCounter = (directory: string, units: string, nodeArgs: string[]) =>
+    spawnSync(process.execPath, [...nodeArgs, DIST_CLI, "-noGenerateSpecTE", "counter.ts"], {
+      cwd: directory,
+      encoding: "utf8",
+      env: { ...process.env, TLA_TS_NO_MODULE_UNITS: "", TLA_TS_UNIT_DIR: units },
+    });
+  const getReport = (result: ReturnType<typeof runCounter>) => [
+    result.status,
+    result.stdout.replace(/^(Starting|Finished|Running).*$/gm, ""),
+  ];
+  const directory = copyFixtures("passing");
+  writeFileSync(join(directory, "counter.ts"), COUNTER);
+  const units = join(directory, "units");
+  mkdirSync(units);
+  const withoutBase64 = runCounter(directory, units, ["--no-js-base-64"]);
+
+  it("finds the violated invariant that it finds with them", () => {
+    expect(withoutBase64.status, withoutBase64.stderr).toBe(12);
+    expect(withoutBase64.stdout).toContain("Invariant small is violated");
+    expect(getReport(withoutBase64)).toEqual(
+      getReport(runCounter(directory, join(directory, "fresh-units"), [])),
+    );
+  });
+
+  it("writes module units that a run with them reads back", () => {
+    expect(getReport(runCounter(directory, units, []))).toEqual(getReport(withoutBase64));
+  });
 });

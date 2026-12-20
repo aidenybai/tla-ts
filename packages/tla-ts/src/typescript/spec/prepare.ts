@@ -473,16 +473,18 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
     const array = Int32Array.from(values);
     return pushChunk(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
   };
-  const binaryLayout: WrittenPreparedHost["binaryLayout"] = [
-    pushChunk(graphBinary.bytes),
-    pushAlignedBytes(prepared.graph.bytes),
-    pushChunk(extBinary.bytes),
-    pushAlignedBytes(prepared.extensions.bytes),
-    encodeInt32Chunk(graphBinary.starts),
-    encodeInt32Chunk(graphBinary.lazyStarts),
-    encodeInt32Chunk(extBinary.starts),
-    encodeInt32Chunk(extBinary.lazyStarts),
-  ];
+  const encodeFloat64Chunk = (
+    values: readonly number[] | Float64Array,
+  ): WrittenPreparedHost["binaryLayout"][number] => {
+    if (values.length === 0) return [0, 0];
+    if ((cursor & 7) !== 0) {
+      const pad = 8 - (cursor & 7);
+      chunks.push(new Uint8Array(pad));
+      cursor += pad;
+    }
+    const array = values instanceof Float64Array ? values : Float64Array.from(values);
+    return pushChunk(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+  };
   const graphStrings = prepared.graph.tables[0].slice();
   const textSlices: WrittenPreparedHost["textSlices"] = [];
   for (let index = 0; index < graphStrings.length; index++) {
@@ -494,11 +496,6 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
       graphStrings[index] = `${OOB_TEXT_PREFIX}${sliceIndex}`;
     }
   }
-  const graphDeferred = prepared.graph.tables[4];
-  const graphTables: EncodedGraph["tables"] =
-    graphDeferred !== undefined
-      ? [graphStrings, prepared.graph.tables[1], prepared.graph.tables[2], [], graphDeferred]
-      : [graphStrings, prepared.graph.tables[1], prepared.graph.tables[2]];
   const extDeferred = prepared.extensions.tables[4];
   const extTables: EncodedGraph["tables"] =
     extDeferred !== undefined
@@ -514,12 +511,29 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
           prepared.extensions.tables[1],
           prepared.extensions.tables[2],
         ];
+  const binaryLayout: WrittenPreparedHost["binaryLayout"] = [
+    pushChunk(graphBinary.bytes),
+    pushAlignedBytes(prepared.graph.bytes),
+    pushChunk(extBinary.bytes),
+    pushAlignedBytes(prepared.extensions.bytes),
+    encodeInt32Chunk(graphBinary.starts),
+    encodeInt32Chunk(graphBinary.lazyStarts),
+    encodeInt32Chunk(extBinary.starts),
+    encodeInt32Chunk(extBinary.lazyStarts),
+    encodeFloat64Chunk(prepared.graph.tables[2]),
+    pushChunk(Buffer.from(JSON.stringify(extTables), "utf8")),
+  ];
+  const graphDeferred = prepared.graph.tables[4];
+  const graphTables: EncodedGraph["tables"] =
+    graphDeferred !== undefined
+      ? [graphStrings, prepared.graph.tables[1], [], [], graphDeferred]
+      : [graphStrings, prepared.graph.tables[1], []];
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
     JSON.stringify({
       ...prepared,
       graph: { tables: graphTables },
-      extensions: { tables: extTables },
+      extensions: { tables: [[], [], []] },
       binaryLayout,
       binaryStream: true,
       textSlices,
@@ -537,7 +551,10 @@ export const prepareRuntime = (directory: string) => {
     const realmKey = getRuntimeRealmKey(realm);
     if (realmKey === prepared.realmKey) {
       applyPreparedModuleGlobals(realm, prepared);
-      return createJsTlaRuntime(readPrepared(prepared, loaded?.oobTexts), realm);
+      return createJsTlaRuntime(
+        readPrepared(prepared, loaded?.oobTexts, loaded?.loadExtensionsGraph),
+        realm,
+      );
     }
     const live = prepareDirectory(directory);
     return {

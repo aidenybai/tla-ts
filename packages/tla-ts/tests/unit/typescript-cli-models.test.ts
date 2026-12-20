@@ -509,6 +509,42 @@ registerHooks({
     });
   });
 
+  describe("calls an AbortSignal parameter with a signal that never aborts and one that has", () => {
+    it.each([
+      [
+        "signal.reason.name",
+        [],
+        "[\"Cannot read properties of undefined (reading 'name')\"]",
+        10,
+        "check throws: TypeError: Cannot read properties of undefined (reading 'name')",
+      ],
+      [
+        'signal.aborted ? String(signal.reason) : "live"',
+        ["-strictThrows"],
+        "[]",
+        0,
+        "No error has been found",
+      ],
+      ["signal.throwIfAborted()", ["-strictThrows"], "[null]", 10, "check throws: aborted"],
+      ["signal.throwIfAborted()", [], "[null]", 0, '"check throws (not a violation): aborted"'],
+    ])("agrees with Node where check runs %s with %j", (body, flags, thrown, status, line) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `/// <reference lib="dom" />\nexport const check = (signal: AbortSignal) => ${body};\n`,
+      );
+      expect(getNodeThrows(directory, '[AbortSignal.any([]), AbortSignal.abort("aborted")]')).toBe(
+        thrown,
+      );
+      const result = runCli(directory, [...flags, "model.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls check with AbortSignal := AbortSignal.any([]), AbortSignal.abort("aborted")\n',
+      );
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(line);
+    });
+  });
+
   describe("lists a record's numbers from fewer values where the record has more than TLC lists", () => {
     const fields =
       "  a: number;\n  b: number;\n  c: number;\n  d: number;\n  e: number;\n  f: number;\n  g?: number;\n";
@@ -1212,6 +1248,63 @@ export const measure = (box: Box) => {
       `tla-ts calls no padded: its parameter r takes values it can't list: { "007": "x"; } isn't finite: TLA+ can't name the field 007\n`,
     );
     expect(result.stdout).toContain('"check throws: -2147483647"\n');
+  });
+
+  it("calls an export with each bigint literal its parameter takes, and names why it calls none with a fraction", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      `export const add = (x: 1n | 2n): bigint => {\n  if (x === 2n) throw new Error(String(x));\n  return x;\n};\nexport const pick = (v: -1 | 0.5 | 1000): number => v;\nexport const wide = (x: 0x80000000n): bigint => x;\n`,
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { add } from "./model.ts";\nfor (const x of [1n, 2n]) {\n  try {\n    console.log(String(add(x)));\n  } catch (error) {\n    console.log(error.message);\n  }\n}\n',
+    );
+    expect(runNode(directory, "run.ts").stdout).toBe("1\n2\n");
+    const result = runCli(directory, ["-strictThrows", "model.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      '"add throws: 2"\n[function |-> "add", arguments |-> <<[bigint |-> 2]>>, at |-> "model.ts:1"]\n',
+    );
+    expect(result.stdout).toContain(
+      "tla-ts calls no pick: its parameter v takes values it can't list: 0.5 isn't an integer, and tla-ts lists only integers\n",
+    );
+    expect(result.stdout).toContain(
+      "tla-ts calls no wide: its parameter x takes values it can't list: 2147483648n is outside the 32-bit integers that TLC lists\n",
+    );
+  });
+
+  it("names a step whose parameter a guard on the state picks after its function, without its arguments", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "guarded.ts"),
+      'let users = new Set<string>(["root", "guest"]);\nexport const remove = (u: string) => {\n  if (!users.has(u)) return;\n  users.delete(u);\n};\nexport const addGuest = () => {\n  users.add("guest");\n};\nexport const rootStays = () => users.has("root");\n',
+    );
+    writeFileSync(
+      join(directory, "run.ts"),
+      'import { remove, rootStays } from "./guarded.ts";\nremove("root");\nconsole.log(rootStays());\n',
+    );
+    expect(runNode(directory, "run.ts").stdout).toBe("false\n");
+    const result = runCli(directory, ["guarded.ts"]);
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain("Error: Invariant rootStays is violated.");
+    expect(result.stdout).toMatch(
+      /^State 2: <remove line \d+, col \d+ to line \d+, col \d+ of module ProgramCode>$/m,
+    );
+  });
+
+  it("keeps the fairness of each argument of a step whose parameter a guard on the state picks", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "restore.ts"),
+      "let users = new Set<number>([1, 2]);\n/** @fair */\nexport const remove = (u: number) => {\n  if (!users.has(u)) return;\n  users.delete(u);\n};\nexport const restore = () => {\n  if (users.has(1)) return;\n  users.add(1);\n};\n/** @eventually */\nexport const twoGone = () => !users.has(2);\n",
+    );
+    const result = runCli(directory, ["restore.ts"]);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.\n");
+    expect(result.stdout).toContain(
+      "9 states generated, 5 distinct states found, 0 states left on queue.\n",
+    );
+    expect(result.status).toBe(0);
   });
 
   describe("checks a directory as one service", () => {
