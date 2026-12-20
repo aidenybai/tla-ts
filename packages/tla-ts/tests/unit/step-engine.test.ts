@@ -1803,7 +1803,7 @@ export const step = (n: 0 | 1) => {
       const coverage = join(directory, `coverage-${length}`);
       writeFileSync(
         join(directory, "spec.js"),
-        `const text = "x".repeat(${length});
+        `const text = "x".repeat(${length}).normalize();
 let hash = 0;
 for (let index = 0; index < text.length; index++) hash = (hash + text.charCodeAt(index)) | 0;
 if (hash !== ${length * 120}) throw new Error("hash " + hash);

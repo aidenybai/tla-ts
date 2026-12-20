@@ -3610,25 +3610,38 @@ export const specialize = (
     );
   };
 
+  // V8 appends each part of a template as it comes, so a string past its maximum length throws before the next substitution runs.
   const template = (node: ts.TemplateExpression, scope: Scope): Code => {
     const steps: Step[] = [];
-    let state = "s";
-    let text = codeUnits(node.head.text);
+    let left = node.head.text === "" ? undefined : getStr(node.head.text);
+    let result = "";
     for (const [index, span] of node.templateSpans.entries()) {
       const name = `t${index + 1}`;
-      const evaluated = value(span.expression, scope)(state, "ctx");
+      const evaluated = value(span.expression, scope)(result === "" ? "s" : `${result}.s`, "ctx");
       steps.push(
         (rest) => checked(`${name}v`, evaluated, rest),
         (rest) =>
           checked(name, apply("ToStr", [`${name}v.s`, applyStatic1(TEXT_VAL, `${name}v`)]), rest),
       );
-      text = apply("\\o", [
-        apply("\\o", [text, dot(applyStatic1(TEXT_VAL, name), "value")]),
-        codeUnits(span.literal.text),
-      ]);
-      state = `${name}.s`;
+      result = name;
+      if (left !== undefined) {
+        const joined = apply("BinaryRightThen", [left, string("+"), name]);
+        steps.push((rest) => checked(`${name}j`, joined, rest));
+        result = `${name}j`;
+      }
+      if (span.literal.text !== "") {
+        const literal = applyStatic2(TEXT_OK, `${result}.s`, getStr(span.literal.text));
+        const joined = apply("BinaryRightThen", [
+          applyStatic1(TEXT_VAL, result),
+          string("+"),
+          literal,
+        ]);
+        steps.push((rest) => checked(`${name}m`, joined, rest));
+        result = `${name}m`;
+      }
+      left = applyStatic1(TEXT_VAL, result);
     }
-    return defineCode("Template", chain(steps, applyStatic2(TEXT_OK, state, apply("Str", [text]))));
+    return defineCode("Template", chain(steps, result));
   };
 
   const arrayLiteral = (node: ts.ArrayLiteralExpression, scope: Scope): Code =>
