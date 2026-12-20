@@ -6730,6 +6730,35 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "Bad",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 0..3.\nline 5, col 8 to line 5, col 11 of module M`,
+      [undefined],
+      ["Line 5, column 8 to line 5, column 11 in M"],
+    ],
+    [
+      "T",
+      "Successor state is not completely specified by action TRUE of the next-state relation. The following variable is not defined: x.\n",
+      [undefined, "TRUE line 6, col 6 to line 6, col 9 of module M"],
+      undefined,
+    ],
+  ])(
+    "enters the body of %s for an action the configuration substitutes it for, as TLC's lookup gives Tool#getNextStatesAppl its OpDefNode",
+    async (substitute, message, labels, callStack) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nBad == 0..3\nT == TRUE\nFoo == x' = 7\nNext == x' = 1 \\/ Foo\n====",
+        config: `INIT Init\nNEXT Next\nCONSTANT Foo <- ${substitute}`,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.trace.map((step) => step.label),
+        formatCallStackLines(result),
+      ]).toEqual([message, labels, callStack]);
+    },
+  );
+
+  it.each([
+    [
       "x = 0",
       "x + 2 /\\ x' = 1",
       `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 2.\nline 5, col 9 to line 5, col 13 of module M`,

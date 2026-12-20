@@ -248,7 +248,13 @@ const isConstantDefinition = (
   environment: Environment,
 ) => {
   const definition = getCalledDefinition(expression, scope, environment);
-  return definition?.body === closure.body && hasLookupValue(definition, environment);
+  return (
+    definition?.body === closure.body &&
+    hasLookupValue(definition, environment) &&
+    // TLC's lookup gives a name the configuration substitutes the substitute's OpDefNode, not its value.
+    (isLocallyResolved(expression) ||
+      !environment.substitutions.has(getOperatorName(expression) ?? ""))
+  );
 };
 
 const getThunk = (expression: Expression, scope: Scope | undefined) => {
