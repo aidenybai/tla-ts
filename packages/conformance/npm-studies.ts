@@ -262744,6 +262744,801 @@ const STUDIES_46: NpmStudy[] = [
   },
 ];
 
+const STUDIES_47: NpmStudy[] = [
+  {
+    name: "chroma-js",
+    bundle: "browser",
+    entry: "index.js",
+    version: "3.3.0",
+    slug: "chroma-js-setting-red-altered-green",
+    file: "src/ops/set.js",
+    line: 6,
+    project: "Chroma.js",
+    title: "Setting red rounded the green channel in Chroma.js",
+    summary:
+      '`chroma.gl(1, 0.5, 0).set("rgb.r", 0).rgb(false)[1]` returned `128`. The unchanged green channel should still be `127.5`.',
+    example:
+      "A designer removes red from a graphics palette while keeping green at half strength. [Normalized RGB](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/docs/src/index.md#L247-L256) maps a green value of 0.5 to 127.5. The [single-channel setter](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/docs/src/index.md#L573-L582) changed green as well, even when read with [rounding disabled](https://github.com/gka/chroma.js/blob/c6f893a6e3bb83b3b03d397ceffd326cf818cd02/docs/src/index.md#L685-L693). A [previous setter fix](https://github.com/gka/chroma.js/pull/403) preserved opacity.",
+    cause:
+      "The setter obtains all three channels through the default rounded RGB accessor before replacing the requested channel. The patch reads the floating-point components for RGB edits so the other two survive intact.",
+    action: "halfGreen()",
+    observation: "result",
+    actual: "128",
+    expected: "127.5",
+    invariant: "greenIsUnchanged",
+    property:
+      "`halfGreen` and `integerGreen` set red to zero on swatches with green values of 127.5 and 128. `greenIsUnchanged` compares each unrounded green result with its original value.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <halfGreen>\n/\\ tested = TRUE\n/\\ result = "128"\n/\\ expected = "127.5"',
+    states: 3,
+    model:
+      'import chroma from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfGreen = () => {\n  tested = true;\n  result = String(chroma.gl(1, 0.5, 0).set("rgb.r", 0).rgb(false)[1]);\n  expected = "127.5";\n};\n\nexport const integerGreen = () => {\n  tested = true;\n  result = String(chroma.rgb(255, 128, 0).set("rgb.r", 0).rgb(false)[1]);\n  expected = "128";\n};\n\nexport const greenIsUnchanged = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ops/set.js b/src/ops/set.js\nindex 2d2cfd1..4727602 100644\n--- a/src/ops/set.js\n+++ b/src/ops/set.js\n@@ -3,7 +3,7 @@ import { type } from '../utils/index.js';\n \n Color.prototype.set = function (mc, value, mutate = false) {\n     const [mode, channel] = mc.split('.');\n-    const src = this[mode]();\n+    const src = mode === 'rgb' && channel ? this.rgb(false) : this[mode]();\n     if (channel) {\n         const i = mode.indexOf(channel) - (mode.substr(0, 2) === 'ok' ? 2 : 0);\n         if (i > -1) {\n",
+  },
+  {
+    name: "colorjs.io",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "0.7.1",
+    slug: "colorjs-acescc-lost-shadow-detail",
+    file: "src/spaces/acescc.js",
+    line: 68,
+    project: "Color.js",
+    title: "Color.js lost shadow detail in an ACEScc round trip",
+    summary:
+      '`new Color("acescg", [1 / 65536, 0, 0]).to("acescc").to("acescg").coords[0]` returned `0` instead of `0.0000152587890625`.',
+    example:
+      "A colorist sends a dim red pixel from linear ACEScg to ACEScc for grading. Converting it straight back turns it black. Color.js [calls for preserving positive values](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/src/spaces/acescc.js#L16-L24) and [cites the encoder](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/src/spaces/acescc.js#L62-L75). The [ACEScc specification](https://docs.acescentral.com/encodings/acescc/#encoding-function) uses the low-light curve below 2⁻¹⁵. The earlier [black gamut discussion](https://github.com/color-js/color.js/issues/157) concerns the range of encoded coordinates.",
+    cause:
+      "The encoder uses the 2⁻¹⁶ offset as its threshold too. At exactly 2⁻¹⁶ this selects the ordinary logarithm and gives the code for zero. The patch uses 2⁻¹⁵ as the threshold and keeps the original offset.",
+    action: "shadowPixel()",
+    observation: "result",
+    actual: "0",
+    expected: "0.0000152587890625",
+    invariant: "linearRedReturns",
+    property:
+      "`shadowPixel` and `transitionPixel` convert ACEScg red values of 2⁻¹⁶ and 2⁻¹⁵ through ACEScc and back. `linearRedReturns` checks that each pixel retains its original linear red channel.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shadowPixel>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "0.0000152587890625"',
+    states: 3,
+    model:
+      'import Color from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shadowPixel = () => {\n  tested = true;\n  result = String(new Color("acescg", [1 / 65536, 0, 0]).to("acescc").to("acescg").coords[0]);\n  expected = "0.0000152587890625";\n};\n\nexport const transitionPixel = () => {\n  tested = true;\n  result = String(new Color("acescg", [1 / 32768, 0, 0]).to("acescc").to("acescg").coords[0]);\n  expected = "0.000030517578125";\n};\n\nexport const linearRedReturns = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/spaces/acescc.js b/src/spaces/acescc.js\nindex 5e6068b..81779fd 100644\n--- a/src/spaces/acescc.js\n+++ b/src/spaces/acescc.js\n@@ -65,11 +65,11 @@ export default new RGBColorSpace({\n \t\t\tif (val <= 0) {\n \t\t\t\treturn (Math.log2(ε) + 9.72) / 17.52; // -0.3584\n \t\t\t}\n-\t\t\telse if (val < ε) {\n+\t\t\telse if (val < 2 ** -15) {\n \t\t\t\treturn (Math.log2(ε + val * 0.5) + 9.72) / 17.52;\n \t\t\t}\n \t\t\telse {\n-\t\t\t\t// val >= ε\n+\t\t\t\t// val >= 2 ** -15\n \t\t\t\treturn (Math.log2(val) + 9.72) / 17.52;\n \t\t\t}\n \t\t});\n",
+  },
+  {
+    name: "@material/material-color-utilities",
+    bundle: "browser",
+    version: "0.4.0",
+    slug: "material-color-utilities-negative-hue-distance",
+    file: "typescript/utils/math_utils.ts",
+    line: 131,
+    project: "Material Color Utilities",
+    title: "Material reported a negative distance between two nearby hues",
+    summary: "`differenceDegrees(-20, 350)` returned `-10`. The two hues are 10 degrees apart.",
+    example:
+      "A palette editor rotates red by −20° and compares that hue with a saved swatch at 350°. The [distance function](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/utils/math_utils.ts#L127-L132) measures the distance between points on a circle in degrees. The new hue occupies the same point as 340°, so the distance to 350° is 10° in either representation.",
+    cause:
+      "The formula folds the absolute difference around 180° only once. A 370° gap produces a negative distance. The patch takes the remainder after removing full turns for gaps above 360° before applying the existing fold.",
+    action: "rotatedHue()",
+    observation: "result",
+    actual: "-10",
+    expected: "10",
+    invariant: "distanceMatchesArc",
+    property:
+      "`rotatedHue` compares −20° with 350°. `normalizedHue` compares 340° with 350°. `distanceMatchesArc` requires both calls to return 10.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rotatedHue>\n/\\ tested = TRUE\n/\\ result = "-10"\n/\\ expected = "10"',
+    states: 2,
+    model:
+      'import { differenceDegrees } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rotatedHue = () => {\n  tested = true;\n  result = String(differenceDegrees(-20, 350));\n  expected = "10";\n};\n\nexport const normalizedHue = () => {\n  tested = true;\n  result = String(differenceDegrees(340, 350));\n  expected = "10";\n};\n\nexport const distanceMatchesArc = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/typescript/utils/math_utils.ts b/typescript/utils/math_utils.ts\nindex e7a79fa..16f9d24 100644\n--- a/typescript/utils/math_utils.ts\n+++ b/typescript/utils/math_utils.ts\n@@ -128,7 +128,9 @@ export function rotationDirection(from: number, to: number): number {\n  * Distance of two points on a circle, represented using degrees.\n  */\n export function differenceDegrees(a: number, b: number): number {\n-  return 180.0 - Math.abs(Math.abs(a - b) - 180.0);\n+  let delta = Math.abs(a - b);\n+  if (delta > 360.0) delta %= 360.0;\n+  return 180.0 - Math.abs(delta - 180.0);\n }\n \n /**\n",
+  },
+  {
+    name: "@material/material-color-utilities",
+    bundle: "browser",
+    entry: "typescript/index.ts",
+    version: "0.4.0",
+    slug: "material-color-utilities-red-on-black",
+    file: "typescript/hct/viewing_conditions.ts",
+    line: 87,
+    project: "Material Color Utilities",
+    title: "Material turned red black against a black background",
+    summary:
+      "`Hct.fromInt(0xffff0000).inViewingConditions(ViewingConditions.make(undefined, undefined, 0)).toInt()` returned `0xff000000`. The reference result is `0xff9f5c51`.",
+    example:
+      "A designer previews a red accent on a black canvas. The [TypeScript appearance API](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/hct/hct.ts#L176-L193) translates a swatch to specified viewing conditions, including the [background lightness](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/hct/viewing_conditions.ts#L38-L64). The project's [Dart tests for red](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/dart/test/hct_test.dart#L227-L246) expect a muted red at zero background lightness and a brighter red at 100. TypeScript returned black in the first case. The [reference implementation](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/dart/lib/hct/viewing_conditions.dart#L90-L96) uses 0.1 to approximate a pure black background.",
+    cause:
+      "Zero background lightness produces a zero luminance ratio. Dividing by a power of that ratio makes the adaptation factors infinite. The patch uses the reference value of 0.1 at zero only, preserving the existing treatment of positive lightnesses.",
+    action: "blackCanvas()",
+    observation: "result",
+    actual: "4278190080",
+    expected: "4288633937",
+    invariant: "redMatchesReference",
+    property:
+      "`blackCanvas` and `whiteCanvas` translate opaque red for backgrounds at L* 0 and 100. `redMatchesReference` checks the decimal ARGB output against the corresponding reference swatch.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blackCanvas>\n/\\ tested = TRUE\n/\\ result = "4278190080"\n/\\ expected = "4288633937"',
+    states: 3,
+    model:
+      'import { ViewingConditions, Hct } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blackCanvas = () => {\n  tested = true;\n  result = String(Hct.fromInt(0xffff0000).inViewingConditions(ViewingConditions.make(undefined, undefined, 0)).toInt());\n  expected = "4288633937";\n};\n\nexport const whiteCanvas = () => {\n  tested = true;\n  result = String(Hct.fromInt(0xffff0000).inViewingConditions(ViewingConditions.make(undefined, undefined, 100)).toInt());\n  expected = "4294925640";\n};\n\nexport const redMatchesReference = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/typescript/hct/viewing_conditions.ts b/typescript/hct/viewing_conditions.ts\nindex 87b51cc..62303d5 100644\n--- a/typescript/hct/viewing_conditions.ts\n+++ b/typescript/hct/viewing_conditions.ts\n@@ -84,7 +84,7 @@ export class ViewingConditions {\n     const k4F = 1.0 - k4;\n     const fl = k4 * adaptingLuminance +\n         0.1 * k4F * k4F * Math.cbrt(5.0 * adaptingLuminance);\n-    const n = utils.yFromLstar(backgroundLstar) / whitePoint[1];\n+    const n = utils.yFromLstar(backgroundLstar === 0 ? 0.1 : backgroundLstar) / whitePoint[1];\n     const z = 1.48 + Math.sqrt(n);\n     const nbb = 0.725 / Math.pow(n, 0.2);\n     const ncb = nbb;\n",
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/arc.ts",
+    version: "8.3.41",
+    slug: "thi-ng-arc-counterclockwise-copy",
+    file: "packages/geom/src/api/arc.ts",
+    line: 67,
+    project: "@thi.ng/geom",
+    title: "A counterclockwise arc differed from its own copy",
+    summary:
+      "For `const a = arc([0,0],5,0,1,0)`, `a.equiv(a.copy())` returned `false` instead of `true`.",
+    example:
+      "A drawing editor can compare a curve to a saved copy to tell whether it changed. A [decreasing angle](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/arc.ts#L10-L18) makes the clockwise flag false. [Arc.copy](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/api/arc.ts#L32-L43) preserves the flag along with the center, radii and angles, so the [value equivalence check](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/api/src/equiv.ts#L2-L12) should still succeed.",
+    cause:
+      "The final expression required both clockwise flags to be true. The patch compares them for equality, so matching counterclockwise arcs can also be equivalent.",
+    action: "decreasing()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "copyMatches",
+    property:
+      "`decreasing` and `increasing` compare arcs to their own copies in opposite directions. `copyMatches` requires the returned boolean to be true in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <decreasing>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { arc } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const decreasing = () => {\n  const a = arc([0,0],5,0,1,0);\n  tested = true;\n  result = String(a.equiv(a.copy()));\n  expected = "true";\n};\n\nexport const increasing = () => {\n  const a = arc([0,0],5,0,0,1);\n  tested = true;\n  result = String(a.equiv(a.copy()));\n  expected = "true";\n};\n\nexport const copyMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom/src/api/arc.ts b/packages/geom/src/api/arc.ts\nindex 3ee31a2..8dbced7 100644\n--- a/packages/geom/src/api/arc.ts\n+++ b/packages/geom/src/api/arc.ts\n@@ -64,8 +64,7 @@ export class Arc implements IHiccupShape2<Arc>, IHiccupPathSegment {\n \t\t\tthis.end === o.end &&\n \t\t\tthis.axis === o.axis &&\n \t\t\tthis.xl === o.xl &&\n-\t\t\tthis.cw &&\n-\t\t\to.cw\n+\t\t\tthis.cw === o.cw\n \t\t);\n \t}\n \n",
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/bpatch.ts",
+    version: "8.3.41",
+    slug: "thi-ng-bpatch-swapped-uv",
+    file: "packages/geom/src/api/bpatch.ts",
+    line: 92,
+    project: "@thi.ng/geom",
+    title: "A Bézier patch swapped the two surface coordinates",
+    summary:
+      "`bpatchFromQuad([[0,0],[12,0],[12,6],[0,6]]).unmapPoint([1,0])` returned `[0,6]` instead of `[12,0]`.",
+    example:
+      "To place a marker at the right end of the bottom edge, use UV coordinates [1,0]. The [patch diagram](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/api/bpatch.ts#L10-L29) places control point 12 there. The [quad constructor](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bpatch.ts#L18-L34) puts [12,0] at that index. The marker instead lands at control point 3 on the opposite corner.",
+    cause:
+      "The inner cubic interpolations follow rows, starting with control points 0, 4, 8 and 12 in the bottom row. They used the vertical coordinate. The patch uses u across each row and v between rows.",
+    action: "rightCorner()",
+    observation: "result",
+    actual: "0,6",
+    expected: "12,0",
+    invariant: "pointMatches",
+    property:
+      "`rightCorner` and `origin` project the two ends of the bottom edge. `pointMatches` checks both world coordinates against the corresponding input corner.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rightCorner>\n/\\ tested = TRUE\n/\\ result = "0,6"\n/\\ expected = "12,0"',
+    states: 3,
+    model:
+      'import { bpatchFromQuad } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rightCorner = () => {\n  const p = bpatchFromQuad([[0,0],[12,0],[12,6],[0,6]]);\n  tested = true;\n  result = p.unmapPoint([1,0]).join(",");\n  expected = "12,0";\n};\n\nexport const origin = () => {\n  const p = bpatchFromQuad([[0,0],[12,0],[12,6],[0,6]]);\n  tested = true;\n  result = p.unmapPoint([0,0]).join(",");\n  expected = "0,0";\n};\n\nexport const pointMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom/src/api/bpatch.ts b/packages/geom/src/api/bpatch.ts\nindex 6aaa646..2f17081 100644\n--- a/packages/geom/src/api/bpatch.ts\n+++ b/packages/geom/src/api/bpatch.ts\n@@ -89,11 +89,11 @@ export class BPatch extends APC implements IHiccupShape2<BPatch> {\n \t\tconst [u, v] = uv;\n \t\treturn mixCubic(\n \t\t\tout || null,\n-\t\t\tmixCubic([], cp[0], cp[4], cp[8], cp[12], v),\n-\t\t\tmixCubic([], cp[1], cp[5], cp[9], cp[13], v),\n-\t\t\tmixCubic([], cp[2], cp[6], cp[10], cp[14], v),\n-\t\t\tmixCubic([], cp[3], cp[7], cp[11], cp[15], v),\n-\t\t\tu\n+\t\t\tmixCubic([], cp[0], cp[4], cp[8], cp[12], u),\n+\t\t\tmixCubic([], cp[1], cp[5], cp[9], cp[13], u),\n+\t\t\tmixCubic([], cp[2], cp[6], cp[10], cp[14], u),\n+\t\t\tmixCubic([], cp[3], cp[7], cp[11], cp[15], u),\n+\t\t\tv\n \t\t);\n \t}\n \n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-lab-inverse-dispatch",
+    file: "packages/color/src/invert.ts",
+    line: 61,
+    project: "@thi.ng/color",
+    title: "Inverting a Lab color threw a missing implementation error",
+    summary:
+      '`invert([], labD50(0.25, 0, 0, 0.5))` threw `unsupported operation: missing implementation for: "lab50"`. The inverted lightness should be `0.75`.',
+    example:
+      "A designer inverts a translucent Lab swatch to preview a darker theme. The [inversion API and Lab operation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/invert.ts#L35-L69) specify an output color with inverted lightness. A [D50 Lab color](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/lab/lab50.ts#L38-L44) never reaches that operation.",
+    cause:
+      "The dispatcher looks for the input's mode, which is `lab50` or `lab65`. The implementation and alias use the factory names `labD50` and `labD65`. The patch uses the mode names and keeps Oklab routed to the same operation.",
+    action: "invertLab()",
+    observation: "result",
+    actual: "Error",
+    expected: "0.75",
+    invariant: "lightnessInverts",
+    property:
+      "`invertLab` and `invertOklab` invert swatches with lightness 0.25. The model records the returned lightness or the thrown error name. `lightnessInverts` requires 0.75 for both colors.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <invertLab>\n/\\ tested = TRUE\n/\\ result = "Error"\n/\\ expected = "0.75"',
+    states: 2,
+    model:
+      'import { invert, labD50, oklab } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const invertLab = () => {\n  tested = true;\n  try {\n    result = String(invert([], labD50(0.25, 0, 0, 0.5))[0]);\n  } catch (error) {\n    result = error.name;\n  }\n  expected = "0.75";\n};\n\nexport const invertOklab = () => {\n  tested = true;\n  result = String(invert([], oklab(0.25, 0, 0, 0.5))[0]);\n  expected = "0.75";\n};\n\nexport const lightnessInverts = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/color/src/invert.ts b/packages/color/src/invert.ts\nindex b9b7596..701e3b3 100644\n--- a/packages/color/src/invert.ts\n+++ b/packages/color/src/invert.ts\n@@ -45,8 +45,8 @@ export const invert = defmulti<Color | null, TypedColor<any>, Color>(\n \t\thcy: "hsv",\n \t\thsi: "hsv",\n \t\thsl: "hsv",\n-\t\tlabD65: "labD50",\n-\t\toklab: "labD50",\n+\t\tlab65: "lab50",\n+\t\toklab: "lab50",\n \t\tsrgb: "rgb",\n \t},\n \t{\n@@ -58,7 +58,7 @@ export const invert = defmulti<Color | null, TypedColor<any>, Color>(\n \t\t\t\t1 - src[2],\n \t\t\t\t__ensureAlpha(src[3])\n \t\t\t),\n-\t\tlabD50: (out, src) => {\n+\t\tlab50: (out, src) => {\n \t\t\tconst [min, max] = src.range;\n \t\t\treturn setC4(\n \t\t\t\tout || src,\n',
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-negative-chroma-full-turn",
+    file: "packages/color/src/max-chroma.ts",
+    line: 234,
+    project: "@thi.ng/color",
+    title: "A full turn on the LCH color wheel gave negative chroma",
+    summary: "`lchMaxLumaChroma(1).c` returned `-0.12`. The same hue at zero turns gave `0.84`.",
+    example:
+      "A palette generator samples both endpoints of a color wheel so the last swatch matches the first. The [LCH definition](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/lch/lch.ts#L38-L52) specifies hue in [0,1] and lists a nominal chroma range of [0,1.312]. In [turns](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/README.md#L165-L170), 1 and 0 describe the same hue. The negative chroma at 1 makes the final swatch gray when [converted to Lab](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/lab/lab-lch.ts#L18-L26).",
+    cause:
+      "The lookup wraps hue when choosing the table row but uses the original hue to interpolate between rows. At one turn this gives an interpolation weight of 48 instead of zero. The patch wraps hue once and uses it in both calculations.",
+    action: "fullTurn()",
+    observation: "result",
+    actual: "-0.12",
+    expected: "0.84",
+    invariant: "wheelCloses",
+    property:
+      "`fullTurn` and `zeroTurns` request LCH swatches at the two endpoints. `wheelCloses` requires both chroma values to equal the table maximum of 0.84 at hue zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fullTurn>\n/\\ tested = TRUE\n/\\ result = "-0.12"\n/\\ expected = "0.84"',
+    states: 2,
+    model:
+      'import { lchMaxLumaChroma } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fullTurn = () => {\n  tested = true;\n  result = String(lchMaxLumaChroma(1).c);\n  expected = "0.84";\n};\n\nexport const zeroTurns = () => {\n  tested = true;\n  result = String(lchMaxLumaChroma(0).c);\n  expected = "0.84";\n};\n\nexport const wheelCloses = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/max-chroma.ts b/packages/color/src/max-chroma.ts\nindex 2e1d02c..91073b7 100644\n--- a/packages/color/src/max-chroma.ts\n+++ b/packages/color/src/max-chroma.ts\n@@ -230,7 +230,8 @@ export const lchMaxChroma = (l: number, h: number, a = 1) =>\n \tlch(l, maxChroma(l, h), h, a);\n \n export const maxLumaChroma = (h: number) => {\n-\tconst h1 = (fract(h) * RES_H) | 0;\n+\th = fract(h);\n+\tconst h1 = (h * RES_H) | 0;\n \tconst t = h * RES_H - h1;\n \tconst [l1, c1] = __maxLC(MAX_CHROMA[h1]);\n \tconst [l2, c2] = __maxLC(MAX_CHROMA[(h1 + 1) % RES_H]);\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-spectral-violet-oklab",
+    file: "packages/color/src/xyz/xyz-oklab.ts",
+    line: 8,
+    project: "@thi.ng/color",
+    title: "Converting spectral violet to Oklab produced NaN in all three channels",
+    summary:
+      "`oklab(wavelengthXyz(null, 390)).xyz` returned `[NaN, NaN, NaN]`. Converting back to XYZ lost the original Z value of about 0.020565.",
+    example:
+      "A spectrum plot uses [wavelengthXyz](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/xyz/wavelength-xyz.ts#L6-L29) to obtain a D65 color for violet light at 390 nm. The [Oklab factory](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/oklab/oklab.ts#L38-L58) accepts D65 coordinates directly. All three coordinates become unusable before the plot can interpolate the color.",
+    cause:
+      "The first matrix yields a negative cone response for this sample. Raising it to a fractional power produces NaN, which the second matrix spreads to every channel. The patch takes the real cube root of each response with `Math.cbrt`, preserving its sign.",
+    action: "roundTripViolet()",
+    observation: "result",
+    actual: "NaN",
+    expected: "20565",
+    invariant: "violetKeepsZ",
+    property:
+      "`roundTripViolet` converts the 390 nm sample to Oklab and back. `originalViolet` reads the input directly. `violetKeepsZ` requires Z rounded to millionths to equal 20565 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundTripViolet>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "20565"',
+    states: 2,
+    model:
+      'import { oklab, oklabXyzD65, wavelengthXyz } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundTripViolet = () => {\n  tested = true;\n  const lab = oklab(wavelengthXyz(null, 390));\n  result = String(Math.round(oklabXyzD65([], lab)[2] * 1000000));\n  expected = "20565";\n};\n\nexport const originalViolet = () => {\n  tested = true;\n  result = String(Math.round(wavelengthXyz(null, 390)[2] * 1000000));\n  expected = "20565";\n};\n\nexport const violetKeepsZ = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/color/src/xyz/xyz-oklab.ts b/packages/color/src/xyz/xyz-oklab.ts\nindex b564afe..4174ba7 100644\n--- a/packages/color/src/xyz/xyz-oklab.ts\n+++ b/packages/color/src/xyz/xyz-oklab.ts\n@@ -1,8 +1,12 @@\n // SPDX-License-Identifier: Apache-2.0\n-import { powN3 } from "@thi.ng/vectors/pown";\n import type { ColorOp } from "../api.js";\n import { OKLAB_M1, OKLAB_M2 } from "../api/constants.js";\n import { __mulV33 } from "../internal/matrix-ops.js";\n \n-export const xyzOklab: ColorOp = (out, src) =>\n-\t__mulV33(null, OKLAB_M2, powN3(null, __mulV33(out, OKLAB_M1, src), 1 / 3));\n+export const xyzOklab: ColorOp = (out, src) => {\n+\tconst lms = __mulV33(out, OKLAB_M1, src);\n+\tlms[0] = Math.cbrt(lms[0]);\n+\tlms[1] = Math.cbrt(lms[1]);\n+\tlms[2] = Math.cbrt(lms[2]);\n+\treturn __mulV33(null, OKLAB_M2, lms);\n+};\n',
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-xyz-d65-to-d50-clipping",
+    file: "packages/color/src/xyz/xyz50.ts",
+    line: 48,
+    project: "@thi.ng/color",
+    title: "Converting XYZ from D65 to D50 clipped a saturated green",
+    summary:
+      "`xyzD50(xyzD65(0.2, 0.7, 0.1, 1)).x` returned `0.3850649`. Direct chromatic adaptation gives `0.22057016`.",
+    example:
+      "A designer adjusts the white point of a wide-gamut green for print. The [conversion table](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/README.md#L78-L101) promises direct XYZ conversion between illuminants. The [D65 to D50 transform](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/xyz/xyz-xyz.ts#L6-L7) computes X as 0.22057016 for this sample. The factory instead moves it toward the edge of the RGB gamut.",
+    cause:
+      "The D50 factory has no conversion registered for XYZ D65. Its fallback goes through linear RGB, where the RGB to XYZ step clamps the channels. The patch registers the existing Bradford transform for this input mode.",
+    action: "adaptGreen()",
+    observation: "result",
+    actual: "0.3850649",
+    expected: "0.22057016",
+    invariant: "greenKeepsAdaptedX",
+    property:
+      "`adaptGreen` calls the D50 factory on a D65 color. `directGreen` applies the package's Bradford transform to the same coordinates. `greenKeepsAdaptedX` requires both X values to equal 0.22057016.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <adaptGreen>\n/\\ tested = TRUE\n/\\ result = "0.3850649"\n/\\ expected = "0.22057016"',
+    states: 2,
+    model:
+      'import { xyzD50, xyzD65, xyzXyzD65_50 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const adaptGreen = () => {\n  tested = true;\n  result = String(xyzD50(xyzD65(0.2, 0.7, 0.1, 1)).x);\n  expected = "0.22057016";\n};\n\nexport const directGreen = () => {\n  tested = true;\n  result = String(xyzXyzD65_50([], [0.2, 0.7, 0.1, 1])[0]);\n  expected = "0.22057016";\n};\n\nexport const greenKeepsAdaptedX = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/color/src/xyz/xyz50.ts b/packages/color/src/xyz/xyz50.ts\nindex 9ca28dc..46ba795 100644\n--- a/packages/color/src/xyz/xyz50.ts\n+++ b/packages/color/src/xyz/xyz50.ts\n@@ -47,6 +47,7 @@ export const xyzD50 = <ColorFactory<XYZD50>>defColor({\n \torder: <const>["x", "y", "z", "alpha"],\n \tfrom: {\n \t\trgb: rgbXyz,\n+\t\txyz65: xyzXyzD65_50,\n \t\tlab50: labXyz,\n \t\tlab65: [labXyzD65, xyzXyzD65_50],\n \t\tlch: [lchLab, labXyz],\n',
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-xyz-luminance-changed-in-xyy",
+    file: "packages/color/src/luminance.ts",
+    line: 25,
+    project: "@thi.ng/color",
+    title: "An XYZ color's luminance changed when expressed in xyY",
+    summary:
+      "`luminance(xyzD50(0.3, 0.2, 0.1))` returned `0.19556821759`. The same color in xyY gave its stored Y value of `0.2`.",
+    example:
+      "A palette editor displays relative luminance while toggling coordinate systems. The [luminance API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/luminance.ts#L13-L35) reads the relevant channel directly where available and defines an XYZ operation that reads Y. The [XYZ to xyY conversion](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/xyz/xyz-xyy.ts#L15-L25) preserves that same Y. Switching views should keep the reading at 0.2.",
+    cause:
+      "The dispatcher has a luminance operation for `xyz`, but the two actual modes are `xyz50` and `xyz65`. Both fall through to conversion to RGB and weighting of the RGB channels. The patch routes both modes to the existing Y lookup.",
+    action: "readXyz()",
+    observation: "result",
+    actual: "0.19556821759",
+    expected: "0.2",
+    invariant: "luminanceKeepsY",
+    property:
+      "`readXyz` measures the D50 sample and `readXyy` measures it after coordinate conversion. `luminanceKeepsY` requires both readings to equal the original Y value of 0.2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readXyz>\n/\\ tested = TRUE\n/\\ result = "0.19556821759"\n/\\ expected = "0.2"',
+    states: 2,
+    model:
+      'import { luminance, xyzD50, xyy } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readXyz = () => {\n  tested = true;\n  result = String(luminance(xyzD50(0.3, 0.2, 0.1)));\n  expected = "0.2";\n};\n\nexport const readXyy = () => {\n  tested = true;\n  result = String(luminance(xyy(xyzD50(0.3, 0.2, 0.1))));\n  expected = "0.2";\n};\n\nexport const luminanceKeepsY = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/color/src/luminance.ts b/packages/color/src/luminance.ts\nindex fd20d9e..71c2a0f 100644\n--- a/packages/color/src/luminance.ts\n+++ b/packages/color/src/luminance.ts\n@@ -22,7 +22,14 @@ import { __dispatch0 } from "./internal/dispatch.js";\n  */\n export const luminance = defmulti<MaybeColor, number>(\n \t<any>__dispatch0,\n-\t{ lch: "lab", oklab: "lab", ycc: "lab", xyy: "hcy" },\n+\t{\n+\t\tlch: "lab",\n+\t\toklab: "lab",\n+\t\tycc: "lab",\n+\t\txyy: "hcy",\n+\t\txyz50: "xyz",\n+\t\txyz65: "xyz",\n+\t},\n \t{\n \t\targb32: <any>luminanceArgb32,\n \t\tabgr32: <any>luminanceAbgr32,\n',
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "8.3.41",
+    slug: "thi-ng-cubic-chain-ignored-handle",
+    file: "packages/geom/src/path-builder.ts",
+    line: 182,
+    project: "@thi.ng/geom",
+    title: "Chaining a cubic curve discarded its reflected control point",
+    summary:
+      "`pathBuilder().moveTo([0,0]).cubicTo([1,1],[2,3],[4,3]).cubicChainTo([7,1],[8,0]).current().segments[2].geo.points[1]` returned `[4,3]` instead of `[6,3]`.",
+    example:
+      "When drawing a smooth crest, the first curve approaches the join at [4,3] from [2,3]. The [cubic path builder](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/path-builder.ts#L167-L185) takes only the second handle and endpoint for the continuation. Under the [smooth cubic rule](https://www.w3.org/TR/SVG2/paths.html#PathDataCubicBezierCommands), the missing handle is the reflection through the join. Starting the next segment with its handle at the join gives it zero initial velocity.",
+    cause:
+      "`cubicChainTo` computed the reflection into a temporary vector and discarded it. The patch writes the sum into the copied first control point that goes to `addCubic`.",
+    action: "chained()",
+    observation: "result",
+    actual: "4,3",
+    expected: "6,3",
+    invariant: "handleMatches",
+    property:
+      "`chained` lets the builder compute the first handle. `explicit` supplies it directly. `handleMatches` requires both coordinates to match the reflected point.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <chained>\n/\\ tested = TRUE\n/\\ result = "4,3"\n/\\ expected = "6,3"',
+    states: 2,
+    model:
+      'import { pathBuilder } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const chained = () => {\n  const p = pathBuilder().moveTo([0,0]).cubicTo([1,1],[2,3],[4,3]).cubicChainTo([7,1],[8,0]).current();\n  tested = true;\n  result = p.segments[2].geo.points[1].join(",");\n  expected = "6,3";\n};\n\nexport const explicit = () => {\n  const p = pathBuilder().moveTo([0,0]).cubicTo([1,1],[2,3],[4,3]).cubicTo([6,3],[7,1],[8,0]).current();\n  tested = true;\n  result = p.segments[2].geo.points[1].join(",");\n  expected = "6,3";\n};\n\nexport const handleMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/geom/src/path-builder.ts b/packages/geom/src/path-builder.ts\nindex b310901..554762d 100644\n--- a/packages/geom/src/path-builder.ts\n+++ b/packages/geom/src/path-builder.ts\n@@ -179,7 +179,7 @@ export class PathBuilder<P extends IPath<any>, S extends P["segments"][0]> {\n \tcubicChainTo(cp2: Vec, p: Vec, relative = false) {\n \t\tconst prevMode = peek(this.curr.segments).type;\n \t\tconst c1 = copy(this.currP);\n-\t\tprevMode === "c" && add(null, sub([], c1, this.bezierP), c1);\n+\t\tprevMode === "c" && add(c1, sub([], c1, this.bezierP), c1);\n \t\tthis.addCubic(c1, cp2, p, relative);\n \t\treturn this;\n \t}\n',
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "8.3.41",
+    slug: "thi-ng-rounded-rect-square-corner-overshoot",
+    file: "packages/geom/src/rounded-rect.ts",
+    line: 47,
+    project: "@thi.ng/geom",
+    title: "A square corner extended a rounded rectangle past its right edge",
+    summary:
+      "`roundedRect([0,0],[24,16],[4,-2,4,4]).segments[1].geo.points[1]` returned `[26,0]` instead of `[24,0]`.",
+    example:
+      "An inset border can have a corner radius below zero after subtracting the inset. The [rounded rectangle contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/rounded-rect.ts#L8-L26) omits arcs for nonpositive radii. A top right corner without an arc should join the top and right edges at [24,0]. The path extends two units beyond the requested width.",
+    cause:
+      "The builder skipped the arc but subtracted the negative radius from the straight edge length. The patch uses zero for each nonpositive corner when calculating the start, edge lengths and arcs.",
+    action: "inset()",
+    observation: "result",
+    actual: "26,0",
+    expected: "24,0",
+    invariant: "edgeEndsAtCorner",
+    property:
+      "`inset` and `square` use a negative and zero top right radius respectively. `edgeEndsAtCorner` checks the endpoint of the first line against the requested right edge.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <inset>\n/\\ tested = TRUE\n/\\ result = "26,0"\n/\\ expected = "24,0"',
+    states: 2,
+    model:
+      'import { roundedRect } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const inset = () => {\n  tested = true;\n  result = roundedRect([0,0],[24,16],[4,-2,4,4]).segments[1].geo.points[1].join(",");\n  expected = "24,0";\n};\n\nexport const square = () => {\n  tested = true;\n  result = roundedRect([0,0],[24,16],[4,0,4,4]).segments[1].geo.points[1].join(",");\n  expected = "24,0";\n};\n\nexport const edgeEndsAtCorner = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom/src/rounded-rect.ts b/packages/geom/src/rounded-rect.ts\nindex e7b56c9..c6d39c8 100644\n--- a/packages/geom/src/rounded-rect.ts\n+++ b/packages/geom/src/rounded-rect.ts\n@@ -35,13 +35,17 @@ export const roundedRect = (\n \t\t| [number, number, number, number],\n \tattribs?: Attribs\n ) => {\n-\tconst [tl, tr, br, bl] = isNumber(radii)\n+\tlet [tl, tr, br, bl] = isNumber(radii)\n \t\t? [radii, radii, radii, radii]\n \t\t: radii.length === 2\n \t\t\t? [radii[0], radii[1], radii[0], radii[1]]\n \t\t\t: radii.length === 3\n \t\t\t\t? [radii[0], radii[1], radii[2], radii[1]]\n \t\t\t\t: radii;\n+\ttl = Math.max(0, tl);\n+\ttr = Math.max(0, tr);\n+\tbr = Math.max(0, br);\n+\tbl = Math.max(0, bl);\n \tconst b = pathBuilder(attribs)\n \t\t.moveTo([pos[0] + tl, pos[1]])\n \t\t.hlineTo(w - tl - tr, true);\n",
+  },
+  {
+    name: "@thi.ng/strings",
+    bundle: "browser",
+    version: "3.12.12",
+    slug: "thi-ng-strings-range-bold-labels",
+    file: "packages/strings/src/range.ts",
+    line: 14,
+    project: "@thi.ng/strings",
+    title: "A range of mathematical letters produced Hangul labels",
+    summary: '`[...charRange(119808, 119810)].join("")` returned `"퐀퐁퐂"` instead of `"𝐀𝐁𝐂"`.',
+    example:
+      "A diagram uses three mathematical bold letters for its panel labels. The [charRange contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/range.ts#L2-L11) promises a closed interval of characters, with numeric or string endpoints. The requested range starts at U+1D400, but the labels started at U+D400.",
+    cause:
+      "String.fromCharCode kept only the low 16 bits of each number. The patch uses String.fromCodePoint to emit each character in either direction and codePointAt for the matching string endpoints.",
+    action: "boldLabels()",
+    observation: "result",
+    actual: "54272,54273,54274",
+    expected: "119808,119809,119810",
+    invariant: "labelsMatchRange",
+    property:
+      "`boldLabels` requests three mathematical letters and `plainLabels` asks for their ASCII counterparts. `labelsMatchRange` checks the decimal code points of every returned character in order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <boldLabels>\n/\\ tested = TRUE\n/\\ result = "54272,54273,54274"\n/\\ expected = "119808,119809,119810"',
+    states: 3,
+    model:
+      'import { charRange } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const boldLabels = () => {\n  tested = true;\n  result = [...charRange(119808, 119810)].map(c => c.codePointAt(0)).join(",");\n  expected = "119808,119809,119810";\n};\n\nexport const plainLabels = () => {\n  tested = true;\n  result = [...charRange(65, 67)].map(c => c.codePointAt(0)).join(",");\n  expected = "65,66,67";\n};\n\nexport const labelsMatchRange = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/range.ts b/packages/strings/src/range.ts\nindex 02b1dc6..142c3a5 100644\n--- a/packages/strings/src/range.ts\n+++ b/packages/strings/src/range.ts\n@@ -7,15 +7,15 @@\n  * @param to -\n  */\n export function* charRange(from: string | number, to: string | number) {\n-\tlet i = typeof from === "string" ? from.charCodeAt(0) : from;\n-\tconst end = typeof to === "string" ? to.charCodeAt(0) : to;\n+\tlet i = typeof from === "string" ? from.codePointAt(0)! : from;\n+\tconst end = typeof to === "string" ? to.codePointAt(0)! : to;\n \tif (i <= end) {\n \t\tfor (; i <= end; i++) {\n-\t\t\tyield String.fromCharCode(i);\n+\t\t\tyield String.fromCodePoint(i);\n \t\t}\n \t} else {\n \t\tfor (; i >= end; i--) {\n-\t\t\tyield String.fromCharCode(i);\n+\t\t\tyield String.fromCodePoint(i);\n \t\t}\n \t}\n }\n',
+  },
+  {
+    name: "@thi.ng/text-canvas",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/text-format@2.2.69",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/text-canvas/src/index.ts",
+    version: "3.0.132",
+    slug: "thi-ng-text-canvas-circle-short-diameter",
+    file: "packages/text-canvas/src/circle.ts",
+    line: 60,
+    project: "@thi.ng/text-canvas",
+    title: "A filled circle lost its right edge",
+    summary:
+      'On `canvas(5, 5)`, `circle(c, 2, 2, 2, "#", true)` drew `"#### "` across the middle instead of `"#####"`. The outline reached both ends of that row.',
+    example:
+      "A circular map marker becomes solid when selected. The [circle API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/circle.ts#L8-L20) takes the same center and radius for filled and outline markers. At radius two, both ends of the horizontal diameter should stay two cells from the center when the marker fills in.",
+    cause:
+      "The fill path drew twice the horizontal offset in cells, omitting the inclusive right endpoint of each span. The patch adds the missing cell and draws the one-cell tips of a radius-one circle directly, since a one-cell horizontal line uses the line style.",
+    action: "solidMarker()",
+    observation: "result",
+    actual: "#### ",
+    expected: "#####",
+    invariant: "diameterMatchesRadius",
+    property:
+      "`solidMarker` and `outlineMarker` draw concentric markers on separate canvases. `diameterMatchesRadius` checks the entire middle row for each fill mode.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <solidMarker>\n/\\ tested = TRUE\n/\\ result = "#### "\n/\\ expected = "#####"',
+    states: 3,
+    model:
+      'import { canvas, circle, formatCanvas } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const solidMarker = () => {\n  tested = true;\n  const c = canvas(5, 5);\n  circle(c, 2, 2, 2, "#", true);\n  result = formatCanvas(c).split("\\n")[2];\n  expected = "#####";\n};\n\nexport const outlineMarker = () => {\n  tested = true;\n  const c = canvas(5, 5);\n  circle(c, 2, 2, 2, "#", false);\n  result = formatCanvas(c).split("\\n")[2];\n  expected = "#   #";\n};\n\nexport const diameterMatchesRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/text-canvas/src/circle.ts b/packages/text-canvas/src/circle.ts\nindex b9886cc..14cee08 100644\n--- a/packages/text-canvas/src/circle.ts\n+++ b/packages/text-canvas/src/circle.ts\n@@ -57,8 +57,8 @@ export const circle = (\n \n \twhile (x <= y) {\n \t\tif (fill) {\n-\t\t\thline(canvas, cx - y, cy + x, y << 1, char, char, char);\n-\t\t\tx && hline(canvas, cx - y, cy - x, y << 1, char, char, char);\n+\t\t\thline(canvas, cx - y, cy + x, (y << 1) + 1, char, char, char);\n+\t\t\tx && hline(canvas, cx - y, cy - x, (y << 1) + 1, char, char, char);\n \t\t} else {\n \t\t\t$(cx - y, cy + x);\n \t\t\ty && $(cx + y, cy + x);\n@@ -77,9 +77,12 @@ export const circle = (\n \t\t}\n \t\tsum -= dx2;\n \t\tif (sum <= ymax) {\n-\t\t\tif (fill && x !== y) {\n-\t\t\t\thline(canvas, cx - x, cy - y, x << 1, char, char, char);\n-\t\t\t\ty && hline(canvas, cx - x, cy + y, x << 1, char, char, char);\n+\t\t\tif (fill && x === 0) {\n+\t\t\t\t$(cx, cy - y);\n+\t\t\t\t$(cx, cy + y);\n+\t\t\t} else if (fill && x !== y) {\n+\t\t\t\thline(canvas, cx - x, cy - y, (x << 1) + 1, char, char, char);\n+\t\t\t\ty && hline(canvas, cx - x, cy + y, (x << 1) + 1, char, char, char);\n \t\t\t}\n \t\t\ty--;\n \t\t\tymax -= dy2;\n",
+  },
+  {
+    name: "@thi.ng/text-canvas",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/text-format@2.2.69",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/text-canvas/src/index.ts",
+    version: "3.0.132",
+    slug: "thi-ng-text-canvas-vertical-bar-empty-rows",
+    file: "packages/text-canvas/src/bars.ts",
+    line: 120,
+    project: "@thi.ng/text-canvas",
+    title: "A half-full vertical bar lost two row separators",
+    summary:
+      '`barVertical(4, 0.5, 0, 1, "|")` returned `"    █|█|"` instead of `" | |█|█|"`. Only the filled rows had separators.',
+    example:
+      "A report stores one delimited cell per chart row. The [barVertical signature](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/bars.ts#L98-L104) takes both a height and a row delimiter. For the same height and value, [barChartVLines](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/bars.ts#L13-L41) gives four rows, including two blank ones. Dropping their separators moves the filled rows to the start of the report.",
+    cause:
+      "The formatter appended a delimiter to each filled cell, then padded the entire string to its target length with spaces. The patch prefixes one space and delimiter per blank row, preserving the undelimited path.",
+    action: "halfBar()",
+    observation: "result",
+    actual: "2",
+    expected: "4",
+    invariant: "oneSeparatorPerRow",
+    property:
+      "`halfBar` and `fullBar` request four rows with a vertical bar as delimiter. `oneSeparatorPerRow` counts delimiters in the returned string and requires four at either level.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <halfBar>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "4"',
+    states: 5,
+    model:
+      'import { barVertical } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfBar = () => {\n  tested = true;\n  result = String(barVertical(4, 0.5, 0, 1, "|").split("|").length - 1);\n  expected = "4";\n};\n\nexport const fullBar = () => {\n  tested = true;\n  result = String(barVertical(4, 1, 0, 1, "|").split("|").length - 1);\n  expected = "4";\n};\n\nexport const oneSeparatorPerRow = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/text-canvas/src/bars.ts b/packages/text-canvas/src/bars.ts\nindex 3d13b32..5485ab4 100644\n--- a/packages/text-canvas/src/bars.ts\n+++ b/packages/text-canvas/src/bars.ts\n@@ -117,7 +117,10 @@ const __bar = (\n \tconst f = (fract(x) * 9) | 0;\n \tconst full = repeat(chars[8] + delim, x | 0);\n \tconst partial = f > 0 ? chars[f] + delim : "";\n-\tsize += size * delim.length;\n+\tif (left && delim) {\n+\t\tconst empty = size - (x | 0) - (f > 0 ? 1 : 0);\n+\t\treturn repeat(" " + delim, empty) + partial + full;\n+\t}\n \treturn left\n \t\t? padLeft(size, " ")(partial + full)\n \t\t: padRight(size, " ")(full + partial);\n',
+  },
+  {
+    name: "two.js",
+    bundle: "browser",
+    version: "0.8.26",
+    slug: "two-js-arc-odd-resolution",
+    file: "src/shapes/arc-segment.js",
+    line: 198,
+    project: "Two.js",
+    title: "Two.js threw a TypeError when a ring segment had an odd vertex count",
+    summary:
+      "`new Two.ArcSegment(0, 0, 5, 10, 0, Math.PI / 2, 25)` threw `TypeError: Cannot read properties of undefined (reading 'copy')`. It should create a quarter ring with 25 vertices.",
+    example:
+      "A progress dial uses a quarter ring with a five-pixel inner radius and a ten-pixel outer radius. Raising the vertex count from 24 to 25 stops the dial from being constructed. The [constructor](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/shapes/arc-segment.js#L10-L19) defines resolution as the number of vertices, and the [shape test](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/tests/suite/shapes.js#L138-L160) checks the count for the same radii and angles.",
+    cause:
+      "Two.js gives the outer arc half the vertex count, then subtracts one from that allocation for the inner arc to leave room for the final vertex. With 25 vertices the loops run 13 and 12 times because both limits are fractional. The final copy then goes past the last vertex. The patch rounds up the outer allocation and gives the inner arc the remaining slots minus one.",
+    action: "oddResolution()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "25",
+    invariant: "requestedVertexCount",
+    property:
+      "`oddResolution` requests 25 vertices and `evenResolution` requests 24. Each records the vertex count or the name of the exception. `requestedVertexCount` requires the requested count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oddResolution>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "25"',
+    states: 3,
+    model:
+      'import { ArcSegment } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction measure(count: number) {\n  try {\n    return String(new ArcSegment(0, 0, 5, 10, 0, Math.PI / 2, count).vertices.length);\n  } catch (error) {\n    return error.name;\n  }\n}\n\nexport const oddResolution = () => {\n  if (tested) return;\n  tested = true;\n  result = measure(25);\n  expected = "25";\n};\n\nexport const evenResolution = () => {\n  if (tested) return;\n  tested = true;\n  result = measure(24);\n  expected = "24";\n};\n\nexport const requestedVertexCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/shapes/arc-segment.js b/src/shapes/arc-segment.js\nindex eb5ebb5..9882366 100644\n--- a/src/shapes/arc-segment.js\n+++ b/src/shapes/arc-segment.js\n@@ -195,7 +195,7 @@ export class ArcSegment extends Path {\n       const punctured = ir > 0;\n \n       const vertices = this.vertices;\n-      let length = punctured ? vertices.length / 2 : vertices.length;\n+      let length = punctured ? Math.ceil(vertices.length / 2) : vertices.length;\n       let command,\n         id = 0;\n       let i, last, pct, v, theta, step, x, y, amp;\n@@ -253,10 +253,9 @@ export class ArcSegment extends Path {\n         if (connected) {\n           vertices[id].command = Commands.close;\n           id++;\n-        } else {\n-          length--;\n-          last = length - 1;\n         }\n+        length = vertices.length - id - 1;\n+        last = length - 1;\n \n         /**\n          * Inner Circle\n",
+  },
+  {
+    name: "two.js",
+    bundle: "browser",
+    version: "0.8.26",
+    slug: "two-js-open-ellipse-width",
+    file: "src/shapes/ellipse.js",
+    line: 154,
+    project: "Two.js",
+    title: "Two.js narrowed an open ellipse by 14 pixels",
+    summary:
+      "With `e = new Two.Ellipse(0, 0, 100, 50)`, `e.closed = false` and `e.linewidth = 0`, `e.getBoundingClientRect().width` returned `185.87194676071505`. The horizontal radius of 100 calls for a width of 200.",
+    example:
+      "An editor draws an oval guide and uses its bounds to place handles. The [ellipse constructor](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/shapes/ellipse.js#L12-L19) takes horizontal and vertical radii. When [the path is open](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/path.js#L317-L321), Two.js [repeats the first vertex](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/tests/suite/shapes.js#L496-L504) so the oval still makes a full turn. The left handle lands near −86 instead of −100. An [earlier resolution fix](https://github.com/jonobr1/two.js/pull/421) explains how the curve coefficient depends on the subdivision count.",
+    cause:
+      "The default open ellipse spans three arcs between four vertices. Two.js places the vertices at 120-degree intervals but sizes the Bézier handles for 90-degree arcs. The patch uses the same arc count for the angles and the handles.",
+    action: "openEllipse()",
+    observation: "result",
+    actual: "186",
+    expected: "200",
+    invariant: "diameterMatchesWidth",
+    property:
+      "`openEllipse` and `closedEllipse` measure the rounded width of the same oval with zero stroke width. `diameterMatchesWidth` requires twice the horizontal radius in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <openEllipse>\n/\\ tested = TRUE\n/\\ result = "186"\n/\\ expected = "200"',
+    states: 2,
+    model:
+      'import { Ellipse } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction measure(closed: boolean) {\n  const ellipse = new Ellipse(0, 0, 100, 50);\n  ellipse.closed = closed;\n  ellipse.linewidth = 0;\n  return String(Math.round(ellipse.getBoundingClientRect().width));\n}\n\nexport const openEllipse = () => {\n  if (tested) return;\n  tested = true;\n  result = measure(false);\n  expected = "200";\n};\n\nexport const closedEllipse = () => {\n  if (tested) return;\n  tested = true;\n  result = measure(true);\n  expected = "200";\n};\n\nexport const diameterMatchesWidth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/shapes/ellipse.js b/src/shapes/ellipse.js\nindex e4a64b9..5f2150c 100644\n--- a/src/shapes/ellipse.js\n+++ b/src/shapes/ellipse.js\n@@ -151,7 +151,7 @@ export class Ellipse extends Path {\n       }\n \n       // Coefficient for approximating circular arcs with Bezier curves\n-      const c = (4 / 3) * Math.tan(Math.PI / (this.vertices.length * 2));\n+      const c = (4 / 3) * Math.tan(Math.PI / (length * 2));\n       const radiusX = this._width / 2;\n       const radiusY = this._height / 2;\n \n",
+  },
+  {
+    name: "zrender",
+    bundle: "browser",
+    version: "6.1.0",
+    slug: "zrender-stroke-past-horizontal-endpoint",
+    file: "src/contain/line.ts",
+    line: 20,
+    project: "zrender",
+    title: "zrender counted a point five pixels past a six-pixel stroke as a hit",
+    summary:
+      "`containStroke(0, 0, 20, 0, 6, 25, 0)` returned `true`. The horizontal segment ends at x = 20. Even a square cap reaches only x = 23.",
+    example:
+      "A chart line runs from (0, 0) to (20, 0) and then to (40, 20), with a round join and a six-pixel stroke. A click at (25, 0) misses both segments. The point is five pixels from the bend and more than three pixels from the diagonal. Yet `Polyline.contain(25, 0)` reports a hit. The [segment test](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/contain/line.ts#L2-L16) used by [path hit testing](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/contain/path.ts#L261-L266) accepts the click along the extension of the first segment. The [stroke bounds](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/graphic/Path.ts#L370-L387) allow half the width on either side.",
+    cause:
+      "The initial bounds extend a full line width past each endpoint. The remaining test measures perpendicular distance to an infinite line, so a point on the extension has distance zero. The patch limits the padding for horizontal and vertical segments to half the width. It leaves slanted segments unchanged because a rotated square cap can extend farther on either coordinate axis.",
+    action: "pastEnd()",
+    observation: "result",
+    actual: "true",
+    expected: "false",
+    invariant: "matchesStroke",
+    property:
+      "`pastEnd` tests a point five pixels beyond the horizontal segment and `onLine` tests a point two pixels before its end. `matchesStroke` requires the first to miss and the second to hit.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pastEnd>\n/\\ tested = TRUE\n/\\ result = "true"\n/\\ expected = "false"',
+    states: 3,
+    model:
+      'import { containStroke } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pastEnd = () => {\n  tested = true;\n  result = String(containStroke(0, 0, 20, 0, 6, 25, 0));\n  expected = "false";\n};\n\nexport const onLine = () => {\n  tested = true;\n  result = String(containStroke(0, 0, 20, 0, 6, 18, 0));\n  expected = "true";\n};\n\nexport const matchesStroke = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/contain/line.ts b/src/contain/line.ts\nindex 884aeb7..1877ddd 100644\n--- a/src/contain/line.ts\n+++ b/src/contain/line.ts\n@@ -17,7 +17,8 @@ export function containStroke(\n     if (lineWidth === 0) {\n         return false;\n     }\n-    const _l = lineWidth;\n+    const half = lineWidth / 2;\n+    const _l = x0 === x1 || y0 === y1 ? half : lineWidth;\n     let _a = 0;\n     let _b = x0;\n     // Quick reject\n@@ -35,9 +36,9 @@ export function containStroke(\n         _b = (x0 * y1 - x1 * y0) / (x0 - x1);\n     }\n     else {\n-        return Math.abs(x - x0) <= _l / 2;\n+        return Math.abs(x - x0) <= half;\n     }\n     const tmp = _a * x - y + _b;\n     const _s = tmp * tmp / (_a * _a + 1);\n-    return _s <= _l / 2 * _l / 2;\n+    return _s <= half * half;\n }\n\\ No newline at end of file\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -262791,6 +263586,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_44,
   ...STUDIES_45,
   ...STUDIES_46,
+  ...STUDIES_47,
   {
     name: "iconv-lite",
     version: "0.7.3",
