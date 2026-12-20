@@ -2568,7 +2568,9 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         false,
       );
       expect(result.status).toBe("error");
-      expect(result.message).toContain(FAILURE);
+      expect(result.message).toContain(
+        '"add throws: a promise is left rejected with no handler: offline (arguments <<\\"a\\">>, at spec.ts:7)"',
+      );
     });
 
     it("fails at a check's floating promise", async () => {
