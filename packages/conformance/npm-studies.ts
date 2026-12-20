@@ -254284,6 +254284,614 @@ const STUDIES_29: NpmStudy[] = [
   },
 ];
 
+const STUDIES_30: NpmStudy[] = [
+  {
+    name: "@arco-design/web-react",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "2.66.20",
+    slug: "arco-design-arabic-calendar-reversed-labels",
+    file: "components/locale/ar-EG.tsx",
+    line: 18,
+    project: "Arco Design",
+    title: "Arco's Arabic calendar labeled January as December and Monday as Friday",
+    summary:
+      "The Egyptian Arabic locale returned `ديسمبر` (December) for `Calendar.month.long.January` and `الجمعة` (Friday) for `Calendar.week.short.monday`. The labels should be `يناير` and `الاثنين`.",
+    example:
+      "For a shift starting Monday, January 1, 2024, the [Egyptian Arabic locale](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/site/docs/i18n.zh-CN.md#L26-L43) gives the wrong month and weekday. Arco uses [month keys in calendar order](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/year.tsx#L19-L37) to look up [month titles](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/year.tsx#L85-L97) and [weekday keys](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/week-list.tsx#L14-L28) to look up column labels. The [Unicode Arabic Gregorian calendar](https://www.unicode.org/cldr/charts/48/summary/ar.html) lists January as يناير and Monday as الاثنين. [PR 932](https://github.com/arco-design/arco-design/pull/932) added the locale. [Issue 940](https://github.com/arco-design/arco-design/issues/940) concerns text direction, which does not change the meaning of a month key.",
+    cause:
+      "Both widths of the month table run from December to January. Both weekday tables reverse Monday through Friday. The patch pairs each key with its Arabic name in the two tables shared by Calendar and DatePicker.",
+    action: "january()",
+    observation: "result",
+    actual: "1583 1610 1587 1605 1576 1585",
+    expected: "1610 1606 1575 1610 1585",
+    invariant: "calendarLabelMatchesKey",
+    property:
+      "The actions read January from Calendar, Monday from DatePicker and Saturday as an unchanged control. calendarLabelMatchesKey requires each result to name the requested month or weekday. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <january>\n/\\ tested = TRUE\n/\\ result = "1583 1610 1587 1605 1576 1585"\n/\\ expected = "1610 1606 1575 1610 1585"',
+    states: 4,
+    model:
+      'import locale from "./module.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const january = () => {\n  tested = true;\n  result = units(locale.Calendar.month.long.January);\n  expected = units("يناير");\n};\n\nexport const monday = () => {\n  tested = true;\n  result = units(locale.DatePicker.Calendar.week.short.monday);\n  expected = units("الاثنين");\n};\n\nexport const saturday = () => {\n  tested = true;\n  result = units(locale.Calendar.week.long.saturday);\n  expected = units("السبت");\n};\n\nexport const calendarLabelMatchesKey = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/ar-EG.tsx b/components/locale/ar-EG.tsx\nindex 7fdbbd7..e4d47fe 100644\n--- a/components/locale/ar-EG.tsx\n+++ b/components/locale/ar-EG.tsx\n@@ -15,52 +15,52 @@ const Calendar = {\n   },\n   month: {\n     long: {\n-      January: 'ديسمبر',\n-      February: 'نوفمبر',\n-      March: 'أكتوبر',\n-      April: 'سبتمبر',\n-      May: ' أغسطس',\n-      June: 'يوليه',\n-      July: 'يونيو',\n-      August: 'مايو',\n-      September: 'أبريل',\n-      October: 'مارس',\n-      November: 'فبراير',\n-      December: 'يناير',\n+      January: 'يناير',\n+      February: 'فبراير',\n+      March: 'مارس',\n+      April: 'أبريل',\n+      May: 'مايو',\n+      June: 'يونيو',\n+      July: 'يوليو',\n+      August: 'أغسطس',\n+      September: 'سبتمبر',\n+      October: 'أكتوبر',\n+      November: 'نوفمبر',\n+      December: 'ديسمبر',\n     },\n     short: {\n-      January: 'ديسمبر',\n-      February: 'نوفمبر',\n-      March: 'أكتوبر',\n-      April: 'سبتمبر',\n-      May: ' أغسطس',\n-      June: 'يوليه',\n-      July: 'يونيو',\n-      August: 'مايو',\n-      September: 'أبريل',\n-      October: 'مارس',\n-      November: 'فبراير',\n-      December: 'يناير',\n+      January: 'يناير',\n+      February: 'فبراير',\n+      March: 'مارس',\n+      April: 'أبريل',\n+      May: 'مايو',\n+      June: 'يونيو',\n+      July: 'يوليو',\n+      August: 'أغسطس',\n+      September: 'سبتمبر',\n+      October: 'أكتوبر',\n+      November: 'نوفمبر',\n+      December: 'ديسمبر',\n     },\n   },\n   week: {\n     long: {\n       self: 'أسبوع',\n-      monday: 'الجمعة',\n-      tuesday: 'الخميس',\n+      monday: 'الاثنين',\n+      tuesday: 'الثلاثاء',\n       wednesday: 'الأربعاء',\n-      thursday: 'الثلاثاء',\n-      friday: 'الإثنين',\n+      thursday: 'الخميس',\n+      friday: 'الجمعة',\n       saturday: 'السبت',\n       sunday: 'الأحد',\n     },\n     short: {\n       self: 'أسبوع',\n-      monday: 'الجمعة',\n-      tuesday: 'الخميس',\n+      monday: 'الاثنين',\n+      tuesday: 'الثلاثاء',\n       wednesday: 'الأربعاء',\n-      thursday: 'الثلاثاء',\n-      friday: 'الإثنين',\n+      thursday: 'الخميس',\n+      friday: 'الجمعة',\n       saturday: 'السبت',\n       sunday: 'الأحد',\n     },\n",
+  },
+  {
+    name: "@arco-design/web-react",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "2.66.20",
+    slug: "arco-design-indonesian-may-month-name",
+    file: "components/locale/id-ID.tsx",
+    line: 20,
+    project: "Arco Design",
+    title: 'Arco\'s Indonesian calendar called May "Mungkin"',
+    summary:
+      "In the Indonesian locale, `Calendar.month.long.May` and `DatePicker.Calendar.month.short.May` both returned `Mungkin`. The month is `Mei`.",
+    example:
+      "A user choosing May from a year view needs the month name Mei. Arco documents the [Indonesian locale](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/site/docs/i18n.en-US.md#L11-L35) and [imports it in the ConfigProvider example](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/ConfigProvider/__demo__/basic.md#L32). The calendar uses [May as the fifth month key](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/year.tsx#L19-L37) for [both panel and full titles](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/year.tsx#L85-L97). The [Unicode Indonesian Gregorian calendar](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/id/ca-gregorian.json) gives Mei for both the full and abbreviated names.",
+    cause:
+      'Both month tables use the translation of "may" as a possibility. Replacing the two values with `Mei` fixes the shared Calendar and DatePicker locale data.',
+    action: "mayTitle()",
+    observation: "result",
+    actual: "Mungkin",
+    expected: "Mei",
+    invariant: "calendarLabelMatchesKey",
+    property:
+      "mayTitle and mayPanel read the full and short names for May. aprilTitle reads a neighboring month as a control. calendarLabelMatchesKey requires each name to match the month key.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <mayTitle>\n/\\ tested = TRUE\n/\\ result = "Mungkin"\n/\\ expected = "Mei"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const mayTitle = () => {\n  tested = true;\n  result = locale.Calendar.month.long.May;\n  expected = "Mei";\n};\n\nexport const mayPanel = () => {\n  tested = true;\n  result = locale.DatePicker.Calendar.month.short.May;\n  expected = "Mei";\n};\n\nexport const aprilTitle = () => {\n  tested = true;\n  result = locale.Calendar.month.long.April;\n  expected = "April";\n};\n\nexport const calendarLabelMatchesKey = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/id-ID.tsx b/components/locale/id-ID.tsx\nindex fa25ead..58e01bf 100644\n--- a/components/locale/id-ID.tsx\n+++ b/components/locale/id-ID.tsx\n@@ -17,7 +17,7 @@ const Calendar = {\n       February: 'Februari',\n       March: 'Maret',\n       April: 'April',\n-      May: 'Mungkin',\n+      May: 'Mei',\n       June: 'Juni',\n       July: 'Juli',\n       August: 'Agustus',\n@@ -31,7 +31,7 @@ const Calendar = {\n       February: 'Feb',\n       March: 'Mar',\n       April: 'Apr',\n-      May: 'Mungkin',\n+      May: 'Mei',\n       June: 'Jun',\n       July: 'Jul',\n       August: 'Agu',\n",
+  },
+  {
+    name: "@arco-design/web-react",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "2.66.20",
+    slug: "arco-design-vietnamese-page-jump-directions",
+    file: "components/locale/vi-VN.tsx",
+    line: 113,
+    project: "Arco Design",
+    title: "Arco's Vietnamese pagination labels reversed the jump directions",
+    summary:
+      'In the Vietnamese locale, `Pagination.nextSomePages.replace("{0}", "5")` returned `Quay lại 5 trang` (go back five pages). The forward label should be `Chuyển tiếp 5 trang`.',
+    example:
+      "On page 12 of 30, the [default five-page jump](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Pagination/pagination.tsx#L258-L273) goes forward to page 17. The [Vietnamese locale](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/site/docs/i18n.en-US.md#L26-L42), added in [PR 824](https://github.com/arco-design/arco-design/pull/824), supplies the opposite direction for the [accessible label](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Pagination/page-item.tsx#L135-L152). Apple's [Vietnamese navigation guide](https://support.apple.com/vi-vn/guide/ipod-touch/iph1fbef4daa/ios) names the first two controls Quay lại and Chuyển tiếp. The [English guide](https://support.apple.com/guide/ipod-touch/iph1fbef4daa/ios) identifies those same controls as Back and Forward.",
+    cause:
+      "The Vietnamese strings for previous and next page groups were swapped. The patch exchanges the two templates, keeping the page count placeholder and the single-page labels intact.",
+    action: "forwardFive()",
+    observation: "result",
+    actual: "81 117 97 121 32 108 7841 105 32 53 32 116 114 97 110 103",
+    expected: "67 104 117 121 7875 110 32 116 105 7871 112 32 53 32 116 114 97 110 103",
+    invariant: "labelMatchesDirection",
+    property:
+      "forwardFive and backFive fill the exported templates with the same count. nextPage reads the unchanged single-page control. labelMatchesDirection checks that each label names the intended direction. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <forwardFive>\n/\\ tested = TRUE\n/\\ result = "81 117 97 121 32 108 7841 105 32 53 32 116 114 97 110 103"\n/\\ expected = "67 104 117 121 7875 110 32 116 105 7871 112 32 53 32 116 114 97 110 103"',
+    states: 4,
+    model:
+      'import locale from "./module.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const forwardFive = () => {\n  tested = true;\n  result = units(locale.Pagination.nextSomePages.replace("{0}", "5"));\n  expected = units("Chuyển tiếp 5 trang");\n};\n\nexport const backFive = () => {\n  tested = true;\n  result = units(locale.Pagination.prevSomePages.replace("{0}", "5"));\n  expected = units("Quay lại 5 trang");\n};\n\nexport const nextPage = () => {\n  tested = true;\n  result = units(locale.Pagination.next);\n  expected = units("Trang tiếp theo");\n};\n\nexport const labelMatchesDirection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/vi-VN.tsx b/components/locale/vi-VN.tsx\nindex afc7de4..3218451 100644\n--- a/components/locale/vi-VN.tsx\n+++ b/components/locale/vi-VN.tsx\n@@ -110,8 +110,8 @@ export default {\n     prev: 'Trang trước',\n     next: 'Trang tiếp theo',\n     currentPage: 'Trang {0}',\n-    prevSomePages: 'Chuyển tiếp {0} trang',\n-    nextSomePages: 'Quay lại {0} trang',\n+    prevSomePages: 'Quay lại {0} trang',\n+    nextSomePages: 'Chuyển tiếp {0} trang',\n     pageSize: 'Số trang',\n   },\n   Popconfirm: {\n",
+  },
+  {
+    name: "@blueprintjs/datetime",
+    dependencies: ["date-fns@2.30.0", "@blueprintjs/core@6.25.1"],
+    bundle: "browser",
+    version: "6.3.8",
+    slug: "blueprint-range-reported-empty-endpoint",
+    file: "packages/datetime/src/common/dateRangeSelectionStrategy.ts",
+    line: 134,
+    project: "Blueprint",
+    title: "Blueprint reported the wrong endpoint when a click cleared a partial date range",
+    summary:
+      'With `d = new Date(2015, 0, 10)`, `DateRangeSelectionStrategy.getNextState([d, null], d, false).boundary` returned `"end"`. Only the start changed.',
+    example:
+      "A traveler clicks their selected departure date again before choosing a return date. The [selection contract](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/common/dateRangeSelectionStrategy.ts#L22-L47) identifies the endpoint modified by the click. The [picker test](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/components/date-range-picker/dateRangePicker.test.tsx#L1153-L1159) confirms the selection clears. The strategy returned two empty dates but said the return date changed. The [selection refactor](https://github.com/palantir/blueprint/pull/880) introduced this boundary result for the hover callback.",
+    cause:
+      "With only a start selected, the default strategy always reported the end. With only an end, it always reported the start. That assumes the click completes the pair. The patch checks whether the pair was cleared and in that case reports the previously selected endpoint.",
+    action: "clearDeparture()",
+    observation: "result",
+    actual: "end",
+    expected: "start",
+    invariant: "namesChangedEndpoint",
+    property:
+      "`clearDeparture` clicks the existing start with single-day ranges disabled. `completeTrip` clicks a later return date. `namesChangedEndpoint` requires the strategy to report the start for the first action and the end for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clearDeparture>\n/\\ tested = TRUE\n/\\ result = "end"\n/\\ expected = "start"',
+    states: 3,
+    model:
+      'import { DateRangeSelectionStrategy } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst click = (day: number) => {\n  const start = new Date(2015, 0, 10);\n  return DateRangeSelectionStrategy.getNextState([start, null], new Date(2015, 0, day), false).boundary;\n};\n\nexport const clearDeparture = () => {\n  tested = true;\n  result = click(10);\n  expected = "start";\n};\n\nexport const completeTrip = () => {\n  tested = true;\n  result = click(14);\n  expected = "end";\n};\n\nexport const namesChangedEndpoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/datetime/src/common/dateRangeSelectionStrategy.ts b/packages/datetime/src/common/dateRangeSelectionStrategy.ts\nindex 15d8c7b..2ae53dc 100644\n--- a/packages/datetime/src/common/dateRangeSelectionStrategy.ts\n+++ b/packages/datetime/src/common/dateRangeSelectionStrategy.ts\n@@ -131,9 +131,10 @@ export class DateRangeSelectionStrategy {\n             nextDateRange = [day, null];\n         } else if (start != null && end == null) {\n             nextDateRange = this.createRange(day, start, allowSingleDayRange);\n-            nextBoundary = Boundary.END;\n+            nextBoundary = nextDateRange[1] == null ? Boundary.START : Boundary.END;\n         } else if (start == null && end != null) {\n             nextDateRange = this.createRange(day, end, allowSingleDayRange);\n+            nextBoundary = nextDateRange[0] == null ? Boundary.END : Boundary.START;\n         } else {\n             const isStart = start != null && isSameDay(start, day);\n             const isEnd = end != null && isSameDay(end, day);\n",
+  },
+  {
+    name: "@blueprintjs/datetime",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "6.3.8",
+    slug: "blueprint-time-range-equal-bounds",
+    file: "packages/datetime/src/common/dateUtils.ts",
+    line: 134,
+    project: "Blueprint",
+    title: "Blueprint counted every time as in range when both limits were equal",
+    summary:
+      "With `at(h) = new Date(2025, 0, 1, h)`, `DateUtils.isTimeInRange(at(10), at(9), at(9))` returned `true`. Only 09:00 falls in this range.",
+    example:
+      "A calendar offers a single departure at 09:00. The [time picker contract](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/common/timePickerProps.ts#L96-L112) says equal limits restrict the range to that one time. Blueprint [uses the public DateUtils function](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/components/time-picker/timePicker.tsx#L322-L338) to check the new time. It counted 10:00 as inside the same range. The [original feature request](https://github.com/palantir/blueprint/issues/1220) concerned the addition of time bounds.",
+    cause:
+      "The overnight branch ran whenever the upper limit was earlier than or equal to the lower limit. With equal limits every time is either at least that late or at most that late. The patch uses the overnight branch only when the upper limit is strictly earlier.",
+    action: "oneHourLater()",
+    observation: "result",
+    actual: true,
+    expected: false,
+    invariant: "matchesSingleTime",
+    property:
+      "`oneHourLater` and `atDeparture` query the same single-time range at 10:00 and 09:00. `matchesSingleTime` requires membership only at 09:00.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = FALSE\n/\\ expected = FALSE\n\nState 2: <oneHourLater>\n/\\ tested = TRUE\n/\\ result = TRUE\n/\\ expected = FALSE",
+    states: 3,
+    model:
+      'import { isTimeInRange } from "./module.js";\n\nlet tested = false;\nlet result = false;\nlet expected = false;\n\nconst at = (hour: number) => new Date(2025, 0, 1, hour);\n\nexport const oneHourLater = () => {\n  tested = true;\n  result = isTimeInRange(at(10), at(9), at(9));\n  expected = false;\n};\n\nexport const atDeparture = () => {\n  tested = true;\n  result = isTimeInRange(at(9), at(9), at(9));\n  expected = true;\n};\n\nexport const matchesSingleTime = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/datetime/src/common/dateUtils.ts b/packages/datetime/src/common/dateUtils.ts\nindex 7a7f389..fe2b54f 100644\n--- a/packages/datetime/src/common/dateUtils.ts\n+++ b/packages/datetime/src/common/dateUtils.ts\n@@ -131,7 +131,7 @@ export function isTimeInRange(date: Date, minDate: Date, maxDate: Date): boolean\n     const isTimeGreaterThanMinTime = isTimeEqualOrGreaterThan(time, minTime);\n     const isTimeSmallerThanMaxTime = isTimeEqualOrSmallerThan(time, maxTime);\n \n-    if (isTimeEqualOrSmallerThan(maxTime, minTime)) {\n+    if (maxTime.getTime() < minTime.getTime()) {\n         return isTimeGreaterThanMinTime || isTimeSmallerThanMaxTime;\n     }\n \n",
+  },
+  {
+    name: "@marceloterreiro/flash-calendar",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "flash-calendar-short-year-date-id",
+    file: "packages/flash-calendar/src/helpers/dates.ts",
+    line: 14,
+    project: "Flash Calendar",
+    title: "Flash Calendar left leading zeros off the year in date IDs",
+    summary: '`toDateId(new Date(999, 11, 31))` returned `"999-12-31"` instead of `"0999-12-31"`.',
+    example:
+      "A historical calendar indexes entries by [Flash Calendar date ID](https://github.com/MarceloPrado/flash-calendar/blob/d15d0e53aaaeb85afff414440d68c09aaca0b200/apps/docs/docs/fundamentals/tips-and-tricks.mdx#L18-L29). Its documented `YYYY-MM-DD` format puts dates in chronological order when sorted as strings. The ID for December 31 of year 999 sorted after January 1 of year 1000 because the year used only three digits.",
+    cause:
+      "The formatter padded single-digit months and days but inserted the year as a number. The patch adds the missing leading zeros for nonnegative years below 1000.",
+    action: "lastDay()",
+    observation: "result",
+    actual: "999-12-31",
+    expected: "0999-12-31",
+    invariant: "hasFourDigitYear",
+    property:
+      "`lastDay` and `nextDay` format consecutive days across the year 1000 boundary. `hasFourDigitYear` checks the complete date ID for each day.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastDay>\n/\\ tested = TRUE\n/\\ result = "999-12-31"\n/\\ expected = "0999-12-31"',
+    states: 3,
+    model:
+      'import { toDateId } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastDay = () => {\n  tested = true;\n  result = toDateId(new Date(999, 11, 31));\n  expected = "0999-12-31";\n};\n\nexport const nextDay = () => {\n  tested = true;\n  result = toDateId(new Date(1000, 0, 1));\n  expected = "1000-01-01";\n};\n\nexport const hasFourDigitYear = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/flash-calendar/src/helpers/dates.ts b/packages/flash-calendar/src/helpers/dates.ts\nindex 785c7c5..433d720 100644\n--- a/packages/flash-calendar/src/helpers/dates.ts\n+++ b/packages/flash-calendar/src/helpers/dates.ts\n@@ -7,11 +7,11 @@ export function toDateId(date: Date) {\n   const month = date.getMonth() + 1; // getMonth() returns 0-11\n   const day = date.getDate();\n \n-  // Pad single digit month and day with leading zeros\n+  const yearFormatted = year >= 0 && year < 1000 ? ("000" + year).slice(-4) : year;\n   const monthFormatted = month < 10 ? `0${month}` : month;\n   const dayFormatted = day < 10 ? `0${day}` : day;\n \n-  return `${year}-${monthFormatted}-${dayFormatted}`;\n+  return `${yearFormatted}-${monthFormatted}-${dayFormatted}`;\n }\n \n /**\n',
+  },
+  {
+    name: "ng-zorro-antd",
+    version: "22.2.1",
+    slug: "ng-zorro-bangla-date-order",
+    file: "components/i18n/languages/bn_BD.ts",
+    line: 47,
+    project: "NG-ZORRO",
+    title: "Bangla date labels reversed day and month when the time was omitted",
+    summary:
+      "`transCompatFormat(bn_BD.DatePicker.lang.dateFormat)` returned `M/d/yyyy` instead of `d/M/yyyy`. The native adapter showed May 6 as `5/6/2026` without the time and `6/5/2026 12:34:56` with it.",
+    example:
+      "For a May 6 appointment, a [Bangla (Bangladesh) locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L80-L84) user could read `5/6/2026` as June 5. In [the month view of `nz-calendar`](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/calendar/calendar.component.ts#L61-L70), the [date cell title](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/lib/date-table.component.ts#L80-L89) uses this pattern because Calendar passes no format to the date table. DatePicker sets its own default format. [Unicode CLDR for Bangla](https://www.unicode.org/cldr/charts/48/summary/bn.html) gives day before month in the Gregorian short and yMd patterns. The [combined date and time pattern](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/bn_BD.ts#L46-L49) already follows that order. [PR #10026](https://github.com/NG-ZORRO/ng-zorro-antd/pull/10026) corrected a similar issue for Turkish.",
+    cause:
+      "The two date-only patterns start with `M/D` while their date and time counterparts start with `D/M`. The patch reorders just the date-only fields in DatePicker and Calendar, preserving the separators and unpadded numbers.",
+    action: "pickerDate()",
+    observation: "result",
+    actual: "M/d/yyyy",
+    expected: "d/M/yyyy",
+    invariant: "datesPutDayFirst",
+    property:
+      "`pickerDate` and `calendarDate` convert each date-only pattern with `transCompatFormat`. `pickerTime` converts the combined pattern as a control. `datesPutDayFirst` checks the exact output order with and without the time.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pickerDate>\n/\\ tested = TRUE\n/\\ result = "M/d/yyyy"\n/\\ expected = "d/M/yyyy"',
+    states: 3,
+    model:
+      'import locale from "./package/components/i18n/languages/bn_BD.ts";\nimport { transCompatFormat } from "./package/components/date-picker/lib/util.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pickerDate = () => {\n  tested = true;\n  result = transCompatFormat(locale.DatePicker.lang.dateFormat);\n  expected = "d/M/yyyy";\n};\n\nexport const calendarDate = () => {\n  tested = true;\n  result = transCompatFormat(locale.Calendar.lang.dateFormat);\n  expected = "d/M/yyyy";\n};\n\nexport const pickerTime = () => {\n  tested = true;\n  result = transCompatFormat(locale.DatePicker.lang.dateTimeFormat);\n  expected = "d/M/yyyy HH:mm:ss";\n};\n\nexport const datesPutDayFirst = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/i18n/languages/bn_BD.ts b/components/i18n/languages/bn_BD.ts\nindex 9de1bac..cabfb32 100644\n--- a/components/i18n/languages/bn_BD.ts\n+++ b/components/i18n/languages/bn_BD.ts\n@@ -44,7 +44,7 @@ export default {\n       yearSelect: 'বছর পছন্দ করুন',\n       decadeSelect: 'একটি দশক পছন্দ করুন',\n       yearFormat: 'YYYY',\n-      dateFormat: 'M/D/YYYY',\n+      dateFormat: 'D/M/YYYY',\n       dayFormat: 'D',\n       dateTimeFormat: 'D/M/YYYY HH:mm:ss',\n       monthBeforeYear: true,\n@@ -92,7 +92,7 @@ export default {\n       yearSelect: 'বছর পছন্দ করুন',\n       decadeSelect: 'একটি দশক পছন্দ করুন',\n       yearFormat: 'YYYY',\n-      dateFormat: 'M/D/YYYY',\n+      dateFormat: 'D/M/YYYY',\n       dayFormat: 'D',\n       dateTimeFormat: 'D/M/YYYY HH:mm:ss',\n       monthBeforeYear: true,\n",
+  },
+  {
+    name: "ng-zorro-antd",
+    version: "22.2.1",
+    slug: "ng-zorro-lithuanian-minute-second-tokens",
+    file: "components/i18n/languages/lt_LT.ts",
+    line: 48,
+    project: "NG-ZORRO",
+    title: "Lithuanian date and time labels used the month for minutes and printed SS",
+    summary:
+      "`transCompatFormat(lt_LT.DatePicker.lang.dateTimeFormat)` returned `yyyy-MM-dd HH:MM:SS`. At 12:34:56 on May 6, the native adapter formatted this as `2026-05-06 12:05:SS` instead of `2026-05-06 12:34:56`.",
+    example:
+      "A schedule using the [Lithuanian locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L115-L119) should show minutes and seconds. The [adapter test](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/core/time/native-adapter.spec.ts#L191-L201) checks that `HH:mm:ss` shows five minutes and six seconds as `00:05:06`. This matches the [Lithuanian CLDR medium time pattern](https://www.unicode.org/cldr/charts/48/summary/lt.html). When an application passed the converted Lithuanian `dateTimeFormat` to the native adapter, every appointment in May showed `05` in the minutes position. The [default DatePicker input](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/date-picker.component.ts#L810-L829) uses a separate format.",
+    cause:
+      "The two combined patterns use uppercase `MM:SS` for the time. [Pattern conversion](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/lib/util.ts#L6-L24) only changes year and day tokens. The [native adapter](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/core/time/native-adapter.ts#L562-L593) reads `MM` as the month and leaves `SS` literal. The patch changes the time suffix to `mm:ss` in both locale entries.",
+    action: "pickerTime()",
+    observation: "result",
+    actual: "yyyy-MM-dd HH:MM:SS",
+    expected: "yyyy-MM-dd HH:mm:ss",
+    invariant: "timeFieldsUseClockTokens",
+    property:
+      "`pickerTime` and `calendarTime` convert the two exported combined patterns with `transCompatFormat`. `pickerDate` checks the date-only control. `timeFieldsUseClockTokens` requires the exact compatible format for each selection.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pickerTime>\n/\\ tested = TRUE\n/\\ result = "yyyy-MM-dd HH:MM:SS"\n/\\ expected = "yyyy-MM-dd HH:mm:ss"',
+    states: 3,
+    model:
+      'import locale from "./package/components/i18n/languages/lt_LT.ts";\nimport { transCompatFormat } from "./package/components/date-picker/lib/util.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pickerTime = () => {\n  tested = true;\n  result = transCompatFormat(locale.DatePicker.lang.dateTimeFormat);\n  expected = "yyyy-MM-dd HH:mm:ss";\n};\n\nexport const calendarTime = () => {\n  tested = true;\n  result = transCompatFormat(locale.Calendar.lang.dateTimeFormat);\n  expected = "yyyy-MM-dd HH:mm:ss";\n};\n\nexport const pickerDate = () => {\n  tested = true;\n  result = transCompatFormat(locale.DatePicker.lang.dateFormat);\n  expected = "yyyy-MM-dd";\n};\n\nexport const timeFieldsUseClockTokens = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/i18n/languages/lt_LT.ts b/components/i18n/languages/lt_LT.ts\nindex 914a3d2..ebf0f63 100644\n--- a/components/i18n/languages/lt_LT.ts\n+++ b/components/i18n/languages/lt_LT.ts\n@@ -45,7 +45,7 @@ export default {\n       yearFormat: 'YYYY',\n       dateFormat: 'YYYY-MM-DD',\n       dayFormat: 'DD',\n-      dateTimeFormat: 'YYYY-MM-DD HH:MM:SS',\n+      dateTimeFormat: 'YYYY-MM-DD HH:mm:ss',\n       monthBeforeYear: true,\n       previousMonth: 'Buvęs mėnesis (PageUp)',\n       nextMonth: 'Sekantis mėnesis (PageDown)',\n@@ -92,7 +92,7 @@ export default {\n       yearFormat: 'YYYY',\n       dateFormat: 'YYYY-MM-DD',\n       dayFormat: 'DD',\n-      dateTimeFormat: 'YYYY-MM-DD HH:MM:SS',\n+      dateTimeFormat: 'YYYY-MM-DD HH:mm:ss',\n       monthBeforeYear: true,\n       previousMonth: 'Buvęs mėnesis (PageUp)',\n       nextMonth: 'Sekantis mėnesis (PageDown)',\n",
+  },
+  {
+    name: "ng-zorro-antd",
+    bundle: "browser",
+    version: "22.2.1",
+    slug: "ng-zorro-mongolian-backward-page-jump",
+    file: "components/i18n/languages/mn_MN.ts",
+    line: 15,
+    project: "NG-ZORRO",
+    title: "Mongolian pagination labeled backward jumps as forward jumps",
+    summary:
+      "Reading `mn_MN.Pagination.prev_5` from `ng-zorro-antd/i18n` returned `Дараагийн 5 хуудас` (next five pages). The backward jump should read `Өмнөх 5 хуудас` (previous five pages).",
+    example:
+      "On page 12 of a long list, the [pagination code](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/pagination/pagination-item.component.ts#L107-L138) uses `prev_5` as the title of the control that subtracts five pages. The [Mongolian locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L118-L123) gives this control the same title as the one that adds five. [MediaWiki's Mongolian translation](https://github.com/wikimedia/mediawiki/blob/0017325c73d3b8880b1fca34c03d9b0be332bc66/languages/i18n/mn.json#L1788-L1789) pairs `өмнөх хуудас` with the left arrow and `дараагийн хуудас` with the right arrow.",
+    cause:
+      "Both `prev_5` and `prev_3` repeat the corresponding forward labels. The patch uses the same direction word as `prev_page` and preserves each count. The three-page entry is part of the exported locale data.",
+    action: "backFive()",
+    observation: "result",
+    actual: "1044,1072,1088,1072,1072,1075,1080,1081,1085,32,53,32,1093,1091,1091,1076,1072,1089",
+    expected: "1256,1084,1085,1257,1093,32,53,32,1093,1091,1091,1076,1072,1089",
+    invariant: "jumpMatchesDirectionAndCount",
+    property:
+      "`backFive` and `backThree` read the two backward labels. `forwardFive` and `forwardThree` read the forward controls. `jumpMatchesDirectionAndCount` checks each label against its direction and number of pages. The model records every UTF-16 code unit as decimal text so the trace preserves the full Cyrillic labels.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <backFive>\n/\\ tested = TRUE\n/\\ result = "1044,1072,1088,1072,1072,1075,1080,1081,1085,32,53,32,1093,1091,1091,1076,1072,1089"\n/\\ expected = "1256,1084,1085,1257,1093,32,53,32,1093,1091,1091,1076,1072,1089"',
+    states: 5,
+    model:
+      'import locale from "./module.js";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const backFive = () => {\n  tested = true;\n  result = labelCodes(locale.Pagination.prev_5);\n  expected = labelCodes("Өмнөх 5 хуудас");\n};\n\nexport const backThree = () => {\n  tested = true;\n  result = labelCodes(locale.Pagination.prev_3);\n  expected = labelCodes("Өмнөх 3 хуудас");\n};\n\nexport const forwardFive = () => {\n  tested = true;\n  result = labelCodes(locale.Pagination.next_5);\n  expected = labelCodes("Дараагийн 5 хуудас");\n};\n\nexport const forwardThree = () => {\n  tested = true;\n  result = labelCodes(locale.Pagination.next_3);\n  expected = labelCodes("Дараагийн 3 хуудас");\n};\n\nexport const jumpMatchesDirectionAndCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/i18n/languages/mn_MN.ts b/components/i18n/languages/mn_MN.ts\nindex 9be739b..4438706 100755\n--- a/components/i18n/languages/mn_MN.ts\n+++ b/components/i18n/languages/mn_MN.ts\n@@ -12,9 +12,9 @@ export default {\n     page: '',\n     prev_page: 'Өмнөх хуудас',\n     next_page: 'Дараагийн хуудас',\n-    prev_5: 'Дараагийн 5 хуудас',\n+    prev_5: 'Өмнөх 5 хуудас',\n     next_5: 'Дараагийн 5 хуудас',\n-    prev_3: 'Дараагийн 3 хуудас',\n+    prev_3: 'Өмнөх 3 хуудас',\n     next_3: 'Дараагийн 3 хуудас',\n     page_size: 'Page Size'\n   },\n",
+  },
+  {
+    name: "ng-zorro-antd",
+    bundle: "browser",
+    version: "22.2.1",
+    slug: "ng-zorro-spanish-calendar-page-keys",
+    file: "components/i18n/languages/es_ES.ts",
+    line: 100,
+    project: "NG-ZORRO",
+    title: "Spanish calendar labels swapped the Page Up and Page Down keys",
+    summary:
+      "Reading `es_ES.Calendar.lang.previousMonth` from `ng-zorro-antd/i18n` returned `Mes anterior (AvPág)`, naming Page Down. The expected Page Up hint is `Mes anterior (RePág)`.",
+    example:
+      "A calendar that uses the [Spanish locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L90-L94) for its navigation hints tells readers to use AvPág to go back from May to April. Both the [English Calendar labels](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/en_US.ts#L98-L103) and the [Spanish DatePicker labels](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/es_ES.ts#L50-L54) specify Page Up for the previous month and Page Down for the next. [Microsoft's Spanish key table](https://learn.microsoft.com/es-es/dotnet/api/system.consolekey?view=net-10.0) identifies Page Up as Re Pág and Page Down as Av Pág.",
+    cause:
+      "The two Calendar strings pair the month descriptions with the opposite key names. The patch exchanges just the parenthesized key names. It leaves the DatePicker labels intact.",
+    action: "previousMonth()",
+    observation: "result",
+    actual: "77,101,115,32,97,110,116,101,114,105,111,114,32,40,65,118,80,225,103,41",
+    expected: "77,101,115,32,97,110,116,101,114,105,111,114,32,40,82,101,80,225,103,41",
+    invariant: "monthHintsMatchKeys",
+    property:
+      "`previousMonth` and `nextMonth` read the Spanish Calendar labels. `pickerPrevious` and `pickerNext` check the corresponding DatePicker labels. `monthHintsMatchKeys` requires each label to name the key for its direction. The model records every UTF-16 code unit as decimal text so the trace preserves the full Spanish labels.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <previousMonth>\n/\\ tested = TRUE\n/\\ result = "77,101,115,32,97,110,116,101,114,105,111,114,32,40,65,118,80,225,103,41"\n/\\ expected = "77,101,115,32,97,110,116,101,114,105,111,114,32,40,82,101,80,225,103,41"',
+    states: 5,
+    model:
+      'import locale from "./module.js";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const previousMonth = () => {\n  tested = true;\n  result = labelCodes(locale.Calendar.lang.previousMonth);\n  expected = labelCodes("Mes anterior (RePág)");\n};\n\nexport const nextMonth = () => {\n  tested = true;\n  result = labelCodes(locale.Calendar.lang.nextMonth);\n  expected = labelCodes("Mes siguiente (AvPág)");\n};\n\nexport const pickerPrevious = () => {\n  tested = true;\n  result = labelCodes(locale.DatePicker.lang.previousMonth);\n  expected = labelCodes("Mes anterior (PageUp)");\n};\n\nexport const pickerNext = () => {\n  tested = true;\n  result = labelCodes(locale.DatePicker.lang.nextMonth);\n  expected = labelCodes("Mes siguiente (PageDown)");\n};\n\nexport const monthHintsMatchKeys = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/i18n/languages/es_ES.ts b/components/i18n/languages/es_ES.ts\nindex b1af8c9..7a3bf8b 100755\n--- a/components/i18n/languages/es_ES.ts\n+++ b/components/i18n/languages/es_ES.ts\n@@ -97,8 +97,8 @@ export default {\n       dayFormat: 'D',\n       dateTimeFormat: 'D/M/YYYY HH:mm:ss',\n       monthBeforeYear: true,\n-      previousMonth: 'Mes anterior (AvPág)',\n-      nextMonth: 'Mes siguiente (RePág)',\n+      previousMonth: 'Mes anterior (RePág)',\n+      nextMonth: 'Mes siguiente (AvPág)',\n       previousYear: 'Año anterior (Control + izquierda)',\n       nextYear: 'Año siguiente (Control + derecha)',\n       previousDecade: 'Década anterior',\n",
+  },
+  {
+    name: "primelocale",
+    bundle: "browser",
+    version: "2.9.0",
+    slug: "primelocale-sorani-saturday-sunday",
+    file: "ckb.json",
+    line: 28,
+    project: "PrimeLocale",
+    title: "PrimeLocale labeled Saturday as Sunday in Central Kurdish",
+    summary:
+      "The Central Kurdish locale exported `ckb.dayNames[6]` as `یەکشەممە` (Sunday). Saturday is `شەممە`. The short weekday names also swapped the two weekend days.",
+    example:
+      "A calendar showing Saturday, June 1, 2024 and Sunday, June 2 gives both dates the full name for Sunday. The [locale API](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L7-L12) lists [weekday names in Sunday through Saturday order](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L79-L81). [Unicode CLDR for Central Kurdish](https://github.com/unicode-org/cldr/blob/release-48/common/main/ckb.xml#L1129-L1146) distinguishes Sunday from Saturday. The [minimal names](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/ckb.json#L30-L38) already put the two in the right order.",
+    cause:
+      "The last full name repeats the first. The short array puts the name for Saturday first and the abbreviation for Sunday last. The patch restores Saturday at index 6 and swaps the two short names back.",
+    action: "saturday()",
+    observation: "result",
+    actual: "1740-1749-1705-1588-1749-1605-1605-1749",
+    expected: "1588-1749-1605-1605-1749",
+    invariant: "weekendLabelsMatchDay",
+    property:
+      "`saturday` and `sunday` read the exported full names at indices 6 and 0. `shortSunday` and `shortSaturday` check the corresponding abbreviations. `weekendLabelsMatchDay` requires each result to match the requested day. The model compares the full strings as hyphenated UTF-16 code units so the trace stays in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <saturday>\n/\\ tested = TRUE\n/\\ result = "1740-1749-1705-1588-1749-1605-1605-1749"\n/\\ expected = "1588-1749-1605-1605-1749"',
+    states: 4,
+    model:
+      'import { ckb } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const saturday = () => {\n  tested = true;\n  result = ckb.dayNames[6].split("").map(c => c.charCodeAt(0)).join("-");\n  expected = "1588-1749-1605-1605-1749";\n};\n\nexport const sunday = () => {\n  tested = true;\n  result = ckb.dayNames[0].split("").map(c => c.charCodeAt(0)).join("-");\n  expected = "1740-1749-1705-1588-1749-1605-1605-1749";\n};\n\nexport const shortSunday = () => {\n  tested = true;\n  result = ckb.dayNamesShort[0].split("").map(c => c.charCodeAt(0)).join("-");\n  expected = "1740-1749-1705";\n};\n\nexport const shortSaturday = () => {\n  tested = true;\n  result = ckb.dayNamesShort[6].split("").map(c => c.charCodeAt(0)).join("-");\n  expected = "1588-1749-1605-1605-1749";\n};\n\nexport const weekendLabelsMatchDay = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/ckb.json b/ckb.json\nindex f55fb08..9785fa1 100644\n--- a/ckb.json\n+++ b/ckb.json\n@@ -25,7 +25,7 @@\n       "چوارشەممە",\n       "پێنجشەممە",\n       "هەینی",\n-      "یەکشەممە"\n+      "شەممە"\n     ],\n     "dayNamesMin": [\n       "یەک",\n@@ -37,13 +37,13 @@\n       "شەم"\n     ],\n     "dayNamesShort": [\n-      "شەممە",\n+      "یەک",\n       "دوو",\n       "سێ",\n       "چوار",\n       "پێنج",\n       "هەینی",\n-      "یەک"\n+      "شەممە"\n     ],\n     "emptyFilterMessage": "هیچ ئەنجامێک نەدۆزرایەوە",\n     "emptyMessage": "هیچ هەڵبژاردەیەک بەردەست نیە",\n',
+  },
+  {
+    name: "rsuite",
+    dependencies: ["date-fns@4.4.0"],
+    bundle: "browser",
+    version: "6.3.1",
+    slug: "rsuite-egyptian-short-date-order",
+    file: "src/locales/ar_EG.ts",
+    line: 21,
+    project: "React Suite",
+    title: "The Egyptian Arabic short date put the month before the day",
+    summary:
+      'Reading `arEG.DatePicker.shortDateFormat` returned `"MM/dd/yyyy"`. For 5 April 2024 this yields `04/05/2024` instead of Egypt\'s day-first `05/04/2024`.',
+    example:
+      "A clinic in Cairo displays appointment dates using [React Suite's Egyptian Arabic locale](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/docs/pages/guide/i18n/en-US/index.md#L20-L24). The [DatePicker default](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/DatePicker/DatePicker.tsx#L337) takes the short date pattern from this locale. [Unicode CLDR's Egyptian Gregorian formats](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/ar-EG/ca-gregorian.json#L313-L318) place the day before the month. An appointment on 5 April appears to be on 4 May when read in that order.",
+    cause:
+      "The short date pattern hardcodes the month in the first field. The patch exchanges the two fields while retaining two digits for each, slashes and a four-digit year. It leaves explicit format overrides and the separate ar-SA date adapter and locale code unchanged.",
+    action: "shortDate()",
+    observation: "result",
+    actual: "MM/dd/yyyy",
+    expected: "dd/MM/yyyy",
+    invariant: "datePatternsMatch",
+    property:
+      "`shortDate` reads the default Egyptian DatePicker pattern. `monthHeading` reads the unchanged month heading as a control. `datePatternsMatch` compares each pattern to the expected string.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortDate>\n/\\ tested = TRUE\n/\\ result = "MM/dd/yyyy"\n/\\ expected = "dd/MM/yyyy"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortDate = () => {\n  tested = true;\n  result = locale.DatePicker.shortDateFormat;\n  expected = "dd/MM/yyyy";\n};\n\nexport const monthHeading = () => {\n  tested = true;\n  result = locale.Calendar.formattedMonthPattern;\n  expected = "MMM, yyyy";\n};\n\nexport const datePatternsMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ar_EG.ts b/src/locales/ar_EG.ts\nindex 378dd5f..f571e07 100644\n--- a/src/locales/ar_EG.ts\n+++ b/src/locales/ar_EG.ts\n@@ -18,7 +18,7 @@ const DateTimeFormats = {\n   seconds: 'ثواني',\n   formattedMonthPattern: 'MMM, yyyy',\n   formattedDayPattern: 'MMM dd, yyyy',\n-  shortDateFormat: 'MM/dd/yyyy',\n+  shortDateFormat: 'dd/MM/yyyy',\n   shortTimeFormat: 'HH:mm aa',\n   dateLocale: arSA as any\n };\n",
+  },
+  {
+    name: "rsuite",
+    dependencies: ["date-fns@4.4.0"],
+    bundle: "browser",
+    version: "6.3.1",
+    slug: "rsuite-japanese-page-jump-verb",
+    file: "src/locales/ja_JP.ts",
+    line: 77,
+    project: "React Suite",
+    title: "The Japanese page jump label used the verb for dying",
+    summary:
+      'Reading `jaJP.Pagination.skip` returned `"{0}に逝く"`. The page jump action needs the movement verb in `"{0}に行く"`.',
+    example:
+      "An order list lets readers jump straight to page 12. React Suite [defines skip as a jump to a page](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/Pagination/PaginationGroup.tsx#L18-L25) and [places the page input in the template](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/Pagination/PaginationGroup.tsx#L164-L180). The [Japanese locale export](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/locales/index.ts#L27) supplies 逝く beside that input. [Kanjipedia distinguishes the two verbs](https://www.kanjipedia.jp/sakuin/doukunigi/items/0006900000). 行く expresses movement to another place, while 逝く means to die. A [comment on the Japanese locale PR](https://github.com/rsuite/rsuite/pull/3254#issuecomment-1740111576) reported this mistranslation in 2023.",
+    cause:
+      "The Japanese skip template uses a homophone with a different meaning. The patch replaces 逝 with 行 and keeps the page input placeholder in its original position.",
+    action: "jumpLabel()",
+    observation: "result",
+    actual: "36893",
+    expected: "34892",
+    invariant: "labelsDescribeNavigation",
+    property:
+      "`jumpLabel` reads the kanji at index 4 of the page jump template, right after `{0}に`. `nextLabel` checks the first character of the next page label as a control. `labelsDescribeNavigation` compares their UTF-16 codes with those for 行 and 次 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <jumpLabel>\n/\\ tested = TRUE\n/\\ result = "36893"\n/\\ expected = "34892"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const jumpLabel = () => {\n  tested = true;\n  result = String(locale.Pagination.skip.charCodeAt(4));\n  expected = "34892";\n};\n\nexport const nextLabel = () => {\n  tested = true;\n  result = String(locale.Pagination.next.charCodeAt(0));\n  expected = "27425";\n};\n\nexport const labelsDescribeNavigation = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ja_JP.ts b/src/locales/ja_JP.ts\nindex 68deedf..6927386 100644\n--- a/src/locales/ja_JP.ts\n+++ b/src/locales/ja_JP.ts\n@@ -74,7 +74,7 @@ export default {\n     last: '最後',\n     limit: '{0} / ページ',\n     total: '合計: {0}',\n-    skip: '{0}に逝く'\n+    skip: '{0}に行く'\n   },\n   DateTimeFormats,\n   Calendar,\n",
+  },
+  {
+    name: "@douyinfe/semi-ui",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "2.105.2",
+    slug: "semi-design-albanian-minutes-for-months",
+    file: "packages/semi-ui/locale/source/sq.ts",
+    line: 96,
+    project: "Semi Design",
+    title: "Semi's Albanian locale used minutes as the month",
+    summary:
+      "With the Albanian locale, `format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE)` returned `14.47.2025` instead of `14.11.2025`.",
+    example:
+      "A booking for November 14 at 16:47 needs a date label on the switch back from the time panel. Semi [ships an Albanian locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L27) and [passes its date pattern to date-fns](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L530-L556) for the [switch label](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L574-L584). The [Unicode Albanian Gregorian calendar](https://www.unicode.org/cldr/charts/48/summary/sq.html) puts the day before the month and year. In date-fns, [`mm` means minutes](https://github.com/date-fns/date-fns/blob/v2.30.0/src/format/index.ts#L179-L181), so the label shows 47 in the [month field](https://github.com/date-fns/date-fns/blob/v2.30.0/src/format/index.ts#L105-L107).",
+    cause:
+      "The format string uses lowercase `mm` for the month. The patch changes only those two letters to `MM`, preserving the day, year and separators.",
+    action: "november()",
+    observation: "result",
+    actual: "14.47.2025",
+    expected: "14.11.2025",
+    invariant: "switchShowsCalendarDate",
+    property:
+      "november and leapDay format two local date-times using the exported switch pattern. switchShowsCalendarDate checks the resulting day, month and year. The leap-day control has the same minute and month number.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "14.47.2025"\n/\\ expected = "14.11.2025"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport format from "date-fns/format/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE);\n  expected = "14.11.2025";\n};\n\nexport const leapDay = () => {\n  tested = true;\n  result = format(new Date(2024, 1, 29, 12, 2), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE);\n  expected = "29.02.2024";\n};\n\nexport const switchShowsCalendarDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/semi-ui/locale/source/sq.ts b/packages/semi-ui/locale/source/sq.ts\nindex 4303c66..157e67f 100644\n--- a/packages/semi-ui/locale/source/sq.ts\n+++ b/packages/semi-ui/locale/source/sq.ts\n@@ -93,7 +93,7 @@ const local: Locale = {\n             Sun: 'Die',\n         },\n         localeFormatToken: {\n-            FORMAT_SWITCH_DATE: 'dd.mm.yyyy',\n+            FORMAT_SWITCH_DATE: 'dd.MM.yyyy',\n         },\n     },\n     Popconfirm: {\n",
+  },
+  {
+    name: "@douyinfe/semi-ui",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "2.105.2",
+    slug: "semi-design-bulgarian-literal-date-pattern",
+    file: "packages/semi-ui/locale/source/bg.ts",
+    line: 96,
+    project: "Semi Design",
+    title: "Semi's Bulgarian locale displayed a fixed template in place of the date",
+    summary:
+      "With the Bulgarian locale, `format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE)` returned `ДД.ММ.ГГГГ` instead of `14.11.2025`.",
+    example:
+      "A booking for November 14 at 16:47 needs a date label on the switch back from the time panel. Semi [ships a Bulgarian locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L27) and [passes its date pattern to date-fns](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L530-L556) for the [switch label](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L574-L584). The [Unicode Bulgarian Gregorian calendar](https://www.unicode.org/cldr/charts/48/summary/bg.html) puts the day before the month and year. The Cyrillic letters in `ДД.ММ.ГГГГ` are literal text to [date-fns](https://github.com/date-fns/date-fns/blob/v2.30.0/src/format/index.ts#L431-L456), so the label is identical for every booking.",
+    cause:
+      "The locale translated the format tokens into Cyrillic. The formatter needs its own tokens regardless of the display language. The patch uses `dd.MM.yyyy` to retain the intended order, field widths and dots.",
+    action: "november()",
+    observation: "result",
+    actual: "1044 1044 46 1052 1052 46 1043 1043 1043 1043",
+    expected: "49 52 46 49 49 46 50 48 50 53",
+    invariant: "switchShowsCalendarDate",
+    property:
+      "november and leapDay format two local date-times using the exported switch pattern. switchShowsCalendarDate checks the resulting day, month and year. The dates differ in all three fields. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "1044 1044 46 1052 1052 46 1043 1043 1043 1043"\n/\\ expected = "49 52 46 49 49 46 50 48 50 53"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport format from "date-fns/format/index.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = units(format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE));\n  expected = units("14.11.2025");\n};\n\nexport const leapDay = () => {\n  tested = true;\n  result = units(format(new Date(2024, 1, 29, 12, 2), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE));\n  expected = units("29.02.2024");\n};\n\nexport const switchShowsCalendarDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/semi-ui/locale/source/bg.ts b/packages/semi-ui/locale/source/bg.ts\nindex 0e90f1e..e82dfed 100644\n--- a/packages/semi-ui/locale/source/bg.ts\n+++ b/packages/semi-ui/locale/source/bg.ts\n@@ -93,7 +93,7 @@ const local: Locale = {\n             Sun: 'нед.',\n         },\n         localeFormatToken: {\n-            FORMAT_SWITCH_DATE: 'ДД.ММ.ГГГГ',\n+            FORMAT_SWITCH_DATE: 'dd.MM.yyyy',\n         },\n     },\n     Popconfirm: {\n",
+  },
+  {
+    name: "@douyinfe/semi-ui",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "2.105.2",
+    slug: "semi-design-thai-year-end-months",
+    file: "packages/semi-ui/locale/source/th_TH.ts",
+    line: 72,
+    project: "Semi Design",
+    title: "Semi's Thai DatePicker locale labeled November and December as October",
+    summary:
+      "Both `DatePicker.months[11]` and `DatePicker.months[12]` returned `ตุลาคม` (October). The expected labels are `พฤศจิกายน` (November) and `ธันวาคม` (December).",
+    example:
+      "When a booking spans October through December, the [Thai locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L37-L51) supplies the same month label for all three months. Semi [uses the one-based month number to look up the header](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L334-L344). The [Unicode Thai Gregorian calendar](https://www.unicode.org/cldr/charts/48/summary/th.html) lists three distinct names for these months.",
+    cause:
+      "The last two entries of the month table repeat October. The patch replaces only those entries with the Thai names for November and December. The separate numeric wheel labels stay unchanged.",
+    action: "november()",
+    observation: "result",
+    actual: "3605 3640 3621 3634 3588 3617",
+    expected: "3614 3620 3624 3592 3636 3585 3634 3618 3609",
+    invariant: "monthLabelMatchesNumber",
+    property:
+      "november and december read the two year-end labels. october checks the preceding month as a control. monthLabelMatchesNumber requires the Thai name at each index. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "3605 3640 3621 3634 3588 3617"\n/\\ expected = "3614 3620 3624 3592 3636 3585 3634 3618 3609"',
+    states: 4,
+    model:
+      'import locale from "./module.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = units(locale.DatePicker.months[11]);\n  expected = units("พฤศจิกายน");\n};\n\nexport const december = () => {\n  tested = true;\n  result = units(locale.DatePicker.months[12]);\n  expected = units("ธันวาคม");\n};\n\nexport const october = () => {\n  tested = true;\n  result = units(locale.DatePicker.months[10]);\n  expected = units("ตุลาคม");\n};\n\nexport const monthLabelMatchesNumber = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/semi-ui/locale/source/th_TH.ts b/packages/semi-ui/locale/source/th_TH.ts\nindex 3f08d34..b495117 100644\n--- a/packages/semi-ui/locale/source/th_TH.ts\n+++ b/packages/semi-ui/locale/source/th_TH.ts\n@@ -69,8 +69,8 @@ const local: Locale = {\n             8: 'สิงหาคม',\n             9: 'กันยายน',\n             10: 'ตุลาคม',\n-            11: 'ตุลาคม',\n-            12: 'ตุลาคม',\n+            11: 'พฤศจิกายน',\n+            12: 'ธันวาคม',\n         },\n         // timepicker scrollwheel里只需要展示[1、2……]，所以这里的fullMonths根据UI定制了\n         fullMonths: {\n",
+  },
+  {
+    name: "vant",
+    version: "4.10.2",
+    slug: "vant-farsi-calendar-week-origin",
+    file: "packages/vant/src/locale/lang/fa-IR.ts",
+    line: 20,
+    project: "Vant",
+    title: "Vant shifted every Farsi weekday heading back one day",
+    summary:
+      'The Farsi locale returned `"جمعه"` (Friday) for `vanCalendar.weekdays[6]`. A week starting on Saturday needs `"شنبه"` at that index.',
+    example:
+      "July 1, 2023 was a Saturday. For a [Saturday start](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/README.md#L275-L282), Vant places that date in the first column. Its [date offset](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarMonth.tsx#L75-L85) uses [JavaScript weekday numbers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getDay), where Saturday is 6. The [header](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarHeader.tsx#L160-L166) likewise starts with item 6. The [Farsi locale](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L50-L55) puts Friday there. [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/fa.html#1463) gives the Persian names for all seven days.",
+    cause:
+      "The locale stores the week in Saturday-first display order. Vant separately rotates the labels and the dates for the configured start day, so the offset between them persists for every start day. The patch moves Saturday to the end of the base list and preserves all seven names.",
+    action: "saturdayStart()",
+    observation: "result",
+    actual: "1580,1605,1593,1607",
+    expected: "1588,1606,1576,1607",
+    invariant: "firstColumnOrTitleMatches",
+    property:
+      "`saturdayStart` reads the label at index 6, the first heading for a Saturday start. `julyTitle` reads the title for July 2023 as a control. `firstColumnOrTitleMatches` checks the respective labels. The model stores the full labels as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <saturdayStart>\n/\\ tested = TRUE\n/\\ result = "1580,1605,1593,1607"\n/\\ expected = "1588,1606,1576,1607"',
+    states: 3,
+    model:
+      'import locale from "./package/packages/vant/src/locale/lang/fa-IR.ts";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const saturdayStart = () => {\n  tested = true;\n  result = labelCodes(locale.vanCalendar.weekdays[6]);\n  expected = labelCodes("شنبه");\n};\n\nexport const julyTitle = () => {\n  tested = true;\n  result = labelCodes(locale.vanCalendar.monthTitle(2023, 7));\n  expected = labelCodes("2023/7");\n};\n\nexport const firstColumnOrTitleMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vant/src/locale/lang/fa-IR.ts b/packages/vant/src/locale/lang/fa-IR.ts\nindex 8ad2a7f..de34016 100644\n--- a/packages/vant/src/locale/lang/fa-IR.ts\n+++ b/packages/vant/src/locale/lang/fa-IR.ts\n@@ -17,13 +17,13 @@ export default {\n     start: 'شروع',\n     title: 'تقویم',\n     weekdays: [\n-      'شنبه',\n       'یکشنبه',\n       'دوشنبه',\n       'سه‌شنبه',\n       'چهارشنبه',\n       'پنج‌شنبه',\n       'جمعه',\n+      'شنبه',\n     ],\n     monthTitle: (year: number, month: number) => `${year}/${month}`,\n     rangePrompt: (maxRange: number) => `بیشتر از ${maxRange} روز انتخاب کنید`,\n",
+  },
+  {
+    name: "vant",
+    version: "4.10.2",
+    slug: "vant-formal-german-wednesday",
+    file: "packages/vant/src/locale/lang/de-DE-formal.ts",
+    line: 19,
+    project: "Vant",
+    title: "Vant labeled Wednesday as Monday in formal German",
+    summary:
+      'The formal German locale returned `"Mo"` for `vanCalendar.weekdays[3]`. Wednesday is `"Mi"`. Monday already has `"Mo"` at index 1.',
+    example:
+      "A booking for Wednesday, January 4, 2023 falls under the same heading as Monday, January 2. Vant lists [formal German](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L38-L49) as a separate locale. Its [calendar header](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarHeader.tsx#L161-L169) rotates a [Sunday-first list](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/lang/en-US.ts#L15-L21). [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/de.html#53ab4ec59794c02e) gives the standalone abbreviations `Mo` and `Mi`. [Vant PR #13865](https://github.com/youzan/vant/pull/13865) fixed the same heading in the informal locale only.",
+    cause:
+      "The fourth entry in the formal weekday list repeats the second. The patch changes only the Wednesday entry to `Mi`.",
+    action: "wednesday()",
+    observation: "result",
+    actual: "Mo",
+    expected: "Mi",
+    invariant: "weekdayMatchesDate",
+    property:
+      "`wednesday` and `monday` read indices 3 and 1 from the formal German locale. `weekdayMatchesDate` checks the result against the abbreviation for the chosen day.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wednesday>\n/\\ tested = TRUE\n/\\ result = "Mo"\n/\\ expected = "Mi"',
+    states: 3,
+    model:
+      'import locale from "./package/packages/vant/src/locale/lang/de-DE-formal.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wednesday = () => {\n  tested = true;\n  result = locale.vanCalendar.weekdays[3];\n  expected = "Mi";\n};\n\nexport const monday = () => {\n  tested = true;\n  result = locale.vanCalendar.weekdays[1];\n  expected = "Mo";\n};\n\nexport const weekdayMatchesDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vant/src/locale/lang/de-DE-formal.ts b/packages/vant/src/locale/lang/de-DE-formal.ts\nindex 7107276..5677245 100644\n--- a/packages/vant/src/locale/lang/de-DE-formal.ts\n+++ b/packages/vant/src/locale/lang/de-DE-formal.ts\n@@ -16,7 +16,7 @@ export default {\n     end: 'Ende',\n     start: 'Start',\n     title: 'Kalender',\n-    weekdays: ['So', 'Mo', 'Di', 'Mo', 'Do', 'Fr', 'Sa'],\n+    weekdays: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],\n     monthTitle: (year: number, month: number) => `${year}/${month}`,\n     rangePrompt: (maxRange: number) => `Wähle nicht mehr als ${maxRange} Tage`,\n   },\n",
+  },
+  {
+    name: "vant",
+    version: "4.10.2",
+    slug: "vant-russian-calendar-range-limit",
+    file: "packages/vant/src/locale/lang/ru-RU.ts",
+    line: 21,
+    project: "Vant",
+    title: "Vant asked Russian users to exceed the calendar limit",
+    summary:
+      'The Russian locale returned `"Укажите более 5 дней"` for `vanCalendar.rangePrompt(5)`. That asks for more than five days when five is the maximum.',
+    example:
+      'A customer tries to book six days on a calendar with a [five-day maximum](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/README.md#L227-L233). Vant [passes the maximum to the prompt](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/Calendar.tsx#L380-L389) when the chosen range exceeds it. The [Russian locale](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L71-L74) tells the customer to do exactly what triggered the warning. [WordReference](https://www.wordreference.com/ruen/более) translates `более` as "more than" and [OpenRussian](https://en.openrussian.org/ru/более) distinguishes `не более`, meaning "at most".',
+    cause:
+      "The Russian template omits the negation before `более`. Adding `не` preserves the day count and makes the prompt describe the inclusive upper limit.",
+    action: "fiveDayLimit()",
+    observation: "result",
+    actual:
+      "1059,1082,1072,1078,1080,1090,1077,32,1073,1086,1083,1077,1077,32,53,32,1076,1085,1077,1081",
+    expected:
+      "1059,1082,1072,1078,1080,1090,1077,32,1085,1077,32,1073,1086,1083,1077,1077,32,53,32,1076,1085,1077,1081",
+    invariant: "calendarLabelMatchesRequest",
+    property:
+      "`fiveDayLimit` requests a prompt for a maximum of five days. `mayTitle` checks the month title for May 2026 in the same calendar locale. `calendarLabelMatchesRequest` requires the corresponding maximum or month. The model stores the full labels as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveDayLimit>\n/\\ tested = TRUE\n/\\ result = "1059,1082,1072,1078,1080,1090,1077,32,1073,1086,1083,1077,1077,32,53,32,1076,1085,1077,1081"\n/\\ expected = "1059,1082,1072,1078,1080,1090,1077,32,1085,1077,32,1073,1086,1083,1077,1077,32,53,32,1076,1085,1077,1081"',
+    states: 3,
+    model:
+      'import locale from "./package/packages/vant/src/locale/lang/ru-RU.ts";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveDayLimit = () => {\n  tested = true;\n  result = labelCodes(locale.vanCalendar.rangePrompt(5));\n  expected = labelCodes("Укажите не более 5 дней");\n};\n\nexport const mayTitle = () => {\n  tested = true;\n  result = labelCodes(locale.vanCalendar.monthTitle(2026, 5));\n  expected = labelCodes("2026/5");\n};\n\nexport const calendarLabelMatchesRequest = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vant/src/locale/lang/ru-RU.ts b/packages/vant/src/locale/lang/ru-RU.ts\nindex edb885a..abdc255 100644\n--- a/packages/vant/src/locale/lang/ru-RU.ts\n+++ b/packages/vant/src/locale/lang/ru-RU.ts\n@@ -18,7 +18,7 @@ export default {\n     title: 'Календарь',\n     weekdays: ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'],\n     monthTitle: (year: number, month: number) => `${year}/${month}`,\n-    rangePrompt: (maxRange: number) => `Укажите более ${maxRange} дней`,\n+    rangePrompt: (maxRange: number) => `Укажите не более ${maxRange} дней`,\n   },\n   vanCascader: {\n     select: 'Выбрать',\n",
+  },
+  {
+    name: "vant",
+    version: "4.10.2",
+    slug: "vant-thai-coupon-count-pictures",
+    file: "packages/vant/src/locale/lang/th-TH.ts",
+    line: 45,
+    project: "Vant",
+    title: "Vant counted pictures in the Thai coupon label",
+    summary:
+      'The Thai locale returned `"มีรูปภาพ 2 รูป"` for `vanCouponCell.count(2)`, meaning there are two pictures. Two coupons would be `"มีคูปอง 2 ใบ"`.',
+    example:
+      "A shopper has two coupons and has yet to select one. Vant documents a [list of coupons](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/coupon-list/README.md#L91-L97) and [passes its length to the count label](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/coupon-cell/CouponCell.tsx#L45-L60). In the [Thai locale](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L73-L77), the empty label and title refer to coupons, but the count refers to pictures. The words for [picture](https://en.wiktionary.org/wiki/รูปภาพ) and [coupon](https://en.wiktionary.org/wiki/คูปอง) are different. [Wongnai's coupon guide](https://help.wongnai.com/wongnai-pos-crm/member-web/redeem-coupon/) uses `2 ใบ` to count two coupons.",
+    cause:
+      "The count template inserts the right number between the noun and classifier for pictures. The patch replaces those two words with the coupon noun and its classifier.",
+    action: "twoCoupons()",
+    observation: "result",
+    actual: "3617,3637,3619,3641,3611,3616,3634,3614,32,50,32,3619,3641,3611",
+    expected: "3617,3637,3588,3641,3611,3629,3591,32,50,32,3651,3610",
+    invariant: "labelCountsCoupons",
+    property:
+      "`twoCoupons` calls the Thai count function with 2. `emptyList` reads the no-coupon message used for zero. `labelCountsCoupons` requires both messages to describe the corresponding coupon inventory. The model stores the full labels as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoCoupons>\n/\\ tested = TRUE\n/\\ result = "3617,3637,3619,3641,3611,3616,3634,3614,32,50,32,3619,3641,3611"\n/\\ expected = "3617,3637,3588,3641,3611,3629,3591,32,50,32,3651,3610"',
+    states: 3,
+    model:
+      'import locale from "./package/packages/vant/src/locale/lang/th-TH.ts";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoCoupons = () => {\n  tested = true;\n  result = labelCodes(locale.vanCouponCell.count(2));\n  expected = labelCodes("มีคูปอง 2 ใบ");\n};\n\nexport const emptyList = () => {\n  tested = true;\n  result = labelCodes(locale.noCoupon);\n  expected = labelCodes("ไม่มีคูปอง");\n};\n\nexport const labelCountsCoupons = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vant/src/locale/lang/th-TH.ts b/packages/vant/src/locale/lang/th-TH.ts\nindex 432e1e7..a26f1c0 100644\n--- a/packages/vant/src/locale/lang/th-TH.ts\n+++ b/packages/vant/src/locale/lang/th-TH.ts\n@@ -42,7 +42,7 @@ export default {\n   },\n   vanCouponCell: {\n     title: 'คูปอง',\n-    count: (count: number) => `มีรูปภาพ ${count} รูป`,\n+    count: (count: number) => `มีคูปอง ${count} ใบ`,\n   },\n   vanCouponList: {\n     exchange: 'แลกเปลี่ยน',\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -254314,6 +254922,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_27,
   ...STUDIES_28,
   ...STUDIES_29,
+  ...STUDIES_30,
   {
     name: "iconv-lite",
     version: "0.7.3",

@@ -2194,5 +2194,37 @@
   "naive-ui": {
     "downloads": 1002480,
     "stars": 18648
+  },
+  "@arco-design/web-react": {
+    "downloads": 407173,
+    "stars": 5791
+  },
+  "@douyinfe/semi-ui": {
+    "downloads": 164134,
+    "stars": 10854
+  },
+  "ng-zorro-antd": {
+    "downloads": 1104906,
+    "stars": 9200
+  },
+  "primelocale": {
+    "downloads": 355864,
+    "stars": 131
+  },
+  "rsuite": {
+    "downloads": 845940,
+    "stars": 8700
+  },
+  "vant": {
+    "downloads": 766637,
+    "stars": 24431
+  },
+  "@marceloterreiro/flash-calendar": {
+    "downloads": 351391,
+    "stars": 1501
+  },
+  "@blueprintjs/datetime": {
+    "downloads": 611915,
+    "stars": 22302
   }
 }
