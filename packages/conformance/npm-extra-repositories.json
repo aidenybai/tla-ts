@@ -4018,5 +4018,10 @@
     "name": "vega-format",
     "repository": "https://github.com/vega/vega.git",
     "commit": "b9fb458657e25dce6891c6968a0c62275dd69c59"
+  },
+  {
+    "name": "@github/relative-time-element",
+    "repository": "https://github.com/github/relative-time-element.git",
+    "commit": "45dd43d51c479b05606280e8be97ea43ded93430"
   }
 ]
