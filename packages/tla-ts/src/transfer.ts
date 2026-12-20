@@ -83,6 +83,11 @@ export interface StateEncoder {
 
 const isPlain = (value: object) => Object.getPrototypeOf(value) === Object.prototype;
 
+const hasOnlyKnownFields = (value: object, expectedCount: number) => {
+  const count = Object.keys(value).length;
+  return count === expectedCount || (count === expectedCount + 1 && "fpCache" in value);
+};
+
 export interface StateEncoderOptions {
   readonly allowObservedEnumerated?: boolean;
 }
@@ -197,7 +202,7 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
       return true;
     }
     if (value.kind === "Set") {
-      if (isPlain(value) && Object.keys(value).length !== SET_FIELD_COUNT) return false;
+      if (isPlain(value) && !hasOnlyKnownFields(value, SET_FIELD_COUNT)) return false;
       return pushObject(value, () => {
         pushWord(SET_TAG);
         pushHeader(value.flags, value.hash, value.fingerprint);
@@ -226,7 +231,7 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
       });
     }
     if (value.kind === "Function") {
-      if (isPlain(value) && Object.keys(value).length !== FUNCTION_FIELD_COUNT) return false;
+      if (isPlain(value) && !hasOnlyKnownFields(value, FUNCTION_FIELD_COUNT)) return false;
       return pushObject(value, () => encodeFunction(value));
     }
     const enumerated = value.kind === "LazyFunction" ? value.enumerated : undefined;
@@ -432,6 +437,7 @@ export const createStateDecoder =
     let objects: object[] = [];
     let recordDomains: string[][] = [];
     let recordShapes: number[] = [];
+    const modelValueCache: (Value | undefined)[] = [];
     const readRef = (tag: number): object => {
       const number = words[cursor + 1];
       cursor += 2;
@@ -650,7 +656,7 @@ export const createStateDecoder =
       const hashes = readInts() ?? new Int32Array(0);
       const fingerprints = readInts() ?? new Int32Array(0);
       const writtenSlots = readInts();
-      const locations = readNumbersList();
+      const locations = shareIntBuffers ? readIntsList() : readNumbersList();
       const plans = readIntsList();
       const sources = readValuesList();
       const records = readRecordsList();
@@ -683,6 +689,25 @@ export const createStateDecoder =
       const slot = objects.length;
       objects.push(PENDING);
       cursor++;
+      if (tag === SHARED_RECORD_REF_TAG) {
+        const flags = words[cursor++];
+        const hash = words[cursor++];
+        const fingerprint = words[cursor++];
+        const domainId = words[cursor++];
+        const domain = recordDomains[domainId];
+        const len = domain.length;
+        // eslint-disable-next-line unicorn/no-new-array
+        const range = new Array<Value>(len);
+        for (let i = 0; i < len; i++) range[i] = decodeValue();
+        const fn = createSortedRecord(domain, range, recordShapes[domainId]);
+        fn.flags = flags;
+        fn.hash = hash;
+        fn.fingerprint = fingerprint;
+        const keysLen = words[cursor++];
+        if (keysLen !== -1) fn.writtenKeys = decodeValues(keysLen);
+        objects[slot] = fn;
+        return fn;
+      }
       if (tag === SET_TAG) {
         const set = createSortedSet([]);
         objects[slot] = set;
@@ -759,9 +784,16 @@ export const createStateDecoder =
         case STRING_TAG:
           cursor += 2;
           return strings[words[cursor - 1]];
-        case MODEL_VALUE_TAG:
+        case MODEL_VALUE_TAG: {
+          const strId = words[cursor + 1];
           cursor += 2;
-          return createModelValue(strings[words[cursor - 1]]);
+          let mv = modelValueCache[strId];
+          if (mv === undefined) {
+            mv = createModelValue(strings[strId]);
+            modelValueCache[strId] = mv;
+          }
+          return mv;
+        }
         case INTERVAL_TAG:
           cursor += 3;
           return { kind: "Interval", low: words[cursor - 2], high: words[cursor - 1] };

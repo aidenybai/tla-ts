@@ -334,6 +334,29 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("passes undefined to a parameter with a default, as a call without it does", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-default-parameter-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const source = `
+      let missed = false;
+      function fallback() {
+        missed = true;
+        return false;
+      }
+      export function submit(value: boolean = fallback()) {
+        if (value) missed = false;
+      }
+      export const safe = () => !missed;
+    `;
+
+    it("finds the violation that Node's call without the argument makes", async () => {
+      const path = join(directory, "submit.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["submit"])).toEqual([{ safe: true }, { safe: false }]);
+      expect((await checkModel(source)).status).toBe("invariant-violation");
+    });
+  });
+
   describe("calls no function whose parameter has more values than TLC lists", () => {
     const getSource = (thrown: number) =>
       `export const isCode = (codes: [number, number, number, number, number, number, number, number]) => codes.length === 8;\nexport const twice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 2;\n};\n`;
@@ -837,6 +860,57 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       ).toEqual([true, false, false]);
     });
 
+    it("checks a service whose only functions are checks", async () => {
+      const isOk = await checkRuns("export const isOk = () => true;\n");
+      expectCounts(isOk).toEqual(["success", 0, 0]);
+      const isNotOk = await checkRuns("export const isOk = () => false;\n");
+      expect(isNotOk.name, isNotOk.message).toBe("runs_isOk");
+    });
+
+    describe("calls a service's sync function as a call that returns in the step it starts", () => {
+      const getBump = (bound: number) =>
+        `let n = 0;\nexport const bump = () => {\n  if (n < 2) n += 1;\n};\nexport const isSmall = () => n <= ${bound};\n`;
+      const runBumps = (name: string) =>
+        runScript<boolean[]>(`const runs = await import(${JSON.stringify(`${runsUrl}?${name}`)});
+const holds = [runs.isSmall()];
+for (let index = 0; index < 3; index++) {
+  runs.bump();
+  holds.push(runs.isSmall());
+}
+console.log(JSON.stringify(holds));`);
+
+      it("agrees with Node", async () => {
+        const result = await checkRuns(getBump(2));
+        expect([result.status, result.message]).toEqual(["success", undefined]);
+        expect(runBumps("two")).toEqual([true, true, true, true]);
+      });
+
+      it("rejects another result", async () => {
+        const result = await checkRuns(getBump(1));
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isSmall"]);
+        expect(result.trace?.map((state) => [state.running, state.returned])).toEqual([
+          ["<<>>", "<<>>"],
+          ["<<>>", '<<"runs.bump() returns undefined">>'],
+          ["<<>>", '<<"runs.bump() returns undefined">>'],
+        ]);
+        expect(runBumps("one")).toEqual([true, true, false, false]);
+      });
+
+      it.each([
+        ["sync", ""],
+        ["async", "async "],
+      ])("reports what a %s function throws as the call's result", async (_value, modifier) => {
+        const result = await checkRuns(
+          `let calls = 0;\nexport const fail = ${modifier}() => {\n  calls += 1;\n  throw new Error("boom");\n};\nexport const isUncalled = () => calls === 0;\n`,
+        );
+        expect([result.status, result.name]).toEqual(["invariant-violation", "runs_isUncalled"]);
+        expect(result.trace?.map((state) => state.returned)).toEqual([
+          "<<>>",
+          '<<"runs.fail() throws boom">>',
+        ]);
+      });
+    });
+
     it("passes where cancel checks and writes in one request", async () => {
       expectCounts(
         await checkService(`await updateUnless(id, "cancelling", "completed");`),
@@ -1067,6 +1141,174 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     it("merges the states that differ only in the state a paused statement list left behind", async () => {
       expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
+    });
+  });
+
+  describe("checks a model that awaits at its top level", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-top-level-await-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (limit: number) => `const load = async () => {
+  await null;
+  return 2;
+};
+let x = await load();
+export const dec = () => {
+  if (x <= 0) return;
+  x -= 1;
+};
+export const isAbove = () => x > ${limit};
+`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource(0));
+      expect(runStepsInNode(path, ["dec", "dec"])).toEqual([
+        { isAbove: true },
+        { isAbove: true },
+        { isAbove: false },
+      ]);
+      const result = await checkModel(getSource(0));
+      expect(result.name, result.message).toBe("isAbove");
+      expect(result.trace?.length).toBe(3);
+      writeFileSync(path, getSource(-1));
+      expect(runStepsInNode(path, ["dec", "dec", "dec"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isAbove: true })),
+      );
+      expectCounts(await checkModel(getSource(-1))).toEqual(["deadlock", 3, 3]);
+    });
+  });
+
+  describe("merges the states of a loop that pauses at the same place on each iteration", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-paused-loop-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const generator = (bits: string) => `function* forever() {
+  while (true) yield 1;
+}
+const iterator = forever();
+let n = 0;
+let budget = 3;
+const advance = (times: number) => {
+  if (budget === 0) return;
+  budget -= 1;
+  for (let index = 0; index < times; index++) {
+    iterator.next();
+    n = 1 - n;
+  }
+};
+export const stepOnce = () => advance(1);
+export const stepThrice = () => advance(3);
+export const isBit = () => ${bits};
+`;
+    const awaiting = (bits: string) => `let resolveNext: (() => void) | undefined;
+let n = 0;
+let budget = 3;
+let isStarted = false;
+export const spin = async () => {
+  if (isStarted) return;
+  isStarted = true;
+  while (true) {
+    await new Promise<void>((resolve) => {
+      resolveNext = resolve;
+    });
+    n = 1 - n;
+  }
+};
+const wake = () => {
+  const resolve = resolveNext;
+  resolveNext = undefined;
+  resolve?.();
+};
+export const fireOnce = () => {
+  if (budget === 0) return;
+  budget -= 1;
+  wake();
+};
+export const fireThrice = async () => {
+  if (budget === 0) return;
+  budget -= 1;
+  for (let index = 0; index < 3; index++) {
+    wake();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+};
+export const isBit = () => ${bits};
+`;
+
+    it.each([
+      ["yield", generator, ["stepOnce", "stepThrice", "stepOnce"], 4],
+      ["await", awaiting, ["spin", "fireOnce", "fireThrice", "fireOnce"], 13],
+    ])("at %s", async (_value, getSource, steps, distinct) => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource("n === 0 || n === 1"));
+      expect(runStepsInNode(path, steps)).toEqual(
+        Array.from({ length: steps.length + 1 }, () => ({ isBit: true })),
+      );
+      const result = await checkModel(getSource("n === 0 || n === 1"));
+      expect([result.status, result.distinct]).toEqual(["deadlock", distinct]);
+      writeFileSync(path, getSource("n === 0"));
+      expect(runStepsInNode(path, steps).map((checks) => checks.isBit)).toContain(false);
+      expect((await checkModel(getSource("n === 0"))).name).toBe("isBit");
+    });
+  });
+
+  it("stops at a step whose timers poll for a change that only a later call makes", async () => {
+    const result = await checkModel(`let isReady = false;
+let got = 0;
+const poll = () => {
+  if (isReady) {
+    got = 1;
+    return;
+  }
+  setTimeout(poll);
+};
+export const start = () => {
+  poll();
+};
+export const markReady = () => {
+  isReady = true;
+};
+export const isGotAtMostOne = () => got <= 1;
+`);
+    expect(result.message).toContain(
+      "tla-ts can't end the step: the tasks that start with a call of poll repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call",
+    );
+  });
+
+  describe("disposes a using declaration's resource in the step that leaves its block", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-using-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (declaration: string, method: string, expected: string) => `let log = "";
+export const run = ${declaration === "await using" ? "async " : ""}() => {
+  if (log !== "") return;
+  {
+    ${declaration} resource = { ${method}() { log += "disposed"; } };
+    log += "body;";
+  }
+};
+export const isDisposedAfterBody = () => log === "" || log === "${expected}";
+`;
+
+    it.each([
+      ["using", "[Symbol.dispose]"],
+      ["await using", "async [Symbol.asyncDispose]"],
+    ])("agrees with Node for %s", async (declaration, method) => {
+      const path = join(directory, "using.ts");
+      const source = getSource(declaration, method, "body;disposed");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isDisposedAfterBody: true },
+        { isDisposedAfterBody: true },
+      ]);
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["deadlock", 2, 2]);
+      const wrong = getSource(declaration, method, "disposed;body");
+      writeFileSync(path, wrong);
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isDisposedAfterBody: true },
+        { isDisposedAfterBody: false },
+      ]);
+      expect((await checkModel(wrong, "spec.ts", "compared")).name).toBe("isDisposedAfterBody");
     });
   });
 
@@ -2104,6 +2346,78 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
         explored.distinctStates,
         explored.generatedStates,
       ]);
+    });
+  });
+
+  describe("keeps what an action changed before it threw its own error, as Node does", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-thrown-step-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (validated: string) => `
+      let balance = 2;
+      export const withdraw = (amount: 1 | 2 | 3) => {
+        ${validated}
+      };
+      export const nonNegative = () => balance >= 0;
+    `;
+
+    it("finds the state that a throw after a write leaves, as Node reaches it", async () => {
+      const source = getSource(
+        'balance -= amount;\n        if (balance < 0) throw new Error("insufficient funds");',
+      );
+      const path = join(directory, "throw.ts");
+      writeFileSync(path, source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(pathToFileURL(path).href)});\ntry { m.withdraw(3); } catch {}\nconsole.log(m.nonNegative());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout).toBe("false\n");
+      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, false);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
+    });
+
+    it("makes no step where the action throws before it writes", async () => {
+      const result = await checkModel(
+        getSource(
+          'if (balance < amount) throw new Error("insufficient funds");\n        balance -= amount;',
+        ),
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expectCounts(result).toEqual(["deadlock", 3, 4]);
+    });
+
+    it("keeps what a check changed before it threw its own error", async () => {
+      const result = await checkModel(
+        `let count = 0;
+        const seen: number[] = [];
+        export const step = () => {
+          if (count < 1) count += 1;
+        };
+        export const peek = (): number => {
+          if (count === 1) {
+            const list = seen;
+            list.push(count);
+            throw new Error("peeked");
+          }
+          return count;
+        };
+        export const isEmpty = () => seen.length === 0;`,
+        "spec.ts",
+        "canonical",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).toBe("invariant-violation");
     });
   });
 
@@ -3999,6 +4313,50 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
         "THEN PlainBail ELSE 0",
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
+    });
+  });
+
+  describe("chooses no parameter from a guard whose Set read changes the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-guard-writes-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (read: string) => `
+      let failed = false;
+      let allowed = new Set<number>([1]);
+      ${read}
+      export function take(id: number) {
+        if (!read().has(id)) return;
+        failed = false;
+      }
+      export const safe = () => !failed;
+    `;
+
+    it("calls the function with the values it would skip, as Node runs them", async () => {
+      const source = getSource(
+        "function read() {\n        failed = true;\n        return allowed;\n      }",
+      );
+      const path = join(directory, "guard.ts");
+      writeFileSync(path, source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(pathToFileURL(path).href)});\nm.take(0);\nconsole.log(m.safe());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout).toBe("false\n");
+      expect((await checkModel(source)).status).toBe("invariant-violation");
+    });
+
+    it("stops where a method's write hides from the guard", async () => {
+      const source = getSource(
+        "const store = {\n        read() {\n          failed = true;\n          return allowed;\n        },\n      };",
+      ).replace("!read().has(id)", "!store.read().has(id)");
+      const result = await checkModel(source);
+      expect(result.message).toContain(
+        "tla-ts can't choose a parameter from a Set whose read changes the state",
+      );
     });
   });
 

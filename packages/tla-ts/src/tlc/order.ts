@@ -2,7 +2,7 @@ import type { ViewTables } from "../module-view";
 import type { CodeRows } from "../typescript/spec/code-store";
 import type { ShippedLayout } from "../typescript/spec/code-tree";
 import type { PlainRecord } from "../plain-module";
-import type { StringInterner } from "../values";
+import type { LazyStringList, StringInterner } from "../values";
 import {
   type Definition,
   type Expression,
@@ -70,6 +70,9 @@ export interface ModuleTexts {
   parsed: readonly string[];
   strings: readonly string[];
   parsedIndex?: Int32Array;
+  stringsIndex?: Int32Array;
+  parsedLazy?: LazyStringList;
+  stringsLazy?: LazyStringList;
 }
 
 interface ModuleFile extends ParsedModule {
@@ -678,17 +681,73 @@ interface ModuleText {
   getModule: () => Module;
 }
 
+const preparedTokenListCache = new WeakMap<
+  readonly Token[],
+  { readonly tokens: TokenList; readonly ranges: Map<string, ModuleRange> }
+>();
+
+const getCachedTokenListAndRanges = (tokens: Token[]) => {
+  let cached = preparedTokenListCache.get(tokens);
+  if (cached === undefined) {
+    const list = listTokens(tokens);
+    cached = { tokens: list, ranges: getRanges(list) };
+    preparedTokenListCache.set(tokens, cached);
+  }
+  return cached;
+};
+
+const moduleReferencesCache = new WeakMap<
+  TokenList,
+  Map<
+    string,
+    {
+      readonly references: ModuleReferences;
+      readonly innerEntries: readonly (readonly [string, ModuleReferences])[];
+    }
+  >
+>();
+
+const staticModuleUnitsCache = new WeakMap<Module, Map<string, readonly ModuleUnit[]>>();
+const moduleCanonicalDefNamesCache = new WeakMap<
+  Module,
+  { readonly all: readonly string[]; readonly exported: readonly string[] }
+>();
+
+const getCachedCanonicalDefNames = (mod: Module) => {
+  let cached = moduleCanonicalDefNamesCache.get(mod);
+  if (cached === undefined) {
+    const defs = mod.definitions;
+    const all: string[] = [];
+    const exported: string[] = [];
+    for (let index = 0; index < defs.length; index++) {
+      const def = defs[index];
+      const name = getCanonicalName(def.name);
+      all.push(name);
+      if (!def.isLocal) exported.push(name);
+    }
+    cached = { all, exported };
+    moduleCanonicalDefNamesCache.set(mod, cached);
+  }
+  return cached;
+};
+
 const readModuleText = (
   text: string | undefined,
   sharedTokens?: Token[],
   sharedModule?: Module,
 ): ModuleText => {
   let tokens = sharedTokens ?? (text === undefined ? [] : tokenize(text));
-  const list = listTokens(tokens);
+  const { tokens: list, ranges } =
+    sharedTokens !== undefined
+      ? getCachedTokenListAndRanges(sharedTokens)
+      : (() => {
+          const built = listTokens(tokens);
+          return { tokens: built, ranges: getRanges(built) };
+        })();
   let parsedModule = sharedModule;
   return {
     tokens: list,
-    ranges: getRanges(list),
+    ranges,
     getModule: () => {
       if (parsedModule !== undefined) return parsedModule;
       parsedModule = text === undefined ? parseModule("") : parse(text, "tlc", tokens);
@@ -811,12 +870,13 @@ const createModuleSet = (
           getSanyStandardModuleText(name) ??
           (rootText === undefined ? undefined : extractModule(rootText, name)));
     const text = preparedModule === undefined ? getText() : undefined;
-    const preparedTokens = preparedModule && listTokens(preparedModule.tokens);
-    const moduleText = preparedTokens
+    const preparedCached =
+      preparedModule !== undefined ? getCachedTokenListAndRanges(preparedModule.tokens) : undefined;
+    const moduleText = preparedCached
       ? {
-          tokens: preparedTokens,
-          ranges: getRanges(preparedTokens),
-          getModule: () => preparedModule.module,
+          tokens: preparedCached.tokens,
+          ranges: preparedCached.ranges,
+          getModule: () => preparedModule!.module,
         }
       : readSharedText(text);
     const range = getModuleRange(moduleText.tokens, moduleText.ranges);
@@ -896,6 +956,22 @@ const createContexts = (getParsed: ModuleSet) => {
   const getUnits = (unit: ParsedModule) => {
     const module = unit.getModule();
     const tokens = unit.tokens;
+    const cacheKey = tokens.length > 0 ? `${unit.start}:${unit.end}:${tokens.length}` : undefined;
+    let cachedStatic: readonly ModuleUnit[] | undefined;
+    if (cacheKey !== undefined) {
+      cachedStatic = staticModuleUnitsCache.get(module)?.get(cacheKey);
+    }
+    if (cachedStatic !== undefined) {
+      if (module.instances.length === 0) return cachedStatic;
+      const withInstances: ModuleUnit[] = cachedStatic.slice();
+      for (const instance of module.instances) {
+        withInstances.push({
+          location: instance.location,
+          apply: (table) => putInstance(table, instance),
+        });
+      }
+      return sortUnits(withInstances);
+    }
     const units: ModuleUnit[] = [];
     const statementLocations: SourceLocation[] = [];
     const declare = (index: number, kind: SymbolKind) => {
@@ -1008,6 +1084,16 @@ const createContexts = (getParsed: ModuleSet) => {
         location: definition.location,
         entry: createEntry(getCanonicalName(definition.name), "definition", definition.isLocal),
       });
+    }
+    if (cacheKey !== undefined) {
+      const staticSorted = sortUnits(units.slice());
+      let byRange = staticModuleUnitsCache.get(module);
+      if (byRange === undefined) {
+        byRange = new Map();
+        staticModuleUnitsCache.set(module, byRange);
+      }
+      byRange.set(cacheKey, staticSorted);
+      if (module.instances.length === 0) return staticSorted;
     }
     for (const instance of module.instances) {
       units.push({ location: instance.location, apply: (table) => putInstance(table, instance) });
@@ -1155,16 +1241,42 @@ const collectStringOrder = (
     if (cached) return cached;
     const unit = getParsed(name);
     const module = unit.isTreeOnly ? unit.getModule() : undefined;
-    const references = module
-      ? {
-          key: name ?? "",
-          unit: name,
-          extends: module.extends,
-          instances: module.instances.map((instance) => instance.module),
-          inner: [],
-          allExtends: new Set(module.extends),
+    let references: ModuleReferences;
+    if (module) {
+      references = {
+        key: name ?? "",
+        unit: name,
+        extends: module.extends,
+        instances: module.instances.map((instance) => instance.module),
+        inner: [],
+        allExtends: new Set(module.extends),
+      };
+    } else if (name !== undefined) {
+      let byKey = moduleReferencesCache.get(unit.tokens);
+      const refKey = `${unit.start}:${unit.end}:${name}`;
+      let cachedRef = byKey?.get(refKey);
+      if (cachedRef === undefined) {
+        const localInner = new Map<string, ModuleReferences>();
+        const computed = getModuleReferences(
+          unit.tokens.slice(unit.start, unit.end),
+          name,
+          localInner,
+        );
+        cachedRef = { references: computed, innerEntries: [...localInner.entries()] };
+        if (byKey === undefined) {
+          byKey = new Map();
+          moduleReferencesCache.set(unit.tokens, byKey);
         }
-      : getModuleReferences(getUnitTokens(name), name, innerModules);
+        byKey.set(refKey, cachedRef);
+      }
+      for (let i = 0; i < cachedRef.innerEntries.length; i++) {
+        const entry = cachedRef.innerEntries[i];
+        innerModules.set(entry[0], entry[1]);
+      }
+      references = cachedRef.references;
+    } else {
+      references = getModuleReferences(getUnitTokens(name), name, innerModules);
+    }
     unitReferences.set(name, references);
     return references;
   };
@@ -1228,7 +1340,7 @@ const collectStringOrder = (
     if (parsedUnits.has(name)) continue;
     parsedUnits.add(name);
     const unit = getParsed(name);
-    if (unit.tokens.length === 0 && !unit.isTreeOnly) {
+    if (!unit.isStandard && unit.tokens.length === 0 && !unit.isTreeOnly) {
       const importer = module.unit ?? getModuleName(getParsed(undefined).tokens);
       throw createMissingModuleError(name, importer);
     }
@@ -1238,7 +1350,11 @@ const collectStringOrder = (
     }
     const precomputedParsed = precomputedTexts?.parsed;
     if (precomputedParsed !== undefined && intern.internUniqueBatch !== undefined) {
-      intern.internUniqueBatch(precomputedParsed, precomputedTexts?.parsedIndex);
+      intern.internUniqueBatch(
+        precomputedParsed,
+        precomputedTexts?.parsedIndex,
+        precomputedTexts?.parsedLazy,
+      );
     } else {
       const parsedTexts = precomputedParsed ?? getTokenTexts(getUnitTokens(name));
       for (let index = 0; index < parsedTexts.length; index++) intern(parsedTexts[index]);
@@ -1260,9 +1376,14 @@ const collectStringOrder = (
       internStrings(source, intern);
       return;
     }
-    const precomputedStrings = getParsed(name).texts?.strings;
+    const precomputedTexts = getParsed(name).texts;
+    const precomputedStrings = precomputedTexts?.strings;
     if (precomputedStrings !== undefined && intern.internUniqueBatch !== undefined) {
-      intern.internUniqueBatch(precomputedStrings);
+      intern.internUniqueBatch(
+        precomputedStrings,
+        precomputedTexts?.stringsIndex,
+        precomputedTexts?.stringsLazy,
+      );
     } else {
       const unitStrings = precomputedStrings ?? getStrings(getUnitTokens(name));
       for (let index = 0; index < unitStrings.length; index++) intern(unitStrings[index]);
@@ -1444,10 +1565,10 @@ export const createTlcOrder = (
           }
         }
       } else {
-        for (let index = 0; index < defs.length; index++) {
-          const def = defs[index];
-          if (!isRoot && def.isLocal) continue;
-          if (declaredSet.has(getCanonicalName(def.name))) return undefined;
+        const names = getCachedCanonicalDefNames(mod);
+        const list = isRoot ? names.all : names.exported;
+        for (let index = 0; index < list.length; index++) {
+          if (declaredSet.has(list[index])) return undefined;
         }
       }
       const assumptions = mod.assumptions;
@@ -1488,11 +1609,10 @@ export const createTlcOrder = (
         for (let index = 0; index < mod.variables.length; index++) {
           seenNames.add(mod.variables[index].name);
         }
-        const defs = mod.definitions;
-        for (let index = 0; index < defs.length; index++) {
-          const def = defs[index];
-          if (!isRoot && def.isLocal) continue;
-          seenNames.add(getCanonicalName(def.name));
+        const names = getCachedCanonicalDefNames(mod);
+        const list = isRoot ? names.all : names.exported;
+        for (let index = 0; index < list.length; index++) {
+          seenNames.add(list[index]);
         }
         for (let index = 0; index < mod.assumptions.length; index++) {
           const assumptionName = mod.assumptions[index].name;

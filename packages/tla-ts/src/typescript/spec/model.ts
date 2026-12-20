@@ -1,11 +1,11 @@
 import ts from "@typescript/typescript6";
-import type { Bound, Definition, Expression } from "../../ast";
+import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import { getCommonJsExports, hasModifier, isCast } from "../context";
+import { getCommonJsExports, hasModifier, hasTopLevelAwait, isCast } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -317,10 +317,12 @@ Shown(s, v, depth) ==
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
 ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE Shown(v.s, Val(v), 0)
-\* The elements of the Set that a call returns, which a guard chooses a parameter from.
+\* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
+\* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==
-  LET r == Completed(ModelCall(s, name, args)) IN
-  IF ~IsObject(Val(r)) \/ O(r.s, Val(r)).class # "set" THEN Assert(FALSE, "tla-ts can't choose a parameter from a value other than a Set")
+  LET r == Completed(ModelCall(StepStart(s), name, args)) IN
+  IF r.s.written THEN Assert(FALSE, "tla-ts can't choose a parameter from a Set whose read changes the state")
+  ELSE IF ~IsObject(Val(r)) \/ O(r.s, Val(r)).class # "set" THEN Assert(FALSE, "tla-ts can't choose a parameter from a value other than a Set")
   ELSE [state |-> r.s, elements |-> Range(SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty))]
 \* The built-in methods that change the collection or array they're called on, as today's compiler
 \* reads a step's changes: a step that calls one on what existed before it changes the state, as
@@ -616,11 +618,11 @@ ExitStep(s, e) ==
 StepOf(s, name, converted) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
          ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
-\* A step that stops where it throws a fault, and leaves no state where it throws another error, as
-\* a check's call counts it as no violation.
+\* A step that stops where it throws a fault, and where it throws another error, which a check's call
+\* counts as no violation, leaves the state that its writes before the throw made, as Node keeps them.
 FaultActionOf(s, name, converted, documented) ==
   UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-         ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+         ELSE IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
@@ -628,11 +630,11 @@ ChangedOf(s, r) == IF IsChanged(s, r) THEN {StepEnd(r.s)} ELSE {}
 \* A call of name that a check makes as a step, which stops where it throws, as the check does.
 CheckStepOf(s, name, args) == UNION {ChangedOf(s, Completed(NotExited(r))) : r \in ModelRuns(s, name, args)}
 \* A call of name that a check makes as a step, which stops where it throws a fault, as the check
-\* does, and leaves no state where it throws another error, which the check notes.
+\* does, and where it throws another error, which the check notes, leaves what it changed first.
 FaultStepOf(s, name, args, documented) ==
   UNION {LET r == NotExited(x) IN
-         IF r.c.type # "throw" THEN ChangedOf(s, r)
-         ELSE IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {} : x \in ModelRuns(s, name, args)}
+         IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
+         ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}
 \* A call as a step of a check whose return type may be a boolean, which stops where it returns
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
@@ -877,7 +879,8 @@ const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      (hasTopLevelAwait(file) ||
+        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
         isReadingImportMeta(file) ||
         [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
   const module = today.source;
@@ -993,13 +996,20 @@ const planModel = (
       }
     }
   }
-  const commonJsExported =
-    [...commonJs.locals].find((entry) => exported.has(entry[1]))?.[0] ??
-    [...commonJs.functions.values()].find(
-      (commonJsFunction) =>
-        !ts.isFunctionExpression(commonJsFunction.node) || commonJsFunction.node.name === undefined,
-    )?.identifier.text ??
-    "";
+  const commonJsLocal = [...commonJs.locals].find((entry) => exported.has(entry[1]))?.[0];
+  const isNamedExpression = (node: ts.Node) =>
+    ts.isFunctionExpression(node) && node.name !== undefined;
+  const commonJsFunctions = [...commonJs.functions.values()];
+  const commonJsFunction =
+    commonJsLocal === undefined
+      ? (commonJsFunctions.find((innerFunction) => !isNamedExpression(innerFunction.node)) ??
+        commonJsFunctions[0])
+      : undefined;
+  const commonJsExported = commonJsLocal ?? commonJsFunction?.identifier.text ?? "";
+  const commonJsScope =
+    commonJsFunction !== undefined && isNamedExpression(commonJsFunction.node)
+      ? "E(s, O(s, f).slots.env).outer"
+      : "O(s, f).slots.env";
   for (const name of today.properties) {
     const found = commonJs.functions.get(bindings.get(name) ?? name);
     if (found === undefined) {
@@ -1049,7 +1059,13 @@ const planModel = (
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
     ...(options.isService === true
-      ? [getIoDriverCode(startIndexes.size, options.calls ?? DEFAULT_CALLS)]
+      ? [
+          getIoDriverCode({
+            entries: startIndexes.size,
+            limit: options.calls ?? DEFAULT_CALLS,
+            hasSyncStarts: today.hasSyncStarts,
+          }),
+        ]
       : []),
     ...[...today.imported].map(
       (entry) =>
@@ -1718,6 +1734,40 @@ const planModel = (
   };
   const KEPT = new Set(["Init", "Next", "vars", "Spec"]);
   const isKept = (name: string) => KEPT.has(name) || exported.has(name);
+  const getFreeName = (base: string): string =>
+    definitions.has(base) || exported.has(base) || runtime.names.has(base)
+      ? getFreeName(`${base}_`)
+      : base;
+  const guardedSteps = new Map<string, { operator: string; body: string }>();
+  const getGuardedName = (base: string): string => {
+    const name = getFreeName(base);
+    return [...guardedSteps.values()].some((step) => step.operator === name)
+      ? getGuardedName(`${name}_`)
+      : name;
+  };
+  // TLC names a step whose \E set depends on the state after the definition that holds the \E.
+  const getInnerCall = (expression: Expression): Expression =>
+    expression.kind === "Exists" ? getInnerCall(expression.body) : expression;
+  const renameInnerCall = (expression: Expression, operator: string): Expression =>
+    expression.kind === "Exists"
+      ? { ...expression, body: renameInnerCall(expression.body, operator) }
+      : expression.kind === "Apply"
+        ? { ...expression, operator }
+        : expression;
+  const hasStateBound = (expression: Expression): boolean =>
+    expression.kind === "Exists" &&
+    (expression.bounds.some((bound) => isStateful(bound.set) || isComputed(bound.set)) ||
+      hasStateBound(expression.body));
+  const nameGuardedStep = (exists: QuantifierExpression): Expression => {
+    const call = getInnerCall(exists);
+    if (call.kind !== "Apply" || !exported.has(call.operator)) return exists;
+    const operator = getGuardedName(call.operator);
+    guardedSteps.set(call.operator, {
+      operator,
+      body: printExpression(renameInnerCall(exists, operator)),
+    });
+    return { kind: "Identifier", name: call.operator, location: exists.location };
+  };
   const rewriteGuards = (expression: Expression, application?: Application): Expression => {
     switch (expression.kind) {
       case "Or":
@@ -1729,11 +1779,14 @@ const planModel = (
       case "Exists":
       case "Forall": {
         const inner = application ?? getApplication(expression.body);
-        return {
+        const rewritten = {
           ...expression,
           bounds: expression.bounds.map((bound) => rewriteBound(bound, inner)),
           body: rewriteGuards(expression.body, inner),
         };
+        return application === undefined && hasStateBound(expression)
+          ? nameGuardedStep(rewritten)
+          : rewritten;
       }
       case "WeakFairness":
       case "StrongFairness":
@@ -1758,6 +1811,7 @@ const planModel = (
         if (isKept(expression.operator)) {
           return {
             ...expression,
+            operator: guardedSteps.get(expression.operator)?.operator ?? expression.operator,
             args: expression.args.map((argument) => rewriteGuards(argument, application)),
           };
         }
@@ -1847,7 +1901,7 @@ const planModel = (
         : define(
             "NativeGuardDomain",
             (name) =>
-              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN {Shown(ModelBase, e, 0) : e \\in Range(n.v.elems)} ELSE ${jsTla}(a)`,
+              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ ~n.w /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN {Shown(ModelBase, e, 0) : e \\in Range(n.v.elems)} ELSE ${jsTla}(a)`,
           );
     guardChoices.set(
       action,
@@ -2005,7 +2059,11 @@ const planModel = (
   const symmetricTypes =
     canUseTlcSymmetry || canUseViewSymmetry || canUseHeapSymmetry ? eligibleSymmetric : [];
   for (const type of symmetricTypes) {
-    notes.push(`tla-ts checks the model up to permutations of ${type.name}`);
+    notes.push(
+      type.named === undefined
+        ? `tla-ts checks the model up to permutations of ${type.name}`
+        : `tla-ts checks the model up to permutations of ${type.name}, as its @symmetric tag asks, but ${type.named.at} names ${JSON.stringify(type.named.value)}: a violation that singles ${JSON.stringify(type.named.value)} out may be missed`,
+    );
   }
   const symmetric = symmetricTypes.map((type) => type.values);
   const useTlcSymmetry = canUseTlcSymmetry && symmetric.length > 0;
@@ -2072,7 +2130,7 @@ const planModel = (
         const call = getNativeGuardCall(argumentsOf, guard, model, values);
         return call === undefined
           ? undefined
-          : `LET g == ${call} IN IF g.type = "bail" \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) \\/ ~\\E e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)} THEN LBail ELSE CHOOSE e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)}`;
+          : `LET g == ${call} IN IF g.type = "bail" \\/ g.w \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) \\/ ~\\E e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)} THEN LBail ELSE CHOOSE e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)}`;
       }
       return converter === undefined || opaque.has(converter)
         ? undefined
@@ -2165,10 +2223,6 @@ const planModel = (
       ? `${getCallSiteArguments(action)}(${state}, ${values(0)})`
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
-  const getFreeName = (base: string): string =>
-    definitions.has(base) || exported.has(base) || runtime.names.has(base)
-      ? getFreeName(`${base}_`)
-      : base;
   const calls = getFreeName("serviceCalls");
   const idleInit =
     options.isService === true
@@ -2183,6 +2237,7 @@ const planModel = (
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
     const startIndex = startIndexes.get(action);
+    const guarded = guardedSteps.get(action);
     const step = define(
       "Step",
       (name) =>
@@ -2190,7 +2245,7 @@ const planModel = (
     );
     if (startIndex !== undefined) {
       serviceActions.push(
-        `${action}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}`,
+        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
       );
       continue;
     }
@@ -2204,7 +2259,7 @@ const planModel = (
               `${name}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail" THEN ${step}(a) ELSE IF n.w THEN {n.m} ELSE {}`,
           );
     steps.push(
-      `${action}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`,
+      `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
     );
   }
   const addCheckedFunction = (name: string, bounds: Bound[]) => {
@@ -2454,6 +2509,7 @@ const planModel = (
     const binding = bindings.get(name);
     return (
       today.imported.get(binding ?? "")?.path ??
+      today.exportNames.get(name) ??
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
@@ -2629,7 +2685,7 @@ const planModel = (
         name,
         isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
-          : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
+          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${printed}`,
       );
       exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
     }
@@ -2812,17 +2868,17 @@ const planModel = (
     const definition = definitions.get(name);
     const bounds = getBounds(name, definition?.kind === "Operator" ? definition.body : undefined);
     addCheckedFunction(name, bounds);
-    const shownName = bindings.get(name) ?? name;
+    const shownName = getShownName(name);
     const outcome = isStrict ? "CheckText" : "OutcomeText";
     const mount = define(
       "Mount",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN {StepEnd(r.s)}\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE {}\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN {} ELSE {}`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN StepEnd(r.s)\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE Empty\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN Empty ELSE Empty`,
     );
     const calls = callTables.get(name);
     return bounds.length === 0
-      ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN UNION {ApplyTo(${mount}, <<s>>) : s \\in InitialSet} ELSE {})`
-      : `(UNION {ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}})`;
+      ? `(IF ${isStrict ? `${calls}[<<>>].thrown = <<>>` : `IsMountable(${calls}[<<>>].thrown)`} THEN ({ApplyTo(${mount}, <<s>>) : s \\in InitialSet} \\ {Empty}) ELSE {})`
+      : `({ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${isStrict ? `${calls}[x].thrown = <<>>` : `IsMountable(${calls}[x].thrown)`}}} \\ {Empty})`;
   });
   if (isMounting) {
     const events = define(
@@ -2881,7 +2937,7 @@ const planModel = (
   steps.push(
     ...(isStateless
       ? [
-          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {}`}${idleInit}`,
+          `Init == ${variable} \\in ${startConditions.length === 0 ? "{}" : `(IF ${startConditions.join(" \\/ ")} THEN {${started}} ELSE {})`}${idleInit}`,
           "ModuleRuns == ModelStartState.objs.size > 0",
           "ASSUME ModuleRuns",
         ]
@@ -3038,7 +3094,7 @@ const planModel = (
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, HostEntryFile>>]).env)`
         : isCommonJs
-          ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
+          ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[HostEntryFile].module, Str(${getUnitsOf("exports")}))), Str(${getUnitsOf(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(${commonJsScope})`
           : "ModelContext(s) == ScriptContext(s)",
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
