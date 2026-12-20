@@ -75,6 +75,7 @@ interface Conditional {
 interface Value {
   text: string;
   precedence: number;
+  operator?: string;
   /** Whether the text is a name or a literal, which a LET binding wouldn't shorten. */
   isSimple?: boolean;
   conditional?: Conditional;
@@ -135,8 +136,6 @@ const PREFIX_DOMAIN = 9;
 
 const PREFIX_MINUS = 12;
 
-const SET_ENUMERATION = 8;
-
 const CONDITIONAL = 0;
 
 const LINE_WIDTH = 80;
@@ -149,7 +148,7 @@ const MEMBER: BinaryOperator = { token: "\\in", precedence: 5, associativity: "n
 const UNION: BinaryOperator = { token: "\\cup", precedence: 8, associativity: "both" };
 const DIFFERENCE: BinaryOperator = { token: "\\", precedence: 8, associativity: "left" };
 const PLUS: BinaryOperator = { token: "+", precedence: 10, associativity: "both" };
-const MINUS: BinaryOperator = { token: "-", precedence: 10, associativity: "left" };
+const MINUS: BinaryOperator = { token: "-", precedence: 11, associativity: "left" };
 const TIMES: BinaryOperator = { token: "*", precedence: 13, associativity: "both" };
 const CONCATENATION: BinaryOperator = { token: "\\o", precedence: 13, associativity: "both" };
 const POWER: BinaryOperator = { token: "^", precedence: 14, associativity: "none" };
@@ -214,12 +213,20 @@ const simple = (text: string): Value => ({ text, precedence: ATOM, isSimple: tru
 const wrap = (value: Value, minimum: number) =>
   value.precedence < minimum ? `(${value.text})` : value.text;
 
-const getBinary = (operator: BinaryOperator, left: Value, right: Value): Value => {
-  const precedence = operator.precedence;
-  const leftText = wrap(left, operator.associativity === "none" ? precedence + 1 : precedence);
-  const rightText = wrap(right, operator.associativity === "both" ? precedence : precedence + 1);
-  return { text: `${leftText} ${operator.token} ${rightText}`, precedence };
-};
+const wrapOperand = (operand: Value, operator: BinaryOperator, isChained: boolean) =>
+  operand.precedence > operator.precedence ||
+  (isChained && operand.precedence === operator.precedence && operand.operator === operator.token)
+    ? operand.text
+    : `(${operand.text})`;
+
+const getBinary = (operator: BinaryOperator, left: Value, right: Value): Value => ({
+  text: `${wrapOperand(left, operator, operator.associativity !== "none")} ${operator.token} ${wrapOperand(right, operator, operator.associativity === "both")}`,
+  precedence: operator.precedence,
+  operator: operator.token,
+});
+
+const formatEquated = (value: Value) =>
+  value.precedence === CONDITIONAL ? value.text : wrap(value, EQUAL.precedence + 1);
 
 const getApplication = (operator: string, args: readonly Value[]) =>
   atom(`${operator}(${args.map((argument) => argument.text).join(", ")})`);
@@ -970,7 +977,7 @@ export const createTranslator = (module: ProofModule) => {
       }
       if (node.operator === Kind.MinusToken) {
         return {
-          text: `-${wrap(requireNumber(node.operand, scope), PREFIX_MINUS)}`,
+          text: `-${wrap(requireNumber(node.operand, scope), PREFIX_MINUS + 1)}`,
           precedence: PREFIX_MINUS,
         };
       }
@@ -1020,10 +1027,9 @@ export const createTranslator = (module: ProofModule) => {
       if (!ts.isArrayLiteralExpression(source) || source.elements.some(ts.isSpreadElement)) {
         throw new TlaTypeScriptError("tla-ts can't prove new Set except of an array literal", node);
       }
-      return {
-        text: `{${source.elements.map((element) => translateExpression(element, scope).text).join(", ")}}`,
-        precedence: source.elements.length === 0 ? ATOM : SET_ENUMERATION,
-      };
+      return atom(
+        `{${source.elements.map((element) => translateExpression(element, scope).text).join(", ")}}`,
+      );
     }
     if (ts.isArrayLiteralExpression(node)) return translateArrayLiteral(node, scope);
     if (ts.isObjectLiteralExpression(node)) return translateObjectLiteral(node, scope);
@@ -1639,7 +1645,7 @@ export const createTranslator = (module: ProofModule) => {
       initializer,
       createScope(new Map(stateValues), createFunctionNames(), []),
     );
-    return `${variable.name} = ${value.text}`;
+    return `${variable.name} = ${formatEquated(value)}`;
   };
 
   const formatStep = (environment: Environment, column: number | undefined) => {
@@ -1654,7 +1660,7 @@ export const createTranslator = (module: ProofModule) => {
       ...changed.map((variable) => {
         const prefix = `${variable.name}' = `;
         const value = getPresent(environment.values.get(variable.symbol));
-        return `${prefix}${column === undefined ? value.text : formatValue(value, bullet + prefix.length)}`;
+        return `${prefix}${column === undefined || value.precedence !== CONDITIONAL ? formatEquated(value) : formatValue(value, bullet + prefix.length)}`;
       }),
       ...(unchanged.length === 0
         ? []

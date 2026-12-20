@@ -337,6 +337,36 @@ export const isSmall = (bound: number) => bound < 0 || Len <= bound + LIMIT;
     expect(spec.source).not.toContain("THEOREM Spec => []");
   });
 
+  it("parenthesizes an operand of another operator of the same precedence, and a value it equates", () => {
+    const spec = compileSource(
+      `let ok = true;
+let count = 0;
+let seen: Set<number> = new Set([1, 2]);
+export const step = (a: boolean, b: boolean, c: boolean, d: boolean, n: number) => {
+  ok = (a && b) || (c && d);
+  count = (n + 1) - (n - 1) - -n - -(-n);
+  seen.add(n);
+  seen.delete(n - 1);
+};
+export const flip = (n: number) => {
+  ok = n > 0 && false;
+};
+export const isOk = () => ok && (count > 0 || !ok);
+`,
+    );
+    expect(getSection(spec.source, "step(a, b, c, d, n) ==")).toBe(
+      `step(a, b, c, d, n) ==
+  LET seen_1 == seen \\cup {n}
+  IN  /\\ ok' = ((a /\\ b) \\/ (c /\\ d))
+      /\\ count' = (n + 1) - (n - 1) - -n - -(-n)
+      /\\ seen' = seen_1 \\ {n - 1}`,
+    );
+    expect(getSection(spec.source, "flip(n) ==")).toBe(
+      "flip(n) ==\n  /\\ ok' = (n > 0 /\\ FALSE)\n  /\\ UNCHANGED <<count, seen>>",
+    );
+    expect(spec.source).toContain("\nisOk == ok /\\ (count > 0 \\/ ~ok)\n");
+  });
+
   it("stutters where nothing changes the state", () => {
     const spec = compileSource("let count = 0;\nexport const isZero = () => count === 0;\n");
     expect(spec.source).toContain("\nNext == UNCHANGED vars\n");

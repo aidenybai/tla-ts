@@ -89,6 +89,36 @@ export const isSmall = () => count < 10;
   });
 });
 
+describe("prove keeps the grouping of the TypeScript it proves", () => {
+  it("fails an action that sets a flag to a conjunction that's false", async () => {
+    const source = `let ok = true;
+export const flip = (n: number) => {
+  ok = n > 0 && false;
+};
+export const isOk = () => ok;
+`;
+    const result = await prove(await compile({ source, fileName: "flip.ts" }));
+    const unproved = getUnproved(result.obligations);
+    expect(unproved.map((obligation) => obligation.status)).toEqual(["failed"]);
+    expect(unproved[0].text).toContain("flip(n) == ok' = (n > 0 /\\ FALSE)");
+  });
+
+  it("proves a flag set to a disjunction of conjunctions", async () => {
+    const source = `let x = false;
+let y = false;
+let same = true;
+export const set = (a: boolean, b: boolean) => {
+  x = a;
+  y = b;
+  same = (a && b) || (!a && !b);
+};
+export const isSame = () => same === (x === y);
+`;
+    const result = await prove(await compile({ source, fileName: "same.ts" }));
+    expect(getUnproved(result.obligations)).toEqual([]);
+  });
+});
+
 describe("tla tlapm proves a TypeScript file", () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-prove-"));
   cpSync(PROOFS, directory, { recursive: true });
