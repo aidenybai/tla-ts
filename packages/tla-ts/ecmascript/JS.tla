@@ -12749,7 +12749,7 @@ EvaluateDisposing(s, ctx, list) ==
   IF HasUsing(list) THEN DisposeThen(ctx.lex, EvaluateStatementList(s, ctx, list)) ELSE EvaluateStatementList(s, ctx, list)
 \* Disposes the resources of environment e once its code completes with r.
 DisposeThen(e, r) ==
-  IF IsSuspended(r) THEN Pass(r, "DisposeThen", <<e>>) ELSE DisposeResources(EnvDisposables(r.s, e), r)
+  IF IsSuspended(r) THEN Pass(r, "DisposeThen", <<e>>) ELSE DisposeResources(EnvDisposables(r.s, e), [r EXCEPT !.s.disposables = [k \in DOMAIN @ \ {e} |-> @[k]]])
 \* DisposeResources (§9.1.4.6): disposes the resources of stack, last first, into the completion of
 \* r. A sync-dispose resource after an async-dispose one with no method awaits first, once.
 DisposeResources(stack, r) == DisposeFrom(r.s, stack, Len(stack), FALSE, FALSE, r.c)

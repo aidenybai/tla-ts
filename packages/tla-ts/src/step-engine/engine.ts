@@ -81,6 +81,7 @@ export interface Constants {
   descriptorSlotConfigurable: number;
   declarativeEnvironment: EnvironmentLayout;
   functionEnvironment: EnvironmentLayout;
+  moduleEnvironment: EnvironmentLayout;
   symbols: NSym[];
   keys: Map<string, Value>;
   smallNumbers: (Value | undefined)[];
@@ -227,6 +228,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
       "fn",
       "newTarget",
     ]),
+    moduleEnvironment: createEnvironmentLayout(["kind", "outer", "module"]),
     symbols: [],
     keys: new Map(),
     // eslint-disable-next-line unicorn/no-new-array

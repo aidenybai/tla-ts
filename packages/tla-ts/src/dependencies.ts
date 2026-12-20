@@ -23,6 +23,7 @@ import {
   getLazyBodiesTree,
   getLazyDefinitionList,
   getLazyStoredBody,
+  isPureConstantLazyDefinition,
   type LazyBodies,
   type LazyDefinitionList,
   type LazyStoredCode,
@@ -74,6 +75,7 @@ export interface DefinitionFacts {
   ids: ReadonlyMap<Definition, number>;
   definitions: readonly Definition[];
   getLazyIdAtPos?: (group: LazyBodies, pos: number) => number;
+  isLazyStoredId?: (id: number) => boolean;
   rows: Uint32Array;
   words: number;
   hasTlcEval: boolean;
@@ -1328,6 +1330,7 @@ export class LazyLetOwners implements LetOwners {
 }
 
 export const noteLetOwners = (definition: Definition, letOwners: LetOwners) => {
+  if (isPureConstantLazyDefinition(definition)) return;
   const visit = (node: Expression): void => {
     if (node.kind === "Let") {
       const definitions = node.definitions;
@@ -1455,6 +1458,10 @@ class DefinitionIdMap implements ReadonlyMap<Definition, number> {
     const pos = this.#lazyIdToPos !== undefined ? this.#lazyIdToPos[offset] : offset;
     const map = this.#lazyMeta?.map;
     return map === undefined ? pos : map[pos];
+  }
+
+  getLazyTreeToId(): Int32Array | undefined {
+    return this.#lazyTreeToId;
   }
 
   canAddLazyLayer(): boolean {
@@ -1683,13 +1690,21 @@ export const createDefinitionFacts = (
       ids.add(definition);
     }
   }
-  for (const [name, replaced] of environment.replacedDefinitions) {
+  for (const name of environment.replacedDefinitions.keys()) {
     if (environment.builtins.get(name)?.isReplacedBodyAnalyzed === true) {
-      ids.add(replaced);
+      const replaced = environment.replacedDefinitions.get(name);
+      if (replaced !== undefined) ids.add(replaced);
     }
   }
   const definitions = ids.getDefinitions();
   const getLazyIdAtPos = (group: LazyBodies, pos: number) => ids.getLazyIdAtPos(group, pos);
+  const lazyGroupRef = ids.getLazyGroup();
+  const lazyBaseRef = ids.getLazyBase();
+  const lazyEndRef = lazyBaseRef >= 0 ? lazyBaseRef + ids.getLazyLen() : -1;
+  const isLazyStoredId =
+    lazyGroupRef !== undefined && lazyGroupRef.moduleName === "ProgramCode"
+      ? (id: number) => id >= lazyBaseRef && id < lazyEndRef
+      : undefined;
   const words = 1 + ((environment.variables.length + 31) >>> 5);
   if (
     cachedFacts !== undefined &&
@@ -1747,6 +1762,7 @@ export const createDefinitionFacts = (
       ids,
       definitions,
       getLazyIdAtPos,
+      isLazyStoredId,
       rows: cachedRows,
       words,
       hasTlcEval: cachedFacts.hasTlcEval,
@@ -2056,23 +2072,50 @@ export const createDefinitionFacts = (
               }
             }
           }
-          const ownDefs = stored.definitions;
           const ownNodes = stored.definitionNodes;
-          const baseDefId = ownDefs.length > 0 ? (ids.get(ownDefs[0]) ?? -1) : -1;
-          const defTotal = definitions.length;
-          for (let tree = 0; tree < ownDefs.length; tree++) {
-            const textId = names[ownNodes[tree]];
-            if (special[textId] === 1 || (textMeta[textId] & 1) !== 0) continue;
-            const def = ownDefs[tree];
-            const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
-            const calleeId =
-              seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
-            if (calleeId === undefined) continue;
-            textMeta[textId] |= 1;
-            calleeIds[textId] = calleeId;
-            varIndex[textId] = -1;
-            calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
-            calleeFlagsIdent[textId] = def.params.length > 0 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+          const ownCount = ownNodes.length;
+          const isDirectStored = stored === lazyGroupRef?.stored;
+          if (isDirectStored) {
+            const directTreeToId = ids.getLazyTreeToId();
+            const directLen = ids.getLazyLen();
+            for (let tree = 0; tree < ownCount; tree++) {
+              const textId = names[ownNodes[tree]];
+              if (special[textId] === 1 || (textMeta[textId] & 1) !== 0) continue;
+              const calleeId =
+                directTreeToId !== undefined
+                  ? tree < directTreeToId.length
+                    ? directTreeToId[tree]
+                    : -1
+                  : tree < directLen
+                    ? lazyBaseRef + tree
+                    : -1;
+              if (calleeId < 0) continue;
+              textMeta[textId] |= 1;
+              calleeIds[textId] = calleeId;
+              varIndex[textId] = -1;
+              calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
+              calleeFlagsIdent[textId] =
+                counts[ownNodes[tree]] > 1 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+            }
+          } else {
+            const ownDefs = stored.definitions;
+            const baseDefId = ownDefs.length > 0 ? (ids.get(ownDefs[0]) ?? -1) : -1;
+            const defTotal = definitions.length;
+            for (let tree = 0; tree < ownDefs.length; tree++) {
+              const textId = names[ownNodes[tree]];
+              if (special[textId] === 1 || (textMeta[textId] & 1) !== 0) continue;
+              const def = ownDefs[tree];
+              const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
+              const calleeId =
+                seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
+              if (calleeId === undefined) continue;
+              textMeta[textId] |= 1;
+              calleeIds[textId] = calleeId;
+              varIndex[textId] = -1;
+              calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
+              calleeFlagsIdent[textId] =
+                def.params.length > 0 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+            }
           }
         } else {
           const specialNames = new Set<string>();
@@ -2099,24 +2142,52 @@ export const createDefinitionFacts = (
           if (hasOriginalNames) {
             for (const key of environment.originalNames.keys()) markSpecialName(key);
           }
-          const ownDefs = stored.definitions;
           const ownNodes = stored.definitionNodes;
-          const baseDefId = ownDefs.length > 0 ? (ids.get(ownDefs[0]) ?? -1) : -1;
-          const defTotal = definitions.length;
-          for (let tree = 0; tree < ownDefs.length; tree++) {
-            const textId = names[ownNodes[tree]];
-            if ((textMeta[textId] & 1) !== 0) continue;
-            const def = ownDefs[tree];
-            if (specialNames.has(def.name)) continue;
-            const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
-            const calleeId =
-              seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
-            if (calleeId === undefined) continue;
-            textMeta[textId] |= 1;
-            calleeIds[textId] = calleeId;
-            varIndex[textId] = -1;
-            calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
-            calleeFlagsIdent[textId] = def.params.length > 0 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+          const ownCount = ownNodes.length;
+          const isDirectStored = stored === lazyGroupRef?.stored;
+          if (isDirectStored) {
+            const directTreeToId = ids.getLazyTreeToId();
+            const directLen = ids.getLazyLen();
+            for (let tree = 0; tree < ownCount; tree++) {
+              const textId = names[ownNodes[tree]];
+              if ((textMeta[textId] & 1) !== 0) continue;
+              if (specialNames.has(texts[textId])) continue;
+              const calleeId =
+                directTreeToId !== undefined
+                  ? tree < directTreeToId.length
+                    ? directTreeToId[tree]
+                    : -1
+                  : tree < directLen
+                    ? lazyBaseRef + tree
+                    : -1;
+              if (calleeId < 0) continue;
+              textMeta[textId] |= 1;
+              calleeIds[textId] = calleeId;
+              varIndex[textId] = -1;
+              calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
+              calleeFlagsIdent[textId] =
+                counts[ownNodes[tree]] > 1 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+            }
+          } else {
+            const ownDefs = stored.definitions;
+            const baseDefId = ownDefs.length > 0 ? (ids.get(ownDefs[0]) ?? -1) : -1;
+            const defTotal = definitions.length;
+            for (let tree = 0; tree < ownDefs.length; tree++) {
+              const textId = names[ownNodes[tree]];
+              if ((textMeta[textId] & 1) !== 0) continue;
+              const def = ownDefs[tree];
+              if (specialNames.has(def.name)) continue;
+              const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
+              const calleeId =
+                seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
+              if (calleeId === undefined) continue;
+              textMeta[textId] |= 1;
+              calleeIds[textId] = calleeId;
+              varIndex[textId] = -1;
+              calleeFlagsApply[textId] = LEVEL_EDGE | BOUND_EDGE;
+              calleeFlagsIdent[textId] =
+                def.params.length > 0 ? LEVEL_EDGE : LEVEL_EDGE | BOUND_EDGE;
+            }
           }
         }
       }
@@ -2661,19 +2732,32 @@ export const createDefinitionFacts = (
       };
       const table: StoredTextTable = {
         collect: (id: number, tree: number) => {
+          const defNode = defNodes[tree];
+          const bodyNode = bodyNodes[tree];
+          const bodyKind = kinds[bodyNode];
+          if (
+            counts[defNode] === 1 &&
+            (bodyKind === CODE_KINDS.Units ||
+              bodyKind === CODE_KINDS.Number ||
+              bodyKind === CODE_KINDS.String)
+          ) {
+            letStarts[id] = lets.parents.length;
+            local[id * words] = HAS_EXCEPT_READY | NO_BODY_CONSTRUCT;
+            localImpurity[id] = 0;
+            return;
+          }
           currentId = id;
           currentCallerKey = id << 4;
           localOffset = id * words;
           letStarts[id] = lets.parents.length;
           row0 = HAS_EXCEPT_READY | NO_BODY_CONSTRUCT;
           owner = -1;
-          const defNode = defNodes[tree];
           const defFirst = firsts[defNode];
           const paramCount = counts[defNode] - 1;
           for (let paramIndex = 0; paramIndex < paramCount; paramIndex++) {
             pushLocalTextId(names[operands[defFirst + paramIndex]]);
           }
-          walkStored(bodyNodes[tree]);
+          walkStored(bodyNode);
           unwindLocals(0);
           local[localOffset] = row0;
           localImpurity[id] = row0 & PURITY_MASK;
@@ -2716,6 +2800,11 @@ export const createDefinitionFacts = (
       const definition = definitions[id];
 
       if (definition.kind === "Operator") {
+        if (isPureConstantLazyDefinition(definition)) {
+          letStarts[id] = lets.parents.length;
+          local[id * words] = HAS_EXCEPT_READY | NO_BODY_CONSTRUCT;
+          continue;
+        }
         const lazyStored = getLazyStoredBody(definition);
         if (lazyStored !== undefined && lazyStored.stored.accepted !== undefined) {
           getStoredTextTable(lazyStored.stored).collect(id, lazyStored.tree);
@@ -2850,7 +2939,24 @@ export const createDefinitionFacts = (
   const definitionCount = definitions.length;
   const edgeCount = callees.length;
   const zeroArityBits = new Uint32Array((definitionCount + 31) >>> 5);
+  const lazyStoredForArity = lazyGroupRef?.stored;
+  const lazyDefNodesForArity = lazyStoredForArity?.definitionNodes;
+  const lazyCountsForArity = lazyStoredForArity?.code.counts;
   for (let id = 0; id < definitionCount; id++) {
+    if (
+      lazyDefNodesForArity !== undefined &&
+      lazyCountsForArity !== undefined &&
+      id >= lazyBaseRef &&
+      id < lazyEndRef
+    ) {
+      const tree = ids.getLazyTreeAtId(id);
+      if (tree >= 0) {
+        if (lazyCountsForArity[lazyDefNodesForArity[tree]] === 1) {
+          zeroArityBits[id >>> 5] |= 1 << (id & 31);
+        }
+        continue;
+      }
+    }
     const def = definitions[id];
     if (def.kind === "Operator" && def.params.length === 0) {
       zeroArityBits[id >>> 5] |= 1 << (id & 31);
@@ -3221,14 +3327,20 @@ export const createDefinitionFacts = (
         extraReady[extraIndex] = 1;
         const replaced = extraReplaced[extraIndex];
         const callerId = definitionCount + extraIndex;
-        if (replaced.kind === "Operator" && getStoredTableForExtra !== undefined) {
-          const lazyStored = getLazyStoredBody(replaced);
-          if (lazyStored !== undefined && lazyStored.stored.accepted !== undefined) {
-            extraRows[extraIndex] = getStoredTableForExtra(lazyStored.stored).collectExtra(
-              lazyStored.tree,
-              (targetId) => addExtraEdge(callerId, targetId),
-            );
+        if (replaced.kind === "Operator") {
+          if (isPureConstantLazyDefinition(replaced)) {
+            extraRows[extraIndex] = 0;
             return;
+          }
+          if (getStoredTableForExtra !== undefined) {
+            const lazyStored = getLazyStoredBody(replaced);
+            if (lazyStored !== undefined && lazyStored.stored.accepted !== undefined) {
+              extraRows[extraIndex] = getStoredTableForExtra(lazyStored.stored).collectExtra(
+                lazyStored.tree,
+                (targetId) => addExtraEdge(callerId, targetId),
+              );
+              return;
+            }
           }
         }
         const collected = collectLocalFacts(
@@ -3376,6 +3488,7 @@ export const createDefinitionFacts = (
     ids,
     definitions,
     getLazyIdAtPos,
+    isLazyStoredId,
     rows,
     words,
     hasTlcEval,

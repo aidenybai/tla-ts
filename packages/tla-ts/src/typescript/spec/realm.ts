@@ -257,7 +257,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
   );
   const known = new Set(query.keys);
   const symbols = query.symbols;
+  const localeCache = new Map<string, HostLocale | undefined>();
+  const MAX_LOCALE_CACHE = 4096;
   const getLocale = (tag: string): HostLocale | undefined => {
+    if (localeCache.has(tag)) return localeCache.get(tag);
     const canonical = (() => {
       try {
         return Intl.getCanonicalLocales(tag)[0];
@@ -266,7 +269,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         return undefined;
       }
     })();
-    if (canonical === undefined) return undefined;
+    if (canonical === undefined) {
+      if (localeCache.size < MAX_LOCALE_CACHE) localeCache.set(tag, undefined);
+      return undefined;
+    }
     const getSupported = (localeMatcher: string) =>
       LOCALE_SERVICES.filter((service) => {
         const supported: unknown = Reflect.apply(
@@ -278,7 +284,7 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       });
     const lookup = getSupported("lookup");
     const bestFit = getSupported("best fit");
-    return {
+    const result: HostLocale = {
       canonical,
       lookup,
       bestFit,
@@ -286,6 +292,8 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         (service) => lookup.includes(service) !== bestFit.includes(service),
       ),
     };
+    if (localeCache.size < MAX_LOCALE_CACHE) localeCache.set(tag, result);
+    return result;
   };
   let cachedDefaults: Intl.ResolvedDateTimeFormatOptions | undefined;
   const getDefaults = () => (cachedDefaults ??= new Intl.DateTimeFormat().resolvedOptions());
