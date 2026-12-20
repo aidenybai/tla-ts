@@ -1,0 +1,17 @@
+VARIABLE heap
+vars == <<heap>>
+ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]
+
+Step3(a) ==
+  LET s == StepStart(a[1])
+      converted == LET e1 == Convert1(s, a[2])
+        IN [s |-> e1.s, args |-> <<e1.v>>]
+  IN FaultActionOf(s, <<114, 101, 115, 112, 111, 110, 100>>, converted, {})
+
+deposit == heap' \in ApplyTo(Step2, <<heap>>)
+respond(index) == heap' \in ApplyTo(Step3, <<heap, index>>)
+countsEveryDeposit == ApplyTo(Check4, <<heap>>)
+
+Init == heap \in InitialSet
+Next == \/ deposit
+        \/ \E index \in {0, 1} : respond(index)

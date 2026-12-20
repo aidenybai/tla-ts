@@ -1,0 +1,30 @@
+interface Read {
+  balance: number;
+  resolve: (balance: number) => void;
+  isDone: boolean;
+}
+
+let balance = 0;
+let deposits = 0;
+const reads: Read[] = [];
+
+const readBalance = () =>
+  new Promise<number>((resolve) => {
+    reads.push({ balance, resolve, isDone: false });
+  });
+
+export const deposit = async () => {
+  if (reads.length === 2) return;
+  const current = await readBalance();
+  balance = current + 1;
+  deposits += 1;
+};
+
+export const respond = (index: 0 | 1) => {
+  const read = reads[index];
+  if (!read || read.isDone) return;
+  read.isDone = true;
+  read.resolve(read.balance);
+};
+
+export const countsEveryDeposit = () => deposits < 2 || balance === 2;
