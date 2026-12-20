@@ -1144,6 +1144,39 @@ console.log(JSON.stringify(holds));`);
     });
   });
 
+  describe("checks a model that sleeps on a promise that setTimeout resolves", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-sleep-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (expected: string) => `let order = "";
+let isDone = false;
+export const run = async () => {
+  if (isDone) return;
+  isDone = true;
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  await sleep(0);
+  order += "slept";
+};
+export const isSleptAfterRun = () => !isDone || order === "${expected}";
+`;
+
+    it("agrees with Node", async () => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource("slept"));
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isSleptAfterRun: true },
+        { isSleptAfterRun: true },
+      ]);
+      expectCounts(await checkModel(getSource("slept"))).toEqual(["deadlock", 2, 2]);
+      writeFileSync(path, getSource(""));
+      expect(runStepsInNode(path, ["run"])).toEqual([
+        { isSleptAfterRun: true },
+        { isSleptAfterRun: false },
+      ]);
+      const wrong = await checkModel(getSource(""));
+      expect(wrong.name, wrong.message).toBe("isSleptAfterRun");
+    });
+  });
+
   describe("checks a model that awaits at its top level", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-top-level-await-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
