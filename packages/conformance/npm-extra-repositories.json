@@ -3783,5 +3783,20 @@
     "name": "@stdlib/ndarray-base-remove-singleton-dimensions",
     "repository": "https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions.git",
     "commit": "00396f08f2d64b482f49830c3f39c0622ba577fb"
+  },
+  {
+    "name": "ol",
+    "repository": "https://github.com/openlayers/openlayers.git",
+    "commit": "88fc44564552176b761dbb9531f9977386d041c0"
+  },
+  {
+    "name": "@turf/bezier-spline",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "two.js",
+    "repository": "https://github.com/jonobr1/two.js.git",
+    "commit": "cee84c4aa7d20eceb2f0c75d6f342f2ff3002910"
   }
 ]

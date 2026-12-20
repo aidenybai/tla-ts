@@ -257035,6 +257035,373 @@ const STUDIES_34: NpmStudy[] = [
   },
 ];
 
+const STUDIES_35: NpmStudy[] = [
+  {
+    name: "@flatten-js/core",
+    dependencies: ["@flatten-js/interval-tree@2.0.3"],
+    bundle: "node",
+    entry: "index.js",
+    version: "1.7.1",
+    slug: "flatten-js-face-perimeter-endpoint",
+    file: "src/classes/face.js",
+    line: 196,
+    project: "Flatten.js",
+    title: "Flatten.js lost the closing point of a triangle at its perimeter",
+    summary:
+      "For a face through (0, 0), (3, 0) and (3, 1), `face.pointAtLength(face.perimeter)` returned `null`. The boundary closes at (0, 0).",
+    example:
+      "A plotter follows a triangular outline back to its start. The [boundary lookup](https://github.com/alexbol99/flatten-js/blob/d5879168428a95ca12040decba42d4cd0789a600/src/classes/face.js#L177-L200) accepts the full perimeter. The [original API discussion](https://github.com/alexbol99/flatten-js/pull/95) explains how the length is measured from the face start. Asking for the last point of this outline gave no point at all.",
+    cause:
+      "The perimeter adds the last edge length to the preceding distance. Subtracting 4 from the rounded total gives 3.16227766016838, slightly above the edge length of 3.1622776601683795. The segment lookup returns null for that excess. The patch returns the last endpoint directly when the requested length equals the perimeter.",
+    action: "completeLap()",
+    observation: "result",
+    actual: "null",
+    expected: "0,0",
+    invariant: "closedOutline",
+    property:
+      "completeLap and startOfLap query the same triangular boundary at its perimeter and at zero. closedOutline requires both answers to give coordinates 0,0.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <completeLap>\n/\\ tested = TRUE\n/\\ result = "null"\n/\\ expected = "0,0"',
+    states: 2,
+    model:
+      'import { Polygon, point } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const completeLap = () => {\n  tested = true;\n  const face = new Polygon().addFace([point(0, 0), point(3, 0), point(3, 1)]);\n  const p = face.pointAtLength(face.perimeter);\n  result = p === null ? "null" : String(p.x) + "," + String(p.y);\n  expected = "0,0";\n};\n\nexport const startOfLap = () => {\n  tested = true;\n  const face = new Polygon().addFace([point(0, 0), point(3, 0), point(3, 1)]);\n  const p = face.pointAtLength(0);\n  result = p === null ? "null" : String(p.x) + "," + String(p.y);\n  expected = "0,0";\n};\n\nexport const closedOutline = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/classes/face.js b/src/classes/face.js\nindex 18972c8..ab71645 100644\n--- a/src/classes/face.js\n+++ b/src/classes/face.js\n@@ -188,7 +188,9 @@ export class Face extends CircularLinkedList {\n      * @returns {Point}\n      */\n     pointAtLength(length) {\n-        if (length > this.perimeter || length < 0) return null;\n+        const perimeter = this.perimeter;\n+        if (length > perimeter || length < 0) return null;\n+        if (length === perimeter) return this.last.end;\n         let point = null;\n         for (let edge of this) {\n             if (length >= edge.arc_length &&\n",
+  },
+  {
+    name: "ol",
+    bundle: "browser",
+    entry: "src/ol/geom.js",
+    version: "10.11.0",
+    slug: "ol-multilinestring-appended-measures",
+    file: "src/ol/geom/MultiLineString.js",
+    line: 77,
+    project: "OpenLayers",
+    title: "An empty MultiLineString lost its layout and counted measures as distance",
+    summary:
+      'After appending an XYM line from [0, 0, 0] to [6, 0, 12] to new MultiLineString([], "XYM"), `getLength()` returned `12` instead of `6`.',
+    example:
+      "A route advances six map units in twelve minutes. The [constructor](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/geom/MultiLineString.js#L26-L33) accepts a layout, and [appendLineString](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/geom/MultiLineString.js#L86-L95) adds the recorded segment. The [length on the projected plane](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/geom/MultiLineString.js#L258-L277) should be six whether the route is assembled incrementally or supplied all at once.",
+    cause:
+      "The empty array enters the branch for LineString objects. A local layout variable hides the requested layout and defaults to XY. This reads the six numbers as three points along the y axis. The patch keeps the supplied layout when there is no first line to infer it from.",
+    action: "appendMeasuredLine()",
+    observation: "result",
+    actual: "12",
+    expected: "6",
+    invariant: "lengthUsesMapCoordinates",
+    property:
+      "`appendMeasuredLine` appends one XYM segment to an empty route. `constructMeasuredLine` supplies it directly. `lengthUsesMapCoordinates` requires both lengths to equal six.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <appendMeasuredLine>\n/\\ tested = TRUE\n/\\ result = "12"\n/\\ expected = "6"',
+    states: 3,
+    model:
+      'import { LineString, MultiLineString } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const appendMeasuredLine = () => {\n  if (tested) return;\n  tested = true;\n  const route = new MultiLineString([], "XYM");\n  route.appendLineString(new LineString([[0, 0, 0], [6, 0, 12]], "XYM"));\n  result = String(route.getLength());\n  expected = "6";\n};\n\nexport const constructMeasuredLine = () => {\n  if (tested) return;\n  tested = true;\n  const route = new MultiLineString([[[0, 0, 0], [6, 0, 12]]], "XYM");\n  result = String(route.getLength());\n  expected = "6";\n};\n\nexport const lengthUsesMapCoordinates = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ol/geom/MultiLineString.js b/src/ol/geom/MultiLineString.js\nindex 1aba215..bfacafd 100644\n--- a/src/ol/geom/MultiLineString.js\n+++ b/src/ol/geom/MultiLineString.js\n@@ -74,9 +74,9 @@ class MultiLineString extends SimpleGeometry {\n         extend(flatCoordinates, lineString.getFlatCoordinates());\n         ends.push(flatCoordinates.length);\n       }\n-      const layout =\n+      layout =\n         lineStrings.length === 0\n-          ? this.getLayout()\n+          ? layout ?? this.getLayout()\n           : lineStrings[0].getLayout();\n       this.setFlatCoordinates(layout, flatCoordinates);\n       this.ends_ = ends;\n",
+  },
+  {
+    name: "ol",
+    bundle: "browser",
+    entry: "src/ol/geom.js",
+    version: "10.11.0",
+    slug: "ol-multipolygon-reused-component-bounds",
+    file: "src/ol/geom/MultiPolygon.js",
+    line: 92,
+    project: "OpenLayers",
+    title: "Reusing a polygon in another MultiPolygon expanded its reported bounds",
+    summary:
+      "After `new MultiPolygon([west, middle])`, calling `new MultiPolygon([middle, east]).getPolygon(0).getExtent()` returned `[4, 0, 10, 2]`. The middle square spans `[4, 0, 6, 2]`.",
+    example:
+      "A parcel belongs to two planning districts. One groups it with a western parcel, the other with an eastern parcel. The [constructor](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/geom/MultiPolygon.js#L32-L39) accepts Polygon objects. Asking for the [first polygon](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/geom/MultiPolygon.js#L361-L389) in the second district and reading [its extent](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/geom/Geometry.js#L181-L195) should give the middle parcel's bounds. Instead the eastern parcel extends the result four units beyond the middle parcel.",
+    cause:
+      "The constructor adds the group offset to each ring end in the input polygon's own array. Reusing that polygon carries the old offset into the next group, so extracting it also copies its neighbor's coordinates. The patch copies the ring ends before adding the offset.",
+    action: "reuseSecondParcel()",
+    observation: "result",
+    actual: "[4,0,10,2]",
+    expected: "[4,0,6,2]",
+    invariant: "boundsBelongToParcel",
+    property:
+      "`reuseSecondParcel` and `reuseFirstParcel` vary the position of the middle parcel in the first group. Both then put it first in the eastern group. `boundsBelongToParcel` checks the extracted parcel's four bounds.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <reuseSecondParcel>\n/\\ tested = TRUE\n/\\ result = "[4,0,10,2]"\n/\\ expected = "[4,0,6,2]"',
+    states: 2,
+    model:
+      'import { MultiPolygon, Polygon } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const reuseSecondParcel = () => {\n  if (tested) return;\n  tested = true;\n  const west = new Polygon([[[0, 0], [0, 2], [2, 2], [2, 0], [0, 0]]]);\n  const middle = new Polygon([[[4, 0], [4, 2], [6, 2], [6, 0], [4, 0]]]);\n  const east = new Polygon([[[8, 0], [8, 2], [10, 2], [10, 0], [8, 0]]]);\n  new MultiPolygon([west, middle]);\n  const pair = new MultiPolygon([middle, east]);\n  result = JSON.stringify(pair.getPolygon(0).getExtent());\n  expected = "[4,0,6,2]";\n};\n\nexport const reuseFirstParcel = () => {\n  if (tested) return;\n  tested = true;\n  const west = new Polygon([[[0, 0], [0, 2], [2, 2], [2, 0], [0, 0]]]);\n  const middle = new Polygon([[[4, 0], [4, 2], [6, 2], [6, 0], [4, 0]]]);\n  const east = new Polygon([[[8, 0], [8, 2], [10, 2], [10, 0], [8, 0]]]);\n  new MultiPolygon([middle, west]);\n  const pair = new MultiPolygon([middle, east]);\n  result = JSON.stringify(pair.getPolygon(0).getExtent());\n  expected = "[4,0,6,2]";\n};\n\nexport const boundsBelongToParcel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ol/geom/MultiPolygon.js b/src/ol/geom/MultiPolygon.js\nindex 166686e..f713ca4 100644\n--- a/src/ol/geom/MultiPolygon.js\n+++ b/src/ol/geom/MultiPolygon.js\n@@ -89,7 +89,7 @@ class MultiPolygon extends SimpleGeometry {\n       for (let i = 0, ii = polygons.length; i < ii; ++i) {\n         const polygon = polygons[i];\n         const offset = flatCoordinates.length;\n-        const ends = polygon.getEnds();\n+        const ends = polygon.getEnds().slice();\n         for (let j = 0, jj = ends.length; j < jj; ++j) {\n           ends[j] += offset;\n         }\n",
+  },
+  {
+    name: "ol",
+    version: "10.11.0",
+    slug: "openlayers-empty-inset-intersection",
+    file: "src/ol/extent.js",
+    line: 756,
+    project: "OpenLayers",
+    title: "OpenLayers reported an intersection after an inset emptied the extent",
+    summary:
+      "`intersects(buffer([0, 0, 1, 4], -1), [0, 0, 4, 4])` returned `true` instead of `false`.",
+    example:
+      "A grid editor takes a one-unit margin off each side of a narrow selection. OpenLayers itself uses [negative buffers for insets](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/source/VectorTile.js#L221-L225). The result here is `[1, 1, 0, 3]`. Its left edge exceeds its right edge, so [the extent is empty](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/extent.js#L747-L771) and cannot share a point with the grid. The [empty extent fix for transforms](https://github.com/openlayers/openlayers/pull/14627) and [its tests](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/test/node/ol/extent.test.js#L805-L825) already treat these reversed bounds as empty.",
+    cause:
+      "The overlap test compared each lower bound with the other rectangle's upper bound. A large rectangle could satisfy every comparison even when the inset contained no points. The patch compares the greatest lower bound with the least upper bound on each axis. Equality still counts as contact.",
+    action: "narrowSelection()",
+    observation: "result",
+    actual: "true",
+    expected: "false",
+    invariant: "intersectionRequiresSharedPoint",
+    property:
+      "`narrowSelection` and `wideSelection` inset selections of width one and four by one unit on each edge. `intersectionRequiresSharedPoint` checks that only the wider selection still intersects the grid.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <narrowSelection>\n/\\ tested = TRUE\n/\\ result = "true"\n/\\ expected = "false"',
+    states: 3,
+    model:
+      'import { buffer, intersects } from "./package/src/ol/extent.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const narrowSelection = () => {\n  tested = true;\n  result = String(intersects(buffer([0, 0, 1, 4], -1), [0, 0, 4, 4]));\n  expected = "false";\n};\n\nexport const wideSelection = () => {\n  tested = true;\n  result = String(intersects(buffer([0, 0, 4, 4], -1), [0, 0, 4, 4]));\n  expected = "true";\n};\n\nexport const intersectionRequiresSharedPoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ol/extent.js b/src/ol/extent.js\nindex 87e63cb..90df602 100644\n--- a/src/ol/extent.js\n+++ b/src/ol/extent.js\n@@ -753,10 +753,8 @@ export function getWidth(extent) {\n  */\n export function intersects(extent1, extent2) {\n   return (\n-    extent1[0] <= extent2[2] &&\n-    extent1[2] >= extent2[0] &&\n-    extent1[1] <= extent2[3] &&\n-    extent1[3] >= extent2[1]\n+    Math.max(extent1[0], extent2[0]) <= Math.min(extent1[2], extent2[2]) &&\n+    Math.max(extent1[1], extent2[1]) <= Math.min(extent1[3], extent2[3])\n   );\n }\n \n",
+  },
+  {
+    name: "ol",
+    version: "10.11.0",
+    slug: "openlayers-mercator-output-height",
+    file: "src/ol/proj/epsg3857.js",
+    line: 127,
+    project: "OpenLayers",
+    title: "OpenLayers dropped height from a supplied transform output array",
+    summary:
+      '`getTransform("EPSG:3857", "EPSG:4326")([0, 0, 7], [], 3)` returned `[0, 0]` instead of `[0, 0, 7]`.',
+    example:
+      "A grid editor converts a synthetic origin point with height 7 and supplies an empty destination for the converted coordinates. The [transform contract](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/proj.js#L107-L121) permits both a destination array and a dimension. The [upstream tests](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/test/node/ol/proj.test.js#L806-L843) check destination reuse and height preservation separately. Combining the options loses the height with the built-in transform. The [earlier report about missing heights](https://github.com/openlayers/openlayers/issues/14043) involved an external projection library.",
+    cause:
+      "Both Web Mercator transforms copied higher dimensions only when allocating the result. For a separate destination they wrote only the horizontal coordinates. The patch copies the input into a distinct destination for dimensions above two before updating the horizontal coordinates. A two-dimensional point with a separate trailing measure still loses that measure when the stride is three.",
+    action: "suppliedOutput()",
+    observation: "result",
+    actual: "[0,0]",
+    expected: "[0,0,7]",
+    invariant: "outputKeepsHeight",
+    property:
+      "`suppliedOutput` and `allocatedOutput` transform the same three-dimensional origin point with and without a supplied array. `outputKeepsHeight` requires both arrays to include 7 as the third value.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <suppliedOutput>\n/\\ tested = TRUE\n/\\ result = "[0,0]"\n/\\ expected = "[0,0,7]"',
+    states: 2,
+    model:
+      'import { getTransform } from "./package/src/ol/proj.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const suppliedOutput = () => {\n  tested = true;\n  result = JSON.stringify(getTransform("EPSG:3857", "EPSG:4326")([0, 0, 7], [], 3));\n  expected = "[0,0,7]";\n};\n\nexport const allocatedOutput = () => {\n  tested = true;\n  result = JSON.stringify(getTransform("EPSG:3857", "EPSG:4326")([0, 0, 7], undefined, 3));\n  expected = "[0,0,7]";\n};\n\nexport const outputKeepsHeight = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ol/proj/epsg3857.js b/src/ol/proj/epsg3857.js\nindex effcd44..b7d80fe 100644\n--- a/src/ol/proj/epsg3857.js\n+++ b/src/ol/proj/epsg3857.js\n@@ -93,6 +93,10 @@ export function fromEPSG4326(input, output, dimension, stride) {\n     } else {\n       output = new Array(length);\n     }\n+  } else if (dimension > 2 && output !== input) {\n+    for (let i = 0; i < length; ++i) {\n+      output[i] = input[i];\n+    }\n   }\n   for (let i = 0; i < length; i += stride) {\n     output[i] = (HALF_SIZE * input[i]) / 180;\n@@ -127,6 +131,10 @@ export function toEPSG4326(input, output, dimension, stride) {\n     } else {\n       output = new Array(length);\n     }\n+  } else if (dimension > 2 && output !== input) {\n+    for (let i = 0; i < length; ++i) {\n+      output[i] = input[i];\n+    }\n   }\n   for (let i = 0; i < length; i += stride) {\n     output[i] = (180 * input[i]) / HALF_SIZE;\n",
+  },
+  {
+    name: "ol",
+    version: "10.11.0",
+    slug: "openlayers-meters-per-radian",
+    file: "src/ol/proj/Units.js",
+    line: 47,
+    project: "OpenLayers",
+    title: "OpenLayers understated the number of meters in a radian",
+    summary:
+      '`new Projection({code: "angular", units: "radians"}).getMetersPerUnit()` returned `1013975.6649736359`. One radian on the library\'s normal sphere spans `6370997` meters.',
+    example:
+      "A scale label for a synthetic grid with one microradian per pixel would show about 1.01 meters per pixel instead of 6.37. The [projection getter](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/proj/Projection.js#L173-L182) uses the [normal sphere unit table](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/proj/Units.js#L30-L52). By the [definition of a radian](https://www.nist.gov/pml/special-publication-330/sp-330-section-5), one radian subtends an arc as long as the radius. The [discussion of sphere radii](https://github.com/openlayers/openlayers/issues/14290) explains why this table uses 6,370,997 meters.",
+    cause:
+      "The table divided the radius by the number of radians in a full turn. The patch stores the radius directly, so a full turn spans the circumference and agrees with the conversion for 360 degrees.",
+    action: "angularGrid()",
+    observation: "result",
+    actual: "1013975.6649736359",
+    expected: "6370997",
+    invariant: "unitMatchesArcLength",
+    property:
+      "`angularGrid` and `metricGrid` query the meters per unit for synthetic projections. `unitMatchesArcLength` requires the radius for radians and one for meters.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <angularGrid>\n/\\ tested = TRUE\n/\\ result = "1013975.6649736359"\n/\\ expected = "6370997"',
+    states: 3,
+    model:
+      'import Projection from "./package/src/ol/proj/Projection.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const angularGrid = () => {\n  tested = true;\n  result = String(new Projection({code: "angular", units: "radians"}).getMetersPerUnit());\n  expected = "6370997";\n};\n\nexport const metricGrid = () => {\n  tested = true;\n  result = String(new Projection({code: "metric", units: "m"}).getMetersPerUnit());\n  expected = "1";\n};\n\nexport const unitMatchesArcLength = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ol/proj/Units.js b/src/ol/proj/Units.js\nindex abac401..feec856 100644\n--- a/src/ol/proj/Units.js\n+++ b/src/ol/proj/Units.js\n@@ -44,7 +44,7 @@ export function fromCode(code) {\n  */\n export const METERS_PER_UNIT = {\n   // use the radius of the Normal sphere\n-  'radians': 6370997 / (2 * Math.PI),\n+  'radians': 6370997,\n   'degrees': (2 * Math.PI * 6370997) / 360,\n   'ft': 0.3048,\n   'm': 1,\n",
+  },
+  {
+    name: "ol",
+    version: "10.11.0",
+    slug: "openlayers-metric-resolution-in-degrees",
+    file: "src/ol/proj.js",
+    line: 254,
+    project: "OpenLayers",
+    title: "OpenLayers returned meters when asked for degrees",
+    summary:
+      'With `p = new Projection({code: "local", units: "m"})`, `getPointResolution(p, 1, [0, 0], "degrees")` returned `1` instead of `0.000008993220293948077`.',
+    example:
+      "A synthetic meter grid has a resolution of one meter per pixel. A scale readout requests [degrees per pixel](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/proj.js#L215-L235). For grids without a transform, [the fallback design](https://github.com/openlayers/openlayers/pull/11811) calls for the same behavior as a function that returns the nominal resolution in grid units. Converting that meter using the [meters per degree table](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/proj/Units.js#L39-L52) gives about nine millionths of a degree per pixel.",
+    cause:
+      "The shortcut for degree grids also ran whenever the requested output was degrees. This bypassed unit conversion on a metric grid. The patch limits the shortcut to degree grids whose requested output is omitted or also degrees. This change leaves same-unit requests with a custom `metersPerUnit` value unchanged.",
+    action: "degreeReadout()",
+    observation: "result",
+    actual: "1.000000000",
+    expected: "0.000008993",
+    invariant: "resolutionUsesRequestedUnit",
+    property:
+      "`degreeReadout` and `meterReadout` request the same resolution in different units. `resolutionUsesRequestedUnit` checks the result rounded to nine decimal places against the converted or unchanged value.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <degreeReadout>\n/\\ tested = TRUE\n/\\ result = "1.000000000"\n/\\ expected = "0.000008993"',
+    states: 3,
+    model:
+      'import Projection from "./package/src/ol/proj/Projection.js";\nimport { getPointResolution } from "./package/src/ol/proj.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const degreeReadout = () => {\n  tested = true;\n  result = getPointResolution(new Projection({code: "local", units: "m"}), 1, [0, 0], "degrees").toFixed(9);\n  expected = "0.000008993";\n};\n\nexport const meterReadout = () => {\n  tested = true;\n  result = getPointResolution(new Projection({code: "local", units: "m"}), 1, [0, 0], "m").toFixed(9);\n  expected = "1.000000000";\n};\n\nexport const resolutionUsesRequestedUnit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ol/proj.js b/src/ol/proj.js\nindex 36e3530..5b7d42f 100644\n--- a/src/ol/proj.js\n+++ b/src/ol/proj.js\n@@ -251,7 +251,7 @@ export function getPointResolution(projection, resolution, point, units) {\n     }\n   } else {\n     const projUnits = projectionObj.getUnits();\n-    if ((projUnits == 'degrees' && !units) || units == 'degrees') {\n+    if (projUnits == 'degrees' && (!units || units == 'degrees')) {\n       pointResolution = resolution;\n     } else {\n       // Estimate point resolution by transforming the center pixel to EPSG:4326,\n",
+  },
+  {
+    name: "ol",
+    version: "10.11.0",
+    slug: "openlayers-repeated-coordinate-label",
+    file: "src/ol/coordinate.js",
+    line: 230,
+    project: "OpenLayers",
+    title: "OpenLayers left repeated coordinate placeholders in labels",
+    summary:
+      '`format([3, 4], "({x},0) to ({x},{y})")` returned `"(3,0) to ({x},4)"` instead of `"(3,0) to (3,4)"`.',
+    example:
+      "A label for a vertical line can use the same column at both ends. The [coordinate formatter](https://github.com/openlayers/openlayers/blob/88fc44564552176b761dbb9531f9977386d041c0/src/ol/coordinate.js#L196-L231) replaces the template's x and y placeholders with the respective coordinate values. The [original examples](https://github.com/openlayers/openlayers/pull/1185) use each axis once. Repeating the column in the endpoint leaves the second placeholder visible.",
+    cause:
+      "Each string replacement stopped at the first match. The patch uses replaceAll for each axis and retains the existing decimal rounding.",
+    action: "verticalLine()",
+    observation: "result",
+    actual: "(3,0) to ({x},4)",
+    expected: "(3,0) to (3,4)",
+    invariant: "labelShowsCoordinates",
+    property:
+      "`verticalLine` formats a label with the column twice. `singlePoint` uses each axis once. `labelShowsCoordinates` compares the full text to the expected numeric label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <verticalLine>\n/\\ tested = TRUE\n/\\ result = "(3,0) to ({x},4)"\n/\\ expected = "(3,0) to (3,4)"',
+    states: 3,
+    model:
+      'import { format } from "./package/src/ol/coordinate.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const verticalLine = () => {\n  tested = true;\n  result = format([3, 4], "({x},0) to ({x},{y})");\n  expected = "(3,0) to (3,4)";\n};\n\nexport const singlePoint = () => {\n  tested = true;\n  result = format([3, 4], "({x},{y})");\n  expected = "(3,4)";\n};\n\nexport const labelShowsCoordinates = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ol/coordinate.js b/src/ol/coordinate.js\nindex baa7aa7..f28a3eb 100644\n--- a/src/ol/coordinate.js\n+++ b/src/ol/coordinate.js\n@@ -227,8 +227,8 @@ export function degreesToStringHDMS(hemispheres, degrees, fractionDigits) {\n export function format(coordinate, template, fractionDigits) {\n   if (coordinate) {\n     return template\n-      .replace('{x}', coordinate[0].toFixed(fractionDigits))\n-      .replace('{y}', coordinate[1].toFixed(fractionDigits));\n+      .replaceAll('{x}', coordinate[0].toFixed(fractionDigits))\n+      .replaceAll('{y}', coordinate[1].toFixed(fractionDigits));\n   }\n   return '';\n }\n",
+  },
+  {
+    name: "@turf/bezier-spline",
+    dependencies: ["@turf/helpers@7.5.1", "@turf/invariant@7.5.1"],
+    bundle: "browser",
+    entry: "packages/turf-bezier-spline/index.ts",
+    version: "7.5.1",
+    slug: "turf-bezier-spline-lost-final-anchor",
+    file: "packages/turf-bezier-spline/index.ts",
+    line: 60,
+    project: "Turf",
+    title: "Turf bezierSpline stopped short of the final point at a resolution of 120",
+    summary:
+      "For a line from `[0,0]` to `[4,0]`, `bezierSpline(line, {resolution: 120})` ended at `[3.375,0]`. A resolution of 200 reached `[4,0]`.",
+    example:
+      "A drawing tool fits a curve to each stroke and starts the next stroke at the previous anchor. Omitting the last anchor leaves a gap. The [spline options](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-bezier-spline/index.ts#L6-L18) expose the resolution, and [merged PR #2090](https://github.com/Turfjs/turf/pull/2090) explicitly required the curve to reach the last coordinate. [Spline.pos](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-bezier-spline/lib/spline.ts#L161-L164) returns that coordinate at the final time.",
+    cause:
+      "The sampler keeps points only in alternating 100 ms windows. It sends the final point through that filter too. At 120 ms the last accepted sample is at 90 ms. The patch always includes the final sample and preserves the existing filter for earlier samples.",
+    action: "sampleAt120()",
+    observation: "result",
+    actual: "3.375",
+    expected: "4",
+    invariant: "curveReachesAnchor",
+    property:
+      "`sampleAt120` and `sampleAt200` fit the same horizontal stroke at two resolutions. `curveReachesAnchor` checks that its final x coordinate is 4 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sampleAt120>\n/\\ tested = TRUE\n/\\ result = "3.375"\n/\\ expected = "4"',
+    states: 2,
+    model:
+      'import { bezierSpline } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sampleAt120 = () => {\n  tested = true;\n  const curve = bezierSpline(\n    { type: "LineString", coordinates: [[0, 0], [4, 0]] },\n    { resolution: 120 }\n  );\n  const points = curve.geometry.coordinates;\n  result = String(points[points.length - 1][0]);\n  expected = "4";\n};\n\nexport const sampleAt200 = () => {\n  tested = true;\n  const curve = bezierSpline(\n    { type: "LineString", coordinates: [[0, 0], [4, 0]] },\n    { resolution: 200 }\n  );\n  const points = curve.geometry.coordinates;\n  result = String(points[points.length - 1][0]);\n  expected = "4";\n};\n\nexport const curveReachesAnchor = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-bezier-spline/index.ts b/packages/turf-bezier-spline/index.ts\nindex 9959987..e125243 100644\n--- a/packages/turf-bezier-spline/index.ts\n+++ b/packages/turf-bezier-spline/index.ts\n@@ -57,7 +57,7 @@ function bezierSpline<P extends GeoJsonProperties = GeoJsonProperties>(\n \n   const pushCoord = (time: number) => {\n     var pos = spline.pos(time);\n-    if (Math.floor(time / 100) % 2 === 0) {\n+    if (time === spline.duration || Math.floor(time / 100) % 2 === 0) {\n       coords.push([pos.x, pos.y]);\n     }\n   };\n",
+  },
+  {
+    name: "two.js",
+    bundle: "node",
+    entry: "src/two.js",
+    version: "0.8.26",
+    slug: "two-js-affine-constructor-default-row",
+    file: "src/matrix.js",
+    line: 52,
+    project: "Two.js",
+    title: "Two.js filled the last row of an affine matrix with NaN",
+    summary:
+      "`new Two.Matrix(1, 0, 3, 0, 1, 4).multiply(1, 2)` returned `[4, 6, NaN]`. A translation should give `[4, 6, 1]`.",
+    example:
+      "To move a point three units horizontally and four vertically, an editor supplies the [six affine entries](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/matrix.d.ts#L49-L57). The [documented defaults](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/matrix.js#L11-L25) fill the bottom row with 0, 0, 1. The last coordinate should stay 1 so a subsequent transform can use the result as a point.",
+    cause:
+      "The constructor starts with the identity and then calls set with the short list. That method overwrites all nine entries, storing missing ones as NaN in the numeric array. The patch copies only supplied entries over the identity.",
+    action: "affineEntries()",
+    observation: "result",
+    actual: "NaN",
+    expected: "1",
+    invariant: "pointWeight",
+    property:
+      "affineEntries uses the six number constructor. completeMatrix gives all nine entries explicitly. pointWeight checks the final homogeneous coordinate after multiplying by the point (1, 2).",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <affineEntries>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import Two from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const affineEntries = () => {\n  tested = true;\n  result = String(new Two.Matrix(1, 0, 3, 0, 1, 4).multiply(1, 2)[2]);\n  expected = "1";\n};\n\nexport const completeMatrix = () => {\n  tested = true;\n  result = String(new Two.Matrix([1, 0, 3, 0, 1, 4, 0, 0, 1]).multiply(1, 2)[2]);\n  expected = "1";\n};\n\nexport const pointWeight = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/matrix.js b/src/matrix.js\nindex c257c73..d49f849 100644\n--- a/src/matrix.js\n+++ b/src/matrix.js\n@@ -48,8 +48,10 @@ export class Matrix extends Events {\n     // initialize the elements with default values.\n     this.identity();\n \n-    if (elements.length > 0) {\n-      this.set(elements);\n+    for (let i = 0; i < elements.length && i < 9; i++) {\n+      if (typeof elements[i] !== 'undefined') {\n+        this.elements[i] = elements[i];\n+      }\n     }\n   }\n \n",
+  },
+  {
+    name: "two.js",
+    bundle: "node",
+    entry: "src/two.js",
+    version: "0.8.26",
+    slug: "two-js-curve-bounds-shallow-arch",
+    file: "src/utils/curves.js",
+    line: 235,
+    project: "Two.js",
+    title: "Two.js gave a shallow cubic arch zero height",
+    summary:
+      "`Two.Utils.getCurveBoundingBox(0, 0, 0, 1/16384, 1, 1/16384, 1, 0).max.y` returned `0`. The midpoint reaches `0.0000457763671875`.",
+    example:
+      "A drawing stores a small rise in normalized units. With both endpoints on the baseline and both controls at height h, the cubic reaches 3h/4 halfway along the curve. The [bounds function](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/utils/curves.js#L205-L218) should include that point, as in the [upstream arch test](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/tests/suite/allocations.js#L86-L89). Scaling the rise down to 1/16384 made the box collapse onto the baseline.",
+    cause:
+      "An absolute 0.001 threshold discarded the linear coefficient of the derivative. The patch checks for zero coefficients and computes the quadratic roots using their product to avoid cancellation for nearly linear derivatives.",
+    action: "shallowArch()",
+    observation: "result",
+    actual: "0",
+    expected: "3",
+    invariant: "peakInQuarterUnits",
+    property:
+      "shallowArch and unitArch express the upper y bound in quarter units of the control height. peakInQuarterUnits requires both heights to give 3.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shallowArch>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "3"',
+    states: 2,
+    model:
+      'import Two from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shallowArch = () => {\n  tested = true;\n  result = String(65536 * Two.Utils.getCurveBoundingBox(0, 0, 0, 1/16384, 1, 1/16384, 1, 0).max.y);\n  expected = "3";\n};\n\nexport const unitArch = () => {\n  tested = true;\n  result = String(4 * Two.Utils.getCurveBoundingBox(0, 0, 0, 1, 1, 1, 1, 0).max.y);\n  expected = "3";\n};\n\nexport const peakInQuarterUnits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/utils/curves.js b/src/utils/curves.js\nindex 7bef6ca..362fc37 100644\n--- a/src/utils/curves.js\n+++ b/src/utils/curves.js\n@@ -232,8 +232,8 @@ function getCurveBoundingBox(x1, y1, x2, y2, x3, y3, x4, y4) {\n       a = -3 * y1 + 9 * y2 - 9 * y3 + 3 * y4;\n       c = 3 * y2 - 3 * y1;\n     }\n-    if (Math.abs(a) < 0.001) {\n-      if (Math.abs(b) < 0.001) {\n+    if (a === 0) {\n+      if (b === 0) {\n         continue;\n       }\n       t1 = -c / b;\n@@ -244,8 +244,10 @@ function getCurveBoundingBox(x1, y1, x2, y2, x3, y3, x4, y4) {\n         continue;\n       }\n       sqrtb2ac = Math.sqrt(b2ac);\n-      t1 = (-b + sqrtb2ac) / (2 * a);\n-      t2 = (-b - sqrtb2ac) / (2 * a);\n+      // Avoid subtracting nearly equal values for almost linear derivatives.\n+      const q = -0.5 * (b + (b < 0 ? -sqrtb2ac : sqrtb2ac));\n+      t1 = q / a;\n+      t2 = q === 0 ? NaN : c / q;\n     }\n \n     // Evaluate extrema as they are found instead of retaining three arrays\n",
+  },
+  {
+    name: "two.js",
+    bundle: "node",
+    entry: "src/two.js",
+    version: "0.8.26",
+    slug: "two-js-star-halved-radii",
+    file: "src/shapes/star.js",
+    line: 185,
+    project: "Two.js",
+    title: "Two.js placed star tips at half the requested radius",
+    summary:
+      "`new Two.Star(0, 0, 4, 10, 5).vertices[1].length()` returned `5`. That tip should be 10 units from the center.",
+    example:
+      "A five-point star should touch a circular guide of radius 10. The [constructor](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/shapes/star.js#L12-L21) takes inner and outer radii, and the [outer radius property](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/shapes/star.js#L82-L96) reports 10. Measuring the first tip from the center gives only 5.",
+    cause:
+      "The vertex loop alternates between the two radii, then divides each by two as though it were a diameter. The patch uses each radius directly for the polar coordinates.",
+    action: "firstTip()",
+    observation: "result",
+    actual: "5",
+    expected: "10",
+    invariant: "starRadius",
+    property:
+      "firstTip measures the first outer vertex of a centered star. declaredRadius reads the outer radius of the same design. starRadius checks that both distances equal 10. Each action constructs one star from the initial state and then stops to keep the internal shape identifier bounded.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstTip>\n/\\ tested = TRUE\n/\\ result = "5"\n/\\ expected = "10"',
+    states: 2,
+    model:
+      'import Two from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstTip = () => {\n  if (tested) return;\n  tested = true;\n  result = String(new Two.Star(0, 0, 4, 10, 5).vertices[1].length());\n  expected = "10";\n};\n\nexport const declaredRadius = () => {\n  if (tested) return;\n  tested = true;\n  result = String(new Two.Star(0, 0, 4, 10, 5).outerRadius);\n  expected = "10";\n};\n\nexport const starRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/shapes/star.js b/src/shapes/star.js\nindex 43975cf..d0190ee 100644\n--- a/src/shapes/star.js\n+++ b/src/shapes/star.js\n@@ -182,7 +182,7 @@ export class Star extends Path {\n       for (let i = 0; i < amount; i++) {\n         const pct = (i + 0.5) / sides;\n         const theta = TWO_PI * pct;\n-        const r = (!(i % 2) ? this._innerRadius : this._outerRadius) / 2;\n+        const r = i % 2 ? this._outerRadius : this._innerRadius;\n         const x = r * cos(theta);\n         const y = r * sin(theta);\n \n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -257070,6 +257437,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_32,
   ...STUDIES_33,
   ...STUDIES_34,
+  ...STUDIES_35,
   {
     name: "iconv-lite",
     version: "0.7.3",
