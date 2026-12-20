@@ -2012,7 +2012,11 @@ const planModel = (
   const symmetricTypes =
     canUseTlcSymmetry || canUseViewSymmetry || canUseHeapSymmetry ? eligibleSymmetric : [];
   for (const type of symmetricTypes) {
-    notes.push(`tla-ts checks the model up to permutations of ${type.name}`);
+    notes.push(
+      type.named === undefined
+        ? `tla-ts checks the model up to permutations of ${type.name}`
+        : `tla-ts checks the model up to permutations of ${type.name}, as its @symmetric tag asks, but ${type.named.at} names ${JSON.stringify(type.named.value)}: a violation that singles ${JSON.stringify(type.named.value)} out may be missed`,
+    );
   }
   const symmetric = symmetricTypes.map((type) => type.values);
   const useTlcSymmetry = canUseTlcSymmetry && symmetric.length > 0;
