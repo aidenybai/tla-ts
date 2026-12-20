@@ -2674,5 +2674,9 @@
   "@formkit/tempo": {
     "downloads": 609816,
     "stars": 2590
+  },
+  "@thi.ng/geom-accel": {
+    "downloads": 7541,
+    "stars": 3845
   }
 }
