@@ -2574,5 +2574,37 @@
   "@github/relative-time-element": {
     "downloads": 1384812,
     "stars": 4075
+  },
+  "react-currency-input-field": {
+    "downloads": 4874356,
+    "stars": 805
+  },
+  "@progress/kendo-intl": {
+    "downloads": 1069419,
+    "stars": 17
+  },
+  "finlytic": {
+    "downloads": 146,
+    "stars": 1
+  },
+  "@stdlib/stats-incr-mean": {
+    "downloads": 1665,
+    "stars": 2
+  },
+  "@stdlib/stats-incr-ewmean": {
+    "downloads": 871,
+    "stars": 2
+  },
+  "@antv/x6": {
+    "downloads": 634593,
+    "stars": 6792
+  },
+  "byte-size": {
+    "downloads": 9040272,
+    "stars": 89
+  },
+  "@stdlib/stats-strided-dnanmeanpn": {
+    "downloads": 251,
+    "stars": 0
   }
 }
