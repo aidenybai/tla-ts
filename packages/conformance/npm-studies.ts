@@ -258507,6 +258507,613 @@ const STUDIES_37: NpmStudy[] = [
   },
 ];
 
+const STUDIES_38: NpmStudy[] = [
+  {
+    name: "culori",
+    bundle: "browser",
+    version: "4.0.2",
+    slug: "culori-okhsl-black-nan-channels",
+    file: "src/okhsl/convertOkhslToOklab.js",
+    line: 39,
+    project: "Culori",
+    title: "Fully saturated Okhsl black produced two NaN coordinates in Oklab",
+    summary:
+      '`convertOkhslToOklab({ mode: "okhsl", h: 0, s: 1, l: 0 })` returned `{ mode: "oklab", l: 0, a: NaN, b: NaN }`. Both chromatic coordinates should be zero.',
+    example:
+      "Dragging the lightness slider to zero with saturation still at 100% should yield black. This is a [documented Okhsl input](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/color-spaces.md#L312-L320) and the [upstream test](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/test/okhsl.test.js#L43-L52) expects black for exactly this color. Hex formatting hides the problem, but the [Oklab conversion](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L1855) leaves two unusable coordinates for the next color calculation.",
+    cause:
+      "The neutral case covers zero saturation and maximum lightness. At zero lightness the helper divides zero by zero when scaling the maximum chroma. The middle chroma value becomes NaN and carries through the interpolation. The patch returns the same neutral coordinates at both lightness endpoints.",
+    action: "saturatedBlack()",
+    observation: "result",
+    actual: "NaN,NaN",
+    expected: "0,0",
+    invariant: "blackCoordinates",
+    property:
+      "`saturatedBlack` and `neutralBlack` convert zero-lightness Okhsl colors at full and zero saturation. `blackCoordinates` requires both Oklab chromatic coordinates to equal zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <saturatedBlack>\n/\\ tested = TRUE\n/\\ result = "NaN,NaN"\n/\\ expected = "0,0"',
+    states: 2,
+    model:
+      'import convertOkhslToOklab from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const saturatedBlack = () => {\n  tested = true;\n  const c = convertOkhslToOklab({ mode: "okhsl", h: 0, s: 1, l: 0 });\n  result = String(c.a) + "," + String(c.b);\n  expected = "0,0";\n};\n\nexport const neutralBlack = () => {\n  tested = true;\n  const c = convertOkhslToOklab({ mode: "okhsl", h: 0, s: 0, l: 0 });\n  result = String(c.a) + "," + String(c.b);\n  expected = "0,0";\n};\n\nexport const blackCoordinates = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/okhsl/convertOkhslToOklab.js b/src/okhsl/convertOkhslToOklab.js\nindex 273613d..b2cd1d9 100644\n--- a/src/okhsl/convertOkhslToOklab.js\n+++ b/src/okhsl/convertOkhslToOklab.js\n@@ -36,7 +36,7 @@ export default function convertOkhslToOklab(hsl) {\n \t\tret.alpha = hsl.alpha;\n \t}\n \n-\tif (!s || l === 1) {\n+\tif (!s || l === 0 || l === 1) {\n \t\tret.a = ret.b = 0;\n \t\treturn ret;\n \t}\n",
+  },
+  {
+    name: "pixi.js",
+    bundle: "browser",
+    version: "8.24.0",
+    slug: "pixijs-triangle-first-vertex-winding",
+    file: "src/maths/shapes/Triangle.ts",
+    line: 168,
+    project: "PixiJS",
+    title: "PixiJS excluded the first triangle vertex in one winding",
+    summary:
+      "`new Triangle(10, 20, 50, 20, 10, 60).contains(10, 20)` returned `false`. Swapping the last two vertices returned `true` for the same corner.",
+    example:
+      "A drawing tool uses a triangular hit area. Clicking the first corner should count in either vertex order. The [containment API](https://github.com/pixijs/pixijs/blob/faa85b9db4656c4cfcca7ad21a2d0049b18ff85b/src/maths/shapes/Triangle.ts#L142-L159) uses barycentric coordinates and supports any triangle shape. [PixiJS PR #12539](https://github.com/pixijs/pixijs/pull/12539) also describes the missed corner.",
+    cause:
+      "At the first vertex both signed edge tests s and t are zero. The final comparison treated their zero sum as negative, so only a negative third edge test accepted that vertex. The patch includes zero in both sign comparisons.",
+    action: "forward()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "cornerIncluded",
+    property:
+      "`forward` and `reversed` check the same first vertex in two windings. `cornerIncluded` requires both orders to include the corner.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <forward>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { Triangle } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const forward = () => {\n  tested = true;\n  result = String(new Triangle(10, 20, 50, 20, 10, 60).contains(10, 20));\n  expected = "true";\n};\n\nexport const reversed = () => {\n  tested = true;\n  result = String(new Triangle(10, 20, 10, 60, 50, 20).contains(10, 20));\n  expected = "true";\n};\n\nexport const cornerIncluded = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/maths/shapes/Triangle.ts b/src/maths/shapes/Triangle.ts\nindex 6efaac3..3873ac6 100644\n--- a/src/maths/shapes/Triangle.ts\n+++ b/src/maths/shapes/Triangle.ts\n@@ -165,7 +165,7 @@ export class Triangle implements ShapePrimitive\n \n         const d = ((this.x3 - this.x2) * (y - this.y2)) - ((this.y3 - this.y2) * (x - this.x2));\n \n-        return d === 0 || (d < 0) === (s + t <= 0);\n+        return d === 0 || (d < 0 ? s + t <= 0 : s + t >= 0);\n     }\n \n     /**\n",
+  },
+  {
+    name: "@stdlib/string-truncate",
+    dependencies: [
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/string-next-grapheme-cluster-break@0.2.2",
+      "@stdlib/string-num-grapheme-clusters@0.2.2",
+    ],
+    bundle: "browser",
+    version: "0.2.3",
+    slug: "stdlib-truncate-custom-ending-width",
+    file: "lib/main.js",
+    line: 96,
+    project: "@stdlib/string-truncate",
+    title: "Truncating a song label dropped the ellipsis after a music note",
+    summary: '`truncate("Melody", 2, "🎵…")` returned `"🎵"` instead of `"🎵…"`.',
+    example:
+      "A playlist can show two characters of a short label. Its custom ending, a music note and an ellipsis, fits exactly. The [length contract](https://github.com/stdlib-js/string-truncate/blob/3876343b01800c51105e141970d92b45035de8ad/lib/main.js#L32-L47) includes the ending, and [upstream examples](https://github.com/stdlib-js/string-truncate/blob/3876343b01800c51105e141970d92b45035de8ad/test/test.js#L193-L209) count emoji as one character. [Issue 17618](https://github.com/stdlib-js/stdlib/issues/17618), [PR 17621](https://github.com/stdlib-js/stdlib/pull/17621) and [PR 17633](https://github.com/stdlib-js/stdlib/pull/17633) discuss truncation of custom endings.",
+    cause:
+      "The function measures the ending in grapheme clusters, then slices it by UTF-16 code units. The two code units of the note consume the whole budget. The patch returns an exact fit unchanged and uses the existing grapheme iterator for shorter cuts when the counts differ.",
+    action: "twoSlots()",
+    observation: "result",
+    actual: "55356,57269",
+    expected: "55356,57269,8230",
+    invariant: "completeEnding",
+    property:
+      "`twoSlots` and `threeSlots` truncate Melody with the same ending. `completeEnding` compares the UTF-16 units of each full result with those of the expected label. The first must contain the note and ellipsis, the second must also start with M.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoSlots>\n/\\ tested = TRUE\n/\\ result = "55356,57269"\n/\\ expected = "55356,57269,8230"',
+    states: 3,
+    model:
+      'import truncate from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (text: string) => {\n  let codes = "";\n  for (let i = 0; i < text.length; i++) {\n    codes += (i ? "," : "") + text.charCodeAt(i);\n  }\n  return codes;\n};\n\nexport const twoSlots = () => {\n  tested = true;\n  result = units(truncate("Melody", 2, "🎵…"));\n  expected = units("🎵…");\n};\n\nexport const threeSlots = () => {\n  tested = true;\n  result = units(truncate("Melody", 3, "🎵…"));\n  expected = units("M🎵…");\n};\n\nexport const completeEnding = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 892ab68..9887def 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -93,7 +93,16 @@ function truncate( str, len, ending ) {\n \t\treturn str;\n \t}\n \tif ( len - endingLength <= 0 ) {\n-\t\treturn ending.slice( 0, len );\n+\t\tif ( len === endingLength ) {\n+\t\t\treturn ending;\n+\t\t}\n+\t\tif ( ending.length === endingLength ) {\n+\t\t\treturn ending.slice( 0, len );\n+\t\t}\n+\t\tfor ( nVisual = 0; nVisual < len; nVisual++ ) {\n+\t\t\tfromIndex = nextGraphemeClusterBreak( ending, fromIndex );\n+\t\t}\n+\t\treturn ending.slice( 0, fromIndex );\n \t}\n \tnVisual = 0;\n \twhile ( nVisual < len - endingLength ) {\n",
+  },
+  {
+    name: "@thi.ng/matrices",
+    dependencies: ["@thi.ng/vectors@8.7.3", "@thi.ng/math@5.15.18"],
+    bundle: "browser",
+    version: "3.0.57",
+    slug: "thi-ng-alignmentquat-opposite-directions",
+    file: "packages/matrices/src/alignment-quat.ts",
+    line: 28,
+    project: "@thi.ng/matrices",
+    title: "alignmentQuat collapsed a direction during a half turn",
+    summary:
+      "`alignmentQuat([1, 0, 0], [-1, 0, 0])` returned `[0, -0, 0, 6.123233995736766e-17]`. Applying this quaternion to the starting vector gave a rounded X coordinate of `0` instead of `-1`.",
+    example:
+      "An arrow pointing right needs to turn left. The [alignmentQuat documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/matrices/src/alignment-quat.ts#L9-L22) promises a rotation from the first direction to the second. A half turn can use several axes, but the rotated arrow must point left and retain its length.",
+    cause:
+      "The cross product of opposite vectors is zero, leaving the half turn without a rotation axis. When the cross product is zero within floating-point precision and the dot product is negative, the patch chooses a nonzero axis perpendicular to the starting direction. Very short vectors and nearly opposite directions can still give the wrong rotation.",
+    action: "reverseArrow()",
+    observation: "result",
+    actual: "0",
+    expected: "-1",
+    invariant: "arrowPointsAtTarget",
+    property:
+      "`reverseArrow` and `keepArrow` request opposite and unchanged directions. `arrowPointsAtTarget` checks the rounded X coordinate of the rotated unit X vector using the [quaternion rotation formula](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/matrices/src/mulv.ts#L108-L121).",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <reverseArrow>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "-1"',
+    states: 3,
+    model:
+      'import { alignmentQuat } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const reverseArrow = () => {\n  tested = true;\n  const q = alignmentQuat([1, 0, 0], [-1, 0, 0]);\n  result = String(Math.round(q[3] * q[3] + q[0] * q[0] - q[1] * q[1] - q[2] * q[2]));\n  expected = "-1";\n};\n\nexport const keepArrow = () => {\n  tested = true;\n  const q = alignmentQuat([1, 0, 0], [1, 0, 0]);\n  result = String(Math.round(q[3] * q[3] + q[0] * q[0] - q[1] * q[1] - q[2] * q[2]));\n  expected = "1";\n};\n\nexport const arrowPointsAtTarget = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/matrices/src/alignment-quat.ts b/packages/matrices/src/alignment-quat.ts\nindex d9b4144..e9880e6 100644\n--- a/packages/matrices/src/alignment-quat.ts\n+++ b/packages/matrices/src/alignment-quat.ts\n@@ -25,5 +25,15 @@ export const alignmentQuat = (\n \t\tto = normalize3([], to);\n \t}\n \tconst axis = cross3([], from, to);\n-\treturn quatFromAxisAngle(axis, Math.atan2(mag3(axis), dot3(from, to)));\n+\tconst len = mag3(axis);\n+\tconst dot = dot3(from, to);\n+\tif (len < Number.EPSILON * 4 && dot < 0) {\n+\t\t// Opposite directions need a perpendicular axis for the half turn.\n+\t\tconst [x, y, z] = from;\n+\t\treturn quatFromAxisAngle(\n+\t\t\tMath.abs(x) > Math.abs(z) ? [-y, x, 0] : [0, -z, y],\n+\t\t\tMath.PI\n+\t\t);\n+\t}\n+\treturn quatFromAxisAngle(axis, Math.atan2(len, dot));\n };\n",
+  },
+  {
+    name: "@thi.ng/vectors",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "8.7.3",
+    slug: "thi-ng-angle-between-identical-diagonals",
+    file: "packages/vectors/src/angle-between.ts",
+    line: 24,
+    project: "@thi.ng/vectors",
+    title: "angleBetween3 returned NaN for identical diagonal directions",
+    summary: "`angleBetween3([1, 1, 1], [1, 1, 1])` returned `NaN` instead of `0`.",
+    example:
+      "A camera looks along the diagonal of a cube. Aiming at the same corner again should require zero rotation. The [orientation API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/vectors/README.md#L589-L593) lists the 3D angle operation and its [typed signature](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/vectors/src/angle-between.ts#L17-L26) enables normalization by default. Both inputs are nonzero vectors.",
+    cause:
+      "The product of the two rounded lengths is 2.9999999999999996. Dividing the dot product of 3 by this value gives 1.0000000000000002, outside the domain of inverse cosine. The patch bounds the cosine to the interval from -1 to 1 before computing the angle.",
+    action: "diagonal()",
+    observation: "result",
+    actual: "NaN",
+    expected: "0",
+    invariant: "noTurn",
+    property:
+      '`diagonal` and `alongX` compare a nonzero direction to itself. `noTurn` requires the string form of the returned angle to equal `"0"` in both cases.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <diagonal>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { angleBetween3 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const diagonal = () => {\n  tested = true;\n  result = String(angleBetween3([1, 1, 1], [1, 1, 1]));\n  expected = "0";\n};\n\nexport const alongX = () => {\n  tested = true;\n  result = String(angleBetween3([1, 0, 0], [1, 0, 0]));\n  expected = "0";\n};\n\nexport const noTurn = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vectors/src/angle-between.ts b/packages/vectors/src/angle-between.ts\nindex aacc354..0007705 100644\n--- a/packages/vectors/src/angle-between.ts\n+++ b/packages/vectors/src/angle-between.ts\n@@ -21,6 +21,7 @@ export const angleBetween3 = (\n \tabsInner = false\n ) => {\n \tconst dp = dot3(a, b);\n-\tconst t = Math.acos(normalize ? dp / (mag3(a) * mag3(b)) : dp);\n+\tconst cosine = normalize ? dp / (mag3(a) * mag3(b)) : dp;\n+\tconst t = Math.acos(Math.max(-1, Math.min(1, cosine)));\n \treturn absInner ? absInnerAngle(t) : t;\n };\n",
+  },
+  {
+    name: "@thi.ng/geom-closest-point",
+    dependencies: ["@thi.ng/vectors@8.7.3", "@thi.ng/math@5.15.18"],
+    bundle: "browser",
+    entry: "packages/geom-closest-point/src/box.ts",
+    version: "2.1.226",
+    slug: "thi-ng-closest-rectangle-snap-to-corner",
+    file: "packages/geom-closest-point/src/box.ts",
+    line: 60,
+    project: "@thi.ng/geom-closest-point",
+    title: "The nearest point on a rectangle jumped to a farther corner",
+    summary:
+      "`closestPointRect([15, 1], [0, 0], [10, 10])` returned `[10, 0]`. The nearest point is `[10, 1]`.",
+    example:
+      "Snapping a cursor to the right edge of a square should preserve its height when the cursor is level with that edge. The [rectangle helper](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-closest-point/README.md#L95-L107) implements the [closest boundary point operation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/closest-point.ts#L36-L58) for [minimum and maximum corners](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/closest-point.ts#L146-L147). Here the squared distance to the corner is 26, while the edge is just 25 squared units away.",
+    cause:
+      "The helper ranks infinite lines by absolute distance. The bottom line wins even though the perpendicular projection falls beyond its endpoint. The patch compares signed gaps to both bounds on each axis. An exterior axis always wins over an interior one, and clamping the remaining coordinates gives the closest point on a rectangle or box.",
+    action: "farCursor()",
+    observation: "result",
+    actual: "10,0",
+    expected: "10,1",
+    invariant: "sameEdgePoint",
+    property:
+      "`farCursor` and `nearCursor` place a cursor five units and half a unit to the right of the same edge. `sameEdgePoint` requires both projected coordinates to be 10 and 1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <farCursor>\n/\\ tested = TRUE\n/\\ result = "10,0"\n/\\ expected = "10,1"',
+    states: 2,
+    model:
+      'import { closestPointRect } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const farCursor = () => {\n  tested = true;\n  result = String(closestPointRect([15, 1], [0, 0], [10, 10]).join(","));\n  expected = "10,1";\n};\n\nexport const nearCursor = () => {\n  tested = true;\n  result = String(closestPointRect([10.5, 1], [0, 0], [10, 10]).join(","));\n  expected = "10,1";\n};\n\nexport const sameEdgePoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-closest-point/src/box.ts b/packages/geom-closest-point/src/box.ts\nindex d4fd3eb..20af465 100644\n--- a/packages/geom-closest-point/src/box.ts\n+++ b/packages/geom-closest-point/src/box.ts\n@@ -9,7 +9,7 @@ export const closestPointRect = (\n \tbmax: ReadonlyVec,\n \tout: Vec = []\n ) => {\n-\tconst [minID, minW] = __closestBoxEdge(p, bmin, bmax, 4);\n+\tconst [minID, minW] = __closestBoxEdge(p, bmin, bmax, 2);\n \treturn minID! === 0\n \t\t? setC2(out, minW!, clamp(p[1], bmin[1], bmax[1]))\n \t\t: setC2(out, clamp(p[0], bmin[0], bmax[0]), minW!);\n@@ -21,7 +21,7 @@ export const closestPointAABB = (\n \tbmax: ReadonlyVec,\n \tout: Vec = []\n ) => {\n-\tconst [minID, minW] = __closestBoxEdge(p, bmin, bmax, 6);\n+\tconst [minID, minW] = __closestBoxEdge(p, bmin, bmax, 3);\n \treturn minID! === 0\n \t\t? setC3(\n \t\t\t\tout,\n@@ -55,13 +55,13 @@ const __closestBoxEdge = (\n \tlet minID: number;\n \tlet minW: number;\n \tfor (let i = 0; i < n; i++) {\n-\t\tconst j = i >> 1;\n-\t\tconst w = (i & 1 ? bmax : bmin)[j];\n-\t\tconst d = Math.abs(p[j] - w);\n+\t\tconst lo = p[i] - bmin[i];\n+\t\tconst hi = bmax[i] - p[i];\n+\t\tconst d = Math.min(lo, hi);\n \t\tif (d < minD) {\n \t\t\tminD = d;\n-\t\t\tminID = j;\n-\t\t\tminW = w;\n+\t\t\tminID = i;\n+\t\t\tminW = lo <= hi ? bmin[i] : bmax[i];\n \t\t}\n \t}\n \treturn [minID!, minW!];\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-hsi-round-trip-green",
+    file: "packages/color/src/rgb/rgb-hsi.ts",
+    line: 20,
+    project: "@thi.ng/color",
+    title: "Converting orange to HSI and back changed its green channel",
+    summary:
+      "`Math.round(255 * hsiRgb([], rgbHsi([], [1, 0.2, 0, 1]))[1])` returned `47` instead of `51`.",
+    example:
+      "A palette editor converts a swatch to hue, saturation and intensity and back without edits. The green component falls from 0.2 to about 0.1844. The [conversion table](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/README.md#L78-L100) lists direct RGB and HSI conversion in both directions. This example uses the same RGB encoding throughout. The [inverse converter](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/hsi/hsi-rgb.ts#L6-L30) reconstructs RGB using six linear hue sectors.",
+    cause:
+      "`rgbHsi` computes a geometric angle with atan2, while `hsiRgb` treats each sixth of a turn as a linear ratio of channel differences. Those definitions disagree between sector boundaries and midpoints. The patch uses the dominant channel and the RGB range to calculate the matching sector and fraction. Saturation and intensity are unchanged.",
+    action: "orangeSwatch()",
+    observation: "result",
+    actual: "47",
+    expected: "51",
+    invariant: "greenSurvives",
+    property:
+      "`orangeSwatch` and `greenSwatch` convert RGB colors with the same green component to HSI and back. `greenSurvives` requires the recovered green value on a 0–255 scale to round to 51.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <orangeSwatch>\n/\\ tested = TRUE\n/\\ result = "47"\n/\\ expected = "51"',
+    states: 2,
+    model:
+      'import { rgbHsi, hsiRgb } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const orangeSwatch = () => {\n  tested = true;\n  const hsi = rgbHsi([], [1, 0.2, 0, 1]);\n  result = String(Math.round(255 * hsiRgb([], hsi)[1]));\n  expected = "51";\n};\n\nexport const greenSwatch = () => {\n  tested = true;\n  const hsi = rgbHsi([], [0, 0.2, 0, 1]);\n  result = String(Math.round(255 * hsiRgb([], hsi)[1]));\n  expected = "51";\n};\n\nexport const greenSurvives = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/color/src/rgb/rgb-hsi.ts b/packages/color/src/rgb/rgb-hsi.ts\nindex 1a9c0a2..0865c31 100644\n--- a/packages/color/src/rgb/rgb-hsi.ts\n+++ b/packages/color/src/rgb/rgb-hsi.ts\n@@ -1,24 +1,25 @@\n // SPDX-License-Identifier: Apache-2.0\n-import { atan2Abs } from "@thi.ng/math/angle";\n-import { SQRT3, TAU, THIRD } from "@thi.ng/math/api";\n+import { THIRD } from "@thi.ng/math/api";\n import { setC3 } from "@thi.ng/vectors/setc";\n import type { ColorOp } from "../api.js";\n import { clamp } from "../clamp.js";\n \n // https://en.wikipedia.org/wiki/HSL_and_HSV#Hue_and_chroma\n \n-const SQRT32 = SQRT3 / 2;\n-\n export const rgbHsi: ColorOp = (out, src) => {\n \tout = clamp(out || src, src);\n \tconst { 0: r, 1: g, 2: b } = out;\n \tconst i = THIRD * (r + g + b);\n-\treturn i < 1e-6 || (r === g && r === b)\n-\t\t? setC3(out, 0, 0, i)\n-\t\t: setC3(\n-\t\t\t\tout,\n-\t\t\t\tatan2Abs(SQRT32 * (g - b), 0.5 * (2 * r - g - b)) / TAU,\n-\t\t\t\t1 - Math.min(r, g, b) / i,\n-\t\t\t\ti\n-\t\t\t);\n+\tif (i < 1e-6 || (r === g && r === b)) return setC3(out, 0, 0, i);\n+\tconst min = Math.min(r, g, b);\n+\tconst max = Math.max(r, g, b);\n+\tconst c = max - min;\n+\t// Match the six hue sectors used by hsiRgb.\n+\tconst h =\n+\t\tmax === r\n+\t\t\t? (g - b) / c + (g < b ? 6 : 0)\n+\t\t\t: max === g\n+\t\t\t\t? (b - r) / c + 2\n+\t\t\t\t: (r - g) / c + 4;\n+\treturn setC3(out, h / 6, 1 - min / i, i);\n };\n',
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    entry: "packages/color/src/oklab/oklab-rgb.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-oklab-rgb-in-place-green",
+    file: "packages/color/src/oklab/oklab-rgb.ts",
+    line: 27,
+    project: "@thi.ng/color",
+    title: "The Oklab converter left a gray swatch in Oklab when asked for RGB in place",
+    summary:
+      "With `pixel = [0.5, 0, 0, 0.75]`, `oklabRgb(null, pixel)` returned a green channel of `0.125` but left `pixel[1]` at `0`.",
+    example:
+      "A renderer converts neutral Oklab swatches directly in a pixel buffer. The [ColorOp contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/api.ts#L24-L27) requires a null destination to update the source. [oklabRgb](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/oklab/oklab-rgb.ts#L19-L32) instead left the original channels intact, so reading the pixel as linear RGB gave dark red instead of gray.",
+    cause:
+      "The converter destructures the source in its parameter list. It then passes a null destination and a temporary array of cubed cone responses to the matrix helper. The helper writes into that temporary array. The patch keeps the source reference and uses it as the destination when the caller supplies null.",
+    action: "nullOutput()",
+    observation: "result",
+    actual: "0",
+    expected: "0.125",
+    invariant: "greenWritten",
+    property:
+      "`nullOutput` and `explicitOutput` convert the same gray swatch using null or the source itself as destination. `greenWritten` checks the green channel in the original array after the call.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nullOutput>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "0.125"',
+    states: 2,
+    model:
+      'import { oklabRgb } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nullOutput = () => {\n  tested = true;\n  const pixel = [0.5, 0, 0, 0.75];\n  oklabRgb(null, pixel);\n  result = String(pixel[1]);\n  expected = "0.125";\n};\n\nexport const explicitOutput = () => {\n  tested = true;\n  const pixel = [0.5, 0, 0, 0.75];\n  oklabRgb(pixel, pixel);\n  result = String(pixel[1]);\n  expected = "0.125";\n};\n\nexport const greenWritten = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/oklab/oklab-rgb.ts b/packages/color/src/oklab/oklab-rgb.ts\nindex 894dfa2..7d66415 100644\n--- a/packages/color/src/oklab/oklab-rgb.ts\n+++ b/packages/color/src/oklab/oklab-rgb.ts\n@@ -23,10 +23,12 @@ const LMS_CONE = [\n  * @param out -\n  * @param src -\n  */\n-export const oklabRgb: ColorOp = (out, { 0: l, 1: a, 2: b, 3: alpha }) =>\n-\t__mulV33(out, LMS_CONE, [\n+export const oklabRgb: ColorOp = (out, src) => {\n+\tconst { 0: l, 1: a, 2: b, 3: alpha } = src;\n+\treturn __mulV33(out || src, LMS_CONE, [\n \t\t(l + 0.3963377774 * a + 0.2158037573 * b) ** 3,\n \t\t(l - 0.1055613458 * a - 0.0638541728 * b) ** 3,\n \t\t(l - 0.0894841775 * a - 1.291485548 * b) ** 3,\n \t\talpha,\n \t]);\n+};\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-oklch-midpoint-hue",
+    file: "packages/color/src/mix.ts",
+    line: 127,
+    project: "@thi.ng/color",
+    title: "An OKLCH gradient took the long way around the hue circle",
+    summary:
+      "`mix([], oklch(0.6, 0.1, 0.875), oklch(0.6, 0.1, 0.125), 0.5)[2]` returned `0.5`. The midpoint on the shorter arc is `0`.",
+    example:
+      "A gradient runs from 315° to 45°. Its midpoint should be 0°, but the swatch at the center has a hue of 180°. [mix](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/mix.ts#L77-L86) promises to interpolate every hue along the shorter arc. [OKLCH](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/oklch/oklch.ts#L36-L51) stores the angle in turns in the third channel.",
+    cause:
+      "`mix` dispatches LCH to a mixer that wraps the third channel. OKLCH falls through to linear interpolation of all four channels. The patch registers OKLCH with the same mixer as LCH.",
+    action: "crossZero()",
+    observation: "result",
+    actual: "0.5",
+    expected: "0",
+    invariant: "midpointHue",
+    property:
+      "`crossZero` mixes two OKLCH colors across zero. `sameHue` changes only lightness at hue zero. `midpointHue` requires the third channel to be zero in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <crossZero>\n/\\ tested = TRUE\n/\\ result = "0.5"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { mix, oklch } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const crossZero = () => {\n  tested = true;\n  result = String(mix([], oklch(0.6, 0.1, 0.875), oklch(0.6, 0.1, 0.125), 0.5)[2]);\n  expected = "0";\n};\n\nexport const sameHue = () => {\n  tested = true;\n  result = String(mix([], oklch(0.5, 0.1, 0), oklch(0.7, 0.1, 0), 0.5)[2]);\n  expected = "0";\n};\n\nexport const midpointHue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/mix.ts b/packages/color/src/mix.ts\nindex 58216e6..fbf89f9 100644\n--- a/packages/color/src/mix.ts\n+++ b/packages/color/src/mix.ts\n@@ -124,6 +124,7 @@ export const mix = defmulti<\n \t\thsl: mixHNNN,\n \t\thsv: mixHNNN,\n \t\tlch: mixNNHN,\n+\t\toklch: mixNNHN,\n \t\t[DEFAULT]: mixN4,\n \t}\n );\n",
+  },
+  {
+    name: "@thi.ng/geom-isec",
+    dependencies: ["@thi.ng/vectors@8.7.3", "@thi.ng/math@5.15.18"],
+    bundle: "browser",
+    entry: "packages/geom-isec/src/circle-circle.ts",
+    version: "4.0.98",
+    slug: "thi-ng-concentric-circles-different-radii",
+    file: "packages/geom-isec/src/circle-circle.ts",
+    line: 34,
+    project: "@thi.ng/geom-isec",
+    title: "Intersection marked concentric circles of different sizes as coincident",
+    summary:
+      "`intersectCircleCircle([3, 4], [3, 4], 2, 5).type` returned `2` (COINCIDENT). The circles share no points, so the type should be `0` (NONE).",
+    example:
+      "The two outlines of a ring have the same center. No point can be both two and five units from that center. The [circle intersection API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-isec/src/circle-circle.ts#L13-L30) takes both radii and distinguishes [coincident circles from no intersection](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-isec/src/api.ts#L4-L11). The separate [overlap test](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-isec/src/circle-circle.ts#L50-L63) answers a different question.",
+    cause:
+      "The function returns COINCIDENT as soon as the center distance is zero within tolerance. The patch checks the radii with the same tolerance before returning COINCIDENT. At a shared center, radii that differ by more than the tolerance give NONE.",
+    action: "nestedRings()",
+    observation: "result",
+    actual: "2",
+    expected: "0",
+    invariant: "outlinesAreSeparate",
+    property:
+      "`nestedRings` places both centers together and `offsetRings` moves one center a unit to the right. `outlinesAreSeparate` requires type 0 for both because the smaller circle stays strictly inside the larger one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nestedRings>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { intersectCircleCircle } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nestedRings = () => {\n  tested = true;\n  result = String(intersectCircleCircle([3, 4], [3, 4], 2, 5).type);\n  expected = "0";\n};\n\nexport const offsetRings = () => {\n  tested = true;\n  result = String(intersectCircleCircle([3, 4], [4, 4], 2, 5).type);\n  expected = "0";\n};\n\nexport const outlinesAreSeparate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-isec/src/circle-circle.ts b/packages/geom-isec/src/circle-circle.ts\nindex b40786c..c5c3f50 100644\n--- a/packages/geom-isec/src/circle-circle.ts\n+++ b/packages/geom-isec/src/circle-circle.ts\n@@ -31,7 +31,7 @@ export const intersectCircleCircle = (\n \tconst delta = sub2([], b, a);\n \tconst d = mag2(delta);\n \tif (eqDelta(d, 0)) {\n-\t\treturn { type: IntersectionType.COINCIDENT };\n+\t\treturn eqDelta(ar, br) ? { type: IntersectionType.COINCIDENT } : NONE;\n \t}\n \tif (d <= ar + br && d >= Math.abs(ar - br)) {\n \t\tar *= ar;\n",
+  },
+  {
+    name: "@thi.ng/matrices",
+    dependencies: ["@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "3.0.57",
+    slug: "thi-ng-mixq-small-rotation-start",
+    file: "packages/matrices/src/mixq.ts",
+    line: 32,
+    project: "@thi.ng/matrices",
+    title: "mixQ started a small rotation at its midpoint",
+    summary:
+      "With `end = [0, 0, 0.0004, Math.sqrt(1 - 0.0004 * 0.0004)]`, `mixQ([], [0, 0, 0, 1], end, 0)[2]` returned `0.0002` instead of `0`.",
+    example:
+      "A camera makes a slight turn around its Z axis. The [mixQ contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/matrices/src/mixq.ts#L8-L25) specifies linear interpolation for nearby orientations. The first frame should preserve the initial orientation. Instead its Z component already matches the halfway frame.",
+    cause:
+      "The small-angle branch assigns both quaternions a weight of 0.5 regardless of the requested time. The patch weights the start by `1 - t` and the end by `t`. Using the end quaternion as the output buffer can still overwrite it before the calculation finishes.",
+    action: "firstFrame()",
+    observation: "result",
+    actual: "0.0002",
+    expected: "0",
+    invariant: "rotationFollowsTime",
+    property:
+      "`firstFrame` and `halfwayFrame` interpolate the same two unit quaternions at 0 and 0.5. `rotationFollowsTime` checks that the Z component equals 0 and 0.0002 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstFrame>\n/\\ tested = TRUE\n/\\ result = "0.0002"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { mixQ } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstFrame = () => {\n  tested = true;\n  const end = [0, 0, 0.0004, Math.sqrt(1 - 0.0004 * 0.0004)];\n  result = String(mixQ([], [0, 0, 0, 1], end, 0)[2]);\n  expected = "0";\n};\n\nexport const halfwayFrame = () => {\n  tested = true;\n  const end = [0, 0, 0.0004, Math.sqrt(1 - 0.0004 * 0.0004)];\n  result = String(mixQ([], [0, 0, 0, 1], end, 0.5)[2]);\n  expected = "0.0002";\n};\n\nexport const rotationFollowsTime = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/matrices/src/mixq.ts b/packages/matrices/src/mixq.ts\nindex 5fe893a..6ff8e1c 100644\n--- a/packages/matrices/src/mixq.ts\n+++ b/packages/matrices/src/mixq.ts\n@@ -29,7 +29,8 @@ export const mixQ = (\n \t\tconst stheta = Math.sqrt(1 - d * d);\n \t\tlet u: number, v: number;\n \t\tif (Math.abs(stheta) < eps) {\n-\t\t\tu = v = 0.5;\n+\t\t\tu = 1 - t;\n+\t\t\tv = t;\n \t\t} else {\n \t\t\tu = Math.sin(theta * (1 - t)) / stheta;\n \t\t\tv = Math.sin(theta * t) / stheta;\n",
+  },
+  {
+    name: "@thi.ng/geom-isec",
+    dependencies: ["@thi.ng/vectors@8.7.3", "@thi.ng/math@5.15.18"],
+    bundle: "browser",
+    entry: "packages/geom-isec/src/plane-plane.ts",
+    version: "4.0.98",
+    slug: "thi-ng-opposite-plane-normals-false-crossing",
+    file: "packages/geom-isec/src/plane-plane.ts",
+    line: 17,
+    project: "@thi.ng/geom-isec",
+    title: "Parallel planes with opposite normals produced a false intersection",
+    summary:
+      "`intersectPlanePlane([1, 0, 0], 2, [-1, 0, 0], 3)` returned an object with type `4` (INTERSECT) and a point of three NaNs. The planes x = 2 and x = -3 require `0` (NONE).",
+    example:
+      "A model has two parallel faces five units apart, with normals pointing outward. The [plane intersection API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-isec/README.md#L41-L49) uses a [normal and offset](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-isec/src/point.ts#L412-L426) for each face. Reversing both the normal and the offset of the second face leaves the face in place. Neither representation admits a shared point.",
+    cause:
+      "The parallel case handles a dot product near 1. Opposite unit normals give -1, so the calculation divides by zero and returns a line with zero direction. The patch also recognizes exactly reversed normals and negates the second offset when comparing planes for coincidence.",
+    action: "oppositeNormals()",
+    observation: "result",
+    actual: "4",
+    expected: "0",
+    invariant: "planesStaySeparate",
+    property:
+      "`oppositeNormals` and `matchingNormals` describe the same two faces. `planesStaySeparate` requires type 0 for both orientations.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oppositeNormals>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { intersectPlanePlane } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oppositeNormals = () => {\n  tested = true;\n  result = String(intersectPlanePlane([1, 0, 0], 2, [-1, 0, 0], 3).type);\n  expected = "0";\n};\n\nexport const matchingNormals = () => {\n  tested = true;\n  result = String(intersectPlanePlane([1, 0, 0], 2, [1, 0, 0], -3).type);\n  expected = "0";\n};\n\nexport const planesStaySeparate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-isec/src/plane-plane.ts b/packages/geom-isec/src/plane-plane.ts\nindex 6b2b33b..ec964c7 100644\n--- a/packages/geom-isec/src/plane-plane.ts\n+++ b/packages/geom-isec/src/plane-plane.ts\n@@ -14,8 +14,10 @@ export const intersectPlanePlane = (\n \twb: number\n ) => {\n \tconst dn = dot3(na, nb);\n-\tif (eqDelta(dn, 1)) {\n-\t\treturn eqDelta(wa, wb) ? { type: IntersectionType.COINCIDENT } : NONE;\n+\tif (eqDelta(dn, 1) || (na[0] === -nb[0] && na[1] === -nb[1] && na[2] === -nb[2])) {\n+\t\treturn eqDelta(wa, dn < 0 ? -wb : wb)\n+\t\t\t? { type: IntersectionType.COINCIDENT }\n+\t\t\t: NONE;\n \t}\n \tconst det = 1 / (1 - dn * dn);\n \tconst da = (wa - wb * dn) * det;\n",
+  },
+  {
+    name: "@thi.ng/geom-splines",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "2.3.98",
+    slug: "thi-ng-quadratic-bounds-constant-coordinate",
+    file: "packages/geom-splines/src/quadratic-bounds.ts",
+    line: 10,
+    project: "@thi.ng/geom-splines",
+    title: "A vertical quadratic curve lost both horizontal bounds",
+    summary:
+      "`quadraticBounds([8, 0], [8, 30], [8, 15])` returned `[[NaN, 0], [NaN, 20]]`. Both x bounds should be 8.",
+    example:
+      "A pen moves vertically past its final position and then turns back. Its furthest reach is y = 20 at t = 2/3. The [bounding rectangle API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bounds.ts#L57-L79) uses the [minimum and maximum from quadraticBounds](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bounds.ts#L175-L179) for this shape. Every point lies at x = 8.",
+    cause:
+      "A control point beyond either endpoint range triggers an extremum calculation on every axis. A constant coordinate makes the derivative equation divide zero by zero. When the first two coordinates coincide, the remaining coordinate change is monotone, so the patch returns the start value as an existing bound on that axis.",
+    action: "turnBack()",
+    observation: "result",
+    actual: "NaN,0,NaN,20",
+    expected: "8,0,8,20",
+    invariant: "boxMatchesCurve",
+    property:
+      "`turnBack` and `straightAhead` keep x fixed and change the height of the control point. `boxMatchesCurve` checks both corners of the returned box.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <turnBack>\n/\\ tested = TRUE\n/\\ result = "NaN,0,NaN,20"\n/\\ expected = "8,0,8,20"',
+    states: 3,
+    model:
+      'import { quadraticBounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const turnBack = () => {\n  tested = true;\n  result = String(quadraticBounds([8, 0], [8, 30], [8, 15]));\n  expected = "8,0,8,20";\n};\n\nexport const straightAhead = () => {\n  tested = true;\n  result = String(quadraticBounds([8, 0], [8, 6], [8, 15]));\n  expected = "8,0,8,15";\n};\n\nexport const boxMatchesCurve = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/geom-splines/src/quadratic-bounds.ts b/packages/geom-splines/src/quadratic-bounds.ts\nindex 29aaa92..76bb7f1 100644\n--- a/packages/geom-splines/src/quadratic-bounds.ts\n+++ b/packages/geom-splines/src/quadratic-bounds.ts\n@@ -7,6 +7,7 @@ import { min } from "@thi.ng/vectors/min";\n \n /** @internal */\n const __solveQuadratic: FnN3 = (a, b, c) => {\n+\tif (a === b) return a;\n \tconst t = clamp01((a - b) / (a - 2.0 * b + c));\n \tconst s = 1 - t;\n \treturn s * s * a + 2.0 * s * t * b + t * t * c;\n',
+  },
+  {
+    name: "@thi.ng/distance",
+    dependencies: ["@thi.ng/vectors@8.7.3", "@thi.ng/math@5.15.18"],
+    bundle: "browser",
+    entry: "packages/distance/src/radial.ts",
+    version: "3.0.54",
+    slug: "thi-ng-radial-position-at-radius",
+    file: "packages/distance/src/radial.ts",
+    line: 88,
+    project: "@thi.ng/distance",
+    title: "Radial excluded points exactly on the search radius",
+    summary:
+      "`radial2([0, 0], 5).includesPosition([3, 4])` returned `false` even though the distance equals the inclusive radius of 5.",
+    example:
+      "A drawing tool selects all vertices within five pixels of the cursor. The [neighborhood contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/distance/src/api.ts#L65-L71) includes a distance equal to the radius. The vertex at (3, 4) is exactly five pixels from (0, 0). [Radial.consider](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/distance/src/radial.ts#L91-L97) accepts it, but checking its position first skips it.",
+    cause:
+      "`Radial.includesPosition` compares the squared distance with the squared radius using `<`. The patch uses `<=` to match `includesDistance` and `consider`.",
+    action: "boundaryVertex()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "includesVertex",
+    property:
+      "`boundaryVertex` checks a point five units away and `interiorVertex` checks a closer point. `includesVertex` requires both results to be true.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <boundaryVertex>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { radial2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const boundaryVertex = () => {\n  tested = true;\n  result = String(radial2([0, 0], 5).includesPosition([3, 4]));\n  expected = "true";\n};\n\nexport const interiorVertex = () => {\n  tested = true;\n  result = String(radial2([0, 0], 5).includesPosition([3, 3]));\n  expected = "true";\n};\n\nexport const includesVertex = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/distance/src/radial.ts b/packages/distance/src/radial.ts\nindex 2029880..ae3e53d 100644\n--- a/packages/distance/src/radial.ts\n+++ b/packages/distance/src/radial.ts\n@@ -85,7 +85,7 @@ export class Radial<D, T>\n \t}\n \n \tincludesPosition(pos: D) {\n-\t\treturn this.dist.metric(this.target, pos) < this._r;\n+\t\treturn this.dist.metric(this.target, pos) <= this._r;\n \t}\n \n \tconsider(pos: D, val: T) {\n",
+  },
+  {
+    name: "@thi.ng/vectors",
+    bundle: "browser",
+    version: "8.7.3",
+    slug: "thi-ng-rotatezs3-lost-height",
+    file: "packages/vectors/src/rotates.ts",
+    line: 8,
+    project: "@thi.ng/vectors",
+    title: "rotateZS3 dropped the height when writing to another vertex",
+    summary:
+      "For `v = [1, 0, 5, 0, 0, 0]`, `rotateZS3(v, v, Math.PI / 2, 3, 0)` wrote `[0, 1, 0]` after rounding at offset 3. A quarter turn around Z should give `[0, 1, 5]`.",
+    example:
+      "A mesh stores two vertices in one array. The [strided vector API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/vectors/README.md#L116-L122) takes separate source and destination indices. The [Z rotation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/vectors/src/rotates.ts#L5-L22) reads the first vertex and writes the second. Both vertices should be at the same height, just as they are when the destination uses a separate array.",
+    cause:
+      "The rotation helper skips copying the source whenever the arrays are identical, even when the offsets differ. It then writes only the two rotating coordinates. The patch saves those coordinates first and transfers the remaining coordinate to its destination for each 3D rotation.",
+    action: "sharedArray()",
+    observation: "result",
+    actual: "0,1,0",
+    expected: "0,1,5",
+    invariant: "vertexPreserved",
+    property:
+      "`sharedArray` and `separateArrays` rotate the same vertex by a quarter turn. `vertexPreserved` checks the rounded X and Y coordinates and the exact height at the destination.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sharedArray>\n/\\ tested = TRUE\n/\\ result = "0,1,0"\n/\\ expected = "0,1,5"',
+    states: 2,
+    model:
+      'import { rotateZS3 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sharedArray = () => {\n  tested = true;\n  const v = [1, 0, 5, 0, 0, 0];\n  const rotated = rotateZS3(v, v, Math.PI / 2, 3, 0);\n  result = [Math.round(rotated[3]), Math.round(rotated[4]), rotated[5]].join(",");\n  expected = "0,1,5";\n};\n\nexport const separateArrays = () => {\n  tested = true;\n  const v = [1, 0, 5, 0, 0, 0];\n  const rotated = rotateZS3([1, 0, 5, 0, 0, 0], v, Math.PI / 2, 3, 0);\n  result = [Math.round(rotated[3]), Math.round(rotated[4]), rotated[5]].join(",");\n  expected = "0,1,5";\n};\n\nexport const vertexPreserved = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/vectors/src/rotates.ts b/packages/vectors/src/rotates.ts\nindex 40bad32..fc877b1 100644\n--- a/packages/vectors/src/rotates.ts\n+++ b/packages/vectors/src/rotates.ts\n@@ -1,22 +1,22 @@\n // SPDX-License-Identifier: Apache-2.0\n-import type { VecOpSV, VecOpSVN } from "./api.js";\n-import { setS2, setS3 } from "./sets.js";\n+import type { VecOpSVN } from "./api.js";\n \n const _rotate =\n-\t(set: VecOpSV, u: number, v: number): VecOpSVN =>\n+\t(u: number, v: number, w?: number): VecOpSVN =>\n \t(out, a, theta, io = 0, ia = 0, so = 1, sa = 1) => {\n-\t\tout ? out !== a && set(out, a, io, ia, so, sa) : (out = a);\n+\t\t!out && (out = a);\n \t\tconst s = Math.sin(theta);\n \t\tconst c = Math.cos(theta);\n \t\tconst x = a[ia + u * sa];\n \t\tconst y = a[ia + v * sa];\n+\t\tif (w !== undefined) out[io + w * so] = a[ia + w * sa];\n \t\tout[io + u * so] = x * c - y * s;\n \t\tout[io + v * so] = x * s + y * c;\n \t\treturn out;\n \t};\n \n-export const rotateS2 = _rotate(setS2, 0, 1);\n+export const rotateS2 = _rotate(0, 1);\n \n-export const rotateXS3 = _rotate(setS3, 1, 2);\n-export const rotateYS3 = _rotate(setS3, 2, 0);\n-export const rotateZS3 = _rotate(setS3, 0, 1);\n+export const rotateXS3 = _rotate(1, 2, 0);\n+export const rotateYS3 = _rotate(2, 0, 1);\n+export const rotateZS3 = _rotate(0, 1, 2);\n',
+  },
+  {
+    name: "@thi.ng/strings",
+    bundle: "browser",
+    version: "3.12.12",
+    slug: "thi-ng-strings-indent-wrap-width",
+    file: "packages/strings/src/word-wrap.ts",
+    line: 21,
+    project: "@thi.ng/strings",
+    title: "An indented label exceeded the hard wrap width",
+    summary:
+      '`wordWrap(" AB C", { width: 4, hard: true })` returned `" AB C"` on one line instead of `" AB\\nC"`.',
+    example:
+      "An indented row in a four-column display has space for the indent and the code AB. Adding a space and C would take five columns. The [hard wrapping options](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/api.ts#L14-L36) specify the line width, and [wordWrap](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/word-wrap.ts#L171-L179) returns the wrapped text.",
+    cause:
+      "The initial space creates an empty first word. Joining the next word inserts a space, but the length counter adds a separator only when the previous width is positive. The patch counts a separator whenever the line already contains a word, including an empty one.",
+    action: "fourColumns()",
+    observation: "result",
+    actual: " AB C",
+    expected: " AB|C",
+    invariant: "labelFits",
+    property:
+      "`fourColumns` and `fiveColumns` call wordWrap with the same indented label and mark line breaks with `|`. `labelFits` requires C to move to the next line at width four and stay on the first line at width five.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fourColumns>\n/\\ tested = TRUE\n/\\ result = " AB C"\n/\\ expected = " AB|C"',
+    states: 3,
+    model:
+      'import { wordWrap } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fourColumns = () => {\n  tested = true;\n  result = wordWrap(" AB C", { width: 4, hard: true }).split("\\n").join("|");\n  expected = " AB|C";\n};\n\nexport const fiveColumns = () => {\n  tested = true;\n  result = wordWrap(" AB C", { width: 5, hard: true }).split("\\n").join("|");\n  expected = " AB C";\n};\n\nexport const labelFits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/strings/src/word-wrap.ts b/packages/strings/src/word-wrap.ts\nindex 26ec9a6..5573e4e 100644\n--- a/packages/strings/src/word-wrap.ts\n+++ b/packages/strings/src/word-wrap.ts\n@@ -17,8 +17,8 @@ export class Line {\n \t}\n \n \tadd(word: string, n = word.length) {\n+\t\tthis.n += n + ~~(this.w.length > 0);\n \t\tthis.w.push(word);\n-\t\tthis.n += n + ~~(this.n > 0);\n \t\treturn this;\n \t}\n \n",
+  },
+  {
+    name: "@thi.ng/text-canvas",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/text-format@2.2.69",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/text-canvas/src/index.ts",
+    version: "3.0.132",
+    slug: "thi-ng-text-canvas-box-bottom-frame",
+    file: "packages/text-canvas/src/text.ts",
+    line: 143,
+    project: "@thi.ng/text-canvas",
+    title: "Text in a padded box overwrote the bottom border",
+    summary:
+      'On a 6 by 5 canvas, `textBox(box, 0, 0, 6, 5, "One\\nTwo\\nTri", { padding: [0, 1] })` left `+Tri-+` on the last row instead of `+----+`.',
+    example:
+      "A five-row status box reserves two rows for the frame and two for padding. That leaves room for one line. The [textBox contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/text.ts#L97-L120) includes both the frame and padding in the height. The second line filled the lower padding and the third replaced part of the frame.",
+    cause:
+      "The clip region starts below the top padding, but the fixed height calculation subtracts only the two frame rows. The patch subtracts both padding rows as well, leaving the automatic height calculation unchanged.",
+    action: "paddedBox()",
+    observation: "result",
+    actual: "+Tri-+",
+    expected: "+----+",
+    invariant: "bottomFrameIntact",
+    property:
+      "`paddedBox` and `plainBox` draw the same three labels with and without vertical padding. `bottomFrameIntact` requires the last row of each box to retain the ASCII frame.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <paddedBox>\n/\\ tested = TRUE\n/\\ result = "+Tri-+"\n/\\ expected = "+----+"',
+    states: 2,
+    model:
+      'import { canvas, textBox, formatCanvas } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const paddedBox = () => {\n  tested = true;\n  const box = canvas(6, 5);\n  textBox(box, 0, 0, 6, 5, "One\\nTwo\\nTri", { padding: [0, 1] });\n  result = formatCanvas(box).split("\\n")[4];\n  expected = "+----+";\n};\n\nexport const plainBox = () => {\n  tested = true;\n  const box = canvas(6, 5);\n  textBox(box, 0, 0, 6, 5, "One\\nTwo\\nTri", { padding: [0, 0] });\n  result = formatCanvas(box).split("\\n")[4];\n  expected = "+----+";\n};\n\nexport const bottomFrameIntact = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/text-canvas/src/text.ts b/packages/text-canvas/src/text.ts\nindex cdf8ec7..a2fe2f5 100644\n--- a/packages/text-canvas/src/text.ts\n+++ b/packages/text-canvas/src/text.ts\n@@ -140,7 +140,7 @@ export const textBox = (\n \t\tinnerH = lines.length + 2;\n \t\theight = innerH + 2 * padY;\n \t} else {\n-\t\tinnerH = clamp0(height - 2);\n+\t\tinnerH = clamp0(height - 2 - 2 * padY);\n \t}\n \tstrokeRect(canvas, x, y, width, height);\n \tfillRect(canvas, x + 1, y + 1, width - 2, height - 2, " ");\n',
+  },
+  {
+    name: "@thi.ng/matrices",
+    dependencies: ["@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "3.0.57",
+    slug: "thi-ng-unproject-changed-depth",
+    file: "packages/matrices/src/project.ts",
+    line: 78,
+    project: "@thi.ng/matrices",
+    title: "unproject moved a projected point to another depth",
+    summary:
+      "With identity matrix `m` and `view = [320, 0, 0, -240, 320, 240]`, `unproject([], m, view, project3([], m, view, [0, 0, 0]), true)` returned `[0, 0, -1]` instead of `[0, 0, 0]`.",
+    example:
+      "An editor draws a handle at the center of a 640 by 480 viewport. Using the click coordinates and the handle's projected depth should recover its 3D position. The [unproject documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/matrices/src/project.ts#L41-L63) calls it the reverse of `project3`. The [original project3 discussion](https://github.com/thi-ng/umbrella/issues/205) describes projecting 3D points without supplying a fourth component. At depth zero, reversing that projection puts the handle on the near plane.",
+    cause:
+      "`project3` transforms X and Y through the viewport and retains Z after perspective division. `unproject` assumes an extra depth conversion took place and applies `2 * z - 1`. The patch passes the projected Z directly to the inverse matrix.",
+    action: "centerPoint()",
+    observation: "result",
+    actual: "0,0,-1",
+    expected: "0,0,0",
+    invariant: "positionSurvives",
+    property:
+      "`centerPoint` and `farPoint` project points at depths 0 and 1 and invert both matrices with `unproject`. `positionSurvives` compares all three recovered coordinates with the input.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <centerPoint>\n/\\ tested = TRUE\n/\\ result = "0,0,-1"\n/\\ expected = "0,0,0"',
+    states: 3,
+    model:
+      'import { project3, unproject } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const centerPoint = () => {\n  tested = true;\n  const m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];\n  const view = [320, 0, 0, -240, 320, 240];\n  const screen = project3([], m, view, [0, 0, 0]);\n  result = unproject([], m, view, screen, true).join(",");\n  expected = "0,0,0";\n};\n\nexport const farPoint = () => {\n  tested = true;\n  const m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];\n  const view = [320, 0, 0, -240, 320, 240];\n  const screen = project3([], m, view, [0, 0, 1]);\n  result = unproject([], m, view, screen, true).join(",");\n  expected = "0,0,1";\n};\n\nexport const positionSurvives = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/matrices/src/project.ts b/packages/matrices/src/project.ts\nindex e059e7f..d9910c8 100644\n--- a/packages/matrices/src/project.ts\n+++ b/packages/matrices/src/project.ts\n@@ -75,5 +75,5 @@ export const unproject = (\n \t\tmvp = _mvp;\n \t\tview = _view;\n \t}\n-\treturn mulV344(out, mvp, mulV23([0, 0, p[2] * 2 - 1], view, p));\n+\treturn mulV344(out, mvp, mulV23([0, 0, p[2]], view, p));\n };\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -258545,6 +259152,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_35,
   ...STUDIES_36,
   ...STUDIES_37,
+  ...STUDIES_38,
   {
     name: "iconv-lite",
     version: "0.7.3",

@@ -2470,5 +2470,29 @@
   "@stdlib/blas-base-drotm": {
     "downloads": 217,
     "stars": 1
+  },
+  "@thi.ng/matrices": {
+    "downloads": 8527,
+    "stars": 3845
+  },
+  "@thi.ng/vectors": {
+    "downloads": 50455,
+    "stars": 3845
+  },
+  "@stdlib/string-truncate": {
+    "downloads": 302,
+    "stars": 3
+  },
+  "@thi.ng/geom-isec": {
+    "downloads": 11303,
+    "stars": 3845
+  },
+  "@thi.ng/geom-closest-point": {
+    "downloads": 11000,
+    "stars": 3845
+  },
+  "@thi.ng/distance": {
+    "downloads": 6853,
+    "stars": 3845
   }
 }
