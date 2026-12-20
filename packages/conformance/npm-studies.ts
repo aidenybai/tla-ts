@@ -259872,6 +259872,350 @@ const STUDIES_40: NpmStudy[] = [
   },
 ];
 
+const STUDIES_41: NpmStudy[] = [
+  {
+    name: "es-toolkit",
+    bundle: "browser",
+    version: "1.54.0",
+    slug: "es-toolkit-camelcase-final-sigma",
+    file: "src/compat/string/camelCase.ts",
+    line: 31,
+    project: "es-toolkit",
+    title: "Camel case used the wrong lowercase sigma at the end of a short word",
+    summary:
+      '`camelCase("Lesson ΩΣ")` from `es-toolkit/compat` returned `"lessonΩσ"` instead of `"lessonΩς"`.',
+    example:
+      "A vocabulary app previews [camel case labels](https://github.com/toss/es-toolkit/blob/d1d1a4e964e087425f386ea04ebebfc6e034c775/docs/compat/reference/string/camelCase.md#L19-L30) for lessons on Greek words. The [compatibility tests](https://github.com/toss/es-toolkit/blob/d1d1a4e964e087425f386ea04ebebfc6e034c775/src/compat/string/camelCase.spec.ts#L48-L52) require the same treatment of non-Latin strings as Lodash. Lodash lowercases ΩΣ as a word, keeping the [Unicode final sigma](https://www.unicode.org/Public/UCD/latest/ucd/SpecialCasing.txt) when the initial is capitalized again. The related [upstream capitalization fix](https://github.com/toss/es-toolkit/pull/2199) concerned the separate `capitalize` export.",
+    cause:
+      "For each subsequent word the function passed the first letter and the rest through separate case conversions. Lowercasing Σ alone removed the preceding letter it needs for the final form. The patch lowercases each complete word and then uppercases its first code point as it appends the word.",
+    action: "shortWord()",
+    observation: "result",
+    actual: "[108,101,115,115,111,110,937,963]",
+    expected: "[108,101,115,115,111,110,937,962]",
+    invariant: "finalSigma",
+    property:
+      "`shortWord` and `longWord` format two lesson labels. `finalSigma` checks the complete converted strings including the last letter. In the longer word there is still a letter before Σ after removing the initial. The model stores the full strings as lists of Unicode code points in JSON.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortWord>\n/\\ tested = TRUE\n/\\ result = "[108,101,115,115,111,110,937,963]"\n/\\ expected = "[108,101,115,115,111,110,937,962]"',
+    states: 3,
+    model:
+      'import { camelCase } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortWord = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(camelCase("Lesson ΩΣ"), letter => letter.codePointAt(0)));\n  expected = "[108,101,115,115,111,110,937,962]";\n};\n\nexport const longWord = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(camelCase("Lesson ΣΟΣ"), letter => letter.codePointAt(0)));\n  expected = "[108,101,115,115,111,110,931,959,962]";\n};\n\nexport const finalSigma = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/compat/string/camelCase.ts b/src/compat/string/camelCase.ts\nindex a4b5d48..0b92af6 100644\n--- a/src/compat/string/camelCase.ts\n+++ b/src/compat/string/camelCase.ts\n@@ -1,6 +1,5 @@\n import { deburr } from './deburr.ts';\n import { words } from './words.ts';\n-import { capitalize } from '../../string/capitalize.ts';\n import { normalizeForCase } from '../_internal/normalizeForCase.ts';\n \n /**\n@@ -26,7 +25,11 @@ export function camelCase(str?: string): string {\n     return '';\n   }\n \n-  const [first, ...rest] = splitWords;\n-\n-  return `${first.toLowerCase()}${rest.map(word => capitalize(word)).join('')}`;\n+  let result = splitWords[0].toLowerCase();\n+  for (let i = 1; i < splitWords.length; i++) {\n+    const word = splitWords[i].toLowerCase();\n+    const firstLength = word.codePointAt(0)! > 0xffff ? 2 : 1;\n+    result += word.slice(0, firstLength).toUpperCase() + word.slice(firstLength);\n+  }\n+  return result;\n }\n",
+  },
+  {
+    name: "@fxts/core",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.1.0",
+    slug: "fxts-join-dropped-leading-label",
+    file: "src/join.ts",
+    line: 14,
+    project: "FxTS",
+    title: "join dropped the separator after a blank first label",
+    summary: '`join("|", ["", "East", "West"])` returned `"East|West"` instead of `"|East|West"`.',
+    example:
+      "A chart has three columns and leaves the first heading blank. [Joining all headings with a separator](https://github.com/marpple/FxTS/blob/08be69be55617a023524c5ed561aaf9aa2c0b89f/src/join.ts#L39-L45) should preserve the empty position. Losing the first separator makes the remaining two headings look like a complete list.",
+    cause:
+      "The reducer checks whether the accumulated text is empty to decide when to insert a separator. That text can still be empty after a label. The patch uses the element index to omit the separator only before the first label.",
+    action: "blankHeading()",
+    observation: "result",
+    actual: "East|West",
+    expected: "|East|West",
+    invariant: "preservesColumns",
+    property:
+      "`blankHeading` joins a list with a blank first heading. `namedHeading` supplies a name there. `preservesColumns` checks the exact joined text in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blankHeading>\n/\\ tested = TRUE\n/\\ result = "East|West"\n/\\ expected = "|East|West"',
+    states: 3,
+    model:
+      'import { join } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blankHeading = () => {\n  tested = true;\n  result = join("|", ["", "East", "West"]);\n  expected = "|East|West";\n};\n\nexport const namedHeading = () => {\n  tested = true;\n  result = join("|", ["Date", "East", "West"]);\n  expected = "Date|East|West";\n};\n\nexport const preservesColumns = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/join.ts b/src/join.ts\nindex 5a11f24..b149d1a 100644\n--- a/src/join.ts\n+++ b/src/join.ts\n@@ -10,8 +10,9 @@ type ReturnJoinType<T extends Iterable<unknown> | AsyncIterable<unknown>> =\n     : never;\n \n function sync<A>(sep: string, iterable: Iterable<A>) {\n+  let index = 0;\n   const res = reduce(\n-    (a: string, b) => (a == "" ? `${b}` : `${a}${sep}${b}`),\n+    (a: string, b) => (index++ === 0 ? `${b}` : `${a}${sep}${b}`),\n     "",\n     iterable,\n   );\n',
+  },
+  {
+    name: "@fxts/core",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.1.0",
+    slug: "fxts-take-skipped-implicit-yields",
+    file: "src/Lazy/take.ts",
+    line: 9,
+    project: "FxTS",
+    title: "take stopped at the first item when its iterator omitted done",
+    summary:
+      "For a ticket queue yielding `{ value: 12 }`, `{ value: 15 }` and `{ value: 18 }` before signaling completion, `Array.from(take(2, tickets))` returned `[]` instead of `[12,15]`.",
+    example:
+      "A queue exposes ticket numbers through the [standard iteration protocol](https://github.com/marpple/FxTS/blob/08be69be55617a023524c5ed561aaf9aa2c0b89f/README.md#L13). Its iterator sets `done: true` at the end and omits the [optional done property](https://github.com/microsoft/TypeScript/blob/5be33469d551655d878876faa9e30aa3b49f8ee9/src/lib/es2015.iterable.d.ts#L11-L19) on ordinary items. A display asks for the [first two tickets](https://github.com/marpple/FxTS/blob/08be69be55617a023524c5ed561aaf9aa2c0b89f/src/Lazy/take.ts#L31-L39) and shows an empty queue.",
+    cause:
+      "The loop requires `done` to equal `false` exactly. When the property is absent, the loop ends immediately. The patch keeps reading until the iterator signals completion or the requested number of items has been yielded.",
+    action: "queueTickets()",
+    observation: "result",
+    actual: "[]",
+    expected: "[12,15]",
+    invariant: "firstTwoTickets",
+    property:
+      "`queueTickets` takes two items from a finite iterable that omits `done` on yields. `arrayTickets` uses the same numbers in an array. `firstTwoTickets` checks that both display 12 followed by 15.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <queueTickets>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "[12,15]"',
+    states: 2,
+    model:
+      'import { take } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const queueTickets = () => {\n  const tickets: Iterable<number> = {\n    [Symbol.iterator]() {\n      const ids = [12, 15, 18];\n      let i = 0;\n      return {\n        next() {\n          return i < ids.length ? { value: ids[i++] } : { done: true, value: undefined };\n        }\n      };\n    }\n  };\n  tested = true;\n  result = JSON.stringify(Array.from(take(2, tickets)));\n  expected = "[12,15]";\n};\n\nexport const arrayTickets = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(take(2, [12, 15, 18])));\n  expected = "[12,15]";\n};\n\nexport const firstTwoTickets = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/Lazy/take.ts b/src/Lazy/take.ts\nindex c14c719..f08b8b3 100644\n--- a/src/Lazy/take.ts\n+++ b/src/Lazy/take.ts\n@@ -6,7 +6,7 @@ import type { Concurrent, ConcurrentArg } from "./concurrent";\n function* sync<A>(length: number, iterable: Iterable<A>): IterableIterator<A> {\n   const iterator = iterable[Symbol.iterator]();\n   let cur = null;\n-  while (length-- > 0 && (cur = iterator.next()).done === false) {\n+  while (length-- > 0 && !(cur = iterator.next()).done) {\n     yield cur.value;\n   }\n }\n',
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-flatten-with-zero-marks",
+    file: "packages/transducers/src/flatten-with.ts",
+    line: 62,
+    project: "@thi.ng/transducers",
+    title: "flattenWith inserted a zero into a row of stars",
+    summary:
+      'With `stars = x => typeof x === "number" ? "*".repeat(x) : null`, `[...flattenWith(stars, [1, 0, 2])].join("")` returned `"*0**"` instead of `"***"`.',
+    example:
+      "A display uses one star per point. The [flattenWith contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/flatten-with.ts#L12-L21) expands each iterable returned by the callback. A score of zero produces an empty string with no characters to emit. The original score appeared between the stars. [Issue 186](https://github.com/thi-ng/umbrella/issues/186) and [its fix](https://github.com/thi-ng/umbrella/pull/223) addressed empty source arguments. Here the input is a nonempty array.",
+    cause:
+      "The recursive step treats any falsy callback result as a request to preserve the original item. The patch limits that fallback to null and undefined so an empty string expands to zero elements.",
+    action: "withZero()",
+    observation: "result",
+    actual: "*0**",
+    expected: "***",
+    invariant: "starsMatchTotal",
+    property:
+      "`withZero` and `withoutZero` expand scores totaling three. `starsMatchTotal` requires exactly three stars in either row.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <withZero>\n/\\ tested = TRUE\n/\\ result = "*0**"\n/\\ expected = "***"',
+    states: 2,
+    model:
+      'import { flattenWith } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withZero = () => {\n  tested = true;\n  const stars = x => typeof x === "number" ? "*".repeat(x) : null;\n  result = [...flattenWith(stars, [1, 0, 2])].join("");\n  expected = "***";\n};\n\nexport const withoutZero = () => {\n  tested = true;\n  const stars = x => typeof x === "number" ? "*".repeat(x) : null;\n  result = [...flattenWith(stars, [1, 2])].join("");\n  expected = "***";\n};\n\nexport const starsMatchTotal = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/flatten-with.ts b/packages/transducers/src/flatten-with.ts\nindex 386964b..9d57966 100644\n--- a/packages/transducers/src/flatten-with.ts\n+++ b/packages/transducers/src/flatten-with.ts\n@@ -59,7 +59,7 @@ export function flattenWith<A>(\n \t\t\t\tconst reduce = rfn[2];\n \t\t\t\tconst flatten = (acc: any, x: any) => {\n \t\t\t\t\tconst xx = fn(x);\n-\t\t\t\t\tif (xx) {\n+\t\t\t\t\tif (xx != null) {\n \t\t\t\t\t\tfor (const y of xx) {\n \t\t\t\t\t\t\tacc = flatten(acc, y);\n \t\t\t\t\t\t\tif (isReduced(acc)) {\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-group-by-map-boolean-results",
+    file: "packages/transducers/src/group-by-map.ts",
+    line: 24,
+    project: "@thi.ng/transducers",
+    title: "groupByMap stored a wrapper in place of a boolean",
+    summary:
+      "`groupByMap({ key: x => x % 2, group: some(x => x > 4) }, [2, 5, 3]).get(1)` returned `Reduced { value: true }` instead of `true`.",
+    example:
+      "A scoreboard groups scores by parity to display whether each group beat a target of four. The [groupByMap result type](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/group-by-map.ts#L6-L13) maps each key to its [group reducer result](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/api.ts#L131-L134). The [some reducer](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/some.ts#L7-L16) promises a boolean. A strict comparison with true missed the winning odd score of five.",
+    cause:
+      "The map keeps the stop signal as the current value and passes it back into the reducer on later scores. The patch skips subsequent scores for a finished group and unwraps its value before completion. Other groups continue accumulating.",
+    action: "winningGroup()",
+    observation: "result",
+    actual: "[object Object]",
+    expected: "true",
+    invariant: "groupHasBoolean",
+    property:
+      "`winningGroup` reads the odd group and `otherGroup` reads the even group. `groupHasBoolean` checks the text of each result against the expected boolean.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <winningGroup>\n/\\ tested = TRUE\n/\\ result = "[object Object]"\n/\\ expected = "true"',
+    states: 3,
+    model:
+      'import { groupByMap, some } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const winningGroup = () => {\n  tested = true;\n  result = String(groupByMap({ key: x => x % 2, group: some(x => x > 4) }, [2, 5, 3]).get(1));\n  expected = "true";\n};\n\nexport const otherGroup = () => {\n  tested = true;\n  result = String(groupByMap({ key: x => x % 2, group: some(x => x > 4) }, [2, 5, 3]).get(0));\n  expected = "false";\n};\n\nexport const groupHasBoolean = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/group-by-map.ts b/packages/transducers/src/group-by-map.ts\nindex 7c169e9..bf936fb 100644\n--- a/packages/transducers/src/group-by-map.ts\n+++ b/packages/transducers/src/group-by-map.ts\n@@ -2,6 +2,7 @@\n import type { GroupByOpts, Reducer } from "./api.js";\n import { __groupByOpts } from "./internal/group-opts.js";\n import { $$reduce } from "./reduce.js";\n+import { isReduced, unreduced } from "./reduced.js";\n \n export function groupByMap<SRC, KEY, GROUP>(\n \topts?: Partial<GroupByOpts<SRC, KEY, GROUP>>\n@@ -21,18 +22,14 @@ export function groupByMap<SRC, KEY, GROUP>(...args: any[]): any {\n \t\t() => new Map(),\n \t\t(acc) => {\n \t\t\tfor (const k of acc.keys()) {\n-\t\t\t\tacc.set(k, complete(acc.get(k)!));\n+\t\t\t\tacc.set(k, complete(unreduced(acc.get(k)!)));\n \t\t\t}\n \t\t\treturn acc;\n \t\t},\n \t\t(acc, x) => {\n \t\t\tconst k = opts.key(x);\n-\t\t\treturn acc.set(\n-\t\t\t\tk,\n-\t\t\t\tacc.has(k)\n-\t\t\t\t\t? <GROUP>reduce(acc.get(k)!, x)\n-\t\t\t\t\t: <GROUP>reduce(init(), x)\n-\t\t\t);\n+\t\t\tconst prev = acc.has(k) ? acc.get(k)! : init();\n+\t\t\treturn isReduced(prev) ? acc : acc.set(k, <GROUP>reduce(prev, x));\n \t\t},\n \t];\n }\n',
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-range-prefix-mean",
+    file: "packages/transducers/src/reduce.ts",
+    line: 38,
+    project: "@thi.ng/transducers",
+    title: "Taking two values from a range gave a mean of NaN",
+    summary:
+      "`transduce(take(2), mean(), range(2, 6))` returned `NaN`. The first two values are 2 and 3, whose mean is `2.5`.",
+    example:
+      "A chart labels the midpoint of its first two ticks. [take](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/take.ts#L8-L10) sends 2 and 3 to the [mean reducer](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/mean.ts#L5-L10). Using a [range](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/range.ts#L13-L18) should give the same midpoint as using the array `[2, 3, 4, 5]`. Only the array produced a usable label.",
+    cause:
+      "The optimized `$reduce` path passes the early termination wrapper to the completion function. Dividing that wrapper by two yields `NaN`. The patch unwraps the range result before completion, as the array and iterator paths already do.",
+    action: "rangeTicks()",
+    observation: "result",
+    actual: "NaN",
+    expected: "2.5",
+    invariant: "midpointMatchesTicks",
+    property:
+      "`rangeTicks` and `arrayTicks` average the first two of four ticks. `midpointMatchesTicks` requires both calls to return 2.5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rangeTicks>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "2.5"',
+    states: 2,
+    model:
+      'import { mean, range, take, transduce } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rangeTicks = () => {\n  tested = true;\n  result = String(transduce(take(2), mean(), range(2, 6)));\n  expected = "2.5";\n};\n\nexport const arrayTicks = () => {\n  tested = true;\n  result = String(transduce(take(2), mean(), [2, 3, 4, 5]));\n  expected = "2.5";\n};\n\nexport const midpointMatchesTicks = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/reduce.ts b/packages/transducers/src/reduce.ts\nindex 0f438f2..544f5f3 100644\n--- a/packages/transducers/src/reduce.ts\n+++ b/packages/transducers/src/reduce.ts\n@@ -35,7 +35,7 @@ export function reduce<A, B>(...args: any[]): B {\n \treturn unreduced(\n \t\tcomplete(\n \t\t\timplementsFunction(src, "$reduce")\n-\t\t\t\t? src.$reduce(reduce, acc)\n+\t\t\t\t? unreduced(src.$reduce(reduce, acc))\n \t\t\t\t: isArrayLike(src)\n \t\t\t\t\t? __reduceArray(reduce, acc, src)\n \t\t\t\t\t: __reduceIterable(reduce, acc, <Iterable<A>>src)\n',
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    version: "5.15.18",
+    slug: "thi-ng-wrap-nanosecond-interval",
+    file: "packages/math/src/interval.ts",
+    line: 63,
+    project: "@thi.ng/math",
+    title: "wrap returned seconds outside a nanosecond interval",
+    summary:
+      "`wrap(5, 0, 1e-9)` returned `4.294967295999999`. Testing that result with `inRange` against the same bounds returned `false` instead of `true`.",
+    example:
+      "A waveform has a period of one nanosecond. To get the phase after five seconds, [wrap](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/interval.ts#L51-L70) should return a time in the closed interval from zero to one nanosecond. Either endpoint would be in range. The actual result exceeds four seconds.",
+    cause:
+      "After one fold, wrap truncates the remaining number of periods with bitwise OR. The count exceeds the signed 32-bit range, so the conversion discards billions of periods. Math.trunc keeps the integer count in both directions without narrowing it to 32 bits. Floating-point rounding can still put other results just outside the interval.",
+    action: "fiveSeconds()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "phaseWithinPeriod",
+    property:
+      "fiveSeconds and oneSecond fold elapsed times into a period of one nanosecond. phaseWithinPeriod requires inRange to accept the result for the same closed interval.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveSeconds>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { wrap, inRange } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveSeconds = () => {\n  tested = true;\n  result = String(inRange(wrap(5, 0, 1e-9), 0, 1e-9));\n  expected = "true";\n};\n\nexport const oneSecond = () => {\n  tested = true;\n  result = String(inRange(wrap(1, 0, 1e-9), 0, 1e-9));\n  expected = "true";\n};\n\nexport const phaseWithinPeriod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/math/src/interval.ts b/packages/math/src/interval.ts\nindex a73c5bf..59906dc 100644\n--- a/packages/math/src/interval.ts\n+++ b/packages/math/src/interval.ts\n@@ -60,11 +60,11 @@ export const wrap: FnN3 = (x, min, max) => {\n \tif (x > max) {\n \t\tconst d = max - min;\n \t\tx -= d;\n-\t\tif (x > max) x -= d * (((x - min) / d) | 0);\n+\t\tif (x > max) x -= d * Math.trunc((x - min) / d);\n \t} else if (x < min) {\n \t\tconst d = max - min;\n \t\tx += d;\n-\t\tif (x < min) x += d * (((min - x) / d + 1) | 0);\n+\t\tif (x < min) x += d * Math.trunc((min - x) / d + 1);\n \t}\n \treturn x;\n };\n",
+  },
+  {
+    name: "@visactor/vutils",
+    bundle: "browser",
+    version: "1.0.29",
+    slug: "visactor-point-scalar-shift",
+    file: "packages/vutils/src/data-structure/point.ts",
+    line: 65,
+    project: "@visactor/vutils",
+    title: "Point.add returned undefined after a numeric shift",
+    summary:
+      "`new Point(2, 3).add(5)` returned `undefined` after moving the point to (7, 8). The declared return type is `IPoint`.",
+    example:
+      "A chart offsets a label by five pixels in both directions and uses the returned point to position its marker. The [point interface](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vutils/src/data-structure/point.ts#L4-L17) accepts either a number or a point for addition and subtraction and declares a point result for both. Passing `{x: 5, y: 5}` returns the shifted point. Passing `5` leaves the caller without coordinates.",
+    cause:
+      "The numeric branches of `add` and `sub` update both coordinates and then use a bare return. The patch returns the updated instance in those branches, matching the point argument branches.",
+    action: "scalarShift()",
+    observation: "result",
+    actual: "undefined",
+    expected: "7",
+    invariant: "shiftReturnedPoint",
+    property:
+      "`scalarShift` and `vectorShift` read the x coordinate of the returned point after equivalent shifts. `shiftReturnedPoint` requires that coordinate to be 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scalarShift>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { Point } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scalarShift = () => {\n  tested = true;\n  result = String(new Point(2, 3).add(5)?.x);\n  expected = "7";\n};\n\nexport const vectorShift = () => {\n  tested = true;\n  result = String(new Point(2, 3).add({x: 5, y: 5})?.x);\n  expected = "7";\n};\n\nexport const shiftReturnedPoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vutils/src/data-structure/point.ts b/packages/vutils/src/data-structure/point.ts\nindex 6bbf4b3..323c626 100644\n--- a/packages/vutils/src/data-structure/point.ts\n+++ b/packages/vutils/src/data-structure/point.ts\n@@ -62,7 +62,7 @@ export class Point implements IPoint {\n     if (isNumber(point)) {\n       this.x += point as number;\n       this.y += point as number;\n-      return;\n+      return this;\n     }\n     this.x += (<IPointLike>point).x;\n     this.y += (<IPointLike>point).y;\n@@ -72,7 +72,7 @@ export class Point implements IPoint {\n     if (isNumber(point)) {\n       this.x -= point as number;\n       this.y -= point as number;\n-      return;\n+      return this;\n     }\n     this.x -= (<IPointLike>point).x;\n     this.y -= (<IPointLike>point).y;\n",
+  },
+  {
+    name: "@visactor/vutils",
+    dependencies: ["@turf/helpers@6.5.0", "@turf/invariant@6.5.0", "eventemitter3@4.0.7"],
+    bundle: "browser",
+    entry: "packages/vutils/src/index.ts",
+    version: "1.0.29",
+    slug: "visactor-quarter-turn-square-gap",
+    file: "packages/vutils/src/graphics/bounds-util.ts",
+    line: 74,
+    project: "@visactor/vutils",
+    title: "A quarter turn doubled the reported gap between two square labels",
+    summary:
+      "`obbSeparation(a, b)` returned `6` for two side-2 squares centered at (0, 0) and (5, −5) when the second was rotated 90 degrees. Both axis gaps are `3`.",
+    example:
+      "A chart rotates a square label by a quarter turn around its center. Its corners still occupy the same four positions. The [separation routine](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vutils/src/graphics/bounds-util.ts#L70-L101) measures the largest gap in projections on the two axes of each box. These are still the horizontal and vertical axes, so the gap should stay at 3. The [upstream label examples](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vutils/__tests__/data-structure/obb.test.ts#L16-L32) use identical angles for both boxes.",
+    cause:
+      "The routine builds the second box's axes using its own angle for the x components and the first box's angle for the y components. A spurious diagonal axis counts the two gaps together. The patch takes both components from the second angle.",
+    action: "turnSquare()",
+    observation: "result",
+    actual: "6",
+    expected: "3",
+    invariant: "sameGap",
+    property:
+      "`turnSquare` and `keepSquare` measure the same pair of squares, with or without a quarter turn of the second square. `sameGap` requires a separation of 3 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <turnSquare>\n/\\ tested = TRUE\n/\\ result = "6"\n/\\ expected = "3"',
+    states: 2,
+    model:
+      'import { OBBBounds, obbSeparation } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const turnSquare = () => {\n  tested = true;\n  const a = new OBBBounds().setValue(-1, -1, 1, 1, 0);\n  const b = new OBBBounds().setValue(4, -6, 6, -4, Math.PI / 2);\n  result = String(obbSeparation(a, b));\n  expected = "3";\n};\n\nexport const keepSquare = () => {\n  tested = true;\n  const a = new OBBBounds().setValue(-1, -1, 1, 1, 0);\n  const b = new OBBBounds().setValue(4, -6, 6, -4, 0);\n  result = String(obbSeparation(a, b));\n  expected = "3";\n};\n\nexport const sameGap = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vutils/src/graphics/bounds-util.ts b/packages/vutils/src/graphics/bounds-util.ts\nindex 63350ab..f95d8b7 100644\n--- a/packages/vutils/src/graphics/bounds-util.ts\n+++ b/packages/vutils/src/graphics/bounds-util.ts\n@@ -71,8 +71,8 @@ export const obbSeparation = (a: IOBBBounds, b: IOBBBounds) => {\n   const axes = [\n     { x: Math.cos(a.angle), y: Math.sin(a.angle) }, // Rect A's first axis\n     { x: -Math.sin(a.angle), y: Math.cos(a.angle) }, // Rect A's second axis\n-    { x: Math.cos(b.angle), y: Math.sin(a.angle) }, // Rect B's first axis\n-    { x: -Math.sin(b.angle), y: Math.cos(a.angle) } // Rect B's second axis\n+    { x: Math.cos(b.angle), y: Math.sin(b.angle) }, // Rect B's first axis\n+    { x: -Math.sin(b.angle), y: Math.cos(b.angle) } // Rect B's second axis\n   ];\n \n   // calculate the projection range of a rectangle on a given axis\n",
+  },
+  {
+    name: "zrender",
+    compile: { entry: "src/core/PathProxy.ts", outDir: "src/genCore" },
+    bundle: "browser",
+    entry: "src/genCore/PathProxy.js",
+    version: "6.1.0",
+    slug: "zrender-append-cleared-rectangle",
+    file: "src/core/PathProxy.ts",
+    line: 409,
+    project: "zrender",
+    title: "Appending a redrawn path brought back a discarded rectangle",
+    summary:
+      "After two rectangles were replaced by one 8-unit bar, `target.appendPath(source)` gave `target.getBoundingRect().width` of `60` instead of `8`.",
+    example:
+      "A chart reuses a path that previously held bars from x = 0 to 2 and from x = 50 to 60. It calls [beginPath to reset the drawing](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/core/PathProxy.ts#L197-L210), draws a single bar from 0 to 8 and appends it to an empty path. The old right bar widens the result. This is the same operation used to [merge paths](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/tool/path.ts#L445-L464). See [issue 1168](https://github.com/ecomfe/zrender/issues/1168) and [proposed fix 1174](https://github.com/ecomfe/zrender/pull/1174).",
+    cause:
+      "Resetting a path clears the active length while preserving storage for reuse. The append loop copies every slot, even beyond the active commands. The patch copies exactly the number of entries reported by each source's `len()`, the same count used to allocate space.",
+    action: "redrawBar()",
+    observation: "result",
+    actual: "60",
+    expected: "8",
+    invariant: "widthMatchesBar",
+    property:
+      "Both `redrawBar` and `freshBar` append one bar to a new path. Only the first reuses a source drawing. `widthMatchesBar` requires the resulting width to equal 8.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <redrawBar>\n/\\ tested = TRUE\n/\\ result = "60"\n/\\ expected = "8"',
+    states: 2,
+    model:
+      'import paths from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const redrawBar = () => {\n  tested = true;\n  const source = new paths.default();\n  source.rect(0, 0, 2, 2);\n  source.rect(50, 0, 10, 2);\n  source.beginPath();\n  source.rect(0, 0, 8, 2);\n  const target = new paths.default();\n  target.appendPath(source);\n  result = String(target.getBoundingRect().width);\n  expected = "8";\n};\n\nexport const freshBar = () => {\n  tested = true;\n  const source = new paths.default();\n  source.rect(0, 0, 8, 2);\n  const target = new paths.default();\n  target.appendPath(source);\n  result = String(target.getBoundingRect().width);\n  expected = "8";\n};\n\nexport const widthMatchesBar = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/core/PathProxy.ts b/src/core/PathProxy.ts\nindex a6af115..2726f57 100644\n--- a/src/core/PathProxy.ts\n+++ b/src/core/PathProxy.ts\n@@ -406,7 +406,8 @@ export default class PathProxy {\n         }\n         for (let i = 0; i < len; i++) {\n             const appendPathData = path[i].data;\n-            for (let k = 0; k < appendPathData.length; k++) {\n+            const count = path[i].len();\n+            for (let k = 0; k < count; k++) {\n                 this.data[offset++] = appendPathData[k];\n             }\n         }\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -259913,6 +260257,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_38,
   ...STUDIES_39,
   ...STUDIES_40,
+  ...STUDIES_41,
   {
     name: "iconv-lite",
     version: "0.7.3",

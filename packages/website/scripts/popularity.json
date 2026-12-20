@@ -2522,5 +2522,13 @@
   "@thi.ng/porter-duff": {
     "downloads": 6960,
     "stars": 3845
+  },
+  "@fxts/core": {
+    "downloads": 226264,
+    "stars": 1168
+  },
+  "@visactor/vutils": {
+    "downloads": 304190,
+    "stars": 43
   }
 }
