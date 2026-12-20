@@ -3425,11 +3425,6 @@
     "commit": "13628ebd19c91dffd128571d1c6840142f27b46a"
   },
   {
-    "name": "pretty-num",
-    "repository": "https://github.com/shrpne/pretty-num.git",
-    "commit": "88654bdf978f6e9278c712d6b2c686171dcf382c"
-  },
-  {
     "name": "solarlunar",
     "repository": "https://github.com/yize/solarlunar.git",
     "commit": "df2cbf9851ac631fdeeb9ba08325ef8fed97a43d"
@@ -3448,5 +3443,45 @@
     "name": "vexflow",
     "repository": "https://github.com/vexflow/vexflow.git",
     "commit": "7852b82fa1f5f47f469ffbdfcc6704711cf20ac8"
+  },
+  {
+    "name": "@ember/string",
+    "repository": "https://github.com/emberjs/ember-string.git",
+    "commit": "cdf86c304057fba7529055350eb09bdf243574f1"
+  },
+  {
+    "name": "@hebcal/hdate",
+    "repository": "https://github.com/hebcal/hdate-js.git",
+    "commit": "1de4171f1c5e71530e3725f7fb75a91faad7f836"
+  },
+  {
+    "name": "opensheetmusicdisplay",
+    "repository": "https://github.com/opensheetmusicdisplay/opensheetmusicdisplay.git",
+    "commit": "84f896a17d2613094b4d1ff6a082d1ab39ebe9e3"
+  },
+  {
+    "name": "@padmaj/duration",
+    "repository": "https://github.com/padmajp4/duration.git",
+    "commit": "411f0bb26d11aa020240743c975820c08c038f4d"
+  },
+  {
+    "name": "scribbletune",
+    "repository": "https://github.com/scribbletune/scribbletune.git",
+    "commit": "8a5bae6e01331d817aa3bf729b57c78168efbf93"
+  },
+  {
+    "name": "titleize",
+    "repository": "https://github.com/sindresorhus/titleize.git",
+    "commit": "2b0e933d7cda2e1938baa973a04b8398bd9ce9e2"
+  },
+  {
+    "name": "@tonaljs/harmony",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "tyme4ts",
+    "repository": "https://github.com/6tail/tyme4ts.git",
+    "commit": "8c6ca79baba49269508cae4f42e6d4697fd339ac"
   }
 ]

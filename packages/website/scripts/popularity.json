@@ -2091,10 +2091,6 @@
     "downloads": 62,
     "stars": 1
   },
-  "pretty-num": {
-    "downloads": 9468,
-    "stars": 15
-  },
   "to-words": {
     "downloads": 872173,
     "stars": 139
@@ -2114,5 +2110,37 @@
   "solarlunar": {
     "downloads": 24798,
     "stars": 247
+  },
+  "opensheetmusicdisplay": {
+    "downloads": 993310,
+    "stars": 2055
+  },
+  "@tonaljs/harmony": {
+    "downloads": 208,
+    "stars": 4306
+  },
+  "@padmaj/duration": {
+    "downloads": 70,
+    "stars": 0
+  },
+  "@ember/string": {
+    "downloads": 919866,
+    "stars": 4
+  },
+  "titleize": {
+    "downloads": 12857987,
+    "stars": 54
+  },
+  "@hebcal/hdate": {
+    "downloads": 679905,
+    "stars": 4
+  },
+  "scribbletune": {
+    "downloads": 6662,
+    "stars": 3789
+  },
+  "tyme4ts": {
+    "downloads": 88997,
+    "stars": 529
   }
 }

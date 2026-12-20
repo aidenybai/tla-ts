@@ -251505,70 +251505,6 @@ const STUDIES_25: NpmStudy[] = [
       "diff --git a/src/runPart.ts b/src/runPart.ts\nindex 4f8c780..2e6641c 100644\n--- a/src/runPart.ts\n+++ b/src/runPart.ts\n@@ -189,6 +189,10 @@ export function runPart (value: number | string | bigint, part: Partition, opts:\n       denominator = '';\n       have_fraction = fixed_slash;\n     }\n+    // A required zero numerator still needs the literal denominator.\n+    if (part.denominator && part.num_p.includes('0') && (!numerator || numerator === '0')) {\n+      denominator = String(part.denominator);\n+    }\n     if (part.integer && !have_fraction && !integer) {\n       integer = '0';\n     }\n",
   },
   {
-    name: "pretty-num",
-    dependencies: ["from-exponential@1.1.1", "thousands@1.0.1"],
-    bundle: "browser",
-    entry: "src/index.js",
-    version: "0.6.2",
-    slug: "pretty-num-default-half-even",
-    file: "src/to-precision.js",
-    line: 78,
-    project: "pretty-num",
-    title: "pretty-num rounded 1.25 up despite its default half-even rule",
-    summary:
-      '`prettyNum(1.25, {precision: 1})` returned `"1.3"`. Explicitly selecting the documented default gave `"1.2"`.',
-    example:
-      "A scale reads 1.25 kilograms and displays tenths. The [public options](https://github.com/shrpne/pretty-num/blob/88654bdf978f6e9278c712d6b2c686171dcf382c/src/pretty-num.js#L11-L19) specify HALF_EVEN by default. The [rounding guide](https://github.com/shrpne/pretty-num/blob/88654bdf978f6e9278c712d6b2c686171dcf382c/README.md#L106-L115) selects the even neighbor at a tie, so 1.25 rounds to 1.2.",
-    cause:
-      "The outer formatter passes an unspecified rounding mode to `_reducePrecision`, whose default is HALF_UP. The patch uses HALF_EVEN there and leaves explicitly selected modes alone.",
-    action: "defaultMode()",
-    observation: "result",
-    actual: "1.3",
-    expected: "1.2",
-    invariant: "tieUsesEvenDigit",
-    property:
-      "`defaultMode` and `explicitEven` display the same exact midpoint at one decimal place. `tieUsesEvenDigit` checks that both results end in the even digit 2.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultMode>\n/\\ tested = TRUE\n/\\ result = "1.3"\n/\\ expected = "1.2"',
-    states: 2,
-    model:
-      'import prettyNum, { ROUNDING_MODE } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultMode = () => {\n  tested = true;\n  result = prettyNum(1.25, {precision: 1});\n  expected = "1.2";\n};\n\nexport const explicitEven = () => {\n  tested = true;\n  result = prettyNum(1.25, {precision: 1, roundingMode: ROUNDING_MODE.HALF_EVEN});\n  expected = "1.2";\n};\n\nexport const tieUsesEvenDigit = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/to-precision.js b/src/to-precision.js\nindex ae6a8f5..5e9a9f9 100644\n--- a/src/to-precision.js\n+++ b/src/to-precision.js\n@@ -75,7 +75,7 @@ export default function toPrecision(num, precision, options = {}) {\n  * @param {ROUNDING_MODE} [options.roundingMode]\n  * @return {string}\n  */\n-export function _reducePrecision(numString, precision, {precisionSetting = PRECISION_SETTING.REDUCE, roundingMode = ROUNDING_MODE.HALF_UP} = {}) {\n+export function _reducePrecision(numString, precision, {precisionSetting = PRECISION_SETTING.REDUCE, roundingMode = ROUNDING_MODE.HALF_EVEN} = {}) {\n     // do not proceed falsy precision, except `0`\n     if (!precision && precision !== 0) {\n         return numString;\n",
-  },
-  {
-    name: "pretty-num",
-    dependencies: ["from-exponential@1.1.1", "thousands@1.0.1"],
-    bundle: "browser",
-    entry: "src/index.js",
-    version: "0.6.2",
-    slug: "pretty-num-grouping-dot-became-decimal",
-    file: "src/pretty-num.js",
-    line: 34,
-    project: "pretty-num",
-    title: "pretty-num replaced a thousands dot with the decimal comma",
-    summary:
-      '`prettyNum(1234.5, {thousandsSeparator: ".", decimalSeparator: ","})` returned `"1,234.5"` instead of `"1.234,5"`.',
-    example:
-      "A distance chart uses periods between groups of three digits and a comma before the fractional part. The [separator options](https://github.com/shrpne/pretty-num/blob/88654bdf978f6e9278c712d6b2c686171dcf382c/README.md#L40-L62) assign these roles independently. The [package tests](https://github.com/shrpne/pretty-num/blob/88654bdf978f6e9278c712d6b2c686171dcf382c/test/index.test.js#L72-L79) combine the two options, and the [original feature request](https://github.com/shrpne/pretty-num/issues/3) asks for decimal commas.",
-    cause:
-      "Grouping inserts a period before the original decimal point. Replacing the first period then changes the grouping mark. The patch groups the integer part on its own and joins the fraction with the chosen decimal separator.",
-    action: "periodGroups()",
-    observation: "result",
-    actual: "1,234.5",
-    expected: "1.234,5",
-    invariant: "decimalBeforeFraction",
-    property:
-      "`periodGroups` and `spaceGroups` format the same distance, changing only the grouping character. `decimalBeforeFraction` checks each label against the requested separators.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <periodGroups>\n/\\ tested = TRUE\n/\\ result = "1,234.5"\n/\\ expected = "1.234,5"',
-    states: 3,
-    model:
-      'import prettyNum from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const periodGroups = () => {\n  tested = true;\n  result = prettyNum(1234.5, {thousandsSeparator: ".", decimalSeparator: ","});\n  expected = "1.234,5";\n};\n\nexport const spaceGroups = () => {\n  tested = true;\n  result = prettyNum(1234.5, {thousandsSeparator: " ", decimalSeparator: ","});\n  expected = "1 234,5";\n};\n\nexport const decimalBeforeFraction = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/pretty-num.js b/src/pretty-num.js\nindex 662b603..029cdf2 100644\n--- a/src/pretty-num.js\n+++ b/src/pretty-num.js\n@@ -27,7 +27,11 @@ export default function prettyNum(value, {precision, precisionSetting, roundingM\n \n     // skip separation if `!separateOneDigit && num < 10000`\n     if (thousandsSeparator && (separateOneDigit || Number(num) >= 10000)) {\n-        num = thousands(num, thousandsSeparator);\n+        const point = num.indexOf('.');\n+        if (point === -1) {\n+            return thousands(num, thousandsSeparator);\n+        }\n+        return thousands(num.slice(0, point), thousandsSeparator) + (decimalSeparator || '.') + num.slice(point + 1);\n     }\n \n     if (decimalSeparator && decimalSeparator !== '.') {\n",
-  },
-  {
     name: "solarlunar",
     bundle: "browser",
     entry: "src/index.js",
@@ -251753,6 +251689,725 @@ const STUDIES_25: NpmStudy[] = [
   },
 ];
 
+const STUDIES_26: NpmStudy[] = [
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/sq/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-albanian-upcoming-weekday",
+    file: "pkgs/core/src/locale/sq/_lib/formatRelative/index.ts",
+    line: 8,
+    project: "date-fns",
+    title: "An Albanian weekday reminder included the English word at",
+    summary:
+      '`formatRelative(new Date(2000, 0, 5, 0), new Date(2000, 0, 1), { locale: sq })` returned `"Mërkurë at 12:00 PD"` in UTC. The expected label was `"Mërkurë në 12:00 PD"`.',
+    example:
+      "A schedule in Albanian shows `Mërkurë at 12:00 PD` four days ahead. The [relative calendar](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) delegates to a [localized pattern](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136). The [Albanian calendar examples](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/sq/snapshot.md#L496-L507) use `në` before the time on every other nearby day. The [locale's full date and time formats](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/sq/_lib/formatLong/index.ts#L18-L21) also use `në`. [Open PR #4351](https://github.com/date-fns/date-fns/pull/4351/files) fixes this connector alongside broader weekday changes.",
+    cause:
+      "The Albanian `nextWeek` pattern contains the English literal `at`. The patch replaces that word with `në`, preserving the existing weekday names, capitalization and clock format. It leaves weekday inflection outside the scope of this correction.",
+    action: "nextWednesday()",
+    observation: "result",
+    actual: "101 101 101 101 32 39 97 116 39 32 112",
+    expected: "101 101 101 101 32 39 110 235 39 32 112",
+    invariant: "usesAlbanianConnector",
+    property:
+      "`nextWednesday` requests a day four days ahead and `previousMonday` requests one five days earlier. `usesAlbanianConnector` requires `eeee 'në' p` in the future and the existing Albanian pattern in the past. The model calls the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136) directly. It stores the returned pattern and expectation as decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextWednesday>\n/\\ tested = TRUE\n/\\ result = "101 101 101 101 32 39 97 116 39 32 112"\n/\\ expected = "101 101 101 101 32 39 110 235 39 32 112"',
+    states: 3,
+    model:
+      'import { sq } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (pattern: string) => {\n  let output = "";\n  for (let i = 0; i < pattern.length; i++) {\n    if (i > 0) output += " ";\n    output += String(pattern.charCodeAt(i));\n  }\n  return output;\n};\n\nexport const nextWednesday = () => {\n  tested = true;\n  result = units(sq.formatRelative("nextWeek", new Date(2000, 0, 5, 0), new Date(2000, 0, 1)));\n  expected = units("eeee \'në\' p");\n};\n\nexport const previousMonday = () => {\n  tested = true;\n  result = units(sq.formatRelative("lastWeek", new Date(1999, 11, 27, 0), new Date(2000, 0, 1)));\n  expected = units("\'të\' eeee \'e shkuar në\' p");\n};\n\nexport const usesAlbanianConnector = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/sq/_lib/formatRelative/index.ts b/pkgs/core/src/locale/sq/_lib/formatRelative/index.ts\nindex b620863..1d4f92b 100644\n--- a/pkgs/core/src/locale/sq/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/sq/_lib/formatRelative/index.ts\n@@ -5,7 +5,7 @@ const formatRelativeLocale = {\n   yesterday: "\'dje në\' p",\n   today: "\'sot në\' p",\n   tomorrow: "\'nesër në\' p",\n-  nextWeek: "eeee \'at\' p",\n+  nextWeek: "eeee \'në\' p",\n   other: "P",\n };\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/fr-CA/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-canadian-french-july-abbreviation",
+    file: "pkgs/core/src/locale/fr-CA/index.ts",
+    line: 24,
+    project: "date-fns",
+    title: "Canadian French borrowed the French abbreviation for July",
+    summary:
+      '`frCA.localize.month(6, { width: "abbreviated" })` returned `"juil."`. The Canadian French abbreviation is `"juill."`.',
+    example:
+      "A Montréal booking calendar using `d MMM` prints `10 juil.` for July 10. The [date-fns month guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L385-L389) specifies the Gregorian names from CLDR. [CLDR for Canada](https://github.com/unicode-org/cldr/blob/release-48/common/main/fr_CA.xml#L1790-L1801) and [Québec's language office](https://vitrinelinguistique.oqlf.gouv.qc.ca/23619/les-abreviations-et-les-symboles/les-abreviations/listes-dabreviations/abreviation-des-noms-de-mois) both list `juill.`. [Issue 3281](https://github.com/date-fns/date-fns/issues/3281) and [PR 3419](https://github.com/date-fns/date-fns/pull/3419) describe this regional difference.",
+    cause:
+      "The Canadian locale imports the French localizer unchanged. The patch overrides the abbreviated form of month index 6 in Canada and delegates every other month request to the original function.",
+    action: "july()",
+    observation: "result",
+    actual: "juil.",
+    expected: "juill.",
+    invariant: "matchesCanadianMonth",
+    property:
+      "`july` and `june` request abbreviated Canadian French months. `matchesCanadianMonth` requires `juill.` for index 6 and `juin` for index 5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <july>\n/\\ tested = TRUE\n/\\ result = "juil."\n/\\ expected = "juill."',
+    states: 3,
+    model:
+      'import { frCA } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const july = () => {\n  tested = true;\n  result = frCA.localize.month(6, { width: "abbreviated" });\n  expected = "juill.";\n};\n\nexport const june = () => {\n  tested = true;\n  result = frCA.localize.month(5, { width: "abbreviated" });\n  expected = "juin";\n};\n\nexport const matchesCanadianMonth = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/fr-CA/index.ts b/pkgs/core/src/locale/fr-CA/index.ts\nindex 03ec5c3..35f9612 100644\n--- a/pkgs/core/src/locale/fr-CA/index.ts\n+++ b/pkgs/core/src/locale/fr-CA/index.ts\n@@ -21,7 +21,13 @@ export const frCA: Locale = {\n   formatDistance: formatDistance,\n   formatLong: formatLong,\n   formatRelative: formatRelative,\n-  localize: localize,\n+  localize: {\n+    ...localize,\n+    month: (month, options) =>\n+      month === 6 && options?.width === "abbreviated"\n+        ? "juill."\n+        : localize.month(month, options),\n+  },\n   match: match,\n \n   // Unique for fr-CA\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ca/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-catalan-day-of-year-ordinal",
+    file: "pkgs/core/src/locale/ca/_lib/localize/index.ts",
+    line: 190,
+    project: "date-fns",
+    title: "Catalan used the ending for second on the 42nd day of the year",
+    summary:
+      '`ca.localize.ordinalNumber(42, { unit: "dayOfYear" })` returned `"42n"`. The Catalan ordinal is `42è`.',
+    example:
+      "February 11 is day 42. A Catalan calendar using `Do` shows [the same `42n` in the locale snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ca/snapshot.md#L131). The [locale's abbreviation rule](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ca/_lib/localize/index.ts#L182-L189) calls for the last letter of the full ordinal. In Catalan, 2 is *segon* and 42 is *quaranta-dosè*. Unicode assigns [only 2 to the second category](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/ordinals.xml#L116-L121) and gives [the default masculine ending as è](https://github.com/unicode-org/cldr/blob/release-48/common/rbnf/ca.xml#L609-L615). [The earlier Catalan corrections](https://github.com/date-fns/date-fns/pull/1289) documented the rule.",
+    cause:
+      "The locale uses the final digit outside the teens. That repeats the endings of 1 through 4 in larger numbers. The patch compares the entire number with 1, 2, 3 and 4 and uses è everywhere else.",
+    action: "fortySecondDay()",
+    observation: "result",
+    actual: "52 50 110",
+    expected: "52 50 232",
+    invariant: "correctOrdinal",
+    property:
+      "`fortySecondDay` and `secondDay` request Catalan day-of-year ordinals ending in the digit 2. `correctOrdinal` requires `42è` and `2n` respectively. The model stores both strings as lists of UTF-16 codes separated by spaces to keep accented letters readable in the trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fortySecondDay>\n/\\ tested = TRUE\n/\\ result = "52 50 110"\n/\\ expected = "52 50 232"',
+    states: 3,
+    model:
+      'import { ca } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (text: string) => {\n  let codes = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i > 0) codes += " ";\n    codes += String(text.charCodeAt(i));\n  }\n  return codes;\n};\n\nexport const fortySecondDay = () => {\n  tested = true;\n  result = units(ca.localize.ordinalNumber(42, { unit: "dayOfYear" }));\n  expected = units("42è");\n};\n\nexport const secondDay = () => {\n  tested = true;\n  result = units(ca.localize.ordinalNumber(2, { unit: "dayOfYear" }));\n  expected = units("2n");\n};\n\nexport const correctOrdinal = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ca/_lib/localize/index.ts b/pkgs/core/src/locale/ca/_lib/localize/index.ts\nindex a40859e..bb355e6 100644\n--- a/pkgs/core/src/locale/ca/_lib/localize/index.ts\n+++ b/pkgs/core/src/locale/ca/_lib/localize/index.ts\n@@ -187,18 +187,14 @@ const formattingDayPeriodValues = {\n  */\n const ordinalNumber: LocalizeFn<number> = (dirtyNumber, _options) => {\n   const number = Number(dirtyNumber);\n-  const rem100 = number % 100;\n-  if (rem100 > 20 || rem100 < 10) {\n-    switch (rem100 % 10) {\n-      case 1:\n-        return number + "r";\n-      case 2:\n-        return number + "n";\n-      case 3:\n-        return number + "r";\n-      case 4:\n-        return number + "t";\n-    }\n+  switch (number) {\n+    case 1:\n+    case 3:\n+      return number + "r";\n+    case 2:\n+      return number + "n";\n+    case 4:\n+      return number + "t";\n   }\n   return number + "è";\n };\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ca/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-catalan-last-week-at-one",
+    file: "pkgs/core/src/locale/ca/_lib/formatRelative/index.ts",
+    line: 4,
+    project: "date-fns",
+    title: "A Catalan reminder for last Monday at one printed a month and timestamp",
+    summary:
+      '`formatRelative(new Date(1999, 11, 27, 1), new Date(2000, 0, 1), { locale: ca })` returned `"el dilluns passat a la 12946256400000"` in UTC. The expected label was `"el dilluns passat a la 01:00"`.',
+    example:
+      "A Catalan activity log viewed on January 1 should give [the previous weekday and time](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) for a payment five days earlier. At 02:00 it does. At 01:00 the clock becomes `12946256400000` in UTC, even though [the Catalan short time is HH:mm](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ca/_lib/formatLong/index.ts#L11-L16). [Issue #2710](https://github.com/date-fns/date-fns/issues/2710) and [merged PR #2753](https://github.com/date-fns/date-fns/pull/2753) cover the identical Spanish pattern. The Catalan branch still contains the old tokens.",
+    cause:
+      "Only the singular `lastWeek` pattern ends in `LT`. date-fns interprets [L as the month](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L128) and [T as milliseconds since the epoch](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L222). The patch uses [p for local time](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L228), matching the plural branch and preserving the singular `a la`.",
+    action: "oneInMorning()",
+    observation: "result",
+    actual: "'el' eeee 'passat a la' LT",
+    expected: "'el' eeee 'passat a la' p",
+    invariant: "usesShortClock",
+    property:
+      "`oneInMorning` and `twoInMorning` ask for the previous Monday at adjacent hours. `usesShortClock` requires the singular and plural weekday patterns to keep their respective articles and both end in `p`. The model calls the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136) directly.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = \"\"\n/\\ expected = \"\"\n\nState 2: <oneInMorning>\n/\\ tested = TRUE\n/\\ result = \"'el' eeee 'passat a la' LT\"\n/\\ expected = \"'el' eeee 'passat a la' p\"",
+    states: 3,
+    model:
+      'import { ca } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneInMorning = () => {\n  tested = true;\n  result = ca.formatRelative("lastWeek", new Date(1999, 11, 27, 1), new Date(2000, 0, 1));\n  expected = "\'el\' eeee \'passat a la\' p";\n};\n\nexport const twoInMorning = () => {\n  tested = true;\n  result = ca.formatRelative("lastWeek", new Date(1999, 11, 27, 2), new Date(2000, 0, 1));\n  expected = "\'el\' eeee \'passat a les\' p";\n};\n\nexport const usesShortClock = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/pkgs/core/src/locale/ca/_lib/formatRelative/index.ts b/pkgs/core/src/locale/ca/_lib/formatRelative/index.ts\nindex 6d63c14..e8c0e46 100644\n--- a/pkgs/core/src/locale/ca/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/ca/_lib/formatRelative/index.ts\n@@ -1,7 +1,7 @@\n import type { FormatRelativeFn } from \"../../../types.ts\";\n \n const formatRelativeLocale = {\n-  lastWeek: \"'el' eeee 'passat a la' LT\",\n+  lastWeek: \"'el' eeee 'passat a la' p\",\n   yesterday: \"'ahir a la' p\",\n   today: \"'avui a la' p\",\n   tomorrow: \"'demà a la' p\",\n",
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ar-EG/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-egyptian-arabic-last-monday",
+    file: "pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts",
+    line: 4,
+    project: "date-fns",
+    title: "The Egyptian Arabic calendar called a past Monday the coming Monday",
+    summary:
+      '`formatRelative(new Date(1999, 11, 27, 0), new Date(2000, 0, 1), { locale: arEG })` returned `"الاثنين اللي جاي الساعة 12:00 ص"` in UTC. The expected label was `"الاثنين اللي فات الساعة 12:00 ص"`.',
+    example:
+      "A receipt from Monday, December 27 is five days old on January 1. The [relative date table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) puts it in the past, but [the Egyptian Arabic example](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ar-EG/snapshot.md#L496-L507) says `اللي جاي`, meaning the coming one. [A university reference on Egyptian Arabic](https://acikerisim.erbakan.edu.tr/server/api/core/bitstreams/5b86aa20-e9d0-4859-978b-a93059da9df6/content#page=75) contrasts `اللي جاي` for upcoming periods with `اللي فات` for past periods. [The original locale PR](https://github.com/date-fns/date-fns/pull/2699/files) already contained this mismatch.",
+    cause:
+      "The Egyptian Arabic `lastWeek` template uses the word for coming. Replacing `جاي` with `فات` keeps the dialect, weekday and time while putting the receipt in the past.",
+    action: "previousMonday()",
+    observation: "result",
+    actual:
+      "101 101 101 101 32 39 1575 1604 1604 1610 32 1580 1575 1610 32 1575 1604 1587 1575 1593 1577 39 32 112",
+    expected:
+      "101 101 101 101 32 39 1575 1604 1604 1610 32 1601 1575 1578 32 1575 1604 1587 1575 1593 1577 39 32 112",
+    invariant: "usesPastDirection",
+    property:
+      "`previousMonday` requests the previous Monday and `nextWednesday` requests the following Wednesday. `usesPastDirection` checks that Monday uses `اللي فات` and the future pattern stays unchanged. The model calls the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136) directly. It stores the returned pattern and expectation as decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <previousMonday>\n/\\ tested = TRUE\n/\\ result = "101 101 101 101 32 39 1575 1604 1604 1610 32 1580 1575 1610 32 1575 1604 1587 1575 1593 1577 39 32 112"\n/\\ expected = "101 101 101 101 32 39 1575 1604 1604 1610 32 1601 1575 1578 32 1575 1604 1587 1575 1593 1577 39 32 112"',
+    states: 3,
+    model:
+      'import { arEG } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (pattern: string) => {\n  let output = "";\n  for (let i = 0; i < pattern.length; i++) {\n    if (i > 0) output += " ";\n    output += String(pattern.charCodeAt(i));\n  }\n  return output;\n};\n\nexport const previousMonday = () => {\n  tested = true;\n  result = units(arEG.formatRelative("lastWeek", new Date(1999, 11, 27, 0), new Date(2000, 0, 1)));\n  expected = units("eeee \'اللي فات الساعة\' p");\n};\n\nexport const nextWednesday = () => {\n  tested = true;\n  result = units(arEG.formatRelative("nextWeek", new Date(2000, 0, 5, 0), new Date(2000, 0, 1)));\n  expected = units("eeee \'الساعة\' p");\n};\n\nexport const usesPastDirection = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts b/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts\nindex 4912244..ff091c0 100644\n--- a/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/ar-EG/_lib/formatRelative/index.ts\n@@ -1,7 +1,7 @@\n import type { FormatRelativeFn } from "../../../types.ts";\n \n const formatRelativeLocale = {\n-  lastWeek: "eeee \'اللي جاي الساعة\' p",\n+  lastWeek: "eeee \'اللي فات الساعة\' p",\n   yesterday: "\'إمبارح الساعة\' p",\n   today: "\'النهاردة الساعة\' p",\n   tomorrow: "\'بكرة الساعة\' p",\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/is/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-icelandic-relative-weekday",
+    file: "pkgs/core/src/locale/is/_lib/formatRelative/index.ts",
+    line: 8,
+    project: "date-fns",
+    title: "The Icelandic calendar printed a four-digit number instead of a weekday",
+    summary:
+      '`formatRelative(new Date(2000, 0, 5, 0), new Date(2000, 0, 1), { locale: is })` returned `"0005 kl. 00:00"` in UTC. The expected label was `"miðvikudagur kl. 00:00"`.',
+    example:
+      "On January 1 a reminder for Wednesday the 5th read `0005 kl. 00:00`. The [relative date table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44) calls for the weekday and time. The [Icelandic examples](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/is/snapshot.md#L496-L507) show the same problem in both directions, including `0027` for the preceding Monday. [Icelandic locale PR #3314](https://github.com/date-fns/date-fns/pull/3314/files) already proposes the weekday correction.",
+    cause:
+      "The Icelandic patterns repeat [the day of the month token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L140-L142) four times. That pads the number with zeros. The patch uses [the full weekday token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/format/index.ts#L160-L165) `eeee` in both patterns and adjusts `síðasti` for the nominative weekday in the past pattern.",
+    action: "nextWednesday()",
+    observation: "result",
+    actual: "100 100 100 100 32 39 107 108 46 39 32 112",
+    expected: "101 101 101 101 32 39 107 108 46 39 32 112",
+    invariant: "usesWeekday",
+    property:
+      "`nextWednesday` asks for January 5 relative to January 1. `usesWeekday` requires `eeee 'kl.' p` for that date and keeps the existing pattern for the `today` control. The model calls the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136) directly. It stores the returned pattern and expectation as decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextWednesday>\n/\\ tested = TRUE\n/\\ result = "100 100 100 100 32 39 107 108 46 39 32 112"\n/\\ expected = "101 101 101 101 32 39 107 108 46 39 32 112"',
+    states: 3,
+    model:
+      'import { is } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (pattern: string) => {\n  let output = "";\n  for (let i = 0; i < pattern.length; i++) {\n    if (i > 0) output += " ";\n    output += String(pattern.charCodeAt(i));\n  }\n  return output;\n};\n\nexport const nextWednesday = () => {\n  tested = true;\n  result = units(is.formatRelative("nextWeek", new Date(2000, 0, 5, 0), new Date(2000, 0, 1)));\n  expected = units("eeee \'kl.\' p");\n};\n\nexport const today = () => {\n  tested = true;\n  result = units(is.formatRelative("today", new Date(2000, 0, 1, 0), new Date(2000, 0, 1)));\n  expected = units("\'í dag kl.\' p");\n};\n\nexport const usesWeekday = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/pkgs/core/src/locale/is/_lib/formatRelative/index.ts b/pkgs/core/src/locale/is/_lib/formatRelative/index.ts\nindex ec22da0..286e1c4 100644\n--- a/pkgs/core/src/locale/is/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/is/_lib/formatRelative/index.ts\n@@ -1,11 +1,11 @@\n import type { FormatRelativeFn } from \"../../../types.ts\";\n \n const formatRelativeLocale = {\n-  lastWeek: \"'síðasta' dddd 'kl.' p\",\n+  lastWeek: \"'síðasti' eeee 'kl.' p\",\n   yesterday: \"'í gær kl.' p\",\n   today: \"'í dag kl.' p\",\n   tomorrow: \"'á morgun kl.' p\",\n-  nextWeek: \"dddd 'kl.' p\",\n+  nextWeek: \"eeee 'kl.' p\",\n   other: \"P\",\n };\n \n",
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/mk/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-macedonian-this-wednesday",
+    file: "pkgs/core/src/locale/mk/_lib/formatRelative/index.ts",
+    line: 41,
+    project: "date-fns",
+    title: "A Macedonian calendar used a neuter demonstrative for Wednesday",
+    summary:
+      '`formatRelative(new Date(1999, 11, 29), new Date(2000, 0, 1), { locale: mk })` returned `"ова среда вo 0:00"` in UTC. The weekday should read `оваа среда`.',
+    example:
+      "A calendar viewed on Saturday, January 1 lists Wednesday, December 29 three days earlier. Both fall in the same Monday-starting week. For [a nearby date expressed in words](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44), Unicode CLDR gives [оваа среда](https://github.com/unicode-org/cldr/blob/release-48/common/main/mk.xml#L3854-L3858) and [овој понеделник](https://github.com/unicode-org/cldr/blob/release-48/common/main/mk.xml#L3776-L3780). [The Macedonian v2 migration](https://github.com/date-fns/date-fns/pull/1649/files) introduced the shorter `ова` in the branch for feminine weekdays.",
+    cause:
+      "The same-week switch groups Wednesday with Sunday and Saturday but uses neuter `ова` for those three feminine nouns. The patch changes that word to `оваа`. The time connector, which contains a Latin o, stays unchanged in this comparison.",
+    action: "thisWednesday()",
+    observation: "result",
+    actual: "39 1086 1074 1072 32 1089 1088 1077 1076 1072 32 1074 111 39 32 112",
+    expected: "39 1086 1074 1072 1072 32 1089 1088 1077 1076 1072 32 1074 111 39 32 112",
+    invariant: "matchesWeekdayGender",
+    property:
+      "`thisWednesday` and `thisMonday` request earlier dates in the same week with Monday as the first day. `matchesWeekdayGender` requires the feminine form for Wednesday and preserves the masculine form for Monday. The model calls the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136) directly. It stores the returned pattern and expectation as decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <thisWednesday>\n/\\ tested = TRUE\n/\\ result = "39 1086 1074 1072 32 1089 1088 1077 1076 1072 32 1074 111 39 32 112"\n/\\ expected = "39 1086 1074 1072 1072 32 1089 1088 1077 1076 1072 32 1074 111 39 32 112"',
+    states: 3,
+    model:
+      'import { mk } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (pattern: string) => {\n  let output = "";\n  for (let i = 0; i < pattern.length; i++) {\n    if (i > 0) output += " ";\n    output += String(pattern.charCodeAt(i));\n  }\n  return output;\n};\n\nexport const thisWednesday = () => {\n  tested = true;\n  result = units(mk.formatRelative("lastWeek", new Date(1999, 11, 29), new Date(2000, 0, 1), { weekStartsOn: 1 }));\n  expected = units("\'оваа среда вo\' p");\n};\n\nexport const thisMonday = () => {\n  tested = true;\n  result = units(mk.formatRelative("lastWeek", new Date(1999, 11, 27), new Date(2000, 0, 1), { weekStartsOn: 1 }));\n  expected = units("\'овој понеделник вo\' p");\n};\n\nexport const matchesWeekdayGender = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/mk/_lib/formatRelative/index.ts b/pkgs/core/src/locale/mk/_lib/formatRelative/index.ts\nindex a63e94a..fc1bc32 100644\n--- a/pkgs/core/src/locale/mk/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/mk/_lib/formatRelative/index.ts\n@@ -38,7 +38,7 @@ function thisWeek(day: Day): string {\n     case 0:\n     case 3:\n     case 6:\n-      return "\'ова " + weekday + " вo\' p";\n+      return "\'оваа " + weekday + " вo\' p";\n     case 1:\n     case 2:\n     case 4:\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/gd/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-scottish-gaelic-thirty-first",
+    file: "pkgs/core/src/locale/gd/_lib/localize/index.ts",
+    line: 141,
+    project: "date-fns",
+    title: "Scottish Gaelic used the ending for the first on the 31st",
+    summary:
+      '`gd.localize.ordinalNumber(31, { unit: "date" })` returned `"31d"`. The last day of October takes `31mh`.',
+    example:
+      "A Gaelic events page using [the ordinal date token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/_lib/format/formatters/index.ts#L314-L318) labels October 31 with the same ending as October 1. The [Scottish Government's Gaelic text](https://www.gov.scot/publications/national-good-food-nation-plan-executive-summary-gaelic/pages/5/) uses *31mh latha dhen Dàmhair*. [Issue 1913](https://github.com/date-fns/date-fns/issues/1913) explicitly requested `31mh` and [the merged fix](https://github.com/date-fns/date-fns/pull/1914) left that case unresolved. The [Gaelic date table](https://www.omniglot.com/language/dates/gaelic.htm) distinguishes `21d` and `31mh`.",
+    cause:
+      "The locale uses d for numbers ending in 1 unless their last two digits are 11. That gives 21 and 31 the same ending. The patch uses the traditional twenty-count for that ending so 1 and 21 keep d while 31 takes mh. The two branches for na already covered every number ending in 2 and combine into one.",
+    action: "lastOfOctober()",
+    observation: "result",
+    actual: "31d",
+    expected: "31mh",
+    invariant: "usesGaelicDateEnding",
+    property:
+      "`lastOfOctober` and `firstOfOctober` ask for the ordinal day numbers at opposite ends of October. `usesGaelicDateEnding` checks `31mh` and `1d`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastOfOctober>\n/\\ tested = TRUE\n/\\ result = "31d"\n/\\ expected = "31mh"',
+    states: 3,
+    model:
+      'import { gd } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastOfOctober = () => {\n  tested = true;\n  result = gd.localize.ordinalNumber(31, { unit: "date" });\n  expected = "31mh";\n};\n\nexport const firstOfOctober = () => {\n  tested = true;\n  result = gd.localize.ordinalNumber(1, { unit: "date" });\n  expected = "1d";\n};\n\nexport const usesGaelicDateEnding = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/gd/_lib/localize/index.ts b/pkgs/core/src/locale/gd/_lib/localize/index.ts\nindex d39e9ea..0aa4188 100644\n--- a/pkgs/core/src/locale/gd/_lib/localize/index.ts\n+++ b/pkgs/core/src/locale/gd/_lib/localize/index.ts\n@@ -137,17 +137,12 @@ const formattingDayPeriodValues = {\n \n const ordinalNumber: LocalizeFn<number> = (dirtyNumber) => {\n   const number = Number(dirtyNumber);\n-  const rem100 = number % 100;\n-  if (rem100 > 20 || rem100 < 10) {\n-    switch (rem100 % 10) {\n-      case 1:\n-        return number + "d";\n-      case 2:\n-        return number + "na";\n-    }\n+  // In the traditional count, 31 follows 11 rather than 21.\n+  if (number % 20 === 1) {\n+    return number + "d";\n   }\n \n-  if (rem100 === 12) {\n+  if (number % 10 === 2) {\n     return number + "na";\n   }\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/sk/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-slovak-next-wednesday",
+    file: "pkgs/core/src/locale/sk/_lib/formatRelative/index.ts",
+    line: 47,
+    project: "date-fns",
+    title: "The Slovak calendar gave next Wednesday the Thursday ending",
+    summary:
+      '`formatRelative(new Date(2000, 0, 5, 0), new Date(2000, 0, 1), { locale: sk })` returned `"budúci streda o 0:00"` in UTC. The expected label was `"budúcu stredu o 0:00"`.',
+    example:
+      "For an appointment four days after Saturday, January 1, [the calendar should name Wednesday](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatRelative/index.ts#L28-L44). The [Slovak example](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/sk/snapshot.md#L496-L507) pairs masculine `budúci` with feminine `streda`. Unicode CLDR gives [budúcu stredu](https://github.com/unicode-org/cldr/blob/release-48/common/main/sk.xml#L3122-L3126) and [budúci štvrtok](https://github.com/unicode-org/cldr/blob/release-48/common/main/sk.xml#L3173-L3177). [Issue #1699](https://github.com/date-fns/date-fns/issues/1699) led to [a fix for past dates](https://github.com/date-fns/date-fns/pull/1701). The future branch still reverses the two forms.",
+    cause:
+      "The future switch labels case 4 as Wednesday. JavaScript numbers Wednesday 3 and Thursday 4. The patch selects 3, matching [the past switch](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/sk/_lib/formatRelative/index.ts#L19-L29). Wednesday now uses the feminine adjective and accusative weekday, and Thursday returns to the masculine default.",
+    action: "nextWednesday()",
+    observation: "result",
+    actual: "39 98 117 100 250 99 105 39 32 101 101 101 101 32 39 111 39 32 112",
+    expected: "39 98 117 100 250 99 117 32 115 116 114 101 100 117 32 111 39 32 112",
+    invariant: "agreesWithWeekday",
+    property:
+      "`nextWednesday` requests the upcoming Wednesday from Saturday. `agreesWithWeekday` checks the pattern `'budúcu stredu o' p` and preserves the existing `today` pattern. The model calls the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L119-L136) directly. It stores the returned pattern and expectation as decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextWednesday>\n/\\ tested = TRUE\n/\\ result = "39 98 117 100 250 99 105 39 32 101 101 101 101 32 39 111 39 32 112"\n/\\ expected = "39 98 117 100 250 99 117 32 115 116 114 101 100 117 32 111 39 32 112"',
+    states: 3,
+    model:
+      'import { sk } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst units = (pattern: string) => {\n  let output = "";\n  for (let i = 0; i < pattern.length; i++) {\n    if (i > 0) output += " ";\n    output += String(pattern.charCodeAt(i));\n  }\n  return output;\n};\n\nexport const nextWednesday = () => {\n  tested = true;\n  result = units(sk.formatRelative("nextWeek", new Date(2000, 0, 5, 0), new Date(2000, 0, 1)));\n  expected = units("\'budúcu stredu o\' p");\n};\n\nexport const today = () => {\n  tested = true;\n  result = units(sk.formatRelative("today", new Date(2000, 0, 1, 0), new Date(2000, 0, 1)));\n  expected = units("\'dnes o\' p");\n};\n\nexport const agreesWithWeekday = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/sk/_lib/formatRelative/index.ts b/pkgs/core/src/locale/sk/_lib/formatRelative/index.ts\nindex 5d59767..e2f3bf9 100644\n--- a/pkgs/core/src/locale/sk/_lib/formatRelative/index.ts\n+++ b/pkgs/core/src/locale/sk/_lib/formatRelative/index.ts\n@@ -44,7 +44,7 @@ function nextWeek(day: Day) {\n \n   switch (day) {\n     case 0: /* Sun */\n-    case 4: /* Wed */\n+    case 3: /* Wed */\n     case 6 /* Sat */:\n       return "\'budúcu " + weekday + " o\' p";\n     default:\n',
+  },
+  {
+    name: "@ember/string",
+    bundle: "browser",
+    version: "4.0.1",
+    slug: "ember-string-classify-single-letter-word",
+    file: "src/index.ts",
+    line: 46,
+    project: "@ember/string",
+    title: "Classify left a space after a one-letter word",
+    summary: '`classify("pick a color")` returned `"PickA color"` instead of `"PickAColor"`.',
+    example:
+      'A theme editor derives a component name from "pick a color". The [classify examples](https://github.com/emberjs/ember-string/blob/cdf86c304057fba7529055350eb09bdf243574f1/src/index.ts#L189-L208) show that a space-separated label becomes UpperCamelCase. A stray space after the article leaves the name different from the one produced for "pickAColor".',
+    cause:
+      'The separator expression consumes the letter before each separator and the next initial. In "pick a color" the first match consumes the entire word a. That leaves no preceding letter for the second match. The patch excludes the start of each part without consuming a preceding letter, keeping the existing underscore prefix handling.',
+    action: "spacedLabel()",
+    observation: "result",
+    actual: "PickA color",
+    expected: "PickAColor",
+    invariant: "sameComponentName",
+    property:
+      "`spacedLabel` and `camelLabel` convert the same label with spaces and in lower camel case. `sameComponentName` requires both to produce PickAColor. Each path performs one lookup so the cache counters stay bounded.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <spacedLabel>\n/\\ tested = TRUE\n/\\ result = "PickA color"\n/\\ expected = "PickAColor"',
+    states: 3,
+    model:
+      'import { classify } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const spacedLabel = () => {\n  if (tested) return;\n  tested = true;\n  result = classify("pick a color");\n  expected = "PickAColor";\n};\n\nexport const camelLabel = () => {\n  if (tested) return;\n  tested = true;\n  result = classify("pickAColor");\n  expected = "PickAColor";\n};\n\nexport const sameComponentName = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex c18280d..5266bdb 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -43,7 +43,7 @@ const CAMELIZE_CACHE = new Cache<string, string>(1000, (key) =>\n );\n \n const STRING_CLASSIFY_REGEXP_1 = /^(\\-|_)+(.)?/;\n-const STRING_CLASSIFY_REGEXP_2 = /(.)(\\-|\\_|\\.|\\s)+(.)?/g;\n+const STRING_CLASSIFY_REGEXP_2 = /(?!^)(\\-|\\_|\\.|\\s)+(.)?/g;\n const STRING_CLASSIFY_REGEXP_3 = /(^|\\/|\\.)([a-z])/g;\n \n const CLASSIFY_CACHE = new Cache<string, string>(1000, (str) => {\n@@ -51,10 +51,9 @@ const CLASSIFY_CACHE = new Cache<string, string>(1000, (str) => {\n     chr ? `_${chr.toUpperCase()}` : '';\n   const replace2 = (\n     _match: string,\n-    initialChar: string,\n     _separator: string,\n     chr: string,\n-  ) => initialChar + (chr ? chr.toUpperCase() : '');\n+  ) => chr ? chr.toUpperCase() : '';\n   const parts = str.split('/');\n \n   for (let i = 0; i < parts.length; i++) {\n",
+  },
+  {
+    name: "@hebcal/hdate",
+    bundle: "browser",
+    entry: "src/gematriya.ts",
+    version: "0.23.3",
+    slug: "hebcal-hdate-blank-year-5000",
+    file: "src/gematriya.ts",
+    line: 87,
+    project: "@hebcal/hdate",
+    title: "The Hebrew year 5000 disappeared from rendered dates",
+    summary:
+      "`gematriya(5000).length` returned `0` instead of `2`. The year field in `new HDate(24, 13, 5000).renderGematriya()` was blank.",
+    example:
+      "An archive displaying [24 Adar II 5000](https://www.hebcal.com/converter?h2g=1&hd=24&hm=Adar2&hy=5000) would show only the day and month in Hebrew even though [the renderer includes the year by default](https://github.com/hebcal/hdate-js/blob/1de4171f1c5e71530e3725f7fb75a91faad7f836/src/hdate.ts#L407-L427). [PR #9](https://github.com/hebcal/hdate-js/pull/9) introduced an option to hide it. [The numeral convention](https://github.com/hebcal/hdate-js/blob/1de4171f1c5e71530e3725f7fb75a91faad7f836/src/gematriya.ts#L68-L79) omits the five thousands in contemporary dates. In 5000 that removes the entire year. The [ESJF guide on page 76](https://www.jewishcemeteries.eu/media/43121/download#page=76) labels the `ה׳` prefix in 5765 as 5000, consistent with the [upstream example for 6000](https://github.com/hebcal/hdate-js/blob/1de4171f1c5e71530e3725f7fb75a91faad7f836/test/gematriya.spec.ts#L23-L25).",
+    cause:
+      "The renderer drops a thousands digit of five and then formats the remainder. Zero produces no letters. The patch keeps the thousands digit for 5000 alone so the year remains visible.",
+    action: "yearFiveThousand()",
+    observation: "result",
+    actual: "0",
+    expected: "2",
+    invariant: "yearHasNumeral",
+    property:
+      "`yearFiveThousand` and `yearSixThousand` measure the number of characters in the Hebrew year field from `gematriya`. `yearHasNumeral` requires two characters for these exact thousands, as in the upstream example. It checks that the year is present at the expected length. The separate comparison checks the letters.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <yearFiveThousand>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { gematriya } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const yearFiveThousand = () => {\n  tested = true;\n  result = String(gematriya(5000).length);\n  expected = "2";\n};\n\nexport const yearSixThousand = () => {\n  tested = true;\n  result = String(gematriya(6000).length);\n  expected = "2";\n};\n\nexport const yearHasNumeral = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/gematriya.ts b/src/gematriya.ts\nindex 2884864..3c34ade 100644\n--- a/src/gematriya.ts\n+++ b/src/gematriya.ts\n@@ -84,7 +84,7 @@ export function gematriya(num: number | string): string {\n   }\n   let str = '';\n   const thousands = Math.floor(num1 / 1000);\n-  if (thousands > 0 && thousands !== 5) {\n+  if (thousands > 0 && (thousands !== 5 || num1 === 5000)) {\n     const tdigits = num2digits(thousands);\n     for (const tdig of tdigits) {\n       str += num2heb[tdig];\n",
+  },
+  {
+    name: "@internationalized/date",
+    bundle: "browser",
+    entry: "packages/@internationalized/date/src/index.ts",
+    version: "3.12.4",
+    slug: "internationalized-date-saka-year-length",
+    file: "packages/@internationalized/date/src/calendars/IndianCalendar.ts",
+    line: 111,
+    project: "@internationalized/date",
+    title: "The Indian calendar left a day out of Saka year 1942",
+    summary:
+      "With `cal = new IndianCalendar()`, `cal.getDaysInYear(new CalendarDate(cal, 1942, 1, 1))` returned `365` instead of `366`.",
+    example:
+      "A year view that sizes its grid from the reported length would leave out the last day. The [conversion tests](https://github.com/adobe/react-spectrum/blob/0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e/packages/@internationalized/date/tests/conversion.test.js#L321-L342) identify Saka 1942 as a leap year starting March 21, 2020. Its [month lengths](https://github.com/adobe/react-spectrum/blob/0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e/packages/@internationalized/date/src/calendars/IndianCalendar.ts#L111-L121) add to 366. [An earlier change](https://github.com/adobe/react-spectrum/pull/10979) addressed year counts for other calendars.",
+    cause:
+      "The [inherited method](https://github.com/adobe/react-spectrum/blob/0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e/packages/@internationalized/date/src/calendars/GregorianCalendar.ts#L119-L121) applies Gregorian leap rules to 1942. The override adds the 78-year offset before checking for a leap year, as the first month already does.",
+    action: "leapYear()",
+    observation: "result",
+    actual: "365",
+    expected: "366",
+    invariant: "lengthMatchesMonths",
+    property:
+      "`leapYear` and `ordinaryYear` ask for the lengths of Saka years 1942 and 1941. `lengthMatchesMonths` expects 366 and 365 days respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <leapYear>\n/\\ tested = TRUE\n/\\ result = "365"\n/\\ expected = "366"',
+    states: 3,
+    model:
+      'import { CalendarDate, IndianCalendar } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const leapYear = () => {\n  tested = true;\n  result = String(new IndianCalendar().getDaysInYear(new CalendarDate(new IndianCalendar(), 1942, 1, 1)));\n  expected = "366";\n};\n\nexport const ordinaryYear = () => {\n  tested = true;\n  result = String(new IndianCalendar().getDaysInYear(new CalendarDate(new IndianCalendar(), 1941, 1, 1)));\n  expected = "365";\n};\n\nexport const lengthMatchesMonths = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/@internationalized/date/src/calendars/IndianCalendar.ts b/packages/@internationalized/date/src/calendars/IndianCalendar.ts\nindex b5e1370..64b16cc 100644\n--- a/packages/@internationalized/date/src/calendars/IndianCalendar.ts\n+++ b/packages/@internationalized/date/src/calendars/IndianCalendar.ts\n@@ -120,6 +120,10 @@ export class IndianCalendar extends GregorianCalendar {\n     return 30;\n   }\n \n+  getDaysInYear(date: AnyCalendarDate): number {\n+    return isLeapYear(date.year + INDIAN_ERA_START) ? 366 : 365;\n+  }\n+\n   getYearsInEra(): number {\n     // 9999-12-31 gregorian is 9920-10-10 indian.\n     // Round down to 9919 for the last full year.\n",
+  },
+  {
+    name: "@material/material-color-utilities",
+    bundle: "browser",
+    entry: "typescript/index.ts",
+    version: "0.4.0",
+    slug: "material-color-utilities-maximum-contrast",
+    file: "typescript/contrast/contrast.ts",
+    line: 84,
+    project: "Material Color Utilities",
+    title: "Material returned no tone for the maximum black and white contrast",
+    summary:
+      "`Contrast.lighter(0, 21)` and `Contrast.darker(100, 21)` both returned `-1`. White at tone 100 and black at tone 0 achieve exactly the requested ratio of 21.",
+    example:
+      "A palette tool asks for the lightest possible lettering on black and the darkest possible lettering on white. The [lighter](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/contrast/contrast.ts#L58-L87) and [darker](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/contrast/contrast.ts#L90-L121) methods use `-1` when a ratio is impossible. Yet [ratioOfTones](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/contrast/contrast.ts#L39-L56) gives exactly 21 for the two endpoints.",
+    cause:
+      "Both calculations add a margin of 0.4 tone units for gamut mapping. That moved white up to 100.4 and black down to −0.4, so the methods reported failure. The patch checks whether the corresponding endpoint itself meets the requested ratio before giving up.",
+    action: "solveContrast()",
+    observation: "result",
+    actual: "-1,-1",
+    expected: "100,0",
+    invariant: "findsEndpoints",
+    property:
+      "`solveContrast` asks for both tones at ratio 21. `endpointFallbacks` calls the variants that fall back to the endpoints. `findsEndpoints` requires the ordered pair of tones to be 100 and 0 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <solveContrast>\n/\\ tested = TRUE\n/\\ result = "-1,-1"\n/\\ expected = "100,0"',
+    states: 2,
+    model:
+      'import { Contrast } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const solveContrast = () => {\n  tested = true;\n  result = [Contrast.lighter(0, 21), Contrast.darker(100, 21)].join(",");\n  expected = "100,0";\n};\n\nexport const endpointFallbacks = () => {\n  tested = true;\n  result = [Contrast.lighterUnsafe(0, 21), Contrast.darkerUnsafe(100, 21)].join(",");\n  expected = "100,0";\n};\n\nexport const findsEndpoints = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/typescript/contrast/contrast.ts b/typescript/contrast/contrast.ts\nindex dacb39c..7c33a6d 100644\n--- a/typescript/contrast/contrast.ts\n+++ b/typescript/contrast/contrast.ts\n@@ -82,7 +82,7 @@ export class Contrast {\n     // the correct ratio by darkening slightly.\n     const returnValue = utils.lstarFromY(lightY) + 0.4;\n     if (returnValue < 0 || returnValue > 100) {\n-      return -1;\n+      return Contrast.ratioOfYs(100, darkY) >= ratio ? 100 : -1;\n     }\n     return returnValue;\n   }\n@@ -115,7 +115,7 @@ export class Contrast {\n     // the correct ratio by darkening slightly.\n     const returnValue = utils.lstarFromY(darkY) - 0.4;\n     if (returnValue < 0 || returnValue > 100) {\n-      return -1;\n+      return Contrast.ratioOfYs(0, lightY) >= ratio ? 0 : -1;\n     }\n     return returnValue;\n   }\n",
+  },
+  {
+    name: "@material/material-color-utilities",
+    bundle: "browser",
+    entry: "typescript/index.ts",
+    version: "0.4.0",
+    slug: "material-color-utilities-rotate-outside-interval",
+    file: "typescript/dynamiccolor/dynamic_scheme.ts",
+    line: 314,
+    project: "Material Color Utilities",
+    title: "getRotatedHue doubled a hue outside the rotation interval",
+    summary:
+      "`DynamicScheme.getRotatedHue(Hct.fromInt(0xffff0000), [100, 200], [30])` returned `54.816450274317475` degrees. The original red hue of `27.408225137158738` degrees lies outside that interval and should stay unchanged.",
+    example:
+      "A theme designer rotates only hues from 100° up to 200° by 30°. The [rotation contract](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/dynamiccolor/dynamic_scheme.ts#L290-L313) says that hues outside the specified intervals keep their original value. The palette therefore should keep the red brand hue at about 27.41°. The [rotation tests](https://github.com/material-foundation/material-color-utilities/blob/eeaf82b8e11bf20f6d8da7c76336575b69e79e01/typescript/scheme/dynamic_scheme_test.ts#L23-L51) cover matches and empty tables.",
+    cause:
+      "When no interval matches, getPiecewiseHue returns the source hue. getRotatedHue treated that fallback as a shift and added it to the original hue whenever the table had at least one interval. The patch returns the original hue directly when it lies outside the covered intervals.",
+    action: "outsideInterval()",
+    observation: "result",
+    actual: "54.816450274317475",
+    expected: "27.408225137158738",
+    invariant: "preservesHue",
+    property:
+      "`outsideInterval` applies a rotation to a band that excludes red. `emptyTable` supplies no rotations. `preservesHue` compares both results with the exact input hue.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <outsideInterval>\n/\\ tested = TRUE\n/\\ result = "54.816450274317475"\n/\\ expected = "27.408225137158738"',
+    states: 2,
+    model:
+      'import { DynamicScheme, Hct } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const outsideInterval = () => {\n  tested = true;\n  const red = Hct.fromInt(0xffff0000);\n  result = String(DynamicScheme.getRotatedHue(red, [100, 200], [30]));\n  expected = String(red.hue);\n};\n\nexport const emptyTable = () => {\n  tested = true;\n  const red = Hct.fromInt(0xffff0000);\n  result = String(DynamicScheme.getRotatedHue(red, [], []));\n  expected = String(red.hue);\n};\n\nexport const preservesHue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/typescript/dynamiccolor/dynamic_scheme.ts b/typescript/dynamiccolor/dynamic_scheme.ts\nindex 52531c6..27c9a15 100644\n--- a/typescript/dynamiccolor/dynamic_scheme.ts\n+++ b/typescript/dynamiccolor/dynamic_scheme.ts\n@@ -311,12 +311,13 @@ export class DynamicScheme {\n   static getRotatedHue(\n       sourceColorHct: Hct, hueBreakpoints: number[],\n       rotations: number[]): number {\n-    let rotation = DynamicScheme.getPiecewiseHue(\n-        sourceColorHct, hueBreakpoints, rotations);\n-    if (Math.min(hueBreakpoints.length - 1, rotations.length) <= 0) {\n-      // No condition matched, return the source hue.\n-      rotation = 0;\n+    const size = Math.min(hueBreakpoints.length - 1, rotations.length);\n+    if (size <= 0 || sourceColorHct.hue < hueBreakpoints[0] ||\n+        sourceColorHct.hue >= hueBreakpoints[size]) {\n+      return sourceColorHct.hue;\n     }\n+    const rotation = DynamicScheme.getPiecewiseHue(\n+        sourceColorHct, hueBreakpoints, rotations);\n     return math.sanitizeDegreesDouble(sourceColorHct.hue + rotation);\n   }\n \n",
+  },
+  {
+    name: "opensheetmusicdisplay",
+    bundle: "browser",
+    version: "3.0.0",
+    slug: "osmd-white-keys-lost-downward-octave",
+    file: "src/Common/DataObjects/Pitch.ts",
+    line: 95,
+    project: "OpenSheetMusicDisplay",
+    title: "OpenSheetMusicDisplay kept C in the same octave after seven steps down",
+    summary:
+      "`Pitch.lineShiftFromNoteEnum(NoteEnum.C, -7)` returned `[0, 0]`. Seven white keys down from C is C one octave lower, so the result should be `[0, -1]`.",
+    example:
+      "A keyboard lesson asks the player to go from middle C down to the next C. The [white key shift method](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay/blob/84f896a17d2613094b4d1ff6a082d1ab39ebe9e3/src/Common/DataObjects/Pitch.ts#L79-L84) returns a note and an octave change. The correct note letter still leaves the keyboard highlighting middle C if the octave stays unchanged. [Issue #1003](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay/issues/1003) corrected the placement of parentheses in the note calculation. This case concerns the separate octave count.",
+    cause:
+      "The code counts a downward octave crossing only when the remainder is negative. An exact multiple of seven has a zero remainder. The upward and downward branches also count at most one octave each. The patch divides the full position by seven and rounds down to count all octave crossings, then subtracts those octaves to recover the note index.",
+    action: "downSeven()",
+    observation: "result",
+    actual: "0",
+    expected: "-1",
+    invariant: "oneOctaveLower",
+    property:
+      "`downSeven` starts on C and `downTwo` uses the documented D to B example. `oneOctaveLower` requires both calls to report an octave shift of -1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <downSeven>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "-1"',
+    states: 2,
+    model:
+      'import { Pitch, NoteEnum } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const downSeven = () => {\n  tested = true;\n  result = String(Pitch.lineShiftFromNoteEnum(NoteEnum.C, -7)[1]);\n  expected = "-1";\n};\n\nexport const downTwo = () => {\n  tested = true;\n  result = String(Pitch.lineShiftFromNoteEnum(NoteEnum.D, -2)[1]);\n  expected = "-1";\n};\n\nexport const oneOctaveLower = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/Common/DataObjects/Pitch.ts b/src/Common/DataObjects/Pitch.ts\nindex cd9ca31..b9e674c 100644\n--- a/src/Common/DataObjects/Pitch.ts\n+++ b/src/Common/DataObjects/Pitch.ts\n@@ -87,15 +87,9 @@ export class Pitch {\n         }\n         const enums: NoteEnum[] = Pitch.pitchEnumValues;\n         const originalIndex: number = enums.indexOf(noteEnum);\n-        let octaveShift: number = 0;\n-        let newIndex: number = (originalIndex + lines) % enums.length; // modulo only handles positive overflow\n-        if (originalIndex + lines > enums.length - 1) {\n-            octaveShift = 1;\n-        }\n-        if (newIndex < 0) {\n-            newIndex = enums.length + newIndex; // handle underflow, e.g. - 1: enums.length + (-1) = last element\n-            octaveShift = -1;\n-        }\n+        const position: number = originalIndex + lines;\n+        const octaveShift: number = Math.floor(position / enums.length);\n+        const newIndex: number = position - octaveShift * enums.length;\n         return [enums[newIndex], octaveShift];\n     }\n \n",
+  },
+  {
+    name: "@padmaj/duration",
+    version: "1.0.2",
+    slug: "padmaj-duration-empty-rounded-zero",
+    file: "src/index.ts",
+    line: 44,
+    project: "@padmaj/duration",
+    title: "formatDuration left the display blank for a quarter millisecond",
+    summary:
+      '`formatDuration(0.25)` returned an empty string. The formatter rounds this interval to zero milliseconds and should display `"0ms"`.',
+    example:
+      "A timing panel shows a task that took 0.25 milliseconds. The [formatting API](https://github.com/padmajp4/duration/blob/411f0bb26d11aa020240743c975820c08c038f4d/README.md#L60-L62) accepts a nonnegative finite number of milliseconds and promises a human-readable duration. The [zero example](https://github.com/padmajp4/duration/blob/411f0bb26d11aa020240743c975820c08c038f4d/README.md#L31-L41) prints `0ms`. At the formatter's [whole-millisecond precision](https://github.com/padmajp4/duration/blob/411f0bb26d11aa020240743c975820c08c038f4d/src/index.ts#L55-L66), a quarter millisecond rounds to that same value. The panel instead shows a blank cell.",
+    cause:
+      "The formatter handles zero before rounding. When a positive input rounds to zero, no unit contributes a label and joining the empty list returns an empty string. The patch rounds once before choosing the zero label.",
+    action: "quarterMillisecond()",
+    observation: "result",
+    actual: "",
+    expected: "0ms",
+    invariant: "zeroHasLabel",
+    property:
+      '`quarterMillisecond` and `zeroMilliseconds` call the public formatter on 0.25 and 0. `zeroHasLabel` requires both results to equal `"0ms"`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <quarterMillisecond>\n/\\ tested = TRUE\n/\\ result = ""\n/\\ expected = "0ms"',
+    states: 2,
+    model:
+      'import { formatDuration } from "./package/src/index.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const quarterMillisecond = () => {\n  tested = true;\n  result = formatDuration(0.25);\n  expected = "0ms";\n};\n\nexport const zeroMilliseconds = () => {\n  tested = true;\n  result = formatDuration(0);\n  expected = "0ms";\n};\n\nexport const zeroHasLabel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex 88dda59..3333d86 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -41,7 +41,8 @@ export function formatDuration(ms: number): string {\n     throw new RangeError(`formatDuration expects a non-negative finite number, got ${ms}`)\n   }\n \n-  if (ms === 0) return '0ms'\n+  let remaining = Math.round(ms)\n+  if (remaining === 0) return '0ms'\n \n   const units: [string, number][] = [\n     ['w', UNITS.w],\n@@ -53,7 +54,6 @@ export function formatDuration(ms: number): string {\n   ]\n \n   const parts: string[] = []\n-  let remaining = Math.round(ms)\n \n   for (const [unit, value] of units) {\n     if (remaining >= value) {\n",
+  },
+  {
+    name: "scribbletune",
+    dependencies: ["harmonics@1.1.2"],
+    bundle: "browser",
+    version: "5.5.5",
+    slug: "scribbletune-arp-left-two-pitches-undefined",
+    file: "src/arp.ts",
+    line: 28,
+    project: "Scribbletune",
+    title: "Scribbletune left the last two pitches of an eight-note arpeggio undefined",
+    summary:
+      '`arp({ chords: [["C3", "G3"]], count: 8 })` returned `["C3", "G3", "C4", "G4", "C5", "G5", undefined, undefined]`. The last two notes should be `"C6"` and `"G6"`.',
+    example:
+      "A keyboard part repeats a C and G pair over four octaves. Scribbletune [accepts note arrays and a count of eight](https://github.com/scribbletune/scribbletune/blob/8a5bae6e01331d817aa3bf729b57c78168efbf93/tests/arp.spec.ts#L31-L42). Its [octave rule](https://github.com/scribbletune/scribbletune/blob/8a5bae6e01331d817aa3bf729b57c78168efbf93/src/arp.ts#L7-L13) uses two notes as the example and repeats them until the requested length. With a count of six the line ends on G5. Asking for eight leaves two empty slots in the displayed part.",
+    cause:
+      "`fillArr` creates exactly three copies of the input at successive octaves. For two pitches this supplies only six strings, so reading positions six and seven yields `undefined`. The patch computes each further pitch from its original position and the number of octaves traversed until the requested count is reached.",
+    action: "eightNotes()",
+    observation: "result",
+    actual: "C3 G3 C4 G4 C5 G5  ",
+    expected: "C3 G3 C4 G4 C5 G5 C6 G6",
+    invariant: "octavesComplete",
+    property:
+      "`eightNotes` and `sixNotes` ask for the same two pitches in ascending order. `octavesComplete` compares the whole joined sequence with the written octave repetitions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <eightNotes>\n/\\ tested = TRUE\n/\\ result = "C3 G3 C4 G4 C5 G5  "\n/\\ expected = "C3 G3 C4 G4 C5 G5 C6 G6"',
+    states: 3,
+    model:
+      'import { arp } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const eightNotes = () => {\n  tested = true;\n  result = arp({ chords: [["C3", "G3"]], count: 8 }).join(" ");\n  expected = "C3 G3 C4 G4 C5 G5 C6 G6";\n};\n\nexport const sixNotes = () => {\n  tested = true;\n  result = arp({ chords: [["C3", "G3"]], count: 6 }).join(" ");\n  expected = "C3 G3 C4 G4 C5 G5";\n};\n\nexport const octavesComplete = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/arp.ts b/src/arp.ts\nindex 74a249a..6e061c2 100644\n--- a/src/arp.ts\n+++ b/src/arp.ts\n@@ -11,7 +11,7 @@ const DEFAULT_OCTAVE = 4;\n  * @return {Array} e.g. ['a4', 'b4', 'a5', 'b5']\n  */\n const fillArr = (arr: string[], len: number): string[] => {\n-  const bumpOctave = (el: string): string => {\n+  const bumpOctave = (el: string, octaves: number): string => {\n     if (!el) {\n       throw new Error('Empty element');\n     }\n@@ -20,16 +20,13 @@ const fillArr = (arr: string[], len: number): string[] => {\n     if (!note) {\n       throw new Error('Incorrect note');\n     }\n-    return note + (+oct + 1);\n+    return note + (+oct + octaves);\n   };\n \n-  // Create a couple of chord arrays with bumped octaves\n-  // so that something like [c3, e3, g4] turns into [c4, e4, g5] and [c5, e5, g6]\n-  const arr1 = arr.map(bumpOctave);\n-  const arr2 = arr1.map(bumpOctave);\n-  const finalArr = [...arr, ...arr1, ...arr2];\n-\n-  // Slice and return only as much as required\n+  const finalArr = [...arr, ...arr.map((el) => bumpOctave(el, 1))];\n+  for (let i = finalArr.length; arr.length && i < len; i++) {\n+    finalArr.push(bumpOctave(arr[i % arr.length], Math.floor(i / arr.length)));\n+  }\n   return finalArr.slice(0, len);\n };\n \n",
+  },
+  {
+    name: "titleize",
+    bundle: "browser",
+    version: "4.0.0",
+    slug: "titleize-deseret-alphabet-label",
+    file: "index.js",
+    line: 6,
+    project: "titleize",
+    title: "Titleize left a Deseret letter lowercase",
+    summary: '`titleize("letter 𐐨")` returned `"Letter 𐐨"` instead of `"Letter 𐐀"`.',
+    example:
+      'A set of alphabet cards labels each letter with a one-letter word. The [titleize documentation](https://github.com/sindresorhus/titleize/blob/2b0e933d7cda2e1938baa973a04b8398bd9ce9e2/readme.md#L1-L20) says that every word is capitalized. The label "letter a" becomes "Letter A", but the Deseret letter 𐐨 (U+10428) stays lowercase even though its uppercase form is 𐐀 (U+10400).',
+    cause:
+      "After lowercasing the string, the expression matches just one UTF-16 code unit after a separator. The first half of a Deseret letter has no uppercase form on its own. Adding the Unicode flag lets the existing callback uppercase the complete letter.",
+    action: "deseretCard()",
+    observation: "result",
+    actual: "66600",
+    expected: "66560",
+    invariant: "capitalizeCardLetter",
+    property:
+      "`deseretCard` and `latinCard` format cards for 𐐨 and a. Each action records the code point of the second word. `capitalizeCardLetter` requires the uppercase code point of that letter, 66560 for 𐐀 or 65 for A.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <deseretCard>\n/\\ tested = TRUE\n/\\ result = "66600"\n/\\ expected = "66560"',
+    states: 3,
+    model:
+      'import titleize from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const deseretCard = () => {\n  tested = true;\n  result = String(titleize("letter 𐐨").codePointAt(7));\n  expected = "66560";\n};\n\nexport const latinCard = () => {\n  tested = true;\n  result = String(titleize("letter a").codePointAt(7));\n  expected = "65";\n};\n\nexport const capitalizeCardLetter = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 414fdaa..29307b3 100644\n--- a/index.js\n+++ b/index.js\n@@ -3,5 +3,5 @@ export default function titleize(string) {\n \t\tthrow new TypeError('Expected a string');\n \t}\n \n-\treturn string.toLowerCase().replaceAll(/(?:^|\\s|-)\\S/g, x => x.toUpperCase());\n+\treturn string.toLowerCase().replaceAll(/(?:^|\\s|-)\\S/gu, x => x.toUpperCase());\n }\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/et-EE.ts",
+    version: "7.7.3",
+    slug: "to-words-estonian-round-hundred-ordinals",
+    file: "src/locales/et-EE.ts",
+    line: 79,
+    project: "to-words",
+    title: "Estonian spelled 200th through 900th as cardinal numbers at each full hundred",
+    summary:
+      '`toOrdinal(200)` from `to-words/et-EE` returned `"Kakssada"`, which means 200. The ordinal is `"Kahesajas"`.',
+    example:
+      "When an exhibition welcomes its 200th visitor, the Estonian announcement needs *kahesajas külastaja*. The [single-locale API](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/README.md#L22-L33) offers [ordinal conversion](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/guide/api-reference.md#L60-L69) and the [Estonian tests](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/__tests__/et-EE.test.ts#L310-L319) expect *Sajas* for 100th. The Institute of the Estonian Language lists *kakssada* under cardinal numbers and *kahesajas* under ordinals in [Sõnaveeb's number tables](https://sonaveeb.ee/learn?lang=et).",
+    cause:
+      "The locale treats each multiple of 100 up to 900 as a separate word. The ordinal table jumped from 1,000 straight to 100, leaving the eight intervening hundreds without replacements. Adding the eight missing ordinal forms lets the converter replace the final cardinal word as usual.",
+    action: "visitorRank()",
+    observation: "result",
+    actual: "Kakssada",
+    expected: "Kahesajas",
+    invariant: "spellingMatchesUse",
+    property:
+      "`visitorRank` calls `toOrdinal(200)` and `visitorCount` calls `toWords(200)`. `spellingMatchesUse` compares each output with its own Estonian spelling.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <visitorRank>\n/\\ tested = TRUE\n/\\ result = "Kakssada"\n/\\ expected = "Kahesajas"',
+    states: 3,
+    model:
+      'import { toWords, toOrdinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const visitorRank = () => {\n  tested = true;\n  result = toOrdinal(200);\n  expected = "Kahesajas";\n};\n\nexport const visitorCount = () => {\n  tested = true;\n  result = toWords(200);\n  expected = "Kakssada";\n};\n\nexport const spellingMatchesUse = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/et-EE.ts b/src/locales/et-EE.ts\nindex e4685c7..5a82395 100644\n--- a/src/locales/et-EE.ts\n+++ b/src/locales/et-EE.ts\n@@ -76,6 +76,14 @@ export default class Locale implements LocaleInterface {\n     ordinalWordsMapping: [\n       { number: 1000000, value: 'Miljones' },\n       { number: 1000, value: 'Tuhandes' },\n+      { number: 900, value: 'Üheksasajas' },\n+      { number: 800, value: 'Kaheksasajas' },\n+      { number: 700, value: 'Seitsmesajas' },\n+      { number: 600, value: 'Kuuesajas' },\n+      { number: 500, value: 'Viiesajas' },\n+      { number: 400, value: 'Neljasajas' },\n+      { number: 300, value: 'Kolmesajas' },\n+      { number: 200, value: 'Kahesajas' },\n       { number: 100, value: 'Sajas' },\n       { number: 90, value: 'Üheksakümnes' },\n       { number: 80, value: 'Kaheksakümnes' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/el-GR.ts",
+    version: "7.7.3",
+    slug: "to-words-greek-exact-thousand-gender",
+    file: "src/locales/el-GR.ts",
+    line: 79,
+    project: "to-words",
+    title: "Greek used the neuter form of 1,000 for feminine nouns",
+    summary:
+      '`toWords(1000, { gender: "feminine" })` from `to-words/el-GR` returned `"Χίλια"`. The feminine form is `"Χίλιες"`.',
+    example:
+      "A school reporting 1,000 students can use *χίλια παιδιά* for children or *χίλιες μαθήτριες* for female pupils. The [single-locale API](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/README.md#L22-L33) lets callers specify [grammatical gender](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/guide/api-reference.md#L185-L191), and the [Greek locale](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/el-GR.ts#L36-L45) supplies both gender forms for hundreds. [Unicode CLDR's Greek cardinal rules](https://github.com/unicode-org/cldr/blob/release-48/common/rbnf/el.xml#L314-L441) give separate masculine, feminine and neuter forms for 1,000.",
+    cause:
+      "The converter [resolves the gender of exact matches first](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/ToWordsCoreBase.ts#L1714-L1717), but the exact entry for 1,000 only contained the neuter spelling. The patch adds the missing masculine and feminine forms to that entry. It leaves the separate composition path for numbers like 1,001 unchanged.",
+    action: "countFemalePupils()",
+    observation: "result",
+    actual: "935-943-955-953-945",
+    expected: "935-943-955-953-949-962",
+    invariant: "thousandAgrees",
+    property:
+      "`countFemalePupils` requests feminine gender and `countChildren` uses the default neuter. `thousandAgrees` requires the corresponding Greek spelling of 1,000 in each state. State records every UTF-16 code unit in order as a decimal string separated by hyphens.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <countFemalePupils>\n/\\ tested = TRUE\n/\\ result = "935-943-955-953-945"\n/\\ expected = "935-943-955-953-949-962"',
+    states: 3,
+    model:
+      'import { toWords } from "./module.js";\n\nfunction units(word: string): string {\n  let result = "";\n  for (let i = 0; i < word.length; i++) {\n    if (i > 0) result += "-";\n    result += String(word.charCodeAt(i));\n  }\n  return result;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const countFemalePupils = () => {\n  tested = true;\n  result = units(toWords(1000, { gender: "feminine" }));\n  expected = units("Χίλιες");\n};\n\nexport const countChildren = () => {\n  tested = true;\n  result = units(toWords(1000));\n  expected = units("Χίλια");\n};\n\nexport const thousandAgrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/el-GR.ts b/src/locales/el-GR.ts\nindex 63dac14..fa8d75e 100644\n--- a/src/locales/el-GR.ts\n+++ b/src/locales/el-GR.ts\n@@ -76,7 +76,7 @@ export default class Locale implements LocaleInterface {\n     ],\n     exactWordsMapping: [\n       { number: 100, value: 'Εκατό' },\n-      { number: 1000, value: 'Χίλια' },\n+      { number: 1000, value: 'Χίλια', feminineValue: 'Χίλιες', masculineValue: 'Χίλιοι' },\n     ],\n     // CLDR el: εκατομμύρια, δισεκατομμύρια after 2+.\n     pluralRule: 'one-other',\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/sl-SI.ts",
+    version: "7.7.3",
+    slug: "to-words-slovenian-dual-tenths",
+    file: "src/locales/sl-SI.ts",
+    line: 319,
+    project: "to-words",
+    title: "Slovenian used the plural ending for two tenths",
+    summary:
+      '`toWords(2.2, { decimalStyle: "fraction" })` from `to-words/sl-SI` returned `"Dve In Dve Desetinke"`. With the locale\'s usual connector the dual form gives `"Dve In Dve Desetinki"`.',
+    example:
+      "A distance display can spell out the tenths in 2.2 and 2.3 km. The [fraction style](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/README.md#L153-L165) names the denominator, and the [Slovenian examples](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/__tests__/sl-SI.test.ts#L421-L439) join the two parts with *In*. The [Slovenian Association of Language Editors](https://www.lektorsko-drustvo.si/wp-content/uploads/2022/02/19-jp-Kolicine-in-stevniki1.pdf#page=3) shows *dve desetinki* for two tenths and *tri desetinke* for three. The library already has a [Slovenian dual rule](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/plural-rules.ts#L123-L133).",
+    cause:
+      "The locale supplied only singular and plural denominator words, so the fraction reader used the same ending for two and three. The patch supplies the dual forms for all six supported decimal places. This enables the existing Slovenian rule, which also selects singular after numerators ending in 01. The connector and the existing fallback plurals stay unchanged.",
+    action: "twoTenths()",
+    observation: "result",
+    actual: "Dve In Dve Desetinke",
+    expected: "Dve In Dve Desetinki",
+    invariant: "denominatorAgrees",
+    property:
+      "`twoTenths` and `threeTenths` spell 2.2 and 2.3 as fractions. `denominatorAgrees` checks the full phrase, including the distinct endings of the denominator.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoTenths>\n/\\ tested = TRUE\n/\\ result = "Dve In Dve Desetinke"\n/\\ expected = "Dve In Dve Desetinki"',
+    states: 3,
+    model:
+      'import { toWords } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoTenths = () => {\n  tested = true;\n  result = toWords(2.2, { decimalStyle: "fraction" });\n  expected = "Dve In Dve Desetinki";\n};\n\nexport const threeTenths = () => {\n  tested = true;\n  result = toWords(2.3, { decimalStyle: "fraction" });\n  expected = "Dve In Tri Desetinke";\n};\n\nexport const denominatorAgrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/sl-SI.ts b/src/locales/sl-SI.ts\nindex 74bb456..faac572 100644\n--- a/src/locales/sl-SI.ts\n+++ b/src/locales/sl-SI.ts\n@@ -316,6 +316,16 @@ export default class Locale implements LocaleInterface {\n       { number: 0, value: 'Ničti' },\n     ],\n     ordinalExactWordsMapping: [{ number: 100, value: 'Stoti' }],\n+    fractionReading: {\n+      denominatorForms: {\n+        1: { two: 'Desetinki' },\n+        2: { two: 'Stotinki' },\n+        3: { two: 'Tisočinki' },\n+        4: { two: 'Desetotisočinki' },\n+        5: { two: 'Sto-Tisočinki' },\n+        6: { two: 'Milijontinki' },\n+      },\n+    },\n     fractionDenominatorMapping: {\n       1: { singular: 'Desetinka', plural: 'Desetinke' },\n       2: { singular: 'Stotinka', plural: 'Stotinke' },\n",
+  },
+  {
+    name: "@tonaljs/harmony",
+    dependencies: [
+      "@tonaljs/chart@1.2.1",
+      "@tonaljs/chord@6.9.0",
+      "@tonaljs/chord-type@5.5.0",
+      "@tonaljs/pitch-distance@5.1.4",
+      "@tonaljs/pitch-note@6.2.2",
+      "@tonaljs/progression@4.12.1",
+      "@tonaljs/time@1.1.0",
+    ],
+    bundle: "browser",
+    version: "0.1.0",
+    slug: "tonal-spell-kept-an-ended-chord",
+    file: "packages/harmony/spell.ts",
+    line: 216,
+    project: "Tonal",
+    title: "Tonal spelled a note using a chord that had already ended",
+    summary:
+      '`spell([{ value: 68, start: 3, duration: 1 }], { key: "C major", chords: [{ value: "E7", start: 0, duration: 1 }] })[0].value` returned `"G#4"` instead of `"Ab4"`.',
+    example:
+      "A piano part opens with one beat of E7. Two beats after it ends, an isolated note sounds on the black key between G and A. The [spelling rules](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/harmony/spell.ts#L98-L118) introduced in [PR #677](https://github.com/tonaljs/tonal/pull/677) use the chord sounding at the start of the note. Without a sounding chord or a following note, the [C major spelling is Ab4](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/harmony/test.ts#L515-L528). The same pitch during E7 is G#4.",
+    cause:
+      "The lookup keeps the latest chord start and discards its duration. A finished chord can override the key until another chord starts. The patch compares the start of each note with the computed end of the chord. This fixes the whole-beat example. Rounding can still let a chord starting at 1/5 of a beat and lasting 2/5 affect a note at 3/5.",
+    action: "afterChord()",
+    observation: "result",
+    actual: "G#4",
+    expected: "Ab4",
+    invariant: "spellingMatchesTime",
+    property:
+      "`afterChord` and `duringChord` spell pitch 68 in C major at two different starts. `spellingMatchesTime` requires Ab4 after E7 and G#4 while it sounds.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <afterChord>\n/\\ tested = TRUE\n/\\ result = "G#4"\n/\\ expected = "Ab4"',
+    states: 5,
+    model:
+      'import { spell } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const afterChord = () => {\n  tested = true;\n  result = spell([{ value: 68, start: 3, duration: 1 }], { key: "C major", chords: [{ value: "E7", start: 0, duration: 1 }] })[0].value;\n  expected = "Ab4";\n};\n\nexport const duringChord = () => {\n  tested = true;\n  result = spell([{ value: 68, start: 0, duration: 1 }], { key: "C major", chords: [{ value: "E7", start: 0, duration: 1 }] })[0].value;\n  expected = "G#4";\n};\n\nexport const spellingMatchesTime = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/harmony/spell.ts b/packages/harmony/spell.ts\nindex bf44e30..13e2cd5 100644\n--- a/packages/harmony/spell.ts\n+++ b/packages/harmony/spell.ts\n@@ -86,9 +86,9 @@ function readNote(\n \n // spans that hold a time, from the latest start at or before it\n type Span<T> = { start: number; value: T };\n-function walker<T>(spans: Span<T>[]) {\n+function walker<T extends { start: number }>(spans: T[]) {\n   let i = 0;\n-  return (t: number): Span<T> | undefined => {\n+  return (t: number): T | undefined => {\n     if (!spans.length) return undefined;\n     while (i < spans.length - 1 && spans[i + 1].start <= t) i++;\n     return spans[i];\n@@ -207,13 +207,14 @@ export function spell<T extends SpellEvent>(\n     const chordAt = walker(\n       chordSpans.map((c) => ({\n         start: c.start,\n+        end: c.start + c.duration,\n         value: getChord(c.value).notes.map((n) => note(n)),\n       })),\n     );\n     notes.forEach((n, j) => {\n       if (isDiatonic(base[j], keys[j])) return;\n       const c = chordAt(n.start);\n-      if (!c || c.start > n.start) return;\n+      if (!c || c.start > n.start || n.start >= c.end) return;\n       const tone = c.value.find((t) => !t.empty && t.chroma === n.chroma);\n       if (tone) byChord[j] = tone.coord[0];\n     });\n",
+  },
+  {
+    name: "tyme4ts",
+    bundle: "browser",
+    entry: "lib/index.ts",
+    version: "1.5.7",
+    slug: "tyme4ts-hijri-month-negative-year",
+    file: "lib/index.ts",
+    line: 5823,
+    project: "tyme4ts",
+    title: "Advancing one Hijri month also advanced the year",
+    summary:
+      "`HijriMonth.fromYm(-538, 11).next(1).getYear()` returned `-537` instead of `-538`. The month label read `-537年都尔黑哲月`.",
+    example:
+      "A historical calendar moving from the eleventh month to the twelfth should keep the same year. The [upstream example](https://github.com/6tail/tyme4ts/blob/8c6ca79baba49269508cae4f42e6d4697fd339ac/test/HijriDayTest.ts#L18-L27) places July 8 of year 100 in month twelve of Hijri year −538. The [month navigation API](https://github.com/6tail/tyme4ts/blob/8c6ca79baba49269508cae4f42e6d4697fd339ac/lib/index.ts#L5813-L5824) reaches the right month but displays the following year.",
+    cause:
+      "The code divides the total month count by twelve and truncates toward zero. For a negative year this rounds a partial year up while keeping the month in the previous year. Using Math.floor keeps the year consistent with the nonnegative month index.",
+    action: "advanceMonth()",
+    observation: "result",
+    actual: "-537",
+    expected: "-538",
+    invariant: "labelKeepsYear",
+    property:
+      "`advanceMonth` moves forward from month eleven and `openMonth` opens month twelve directly. `labelKeepsYear` requires the year displayed on both pages to be −538.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <advanceMonth>\n/\\ tested = TRUE\n/\\ result = "-537"\n/\\ expected = "-538"',
+    states: 2,
+    model:
+      'import { HijriMonth } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const advanceMonth = () => {\n  tested = true;\n  result = String(HijriMonth.fromYm(-538, 11).next(1).getYear());\n  expected = "-538";\n};\n\nexport const openMonth = () => {\n  tested = true;\n  result = String(HijriMonth.fromYm(-538, 12).getYear());\n  expected = "-538";\n};\n\nexport const labelKeepsYear = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/index.ts b/lib/index.ts\nindex a28d4d9..1d94fb2 100644\n--- a/lib/index.ts\n+++ b/lib/index.ts\n@@ -5820,7 +5820,7 @@ export class HijriMonth extends AbstractMonth {\n \n     next(n: number): HijriMonth {\n         const i: number = this.month - 1 + n;\n-        return HijriMonth.fromYm(~~((this.year * 12 + i) / 12), this.indexOf(i, 12) + 1);\n+        return HijriMonth.fromYm(Math.floor((this.year * 12 + i) / 12), this.indexOf(i, 12) + 1);\n     }\n \n     getDays(): HijriDay[] {\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -251779,6 +252434,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_23,
   ...STUDIES_24,
   ...STUDIES_25,
+  ...STUDIES_26,
   {
     name: "iconv-lite",
     version: "0.7.3",
