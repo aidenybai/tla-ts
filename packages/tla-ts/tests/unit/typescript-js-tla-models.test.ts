@@ -871,6 +871,45 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       expect(result.message).toContain("The run is already complete");
     });
 
+    const getPoller = (isStopping: string) => `import { request } from "tla-ts:io";
+let isStarted = false;
+let phase = 0;
+const loop = (): void => {
+  if (${isStopping}) return;
+  void request("tick", () => {
+    phase = (phase + 1) % 3;
+  }).then(loop);
+};
+export const start = async () => {
+  if (isStarted) return "already";
+  isStarted = true;
+  loop();
+  return "started";
+};
+`;
+
+    it("stops where a call run alone leaves work running that never finishes", async () => {
+      const result = await checkRuns(getPoller("false"));
+      expect(result.message).toContain(
+        "tla-ts can't compare runs.start() with a run of it alone: run alone, it leaves work running that never finishes",
+      );
+      expect(
+        runScript<[string, string[][]]>(`const runs = await import(${JSON.stringify(runsUrl)});
+const value = await runs.start();
+const seen = [];
+for (let tick = 0; tick < 3; tick += 1) {
+  seen.push(io.getLabels());
+  io.complete(0);
+  await new Promise((resolve) => setImmediate(resolve));
+}
+console.log(JSON.stringify([value, seen]));`),
+      ).toEqual(["started", [["tick"], ["tick"], ["tick"]]]);
+    });
+
+    it("passes where a call's work goes on after it returns and then finishes", async () => {
+      expect((await checkRuns(getPoller("phase === 2"))).status).toBe("success");
+    });
+
     it("names the module that throws as the service loads", async () => {
       const result = await checkService(
         `${racing}\n};\nthrow new Error("boom");\nexport const unused = () => {`,
