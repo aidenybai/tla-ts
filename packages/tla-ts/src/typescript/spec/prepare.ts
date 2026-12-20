@@ -45,6 +45,7 @@ import {
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
+import { getBufferMemoryDefinitions } from "./buffer-memory";
 import { getClockDefinitions } from "./clock";
 import { getRandomDefinitions } from "./random";
 import {
@@ -151,7 +152,8 @@ const files = { readFile: undefined, writeFile: undefined, makeDirectory: undefi
 const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);
   const messages = [...base, ...getMessageDefinitions(library, base, realm)];
-  const overrides = [...messages, ...getClockDefinitions(library, messages)];
+  const clocked = [...messages, ...getClockDefinitions(library, messages)];
+  const overrides = [...clocked, ...getBufferMemoryDefinitions(library, clocked)];
   return [...overrides, ...getRandomDefinitions(library, overrides)];
 };
 
