@@ -1826,5 +1826,17 @@
   "wildcard-match": {
     "downloads": 13729714,
     "stars": 54
+  },
+  "pure-color": {
+    "downloads": 6938938,
+    "stars": 62
+  },
+  "trie-prefix-tree": {
+    "downloads": 507819,
+    "stars": 52
+  },
+  "trie-search": {
+    "downloads": 545012,
+    "stars": 200
   }
 }

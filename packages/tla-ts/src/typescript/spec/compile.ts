@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { getModuleUnitLocation } from "../../ast";
 import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
 import {
   TlaCommonJsLoadError,
@@ -3866,6 +3867,7 @@ export const compileToJsTla = (
   const mostCharacters =
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   const canUseProgramImage =
+    system.isHost &&
     areModuleUnitsEnabled() &&
     globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
     learned.length === 0 &&
@@ -4195,15 +4197,19 @@ export const compileToJsTla = (
         )
       : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const getFileText = (file: ProgramFile) => file.rawText ?? file.sourceFile.text;
+  let joinedFileText: string | undefined;
+  const getJoinedFileText = () => (joinedFileText ??= files.map(getFileText).join("\n"));
   const intl = getHostIntl(
-    () =>
-      files.map((file) => {
+    files.map((file) => ({
+      cacheKey: file.rawTextHash,
+      getSourceFile: () => {
         if (file.ensureSourceFile !== undefined) {
           file.sourceFile = file.ensureSourceFile();
           file.ensureSourceFile = undefined;
         }
         return file.sourceFile;
-      }),
+      },
+    })),
     runtime.realm.getLocale === undefined ? new Set<string>() : words,
     getLearnedHostKeys(learnedHost, "intl"),
     runtime.realm.timeZone,
@@ -4255,11 +4261,11 @@ export const compileToJsTla = (
     {
       name: "HostParseDate",
       arity: 1,
-      ...getHostParseDate(files.map(getFileText).join("\n"), words, runtime.realm),
+      ...getHostParseDate(getJoinedFileText(), words, runtime.realm),
     },
     ...intl.definitions,
     ...(words.has("Temporal")
-      ? getHostIntlDataSync().getHostCalendars(files.map(getFileText).join("\n"), words)
+      ? getHostIntlDataSync().getHostCalendars(getJoinedFileText(), words)
       : [
           {
             name: "HostCalendarYear",
@@ -4276,7 +4282,7 @@ export const compileToJsTla = (
       name: "HostLocale",
       arity: 1,
       ...getHostLocale(
-        files.map(getFileText).join("\n"),
+        getJoinedFileText(),
         words,
         intl.strings,
         intl.literals,
@@ -4786,6 +4792,20 @@ export const compileToJsTla = (
     new DataView(stringModuleBytes.buffer).setInt32(0, headerBytes.byteLength, true);
     stringModuleBytes.set(headerBytes, 4);
     stringModuleBytes.set(converted.bytes, 4 + headerBytes.byteLength);
+    const stringModule = code.laidOut.stringModule;
+    const smDefs = stringModule.definitions;
+    const extraDefLines = new Int32Array(smDefs.length);
+    // eslint-disable-next-line unicorn/no-new-array
+    const extraDefNames = new Array<string>(smDefs.length);
+    for (let i = 0; i < smDefs.length; i++) {
+      extraDefLines[i] = smDefs[i].location.line;
+      extraDefNames[i] = smDefs[i].name;
+    }
+    const smUnits = stringModule.units;
+    const extraUnitLines = new Int32Array(smUnits.length);
+    for (let i = 0; i < smUnits.length; i++) {
+      extraUnitLines[i] = getModuleUnitLocation(smUnits[i]).line;
+    }
     saveCompiledProgramImage(programImageKey, {
       rows: code.programCode.layout.rows,
       parts: code.programCode.layout.parts,
@@ -4798,6 +4818,9 @@ export const compileToJsTla = (
       regions: program.regions,
       envReads: savedEnvReads,
       stringModuleBytes,
+      extraDefLines,
+      extraUnitLines,
+      extraDefNames,
     });
     const hasProc = hasProcessWordInFiles(files);
     const resolvedEntry = system.resolvePath(fileName);
