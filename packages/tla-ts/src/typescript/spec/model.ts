@@ -1,11 +1,11 @@
 import ts from "@typescript/typescript6";
-import type { Bound, Definition, Expression } from "../../ast";
+import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import { getCommonJsExports, hasModifier, isCast } from "../context";
+import { getCommonJsExports, hasModifier, hasTopLevelAwait, isCast } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -879,7 +879,8 @@ const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      (hasTopLevelAwait(file) ||
+        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
         isReadingImportMeta(file) ||
         [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
   const module = today.source;
@@ -1058,7 +1059,13 @@ const planModel = (
   const appended = [
     ...(isDriven ? [DRIVER_CODE] : []),
     ...(options.isService === true
-      ? [getIoDriverCode(startIndexes.size, options.calls ?? DEFAULT_CALLS)]
+      ? [
+          getIoDriverCode({
+            entries: startIndexes.size,
+            limit: options.calls ?? DEFAULT_CALLS,
+            hasSyncStarts: today.hasSyncStarts,
+          }),
+        ]
       : []),
     ...[...today.imported].map(
       (entry) =>
@@ -1727,6 +1734,40 @@ const planModel = (
   };
   const KEPT = new Set(["Init", "Next", "vars", "Spec"]);
   const isKept = (name: string) => KEPT.has(name) || exported.has(name);
+  const getFreeName = (base: string): string =>
+    definitions.has(base) || exported.has(base) || runtime.names.has(base)
+      ? getFreeName(`${base}_`)
+      : base;
+  const guardedSteps = new Map<string, { operator: string; body: string }>();
+  const getGuardedName = (base: string): string => {
+    const name = getFreeName(base);
+    return [...guardedSteps.values()].some((step) => step.operator === name)
+      ? getGuardedName(`${name}_`)
+      : name;
+  };
+  // TLC names a step whose \E set depends on the state after the definition that holds the \E.
+  const getInnerCall = (expression: Expression): Expression =>
+    expression.kind === "Exists" ? getInnerCall(expression.body) : expression;
+  const renameInnerCall = (expression: Expression, operator: string): Expression =>
+    expression.kind === "Exists"
+      ? { ...expression, body: renameInnerCall(expression.body, operator) }
+      : expression.kind === "Apply"
+        ? { ...expression, operator }
+        : expression;
+  const hasStateBound = (expression: Expression): boolean =>
+    expression.kind === "Exists" &&
+    (expression.bounds.some((bound) => isStateful(bound.set) || isComputed(bound.set)) ||
+      hasStateBound(expression.body));
+  const nameGuardedStep = (exists: QuantifierExpression): Expression => {
+    const call = getInnerCall(exists);
+    if (call.kind !== "Apply" || !exported.has(call.operator)) return exists;
+    const operator = getGuardedName(call.operator);
+    guardedSteps.set(call.operator, {
+      operator,
+      body: printExpression(renameInnerCall(exists, operator)),
+    });
+    return { kind: "Identifier", name: call.operator, location: exists.location };
+  };
   const rewriteGuards = (expression: Expression, application?: Application): Expression => {
     switch (expression.kind) {
       case "Or":
@@ -1738,11 +1779,14 @@ const planModel = (
       case "Exists":
       case "Forall": {
         const inner = application ?? getApplication(expression.body);
-        return {
+        const rewritten = {
           ...expression,
           bounds: expression.bounds.map((bound) => rewriteBound(bound, inner)),
           body: rewriteGuards(expression.body, inner),
         };
+        return application === undefined && hasStateBound(expression)
+          ? nameGuardedStep(rewritten)
+          : rewritten;
       }
       case "WeakFairness":
       case "StrongFairness":
@@ -1767,6 +1811,7 @@ const planModel = (
         if (isKept(expression.operator)) {
           return {
             ...expression,
+            operator: guardedSteps.get(expression.operator)?.operator ?? expression.operator,
             args: expression.args.map((argument) => rewriteGuards(argument, application)),
           };
         }
@@ -2178,10 +2223,6 @@ const planModel = (
       ? `${getCallSiteArguments(action)}(${state}, ${values(0)})`
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
-  const getFreeName = (base: string): string =>
-    definitions.has(base) || exported.has(base) || runtime.names.has(base)
-      ? getFreeName(`${base}_`)
-      : base;
   const calls = getFreeName("serviceCalls");
   const idleInit =
     options.isService === true
@@ -2196,6 +2237,7 @@ const planModel = (
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
     const startIndex = startIndexes.get(action);
+    const guarded = guardedSteps.get(action);
     const step = define(
       "Step",
       (name) =>
@@ -2203,7 +2245,7 @@ const planModel = (
     );
     if (startIndex !== undefined) {
       serviceActions.push(
-        `${action}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}`,
+        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
       );
       continue;
     }
@@ -2217,7 +2259,7 @@ const planModel = (
               `${name}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail" THEN ${step}(a) ELSE IF n.w THEN {n.m} ELSE {}`,
           );
     steps.push(
-      `${action}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`,
+      `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
     );
   }
   const addCheckedFunction = (name: string, bounds: Bound[]) => {
@@ -2643,7 +2685,7 @@ const planModel = (
         name,
         isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
-          : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
+          : `IF ${changed} THEN ChangedStop(${getUnitsOf(shownName)}) ELSE ${printed}`,
       );
       exportTables.reports.push({ outcome, assumption: assumedNames.get(name) ?? name });
     }
