@@ -2438,5 +2438,37 @@
   "@thi.ng/text-canvas": {
     "downloads": 8737,
     "stars": 3845
+  },
+  "pixi.js": {
+    "downloads": 8692719,
+    "stars": 49193
+  },
+  "@stdlib/blas-base-drotg": {
+    "downloads": 132,
+    "stars": 1
+  },
+  "@stdlib/math-base-special-ceil2": {
+    "downloads": 482,
+    "stars": 2
+  },
+  "@stdlib/math-base-special-maxn": {
+    "downloads": 650,
+    "stars": 1
+  },
+  "tone": {
+    "downloads": 1601646,
+    "stars": 15101
+  },
+  "@univerjs/core": {
+    "downloads": 4066544,
+    "stars": 32698
+  },
+  "@tonaljs/beat-map": {
+    "downloads": 243,
+    "stars": 4306
+  },
+  "@stdlib/blas-base-drotm": {
+    "downloads": 217,
+    "stars": 1
   }
 }

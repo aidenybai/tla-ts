@@ -258048,6 +258048,465 @@ const STUDIES_36: NpmStudy[] = [
   },
 ];
 
+const STUDIES_37: NpmStudy[] = [
+  {
+    name: "numfmt",
+    bundle: "browser",
+    version: "4.1.5",
+    slug: "numfmt-dec2frac-exceeded-denominator-digit-limit",
+    file: "src/dec2frac.ts",
+    line: 34,
+    project: "numfmt",
+    title: "numfmt dec2frac returned a 20-digit denominator with a three-digit limit",
+    summary:
+      "`dec2frac(1e-20, 2, 3)` returned `[1, 10000000000000000000]`. With three denominator digits the closest fraction is `[0, 1]`.",
+    example:
+      "A spreadsheet shows trace concentrations as fractions with room for three denominator digits. The [dec2frac API](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/API.md#L155-L180) specifies that the last argument limits those digits. Even the smallest positive fraction that fits, 1/999, is much farther from 1e-20 than zero.",
+    cause:
+      "For nonzero magnitudes below 1e-19 the function returned a fixed denominator of 10 to the nineteenth power before using the digit limits. The patch returns zero over one when that denominator does not fit and retains the existing fallback when it does.",
+    action: "traceAmount()",
+    observation: "result",
+    actual: "1/10000000000000000000",
+    expected: "0/1",
+    invariant: "fractionFits",
+    property:
+      "`traceAmount` and `oneEighth` call `dec2frac` with the same two numerator digits and three denominator digits. `fractionFits` compares both components with zero over one and one over eight respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <traceAmount>\n/\\ tested = TRUE\n/\\ result = "1/10000000000000000000"\n/\\ expected = "0/1"',
+    states: 3,
+    model:
+      'import { dec2frac } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const traceAmount = () => {\n  tested = true;\n  result = String(dec2frac(1e-20, 2, 3).join("/"));\n  expected = "0/1";\n};\n\nexport const oneEighth = () => {\n  tested = true;\n  result = String(dec2frac(0.125, 2, 3).join("/"));\n  expected = "1/8";\n};\n\nexport const fractionFits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/dec2frac.ts b/src/dec2frac.ts\nindex e3f5093..43fae44 100644\n--- a/src/dec2frac.ts\n+++ b/src/dec2frac.ts\n@@ -31,6 +31,9 @@ export function dec2frac (\n     r = [ number * sign, 1 ];\n   }\n   else if (number < 1e-19) {\n+    if (maxdigits_d <= 1e+19) {\n+      return [ 0, 1 ];\n+    }\n     r = [ sign, 1e+19 ];\n   }\n   else if (number > 1e+19) {\n",
+  },
+  {
+    name: "pixi.js",
+    bundle: "browser",
+    version: "8.24.0",
+    slug: "pixijs-bounds-mirrored-width",
+    file: "src/scene/container/bounds/Bounds.ts",
+    line: 657,
+    project: "PixiJS",
+    title: "PixiJS gave mirrored bounds a negative width",
+    summary: "`new Bounds(10, 0, 30, 20).scale(-1, 1).width` returned `-20` instead of `20`.",
+    example:
+      "A drawing editor reflects a selection across the vertical axis using [Bounds.scale](https://github.com/pixijs/pixijs/blob/faa85b9db4656c4cfcca7ad21a2d0049b18ff85b/src/scene/container/bounds/Bounds.ts#L636-L663). Its x coordinates now span −30 to −10. The [minimum and maximum coordinates](https://github.com/pixijs/pixijs/blob/faa85b9db4656c4cfcca7ad21a2d0049b18ff85b/src/scene/container/bounds/Bounds.ts#L31-L41) should still enclose the center at (−20, 10), but `containsPoint(-20, 10)` returns false. [Issue #2117](https://github.com/pixijs/pixijs/issues/2117) described a related problem in sprite bounds.",
+    cause:
+      "The method multiplies each edge in place. A negative factor reverses the order of the two edge coordinates. The patch uses the former maximum for the new minimum and vice versa on each reflected axis.",
+    action: "mirror()",
+    observation: "result",
+    actual: "-20",
+    expected: "20",
+    invariant: "keepsWidth",
+    property:
+      "`mirror` reflects a 20-unit box horizontally and `identity` keeps its orientation. `keepsWidth` requires the width to remain 20 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <mirror>\n/\\ tested = TRUE\n/\\ result = "-20"\n/\\ expected = "20"',
+    states: 2,
+    model:
+      'import { Bounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const mirror = () => {\n  tested = true;\n  result = String(new Bounds(10, 0, 30, 20).scale(-1, 1).width);\n  expected = "20";\n};\n\nexport const identity = () => {\n  tested = true;\n  result = String(new Bounds(10, 0, 30, 20).scale(1, 1).width);\n  expected = "20";\n};\n\nexport const keepsWidth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/scene/container/bounds/Bounds.ts b/src/scene/container/bounds/Bounds.ts\nindex ea6ebbe..4c3b343 100644\n--- a/src/scene/container/bounds/Bounds.ts\n+++ b/src/scene/container/bounds/Bounds.ts\n@@ -654,10 +654,12 @@ export class Bounds\n      */\n     public scale(x: number, y: number = x): this\n     {\n-        this.minX *= x;\n-        this.minY *= y;\n-        this.maxX *= x;\n-        this.maxY *= y;\n+        const { minX, minY, maxX, maxY } = this;\n+\n+        this.minX = (x < 0 ? maxX : minX) * x;\n+        this.minY = (y < 0 ? maxY : minY) * y;\n+        this.maxX = (x < 0 ? minX : maxX) * x;\n+        this.maxY = (y < 0 ? minY : maxY) * y;\n \n         return this;\n     }\n",
+  },
+  {
+    name: "@stdlib/math-base-special-ceil2",
+    dependencies: [
+      "@stdlib/constants-float64-max-base2-exponent@0.2.3",
+      "@stdlib/constants-float64-min-base2-exponent-subnormal@0.2.1",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/math-base-assert-is-infinite@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-special-ceil@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+      "@stdlib/math-base-special-log2@0.3.1",
+      "@stdlib/math-base-special-pow@0.3.1",
+    ],
+    bundle: "browser",
+    version: "0.3.1",
+    slug: "stdlib-ceil2-underestimated-integer-capacity",
+    file: "lib/main.js",
+    line: 71,
+    project: "@stdlib/math-base-special-ceil2",
+    title: "ceil2 rounded an integer down to the previous power of two",
+    summary:
+      "`ceil2(562949953421313)` returned `562949953421312`. The next power of two is `1125899906842624`.",
+    example:
+      "A storage planner needs one byte more than 512 TiB. The [ceil2 contract](https://github.com/stdlib-js/math-base-special-ceil2/blob/8206ae5cba9e1d0da723d38f94520c5c01ee2541/README.md#L66-L90) rounds toward positive infinity, so the smallest power-of-two capacity that fits is 1 PiB. The returned capacity was one byte short. [Issue 17310](https://github.com/stdlib-js/stdlib/issues/17310) and [pull request 17311](https://github.com/stdlib-js/stdlib/pull/17311) describe the same boundary error.",
+    cause:
+      "The logarithm of this exact integer rounds to 49. Taking its ceiling leaves 49 unchanged. The patch checks the resulting power against the input and moves one power in the required direction if needed. It also handles a negative input whose logarithm of the magnitude rounds up to 1024.",
+    action: "oneExtraByte()",
+    observation: "result",
+    actual: "562949953421312",
+    expected: "1125899906842624",
+    invariant: "capacityRoundsUp",
+    property:
+      "`oneExtraByte` and `exactFit` request capacities one byte apart. `capacityRoundsUp` checks each stringified result against the smallest fitting power of two.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneExtraByte>\n/\\ tested = TRUE\n/\\ result = "562949953421312"\n/\\ expected = "1125899906842624"',
+    states: 3,
+    model:
+      'import fn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneExtraByte = () => {\n  tested = true;\n  result = String(fn(562949953421313));\n  expected = "1125899906842624";\n};\n\nexport const exactFit = () => {\n  tested = true;\n  result = String(fn(562949953421312));\n  expected = "562949953421312";\n};\n\nexport const capacityRoundsUp = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex a1dc12a..5f729c1 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -53,6 +53,7 @@ var PINF = require( '@stdlib/constants-float64-pinf' );\n */\n function ceil2( x ) {\n \tvar sign;\n+\tvar y;\n \tvar p;\n \tif (\n \t\tisnan( x ) ||\n@@ -82,9 +83,14 @@ function ceil2( x ) {\n \t}\n \t// Handle overflow:\n \tif ( p > MAX_EXP ) {\n-\t\treturn PINF;\n+\t\treturn ( sign < 0.0 ) ? -pow( 2.0, MAX_EXP ) : PINF;\n \t}\n-\treturn sign * pow( 2.0, p );\n+\t// The logarithm can round to an integer at a power-of-two boundary.\n+\ty = pow( 2.0, p );\n+\tif ( sign < 0.0 ) {\n+\t\treturn ( y > x ) ? -0.5*y : -y;\n+\t}\n+\treturn ( y < x ) ? 2.0*y : y;\n }\n \n \n",
+  },
+  {
+    name: "@stdlib/blas-base-drotg",
+    dependencies: [
+      "@stdlib/math-base-special-abs@0.2.3",
+      "@stdlib/math-base-special-abs2@0.2.3",
+      "@stdlib/math-base-special-copysign@0.2.3",
+      "@stdlib/math-base-special-sqrt@0.2.3",
+    ],
+    bundle: "browser",
+    version: "0.2.3",
+    slug: "stdlib-drotg-overflowed-scale",
+    file: "lib/assign.js",
+    line: 64,
+    project: "@stdlib/blas-base-drotg",
+    title: "drotg lost a finite rotation when the input magnitudes added to infinity",
+    summary:
+      "`drotg.assign(9e307, 1.2e308, new Float64Array(4), 1, 0)` returned four NaNs. The first element should be `1.5e+308`.",
+    example:
+      "A rotation can eliminate a matrix entry without changing the length of the column. The [drotg interface](https://github.com/stdlib-js/blas-base-drotg/blob/def229173f590645254e6fbe7884a4766d55cc96/README.md#L80-L104) follows the [BLAS rotation equations](https://netlib.org/lapack/explore-html/d7/dc5/group__rotg_gaafa91c51f75df6c3f2182032a221c2db.html). The two entries here have the ratio 3 to 4. Their length is five times the common factor of 3e307 and fits in a double.",
+    cause:
+      "The implementation scaled both inputs by the sum of their magnitudes. That sum overflowed, so both scaled entries became zero and multiplying their length by infinity produced NaN. The patch uses the larger magnitude as the scale when the sum overflows.",
+    action: "largeColumn()",
+    observation: "result",
+    actual: "NaN",
+    expected: "1.5e+308",
+    invariant: "radiusMatchesLength",
+    property:
+      "`largeColumn` calls the exported `assign` method with the large pair. `axisColumn` uses the example from the documentation. `radiusMatchesLength` checks the first output against the expected column length.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <largeColumn>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "1.5e+308"',
+    states: 3,
+    model:
+      'import fn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const largeColumn = () => {\n  tested = true;\n  const out = new Float64Array(4);\n  fn(9e307, 1.2e308, out, 1, 0);\n  result = String(out[0]);\n  expected = "1.5e+308";\n};\n\nexport const axisColumn = () => {\n  tested = true;\n  const out = new Float64Array(4);\n  fn(0, 2, out, 1, 0);\n  result = String(out[0]);\n  expected = "2";\n};\n\nexport const radiusMatchesLength = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/assign.js b/lib/assign.js\nindex dfaf94a..98a44e4 100644\n--- a/lib/assign.js\n+++ b/lib/assign.js\n@@ -62,6 +62,9 @@ function drotg( a, b, out, stride, offset ) {\n \t\tsign = copysign( 1.0, b );\n \t}\n \tscale = aa + ab;\n+\tif ( scale === Infinity ) {\n+\t\tscale = ( aa > ab ) ? aa : ab;\n+\t}\n \tif ( scale === 0.0 ) {\n \t\tc = 1.0;\n \t\ts = 0.0;\n",
+  },
+  {
+    name: "@stdlib/blas-base-drotm",
+    bundle: "browser",
+    version: "0.2.1",
+    slug: "stdlib-drotm-shared-vector-index",
+    file: "lib/ndarray.js",
+    line: 65,
+    project: "@stdlib/blas-base-drotm",
+    title: "drotm rotated the wrong sample when the two vectors started at different offsets",
+    summary:
+      "With Float64Arrays `x = [1]`, `y = [6, 7]` and `p = [0, 0, 2, -3, 0]`, `drotm.ndarray(1, x, 1, 0, y, 1, 1, p)` left `x = [-17]` and `y = [8, 7]`. The requested rotation gives `x = [-20]` and `y = [6, 9]`.",
+    example:
+      "Two sample streams start one reading apart. The [offset parameters](https://github.com/stdlib-js/blas-base-drotm/blob/d8474649124fc74f5059f383f527c67a26aaeeff/README.md#L126-L147) let the caller align the first reading of x with the second reading of y. With the documented coefficients, the new pair is `1 − 3 × 7` and `2 × 1 + 7`. The first reading of y should stay at 6.",
+    cause:
+      "For equal positive strides, the JavaScript implementation used the same index for both vectors, starting at offsetX. The patch shares an index only when the offsets also agree. The existing two-index loop handles all other cases.",
+    action: "shifted()",
+    observation: "result",
+    actual: "-17,8,7",
+    expected: "-20,6,9",
+    invariant: "rotationMatchesSelection",
+    property:
+      "`shifted` and `aligned` call the exported JavaScript `ndarray` function with offsetY set to 1 and 0 respectively. `rotationMatchesSelection` checks both updated samples and the untouched one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shifted>\n/\\ tested = TRUE\n/\\ result = "-17,8,7"\n/\\ expected = "-20,6,9"',
+    states: 3,
+    model:
+      'import fn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shifted = () => {\n  tested = true;\n  const x = new Float64Array([1]);\n  const y = new Float64Array([6, 7]);\n  const param = new Float64Array([0, 0, 2, -3, 0]);\n  fn(1, x, 1, 0, y, 1, 1, param);\n  result = String(x[0]) + "," + String(y[0]) + "," + String(y[1]);\n  expected = "-20,6,9";\n};\n\nexport const aligned = () => {\n  tested = true;\n  const x = new Float64Array([1]);\n  const y = new Float64Array([6, 7]);\n  const param = new Float64Array([0, 0, 2, -3, 0]);\n  fn(1, x, 1, 0, y, 1, 0, param);\n  result = String(x[0]) + "," + String(y[0]) + "," + String(y[1]);\n  expected = "-17,8,7";\n};\n\nexport const rotationMatchesSelection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 80848e4..e70dfff 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -62,7 +62,7 @@ function drotm( N, x, strideX, offsetX, y, strideY, offsetY, param ) {\n \t}\n \tix = offsetX;\n \tiy = offsetY;\n-\tif ( strideX === strideY && strideX > 0 ) {\n+\tif ( strideX === strideY && strideX > 0 && offsetX === offsetY ) {\n \t\tif ( dflag < 0.0 ) {\n \t\t\tdh11 = param[ 1 ];\n \t\t\tdh12 = param[ 3 ];\n",
+  },
+  {
+    name: "@stdlib/math-base-special-maxn",
+    dependencies: [
+      "@stdlib/constants-float64-ninf@0.2.3",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-assert-is-positive-zero@0.2.3",
+    ],
+    bundle: "browser",
+    version: "0.2.3",
+    slug: "stdlib-maxn-infinity-before-nan",
+    file: "lib/main.js",
+    line: 83,
+    project: "@stdlib/math-base-special-maxn",
+    title: "maxn missed a missing value after positive infinity",
+    summary:
+      "`maxn(Infinity, 3.14, NaN)` returned `Infinity`. It should return `NaN` in either order.",
+    example:
+      "A sensor reports an overrange reading as `Infinity` and a missing sample as `NaN`. The [maxn contract](https://github.com/stdlib-js/math-base-special-maxn/blob/84e7ab518f142d06c1f066f58c9a8a5f2aa9b1fd/README.md#L81-L101) propagates any NaN. Putting the overrange reading first hid the missing sample.",
+    cause:
+      "The loop stopped at the first NaN or positive infinity. Only NaN settles the result before the remaining values are read. The patch lets infinity become the current maximum while continuing the scan.",
+    action: "missingLast()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "NaN",
+    invariant: "maximumReflectsMissingData",
+    property:
+      "`missingLast` and `missingFirst` move the missing reading from the end to the beginning. `complete` uses three available readings. `maximumReflectsMissingData` compares each stringified result with the expected maximum.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingLast>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "NaN"',
+    states: 3,
+    model:
+      'import fn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingLast = () => {\n  tested = true;\n  result = String(fn(Infinity, 3.14, NaN));\n  expected = "NaN";\n};\n\nexport const missingFirst = () => {\n  tested = true;\n  result = String(fn(NaN, 3.14, Infinity));\n  expected = "NaN";\n};\n\nexport const complete = () => {\n  tested = true;\n  result = String(fn(Infinity, 3.14, 4.2));\n  expected = "Infinity";\n};\n\nexport const maximumReflectsMissingData = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 5287d1f..8489ca3 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -80,7 +80,7 @@ function maxn( x, y ) {\n \tm = NINF;\n \tfor ( i = 0; i < len; i++ ) {\n \t\tv = arguments[ i ];\n-\t\tif ( isnan( v ) || v === PINF ) {\n+\t\tif ( isnan( v ) ) {\n \t\t\treturn v;\n \t\t}\n \t\tif ( v > m ) {\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    entry: "packages/transducers/src/group-by-obj.ts",
+    version: "9.7.2",
+    slug: "thi-ng-group-by-obj-lost-zero-minimum",
+    file: "packages/transducers/src/group-by-obj.ts",
+    line: 83,
+    project: "@thi.ng/transducers",
+    title: "groupByObj lost a minimum of zero when another item arrived",
+    summary:
+      '`groupByObj({ key: x => x % 2, group: [() => Infinity, x => x, Math.min] }, [0, 1, 2])` returned `{"0":2,"1":1}`. The even group has a minimum of zero, so the result should be `{"0":0,"1":1}`.',
+    example:
+      "A teacher groups scores by parity and asks for the lowest score in each group. Reordering the scores changes the minimum for even scores. The [groupByObj documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/group-by-obj.ts#L7-L28) accepts a custom reducer and the [reducer contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/api.ts#L26-L38) requires each new item to be combined with the current result. [Issue 212](https://github.com/thi-ng/umbrella/issues/212) discusses grouped queries.",
+    cause:
+      "The reducer tests the truthiness of the running result to decide if a group exists. After a zero it starts the group over at Infinity. The patch reads the current value once and checks for the key only when the value is undefined.",
+    action: "zeroFirst()",
+    observation: "result",
+    actual: "2",
+    expected: "0",
+    invariant: "lowestEvenScore",
+    property:
+      "`zeroFirst` and `zeroLast` group the same scores in opposite orders. `lowestEvenScore` requires the minimum for the even group to equal zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroFirst>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { groupByObj } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroFirst = () => {\n  tested = true;\n  const opts = { key: (x) => x % 2, group: [() => Infinity, (x) => x, Math.min] };\n  result = String(groupByObj(opts, [0, 1, 2])[0]);\n  expected = "0";\n};\n\nexport const zeroLast = () => {\n  tested = true;\n  const opts = { key: (x) => x % 2, group: [() => Infinity, (x) => x, Math.min] };\n  result = String(groupByObj(opts, [2, 1, 0])[0]);\n  expected = "0";\n};\n\nexport const lowestEvenScore = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/group-by-obj.ts b/packages/transducers/src/group-by-obj.ts\nindex 4ab12e8..d672eca 100644\n--- a/packages/transducers/src/group-by-obj.ts\n+++ b/packages/transducers/src/group-by-obj.ts\n@@ -80,8 +80,9 @@ export function groupByObj<SRC, GROUP>(...args: any[]): any {\n \t\t},\n \t\t(acc, x: SRC) => {\n \t\t\tconst k: any = opts.key(x);\n-\t\t\tacc[k] = acc[k]\n-\t\t\t\t? <GROUP>_reduce(acc[k], x)\n+\t\t\tconst prev = acc[k];\n+\t\t\tacc[k] = prev !== undefined || k in acc\n+\t\t\t\t? <GROUP>_reduce(prev, x)\n \t\t\t\t: <GROUP>_reduce(_init(), x);\n \t\t\treturn acc;\n \t\t},\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/errors@2.6.19",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/mul.ts",
+    version: "9.7.2",
+    slug: "thi-ng-mul-zero-initial-value",
+    file: "packages/transducers/src/internal/mathop.ts",
+    line: 25,
+    project: "@thi.ng/transducers",
+    title: "mul replaced a starting value of zero with one",
+    summary: "`mul(0, [2, 3])` returned `6`. Multiplying zero by two and then three gives `0`.",
+    example:
+      "A packing calculator starts with the number of pallets and multiplies by the boxes per pallet and items per box. With zero pallets it should report zero items. The [mul contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/mul.ts#L5-L13) accepts an initial value and defaults to one when the caller leaves it out.",
+    cause:
+      "The shared arithmetic helper uses logical OR to choose a default, so an explicit zero becomes one. The patch uses nullish coalescing to preserve zero.",
+    action: "emptyShipment()",
+    observation: "result",
+    actual: "6",
+    expected: "0",
+    invariant: "productUsesInitialValue",
+    property:
+      "`emptyShipment` multiplies from zero and `onePallet` starts from one. Both apply the same two factors. `productUsesInitialValue` checks each item count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <emptyShipment>\n/\\ tested = TRUE\n/\\ result = "6"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { mul } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const emptyShipment = () => {\n  tested = true;\n  result = String(mul(0, [2, 3]));\n  expected = "0";\n};\n\nexport const onePallet = () => {\n  tested = true;\n  result = String(mul(1, [2, 3]));\n  expected = "6";\n};\n\nexport const productUsesInitialValue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/internal/mathop.ts b/packages/transducers/src/internal/mathop.ts\nindex bbdd09e..161c597 100644\n--- a/packages/transducers/src/internal/mathop.ts\n+++ b/packages/transducers/src/internal/mathop.ts\n@@ -22,7 +22,7 @@ export const __mathOp = (\n ) => {\n \tconst res = $$reduce(rfn, args);\n \tif (res !== undefined) return res;\n-\tconst init = args[0] || initDefault;\n+\tconst init = args[0] ?? initDefault;\n \treturn reducer(() => init, fn);\n };\n \n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    entry: "packages/transducers/src/str.ts",
+    version: "9.7.2",
+    slug: "thi-ng-str-empty-source-reducer",
+    file: "packages/transducers/src/str.ts",
+    line: 16,
+    project: "@thi.ng/transducers",
+    title: "str returned a reducer when the input text was empty",
+    summary:
+      '`typeof str("-", "")` returned `"object"` instead of `"string"`. The call produced a three-function reducer tuple where the expected value was `""`.',
+    example:
+      "A display inserts hyphens between the letters of an optional code. An empty code should leave the display blank. The [two-argument overload](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/str.ts#L5-L13) promises a string for an iterable source. The [maintainer confirmed that empty strings are supported](https://github.com/thi-ng/umbrella/issues/186#issuecomment-565475113). [PR 223](https://github.com/thi-ng/umbrella/pull/223) addressed the same distinction for several transducers.",
+    cause:
+      "`str` tests the source for truthiness. An empty string takes the branch for an omitted source, which builds a reducer. The patch checks whether the source is undefined.",
+    action: "blankText()",
+    observation: "result",
+    actual: "object",
+    expected: "string",
+    invariant: "joinedValueIsText",
+    property:
+      "`blankText` and `blankArray` call `str` with empty iterables of two types. `joinedValueIsText` requires both return types to be string.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blankText>\n/\\ tested = TRUE\n/\\ result = "object"\n/\\ expected = "string"',
+    states: 2,
+    model:
+      'import { str } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blankText = () => {\n  tested = true;\n  result = String(typeof str("-", ""));\n  expected = "string";\n};\n\nexport const blankArray = () => {\n  tested = true;\n  result = String(typeof str("-", []));\n  expected = "string";\n};\n\nexport const joinedValueIsText = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/str.ts b/packages/transducers/src/str.ts\nindex b336430..b647c56 100644\n--- a/packages/transducers/src/str.ts\n+++ b/packages/transducers/src/str.ts\n@@ -13,7 +13,7 @@ export function str(sep: string, src: Iterable<any>): string;\n export function str(sep?: string, src?: Iterable<any>): any {\n \tsep = sep || "";\n \tlet first = true;\n-\treturn src\n+\treturn src !== undefined\n \t\t? [...src].join(sep)\n \t\t: reducer<any, string>(\n \t\t\t\t() => "",\n',
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    entry: "packages/transducers/src/word-wrap.ts",
+    version: "9.7.2",
+    slug: "thi-ng-word-wrap-default-exact-fit",
+    file: "packages/transducers/src/word-wrap.ts",
+    line: 44,
+    project: "@thi.ng/transducers",
+    title: "wordWrap split words that fit exactly on one line",
+    summary:
+      '`[...wordWrap(7, {}, ["red", "fox"])]` returned `[["red"],["fox"]]` instead of `[["red","fox"]]`.',
+    example:
+      'A label has room for seven characters. "red fox" needs six letters and one space. The [wordWrap contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/word-wrap.ts#L11-L37) says `always` defaults to false, so the last word can use the remaining space without a trailing delimiter.',
+    cause:
+      "The implementation defaults `always` to true, charging one more space after the last word. The patch defaults it to false and uses an empty options object when the caller omits that argument so all three overloads share the documented default.",
+    action: "defaultSpacing()",
+    observation: "result",
+    actual: "2",
+    expected: "1",
+    invariant: "fitsOneLine",
+    property:
+      "`defaultSpacing` and `explicitSpacing` wrap the same words, first with empty options and then with `always: false`. `fitsOneLine` checks the resulting line count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultSpacing>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { wordWrap } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultSpacing = () => {\n  tested = true;\n  result = String([...wordWrap(7, {}, ["red", "fox"])].length);\n  expected = "1";\n};\n\nexport const explicitSpacing = () => {\n  tested = true;\n  result = String([...wordWrap(7, { always: false }, ["red", "fox"])].length);\n  expected = "1";\n};\n\nexport const fitsOneLine = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/word-wrap.ts b/packages/transducers/src/word-wrap.ts\nindex 6adc404..471508e 100644\n--- a/packages/transducers/src/word-wrap.ts\n+++ b/packages/transducers/src/word-wrap.ts\n@@ -41,7 +41,7 @@ export function wordWrap(...args: any[]): any {\n \t\treturn iter;\n \t}\n \tconst lineLength = args[0];\n-\tconst { delim = 1, always = true } = <WordWrapOpts>args[1];\n+\tconst { delim = 1, always = false } = <WordWrapOpts>(args[1] ?? {});\n \treturn partitionBy(() => {\n \t\tlet n = 0;\n \t\tlet flag = false;\n",
+  },
+  {
+    name: "@tonaljs/beat-map",
+    dependencies: ["@tonaljs/time@1.1.0"],
+    bundle: "browser",
+    version: "0.1.0",
+    slug: "tonal-tempo-change-shifted-the-downbeat",
+    file: "packages/beat-map/index.ts",
+    line: 66,
+    project: "Tonal",
+    title: "Tonal moved the downbeat half a second early after a tempo change in the pickup",
+    summary:
+      "`toSeconds(fromTempos([{position: -2, qpm: 60}, {position: -1, qpm: 120}]), 0)` returned `-0.5`. Position zero should play at `0` seconds.",
+    example:
+      "A count-in starts two quarters before the downbeat. The first quarter lasts a second at 60 and the second lasts half a second at 120. So the count-in must start at −1.5 seconds. [The tempo map contract](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/beat-map/index.ts#L27-L41) anchors position zero at zero seconds. The positions are [signed musical times](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/time/test.ts#L8-L16). [The original proposal](https://github.com/tonaljs/tonal/pull/663) specifies the same anchor.",
+    cause:
+      "`fromTempos` calculates the start time as if the first tempo ran all the way to zero. It then applies the second tempo before reaching zero. The patch uses the completed map to subtract the time at zero from each entry when multiple changes precede zero.",
+    action: "accelerate()",
+    observation: "result",
+    actual: "-0.5",
+    expected: "0",
+    invariant: "downbeatAtZero",
+    property:
+      "`accelerate` doubles the tempo for the second quarter of the count-in. `steady` keeps both quarters at 60. `downbeatAtZero` requires both maps to place the downbeat at zero seconds.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <accelerate>\n/\\ tested = TRUE\n/\\ result = "-0.5"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { fromTempos, toSeconds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const accelerate = () => {\n  tested = true;\n  result = String(toSeconds(fromTempos([{ position: -2, qpm: 60 }, { position: -1, qpm: 120 }]), 0));\n  expected = "0";\n};\n\nexport const steady = () => {\n  tested = true;\n  result = String(toSeconds(fromTempos([{ position: -2, qpm: 60 }, { position: -1, qpm: 60 }]), 0));\n  expected = "0";\n};\n\nexport const downbeatAtZero = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/beat-map/index.ts b/packages/beat-map/index.ts\nindex cb2b0f4..0b0d710 100644\n--- a/packages/beat-map/index.ts\n+++ b/packages/beat-map/index.ts\n@@ -73,6 +73,11 @@ export function fromTempos(\n   }\n   const last = sorted[sorted.length - 1].position;\n   map.push({ position: add(last, 1) as Fraction, time });\n+  // A second change before zero means the first tempo alone can't set the origin.\n+  if (sorted.length > 1 && sorted[1].position[0] < 0) {\n+    const origin = toSeconds(map, 0) as number;\n+    for (const entry of map) entry.time -= origin;\n+  }\n   return map;\n }\n \n",
+  },
+  {
+    name: "tone",
+    dependencies: ["standardized-audio-context@25.3.77", "tslib@2.9.1"],
+    bundle: "browser",
+    version: "15.1.22",
+    slug: "tone-midi-used-note-number-as-hertz",
+    file: "Tone/core/type/Midi.ts",
+    line: 13,
+    project: "Tone.js",
+    title: "Tone.js used the MIDI note number as a frequency when calculating a period",
+    summary:
+      "`Midi(69).toSeconds()` returned `0.014492753623188406`. At 440 Hz a cycle takes `0.0022727272727272726` seconds.",
+    example:
+      "A synthesizer sets a delay to one cycle of concert A. [MidiClass](https://github.com/Tonejs/Tone.js/blob/d2d52ffa8803b35debd9f19f2da08ad1c3540de0/Tone/core/type/Midi.ts#L7-L16) inherits a method that promises [the duration of one cycle](https://github.com/Tonejs/Tone.js/blob/d2d52ffa8803b35debd9f19f2da08ad1c3540de0/Tone/core/type/Frequency.ts#L156-L161). Tone.js [tunes note 69 to 440 Hz](https://github.com/Tonejs/Tone.js/blob/d2d52ffa8803b35debd9f19f2da08ad1c3540de0/Tone/core/type/Conversions.ts#L46-L84). The delay should be about 2.27 milliseconds. It comes out to 14.49 milliseconds.",
+    cause:
+      "The inherited method takes the reciprocal of the stored number. A `MidiClass` stores a MIDI note number. The override converts that number to hertz with `toFrequency()` before taking the reciprocal.",
+    action: "period()",
+    observation: "result",
+    actual: "14493",
+    expected: "2273",
+    invariant: "concertAPeriod",
+    property:
+      "`period` converts note 69 to seconds. `viaHertz` takes the reciprocal of its frequency. `concertAPeriod` requires both durations to round to 2273 microseconds.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <period>\n/\\ tested = TRUE\n/\\ result = "14493"\n/\\ expected = "2273"',
+    states: 2,
+    model:
+      'import { Midi } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const period = () => {\n  tested = true;\n  result = String(Math.round(Midi(69).toSeconds() * 1000000));\n  expected = "2273";\n};\n\nexport const viaHertz = () => {\n  tested = true;\n  result = String(Math.round(1000000 / Midi(69).toFrequency()));\n  expected = "2273";\n};\n\nexport const concertAPeriod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/Tone/core/type/Midi.ts b/Tone/core/type/Midi.ts\nindex e10e31f..103ce78 100644\n--- a/Tone/core/type/Midi.ts\n+++ b/Tone/core/type/Midi.ts\n@@ -61,6 +61,11 @@ export class MidiClass extends FrequencyClass<MidiNote> {\n \t\treturn mtof(this.toMidi());\n \t}\n \n+\t/** Return the duration of one cycle in seconds. */\n+\ttoSeconds(): Seconds {\n+\t\treturn 1 / this.toFrequency();\n+\t}\n+\n \t/**\n \t * Transposes the frequency by the given number of semitones.\n \t * @return A new transposed MidiClass\n",
+  },
+  {
+    name: "two.js",
+    bundle: "browser",
+    version: "0.8.26",
+    slug: "two-js-rectangle-clone-origin",
+    file: "src/shapes/rectangle.js",
+    line: 192,
+    project: "Two.js",
+    title: "Two.js reset the origin of a cloned rectangle",
+    summary:
+      "After `const r = new Rectangle(100, 100, 40, 20)` and `r.origin.set(20, 10)`, `r.clone().origin.x` returned `0` instead of `20`.",
+    example:
+      "A label designer duplicates a 40 by 20 rectangle with an [origin offset](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/shapes/rectangle.js#L48-L51) of (20, 10). The [clone contract](https://github.com/jonobr1/two.js/blob/cee84c4aa7d20eceb2f0c75d6f342f2ff3002910/src/shapes/rectangle.js#L185-L217) promises the same properties. With the stroke disabled, the left edge moves from 60 to 80 because the copy lost the offset.",
+    cause:
+      "The constructor initializes the origin to zero. The clone method copies transforms and shared path properties, but the origin belongs to Rectangle. The patch copies both coordinates into the new rectangle's own vector.",
+    action: "offsetOrigin()",
+    observation: "result",
+    actual: "0",
+    expected: "20",
+    invariant: "keepsOrigin",
+    property:
+      "`offsetOrigin` sets the origin to (20, 10) and `defaultOrigin` keeps the default. Both clone the rectangle. `keepsOrigin` requires the horizontal offset to match its source. Each trace runs one action so that new shape IDs do not create further states.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <offsetOrigin>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "20"',
+    states: 3,
+    model:
+      'import { Rectangle } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const offsetOrigin = () => {\n  if (tested) return;\n  tested = true;\n  const r = new Rectangle(100, 100, 40, 20);\n  r.origin.set(20, 10);\n  result = String(r.clone().origin.x);\n  expected = "20";\n};\n\nexport const defaultOrigin = () => {\n  if (tested) return;\n  tested = true;\n  const r = new Rectangle(100, 100, 40, 20);\n  result = String(r.clone().origin.x);\n  expected = "0";\n};\n\nexport const keepsOrigin = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/shapes/rectangle.js b/src/shapes/rectangle.js\nindex f41bb07..1ca7935 100644\n--- a/src/shapes/rectangle.js\n+++ b/src/shapes/rectangle.js\n@@ -190,6 +190,7 @@ export class Rectangle extends Path {\n    */\n   clone(parent) {\n     const clone = new Rectangle(0, 0, this.width, this.height);\n+    clone.origin.copy(this.origin);\n \n     clone.translation.copy(this.translation);\n     clone.rotation = this.rotation;\n",
+  },
+  {
+    name: "@univerjs/core",
+    bundle: "browser",
+    version: "1.6.3",
+    slug: "univer-datefromserial-lost-midnight-carry",
+    file: "packages/core/src/shared/numfmt/serial-date.ts",
+    line: 296,
+    project: "Univer",
+    title: "Univer dateFromSerial kept the previous date when the clock rolled over",
+    summary:
+      "`numfmt.dateFromSerial(45291.999999999)` returned `[2023,12,31,0,0,0]`. The input is about 0.086 milliseconds before midnight on January 1, so the clock should roll over to `[2024,1,1,0,0,0]`.",
+    example:
+      "A time sheet ends a shift just before New Year. The [serial date API](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/numfmt/serial-date.ts#L277-L300) decodes the date and time to within one second. Its existing rounding rule advances the clock to midnight for this input, but the returned timestamp is nearly a day early. Univer adapted the conversion from numfmt, where [PR #118](https://github.com/borgar/numfmt/pull/118) reports the same missed carry.",
+    cause:
+      "The conversion incremented the day when seconds reached 86400, then passed the original serial to the calendar converter. The patch splits the serial at the floor so the time is nonnegative, then uses the day after any carry.",
+    action: "yearEnd()",
+    observation: "result",
+    actual: "2023,12,31,0,0,0",
+    expected: "2024,1,1,0,0,0",
+    invariant: "calendarMatchesClock",
+    property:
+      "`yearEnd` decodes a value within 100 microseconds of January 1 and `midday` checks noon on December 31. `calendarMatchesClock` compares all six fields returned by `dateFromSerial`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <yearEnd>\n/\\ tested = TRUE\n/\\ result = "2023,12,31,0,0,0"\n/\\ expected = "2024,1,1,0,0,0"',
+    states: 3,
+    model:
+      'import { dateFromSerial } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const yearEnd = () => {\n  tested = true;\n  result = String(dateFromSerial(45291.999999999).join(","));\n  expected = "2024,1,1,0,0,0";\n};\n\nexport const midday = () => {\n  tested = true;\n  result = String(dateFromSerial(45291.5).join(","));\n  expected = "2023,12,31,12,0,0";\n};\n\nexport const calendarMatchesClock = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/shared/numfmt/serial-date.ts b/packages/core/src/shared/numfmt/serial-date.ts\nindex 0afec17..93f6ce9 100644\n--- a/packages/core/src/shared/numfmt/serial-date.ts\n+++ b/packages/core/src/shared/numfmt/serial-date.ts\n@@ -282,7 +282,7 @@ export function dateFromSerial(\n     serial: number,\n     options?: { leap1900?: boolean }\n ): DateTimeParts {\n-    let date = serial | 0;\n+    let date = floor(serial);\n     const fractionalSeconds = DAYSIZE * (serial - date);\n     let time = floor(fractionalSeconds);\n     if ((fractionalSeconds - time) > 0.9999) {\n@@ -292,10 +292,9 @@ export function dateFromSerial(\n             date += 1;\n         }\n     }\n-    const normalizedTime = time < 0 ? DAYSIZE + time : time;\n-    const [year, month, day] = toYMD(serial, 0, options?.leap1900);\n-    const hours = floor((normalizedTime / 60) / 60) % 60;\n-    const minutes = floor(normalizedTime / 60) % 60;\n-    const seconds = floor(normalizedTime) % 60;\n+    const [year, month, day] = toYMD(date, 0, options?.leap1900);\n+    const hours = floor((time / 60) / 60) % 60;\n+    const minutes = floor(time / 60) % 60;\n+    const seconds = floor(time) % 60;\n     return [year, month, day, hours, minutes, seconds];\n }\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -258085,6 +258544,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_34,
   ...STUDIES_35,
   ...STUDIES_36,
+  ...STUDIES_37,
   {
     name: "iconv-lite",
     version: "0.7.3",
