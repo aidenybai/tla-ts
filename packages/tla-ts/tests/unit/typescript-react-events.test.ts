@@ -55,6 +55,17 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("shows no user event for a step of an exported function", () => {
+    const outcome = checkComponents("ping.tsx", [
+      { kind: "mount", name: "Page" },
+      { kind: "call", name: "ping", args: [] },
+      { kind: "view" },
+    ]);
+    expect(outcome.node).toEqual(["<p>page</p>"]);
+    expect(outcome.events).toEqual(["mount Page", ""]);
+    expect(outcome.verdict).toBe("Error: Invariant neverPinged is violated.");
+  });
+
   const SEARCH: ComponentStep[] = [
     { kind: "mount", name: "Search" },
     { kind: "fire", event: 'change input 2 "b"', holds: "neverSendsB" },

@@ -37,6 +37,7 @@ export const DRIVER = {
   fire: "$tlaTsFire",
   view: "$tlaTsView",
   timed: "$tlaTsTimed",
+  act: "$tlaTsAct",
 };
 
 const NAMESPACES = [
@@ -1319,7 +1320,10 @@ const ${DRIVER.fire} = (kind, label, value) => {
   return $tlaTsTakeTimed();
 };
 const ${DRIVER.view} = () => [$tlaTsEvent, $tlaTsDomHtml()];
-const ${DRIVER.timed} = () => $tlaTsTakeTimed();`;
+const ${DRIVER.timed} = () => $tlaTsTakeTimed();
+const ${DRIVER.act} = () => {
+  $tlaTsEvent = "";
+};`;
 
 const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
   if (!ts.isBlock(body)) return [body];
