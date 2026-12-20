@@ -1986,5 +1986,65 @@
   "@tonaljs/voice-leading": {
     "downloads": 97437,
     "stars": 4306
+  },
+  "@turf/bbox-polygon": {
+    "downloads": 12114779,
+    "stars": 10582
+  },
+  "@stdlib/array-base-incrspace": {
+    "downloads": 5773,
+    "stars": 1
+  },
+  "@stdlib/array-base-linspace2d": {
+    "downloads": 60,
+    "stars": 0
+  },
+  "@ant-design/fast-color": {
+    "downloads": 22223103,
+    "stars": 23
+  },
+  "tex-linebreak": {
+    "downloads": 8004,
+    "stars": 201
+  },
+  "d3-geo-projection": {
+    "downloads": 20874163,
+    "stars": 1159
+  },
+  "@turf/meta": {
+    "downloads": 54484356,
+    "stars": 10582
+  },
+  "@stdlib/array-base-cuany-by-right": {
+    "downloads": 58,
+    "stars": 1
+  },
+  "data-forge": {
+    "downloads": 131837,
+    "stars": 1391
+  },
+  "@material/material-color-utilities": {
+    "downloads": 3786331,
+    "stars": 2330
+  },
+  "zrender": {
+    "downloads": 49278012,
+    "stars": 6319
+  },
+  "@turf/helpers": {
+    "downloads": 80546914,
+    "stars": 10582
+  },
+  "colorjs.io": {
+    "downloads": 70819933,
+    "stars": 2336
+  },
+  "@ctrl/tinycolor": {
+    "downloads": 32860245,
+    "stars": 615
+  },
+  "@react-pdf/textkit": {
+    "downloads": 44408577,
+    "stars": 16878
   }
 }

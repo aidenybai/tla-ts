@@ -3288,5 +3288,80 @@
     "name": "wgpu-matrix",
     "repository": "https://github.com/greggman/wgpu-matrix.git",
     "commit": "3dba9013e3575c844c18a5bdb85981cd76c9a123"
+  },
+  {
+    "name": "colorjs.io",
+    "repository": "https://github.com/color-js/color.js.git",
+    "commit": "1251997f0dda2f95c41724e4981c071f1defb180"
+  },
+  {
+    "name": "@ctrl/tinycolor",
+    "repository": "https://github.com/scttcper/tinycolor.git",
+    "commit": "4e07401e9c649920e55077204e8141c3d3fcb7b9"
+  },
+  {
+    "name": "d3-geo-projection",
+    "repository": "https://github.com/d3/d3-geo-projection.git",
+    "commit": "868c4b17178b9c00998a06528da953b9324e8d1f"
+  },
+  {
+    "name": "data-forge",
+    "repository": "https://github.com/data-forge/data-forge-ts.git",
+    "commit": "4e19deeb5799be87e2b671afae1a7d0004df35d2"
+  },
+  {
+    "name": "@ant-design/fast-color",
+    "repository": "https://github.com/ant-design/fast-color.git",
+    "commit": "c8c556dda85401879815092ec5da865f246b9a9d"
+  },
+  {
+    "name": "@material/material-color-utilities",
+    "repository": "https://github.com/material-foundation/material-color-utilities.git",
+    "commit": "eeaf82b8e11bf20f6d8da7c76336575b69e79e01"
+  },
+  {
+    "name": "@stdlib/array-base-cuany-by-right",
+    "repository": "https://github.com/stdlib-js/array-base-cuany-by-right.git",
+    "commit": "e7b29231e0c2341f5dc37dad09d79416be84ea6f"
+  },
+  {
+    "name": "@stdlib/array-base-incrspace",
+    "repository": "https://github.com/stdlib-js/array-base-incrspace.git",
+    "commit": "403dcc9993f9a9d8bf0589516fdacea0a74a2af5"
+  },
+  {
+    "name": "@stdlib/array-base-linspace2d",
+    "repository": "https://github.com/stdlib-js/array-base-linspace2d.git",
+    "commit": "4be8c720cf109b4ce8e4e5419b1076bf928de986"
+  },
+  {
+    "name": "tex-linebreak",
+    "repository": "https://github.com/robertknight/tex-linebreak.git",
+    "commit": "54c4ff244c1c4f4363bc0711e8963e428349d7e1"
+  },
+  {
+    "name": "@react-pdf/textkit",
+    "repository": "https://github.com/diegomura/react-pdf.git",
+    "commit": "3d0e2dad461f4896e40794932ebcd39e60da24b7"
+  },
+  {
+    "name": "@turf/bbox-polygon",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/helpers",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/meta",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "zrender",
+    "repository": "https://github.com/ecomfe/zrender.git",
+    "commit": "32b6686724832dcea026e9443d056ea216ed0ab2"
   }
 ]
