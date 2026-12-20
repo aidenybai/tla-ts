@@ -57,36 +57,45 @@ const DEFINITIONS = [
                                [kind |-> "rejection"]))`,
   `ThrowRejection(s, promise) ==
   ThrowValue(SetSlots(s, promise, [isHandled |-> TRUE]), Slots(s, promise).result)`,
-  `RunTasks(s) ==
-  LET ready == SelectSeq(s.tasks, LAMBDA task : IsReadyTask(s, task)) IN
-  IF ready = <<>> THEN Ok(s, Undefined)
-  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
-  THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"} THEN RunUnrefTasks(s, ready)
+  `RunTasks(s) == RunTasksSince(s, s, 0, 1)`,
+  `RunTasksSince(s, mark, count, power) ==
+  IF count = power
+  THEN IF s = mark THEN Assert(FALSE, "tla-ts can't end the step: " \\o TasksRepeatName(s) \\o " repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call")
+       ELSE RunTasksSince(s, s, 0, 2 * power)
+  ELSE LET ready == SelectSeq(s.tasks, LAMBDA task : IsReadyTask(s, task)) IN
+  IF ready = <<>> THEN Ok(s, Undefined) ELSE
+  LET stop == TasksStop(s, ready) IN IF stop # <<>> THEN stop[1] ELSE
+  LET first == CHOOSE i \\in DOMAIN s.tasks : IsReadyTask(s, s.tasks[i]) /\\ \\A j \\in 1..(i - 1) : ~IsReadyTask(s, s.tasks[j])
+      task == s.tasks[first]
+      rest == SubSeq(s.tasks, 1, first - 1) \\o SubSeq(s.tasks, first + 1, Len(s.tasks))
+      r == RunTask([s EXCEPT !.tasks = IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" THEN StaleTasks(rest) ELSE rest, !.task = [kind |-> "timer"]], task)
+  IN IF IsAbrupt(r) THEN r ELSE
+  LET j == RunJobs([r.s EXCEPT !.task = s.task]) IN IF IsAbrupt(j) THEN j ELSE
+  LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasksSince(u.s, mark, count + 1, power)`,
+  // Node fires an unref'd timer only while a ref'd task keeps it running, so tla-ts marks one that waits past another task.
+  `TasksStop(s, ready) ==
+  IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
+  THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"}
+       THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
+            THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
+            ELSE <<>>
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
        THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
        THEN Assert(FALSE, "tla-ts can't tell when Node delivers a MessagePort's message among its timers and immediates")
        ELSE Assert(FALSE, "tla-ts can't tell whether Node runs a timer or an immediate first, which its clock decides")
-  ELSE IF ready[1].kind = "unrefTimer" THEN RunUnrefTasks(s, ready)
+  ELSE IF ready[1].kind = "unrefTimer"
+  THEN IF \\A i \\in DOMAIN ready : ready[i].isFresh THEN <<Ok(s, Undefined)>>
+       ELSE Assert(FALSE, "tla-ts can't tell whether Node fires the timer of AbortSignal.timeout before it exits, which its clock decides")
   ELSE IF \\E i \\in DOMAIN ready : ready[1].kind = "message" /\\ ready[i].port # ready[1].port
   THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first")
-  ELSE RunFirstTask(s, FALSE)`,
-  // Node fires an unref'd timer only while a ref'd task keeps it running, so tla-ts marks one that waits past another task.
-  `RunUnrefTasks(s, ready) ==
-  IF \\A i \\in DOMAIN ready : ready[i].kind = "unrefTimer"
-  THEN IF \\A i \\in DOMAIN ready : ready[i].isFresh THEN Ok(s, Undefined)
-       ELSE Assert(FALSE, "tla-ts can't tell whether Node fires the timer of AbortSignal.timeout before it exits, which its clock decides")
-  ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
-  THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
-  ELSE RunFirstTask(s, TRUE)`,
-  `RunFirstTask(s, isStale) ==
-  LET first == CHOOSE i \\in DOMAIN s.tasks : IsReadyTask(s, s.tasks[i]) /\\ \\A j \\in 1..(i - 1) : ~IsReadyTask(s, s.tasks[j])
-      task == s.tasks[first]
-      rest == SubSeq(s.tasks, 1, first - 1) \\o SubSeq(s.tasks, first + 1, Len(s.tasks))
-      r == RunTask([s EXCEPT !.tasks = IF isStale THEN StaleTasks(rest) ELSE rest, !.task = [kind |-> "timer"]], task)
-  IN IF IsAbrupt(r) THEN r ELSE
-  LET j == RunJobs([r.s EXCEPT !.task = s.task]) IN IF IsAbrupt(j) THEN j ELSE
-  LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasks(u.s)`,
+  ELSE <<>>`,
+  `TasksRepeatName(s) ==
+  LET task == Head(SelectSeq(s.tasks, LAMBDA t : IsReadyTask(s, t)))
+      d == IF "callback" \\in DOMAIN task THEN OrdinaryGetOwnProperty(O(s, task.callback), SV("name")) ELSE Absent
+  IN IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ d.value.value # <<>>
+     THEN "the tasks that start with a call of " \\o UnitsText(d.value.value)
+     ELSE "its tasks"`,
   `StaleTasks(tasks) == [i \\in DOMAIN tasks |-> IF tasks[i].kind = "unrefTimer" THEN [tasks[i] EXCEPT !.isFresh = FALSE] ELSE tasks[i]]`,
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,

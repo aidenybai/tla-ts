@@ -1175,6 +1175,29 @@ export const isBit = () => ${bits};
     });
   });
 
+  it("stops at a step whose timers poll for a change that only a later call makes", async () => {
+    const result = await checkModel(`let isReady = false;
+let got = 0;
+const poll = () => {
+  if (isReady) {
+    got = 1;
+    return;
+  }
+  setTimeout(poll);
+};
+export const start = () => {
+  poll();
+};
+export const markReady = () => {
+  isReady = true;
+};
+export const isGotAtMostOne = () => got <= 1;
+`);
+    expect(result.message).toContain(
+      "tla-ts can't end the step: the tasks that start with a call of poll repeat a state, which Node runs forever unless another call ends them, and tla-ts runs each task a step queues before its next call",
+    );
+  });
+
   describe("disposes a using declaration's resource in the step that leaves its block", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-using-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
