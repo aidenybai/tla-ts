@@ -621,9 +621,11 @@ export const createTranslator = (module: ProofModule) => {
     build: (index: string, body: Value) => Value,
   ): Value => {
     const index = scope.names.getFresh("i");
-    const element = atom(`${wrap(receiver, ATOM)}[${index}]`);
+    const element = simple(`${wrap(receiver, ATOM)}[${index}]`);
     const bind = (_symbol: ts.Symbol, position: number) =>
-      position === 0 ? element : getBinary(MINUS, simple(index), simple("1"));
+      position === 0
+        ? element
+        : { ...getBinary(MINUS, simple(index), simple("1")), isSimple: true };
     const node = getCallback(callback);
     return build(
       index,
