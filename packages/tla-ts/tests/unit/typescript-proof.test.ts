@@ -9,7 +9,7 @@ const PROOFS = join(FIXTURES, "typescript/proof");
 
 const readProof = (name: string) => readFileSync(join(PROOFS, name), "utf8");
 
-const compileSource = (source: string, fileName = "spec.ts") => compileProof({ source, fileName });
+const compileSource = (source: string) => compileProof({ source, fileName: "spec.ts" });
 
 const getSection = (source: string, start: string) => {
   const from = source.indexOf(start);
