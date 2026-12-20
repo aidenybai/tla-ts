@@ -255,7 +255,8 @@ const checkLocalExport = (record: Value, name: string, localName: string | undef
   }
 };
 
-const PAD_MOST = 1 << 20;
+// V8's String::kMaxLength on 64-bit, past which Node throws "Invalid string length".
+const STRING_MOST = 2 ** 29 - 24;
 const SUBSTITUTION_UNITS_LIMIT = 1 << 22;
 const ASCII = /^\p{ASCII}*$/u;
 const LATIN1 = /^[\u0000-\u00ff]*$/;
@@ -2699,11 +2700,17 @@ export const createNativePorts = (program: Program): NativePorts => {
       return STATE;
     },
   );
+  const throwStringLength = () =>
+    crossing(
+      "ThrowMessage",
+      ["state", "raw", "raw"],
+      [STATE, "RangeError", stringToUnits("Invalid string length")],
+    );
   const applyBinary = (
     left: NativeValue,
     operator: Value,
     right: NativeValue,
-  ): NativeValue | typeof NONE => {
+  ): Result | typeof NONE => {
     if (typeof left === "number" && typeof right === "number") {
       switch (operator) {
         case "+":
@@ -2738,7 +2745,11 @@ export const createNativePorts = (program: Program): NativePorts => {
       isPrimitive(left) &&
       isPrimitive(right)
     ) {
-      return String(left) + String(right);
+      const leftText = String(left);
+      const rightText = String(right);
+      return leftText.length + rightText.length > STRING_MOST
+        ? throwStringLength()
+        : leftText + rightText;
     }
     if (
       operator === "+" &&
@@ -2771,6 +2782,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     (reference: NativeValue, old: NativeValue, operator: Value, result: Result) => {
       if (result === ABRUPT) return ABRUPT;
       const value = applyBinary(old, operator, result);
+      if (value === ABRUPT) return ABRUPT;
       if (value === NONE) {
         return crossing(
           "CompoundThen",
@@ -3670,15 +3682,25 @@ export const createNativePorts = (program: Program): NativePorts => {
             : NONE;
         case "padStart":
         case "padEnd":
-          return isOptionalNumber(first) &&
-            (second === undefined || typeof second === "string") &&
-            (first === undefined || first <= PAD_MOST)
-            ? thisValue[method](first ?? 0, second)
-            : NONE;
-        case "concat":
-          return args.every((argument) => typeof argument === "string")
-            ? thisValue.concat(...args)
-            : NONE;
+          if (!isOptionalNumber(first) || (second !== undefined && typeof second !== "string"))
+            return NONE;
+          return first !== undefined && first > STRING_MOST && second !== ""
+            ? throwStringLength()
+            : thisValue[method](first ?? 0, second);
+        case "repeat": {
+          if (!isOptionalNumber(first)) return NONE;
+          const count = Math.trunc(first ?? 0) || 0;
+          if (count < 0 || count === Infinity) return NONE;
+          return thisValue.length * count > STRING_MOST
+            ? throwStringLength()
+            : thisValue.repeat(count);
+        }
+        case "concat": {
+          if (!args.every((argument) => typeof argument === "string")) return NONE;
+          let length = thisValue.length;
+          for (let index = 0; index < args.length; index++) length += args[index].length;
+          return length > STRING_MOST ? throwStringLength() : thisValue.concat(...args);
+        }
         case "toLowerCase":
         case "toUpperCase":
           return LATIN1.test(thisValue) ? thisValue[method]() : NONE;
@@ -4974,6 +4996,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const object = toObject(target);
     const parts: string[] = [];
     parts.length = length;
+    let joinedLength = (length - 1) * separator.length;
     for (let index = 0; index < length; index++) {
       const value = getChainData(object, String(index));
       if (value === NONE) return NONE;
@@ -4988,8 +5011,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       } else {
         return NONE;
       }
+      joinedLength += parts[index].length;
     }
-    return parts.join(separator);
+    return joinedLength > STRING_MOST ? throwStringLength() : parts.join(separator);
   };
   const createBuiltinObject = (
     id: Value,
