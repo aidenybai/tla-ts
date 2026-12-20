@@ -124,7 +124,7 @@ export const BugCards = (props: BugCardsProps) => (
 );
 
 const blogBugs = featuredBugs.slice(0, 5);
-const TOP_BUG_SLUGS = ["t3code", "micromark-list-quadratic", "typescript"];
+const TOP_BUG_SLUGS = ["react-permanent-tree", "t3code", "micromark-list-quadratic", "typescript"];
 export const topBugs = TOP_BUG_SLUGS.flatMap((slug) =>
   featuredBugs.filter((bug) => bug.slug === slug),
 );

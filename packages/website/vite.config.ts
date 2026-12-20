@@ -291,6 +291,7 @@ const BUGS_MODULE = "virtual:bugs";
 const BUGS_URL = new URL("./bugs/", import.meta.url);
 const BUG_MODELS_URL = new URL("./bug-models/", import.meta.url);
 const FEATURED_BUGS = [
+  { slug: "react-permanent-tree", project: "React", name: "react" },
   { slug: "t3code", project: "t3code", name: "t3code" },
   { slug: "effect", project: "Effect", name: "effect" },
   { slug: "solid", project: "SolidJS", name: "solid-js" },
