@@ -648,6 +648,19 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["1..4", "1..2147483647"])(
+    "checks membership in UNION (%s) at the interval's first element, as TLC's UnionValue#member does",
+    async (interval) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0 /\\ 3 \\notin UNION (${interval})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(result.failure?.message).toBe(
+        "Attempted to check if the value:\n3\nis an element of the integer 1",
+      );
+    },
+  );
+
   it.each([
     ["Next == x < 3 /\\ x' = x + 1 /\\ A'", ""],
     ["Next == x < 3 /\\ x' = x + 1\nC == A'", "ACTION_CONSTRAINT C"],
