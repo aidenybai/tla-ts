@@ -65,6 +65,7 @@ import {
   lookupScope,
   resolveApplyOperator,
   resolveGlobalOperator,
+  setSource,
   type BoundScopes,
   type CallStack,
   type Context,
@@ -1233,13 +1234,16 @@ const visitApplication = (
       }
       const isTuple = expression.args.length > 1;
       if (replay.coverage && isTuple) countArgumentTuple(replay.coverage, node, expression);
-      const argument = runAt(replay, node, () =>
-        replay.callStack && isTuple
-          ? withFrame(replay, getArgumentTuple(expression), () =>
-              evaluateArgument(expression, context),
-            )
-          : evaluateArgument(expression, context),
-      );
+      const callStack = replay.callStack;
+      const argument = runAt(replay, node, () => {
+        if (!callStack || !isTuple) return evaluateArgument(expression, context);
+        const tuple = getArgumentTuple(expression);
+        return withFrame(replay, tuple, () => {
+          const tupleValue = evaluateArgument(expression, context);
+          setSource(callStack, tupleValue, tuple);
+          return tupleValue;
+        });
+      });
       const isMember = replay.coverage ? replay.coverage.isMember : isElementOf;
       if (lambda === undefined) {
         const sets = setTrace.sets;
