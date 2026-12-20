@@ -425,7 +425,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       case "queue":
         throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
       case "action":
-        return node && toActionValue(node.action);
+        return node
+          ? toActionValue(node.action)
+          : evaluatedAction && toActionValue(evaluatedAction);
       case "all":
         return workers.length > 1 ? getRegisterFunction(registers) : undefined;
       case "all:named":
@@ -896,6 +898,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       let successors: TraceNode[] = [];
       for (let attempt = 0; attempt < nextActions.length; attempt++) {
         const result = getSuccessors(currentNode, actionIndex);
+        evaluatedAction = undefined;
         // Deviation from TLC: TLCSet("exit") interrupts TLC's SimulationWorker, whose BlockingQueue#put then drops a violation found in the same step.
         if (result.error) return result.error;
         successors = result.successors;
