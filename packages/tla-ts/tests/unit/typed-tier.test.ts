@@ -559,6 +559,25 @@ describe("typed tier matches TLC", () => {
     ).toEqual({ isTierDeclined: false, counts: [16, 16, 4] });
   });
 
+  it("checks nine integer variables on the typed tier with TLC's counts", async () => {
+    expect(
+      await checkOnTier({
+        source: `---- MODULE Nine ----
+EXTENDS Naturals
+VARIABLES a, b, c, d, e, f, g, h, i
+Init ==
+  /\\ a = 0 /\\ b = 0 /\\ c = 0
+  /\\ d = 0 /\\ e = 0 /\\ f = 0
+  /\\ g = 0 /\\ h = 0 /\\ i = 0
+Next ==
+  /\\ a' = 1 - a
+  /\\ UNCHANGED <<b, c, d, e, f, g, h, i>>
+====`,
+        config: "INIT Init\nNEXT Next\n",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [3, 2, 2], message: undefined });
+  });
+
   it.each([
     [
       "MismatchedFilter",

@@ -1,8 +1,10 @@
 import ts from "@typescript/typescript6";
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
+import { DIST_CLI } from "./cli-harness";
 import {
   copyFixtures,
   FIXTURES,
@@ -18,6 +20,13 @@ const getWarnedExit = (result: ReturnType<typeof runNode>) =>
   getExit(result).map((part) =>
     typeof part === "string" ? part.replace(/^\(node:\d+\) /gm, "(node) ") : part,
   );
+
+const runNodeWith = (directory: string, args: string[], environment: Record<string, string> = {}) =>
+  spawnSync(process.execPath, args, {
+    cwd: directory,
+    encoding: "utf8",
+    env: { ...process.env, ...environment },
+  });
 
 const runViteBuild = async (directory: string) => {
   await build({
@@ -460,6 +469,34 @@ describe("the CLI with TypeScript files", () => {
       expect(runNode(directory, "main.cjs").status).toBe(0);
       expect(getExit(runCli(directory, ["main.cjs"]))).toEqual([0, ""]);
     });
+  });
+
+  it("stops when Node redirects a .ts import away from the file TypeScript checks", () => {
+    const directory = writeBundlerProject({
+      "tsconfig.json":
+        '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true } }\n',
+      "main.ts":
+        'import { read } from "./use.ts";\nexport const check = () => read() === "node";\nif (!check()) throw new Error();\n',
+      "use.ts": 'import { value } from "./value.ts";\nexport const read = () => value;\n',
+      "value.ts": 'export const value: string = "checker";\n',
+      "node.ts": 'export const value: string = "node";\n',
+      "loader.mjs": `import { registerHooks } from "node:module";
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(specifier === "./value.ts" ? "./node.ts" : specifier, context),
+});
+`,
+    });
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ["--import", "./loader.mjs", ...args], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+    expect(getExit(run("main.ts"))).toEqual([0, ""]);
+    expect(getExit(run(DIST_CLI, "main.ts"))).toEqual([
+      255,
+      `TlaTypeScriptError: ${join(realpathSync(directory), "use.ts")}:1:23 tla-ts can't read the types of a module that Node loads from another file than TypeScript reads\n`,
+    ]);
   });
 
   describe("loads a specifier that a bundler project's tsconfig paths map, as Vite's build with those paths runs it", () => {
@@ -1316,6 +1353,39 @@ describe("the CLI with TypeScript files", () => {
     expect(isViolatedInNode(directory, "overdraft.ts", 2, result.stdout)).toBe("true");
   });
 
+  it.each([
+    [
+      "an alias",
+      "const ref = state;\n  if (ref.n >= 4) return ref.n;\n  ref.n += by;\n  return ref.n;",
+    ],
+    [
+      "a destructured alias",
+      "const { box } = state;\n  if (box.n >= 4) return box.n;\n  box.n += by;\n  return box.n;",
+    ],
+  ])(
+    "frames a function that writes state through %s and returns a value as an action",
+    (_kind, body) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "bump.ts"),
+        `let state = { n: 0, box: { n: 0 } };\nexport const bump = (by: 1 | 2): number => {\n  ${body}\n};\nexport const belowFour = () => state.n + state.box.n < 4;\n`,
+      );
+      writeFileSync(
+        join(directory, "run.ts"),
+        'import { belowFour, bump } from "./bump.ts";\nconsole.log(belowFour(), bump(2), belowFour(), bump(2), belowFour());\n',
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe("true 2 true 4 false\n");
+      const result = runCli(directory, ["-frame", "bump.ts"]);
+      expect(getFrame(result.stdout)).toEqual({
+        step: "bump",
+        values: [[null, null]],
+        check: "belowFour",
+      });
+      expect(result.stdout).toContain("Error: Invariant belowFour is violated.");
+      expect(result.status).toBe(12);
+    },
+  );
+
   it("checks TypeScript and TLA+ files together", () => {
     const directory = copyFixtures("failing");
     cpSync(join(FIXTURES, "../examples/hour-clock"), directory, { recursive: true });
@@ -1737,6 +1807,70 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
   });
 
+  it.each([
+    ["a flag", ["--import", "./loader.mjs"], {}],
+    ["NODE_OPTIONS", [], { NODE_OPTIONS: '"--import" "./loader.mjs"' }],
+  ])(
+    "fails where Node does where a resolve hook that %s imports redirects to a missing file",
+    (_way, flags, environment) => {
+      const directory = copyFixtures("passing");
+      const files = {
+        "package.json": '{"type":"module"}\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true } }\n',
+        "main.ts":
+          'import { read } from "./use.ts";\nexport const check = () => read() === "node";\nif (!check()) throw new Error();\n',
+        "use.ts": 'import { value } from "./value.ts";\nexport const read = () => value;\n',
+        "value.ts": 'export const value: string = "checker";\n',
+        "loader.mjs":
+          'import { registerHooks } from "node:module";\nregisterHooks({\n  resolve: (specifier, context, next) =>\n    next(specifier === "./value.ts" ? "./node.ts" : specifier, context),\n});\n',
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      const node = runNodeWith(directory, [...flags, "main.ts"], environment);
+      expect(node.stderr).toMatch(
+        /^node:internal\/modules\/esm\/resolve:\d+\n {4}throw new ERR_MODULE_NOT_FOUND\(\n/,
+      );
+      expect(getExit(runNodeWith(directory, [...flags, DIST_CLI, "main.ts"], environment))).toEqual(
+        getExit(node),
+      );
+    },
+  );
+
+  it("fails where Node does where an entry that runs after an import flag names a file without its extension", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
+    writeFileSync(join(directory, "preload.mjs"), "");
+    writeFileSync(join(directory, "main.mjs"), 'import "./dep";\n');
+    const flags = ["--import", "./preload.mjs"];
+    const node = runNodeWith(directory, [...flags, "main.mjs"]);
+    expect(node.stderr).toMatch(
+      /^node:internal\/modules\/run_main:\d+\n {4}triggerUncaughtException\(\n/,
+    );
+    expect(getExit(runNodeWith(directory, [...flags, DIST_CLI, "main.mjs"]))).toEqual(
+      getExit(node),
+    );
+  });
+
+  it("stops where a config file may give Node an import flag before an entry that fails to link", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}\n');
+    writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
+    writeFileSync(join(directory, "preload.mjs"), "");
+    writeFileSync(
+      join(directory, "node.config.json"),
+      '{"nodeOptions":{"import":["./preload.mjs"]}}\n',
+    );
+    writeFileSync(join(directory, "main.mjs"), 'import "./dep";\n');
+    const flags = ["--experimental-config-file=node.config.json"];
+    expect(runNodeWith(directory, [...flags, "main.mjs"]).stderr).toMatch(
+      /^node:internal\/modules\/run_main:\d+\n {4}triggerUncaughtException\(\n/m,
+    );
+    const result = runNodeWith(directory, [...flags, DIST_CLI, "main.mjs"]);
+    expect(result.stderr).not.toContain("node:internal/modules/esm/resolve:");
+    expect(`${result.stdout}${result.stderr}`).toContain("tla-ts can't");
+  });
+
   it("runs a file that a require loads as an ES module of a package.json without a type", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "package.json"), "{}\n");
@@ -2117,6 +2251,43 @@ if (seen !== "${expected}") throw new Error(seen);
       expect(result.node).toBe(`[["dec",-1,0,1],["${name}",1,2,"two"]]`);
       expect(result.cli.stdout).toContain(`"${name} throws: two"`);
       expect(result.cli.status).toBe(10);
+    });
+  });
+
+  describe("names a function the file exports under another name by that name, as Node imports it", () => {
+    it.each([
+      [
+        "export",
+        'const inc = (n: 0 | 1 | 2) => {\n  if (n === 2) throw new Error("two");\n  return n + 1;\n};\nexport { inc as plusOne };\n',
+      ],
+      [
+        "module.exports",
+        'const inc = (n: 0 | 1 | 2) => {\n  if (n === 2) throw new Error("two");\n  return n + 1;\n};\nmodule.exports = { plusOne: inc };\n',
+      ],
+    ])("in what a stateless %s throws", (_kind, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "renamed.ts"), source);
+      writeFileSync(
+        join(directory, "node.cjs"),
+        'const renamed = require("./renamed.ts");\nconsole.log(JSON.stringify(Object.keys(renamed)));\n',
+      );
+      expect(runNode(directory, "node.cjs").stdout.trim()).toBe('["plusOne"]');
+      const result = runCli(directory, ["-strictThrows", "renamed.ts"]);
+      expect(result.stdout).toContain('"plusOne throws: two"');
+      expect(result.status).toBe(10);
+    });
+
+    it("in the trace of an action and the invariant it violates", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "renamed.ts"),
+        "let n = 0;\nconst step = (by: 1 | 2) => {\n  if (n < 3) n += by;\n};\nconst small = () => n < 3;\nexport { step as deposit, small as tiny };\n",
+      );
+      const result = runCli(directory, ["renamed.ts"]);
+      expect(result.stdout).toContain("Error: Invariant tiny is violated.");
+      expect(result.stdout).toMatch(/State 2: <deposit\([12]\) /);
+      expect(result.stdout).not.toContain("<step(");
+      expect(result.status).toBe(12);
     });
   });
 
