@@ -248163,67 +248163,6 @@ const STUDIES_22: NpmStudy[] = [
       "diff --git a/src/cluster.js b/src/cluster.js\nindex f5a280e..f9fef82 100644\n--- a/src/cluster.js\n+++ b/src/cluster.js\n@@ -63,7 +63,7 @@ export default function() {\n       node.x = (node.x - root.x) * dx;\n       node.y = (root.y - node.y) * dy;\n     } : function(node) {\n-      node.x = (node.x - x0) / (x1 - x0) * dx;\n+      node.x = x1 === x0 ? dx / 2 : (node.x - x0) / (x1 - x0) * dx;\n       node.y = (1 - (root.y ? node.y / root.y : 1)) * dy;\n     });\n   }\n",
   },
   {
-    name: "d3-path",
-    bundle: "browser",
-    version: "3.1.1",
-    slug: "d3-path-arc-origin-after-close",
-    file: "src/path.js",
-    line: 132,
-    project: "d3-path",
-    title: "Closing an arc left a gap before the next arc",
-    summary:
-      "On a fresh `pathRound()`, `p.arc(10, 10, 5, 0, Math.PI)`, `p.closePath()` and `p.arc(30, 10, 5, 0, Math.PI)` produced `M15,10A5,5,0,1,1,5,10ZM35,10A5,5,0,1,1,25,10`. The second arc needed `L35,10` in place of `M35,10`.",
-    example:
-      "Imagine two semicircular markers joined by a horizontal stroke. [Closing the first marker](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-path.md#L34-L36) returns the pen to (15, 10). The [next arc](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-path.md#L74-L76) should draw a line from there to (35, 10). Instead the pen jumps to the second marker and leaves a gap. [D3 PR #45](https://github.com/d3/d3-path/pull/45) reports the same missing connection.",
-    cause:
-      "An initial arc emits a move command without saving the start of the subpath. Closing it restores a null point, so the next arc thinks it is starting a fresh path. The patch uses the existing moveTo and lineTo methods for implicit moves and lines so that the stored points match the SVG commands.",
-    action: "startWithArc()",
-    observation: "result",
-    actual: "M15,10A5,5,0,1,1,5,10ZM35,10A5,5,0,1,1,25,10",
-    expected: "M15,10A5,5,0,1,1,5,10ZL35,10A5,5,0,1,1,25,10",
-    invariant: "markersStayConnected",
-    property:
-      "`startWithArc` begins the path with a semicircle. `moveFirst` moves to its start explicitly. `markersStayConnected` requires the same two semicircles with a connecting stroke in both paths.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <startWithArc>\n/\\ tested = TRUE\n/\\ result = "M15,10A5,5,0,1,1,5,10ZM35,10A5,5,0,1,1,25,10"\n/\\ expected = "M15,10A5,5,0,1,1,5,10ZL35,10A5,5,0,1,1,25,10"',
-    states: 2,
-    model:
-      'import { pathRound } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const startWithArc = () => {\n  tested = true;\n  const p = pathRound();\n  p.arc(10, 10, 5, 0, Math.PI);\n  p.closePath();\n  p.arc(30, 10, 5, 0, Math.PI);\n  result = p.toString();\n  expected = "M15,10A5,5,0,1,1,5,10ZL35,10A5,5,0,1,1,25,10";\n};\n\nexport const moveFirst = () => {\n  tested = true;\n  const p = pathRound();\n  p.moveTo(15, 10);\n  p.arc(10, 10, 5, 0, Math.PI);\n  p.closePath();\n  p.arc(30, 10, 5, 0, Math.PI);\n  result = p.toString();\n  expected = "M15,10A5,5,0,1,1,5,10ZL35,10A5,5,0,1,1,25,10";\n};\n\nexport const markersStayConnected = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/path.js b/src/path.js\nindex 960efde..3ef0bfb 100644\n--- a/src/path.js\n+++ b/src/path.js\n@@ -81,7 +81,7 @@ export class Path {\n \n     // Is this path empty? Move to (x1,y1).\n     if (this._x1 === null) {\n-      this._append`M${this._x1 = x1},${this._y1 = y1}`;\n+      this.moveTo(x1, y1);\n     }\n \n     // Or, is (x1,y1) coincident with (x0,y0)? Do nothing.\n@@ -129,12 +129,12 @@ export class Path {\n \n     // Is this path empty? Move to (x0,y0).\n     if (this._x1 === null) {\n-      this._append`M${x0},${y0}`;\n+      this.moveTo(x0, y0);\n     }\n \n     // Or, is (x0,y0) not coincident with the previous point? Line to (x0,y0).\n     else if (Math.abs(this._x1 - x0) > epsilon || Math.abs(this._y1 - y0) > epsilon) {\n-      this._append`L${x0},${y0}`;\n+      this.lineTo(x0, y0);\n     }\n \n     // Is this arc empty? We’re done.\n",
-  },
-  {
-    name: "d3-scale",
-    dependencies: ["d3-array@3.2.5", "d3-format@3.1.3", "d3-interpolate@3.0.2"],
-    bundle: "browser",
-    entry: "src/linear.js",
-    version: "4.0.3",
-    slug: "d3-scale-descending-extra-stop",
-    file: "src/continuous.js",
-    line: 41,
-    project: "d3-scale",
-    title: "A descending axis placed a reading at the wrong tick",
-    summary: "`scaleLinear([90, 60, 30, 0], [0, 100, 200])(60)` returned `0` instead of `100`.",
-    example:
-      "A chart pairs readings of 90, 60 and 30 with pixel positions 0, 100 and 200. A fourth reading has no corresponding pixel position. The [piecewise scale rules](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-scale/linear.md#L65-L73) say to use only the first three pairs, so 60 belongs at the middle tick. Instead it lands at the first tick. [D3 PR #300](https://github.com/d3/d3-scale/pull/300) reports the same shift.",
-    cause:
-      "The scale computes how many pairs to use, then reverses the entire domain and range for descending input. This moves an unpaired trailing value into the active pairs. The patch limits both arrays to their common length before reversing them.",
-    action: "extraStop()",
-    observation: "result",
-    actual: "0",
-    expected: "100",
-    invariant: "middleTickMatches",
-    property:
-      "`extraStop` supplies a fourth domain value and `pairedStops` leaves it out. `middleTickMatches` requires the reading 60 to map to pixel 100 in both cases.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <extraStop>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "100"',
-    states: 2,
-    model:
-      'import linear from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const extraStop = () => {\n  tested = true;\n  result = String(linear([90, 60, 30, 0], [0, 100, 200])(60));\n  expected = "100";\n};\n\nexport const pairedStops = () => {\n  tested = true;\n  result = String(linear([90, 60, 30], [0, 100, 200])(60));\n  expected = "100";\n};\n\nexport const middleTickMatches = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/continuous.js b/src/continuous.js\nindex d932095..9ed4ac4 100644\n--- a/src/continuous.js\n+++ b/src/continuous.js\n@@ -38,8 +38,8 @@ function polymap(domain, range, interpolate) {\n \n   // Reverse descending domains.\n   if (domain[j] < domain[0]) {\n-    domain = domain.slice().reverse();\n-    range = range.slice().reverse();\n+    domain = domain.slice(0, j + 1).reverse();\n+    range = range.slice(0, j + 1).reverse();\n   }\n \n   while (++i < j) {\n",
-  },
-  {
     name: "d3-scale",
     dependencies: ["d3-array@3.2.5", "d3-interpolate@3.0.2"],
     bundle: "browser",
@@ -248252,37 +248191,6 @@ const STUDIES_22: NpmStudy[] = [
       'import sequentialQuantile from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const arrayRange = () => {\n  tested = true;\n  result = String(sequentialQuantile([10, 20, 30], [2, 10])(20));\n  expected = "6";\n};\n\nexport const functionRange = () => {\n  tested = true;\n  result = String(sequentialQuantile([10, 20, 30], t => 2 + 8 * t)(20));\n  expected = "6";\n};\n\nexport const middleMarkerHasExpectedSize = () => !tested || result === expected;\n',
     patch:
       'diff --git a/src/sequentialQuantile.js b/src/sequentialQuantile.js\nindex 7437e55..42a8a73 100644\n--- a/src/sequentialQuantile.js\n+++ b/src/sequentialQuantile.js\n@@ -1,4 +1,5 @@\n import {ascending, bisect, quantile} from "d3-array";\n+import {interpolate} from "d3-interpolate";\n import {identity} from "./continuous.js";\n import {initInterpolator} from "./init.js";\n \n@@ -22,7 +23,11 @@ export default function sequentialQuantile() {\n     return arguments.length ? (interpolator = _, scale) : interpolator;\n   };\n \n-  scale.range = function() {\n+  scale.range = function(_) {\n+    if (arguments.length) {\n+      const [r0, r1] = _;\n+      return scale.interpolator(interpolate(r0, r1));\n+    }\n     return domain.map((d, i) => interpolator(i / (domain.length - 1)));\n   };\n \n',
-  },
-  {
-    name: "d3-shape",
-    dependencies: ["d3-path@3.1.1"],
-    bundle: "browser",
-    version: "3.2.1",
-    slug: "d3-shape-area-line-reused-coordinate",
-    file: "src/area.js",
-    line: 96,
-    project: "d3-shape",
-    title: "An area chart's bottom edge collapsed to one point in `lineX1()`",
-    summary:
-      '`area().y0(20).lineX1()([[5, 10], [15, 8]])` returned `"M0,20L0,20"` instead of `"M5,20L15,20"`.',
-    example:
-      "A chart shades the region between two readings and a baseline at y = 20. To outline the bottom edge, [lineX1](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-shape/area.md#L255-L257) pairs x1 with y0. By default [x1 reuses x0](https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-shape/area.md#L95-L103), so the edge should span x = 5 to x = 15. Instead both ends land at the left margin. [D3 PR #221](https://github.com/d3/d3-shape/pull/221) describes the same problem.",
-    cause:
-      "The area generator treats null as a request to reuse the first coordinate. The derived line passes null straight to a numeric setter, which converts it to zero. The patch substitutes the corresponding baseline accessor when deriving either line.",
-    action: "sharedX()",
-    observation: "result",
-    actual: "M0,20L0,20",
-    expected: "M5,20L15,20",
-    invariant: "edgeSpansReadings",
-    property:
-      "`sharedX` uses the default x1 and `explicitX` supplies the same x coordinate directly. `edgeSpansReadings` requires the SVG path to connect both readings along the baseline.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sharedX>\n/\\ tested = TRUE\n/\\ result = "M0,20L0,20"\n/\\ expected = "M5,20L15,20"',
-    states: 2,
-    model:
-      'import area from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sharedX = () => {\n  tested = true;\n  result = area().y0(20).lineX1()([[5, 10], [15, 8]]);\n  expected = "M5,20L15,20";\n};\n\nexport const explicitX = () => {\n  tested = true;\n  result = area().y0(20).x1(d => d[0]).lineX1()([[5, 10], [15, 8]]);\n  expected = "M5,20L15,20";\n};\n\nexport const edgeSpansReadings = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/area.js b/src/area.js\nindex 7129f14..4b777e4 100644\n--- a/src/area.js\n+++ b/src/area.js\n@@ -89,11 +89,11 @@ export default function(x0, y0, y1) {\n   };\n \n   area.lineY1 = function() {\n-    return arealine().x(x0).y(y1);\n+    return arealine().x(x0).y(y1 || y0);\n   };\n \n   area.lineX1 = function() {\n-    return arealine().x(x1).y(y0);\n+    return arealine().x(x1 || x0).y(y0);\n   };\n \n   area.defined = function(_) {\n",
   },
   {
     name: "date-fns",
@@ -248996,37 +248904,6 @@ const STUDIES_22: NpmStudy[] = [
       'import { path } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fourSemitones = () => {\n  tested = true;\n  result = String(path([[["G#3","C#4","A4","E5"],["C#4","E4","A4","G#5"]]], { previous: ["C4","E4","C5"], maxLeap: 4 }).cost);\n  expected = "14";\n};\n\nexport const eightSemitones = () => {\n  tested = true;\n  result = String(path([[["G#3","C#4","A4","E5"],["C#4","E4","A4","G#5"]]], { previous: ["C4","E4","C5"], maxLeap: 8 }).cost);\n  expected = "12";\n};\n\nexport const costRespectsLimit = () => !tested || result === expected;\n',
     patch:
       "diff --git a/packages/voice-leading/index.ts b/packages/voice-leading/index.ts\nindex ce48d83..2143cd7 100644\n--- a/packages/voice-leading/index.ts\n+++ b/packages/voice-leading/index.ts\n@@ -98,6 +98,7 @@ function mapping(\n   from: Pitch[],\n   to: Pitch[],\n   metric?: VoiceLeadingMetric,\n+  maxLeap?: number,\n ): VoiceLeadingMapping {\n   // Doublings: the voicing with fewer notes repeats some of them, as few as\n   // needed so both have the same number of voices.\n@@ -105,16 +106,22 @@ function mapping(\n   const fromSets = from.length < to.length ? doublings(from, extra) : [from];\n   const toSets = to.length < from.length ? doublings(to, extra) : [to];\n   let best: VoiceLeadingMapping = NO_MAPPING;\n+  let bestFits = false;\n   for (const a of fromSets) {\n     for (const b of toSets) {\n       // Sorted matching: the lowest voice to the lowest voice, and so on\n       const fa = [...a].sort((x, y) => x.midi - y.midi);\n       const fb = [...b].sort((x, y) => x.midi - y.midi);\n-      const distance = size(\n-        fa.map((p, i) => Math.abs(fb[i].midi - p.midi)),\n-        metric,\n-      );\n-      if (best.distance === null || distance < best.distance) {\n+      const moves = fa.map((p, i) => Math.abs(fb[i].midi - p.midi));\n+      const distance = size(moves, metric);\n+      // Prefer a doubling within the limit, keeping the cheapest fallback.\n+      const fits = maxLeap === undefined || moves.every((d) => d <= maxLeap);\n+      if (\n+        best.distance === null ||\n+        (fits && !bestFits) ||\n+        (fits === bestFits && distance < best.distance)\n+      ) {\n+        bestFits = fits;\n         best = {\n           distance,\n           moves: fa.map((p, i): VoiceLeadingMove => [p.note, fb[i].note]),\n@@ -300,7 +307,7 @@ export function path(\n   );\n \n   const edge = (a: Pitch[], b: Pitch[]) => {\n-    const m = mapping(a, b, metric);\n+    const m = mapping(a, b, metric, maxLeap);\n     const leap = m.moves.reduce(\n       (max, [x, y]) => Math.max(max, Math.abs(noteMidi(y)! - noteMidi(x)!)),\n       0,\n",
-  },
-  {
-    name: "@tweenjs/tween.js",
-    bundle: "browser",
-    entry: "src/Index.ts",
-    version: "25.0.0",
-    slug: "tweenjs-closed-catmull-rom-overshoot",
-    file: "src/Interpolation.ts",
-    line: 51,
-    project: "Tween.js",
-    title: "Tween.js returned NaN when elastic easing overshot a closed path",
-    summary:
-      "`Interpolation.CatmullRom([0, 20, 40, 20, 0], Easing.Elastic.Out(0.2))` returned `NaN` instead of `20`.",
-    example:
-      "A marker moves through four segments and finishes where it started. The [array interpolation guide](https://github.com/tweenjs/tween.js/blob/eb07dd2012862269e652129230a71baa4d3608ae/docs/user_guide.md#L608-L641) lists CatmullRom, and [Elastic.Out](https://github.com/tweenjs/tween.js/blob/eb07dd2012862269e652129230a71baa4d3608ae/src/Easing.ts#L155-L164) turns 20% progress into 1.25. That puts the marker one segment into the next lap at 20. The marker instead loses its numeric position. [Upstream pull request 738](https://github.com/tweenjs/tween.js/pull/738) reports the same failure.",
-    cause:
-      "The closed path wraps three of the four control point indices. It reads the remaining point directly at index 5 of a five-element list. The patch wraps that index by the segment count too, preserving the fractional offset and leaving open paths alone.",
-    action: "elasticOvershoot()",
-    observation: "result",
-    actual: "NaN",
-    expected: "20",
-    invariant: "reachesSecondPoint",
-    property:
-      "`elasticOvershoot` passes the result of elastic easing at 0.2 into the closed spline. `quarterLap` uses 0.25 directly. `reachesSecondPoint` requires both samples to return 20.",
-    trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <elasticOvershoot>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "20"',
-    states: 2,
-    model:
-      'import { Interpolation, Easing } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const elasticOvershoot = () => {\n  tested = true;\n  result = String(Interpolation.CatmullRom([0, 20, 40, 20, 0], Easing.Elastic.Out(0.2)));\n  expected = "20";\n};\n\nexport const quarterLap = () => {\n  tested = true;\n  result = String(Interpolation.CatmullRom([0, 20, 40, 20, 0], 0.25));\n  expected = "20";\n};\n\nexport const reachesSecondPoint = () => !tested || result === expected;\n',
-    patch:
-      "diff --git a/src/Interpolation.ts b/src/Interpolation.ts\nindex d1b801e..529953b 100644\n--- a/src/Interpolation.ts\n+++ b/src/Interpolation.ts\n@@ -48,7 +48,7 @@ const Interpolation = {\n \t\t\t\ti = Math.floor((f = m * (1 + k)))\n \t\t\t}\n \n-\t\t\treturn fn(v[(i - 1 + m) % m], v[i], v[(i + 1) % m], v[(i + 2) % m], f - i)\n+\t\t\treturn fn(v[(i - 1 + m) % m], v[i % m], v[(i + 1) % m], v[(i + 2) % m], f - i)\n \t\t} else {\n \t\t\tif (k < 0) {\n \t\t\t\treturn v[0] - (fn(v[0], v[0], v[1], v[1], -f) - v[0])\n",
   },
   {
     name: "wgpu-matrix",
