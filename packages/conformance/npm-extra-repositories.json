@@ -3853,5 +3853,45 @@
     "name": "@thi.ng/text-canvas",
     "repository": "https://github.com/thi-ng/umbrella.git",
     "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "pixi.js",
+    "repository": "https://github.com/pixijs/pixijs.git",
+    "commit": "faa85b9db4656c4cfcca7ad21a2d0049b18ff85b"
+  },
+  {
+    "name": "@stdlib/math-base-special-ceil2",
+    "repository": "https://github.com/stdlib-js/math-base-special-ceil2.git",
+    "commit": "8206ae5cba9e1d0da723d38f94520c5c01ee2541"
+  },
+  {
+    "name": "@stdlib/blas-base-drotg",
+    "repository": "https://github.com/stdlib-js/blas-base-drotg.git",
+    "commit": "def229173f590645254e6fbe7884a4766d55cc96"
+  },
+  {
+    "name": "@stdlib/blas-base-drotm",
+    "repository": "https://github.com/stdlib-js/blas-base-drotm.git",
+    "commit": "d8474649124fc74f5059f383f527c67a26aaeeff"
+  },
+  {
+    "name": "@stdlib/math-base-special-maxn",
+    "repository": "https://github.com/stdlib-js/math-base-special-maxn.git",
+    "commit": "84e7ab518f142d06c1f066f58c9a8a5f2aa9b1fd"
+  },
+  {
+    "name": "@tonaljs/beat-map",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "tone",
+    "repository": "https://github.com/Tonejs/Tone.js.git",
+    "commit": "d2d52ffa8803b35debd9f19f2da08ad1c3540de0"
+  },
+  {
+    "name": "@univerjs/core",
+    "repository": "https://github.com/dream-num/univer.git",
+    "commit": "fbd23961232b6704a14c4ff91ab567f20d89023e"
   }
 ]
