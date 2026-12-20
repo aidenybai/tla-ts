@@ -2514,5 +2514,61 @@
   "timecode-boss": {
     "downloads": 1945,
     "stars": 8
+  },
+  "@math.gl/geometry": {
+    "downloads": 71392,
+    "stars": 73
+  },
+  "@thi.ng/porter-duff": {
+    "downloads": 6960,
+    "stars": 3845
+  },
+  "@fxts/core": {
+    "downloads": 226264,
+    "stars": 1168
+  },
+  "@visactor/vutils": {
+    "downloads": 304190,
+    "stars": 43
+  },
+  "unitsnet-js": {
+    "downloads": 24233,
+    "stars": 32
+  },
+  "vega-format": {
+    "downloads": 11229848,
+    "stars": 12082
+  },
+  "@turf/line-slice": {
+    "downloads": 9517824,
+    "stars": 10583
+  },
+  "@stdlib/blas-ext-base-sdssumpw": {
+    "downloads": 496,
+    "stars": 2
+  },
+  "@thi.ng/geom-sdf": {
+    "downloads": 4691,
+    "stars": 3845
+  },
+  "format-quantity": {
+    "downloads": 15162,
+    "stars": 15
+  },
+  "@stdlib/blas-ext-base-dlinspace": {
+    "downloads": 447,
+    "stars": 0
+  },
+  "@stdlib/blas-ext-base-dsumkbn": {
+    "downloads": 2327,
+    "stars": 2
+  },
+  "@turf/polygon-tangents": {
+    "downloads": 9326197,
+    "stars": 10583
+  },
+  "@turf/tin": {
+    "downloads": 9405434,
+    "stars": 10583
   }
 }

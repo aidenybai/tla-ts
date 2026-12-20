@@ -3948,5 +3948,75 @@
     "name": "@acus9345/tinydur",
     "repository": "https://github.com/acus9345/tinydur.git",
     "commit": "222ce92593251b93ac34cc307efe03f4c6a08782"
+  },
+  {
+    "name": "@math.gl/geometry",
+    "repository": "https://github.com/visgl/math.gl.git",
+    "commit": "af98bc943dfa4dedeb87cf602ce92f57415a3047"
+  },
+  {
+    "name": "@thi.ng/porter-duff",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@fxts/core",
+    "repository": "https://github.com/marpple/FxTS.git",
+    "commit": "08be69be55617a023524c5ed561aaf9aa2c0b89f"
+  },
+  {
+    "name": "@visactor/vutils",
+    "repository": "https://github.com/VisActor/VUtil.git",
+    "commit": "2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6"
+  },
+  {
+    "name": "format-quantity",
+    "repository": "https://github.com/jakeboone02/format-quantity.git",
+    "commit": "2aa6ca0ff0da18170be5f68c52714f079304a81e"
+  },
+  {
+    "name": "@stdlib/blas-ext-base-dlinspace",
+    "repository": "https://github.com/stdlib-js/blas-ext-base-dlinspace.git",
+    "commit": "3c858fc66d03788b8b5df2b3959b192bc7175069"
+  },
+  {
+    "name": "@stdlib/blas-ext-base-dsumkbn",
+    "repository": "https://github.com/stdlib-js/blas-ext-base-dsumkbn.git",
+    "commit": "925a3a08e5ece01c28bad4f47c2709133c017e4c"
+  },
+  {
+    "name": "@stdlib/blas-ext-base-sdssumpw",
+    "repository": "https://github.com/stdlib-js/blas-ext-base-sdssumpw.git",
+    "commit": "93f4dc590f827696ec724d875fa50e54512a1499"
+  },
+  {
+    "name": "@thi.ng/geom-sdf",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@turf/line-slice",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/polygon-tangents",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "@turf/tin",
+    "repository": "https://github.com/Turfjs/turf.git",
+    "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "unitsnet-js",
+    "repository": "https://github.com/haimkastner/unitsnet-js.git",
+    "commit": "dacde3fcd1341b6c0b98fb56440c8a072867213a"
+  },
+  {
+    "name": "vega-format",
+    "repository": "https://github.com/vega/vega.git",
+    "commit": "b9fb458657e25dce6891c6968a0c62275dd69c59"
   }
 ]

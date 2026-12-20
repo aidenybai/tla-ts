@@ -255686,7 +255686,7 @@ const STUDIES_32: NpmStudy[] = [
     example:
       "A schedule marks the first and last slots as available. Copying the schedule with the [documented BooleanArray constructor example](https://github.com/stdlib-js/array-bool/blob/c5b4fd1e3defa4562f141019bf01bfd1b892262b/README.md#L99-L112) preserves the number of slots but makes every slot appear unavailable. Constructing the copy from the original list of booleans preserves both openings.",
     cause:
-      "The constructor treated another BooleanArray as an ordinary indexed collection. [The conversion loop](LINKlib/from_array.js#L36-L44) read each element with brackets, which returned `undefined` for the accessor-based array. For arrays created by the same BooleanArray constructor, the patch copies the input's byte view into a new Uint8Array, preserving the flags in independent storage.",
+      "The constructor treated another BooleanArray as an ordinary indexed collection. [The conversion loop](https://github.com/stdlib-js/array-bool/blob/c5b4fd1e3defa4562f141019bf01bfd1b892262b/lib/from_array.js#L36-L44) read each element with brackets, which returned `undefined` for the accessor-based array. For arrays created by the same BooleanArray constructor, the patch copies the input's byte view into a new Uint8Array, preserving the flags in independent storage.",
     action: "copyFlags()",
     observation: "result",
     actual: "false,false,false,false",
@@ -259454,6 +259454,1330 @@ const STUDIES_39: NpmStudy[] = [
   },
 ];
 
+const STUDIES_40: NpmStudy[] = [
+  {
+    name: "@math.gl/geometry",
+    dependencies: ["@math.gl/core@5.0.7"],
+    bundle: "browser",
+    entry: "modules/geometry/src/culling/lib/perspective-frustum.ts",
+    version: "5.0.7",
+    slug: "math-gl-frustum-clone-offsets",
+    file: "modules/geometry/src/culling/lib/perspective-frustum.ts",
+    line: 110,
+    project: "math.gl",
+    title: "math.gl recentered a shifted camera when cloning its frustum",
+    summary:
+      "`new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1, xOffset: 0.5, yOffset: -0.25}).clone()` returned a frustum with offsets `[0, 0]` instead of `[0.5, -0.25]`.",
+    example:
+      "A camera operator saves an off-center view before a pan. Restoring the saved view shifts a subject on the camera's optical axis to the center of the frame. The [experimental camera export](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/index.ts#L30-L31) describes [both offsets and the promise to duplicate the frustum](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/lib/perspective-frustum.ts#L82-L116). The [clone test](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/test/culling/lib/perspective-frustum.spec.ts#L220-L224) checks equality for a centered view.",
+    cause:
+      "The clone method builds an options object containing just the aspect ratio, field of view and clipping distances. Both shifts default to zero. Passing the instance as the constructor options copies all six values while creating a fresh frustum.",
+    action: "saveShifted()",
+    observation: "result",
+    actual: "0,0",
+    expected: "0.5,-0.25",
+    invariant: "offsetsSurvive",
+    property:
+      "`saveShifted` and `saveCentered` duplicate cameras with and without offsets. `offsetsSurvive` checks that the two offsets on the copy match the originals.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <saveShifted>\n/\\ tested = TRUE\n/\\ result = "0,0"\n/\\ expected = "0.5,-0.25"',
+    states: 3,
+    model:
+      'import { PerspectiveFrustum as _PerspectiveFrustum } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const saveShifted = () => {\n  tested = true;\n  const copy = new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1, xOffset: 0.5, yOffset: -0.25}).clone();\n  result = String(copy.xOffset) + "," + String(copy.yOffset);\n  expected = "0.5,-0.25";\n};\n\nexport const saveCentered = () => {\n  tested = true;\n  const copy = new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1}).clone();\n  result = String(copy.xOffset) + "," + String(copy.yOffset);\n  expected = "0,0";\n};\n\nexport const offsetsSurvive = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/modules/geometry/src/culling/lib/perspective-frustum.ts b/modules/geometry/src/culling/lib/perspective-frustum.ts\nindex 60a2941..7975ddf 100644\n--- a/modules/geometry/src/culling/lib/perspective-frustum.ts\n+++ b/modules/geometry/src/culling/lib/perspective-frustum.ts\n@@ -107,12 +107,7 @@ export class PerspectiveFrustum {\n    * Returns a duplicate of a PerspectiveFrustum instance.\n    */\n   clone(): PerspectiveFrustum {\n-    return new PerspectiveFrustum({\n-      aspectRatio: this.aspectRatio,\n-      fov: this.fov,\n-      near: this.near,\n-      far: this.far\n-    });\n+    return new PerspectiveFrustum(this);\n   }\n \n   /**\n",
+  },
+  {
+    name: "@math.gl/geometry",
+    dependencies: ["@math.gl/core@5.0.7"],
+    bundle: "browser",
+    entry: "modules/geometry/src/culling/lib/perspective-frustum.ts",
+    version: "5.0.7",
+    slug: "math-gl-shifted-camera-pixel-width",
+    file: "modules/geometry/src/culling/lib/perspective-off-center-frustum.ts",
+    line: 322,
+    project: "math.gl",
+    title: "math.gl widened pixels when a camera shifted sideways",
+    summary:
+      "`new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1, xOffset: 0.5}).getPixelDimensions(1000, 1000, 1).x` returned `0.003` meters. The two-meter span gives `0.002` meters per pixel.",
+    example:
+      "A label anchored a meter ahead of a camera should keep its size during a lens shift. With a 90-degree field of view and a square image, shifting the window from [−1, 1] to [−0.5, 1.5] keeps it two meters wide. The [experimental camera export](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/index.ts#L30-L31) promises [pixel dimensions in meters](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/lib/perspective-frustum.ts#L192-L231) and [passes the offsets to the off-center projection](https://github.com/visgl/math.gl/blob/af98bc943dfa4dedeb87cf602ce92f57415a3047/modules/geometry/src/culling/lib/perspective-frustum.ts#L275-L285).",
+    cause:
+      "Doubling the right and top coordinates only gives the full span of a centered view. The patch subtracts the left and bottom coordinates, scales each span to the requested distance and divides by the corresponding pixel count.",
+    action: "shiftView()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "pixelWidthMatchesSpan",
+    property:
+      "`shiftView` measures pixel width in millimeters at one meter in a shifted window. `centerView` checks a centered window at two meters. `pixelWidthMatchesSpan` requires two and four millimeters respectively, rounded to the nearest millimeter.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shiftView>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'import { PerspectiveFrustum as _PerspectiveFrustum } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shiftView = () => {\n  tested = true;\n  const camera = new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1, xOffset: 0.5});\n  result = String(Math.round(1000 * camera.getPixelDimensions(1000, 1000, 1).x));\n  expected = "2";\n};\n\nexport const centerView = () => {\n  tested = true;\n  const camera = new _PerspectiveFrustum({fov: Math.PI / 2, aspectRatio: 1});\n  result = String(Math.round(1000 * camera.getPixelDimensions(1000, 1000, 2).x));\n  expected = "4";\n};\n\nexport const pixelWidthMatchesSpan = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/modules/geometry/src/culling/lib/perspective-off-center-frustum.ts b/modules/geometry/src/culling/lib/perspective-off-center-frustum.ts\nindex f630e59..512196e 100644\n--- a/modules/geometry/src/culling/lib/perspective-off-center-frustum.ts\n+++ b/modules/geometry/src/culling/lib/perspective-off-center-frustum.ts\n@@ -316,11 +316,9 @@ export class PerspectiveOffCenterFrustum {\n     assert(result);\n     // 'A result object is required.');\n \n-    const inverseNear = 1.0 / this.near;\n-    let tanTheta = this.top * inverseNear;\n-    const pixelHeight = (2.0 * distance * tanTheta) / drawingBufferHeight;\n-    tanTheta = this.right * inverseNear;\n-    const pixelWidth = (2.0 * distance * tanTheta) / drawingBufferWidth;\n+    const scale = distance / this.near;\n+    const pixelHeight = ((this.top - this.bottom) * scale) / drawingBufferHeight;\n+    const pixelWidth = ((this.right - this.left) * scale) / drawingBufferWidth;\n \n     result.x = pixelWidth;\n     result.y = pixelHeight;\n",
+  },
+  {
+    name: "remotion",
+    bundle: "browser",
+    entry: "packages/core/src/easing.ts",
+    version: "4.0.550",
+    slug: "remotion-bezier-backward-midpoint",
+    file: "packages/core/src/bezier.ts",
+    line: 3,
+    project: "Remotion",
+    title: "A Bézier easing moved backward near the halfway point",
+    summary:
+      "`Easing.bezier(1, 0, 0, 1)(0.4995)` returned `0.37334110918359437`. The cubic passes through `(0.4995, 0.42525)`.",
+    example:
+      "A graphic slides 1,000 pixels over 2,000 frames. On frame 999 the [cubic Bézier easing](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/easing.mdx#L317-L329) puts it at pixel 373, behind its position on frame 998. Substituting the curve parameter 0.45 into the cubic gives x = 0.4995 and y = 0.42525, so the graphic should be at pixel 425.",
+    cause:
+      "Near a horizontal time derivative of zero, the initial parameter estimate can be far from the solution. Four Newton steps stopped before convergence. The fallback subdivision also stopped on a coarse time tolerance. The patch allows more iterations in both paths and stops early on a small residual. Inputs very close to an endpoint can still lose precision.",
+    action: "beforeMidpoint()",
+    observation: "result",
+    actual: "373",
+    expected: "425",
+    invariant: "pixelMatchesCubic",
+    property:
+      "`beforeMidpoint` samples frame 999 and `midpoint` samples frame 1000 of the same 2,000-frame slide. `pixelMatchesCubic` checks the rounded displacement against the cubic at parameters 0.45 and 0.5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <beforeMidpoint>\n/\\ tested = TRUE\n/\\ result = "373"\n/\\ expected = "425"',
+    states: 3,
+    model:
+      'import { Easing } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const beforeMidpoint = () => {\n  tested = true;\n  result = String(Math.round(1000 * Easing.bezier(1, 0, 0, 1)(0.4995)));\n  expected = "425";\n};\n\nexport const midpoint = () => {\n  tested = true;\n  result = String(Math.round(1000 * Easing.bezier(1, 0, 0, 1)(0.5)));\n  expected = "500";\n};\n\nexport const pixelMatchesCubic = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/bezier.ts b/packages/core/src/bezier.ts\nindex b6fe802..e3209c2 100644\n--- a/packages/core/src/bezier.ts\n+++ b/packages/core/src/bezier.ts\n@@ -1,9 +1,9 @@\n // Taken from https://github.com/facebook/react-native/blob/0b9ea60b4fee8cacc36e7160e31b91fc114dbc0d/Libraries/Animated/src/bezier.js\n \n-const NEWTON_ITERATIONS = 4;\n+const NEWTON_ITERATIONS = 12;\n const NEWTON_MIN_SLOPE = 0.001;\n-const SUBDIVISION_PRECISION = 0.0000001;\n-const SUBDIVISION_MAX_ITERATIONS = 10;\n+const SUBDIVISION_PRECISION = 1e-13;\n+const SUBDIVISION_MAX_ITERATIONS = 24;\n \n const kSplineTableSize = 11;\n const kSampleStepSize = 1.0 / (kSplineTableSize - 1.0);\n@@ -80,6 +80,9 @@ function newtonRaphsonIterate(\n \t\t}\n \n \t\tconst currentX = calcBezier(aGuessT, mX1, mX2) - aX;\n+\t\tif (Math.abs(currentX) < 1e-13) {\n+\t\t\treturn aGuessT;\n+\t\t}\n \t\taGuessT -= currentX / currentSlope;\n \t}\n \n",
+  },
+  {
+    name: "remotion",
+    bundle: "browser",
+    version: "4.0.550",
+    slug: "remotion-reverse-spring-ignored-natural-duration",
+    file: "packages/core/src/spring/index.ts",
+    line: 49,
+    project: "Remotion",
+    title: "A rest threshold changed a reverse spring without a duration",
+    summary:
+      "`spring({fps: 30, frame: 30, reverse: true, durationRestThreshold: 0.001})` returned `1.1243547674084116`. With no duration specified it should return `0`, just like the same call without the threshold.",
+    example:
+      "A title shrinks out of view as a spring plays in reverse. At 30 fps the default spring takes 28 frames. If an editor removes the duration but keeps a threshold of 0.001, the title is still larger than its original size on frame 30. The [spring options](https://github.com/remotion-dev/remotion/blob/cb0fd4d3c3211ac016b6214925e7e93a422cde5e/packages/docs/docs/spring.mdx#L113-L117) say the threshold only applies when `durationInFrames` is specified. An [earlier fix for reversing a delayed spring](https://github.com/remotion-dev/remotion/pull/2464) concerned an explicit duration.",
+    cause:
+      "The reverse path measures the natural duration to locate its starting frame. It passed the custom threshold into that measurement even without a requested duration, moving the starting frame from 28 to 39. The patch uses the default threshold unless a duration was supplied.",
+    action: "withThreshold()",
+    observation: "result",
+    actual: "1.1243547674084116",
+    expected: "0",
+    invariant: "springHasReturned",
+    property:
+      "`withThreshold` and `withoutThreshold` sample the same reverse spring on frame 30 without setting a duration. `springHasReturned` requires the starting value of zero in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <withThreshold>\n/\\ tested = TRUE\n/\\ result = "1.1243547674084116"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { spring } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withThreshold = () => {\n  tested = true;\n  result = String(spring({fps: 30, frame: 30, reverse: true, durationRestThreshold: 0.001}));\n  expected = "0";\n};\n\nexport const withoutThreshold = () => {\n  tested = true;\n  result = String(spring({fps: 30, frame: 30, reverse: true}));\n  expected = "0";\n};\n\nexport const springHasReturned = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/spring/index.ts b/packages/core/src/spring/index.ts\nindex ca35899..2165faa 100644\n--- a/packages/core/src/spring/index.ts\n+++ b/packages/core/src/spring/index.ts\n@@ -46,7 +46,10 @@ export function spring({\n \t\t? measureSpring({\n \t\t\t\tfps,\n \t\t\t\tconfig,\n-\t\t\t\tthreshold: durationRestThreshold,\n+\t\t\t\tthreshold:\n+\t\t\t\t\tpassedDurationInFrames === undefined\n+\t\t\t\t\t\t? undefined\n+\t\t\t\t\t\t: durationRestThreshold,\n \t\t\t})\n \t\t: undefined;\n \n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "5.8.36",
+    slug: "thi-ng-color-single-cosine-swatch",
+    file: "packages/color/src/cosine-gradients.ts",
+    line: 206,
+    project: "@thi.ng/color",
+    title: "A one-color cosine gradient returned no swatches",
+    summary:
+      '`cosineGradient(1, COSINE_GRADIENTS["red-blue"])` returned `[]`. The requested palette should contain one color.',
+    example:
+      "A chart assigns one swatch per series. When only one series remains visible, the [gradient function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/cosine-gradients.ts#L185-L206) promises one sampled color. Instead it drops the last swatch. The [buffer version](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/cosine-gradients.ts#L209-L236) likewise leaves its target untouched.",
+    cause:
+      "The sampler asks [normRange](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/norm-range.ts#L4-L8) for one fewer interval than the requested color count. Zero intervals yield no positions. The patch supplies the start position for a single swatch in both APIs. The contract specifies the count and leaves the choice of position open.",
+    action: "oneSeries()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "oneSwatchPerSeries",
+    property:
+      "`oneSeries` requests one color and `twoSeries` requests two. `oneSwatchPerSeries` compares the returned array length with each requested count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneSeries>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 3,
+    model:
+      'import { cosineGradient, COSINE_GRADIENTS } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneSeries = () => {\n  tested = true;\n  result = String(cosineGradient(1, COSINE_GRADIENTS["red-blue"]).length);\n  expected = "1";\n};\n\nexport const twoSeries = () => {\n  tested = true;\n  result = String(cosineGradient(2, COSINE_GRADIENTS["red-blue"]).length);\n  expected = "2";\n};\n\nexport const oneSwatchPerSeries = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/cosine-gradients.ts b/packages/color/src/cosine-gradients.ts\nindex 9ea1561..807b3b7 100644\n--- a/packages/color/src/cosine-gradients.ts\n+++ b/packages/color/src/cosine-gradients.ts\n@@ -203,7 +203,7 @@ export const cosineGradient = (\n \ttransduce(\n \t\tcomp(map(partial(cosineColor, spec)), tx ? map(tx) : noop()),\n \t\tpush<Color>(),\n-\t\tnormRange(n - 1)\n+\t\tn === 1 ? [0] : normRange(n - 1)\n \t);\n \n /**\n@@ -229,7 +229,7 @@ export const cosineGradientBuffer = (\n \tcstride = 1,\n \testride = 4\n ) => {\n-\tfor (const t of normRange(n - 1)) {\n+\tfor (const t of n === 1 ? [0] : normRange(n - 1)) {\n \t\tsetS4(buffer, cosineColor(spec, t), offset, 0, cstride);\n \t\toffset += estride;\n \t}\n",
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/index.ts",
+    version: "8.3.41",
+    slug: "thi-ng-flip-3d-polygon-winding",
+    file: "packages/geom/src/flip.ts",
+    line: 63,
+    project: "@thi.ng/geom",
+    title: "flip left the vertices of a 3D polygon in their original order",
+    summary:
+      "`flip(polygon3([[1,2,3],[4,5,6],[1,4,2]])).points` returned `[[1,2,3],[4,5,6],[1,4,2]]`. Reversing the winding should give `[[1,4,2],[4,5,6],[1,2,3]]`.",
+    example:
+      "A modeler needs to reverse a triangular face so its normal points outward. The [flip contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/flip.ts#L21-L42) promises to reverse vertices in place and explicitly includes Polygon3. The face kept its original winding, even though the same operation reversed a 2D polygon.",
+    cause:
+      "The dispatch table omitted poly3, polyline3 and group3, so these shapes fell through to the identity operation. The patch routes the two vertex collections to the existing point reversal and routes 3D groups to the existing group operation.",
+    action: "face()",
+    observation: "result",
+    actual: "1,2|4,5|1,4",
+    expected: "1,4|4,5|1,2",
+    invariant: "orderReversed",
+    property:
+      "The `face` action flips a 3D polygon and `outline` flips its 2D projection. Both record the first two coordinates of each vertex in sequence. `orderReversed` requires the reversed order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <face>\n/\\ tested = TRUE\n/\\ result = "1,2|4,5|1,4"\n/\\ expected = "1,4|4,5|1,2"',
+    states: 2,
+    model:
+      'import { flip, polygon3, polygon } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const face = () => {\n  tested = true;\n  result = flip(polygon3([[1,2,3],[4,5,6],[1,4,2]])).points.map(p => p.slice(0, 2).join(",")).join("|");\n  expected = "1,4|4,5|1,2";\n};\n\nexport const outline = () => {\n  tested = true;\n  result = flip(polygon([[1,2],[4,5],[1,4]])).points.map(p => p.join(",")).join("|");\n  expected = "1,4|4,5|1,2";\n};\n\nexport const orderReversed = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/geom/src/flip.ts b/packages/geom/src/flip.ts\nindex 8e2b088..d5c7f56 100644\n--- a/packages/geom/src/flip.ts\n+++ b/packages/geom/src/flip.ts\n@@ -56,12 +56,15 @@ export const flip = <FlipFn>defmulti<any, IShape>(\n \t{\n \t\tcubic: "$pclike",\n \t\tcubic3: "$pclike",\n+\t\tgroup3: "group",\n \t\tline: "$pclike",\n \t\tline3: "$pclike",\n \t\tpoints: "$pclike",\n \t\tpoints3: "$pclike",\n \t\tpoly: "$pclike",\n+\t\tpoly3: "$pclike",\n \t\tpolyline: "$pclike",\n+\t\tpolyline3: "$pclike",\n \t\tquad: "$pclike",\n \t\tquad3: "$pclike",\n \t\tquadratic: "$pclike",\n',
+  },
+  {
+    name: "@thi.ng/geom-splines",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom-splines/src/cubic-sample.ts",
+    version: "2.3.98",
+    slug: "thi-ng-geom-splines-extra-cubic-endpoint",
+    file: "packages/geom-splines/src/internal/sample.ts",
+    line: 50,
+    project: "@thi.ng/geom-splines",
+    title: "Cubic path sampling included an endpoint the caller excluded",
+    summary:
+      "`sampleCubicArray([[[0,0],[1,2],[2,2],[3,0]]], false, {num: 2, last: false})` returned `[[0,0],[1.5,1.5],[3,0]]` instead of `[[0,0],[1.5,1.5]]`.",
+    example:
+      "An animator samples a cubic motion path in two sections. The second section starts at [3, 0], so the first should omit that position to avoid holding it for an extra frame. The [sampling options](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-resample/src/api.ts#L38-L54) describe this use of `last: false`. The [array sampler](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-splines/src/internal/sample.ts#L38-L50) accepts those options. The maintainer introduced [sampling a series of open cubics](https://github.com/thi-ng/umbrella/issues/208) using the same function.",
+    cause:
+      "The array helper replaced the caller's last setting with the default for the path type. The patch honors an explicit choice on the final segment and continues to exclude intermediate endpoints.",
+    action: "omitLast()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "sampleCountMatchesChoice",
+    property:
+      "`omitLast` and `includeLast` sample the same cubic at two equal intervals. `sampleCountMatchesChoice` requires two positions when the endpoint is excluded and three when included.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <omitLast>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'import { sampleCubicArray } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const omitLast = () => {\n  tested = true;\n  result = String(sampleCubicArray([[[0,0],[1,2],[2,2],[3,0]]], false, {num: 2, last: false}).length);\n  expected = "2";\n};\n\nexport const includeLast = () => {\n  tested = true;\n  result = String(sampleCubicArray([[[0,0],[1,2],[2,2],[3,0]]], false, {num: 2, last: true}).length);\n  expected = "3";\n};\n\nexport const sampleCountMatchesChoice = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-splines/src/internal/sample.ts b/packages/geom-splines/src/internal/sample.ts\nindex b305bf6..c48bce0 100644\n--- a/packages/geom-splines/src/internal/sample.ts\n+++ b/packages/geom-splines/src/internal/sample.ts\n@@ -42,12 +42,12 @@ export const __sampleArray =\n \t\tclosed = false,\n \t\topts: number | Partial<SamplingOpts>\n \t) => {\n-\t\tconst _opts = isNumber(opts) ? { num: opts } : opts;\n+\t\tconst _opts: Partial<SamplingOpts> = isNumber(opts) ? { num: opts } : opts;\n \t\tconst n = segments.length - 1;\n \t\treturn Array.prototype.concat.apply(\n \t\t\t[],\n \t\t\tsegments.map((seg, i) =>\n-\t\t\t\tfn(seg, { ..._opts, last: !closed && i === n })\n+\t\t\t\tfn(seg, { ..._opts, last: i === n && (_opts?.last ?? !closed) })\n \t\t\t)\n \t\t);\n \t};\n",
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    version: "5.15.18",
+    slug: "thi-ng-math-bounce-first-frame",
+    file: "packages/math/src/mix.ts",
+    line: 476,
+    project: "@thi.ng/math",
+    title: "A damped bounce returned NaN on the first frame",
+    summary: "`bounce(10, 1, 0)` returned `NaN` instead of `0`.",
+    example:
+      "A title moves from pixel 100 to pixel 200 using the [damped oscillator](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/mix.ts#L464-L477) as a [tween timing function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/mix.ts#L354-L377). The example starts sampling at zero. The oscillator uses the ratio of sine to its argument, which the library's [sinc documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/mix.ts#L511-L520) defines as one at zero. With unit amplitude the initial progress should be zero, placing the title at pixel 100.",
+    cause:
+      "The oscillator divided sin(0) by zero at the start. The patch reuses sinc, which supplies the continuous value at zero and computes the same ratio elsewhere.",
+    action: "firstFrame()",
+    observation: "result",
+    actual: "NaN",
+    expected: "0",
+    invariant: "bounceMatchesEndpoint",
+    property:
+      "`firstFrame` and `lastFrame` evaluate a unit-amplitude bounce at normalized times zero and one. `bounceMatchesEndpoint` checks for zero and one respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstFrame>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { bounce } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstFrame = () => {\n  tested = true;\n  result = String(bounce(10, 1, 0));\n  expected = "0";\n};\n\nexport const lastFrame = () => {\n  tested = true;\n  result = String(bounce(10, 1, 1));\n  expected = "1";\n};\n\nexport const bounceMatchesEndpoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/math/src/mix.ts b/packages/math/src/mix.ts\nindex 9bc1ff4..e9f4336 100644\n--- a/packages/math/src/mix.ts\n+++ b/packages/math/src/mix.ts\n@@ -473,7 +473,7 @@ export const decimated: FnN2 = (n, t) => Math.floor(t * n) / n;\n  */\n export const bounce: FnN3 = (k, amp, t) => {\n \tconst tk = t * k;\n-\treturn 1 - ((amp * Math.sin(tk)) / tk) * Math.cos(t * HALF_PI);\n+\treturn 1 - amp * sinc(tk) * Math.cos(t * HALF_PI);\n };\n \n /**\n",
+  },
+  {
+    name: "@thi.ng/pixel",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/canvas@1.1.21",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/porter-duff@2.1.141",
+    ],
+    bundle: "browser",
+    entry: "packages/pixel/src/int.ts",
+    version: "7.7.1",
+    slug: "thi-ng-pixel-zero-width-composite",
+    file: "packages/pixel/src/internal/utils.ts",
+    line: 52,
+    project: "@thi.ng/pixel",
+    title: "A zero-width blend copied the whole layer",
+    summary:
+      "On a one-pixel red layer over a transparent destination, `src.blend(x => x, dest, { w: 0 })` changed `dest.data[0]` from `0` to `4278190335`. A region with no columns should leave the destination transparent.",
+    example:
+      "A wipe starts with zero visible columns. The [blend API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L308-L318) uses the [source region width and height](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/api.ts#L405-L442), which default to the full buffer when omitted. Even though [blend skips empty regions](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/int.ts#L269-L274), an explicit width of zero revealed the entire layer at the start of the wipe.",
+    cause:
+      "The [shared region calculation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/internal/utils.ts#L38-L56) used logical OR for both dimensions, substituting the full source size for zero. The patch defaults each dimension with nullish coalescing so the existing empty-region check receives the requested zero.",
+    action: "startWipe()",
+    observation: "result",
+    actual: "4278190335",
+    expected: "0",
+    invariant: "matchesVisibleColumns",
+    property:
+      "`startWipe` and `finishWipe` composite a red source pixel using widths of zero and one. `matchesVisibleColumns` checks the packed destination pixel after each blend.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <startWipe>\n/\\ tested = TRUE\n/\\ result = "4278190335"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { intBuffer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const startWipe = () => {\n  const src = intBuffer(1, 1);\n  const dest = intBuffer(1, 1);\n  src.data[0] = 0xff0000ff;\n  src.blend(x => x, dest, { w: 0 });\n  tested = true;\n  result = String(dest.data[0]);\n  expected = "0";\n};\n\nexport const finishWipe = () => {\n  const src = intBuffer(1, 1);\n  const dest = intBuffer(1, 1);\n  src.data[0] = 0xff0000ff;\n  src.blend(x => x, dest, { w: 1 });\n  tested = true;\n  result = String(dest.data[0]);\n  expected = "4278190335";\n};\n\nexport const matchesVisibleColumns = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel/src/internal/utils.ts b/packages/pixel/src/internal/utils.ts\nindex acdc509..7909b2e 100644\n--- a/packages/pixel/src/internal/utils.ts\n+++ b/packages/pixel/src/internal/utils.ts\n@@ -49,8 +49,8 @@ export const __prepRegions = (\n \t[sx, sy, rw, rh] = __clampRegion(\n \t\topts.sx || 0,\n \t\topts.sy || 0,\n-\t\topts.w || sw,\n-\t\topts.h || src.height,\n+\t\topts.w ?? sw,\n+\t\topts.h ?? src.height,\n \t\tsw,\n \t\tsrc.height\n \t);\n",
+  },
+  {
+    name: "@thi.ng/porter-duff",
+    bundle: "browser",
+    version: "2.1.141",
+    slug: "thi-ng-porter-duff-opacity-undershoot",
+    file: "packages/porter-duff/src/porter-duff.ts",
+    line: 391,
+    project: "@thi.ng/porter-duff",
+    title: "An eased fade produced negative opacity",
+    summary:
+      "`opacity([], [0.5, 0, 0, 0.5], -0.0625)` returned `[0.5, 0, 0, -0.03125]`. The clamped alpha should be zero.",
+    example:
+      "During a fade, a [back easing curve](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/easing.ts#L39-L47) can dip below zero before rising. The [floating-point opacity and dissolve modifiers](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/porter-duff/src/porter-duff.ts#L369-L391) promise to clamp the resulting alpha to the interval from zero to one. A small dip should therefore set alpha to zero. The opacity modifier preserves RGB, while dissolve multiplies RGB by the fade factor without clamping. The [packed integer modifiers](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/porter-duff/src/porter-duff.ts#L406-L427) specify a narrower input range and are outside this check.",
+    cause:
+      "Both float modifiers used a minimum with one, so they capped the upper end only. The patch uses the same two-sided clamp as the compositing operators and leaves the RGB calculations alone.",
+    action: "undershoot()",
+    observation: "result",
+    actual: "-0.03125",
+    expected: "0",
+    invariant: "alphaMatchesFade",
+    property:
+      "`undershoot` and `halfStrength` apply two fade factors to a half-transparent red layer. `alphaMatchesFade` checks that the resulting alpha is zero during the dip and one quarter at half strength.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <undershoot>\n/\\ tested = TRUE\n/\\ result = "-0.03125"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { opacity } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const undershoot = () => {\n  tested = true;\n  result = String(opacity([], [0.5, 0, 0, 0.5], -0.0625)[3]);\n  expected = "0";\n};\n\nexport const halfStrength = () => {\n  tested = true;\n  result = String(opacity([], [0.5, 0, 0, 0.5], 0.5)[3]);\n  expected = "0.25";\n};\n\nexport const alphaMatchesFade = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/porter-duff/src/porter-duff.ts b/packages/porter-duff/src/porter-duff.ts\nindex 04ca184..97df213 100644\n--- a/packages/porter-duff/src/porter-duff.ts\n+++ b/packages/porter-duff/src/porter-duff.ts\n@@ -376,7 +376,7 @@ export const darken = (out: Color | null, src: ReadonlyColor, t: number) =>\n  * @param t -\n  */\n export const dissolve = (out: Color | null, src: ReadonlyColor, t: number) =>\n-\tsetC4(out || src, src[0] * t, src[1] * t, src[2] * t, min(1, src[3] * t));\n+\tsetC4(out || src, src[0] * t, src[1] * t, src[2] * t, __clamp01(src[3] * t));\n \n /**\n  * Porter-Duff opacity modifier. Multiplies alpha component of `src` with `t`,\n@@ -388,7 +388,7 @@ export const dissolve = (out: Color | null, src: ReadonlyColor, t: number) =>\n  * @param t -\n  */\n export const opacity = (out: Color | null, src: ReadonlyColor, t: number) =>\n-\tsetC4(out || src, src[0], src[1], src[2], min(1, src[3] * t));\n+\tsetC4(out || src, src[0], src[1], src[2], __clamp01(src[3] * t));\n \n /**\n  * Porter-Duff darken modifier for packed ints. Multiplies RGB components of\n",
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/index.ts",
+    version: "8.3.41",
+    slug: "thi-ng-scale-path3-lost-depth",
+    file: "packages/geom/src/scale.ts",
+    line: 151,
+    project: "@thi.ng/geom",
+    title: "Uniform scaling replaced 3D path depths with NaN",
+    summary:
+      "For a path `p` from `[1,2,3]` to `[4,5,6]`, `scale(p, 2).segments[0].point` returned `[2,4,NaN]` instead of `[2,4,6]`.",
+    example:
+      "A designer doubles a 3D stroke to fit a larger model. The [scale documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/scale.ts#L35-L63) lists Path3 and accepts a single uniform factor. Doubling the stroke should double its depth just as passing `[2,2,2]` does. The move point and the line endpoints all lost their depths.",
+    cause:
+      "The shared path handler expanded a scalar into a two-component vector. Multiplication of the third coordinate by the missing component produced NaN. The patch passes the path dimension to the vector helper so that every component gets the factor.",
+    action: "uniform()",
+    observation: "result",
+    actual: "2,4,NaN",
+    expected: "2,4,6",
+    invariant: "movePointDoubled",
+    property:
+      "The `uniform` and `perAxis` actions scale the same path by a scalar and by three equal factors. `movePointDoubled` checks all three coordinates of the initial move.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <uniform>\n/\\ tested = TRUE\n/\\ result = "2,4,NaN"\n/\\ expected = "2,4,6"',
+    states: 2,
+    model:
+      'import { scale, path3, Line3 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const uniform = () => {\n  tested = true;\n  result = scale(path3([{type: "m", point: [1,2,3]}, {type: "l", geo: new Line3([[1,2,3],[4,5,6]])}]), 2).segments[0].point.join(",");\n  expected = "2,4,6";\n};\n\nexport const perAxis = () => {\n  tested = true;\n  result = scale(path3([{type: "m", point: [1,2,3]}, {type: "l", geo: new Line3([[1,2,3],[4,5,6]])}]), [2,2,2]).segments[0].point.join(",");\n  expected = "2,4,6";\n};\n\nexport const movePointDoubled = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom/src/scale.ts b/packages/geom/src/scale.ts\nindex d319a21..6f37519 100644\n--- a/packages/geom/src/scale.ts\n+++ b/packages/geom/src/scale.ts\n@@ -148,7 +148,7 @@ export const scale = <ScaleFn>defmulti<any, number | ReadonlyVec, IShape>(\n \t\tgroup: ($: Group, delta) => $.copyTransformed((x) => scale(x, delta)),\n \n \t\tpath: ($: Path, delta) => {\n-\t\t\tdelta = __asVec(delta);\n+\t\t\tdelta = __asVec(delta, $.dim);\n \t\t\treturn $.copyTransformed(\n \t\t\t\t__segmentTransformer(\n \t\t\t\t\t(geo) => scale(geo, delta),\n",
+  },
+];
+
+const STUDIES_41: NpmStudy[] = [
+  {
+    name: "es-toolkit",
+    bundle: "browser",
+    version: "1.54.0",
+    slug: "es-toolkit-camelcase-final-sigma",
+    file: "src/compat/string/camelCase.ts",
+    line: 31,
+    project: "es-toolkit",
+    title: "Camel case used the wrong lowercase sigma at the end of a short word",
+    summary:
+      '`camelCase("Lesson ΩΣ")` from `es-toolkit/compat` returned `"lessonΩσ"` instead of `"lessonΩς"`.',
+    example:
+      "A vocabulary app previews [camel case labels](https://github.com/toss/es-toolkit/blob/d1d1a4e964e087425f386ea04ebebfc6e034c775/docs/compat/reference/string/camelCase.md#L19-L30) for lessons on Greek words. The [compatibility tests](https://github.com/toss/es-toolkit/blob/d1d1a4e964e087425f386ea04ebebfc6e034c775/src/compat/string/camelCase.spec.ts#L48-L52) require the same treatment of non-Latin strings as Lodash. Lodash lowercases ΩΣ as a word, keeping the [Unicode final sigma](https://www.unicode.org/Public/UCD/latest/ucd/SpecialCasing.txt) when the initial is capitalized again. The related [upstream capitalization fix](https://github.com/toss/es-toolkit/pull/2199) concerned the separate `capitalize` export.",
+    cause:
+      "For each subsequent word the function passed the first letter and the rest through separate case conversions. Lowercasing Σ alone removed the preceding letter it needs for the final form. The patch lowercases each complete word and then uppercases its first code point as it appends the word.",
+    action: "shortWord()",
+    observation: "result",
+    actual: "[108,101,115,115,111,110,937,963]",
+    expected: "[108,101,115,115,111,110,937,962]",
+    invariant: "finalSigma",
+    property:
+      "`shortWord` and `longWord` format two lesson labels. `finalSigma` checks the complete converted strings including the last letter. In the longer word there is still a letter before Σ after removing the initial. The model stores the full strings as lists of Unicode code points in JSON.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortWord>\n/\\ tested = TRUE\n/\\ result = "[108,101,115,115,111,110,937,963]"\n/\\ expected = "[108,101,115,115,111,110,937,962]"',
+    states: 3,
+    model:
+      'import { camelCase } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortWord = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(camelCase("Lesson ΩΣ"), letter => letter.codePointAt(0)));\n  expected = "[108,101,115,115,111,110,937,962]";\n};\n\nexport const longWord = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(camelCase("Lesson ΣΟΣ"), letter => letter.codePointAt(0)));\n  expected = "[108,101,115,115,111,110,931,959,962]";\n};\n\nexport const finalSigma = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/compat/string/camelCase.ts b/src/compat/string/camelCase.ts\nindex a4b5d48..0b92af6 100644\n--- a/src/compat/string/camelCase.ts\n+++ b/src/compat/string/camelCase.ts\n@@ -1,6 +1,5 @@\n import { deburr } from './deburr.ts';\n import { words } from './words.ts';\n-import { capitalize } from '../../string/capitalize.ts';\n import { normalizeForCase } from '../_internal/normalizeForCase.ts';\n \n /**\n@@ -26,7 +25,11 @@ export function camelCase(str?: string): string {\n     return '';\n   }\n \n-  const [first, ...rest] = splitWords;\n-\n-  return `${first.toLowerCase()}${rest.map(word => capitalize(word)).join('')}`;\n+  let result = splitWords[0].toLowerCase();\n+  for (let i = 1; i < splitWords.length; i++) {\n+    const word = splitWords[i].toLowerCase();\n+    const firstLength = word.codePointAt(0)! > 0xffff ? 2 : 1;\n+    result += word.slice(0, firstLength).toUpperCase() + word.slice(firstLength);\n+  }\n+  return result;\n }\n",
+  },
+  {
+    name: "@fxts/core",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.1.0",
+    slug: "fxts-join-dropped-leading-label",
+    file: "src/join.ts",
+    line: 14,
+    project: "FxTS",
+    title: "join dropped the separator after a blank first label",
+    summary: '`join("|", ["", "East", "West"])` returned `"East|West"` instead of `"|East|West"`.',
+    example:
+      "A chart has three columns and leaves the first heading blank. [Joining all headings with a separator](https://github.com/marpple/FxTS/blob/08be69be55617a023524c5ed561aaf9aa2c0b89f/src/join.ts#L39-L45) should preserve the empty position. Losing the first separator makes the remaining two headings look like a complete list.",
+    cause:
+      "The reducer checks whether the accumulated text is empty to decide when to insert a separator. That text can still be empty after a label. The patch uses the element index to omit the separator only before the first label.",
+    action: "blankHeading()",
+    observation: "result",
+    actual: "East|West",
+    expected: "|East|West",
+    invariant: "preservesColumns",
+    property:
+      "`blankHeading` joins a list with a blank first heading. `namedHeading` supplies a name there. `preservesColumns` checks the exact joined text in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blankHeading>\n/\\ tested = TRUE\n/\\ result = "East|West"\n/\\ expected = "|East|West"',
+    states: 3,
+    model:
+      'import { join } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blankHeading = () => {\n  tested = true;\n  result = join("|", ["", "East", "West"]);\n  expected = "|East|West";\n};\n\nexport const namedHeading = () => {\n  tested = true;\n  result = join("|", ["Date", "East", "West"]);\n  expected = "Date|East|West";\n};\n\nexport const preservesColumns = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/join.ts b/src/join.ts\nindex 5a11f24..b149d1a 100644\n--- a/src/join.ts\n+++ b/src/join.ts\n@@ -10,8 +10,9 @@ type ReturnJoinType<T extends Iterable<unknown> | AsyncIterable<unknown>> =\n     : never;\n \n function sync<A>(sep: string, iterable: Iterable<A>) {\n+  let index = 0;\n   const res = reduce(\n-    (a: string, b) => (a == "" ? `${b}` : `${a}${sep}${b}`),\n+    (a: string, b) => (index++ === 0 ? `${b}` : `${a}${sep}${b}`),\n     "",\n     iterable,\n   );\n',
+  },
+  {
+    name: "@fxts/core",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.1.0",
+    slug: "fxts-take-skipped-implicit-yields",
+    file: "src/Lazy/take.ts",
+    line: 9,
+    project: "FxTS",
+    title: "take stopped at the first item when its iterator omitted done",
+    summary:
+      "For a ticket queue yielding `{ value: 12 }`, `{ value: 15 }` and `{ value: 18 }` before signaling completion, `Array.from(take(2, tickets))` returned `[]` instead of `[12,15]`.",
+    example:
+      "A queue exposes ticket numbers through the [standard iteration protocol](https://github.com/marpple/FxTS/blob/08be69be55617a023524c5ed561aaf9aa2c0b89f/README.md#L13). Its iterator sets `done: true` at the end and omits the [optional done property](https://github.com/microsoft/TypeScript/blob/5be33469d551655d878876faa9e30aa3b49f8ee9/src/lib/es2015.iterable.d.ts#L11-L19) on ordinary items. A display asks for the [first two tickets](https://github.com/marpple/FxTS/blob/08be69be55617a023524c5ed561aaf9aa2c0b89f/src/Lazy/take.ts#L31-L39) and shows an empty queue.",
+    cause:
+      "The loop requires `done` to equal `false` exactly. When the property is absent, the loop ends immediately. The patch keeps reading until the iterator signals completion or the requested number of items has been yielded.",
+    action: "queueTickets()",
+    observation: "result",
+    actual: "[]",
+    expected: "[12,15]",
+    invariant: "firstTwoTickets",
+    property:
+      "`queueTickets` takes two items from a finite iterable that omits `done` on yields. `arrayTickets` uses the same numbers in an array. `firstTwoTickets` checks that both display 12 followed by 15.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <queueTickets>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "[12,15]"',
+    states: 2,
+    model:
+      'import { take } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const queueTickets = () => {\n  const tickets: Iterable<number> = {\n    [Symbol.iterator]() {\n      const ids = [12, 15, 18];\n      let i = 0;\n      return {\n        next() {\n          return i < ids.length ? { value: ids[i++] } : { done: true, value: undefined };\n        }\n      };\n    }\n  };\n  tested = true;\n  result = JSON.stringify(Array.from(take(2, tickets)));\n  expected = "[12,15]";\n};\n\nexport const arrayTickets = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(take(2, [12, 15, 18])));\n  expected = "[12,15]";\n};\n\nexport const firstTwoTickets = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/Lazy/take.ts b/src/Lazy/take.ts\nindex c14c719..f08b8b3 100644\n--- a/src/Lazy/take.ts\n+++ b/src/Lazy/take.ts\n@@ -6,7 +6,7 @@ import type { Concurrent, ConcurrentArg } from "./concurrent";\n function* sync<A>(length: number, iterable: Iterable<A>): IterableIterator<A> {\n   const iterator = iterable[Symbol.iterator]();\n   let cur = null;\n-  while (length-- > 0 && (cur = iterator.next()).done === false) {\n+  while (length-- > 0 && !(cur = iterator.next()).done) {\n     yield cur.value;\n   }\n }\n',
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-flatten-with-zero-marks",
+    file: "packages/transducers/src/flatten-with.ts",
+    line: 62,
+    project: "@thi.ng/transducers",
+    title: "flattenWith inserted a zero into a row of stars",
+    summary:
+      'With `stars = x => typeof x === "number" ? "*".repeat(x) : null`, `[...flattenWith(stars, [1, 0, 2])].join("")` returned `"*0**"` instead of `"***"`.',
+    example:
+      "A display uses one star per point. The [flattenWith contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/flatten-with.ts#L12-L21) expands each iterable returned by the callback. A score of zero produces an empty string with no characters to emit. The original score appeared between the stars. [Issue 186](https://github.com/thi-ng/umbrella/issues/186) and [its fix](https://github.com/thi-ng/umbrella/pull/223) addressed empty source arguments. Here the input is a nonempty array.",
+    cause:
+      "The recursive step treats any falsy callback result as a request to preserve the original item. The patch limits that fallback to null and undefined so an empty string expands to zero elements.",
+    action: "withZero()",
+    observation: "result",
+    actual: "*0**",
+    expected: "***",
+    invariant: "starsMatchTotal",
+    property:
+      "`withZero` and `withoutZero` expand scores totaling three. `starsMatchTotal` requires exactly three stars in either row.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <withZero>\n/\\ tested = TRUE\n/\\ result = "*0**"\n/\\ expected = "***"',
+    states: 2,
+    model:
+      'import { flattenWith } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withZero = () => {\n  tested = true;\n  const stars = x => typeof x === "number" ? "*".repeat(x) : null;\n  result = [...flattenWith(stars, [1, 0, 2])].join("");\n  expected = "***";\n};\n\nexport const withoutZero = () => {\n  tested = true;\n  const stars = x => typeof x === "number" ? "*".repeat(x) : null;\n  result = [...flattenWith(stars, [1, 2])].join("");\n  expected = "***";\n};\n\nexport const starsMatchTotal = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/flatten-with.ts b/packages/transducers/src/flatten-with.ts\nindex 386964b..9d57966 100644\n--- a/packages/transducers/src/flatten-with.ts\n+++ b/packages/transducers/src/flatten-with.ts\n@@ -59,7 +59,7 @@ export function flattenWith<A>(\n \t\t\t\tconst reduce = rfn[2];\n \t\t\t\tconst flatten = (acc: any, x: any) => {\n \t\t\t\t\tconst xx = fn(x);\n-\t\t\t\t\tif (xx) {\n+\t\t\t\t\tif (xx != null) {\n \t\t\t\t\t\tfor (const y of xx) {\n \t\t\t\t\t\t\tacc = flatten(acc, y);\n \t\t\t\t\t\t\tif (isReduced(acc)) {\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-group-by-map-boolean-results",
+    file: "packages/transducers/src/group-by-map.ts",
+    line: 24,
+    project: "@thi.ng/transducers",
+    title: "groupByMap stored a wrapper in place of a boolean",
+    summary:
+      "`groupByMap({ key: x => x % 2, group: some(x => x > 4) }, [2, 5, 3]).get(1)` returned `Reduced { value: true }` instead of `true`.",
+    example:
+      "A scoreboard groups scores by parity to display whether each group beat a target of four. The [groupByMap result type](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/group-by-map.ts#L6-L13) maps each key to its [group reducer result](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/api.ts#L131-L134). The [some reducer](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/some.ts#L7-L16) promises a boolean. A strict comparison with true missed the winning odd score of five.",
+    cause:
+      "The map keeps the stop signal as the current value and passes it back into the reducer on later scores. The patch skips subsequent scores for a finished group and unwraps its value before completion. Other groups continue accumulating.",
+    action: "winningGroup()",
+    observation: "result",
+    actual: "[object Object]",
+    expected: "true",
+    invariant: "groupHasBoolean",
+    property:
+      "`winningGroup` reads the odd group and `otherGroup` reads the even group. `groupHasBoolean` checks the text of each result against the expected boolean.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <winningGroup>\n/\\ tested = TRUE\n/\\ result = "[object Object]"\n/\\ expected = "true"',
+    states: 3,
+    model:
+      'import { groupByMap, some } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const winningGroup = () => {\n  tested = true;\n  result = String(groupByMap({ key: x => x % 2, group: some(x => x > 4) }, [2, 5, 3]).get(1));\n  expected = "true";\n};\n\nexport const otherGroup = () => {\n  tested = true;\n  result = String(groupByMap({ key: x => x % 2, group: some(x => x > 4) }, [2, 5, 3]).get(0));\n  expected = "false";\n};\n\nexport const groupHasBoolean = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/group-by-map.ts b/packages/transducers/src/group-by-map.ts\nindex 7c169e9..bf936fb 100644\n--- a/packages/transducers/src/group-by-map.ts\n+++ b/packages/transducers/src/group-by-map.ts\n@@ -2,6 +2,7 @@\n import type { GroupByOpts, Reducer } from "./api.js";\n import { __groupByOpts } from "./internal/group-opts.js";\n import { $$reduce } from "./reduce.js";\n+import { isReduced, unreduced } from "./reduced.js";\n \n export function groupByMap<SRC, KEY, GROUP>(\n \topts?: Partial<GroupByOpts<SRC, KEY, GROUP>>\n@@ -21,18 +22,14 @@ export function groupByMap<SRC, KEY, GROUP>(...args: any[]): any {\n \t\t() => new Map(),\n \t\t(acc) => {\n \t\t\tfor (const k of acc.keys()) {\n-\t\t\t\tacc.set(k, complete(acc.get(k)!));\n+\t\t\t\tacc.set(k, complete(unreduced(acc.get(k)!)));\n \t\t\t}\n \t\t\treturn acc;\n \t\t},\n \t\t(acc, x) => {\n \t\t\tconst k = opts.key(x);\n-\t\t\treturn acc.set(\n-\t\t\t\tk,\n-\t\t\t\tacc.has(k)\n-\t\t\t\t\t? <GROUP>reduce(acc.get(k)!, x)\n-\t\t\t\t\t: <GROUP>reduce(init(), x)\n-\t\t\t);\n+\t\t\tconst prev = acc.has(k) ? acc.get(k)! : init();\n+\t\t\treturn isReduced(prev) ? acc : acc.set(k, <GROUP>reduce(prev, x));\n \t\t},\n \t];\n }\n',
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-range-prefix-mean",
+    file: "packages/transducers/src/reduce.ts",
+    line: 38,
+    project: "@thi.ng/transducers",
+    title: "Taking two values from a range gave a mean of NaN",
+    summary:
+      "`transduce(take(2), mean(), range(2, 6))` returned `NaN`. The first two values are 2 and 3, whose mean is `2.5`.",
+    example:
+      "A chart labels the midpoint of its first two ticks. [take](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/take.ts#L8-L10) sends 2 and 3 to the [mean reducer](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/mean.ts#L5-L10). Using a [range](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/range.ts#L13-L18) should give the same midpoint as using the array `[2, 3, 4, 5]`. Only the array produced a usable label.",
+    cause:
+      "The optimized `$reduce` path passes the early termination wrapper to the completion function. Dividing that wrapper by two yields `NaN`. The patch unwraps the range result before completion, as the array and iterator paths already do.",
+    action: "rangeTicks()",
+    observation: "result",
+    actual: "NaN",
+    expected: "2.5",
+    invariant: "midpointMatchesTicks",
+    property:
+      "`rangeTicks` and `arrayTicks` average the first two of four ticks. `midpointMatchesTicks` requires both calls to return 2.5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rangeTicks>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "2.5"',
+    states: 2,
+    model:
+      'import { mean, range, take, transduce } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rangeTicks = () => {\n  tested = true;\n  result = String(transduce(take(2), mean(), range(2, 6)));\n  expected = "2.5";\n};\n\nexport const arrayTicks = () => {\n  tested = true;\n  result = String(transduce(take(2), mean(), [2, 3, 4, 5]));\n  expected = "2.5";\n};\n\nexport const midpointMatchesTicks = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/reduce.ts b/packages/transducers/src/reduce.ts\nindex 0f438f2..544f5f3 100644\n--- a/packages/transducers/src/reduce.ts\n+++ b/packages/transducers/src/reduce.ts\n@@ -35,7 +35,7 @@ export function reduce<A, B>(...args: any[]): B {\n \treturn unreduced(\n \t\tcomplete(\n \t\t\timplementsFunction(src, "$reduce")\n-\t\t\t\t? src.$reduce(reduce, acc)\n+\t\t\t\t? unreduced(src.$reduce(reduce, acc))\n \t\t\t\t: isArrayLike(src)\n \t\t\t\t\t? __reduceArray(reduce, acc, src)\n \t\t\t\t\t: __reduceIterable(reduce, acc, <Iterable<A>>src)\n',
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    version: "5.15.18",
+    slug: "thi-ng-wrap-nanosecond-interval",
+    file: "packages/math/src/interval.ts",
+    line: 63,
+    project: "@thi.ng/math",
+    title: "wrap returned seconds outside a nanosecond interval",
+    summary:
+      "`wrap(5, 0, 1e-9)` returned `4.294967295999999`. Testing that result with `inRange` against the same bounds returned `false` instead of `true`.",
+    example:
+      "A waveform has a period of one nanosecond. To get the phase after five seconds, [wrap](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/interval.ts#L51-L70) should return a time in the closed interval from zero to one nanosecond. Either endpoint would be in range. The actual result exceeds four seconds.",
+    cause:
+      "After one fold, wrap truncates the remaining number of periods with bitwise OR. The count exceeds the signed 32-bit range, so the conversion discards billions of periods. Math.trunc keeps the integer count in both directions without narrowing it to 32 bits. Floating-point rounding can still put other results just outside the interval.",
+    action: "fiveSeconds()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "phaseWithinPeriod",
+    property:
+      "fiveSeconds and oneSecond fold elapsed times into a period of one nanosecond. phaseWithinPeriod requires inRange to accept the result for the same closed interval.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveSeconds>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { wrap, inRange } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveSeconds = () => {\n  tested = true;\n  result = String(inRange(wrap(5, 0, 1e-9), 0, 1e-9));\n  expected = "true";\n};\n\nexport const oneSecond = () => {\n  tested = true;\n  result = String(inRange(wrap(1, 0, 1e-9), 0, 1e-9));\n  expected = "true";\n};\n\nexport const phaseWithinPeriod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/math/src/interval.ts b/packages/math/src/interval.ts\nindex a73c5bf..59906dc 100644\n--- a/packages/math/src/interval.ts\n+++ b/packages/math/src/interval.ts\n@@ -60,11 +60,11 @@ export const wrap: FnN3 = (x, min, max) => {\n \tif (x > max) {\n \t\tconst d = max - min;\n \t\tx -= d;\n-\t\tif (x > max) x -= d * (((x - min) / d) | 0);\n+\t\tif (x > max) x -= d * Math.trunc((x - min) / d);\n \t} else if (x < min) {\n \t\tconst d = max - min;\n \t\tx += d;\n-\t\tif (x < min) x += d * (((min - x) / d + 1) | 0);\n+\t\tif (x < min) x += d * Math.trunc((min - x) / d + 1);\n \t}\n \treturn x;\n };\n",
+  },
+  {
+    name: "@visactor/vutils",
+    bundle: "browser",
+    version: "1.0.29",
+    slug: "visactor-point-scalar-shift",
+    file: "packages/vutils/src/data-structure/point.ts",
+    line: 65,
+    project: "@visactor/vutils",
+    title: "Point.add returned undefined after a numeric shift",
+    summary:
+      "`new Point(2, 3).add(5)` returned `undefined` after moving the point to (7, 8). The declared return type is `IPoint`.",
+    example:
+      "A chart offsets a label by five pixels in both directions and uses the returned point to position its marker. The [point interface](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vutils/src/data-structure/point.ts#L4-L17) accepts either a number or a point for addition and subtraction and declares a point result for both. Passing `{x: 5, y: 5}` returns the shifted point. Passing `5` leaves the caller without coordinates.",
+    cause:
+      "The numeric branches of `add` and `sub` update both coordinates and then use a bare return. The patch returns the updated instance in those branches, matching the point argument branches.",
+    action: "scalarShift()",
+    observation: "result",
+    actual: "undefined",
+    expected: "7",
+    invariant: "shiftReturnedPoint",
+    property:
+      "`scalarShift` and `vectorShift` read the x coordinate of the returned point after equivalent shifts. `shiftReturnedPoint` requires that coordinate to be 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scalarShift>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { Point } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scalarShift = () => {\n  tested = true;\n  result = String(new Point(2, 3).add(5)?.x);\n  expected = "7";\n};\n\nexport const vectorShift = () => {\n  tested = true;\n  result = String(new Point(2, 3).add({x: 5, y: 5})?.x);\n  expected = "7";\n};\n\nexport const shiftReturnedPoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vutils/src/data-structure/point.ts b/packages/vutils/src/data-structure/point.ts\nindex 6bbf4b3..323c626 100644\n--- a/packages/vutils/src/data-structure/point.ts\n+++ b/packages/vutils/src/data-structure/point.ts\n@@ -62,7 +62,7 @@ export class Point implements IPoint {\n     if (isNumber(point)) {\n       this.x += point as number;\n       this.y += point as number;\n-      return;\n+      return this;\n     }\n     this.x += (<IPointLike>point).x;\n     this.y += (<IPointLike>point).y;\n@@ -72,7 +72,7 @@ export class Point implements IPoint {\n     if (isNumber(point)) {\n       this.x -= point as number;\n       this.y -= point as number;\n-      return;\n+      return this;\n     }\n     this.x -= (<IPointLike>point).x;\n     this.y -= (<IPointLike>point).y;\n",
+  },
+  {
+    name: "@visactor/vutils",
+    dependencies: ["@turf/helpers@6.5.0", "@turf/invariant@6.5.0", "eventemitter3@4.0.7"],
+    bundle: "browser",
+    entry: "packages/vutils/src/index.ts",
+    version: "1.0.29",
+    slug: "visactor-quarter-turn-square-gap",
+    file: "packages/vutils/src/graphics/bounds-util.ts",
+    line: 74,
+    project: "@visactor/vutils",
+    title: "A quarter turn doubled the reported gap between two square labels",
+    summary:
+      "`obbSeparation(a, b)` returned `6` for two side-2 squares centered at (0, 0) and (5, −5) when the second was rotated 90 degrees. Both axis gaps are `3`.",
+    example:
+      "A chart rotates a square label by a quarter turn around its center. Its corners still occupy the same four positions. The [separation routine](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vutils/src/graphics/bounds-util.ts#L70-L101) measures the largest gap in projections on the two axes of each box. These are still the horizontal and vertical axes, so the gap should stay at 3. The [upstream label examples](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vutils/__tests__/data-structure/obb.test.ts#L16-L32) use identical angles for both boxes.",
+    cause:
+      "The routine builds the second box's axes using its own angle for the x components and the first box's angle for the y components. A spurious diagonal axis counts the two gaps together. The patch takes both components from the second angle.",
+    action: "turnSquare()",
+    observation: "result",
+    actual: "6",
+    expected: "3",
+    invariant: "sameGap",
+    property:
+      "`turnSquare` and `keepSquare` measure the same pair of squares, with or without a quarter turn of the second square. `sameGap` requires a separation of 3 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <turnSquare>\n/\\ tested = TRUE\n/\\ result = "6"\n/\\ expected = "3"',
+    states: 2,
+    model:
+      'import { OBBBounds, obbSeparation } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const turnSquare = () => {\n  tested = true;\n  const a = new OBBBounds().setValue(-1, -1, 1, 1, 0);\n  const b = new OBBBounds().setValue(4, -6, 6, -4, Math.PI / 2);\n  result = String(obbSeparation(a, b));\n  expected = "3";\n};\n\nexport const keepSquare = () => {\n  tested = true;\n  const a = new OBBBounds().setValue(-1, -1, 1, 1, 0);\n  const b = new OBBBounds().setValue(4, -6, 6, -4, 0);\n  result = String(obbSeparation(a, b));\n  expected = "3";\n};\n\nexport const sameGap = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vutils/src/graphics/bounds-util.ts b/packages/vutils/src/graphics/bounds-util.ts\nindex 63350ab..f95d8b7 100644\n--- a/packages/vutils/src/graphics/bounds-util.ts\n+++ b/packages/vutils/src/graphics/bounds-util.ts\n@@ -71,8 +71,8 @@ export const obbSeparation = (a: IOBBBounds, b: IOBBBounds) => {\n   const axes = [\n     { x: Math.cos(a.angle), y: Math.sin(a.angle) }, // Rect A's first axis\n     { x: -Math.sin(a.angle), y: Math.cos(a.angle) }, // Rect A's second axis\n-    { x: Math.cos(b.angle), y: Math.sin(a.angle) }, // Rect B's first axis\n-    { x: -Math.sin(b.angle), y: Math.cos(a.angle) } // Rect B's second axis\n+    { x: Math.cos(b.angle), y: Math.sin(b.angle) }, // Rect B's first axis\n+    { x: -Math.sin(b.angle), y: Math.cos(b.angle) } // Rect B's second axis\n   ];\n \n   // calculate the projection range of a rectangle on a given axis\n",
+  },
+  {
+    name: "zrender",
+    compile: { entry: "src/core/PathProxy.ts", outDir: "src/genCore" },
+    bundle: "browser",
+    entry: "src/genCore/PathProxy.js",
+    version: "6.1.0",
+    slug: "zrender-append-cleared-rectangle",
+    file: "src/core/PathProxy.ts",
+    line: 409,
+    project: "zrender",
+    title: "Appending a redrawn path brought back a discarded rectangle",
+    summary:
+      "After two rectangles were replaced by one 8-unit bar, `target.appendPath(source)` gave `target.getBoundingRect().width` of `60` instead of `8`.",
+    example:
+      "A chart reuses a path that previously held bars from x = 0 to 2 and from x = 50 to 60. It calls [beginPath to reset the drawing](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/core/PathProxy.ts#L197-L210), draws a single bar from 0 to 8 and appends it to an empty path. The old right bar widens the result. This is the same operation used to [merge paths](https://github.com/ecomfe/zrender/blob/32b6686724832dcea026e9443d056ea216ed0ab2/src/tool/path.ts#L445-L464). See [issue 1168](https://github.com/ecomfe/zrender/issues/1168) and [proposed fix 1174](https://github.com/ecomfe/zrender/pull/1174).",
+    cause:
+      "Resetting a path clears the active length while preserving storage for reuse. The append loop copies every slot, even beyond the active commands. The patch copies exactly the number of entries reported by each source's `len()`, the same count used to allocate space.",
+    action: "redrawBar()",
+    observation: "result",
+    actual: "60",
+    expected: "8",
+    invariant: "widthMatchesBar",
+    property:
+      "Both `redrawBar` and `freshBar` append one bar to a new path. Only the first reuses a source drawing. `widthMatchesBar` requires the resulting width to equal 8.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <redrawBar>\n/\\ tested = TRUE\n/\\ result = "60"\n/\\ expected = "8"',
+    states: 2,
+    model:
+      'import paths from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const redrawBar = () => {\n  tested = true;\n  const source = new paths.default();\n  source.rect(0, 0, 2, 2);\n  source.rect(50, 0, 10, 2);\n  source.beginPath();\n  source.rect(0, 0, 8, 2);\n  const target = new paths.default();\n  target.appendPath(source);\n  result = String(target.getBoundingRect().width);\n  expected = "8";\n};\n\nexport const freshBar = () => {\n  tested = true;\n  const source = new paths.default();\n  source.rect(0, 0, 8, 2);\n  const target = new paths.default();\n  target.appendPath(source);\n  result = String(target.getBoundingRect().width);\n  expected = "8";\n};\n\nexport const widthMatchesBar = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/core/PathProxy.ts b/src/core/PathProxy.ts\nindex a6af115..2726f57 100644\n--- a/src/core/PathProxy.ts\n+++ b/src/core/PathProxy.ts\n@@ -406,7 +406,8 @@ export default class PathProxy {\n         }\n         for (let i = 0; i < len; i++) {\n             const appendPathData = path[i].data;\n-            for (let k = 0; k < appendPathData.length; k++) {\n+            const count = path[i].len();\n+            for (let k = 0; k < count; k++) {\n                 this.data[offset++] = appendPathData[k];\n             }\n         }\n",
+  },
+];
+
+const STUDIES_42: NpmStudy[] = [
+  {
+    name: "format-quantity",
+    dependencies: ["numeric-quantity@3.3.9"],
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "3.2.1",
+    slug: "format-quantity-exact-mixed-fifths",
+    file: "src/formatQuantity.ts",
+    line: 178,
+    project: "format-quantity",
+    title: "Zero tolerance skipped exact mixed fifths",
+    summary: '`formatQuantity(6 / 5, { tolerance: 0 })` returned `"1.2"` instead of `"1 1/5"`.',
+    example:
+      "A recipe calls for six fifths of a cup. Its author wants mixed numbers only for [exact quotients](https://github.com/jakeboone02/format-quantity/blob/2aa6ca0ff0da18170be5f68c52714f079304a81e/README.md#L105-L133). The formatter recognizes one fifth at zero tolerance and [supports fifths](https://github.com/jakeboone02/format-quantity/blob/2aa6ca0ff0da18170be5f68c52714f079304a81e/src/constants.ts#L58-L72). Adding one whole cup to that same fifth gives exactly the input number, yet the mixed quantity appears as a decimal.",
+    cause:
+      "Subtracting the whole part from 1.2 leaves 0.19999999999999996. Comparing this remainder directly with 1 / 5 rejects the match. The patch checks exact equality by adding the candidate fraction to the whole part. It still ranks nearby matches by distance.",
+    action: "sixFifths()",
+    observation: "result",
+    actual: "1.2",
+    expected: "1 1/5",
+    invariant: "exactFifths",
+    property:
+      "`sixFifths` and `oneFifth` call formatQuantity with zero tolerance. `exactFifths` requires the matching mixed or simple fraction for each quantity.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sixFifths>\n/\\ tested = TRUE\n/\\ result = "1.2"\n/\\ expected = "1 1/5"',
+    states: 3,
+    model:
+      'import { formatQuantity } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sixFifths = () => {\n  tested = true;\n  result = formatQuantity(6 / 5, { tolerance: 0 });\n  expected = "1 1/5";\n};\n\nexport const oneFifth = () => {\n  tested = true;\n  result = formatQuantity(1 / 5, { tolerance: 0 });\n  expected = "1/5";\n};\n\nexport const exactFifths = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/formatQuantity.ts b/src/formatQuantity.ts\nindex 47a3631..37bafbb 100644\n--- a/src/formatQuantity.ts\n+++ b/src/formatQuantity.ts\n@@ -174,8 +174,8 @@ export const formatQuantity: FormatQuantity = (qty, options) => {\n   if (opts.tolerance !== false) {\n     for (const [num, vf] of fractionDecimalMatches) {\n       const diff = Math.abs(decimalValue - num);\n-      // `diff === 0` keeps exact quotients matching even at `tolerance: 0`.\n-      if (diff < opts.tolerance || diff === 0) {\n+      // Subtracting the whole part can change an exact quotient (1.2 - 1 !== 1/5).\n+      if (diff < opts.tolerance || (flooredAbsVal as number) + num === absoluteValue) {\n         if (diff === 0) {\n           closestMatch = vf;\n           break;\n",
+  },
+  {
+    name: "mathjs",
+    bundle: "browser",
+    entry: "src/utils/string.js",
+    version: "15.3.0",
+    slug: "mathjs-negative-one-wide-hex",
+    file: "src/utils/number.js",
+    line: 161,
+    project: "math.js",
+    title: "Math.js printed a seventeenth hexadecimal digit for a 64-bit word",
+    summary:
+      '`format(-1, { notation: "hex", wordSize: 64 })` returned `"0x10000000000000000i64"` instead of `"0xffffffffffffffffi64"`.',
+    example:
+      "A register display shows a signed reading of −1 as a 64-bit hexadecimal word. The [wordSize contract](https://github.com/josdejong/mathjs/blob/0f5c9095c38db71180a175990c73407db4a0db70/src/function/string/format.js#L41-L51) calls for two's complement, so every bit should be set. The documented eight-bit example shows two f digits. The 64-bit version needs sixteen. Instead it displays a one beyond the end of the register and zeros in every visible position.",
+    cause:
+      "The Number formatter adds 2 raised to the word size to a negative integer. At 64 bits, the sum for −1 rounds back to 2⁶⁴. For widths above 53 the patch computes the unsigned bit pattern with BigInt.asUintN before writing the digits.",
+    action: "wideWord()",
+    observation: "result",
+    actual: "0x10000000000000000i64",
+    expected: "0xffffffffffffffffi64",
+    invariant: "allBitsSet",
+    property:
+      "`wideWord` and `byteWord` call the [format implementation](https://github.com/josdejong/mathjs/blob/0f5c9095c38db71180a175990c73407db4a0db70/src/function/string/format.js#L135-L138) used by the public number overload. `allBitsSet` requires the exact hexadecimal digits and suffix for −1 at each width.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wideWord>\n/\\ tested = TRUE\n/\\ result = "0x10000000000000000i64"\n/\\ expected = "0xffffffffffffffffi64"',
+    states: 3,
+    model:
+      'import { format } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wideWord = () => {\n  tested = true;\n  result = format(-1, { notation: "hex", wordSize: 64 });\n  expected = "0xffffffffffffffffi64";\n};\n\nexport const byteWord = () => {\n  tested = true;\n  result = format(-1, { notation: "hex", wordSize: 8 });\n  expected = "0xffi8";\n};\n\nexport const allBitsSet = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/utils/number.js b/src/utils/number.js\nindex 78dd910..cefd240 100644\n--- a/src/utils/number.js\n+++ b/src/utils/number.js\n@@ -158,7 +158,7 @@ function formatNumberToBase (n, base, size) {\n       throw new Error('Value must be an integer')\n     }\n     if (n < 0) {\n-      n = n + 2 ** size\n+      n = size > 53 ? BigInt.asUintN(size, BigInt(n)) : n + 2 ** size\n     }\n     suffix = `i${size}`\n   }\n",
+  },
+  {
+    name: "numfmt",
+    version: "4.1.5",
+    slug: "numfmt-bigint-singular-count",
+    file: "src/formatNumber.ts",
+    line: 19,
+    project: "numfmt",
+    title: "A BigInt count of one selected the plural label",
+    summary: '`format(\'[=1]0" item";0" items"\', 1n)` returned `"1 items"` instead of `"1 item"`.',
+    example:
+      "An inventory export uses a singular label when the count equals one. The [conditional examples](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/test/conditionals.spec.ts#L17-L24) show how equality selects a section. The [BigInt tests](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/test/bigint.spec.ts#L4-L11) and [support change](https://github.com/borgar/numfmt/pull/62) cover conversion of values that fit in a Number. A count of one fits exactly, yet changing its type changes the label.",
+    cause:
+      "The condition compares a BigInt count with a Number operand using strict equality. The [safe conversion](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/src/runPart.ts#L76-L84) occurs after the section has already been chosen. The patch performs the same conversion before section selection while preserving overflow handling for larger counts.",
+    action: "bigintCount()",
+    observation: "result",
+    actual: "1 items",
+    expected: "1 item",
+    invariant: "singularLabel",
+    property:
+      "`bigintCount` and `numberCount` call [the number formatting path](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/src/index.ts#L77-L86) with the package's prepareFormatterData, defaultOptions and formatValue. This avoids initializing the unrelated date reader. Both actions format one item using the same conditional sections. `singularLabel` requires the same singular text for both representations.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <bigintCount>\n/\\ tested = TRUE\n/\\ result = "1 items"\n/\\ expected = "1 item"',
+    states: 2,
+    model:
+      'import { formatValue } from "./package/src/formatNumber.ts";\nimport { prepareFormatterData } from "./package/src/prepareFormatterData.ts";\nimport { defaultOptions } from "./package/src/options.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const bigintCount = () => {\n  tested = true;\n  result = formatValue(1n, prepareFormatterData(\'[=1]0" item";0" items"\', true), defaultOptions);\n  expected = "1 item";\n};\n\nexport const numberCount = () => {\n  tested = true;\n  result = formatValue(1, prepareFormatterData(\'[=1]0" item";0" items"\', true), defaultOptions);\n  expected = "1 item";\n};\n\nexport const singularLabel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/formatNumber.ts b/src/formatNumber.ts\nindex 0a4f235..403c3ba 100644\n--- a/src/formatNumber.ts\n+++ b/src/formatNumber.ts\n@@ -33,6 +33,10 @@ function getPart (\n   parts: Partition[]\n ): [ number | string | bigint, Partition | undefined ] {\n   const sections = parts.slice(0, 3);\n+  // Use the same numeric value for condition matching and display.\n+  if (typeof value === 'bigint' && value <= Number.MAX_SAFE_INTEGER && value >= Number.MIN_SAFE_INTEGER) {\n+    value = Number(value);\n+  }\n   if (typeof value === 'number' && value > 0 && value < 2 ** -1026) {\n     value = 0;\n   }\n",
+  },
+  {
+    name: "@stdlib/blas-ext-base-dlinspace",
+    dependencies: [
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.1.1",
+    slug: "stdlib-dlinspace-infinite-midpoint",
+    file: "lib/ndarray.js",
+    line: 77,
+    project: "@stdlib/blas-ext-base-dlinspace",
+    title: "dlinspace put infinity between two finite endpoints",
+    summary:
+      "`dlinspace(3, -1e308, 1e308, true, new Float64Array(3), 1)` returned `[-1e308, Infinity, 1e308]`. The middle value should be `0`.",
+    example:
+      "To sample a scale at its lower bound, center and upper bound, ask for three [evenly spaced values including both endpoints](https://github.com/stdlib-js/blas-ext-base-dlinspace/blob/3c858fc66d03788b8b5df2b3959b192bc7175069/README.md#L66-L86). A symmetric interval has its center at zero. Here the middle sample fell outside the interval entirely.",
+    cause:
+      "Subtracting the lower bound from the upper bound overflowed before division by two. When the increment is infinite, the JavaScript patch weights each endpoint by its share of the interval and adds the two contributions. It keeps the usual increment for finite spans. The optional native C implementation still uses the original calculation.",
+    action: "wideInterval()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "0",
+    invariant: "centerIsZero",
+    property:
+      "`wideInterval` and `unitInterval` fill three slots between equal and opposite bounds. `centerIsZero` checks the middle slot in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wideInterval>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import dlinspace from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wideInterval = () => {\n  tested = true;\n  result = String(dlinspace(3, -1e308, 1e308, true, new Float64Array(3), 1)[1]);\n  expected = "0";\n};\n\nexport const unitInterval = () => {\n  tested = true;\n  result = String(dlinspace(3, -1, 1, true, new Float64Array(3), 1)[1]);\n  expected = "0";\n};\n\nexport const centerIsZero = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex b7cbf56..b3662e3 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -76,10 +76,17 @@ function dlinspace( N, start, stop, endpoint, x, strideX, offsetX ) {\n \t}\n \td = ( stop-start ) / N;\n \n-\t// Generate linearly spaced values:\n-\tfor ( i = 1; i < N; i++ ) {\n-\t\tx[ ix ] = start + (d*i);\n-\t\tix += strideX;\n+\t// Interpolate directly if subtracting the endpoints overflowed:\n+\tif ( d === Infinity || d === -Infinity ) {\n+\t\tfor ( i = 1; i < N; i++ ) {\n+\t\t\tx[ ix ] = (start*((N-i)/N)) + (stop*(i/N));\n+\t\t\tix += strideX;\n+\t\t}\n+\t} else {\n+\t\tfor ( i = 1; i < N; i++ ) {\n+\t\t\tx[ ix ] = start + (d*i);\n+\t\t\tix += strideX;\n+\t\t}\n \t}\n \t// Check whether to include the `stop` value:\n \tif ( endpoint ) {\n",
+  },
+  {
+    name: "@stdlib/blas-ext-base-dsumkbn",
+    dependencies: [
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/math-base-special-abs@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.3.1",
+    slug: "stdlib-dsumkbn-unbounded-duration",
+    file: "lib/ndarray.js",
+    line: 100,
+    project: "@stdlib/blas-ext-base-dsumkbn",
+    title: "dsumkbn turned a positive infinite total into NaN",
+    summary:
+      "`dsumkbn(2, new Float64Array([4, Infinity]), 1)` returned `NaN`. Adding four to positive infinity should leave `Infinity`.",
+    example:
+      "Suppose a schedule includes four minutes of setup and an indefinite hold represented by `Infinity`. The [sum of the selected durations](https://github.com/stdlib-js/blas-ext-base-dsumkbn/blob/925a3a08e5ece01c28bad4f47c2709133c017e4c/README.md#L72-L89) should still be unbounded. Summing just the hold gave infinity, but including the finite setup time lost that result.",
+    cause:
+      "The compensation term estimates rounding loss by subtracting the new total from a summand or the previous total. When both operands are infinite, this subtraction produces NaN. The JavaScript patch returns an infinite running sum directly. Opposite infinities and NaN inputs still propagate NaN through the running sum.",
+    action: "includeSetup()",
+    observation: "result",
+    actual: "NaN",
+    expected: "Infinity",
+    invariant: "totalStaysInfinite",
+    property:
+      "`includeSetup` sums two durations and `holdOnly` sums the second duration alone. `totalStaysInfinite` requires the same positive infinity in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <includeSetup>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "Infinity"',
+    states: 2,
+    model:
+      'import dsumkbn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const includeSetup = () => {\n  tested = true;\n  result = String(dsumkbn(2, new Float64Array([4, Infinity]), 1));\n  expected = "Infinity";\n};\n\nexport const holdOnly = () => {\n  tested = true;\n  result = String(dsumkbn(1, new Float64Array([Infinity]), 1));\n  expected = "Infinity";\n};\n\nexport const totalStaysInfinite = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 5b5e608..484aa5d 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -97,7 +97,7 @@ function dsumkbn( N, x, strideX, offsetX ) {\n \t\tsum = t;\n \t\tix += strideX;\n \t}\n-\treturn ( flg ) ? sum + c : sum;\n+\treturn ( flg && abs( sum ) !== Infinity ) ? sum + c : sum;\n }\n \n \n",
+  },
+  {
+    name: "@stdlib/blas-ext-base-sdssumpw",
+    dependencies: [
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/number-float64-base-to-float32@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.3.1",
+    slug: "stdlib-sdssumpw-rounded-partial-sums",
+    file: "lib/ndarray.js",
+    line: 128,
+    project: "@stdlib/blas-ext-base-sdssumpw",
+    title: "sdssumpw lost a unit when it split a sum into blocks",
+    summary:
+      "`sdssumpw(129, x, 1)` returned `0` instead of `1` for a zero-filled Float32Array with `x[0] = 16777216`, `x[1] = 1` and `x[128] = -16777216`.",
+    example:
+      "Two large opposite readings should cancel and leave one small reading. The [extended accumulation guarantee](https://github.com/stdlib-js/blas-ext-base-sdssumpw/blob/93f4dc590f827696ec724d875fa50e54512a1499/README.md#L150-L153) keeps intermediate values in double precision. It can hold 16,777,217 exactly, even though a single-precision value cannot. Putting the last reading one sample later changed the sum from one to zero.",
+    cause:
+      "At 129 elements the function splits the array into two blocks. It rounded the first subtotal to single precision, turning 16,777,217 into 16,777,216 before the subtraction. The JavaScript patch keeps the recursive accumulation in double precision and converts only the final result. The separate native implementation is unchanged.",
+    action: "splitBlocks()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "residualIsOne",
+    property:
+      "`splitBlocks` uses 129 readings and `singleBlock` uses 128. Both place the same three nonzero readings at the first, second and last positions. `residualIsOne` requires the result to be one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <splitBlocks>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import sdssumpw from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const splitBlocks = () => {\n  tested = true;\n  result = String(sdssumpw(129, new Float32Array([16777216, 1, ...new Float32Array(126), -16777216]), 1));\n  expected = "1";\n};\n\nexport const singleBlock = () => {\n  tested = true;\n  result = String(sdssumpw(128, new Float32Array([16777216, 1, ...new Float32Array(125), -16777216]), 1));\n  expected = "1";\n};\n\nexport const residualIsOne = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 5a491a5..a46fcbc 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -58,6 +58,11 @@ var BLOCKSIZE = 128;\n * // returns 5.0\n */\n function sdssumpw( N, x, strideX, offsetX ) {\n+\treturn f32( accumulate( N, x, strideX, offsetX ) );\n+}\n+\n+// Keep partial sums in double precision until the final conversion.\n+function accumulate( N, x, strideX, offsetX ) {\n \tvar ix;\n \tvar s0;\n \tvar s1;\n@@ -77,7 +82,7 @@ function sdssumpw( N, x, strideX, offsetX ) {\n \t}\n \tix = offsetX;\n \tif ( strideX === 0 ) {\n-\t\treturn f32( N * x[ ix ] );\n+\t\treturn N * x[ ix ];\n \t}\n \tif ( N < 8 ) {\n \t\t// Use simple summation...\n@@ -86,7 +91,7 @@ function sdssumpw( N, x, strideX, offsetX ) {\n \t\t\ts += x[ ix ];\n \t\t\tix += strideX;\n \t\t}\n-\t\treturn f32( s );\n+\t\treturn s;\n \t}\n \tif ( N <= BLOCKSIZE ) {\n \t\t// Sum a block with 8 accumulators (by loop unrolling, we lower the effective blocksize to 16)...\n@@ -120,12 +125,12 @@ function sdssumpw( N, x, strideX, offsetX ) {\n \t\t\ts += x[ ix ];\n \t\t\tix += strideX;\n \t\t}\n-\t\treturn f32( s );\n+\t\treturn s;\n \t}\n \t// Recurse by dividing by two, but avoiding non-multiples of unroll factor...\n \tn = floor( N/2 );\n \tn -= n % 8;\n-\treturn f32( sdssumpw( n, x, strideX, ix ) + sdssumpw( N-n, x, strideX, ix+(n*strideX) ) ); // eslint-disable-line max-len\n+\treturn accumulate( n, x, strideX, ix ) + accumulate( N-n, x, strideX, ix+(n*strideX) ); // eslint-disable-line max-len\n }\n \n \n",
+  },
+  {
+    name: "@react-pdf/textkit",
+    bundle: "browser",
+    entry: "packages/textkit/src/engines/textDecoration/index.ts",
+    version: "7.1.0",
+    slug: "textkit-leading-space-shifted-underline",
+    file: "packages/textkit/src/engines/textDecoration/index.ts",
+    line: 16,
+    project: "@react-pdf/textkit",
+    title: "Textkit counted a leading space twice when positioning underlines",
+    summary:
+      'For `" 42"` in three runs with advances 3, 8 and 9 and `overflowLeft: 3`, `textDecoration()(line)` returned underline positions and widths `[[6,8],[14,6]]` for the digits. The digits occupy `[[3,8],[11,9]]`.',
+    example:
+      "An indented count has one plain space followed by two underlined digits. The [decoration engine](https://github.com/diegomura/react-pdf/blob/3d0e2dad461f4896e40794932ebcd39e60da24b7/packages/textkit/src/engines/textDecoration/index.ts#L10-L36) generates underline rectangles for the runs. The [alignment step](https://github.com/diegomura/react-pdf/blob/3d0e2dad461f4896e40794932ebcd39e60da24b7/packages/textkit/src/layout/finalizeFragments.ts#L26-L48) already includes the leading space in the left overflow. The [upstream spacing test](https://github.com/diegomura/react-pdf/blob/3d0e2dad461f4896e40794932ebcd39e60da24b7/packages/textkit/tests/attributedString/leadingOffset.test.ts#L182-L219) counts spaces across runs. The underline began three points inside the first digit and ended at the right edge of the second.",
+    cause:
+      "The starting coordinate included left overflow, then the loop advanced by the leading space again. Right clipping shortened the final underline. The patch accumulates run advances from zero and clips each run to the visible interval before computing its rectangle.",
+    action: "separateRuns()",
+    observation: "result",
+    actual: "6,8/14,6",
+    expected: "3,8/11,9",
+    invariant: "underlineCoversDigits",
+    property:
+      "`separateRuns` draws a space and two digits as three runs. `oneRun` draws the same line with a single underline. `underlineCoversDigits` checks each rectangle's start and width so both layouts cover the digits from 3 to 20.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <separateRuns>\n/\\ tested = TRUE\n/\\ result = "6,8/14,6"\n/\\ expected = "3,8/11,9"',
+    states: 3,
+    model:
+      'import textDecoration from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst position = (xAdvance: number) => ({ xAdvance, yAdvance: 0, xOffset: 0, yOffset: 0 });\n\nexport const separateRuns = () => {\n  tested = true;\n  const line = textDecoration()({\n    string: " 42",\n    overflowLeft: 3,\n    runs: [\n      { start: 0, end: 1, attributes: { fontSize: 12 }, positions: [position(3)] },\n      { start: 1, end: 2, attributes: { fontSize: 12, underline: true }, positions: [position(8)] },\n      { start: 2, end: 3, attributes: { fontSize: 12, underline: true }, positions: [position(9)] },\n    ],\n  });\n  result = line.decorationLines.map(d => d.rect.x + "," + d.rect.width).join("/");\n  expected = "3,8/11,9";\n};\n\nexport const oneRun = () => {\n  tested = true;\n  const line = textDecoration()({\n    string: " 42",\n    overflowLeft: 3,\n    runs: [\n      { start: 0, end: 3, attributes: { fontSize: 12, underline: true }, positions: [position(3), position(8), position(9)] },\n    ],\n  });\n  result = line.decorationLines.map(d => d.rect.x + "," + d.rect.width).join("/");\n  expected = "3,17";\n};\n\nexport const underlineCoversDigits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/textkit/src/engines/textDecoration/index.ts b/packages/textkit/src/engines/textDecoration/index.ts\nindex c66c7e4..b681e1a 100644\n--- a/packages/textkit/src/engines/textDecoration/index.ts\n+++ b/packages/textkit/src/engines/textDecoration/index.ts\n@@ -13,7 +13,8 @@ const BASE_FONT_SIZE = 12;\n  * and strikes.\n  */\n const textDecoration = () => (line: AttributedString) => {\n-  let x = line.overflowLeft || 0;\n+  let advance = 0;\n+  const overflowLeft = line.overflowLeft || 0;\n   const overflowRight = line.overflowRight || 0;\n   const maxX = advanceWidth(line) - overflowRight;\n \n@@ -22,7 +23,9 @@ const textDecoration = () => (line: AttributedString) => {\n   for (let i = 0; i < line.runs.length; i += 1) {\n     const run = line.runs[i];\n \n-    const width = Math.min(maxX - x, runAdvanceWidth(run));\n+    const x = Math.min(maxX, Math.max(overflowLeft, advance));\n+    advance += runAdvanceWidth(run);\n+    const width = Math.max(0, Math.min(maxX, advance) - x);\n     const thickness = Math.max(\n       0.5,\n       Math.floor(run.attributes.fontSize / BASE_FONT_SIZE),\n@@ -57,8 +60,6 @@ const textDecoration = () => (line: AttributedString) => {\n \n       line.decorationLines.push(decorationLine);\n     }\n-\n-    x += width;\n   }\n \n   return line;\n",
+  },
+  {
+    name: "@thi.ng/geom-sdf",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "1.1.8",
+    slug: "thi-ng-ellipse-distance-equal-radii",
+    file: "packages/geom-sdf/src/dist.ts",
+    line: 239,
+    project: "@thi.ng/geom-sdf",
+    title: "An ellipse with equal radii returned NaN for a point outside it",
+    summary:
+      "`distEllipse2([5,0], [2,2])` returned `NaN`. The point is `3` units outside the circle.",
+    example:
+      "A drawing tool adjusts the height of an ellipse while keeping its horizontal radius at two. The [signed distance to the ellipse](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/src/dist.ts#L215-L228) at (5, 0) stays three units as the vertical radius grows from one to two. When the radii match, the tool loses that distance.",
+    cause:
+      "The general ellipse formula divides by the difference between the squared radii. That difference vanishes for a circle. The patch uses the distance to the center minus the common radius in this case.",
+    action: "roundEllipse()",
+    observation: "result",
+    actual: "NaN",
+    expected: "3",
+    invariant: "rightEdgeDistance",
+    property:
+      "`roundEllipse` and `wideEllipse` query the same point along the horizontal axis. `rightEdgeDistance` requires the distance to the rightmost point to equal three in either case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundEllipse>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "3"',
+    states: 2,
+    model:
+      'import { distEllipse2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundEllipse = () => {\n  tested = true;\n  result = String(distEllipse2([5, 0], [2, 2]));\n  expected = "3";\n};\n\nexport const wideEllipse = () => {\n  tested = true;\n  result = String(distEllipse2([5, 0], [2, 1]));\n  expected = "3";\n};\n\nexport const rightEdgeDistance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-sdf/src/dist.ts b/packages/geom-sdf/src/dist.ts\nindex a3813fc..596475a 100644\n--- a/packages/geom-sdf/src/dist.ts\n+++ b/packages/geom-sdf/src/dist.ts\n@@ -226,6 +226,7 @@ export const distEllipse2 = (\n \t[px, py]: ReadonlyVec,\n \t[abx, aby]: ReadonlyVec\n ) => {\n+\tif (abx === aby) return sqrt(px * px + py * py) - abx;\n \tpx = abs(px);\n \tpy = abs(py);\n \tif (px > py) {\n",
+  },
+  {
+    name: "@thi.ng/geom-sdf",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "1.1.8",
+    slug: "thi-ng-point-field-squared-distance",
+    file: "packages/geom-sdf/src/shapes.ts",
+    line: 90,
+    project: "@thi.ng/geom-sdf",
+    title: "A point cloud reported squared distance to the nearest point",
+    summary:
+      "`points2([[0,0],[10,0]])([3,4])` returned `25`. The closer point is five units away, so the distance should be `5`.",
+    example:
+      "A drawing program highlights points within six pixels of a cursor. The [distance field contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/README.md#L44-L78) includes point clouds. At (3, 4) the cursor is five pixels from the first point. The [points2 function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/src/shapes.ts#L85-L94) reports 25, putting that point outside the highlight range.",
+    cause:
+      "The reduction finds the minimum squared distance and passes that value directly to the distance modifiers. The patch takes one square root after choosing the minimum so offsets and other modifiers receive distances in the original units.",
+    action: "diagonalGap()",
+    observation: "result",
+    actual: "25",
+    expected: "5",
+    invariant: "nearestPointDistance",
+    property:
+      "`diagonalGap` queries a three-by-four displacement and `unitGap` moves one unit vertically. `nearestPointDistance` requires distances of five and one respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <diagonalGap>\n/\\ tested = TRUE\n/\\ result = "25"\n/\\ expected = "5"',
+    states: 3,
+    model:
+      'import { points2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const diagonalGap = () => {\n  tested = true;\n  result = String(points2([[0, 0], [10, 0]])([3, 4]));\n  expected = "5";\n};\n\nexport const unitGap = () => {\n  tested = true;\n  result = String(points2([[0, 0], [10, 0]])([0, 1]));\n  expected = "1";\n};\n\nexport const nearestPointDistance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-sdf/src/shapes.ts b/packages/geom-sdf/src/shapes.ts\nindex 6c675d3..7fd3ac0 100644\n--- a/packages/geom-sdf/src/shapes.ts\n+++ b/packages/geom-sdf/src/shapes.ts\n@@ -87,7 +87,8 @@ export const points2 = (\n \tattribs: Partial<SDFAttribs> = {}\n ): SDFn => {\n \tconst sdf = withSDFAttribs(\n-\t\t(p) => pts.reduce((acc, q) => Math.min(acc, distSq2(p, q)), Infinity),\n+\t\t(p) =>\n+\t\t\tMath.sqrt(pts.reduce((acc, q) => Math.min(acc, distSq2(p, q)), Infinity)),\n \t\tattribs\n \t);\n \treturn attribs.bounds ? withBoundingCircle(sdf, pts) : sdf;\n",
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    entry: "packages/strings/src/cursor.ts",
+    version: "3.12.12",
+    slug: "thi-ng-strings-cursor-crlf-column",
+    file: "packages/strings/src/cursor.ts",
+    line: 45,
+    project: "@thi.ng/strings",
+    title: "A two-character line break shifted the cursor one column right",
+    summary:
+      '`computeCursorPos("2\\r\\n14", 3, "\\r\\n")` returned `[2, 2]`. The digit 1 starts the second line at `[2, 1]`.',
+    example:
+      "A label editor displays two counts on separate lines. The [cursor position API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/cursor.ts#L2-L25) takes a linear index and an optional line delimiter and reports one-based coordinates. With a carriage return and line feed separating the counts, the first digit on line two appeared to be in column two.",
+    cause:
+      "The function split on the full delimiter but subtracted just one character for each line break. The patch subtracts the literal delimiter length, keeping positions within a break at the start of the next line. Regular expression delimiters retain the existing one-character assumption.",
+    action: "pairedBreak()",
+    observation: "result",
+    actual: "2,2",
+    expected: "2,1",
+    invariant: "firstColumn",
+    property:
+      "`pairedBreak` and `singleBreak` ask for the first digit after a CRLF or LF break. `firstColumn` checks both line and column in the returned coordinate pair.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pairedBreak>\n/\\ tested = TRUE\n/\\ result = "2,2"\n/\\ expected = "2,1"',
+    states: 2,
+    model:
+      'import { computeCursorPos } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pairedBreak = () => {\n  tested = true;\n  result = computeCursorPos("2\\r\\n14", 3, "\\r\\n").join(",");\n  expected = "2,1";\n};\n\nexport const singleBreak = () => {\n  tested = true;\n  result = computeCursorPos("2\\n14", 2).join(",");\n  expected = "2,1";\n};\n\nexport const firstColumn = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/cursor.ts b/packages/strings/src/cursor.ts\nindex d88d177..c624f72 100644\n--- a/packages/strings/src/cursor.ts\n+++ b/packages/strings/src/cursor.ts\n@@ -39,10 +39,11 @@ export const computeCursorPos = (\n \tpos = Math.min(Math.max(0, pos), str.length);\n \tconst lines = str.split(delim);\n \tconst n = lines.length;\n+\tconst step = typeof delim === "string" ? delim.length : 1;\n \tfor (let i = 0; i < n; i++) {\n \t\tconst l = lines[i];\n \t\tif (pos <= l.length) return [i + offset[0], pos + offset[1]];\n-\t\tpos -= l.length + 1;\n+\t\tpos = Math.max(0, pos - l.length - step);\n \t}\n \treturn [n + offset[0] - 1, offset[1]];\n };\n',
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    entry: "packages/strings/src/ruler.ts",
+    version: "3.12.12",
+    slug: "thi-ng-strings-grid-interior",
+    file: "packages/strings/src/ruler.ts",
+    line: 77,
+    project: "@thi.ng/strings",
+    title: "A three-character grid style filled blank cells with tick marks",
+    summary:
+      "The first interior row of `grid(1, 1, 4, 2, \"*_/\")` was `/'''/` instead of `/   /`.",
+    example:
+      "A seating chart uses asterisks for corners, underscores for horizontal lines and slashes for vertical lines. The [grid example](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/ruler.ts#L30-L54) shows spaces between the slashes when those three characters are supplied. The same style printed apostrophes in every open seat.",
+    cause:
+      "Destructuring a three-character style leaves the fourth character undefined. The internal ruler then uses its own default minor tick, an apostrophe. The patch supplies a space for the missing fill character at the grid boundary.",
+    action: "implicitFill()",
+    observation: "result",
+    actual: "/'''/",
+    expected: "/   /",
+    invariant: "interiorStaysBlank",
+    property:
+      "`implicitFill` and `explicitFill` draw one cell with the same border, omitting or specifying the space. `interiorStaysBlank` checks the complete interior row against two slashes separated by three spaces.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <implicitFill>\n/\\ tested = TRUE\n/\\ result = "/\'\'\'/"\n/\\ expected = "/   /"',
+    states: 2,
+    model:
+      'import { grid } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const implicitFill = () => {\n  tested = true;\n  result = grid(1, 1, 4, 2, "*_/").split("\\n")[1];\n  expected = "/   /";\n};\n\nexport const explicitFill = () => {\n  tested = true;\n  result = grid(1, 1, 4, 2, "*_/ ").split("\\n")[1];\n  expected = "/   /";\n};\n\nexport const interiorStaysBlank = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/ruler.ts b/packages/strings/src/ruler.ts\nindex eb27320..a8b2ebe 100644\n--- a/packages/strings/src/ruler.ts\n+++ b/packages/strings/src/ruler.ts\n@@ -74,7 +74,7 @@ export const grid = (\n \trows: number,\n \tw: number,\n \th: number,\n-\t[a, b, c, d] = "+-| "\n+\t[a, b, c, d = " "] = "+-| "\n ) => {\n \tconst major = ruler(cols * w, w, a, b) + a + "\\n";\n \tconst minor = ruler(cols * w, w, c, d) + c + "\\n";\n',
+  },
+  {
+    name: "@thi.ng/strings",
+    dependencies: ["@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    entry: "packages/strings/src/pad-left.ts",
+    version: "3.12.12",
+    slug: "thi-ng-strings-pad-left-number",
+    file: "packages/strings/src/pad-left.ts",
+    line: 18,
+    project: "@thi.ng/strings",
+    title: "Patterned left padding pushed a number past its column",
+    summary:
+      '`padLeft(6, "00")(12)` produced `"000000000012"`, twelve characters instead of the requested six, `"000012"`.',
+    example:
+      "A report prints a sequence number in six places. The [padLeft parameters](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/strings/src/pad-left.ts#L5-L12) specify a target length and allow multiple pad characters. Grouping the zeros in pairs doubled the column width, even though the two digits already occupied part of the field.",
+    cause:
+      "The formatter repeated the pattern six times, then skipped two characters for the number and used the rest. The patch limits the buffer to the field width and takes exactly the missing number of characters from the beginning of the pattern.",
+    action: "pairedZeros()",
+    observation: "result",
+    actual: "000000000012",
+    expected: "000012",
+    invariant: "numberFitsColumn",
+    property:
+      "`pairedZeros` and `singleZero` format 12 in a six-character column. `numberFitsColumn` requires the four leading zeros and the two original digits in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pairedZeros>\n/\\ tested = TRUE\n/\\ result = "000000000012"\n/\\ expected = "000012"',
+    states: 5,
+    model:
+      'import { padLeft } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pairedZeros = () => {\n  tested = true;\n  result = padLeft(6, "00")(12);\n  expected = "000012";\n};\n\nexport const singleZero = () => {\n  tested = true;\n  result = padLeft(6, "0")(12);\n  expected = "000012";\n};\n\nexport const numberFitsColumn = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/strings/src/pad-left.ts b/packages/strings/src/pad-left.ts\nindex 4fd2967..ab1286e 100644\n--- a/packages/strings/src/pad-left.ts\n+++ b/packages/strings/src/pad-left.ts\n@@ -10,12 +10,12 @@ export const padLeft: (\n \tn: number,\n \tch?: string | number\n ) => (x: any, length?: number) => string = memoizeO((n, ch = " ") => {\n-\tconst buf = repeat(String(ch), n);\n+\tconst buf = repeat(String(ch), n).substring(0, n);\n \treturn (x: any, len?: number) => {\n \t\tif (x == null) return buf;\n \t\tx = x.toString();\n \t\tlen = len !== undefined ? len : x.length;\n-\t\treturn len! < n ? buf.substring(len!) + x : x;\n+\t\treturn len! < n ? buf.substring(0, n - len!) + x : x;\n \t};\n });\n \n',
+  },
+  {
+    name: "@turf/line-slice",
+    dependencies: [
+      "@turf/invariant@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/nearest-point-on-line@7.5.1",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-line-slice-duplicated-interior-stop",
+    file: "packages/turf-line-slice/index.ts",
+    line: 65,
+    project: "Turf",
+    title: "Turf lineSlice copied an interior stop twice",
+    summary:
+      "For a line through `[0,0]`, `[1,0]` and `[1,1]`, `lineSlice([0,0], [1,0], line).geometry.coordinates` returned `[[0,0],[1,0],[1,0]]` instead of `[[0,0],[1,0]]`.",
+    example:
+      "A route turns north at a waypoint. Extracting the [route up to that waypoint](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-line-slice/index.ts#L6-L17) should leave a single eastbound leg. The [regression test](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-line-slice/test.ts#L68-L85) for [duplicate endpoints](https://github.com/Turfjs/turf/issues/2946) checks a stop at the route end. An interior stop still adds a zero-length leg. [PR #3096](https://github.com/Turfjs/turf/pull/3096) proposes changing the segment numbering used by the slicer.",
+    cause:
+      "When the stop lies at an interior vertex, the returned segment index points to the following segment. The loop copies its start and then appends the snapped stop again. The patch appends the stop only if its position differs from the last copied vertex or a second coordinate is needed for a zero-length slice.",
+    action: "interiorStop()",
+    observation: "result",
+    actual: "[[0,0],[1,0],[1,0]]",
+    expected: "[[0,0],[1,0]]",
+    invariant: "oneLeg",
+    property:
+      "`interiorStop` slices the first leg of a two-leg route. `terminalStop` slices the same leg on a route ending there. `oneLeg` requires exactly the original two positions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <interiorStop>\n/\\ tested = TRUE\n/\\ result = "[[0,0],[1,0],[1,0]]"\n/\\ expected = "[[0,0],[1,0]]"',
+    states: 2,
+    model:
+      'import { lineSlice } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const interiorStop = () => {\n  tested = true;\n  result = String(JSON.stringify(lineSlice([0, 0], [1, 0], {type: "LineString", coordinates: [[0, 0], [1, 0], [1, 1]]}).geometry.coordinates));\n  expected = "[[0,0],[1,0]]";\n};\n\nexport const terminalStop = () => {\n  tested = true;\n  result = String(JSON.stringify(lineSlice([0, 0], [1, 0], {type: "LineString", coordinates: [[0, 0], [1, 0]]}).geometry.coordinates));\n  expected = "[[0,0],[1,0]]";\n};\n\nexport const oneLeg = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/turf-line-slice/index.ts b/packages/turf-line-slice/index.ts\nindex d7294b0..c7cb9be 100644\n--- a/packages/turf-line-slice/index.ts\n+++ b/packages/turf-line-slice/index.ts\n@@ -62,7 +62,11 @@ function lineSlice(\n   ) {\n     clipCoords.push(coords[i]);\n   }\n-  clipCoords.push(ends[1].geometry.coordinates);\n+  const last = clipCoords[clipCoords.length - 1];\n+  const stop = ends[1].geometry.coordinates;\n+  if (clipCoords.length === 1 || last[0] !== stop[0] || last[1] !== stop[1]) {\n+    clipCoords.push(stop);\n+  }\n   return linestring(clipCoords, line.type === "Feature" ? line.properties : {});\n }\n \n',
+  },
+  {
+    name: "@turf/polygon-tangents",
+    dependencies: [
+      "@turf/bbox@7.5.1",
+      "@turf/explode@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/nearest-point@7.5.1",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-polygon-tangents-hole-nearest-vertex",
+    file: "packages/turf-polygon-tangents/index.ts",
+    line: 54,
+    project: "Turf",
+    title: "Turf polygonTangents failed when the closest vertex belonged to a hole",
+    summary:
+      "For the triangle at `[0,0]`, `[8,0]` and `[0,8]` with a square hole from `[2,2]` to `[3,3]`, `polygonTangents([5,5], polygon)` threw a `TypeError`. The tangent points are `[0,8]` and `[8,0]`.",
+    example:
+      "To draw sight lines from a point outside a triangular park, the [two tangent points](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-polygon-tangents/index.ts#L16-L22) should be the far ends of the diagonal edge facing the viewer. Removing a small square from the interior leaves those edges intact. Turf already has a [polygon with a hole](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-polygon-tangents/test/out/polygonWithHole.geojson#L1-L18) in its tests. Here a corner of the hole happens to be closer to the viewer than any exterior vertex.",
+    cause:
+      "The nearest vertex search numbers all rings together. The tangent walk uses the resulting index in the exterior ring alone, so a hole can leave the walk without a starting point. The patch searches only the exterior vertices when seeding a polygon with holes.",
+    action: "courtyard()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "[[0,8],[8,0]]",
+    invariant: "sameSightLines",
+    property:
+      "`courtyard` and `solid` use the same external viewpoint and triangular outline. The first adds a square hole. Both record the returned positions or the exception name, and `sameSightLines` requires the two supporting vertices.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <courtyard>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "[[0,8],[8,0]]"',
+    states: 2,
+    model:
+      'import { polygonTangents } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction view(rings: number[][][]) {\n  try {\n    const points = polygonTangents([5, 5], {type: "Polygon", coordinates: rings});\n    return JSON.stringify(points.features.map(p => p.geometry.coordinates));\n  } catch (error) {\n    return error.name;\n  }\n}\n\nexport const courtyard = () => {\n  tested = true;\n  result = String(view([[[0,0],[8,0],[0,8],[0,0]], [[2,2],[2,3],[3,3],[3,2],[2,2]]]));\n  expected = "[[0,8],[8,0]]";\n};\n\nexport const solid = () => {\n  tested = true;\n  result = String(view([[[0,0],[8,0],[0,8],[0,0]]]));\n  expected = "[[0,8],[8,0]]";\n};\n\nexport const sameSightLines = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/turf-polygon-tangents/index.ts b/packages/turf-polygon-tangents/index.ts\nindex 7e27783..019608f 100644\n--- a/packages/turf-polygon-tangents/index.ts\n+++ b/packages/turf-polygon-tangents/index.ts\n@@ -51,7 +51,12 @@ function polygonTangents<T extends Polygon | MultiPolygon>(\n     pointCoords[1] > bbox[1] &&\n     pointCoords[1] < bbox[3]\n   ) {\n-    nearest = nearestPoint(pt, explode(polygon));\n+    // For a Polygon the tangent indices refer to the exterior ring only.\n+    const boundary =\n+      getType(polygon) === "Polygon" && polyCoords.length > 1\n+        ? { type: "LineString" as const, coordinates: polyCoords[0] }\n+        : polygon;\n+    nearest = nearestPoint(pt, explode(boundary));\n     nearestPtIndex = nearest.properties.featureIndex;\n   }\n   const type = getType(polygon);\n',
+  },
+  {
+    name: "@turf/tin",
+    dependencies: ["@turf/helpers@7.5.1"],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-tin-small-right-triangle",
+    file: "packages/turf-tin/index.ts",
+    line: 173,
+    project: "Turf",
+    title: "Turf tin dropped a right triangle at survey scale",
+    summary:
+      "With samples at `[0,0]`, `[0.0000005,0]` and `[0,0.0000005]`, `tin(samples).features.length` returned `0` instead of `1`.",
+    example:
+      "Three survey samples about five centimeters apart along perpendicular axes form one face of an [elevation mesh](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-tin/index.ts#L17-L31). Doubling the spacing produces that face. The shorter legs yield an empty mesh, as in [issue #1809](https://github.com/Turfjs/turf/issues/1809). The triangle has a right angle at either scale.",
+    cause:
+      "The triangulator compares an area determinant to a fixed threshold of `1e-12`. Halving both legs quarters that determinant, so even a right triangle can fall below the threshold. The patch scales the tolerance by the square of the maximum span for extents smaller than one degree. It retains the original threshold for larger extents.",
+    action: "survey()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "oneFace",
+    property:
+      "`survey` and `wider` count triangles formed by three samples at two spacings. `oneFace` requires exactly one face in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <survey>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { tin } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction count(step: number) {\n  const positions = [[0, 0], [step, 0], [0, step]];\n  return tin({\n    type: "FeatureCollection",\n    features: positions.map(coordinates => ({\n      type: "Feature", properties: {},\n      geometry: {type: "Point", coordinates}\n    }))\n  }).features.length;\n}\n\nexport const survey = () => {\n  tested = true;\n  result = String(count(0.0000005));\n  expected = "1";\n};\n\nexport const wider = () => {\n  tested = true;\n  result = String(count(0.000001));\n  expected = "1";\n};\n\nexport const oneFace = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-tin/index.ts b/packages/turf-tin/index.ts\nindex 3843db9..bcfab76 100644\n--- a/packages/turf-tin/index.ts\n+++ b/packages/turf-tin/index.ts\n@@ -170,7 +170,6 @@ function triangulate(vertices: Vertice[]) {\n   const xmax = vertices[0].x;\n   let ymin = vertices[i].y;\n   let ymax = ymin;\n-  const epsilon = 1e-12;\n \n   let a;\n   let b;\n@@ -199,6 +198,8 @@ function triangulate(vertices: Vertice[]) {\n   let dx = xmax - xmin;\n   let dy = ymax - ymin;\n   const dmax = dx > dy ? dx : dy;\n+  // G is an area, so scale its tolerance quadratically for small extents.\n+  const epsilon = 1e-12 * Math.min(1, dmax * dmax);\n   const xmid = (xmax + xmin) * 0.5;\n   const ymid = (ymax + ymin) * 0.5;\n   const open = [\n",
+  },
+  {
+    name: "unitsnet-js",
+    bundle: "browser",
+    entry: "src/gen-units/length.g.ts",
+    version: "4.0.10",
+    slug: "unitsnet-js-nanometers-rounded-away-in-meters",
+    file: "src/base-unit.ts",
+    line: 151,
+    project: "unitsnet-js",
+    title: "The meter display rounded ten nanometers to zero with extended precision",
+    summary:
+      '`Length.FromNanometers(10).toString(LengthUnits.Meters, { fractionalDigits: 2, extendDigitsToFirstFraction: true })` returned `"0 m"` instead of `"1e-8 m"`.',
+    example:
+      "A coating is 10 nanometers thick. A report in meters can keep two decimal places for larger parts and use the [precision option](https://github.com/haimkastner/unitsnet-js/blob/dacde3fcd1341b6c0b98fb56440c8a072867213a/src/base-unit.ts#L11-L22) to show the first nonzero decimal for thin coatings. The [original request](https://github.com/haimkastner/unitsnet-js/issues/54) illustrated this with 0.002 m. At 0.00000001 m the option still displayed zero.",
+    cause:
+      "The formatter searched for a decimal point in the converted number. JavaScript writes this value as `1e-8`, so the search found no fractional digits. The patch reads the negative exponent to locate the first nonzero digit and rounds to one significant digit when the requested precision would omit it.",
+    action: "extendDigits()",
+    observation: "result",
+    actual: "0 m",
+    expected: "1e-8 m",
+    invariant: "lengthMatchesPrecision",
+    property:
+      "Both actions convert ten nanometers to meters and request two decimal places. The `lengthMatchesPrecision` invariant requires `extendDigits` to retain the first nonzero digit and `fixedDigits` to round to zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <extendDigits>\n/\\ tested = TRUE\n/\\ result = "0 m"\n/\\ expected = "1e-8 m"',
+    states: 3,
+    model:
+      'import { Length, LengthUnits } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const extendDigits = () => {\n  tested = true;\n  result = Length.FromNanometers(10).toString(LengthUnits.Meters, { fractionalDigits: 2, extendDigitsToFirstFraction: true });\n  expected = "1e-8 m";\n};\n\nexport const fixedDigits = () => {\n  tested = true;\n  result = Length.FromNanometers(10).toString(LengthUnits.Meters, { fractionalDigits: 2, extendDigitsToFirstFraction: false });\n  expected = "0 m";\n};\n\nexport const lengthMatchesPrecision = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/base-unit.ts b/src/base-unit.ts\nindex 89651cf..301e856 100644\n--- a/src/base-unit.ts\n+++ b/src/base-unit.ts\n@@ -148,6 +148,13 @@ export abstract class BaseUnit {\n         if (options.extendDigitsToFirstFraction) {\n             // Convert to string to analyze the decimal part\n             const numStr = num.toString();\n+            const exponent = numStr.indexOf('e-');\n+            if (exponent !== -1) {\n+                const firstDigit = Number(numStr.slice(exponent + 2));\n+                return firstDigit > options.fractionalDigits\n+                    ? Number(num.toPrecision(1))\n+                    : Number(num.toFixed(options.fractionalDigits));\n+            }\n             const decimalIndex = numStr.indexOf('.');\n             \n             // If we have a decimal part\n",
+  },
+  {
+    name: "vega-format",
+    dependencies: ["d3-array@3.2.5", "d3-format@3.1.3"],
+    bundle: "browser",
+    version: "2.1.4",
+    slug: "vega-format-arabic-digits-blank",
+    file: "packages/vega-format/src/number.js",
+    line: 33,
+    project: "Vega",
+    title: "Vega erased decimal labels written with Arabic digits",
+    summary:
+      'With the Egyptian Arabic definition, `numberFormatLocale(arEG).formatFloat("f")(1.25)` returned `""` instead of `"١٫٢٥"`.',
+    example:
+      "An axis on a logarithmic plot has a tick at 1.25. Vega's [number locale API](https://github.com/vega/vega/blob/b9fb458657e25dce6891c6968a0c62275dd69c59/packages/vega-format/README.md#L13-L35) accepts the [Egyptian Arabic definition from d3-format](https://github.com/d3/d3-format/blob/36eed1a337bac2e38b5b4d70cf7cb127f5de554f/locale/ar-EG.json#L1-L7). The tick reads ١٫٢٥ with explicit precision. Letting Vega choose the precision leaves the tick blank.",
+    cause:
+      "Vega strips trailing zeros after localization. Its search for the final digit only recognizes ASCII. When the search finds no digit after the decimal mark, the slice that should preserve the number becomes empty. The patch uses the d3-format trim option before numeral substitution and leaves explicit precision alone.",
+    action: "variablePrecision()",
+    observation: "result",
+    actual: "",
+    expected: "1633,1643,1634,1637",
+    invariant: "tickShowsValue",
+    property:
+      "`variablePrecision` and `fixedPrecision` call formatFloat for 1.25 with the same Egyptian definition. `tickShowsValue` requires the same two fractional digits in both labels. The model stores UTF-16 code units as comma-separated decimal values for an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <variablePrecision>\n/\\ tested = TRUE\n/\\ result = ""\n/\\ expected = "1633,1643,1634,1637"',
+    states: 2,
+    model:
+      'import { numberFormatLocale } from "./module.js";\n\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const variablePrecision = () => {\n  tested = true;\n  result = codes(numberFormatLocale({ decimal: "٫", thousands: "٬", grouping: [3], currency: ["", " ج.م."], numerals: ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"] }).formatFloat("f")(1.25));\n  expected = "1633,1643,1634,1637";\n};\n\nexport const fixedPrecision = () => {\n  tested = true;\n  result = codes(numberFormatLocale({ decimal: "٫", thousands: "٬", grouping: [3], currency: ["", " ج.م."], numerals: ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"] }).formatFloat(".2f")(1.25));\n  expected = "1633,1643,1634,1637";\n};\n\nexport const tickShowsValue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vega-format/src/number.js b/packages/vega-format/src/number.js\nindex ba00436..845aa24 100644\n--- a/packages/vega-format/src/number.js\n+++ b/packages/vega-format/src/number.js\n@@ -10,30 +10,6 @@ import {\n   precisionRound\n } from 'd3-format';\n \n-function trimZeroes(numberFormat, decimalChar) {\n-  return x => {\n-    const str = numberFormat(x),\n-        dec = str.indexOf(decimalChar);\n-\n-    if (dec < 0) return str;\n-\n-    let idx = rightmostDigit(str, dec);\n-    const end = idx < str.length ? str.slice(idx) : '';\n-    while (--idx > dec) if (str[idx] !== '0') { ++idx; break; }\n-\n-    return str.slice(0, idx) + end;\n-  };\n-}\n-\n-function rightmostDigit(str, dec) {\n-  let i = str.lastIndexOf('e'), c;\n-  if (i > 0) return i;\n-  for (i=str.length; --i > dec;) {\n-    c = str.charCodeAt(i);\n-    if (c >= 48 && c <= 57) return i + 1; // is digit\n-  }\n-}\n-\n function numberLocale(locale) {\n   const format = memoize(locale.format),\n         formatPrefix = locale.formatPrefix;\n@@ -49,13 +25,10 @@ function numberLocale(locale) {\n           case '%': s.precision -= 2; break;\n           case 'e': s.precision -= 1; break;\n         }\n-        return trimZeroes(\n-          format(s),          // number format\n-          format('.1f')(1)[1] // decimal point character\n-        );\n-      } else {\n-        return format(s);\n+        // Trim insignificant zeroes before d3-format localizes the digits.\n+        s.trim = true;\n       }\n+      return format(s);\n     },\n     formatSpan(start, stop, count, specifier) {\n       specifier = formatSpecifier(specifier == null ? ',f' : specifier);\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -259494,6 +260818,9 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_37,
   ...STUDIES_38,
   ...STUDIES_39,
+  ...STUDIES_40,
+  ...STUDIES_41,
+  ...STUDIES_42,
   {
     name: "iconv-lite",
     version: "0.7.3",
