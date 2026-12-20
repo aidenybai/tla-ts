@@ -261773,6 +261773,406 @@ const STUDIES_44: NpmStudy[] = [
   },
 ];
 
+const STUDIES_45: NpmStudy[] = [
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/eu/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-basque-future-distance",
+    file: "pkgs/core/src/locale/eu/_lib/formatDistance/index.ts",
+    line: 103,
+    project: "date-fns",
+    title: "Basque reminders used Spanish to say when an event was due",
+    summary:
+      '`eu.formatDistance("xDays", 3, { addSuffix: true, comparison: 1 })` returned `en 3 egun`. In Basque, "in three days" is `3 egun barru`.',
+    example:
+      "A delivery tracker needs to distinguish a package due in three days from one delivered three days ago. [The locale contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) requires the time marker in the selected language. [Unicode's Basque day patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/eu.xml#L8128-L8135) put `barru` after a future distance and `duela` before a past one. [Open pull request #3749](https://github.com/date-fns/date-fns/pull/3749) also identified the Spanish prefix in the future branch.",
+    cause:
+      "The positive comparison branch prepended `en` to the Basque duration. The patch appends `barru` instead and keeps the existing past and standalone branches.",
+    action: "deliveryDue()",
+    observation: "result",
+    actual: "en 3 egun",
+    expected: "3 egun barru",
+    invariant: "usesBasqueTimeMarker",
+    property:
+      "`deliveryDue` and `deliveredEarlier` ask the Basque locale for the same three-day distance in opposite directions. `usesBasqueTimeMarker` checks each phrase against its corresponding Basque time pattern.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <deliveryDue>\n/\\ tested = TRUE\n/\\ result = "en 3 egun"\n/\\ expected = "3 egun barru"',
+    states: 3,
+    model:
+      'import { eu } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const deliveryDue = () => {\n  tested = true;\n  result = eu.formatDistance("xDays", 3, { addSuffix: true, comparison: 1 });\n  expected = "3 egun barru";\n};\n\nexport const deliveredEarlier = () => {\n  tested = true;\n  result = eu.formatDistance("xDays", 3, { addSuffix: true, comparison: -1 });\n  expected = "duela 3 egun";\n};\n\nexport const usesBasqueTimeMarker = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/eu/_lib/formatDistance/index.ts b/pkgs/core/src/locale/eu/_lib/formatDistance/index.ts\nindex d9fc016..a02a520 100644\n--- a/pkgs/core/src/locale/eu/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/eu/_lib/formatDistance/index.ts\n@@ -100,7 +100,7 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n \n   if (options?.addSuffix) {\n     if (options.comparison && options.comparison > 0) {\n-      return "en " + result;\n+      return result + " barru";\n     } else {\n       return "duela " + result;\n     }\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/bn/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-bengali-short-distance-bound",
+    file: "pkgs/core/src/locale/bn/_lib/formatDistance/index.ts",
+    line: 25,
+    project: "date-fns",
+    title: "Bengali turned a one-second wait into about a minute",
+    summary:
+      '`bn.formatDistance("lessThanXMinutes", 1)` returned `প্রায় ১ মিনিট` ("about one minute"). The requested upper bound is `১ মিনিটের কম` ("less than one minute").',
+    example:
+      'A status panel refreshed one second ago. Without detailed seconds, [the documented table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L27-L57) puts this interval below a minute. The [locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008) explicitly requires "less than" for this token. Cambridge distinguishes [approximately](https://dictionary.cambridge.org/dictionary/english-bengali/approximately) from [less](https://dictionary.cambridge.org/dictionary/english-bengali/less). [YouTube\'s Bengali help](https://support.google.com/youtube/answer/15577610?hl=bn) uses `সেকেন্ডের কম` for a duration below a threshold in seconds.',
+    cause:
+      "Both upper-bound templates reused the approximation word `প্রায়`. The patch expresses the comparison after the unit in the singular and plural seconds and minutes templates. Exact durations and approximations keep their own wording.",
+    action: "shortWait()",
+    observation: "result",
+    actual: "2474,2509,2480,2494,2527,32,2535,32,2478,2495,2472,2495,2463",
+    expected: "2535,32,2478,2495,2472,2495,2463,2503,2480,32,2453,2478",
+    invariant: "minuteLimit",
+    property:
+      '`shortWait` asks the Bengali locale for an upper bound while `exactWait` requests an exact duration. `minuteLimit` checks that only the former says "less than." The model stores each phrase as comma-separated UTF-16 code units.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortWait>\n/\\ tested = TRUE\n/\\ result = "2474,2509,2480,2494,2527,32,2535,32,2478,2495,2472,2495,2463"\n/\\ expected = "2535,32,2478,2495,2472,2495,2463,2503,2480,32,2453,2478"',
+    states: 3,
+    model:
+      'import { bn } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortWait = () => {\n  tested = true;\n  result = bn.formatDistance("lessThanXMinutes", 1).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "2535,32,2478,2495,2472,2495,2463,2503,2480,32,2453,2478";\n};\n\nexport const exactWait = () => {\n  tested = true;\n  result = bn.formatDistance("xMinutes", 1).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "2535,32,2478,2495,2472,2495,2463";\n};\n\nexport const minuteLimit = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/bn/_lib/formatDistance/index.ts b/pkgs/core/src/locale/bn/_lib/formatDistance/index.ts\nindex deb079f..21fb4e8 100644\n--- a/pkgs/core/src/locale/bn/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/bn/_lib/formatDistance/index.ts\n@@ -10,8 +10,8 @@ type FormatDistanceTokenValue =\n \n const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   lessThanXSeconds: {\n-    one: "প্রায় ১ সেকেন্ড",\n-    other: "প্রায় {{count}} সেকেন্ড",\n+    one: "১ সেকেন্ডের কম",\n+    other: "{{count}} সেকেন্ডের কম",\n   },\n \n   xSeconds: {\n@@ -22,8 +22,8 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   halfAMinute: "আধ মিনিট",\n \n   lessThanXMinutes: {\n-    one: "প্রায় ১ মিনিট",\n-    other: "প্রায় {{count}} মিনিট",\n+    one: "১ মিনিটের কম",\n+    other: "{{count}} মিনিটের কম",\n   },\n \n   xMinutes: {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/is/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-icelandic-countdown-days",
+    file: "pkgs/core/src/locale/is/_lib/formatDistance/index.ts",
+    line: 103,
+    project: "date-fns",
+    title: "An Icelandic countdown used the wrong preposition and noun case",
+    summary:
+      '`is.formatDistance("xDays", 3, { addSuffix: true, comparison: 1 })` returned `í 3 dagar`. The Icelandic phrase for "in three days" is `eftir 3 daga`.',
+    example:
+      "A conference starts in three days. Its countdown should tell readers when it starts, regardless of how long it lasts. [The locale API](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) assigns a positive comparison to a future event. [Icelandic time prepositions](https://elon.io/grammar/icelandic/prepositions/time-prepositions) distinguish duration with `í` from a future point with `eftir`. [Unicode's Icelandic day patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/is.xml#L4678-L4680) use the accusative `dag` or `daga` after `eftir`. [Open pull request #3314](https://github.com/date-fns/date-fns/pull/3314) also proposes a broader declension fix.",
+    cause:
+      "The future branch put `í` before the standalone duration, retaining the nominative `dagar`. The patch uses `eftir` and chooses accusative forms for future distances. It uses the singular form for whole counts ending in one except those ending in eleven.",
+    action: "startsInThreeDays()",
+    observation: "result",
+    actual: "237,32,51,32,100,97,103,97,114",
+    expected: "101,102,116,105,114,32,51,32,100,97,103,97",
+    invariant: "usesCountdownForm",
+    property:
+      "`startsInThreeDays` requests a future date and `lastsThreeDays` requests a standalone duration. `usesCountdownForm` checks that the countdown includes `eftir` and the accusative day form while the duration retains the nominative. The model stores each phrase as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <startsInThreeDays>\n/\\ tested = TRUE\n/\\ result = "237,32,51,32,100,97,103,97,114"\n/\\ expected = "101,102,116,105,114,32,51,32,100,97,103,97"',
+    states: 3,
+    model:
+      'import { is } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const startsInThreeDays = () => {\n  tested = true;\n  result = is.formatDistance("xDays", 3, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "101,102,116,105,114,32,51,32,100,97,103,97";\n};\n\nexport const lastsThreeDays = () => {\n  tested = true;\n  result = is.formatDistance("xDays", 3, { addSuffix: false }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "51,32,100,97,103,97,114";\n};\n\nexport const usesCountdownForm = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/is/_lib/formatDistance/index.ts b/pkgs/core/src/locale/is/_lib/formatDistance/index.ts\nindex 42aea1b..8954d5b 100644\n--- a/pkgs/core/src/locale/is/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/is/_lib/formatDistance/index.ts\n@@ -86,21 +86,48 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   },\n };\n \n+// Future distances take the accusative after "eftir".\n+const futureDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n+  ...formatDistanceLocale,\n+  lessThanXSeconds: {\n+    one: "minna en 1 sekúndu",\n+    other: "minna en {{count}} sekúndur",\n+  },\n+  xSeconds: { one: "1 sekúndu", other: "{{count}} sekúndur" },\n+  halfAMinute: "hálfa mínútu",\n+  lessThanXMinutes: {\n+    one: "minna en 1 mínútu",\n+    other: "minna en {{count}} mínútur",\n+  },\n+  xMinutes: { one: "1 mínútu", other: "{{count}} mínútur" },\n+  xDays: { one: "1 dag", other: "{{count}} daga" },\n+  aboutXMonths: {\n+    one: "u.þ.b. 1 mánuð",\n+    other: "u.þ.b. {{count}} mánuði",\n+  },\n+  xMonths: { one: "1 mánuð", other: "{{count}} mánuði" },\n+};\n+\n export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   let result;\n \n-  const tokenValue = formatDistanceLocale[token];\n+  const future = options?.addSuffix && options.comparison === 1;\n+  const tokenValue = (future ? futureDistanceLocale : formatDistanceLocale)[token];\n   if (typeof tokenValue === "string") {\n     result = tokenValue;\n   } else if (count === 1) {\n     result = tokenValue.one;\n+  } else if (future && count % 10 === 1 && count % 100 !== 11) {\n+    result = token === "aboutXWeeks"\n+      ? "um " + count + " viku"\n+      : tokenValue.one.replace("1", String(count));\n   } else {\n     result = tokenValue.other.replace("{{count}}", count.toString());\n   }\n \n   if (options?.addSuffix) {\n-    if (options.comparison && options.comparison > 0) {\n-      return "í " + result;\n+    if (future) {\n+      return "eftir " + result;\n     } else {\n       return result + " síðan";\n     }\n',
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-kinyarwanda-weekday-abbreviations",
+    file: "src/locale/rw.js",
+    line: 6,
+    project: "Day.js",
+    title: "Day.js gave six weekdays the same Kinyarwanda abbreviation",
+    summary:
+      '`dayjs("2023-01-02").locale("rw").format("ddd")` returned `Kuw` for Monday instead of `Mbe.`. Tuesday through Saturday also displayed `Kuw`.',
+    example:
+      "A weekly shift calendar has six columns headed `Kuw`. The [format guide](https://day.js.org/docs/en/display/format) specifies the short weekday name for `ddd`. The [Day.js formatter](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L305-L310) looks up `weekdaysShort`. [Unicode CLDR for Kinyarwanda](https://github.com/unicode-org/cldr/blob/release-48/common/main/rw.xml#L278-L288) lists `Mbe.` for Monday and `Kab.` for Tuesday.",
+    cause:
+      "The Kinyarwanda locale omitted the abbreviated names. Day.js took three characters from each full name. Monday through Saturday all begin with `Kuwa`. The patch supplies the seven CLDR abbreviations in Sunday-first order for `ddd`.",
+    action: "monday()",
+    observation: "result",
+    actual: "Kuw",
+    expected: "Mbe.",
+    invariant: "weekdayMatchesDate",
+    property:
+      "`monday` and `tuesday` format consecutive January dates with `ddd`. `weekdayMatchesDate` checks each label against its Kinyarwanda abbreviation.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monday>\n/\\ tested = TRUE\n/\\ result = "Kuw"\n/\\ expected = "Mbe."',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport locale from "./module.js";\n\ndayjs.locale(locale);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monday = () => {\n  tested = true;\n  result = dayjs("2023-01-02").format("ddd");\n  expected = "Mbe.";\n};\n\nexport const tuesday = () => {\n  tested = true;\n  result = dayjs("2023-01-03").format("ddd");\n  expected = "Kab.";\n};\n\nexport const weekdayMatchesDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/rw.js b/src/locale/rw.js\nindex 316037e..7869124 100644\n--- a/src/locale/rw.js\n+++ b/src/locale/rw.js\n@@ -4,6 +4,7 @@ import dayjs from 'dayjs'\n const locale = {\n   name: 'rw',\n   weekdays: 'Ku Cyumweru_Kuwa Mbere_Kuwa Kabiri_Kuwa Gatatu_Kuwa Kane_Kuwa Gatanu_Kuwa Gatandatu'.split('_'),\n+  weekdaysShort: 'Cyu._Mbe._Kab._Gtu._Kan._Gnu._Gnd.'.split('_'),\n   months: 'Mutarama_Gashyantare_Werurwe_Mata_Gicurasi_Kamena_Nyakanga_Kanama_Nzeri_Ukwakira_Ugushyingo_Ukuboza'.split('_'),\n   relativeTime: {\n     future: 'mu %s',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-maldivian-weekday-index",
+    file: "src/locale/dv.js",
+    line: 8,
+    project: "Day.js",
+    title: "The Maldivian locale returned an eighth weekday index",
+    summary:
+      'With LocaleData enabled, `dayjs("2023-01-01").locale("dv").localeData().firstDayOfWeek()` returned `7`. Day.js started that week on Sunday, whose index is `0`.',
+    example:
+      "A calendar uses [firstDayOfWeek](https://day.js.org/docs/en/plugin/locale-data) to pick the first heading from the [seven weekday names](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/plugin/localeData.d.ts#L6-L14). Index 7 falls outside the list. [Day.js numbers Sunday through Saturday from 0 to 6](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/index.d.ts#L108-L124). [Issue #1535](https://github.com/iamkun/dayjs/issues/1535) and [PR #3183](https://github.com/iamkun/dayjs/pull/3183) identify the invalid index. [CLDR 49](https://github.com/unicode-org/cldr/blob/release-49/common/supplemental/supplementalData.xml#L4558) gives Friday for the Maldives. The check concerns consistency with Day.js's existing Sunday week boundary.",
+    cause:
+      "The locale set `weekStart` to 7. The [week calculation](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L171-L175) adds seven before subtracting that value, so it behaves like 0. [LocaleData](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/localeData/index.js#L24-L26) returns 7 directly. Setting it to 0 keeps all week boundaries and makes the index usable.",
+    action: "readIndex()",
+    observation: "result",
+    actual: "7",
+    expected: "0",
+    invariant: "indexMatchesBoundary",
+    property:
+      '`readIndex` calls the locale data plugin and `readBoundary` calls `startOf("week").day()` for the same Sunday. `indexMatchesBoundary` requires both results to equal Sunday\'s index, 0.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readIndex>\n/\\ tested = TRUE\n/\\ result = "7"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import dayjs from "dayjs";\nimport locale from "./module.js";\nimport localeData from "dayjs/plugin/localeData.js";\n\ndayjs.extend(localeData);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readIndex = () => {\n  tested = true;\n  result = String(dayjs(1672574400000).locale(locale).localeData().firstDayOfWeek());\n  expected = "0";\n};\n\nexport const readBoundary = () => {\n  tested = true;\n  result = String(dayjs(1672574400000).locale(locale).startOf("week").day());\n  expected = "0";\n};\n\nexport const indexMatchesBoundary = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/dv.js b/src/locale/dv.js\nindex 897d7af..70bdc28 100644\n--- a/src/locale/dv.js\n+++ b/src/locale/dv.js\n@@ -5,7 +5,7 @@ const locale = {\n   name: 'dv',\n   weekdays: 'އާދިއްތަ_ހޯމަ_އަންގާރަ_ބުދަ_ބުރާސްފަތި_ހުކުރު_ހޮނިހިރު'.split('_'),\n   months: 'ޖެނުއަރީ_ފެބްރުއަރީ_މާރިޗު_އޭޕްރީލު_މޭ_ޖޫން_ޖުލައި_އޯގަސްޓު_ސެޕްޓެމްބަރު_އޮކްޓޯބަރު_ނޮވެމްބަރު_ޑިސެމްބަރު'.split('_'),\n-  weekStart: 7,\n+  weekStart: 0,\n   weekdaysShort: 'އާދިއްތަ_ހޯމަ_އަންގާރަ_ބުދަ_ބުރާސްފަތި_ހުކުރު_ހޮނިހިރު'.split('_'),\n   monthsShort: 'ޖެނުއަރީ_ފެބްރުއަރީ_މާރިޗު_އޭޕްރީލު_މޭ_ޖޫން_ޖުލައި_އޯގަސްޓު_ސެޕްޓެމްބަރު_އޮކްޓޯބަރު_ނޮވެމްބަރު_ޑިސެމްބަރު'.split('_'),\n   weekdaysMin: 'އާދި_ހޯމަ_އަން_ބުދަ_ބުރާ_ހުކު_ހޮނި'.split('_'),\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-saudi-arabic-noon",
+    file: "src/locale/ar-sa.js",
+    line: 20,
+    project: "Day.js",
+    title: "Day.js marked 12:30 PM as morning in Saudi Arabic",
+    summary:
+      '`dayjs("2020-01-01T12:30:00").locale("ar-sa").format("A")` returned `ص` (AM) instead of `م` (PM).',
+    example:
+      "A clinic displays appointments in Saudi Arabic. A visit half an hour after noon carries the same marker as a visit at 00:30. The [format guide](https://day.js.org/docs/en/display/format) defines `A` as AM or PM. The [Day.js boundary](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L280-L283) puts hour 12 in PM. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/ar.xml#L1943-L1947) and the [Saudi locale tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/ar-sa.test.js#L17-L23) give the Arabic markers. [Issue #2951](https://github.com/iamkun/dayjs/issues/2951) reports this error and [PR #2952](https://github.com/iamkun/dayjs/pull/2952) proposes the boundary fix.",
+    cause:
+      "The Saudi locale returned the PM marker only for hours greater than 12. Testing `hour >= 12` includes the full hour from 12:00 through 12:59.",
+    action: "afterNoon()",
+    observation: "result",
+    actual: "1589",
+    expected: "1605",
+    invariant: "markerMatchesHour",
+    property:
+      "Run the model with the local time zone set to UTC so the fixed timestamps display 12:30 and 11:30. `afterNoon` formats 12:30 and `beforeNoon` formats 11:30 with the Saudi locale. `markerMatchesHour` requires the PM and AM markers respectively. The model records each label as UTF-16 code units (1589 for ص and 1605 for م).",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <afterNoon>\n/\\ tested = TRUE\n/\\ result = "1589"\n/\\ expected = "1605"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const afterNoon = () => {\n  tested = true;\n  result = dayjs(1577881800000).locale(locale).format("A").split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "1605";\n};\n\nexport const beforeNoon = () => {\n  tested = true;\n  result = dayjs(1577878200000).locale(locale).format("A").split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "1589";\n};\n\nexport const markerMatchesHour = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/ar-sa.js b/src/locale/ar-sa.js\nindex f543bac..c65d2f9 100644\n--- a/src/locale/ar-sa.js\n+++ b/src/locale/ar-sa.js\n@@ -17,7 +17,7 @@ const locale = {\n     LLL: 'D MMMM YYYY HH:mm',\n     LLLL: 'dddd D MMMM YYYY HH:mm'\n   },\n-  meridiem: hour => (hour > 12 ? 'م' : 'ص'),\n+  meridiem: hour => (hour >= 12 ? 'م' : 'ص'),\n   relativeTime: {\n     future: 'في %s',\n     past: 'منذ %s',\n",
+  },
+  {
+    name: "fullcalendar",
+    bundle: "browser",
+    version: "7.2.0",
+    slug: "fullcalendar-chinese-navigation-fixed-month",
+    file: "packages/preact/src/locales/zh-cn.ts",
+    line: 10,
+    project: "FullCalendar",
+    title: "FullCalendar's Simplified Chinese navigation labels specified months in every view",
+    summary:
+      "`zhCn.nextText` returned `下月` (next month) and `zhCn.prevText` returned `上月` (previous month). A text toolbar uses these same fields to move by a week.",
+    example:
+      "In the [week navigation tests](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/vanilla-tests/src/navigation/prev-next.ts#L27-L36), Next advances one week. The [button text options](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/options.ts#L145-L155) come from the [locale](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/locales/zh-cn.ts#L10-L16). The [toolbar](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/toolbar-parse.ts#L119-L124) looks them up by button name. Unicode CLDR distinguishes [月 for month](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/zh/dateFields.json#L90-L94) from [周 for week](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/zh/dateFields.json#L126-L130). An [earlier pull request](https://github.com/fullcalendar/fullcalendar/pull/223) described the same problem in 2015. [Issue #6791](https://github.com/fullcalendar/fullcalendar/issues/6791) reports this mismatch in week view and [#8161](https://github.com/fullcalendar/fullcalendar/issues/8161) in year view. [PR #8162](https://github.com/fullcalendar/fullcalendar/pull/8162) proposes generic button text and dynamic hints for version 6. This check reads the version 7 text fields directly.",
+    cause:
+      "Both shared labels hardcoded the month unit. The patch uses 上一个 and 下一个 for the previous and next buttons, preserving the direction without promising a fixed time interval. The separate month label remains 月.",
+    action: "nextButton()",
+    observation: "result",
+    actual: "19979,26376",
+    expected: "19979,19968,20010",
+    invariant: "matchesButton",
+    property:
+      "`nextButton` and `previousButton` read the exported navigation strings. `monthUnit` checks the dedicated month field. `matchesButton` compares every UTF-16 code unit with the expected label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextButton>\n/\\ tested = TRUE\n/\\ result = "19979,26376"\n/\\ expected = "19979,19968,20010"',
+    states: 4,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction codes(text: string) {\n  let output = "";\n  for (let i = 0; i < text.length; i++) {\n    output += (i === 0 ? "" : ",") + String(text.charCodeAt(i));\n  }\n  return output;\n}\n\nexport const nextButton = () => {\n  tested = true;\n  result = codes(locale.nextText);\n  expected = "19979,19968,20010";\n};\n\nexport const previousButton = () => {\n  tested = true;\n  result = codes(locale.prevText);\n  expected = "19978,19968,20010";\n};\n\nexport const monthUnit = () => {\n  tested = true;\n  result = codes(locale.monthText);\n  expected = "26376";\n};\n\nexport const matchesButton = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/preact/src/locales/zh-cn.ts b/packages/preact/src/locales/zh-cn.ts\nindex 4327d2d..0c2ddd9 100644\n--- a/packages/preact/src/locales/zh-cn.ts\n+++ b/packages/preact/src/locales/zh-cn.ts\n@@ -7,8 +7,8 @@ export default {\n     dow: 1, // Monday is the first day of the week.\n     doy: 4, // The week that contains Jan 4th is the first week of the year.\n   },\n-  prevText: '上月',\n-  nextText: '下月',\n+  prevText: '上一个',\n+  nextText: '下一个',\n   todayText: '今天',\n   yearText: '年',\n   monthText: '月',\n",
+  },
+  {
+    name: "fullcalendar",
+    bundle: "browser",
+    version: "7.2.0",
+    slug: "fullcalendar-spanish-single-hidden-event",
+    file: "packages/preact/src/locales/es.ts",
+    line: 30,
+    project: "FullCalendar",
+    title: "FullCalendar's Spanish hint used the plural for one hidden event",
+    summary:
+      "`esLocale.moreLinkHint(1)` returned `Mostrar 1 eventos más` instead of `Mostrar 1 evento más`.",
+    example:
+      "When two appointments share a day and only one fits, the [day grid test](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/vanilla-tests/src/more-link/daygrid.ts#L341-L350) expects one more event. The [link title](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/common/MoreLinkContainer.tsx#L141-L169) uses that hidden count. The [Spanish locale export](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/vanilla-tests/src/localization/locale.ts#L1-L12) gave the plural `eventos` for one. [Unicode's Spanish cardinal rules](https://www.unicode.org/cldr/charts/48/supplemental/language_plural_rules.html#es) put one in the singular category. [Issue #6523](https://github.com/fullcalendar/fullcalendar/issues/6523) proposed count agreement for this hint and the [English locale](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/locales/en.ts#L57-L59) implements it.",
+    cause:
+      "The Spanish callback always appended the plural noun to the count. The patch returns the singular hint for one and keeps the existing template for every other count.",
+    action: "oneHidden()",
+    observation: "result",
+    actual: "77,111,115,116,114,97,114,32,49,32,101,118,101,110,116,111,115,32,109,225,115",
+    expected: "77,111,115,116,114,97,114,32,49,32,101,118,101,110,116,111,32,109,225,115",
+    invariant: "matchesCount",
+    property:
+      "`oneHidden` and `twoHidden` call the exported Spanish hint with one and two hidden events. `matchesCount` checks every UTF-16 code unit against the corresponding Spanish sentence, including the number and noun ending.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneHidden>\n/\\ tested = TRUE\n/\\ result = "77,111,115,116,114,97,114,32,49,32,101,118,101,110,116,111,115,32,109,225,115"\n/\\ expected = "77,111,115,116,114,97,114,32,49,32,101,118,101,110,116,111,32,109,225,115"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction codes(text: string) {\n  let output = "";\n  for (let i = 0; i < text.length; i++) {\n    output += (i === 0 ? "" : ",") + String(text.charCodeAt(i));\n  }\n  return output;\n}\n\nexport const oneHidden = () => {\n  tested = true;\n  result = codes(locale.moreLinkHint(1));\n  expected = "77,111,115,116,114,97,114,32,49,32,101,118,101,110,116,111,32,109,225,115";\n};\n\nexport const twoHidden = () => {\n  tested = true;\n  result = codes(locale.moreLinkHint(2));\n  expected = "77,111,115,116,114,97,114,32,50,32,101,118,101,110,116,111,115,32,109,225,115";\n};\n\nexport const matchesCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/preact/src/locales/es.ts b/packages/preact/src/locales/es.ts\nindex 3912643..b2c788f 100644\n--- a/packages/preact/src/locales/es.ts\n+++ b/packages/preact/src/locales/es.ts\n@@ -27,6 +27,9 @@ export default {\n   allDayText: 'Todo\\nel día',\n   moreLinkText: 'más',\n   moreLinkHint(eventCnt) {\n+    if (eventCnt === 1) {\n+      return 'Mostrar 1 evento más'\n+    }\n     return `Mostrar ${eventCnt} eventos más`\n   },\n   noEventsText: 'No hay eventos para mostrar',\n",
+  },
+  {
+    name: "geolib",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "4.0.2",
+    slug: "geolib-path-length-reversed-road-segments",
+    file: "src/getPathLength.ts",
+    line: 22,
+    project: "geolib",
+    title: "Geolib measured each path segment in reverse",
+    summary:
+      "With `road = (from, to) => getDistance(from, to) + (from[0] > to[0] ? 150 : 0)`, `getPathLength([[0, 0], [0.001, 0]], road)` returned `261` meters. The eastbound trip measures `111` meters.",
+    example:
+      "A one-way road takes drivers straight east. Going west requires a 150 m detour. The [path length API](https://github.com/manuelbieh/geolib/blob/d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d/README.md#L337-L349) accepts a distance function whose [second argument is the destination](https://github.com/manuelbieh/geolib/blob/d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d/src/getPathLength.ts#L4-L7). The eastbound route picked up the westbound detour. [PR #338](https://github.com/manuelbieh/geolib/pull/338) also reports the reversed arguments.",
+    cause:
+      "The reducer passes the current point first and the previous point as the destination. The default great-circle distance is symmetric, hiding the reversal. The patch passes the previous point first and the current point second.",
+    action: "eastboundRoad()",
+    observation: "result",
+    actual: "261",
+    expected: "111",
+    invariant: "eastboundLength",
+    property:
+      "eastboundRoad adds 150 meters only for decreasing longitude. directDistance uses the default distance on the same eastbound route. eastboundLength requires 111 meters for both routes.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <eastboundRoad>\n/\\ tested = TRUE\n/\\ result = "261"\n/\\ expected = "111"',
+    states: 2,
+    model:
+      'import { getPathLength, getDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const eastboundRoad = () => {\n  tested = true;\n  result = String(getPathLength([[0, 0], [0.001, 0]], (from, to) => getDistance(from, to) + (from[0] > to[0] ? 150 : 0)));\n  expected = "111";\n};\n\nexport const directDistance = () => {\n  tested = true;\n  result = String(getPathLength([[0, 0], [0.001, 0]]));\n  expected = "111";\n};\n\nexport const eastboundLength = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/getPathLength.ts b/src/getPathLength.ts\nindex 722b4ba..e5c676d 100644\n--- a/src/getPathLength.ts\n+++ b/src/getPathLength.ts\n@@ -19,7 +19,7 @@ const getPathLength = (\n     return points.reduce(\n         (acc: Accumulated, point: GeolibInputCoordinates) => {\n             if (typeof acc === 'object' && acc.last !== null) {\n-                acc.distance += distanceFn(point, acc.last);\n+                acc.distance += distanceFn(acc.last, point);\n             }\n             acc.last = point;\n             return acc;\n",
+  },
+  {
+    name: "@mui/material",
+    bundle: "browser",
+    version: "9.6.0",
+    slug: "material-ui-danish-numbered-page-labels",
+    file: "packages/mui-material/src/locale/daDK.ts",
+    line: 58,
+    project: "Material UI",
+    title: "Danish pagination announced numbered pages in English",
+    summary:
+      'The Danish locale\'s `MuiPagination.defaultProps.getItemAriaLabel("page", 3, true)` returned `"page 3"` instead of `"side 3"`.',
+    example:
+      'A screen reader user navigating search results in [Danish](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/docs/data/material/guides/localization/localization.md#L55) gets "Gå til den næste side" for Next. The [label callback](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/packages/mui-material/src/Pagination/Pagination.d.ts#L40-L54) switches to English for page 3. [Microsoft\'s Danish instructions](https://support.microsoft.com/da-dk/publisher/keyboard-shortcuts-in-publisher) use "Gå til side" for this command. The [Danish locale](https://github.com/mui/material-ui/pull/29485) already uses "Gå til" for the other page controls.',
+    cause:
+      "The numbered branch retained the English action and noun. The patch translates both, keeping the number and omitting the action for the selected page.",
+    action: "currentPage()",
+    observation: "result",
+    actual: "page 3",
+    expected: "side 3",
+    invariant: "labelMatchesDanish",
+    property:
+      "`numberedPage` and `currentPage` ask the exported Danish locale for the label of page 3 before and after selection. `nextPage` checks the existing Danish direction label. `labelMatchesDanish` compares each callback result with the corresponding Danish text.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <currentPage>\n/\\ tested = TRUE\n/\\ result = "page 3"\n/\\ expected = "side 3"',
+    states: 4,
+    model:
+      'import { daDK } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const currentPage = () => {\n  tested = true;\n  result = daDK.components.MuiPagination.defaultProps.getItemAriaLabel("page", 3, true);\n  expected = "side 3";\n};\n\nexport const numberedPage = () => {\n  tested = true;\n  result = daDK.components.MuiPagination.defaultProps.getItemAriaLabel("page", 3, false);\n  expected = "Gå til side 3";\n};\n\nexport const nextPage = () => {\n  tested = true;\n  result = daDK.components.MuiPagination.defaultProps.getItemAriaLabel("next", 4, false);\n  expected = "Gå til den næste side";\n};\n\nexport const labelMatchesDanish = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/mui-material/src/locale/daDK.ts b/packages/mui-material/src/locale/daDK.ts\nindex 2266610..65e09b9 100644\n--- a/packages/mui-material/src/locale/daDK.ts\n+++ b/packages/mui-material/src/locale/daDK.ts\n@@ -55,7 +55,7 @@ export const daDK: Localization = {\n         'aria-label': 'Sideinddelings navigation',\n         getItemAriaLabel: (type, page, selected) => {\n           if (type === 'page') {\n-            return `${selected ? '' : 'Go to '}page ${page}`;\n+            return `${selected ? '' : 'Gå til '}side ${page}`;\n           }\n           if (type === 'first') {\n             return 'Gå til den første side';\n",
+  },
+  {
+    name: "n2words",
+    version: "6.4.0",
+    slug: "n2words-lithuanian-euro-count-precision",
+    file: "src/lt-LT.js",
+    line: 562,
+    project: "n2words",
+    title: "Lithuanian rounded the euro count before choosing the noun form",
+    summary:
+      "In `n2words/lt-LT`, `toCurrency(10000000000000001n)` returned `dešimt kvadrilijonų vienas eurų`. The final words should be `vienas euras`.",
+    example:
+      "A Lithuanian number lesson can illustrate agreement by adding one euro to a round power of ten. The package promises [full precision for BigInt inputs](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/README.md#L24-L28) and [accepts Lithuanian amounts below 10³⁰](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L154). The [CLDR rule for Lithuanian](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/plurals.xml#L180-L185) selects `one` for whole counts ending in 1 except those ending in 11. The [euro vocabulary](https://github.com/unicode-org/cldr/blob/release-48/common/main/lt.xml#L8101-L8107) therefore requires `euras`. The displayed numeral ends in one but the noun agrees with the preceding round amount.",
+    cause:
+      "The amount stays exact when spelling the number. The formatter then converts the entire BigInt to a Number, losing the final one before it selects the noun. The patch takes the remainder modulo 100 as a BigInt first. Those two digits determine every integer form.",
+    action: "largeCount()",
+    observation: "result",
+    actual:
+      "100,101,353,105,109,116,32,107,118,97,100,114,105,108,105,106,111,110,371,32,118,105,101,110,97,115,32,101,117,114,371",
+    expected:
+      "100,101,353,105,109,116,32,107,118,97,100,114,105,108,105,106,111,110,371,32,118,105,101,110,97,115,32,101,117,114,97,115",
+    invariant: "unitMatchesCount",
+    property:
+      "`largeCount` and `smallCount` call the Lithuanian `toCurrency` export with whole counts ending in 01 and 21. `unitMatchesCount` checks the complete spelling of each amount with singular `euras`. The model stores both strings as UTF-16 code units for a printable trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <largeCount>\n/\\ tested = TRUE\n/\\ result = "100,101,353,105,109,116,32,107,118,97,100,114,105,108,105,106,111,110,371,32,118,105,101,110,97,115,32,101,117,114,371"\n/\\ expected = "100,101,353,105,109,116,32,107,118,97,100,114,105,108,105,106,111,110,371,32,118,105,101,110,97,115,32,101,117,114,97,115"',
+    states: 3,
+    model:
+      'import { toCurrency } from "./package/src/lt-LT.js";\n\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const largeCount = () => {\n  tested = true;\n  result = codes(toCurrency(10000000000000001n));\n  expected = codes("dešimt kvadrilijonų vienas euras");\n};\n\nexport const smallCount = () => {\n  tested = true;\n  result = codes(toCurrency(21n));\n  expected = codes("dvidešimt vienas euras");\n};\n\nexport const unitMatchesCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lt-LT.js b/src/lt-LT.js\nindex b6b94d6..4a4df12 100644\n--- a/src/lt-LT.js\n+++ b/src/lt-LT.js\n@@ -559,7 +559,7 @@ function toCurrency(value, options) {\n   // Major-unit noun's own gender drives agreement — see docs/currency-vocab.md.\n   if (euros > 0n || cents === 0n) {\n     result += integerToWords(euros, majorGender)\n-    result += ' ' + pluralize(Number(euros), major)\n+    result += ' ' + pluralize(Number(euros % 100n), major)\n   }\n \n   // Minor-unit noun's own gender.\n",
+  },
+  {
+    name: "n2words",
+    version: "6.4.0",
+    slug: "n2words-romanian-twelve-lei",
+    file: "src/ro-RO.js",
+    line: 470,
+    project: "n2words",
+    title: "Romanian used the feminine form of twelve for lei",
+    summary:
+      "In `n2words/ro-RO`, `toCurrency(12)` returned `douăsprezece lei`. The currency noun takes masculine `doisprezece`.",
+    example:
+      "A receipt for 12 lei should read `doisprezece lei`. The [currency agreement rules](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/docs/currency-vocab.md#L251-L257) require the numeral to match the noun. The [Romanian vocabulary](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/utils/currency-vocab.js#L388-L397) marks both units masculine. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/rbnf/ro.xml#L102-L142) builds twelve from masculine `doi` or feminine `două` plus `sprezece`. The feminine form belongs before `mii` in [twelve thousand lei](https://dexonline.ro/article/6._C%C3%A2teva_norme_morfologice).",
+    cause:
+      "The currency formatter passed the gender to the ones lookup but left the separate teen lookup on its feminine default. The patch selects masculine teens in the final group counting lei and in the count of bani. It leaves the multipliers of thousands and millions alone.",
+    action: "twelveLei()",
+    observation: "result",
+    actual: "100,111,117,259,115,112,114,101,122,101,99,101,32,108,101,105",
+    expected: "100,111,105,115,112,114,101,122,101,99,101,32,108,101,105",
+    invariant: "agreesWithNoun",
+    property:
+      "`twelveLei` and `twelveThousand` call the Romanian `toCurrency` export. `agreesWithNoun` checks the complete amount in words, including the different form of twelve before thousands. The model stores both strings as UTF-16 code units for a printable trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveLei>\n/\\ tested = TRUE\n/\\ result = "100,111,117,259,115,112,114,101,122,101,99,101,32,108,101,105"\n/\\ expected = "100,111,105,115,112,114,101,122,101,99,101,32,108,101,105"',
+    states: 3,
+    model:
+      'import { toCurrency } from "./package/src/ro-RO.js";\n\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twelveLei = () => {\n  tested = true;\n  result = codes(toCurrency(12));\n  expected = codes("doisprezece lei");\n};\n\nexport const twelveThousand = () => {\n  tested = true;\n  result = codes(toCurrency(12000));\n  expected = codes("douăsprezece mii de lei");\n};\n\nexport const agreesWithNoun = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/ro-RO.js b/src/ro-RO.js\nindex 228eda8..0ee92c5 100644\n--- a/src/ro-RO.js\n+++ b/src/ro-RO.js\n@@ -154,18 +154,19 @@ function buildScalePhrase(segment, scaleIndex) {\n  * Converts a non-negative integer to Romanian words.\n  * @param {bigint} n - Non-negative integer to convert\n  * @param {string | {gender?: string}} gender - Gender for numbers ('feminine'/'masculine')\n+ * @param {boolean} [masculineTeens] - Use masculine teens before a masculine unit\n  * @returns {string} Romanian words\n  */\n-function integerToWords(n, gender) {\n+function integerToWords(n, gender, masculineTeens = false) {\n   if (n === 0n) return ZERO\n \n   // Fast path: numbers < 1000\n   if (n < 1000n) {\n     const feminine = gender === 'feminine'\n-    return spellUnder1000(Number(n), feminine)\n+    return spellUnder1000(Number(n), feminine, masculineTeens)\n   }\n \n-  return buildLargeNumberWords(n, gender)\n+  return buildLargeNumberWords(n, gender, masculineTeens)\n }\n \n /**\n@@ -173,9 +174,10 @@ function integerToWords(n, gender) {\n  * Uses BigInt division for faster segment extraction.\n  * @param {bigint} n - Number >= 1000\n  * @param {string | {gender?: string}} gender - Gender for numbers ('feminine'/'masculine')\n+ * @param {boolean} [masculineTeens] - Use masculine teens before a masculine unit\n  * @returns {string} Romanian words\n  */\n-function buildLargeNumberWords(n, gender) {\n+function buildLargeNumberWords(n, gender, masculineTeens = false) {\n   // Extract segments using BigInt division (faster than string slicing)\n   // Segments stored least-significant first (index 0 = ones, 1 = thousands, etc.)\n   const segmentValues = []\n@@ -196,7 +198,7 @@ function buildLargeNumberWords(n, gender) {\n     if (i === 0) {\n       // Units segment - use gender from options\n       const feminine = gender === 'feminine'\n-      segmentWords = spellUnder1000(segment, feminine)\n+      segmentWords = spellUnder1000(segment, feminine, masculineTeens)\n     }\n     else {\n       // Scale segment\n@@ -467,7 +469,7 @@ function toCurrency(value, options) {\n       parts.push('un ' + major[0])\n     }\n     else {\n-      const leuWord = integerToWords(dollars, majorGender)\n+      const leuWord = integerToWords(dollars, majorGender, majorGender === 'masculine')\n       // Romanian inserts \"de\" before the noun for the CLDR `other` category:\n       // count >= 20 whose last two digits are 00 or 20-99 — \"douăzeci de lei\",\n       // \"o sută de lei\", but \"o sută unu lei\" (101) and no \"de\" below 20. The\n@@ -493,7 +495,7 @@ function toCurrency(value, options) {\n       parts.push(banWord + ' de ' + minorForms[1])\n     }\n     else {\n-      const banWord = spellUnder100(centNum, minorFeminine)\n+      const banWord = spellUnder100(centNum, minorFeminine, !minorFeminine)\n       parts.push(banWord + ' ' + minorForms[1])\n     }\n   }\n",
+  },
+  {
+    name: "primelocale",
+    bundle: "browser",
+    version: "2.9.0",
+    slug: "primelocale-kazakh-missing-hour-unit",
+    file: "kk.json",
+    line: 104,
+    project: "PrimeLocale",
+    title: "PrimeLocale's Kazakh hour controls omitted the hour unit",
+    summary:
+      "`kk.nextHour` returned `Келесі уақыт` (next time) and `kk.prevHour` returned `Алдыңғы уақыт` (previous time). Both omitted `сағат` (hour).",
+    example:
+      "Someone adjusting an appointment from 09:15 to 10:15 needs to distinguish the hour control from its neighboring minute and second controls. PrimeLocale documents [separate labels for each unit](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L101-L119) and [public locale lookups](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L31-L50). [Issue #152](https://github.com/primefaces/primelocale/issues/152) supplied the original Kazakh text. In a [follow-up translation](https://github.com/primefaces/primelocale/issues/152#issuecomment-1956652506) the contributor distinguished `timeText` (Уақыт) from `hourText` (Сағат). [Unicode CLDR's Kazakh hour field](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/kk/dateFields.json#L555-L563) also gives `сағат`.",
+    cause:
+      "Both direction labels used the generic noun for time. The patch keeps the existing Kazakh directions and names the hour unit in both strings.",
+    action: "advanceHour()",
+    observation: "result",
+    actual: "1050,1077,1083,1077,1089,1110,32,1091,1072,1179,1099,1090",
+    expected: "1050,1077,1083,1077,1089,1110,32,1089,1072,1171,1072,1090",
+    invariant: "matchesClockStep",
+    property:
+      "`advanceHour` and `rewindHour` read the exported Kazakh hour labels. `advanceSecond` checks the separate seconds control. `matchesClockStep` compares the entire UTF-16 sequence of each label with the expected direction and unit.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <advanceHour>\n/\\ tested = TRUE\n/\\ result = "1050,1077,1083,1077,1089,1110,32,1091,1072,1179,1099,1090"\n/\\ expected = "1050,1077,1083,1077,1089,1110,32,1089,1072,1171,1072,1090"',
+    states: 4,
+    model:
+      'import { kk } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction codes(text: string) {\n  let output = "";\n  for (let i = 0; i < text.length; i++) {\n    output += (i === 0 ? "" : ",") + String(text.charCodeAt(i));\n  }\n  return output;\n}\n\nexport const advanceHour = () => {\n  tested = true;\n  result = codes(kk.nextHour);\n  expected = "1050,1077,1083,1077,1089,1110,32,1089,1072,1171,1072,1090";\n};\n\nexport const rewindHour = () => {\n  tested = true;\n  result = codes(kk.prevHour);\n  expected = "1040,1083,1076,1099,1187,1171,1099,32,1089,1072,1171,1072,1090";\n};\n\nexport const advanceSecond = () => {\n  tested = true;\n  result = codes(kk.nextSecond);\n  expected = "1050,1077,1083,1077,1089,1110,32,1089,1077,1082,1091,1085,1076";\n};\n\nexport const matchesClockStep = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/kk.json b/kk.json\nindex f6f2013..151fd81 100644\n--- a/kk.json\n+++ b/kk.json\n@@ -101,7 +101,7 @@\n       "Жел"\n     ],\n     "nextDecade": "Келесі онжылдық",\n-    "nextHour": "Келесі уақыт",\n+    "nextHour": "Келесі сағат",\n     "nextMinute": "Келесі минута",\n     "nextMonth": "Келесі ай",\n     "nextSecond": "Келесі секунд",\n@@ -115,7 +115,7 @@\n     "pending": "Күтілуде",\n     "pm": "Түстен кейін",\n     "prevDecade": "Алдыңғы онжылдық",\n-    "prevHour": "Алдыңғы уақыт",\n+    "prevHour": "Алдыңғы сағат",\n     "prevMinute": "Алдыңғы минута",\n     "prevMonth": "Алдыңғы ай",\n     "prevSecond": "Алдыңғы секунд ",\n',
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -261818,6 +262218,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_42,
   ...STUDIES_43,
   ...STUDIES_44,
+  ...STUDIES_45,
   {
     name: "iconv-lite",
     version: "0.7.3",
