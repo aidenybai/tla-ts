@@ -8148,7 +8148,15 @@ const compileStoredFragment = (
   const templates = natives.templates;
   let run = templates.get(templateKey);
   if (run === undefined) {
-    run = compileDirectRun(paramNames, source);
+    run = sharedDirectRuns.get(templateKey);
+    if (run === undefined) {
+      run = compileDirectRun(paramNames, source);
+      if (sharedDirectRuns.size >= MAX_SHARED_DIRECT_RUNS) {
+        const oldest = sharedDirectRuns.keys().next().value;
+        if (oldest !== undefined) sharedDirectRuns.delete(oldest);
+      }
+      sharedDirectRuns.set(templateKey, run);
+    }
     templates.set(templateKey, run);
   }
   return {
@@ -8294,6 +8302,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   return placeholder;
 };
 
+const MAX_SHARED_DIRECT_RUNS = 16384;
+const sharedDirectRuns = new Map<string, DirectRun>();
 const compileDirectRun: (args: string, body: string) => DirectRun = Object(Function);
 
 const compileFragment = (
@@ -8336,7 +8346,15 @@ const compileFragment = (
   const templates = natives.templates;
   let run = templates.get(templateKey);
   if (run === undefined) {
-    run = compileDirectRun(paramNames, source);
+    run = sharedDirectRuns.get(templateKey);
+    if (run === undefined) {
+      run = compileDirectRun(paramNames, source);
+      if (sharedDirectRuns.size >= MAX_SHARED_DIRECT_RUNS) {
+        const oldest = sharedDirectRuns.keys().next().value;
+        if (oldest !== undefined) sharedDirectRuns.delete(oldest);
+      }
+      sharedDirectRuns.set(templateKey, run);
+    }
     templates.set(templateKey, run);
   }
   return {

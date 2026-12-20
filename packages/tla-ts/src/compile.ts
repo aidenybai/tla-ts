@@ -22,6 +22,28 @@ export interface CompiledSpec {
   answerHost?: (key: Value) => string | undefined;
 }
 
+const acceptedCompiledSpecs = new WeakMap<
+  readonly PreparedModule[],
+  { readonly source: string; readonly config: string }
+>();
+
+export const markAcceptedCompiledSpec = (
+  preparedModules: readonly PreparedModule[],
+  source: string,
+  config: string,
+) => {
+  acceptedCompiledSpecs.set(preparedModules, { source, config });
+};
+
+export const isAcceptedCompiledSpec = (
+  preparedModules: readonly PreparedModule[],
+  source: unknown,
+  config: unknown,
+): boolean => {
+  const accepted = acceptedCompiledSpecs.get(preparedModules);
+  return accepted !== undefined && accepted.source === source && accepted.config === config;
+};
+
 let jsTlaRuntime: JsTlaRuntime | undefined;
 
 export const getJsTlaRuntime = async () => {

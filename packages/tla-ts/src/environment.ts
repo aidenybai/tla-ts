@@ -4353,7 +4353,7 @@ export const createEnvironment = (
   };
   let hasZeroArityOverride = false;
   for (const key of substitutions.keys()) {
-    if (getSubstitute(key) !== undefined) {
+    if (definitions.has(key) && getSubstitute(key) !== undefined) {
       hasZeroArityOverride = true;
       break;
     }
@@ -4423,15 +4423,24 @@ export const createEnvironment = (
         isImpureDefinition(definition, environment, "varying")
       ) {
         if (
-          isOverride ||
-          isInherited ||
-          definition.isRecursive ||
-          !isOwnModuleDefinition(definition)
+          isOverride &&
+          isDeferrableModule &&
+          hasShownExcept(definition, environment) === false &&
+          !isImpureDefinition(definition, environment, "varying")
         ) {
-          canOrderMultipleEager = false;
+          result.push({ definition, isOverride });
+        } else {
+          if (
+            isOverride ||
+            isInherited ||
+            definition.isRecursive ||
+            !isOwnModuleDefinition(definition)
+          ) {
+            canOrderMultipleEager = false;
+          }
+          eagerEntries.push({ definition, isOverride });
+          if (eagerEntries.length > 1 && !canOrderMultipleEager) return false;
         }
-        eagerEntries.push({ definition, isOverride });
-        if (eagerEntries.length > 1 && !canOrderMultipleEager) return false;
       } else {
         const defId = facts.ids.get(definition);
         if (defId !== undefined) deferredIds.push(defId);
@@ -4448,7 +4457,7 @@ export const createEnvironment = (
       if (definition === undefined) return true;
       return processEntry(key, definition, isOverride, isInherited);
     };
-    const isSkippingDeferredLayers = skippedOriginKeys === undefined && !hasZeroArityOverride;
+    const isSkippingDeferredLayers = skippedOriginKeys === undefined;
     let inheritedEagers: readonly StartupDefinition[] | undefined;
     if (visibleSymbols instanceof LayeredSymbols) {
       const upperOwns: Map<string, ModuleSymbol>[] = [];
@@ -4515,8 +4524,26 @@ export const createEnvironment = (
                 }
               }
             }
+            let hasMatchingOverride = false;
+            if (hasZeroArityOverride) {
+              const suffixLen = suffix.length;
+              for (const overrideKey of substitutions.keys()) {
+                if (overrideKey.endsWith(suffix)) {
+                  const shortName = overrideKey.slice(0, overrideKey.length - suffixLen);
+                  if (lazy.table.getIndex(shortName) !== -1) {
+                    hasMatchingOverride = true;
+                    break;
+                  }
+                }
+              }
+            }
             const preparedStartup = environment.preparedStartup;
-            if (isSkippingDeferredLayers && !hasMatchingConstant && isDeferrableLazy) {
+            if (
+              skippedOriginKeys === undefined &&
+              !hasMatchingConstant &&
+              !hasMatchingOverride &&
+              isDeferrableLazy
+            ) {
               const factIds = facts.ids;
               const factDefs = facts.definitions;
               const factTotal = factDefs.length;

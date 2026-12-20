@@ -1050,7 +1050,7 @@ const searchStates = (
     runtime.runWithStartupRandom(() =>
       getReplayFailure(environment, (tracing) => {
         const state = states[index];
-        const sourceState = stateWriter && getGraphState(state, depths[index]);
+        const sourceState = stateWriter && getStoredGraphState(index, state, depths[index]);
         const addReplayed = createReplayedStates(tracing);
         const addLiveSuccessor =
           search.properties.liveness.length > 0
@@ -1217,7 +1217,7 @@ const searchStates = (
               onSuccessors(successors);
             }
           },
-          getGraphState: (index, state) => getGraphState(state, depths[index] ?? 1),
+          getGraphState: (index, state) => getStoredGraphState(index, state, depths[index] ?? 1),
         },
         livenessDump?.createWriter,
         isStepTaken ? nextActions : undefined,
@@ -1236,6 +1236,8 @@ const searchStates = (
   const useLazyFingerprintLookup = liveness === undefined && options.natives !== undefined;
 
   const states: Value[][] = [];
+  const storedTlcFingerprints: (bigint | undefined)[] = [];
+  const canReuseStoredFingerprint = !search.isSymmetric && search.isViewPure;
   const fingerprintStates: Value[][] = [];
   const parents: number[] = [];
   const actions: (string | undefined)[] = [];
@@ -1655,6 +1657,23 @@ const searchStates = (
   });
   const getGraphState = (state: Value[], level: number) =>
     search.getGraphState(state, runtime.getFingerprint(state), level);
+  const getStoredGraphState = (
+    stateIndex: number,
+    state: Value[],
+    level: number,
+    fingerprintState?: Value[],
+  ) => {
+    if (!canReuseStoredFingerprint || stateIndex < 0) return getGraphState(state, level);
+    let fingerprint = storedTlcFingerprints[stateIndex];
+    if (fingerprint === undefined) {
+      fingerprint =
+        fingerprintState !== undefined
+          ? search.toTlcFingerprint(fingerprintState)
+          : runtime.getFingerprint(state);
+      storedTlcFingerprints[stateIndex] = fingerprint;
+    }
+    return search.getGraphState(state, fingerprint, level);
+  };
 
   const visitInitialState = (state: Value[]) => {
     runtime.generatedStates++;
@@ -1689,7 +1708,9 @@ const searchStates = (
       countDistinctState(1);
       runtime.queueSize++;
       liveness?.addInitialState(states.length, state);
-      stateWriter?.writeInitialState(getGraphState(state, 1));
+      stateWriter?.writeInitialState(
+        getStoredGraphState(states.length, state, 1, fingerprintState),
+      );
     }
     if (violatingStates) {
       search.forEachViolatedInvariant(state, (invariant) => {
@@ -1788,7 +1809,16 @@ const searchStates = (
     if (sourceState && found.isInModel) {
       stateWriter?.writeSuccessor(
         sourceState,
-        getGraphState(successor.state, depths[index] + 1),
+        found.existing !== -1
+          ? getStoredGraphState(found.existing, successor.state, depths[index] + 1)
+          : !found.isSeen
+            ? getStoredGraphState(
+                states.length,
+                successor.state,
+                depths[index] + 1,
+                found.fingerprintState,
+              )
+            : getGraphState(successor.state, depths[index] + 1),
         found.isSeen,
         action && getGraphAction(action),
       );
@@ -2362,7 +2392,7 @@ const searchStates = (
   };
   const addFailedLiveState = (index: number, liveSuccessors: LiveSuccessor[]): FailedLiveState => {
     if (liveness && stateWriter) {
-      stateWriter.writeStuttering(getGraphState(states[index], depths[index]));
+      stateWriter.writeStuttering(getStoredGraphState(index, states[index], depths[index]));
     }
     try {
       liveness?.addState(index, states[index], liveSuccessors);
