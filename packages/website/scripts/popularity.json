@@ -2342,5 +2342,45 @@
   "@antv/scale": {
     "downloads": 4582194,
     "stars": 60
+  },
+  "@stdlib/array-to-circular-iterator": {
+    "downloads": 278,
+    "stars": 2
+  },
+  "@stdlib/iter-pipeline-thunk": {
+    "downloads": 264,
+    "stars": 1
+  },
+  "@stdlib/array-to-iterator": {
+    "downloads": 2862,
+    "stars": 1
+  },
+  "@stdlib/array-base-dedupe": {
+    "downloads": 130,
+    "stars": 1
+  },
+  "@stdlib/iter-replicate-by": {
+    "downloads": 269,
+    "stars": 1
+  },
+  "@stdlib/iter-unitspace": {
+    "downloads": 222,
+    "stars": 2
+  },
+  "@stdlib/ndarray-base-remove-singleton-dimensions": {
+    "downloads": 205,
+    "stars": 1
+  },
+  "@stdlib/ndarray-base-expand-dimensions": {
+    "downloads": 219,
+    "stars": 1
+  },
+  "@stdlib/stats-incr-mmin": {
+    "downloads": 1263,
+    "stars": 1
+  },
+  "@stdlib/array-base-one-to": {
+    "downloads": 1470,
+    "stars": 1
   }
 }
