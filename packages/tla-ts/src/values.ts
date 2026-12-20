@@ -6122,6 +6122,12 @@ const someOpenedElement = (
       return someSubset(getSubsetBase(value), visit, value.cost?.node);
     }
   }
+  if (value.kind === "Interval") {
+    for (let element = value.low; element <= value.high; element++) {
+      if (visit(element)) return true;
+    }
+    return false;
+  }
   if (value.kind !== "SetOperation") return getUnboundedElements(value).some(visit);
   if (value.operator === "\\cup") {
     if (!isTlcEnumerable(value.left) || !isTlcEnumerable(value.right)) {

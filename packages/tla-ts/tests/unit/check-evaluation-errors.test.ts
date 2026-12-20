@@ -2066,6 +2066,34 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "Init ==\n    /\\ a \\in 1..2147483647\n    /\\ b \\in TRUE\nNext == UNCHANGED <<a, b>>",
+      [
+        "Line 5, column 5 to line 6, column 17 in M",
+        "Line 5, column 8 to line 5, column 26 in M",
+        "Line 6, column 8 to line 6, column 17 in M",
+      ],
+    ],
+    [
+      "Init == a = 0 /\\ b = 0\nNext == a' \\in 1..2147483647 /\\ b' \\in TRUE",
+      [
+        "Line 5, column 9 to line 5, column 43 in M",
+        "Line 5, column 9 to line 5, column 28 in M",
+        "Line 5, column 33 to line 5, column 43 in M",
+      ],
+    ],
+  ])(
+    "keeps the call stack of a step that draws from an interval past V8's array length, which TLC's IntervalValue#elements streams: %s",
+    async (definitions, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES a, b\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
   it("warns about a changed variable that a definition names under UNCHANGED at the name written there, as TLC's Tool#processUnchanged does", async () => {
     const warnings: string[] = [];
     await check({
