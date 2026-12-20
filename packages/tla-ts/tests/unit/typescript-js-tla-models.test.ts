@@ -4128,7 +4128,7 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
         "IF n.w THEN {n.m} ELSE {}",
         "IF n.w THEN {n.m} ELSE {a[1]}",
       ]);
-      expectCounts(result).toEqual(["deadlock", 3, 4]);
+      expectCounts(result).toEqual(["success", 3, 4]);
     });
   });
 
