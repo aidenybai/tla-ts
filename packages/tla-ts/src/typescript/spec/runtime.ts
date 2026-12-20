@@ -1339,7 +1339,7 @@ const STACK_DEFINITIONS = [
   ELSE IF O(s, owner.generator).slots.queue = <<>> THEN Empty
   ELSE Head(O(s, owner.generator).slots.queue).capability.promise`,
   `MayHaveAsyncFrames(s, p) ==
-  IF ~IsPromise(s, p) THEN FALSE ELSE
+  IF p = Empty \\/ ~IsPromise(s, p) THEN FALSE ELSE
   LET slots == O(s, p).slots IN
   IF slots.state # "pending" \\/ Len(slots.fulfillReactions) # 1 THEN FALSE ELSE
   LET reaction == slots.fulfillReactions[1] IN
