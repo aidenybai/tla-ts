@@ -645,6 +645,24 @@ export const isNonNegative = () => total >= 0;
     expect(spec.source).toContain("\nstep == count' = 10\n");
   });
 
+  it("reads a new object that a function built, after a write to the state", () => {
+    expect(
+      compileSource(
+        `interface Effect { status: "succeed" | "fail"; value: number }
+const succeed = (value: number): Effect => ({ status: "succeed", value });
+let items: number[] = [];
+let total = 0;
+export const step = (n: number) => {
+  const effect = succeed(n);
+  items.push(2);
+  total = effect.value;
+};
+export const ok = () => total >= 0;
+`,
+      ).source,
+    ).toContain("\n  IN  /\\ items' = Append(items, 2)\n      /\\ total' = effect.value\n");
+  });
+
   it("runs forEach as a loop, and a reduce of an array whose length is fixed", () => {
     const spec = compileSource(
       `let total = 0;
@@ -1063,6 +1081,11 @@ describe("the proof compiler tells what lies outside the provable subset", () =>
       "an exported function that takes a function",
       `${STATE}export const step = (f: (k: number) => number) => {\n  count = f(count);\n};\n${INVARIANT}`,
       "spec.ts:2:25 tla-ts can't prove a value of type a function",
+    ],
+    [
+      "a read after a write of the state object that a helper returned",
+      "interface Frame { value: number }\nlet stack: Frame[] = [{ value: 0 }];\nlet cont = 0;\nconst top = () => stack[0];\nexport const step = () => {\n  const frame = top();\n  stack[0].value = 5;\n  cont = frame.value;\n};\nexport const isSmall = () => cont < 10;\n",
+      "spec.ts:8:10 tla-ts can't prove a read of frame after a write to stack[].value, which may have changed the object it holds: read the state again",
     ],
     [
       "a Set of objects",

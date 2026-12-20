@@ -297,6 +297,19 @@ const formatKeys = (keys: readonly PathKey[]) =>
 const getShape = (name: string, keys: readonly PathKey[]) =>
   `${name}${keys.map((key) => (key.kind === "field" ? `.${key.name}` : "[]")).join("")}`;
 
+const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
+  const body = node.body;
+  if (body === undefined) return [undefined];
+  if (!ts.isBlock(body)) return [body];
+  const returned: (ts.Expression | undefined)[] = [];
+  const visit = (inner: ts.Node) => {
+    if (ts.isReturnStatement(inner)) returned.push(inner.expression);
+    if (!ts.isFunctionLike(inner)) ts.forEachChild(inner, visit);
+  };
+  ts.forEachChild(body, visit);
+  return returned;
+};
+
 const isWithin = (node: ts.Node, container: ts.Node) =>
   node.getSourceFile() === container.getSourceFile() &&
   node.pos >= container.pos &&
@@ -2037,6 +2050,23 @@ export const createTranslator = (module: ProofModule) => {
     );
   };
 
+  const isNewValue = (node: ts.Expression | undefined): boolean => {
+    if (node === undefined) return false;
+    const inner = skipOuter(node);
+    if (isPrimitiveType(getType(inner))) return true;
+    if (ts.isArrayLiteralExpression(inner)) {
+      return inner.elements.every((element) => !ts.isSpreadElement(element) && isNewValue(element));
+    }
+    return (
+      ts.isObjectLiteralExpression(inner) &&
+      inner.properties.every((property) =>
+        ts.isPropertyAssignment(property)
+          ? isNewValue(property.initializer)
+          : ts.isShorthandPropertyAssignment(property) && isPrimitiveType(getType(property.name)),
+      )
+    );
+  };
+
   const getReadShape = (node: ts.Expression, scope: Scope): string | undefined => {
     const inner = skipOuter(node);
     if (isPrimitiveType(getType(inner))) return undefined;
@@ -2094,7 +2124,11 @@ export const createTranslator = (module: ProofModule) => {
         ]);
       }
     }
-    return ANY_SHAPE;
+    const callable = ts.isCallExpression(inner) ? getCallable(inner.expression, scope) : undefined;
+    return callable !== undefined &&
+      getReturnedExpressions(getCallableNode(callable)).every(isNewValue)
+      ? undefined
+      : ANY_SHAPE;
   };
 
   const runValue = (
