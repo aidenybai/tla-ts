@@ -29,22 +29,23 @@ export const getIoDriverCode = (
   entries: number,
   limit: number,
 ) => `import { complete as ${IO_DRIVER.complete}, getLabels as ${IO_DRIVER.labels} } from ${JSON.stringify(IO_MODULE)};
-const $tlaTsIoRunning = [${Array.from({ length: entries }, () => "0").join(", ")}];
+const $tlaTsIoSlots = [${Array.from({ length: entries }, () => `[${Array.from({ length: limit }, () => "false").join(", ")}]`).join(", ")}];
 const $tlaTsIoReturns = [];
 const ${IO_DRIVER.start} = (index, entry, ...args) => {
-  if ($tlaTsIoRunning[index] === ${limit}) return false;
-  $tlaTsIoRunning[index] += 1;
+  const slot = $tlaTsIoSlots[index].indexOf(false);
+  if (slot === -1) return false;
+  $tlaTsIoSlots[index][slot] = true;
   entry(...args).then(
     (value) => {
-      $tlaTsIoRunning[index] -= 1;
-      $tlaTsIoReturns.push({ index, args, isRejected: false, value });
+      $tlaTsIoSlots[index][slot] = false;
+      $tlaTsIoReturns.push({ index, slot, args, isRejected: false, value });
     },
     (value) => {
-      $tlaTsIoRunning[index] -= 1;
-      $tlaTsIoReturns.push({ index, args, isRejected: true, value });
+      $tlaTsIoSlots[index][slot] = false;
+      $tlaTsIoReturns.push({ index, slot, args, isRejected: true, value });
     },
   );
-  return true;
+  return slot;
 };
 const ${IO_DRIVER.returned} = () => $tlaTsIoReturns.shift();`;
 
@@ -77,19 +78,20 @@ IoReturns(s, returns) ==
   LET f == Completed(ModelCall(s, N("${IO_DRIVER.returned}"), <<>>)) IN
   IF Val(f) = Undefined THEN [s |-> f.s, returns |-> returns] ELSE
   LET call == <<Shown(f.s, Val(Get(f.s, Val(f), SV("index"))), 0), Shown(f.s, Val(Get(f.s, Val(f), SV("args"))), 0)>>
+      slot == Shown(f.s, Val(Get(f.s, Val(f), SV("slot"))), 0)
       v == Get(f.s, Val(f), SV("value"))
       e == Abrupt(v.s, Completion("throw", Val(v), Empty))
   IN IF Val(Get(f.s, Val(f), SV("isRejected"))) = True
      THEN IF IoStops(e) THEN [fault |-> OutcomeText(e)]
-          ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), result |-> "throws " \o OutcomeText(e)]))
+          ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), slot |-> slot, result |-> "throws " \o OutcomeText(e)]))
      ELSE IF IsObject(Val(v)) THEN Assert(FALSE, "tla-ts can't compare what " \o IoCallText(call) \o " returns: it returns an object")
-     ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), result |-> "returns " \o IoValueText(Shown(v.s, Val(v), 0))]))
+     ELSE IoReturns(v.s, Append(returns, [call |-> IoCallText(call), slot |-> slot, result |-> "returns " \o IoValueText(Shown(v.s, Val(v), 0))]))
 IoSettled(r, started) ==
   IF IsExiting(r.s) THEN Assert(FALSE, "tla-ts can't check a service that calls process.exit")
   ELSE IF r.c.type = "throw" THEN Assert(FALSE, OutcomeText(r))
   ELSE LET d == IoReturns(r.s, <<>>) IN
   IF "fault" \in DOMAIN d THEN {[fault |-> d.fault, s |-> Empty, started |-> <<>>, returns |-> <<>>]}
-  ELSE IF d.s.written THEN {[fault |-> "", s |-> StepEnd(d.s), started |-> IF Val(r) = True THEN started ELSE <<>>, returns |-> d.returns]} ELSE {}
+  ELSE IF d.s.written THEN {[fault |-> "", s |-> StepEnd(d.s), started |-> IF started = <<>> \/ Val(r) = False THEN <<>> ELSE <<[call |-> started[1], slot |-> Shown(r.s, Val(r), 0)]>>, returns |-> d.returns]} ELSE {}
 IoLabels(s) == LET r == Completed(ModelCall(s, N("${IO_DRIVER.labels}"), <<>>)) IN Shown(r.s, Val(r), 0)
 IoComplete(a) == IoSettled(ModelCall(StepStart(a[1]), N("${IO_DRIVER.complete}"), <<IntV(a[2] - 1)>>), <<>>)
 IoStepped(o) == IF o.fault = "" THEN TRUE ELSE Assert(FALSE, o.fault)`);
@@ -104,7 +106,7 @@ IoSorted(seq) ==
 RECURSIVE IoRunning(_, _)
 IoRunning(running, returns) ==
   IF returns = <<>> THEN running ELSE
-  LET at == {i \in DOMAIN running : running[i] = Head(returns).call} IN
+  LET at == {i \in DOMAIN running : running[i] = [call |-> Head(returns).call, slot |-> Head(returns).slot]} IN
   IF at = {} THEN Assert(FALSE, "tla-ts can't tell which call returned: " \o Head(returns).call \o " changed its arguments as it ran")
   ELSE LET i == CHOOSE i \in at : TRUE IN IoRunning(SubSeq(running, 1, i - 1) \o SubSeq(running, i + 1, Len(running)), Tail(returns))
 IoCalls(previous, o) ==

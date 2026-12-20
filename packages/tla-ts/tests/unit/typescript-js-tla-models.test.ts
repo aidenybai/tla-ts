@@ -840,7 +840,7 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
     it("passes where cancel checks and writes in one request", async () => {
       expectCounts(
         await checkService(`await updateUnless(id, "cancelling", "completed");`),
-      ).toEqual(["success", 82, 372]);
+      ).toEqual(["success", 191, 885]);
     });
 
     it("starts at most the given number of calls of each function at once", async () => {
@@ -851,8 +851,56 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       ]);
       expectCounts(await checkService(racing, { calls: 2 })).toEqual([
         "invariant-violation",
-        86,
-        156,
+        118,
+        184,
+      ]);
+    });
+
+    it("tells apart concurrent calls with the same arguments", async () => {
+      const result = await checkRuns(`import { request } from "tla-ts:io";
+let stored = 0;
+let fetched: number | undefined;
+let isStaleServed = false;
+export const write = async () => {
+  stored = 1;
+};
+export const read = async () => {
+  if (fetched !== undefined && !isStaleServed) {
+    isStaleServed = true;
+    return fetched;
+  }
+  fetched = stored;
+  const fresh = await request("fetch", () => stored);
+  fetched = undefined;
+  isStaleServed = false;
+  return fresh;
+};
+`);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "Linearizable"]);
+      expect(
+        runScript<string[]>(`const runs = await import(${JSON.stringify(runsUrl)});
+const results = [];
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const complete = async (label) => {
+  io.complete(io.getLabels().indexOf(label));
+  await settle();
+};
+runs.read().then((value) => results.push(\`first read returns \${value}\`));
+runs.write().then(() => results.push("write returns"));
+await settle();
+runs.read().then((value) => results.push(\`second read returns \${value}\`));
+await settle();
+await complete("fetch");
+const alone = runs.read();
+await settle();
+await complete("fetch");
+results.push(\`a read alone returns \${await alone}\`);
+console.log(JSON.stringify(results));`),
+      ).toEqual([
+        "write returns",
+        "second read returns 0",
+        "first read returns 1",
+        "a read alone returns 1",
       ]);
     });
 

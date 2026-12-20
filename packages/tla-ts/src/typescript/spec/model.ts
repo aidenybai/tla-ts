@@ -2908,7 +2908,10 @@ const planModel = (
     ...(options.isService === true
       ? [
           { name: "openRequests", value: "IoLabels(s)" },
-          { name: "running", value: `${calls}.running` },
+          {
+            name: "running",
+            value: `IoSorted([i \\in DOMAIN ${calls}.running |-> ${calls}.running[i].call])`,
+          },
           {
             name: "returned",
             value: `[i \\in DOMAIN ${calls}.returned |-> ${calls}.returned[i].call \\o " " \\o ${calls}.returned[i].result]`,
