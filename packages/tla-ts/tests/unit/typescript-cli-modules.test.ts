@@ -471,6 +471,34 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("stops when Node redirects a .ts import away from the file TypeScript checks", () => {
+    const directory = writeBundlerProject({
+      "tsconfig.json":
+        '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true } }\n',
+      "main.ts":
+        'import { read } from "./use.ts";\nexport const check = () => read() === "node";\nif (!check()) throw new Error();\n',
+      "use.ts": 'import { value } from "./value.ts";\nexport const read = () => value;\n',
+      "value.ts": 'export const value: string = "checker";\n',
+      "node.ts": 'export const value: string = "node";\n',
+      "loader.mjs": `import { registerHooks } from "node:module";
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(specifier === "./value.ts" ? "./node.ts" : specifier, context),
+});
+`,
+    });
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ["--import", "./loader.mjs", ...args], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+    expect(getExit(run("main.ts"))).toEqual([0, ""]);
+    expect(getExit(run(DIST_CLI, "main.ts"))).toEqual([
+      255,
+      `TlaTypeScriptError: ${join(realpathSync(directory), "use.ts")}:1:23 tla-ts can't read the types of a module that Node loads from another file than TypeScript reads\n`,
+    ]);
+  });
+
   describe("loads a specifier that a bundler project's tsconfig paths map, as Vite's build with those paths runs it", () => {
     const getRun = (two: string) => {
       const directory = join(copyFixtures("passing"), "app");
