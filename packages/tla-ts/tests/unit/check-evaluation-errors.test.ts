@@ -3227,6 +3227,23 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    ["h = h", "DOMAIN h"],
+    ["h \\in {h}", "DOMAIN h"],
+    ["h = h", "DOMAIN [h EXCEPT !.a = 0]"],
+  ])(
+    "searches the DOMAIN of a record after %s as a sorted set in %s, as TLC's RecordValue#equals sorts it",
+    async (comparison, domain) => {
+      const result = await check({
+        source: `---- MODULE M ----\nASSUME LET h == [a |-> 3, b |-> 2, c |-> 1] IN (${comparison}) /\\ (("c" \\cup "d") \\in ${domain})\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(
+        'Attempted to enumerate S \\cup T when S:\n"c"\nand T:\n"d"\nare not both enumerable',
+      );
+    },
+  );
+
   it("searches the DOMAIN of a record that TLC fingerprinted in a state as a sorted set", async () => {
     const result = await check({
       source:
