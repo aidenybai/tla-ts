@@ -3179,6 +3179,39 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    [
+      "a defined record",
+      "h == [a |-> 3, b |-> 2, c |-> 1]\nASSUME",
+      'Attempted to enumerate S \\cup T when S:\n"c"\nand T:\n"d"\nare not both enumerable',
+    ],
+    [
+      "a LET record",
+      "ASSUME LET h == [a |-> 3, b |-> 2, c |-> 1] IN",
+      'Attempted to check equality of string "a" with non-string:\n"c" \\cup "d"',
+    ],
+  ])(
+    "searches the DOMAIN of %s as TLC's SetEnumValue#member does",
+    async (_name, prefix, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\n${prefix} ("c" \\cup "d") \\in DOMAIN h\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
+  it("searches the DOMAIN of a record that TLC fingerprinted in a state as a sorted set", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nVARIABLE h\nInit == h = [c |-> 3, a |-> 1, b |-> 2]\nNext == UNCHANGED h\nInv == ("c" \\cup "d") \\in DOMAIN h\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect(result.failure?.message).toContain(
+      'Attempted to enumerate S \\cup T when S:\n"c"\nand T:\n"d"\nare not both enumerable',
+    );
+  });
+
+  it.each([
     ["x /\\ TRUE", 255],
     ['Assert(FALSE, "a")', 14],
   ])(
