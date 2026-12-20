@@ -3243,5 +3243,50 @@
     "name": "vis-data",
     "repository": "https://github.com/visjs/vis-data.git",
     "commit": "63100c3d387b54c1ad64e4d3dbd795bc0af8d8bd"
+  },
+  {
+    "name": "arquero",
+    "repository": "https://github.com/uwdata/arquero.git",
+    "commit": "e8003b487ac362f5679ed130cb3a6597b684f903"
+  },
+  {
+    "name": "motion-dom",
+    "repository": "https://github.com/motiondivision/motion.git",
+    "commit": "98447b3b9c455f06ab9d3fbe3694f6ba55b2adeb"
+  },
+  {
+    "name": "motion-utils",
+    "repository": "https://github.com/motiondivision/motion.git",
+    "commit": "0b8435c46c2df9ce778405c86a4d04466a5f98e0"
+  },
+  {
+    "name": "parse-duration",
+    "repository": "https://github.com/jkroso/parse-duration.git",
+    "commit": "689a7f96a47c9844b8cc9eaa3d725c8a651ffcca"
+  },
+  {
+    "name": "parse-ms",
+    "repository": "https://github.com/sindresorhus/parse-ms.git",
+    "commit": "c065907a36031d0ec5eadd99d93d5a4caf48c376"
+  },
+  {
+    "name": "playcanvas",
+    "repository": "https://github.com/playcanvas/engine.git",
+    "commit": "ef8f7b4442b921b5dcb1a94cf230ddcb0b950bec"
+  },
+  {
+    "name": "@tonaljs/key",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "@tonaljs/voice-leading",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "wgpu-matrix",
+    "repository": "https://github.com/greggman/wgpu-matrix.git",
+    "commit": "3dba9013e3575c844c18a5bdb85981cd76c9a123"
   }
 ]
