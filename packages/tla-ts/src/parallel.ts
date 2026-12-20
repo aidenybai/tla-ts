@@ -180,31 +180,38 @@ export const checkWithClock = async (
       config.postconditions.length > 0 ||
       config.possible.length > 0 ||
       (attemptOptions.moduleOperators?.length ?? 0) > 0;
-    if (isSequential)
+    if (isSequential) {
+      if (transfer !== undefined) attemptOptions.onProgress?.({ kind: "one-worker" });
       return checkSequentially(
         { ...attemptOptions, config, ...createAttempt(hostKeys) },
         startedAt,
         clock,
       );
+    }
     return checkSequentially(
       { ...attemptOptions, config, ...createAttempt(hostKeys) },
       startedAt,
       clock,
       {
-        checkInParallel: (search, description) =>
-          search.spec.init === undefined ||
-          search.spec.next === undefined ||
-          search.properties.liveness.length > 0 ||
-          description.isNextOverlapping ||
-          search.isImpure()
-            ? undefined
-            : checkWithWorkers(
-                config,
-                attemptOptions,
-                createAttempt(hostKeys),
-                fallBack,
-                transfer.createStateEncoder,
-              ),
+        checkInParallel: (search, description) => {
+          if (
+            search.spec.init === undefined ||
+            search.spec.next === undefined ||
+            search.properties.liveness.length > 0 ||
+            description.isNextOverlapping ||
+            search.isImpure()
+          ) {
+            attemptOptions.onProgress?.({ kind: "one-worker" });
+            return undefined;
+          }
+          return checkWithWorkers(
+            config,
+            attemptOptions,
+            createAttempt(hostKeys),
+            fallBack,
+            transfer.createStateEncoder,
+          );
+        },
       },
     );
   };

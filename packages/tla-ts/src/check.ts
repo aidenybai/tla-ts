@@ -307,6 +307,7 @@ export type CheckProgress =
     }
   | { kind: "liveness-finished" }
   | { kind: "sequential-fallback"; string: string }
+  | { kind: "one-worker" }
   | EvaluationWarning
   | ViolationProgress
   | FailureProgress

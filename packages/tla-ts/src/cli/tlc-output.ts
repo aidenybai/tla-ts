@@ -379,6 +379,11 @@ export const printCheckProgress = (
         `Warning: the search ordered the string ${JSON.stringify(progress.string)} against another string it created, so tla-ts checks the model again with one worker. Workers don't agree on the order of strings the search creates.\n`,
       );
       return;
+    case "one-worker":
+      process.stderr.write(
+        "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
+      );
+      return;
     case "warning":
       print(progress.code, MESSAGE_LEVEL.warning, progress.text);
       return;
