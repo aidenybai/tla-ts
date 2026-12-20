@@ -1178,6 +1178,81 @@ export const isAbove = () => x > ${limit};
     });
   });
 
+  describe("merges the states of a loop that pauses at the same place on each iteration", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-paused-loop-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const generator = (bits: string) => `function* forever() {
+  while (true) yield 1;
+}
+const iterator = forever();
+let n = 0;
+let budget = 3;
+const advance = (times: number) => {
+  if (budget === 0) return;
+  budget -= 1;
+  for (let index = 0; index < times; index++) {
+    iterator.next();
+    n = 1 - n;
+  }
+};
+export const stepOnce = () => advance(1);
+export const stepThrice = () => advance(3);
+export const isBit = () => ${bits};
+`;
+    const awaiting = (bits: string) => `let resolveNext: (() => void) | undefined;
+let n = 0;
+let budget = 3;
+let isStarted = false;
+export const spin = async () => {
+  if (isStarted) return;
+  isStarted = true;
+  while (true) {
+    await new Promise<void>((resolve) => {
+      resolveNext = resolve;
+    });
+    n = 1 - n;
+  }
+};
+const wake = () => {
+  const resolve = resolveNext;
+  resolveNext = undefined;
+  resolve?.();
+};
+export const fireOnce = () => {
+  if (budget === 0) return;
+  budget -= 1;
+  wake();
+};
+export const fireThrice = async () => {
+  if (budget === 0) return;
+  budget -= 1;
+  for (let index = 0; index < 3; index++) {
+    wake();
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
+};
+export const isBit = () => ${bits};
+`;
+
+    it.each([
+      ["yield", generator, ["stepOnce", "stepThrice", "stepOnce"], 4],
+      ["await", awaiting, ["spin", "fireOnce", "fireThrice", "fireOnce"], 13],
+    ])("at %s", async (_value, getSource, steps, distinct) => {
+      const path = join(directory, "spec.ts");
+      writeFileSync(path, getSource("n === 0 || n === 1"));
+      expect(runStepsInNode(path, steps)).toEqual(
+        Array.from({ length: steps.length + 1 }, () => ({ isBit: true })),
+      );
+      const result = await checkModel(getSource("n === 0 || n === 1"));
+      expect([result.status, result.distinct]).toEqual(["deadlock", distinct]);
+      writeFileSync(path, getSource("n === 0"));
+      expect(runStepsInNode(path, steps).map((checks) => checks.isBit)).toContain(false);
+      expect((await checkModel(getSource("n === 0"))).name).toBe("isBit");
+    });
+  });
+
   it("stops at a step whose timers poll for a change that only a later call makes", async () => {
     const result = await checkModel(`let isReady = false;
 let got = 0;
