@@ -310,7 +310,190 @@ const getDurationKey = (value: unknown) => {
     : `<<"duration", <<${DURATION_FIELDS.map((field) => getUnitsOf(BigInt(Reflect.get(duration, field)).toString())).join(", ")}>>>>`;
 };
 
-const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
+interface FileLiterals {
+  readonly strings: readonly string[];
+  readonly arguments: readonly string[];
+  readonly numbers: readonly (readonly [string, number])[];
+  readonly bigints: readonly string[];
+  readonly times: readonly number[];
+  readonly temporals: readonly (readonly [string, object])[];
+  readonly durations: readonly (readonly [string, unknown])[];
+  readonly lists: readonly string[][];
+  readonly objects: readonly ts.ObjectLiteralExpression[];
+  readonly locales: readonly (readonly [string, readonly (string | string[] | undefined)[]])[];
+  readonly openLocales: readonly string[];
+  readonly subclasses: readonly (readonly [string, string])[];
+  readonly prefixes: readonly string[];
+  readonly hasBigIntWord: boolean;
+  readonly hasSupportedValuesOf: boolean;
+}
+
+export interface IntlSourceInput {
+  readonly cacheKey?: string;
+  readonly getSourceFile: () => ts.SourceFile;
+}
+
+const MAX_FILE_LITERALS_CACHE = 256;
+const fileLiteralsCache = new Map<string, FileLiterals>();
+
+const extractFileLiterals = (sourceFile: ts.SourceFile): FileLiterals => {
+  const strings = new Set<string>();
+  const args = new Set<string>();
+  const numbers = new Map<string, number>();
+  const bigints = new Set<string>();
+  const times = new Set<number>();
+  const temporals = new Map<string, object>();
+  const durations = new Map<string, unknown>();
+  const lists: string[][] = [];
+  const objects: ts.ObjectLiteralExpression[] = [];
+  const locales = new Map<string, (string | string[] | undefined)[]>();
+  const openLocales = new Set<string>();
+  const subclasses = new Map<string, string>();
+  const prefixes: string[] = [];
+  const visit = (node: ts.Node) => {
+    if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && node.name !== undefined) {
+      const base = node.heritageClauses?.[0]?.types[0]?.expression;
+      if (base !== undefined && ts.isPropertyAccessExpression(base)) {
+        subclasses.set(node.name.text, base.name.text);
+      }
+    }
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      strings.add(node.text);
+      const duration = getDurationKey(node.text);
+      if (duration !== undefined) durations.set(duration, node.text);
+      if (
+        ts.isArrayLiteralExpression(node.parent) ||
+        (ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) ||
+        ((ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
+          node.parent.arguments?.includes(node))
+      ) {
+        args.add(node.text);
+      }
+    } else if (
+      ts.isNumericLiteral(node) ||
+      ts.isBinaryExpression(node) ||
+      ts.isPropertyAccessExpression(node)
+    ) {
+      const folded = ts.isNumericLiteral(node)
+        ? getNumber(node.text)
+        : getLiteralValue(node)?.value;
+      if (typeof folded === "string") strings.add(folded);
+      for (const value of typeof folded === "number" ? [folded, -folded] : []) {
+        numbers.set(getNumberKey(value), value);
+      }
+    } else if (ts.isBigIntLiteral(node)) {
+      const digits = BigInt(node.text.slice(0, -1).replaceAll("_", ""));
+      bigints.add(digits.toString());
+      bigints.add((-digits).toString());
+    } else if (ts.isObjectLiteralExpression(node)) {
+      objects.push(node);
+      const object = getTemporal(node);
+      const duration = object === undefined ? undefined : getDurationKey(object.value);
+      if (duration !== undefined) durations.set(duration, object?.value);
+    } else if (ts.isArrayLiteralExpression(node)) {
+      const list = getStringList(node);
+      if (list !== undefined) lists.push(list);
+    }
+    if (
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+      node.text.length <= 8
+    ) {
+      lists.push([...node.text]);
+    }
+    if (ts.isNewExpression(node) || ts.isCallExpression(node)) {
+      const name = getCalleeName(node);
+      const values = (node.arguments ?? []).map((argument) => getLiteralValue(argument));
+      const isDate = ts.isNewExpression(node) ? name === "Date" : name === "UTC";
+      if (
+        isDate &&
+        values.length > 0 &&
+        values.every((value) => value !== undefined && value.value !== undefined)
+      ) {
+        const dateArgs = values.map((value) => value?.value);
+        const time = attempt((): number =>
+          ts.isNewExpression(node)
+            ? Reflect.construct(Date, dateArgs).getTime()
+            : Reflect.apply(Date.UTC, Date, dateArgs),
+        );
+        if (time !== undefined) times.add(time);
+      }
+      const localeArg = node.arguments?.[name === "localeCompare" ? 1 : 0];
+      const named = locales.get(name) ?? [];
+      locales.set(name, named);
+      const temporal = getTemporal(node);
+      const duration = temporal === undefined ? undefined : getDurationKey(temporal.value);
+      if (duration !== undefined) durations.set(duration, temporal?.value);
+      const key = temporal === undefined ? undefined : getTemporalKey(temporal.value);
+      if (key !== undefined && typeof temporal?.value === "object" && temporal.value !== null)
+        temporals.set(key, temporal.value);
+      const literal = localeArg === undefined ? { value: undefined } : getLiteralValue(localeArg);
+      const list = localeArg === undefined ? undefined : getStringList(localeArg);
+      if (
+        literal !== undefined &&
+        (literal.value === undefined || typeof literal.value === "string")
+      ) {
+        named.push(literal.value);
+      } else if (list !== undefined) named.push(list);
+      else openLocales.add(name);
+    }
+    const prefix =
+      ts.isTemplateExpression(node) &&
+      node.templateSpans.length === 1 &&
+      node.templateSpans[0].literal.text === ""
+        ? node.head.text
+        : ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+            (ts.isStringLiteral(node.left) || ts.isNoSubstitutionTemplateLiteral(node.left)) &&
+            getLiteralValue(node.right) === undefined
+          ? node.left.text
+          : undefined;
+    if (prefix !== undefined && /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*-$/.test(prefix)) {
+      prefixes.push(prefix);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return {
+    strings: [...strings],
+    arguments: [...args],
+    numbers: [...numbers],
+    bigints: [...bigints],
+    times: [...times],
+    temporals: [...temporals],
+    durations: [...durations],
+    lists,
+    objects,
+    locales: [...locales],
+    openLocales: [...openLocales],
+    subclasses: [...subclasses],
+    prefixes,
+    hasBigIntWord: /\bBig(?:Int\(|Int64Array|Uint64Array)/.test(sourceFile.text),
+    hasSupportedValuesOf: /\bsupportedValuesOf\b/.test(sourceFile.text),
+  };
+};
+
+const getCachedFileLiterals = (input: IntlSourceInput): FileLiterals => {
+  const key = input.cacheKey;
+  if (key !== undefined) {
+    const cached = fileLiteralsCache.get(key);
+    if (cached !== undefined) {
+      fileLiteralsCache.delete(key);
+      fileLiteralsCache.set(key, cached);
+      return cached;
+    }
+  }
+  const extracted = extractFileLiterals(input.getSourceFile());
+  if (key !== undefined) {
+    if (fileLiteralsCache.size >= MAX_FILE_LITERALS_CACHE) {
+      const oldest = fileLiteralsCache.keys().next().value;
+      if (oldest !== undefined) fileLiteralsCache.delete(oldest);
+    }
+    fileLiteralsCache.set(key, extracted);
+  }
+  return extracted;
+};
+
+const getLiteralsFromInputs = (inputs: readonly IntlSourceInput[]) => {
   const literals: Literals = {
     strings: new Set(),
     arguments: new Set(),
@@ -330,123 +513,54 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
   };
   const subclasses = new Map<string, string>();
   const prefixes: string[] = [];
-  const visit = (node: ts.Node) => {
-    if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && node.name !== undefined) {
-      const base = node.heritageClauses?.[0]?.types[0]?.expression;
-      if (base !== undefined && ts.isPropertyAccessExpression(base)) {
-        subclasses.set(node.name.text, base.name.text);
+  let hasBigIntWord = false;
+  let hasSupportedValuesOf = false;
+  for (let i = 0; i < inputs.length; i++) {
+    const part = getCachedFileLiterals(inputs[i]);
+    for (let j = 0; j < part.strings.length; j++) literals.strings.add(part.strings[j]);
+    for (let j = 0; j < part.arguments.length; j++) literals.arguments.add(part.arguments[j]);
+    for (let j = 0; j < part.numbers.length; j++) {
+      literals.numbers.set(part.numbers[j][0], part.numbers[j][1]);
+    }
+    for (let j = 0; j < part.bigints.length; j++) literals.bigints.add(part.bigints[j]);
+    for (let j = 0; j < part.times.length; j++) literals.times.add(part.times[j]);
+    for (let j = 0; j < part.temporals.length; j++) {
+      literals.temporals.set(part.temporals[j][0], part.temporals[j][1]);
+    }
+    for (let j = 0; j < part.durations.length; j++) {
+      literals.durations.set(part.durations[j][0], part.durations[j][1]);
+    }
+    for (let j = 0; j < part.lists.length; j++) literals.lists.push(part.lists[j]);
+    for (let j = 0; j < part.objects.length; j++) literals.objects.push(part.objects[j]);
+    for (let j = 0; j < part.locales.length; j++) {
+      const [name, entries] = part.locales[j];
+      let target = literals.locales.get(name);
+      if (target === undefined) {
+        target = [undefined];
+        literals.locales.set(name, target);
       }
+      for (let k = 0; k < entries.length; k++) target.push(entries[k]);
     }
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      literals.strings.add(node.text);
-      const duration = getDurationKey(node.text);
-      if (duration !== undefined) literals.durations.set(duration, node.text);
-      if (
-        ts.isArrayLiteralExpression(node.parent) ||
-        (ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node) ||
-        ((ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
-          node.parent.arguments?.includes(node))
-      ) {
-        literals.arguments.add(node.text);
-      }
-    } else if (
-      ts.isNumericLiteral(node) ||
-      ts.isBinaryExpression(node) ||
-      ts.isPropertyAccessExpression(node)
-    ) {
-      const folded = ts.isNumericLiteral(node)
-        ? getNumber(node.text)
-        : getLiteralValue(node)?.value;
-      if (typeof folded === "string") literals.strings.add(folded);
-      for (const value of typeof folded === "number" ? [folded, -folded] : []) {
-        literals.numbers.set(getNumberKey(value), value);
-      }
-    } else if (ts.isBigIntLiteral(node)) {
-      const digits = BigInt(node.text.slice(0, -1).replaceAll("_", ""));
-      literals.bigints.add(digits.toString());
-      literals.bigints.add((-digits).toString());
-    } else if (ts.isObjectLiteralExpression(node)) {
-      literals.objects.push(node);
-      const object = getTemporal(node);
-      const duration = object === undefined ? undefined : getDurationKey(object.value);
-      if (duration !== undefined) literals.durations.set(duration, object?.value);
-    } else if (ts.isArrayLiteralExpression(node)) {
-      const list = getStringList(node);
-      if (list !== undefined) literals.lists.push(list);
+    for (let j = 0; j < part.openLocales.length; j++) literals.openLocales.add(part.openLocales[j]);
+    for (let j = 0; j < part.subclasses.length; j++) {
+      subclasses.set(part.subclasses[j][0], part.subclasses[j][1]);
     }
-    if (
-      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
-      node.text.length <= 8
-    ) {
-      literals.lists.push([...node.text]);
-    }
-    if (ts.isNewExpression(node) || ts.isCallExpression(node)) {
-      const name = getCalleeName(node);
-      const values = (node.arguments ?? []).map((argument) => getLiteralValue(argument));
-      const isDate = ts.isNewExpression(node) ? name === "Date" : name === "UTC";
-      if (
-        isDate &&
-        values.length > 0 &&
-        values.every((value) => value !== undefined && value.value !== undefined)
-      ) {
-        const args = values.map((value) => value?.value);
-        const time = attempt((): number =>
-          ts.isNewExpression(node)
-            ? Reflect.construct(Date, args).getTime()
-            : Reflect.apply(Date.UTC, Date, args),
-        );
-        if (time !== undefined) literals.times.add(time);
-      }
-      const locales = node.arguments?.[name === "localeCompare" ? 1 : 0];
-      const named = literals.locales.get(name) ?? [undefined];
-      literals.locales.set(name, named);
-      const temporal = getTemporal(node);
-      const duration = temporal === undefined ? undefined : getDurationKey(temporal.value);
-      if (duration !== undefined) literals.durations.set(duration, temporal?.value);
-      const key = temporal === undefined ? undefined : getTemporalKey(temporal.value);
-      if (key !== undefined && typeof temporal?.value === "object" && temporal.value !== null)
-        literals.temporals.set(key, temporal.value);
-      const literal = locales === undefined ? { value: undefined } : getLiteralValue(locales);
-      const list = locales === undefined ? undefined : getStringList(locales);
-      if (
-        literal !== undefined &&
-        (literal.value === undefined || typeof literal.value === "string")
-      ) {
-        named.push(literal.value);
-      } else if (list !== undefined) named.push(list);
-      else literals.openLocales.add(name);
-    }
-    const prefix =
-      ts.isTemplateExpression(node) &&
-      node.templateSpans.length === 1 &&
-      node.templateSpans[0].literal.text === ""
-        ? node.head.text
-        : ts.isBinaryExpression(node) &&
-            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
-            (ts.isStringLiteral(node.left) || ts.isNoSubstitutionTemplateLiteral(node.left)) &&
-            getLiteralValue(node.right) === undefined
-          ? node.left.text
-          : undefined;
-    if (prefix !== undefined && /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*-$/.test(prefix)) {
-      prefixes.push(prefix);
-    }
-    ts.forEachChild(node, visit);
-  };
-  for (const sourceFile of sourceFiles) visit(sourceFile);
+    for (let j = 0; j < part.prefixes.length; j++) prefixes.push(part.prefixes[j]);
+    if (part.hasBigIntWord) hasBigIntWord = true;
+    if (part.hasSupportedValuesOf) hasSupportedValuesOf = true;
+  }
   const subtags = [...literals.strings].filter((text) =>
     /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text),
   );
   for (const prefix of prefixes) {
     for (const subtag of subtags) literals.tags.add(prefix + subtag);
   }
-  if (
-    sourceFiles.some((sourceFile) => /\bBig(?:Int\(|Int64Array|Uint64Array)/.test(sourceFile.text))
-  ) {
+  if (hasBigIntWord) {
     for (const value of literals.numbers.values()) {
       if (Number.isSafeInteger(value)) literals.bigints.add(BigInt(value).toString());
     }
   }
-  if (sourceFiles.some((sourceFile) => /\bsupportedValuesOf\b/.test(sourceFile.text))) {
+  if (hasSupportedValuesOf) {
     for (const key of [
       "calendar",
       "collation",
@@ -473,6 +587,9 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
   }
   return literals;
 };
+
+const getLiterals = (sourceFiles: readonly ts.SourceFile[]) =>
+  getLiteralsFromInputs(sourceFiles.map((sourceFile) => ({ getSourceFile: () => sourceFile })));
 
 const getBags = (service: Pick<Service, "name" | "options" | "callers">, literals: Literals) => {
   const candidates = [
@@ -723,7 +840,7 @@ const SERVICES: Service[] = [
         for (const value of values) {
           methods.set(
             `"formatToParts", <<${value.key}>>`,
-            getParts(format.formatToParts(value.value)),
+            getCachedFormatToParts(format, value.key, value.value),
           );
         }
       }
@@ -797,24 +914,21 @@ const SERVICES: Service[] = [
       const strings = [...literals.arguments].filter((text) => text.length <= 40);
       if (strings.length > most || strings.length ** 2 > MOST_COMPARES) return undefined;
       const count = strings.length;
-      const signs = new Int8Array(count * count);
-      const ranks = strings.map((left, leftIndex) => {
-        let rank = 0;
-        for (let rightIndex = 0; rightIndex < count; rightIndex++) {
-          const sign = Math.sign(collator.compare(left, strings[rightIndex]));
-          signs[leftIndex * count + rightIndex] = sign;
-          if (sign > 0) rank += 1;
+      const order = Array.from({ length: count }, (_unused, index) => index);
+      order.sort((left, right) => collator.compare(strings[left], strings[right]));
+      const ranks = new Int32Array(count);
+      let rank = 0;
+      for (let pos = 0; pos < count; pos++) {
+        if (pos > 0) {
+          const comparison = collator.compare(strings[order[pos]], strings[order[pos - 1]]);
+          if (comparison < 0) return undefined;
+          if (comparison > 0) rank = pos;
         }
-        return rank;
-      });
-      const isConsistent = signs.every(
-        (sign, index) =>
-          sign === Math.sign(ranks[Math.floor(index / count)] - ranks[index % count]),
-      );
-      if (!isConsistent) return undefined;
-      for (const [index, text] of strings.entries()) {
+        ranks[order[pos]] = rank;
+      }
+      for (let index = 0; index < count; index++) {
         methods.set(
-          `"rank", <<${getUnitsOf(text)}>>`,
+          `"rank", <<${getUnitsOf(strings[index])}>>`,
           `[found |-> "rank", rank |-> ${ranks[index]}]`,
         );
       }
@@ -1665,8 +1779,66 @@ export const getIntlAnswer = (key: Value, timeZone: string) => {
   return found !== undefined && isKey(found.key) ? found.answer : undefined;
 };
 
+const MAX_CURRENCY_DIGITS_CACHE = 2048;
+const currencyDigitsCache = new Map<string, number>();
+
+const getCurrencyDigits = (code: string): number => {
+  const upper = code.toUpperCase();
+  const cached = currencyDigitsCache.get(upper);
+  if (cached !== undefined) return cached;
+  const digits =
+    new Intl.NumberFormat("en", { style: "currency", currency: upper }).resolvedOptions()
+      .maximumFractionDigits ?? 2;
+  if (currencyDigitsCache.size < MAX_CURRENCY_DIGITS_CACHE) {
+    currencyDigitsCache.set(upper, digits);
+  }
+  return digits;
+};
+
+const MAX_SUPPORTED_LOCALE_CACHE = 512;
+const unsupportedLocaleCache = new Map<string, boolean>();
+
+interface CachedConstructedService {
+  readonly kind: "object" | "error";
+  readonly object?: object;
+  readonly read?: string;
+  readonly resolvedEntry?: string;
+  readonly errorName?: string;
+}
+
+const MAX_CONSTRUCTED_SERVICE_CACHE = 512;
+const constructedServiceCache = new Map<string, CachedConstructedService>();
+const formatToPartsCache = new WeakMap<object, Map<string, string | undefined>>();
+
+const getCachedFormatToParts = (format: RangeFormat, key: string, value: unknown) => {
+  let cache = formatToPartsCache.get(format);
+  if (cache === undefined) {
+    cache = new Map();
+    formatToPartsCache.set(format, cache);
+  }
+  if (cache.has(key)) return cache.get(key);
+  const result = getParts(format.formatToParts(value));
+  if (cache.size < 2048) cache.set(key, result);
+  return result;
+};
+
+const getBagCacheKey = (bag: Record<string, unknown>): string => {
+  const keys = Object.keys(bag);
+  if (keys.length === 0) return "";
+  let out = "";
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const v = bag[k];
+    out += `${k}=${typeof v}:${String(v)}\0`;
+  }
+  return out;
+};
+
 export const getHostIntl = (
-  sourceFiles: readonly ts.SourceFile[] | (() => readonly ts.SourceFile[]),
+  sourceFiles:
+    | readonly ts.SourceFile[]
+    | (() => readonly ts.SourceFile[])
+    | readonly IntlSourceInput[],
   words: ReadonlySet<string>,
   learned: readonly Value[],
   timeZone: string,
@@ -1683,24 +1855,24 @@ export const getHostIntl = (
     "toLocaleTimeString",
   ].some((word) => words.has(word));
   const isLocaleRead = ["Intl", "toLocaleString", "localeCompare"].some((word) => words.has(word));
-  const literals = getLiterals(
+  const literals =
     services.length === 0 && !isNamed && !isLocaleRead
-      ? []
+      ? getLiterals([])
       : typeof sourceFiles === "function"
-        ? sourceFiles()
-        : sourceFiles,
-  );
+        ? getLiterals(sourceFiles())
+        : sourceFiles.length > 0 && "getSourceFile" in sourceFiles[0]
+          ? getLiteralsFromInputs(sourceFiles as readonly IntlSourceInput[])
+          : getLiterals(sourceFiles as readonly ts.SourceFile[]);
   const defaultLocales = new Map<string, Set<string>>();
+  const hostTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   for (const service of services) {
     if (service.name === "NumberFormat") {
       for (const text of literals.strings) {
         if (!/^[A-Za-z]{3}$/.test(text)) continue;
-        const digits = new Intl.NumberFormat("en", {
-          style: "currency",
-          currency: text,
-        }).resolvedOptions().maximumFractionDigits;
+        const upper = text.toUpperCase();
+        const digits = getCurrencyDigits(upper);
         entries.set(
-          `<<"currencyDigits", ${getUnitsOf(text.toUpperCase())}>>`,
+          `<<"currencyDigits", ${getUnitsOf(upper)}>>`,
           `[found |-> "digits", digits |-> ${digits}]`,
         );
       }
@@ -1710,23 +1882,32 @@ export const getHostIntl = (
     const bags = getBags(service, literals);
     const isResolving = RESOLVING.has(service.name);
     const reads = bags.map((bag) => (isResolving ? undefined : getRead(service, bag)));
+    const bagKeys = bags.map(getBagCacheKey);
     for (const locales of getLocaleCandidates(service, literals)) {
       const requested = getCanonical(locales);
       if (requested === undefined) continue;
       const units = requested.map(getUnitsOf).join(", ");
+      const requestedKey = requested.join(",");
       // V8 resolves locales that neither matcher supports to its default, as it resolves none.
-      if (
-        requested.length > 0 &&
-        ["best fit", "lookup"].every(
-          (localeMatcher) =>
-            Constructor.supportedLocalesOf(locales, { localeMatcher }).length === 0,
-        )
-      ) {
-        defaultLocales.set(
-          service.name,
-          (defaultLocales.get(service.name) ?? new Set()).add(`<<${units}>>`),
-        );
-        continue;
+      if (requested.length > 0) {
+        const supportKey = `${service.name}\0${requestedKey}`;
+        let isUnsupported = unsupportedLocaleCache.get(supportKey);
+        if (isUnsupported === undefined) {
+          isUnsupported = ["best fit", "lookup"].every(
+            (localeMatcher) =>
+              Constructor.supportedLocalesOf(locales, { localeMatcher }).length === 0,
+          );
+          if (unsupportedLocaleCache.size < MAX_SUPPORTED_LOCALE_CACHE) {
+            unsupportedLocaleCache.set(supportKey, isUnsupported);
+          }
+        }
+        if (isUnsupported) {
+          defaultLocales.set(
+            service.name,
+            (defaultLocales.get(service.name) ?? new Set()).add(`<<${units}>>`),
+          );
+          continue;
+        }
       }
       for (const [position, bag] of bags.entries()) {
         if (
@@ -1735,25 +1916,58 @@ export const getHostIntl = (
         ) {
           continue;
         }
-        const object = (() => {
+        const constructKey = `${hostTimeZone}\0${service.name}\0${requestedKey}\0${bagKeys[position]}`;
+        let cachedConstruct = constructedServiceCache.get(constructKey);
+        if (cachedConstruct === undefined) {
+          let object: LocaleInformation | undefined;
+          let errorName: string | undefined;
           try {
-            return new Constructor(locales, bag);
+            object = new Constructor(locales, bag);
           } catch (error) {
-            if (service.name === "DurationFormat") {
-              entries.set(
-                `<<"${service.name}", <<<<${units}>>, ${service.getConfig(bag, {})}>>, "construct", <<>>>>`,
-                `[found |-> "error", error |-> "${error instanceof Error ? error.name : "Error"}"]`,
-              );
-            }
-            return undefined;
+            errorName = error instanceof Error ? error.name : "Error";
           }
-        })();
-        if (object === undefined) continue;
-        const resolved = { ...object.resolvedOptions() };
-        const pairs = Object.entries(resolved).map((entry) => [entry[0], getJsTlaValue(entry[1])]);
-        if (pairs.some((pair) => pair[1] === undefined)) continue;
-        const read = isResolving ? service.getConfig(bag, resolved) : reads[position];
-        if (read === undefined) continue;
+          if (object === undefined) {
+            cachedConstruct = { kind: "error", errorName };
+          } else {
+            const resolved = { ...object.resolvedOptions() };
+            const pairs = Object.entries(resolved).map((entry) => [
+              entry[0],
+              getJsTlaValue(entry[1]),
+            ]);
+            const read = pairs.some((pair) => pair[1] === undefined)
+              ? undefined
+              : isResolving
+                ? service.getConfig(bag, resolved)
+                : reads[position];
+            cachedConstruct = {
+              kind: "object",
+              object,
+              read,
+              resolvedEntry:
+                read === undefined
+                  ? undefined
+                  : `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`,
+            };
+          }
+          if (constructedServiceCache.size >= MAX_CONSTRUCTED_SERVICE_CACHE) {
+            const oldest = constructedServiceCache.keys().next().value;
+            if (oldest !== undefined) constructedServiceCache.delete(oldest);
+          }
+          constructedServiceCache.set(constructKey, cachedConstruct);
+        }
+        if (cachedConstruct.kind === "error") {
+          if (service.name === "DurationFormat") {
+            entries.set(
+              `<<"${service.name}", <<<<${units}>>, ${service.getConfig(bag, {})}>>, "construct", <<>>>>`,
+              `[found |-> "error", error |-> "${cachedConstruct.errorName ?? "Error"}"]`,
+            );
+          }
+          continue;
+        }
+        const read = cachedConstruct.read;
+        const resolvedEntry = cachedConstruct.resolvedEntry;
+        const object = cachedConstruct.object;
+        if (read === undefined || resolvedEntry === undefined || object === undefined) continue;
         const config = `<<<<${units}>>, ${read}>>`;
         if (configs.has(config)) continue;
         configs.set(config, object);
@@ -1763,15 +1977,10 @@ export const getHostIntl = (
             `[found |-> "value", value |-> True]`,
           );
         }
-        entries.set(
-          `<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`,
-          `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`,
-        );
+        entries.set(`<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`, resolvedEntry);
       }
     }
-    const isAnswering =
-      service.name !== "DateTimeFormat" ||
-      new Intl.DateTimeFormat().resolvedOptions().timeZone === "UTC";
+    const isAnswering = service.name !== "DateTimeFormat" || hostTimeZone === "UTC";
     for (const [config, object] of isAnswering ? configs : []) {
       if (entries.size >= MOST_ENTRIES) break;
       const answers = service.getMethods(object, literals, words, MOST_ENTRIES - entries.size);

@@ -25,6 +25,11 @@ const NPM_CORPUS_PATHS = new Set([
   "packages/conformance/scripts/npm-report.ts",
   "packages/conformance/scripts/fetch-npm.ts",
 ]);
+const NPM_STUDY_PATHS = new Set([
+  "packages/conformance/npm-studies.ts",
+  "packages/conformance/fuzz-studies.ts",
+  "packages/conformance/npm-extra-repositories.json",
+]);
 const TLA_TS_HOST_PATHS = new Set([
   "packages/conformance/baselines/tla-ts.json",
   "packages/conformance/scripts/tla-ts-backend.ts",
@@ -117,6 +122,7 @@ const getEffects = (path: string): Effects => {
   if (
     TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
     NPM_CORPUS_PATHS.has(path) ||
+    NPM_STUDY_PATHS.has(path) ||
     RECORDING_SCRIPT.test(path)
   )
     return { isTesting: true, isConforming: false, isRecording: false };
@@ -147,9 +153,7 @@ const getSuitePlan = (
     : Math.min(shardLimit, Math.ceil(fileCount / filesPerShard));
   return {
     shards: [...Array(shardCount).keys()],
-    filters: isFull
-      ? ""
-      : directories.map((directory) => `conformance/test/${directory}/`).join(" "),
+    filters: isFull ? "" : directories.map((directory) => `test/${directory}/`).join(" "),
   };
 };
 
@@ -167,11 +171,16 @@ const suiteDirectories = [
 const isTesting = isFull || effects.some((effect) => effect.isTesting);
 const isConforming = isFull || effects.some((effect) => effect.isConforming);
 const isRecording = isFull || effects.some((effect) => effect.isRecording);
-const changedTests =
-  changedPaths !== undefined &&
-  effects.every((effect, index) => !effect.isTesting || UNIT_TEST.test(changedPaths[index]))
-    ? changedPaths.flatMap((path) => path.match(UNIT_TEST)?.[1] ?? [])
-    : undefined;
+const testFiles = changedPaths
+  ?.filter((_path, index) => effects[index].isTesting)
+  .map((path) =>
+    NPM_STUDY_PATHS.has(path)
+      ? "tests/unit/website-properties.test.ts"
+      : path.match(UNIT_TEST)?.[1],
+  );
+const affectedTests = testFiles?.every((file) => file !== undefined)
+  ? [...new Set(testFiles)]
+  : undefined;
 
 const getVitestCommand = (environment: string, args: string[]) =>
   `${environment}pnpm --filter tla exec vp test run --maxWorkers=4 ${args.join(" ")}`;
@@ -203,7 +212,7 @@ const getTestJobs = (files: string[] | undefined): TestJob[] => {
   ];
 };
 
-const testJobs = isTesting ? getTestJobs(changedTests) : [];
+const testJobs = isTesting ? getTestJobs(affectedTests) : [];
 
 const plans = {
   conformance: getSuitePlan(isConforming, suiteDirectories, 12, 4000),
@@ -231,7 +240,7 @@ const summary = [
     ? "No base commit to compare with, so CI runs everything."
     : `${changedPaths.length} files changed since ${process.argv[2]}.`,
   "",
-  `- unit tests: ${testJobs.length === 0 ? "skip" : testJobs.map((job) => job.task).join(", ")}${changedTests === undefined || testJobs.length === 0 ? "" : ", only the changed test files"}`,
+  `- unit tests: ${testJobs.length === 0 ? "skip" : testJobs.map((job) => job.task).join(", ")}${affectedTests === undefined || testJobs.length === 0 ? "" : ", only the affected test files"}`,
   `- conformance: ${describePlan(plans.conformance)}`,
   `- TLC recordings: ${describePlan(plans.tlc)}`,
   `- tlapm recordings: ${describePlan(plans.tlapm)}`,
