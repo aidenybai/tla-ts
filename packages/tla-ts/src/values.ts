@@ -7683,7 +7683,12 @@ export const getDomain = (functionValue: Value): Value => {
   const interval = getDomainInterval(finite.domain);
   if (interval) return interval;
   const set = createSortedSet(finite.domain);
-  if (finite.functionClass === "record") {
+  if (
+    finite.functionClass === "record" &&
+    finite.hash === 0 &&
+    finite.fingerprint === 0 &&
+    (finite.flags & VALUE_DEEPLY_NORMALIZED) === 0
+  ) {
     if (finite.writtenKeys) set.writtenElements = finite.writtenKeys;
     return set;
   }
