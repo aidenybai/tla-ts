@@ -827,7 +827,12 @@ const visitDefined = (
     const variableIndex = binding
       ? undefined
       : replay.environment.variableIndex.get(expression.name);
-    if (replay.isInit && variableIndex !== undefined && partial[variableIndex] === undefined) {
+    const lookupState = replay.isInit ? partial : replay.isEnabled ? replay.current : undefined;
+    if (
+      variableIndex !== undefined &&
+      lookupState !== undefined &&
+      lookupState[variableIndex] === undefined
+    ) {
       throw createUnassignedConjunctError(replay, expression, variableIndex);
     }
     return visitValue(

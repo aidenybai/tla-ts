@@ -7161,6 +7161,22 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([undefined, 1])(
+    "reports a variable unassigned in the state that a primed ENABLED reads as the declaration TLC finds (coverage %s)",
+    async (coverage) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nC == ENABLED x\nInit == x = 0\nNext == x < 2 /\\ C' /\\ x' = x + 1\n====",
+        config: "INIT Init\nNEXT Next",
+        coverage,
+      });
+      expect([result.failure?.message, result.failure?.exitCode]).toEqual([
+        "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In computing ENABLED, TLC expected a boolean expression,\nbut instead found line 3, col 10 to line 3, col 10 of module M.\nline 4, col 14 to line 4, col 14 of module M",
+        75,
+      ]);
+    },
+  );
+
   it("reports a variable that the root module declares again as the declaration of the module it extends, which SANY keeps", async () => {
     const result = await check({
       source:
