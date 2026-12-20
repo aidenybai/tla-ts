@@ -18693,6 +18693,81 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "SUBSET <<>>",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 44 of module M: 4",
+        "|line 5, col 34 to line 5, col 44 of module M: 4:4",
+        "||line 5, col 41 to line 5, col 44 of module M: 4",
+      ],
+    ],
+    [
+      "SUBSET [i \\in {} |-> 1]",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 56 of module M: 4",
+        "|line 5, col 34 to line 5, col 56 of module M: 4:4",
+        "||line 5, col 41 to line 5, col 56 of module M: 4",
+        "|||line 5, col 48 to line 5, col 49 of module M: 4:4",
+      ],
+    ],
+    [
+      "{SUBSET <<>>}",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 46 of module M: 4",
+        "|line 5, col 34 to line 5, col 46 of module M: 4",
+        "||line 5, col 35 to line 5, col 45 of module M: 4:4",
+        "|||line 5, col 42 to line 5, col 45 of module M: 4",
+      ],
+    ],
+  ])(
+    "fingerprints %s, the SUBSET of an empty function, without charging it again under coverage as TLC does",
+    async (value, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES r, n\nInit == r = {} /\\ n = 0\nNext == n' = (n + 1) % 3 /\\ r' = ${value}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
+      "x' \\in UNION {1, 2}",
+      [
+        "line 5, col 9 to line 5, col 27 of module M: 0",
+        "|line 5, col 16 to line 5, col 27 of module M: 2",
+        "||line 5, col 22 to line 5, col 27 of module M: 2:2",
+      ],
+    ],
+    [
+      "x' = 1 /\\ \\E y \\in UNION {1, 2} : y = 1",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 47 of module M: 2",
+        "|line 5, col 28 to line 5, col 39 of module M: 2",
+        "||line 5, col 34 to line 5, col 39 of module M: 2:2",
+      ],
+    ],
+    [
+      "x' = Cardinality(UNION {1, 2})",
+      [
+        "line 5, col 9 to line 5, col 38 of module M: 0",
+        "|line 5, col 14 to line 5, col 38 of module M: 2",
+        "||line 5, col 26 to line 5, col 37 of module M: 2",
+        "|||line 5, col 32 to line 5, col 37 of module M: 2:2",
+      ],
+    ],
+  ])(
+    "charges the draw from the base of a UNION of a non-set under coverage before it fails, as TLC does, for %s",
+    async (next, expected) => {
+      expect(await getNextCoverageLines(next)).toEqual(expected);
+    },
+  );
+
   it("charges SUBSET passed as an operator argument under coverage as TLC does inline", async () => {
     const invariant = "Ap1(SUBSET, {x}) # {}";
     const lines = await getCoverageLines(
