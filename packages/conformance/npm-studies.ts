@@ -261305,6 +261305,474 @@ const STUDIES_43: NpmStudy[] = [
   },
 ];
 
+const STUDIES_44: NpmStudy[] = [
+  {
+    name: "@antv/x6",
+    bundle: "browser",
+    version: "3.1.8",
+    slug: "antv-x6-change-in-angle-crossing-zero",
+    file: "src/geometry/point.ts",
+    line: 380,
+    project: "@antv/x6",
+    title: "X6 reported a 270-degree change for a counterclockwise quarter turn",
+    summary: "`new Point(-1, 1).changeInAngle(0, 2)` returned `270` instead of `-90`.",
+    example:
+      "Drag a rotation handle from (-1, -1) to (-1, 1) around the origin. On a screen this is a counterclockwise quarter turn. The [signed change in angle](https://github.com/antvis/x6/blob/b14ca27540693c610257e7687c663f122deb0006/src/geometry/point.ts#L361-L381) must lie between -180 and 0 degrees for that direction. A 270-degree result would send the handle around the long way during interpolation.",
+    cause:
+      "The method subtracts two headings measured from zero to 360 degrees. A move across the wrap point can leave a difference larger than a half turn. The patch adds or subtracts one turn when the difference falls outside the signed range.",
+    action: "leftHandle()",
+    observation: "result",
+    actual: "270",
+    expected: "-90",
+    invariant: "signedQuarterTurn",
+    property:
+      "leftHandle and rightHandle move opposite handles a quarter turn counterclockwise around the origin. signedQuarterTurn requires a change of -90 degrees for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <leftHandle>\n/\\ tested = TRUE\n/\\ result = "270"\n/\\ expected = "-90"',
+    states: 2,
+    model:
+      'import { Point } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const leftHandle = () => {\n  tested = true;\n  result = String(new Point(-1, 1).changeInAngle(0, 2));\n  expected = "-90";\n};\n\nexport const rightHandle = () => {\n  tested = true;\n  result = String(new Point(1, -1).changeInAngle(0, -2));\n  expected = "-90";\n};\n\nexport const signedQuarterTurn = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/geometry/point.ts b/src/geometry/point.ts\nindex a5e7a0e..fdea920 100644\n--- a/src/geometry/point.ts\n+++ b/src/geometry/point.ts\n@@ -377,7 +377,10 @@ export class Point extends Geometry implements PointLike {\n    */\n   changeInAngle(dx: number, dy: number, ref: PointOptions = new Point()) {\n     // Revert the translation and measure the change in angle around x-axis.\n-    return this.clone().translate(-dx, -dy).theta(ref) - this.theta(ref)\n+    const delta = this.clone().translate(-dx, -dy).theta(ref) - this.theta(ref)\n+    if (delta > 180) return delta - 360\n+    if (delta < -180) return delta + 360\n+    return delta\n   }\n \n   /**\n",
+  },
+  {
+    name: "byte-size",
+    bundle: "browser",
+    entry: "index.js",
+    version: "9.0.2",
+    slug: "byte-size-per-call-units-persisted",
+    file: "index.js",
+    line: 69,
+    project: "byte-size",
+    title: "byte-size kept a custom unit table for later calls",
+    summary:
+      'After a call with a custom metric table for raw bytes, `byteSize(1000, { locale: "en-US" }).toString()` returned `1,000 B` instead of `1 kB`.',
+    example:
+      "A file list uses a custom metric table to show exact byte counts in one column. The summary uses the [ordinary metric display](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/README.md#L37-L44). The [options documentation](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/README.md#L87-L109) provides a separate defaultOptions method for process-wide changes. A per-call choice should leave the [1,000-byte example](https://github.com/75lb/byte-size/blob/2e391037902390845aa75c2a6fd43d9011c6e38b/test.js#L12-L16) unchanged.",
+    cause:
+      "Each call merges customUnits into the shared referenceTables object. A custom table named metric replaces the default table for later calls until another assignment overwrites it or the module reloads. The patch looks up the requested table in the merged call options first and leaves the built-ins intact.",
+    action: "afterCustom()",
+    observation: "result",
+    actual: "1,000 B",
+    expected: "1 kB",
+    invariant: "metricDefault",
+    property:
+      "afterCustom formats 1,500 bytes using a one-off metric table and then formats 1,000 bytes with the default table. defaultOnly performs the second call alone. metricDefault requires both paths to show `1 kB`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <afterCustom>\n/\\ tested = TRUE\n/\\ result = "1,000 B"\n/\\ expected = "1 kB"',
+    states: 2,
+    model:
+      'import byteSize from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const afterCustom = () => {\n  if (tested) return;\n  tested = true;\n  byteSize(1500, {\n    locale: "en-US",\n    units: "metric",\n    customUnits: { metric: [{ from: 0, to: 1000000, unit: "B", long: "bytes" }] }\n  });\n  result = byteSize(1000, { locale: "en-US" }).toString();\n  expected = "1 kB";\n};\n\nexport const defaultOnly = () => {\n  if (tested) return;\n  tested = true;\n  result = byteSize(1000, { locale: "en-US" }).toString();\n  expected = "1 kB";\n};\n\nexport const metricDefault = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/index.js b/index.js\nindex 06885b7..cb04fd4 100644\n--- a/index.js\n+++ b/index.js\n@@ -66,10 +66,9 @@ class ByteSize {\n     }, defaultOptions, options)\n     _options.set(this, options)\n \n-    Object.assign(referenceTables, options.customUnits)\n     const prefix = bytes < 0 ? '-' : ''\n     bytes = Math.abs(bytes)\n-    const table = referenceTables[options.units]\n+    const table = (options.customUnits && options.customUnits[options.units]) || referenceTables[options.units]\n     if (table) {\n       /* It's necessary to lookup the unit range twice since rounding a unit value near the range boundary can push the value up into a separate range */\n       let units, roundedBytes\n",
+  },
+  {
+    name: "finlytic",
+    bundle: "browser",
+    version: "0.3.0",
+    slug: "finlytic-effective-rate-exceeded-continuous-compounding",
+    file: "src/rates.ts",
+    line: 14,
+    project: "finlytic",
+    title: "finlytic reported a per-second yield above the continuous compounding limit",
+    summary:
+      "`effectiveRate(0.1, 31536000)` returned `0.10517091994187133`. Compounding once per second for 365 days gives about `0.105170917900424`, below the continuous limit of 0.105170918075648.",
+    example:
+      "A worksheet compares annual yields at a 10% nominal rate. The [EFFECT calculation](https://github.com/shilpidaswani/finkit/blob/9c43574c5fbcd832d89b85784af3b6dfea9dda23/src/rates.ts#L3-L11) promises the return from the specified number of compounding periods. With 31,536,000 periods the yield must be less than exp(0.1) − 1. On 100 million in principal the result overstated annual interest by 20 cents.",
+    cause:
+      "Adding the per-second rate to one rounded the growth factor upward. Raising the rounded factor to the power 31,536,000 compounded that error. For small periodic rates the patch computes the logarithm of the growth factor with log1p and converts the annual logarithm back to a return with expm1.",
+    action: "perSecond()",
+    observation: "result",
+    actual: "1051709199",
+    expected: "1051709179",
+    invariant: "interestMatchesFrequency",
+    property:
+      "`perSecond` and `onceAYear` call `effectiveRate` at 10% nominal. `interestMatchesFrequency` compares the interest in cents on 100 million with independently calculated amounts at both frequencies.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <perSecond>\n/\\ tested = TRUE\n/\\ result = "1051709199"\n/\\ expected = "1051709179"',
+    states: 3,
+    model:
+      'import { effectiveRate } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const perSecond = () => {\n  tested = true;\n  result = String(Math.round(effectiveRate(0.1, 31536000) * 10000000000));\n  expected = "1051709179";\n};\n\nexport const onceAYear = () => {\n  tested = true;\n  result = String(Math.round(effectiveRate(0.1, 1) * 10000000000));\n  expected = "1000000000";\n};\n\nexport const interestMatchesFrequency = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/rates.ts b/src/rates.ts\nindex 8d50ac8..290da0d 100644\n--- a/src/rates.ts\n+++ b/src/rates.ts\n@@ -11,7 +11,11 @@ import { assertFinite, assertPositiveInt } from './internal';\n export function effectiveRate(nominalRate: number, periodsPerYear: number): number {\n   assertFinite(nominalRate, 'nominalRate');\n   assertPositiveInt(periodsPerYear, 'periodsPerYear');\n-  return Math.pow(1 + nominalRate / periodsPerYear, periodsPerYear) - 1;\n+  const periodic = nominalRate / periodsPerYear;\n+  if (Math.abs(periodic) < 1e-6) {\n+    return Math.expm1(periodsPerYear * Math.log1p(periodic));\n+  }\n+  return Math.pow(1 + periodic, periodsPerYear) - 1;\n }\n \n /**\n",
+  },
+  {
+    name: "@progress/kendo-intl",
+    bundle: "browser",
+    entry: "src/numbers/format-number.js",
+    version: "3.2.1",
+    slug: "kendo-intl-currency-fraction-limit",
+    file: "src/numbers/standard-number-format.js",
+    line: 24,
+    project: "Kendo UI Internationalization",
+    title: "Kendo added cents despite a zero fractional digit limit",
+    summary:
+      '`formatNumber(12.75, { style: "currency", currency: "USD", maximumFractionDigits: 0 })` returned `$13.00` instead of `$13`.',
+    example:
+      "A whole-dollar price label sets [maximumFractionDigits](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/src/numbers.d.ts#L36-L51) to zero. The formatter rounds the price to thirteen dollars but still displays two decimals. Its [zero-precision currency shorthand](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/test/numbers.test.js#L272-L288) produces the intended label.",
+    cause:
+      "The rounding step uses the requested maximum, but padding still uses the default currency minimum of two digits. The patch caps the implicit minimum at the explicit maximum. It leaves an explicit minimum alone.",
+    action: "zeroMaximum()",
+    observation: "result",
+    actual: "$13.00",
+    expected: "$13",
+    invariant: "wholeDollars",
+    property:
+      "zeroMaximum formats the amount with a zero fractional digit limit. currencyShorthand uses the equivalent c0 precision. wholeDollars requires both labels to be `$13`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroMaximum>\n/\\ tested = TRUE\n/\\ result = "$13.00"\n/\\ expected = "$13"',
+    states: 3,
+    model:
+      'import formatNumber from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroMaximum = () => {\n  tested = true;\n  result = formatNumber(12.75, { style: "currency", currency: "USD", maximumFractionDigits: 0 });\n  expected = "$13";\n};\n\nexport const currencyShorthand = () => {\n  tested = true;\n  result = formatNumber(12.75, "c0");\n  expected = "$13";\n};\n\nexport const wholeDollars = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/numbers/standard-number-format.js b/src/numbers/standard-number-format.js\nindex 5030648..e9d3d56 100644\n--- a/src/numbers/standard-number-format.js\n+++ b/src/numbers/standard-number-format.js\n@@ -22,6 +22,9 @@ function fractionOptions(options) {\n \n     if (minimumFractionDigits === undefined) {\n         minimumFractionDigits = isCurrency ? currencyFractions.minimumFractionDigits : 0;\n+        if (maximumFractionDigits !== undefined) {\n+            minimumFractionDigits = Math.min(minimumFractionDigits, maximumFractionDigits);\n+        }\n     }\n \n     if (maximumFractionDigits === undefined) {\n",
+  },
+  {
+    name: "@progress/kendo-intl",
+    bundle: "browser",
+    entry: "src/numbers/format-number.js",
+    version: "3.2.1",
+    slug: "kendo-intl-optional-trailing-zero",
+    file: "src/numbers/custom-number-format.js",
+    line: 20,
+    project: "Kendo UI Internationalization",
+    title: "Kendo retained a trailing zero after rounding a measurement",
+    summary: '`formatNumber(1.20501, "0.0###")` returned `1.2050` instead of `1.205`.',
+    example:
+      "A label shows kilograms to one required and three optional decimal places. The [formatter tests](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/test/numbers.test.js#L566-L576) require dropping trailing optional zeros after rounding. A reading of 1.20501 kg rounds to the same displayed value as 1.205 kg.",
+    cause:
+      "With a required fractional digit, the expression matching the optional portion allows only nonzero digits before the trailing zeros. An interior zero prevents a match. The patch allows interior zeros through the last nonzero digit and preserves every required place.",
+    action: "roundedReading()",
+    observation: "result",
+    actual: "1.2050",
+    expected: "1.205",
+    invariant: "compactFraction",
+    property:
+      "roundedReading and exactReading format the two measurements with the same pattern. compactFraction requires both labels to read `1.205`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundedReading>\n/\\ tested = TRUE\n/\\ result = "1.2050"\n/\\ expected = "1.205"',
+    states: 3,
+    model:
+      'import formatNumber from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundedReading = () => {\n  tested = true;\n  result = formatNumber(1.20501, "0.0###");\n  expected = "1.205";\n};\n\nexport const exactReading = () => {\n  tested = true;\n  result = formatNumber(1.205, "0.0###");\n  expected = "1.205";\n};\n\nexport const compactFraction = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/numbers/custom-number-format.js b/src/numbers/custom-number-format.js\nindex 6ade887..4f9ed71 100644\n--- a/src/numbers/custom-number-format.js\n+++ b/src/numbers/custom-number-format.js\n@@ -17,7 +17,7 @@ function trimTrailingZeros(value, lastZero) {\n     if (lastZero === 0) {\n         trimRegex = trailingZerosRegExp;\n     } else {\n-        trimRegex = new RegExp(`(\\\\.[0-9]{${ lastZero }}[1-9]*)0+$`, 'g');\n+        trimRegex = new RegExp(`(\\\\.[0-9]{${ lastZero }}(?:[0-9]*[1-9])?)0+$`, 'g');\n     }\n \n     return value.replace(trimRegex, '$1').replace(trailingPointRegExp, EMPTY);\n",
+  },
+  {
+    name: "playcanvas",
+    version: "2.25.0",
+    slug: "playcanvas-kernel-missing-ring-sample",
+    file: "src/core/math/kernel.js",
+    line: 41,
+    project: "PlayCanvas",
+    title: "PlayCanvas placed 24 samples on a ring that called for 25",
+    summary:
+      "`Kernel.concentric(1, 25).length` returned `50` instead of `52`. Two entries represent the center, leaving just 24 points on the ring.",
+    example:
+      "A blur kernel with 25 samples around the center should place them 14.4 degrees apart. The [concentric kernel API](https://github.com/playcanvas/engine/blob/ef8f7b4442b921b5dcb1a94cf230ddcb0b950bec/src/core/math/kernel.js#L15-L28) takes the number of points on the first ring directly. Asking for 25 produced the same 15-degree spacing as asking for 24.",
+    cause:
+      "The implementation divides a circumference by a separately rounded spacing. For one ring with 25 requested samples the quotient is 24.999999999999996. Rounding down removes a sample and changes the angular step. The common circumference factor cancels, so the patch multiplies the first ring count by the ring index.",
+    action: "samples25()",
+    observation: "result",
+    actual: "24",
+    expected: "25",
+    invariant: "ringHasRequestedCount",
+    property:
+      "samples25 and samples24 each generate one ring. ringHasRequestedCount removes the center pair from the flat array count and checks the number of remaining pairs against the request.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <samples25>\n/\\ tested = TRUE\n/\\ result = "24"\n/\\ expected = "25"',
+    states: 3,
+    model:
+      'import { Kernel } from "./package/src/core/math/kernel.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const samples25 = () => {\n  tested = true;\n  result = String(Kernel.concentric(1, 25).length / 2 - 1);\n  expected = "25";\n};\n\nexport const samples24 = () => {\n  tested = true;\n  result = String(Kernel.concentric(1, 24).length / 2 - 1);\n  expected = "24";\n};\n\nexport const ringHasRequestedCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/core/math/kernel.js b/src/core/math/kernel.js\nindex 107c276..d4fbb2b 100644\n--- a/src/core/math/kernel.js\n+++ b/src/core/math/kernel.js\n@@ -31,14 +31,10 @@ class Kernel {\n         // center point\n         kernel.push(0, 0);\n \n-        // spacing based on the first ring\n-        const spacing = (2 * Math.PI / numRings) / numPoints;\n-\n         // Generate points for each ring\n         for (let ring = 1; ring <= numRings; ring++) {\n             const radius = ring / numRings;\n-            const circumference = 2 * Math.PI * radius;\n-            const pointsPerRing = Math.max(1, Math.floor(circumference / spacing));\n+            const pointsPerRing = Math.max(1, Math.floor(ring * numPoints));\n             const angleStep = (2 * Math.PI) / pointsPerRing;\n \n             for (let point = 0; point < pointsPerRing; point++) {\n",
+  },
+  {
+    name: "react-currency-input-field",
+    bundle: "browser",
+    entry: "src/components/utils/formatValue.ts",
+    version: "4.0.14",
+    slug: "react-currency-input-field-suffix-split-amount",
+    file: "src/components/utils/formatValue.ts",
+    line: 82,
+    project: "react-currency-input-field",
+    title: "formatValue inserted the currency suffix between euros and cents",
+    summary:
+      '`formatValue({ value: "12,00", decimalSeparator: ",", suffix: " EUR", intlConfig: { locale: "de-DE", currency: "EUR" } })` returned `12 EUR,00` instead of `12,00 EUR`.',
+    example:
+      "A total of twelve euros should read `12,00 EUR` on a German receipt. The [display function](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/README.md#L260-L285) has tests for [keeping zero cents](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/src/components/utils/__tests__/formatValue.spec.ts#L405-L421) and [replacing the currency suffix](https://github.com/cchanxzy/react-currency-input-field/blob/98fd3277886076b6c511613a59be1f094aa65164/src/components/utils/__tests__/formatValue.spec.ts#L556-L574). Combining the two options put the suffix inside the number. [PR #126](https://github.com/cchanxzy/react-currency-input-field/pull/126) introduced custom suffixes. The maintainer's [draft PR #452](https://github.com/cchanxzy/react-currency-input-field/pull/452) already includes a fix and a test for trailing zero decimals with a custom suffix.",
+    cause:
+      "When Intl omits an all-zero fraction, `formatValue` restores those digits. With a custom suffix, it appends the digits after the original currency symbol and then replaces that symbol in place. The patch restores the digits before the suffix detected by `getSuffix`, even when a later step replaces it. Grouped amounts can still display incorrectly if `getSuffix` mistakes the group separator for the suffix.",
+    action: "preserveCents()",
+    observation: "result",
+    actual: "12 EUR,00",
+    expected: "12,00 EUR",
+    invariant: "suffixFollowsCents",
+    property:
+      "preserveCents displays the amount with its original padding. explicitScale requests the same two decimals explicitly. suffixFollowsCents checks the entire string in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <preserveCents>\n/\\ tested = TRUE\n/\\ result = "12 EUR,00"\n/\\ expected = "12,00 EUR"',
+    states: 2,
+    model:
+      'import { formatValue } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const preserveCents = () => {\n  tested = true;\n  result = formatValue({ value: "12,00", decimalSeparator: ",", suffix: " EUR", intlConfig: { locale: "de-DE", currency: "EUR" } });\n  expected = "12,00 EUR";\n};\n\nexport const explicitScale = () => {\n  tested = true;\n  result = formatValue({ value: "12,00", decimalSeparator: ",", decimalScale: 2, suffix: " EUR", intlConfig: { locale: "de-DE", currency: "EUR" } });\n  expected = "12,00 EUR";\n};\n\nexport const suffixFollowsCents = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/components/utils/formatValue.ts b/src/components/utils/formatValue.ts\nindex 7beea92..ca44e89 100644\n--- a/src/components/utils/formatValue.ts\n+++ b/src/components/utils/formatValue.ts\n@@ -79,7 +79,7 @@ export const formatValue = (options: FormatValueOptions): string => {\n         `$1$2${decimals}`\n       );\n     } else {\n-      if (intlSuffix && !suffix) {\n+      if (intlSuffix) {\n         formatted = formatted.replace(intlSuffix, `${decimalSeparator}${decimals}${intlSuffix}`);\n       } else {\n         formatted = `${formatted}${decimalSeparator}${decimals}`;\n",
+  },
+  {
+    name: "@stdlib/stats-strided-dnanmeanpn",
+    dependencies: [
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.1.1",
+    slug: "stdlib-dnanmeanpn-lone-unbounded-reading",
+    file: "lib/ndarray.js",
+    line: 79,
+    project: "@stdlib/stats-strided-dnanmeanpn",
+    title: "The two-pass mean lost the only observation beside a missing reading",
+    summary:
+      "`dnanmeanpn(2, new Float64Array([NaN, Infinity]), 1)` returned `NaN`. Ignoring the missing value leaves just `Infinity`, which the same API returns for the singleton.",
+    example:
+      "A simulation records an unreachable destination with infinite travel time and a missing observation with NaN. The [mean API](https://github.com/stdlib-js/stats-strided-dnanmeanpn/blob/658f66dafae08a7eda8540c6922d8b8cfe4f563e/README.md#L73-L92) ignores NaN. The [upstream tests](https://github.com/stdlib-js/stats-strided-dnanmeanpn/blob/658f66dafae08a7eda8540c6922d8b8cfe4f563e/test/test.dnanmeanpn.js#L42-L60) show that a single reading survives a missing neighbor. Here adding the missing entry makes the unbounded time disappear.",
+    cause:
+      "The singleton shortcut checks the requested element count `N` before missing entries are skipped. For one remaining observation, the correction pass subtracts infinity from itself. The JavaScript patch returns the first-pass sum directly when the observed count is one and starts the sum at negative zero to retain the sign of a lone negative zero.",
+    action: "withMissing()",
+    observation: "result",
+    actual: "NaN",
+    expected: "Infinity",
+    invariant: "sameObservation",
+    property:
+      "`withMissing` averages NaN and infinity. `observedOnly` passes just infinity. `sameObservation` requires both results to preserve the only recorded time.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <withMissing>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "Infinity"',
+    states: 2,
+    model:
+      'import dnanmeanpn from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const withMissing = () => {\n  tested = true;\n  result = String(dnanmeanpn(2, new Float64Array([NaN, Infinity]), 1));\n  expected = "Infinity";\n};\n\nexport const observedOnly = () => {\n  tested = true;\n  result = String(dnanmeanpn(1, new Float64Array([Infinity]), 1));\n  expected = "Infinity";\n};\n\nexport const sameObservation = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex 1602749..572c35b 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -63,7 +63,7 @@ function dnanmeanpn( N, x, strideX, offsetX ) {\n \tix = offsetX;\n \n \t// Compute an estimate for the mean...\n-\ts = 0.0;\n+\ts = -0.0;\n \tn = 0;\n \tfor ( i = 0; i < N; i++ ) {\n \t\tv = x[ ix ];\n@@ -76,6 +76,9 @@ function dnanmeanpn( N, x, strideX, offsetX ) {\n \tif ( n === 0 ) {\n \t\treturn NaN;\n \t}\n+\tif ( n === 1 ) {\n+\t\treturn s;\n+\t}\n \ts /= n;\n \n \t// Compute an error term...\n",
+  },
+  {
+    name: "@stdlib/stats-incr-ewmean",
+    dependencies: ["@stdlib/assert-is-nonnegative-number@0.2.3", "@stdlib/string-format@0.2.3"],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-ewmean-unit-weight-lost-reading",
+    file: "lib/main.js",
+    line: 76,
+    project: "@stdlib/stats-incr-ewmean",
+    title: "An exponential mean lost the latest reading at full weight",
+    summary:
+      "With `const acc = increwmean(1)`, calling `acc(100000000)` followed by `acc(1e-9)` returned `0` on the second call. The new reading has full weight, so the result should be `1e-9`.",
+    example:
+      "A light meter measures photon flux across a large range. Setting the smoothing factor to one lets a display show the latest reading directly. In the [documented recurrence](https://github.com/stdlib-js/stats-incr-ewmean/blob/1478289d1dcc79f3f9a0388370bef6feb85d36c3/README.md#L40-L46), the previous reading then has zero weight. A drop from 100 million to one billionth should still produce a positive reading.",
+    cause:
+      "The update subtracts the previous mean from the new sample, scales the difference and adds the old mean back. Rounding the difference to -100000000 loses the new sample. The patch assigns the sample directly when the factor is one and the previous mean is finite. This preserves the existing behavior after NaN.",
+    action: "largeDrop()",
+    observation: "result",
+    actual: "0",
+    expected: "1e-9",
+    invariant: "latestReading",
+    property:
+      "`largeDrop` starts at 100000000 and `fromZero` starts at zero. Both give the next sample full weight. `latestReading` requires both second calls to return 1e-9.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <largeDrop>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1e-9"',
+    states: 2,
+    model:
+      'import increwmean from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const largeDrop = () => {\n  tested = true;\n  const acc = increwmean(1);\n  acc(100000000);\n  result = String(acc(1e-9));\n  expected = "1e-9";\n};\n\nexport const fromZero = () => {\n  tested = true;\n  const acc = increwmean(1);\n  acc(0);\n  result = String(acc(1e-9));\n  expected = "1e-9";\n};\n\nexport const latestReading = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex d8b5c0f..6535ef1 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -70,7 +70,7 @@ function increwmean( alpha ) {\n \t\tif ( arguments.length === 0 ) {\n \t\t\treturn ( m === void 0 ) ? null : m;\n \t\t}\n-\t\tif ( m === void 0 ) {\n+\t\tif ( m === void 0 || (alpha === 1.0 && m > -Infinity && m < Infinity) ) {\n \t\t\tm = x;\n \t\t} else {\n \t\t\tm += alpha * ( x-m );\n",
+  },
+  {
+    name: "@stdlib/stats-incr-mean",
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-incrmean-opposite-signs",
+    file: "lib/main.js",
+    line: 80,
+    project: "@stdlib/stats-incr-mean",
+    title: "The incremental mean of opposite finite numbers became negative infinity",
+    summary:
+      "With `const acc = incrmean()`, calling `acc(1e308)` and then `acc(-1e308)` returned `-Infinity` on the second call. The two values cancel exactly, so the mean is `0`.",
+    example:
+      "A numerical test averages a positive and a negative residual of equal magnitude. The [arithmetic mean formula](https://github.com/stdlib-js/stats-incr-mean/blob/468d49e0bbe206589590dc2a4a361af5905aebb5/README.md#L40-L46) gives zero at any finite scale. Near the top of the number range, the accumulator reports an infinite bias.",
+    cause:
+      "The update forms the difference between the next reading and the old mean before dividing by the count. Here that difference is too negative to represent. The patch divides each term by the count before subtraction when the difference overflows.",
+    action: "largePair()",
+    observation: "result",
+    actual: "-Infinity",
+    expected: "0",
+    invariant: "zeroMean",
+    property:
+      "`largePair` and `unitPair` average opposite values with magnitudes 1e308 and 1. `zeroMean` checks that the second update returns zero in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <largePair>\n/\\ tested = TRUE\n/\\ result = "-Infinity"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import incrmean from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const largePair = () => {\n  tested = true;\n  const acc = incrmean();\n  acc(1e308);\n  result = String(acc(-1e308));\n  expected = "0";\n};\n\nexport const unitPair = () => {\n  tested = true;\n  const acc = incrmean();\n  acc(1);\n  result = String(acc(-1));\n  expected = "0";\n};\n\nexport const zeroMean = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex b1d6b87..8cc8a50 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -70,6 +70,7 @@ function incrmean() {\n \t* @returns {(number|null)} mean value or null\n \t*/\n \tfunction accumulator( x ) {\n+\t\tvar delta;\n \t\tif ( arguments.length === 0 ) {\n \t\t\tif ( N === 0 ) {\n \t\t\t\treturn null;\n@@ -77,7 +78,12 @@ function incrmean() {\n \t\t\treturn mu;\n \t\t}\n \t\tN += 1;\n-\t\tmu += (x-mu) / N;\n+\t\tdelta = x - mu;\n+\t\tif ( delta === Infinity || delta === -Infinity ) {\n+\t\t\tmu += (x/N) - (mu/N);\n+\t\t} else {\n+\t\t\tmu += delta / N;\n+\t\t}\n \t\treturn mu;\n \t}\n }\n",
+  },
+  {
+    name: "@thi.ng/dsp",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/dsp/src/window.ts",
+    version: "4.7.125",
+    slug: "thi-ng-dsp-blackman-harris-edge-weight",
+    file: "packages/dsp/src/window.ts",
+    line: 95,
+    project: "@thi.ng/dsp",
+    title: "The Blackman-Harris window gave the first audio sample too much weight",
+    summary:
+      '`window(windowBlackmanHarris, 64)[0].toFixed(5)` returned `"0.02342"`. The first coefficient of the four-term Blackman-Harris window is `0.00006`.',
+    example:
+      "Before taking an FFT, a [window](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/window.ts#L14-L47) scales each audio sample. A full-scale sample at the start of a block should be almost muted by the [four-term Blackman-Harris window](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/window.ts#L80-L96). The [reference coefficients](https://github.com/scipy/scipy/blob/v1.16.0/scipy/signal/windows/_windows.py#L555-L606) use a [centered cosine sum](https://github.com/scipy/scipy/blob/v1.16.0/scipy/signal/windows/_windows.py#L53-L63). At the left edge this gives 0.35875 − 0.48829 + 0.14128 − 0.01168.",
+    cause:
+      "The implementation uses angles starting at zero, which requires negative coefficients on the first and third harmonics. The third harmonic had a positive coefficient. The patch changes its sign.",
+    action: "blockEdge()",
+    observation: "result",
+    actual: "0.02342",
+    expected: "0.00006",
+    invariant: "correctWeight",
+    property:
+      "`blockEdge` checks the first weight in a 64-sample window. `quarterPoint` checks sample 16 of 65 where the third harmonic vanishes. `correctWeight` compares each result to the reference value at five decimal places.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blockEdge>\n/\\ tested = TRUE\n/\\ result = "0.02342"\n/\\ expected = "0.00006"',
+    states: 3,
+    model:
+      'import { window, windowBlackmanHarris } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blockEdge = () => {\n  tested = true;\n  result = window(windowBlackmanHarris, 64)[0].toFixed(5);\n  expected = "0.00006";\n};\n\nexport const quarterPoint = () => {\n  tested = true;\n  result = window(windowBlackmanHarris, 65)[16].toFixed(5);\n  expected = "0.21747";\n};\n\nexport const correctWeight = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dsp/src/window.ts b/packages/dsp/src/window.ts\nindex c93ce49..f4e759f 100644\n--- a/packages/dsp/src/window.ts\n+++ b/packages/dsp/src/window.ts\n@@ -92,7 +92,7 @@ export const windowBlackmanHarris = __windowCosSum4(\n \t0.35875,\n \t-0.48829,\n \t0.14128,\n-\t0.01168\n+\t-0.01168\n );\n \n export const windowNuttall = __windowCosSum4(\n",
+  },
+  {
+    name: "@thi.ng/dsp",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/dsp/src/fft.ts",
+    version: "4.7.125",
+    slug: "thi-ng-dsp-fft-frequencies-missed-nyquist",
+    file: "packages/dsp/src/fft.ts",
+    line: 458,
+    project: "@thi.ng/dsp",
+    title: "The default FFT frequency list omitted the Nyquist bin",
+    summary:
+      "`fftFreq(8, 8000)` returned `[0, 1000, 2000, 3000]`. The fifth frequency should be `4000` Hz.",
+    example:
+      "A spectrum plot for eight samples at 8 kHz needs labels at 1 kHz intervals from zero through half the sample rate. The [bin frequency API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/fft.ts#L449-L464) promises N/2 + 1 values by default and defines the optional third argument as the number of results. Explicitly asking for five gives all five labels.",
+    cause:
+      "The default count allocated space for only N/2 entries. The loop tried to write the final frequency past the end of the typed array. The patch adds one to the default count and writes exactly the requested number of entries.",
+    action: "defaultBins()",
+    observation: "result",
+    actual: "0,1000,2000,3000",
+    expected: "0,1000,2000,3000,4000",
+    invariant: "allBinLabels",
+    property:
+      "`defaultBins` and `fiveBins` request the same frequencies with the default count and an explicit count. `allBinLabels` checks the entire list including zero and 4 kHz.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultBins>\n/\\ tested = TRUE\n/\\ result = "0,1000,2000,3000"\n/\\ expected = "0,1000,2000,3000,4000"',
+    states: 2,
+    model:
+      'import { fftFreq } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultBins = () => {\n  tested = true;\n  result = String(fftFreq(8, 8000));\n  expected = "0,1000,2000,3000,4000";\n};\n\nexport const fiveBins = () => {\n  tested = true;\n  result = String(fftFreq(8, 8000, 5));\n  expected = "0,1000,2000,3000,4000";\n};\n\nexport const allBinLabels = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dsp/src/fft.ts b/packages/dsp/src/fft.ts\nindex 456c30c..82a2a9f 100644\n--- a/packages/dsp/src/fft.ts\n+++ b/packages/dsp/src/fft.ts\n@@ -455,9 +455,9 @@ export const binFreq: FnN3 = (bin, fs, n) => (bin * fs) / n;\n  * @param fs - sample rate\n  * @param m - number of result values\n  */\n-export const fftFreq = (n: number, fs: number, m = n / 2) => {\n+export const fftFreq = (n: number, fs: number, m = n / 2 + 1) => {\n \tconst res = new Float64Array(m);\n-\tfor (let i = 0; i <= m; i++) {\n+\tfor (let i = 0; i < m; i++) {\n \t\tres[i] = binFreq(i, fs, n);\n \t}\n \treturn res;\n",
+  },
+  {
+    name: "@thi.ng/dsp",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/dsp/src/pan.ts",
+    version: "4.7.125",
+    slug: "thi-ng-dsp-pan-reported-silence",
+    file: "packages/dsp/src/pan.ts",
+    line: 41,
+    project: "@thi.ng/dsp",
+    title: "The stereo panner reported silence after producing a nonzero frame",
+    summary:
+      "With `const p = pan(0)`, `p.next(0.5)` returned `[0.5, 0.5]`. Immediately afterward, `p.deref()` returned `[0, 0]`.",
+    example:
+      "A level meter can read the [current processor value](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/aproc.ts#L6-L18) without feeding another sample into the [stereo panner](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/pan.ts#L9-L27). With the sound centered, both channels carried the same half-scale sample. The meter saw silence on both.",
+    cause:
+      "The panner returned a fresh pair of samples but left the current value at its initial zeros. The patch writes both computed channels into the current-value buffer and keeps each frame returned by `next` independent.",
+    action: "centeredSample()",
+    observation: "result",
+    actual: "0,0",
+    expected: "0.5,0.5",
+    invariant: "currentFrame",
+    property:
+      "`centeredSample` passes a half-scale sample and `silence` passes zero. Each action saves the frame from `next` as its expectation. `currentFrame` compares both channels from `deref` with that frame.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <centeredSample>\n/\\ tested = TRUE\n/\\ result = "0,0"\n/\\ expected = "0.5,0.5"',
+    states: 3,
+    model:
+      'import { pan } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const centeredSample = () => {\n  tested = true;\n  const p = pan(0);\n  expected = String(p.next(0.5));\n  result = String(p.deref());\n};\n\nexport const silence = () => {\n  tested = true;\n  const p = pan(0);\n  expected = String(p.next(0));\n  result = String(p.deref());\n};\n\nexport const currentFrame = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dsp/src/pan.ts b/packages/dsp/src/pan.ts\nindex 968bcba..3734c30 100644\n--- a/packages/dsp/src/pan.ts\n+++ b/packages/dsp/src/pan.ts\n@@ -38,6 +38,10 @@ export class Pan extends AProc<number, NumericArray> {\n \t\tconst pos = this._pos.next() * QUARTER_PI;\n \t\tconst s = x * Math.sin(pos);\n \t\tconst c = x * Math.cos(pos);\n-\t\treturn [c - s, s + c];\n+\t\tconst left = c - s;\n+\t\tconst right = s + c;\n+\t\tthis._val[0] = left;\n+\t\tthis._val[1] = right;\n+\t\treturn [left, right];\n \t}\n }\n",
+  },
+  {
+    name: "@thi.ng/dsp",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/dsp/src/adsr.ts",
+    version: "4.7.125",
+    slug: "thi-ng-dsp-silent-envelope-never-finished",
+    file: "packages/dsp/src/adsr.ts",
+    line: 193,
+    project: "@thi.ng/dsp",
+    title: "An envelope with zero sustain stayed active after its release",
+    summary:
+      "After `const env = adsr({ a: 2, d: 3, s: 0, slen: 2, r: 4 })` and `env.take(32)`, `env.isDone()` returned `false`. All four phases had finite durations and the output had already fallen to zero.",
+    example:
+      "A synthesizer can reuse a voice once its [envelope finishes](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L151-L157). The [envelope documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dsp/src/adsr.ts#L44-L70) recommends zero sustain for a sound with just attack and decay. A finite sustain length triggers release automatically. This voice remained busy even after 32 samples, well past the requested two samples of attack, three of decay, two of sustain and four of release.",
+    cause:
+      "The release curve starts at the sustain level and ends at zero. With zero sustain the curve stays exactly zero, while the transition to idle required a negative sample. The patch also finishes release when the curve reaches zero exactly.",
+    action: "silentSustain()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "envelopeFinished",
+    property:
+      "`silentSustain` and `halfSustain` render 32 samples with equal phase durations. `envelopeFinished` requires both envelopes to report completion.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <silentSustain>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { adsr } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const silentSustain = () => {\n  tested = true;\n  const env = adsr({ a: 2, d: 3, s: 0, slen: 2, r: 4 });\n  env.take(32);\n  result = String(env.isDone());\n  expected = "true";\n};\n\nexport const halfSustain = () => {\n  tested = true;\n  const env = adsr({ a: 2, d: 3, s: 0.5, slen: 2, r: 4 });\n  env.take(32);\n  result = String(env.isDone());\n  expected = "true";\n};\n\nexport const envelopeFinished = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dsp/src/adsr.ts b/packages/dsp/src/adsr.ts\nindex feb5587..e6cf1e0 100644\n--- a/packages/dsp/src/adsr.ts\n+++ b/packages/dsp/src/adsr.ts\n@@ -190,7 +190,7 @@ export class ADSR extends AGen<number> implements ICopy<ADSR>, IReset {\n \t\t\t\treturn this._val;\n \t\t\tcase EnvPhase.RELEASE:\n \t\t\t\tv = this._curve.next();\n-\t\t\t\tif (v < 0) {\n+\t\t\t\tif (v <= 0) {\n \t\t\t\t\tv = 0;\n \t\t\t\t\tthis._phase = EnvPhase.IDLE;\n \t\t\t\t}\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -261349,6 +261817,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_41,
   ...STUDIES_42,
   ...STUDIES_43,
+  ...STUDIES_44,
   {
     name: "iconv-lite",
     version: "0.7.3",

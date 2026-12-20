@@ -4023,5 +4023,45 @@
     "name": "@github/relative-time-element",
     "repository": "https://github.com/github/relative-time-element.git",
     "commit": "45dd43d51c479b05606280e8be97ea43ded93430"
+  },
+  {
+    "name": "@antv/x6",
+    "repository": "https://github.com/antvis/x6.git",
+    "commit": "b14ca27540693c610257e7687c663f122deb0006"
+  },
+  {
+    "name": "byte-size",
+    "repository": "https://github.com/75lb/byte-size.git",
+    "commit": "2e391037902390845aa75c2a6fd43d9011c6e38b"
+  },
+  {
+    "name": "finlytic",
+    "repository": "https://github.com/shilpidaswani/finkit.git",
+    "commit": "9c43574c5fbcd832d89b85784af3b6dfea9dda23"
+  },
+  {
+    "name": "@progress/kendo-intl",
+    "repository": "https://github.com/telerik/kendo-intl.git",
+    "commit": "440beab53ff2a9c5397b5f2d9be221b875dea0e1"
+  },
+  {
+    "name": "react-currency-input-field",
+    "repository": "https://github.com/cchanxzy/react-currency-input-field.git",
+    "commit": "98fd3277886076b6c511613a59be1f094aa65164"
+  },
+  {
+    "name": "@stdlib/stats-strided-dnanmeanpn",
+    "repository": "https://github.com/stdlib-js/stats-strided-dnanmeanpn.git",
+    "commit": "658f66dafae08a7eda8540c6922d8b8cfe4f563e"
+  },
+  {
+    "name": "@stdlib/stats-incr-ewmean",
+    "repository": "https://github.com/stdlib-js/stats-incr-ewmean.git",
+    "commit": "1478289d1dcc79f3f9a0388370bef6feb85d36c3"
+  },
+  {
+    "name": "@stdlib/stats-incr-mean",
+    "repository": "https://github.com/stdlib-js/stats-incr-mean.git",
+    "commit": "468d49e0bbe206589590dc2a4a361af5905aebb5"
   }
 ]
