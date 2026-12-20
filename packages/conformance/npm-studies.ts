@@ -265077,6 +265077,438 @@ const STUDIES_50: NpmStudy[] = [
   },
 ];
 
+const STUDIES_51: NpmStudy[] = [
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/secondsToMilliseconds/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-fractional-millisecond-count",
+    file: "pkgs/core/src/secondsToMilliseconds/index.ts",
+    line: 21,
+    project: "date-fns",
+    title: "A whole millisecond count included half a millisecond",
+    summary:
+      "`secondsToMilliseconds(1.0625)` returned `1062.5` instead of `1062` full milliseconds.",
+    example:
+      "A timer records one second and one sixteenth of a second. It has completed 1,062 milliseconds, with half a millisecond left over. The [conversion contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/secondsToMilliseconds/index.ts#L3-L20) promises a full number of milliseconds. The [minute conversion tests](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/minutesToMilliseconds/test.ts#L10-L22) show how the library discards partial milliseconds for both signs.",
+    cause:
+      "The seconds helper multiplies by 1,000 and returns the product directly. The patch truncates the product toward zero, matching the minutes and hours helpers. The example is exactly representable in binary.",
+    action: "partial()",
+    observation: "result",
+    actual: 1062.5,
+    expected: 1062,
+    invariant: "fullMilliseconds",
+    property:
+      "`partial` converts one second and a sixteenth. `whole` converts one and a half seconds. `fullMilliseconds` requires 1,062 and 1,500 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <partial>\n/\\ tested = TRUE\n/\\ result = "1062.5"\n/\\ expected = 1062',
+    states: 3,
+    model:
+      'import { secondsToMilliseconds } from "./module.js";\n\nlet tested = false;\nlet result = 0;\nlet expected = 0;\n\nexport const partial = () => {\n  tested = true;\n  result = secondsToMilliseconds(1.0625);\n  expected = 1062;\n};\n\nexport const whole = () => {\n  tested = true;\n  result = secondsToMilliseconds(1.5);\n  expected = 1500;\n};\n\nexport const fullMilliseconds = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/secondsToMilliseconds/index.ts b/pkgs/core/src/secondsToMilliseconds/index.ts\nindex 4dede9b..961b7e2 100644\n--- a/pkgs/core/src/secondsToMilliseconds/index.ts\n+++ b/pkgs/core/src/secondsToMilliseconds/index.ts\n@@ -18,5 +18,5 @@ import { millisecondsInSecond } from "../constants/index.ts";\n  * //=> 2000\n  */\n export function secondsToMilliseconds(seconds: number): number {\n-  return seconds * millisecondsInSecond;\n+  return Math.trunc(seconds * millisecondsInSecond);\n }\n',
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-kirundi-missing-ago",
+    file: "src/locale/rn.js",
+    line: 15,
+    project: "Day.js",
+    title: 'Day.js left out "ago" in Kirundi relative times',
+    summary:
+      'With RelativeTime, `dayjs(915148800000).locale("rn").from(dayjs(946684800000))` returned `umwaka` (a year) instead of `haheze umwaka` (a year ago).',
+    example:
+      'A history page compares January 1, 1999 with January 1, 2000. The [Day.js example](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/display/from.md#L6-L26) distinguishes "a year ago" from the bare "a year" requested with `true`. Both calls returned `umwaka`. The [NSW English–Kirundi dictionary](https://education.nsw.gov.au/content/dam/main-education/teaching-and-learning/curriculum/multicultural-education/eald/eald-bilingual-dictionary-kirundi.pdf) lists `haheze` for "ago". [Burundi\'s 2025 national address](https://www.presidence.gov.bi/wp-content/uploads/2025/01/Message-a-la-Nation-pour-lan-2025-1.pdf#page=4) uses `haheze umwaka`. [Pull request 2752](https://github.com/iamkun/dayjs/pull/2752) proposes the same past marker among broader changes.',
+    cause:
+      "The Kirundi past template consisted only of the duration placeholder. The patch prefixes it with `haheze` when Day.js requests the past form. It leaves bare durations and future forms alone.",
+    action: "aYearAgo()",
+    observation: "result",
+    actual: "umwaka",
+    expected: "haheze umwaka",
+    invariant: "marksElapsedTime",
+    property:
+      "`aYearAgo` and `aYear` compare the same January dates with and without the suffix. `marksElapsedTime` requires `haheze umwaka` for the past and `umwaka` for the bare duration.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <aYearAgo>\n/\\ tested = TRUE\n/\\ result = "umwaka"\n/\\ expected = "haheze umwaka"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\nimport rn from "./module.js";\n\ndayjs.extend(relativeTime);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const aYearAgo = () => {\n  tested = true;\n  result = dayjs(915148800000).locale(rn).from(dayjs(946684800000));\n  expected = "haheze umwaka";\n};\n\nexport const aYear = () => {\n  tested = true;\n  result = dayjs(915148800000).locale(rn).from(dayjs(946684800000), true);\n  expected = "umwaka";\n};\n\nexport const marksElapsedTime = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/rn.js b/src/locale/rn.js\nindex 816e7f0..8d42bf9 100644\n--- a/src/locale/rn.js\n+++ b/src/locale/rn.js\n@@ -12,7 +12,7 @@ const locale = {\n   ordinal: n => n,\n   relativeTime: {\n     future: 'mu %s',\n-    past: '%s',\n+    past: 'haheze %s',\n     s: 'amasegonda',\n     m: 'Umunota',\n     mm: '%d iminota',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-swahili-nights-for-days",
+    file: "src/locale/sw.js",
+    line: 22,
+    project: "Day.js",
+    title: "Day.js used an ambiguous Swahili label for a five-day interval",
+    summary:
+      'With RelativeTime, `dayjs(432000000).locale("sw").from(dayjs(0), true)` returned `masiku 5`, which can mean five nights, instead of the standard `siku 5` (five days).',
+    example:
+      "A shop promises delivery within five days. The [Day.js relative time table](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/customization/relative-time.md#L6-L34) assigns `dd` to a count of days. [Unicode's Swahili relative day patterns](https://www.unicode.org/cldr/charts/48/summary/sw.html#1187) use `siku` for both one day and several days. [Ali Muhsin Al-Barwani's language note to verse 51](https://quranenc.com/en/browse/swahili_barawani/2-7) explicitly distinguishes `masiku`, the plural of night, from the plural of day.",
+    cause:
+      "The Swahili table used `siku` for a day but switched to `masiku` for plural days. The patch changes only the plural day template to `siku %d`.",
+    action: "fiveDays()",
+    observation: "result",
+    actual: "masiku 5",
+    expected: "siku 5",
+    invariant: "namesDays",
+    property:
+      "`fiveDays` and `oneDay` request the duration without a suffix. `namesDays` requires the day label `siku 5` or `siku moja` respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveDays>\n/\\ tested = TRUE\n/\\ result = "masiku 5"\n/\\ expected = "siku 5"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\nimport sw from "./module.js";\n\ndayjs.extend(relativeTime);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveDays = () => {\n  tested = true;\n  result = dayjs(432000000).locale(sw).from(dayjs(0), true);\n  expected = "siku 5";\n};\n\nexport const oneDay = () => {\n  tested = true;\n  result = dayjs(86400000).locale(sw).from(dayjs(0), true);\n  expected = "siku moja";\n};\n\nexport const namesDays = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/sw.js b/src/locale/sw.js\nindex a48dd2e..7284227 100644\n--- a/src/locale/sw.js\n+++ b/src/locale/sw.js\n@@ -19,7 +19,7 @@ const locale = {\n     h: 'saa limoja',\n     hh: 'masaa %d',\n     d: 'siku moja',\n-    dd: 'masiku %d',\n+    dd: 'siku %d',\n     M: 'mwezi mmoja',\n     MM: 'miezi %d',\n     y: 'mwaka mmoja',\n",
+  },
+  {
+    name: "@mui/x-data-grid",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-russian-count-filter-equality",
+    file: "packages/x-data-grid/src/locales/ruRU.ts",
+    line: 217,
+    project: "MUI X",
+    title: "The Russian grid labeled numeric equality as containment",
+    summary:
+      'Reading `ruRU.components.MuiDataGrid.defaultProps.localeText["headerFilterOperator="]` returned `"содержит"` (contains). The corresponding `!=` label was `"не содержит"` (does not contain).',
+    example:
+      "A shipment table has unit counts of 2 and 12. Both contain the digit 2, but only the first matches the [numeric equality operator](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/colDef/gridNumericOperators.ts#L33-L58) with value 2. The [Data Grid Pro header menu](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid-pro/src/components/headerFiltering/GridHeaderFilterMenu.tsx#L60-L66) looks up the [equality and inequality labels](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/constants/localeTextConstants.ts#L188-L196) by symbol. [Microsoft's Russian filter guide](https://learn.microsoft.com/ru-ru/windows-hardware/test/assessments/filter-results) distinguishes equality from containment. [PR #10407](https://github.com/mui/mui-x/pull/10407) introduced the two Russian labels.",
+    cause:
+      "The [Russian locale](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/ruRU.ts#L202-L222) repeats the contains and does-not-contain translations for `=` and `!=`. The patch reuses its equality terms `равен` and `не равен` for those two keys.",
+    action: "equalCount()",
+    observation: "result",
+    actual: "1089,1086,1076,1077,1088,1078,1080,1090",
+    expected: "1088,1072,1074,1077,1085",
+    invariant: "labelMatchesComparison",
+    property:
+      "`equalCount` and `unequalCount` read the numeric comparison labels. The control `containsText` reads the string containment label. `labelMatchesComparison` compares each exported Russian label with the expected UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <equalCount>\n/\\ tested = TRUE\n/\\ result = "1089,1086,1076,1077,1088,1078,1080,1090"\n/\\ expected = "1088,1072,1074,1077,1085"',
+    states: 4,
+    model:
+      'import { ruRU } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const equalCount = () => {\n  tested = true;\n  result = ruRU.components.MuiDataGrid.defaultProps.localeText["headerFilterOperator="].split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1088,1072,1074,1077,1085";\n};\n\nexport const unequalCount = () => {\n  tested = true;\n  result = ruRU.components.MuiDataGrid.defaultProps.localeText["headerFilterOperator!="].split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1085,1077,32,1088,1072,1074,1077,1085";\n};\n\nexport const containsText = () => {\n  tested = true;\n  result = ruRU.components.MuiDataGrid.defaultProps.localeText.headerFilterOperatorContains.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1089,1086,1076,1077,1088,1078,1080,1090";\n};\n\nexport const labelMatchesComparison = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-data-grid/src/locales/ruRU.ts b/packages/x-data-grid/src/locales/ruRU.ts\nindex 7b42c37..fb547dd 100644\n--- a/packages/x-data-grid/src/locales/ruRU.ts\n+++ b/packages/x-data-grid/src/locales/ruRU.ts\n@@ -214,8 +214,8 @@ const ruRUGrid: Partial<GridLocaleText> = {\n   headerFilterOperatorIsEmpty: 'пустой',\n   headerFilterOperatorIsNotEmpty: 'не пустой',\n   headerFilterOperatorIsAnyOf: 'любой из',\n-  'headerFilterOperator=': 'содержит',\n-  'headerFilterOperator!=': 'не содержит',\n+  'headerFilterOperator=': 'равен',\n+  'headerFilterOperator!=': 'не равен',\n   'headerFilterOperator>': 'больше чем',\n   'headerFilterOperator>=': 'больше или равно',\n   'headerFilterOperator<': 'меньше чем',\n",
+  },
+  {
+    name: "@mui/x-data-grid",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-slovak-sort-menu-clear-filters",
+    file: "packages/x-data-grid/src/locales/skSK.ts",
+    line: 216,
+    project: "MUI X",
+    title: "The Slovak grid labeled the unsort command as clearing filters",
+    summary:
+      'Reading `skSK.components.MuiDataGrid.defaultProps.localeText.columnMenuUnsort` returned `"Zrušiť filtre"` (clear filters). The sort button tooltip also said `"Filtrovať"` (filter).',
+    example:
+      "A table is filtered by region and sorted by date. The [unsort command](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/menu/columnMenu/menuItems/GridColumnMenuSortItem.tsx#L74-L86) [clears the sort direction](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/menu/columnMenu/menuItems/GridColumnMenuSortItem.tsx#L28-L35), leaving the region filter in place. The [default labels](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/constants/localeTextConstants.ts#L208-L221) distinguish sorting from filtering, as does [Microsoft's Slovak Excel guide](https://support.microsoft.com/sk-sk/excel/basic-tasks-in-excel). [MUI X PR #21400](https://github.com/mui/mui-x/pull/21400) addressed the corresponding Czech labels.",
+    cause:
+      "The [Slovak export](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/index.ts#L29) uses filter terms for both the unsort item and the [sort tooltip](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/GridColumnSortButton.tsx#L103-L109). The patch uses `Zrušiť zoradenie` and `Zoradiť` to match the ascending and descending sort commands.",
+    action: "unsortLabel()",
+    observation: "result",
+    actual: "90,114,117,353,105,357,32,102,105,108,116,114,101",
+    expected: "90,114,117,353,105,357,32,122,111,114,97,100,101,110,105,101",
+    invariant: "labelMatchesSortAction",
+    property:
+      "`unsortLabel`, `sortTooltip` and the control `ascendingLabel` read the Slovak locale. `labelMatchesSortAction` checks the UTF-16 code units of the labels for removing, applying and choosing ascending sorting.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <unsortLabel>\n/\\ tested = TRUE\n/\\ result = "90,114,117,353,105,357,32,102,105,108,116,114,101"\n/\\ expected = "90,114,117,353,105,357,32,122,111,114,97,100,101,110,105,101"',
+    states: 4,
+    model:
+      'import { skSK } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const unsortLabel = () => {\n  tested = true;\n  result = skSK.components.MuiDataGrid.defaultProps.localeText.columnMenuUnsort.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "90,114,117,353,105,357,32,122,111,114,97,100,101,110,105,101";\n};\n\nexport const sortTooltip = () => {\n  tested = true;\n  result = skSK.components.MuiDataGrid.defaultProps.localeText.columnHeaderSortIconLabel.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "90,111,114,97,100,105,357";\n};\n\nexport const ascendingLabel = () => {\n  tested = true;\n  result = skSK.components.MuiDataGrid.defaultProps.localeText.columnMenuSortAsc.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "90,111,114,97,100,105,357,32,118,122,111,115,116,117,112,110,101";\n};\n\nexport const labelMatchesSortAction = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-data-grid/src/locales/skSK.ts b/packages/x-data-grid/src/locales/skSK.ts\nindex a5057c0..0b5482f 100644\n--- a/packages/x-data-grid/src/locales/skSK.ts\n+++ b/packages/x-data-grid/src/locales/skSK.ts\n@@ -213,7 +213,7 @@ const skSKGrid: Partial<GridLocaleText> = {\n   columnMenuManageColumns: 'Spravovať stĺpce',\n   columnMenuFilter: 'Filter',\n   columnMenuHideColumn: 'Skryť',\n-  columnMenuUnsort: 'Zrušiť filtre',\n+  columnMenuUnsort: 'Zrušiť zoradenie',\n   columnMenuSortAsc: 'Zoradiť vzostupne',\n   columnMenuSortDesc: 'Zoradiť zostupne',\n   // columnMenuManagePivot: 'Manage pivot',\n@@ -230,7 +230,7 @@ const skSKGrid: Partial<GridLocaleText> = {\n     return `${count} ${pluralForm}`;\n   },\n   columnHeaderFiltersLabel: 'Zobraziť filtre',\n-  columnHeaderSortIconLabel: 'Filtrovať',\n+  columnHeaderSortIconLabel: 'Zoradiť',\n   // columnHeaderSortIconAriaLabel: (columnName, direction) => {\n   //   if (direction === 'asc') {\n   //     return `Sort ${columnName} in ascending order`;\n",
+  },
+  {
+    name: "n2words",
+    version: "6.4.0",
+    slug: "n2words-hindi-forty-three",
+    file: "src/hi-IN.js",
+    line: 46,
+    project: "n2words",
+    title: "Hindi omitted the nasal sound in forty-three",
+    summary:
+      "In `n2words/hi-IN`, `toCardinal(43)` returned `तेतालीस`. The standard Hindi spelling is `तैंतालीस`.",
+    example:
+      "A classroom counting chart uses the [Hindi cardinal converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/hi-IN.js#L169-L174) for the number beside each illustration. The [Indian Parliament's table of Hindi numbers](https://sansad.in/uploads/HINDI_NUMBERS_DEVANAGARI_SCRIPT_EH_425363e8a2.pdf#page=1) and the [Hindwi dictionary](https://www.hindwi.org/hindi-dictionary/meaning-of-taintaaliis) both give तैंतालीस for 43. The chart showed ते where the number begins with तैं.",
+    cause:
+      "The row for forty through forty-nine in `BELOW_HUNDRED` gives 43 a different vowel and leaves out the nasal mark. Correcting this one entry also fixes its use in larger numbers.",
+    action: "fortyThree()",
+    observation: "result",
+    actual: "2340,2375,2340,2366,2354,2368,2360",
+    expected: "2340,2376,2306,2340,2366,2354,2368,2360",
+    invariant: "matchesHindiNumber",
+    property:
+      "`fortyThree` and `fortyTwo` call `toCardinal` for adjacent entries. `matchesHindiNumber` checks each complete word against the published number table. Both strings use comma-separated UTF-16 code units to preserve the exact Hindi text in the trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fortyThree>\n/\\ tested = TRUE\n/\\ result = "2340,2375,2340,2366,2354,2368,2360"\n/\\ expected = "2340,2376,2306,2340,2366,2354,2368,2360"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./package/src/hi-IN.js";\n\nconst codes = (word: string) => word.split("").map(ch => ch.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fortyThree = () => {\n  tested = true;\n  result = codes(toCardinal(43));\n  expected = codes("तैंतालीस");\n};\n\nexport const fortyTwo = () => {\n  tested = true;\n  result = codes(toCardinal(42));\n  expected = codes("बयालीस");\n};\n\nexport const matchesHindiNumber = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/hi-IN.js b/src/hi-IN.js\nindex 17a8df6..8fc18c1 100644\n--- a/src/hi-IN.js\n+++ b/src/hi-IN.js\n@@ -43,7 +43,7 @@ const BELOW_HUNDRED = [\n   ['दस', 'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस'],\n   ['बीस', 'इक्कीस', 'बाईस', 'तेईस', 'चौबीस', 'पच्चीस', 'छब्बीस', 'सत्ताईस', 'अट्ठाईस', 'उनतीस'],\n   ['तीस', 'इकतीस', 'बत्तीस', 'तैंतीस', 'चौंतीस', 'पैंतीस', 'छत्तीस', 'सैंतीस', 'अड़तीस', 'उनतालीस'],\n-  ['चालीस', 'इकतालीस', 'बयालीस', 'तेतालीस', 'चवालीस', 'पैंतालीस', 'छियालीस', 'सैंतालीस', 'अड़तालीस', 'उनचास'],\n+  ['चालीस', 'इकतालीस', 'बयालीस', 'तैंतालीस', 'चवालीस', 'पैंतालीस', 'छियालीस', 'सैंतालीस', 'अड़तालीस', 'उनचास'],\n   ['पचास', 'इक्यावन', 'बावन', 'तिरपन', 'चौवन', 'पचपन', 'छप्पन', 'सत्तावन', 'अट्ठावन', 'उनसठ'],\n   ['साठ', 'इकसठ', 'बासठ', 'तिरसठ', 'चौंसठ', 'पैंसठ', 'छियासठ', 'सड़सठ', 'अड़सठ', 'उनहत्तर'],\n   ['सत्तर', 'इकहत्तर', 'बहत्तर', 'तिहत्तर', 'चौहत्तर', 'पचहत्तर', 'छिहत्तर', 'सतहत्तर', 'अठहत्तर', 'उन्यासी'],\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-turkish-quarter-season",
+    file: "src/locales/common/trTR.ts",
+    line: 44,
+    project: "Naive UI",
+    title: "The Turkish quarter picker asked for a season",
+    summary:
+      'Reading `trTR.DatePicker.quarterPlaceholder` returned `"Mevsim Seçin"` (select a season). The calendar quarter prompt is `"Çeyrek Seçin"`.',
+    example:
+      "For a quarterly report, January through March is the first [calendar quarter](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/demos/enUS/index.demo-entry.md#L58-L65). The [date picker](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/DatePicker.tsx#L248-L264) uses this prompt when the type is `quarter` and no placeholder is supplied. [Cambridge](https://dictionary.cambridge.org/dictionary/english-turkish/season) translates season as *mevsim*. [Unicode CLDR](https://unicode.org/cldr/charts/50/verify/dates/tr.html) names the first quarter *1. çeyrek*. [Upstream PR #8271](https://github.com/tusen-ai/naive-ui/pull/8271) also reports this translation.",
+    cause:
+      "The [Turkish locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/locales/index.ts#L72) names a season in the quarter field. The patch changes that noun to `Çeyrek` and keeps the existing verb.",
+    action: "quarterPrompt()",
+    observation: "result",
+    actual: "77,101,118,115,105,109,32,83,101,231,105,110",
+    expected: "199,101,121,114,101,107,32,83,101,231,105,110",
+    invariant: "promptMatchesPeriod",
+    property:
+      "`quarterPrompt` and `monthPrompt` read the exported Turkish locale. `promptMatchesPeriod` compares the UTF-16 code units of each prompt with those of `Çeyrek Seçin` and `Ay Seçin`, respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <quarterPrompt>\n/\\ tested = TRUE\n/\\ result = "77,101,118,115,105,109,32,83,101,231,105,110"\n/\\ expected = "199,101,121,114,101,107,32,83,101,231,105,110"',
+    states: 3,
+    model:
+      'import trTR from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const quarterPrompt = () => {\n  tested = true;\n  result = trTR.DatePicker.quarterPlaceholder.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "199,101,121,114,101,107,32,83,101,231,105,110";\n};\n\nexport const monthPrompt = () => {\n  tested = true;\n  result = trTR.DatePicker.monthPlaceholder.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "65,121,32,83,101,231,105,110";\n};\n\nexport const promptMatchesPeriod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/trTR.ts b/src/locales/common/trTR.ts\nindex 3afe038..e82fdd1 100644\n--- a/src/locales/common/trTR.ts\n+++ b/src/locales/common/trTR.ts\n@@ -41,7 +41,7 @@ const trTR: NLocale = {\n     datetimePlaceholder: 'Tarih ve Saat Seçin',\n     monthPlaceholder: 'Ay Seçin',\n     yearPlaceholder: 'Yıl Seçin',\n-    quarterPlaceholder: 'Mevsim Seçin',\n+    quarterPlaceholder: 'Çeyrek Seçin',\n     weekPlaceholder: 'Select Week',\n     startDatePlaceholder: 'Başlangıç Tarihi',\n     endDatePlaceholder: 'Bitiş Tarihi',\n",
+  },
+  {
+    name: "numfmt",
+    bundle: "browser",
+    entry: "src/getFormatFromId.ts",
+    version: "4.1.5",
+    slug: "numfmt-spanish-modern-currency",
+    file: "src/codeToLocale.ts",
+    line: 164,
+    project: "numfmt",
+    title: "Excel's modern Spanish locale code selected dollars for Spain",
+    summary:
+      '`getFormatFromId(5, 3082)` returned `$#,##0_);($#,##0)`. The same request for `"es-ES"` returned `#,##0 €;-#,##0 €`.',
+    example:
+      "A workbook stores its locale as a number. [Microsoft's locale table](https://learn.microsoft.com/en-us/windows/win32/msi/localizing-the-error-and-actiontext-tables) maps 3082 to Spanish as used in Spain with modern sorting. [getFormatFromId](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/src/getFormatFromId.ts#L109-L121) accepts an Excel locale code or a language tag. The [Spanish currency fixture](https://github.com/borgar/numfmt/blob/13628ebd19c91dffd128571d1c6840142f27b46a/test/getFormatFromId.spec.ts#L1304-L1312) puts a euro sign after the amount. Reading the same locale from its numeric code instead put a dollar sign before it.",
+    cause:
+      "The code table contained Spain's traditional sort order, 1034, but omitted the modern one. Without a locale record, the formatter used its default dollar pattern. The patch maps 3082 to the existing Spanish locale.",
+    action: "modernSpanish()",
+    observation: "result",
+    actual: "36,35,44,35,35,48,95,41,59,40,36,35,44,35,35,48,41",
+    expected: "35,44,35,35,48,32,8364,59,45,35,44,35,35,48,32,8364",
+    invariant: "currencyPattern",
+    property:
+      '`modernSpanish` and `spanishTag` request built-in currency format 5 using `3082` and `"es-ES"`. `currencyPattern` compares each complete pattern with the upstream fixture. The strings use comma-separated UTF-16 code units to preserve the currency sign in the trace.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <modernSpanish>\n/\\ tested = TRUE\n/\\ result = "36,35,44,35,35,48,95,41,59,40,36,35,44,35,35,48,41"\n/\\ expected = "35,44,35,35,48,32,8364,59,45,35,44,35,35,48,32,8364"',
+    states: 2,
+    model:
+      'import { getFormatFromId } from "./module.js";\n\nconst codes = (text: string) => text.split("").map(ch => ch.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const modernSpanish = () => {\n  tested = true;\n  result = codes(getFormatFromId(5, 3082));\n  expected = codes("#,##0 €;-#,##0 €");\n};\n\nexport const spanishTag = () => {\n  tested = true;\n  result = codes(getFormatFromId(5, "es-ES"));\n  expected = codes("#,##0 €;-#,##0 €");\n};\n\nexport const currencyPattern = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/codeToLocale.ts b/src/codeToLocale.ts\nindex ba08642..c03a3c2 100644\n--- a/src/codeToLocale.ts\n+++ b/src/codeToLocale.ts\n@@ -161,6 +161,7 @@ export const codeToLocale: Readonly<Record<number, string>> =  Object.freeze({\n   15370: 'es-PY', // Spanish - Paraguay\n   10250: 'es-PE', // Spanish - Peru\n   20490: 'es-PR', // Spanish - Puerto Rico\n+   3082: 'es-ES', // Spanish - Spain (Modern)\n    1034: 'es-ES', // Spanish - Spain (Traditional)\n   14346: 'es-UY', // Spanish - Uruguay\n    8202: 'es-VE', // Spanish - Venezuela\n",
+  },
+  {
+    name: "primelocale",
+    bundle: "browser",
+    version: "2.9.0",
+    slug: "primelocale-hebrew-false-and-null",
+    file: "he.json",
+    line: 142,
+    project: "PrimeLocale",
+    title: "The Hebrew locale gave false and null the same accessible label",
+    summary:
+      "Reading `he.aria.falseLabel` returned `לא נבחר`, the same text as `he.aria.nullLabel`. The false counterpart to `נכון` is `לא נכון`.",
+    example:
+      "A three-state question distinguishes a negative answer from no answer yet. PrimeLocale [defines separate labels for False, Not Selected and True](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L139-L184) and [documents direct locale lookups](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L31-L47). In Hebrew a screen reader using these strings would announce the same value in two states. [Microsoft's Hebrew guide](https://support.microsoft.com/he-il/infopath/ways-to-customize-a-text-box) pairs נכון/לא נכון with true and false. The Hebrew University of Jerusalem's [guide to quizzes](https://tlc.huji.ac.il/מבחנים-וציונים) gives נכון/לא נכון as the Hebrew labels for True/False.",
+    cause:
+      "The Hebrew locale assigns the unselected text to both false and null. The patch negates the existing Hebrew true label for false and leaves the unselected text on null.",
+    action: "negativeAnswer()",
+    observation: "result",
+    actual: "1500,1488,32,1504,1489,1495,1512",
+    expected: "1500,1488,32,1504,1499,1493,1503",
+    invariant: "answerMatchesState",
+    property:
+      "`negativeAnswer` and `noAnswer` read the public Hebrew false and null labels. `answerMatchesState` compares each with the Hebrew text for its own answer state. The trace shows decimal UTF-16 code units for each label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <negativeAnswer>\n/\\ tested = TRUE\n/\\ result = "1500,1488,32,1504,1489,1495,1512"\n/\\ expected = "1500,1488,32,1504,1499,1493,1503"',
+    states: 3,
+    model:
+      'import { he } from "./module.js";\n\nfunction codeUnits(label: string) {\n  let text = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i) text += ",";\n    text += String(label.charCodeAt(i));\n  }\n  return text;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const negativeAnswer = () => {\n  tested = true;\n  result = codeUnits(he.aria.falseLabel);\n  expected = "1500,1488,32,1504,1499,1493,1503";\n};\n\nexport const noAnswer = () => {\n  tested = true;\n  result = codeUnits(he.aria.nullLabel);\n  expected = "1500,1488,32,1504,1489,1495,1512";\n};\n\nexport const answerMatchesState = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/he.json b/he.json\nindex 823c476..12b507a 100644\n--- a/he.json\n+++ b/he.json\n@@ -139,7 +139,7 @@\n       "editRow": "ערוך שורה",\n       "expandLabel": "לְהַרְחִיב",\n       "expandRow": "הרחב שורה",\n-      "falseLabel": "לא נבחר",\n+      "falseLabel": "לא נכון",\n       "filterConstraint": "סנן הגבלה",\n       "filterOperator": "סנן מפעיל",\n       "firstPageLabel": "עמוד ראשון",\n',
+  },
+  {
+    name: "primelocale",
+    bundle: "browser",
+    version: "2.9.0",
+    slug: "primelocale-urdu-inclusive-comparisons",
+    file: "ur.json",
+    line: 69,
+    project: "PrimeLocale",
+    title: "The Urdu filter labels omitted equality from both inclusive comparisons",
+    summary:
+      "Reading `ur.gte` returned `بڑا ہو` and `ur.lte` returned `چھوٹا ہو`. Both omit the equality alternative required for ≥ and ≤.",
+    example:
+      "A buyer selecting a price cap of 100 wants to include items priced exactly at 100. PrimeLocale's [filter labels](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L92-L95) distinguish less than from less than or equal to. The [Urdu names in Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/annotations/ur.xml#L468-L471) include یا مساوی (or equal) in both inclusive comparisons. The [exported locale](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L31-L47) leaves that alternative out.",
+    cause:
+      "The Urdu entries for the inclusive operators append ہو to the respective strict adjectives. This still says the value should be larger or smaller. The patch uses the CLDR spoken names for both inclusive operators.",
+    action: "lowerBound()",
+    observation: "result",
+    actual: "1576,1681,1575,32,1729,1608",
+    expected: "1587,1746,32,1576,1681,1575,32,1740,1575,32,1605,1587,1575,1608,1740",
+    invariant: "operatorMatchesBound",
+    property:
+      "`lowerBound` and `upperBound` read the two inclusive labels. `strictBound` checks the existing greater-than label as a control. `operatorMatchesBound` compares each result with the corresponding Urdu wording. The trace shows decimal UTF-16 code units for each label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lowerBound>\n/\\ tested = TRUE\n/\\ result = "1576,1681,1575,32,1729,1608"\n/\\ expected = "1587,1746,32,1576,1681,1575,32,1740,1575,32,1605,1587,1575,1608,1740"',
+    states: 4,
+    model:
+      'import { ur } from "./module.js";\n\nfunction codeUnits(label: string) {\n  let text = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i) text += ",";\n    text += String(label.charCodeAt(i));\n  }\n  return text;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lowerBound = () => {\n  tested = true;\n  result = codeUnits(ur.gte);\n  expected = "1587,1746,32,1576,1681,1575,32,1740,1575,32,1605,1587,1575,1608,1740";\n};\n\nexport const upperBound = () => {\n  tested = true;\n  result = codeUnits(ur.lte);\n  expected = "1587,1746,32,1705,1605,32,1740,1575,32,1605,1587,1575,1608,1740";\n};\n\nexport const strictBound = () => {\n  tested = true;\n  result = codeUnits(ur.gt);\n  expected = "1576,1681,1575";\n};\n\nexport const operatorMatchesBound = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/ur.json b/ur.json\nindex 0b9e49d..dae5bb9 100644\n--- a/ur.json\n+++ b/ur.json\n@@ -66,9 +66,9 @@\n     "filter": "چھانٹنا",\n     "firstDayOfWeek": 1,\n     "gt": "بڑا",\n-    "gte": "بڑا ہو",\n+    "gte": "سے بڑا یا مساوی",\n     "lt": "چھوٹا",\n-    "lte": "چھوٹا ہو",\n+    "lte": "سے کم یا مساوی",\n     "matchAll": "تمام کا موازنہ",\n     "matchAny": "کچھ کا موازنہ",\n     "medium": "درمیانہ",\n',
+  },
+  {
+    name: "@douyinfe/semi-ui",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "2.105.2",
+    slug: "semi-design-catalan-transfer-counts",
+    file: "packages/semi-ui/locale/source/ca.ts",
+    line: 165,
+    project: "Semi Design",
+    title: "The Catalan Transfer labels lost both item counts",
+    summary:
+      "Reading `ca.Transfer.selected` returned `Articles seleccionats: {total} $`. The label needs `Articles seleccionats: ${total}` to show the selection count.",
+    example:
+      "With two of five items selected, a Catalan list should show `Articles seleccionats: 2`. The [locale contract](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/locale/README.md#L19-L32) requires preserving dynamic keys. Both [Transfer totals](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/transfer/index.tsx#L473-L506) and [selection counts](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/transfer/index.tsx#L833-L834) use the literal token `${total}`. The [Catalan locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/locale/source/ca.ts#L165-L166) puts the dollar sign after the braces, so even a different selection gives the same label.",
+    cause:
+      "Both Transfer strings separate the dollar sign from the opening brace. This removes the substitution token. The patch puts the dollar sign back immediately before the braces in both templates and preserves the Catalan wording.",
+    action: "selectedItems()",
+    observation: "result",
+    actual:
+      "65,114,116,105,99,108,101,115,32,115,101,108,101,99,99,105,111,110,97,116,115,58,32,123,116,111,116,97,108,125,32,36",
+    expected:
+      "65,114,116,105,99,108,101,115,32,115,101,108,101,99,99,105,111,110,97,116,115,58,32,36,123,116,111,116,97,108,125",
+    invariant: "countTemplateMatches",
+    property:
+      "`selectedItems` and `availableItems` read the exported Transfer templates. `paginationTotal` reads a working count template as a control. `countTemplateMatches` checks the complete strings as decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <selectedItems>\n/\\ tested = TRUE\n/\\ result = "65,114,116,105,99,108,101,115,32,115,101,108,101,99,99,105,111,110,97,116,115,58,32,123,116,111,116,97,108,125,32,36"\n/\\ expected = "65,114,116,105,99,108,101,115,32,115,101,108,101,99,99,105,111,110,97,116,115,58,32,36,123,116,111,116,97,108,125"',
+    states: 4,
+    model:
+      'import ca from "./module.js";\n\nfunction codeUnits(label: string) {\n  let text = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i) text += ",";\n    text += String(label.charCodeAt(i));\n  }\n  return text;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const selectedItems = () => {\n  tested = true;\n  result = codeUnits(ca.Transfer.selected);\n  expected = "65,114,116,105,99,108,101,115,32,115,101,108,101,99,99,105,111,110,97,116,115,58,32,36,123,116,111,116,97,108,125";\n};\n\nexport const availableItems = () => {\n  tested = true;\n  result = codeUnits(ca.Transfer.total);\n  expected = "84,111,116,97,108,32,100,39,97,114,116,105,99,108,101,115,58,32,36,123,116,111,116,97,108,125";\n};\n\nexport const paginationTotal = () => {\n  tested = true;\n  result = codeUnits(ca.Pagination.total);\n  expected = "84,111,116,97,108,32,100,101,32,112,224,103,105,110,101,115,58,32,36,123,116,111,116,97,108,125";\n};\n\nexport const countTemplateMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/semi-ui/locale/source/ca.ts b/packages/semi-ui/locale/source/ca.ts\nindex b75a0dd..9e54366 100644\n--- a/packages/semi-ui/locale/source/ca.ts\n+++ b/packages/semi-ui/locale/source/ca.ts\n@@ -162,8 +162,8 @@ const local: Locale = {\n         clear: 'Esborra',\n         selectAll: 'Selecciona-ho tot',\n         clearSelectAll: 'Desmarca-ho tot',\n-        total: 'Total d\\'articles: {total} $',\n-        selected: 'Articles seleccionats: {total} $',\n+        total: 'Total d\\'articles: ${total}',\n+        selected: 'Articles seleccionats: ${total}',\n     },\n     Form: {\n         optional: '(opcional)',\n",
+  },
+  {
+    name: "@douyinfe/semi-ui",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "2.105.2",
+    slug: "semi-design-czech-currency-code",
+    file: "packages/semi-ui/locale/source/cs_CZ.ts",
+    line: 7,
+    project: "Semi Design",
+    title: "The Czech locale supplied a currency symbol where InputNumber needed a code",
+    summary:
+      "Reading `cs_CZ.currency` returned `Kč`. The Czech koruna code for the number formatter is `CZK`.",
+    example:
+      "A price field using the [Czech locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L195-L198) can request [automatic currency display](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/input/inputnumber/index-en-US.md#L433-L434). Semi [passes the locale currency into InputNumber](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/inputNumber/index.tsx#L604-L605). [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/cs.xml#L11052-L11058) lists Kč as the symbol for CZK. Using the published value as the currency in `Intl.NumberFormat` raises a `RangeError` even for a price of 100.",
+    cause:
+      "The Czech data stores the symbol in the currency field. [The formatter](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-foundation/inputNumber/foundation.ts#L141-L146) needs a [three-letter currency code](https://tc39.es/ecma402/#sec-currency-codes). The patch supplies CZK so the formatter can choose the display symbol.",
+    action: "koruna()",
+    observation: "result",
+    actual: "75,269",
+    expected: "67,90,75",
+    invariant: "codesMatchCzechLocale",
+    property:
+      "`koruna` checks the public locale currency and `czechLocale` checks the associated locale code as a control. `codesMatchCzechLocale` compares the complete strings as decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <koruna>\n/\\ tested = TRUE\n/\\ result = "75,269"\n/\\ expected = "67,90,75"',
+    states: 3,
+    model:
+      'import cs_CZ from "./module.js";\n\nfunction codeUnits(label: string) {\n  let text = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i) text += ",";\n    text += String(label.charCodeAt(i));\n  }\n  return text;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const koruna = () => {\n  tested = true;\n  result = codeUnits(cs_CZ.currency);\n  expected = "67,90,75";\n};\n\nexport const czechLocale = () => {\n  tested = true;\n  result = codeUnits(cs_CZ.code);\n  expected = "99,115,45,67,90";\n};\n\nexport const codesMatchCzechLocale = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/semi-ui/locale/source/cs_CZ.ts b/packages/semi-ui/locale/source/cs_CZ.ts\nindex d9d3279..88491aa 100644\n--- a/packages/semi-ui/locale/source/cs_CZ.ts\n+++ b/packages/semi-ui/locale/source/cs_CZ.ts\n@@ -4,7 +4,7 @@ import { Locale } from '../interface';\n const local: Locale = {\n     code: 'cs-CZ',\n     dateFnsLocale: cs,\n-    currency: 'Kč',\n+    currency: 'CZK',\n     Pagination: {\n         pageSize: 'Položek na stránce: ${pageSize}',\n         total: 'Celkem stránek: ${total}',\n",
+  },
+  {
+    name: "spacetime",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "7.20.0",
+    slug: "spacetime-since-repeated-hour",
+    file: "src/methods/since/getDiff.ts",
+    line: 18,
+    project: "spacetime",
+    title: "The second 1:30 am appeared as now an hour early",
+    summary:
+      '`spacetime(1825565400000, "America/New_York").since(1825569000000).precise` returned `"now"` instead of `"in 1 hour"`.',
+    example:
+      "On November 7, 2027, New York has two occurrences of 1:30 am. A reminder for the second one is an hour away at the first one. The [since contract](https://github.com/spencermountain/spacetime/blob/43f4cdbcb29147e2326231618f64a8c2c0868772/docs/API.md#L119-L120) describes a later argument as future, and the [clock arithmetic guide](https://github.com/spencermountain/spacetime/blob/43f4cdbcb29147e2326231618f64a8c2c0868772/docs/README.md#L54-L67) distinguishes elapsed hours from calendar days. Earlier reports covered [countdown components](https://github.com/spencermountain/spacetime/issues/231) and [epoch zero](https://github.com/spencermountain/spacetime/pull/520).",
+    cause:
+      "The duration calculation skipped each component when the two wall clocks displayed matching fields. That skipped even whole elapsed hours when the UTC offset changed. For hours, minutes and seconds the patch skips a component only when less than one whole unit remains.",
+    action: "repeatedTime()",
+    observation: "result",
+    actual: "now",
+    expected: "in 1 hour",
+    invariant: "oneHourAhead",
+    property:
+      '`repeatedTime` and `ordinaryTime` compare instants an hour apart on consecutive mornings. `oneHourAhead` checks that the precise description says "in 1 hour" in both cases.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <repeatedTime>\n/\\ tested = TRUE\n/\\ result = "now"\n/\\ expected = "in 1 hour"',
+    states: 2,
+    model:
+      'import spacetime from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const repeatedTime = () => {\n  tested = true;\n  result = spacetime(1825565400000, "America/New_York").since(1825569000000).precise;\n  expected = "in 1 hour";\n};\n\nexport const ordinaryTime = () => {\n  tested = true;\n  result = spacetime(1825479000000, "America/New_York").since(1825482600000).precise;\n  expected = "in 1 hour";\n};\n\nexport const oneHourAhead = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/methods/since/getDiff.ts b/src/methods/since/getDiff.ts\nindex 11fe5b0..4e770fe 100644\n--- a/src/methods/since/getDiff.ts\n+++ b/src/methods/since/getDiff.ts\n@@ -1,3 +1,4 @@\n+import ms from '../../data/milliseconds.ts'\n import type { Spacetime, TimeUnit } from '../../types/index.ts'\n \n //get number of hours/minutes... between the two dates\n@@ -15,7 +16,9 @@ function getDiff(a: Spacetime, b: Spacetime) {\n     seconds: 0\n   }\n   ;(Object.keys(diff) as TimeUnit[]).forEach((unit) => {\n-    if (earlier.isSame(later, unit)) {\n+    // A repeated wall time can be an entire hour later.\n+    const clock = unit === 'hours' || unit === 'minutes' || unit === 'seconds'\n+    if (clock ? later.epoch - earlier.epoch < ms[unit] : earlier.isSame(later, unit)) {\n       return\n     }\n     let max = earlier.diff(later, unit)\n",
+  },
+  {
+    name: "spacetime",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "7.20.0",
+    slug: "spacetime-week-ended-on-sunday",
+    file: "src/methods/startOf.ts",
+    line: 167,
+    project: "spacetime",
+    title: "The week that started at 1 am ended an hour into Sunday",
+    summary:
+      '`spacetime(1820232000000, "America/Santiago", {weekStart: 0}).endOf("week").iso()` returned `2027-09-12T00:59:59.999-03:00`. The last millisecond of that week was `2027-09-11T23:59:59.999-03:00`.',
+    example:
+      "A weekly timesheet in Santiago starts on Sunday. On September 5, 2027 the clock skips midnight. The next Sunday starts at midnight as usual. The [API](https://github.com/spencermountain/spacetime/blob/43f4cdbcb29147e2326231618f64a8c2c0868772/docs/API.md#L98-L99) promises the final millisecond of the week, so the first hour of Sunday the 12th belongs on the next sheet. The [week tests](https://github.com/spencermountain/spacetime/blob/43f4cdbcb29147e2326231618f64a8c2c0868772/tests/dst/week-midnight.test.ts#L43-L49) cover a week ending just before a jump. Earlier changes addressed [day ends](https://github.com/spencermountain/spacetime/pull/487) and [week addition](https://github.com/spencermountain/spacetime/pull/535). [PR #550](https://github.com/spencermountain/spacetime/pull/550) covers range iteration.",
+    cause:
+      "Adding a week to the first instant of Sunday preserves 01:00. Subtracting one millisecond then lands on the next Sunday. The patch resets a calendar boundary carrying a nonzero hour to the beginning of that date, in both endOf and the shared progress calculation.",
+    action: "gapWeek()",
+    observation: "result",
+    actual: "2027-09-12T00:59:59.999-03:00",
+    expected: "2027-09-11T23:59:59.999-03:00",
+    invariant: "endsOnSaturday",
+    property:
+      "`gapWeek` and `priorWeek` query two successive Sunday-based weeks. `endsOnSaturday` checks the full local timestamp against the last millisecond of Saturday in each week.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <gapWeek>\n/\\ tested = TRUE\n/\\ result = "2027-09-12T00:59:59.999-03:00"\n/\\ expected = "2027-09-11T23:59:59.999-03:00"',
+    states: 3,
+    model:
+      'import spacetime from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const gapWeek = () => {\n  tested = true;\n  result = spacetime(1820232000000, "America/Santiago", {weekStart: 0}).endOf("week").iso();\n  expected = "2027-09-11T23:59:59.999-03:00";\n};\n\nexport const priorWeek = () => {\n  tested = true;\n  result = spacetime(1820059200000, "America/Santiago", {weekStart: 0}).endOf("week").iso();\n  expected = "2027-09-04T23:59:59.999-04:00";\n};\n\nexport const endsOnSaturday = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/methods/startOf.ts b/src/methods/startOf.ts\nindex 68247f1..7c5b77c 100644\n--- a/src/methods/startOf.ts\n+++ b/src/methods/startOf.ts\n@@ -164,8 +164,8 @@ const endOf = (a: Spacetime, unit: TimeUnit): Spacetime => {\n     } else {\n       s = s.add(1, unit)\n     }\n-    if (unit === 'date') {\n-      // A skipped midnight may have moved the previous day's start to 1am.\n+    if (unit === 'date' || (startsAtMidnight.has(unit) && s.hour() !== 0)) {\n+      // A skipped midnight can move the start of a calendar unit to 1am.\n       s = units.date(s)\n     } else if (startsAtMidnight.has(unit)) {\n       // the next one may begin at a repeated midnight\n@@ -186,8 +186,8 @@ const bounds = (a: Spacetime, unit: TimeUnit): [Spacetime, Spacetime] => {\n   const start = units[name](a.clone())\n   // (a half-hour dst change makes an hour last 30 or 90 minutes, as in endOf)\n   let end = name === 'hour' ? ceil(start.add(1, 'millisecond'), name) : start.add(1, name as TimeUnit)\n-  if (name === 'date') {\n-    // A skipped midnight may have moved the previous day's start to 1am.\n+  if (name === 'date' || (startsAtMidnight.has(name) && end.hour() !== 0)) {\n+    // A skipped midnight can move the start of a calendar unit to 1am.\n     end = units.date(end)\n   } else if (startsAtMidnight.has(name)) {\n     // the next one may begin at a repeated midnight\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -265128,6 +265560,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_48,
   ...STUDIES_49,
   ...STUDIES_50,
+  ...STUDIES_51,
   {
     name: "iconv-lite",
     version: "0.7.3",
