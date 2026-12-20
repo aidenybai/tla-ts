@@ -231,6 +231,46 @@ if (self[key] === 1) throw new Error("observed");
     });
   });
 
+  describe("makes errors in a module that runs after an awaiting dependency, in a job with no promise", () => {
+    const getFiles = (expected: string) => ({
+      "main.js": getMain(
+        `import { log } from "./log.js";
+        import "./slow.js";
+        const made = new Error("made");
+        let parsed = "";
+        try { JSON.parse("{"); } catch (error) { parsed = error.name; }
+        let read = "";
+        try { null.x; } catch (error) { read = error.message; }
+        log.push(made.message, parsed, read);`,
+        expected,
+      ),
+      "log.js": "export const log = [];",
+      "slow.js": `import { log } from "./log.js";
+        log.push("slow");
+        await null;`,
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (
+          await checkModules(
+            getFiles("slow,made,SyntaxError,Cannot read properties of null (reading 'x')"),
+          )
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (
+          await checkModules(
+            getFiles("slow,made,SyntaxError,Cannot read properties of null (reading 'y')"),
+          )
+        ).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("resolves star exports and leaves out an ambiguous name", () => {
     const getFiles = (expected: string) => ({
       "main.js": getMain(

@@ -1477,11 +1477,35 @@ const STACK_DEFINITIONS = [
   `CaptureStack(s, o, newTarget) ==
   IF s.callers = Null \\/ ~IsErrorConstructor(s, s.callers.f) THEN s ELSE
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
-      trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
+      trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
+  // V8 14.6.202.34 finds an error's async frames when it makes the error, before their promises settle.
+  `StackTask(s) ==
+  IF s.task.kind # "reaction" THEN s.task
+  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
+  `JobHandler(frame) == IF frame.next = Null THEN frame.f ELSE JobHandler(frame.next)`,
+  `IsBuiltinOf(s, f, ids) == f # Empty /\\ O(s, f).class = "builtin" /\\ O(s, f).slots.id \\in ids`,
+  `AwaitResumes == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}`,
+  `TaskPromise(s, handler) ==
+  IF ~IsBuiltinOf(s, handler, AwaitResumes) THEN s.task.promise ELSE
+  LET owner == O(s, handler).slots.data.owner IN
+  IF owner.kind = "async" THEN owner.capability.promise
+  ELSE IF O(s, owner.generator).slots.queue = <<>> THEN Empty
+  ELSE Head(O(s, owner.generator).slots.queue).capability.promise`,
+  `MayHaveAsyncFrames(s, p) ==
+  IF p = Empty \\/ ~IsPromise(s, p) THEN FALSE ELSE
+  LET slots == O(s, p).slots IN
+  IF slots.state # "pending" \\/ Len(slots.fulfillReactions) # 1 THEN FALSE ELSE
+  LET reaction == slots.fulfillReactions[1] IN
+  IF IsBuiltinOf(s, reaction.handler, {<<"Await", "fulfilled">>, <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>}) \\/
+     IsBuiltinOf(s, slots.rejectReactions[1].handler, {<<"Promise", "anyReject">>}) THEN TRUE
+  ELSE IF IsBuiltinOf(s, reaction.handler, {<<"Promise", "resolveFunction">>}) THEN
+    LET resolved == O(s, O(s, reaction.handler).slots.data).slots.promise IN
+    resolved = Empty \\/ MayHaveAsyncFrames(s, resolved)
+  ELSE reaction.capability # Empty /\\ MayHaveAsyncFrames(s, reaction.capability.promise)`,
   `ThrowMessageAt(s, kind, units, pos) ==
   IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
-  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId, at |-> pos]
+  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]
       a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
@@ -1529,7 +1553,7 @@ const STACK_DEFINITIONS = [
                  ELSE WalkFrames(s, t, e.next, e.site, r)
             [] r.skipping /\\ t.target # Empty /\\ ~SameValue(e.f, t.target) -> WalkFrames(s, t, e.next, e.site, r)
             \\* An await's resumption, of which V8 shows the resumed code's frame, at its position.
-            [] ~r.isText /\\ o.class = "builtin" /\\ o.slots.id \\in {<<"Await", "fulfilled">>, <<"Await", "rejected">>} ->
+            [] ~r.isText /\\ o.class = "builtin" /\\ o.slots.id \\in AwaitResumes ->
                  WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, [kind |-> "top", pos |-> pos], r))
             [] OTHER -> Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
   `GeneratorFrame(s, gen, pos) ==
@@ -1548,12 +1572,7 @@ const STACK_DEFINITIONS = [
          ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
          ELSE VisitHostFrames(s, t, HostEntryFrames(1), top)
     [] t.task.kind = "reaction" /\\ pos = <<>> ->
-         IF t.task.promise # Empty /\\ O(s, t.task.promise).slots.state = "pending" /\\
-            Len(O(s, t.task.promise).slots.fulfillReactions) = 1 /\\
-            O(s, t.task.promise).slots.fulfillReactions[1].handler # Empty /\\
-            O(s, O(s, t.task.promise).slots.fulfillReactions[1].handler).class = "builtin"
-         THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does")
-         ELSE r
+         IF t.task.mayHaveAsyncFrames THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does") ELSE r
     [] ~r.isText /\\ pos # <<>> -> VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
     [] OTHER -> Assert(FALSE, "tla-ts can't tell the frames below this job's as Node writes them")`,
   `VisitHostFrames(s, t, lines, r) ==
