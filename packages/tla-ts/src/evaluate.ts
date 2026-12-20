@@ -778,10 +778,21 @@ const bindPattern = (
   if (!elements || elements.length !== pattern.names.length) {
     throw new TlaEvaluationError(describeMismatch(pattern, value));
   }
-  return pattern.names.reduce<Scope | undefined>(
+  return bindTuple(scope, pattern, elements);
+};
+
+const bindTuple = (scope: Scope | undefined, pattern: TuplePattern, elements: Value[]) =>
+  pattern.names.reduce<Scope | undefined>(
     (current, name, index) => bindValue(current, name, elements[index]),
     scope,
   );
+
+// Deviation from TLC: Tool's {<<a, b>> \in S : P} casts each element to TupleValue, so it fails on a non-tuple or a shorter tuple and binds the first components of a longer one; tla-ts reports a non-tuple and skips a tuple of another length, as upstream Tool does at 5e4bb0c.
+const bindFilterElement = (scope: Scope | undefined, pattern: BoundPattern, element: Value) => {
+  if (pattern.kind === "Name") return bindValue(scope, pattern.name, element);
+  const elements = getSequenceElements(element);
+  if (!elements) throw new TlaEvaluationError(describeArgumentMismatch(pattern));
+  return elements.length === pattern.names.length && bindTuple(scope, pattern, elements);
 };
 
 export const expectFunction = (value: Value, application: Expression) => {
@@ -5035,7 +5046,9 @@ const compileSetComprehension = (
       for (let position = 0; position < size; position++) {
         const element = Array.isArray(elements) ? elements[position] : elements.low + position;
         if (coverage) costCoverage(coverage, base, 1);
-        const value = predicate(withScope(context, bindPattern(context.scope, pattern, element)));
+        const scope = bindFilterElement(context.scope, pattern, element);
+        if (scope === false) continue;
+        const value = predicate(withScope(context, scope));
         if (expectFilterPredicate(value, expression)) addBoundedElement(kept, element);
         else if (isUniform) break;
       }

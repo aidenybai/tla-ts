@@ -1154,6 +1154,33 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  it.each([
+    ["{<<1, 2, 3>>, <<4, 5>>, <<6>>}", "{<<4, 5>>}"],
+    ["{<<1, 2, 3>>}", "{}"],
+  ])(
+    "skips a tuple of another length as {<<r, t>> \\in %s : r > 0} enumerates",
+    async (set, printed) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == PrintT({<<r, t>> \\in ${set} : r > 0}) /\\ x = 0\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (line) => prints.push(line),
+      });
+      expect([result.status, prints]).toEqual(["success", [printed]]);
+    },
+  );
+
+  it("names the tuple pattern that a non-tuple element of a filtered set doesn't match", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\nInit == x = {<<r, t>> \\in {1, 2} : TRUE}\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(
+      "Argument mismatch in operator application.line 3, col 16 to line 3, col 16 of module M",
+    );
+  });
+
   it("reports a name that is not a boolean before a label that doesn't match like TLC", async () => {
     const result = await check({
       source: [
