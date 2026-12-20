@@ -2326,5 +2326,21 @@
   "@stdlib/string-truncate-middle": {
     "downloads": 333,
     "stars": 3
+  },
+  "@kurkle/color": {
+    "downloads": 66181281,
+    "stars": 43
+  },
+  "@xyflow/system": {
+    "downloads": 103741908,
+    "stars": 39445
+  },
+  "@antv/g-math": {
+    "downloads": 2782359,
+    "stars": 1215
+  },
+  "@antv/scale": {
+    "downloads": 4582194,
+    "stars": 60
   }
 }

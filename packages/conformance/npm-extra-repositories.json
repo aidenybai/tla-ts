@@ -3713,5 +3713,25 @@
     "name": "@thi.ng/units",
     "repository": "https://github.com/thi-ng/umbrella.git",
     "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@antv/g-math",
+    "repository": "https://github.com/antvis/g.git",
+    "commit": "695c93a04e03289539a20bc551b086c34f84052f"
+  },
+  {
+    "name": "@antv/scale",
+    "repository": "https://github.com/antvis/scale.git",
+    "commit": "9d85dfa5a53564a857235f14dfbad8991409882a"
+  },
+  {
+    "name": "@kurkle/color",
+    "repository": "https://github.com/kurkle/color.git",
+    "commit": "95f376562d3440ee2293a561baad60d2f267d04e"
+  },
+  {
+    "name": "@xyflow/system",
+    "repository": "https://github.com/xyflow/xyflow.git",
+    "commit": "fc211d90dcdf7cf41d5380d568c09343cd34a4d4"
   }
 ]
