@@ -18734,6 +18734,40 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "x' \\in UNION {1, 2}",
+      [
+        "line 5, col 9 to line 5, col 27 of module M: 0",
+        "|line 5, col 16 to line 5, col 27 of module M: 2",
+        "||line 5, col 22 to line 5, col 27 of module M: 2:2",
+      ],
+    ],
+    [
+      "x' = 1 /\\ \\E y \\in UNION {1, 2} : y = 1",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 47 of module M: 2",
+        "|line 5, col 28 to line 5, col 39 of module M: 2",
+        "||line 5, col 34 to line 5, col 39 of module M: 2:2",
+      ],
+    ],
+    [
+      "x' = Cardinality(UNION {1, 2})",
+      [
+        "line 5, col 9 to line 5, col 38 of module M: 0",
+        "|line 5, col 14 to line 5, col 38 of module M: 2",
+        "||line 5, col 26 to line 5, col 37 of module M: 2",
+        "|||line 5, col 32 to line 5, col 37 of module M: 2:2",
+      ],
+    ],
+  ])(
+    "charges the draw from the base of a UNION of a non-set under coverage before it fails, as TLC does, for %s",
+    async (next, expected) => {
+      expect(await getNextCoverageLines(next)).toEqual(expected);
+    },
+  );
+
   it("charges SUBSET passed as an operator argument under coverage as TLC does inline", async () => {
     const invariant = "Ap1(SUBSET, {x}) # {}";
     const lines = await getCoverageLines(

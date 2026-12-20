@@ -1245,7 +1245,7 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
     },
   );
 
-  it.each([
+  describe.each([
     [
       "a comment",
       "// comment\nlet t: ReturnType<typeof setTimeout> | null = null;\nexport const start = (): void => {\n  if (t === null) t = setTimeout(() => {}, 10);\n};\n",
@@ -1258,24 +1258,38 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       "a list of exports",
       "export {\n  start,\n};\nlet t: ReturnType<typeof setTimeout> | undefined;\nconst start = (): void => {\n  if (t === undefined) t = setTimeout(() => {}, 10);\n};\n",
     ],
-  ])(
-    "keeps the value of setTimeout and stops at the timer of a delay, after %s",
-    (_label, source) => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "timer.ts"), source);
-      const node = spawnSync(
+  ])("keeps the value of setTimeout and runs the timer of a delay, after %s", (_label, source) => {
+    const runStart = (directory: string) =>
+      spawnSync(
         process.execPath,
         ["--input-type=module", "-e", `const { start } = await import("./timer.ts");\nstart();\n`],
         { cwd: directory, encoding: "utf8" },
       );
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "timer.ts"), source);
+      const node = runStart(directory);
       expect([node.status, node.stderr]).toEqual([0, ""]);
-      const result = runCli(directory, ["timer.ts"]);
-      expect(getExit(result)).toEqual([75, ""]);
-      expect(result.stdout).toContain(
-        `the second argument was:\n"tla-ts can't run a timer of a delay, which Node's clock times"\n`,
+      const result = runCli(directory, ["-strictThrows", "timer.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("fails where the timer's callback throws, as Node does", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "timer.ts"),
+        source.replace("() => {}", '() => {\n    throw new Error("tick");\n  }'),
       );
-    },
-  );
+      const node = runStart(directory);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("Error: tick");
+      const result = runCli(directory, ["-strictThrows", "timer.ts"]);
+      expect(result.status).toBe(14);
+      expect(result.stdout).toContain('the second argument was:\n"tick"\n');
+    });
+  });
 
   describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>

@@ -4213,6 +4213,56 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           'Error.stackTraceLimit = 0;\nconst zero = new Error("z").stack;\n(Error as { stackTraceLimit: unknown }).stackTraceLimit = "3";\nconst none = new Error("z").stack;\nError.stackTraceLimit = 1.9;\nconst late = new Error("a");\nlate.message = "b";\nlate.name = "N";\nconst result = [zero, none, late.stack].join("|");',
         expected: "Error: z||N: b\n    at file:///tla-ts/stack.ts:6:14",
       },
+      {
+        name: "a promise job's frame whose then chain ends without an await",
+        program:
+          'let result = "";\nPromise.resolve().then(function job() { result = new Error().stack ?? ""; }).then(() => {});\nawait null;\nawait null;',
+        expected: "Error\n    at job (file:///tla-ts/stack.ts:2:50)",
+      },
+      {
+        name: "an async function's frame where an await resumes it",
+        program:
+          'let result = "";\nasync function f() { await null; result = new Error("f").stack ?? ""; }\nf();\nawait null;',
+        expected: "Error: f\n    at f (file:///tla-ts/stack.ts:2:43)",
+      },
+      {
+        name: "an async method's frame by the receiver it was called on",
+        program:
+          'let result = "";\nconst o = { async m() { await null; await null; result = new Error("m").stack ?? ""; } };\no.m();\nawait null;\nawait null;',
+        expected: "Error: m\n    at Object.m (file:///tla-ts/stack.ts:2:58)",
+      },
+      {
+        name: "an async arrow's frame by its call's receiver rather than its this",
+        program:
+          'let result = "";\nclass A { m() { const g = async () => { await null; result += new Error("g").stack; }; g(); } }\nconst p = { h: async () => { await null; result += "|" + new Error("h").stack; } };\nnew A().m();\np.h();\nawait null;',
+        expected:
+          "Error: g\n    at g (file:///tla-ts/stack.ts:2:63)|Error: h\n    at Object.h (file:///tla-ts/stack.ts:3:58)",
+      },
+      {
+        name: "a static async method's frame and a primitive receiver's",
+        program:
+          'let result = "";\nclass K { static async s(this: unknown) { await null; result += new Error("s").stack; } }\nasync function sloppy(this: unknown) { await null; result += "|" + new Error("n").stack; }\nK.s();\nsloppy.call(5);\nawait null;',
+        expected:
+          "Error: s\n    at K.s (file:///tla-ts/stack.ts:2:65)|Error: n\n    at Number.sloppy (file:///tla-ts/stack.ts:3:68)",
+      },
+      {
+        name: "an async generator's frame where an await resumes it",
+        program:
+          'let result = "";\nconst o = { async *m() { await null; result = new Error("ag").stack ?? ""; } };\no.m().next();\nawait null;',
+        expected: "Error: ag\n    at Object.m (file:///tla-ts/stack.ts:2:47)",
+      },
+      {
+        name: "a call from an async function that an await resumed, whose promise a then follows",
+        program:
+          'let result = "";\nfunction inner() { return new Error("inner"); }\nasync function outer() { await null; result = inner().stack ?? ""; }\nouter().then(() => {});\nawait null;',
+        expected:
+          "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:27)\n    at outer (file:///tla-ts/stack.ts:3:47)",
+      },
+      {
+        name: "the top level of a module that an await resumed",
+        program: 'await null;\nconst result = new Error("top").stack;',
+        expected: "Error: top\n    at file:///tla-ts/stack.ts:2:16",
+      },
     ];
     const getSource = (program: string, expected: string) =>
       `${program}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`;
@@ -4233,6 +4283,28 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       });
     }
 
+    it("stops at the async frames V8 finds when it makes an error, not when its stack is read", async () => {
+      const programs = [
+        [
+          "let e: Error | undefined;\nasync function g() { await Promise.resolve().then(() => { e = new Error(); }); }\nawait g();\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:63\n    at async g (file:///tla-ts/stack.ts:2:22)\n    at async file:///tla-ts/stack.ts:3:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:63",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.resolve().then(function job() { e = new Error(); }).then(() => {});\nconst result = e?.stack;",
+          "Error\n    at job (file:///tla-ts/stack.ts:2:51)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at job (file:///tla-ts/stack.ts:2:51)",
+        ],
+      ];
+      for (const [program, node, wrong] of programs) {
+        for (const expected of [node, wrong]) {
+          expect((await checkModule(getSource(program, expected))).message).toContain(
+            "the async frames of a stack",
+          );
+        }
+      }
+    });
+
     it("stops at what tla-ts can't tell of a frame", async () => {
       const stops = [
         [
@@ -4247,7 +4319,14 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "async function f() { await null; return new Error(); }\n(await f()).stack;",
           "tla-ts can't",
         ],
-        ["const f = [() => new Error()][0];\nf().stack;", "the name V8 infers for this function"],
+        [
+          'const f = eval("(0, function () { return new Error(); })");\nf().stack;',
+          "the name V8 infers for this function",
+        ],
+        [
+          "let e: Error | undefined;\nlet resolveP: (value: unknown) => void = () => {};\nnew Promise((resolve) => { resolveP = resolve; });\nconst c = Promise.resolve().then(() => { e = new Error(); });\nc.then(resolveP);\nresolveP(1);\nawait null;\nawait null;\ne?.stack;",
+          "the async frames of a stack",
+        ],
         [
           "Error.prepareStackTrace = () => 1;\nnew Error().stack;",
           "a program's Error.prepareStackTrace",
@@ -4257,6 +4336,124 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkModule(source)).message).toContain(stop);
       }
     });
+  });
+
+  // Each anonymous function's frame name, as Node 26 writes it for node /tla-ts/stack.ts.
+  describe("names an anonymous function as V8's FuncNameInferrer does", () => {
+    const literal = "function () { return new Error(); }";
+    const cases = [
+      [
+        "Foo.a.b",
+        `const a = {};\nfunction Foo() { a.b = ${literal}; }\nFoo();\nresult = frame(a.b());`,
+      ],
+      ["Point.f", `function Point() { this.f = ${literal}; }\nresult = frame(new Point().f());`],
+      [
+        "Box.f",
+        `class Box { constructor() { this.f = ${literal}; } }\nresult = frame(new Box().f());`,
+      ],
+      [
+        "error",
+        `function catchError(fn, handler) { try { return fn(); } catch (e) { return handler(e); } }\nfunction createMemo(fn) { return fn(); }\nfunction ErrorBoundary() {\n  let error;\n  return createMemo(() => {\n    let res;\n    catchError(() => (res = new Error()), (err) => { error = err; });\n    return res;\n  });\n}\nresult = frame(ErrorBoundary());`,
+      ],
+      [
+        "B1.error",
+        `let error;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction B1() { take(${literal}, (err) => { error = err; }); }\nB1();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "B2.y",
+        `let y;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction B2() { take(${literal}, function (err) { y = err; }); y = 3; }\nB2();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.error",
+        `let error;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nconst run = (fn) => fn();\nrun(() => { take(${literal}, (err) => { error = err; }); });\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `let y;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction C() { take(${literal}); y = 2; }\nC();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "a.b",
+        `let x;\nconst a = {};\nx = (function () { a.b = ${literal}; })();\nresult = frame(a.b());`,
+      ],
+      [
+        "Y.a.c",
+        `const a = {};\nconst Y = function () { a.c = ${literal}; };\nY();\nresult = frame(a.c());`,
+      ],
+      ["a.d", `const a = {};\n!function Foo() { a.d = ${literal}; }();\nresult = frame(a.d());`],
+      [
+        "Foo.a.d",
+        `const a = {};\nvoid function Foo() { a.d = ${literal}; }();\nresult = frame(a.d());`,
+      ],
+      [
+        "a.e",
+        `const a = {};\n!function () {}(), function Bar() { a.e = ${literal}; }();\nresult = frame(a.e());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (() => { k.g = ${literal}; })();\nresult = frame(k.g());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (async () => { k.g = ${literal}; })();\nresult = frame(k.g());`,
+      ],
+      [
+        "k.g",
+        `const o = {};\nconst k = {};\no.h = () => { k.g = ${literal}; };\no.h();\nresult = frame(k.g());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (() => { k.g = ${literal}; });\no.h();\nresult = frame(k.g());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `const a = {};\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\na.b = take(${literal}, function () {});\nresult = frame(taken[0]());`,
+      ],
+      ["f", `const f = [() => new Error()][0];\nresult = frame(f());`],
+      [
+        "g",
+        `namespace N {\n  export type T = 1;\n}\nconst g = [() => new Error()][0];\nresult = frame(g());`,
+      ],
+      ["a.<computed>", `const a = [];\na[0] = ${literal};\nresult = frame(a[0]());`],
+      ["A.p", `function A() {}\nA["prototype"].p = ${literal};\nresult = frame(new A().p());`],
+      ["obj.w", `let z;\nconst obj = {};\nz = obj.w = ${literal};\nresult = frame(z());`],
+      ["<anonymous>", `function Mk() { return ${literal}; }\nresult = frame(Mk()());`],
+      ["q.p", `const q = { p: [${literal}] };\nresult = frame(q.p[0]());`],
+      [
+        "f.a.r",
+        `const a = {};\nclass Field { f = (a.r = ${literal}); }\nnew Field();\nresult = frame(a.r());`,
+      ],
+      [
+        "new list",
+        `const list = [class { constructor() { this.e = new Error(); } }];\nresult = frame(new list[0]().e);`,
+      ],
+      [
+        "Array.<anonymous>",
+        `const taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction N() { take(${literal}, function named() {}); n = 1; }\nlet n;\nN();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `let y;\nlet z;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction U() { take(${literal}, function () {}); class K {} z = new Object(); y = 3; }\nU();\nresult = frame(taken[0]());`,
+      ],
+      ["a.t", `let c;\nconst a = {};\nc = true ? (a.t = ${literal}) : 0;\nresult = frame(a.t());`],
+      ["Object.b", `const a = {};\na.b = (${literal});\nresult = frame(a.b());`],
+      ["Object.d", `const a = {};\na.d = (() => new Error());\nresult = frame(a.d());`],
+      [
+        "Object.q",
+        `const a = {};\nconst o = { p: undefined ?? (${literal}) };\na.q = o.p;\nresult = frame(a.q());`,
+      ],
+    ];
+    const getSource = (program: string, expected: string) =>
+      `let result = "";\nfunction frame(error) {\n  const match = /^    at (.*) \\(/.exec(error.stack.split("\\n")[1]);\n  return match === null ? "<anonymous>" : match[1];\n}\n${program}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`;
+
+    for (const [expected, program] of cases) {
+      it(`agrees with Node on ${expected} from ${program.split("\n").at(-2)}`, async () => {
+        expect((await checkModule(getSource(program, expected))).message).toBeUndefined();
+      });
+
+      it(`rejects another name than ${expected} from ${program.split("\n").at(-2)}`, async () => {
+        expect((await checkModule(getSource(program, `${expected}.x`))).message).toContain(THREW);
+      });
+    }
   });
 
   // Each frame as Node 26 writes it for node /tla-ts/stack.ts.
