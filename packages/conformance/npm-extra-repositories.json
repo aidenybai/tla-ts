@@ -3893,5 +3893,35 @@
     "name": "@univerjs/core",
     "repository": "https://github.com/dream-num/univer.git",
     "commit": "fbd23961232b6704a14c4ff91ab567f20d89023e"
+  },
+  {
+    "name": "@stdlib/string-truncate",
+    "repository": "https://github.com/stdlib-js/string-truncate.git",
+    "commit": "3876343b01800c51105e141970d92b45035de8ad"
+  },
+  {
+    "name": "@thi.ng/matrices",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/vectors",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom-closest-point",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/geom-isec",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/distance",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
   }
 ]
