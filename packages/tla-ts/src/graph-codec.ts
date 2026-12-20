@@ -667,10 +667,20 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       : lazyStarts.length === 0
         ? [strings, shapes, numbers, starts, [...deferredShapes]]
         : [strings, shapes, numbers, starts, [...deferredShapes], lazyStarts];
+  const toBase64: ((this: Uint8Array) => string) | undefined = Reflect.get(
+    Uint8Array.prototype,
+    "toBase64",
+  );
+  let binary = "";
+  if (toBase64 === undefined) {
+    for (let start = 0; start < byteLength; start += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+    }
+  }
   return {
     tables,
     stream: digits.join(""),
-    ...(byteLength === 0 ? {} : { bytes: bytes.toBase64() }),
+    ...(byteLength === 0 ? {} : { bytes: toBase64?.call(bytes) ?? btoa(binary) }),
   };
 };
 
