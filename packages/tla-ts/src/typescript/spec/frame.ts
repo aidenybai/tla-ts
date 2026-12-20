@@ -23,6 +23,7 @@ import {
 } from "../context";
 import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
+import { getMayReadArguments } from "./eval-code";
 import { getOuterParts } from "./locals";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
@@ -3310,14 +3311,18 @@ export const frameModel = (
   const getParameters = (definition: Exported): Parameter[] =>
     definition.node.parameters.slice(0, keptCounts.get(definition)).map((node, index) => {
       const symbol = definition.signature?.value.getParameters()[index];
+      const type =
+        symbol === undefined
+          ? getType(node)
+          : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration);
       return {
         node,
         name: node.name.getText(),
         symbol: isIdentifier(node.name) ? getSymbol(node.name) : undefined,
         type:
-          symbol === undefined
-            ? getType(node)
-            : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration),
+          node.initializer === undefined
+            ? type
+            : checker.getNullableType(type, ts.TypeFlags.Undefined),
         props: index === 0 ? keptProps.get(definition) : undefined,
       };
     });
@@ -3620,6 +3625,18 @@ export const frameModel = (
   };
   const getUncalledReason = (definition: Exported, facts: ExportFacts) => {
     if (getTag(definition) !== undefined) return undefined;
+    const node = definition.node;
+    const omitted = node.parameters.find(
+      (parameter) => parameter.questionToken !== undefined || parameter.initializer !== undefined,
+    );
+    if (
+      omitted !== undefined &&
+      (isFunctionDeclaration(node) || isFunctionExpression(node)) &&
+      ((node.body !== undefined && getMayReadArguments(node.body)) ||
+        node.parameters.some(getMayReadArguments))
+    ) {
+      return `it reads arguments, and tla-ts can't leave ${omitted.name.getText()} out of a call, which arguments tells from a call that passes undefined`;
+    }
     const found = findUnlisted(facts);
     const count = getListCount(facts);
     if (found === undefined && count > setBound) {

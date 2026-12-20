@@ -334,6 +334,29 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("passes undefined to a parameter with a default, as a call without it does", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-default-parameter-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const source = `
+      let missed = false;
+      function fallback() {
+        missed = true;
+        return false;
+      }
+      export function submit(value: boolean = fallback()) {
+        if (value) missed = false;
+      }
+      export const safe = () => !missed;
+    `;
+
+    it("finds the violation that Node's call without the argument makes", async () => {
+      const path = join(directory, "submit.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["submit"])).toEqual([{ safe: true }, { safe: false }]);
+      expect((await checkModel(source)).status).toBe("invariant-violation");
+    });
+  });
+
   describe("calls no function whose parameter has more values than TLC lists", () => {
     const getSource = (thrown: number) =>
       `export const isCode = (codes: [number, number, number, number, number, number, number, number]) => codes.length === 8;\nexport const twice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 2;\n};\n`;
