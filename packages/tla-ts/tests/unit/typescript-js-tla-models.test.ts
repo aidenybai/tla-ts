@@ -334,6 +334,49 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("calls an export that a call builds, by its inferred type's signature", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-built-exports-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (built: string) => `
+      let n = 0;
+      const incImpl = () => {
+        if (n < 3) n += 1;
+      };
+      const makeInc = () => () => {
+        if (n < 3) n += 1;
+      };
+      const withLog = <T,>(fn: T): T => fn;
+      export const inc = ${built};
+      export const small = () => n < 2;
+    `;
+
+    it.each(["makeInc()", "withLog(incImpl)", "incImpl.bind(null)"])(
+      "finds Node's violation where %s builds the action",
+      async (built) => {
+        const source = getSource(built);
+        const path = join(directory, "built.ts");
+        writeFileSync(path, source);
+        expect(runStepsInNode(path, ["inc", "inc"]).at(-1)).toEqual({ small: false });
+        expect((await checkModel(source)).status).toBe("invariant-violation");
+      },
+    );
+
+    it("fails where a built check throws", async () => {
+      const result = await checkModel(`
+        let count = 0;
+        export function advance() {
+          count = 1;
+        }
+        const makeCheck = () => () => {
+          if (count === 1) throw new TypeError("broken");
+          return count;
+        };
+        export const read = makeCheck();
+      `);
+      expect(result.message).toContain("broken");
+    });
+  });
+
   describe("passes undefined to a parameter with a default, as a call without it does", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-default-parameter-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -3376,6 +3419,35 @@ export const small = () => count < 2;
     ])("checks the model where %s", async (_title, action, distinct) => {
       const result = await checkModel(`let count = 0;\nexport const step = ${action};\n`);
       expect([result.status, result.distinct]).toEqual(["deadlock", distinct]);
+    });
+  });
+
+  describe("stops where an export that a call builds counts a captured let on forever", () => {
+    const getSource = (counted: string, invariant = "") => `
+      const getCounter = () => {
+        let count = 0;
+        return () => ${counted};
+      };
+      export const counter = getCounter();${invariant}
+    `;
+    const ENDLESS =
+      "tla-ts can't check a model whose states never end: an action counts counter's captured count on at each step";
+
+    it("stops where the model checks nothing", async () => {
+      const result = await checkModel(getSource("++count"));
+      expect([result.status, result.message]).toEqual(["error", expect.stringContaining(ENDLESS)]);
+    });
+
+    it("stops after the steps it checks where the model checks something", async () => {
+      const result = await checkModel(
+        getSource("++count", '\n      export const isKnown = () => typeof counter === "function";'),
+      );
+      expect(result.message).toContain(ENDLESS);
+    });
+
+    it("checks the model where a guard bounds the count", async () => {
+      const result = await checkModel(getSource("(count < 2 ? ++count : count)"));
+      expect([result.status, result.distinct]).toEqual(["success", 3]);
     });
   });
 
