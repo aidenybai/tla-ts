@@ -2879,6 +2879,37 @@ it.each([[[]], [["-dfid", "3"]]])(
   },
 );
 
+it.each([
+  [
+    [],
+    "State 1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\n2 states generated, 1 distinct states found, 0 states left on queue.\n",
+    75,
+  ],
+  [
+    ["-simulate", "num=1"],
+    "State 1: <Init line 4, col 9 to line 4, col 22 of module M>\n/\\ x = 0\n/\\ y = 0\n\nError: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\nFinished in ",
+    151,
+  ],
+  [
+    ["-dfid", "2"],
+    "State 1:\n/\\ x = 0\n/\\ y = 0\n\n2 states generated, 1 distinct states found.\n",
+    75,
+  ],
+])(
+  "evaluates the VIEW -view %j prints on the successor that leaves x unassigned, as TLC fails to look x up",
+  (args, printed, status) => {
+    const directory = mkdtempSync(join(tmpdir(), "view-unassigned-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLES x, y\nview == <<x, y>>\nInit == x = 0 /\\ y = 0\nNext == y' = 1\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nVIEW view\n");
+    const result = cli.runCliWith(directory, ["-view", "-noGenerateSpecTE", ...args, "M.tla"]);
+    expect([result.stdout.includes(printed), result.status]).toEqual([true, status]);
+  },
+);
+
 describe("the CLI reruns a failed Init for TLC's positions without keeping each conjunct's value", () => {
   const CONJUNCTS = 80;
 
@@ -3399,6 +3430,30 @@ describe("the CLI reports a stack overflow while it prints a trace and keeps the
     expect(result.stdout).toContain("\nError: This was a Java StackOverflowError.");
     expect(result.stdout).toContain(
       "\n31 states generated, 31 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 31.\n",
+    );
+  });
+});
+
+describe("the CLI reports a trace state longer than V8's strings and keeps the verdict", () => {
+  it("prints the states before it and exits 12", () => {
+    const directory = mkdtempSync(join(tmpdir(), "long-trace-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences\nVARIABLE x\nRECURSIVE Text(_)\nText(n) == IF n = 0 THEN "a" ELSE LET t == Text(n - 1) IN t \\o t\nInit == x = 0\nNext == x\' = x + 1\nInv == x < 1\nAlias == [x |-> x, text |-> IF x = 0 THEN <<>> ELSE <<Text(28), Text(28)>>]\n====\n',
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias\n");
+    const result = spawnSync(
+      process.execPath,
+      [DIST_CLI, "M.tla", "-noGenerateSpecTE", "-metadir", join(directory, "states")],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stderr]).toEqual([12, ""]);
+    expect(result.stdout).toContain(
+      "State 1: <Initial predicate>\n/\\ x = 0\n/\\ text = <<>>\n\nError: tla-ts can't print the rest of the trace: the text of its next state passes V8's maximum string length of 2^29 - 24 characters\n",
+    );
+    expect(result.stdout).toContain(
+      "\n2 states generated, 2 distinct states found, 0 states left on queue.\n",
     );
   });
 });

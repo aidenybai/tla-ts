@@ -1527,14 +1527,19 @@ const createUnionOfSetsEnumerator = (
   const sets = getStreamedElements(set.base);
   // eslint-disable-next-line unicorn/no-new-array
   const sizes = new Array<number>(sets.length);
-  for (let index = 0; index < sets.length; index++) {
+  for (let index = 0; index < sets.length && isTlcEnumerable(sets[index]); index++) {
     const known = getComponentDrawCount(sets[index]);
     if (known === undefined) return undefined;
     sizes[index] = known;
   }
+  // TLC's UnionValue enumerator draws a set from the base before it fails on a set that isn't Enumerable.
+  const openSet = (index: number) =>
+    isTlcEnumerable(sets[index])
+      ? createEnumerator(coverage, sets[index], sizes[index], false)
+      : undefined;
   const outer = createEnumerator(coverage, set.base, baseSize, false);
   let position = 0;
-  let inner = outer.next() ? createEnumerator(coverage, sets[0], sizes[0], false) : undefined;
+  let inner = outer.next() ? openSet(0) : undefined;
   return {
     next: () => {
       // TLC's UnionValue enumerator recurses into the next set and charges once per frame.
@@ -1545,7 +1550,8 @@ const createUnionOfSetsEnumerator = (
         if (isDrawn) frames++;
         else if (outer.next()) {
           position++;
-          inner = createEnumerator(coverage, sets[position], sizes[position], false);
+          inner = openSet(position);
+          if (inner === undefined) return false;
           frames++;
         } else inner = undefined;
       }
@@ -1555,7 +1561,7 @@ const createUnionOfSetsEnumerator = (
     reset: () => {
       outer.reset();
       position = 0;
-      inner = outer.next() ? createEnumerator(coverage, sets[0], sizes[0], false) : undefined;
+      inner = outer.next() ? openSet(0) : undefined;
     },
   };
 };
@@ -1819,6 +1825,7 @@ export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
     case "Union": {
+      if (!isTlcEnumerable(set.base)) return isFiniteSet(set);
       const elements = toFiniteSet(set.base).elements;
       const enumerator = createEnumerator(coverage, set.base, elements.length, false);
       for (let index = 0; index < elements.length; index++) {
@@ -2075,7 +2082,9 @@ export const getChargedElements = <Elements>(
           ? createIntersectionEnumerator(coverage, set)
           : isBounded
             ? createProductSetEnumerator(coverage, set, undefined)
-            : undefined;
+            : set.kind === "Union"
+              ? createUnionOfSetsEnumerator(coverage, set)
+              : undefined;
     const limit = isBounded ? getMaximumSetSize() : Infinity;
     for (let kept = 0; kept <= limit && enumerator?.next(); kept++);
     throw error;

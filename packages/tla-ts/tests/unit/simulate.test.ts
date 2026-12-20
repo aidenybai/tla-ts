@@ -48,6 +48,28 @@ it("leaves the record that keys a function of one initial state as written, whic
   ]);
 });
 
+it("searches the DOMAIN of a record in an initial state as a sorted set, which TLC's simulator normalizes", () => {
+  const messages: string[] = [];
+  simulate({
+    source:
+      '---- MODULE M ----\nVARIABLE y\nInit == y = [q |-> 0, kind |-> "tok"]\nNext == y\' = [e \\in DOMAIN y \\cup {y} |-> 1]\n====',
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 5,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "message" && output.level === MESSAGE_LEVEL.error)
+        messages.push(output.message);
+    },
+  });
+  expect(messages[0]).toContain(
+    'Attempted to compare record:\n[q |-> 0, kind |-> "tok"]\nwith non-record\n"kind"',
+  );
+});
+
 it.each(["[a : {0}, b : {1}]", '[{"a", "b"} -> {1}]'])(
   "sorts a record an invariant checks against %s, which TLC's member sorts in place",
   (set) => {

@@ -63,6 +63,7 @@ import { NBuffer } from "./typed-arrays";
 const PAGE_BITS = 8;
 const PAGE_SIZE = 1 << PAGE_BITS;
 const NAMED = -1;
+const EMPTY_PROP_CACHE = new Map<NKey, NDesc | null>();
 
 export class NBinding {
   readonly value: NativeValue;
@@ -697,6 +698,14 @@ export const getObjectClass = (record: Value | undefined) =>
 export const getObjectSlots = (record: Value | undefined) =>
   record instanceof ObjectRow ? record.slots : getField(record, FIELDS.slots);
 
+export const unwrapHeapRow = (value: Value): Value => {
+  if (value instanceof ObjectRow || value instanceof EnvironmentRow) {
+    void value.range;
+    return value.made!;
+  }
+  return value;
+};
+
 const hasBindingsField = (base: FunctionValue) => getField(base, FIELDS.b) !== undefined;
 
 const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
@@ -993,6 +1002,37 @@ export class NativeHeap {
   private intrinsicRealm: Value | undefined;
   private intrinsicIds: Map<string, number> | undefined;
   private readonly immutablePropsCache = new WeakMap<FunctionValue, Map<NKey, NDesc | null>>();
+  private readonly immutableBindingsCache = new WeakMap<
+    FunctionValue,
+    Map<string, NBinding | null>
+  >();
+  private modulesFieldSeen: Value | undefined;
+  private moduleEnvCache: Int32Array = new Int32Array(0);
+
+  getModuleEnvId(m: number): number {
+    const mods = this.getField(FIELDS.modules);
+    if (mods !== this.modulesFieldSeen) {
+      this.modulesFieldSeen = mods;
+      if (this.moduleEnvCache.length > 0) this.moduleEnvCache.fill(-1);
+    }
+    if (m >= 0 && m < this.moduleEnvCache.length) {
+      const cached = this.moduleEnvCache[m];
+      if (cached !== -1) return cached;
+    }
+    const mod = lookup(mods, m);
+    const env = mod === undefined ? 0 : getNumber(getField(mod, FIELDS.env));
+    if (m >= 0) {
+      if (m >= this.moduleEnvCache.length) {
+        let nextLen = Math.max(128, this.moduleEnvCache.length * 2);
+        while (nextLen <= m) nextLen *= 2;
+        const next = new Int32Array(nextLen).fill(-1);
+        next.set(this.moduleEnvCache);
+        this.moduleEnvCache = next;
+      }
+      this.moduleEnvCache[m] = env;
+    }
+    return env;
+  }
 
   constructor(state: FunctionValue) {
     this.state = state;
@@ -1417,6 +1457,10 @@ export class NativeHeap {
         }
         const namedCache = this.namedPropCache[id];
         if (namedCache !== undefined) {
+          if (namedCache === EMPTY_PROP_CACHE) {
+            if (this.isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
+            return undefined;
+          }
           const cached = namedCache.get(key);
           if (cached !== undefined) {
             if (cached === null && this.isRandomKeyed[id]) {
@@ -1448,6 +1492,10 @@ export class NativeHeap {
       }
       const namedCache = this.namedPropCache[id];
       if (namedCache !== undefined) {
+        if (namedCache === EMPTY_PROP_CACHE) {
+          if (this.isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
+          return undefined;
+        }
         const cached = namedCache.get(key);
         if (cached !== undefined) {
           if (cached === null && this.isRandomKeyed[id]) {
@@ -1472,7 +1520,13 @@ export class NativeHeap {
     } else {
       props = lookup(propsTla, bucket);
     }
-    if (props === undefined) return undefined;
+    if (props === undefined) {
+      if (bucket === NAMED) {
+        this.namedPropCache[id] = EMPTY_PROP_CACHE;
+        if (this.isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
+      }
+      return undefined;
+    }
     const propsFn = typeof props === "object" && props.kind === "Function" ? props : undefined;
     let propCache: Map<NKey, NDesc | null> | undefined;
     if (propsFn !== undefined) {
@@ -1570,18 +1624,22 @@ export class NativeHeap {
         } else {
           const namedCache = namedPropCache[id];
           if (namedCache !== undefined) {
-            const cached = namedCache.get(key);
-            if (cached !== undefined) {
-              if (cached !== null) {
-                this.resolvedObj = undefined;
-                return cached;
-              }
+            if (namedCache === EMPTY_PROP_CACHE) {
               if (isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
             } else {
-              const descriptor = this.getOwnUnchecked(id, key);
-              if (descriptor !== undefined) {
-                this.resolvedObj = undefined;
-                return descriptor;
+              const cached = namedCache.get(key);
+              if (cached !== undefined) {
+                if (cached !== null) {
+                  this.resolvedObj = undefined;
+                  return cached;
+                }
+                if (isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
+              } else {
+                const descriptor = this.getOwnUnchecked(id, key);
+                if (descriptor !== undefined) {
+                  this.resolvedObj = undefined;
+                  return descriptor;
+                }
               }
             }
           } else {
@@ -1652,7 +1710,10 @@ export class NativeHeap {
       return undefined;
     }
     const props = lookup(this.propsTla[id], NAMED);
-    if (props === undefined) return undefined;
+    if (props === undefined) {
+      this.namedPropCache[id] = EMPTY_PROP_CACHE;
+      return undefined;
+    }
     const found = lookup(props, key);
     if (found !== undefined) return descriptorFromTla(found);
     const keys = this.readKeys(id);
@@ -1859,13 +1920,13 @@ export class NativeHeap {
   }
 
   setProto(id: number, proto: NativeValue) {
-    this.proto[id] = proto;
     this.writeObject(id);
+    this.proto[id] = proto;
   }
 
   setSlots(id: number, slots: Value | NBuffer) {
-    this.slots[id] = slots;
     this.writeObject(id);
+    this.slots[id] = slots;
   }
 
   writeObject(id: number) {
@@ -1997,13 +2058,21 @@ export class NativeHeap {
 
   private readTlaBinding(id: number, name: string): NBinding | undefined {
     let reads = this.bindingReads[id];
+    const source = this.bindingsTla[id];
     if (reads === undefined) {
-      reads = new Map();
+      if (isFunctionValue(source)) {
+        reads = this.immutableBindingsCache.get(source);
+        if (reads === undefined) {
+          reads = new Map();
+          this.immutableBindingsCache.set(source, reads);
+        }
+      } else {
+        reads = new Map();
+      }
       this.bindingReads[id] = reads;
     }
     const read = reads.get(name);
     if (read !== undefined) return read ?? undefined;
-    const source = this.bindingsTla[id];
     const position = findUnitsPosition(source, name, 0);
     const found = Number.isNaN(position)
       ? lookup(source, stringToUnits(name))

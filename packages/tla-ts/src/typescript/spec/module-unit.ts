@@ -1,3 +1,4 @@
+import type { Module } from "../../ast";
 import type { CachedFactsImage } from "../../dependencies";
 import { TlaError } from "../../errors";
 import {
@@ -14,7 +15,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 16;
+export const UNIT_FORMAT_VERSION = 17;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -45,6 +46,7 @@ export interface ParsedFileMeta {
   readonly cjsExports: readonly string[];
   readonly cjsReexports: readonly string[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
+  readonly intlLiteralsJson?: string;
 }
 
 export interface CompiledFileUnit {
@@ -699,6 +701,7 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     meta.cjsReexports,
     envNames,
     envValues,
+    meta.intlLiteralsJson !== undefined ? [meta.intlLiteralsJson] : [],
   ]);
   const headerBytes = 10 * 4;
   let totalBytes = headerBytes;
@@ -782,8 +785,8 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     blobByteLength,
     (flags & 64) !== 0,
   );
-  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 6) return undefined;
-  const [specTexts, builtinModuleIds, cjsExports, cjsReexports, envNames, envValues] =
+  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 7) return undefined;
+  const [specTexts, builtinModuleIds, cjsExports, cjsReexports, envNames, envValues, intlLitGroup] =
     decoded.groups;
   if (envNames.length !== envLen || envValues.length !== envLen) return undefined;
   const specifiers: ParsedFileSpecifier[] = new Array(specLen);
@@ -811,6 +814,7 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     cjsExports,
     cjsReexports,
     envReads,
+    intlLiteralsJson: intlLitGroup.length > 0 ? intlLitGroup[0] : undefined,
   };
 };
 
@@ -966,6 +970,7 @@ export interface CompiledProgramImage {
   readonly regions: readonly ProgramRegion[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
   readonly stringModuleBytes?: Uint8Array;
+  readonly stringModule?: Module;
   readonly treeNameIndex?: TreeNameIndex;
   readonly extraDefLines?: Int32Array;
   readonly extraUnitLines?: Int32Array;

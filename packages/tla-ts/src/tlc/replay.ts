@@ -56,7 +56,9 @@ import {
   getSubstituteClosure,
   getUncachedDefinitions,
   getUnchangedVariables,
+  getZeroArityBody,
   hasCachedValue,
+  hasStartupValue,
   mapBoundSets,
   NULL_STATE,
   toKeepLazyContext,
@@ -825,7 +827,12 @@ const visitDefined = (
     const variableIndex = binding
       ? undefined
       : replay.environment.variableIndex.get(expression.name);
-    if (replay.isInit && variableIndex !== undefined && partial[variableIndex] === undefined) {
+    const lookupState = replay.isInit ? partial : replay.isEnabled ? replay.current : undefined;
+    if (
+      variableIndex !== undefined &&
+      lookupState !== undefined &&
+      lookupState[variableIndex] === undefined
+    ) {
       throw createUnassignedConjunctError(replay, expression, variableIndex);
     }
     return visitValue(
@@ -1397,8 +1404,15 @@ const visitUnchanged = (
           ? binding.operator
           : undefined
         : resolveGlobalOperator(expression.name, replay.environment);
+      const definition = binding
+        ? undefined
+        : getZeroArityBody(expression.name, replay.environment);
       // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
-      if (operator?.kind === "Closure" && operator.params.length === 0) {
+      if (
+        operator?.kind === "Closure" &&
+        operator.params.length === 0 &&
+        !(definition && hasStartupValue(definition, replay.environment))
+      ) {
         return visitUnchanged(replay, operator.body, items, operator.scope, partial, node);
       }
     }
