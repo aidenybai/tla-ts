@@ -252408,6 +252408,4633 @@ const STUDIES_26: NpmStudy[] = [
   },
 ];
 
+const STUDIES_27: NpmStudy[] = [
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/az.js",
+    version: "1.11.23",
+    slug: "dayjs-azerbaijani-year-suffix",
+    file: "src/locale/az.js",
+    line: 16,
+    project: "Day.js",
+    title: "Day.js added a Russian year abbreviation to Azerbaijani dates",
+    summary:
+      "With Azerbaijani active, `dayjs.localeData().longDateFormat('LL')` returned `D MMMM YYYY г.`. A localized date came out as `27 may 2024 г.` instead of `27 may 2024`.",
+    example:
+      "An event listing in Azerbaijani showed the Cyrillic abbreviation `г.` after each year. [Unicode CLDR for Azerbaijani](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/az/ca-gregorian.json#L318-L323) gives a day, full month and year without that suffix. [Day.js exposes the pattern](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/types/plugin/localeData.d.ts#L22-L30) that [LocalizedFormat uses](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/localizedFormat/index.js#L8-L13). Users reported this in [issue 2094](https://github.com/iamkun/dayjs/issues/2094). [Pull request 3365](https://github.com/iamkun/dayjs/pull/3365) follows [the closed proposal](https://github.com/iamkun/dayjs/pull/3115).",
+    cause:
+      "The Azerbaijani LL, LLL and LLLL patterns contain a literal Russian abbreviation for year. Removing it from all three keeps the weekday order and the time separator. Lowercase formats derived from those patterns inherit the correction.",
+    action: "longDate()",
+    observation: "result",
+    actual: "68 32 77 77 77 77 32 89 89 89 89 32 1075 46",
+    expected: "68 32 77 77 77 77 32 89 89 89 89",
+    invariant: "matchesAzerbaijaniPattern",
+    property:
+      "`longDate` reads the Azerbaijani LL pattern and `numericDate` reads L. `matchesAzerbaijaniPattern` checks each returned string against the intended pattern. The trace represents each full label as a sequence of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <longDate>\n/\\ tested = TRUE\n/\\ result = "68 32 77 77 77 77 32 89 89 89 89 32 1075 46"\n/\\ expected = "68 32 77 77 77 77 32 89 89 89 89"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport localeData from "dayjs/plugin/localeData.js";\nimport locale from "./module.js";\n\ndayjs.extend(localeData);\ndayjs.locale(locale);\n\nconst units = (label: string) => {\n  let codes = "";\n  for (let i = 0; i < label.length; i += 1) {\n    if (i > 0) codes += " ";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const longDate = () => {\n  tested = true;\n  result = units(dayjs.localeData().longDateFormat("LL"));\n  expected = units("D MMMM YYYY");\n};\n\nexport const numericDate = () => {\n  tested = true;\n  result = units(dayjs.localeData().longDateFormat("L"));\n  expected = units("DD.MM.YYYY");\n};\n\nexport const matchesAzerbaijaniPattern = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/az.js b/src/locale/az.js\nindex c6c608e..68f2a80 100644\n--- a/src/locale/az.js\n+++ b/src/locale/az.js\n@@ -13,9 +13,9 @@ const locale = {\n     LT: 'H:mm',\n     LTS: 'H:mm:ss',\n     L: 'DD.MM.YYYY',\n-    LL: 'D MMMM YYYY г.',\n-    LLL: 'D MMMM YYYY г., H:mm',\n-    LLLL: 'dddd, D MMMM YYYY г., H:mm'\n+    LL: 'D MMMM YYYY',\n+    LLL: 'D MMMM YYYY, H:mm',\n+    LLLL: 'dddd, D MMMM YYYY, H:mm'\n   },\n   relativeTime: {\n     future: '%s sonra',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/bn-bd.js",
+    version: "1.11.23",
+    slug: "dayjs-bangladesh-ordinal-suffixes",
+    file: "src/locale/bn-bd.js",
+    line: 44,
+    project: "Day.js",
+    title: "Day.js used the first day's Bengali suffix on the 21st",
+    summary:
+      "With AdvancedFormat enabled, `dayjs(new Date(2024, 1, 21)).locale('bn-bd').format('Do')` returned `21লা` instead of `21শে`.",
+    example:
+      "A Bengali calendar for Bangladesh could label February 21 with the ending reserved for the first day. [Bangladesh's teachers' portal](https://www.teachers.gov.bd/blog/details/632252) gives `২১শে ফেব্রুয়ারি` and lists day suffixes from the Bangla Academy dictionary. [Day.js sends Do to the locale's ordinal function](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/advancedFormat/index.js#L17-L26). With the default Latin digits, the same suffix belongs in `21শে`.",
+    cause:
+      "The locale chooses suffixes by the last digit after 20. This maps day 21 back to day 1. The patch uses the four early day endings, then ই through the 18th and শে from the 19th to the 31st. It leaves week ordinals untouched.",
+    action: "languageDay()",
+    observation: "result",
+    actual: "50 49 2482 2494",
+    expected: "50 49 2486 2503",
+    invariant: "suffixFitsDay",
+    property:
+      "`languageDay` and `firstDay` format February 21 and February 1 as `Do` in Bengali for Bangladesh. `suffixFitsDay` checks the complete day label for each date. The trace represents each full label as a sequence of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <languageDay>\n/\\ tested = TRUE\n/\\ result = "50 49 2482 2494"\n/\\ expected = "50 49 2486 2503"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport advancedFormat from "dayjs/plugin/advancedFormat.js";\nimport locale from "./module.js";\n\ndayjs.extend(advancedFormat);\ndayjs.locale(locale);\n\nconst units = (label: string) => {\n  let codes = "";\n  for (let i = 0; i < label.length; i += 1) {\n    if (i > 0) codes += " ";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const languageDay = () => {\n  tested = true;\n  result = units(dayjs(new Date(2024, 1, 21)).locale("bn-bd").format("Do"));\n  expected = units("21শে");\n};\n\nexport const firstDay = () => {\n  tested = true;\n  result = units(dayjs(new Date(2024, 1, 1)).locale("bn-bd").format("Do"));\n  expected = units("1লা");\n};\n\nexport const suffixFitsDay = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/bn-bd.js b/src/locale/bn-bd.js\nindex 4d94b96..f60b46d 100644\n--- a/src/locale/bn-bd.js\n+++ b/src/locale/bn-bd.js\n@@ -41,7 +41,11 @@ const locale = {\n   postformat(string) {\n     return string.replace(/\\d/g, match => symbolMap[match])\n   },\n-  ordinal: (n) => {\n+  ordinal: (n, period) => {\n+    if (period !== 'W' && n >= 1 && n <= 31) {\n+      const suffix = ['', 'লা', 'রা', 'রা', 'ঠা'][n] || (n < 19 ? 'ই' : 'শে')\n+      return `[${n}${suffix}]`\n+    }\n     const s = ['ই', 'লা', 'রা', 'ঠা', 'শে']\n     const v = n % 100\n     return `[${n}${s[(v - 20) % 10] || s[v] || s[0]}]`\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/be.js",
+    version: "1.11.23",
+    slug: "dayjs-belarusian-february-heading",
+    file: "src/locale/be.js",
+    line: 5,
+    project: "Day.js",
+    title: "Day.js misspelled February in Belarusian calendar headings",
+    summary:
+      "`dayjs(new Date(2024, 1, 15)).locale('be').format('MMMM')` returned `лютый` for February. The standalone Belarusian name is `люты`.",
+    example:
+      "A Belarusian calendar showed the correct date `15 лютага` below a misspelled heading. [Day.js tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/be.test.js#L123-L141) distinguish standalone and dated month forms. Unicode CLDR lists [`люты` for a heading](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/be/ca-gregorian.json#L84-L88) and [`лютага` with a day](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/be/ca-gregorian.json#L40-L45). [Pull request 2192](https://github.com/iamkun/dayjs/pull/2192) also uses the correct heading in its broader update to Belarusian grammar.",
+    cause:
+      "The second entry in the standalone month list ends in an extra `й`. The patch removes that letter. The separate list used after a day number stays intact.",
+    action: "february()",
+    observation: "result",
+    actual: "1083 1102 1090 1099 1081",
+    expected: "1083 1102 1090 1099",
+    invariant: "monthFormMatches",
+    property:
+      "`february` and `january` read two headings from the Belarusian `localeData().months()` array. `monthFormMatches` checks the standalone name of each month. The trace represents each full label as a sequence of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <february>\n/\\ tested = TRUE\n/\\ result = "1083 1102 1090 1099 1081"\n/\\ expected = "1083 1102 1090 1099"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport localeData from "dayjs/plugin/localeData.js";\nimport locale from "./module.js";\n\ndayjs.extend(localeData);\ndayjs.locale(locale);\n\nconst units = (label: string) => {\n  let codes = "";\n  for (let i = 0; i < label.length; i += 1) {\n    if (i > 0) codes += " ";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const february = () => {\n  tested = true;\n  result = units(dayjs.localeData().months()[1]);\n  expected = units("люты");\n};\n\nexport const january = () => {\n  tested = true;\n  result = units(dayjs.localeData().months()[0]);\n  expected = units("студзень");\n};\n\nexport const monthFormMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/be.js b/src/locale/be.js\nindex c35d565..4e14d52 100644\n--- a/src/locale/be.js\n+++ b/src/locale/be.js\n@@ -2,7 +2,7 @@\n import dayjs from 'dayjs'\n \n const monthFormat = 'студзеня_лютага_сакавіка_красавіка_траўня_чэрвеня_ліпеня_жніўня_верасня_кастрычніка_лістапада_снежня'.split('_')\n-const monthStandalone = 'студзень_лютый_сакавік_красавік_травень_чэрвень_ліпень_жнівень_верасень_кастрычнік_лістапад_снежань'.split('_')\n+const monthStandalone = 'студзень_люты_сакавік_красавік_травень_чэрвень_ліпень_жнівень_верасень_кастрычнік_лістапад_снежань'.split('_')\n \n const monthShortFormat = 'студ_лют_сак_крас_трав_чэрв_ліп_жнів_вер_каст_ліст_снеж.'.split('_')\n const monthShortStandalone = 'студ_лют_сак_крас_трав_чэрв_ліп_жнів_вер_каст_ліст_снеж'.split('_')\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/gu.js",
+    version: "1.11.23",
+    slug: "dayjs-gujarati-wednesday",
+    file: "src/locale/gu.js",
+    line: 6,
+    project: "Day.js",
+    title: "Day.js misspelled Wednesday in Gujarati",
+    summary:
+      'In UTC, `dayjs(1704240000000).locale("gu").format("dddd")` returned `બુધ્વાર` instead of `બુધવાર`.',
+    example:
+      "A weekly timetable for January 3, 2024 uses the [weekday format tokens](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/display.test.js#L43-L48) for its full and compact headings. The [Unicode Gregorian weekday entries for Gujarati](https://unicode.org/cldr/charts/49/summary/gu.html) give `બુધવાર` for Wednesday and `બુધ` for Wed. [PR #3362](https://github.com/iamkun/dayjs/pull/3362) reports the same spelling error.",
+    cause:
+      "An extra virama (U+0ACD) followed ધ in the Wednesday entries of both weekday lists. The patch removes it in the full and abbreviated names. The minimal form and all other weekdays stay unchanged.",
+    action: "wednesday()",
+    observation: "result",
+    actual: "2732,2753,2727,2765,2741,2750,2736",
+    expected: "2732,2753,2727,2741,2750,2736",
+    invariant: "weekdaySpelledCorrectly",
+    property:
+      "`wednesday` and `monday` request full Gujarati weekday names for January 3 and January 1, 2024. `weekdaySpelledCorrectly` compares each display with the Gregorian weekday entry. The model stores each complete label as a comma-separated list of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wednesday>\n/\\ tested = TRUE\n/\\ result = "2732,2753,2727,2765,2741,2750,2736"\n/\\ expected = "2732,2753,2727,2741,2750,2736"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wednesday = () => {\n  tested = true;\n  result = dayjs(1704240000000).locale(locale).format("dddd").split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "2732,2753,2727,2741,2750,2736";\n};\n\nexport const monday = () => {\n  tested = true;\n  result = dayjs(1704067200000).locale(locale).format("dddd").split("").map(c => c.charCodeAt(0)).join(",");\n  expected = "2744,2763,2734,2741,2750,2736";\n};\n\nexport const weekdaySpelledCorrectly = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/gu.js b/src/locale/gu.js\nindex 5dd0384..9e8ec21 100644\n--- a/src/locale/gu.js\n+++ b/src/locale/gu.js\n@@ -3,9 +3,9 @@ import dayjs from 'dayjs'\n \n const locale = {\n   name: 'gu',\n-  weekdays: 'રવિવાર_સોમવાર_મંગળવાર_બુધ્વાર_ગુરુવાર_શુક્રવાર_શનિવાર'.split('_'),\n+  weekdays: 'રવિવાર_સોમવાર_મંગળવાર_બુધવાર_ગુરુવાર_શુક્રવાર_શનિવાર'.split('_'),\n   months: 'જાન્યુઆરી_ફેબ્રુઆરી_માર્ચ_એપ્રિલ_મે_જૂન_જુલાઈ_ઑગસ્ટ_સપ્ટેમ્બર_ઑક્ટ્બર_નવેમ્બર_ડિસેમ્બર'.split('_'),\n-  weekdaysShort: 'રવિ_સોમ_મંગળ_બુધ્_ગુરુ_શુક્ર_શનિ'.split('_'),\n+  weekdaysShort: 'રવિ_સોમ_મંગળ_બુધ_ગુરુ_શુક્ર_શનિ'.split('_'),\n   monthsShort: 'જાન્યુ._ફેબ્રુ._માર્ચ_એપ્રિ._મે_જૂન_જુલા._ઑગ._સપ્ટે._ઑક્ટ્._નવે._ડિસે.'.split('_'),\n   weekdaysMin: 'ર_સો_મં_બુ_ગુ_શુ_શ'.split('_'),\n   ordinal: n => n,\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/is.js",
+    version: "1.11.23",
+    slug: "dayjs-icelandic-eleven-days",
+    file: "src/locale/is.js",
+    line: 27,
+    project: "Day.js",
+    title: "Day.js used the singular for eleven days in Icelandic",
+    summary:
+      'In UTC, `dayjs(1705017600000).locale("is").from(dayjs(1704067200000), true)` returned `11 dagur` instead of `11 dagar`.',
+    example:
+      "A booking calendar labels the interval from January 1 to January 12. The [Icelandic tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/is.test.js#L17-L33) expect `2 dagar` and `21 dagur`, and [compare with Moment](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/is.test.js#L35-L50). Under the [Unicode Icelandic cardinal rule](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#is), whole numbers ending in 1 use the singular except when the last two digits are 11. [PR #3407](https://github.com/iamkun/dayjs/pull/3407) also reports this exception.",
+    cause:
+      "The locale selected a singular template whenever the last digit was 1. The patch checks the last two digits too, keeping the plural for 11 and 111 while preserving the singular for 21.",
+    action: "elevenDays()",
+    observation: "result",
+    actual: "11 dagur",
+    expected: "11 dagar",
+    invariant: "dayNumberAgrees",
+    property:
+      "`elevenDays` and `twentyOneDays` request Icelandic labels without a suffix for intervals starting January 1, 2024. `dayNumberAgrees` requires the plural at 11 and singular at 21.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <elevenDays>\n/\\ tested = TRUE\n/\\ result = "11 dagur"\n/\\ expected = "11 dagar"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport locale from "./module.js";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const elevenDays = () => {\n  tested = true;\n  result = dayjs(1705017600000).locale(locale).from(dayjs(1704067200000), true);\n  expected = "11 dagar";\n};\n\nexport const twentyOneDays = () => {\n  tested = true;\n  result = dayjs(1705881600000).locale(locale).from(dayjs(1704067200000), true);\n  expected = "21 dagur";\n};\n\nexport const dayNumberAgrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/is.js b/src/locale/is.js\nindex d3a12d8..067f92a 100644\n--- a/src/locale/is.js\n+++ b/src/locale/is.js\n@@ -24,7 +24,7 @@ function resolveTemplate(key, number, isFuture, withoutSuffix) {\n     ? 0\n     : suffixIndex\n \n-  const keyShouldBeSingular = key.length === 2 && number % 10 === 1\n+  const keyShouldBeSingular = key.length === 2 && number % 10 === 1 && number % 100 !== 11\n \n   const correctedKey = keyShouldBeSingular ? key[0] : key\n   const unitText = texts[correctedKey]\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/ar-iq.js",
+    version: "1.11.23",
+    slug: "dayjs-iraqi-november-space",
+    file: "src/locale/ar-iq.js",
+    line: 7,
+    project: "Day.js",
+    title: "Day.js added a space before November in Iraqi Arabic",
+    summary:
+      'With Iraqi Arabic active, `dayjs.localeData().months()[10]` returned `" تشرين الثاني"` instead of `"تشرين الثاني"`. The first character was an extra space.',
+    example:
+      "A calendar heading for November started one character later than the other months. In a printed date, `D MMMM YYYY` put two spaces after the day. Day.js [takes both month labels from the locale](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L295-L298). [Unicode CLDR for Iraq](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/ar-IQ/ca-gregorian.json#L56-L99) gives `تشرين الثاني` for both widths, with a single space between the words. [Day.js pull request 3405](https://github.com/iamkun/dayjs/pull/3405) reports the extra space.",
+    cause:
+      "Both Iraqi Arabic month lists have a space after the separator before the eleventh entry. Splitting on underscores keeps that space. Removing it in both lists preserves the space between the words.",
+    action: "november()",
+    observation: "result",
+    actual: "32 1578 1588 1585 1610 1606 32 1575 1604 1579 1575 1606 1610",
+    expected: "1578 1588 1585 1610 1606 32 1575 1604 1579 1575 1606 1610",
+    invariant: "monthLabelMatches",
+    property:
+      "`november` and `december` read the eleventh and twelfth calendar headings from the Iraqi Arabic `localeData().months()` array. `monthLabelMatches` compares each complete string, including whitespace, with its calendar label. The trace represents each full label as a sequence of UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "32 1578 1588 1585 1610 1606 32 1575 1604 1579 1575 1606 1610"\n/\\ expected = "1578 1588 1585 1610 1606 32 1575 1604 1579 1575 1606 1610"',
+    states: 3,
+    model:
+      'import dayjs from "dayjs";\nimport localeData from "dayjs/plugin/localeData.js";\nimport locale from "./module.js";\n\ndayjs.extend(localeData);\ndayjs.locale(locale);\n\nconst units = (label: string) => {\n  let codes = "";\n  for (let i = 0; i < label.length; i += 1) {\n    if (i > 0) codes += " ";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = units(dayjs.localeData().months()[10]);\n  expected = units("تشرين الثاني");\n};\n\nexport const december = () => {\n  tested = true;\n  result = units(dayjs.localeData().months()[11]);\n  expected = units("كانون الأول");\n};\n\nexport const monthLabelMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/ar-iq.js b/src/locale/ar-iq.js\nindex 7878f64..cd78988 100644\n--- a/src/locale/ar-iq.js\n+++ b/src/locale/ar-iq.js\n@@ -4,10 +4,10 @@ import dayjs from 'dayjs'\n const locale = {\n   name: 'ar-iq',\n   weekdays: 'الأحد_الإثنين_الثلاثاء_الأربعاء_الخميس_الجمعة_السبت'.split('_'),\n-  months: 'كانون الثاني_شباط_آذار_نيسان_أيار_حزيران_تموز_آب_أيلول_تشرين الأول_ تشرين الثاني_كانون الأول'.split('_'),\n+  months: 'كانون الثاني_شباط_آذار_نيسان_أيار_حزيران_تموز_آب_أيلول_تشرين الأول_تشرين الثاني_كانون الأول'.split('_'),\n   weekStart: 1,\n   weekdaysShort: 'أحد_إثنين_ثلاثاء_أربعاء_خميس_جمعة_سبت'.split('_'),\n-  monthsShort: 'كانون الثاني_شباط_آذار_نيسان_أيار_حزيران_تموز_آب_أيلول_تشرين الأول_ تشرين الثاني_كانون الأول'.split('_'),\n+  monthsShort: 'كانون الثاني_شباط_آذار_نيسان_أيار_حزيران_تموز_آب_أيلول_تشرين الأول_تشرين الثاني_كانون الأول'.split('_'),\n   weekdaysMin: 'ح_ن_ث_ر_خ_ج_س'.split('_'),\n   ordinal: n => n,\n   formats: {\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-macedonian-weekday-letters",
+    file: "src/locale/mk.js",
+    line: 11,
+    project: "Day.js",
+    title: "Day.js mixed Latin and Cyrillic letters in Macedonian weekday labels",
+    summary:
+      'In UTC, `dayjs("2024-01-01").locale("mk").format("dd")` returned `пo` with Latin o (U+006F). Monday starts with `по` with Cyrillic о (U+043E).',
+    example:
+      "A calendar highlights the selected weekday by comparing its two-letter label with the start of the full name. Monday looks right on screen but fails the comparison. The [format table](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/display/format.md#L32-L35) defines `dd` as the minimal weekday name. The [Macedonian locale](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/locale/mk.js#L6-L11) lists two-letter abbreviations that look like the start of each weekday name. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/mk.xml#L2202-L2209) spells Monday `понеделник`, Sunday `недела` and Saturday `сабота` in Cyrillic.",
+    cause:
+      "The second letters of Sunday, Monday and Saturday in `weekdaysMin` are Latin e, o and a. The patch substitutes Cyrillic е, о and а, keeping the same abbreviations.",
+    action: "monday()",
+    observation: "result",
+    actual: "111",
+    expected: "1086",
+    invariant: "weekdayMatchesName",
+    property:
+      "`monday` and `tuesday` format consecutive dates with `dd` and read the second character code as a decimal string. `weekdayMatchesName` requires Cyrillic о (1086) on Monday and т (1090) on Tuesday.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monday>\n/\\ tested = TRUE\n/\\ result = "111"\n/\\ expected = "1086"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monday = () => {\n  tested = true;\n  result = String(dayjs(1704067200000).locale(locale).format("dd").charCodeAt(1));\n  expected = "1086";\n};\n\nexport const tuesday = () => {\n  tested = true;\n  result = String(dayjs(1704153600000).locale(locale).format("dd").charCodeAt(1));\n  expected = "1090";\n};\n\nexport const weekdayMatchesName = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/mk.js b/src/locale/mk.js\nindex 3e29cb9..a027558 100644\n--- a/src/locale/mk.js\n+++ b/src/locale/mk.js\n@@ -8,7 +8,7 @@ const locale = {\n   weekStart: 1,\n   weekdaysShort: 'нед_пон_вто_сре_чет_пет_саб'.split('_'),\n   monthsShort: 'јан_фев_мар_апр_мај_јун_јул_авг_сеп_окт_ное_дек'.split('_'),\n-  weekdaysMin: 'нe_пo_вт_ср_че_пе_сa'.split('_'),\n+  weekdaysMin: 'не_по_вт_ср_че_пе_са'.split('_'),\n   ordinal: n => n,\n   formats: {\n     LT: 'H:mm',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-maltese-relative-years",
+    file: "src/locale/mt.js",
+    line: 34,
+    project: "Day.js",
+    title: 'Day.js printed "5 sni ilu" for five years ago in Maltese',
+    summary:
+      'In UTC, `dayjs("2019-01-01").locale("mt").from(dayjs("2024-01-01"))` returned `5 sni ilu` with RelativeTime enabled. The Maltese phrase is `5 snin ilu`.',
+    example:
+      "An anniversary timeline shows how long ago each event occurred. The [Day.js relative time contract](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/customization/relative-time.md#L32-L55) lets a locale choose a plural label by count. [Unicode CLDR's Maltese year patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/mt.xml#L1563-L1576) give `sena ilu` for one year, `sentejn ilu` for two and `5 snin ilu` for five under the [Maltese plural rules](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/plurals.xml#L209-L215).",
+    cause:
+      "The plural year template appends `sni` to every count. The patch returns `sentejn` for two, uses `snin` for counts ending in 03 through 10 and `-il sena` for 11 through 19, and uses `sena` for the remaining plural counts.",
+    action: "fiveYearsAgo()",
+    observation: "result",
+    actual: "5 sni ilu",
+    expected: "5 snin ilu",
+    invariant: "yearLabelMatchesCount",
+    property:
+      "`fiveYearsAgo` and `oneYearAgo` call `from` relative to January 1, 2024. `yearLabelMatchesCount` checks each full Maltese past phrase.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveYearsAgo>\n/\\ tested = TRUE\n/\\ result = "5 sni ilu"\n/\\ expected = "5 snin ilu"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveYearsAgo = () => {\n  tested = true;\n  result = dayjs(1546300800000).locale(locale).from(dayjs(1704067200000));\n  expected = "5 snin ilu";\n};\n\nexport const oneYearAgo = () => {\n  tested = true;\n  result = dayjs(1672531200000).locale(locale).from(dayjs(1704067200000));\n  expected = "sena ilu";\n};\n\nexport const yearLabelMatchesCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/mt.js b/src/locale/mt.js\nindex f946e08..2da52ec 100644\n--- a/src/locale/mt.js\n+++ b/src/locale/mt.js\n@@ -1,6 +1,14 @@\n // Maltese (Malta) [mt]\n import dayjs from 'dayjs'\n \n+function years(number) {\n+  if (number === 2) return 'sentejn'\n+  const lastTwo = number % 100\n+  if (lastTwo >= 3 && lastTwo <= 10) return `${number} snin`\n+  if (lastTwo >= 11 && lastTwo <= 19) return `${number}-il sena`\n+  return `${number} sena`\n+}\n+\n const locale = {\n   name: 'mt',\n   weekdays: 'Il-Ħadd_It-Tnejn_It-Tlieta_L-Erbgħa_Il-Ħamis_Il-Ġimgħa_Is-Sibt'.split('_'),\n@@ -31,7 +39,7 @@ const locale = {\n     M: 'xahar',\n     MM: '%d xhur',\n     y: 'sena',\n-    yy: '%d sni'\n+    yy: years\n   }\n }\n \n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "1.11.23",
+    slug: "dayjs-punjabi-elapsed-time",
+    file: "src/locale/pa-in.js",
+    line: 22,
+    project: "Day.js",
+    title: 'Day.js used the Punjabi word for "last" after an elapsed time',
+    summary:
+      'In UTC, `dayjs("2023-12-20").locale("pa-in").from(dayjs("2024-01-01"))` returned `12 ਦਿਨ ਪਿਛਲੇ` with RelativeTime enabled. Twelve days ago is `12 ਦਿਨ ਪਹਿਲਾਂ`.',
+    example:
+      'An activity feed shows how long ago a customer placed an order. [Day.js uses the past template](https://github.com/dayjs/dayjs-website/blob/46783c8b32d7c8003b54b61000fd76e19b963d24/docs/customization/relative-time.md#L32-L55) to turn a duration into an elapsed-time label. [Unicode CLDR\'s Punjabi day patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/pa.xml#L2885-L2898) put `ਪਹਿਲਾਂ` after a count of days. [Open pull request 1771](https://github.com/iamkun/dayjs/pull/1771) explains why the existing word for "last" does not mean "ago" here.',
+    cause:
+      "The Punjabi past template appends `ਪਿਛਲੇ` to a duration. The patch replaces it with `ਪਹਿਲਾਂ`, leaving the future and bare duration labels alone.",
+    action: "elapsedDays()",
+    observation: "result",
+    actual: "49 50 32 2598 2623 2600 32 2602 2623 2587 2610 2631",
+    expected: "49 50 32 2598 2623 2600 32 2602 2617 2623 2610 2622 2562",
+    invariant: "elapsedLabelMatches",
+    property:
+      "`elapsedDays` and `bareDays` call `from` for the same twelve days with and without the suffix. `elapsedLabelMatches` compares the complete strings encoded as sequences of decimal UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <elapsedDays>\n/\\ tested = TRUE\n/\\ result = "49 50 32 2598 2623 2600 32 2602 2623 2587 2610 2631"\n/\\ expected = "49 50 32 2598 2623 2600 32 2602 2617 2623 2610 2622 2562"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nconst codes = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(" ");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const elapsedDays = () => {\n  tested = true;\n  result = codes(dayjs(1703030400000).locale(locale).from(dayjs(1704067200000), false));\n  expected = codes("12 ਦਿਨ ਪਹਿਲਾਂ");\n};\n\nexport const bareDays = () => {\n  tested = true;\n  result = codes(dayjs(1703030400000).locale(locale).from(dayjs(1704067200000), true));\n  expected = codes("12 ਦਿਨ");\n};\n\nexport const elapsedLabelMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/pa-in.js b/src/locale/pa-in.js\nindex 174423c..12114c0 100644\n--- a/src/locale/pa-in.js\n+++ b/src/locale/pa-in.js\n@@ -19,7 +19,7 @@ const locale = {\n   },\n   relativeTime: {\n     future: '%s ਵਿੱਚ',\n-    past: '%s ਪਿਛਲੇ',\n+    past: '%s ਪਹਿਲਾਂ',\n     s: 'ਕੁਝ ਸਕਿੰਟ',\n     m: 'ਇਕ ਮਿੰਟ',\n     mm: '%d ਮਿੰਟ',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/sl.js",
+    version: "1.11.23",
+    slug: "dayjs-slovenian-century-year",
+    file: "src/locale/sl.js",
+    line: 58,
+    project: "Day.js",
+    title: "Day.js used a plural for 101 years in Slovenian",
+    summary:
+      'With RelativeTime, `dayjs("1924-01-01").locale("sl").from("2025-01-01")` returned `pred 101 leti` instead of `pred 101 letom`.',
+    example:
+      "A museum timeline shows how long ago a photograph was taken. The [Slovenian tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/sl.test.js#L52-L59) distinguish the forms for one, two, three and five years. [Unicode lists 101 in the same class as 1](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#sl), and its [relative year table](https://www.unicode.org/cldr/charts/49/summary/sl.html#54df72724602207e) gives `pred` with `letom` for that class. [Pull request 2396](https://github.com/iamkun/dayjs/pull/2396) covered other number endings.",
+    cause:
+      "The numeric year branch checks the last two digits for 02, 03 and 04. It drops 01 into the general plural branch. The patch handles 01 with `letom` after `pred` and `leto` for future and standalone labels.",
+    action: "centuryAndOne()",
+    observation: "result",
+    actual: "pred 101 leti",
+    expected: "pred 101 letom",
+    invariant: "correctYearForm",
+    property:
+      "`centuryAndOne` and `centuryAndTwo` ask how long before 2025 the years 1924 and 1923 were. The `correctYearForm` invariant checks the complete phrases with the singular and dual forms.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <centuryAndOne>\n/\\ result = "pred 101 leti"\n/\\ expected = "pred 101 letom"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nlet result = "";\nlet expected = "";\n\nexport const centuryAndOne = () => {\n  result = dayjs("1924-01-01").locale(locale).from("2025-01-01");\n  expected = "pred 101 letom";\n};\n\nexport const centuryAndTwo = () => {\n  result = dayjs("1923-01-01").locale(locale).from("2025-01-01");\n  expected = "pred 102 letoma";\n};\n\nexport const correctYearForm = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/sl.js b/src/locale/sl.js\nindex 1e0e4f8..c0153d8 100644\n--- a/src/locale/sl.js\n+++ b/src/locale/sl.js\n@@ -55,6 +55,9 @@ function translate(number, withoutSuffix, key, isFuture) {\n     case 'y': // a year / in a year / a year ago\n       return (withoutSuffix || isFuture) ? 'eno leto' : 'enim letom'\n     case 'yy': // 9 years / in 9 years / 9 years ago\n+      if (number % 100 === 1) {\n+        return result + ((withoutSuffix || isFuture) ? 'leto' : 'letom')\n+      }\n       if (dual(number)) { // 2 minutes / in 2 minutes\n         return result + ((withoutSuffix || isFuture) ? 'leti' : 'letoma')\n       }\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/sv.js",
+    version: "1.11.23",
+    slug: "dayjs-swedish-eleventh-ordinal",
+    file: "src/locale/sv.js",
+    line: 15,
+    project: "Day.js",
+    title: "Day.js used the wrong Swedish ordinal ending for the 11th and 12th",
+    summary:
+      'With AdvancedFormat and the Swedish locale, `dayjs("2024-01-11").locale("sv").format("Do")` returned `11a` instead of `11e`.',
+    example:
+      "A Swedish calendar showed the same suffix for the 11th and 21st. [Swedish ordinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#sv) put 11 and 12 in the group ending in e. The [Day.js Swedish tests](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/test/locale/sv.test.js#L16-L21) write the suffix directly after the number. [Pull request 2685](https://github.com/iamkun/dayjs/pull/2685) also reports the two exceptions.",
+    cause:
+      "The Swedish ordinal function chose a for every number ending in 1 or 2. The patch checks the last two digits for 11 and 12 before choosing a. It keeps the brackets that protect the suffix during formatting.",
+    action: "eleventh()",
+    observation: "result",
+    actual: "11a",
+    expected: "11e",
+    invariant: "correctEnding",
+    property:
+      "`eleventh` and `twentyFirst` format two January dates using `Do`. The `correctEnding` invariant requires `11e` and `21a`, respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <eleventh>\n/\\ result = "11a"\n/\\ expected = "11e"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport advancedFormat from "dayjs/plugin/advancedFormat.js";\n\ndayjs.extend(advancedFormat);\n\nlet result = "";\nlet expected = "";\n\nexport const eleventh = () => {\n  result = dayjs("2024-01-11").locale(locale).format("Do");\n  expected = "11e";\n};\n\nexport const twentyFirst = () => {\n  result = dayjs("2024-01-21").locale(locale).format("Do");\n  expected = "21a";\n};\n\nexport const correctEnding = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/sv.js b/src/locale/sv.js\nindex cc8e8e7..56211ec 100644\n--- a/src/locale/sv.js\n+++ b/src/locale/sv.js\n@@ -12,7 +12,7 @@ const locale = {\n   yearStart: 4,\n   ordinal: (n) => {\n     const b = n % 10\n-    const o = (b === 1) || (b === 2) ? 'a' : 'e'\n+    const o = (b === 1 || b === 2) && n % 100 !== 11 && n % 100 !== 12 ? 'a' : 'e'\n     return `[${n}${o}]`\n   },\n   formats: {\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/tzm.js",
+    version: "1.11.23",
+    slug: "dayjs-tamazight-day-script",
+    file: "src/locale/tzm.js",
+    line: 30,
+    project: "Day.js",
+    title: "Day.js inserted a Latin letter in the Tamazight word for days",
+    summary:
+      'With RelativeTime, `dayjs("2024-01-04").locale("tzm").from("2024-01-01", true)` returned `3 oⵙⵙⴰⵏ` instead of `3 ⵓⵙⵙⴰⵏ`.',
+    example:
+      "A trip planner shows the length of a three-day stay. [Day.js selects the local day label](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/relativeTime/index.js#L51-L65), with the [tzm locale](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/locale/tzm.js#L21-L34) using Tifinagh. The Central Atlas entry in [Berber Roots](https://tam.etymodb.com/en/roots/FW) and the [Awal Amazigh dictionary](https://awalamazigh.com/word/ass-2) both give the plural of `ⴰⵙⵙ` as `ⵓⵙⵙⴰⵏ`.",
+    cause:
+      "The plural day template starts its word with Latin o (U+006F). The patch replaces that one letter with Tifinagh ⵓ (U+2D53).",
+    action: "threeDays()",
+    observation: 'String.fromCharCode(...result.split(",").map(Number))',
+    actual: "3 oⵙⵙⴰⵏ",
+    expected: "3 ⵓⵙⵙⴰⵏ",
+    invariant: "daysInTifinagh",
+    property:
+      "`threeDays` and `oneDay` request labels without a past or future prefix. The `daysInTifinagh` invariant checks the complete plural and singular labels. The model stores each string as a sequence of UTF-16 code units so the trace shows the spelling exactly.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeDays>\n/\\ result = "51,32,111,11609,11609,11568,11599"\n/\\ expected = "51,32,11603,11609,11609,11568,11599"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nconst codes = (text: string) => text.split("").map(char => char.charCodeAt(0)).join(",");\n\nlet result = "";\nlet expected = "";\n\nexport const threeDays = () => {\n  result = codes(dayjs("2024-01-04").locale(locale).from("2024-01-01", true));\n  expected = codes("3 ⵓⵙⵙⴰⵏ");\n};\n\nexport const oneDay = () => {\n  result = codes(dayjs("2024-01-02").locale(locale).from("2024-01-01", true));\n  expected = codes("ⴰⵙⵙ");\n};\n\nexport const daysInTifinagh = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/tzm.js b/src/locale/tzm.js\nindex 8718f35..27eafef 100644\n--- a/src/locale/tzm.js\n+++ b/src/locale/tzm.js\n@@ -27,7 +27,7 @@ const locale = {\n     h: 'ⵙⴰⵄⴰ',\n     hh: '%d ⵜⴰⵙⵙⴰⵄⵉⵏ',\n     d: 'ⴰⵙⵙ',\n-    dd: '%d oⵙⵙⴰⵏ',\n+    dd: '%d ⵓⵙⵙⴰⵏ',\n     M: 'ⴰⵢoⵓⵔ',\n     MM: '%d ⵉⵢⵢⵉⵔⵏ',\n     y: 'ⴰⵙⴳⴰⵙ',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/ta.js",
+    version: "1.11.23",
+    slug: "dayjs-tamil-tuesday-spelling",
+    file: "src/locale/ta.js",
+    line: 6,
+    project: "Day.js",
+    title: "Day.js dropped a consonant from the Tamil name for Tuesday",
+    summary:
+      'With Tamil loaded, `dayjs("2024-01-02").locale("ta").format("dddd")` returned `செவ்வாய்கிழமை` instead of `செவ்வாய்க்கிழமை`.',
+    example:
+      "A weekly timetable uses [full weekday names](https://day.js.org/docs/en/display/format). The [Day.js formatter](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L307-L310) uses a separate list for short labels. [Entry 460 in McAlpin's Tamil dictionary](https://dsal.uchicago.edu/dictionaries/mcalpin/McAlpin_Tamil.pdf#page=49) gives Tuesday as `செவ்வாய்க்கிழமை`. The short form `செவ்வாய்` is intact, but the full form lacks the `க்` before `கிழமை`.",
+    cause:
+      "The third entry in the Sunday-first weekday array joins the two parts of the full name without doubling the consonant. The patch inserts `க்` at the join and leaves both shorter labels unchanged.",
+    action: "tuesday()",
+    observation: 'String.fromCharCode(...result.split(",").map(Number))',
+    actual: "செவ்வாய்கிழமை",
+    expected: "செவ்வாய்க்கிழமை",
+    invariant: "tuesdaySpelling",
+    property:
+      "`tuesday` and `shortTuesday` request the full and abbreviated Tuesday labels. The `tuesdaySpelling` invariant checks the two strings independently. The model stores each string as a sequence of UTF-16 code units so the trace shows the spelling exactly.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <tuesday>\n/\\ result = "2970,3014,2997,3021,2997,3006,2991,3021,2965,3007,2996,2990,3016"\n/\\ expected = "2970,3014,2997,3021,2997,3006,2991,3021,2965,3021,2965,3007,2996,2990,3016"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\n\nconst codes = (text: string) => text.split("").map(char => char.charCodeAt(0)).join(",");\n\nlet result = "";\nlet expected = "";\n\nexport const tuesday = () => {\n  result = codes(dayjs("2024-01-02").locale(locale).format("dddd"));\n  expected = codes("செவ்வாய்க்கிழமை");\n};\n\nexport const shortTuesday = () => {\n  result = codes(dayjs("2024-01-02").locale(locale).format("ddd"));\n  expected = codes("செவ்வாய்");\n};\n\nexport const tuesdaySpelling = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/ta.js b/src/locale/ta.js\nindex 87db359..dcb1c90 100644\n--- a/src/locale/ta.js\n+++ b/src/locale/ta.js\n@@ -3,7 +3,7 @@ import dayjs from 'dayjs'\n \n const locale = {\n   name: 'ta',\n-  weekdays: 'ஞாயிற்றுக்கிழமை_திங்கட்கிழமை_செவ்வாய்கிழமை_புதன்கிழமை_வியாழக்கிழமை_வெள்ளிக்கிழமை_சனிக்கிழமை'.split('_'),\n+  weekdays: 'ஞாயிற்றுக்கிழமை_திங்கட்கிழமை_செவ்வாய்க்கிழமை_புதன்கிழமை_வியாழக்கிழமை_வெள்ளிக்கிழமை_சனிக்கிழமை'.split('_'),\n   months: 'ஜனவரி_பிப்ரவரி_மார்ச்_ஏப்ரல்_மே_ஜூன்_ஜூலை_ஆகஸ்ட்_செப்டெம்பர்_அக்டோபர்_நவம்பர்_டிசம்பர்'.split('_'),\n   weekdaysShort: 'ஞாயிறு_திங்கள்_செவ்வாய்_புதன்_வியாழன்_வெள்ளி_சனி'.split('_'),\n   monthsShort: 'ஜனவரி_பிப்ரவரி_மார்ச்_ஏப்ரல்_மே_ஜூன்_ஜூலை_ஆகஸ்ட்_செப்டெம்பர்_அக்டோபர்_நவம்பர்_டிசம்பர்'.split('_'),\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/uz.js",
+    version: "1.11.23",
+    slug: "dayjs-uzbek-minute-spelling",
+    file: "src/locale/uz.js",
+    line: 25,
+    project: "Day.js",
+    title: "Day.js misspelled the Uzbek word for minute in Cyrillic",
+    summary:
+      'With RelativeTime, `dayjs("2025-01-01T11:55").locale("uz").from("2025-01-01T12:00")` returned `5 дакика олдин` instead of `5 дақиқа олдин`.',
+    example:
+      "At noon an Uzbek activity feed labels a message sent at 11:55. [Day.js uses the locale's minute templates](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/relativeTime/index.js#L51-L70) to render the interval. The [Unicode Uzbek Cyrillic table](https://www.unicode.org/cldr/charts/49/summary/uz_Cyrl.html#2e0aa8dd28cb2f49) spells the unit `дақиқа`, consistent with [Day.js in Latin script](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/locale/uz-latn.js#L25-L26) and its two q letters. [Pull request 3367](https://github.com/iamkun/dayjs/pull/3367) also identifies this spelling.",
+    cause:
+      "Both minute templates use к where the word requires қ. The patch corrects both occurrences in each template and leaves the surrounding phrase unchanged.",
+    action: "fiveMinutes()",
+    observation: 'String.fromCharCode(...result.split(",").map(Number))',
+    actual: "5 дакика олдин",
+    expected: "5 дақиқа олдин",
+    invariant: "correctUnit",
+    property:
+      "`fiveMinutes` and `oneHour` format elapsed times relative to noon. The `correctUnit` invariant checks the Uzbek minute phrase and an unchanged hour label. The model stores each string as a sequence of UTF-16 code units so the trace shows the spelling exactly.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveMinutes>\n/\\ result = "53,32,1076,1072,1082,1080,1082,1072,32,1086,1083,1076,1080,1085"\n/\\ expected = "53,32,1076,1072,1179,1080,1179,1072,32,1086,1083,1076,1080,1085"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\nimport relativeTime from "dayjs/plugin/relativeTime.js";\n\ndayjs.extend(relativeTime);\n\nconst codes = (text: string) => text.split("").map(char => char.charCodeAt(0)).join(",");\n\nlet result = "";\nlet expected = "";\n\nexport const fiveMinutes = () => {\n  result = codes(dayjs("2025-01-01T11:55").locale(locale).from("2025-01-01T12:00"));\n  expected = codes("5 дақиқа олдин");\n};\n\nexport const oneHour = () => {\n  result = codes(dayjs("2025-01-01T11:00").locale(locale).from("2025-01-01T12:00"));\n  expected = codes("бир соат олдин");\n};\n\nexport const correctUnit = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/uz.js b/src/locale/uz.js\nindex e705f68..3ce0aab 100644\n--- a/src/locale/uz.js\n+++ b/src/locale/uz.js\n@@ -22,8 +22,8 @@ const locale = {\n     future: 'Якин %s ичида',\n     past: '%s олдин',\n     s: 'фурсат',\n-    m: 'бир дакика',\n-    mm: '%d дакика',\n+    m: 'бир дақиқа',\n+    mm: '%d дақиқа',\n     h: 'бир соат',\n     hh: '%d соат',\n     d: 'бир кун',\n",
+  },
+  {
+    name: "dayjs",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    entry: "src/locale/yo.js",
+    version: "1.11.23",
+    slug: "dayjs-yoruba-december-tone-mark",
+    file: "src/locale/yo.js",
+    line: 7,
+    project: "Day.js",
+    title: "Day.js doubled the last tone mark in the Yoruba name for December",
+    summary:
+      'With Yoruba loaded, `dayjs("2025-12-01").locale("yo").format("MMMM")` returned `Ọ̀pẹ̀̀` instead of `Ọ̀pẹ̀`. The result ended with two U+0300 characters.',
+    example:
+      "A calendar groups appointments under [full month names](https://day.js.org/docs/en/display/format). The [Day.js formatter](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/index.js#L295-L298) reads the December label from the locale. The [Unicode Yoruba calendar](https://www.unicode.org/cldr/charts/49/summary/yo.html#677bb4a72253df63) gives `Oṣù Ọ̀pẹ̀` with a single grave accent on the final vowel. Day.js omits the generic word for month. Even when the extra mark overlaps the first on screen, the name fails a string comparison.",
+    cause:
+      "Both the full and short December entries repeat the final combining grave accent. The patch removes the second mark from each entry and leaves the other eleven months alone.",
+    action: "december()",
+    observation: 'String.fromCharCode(...result.split(",").map(Number))',
+    actual: "Ọ̀pẹ̀̀",
+    expected: "Ọ̀pẹ̀",
+    invariant: "correctMonth",
+    property:
+      "`december` and `november` format the full month name. The `correctMonth` invariant checks the exact strings, including every combining mark. The model stores each string as a sequence of UTF-16 code units so the trace shows the spelling exactly.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <december>\n/\\ result = "7884,768,112,7865,768,768"\n/\\ expected = "7884,768,112,7865,768"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport dayjs from "dayjs";\n\nconst codes = (text: string) => text.split("").map(char => char.charCodeAt(0)).join(",");\n\nlet result = "";\nlet expected = "";\n\nexport const december = () => {\n  result = codes(dayjs("2025-12-01").locale(locale).format("MMMM"));\n  expected = codes("Ọ̀pẹ̀");\n};\n\nexport const november = () => {\n  result = codes(dayjs("2025-11-01").locale(locale).format("MMMM"));\n  expected = codes("Bélú");\n};\n\nexport const correctMonth = () => result === expected;\n',
+    patch:
+      "diff --git a/src/locale/yo.js b/src/locale/yo.js\nindex e5264a8..6939a2a 100644\n--- a/src/locale/yo.js\n+++ b/src/locale/yo.js\n@@ -4,10 +4,10 @@ import dayjs from 'dayjs'\n const locale = {\n   name: 'yo',\n   weekdays: 'Àìkú_Ajé_Ìsẹ́gun_Ọjọ́rú_Ọjọ́bọ_Ẹtì_Àbámẹ́ta'.split('_'),\n-  months: 'Sẹ́rẹ́_Èrèlè_Ẹrẹ̀nà_Ìgbé_Èbibi_Òkùdu_Agẹmo_Ògún_Owewe_Ọ̀wàrà_Bélú_Ọ̀pẹ̀̀'.split('_'),\n+  months: 'Sẹ́rẹ́_Èrèlè_Ẹrẹ̀nà_Ìgbé_Èbibi_Òkùdu_Agẹmo_Ògún_Owewe_Ọ̀wàrà_Bélú_Ọ̀pẹ̀'.split('_'),\n   weekStart: 1,\n   weekdaysShort: 'Àìk_Ajé_Ìsẹ́_Ọjr_Ọjb_Ẹtì_Àbá'.split('_'),\n-  monthsShort: 'Sẹ́r_Èrl_Ẹrn_Ìgb_Èbi_Òkù_Agẹ_Ògú_Owe_Ọ̀wà_Bél_Ọ̀pẹ̀̀'.split('_'),\n+  monthsShort: 'Sẹ́r_Èrl_Ẹrn_Ìgb_Èbi_Òkù_Agẹ_Ògú_Owe_Ọ̀wà_Bél_Ọ̀pẹ̀'.split('_'),\n   weekdaysMin: 'Àì_Aj_Ìs_Ọr_Ọb_Ẹt_Àb'.split('_'),\n   ordinal: n => n,\n   formats: {\n",
+  },
+  {
+    name: "@devhaven/unit-conversion",
+    bundle: "browser",
+    entry: "packages/unit-conversion/src/index.ts",
+    version: "0.1.3",
+    slug: "devhaven-unit-conversion-two-weight-bases",
+    file: "packages/unit-conversion/src/utils/conversion-factors.ts",
+    line: 119,
+    project: "@devhaven/unit-conversion",
+    title: "Devhaven marked both milligrams and grams as the base weight unit",
+    summary:
+      '`UNITS.weight.filter(u => CONVERSION_FACTORS.weight[u].isBaseUnit)` returned `["milligram", "gram"]`. The documented base for weight is `"gram"` alone.',
+    example:
+      "A recipe editor uses the [exported unit tables](https://github.com/BlankRiser/unit-conversion/blob/3a44a8364060e51b33d419b9ffec8083891ce68b/packages/unit-conversion/README.md#L236-L246) to label a converted quantity. The [base flag](https://github.com/BlankRiser/unit-conversion/blob/3a44a8364060e51b33d419b9ffec8083891ce68b/packages/unit-conversion/src/utils/conversion-factors.ts#L7-L20) identifies the unit used by `toBase`. Converting 1,000 mg gives 1, but taking the first flagged unit labels it 1 mg. The [weight table](https://github.com/BlankRiser/unit-conversion/blob/3a44a8364060e51b33d419b9ffec8083891ce68b/packages/unit-conversion/README.md#L173-L179) calls for 1 g.",
+    cause:
+      "The milligram entry carries the same base flag as the gram entry even though it divides its input by 1,000. Removing the extra flag leaves grams as the only reference unit. The numeric conversion functions themselves are unchanged.",
+    action: "weightBases()",
+    observation: "result",
+    actual: "milligram,gram",
+    expected: "gram",
+    invariant: "matchesBaseUnit",
+    property:
+      "`weightBases` lists the flagged weight units in their exported order. `lengthBases` does the same for lengths. `matchesBaseUnit` requires just gram for weights and just meter for lengths.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <weightBases>\n/\\ tested = TRUE\n/\\ result = "milligram,gram"\n/\\ expected = "gram"',
+    states: 3,
+    model:
+      'import { UNITS, CONVERSION_FACTORS } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const weightBases = () => {\n  tested = true;\n  result = UNITS.weight.filter(u => CONVERSION_FACTORS.weight[u].isBaseUnit).join(",");\n  expected = "gram";\n};\n\nexport const lengthBases = () => {\n  tested = true;\n  result = UNITS.length.filter(u => CONVERSION_FACTORS.length[u].isBaseUnit).join(",");\n  expected = "meter";\n};\n\nexport const matchesBaseUnit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/unit-conversion/src/utils/conversion-factors.ts b/packages/unit-conversion/src/utils/conversion-factors.ts\nindex b0ce484..4ba4699 100644\n--- a/packages/unit-conversion/src/utils/conversion-factors.ts\n+++ b/packages/unit-conversion/src/utils/conversion-factors.ts\n@@ -116,7 +116,6 @@ export const CONVERSION_FACTORS: ConversionFactorGroups = {\n       fromBase: (v: number) => v,\n     },\n     milligram: {\n-      isBaseUnit: true,\n       toBase: (v: number) => v / 1000,\n       fromBase: (v: number) => v * 1000,\n     },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/ar-DZ.ts",
+    version: "7.7.3",
+    slug: "to-words-algerian-arabic-quadrillion-dual",
+    file: "src/locales/ar-DZ.ts",
+    line: 64,
+    project: "to-words",
+    title: "Algerian Arabic left the quadrillion word singular for two quadrillion",
+    summary:
+      "In `to-words/ar-DZ`, `toWords(2000000000000000)` returned `اثنان كوادريليون` instead of the dual `كوادريليونان`.",
+    example:
+      "An Algerian data center displays a two-petabyte capacity in bytes and reads the count aloud. The [Arabic guide](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/locales/arabic.md#L20-L30) promises dual forms, and [ar-DZ supports quadrillions](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locale-manifest-data.ts#L191-L204). The [grammar of written Arabic](https://faculty.georgetown.edu/rtk8/Acquaviva%202008%20lexical%20plurals.pdf#page=210) gives the nominative dual ending. An [Algerian engineering thesis](https://repository.enp.edu.dz/server/api/core/bitstreams/554af57e-53b4-4f13-a19b-4c0f7e691a8c/content#page=149) lists the specific form `كوادريليونان` in its Arabic numeral appendix. The converter uses a separate two followed by the singular scale word.",
+    cause:
+      "The [scale table](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/ar-DZ.ts#L63-L68) defines a special phrase for two of each scale from thousand through trillion. Quadrillion lacks the entry, so the converter emits both the numeral and the singular word. The patch supplies the missing phrase for multiplier 2 in ar-DZ. Other Arabic locale files have the same omission and are outside this patch.",
+    action: "twoQuadrillion()",
+    observation: "result",
+    actual: "1575,1579,1606,1575,1606,32,1603,1608,1575,1583,1585,1610,1604,1610,1608,1606",
+    expected: "1603,1608,1575,1583,1585,1610,1604,1610,1608,1606,1575,1606",
+    invariant: "dualMatchesScale",
+    property:
+      "`twoQuadrillion` and `twoTrillion` convert safe integer byte counts. `dualMatchesScale` requires the correct dual spelling for each scale. The model initializes the locale with a call for one, then stores both strings as comma-separated UTF-16 units for an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoQuadrillion>\n/\\ tested = TRUE\n/\\ result = "1575,1579,1606,1575,1606,32,1603,1608,1575,1583,1585,1610,1604,1610,1608,1606"\n/\\ expected = "1603,1608,1575,1583,1585,1610,1604,1610,1608,1606,1575,1606"',
+    states: 3,
+    model:
+      'import { toWords } from "./module.js";\n\ntoWords(1);\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoQuadrillion = () => {\n  tested = true;\n  result = codes(toWords(2000000000000000));\n  expected = codes("كوادريليونان");\n};\n\nexport const twoTrillion = () => {\n  tested = true;\n  result = codes(toWords(2000000000000));\n  expected = codes("تريليونان");\n};\n\nexport const dualMatchesScale = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ar-DZ.ts b/src/locales/ar-DZ.ts\nindex 6c3e04f..291267e 100644\n--- a/src/locales/ar-DZ.ts\n+++ b/src/locales/ar-DZ.ts\n@@ -61,7 +61,7 @@ export default class Locale implements LocaleInterface {\n       point: 'فاصلة',\n     },\n     numberWordsMapping: [\n-      { number: 1000000000000000, value: 'كوادريليون' },\n+      { number: 1000000000000000, value: 'كوادريليون', multiplierPhrases: { 2: 'كوادريليونان' } },\n       { number: 1000000000000, value: 'تريليون', multiplierPhrases: { 2: 'تريليونان' } },\n       { number: 1000000000, value: 'مليار', multiplierPhrases: { 2: 'ملياران' } },\n       { number: 1000000, value: 'مليون', multiplierPhrases: { 2: 'مليونان' } },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/bg-BG.ts",
+    version: "7.7.3",
+    slug: "to-words-bulgarian-thirty-thousandth",
+    file: "src/locales/bg-BG.ts",
+    line: 167,
+    project: "to-words",
+    title: "Bulgarian split the 30,000th rank into ten, nine, eight and three",
+    summary:
+      "In `to-words/bg-BG`, `toOrdinal(30000)` returned `Десетдеветосемтрихиляден` instead of `Тридесетхиляден`.",
+    example:
+      "A museum prints the visitor's rank on a commemorative ticket. The [ordinal guide](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/guide/ordinal.md#L10-L22) promises full words, and the [Bulgarian locale](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/bg-BG.ts#L183-L195) joins a single multiplier to the scale. The [Bulgarian numeral dictionary](https://dumite-bg.com/part-of-speech/числителни-имена) lists `тридесетхиляден` for this form. The [Institute for Bulgarian Language](https://ibl.bas.bg/rbe/петдесетхиляден) also gives the parallel ordinal for 50,000th. The generated ticket spells out four smaller numbers in a row where the word for thirty belongs.",
+    cause:
+      "The [stem loop](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/ToWordsCoreBase.ts#L958-L985) takes each available multiplier at most once, largest first. The Bulgarian list jumps from 100 to 10, so 30 becomes 10 + 9 + 8 + 3. The patch supplies the eight missing round tens of thousands in the locale's exact ordinal table. This keeps the whole tens word intact without allowing it to combine greedily with other stems in unrelated numbers.",
+    action: "thirtyThousandth()",
+    observation: "result",
+    actual:
+      "1044,1077,1089,1077,1090,1076,1077,1074,1077,1090,1086,1089,1077,1084,1090,1088,1080,1093,1080,1083,1103,1076,1077,1085",
+    expected: "1058,1088,1080,1076,1077,1089,1077,1090,1093,1080,1083,1103,1076,1077,1085",
+    invariant: "rankMatchesTicket",
+    property:
+      "`thirtyThousandth` and `tenThousandth` call the public Bulgarian ordinal converter for 30,000 and 10,000. `rankMatchesTicket` compares the returned rank with its full Bulgarian spelling. The model initializes the locale with a call for one, then stores both strings as comma-separated UTF-16 units for an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <thirtyThousandth>\n/\\ tested = TRUE\n/\\ result = "1044,1077,1089,1077,1090,1076,1077,1074,1077,1090,1086,1089,1077,1084,1090,1088,1080,1093,1080,1083,1103,1076,1077,1085"\n/\\ expected = "1058,1088,1080,1076,1077,1089,1077,1090,1093,1080,1083,1103,1076,1077,1085"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\ntoOrdinal(1);\nconst codes = (text: string) => text.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thirtyThousandth = () => {\n  tested = true;\n  result = codes(toOrdinal(30000));\n  expected = codes("Тридесетхиляден");\n};\n\nexport const tenThousandth = () => {\n  tested = true;\n  result = codes(toOrdinal(10000));\n  expected = codes("Десетхиляден");\n};\n\nexport const rankMatchesTicket = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/bg-BG.ts b/src/locales/bg-BG.ts\nindex 5264a46..5bfd66d 100644\n--- a/src/locales/bg-BG.ts\n+++ b/src/locales/bg-BG.ts\n@@ -164,7 +164,18 @@ export default class Locale implements LocaleInterface {\n       { number: 1, value: 'Първи' },\n       { number: 0, value: 'Нулев' },\n     ],\n-    ordinalExactWordsMapping: [{ number: 100, value: 'Стотен' }],\n+    // Treat the tens as indivisible here. Greedy fusion can otherwise split 30 into 10 + 9 + 8 + 3.\n+    ordinalExactWordsMapping: [\n+      { number: 90000, value: 'Деветдесетхиляден' },\n+      { number: 80000, value: 'Осемдесетхиляден' },\n+      { number: 70000, value: 'Седемдесетхиляден' },\n+      { number: 60000, value: 'Шестдесетхиляден' },\n+      { number: 50000, value: 'Петдесетхиляден' },\n+      { number: 40000, value: 'Четиридесетхиляден' },\n+      { number: 30000, value: 'Тридесетхиляден' },\n+      { number: 20000, value: 'Двадесетхиляден' },\n+      { number: 100, value: 'Стотен' },\n+    ],\n     fractionDenominatorMapping: {\n       1: { singular: 'Десета', plural: 'Десети' },\n       2: { singular: 'Стотна', plural: 'Стотни' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/fr-FR.ts",
+    version: "7.7.3",
+    slug: "to-words-french-plural-trillions",
+    file: "src/locales/fr-FR.ts",
+    line: 145,
+    project: "to-words",
+    title: "French left trillion singular after five",
+    summary:
+      'In `to-words/fr-FR`, `toWords("5000000037000000000")` returned `Cinq Trillion Trente-Sept Milliards`. The correct plural is `Cinq Trillions Trente-Sept Milliards`.',
+    example:
+      "A storage report spells out a byte count in French. The [large-number guide](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/guide/bigint.md#L71-L82) specifies the long scale for France and the [French table](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/fr-FR.ts#L31-L39) assigns `Trillion` to 10¹⁸. The [Usito dictionary](https://usito.usherbrooke.ca/d%C3%A9finitions/E_3) gives this exact count with both nouns in the plural. [PR 2150](https://github.com/mastermunj/to-words/pull/2150) added support for large integers.",
+    cause:
+      "The French table names scales through 10²⁷, but its list of nouns that take a plural s stopped at 10¹⁵. The patch adds the four remaining nouns and marks the same scales as noun boundaries so that multipliers such as `Deux Cents` retain their ending.",
+    action: "fiveTrillions()",
+    observation: "result",
+    actual: "Cinq Trillion Trente-Sept Milliards",
+    expected: "Cinq Trillions Trente-Sept Milliards",
+    invariant: "scaleAgreesWithCount",
+    property:
+      "`fiveTrillions` spells out the dictionary example and `oneTrillion` checks the singular. `scaleAgreesWithCount` compares each complete phrase with its expected spelling.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveTrillions>\n/\\ tested = TRUE\n/\\ result = "Cinq Trillion Trente-Sept Milliards"\n/\\ expected = "Cinq Trillions Trente-Sept Milliards"',
+    states: 3,
+    model:
+      'import { toWords } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveTrillions = () => {\n  tested = true;\n  result = toWords("5000000037000000000");\n  expected = "Cinq Trillions Trente-Sept Milliards";\n};\n\nexport const oneTrillion = () => {\n  tested = true;\n  result = toWords("1000000000000000000");\n  expected = "Un Trillion";\n};\n\nexport const scaleAgreesWithCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/fr-FR.ts b/src/locales/fr-FR.ts\nindex e87b9b6..0d9a873 100644\n--- a/src/locales/fr-FR.ts\n+++ b/src/locales/fr-FR.ts\n@@ -142,7 +142,16 @@ export default class Locale implements LocaleInterface {\n     ],\n     ignoreOneForWords: ['Cent', 'Mille'],\n     pluralMark: 's',\n-    pluralWords: ['Billiard', 'Billion', 'Milliard', 'Million'],\n+    pluralWords: [\n+      'Quadrilliard',\n+      'Quadrillion',\n+      'Trilliard',\n+      'Trillion',\n+      'Billiard',\n+      'Billion',\n+      'Milliard',\n+      'Million',\n+    ],\n     pluralWordsOnlyWhenTrailing: ['Cent'],\n     useTrailingForCurrency: true,\n     // fr.wiktionary «million»: un million d’euros; de joins a round scale amount to the currency.\n@@ -151,7 +160,7 @@ export default class Locale implements LocaleInterface {\n     ordinalComposition: 'last-token',\n     // fr.wiktionary «cent»: cent/vingt take -s when multiplied and ending the numeral; million and\n     // milliard are nouns (deux cents millions), mille is not (deux cent mille).\n-    trailingBeforeScales: [1000000, 1000000000, 1000000000000, 1000000000000000],\n+    trailingBeforeScales: [1000000, 1000000000, 1000000000000, 1000000000000000, 1e18, 1e21, 1e24, 1e27],\n     ordinalWordsMapping: [\n       { number: 1000000000000, value: 'Billionième' },\n       { number: 1000000000, value: 'Milliardième' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/ko-KR.ts",
+    version: "7.7.3",
+    slug: "to-words-korean-repeated-gyeong",
+    file: "src/locales/ko-KR.ts",
+    line: 87,
+    project: "to-words",
+    title: "Korean repeated 경 when spelling a 120-petabyte count in bytes",
+    summary:
+      '`new ToWords().convert("120000000000000000")` from `to-words/ko-KR` returned `일십경이경`. The Korean spelling is `십이경`.',
+    example:
+      "A storage report lists 120 petabytes as 120,000,000,000,000,000 bytes. The [large integer API](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/README.md#L188-L199) accepts that count as a decimal string. The [Korean locale](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/locales/korean.md#L25-L41) groups digits in fours. The [Unicode CLDR Korean rules](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/ko.xml#L24-L48) give 경 for 10¹⁶, with the full multiplier in front. Twelve is 십이, so the report should read 십이경. The [original Korean implementation](https://github.com/mastermunj/to-words/pull/1551) explains the compact spacing.",
+    cause:
+      "The Korean table treats 십경, 백경 and 천경 as independent scales. The converter takes ten units of 경 first and then emits 경 again for the remaining two. Removing those three entries lets the existing four-digit grouping spell the entire multiplier once. The Korean manifest row mirrors the remaining scale exponents.",
+    action: "twelveGroups()",
+    observation: "result",
+    actual: "%EC%9D%BC%EC%8B%AD%EA%B2%BD%EC%9D%B4%EA%B2%BD",
+    expected: "%EC%8B%AD%EC%9D%B4%EA%B2%BD",
+    invariant: "groupSpelledOnce",
+    property:
+      "`twelveGroups` and `twoGroups` format decimal strings for twelve and two units of 경. `groupSpelledOnce` compares the result with the Korean multiplier followed by a single 경. The trace stores both strings in percent-encoded form.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveGroups>\n/\\ tested = TRUE\n/\\ result = "%EC%9D%BC%EC%8B%AD%EA%B2%BD%EC%9D%B4%EA%B2%BD"\n/\\ expected = "%EC%8B%AD%EC%9D%B4%EA%B2%BD"',
+    states: 3,
+    model:
+      'import { ToWords } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twelveGroups = () => {\n  tested = true;\n  result = encodeURIComponent(new ToWords().convert("120000000000000000"));\n  expected = "%EC%8B%AD%EC%9D%B4%EA%B2%BD";\n};\n\nexport const twoGroups = () => {\n  tested = true;\n  result = encodeURIComponent(new ToWords().convert("20000000000000000"));\n  expected = "%EC%9D%B4%EA%B2%BD";\n};\n\nexport const groupSpelledOnce = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale-manifest-data.ts b/src/locale-manifest-data.ts\nindex 7cf3d1d..4276a62 100644\n--- a/src/locale-manifest-data.ts\n+++ b/src/locale-manifest-data.ts\n@@ -1238,7 +1238,7 @@ export const LOCALE_CAPABILITY_DATA: Readonly<Record<GeneratedLocaleCode, Locale\n     2,\n     'east-asian',\n     [4],\n-    [3, 4, 8, 12, 16, 17, 18, 19, 20],\n+    [3, 4, 8, 12, 16, 20],\n     '100000000000000000000',\n     20,\n     24,\ndiff --git a/src/locales/ko-KR.ts b/src/locales/ko-KR.ts\nindex f04b017..195cd0a 100644\n--- a/src/locales/ko-KR.ts\n+++ b/src/locales/ko-KR.ts\n@@ -84,9 +84,6 @@ export default class Locale implements LocaleInterface {\n     ],\n     numberWordsMapping: [\n       { number: 100000000000000000000n, value: '해' },\n-      { number: 10000000000000000000n, value: '천경' },\n-      { number: 1000000000000000000n, value: '백경' },\n-      { number: 100000000000000000n, value: '십경' },\n       { number: 10000000000000000n, value: '경' },\n       { number: 1000000000000, value: '조' },\n       { number: 100000000, value: '억' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/ne-NP.ts",
+    version: "7.7.3",
+    slug: "to-words-nepali-billionth-cardinal",
+    file: "src/locales/ne-NP.ts",
+    line: 246,
+    project: "to-words",
+    title: "Nepali spelled the billionth visit as a count of one billion",
+    summary:
+      "`toOrdinal(1000000000)` from `to-words/ne-NP` returned `एक अर्ब`, the same as `toWords(1000000000)`. The locale's ordinal spelling is `एक अर्बौं`.",
+    example:
+      "A site marks its billionth visit in Nepali. The [Nepali ordinal API](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/ne-NP.ts#L285-L290) should express a rank. The [Unicode CLDR Nepali rules](https://github.com/unicode-org/cldr/blob/release-49/common/rbnf/ne.xml#L136-L169) attach an ordinal suffix to a round billion, just as they do for a crore. [Tools Nepal](https://www.toolsnepal.com/nepali-numbers/) also distinguishes the two forms. CLDR uses अरब and a chandrabindu. The package uses [अर्ब as the stem](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/ne-NP.ts#L32-L39) and [ौं as the ending](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/src/locales/ne-NP.ts#L243-L246). Using those conventions gives एक अर्बौं.",
+    cause:
+      "The cardinal table includes five powers above a crore. The ordinal table stops at a crore, leaving the last word unchanged for exact multiples of a billion. The patch adds ordinal forms for those five scale names. Numbers with a smaller final component still take their existing ending.",
+    action: "billionthVisit()",
+    observation: "result",
+    actual: "2319-2325-32-2309-2352-2381-2348",
+    expected: "2319-2325-32-2309-2352-2381-2348-2380-2306",
+    invariant: "rankHasEnding",
+    property:
+      "`billionthVisit` and `tenMillionthVisit` ask for two round ranks. `rankHasEnding` checks the complete words for each rank in UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <billionthVisit>\n/\\ tested = TRUE\n/\\ result = "2319-2325-32-2309-2352-2381-2348"\n/\\ expected = "2319-2325-32-2309-2352-2381-2348-2380-2306"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\nfunction units(word: string): string {\n  let result = "";\n  for (let i = 0; i < word.length; i++) {\n    if (i > 0) result += "-";\n    result += String(word.charCodeAt(i));\n  }\n  return result;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const billionthVisit = () => {\n  tested = true;\n  result = units(toOrdinal(1000000000));\n  expected = units("एक अर्बौं");\n};\n\nexport const tenMillionthVisit = () => {\n  tested = true;\n  result = units(toOrdinal(10000000));\n  expected = units("एक करोडौं");\n};\n\nexport const rankHasEnding = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ne-NP.ts b/src/locales/ne-NP.ts\nindex b5ff19a..562804a 100644\n--- a/src/locales/ne-NP.ts\n+++ b/src/locales/ne-NP.ts\n@@ -244,6 +244,11 @@ export default class Locale implements LocaleInterface {\n       { number: 1000, value: 'हजारौं' },\n       { number: 100000, value: 'लाखौं' },\n       { number: 10000000, value: 'करोडौं' },\n+      { number: 1000000000n, value: 'अर्बौं' },\n+      { number: 100000000000n, value: 'खर्बौं' },\n+      { number: 10000000000000n, value: 'नीलौं' },\n+      { number: 1000000000000000n, value: 'पद्मौं' },\n+      { number: 100000000000000000n, value: 'शंखौं' },\n     ],\n     fractionDenominatorMapping: {\n       1: { singular: 'दशांश', plural: 'दशांश' },\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/sr-RS.ts",
+    version: "7.7.3",
+    slug: "to-words-serbian-thousandth-milestones",
+    file: "src/locales/sr-RS.ts",
+    line: 140,
+    project: "to-words",
+    title: "Serbian split the ordinal for the 2,000th finisher",
+    summary:
+      "`toOrdinal(2000)` from `to-words/sr-RS` returned `Dve Hiljaditi`. The Serbian ordinal is `Dvehiljaditi`.",
+    example:
+      "For the 2,000th competitor to finish a race, the [Serbian ordinal API](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/locales/serbian.md#L50-L56) should give a single word before `takmičar`. The [Foreign Service Institute numeral table](https://www.livelingua.com/fsi/FSI%20-%20Serbo-Croatian%20Basic%20Course%20-%20Volume%202%20-%20Student%20Text.pdf#page=92) distinguishes `dve hiljade` from `dvehiljaditi`. Serbia's [Odbrana magazine](https://www.odbrana.mod.gov.rs/odbrana/188/188%20Odbrana.pdf#page=39) uses the single-word forms for 2,000th, 3,000th and 4,000th in one account of parachute jumps.",
+    cause:
+      "Without an exact ordinal entry, the converter keeps the separate cardinal multiplier and replaces only the final scale word. The patch supplies exact whole-thousand ordinals for the three small multipliers that take the cardinal form hiljade (2 through 4). It leaves higher multipliers, including the existing 10,000th test, unchanged.",
+    action: "twoThousandth()",
+    observation: "result",
+    actual: "Dve Hiljaditi",
+    expected: "Dvehiljaditi",
+    invariant: "finishPositionMatches",
+    property:
+      "`twoThousandth` and `thousandth` request the two finish positions. `finishPositionMatches` checks the complete Serbian ordinal in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoThousandth>\n/\\ tested = TRUE\n/\\ result = "Dve Hiljaditi"\n/\\ expected = "Dvehiljaditi"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoThousandth = () => {\n  tested = true;\n  result = toOrdinal(2000);\n  expected = "Dvehiljaditi";\n};\n\nexport const thousandth = () => {\n  tested = true;\n  result = toOrdinal(1000);\n  expected = "Hiljaditi";\n};\n\nexport const finishPositionMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/sr-RS.ts b/src/locales/sr-RS.ts\nindex d33e2aa..218bb83 100644\n--- a/src/locales/sr-RS.ts\n+++ b/src/locales/sr-RS.ts\n@@ -137,7 +137,12 @@ export default class Locale implements LocaleInterface {\n       { number: 1, value: 'Prvi' },\n       { number: 0, value: 'Nulti' },\n     ],\n-    ordinalExactWordsMapping: [{ number: 100, value: 'Stoti' }],\n+    ordinalExactWordsMapping: [\n+      { number: 4000, value: 'Četirihiljaditi' },\n+      { number: 3000, value: 'Trihiljaditi' },\n+      { number: 2000, value: 'Dvehiljaditi' },\n+      { number: 100, value: 'Stoti' },\n+    ],\n     ignoreOneForWords: [\n       'Sto',\n       'Dvesta',\n",
+  },
+  {
+    name: "to-words",
+    bundle: "browser",
+    entry: "src/locales/ur-PK.ts",
+    version: "7.7.3",
+    slug: "to-words-urdu-zeroth",
+    file: "src/locales/ur-PK.ts",
+    line: 243,
+    project: "to-words",
+    title: "Urdu returned the cardinal zero for the zeroth position",
+    summary:
+      "`toOrdinal(0)` from `to-words/ur-PK` returned `صفر` (zero) instead of `صفرواں` (zeroth).",
+    example:
+      "An Urdu physics lesson labels the zeroth and first laws of thermodynamics. The [ordinal guide](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/guide/ordinal.md#L38-L51) accepts non-negative integers, and the [Urdu locale](https://github.com/mastermunj/to-words/blob/9c1e2f37d96dc1d7f81676ec41db9d99058151c5/docs/locales/urdu.md#L41-L47) supports ordinal words. [UrduPoint](https://www.urdupoint.com/dictionary/english-to-urdu/zeroth-meaning-in-urdu/98824.html) gives `صفرواں` for zeroth. The converter labels the first law correctly but uses the counting word for zero on the preceding law.",
+    cause:
+      "The Urdu ordinal table stops at one. With no entry for zero and no ordinal suffix, conversion falls back to the cardinal spelling. Adding the zero entry to the ordinal table leaves ordinary counting unchanged.",
+    action: "zerothLaw()",
+    observation: "result",
+    actual: "1589,1601,1585",
+    expected: "1589,1601,1585,1608,1575,1722",
+    invariant: "lawHasOrdinal",
+    property:
+      "`zerothLaw` and `firstLaw` spell out positions 0 and 1. `lawHasOrdinal` compares the UTF-16 codes of the returned word with those of the Urdu ordinal for that position.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zerothLaw>\n/\\ tested = TRUE\n/\\ result = "1589,1601,1585"\n/\\ expected = "1589,1601,1585,1608,1575,1722"',
+    states: 3,
+    model:
+      'import { toOrdinal } from "./module.js";\n\nconst codes = (word: string) => Array.from(word, letter => letter.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zerothLaw = () => {\n  tested = true;\n  result = codes(toOrdinal(0));\n  expected = codes("صفرواں");\n};\n\nexport const firstLaw = () => {\n  tested = true;\n  result = codes(toOrdinal(1));\n  expected = codes("پہلا");\n};\n\nexport const lawHasOrdinal = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ur-PK.ts b/src/locales/ur-PK.ts\nindex bf5dcad..a14af49 100644\n--- a/src/locales/ur-PK.ts\n+++ b/src/locales/ur-PK.ts\n@@ -241,6 +241,7 @@ export default class Locale implements LocaleInterface {\n       { number: 3, value: 'تیسرا' },\n       { number: 2, value: 'دوسرا' },\n       { number: 1, value: 'پہلا' },\n+      { number: 0, value: 'صفرواں' },\n     ],\n     exactWordsMapping: [{ number: 100, value: 'ایک سو' }],\n     fractionDenominatorMapping: {\n",
+  },
+  {
+    name: "@turf/boolean-crosses",
+    dependencies: [
+      "@turf/boolean-equal@7.5.1",
+      "@turf/boolean-point-in-polygon@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/line-intersect@7.5.1",
+      "@turf/polygon-to-line@7.5.1",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-boolean-crosses-skipped-middle-marker",
+    file: "packages/turf-boolean-crosses/index.ts",
+    line: 83,
+    project: "Turf",
+    title: "Turf booleanCrosses missed a marker at the middle vertex of a two-segment line",
+    summary:
+      "For MultiPoint m = [[1,2],[12,12]] and LineString l = [[1,1],[1,2],[1,4]], `booleanCrosses(m, l)` returned `false`. One marker lies in the line's interior and the other lies outside, so the expected result is `true`.",
+    example:
+      "A map shows one marker on a vertical line and one off it. The [crossing rule](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-crosses/index.ts#L10-L19) and [upstream fixture](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-crosses/test/true/MultiPoint/LineString/MultiPointsCrossLine.geojson#L1-L28) count this as a crossing. Removing the unmarked vertex [1,3] leaves the line unchanged but reverses the answer. [PR #3079](https://github.com/Turfjs/turf/pull/3079) addressed marker order in the same function.",
+    cause:
+      "The first and last segments each excluded both of their ends. In a two-segment line that excluded the shared vertex twice. The patch checks whole segments and then sets aside only the boundary of the full line. A repeated coordinate matches only itself.",
+    action: "twoSegments()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "markerCrossing",
+    property:
+      "`twoSegments` omits the extra vertex and `threeSegments` uses the upstream fixture. `markerCrossing` requires true for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoSegments>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { booleanCrosses } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst markers = () => ({ type: "MultiPoint", coordinates: [[1, 2], [12, 12]] });\nconst line = (coordinates: number[][]) => ({ type: "LineString", coordinates });\n\nexport const twoSegments = () => {\n  tested = true;\n  result = String(booleanCrosses(markers(), line([[1, 1], [1, 2], [1, 4]])));\n  expected = "true";\n};\n\nexport const threeSegments = () => {\n  tested = true;\n  result = String(booleanCrosses(markers(), line([[1, 1], [1, 2], [1, 3], [1, 4]])));\n  expected = "true";\n};\n\nexport const markerCrossing = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-boolean-crosses/index.ts b/packages/turf-boolean-crosses/index.ts\nindex e504acf..dcfdf95 100644\n--- a/packages/turf-boolean-crosses/index.ts\n+++ b/packages/turf-boolean-crosses/index.ts\n@@ -75,27 +75,27 @@ function doMultiPointAndLineStringCross(\n ) {\n   var foundIntPoint = false;\n   var foundExtPoint = false;\n+  const coords = lineString.coordinates;\n+  const start = coords[0];\n+  const end = coords[coords.length - 1];\n+  const closed = start[0] === end[0] && start[1] === end[1];\n   var pointLength = multiPoint.coordinates.length;\n   for (var i = 0; i < pointLength && (!foundIntPoint || !foundExtPoint); i++) {\n+    const p = multiPoint.coordinates[i];\n     var pointOnLine = false;\n-    for (var i2 = 0; i2 < lineString.coordinates.length - 1; i2++) {\n-      var incEndVertices = true;\n-      if (i2 === 0 || i2 === lineString.coordinates.length - 2) {\n-        incEndVertices = false;\n-      }\n-      if (\n-        isPointOnLineSegment(\n-          lineString.coordinates[i2],\n-          lineString.coordinates[i2 + 1],\n-          multiPoint.coordinates[i],\n-          incEndVertices\n-        )\n-      ) {\n+    for (var i2 = 0; i2 < coords.length - 1; i2++) {\n+      if (isPointOnLineSegment(coords[i2], coords[i2 + 1], p)) {\n         pointOnLine = true;\n         break;\n       }\n     }\n     if (pointOnLine) {\n+      // An open line's two endpoints are neither interior nor exterior.\n+      if (\n+        !closed &&\n+        ((p[0] === start[0] && p[1] === start[1]) ||\n+          (p[0] === end[0] && p[1] === end[1]))\n+      ) continue;\n       foundIntPoint = true;\n     } else {\n       foundExtPoint = true;\n@@ -166,14 +166,12 @@ function doesMultiPointCrossPoly(multiPoint: MultiPoint, polygon: Polygon) {\n  * @param {number[]} lineSegmentStart coord pair of start of line\n  * @param {number[]} lineSegmentEnd coord pair of end of line\n  * @param {number[]} pt coord pair of point to check\n- * @param {boolean} incEnd whether the point is allowed to fall on the line ends\n  * @returns {boolean} true/false\n  */\n function isPointOnLineSegment(\n   lineSegmentStart: number[],\n   lineSegmentEnd: number[],\n-  pt: number[],\n-  incEnd: boolean\n+  pt: number[]\n ) {\n   var dxc = pt[0] - lineSegmentStart[0];\n   var dyc = pt[1] - lineSegmentStart[1];\n@@ -183,25 +181,15 @@ function isPointOnLineSegment(\n   if (cross !== 0) {\n     return false;\n   }\n-  if (incEnd) {\n-    if (Math.abs(dxl) >= Math.abs(dyl)) {\n-      return dxl > 0\n-        ? lineSegmentStart[0] <= pt[0] && pt[0] <= lineSegmentEnd[0]\n-        : lineSegmentEnd[0] <= pt[0] && pt[0] <= lineSegmentStart[0];\n-    }\n-    return dyl > 0\n-      ? lineSegmentStart[1] <= pt[1] && pt[1] <= lineSegmentEnd[1]\n-      : lineSegmentEnd[1] <= pt[1] && pt[1] <= lineSegmentStart[1];\n-  } else {\n-    if (Math.abs(dxl) >= Math.abs(dyl)) {\n-      return dxl > 0\n-        ? lineSegmentStart[0] < pt[0] && pt[0] < lineSegmentEnd[0]\n-        : lineSegmentEnd[0] < pt[0] && pt[0] < lineSegmentStart[0];\n-    }\n-    return dyl > 0\n-      ? lineSegmentStart[1] < pt[1] && pt[1] < lineSegmentEnd[1]\n-      : lineSegmentEnd[1] < pt[1] && pt[1] < lineSegmentStart[1];\n+  if (dxl === 0 && dyl === 0) return dxc === 0 && dyc === 0;\n+  if (Math.abs(dxl) >= Math.abs(dyl)) {\n+    return dxl > 0\n+      ? lineSegmentStart[0] <= pt[0] && pt[0] <= lineSegmentEnd[0]\n+      : lineSegmentEnd[0] <= pt[0] && pt[0] <= lineSegmentStart[0];\n   }\n+  return dyl > 0\n+    ? lineSegmentStart[1] <= pt[1] && pt[1] <= lineSegmentEnd[1]\n+    : lineSegmentEnd[1] <= pt[1] && pt[1] <= lineSegmentStart[1];\n }\n \n export { booleanCrosses };\n",
+  },
+  {
+    name: "@turf/nearest-point-to-line",
+    dependencies: [
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/meta@7.5.1",
+      "@turf/point-to-line-distance@7.5.1",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-nearest-point-to-line-reused-first-distance",
+    file: "packages/turf-nearest-point-to-line/index.ts",
+    line: 79,
+    project: "Turf",
+    title: "Turf nearestPointToLine reused the first distance when a marker lay on the second line",
+    summary:
+      'With markers at [0,0] and [5,0], calling `nearestPointToLine(points, line, { units: "degrees" }).properties.dist` for [[1,0],[1,1]] and then [[0,0],[0,1]] returned `1` both times. The second distance should be `0`.',
+    example:
+      "A map shows the distance from the closest marker to a highlighted line. When the highlight moves to a line starting at the marker, the [dist property](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-nearest-point-to-line/index.ts#L15-L25) should show zero. A fresh collection gives zero, while the reused collection still shows one degree. [PR #3197](https://github.com/Turfjs/turf/pull/3197) describes the same problem.",
+    cause:
+      "The first call wrote its distance onto the selected input feature. The next call merged those saved properties over its new distance. The patch returns a separate feature with the merged properties, preserving the priority of caller-provided values.",
+    action: "reused()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "distanceAtMarker",
+    property:
+      "`reused` measures both lines with the same markers. `fresh` measures only the line starting at the marker. `distanceAtMarker` requires zero degrees for that line in both actions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <reused>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { nearestPointToLine } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst markers = () => ({\n  type: "FeatureCollection",\n  features: [0, 5].map(x => ({\n    type: "Feature", properties: {},\n    geometry: { type: "Point", coordinates: [x, 0] }\n  }))\n});\n\nconst measure = (reuse: boolean) => {\n  const points = markers();\n  const line = (x: number) => ({ type: "LineString", coordinates: [[x, 0], [x, 1]] });\n  if (reuse) nearestPointToLine(points, line(1), { units: "degrees" });\n  return nearestPointToLine(points, line(0), { units: "degrees" }).properties.dist;\n};\n\nexport const reused = () => {\n  tested = true;\n  result = String(measure(true));\n  expected = "0";\n};\n\nexport const fresh = () => {\n  tested = true;\n  result = String(measure(false));\n  expected = "0";\n};\n\nexport const distanceAtMarker = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-nearest-point-to-line/index.ts b/packages/turf-nearest-point-to-line/index.ts\nindex f97f219..b34a283 100644\n--- a/packages/turf-nearest-point-to-line/index.ts\n+++ b/packages/turf-nearest-point-to-line/index.ts\n@@ -76,7 +76,7 @@ function nearestPointToLine<P = { dist: number; [key: string]: any }>(\n    * 3. dist custom properties created by NearestPointToLine\n    */\n   if (pt) {\n-    pt.properties = { ...{ dist }, ...pt.properties, ...properties };\n+    return { ...pt, properties: { dist, ...pt.properties, ...properties } };\n   }\n   return pt;\n }\n",
+  },
+];
+
+const STUDIES_28: NpmStudy[] = [
+  {
+    name: "antd",
+    bundle: "browser",
+    entry: "components/time-picker/locale/az_AZ.ts",
+    version: "6.7.4",
+    slug: "antd-azerbaijani-time-range-dates",
+    file: "components/time-picker/locale/az_AZ.ts",
+    line: 5,
+    project: "Ant Design",
+    title: "Azerbaijani time range prompts asked for dates",
+    summary:
+      'The default export of `antd/lib/time-picker/locale/az_AZ` gave `["Başlama tarixi", "Bitmə tarixi"]` for `rangePlaceholder`. The time fields need `["Başlama vaxtı", "Bitmə vaxtı"]`.',
+    example:
+      'An appointment from 09:00 to 11:00 needs a [start time and an end time](https://github.com/ant-design/ant-design/blob/f7d669e065e0d1a4cc0f36c9afbb37a98a699812/components/time-picker/index.en-US.md#L86-L90). Ant Design [supports Azerbaijani](https://github.com/ant-design/ant-design/blob/f7d669e065e0d1a4cc0f36c9afbb37a98a699812/docs/react/i18n.en-US.md#L29-L36) and [selects the time locale for both placeholders](https://github.com/ant-design/ant-design/blob/f7d669e065e0d1a4cc0f36c9afbb37a98a699812/components/date-picker/util.ts#L51-L57). [PR 49247](https://github.com/ant-design/ant-design/pull/49247) added prompts that match the [date range](https://github.com/ant-design/ant-design/blob/f7d669e065e0d1a4cc0f36c9afbb37a98a699812/components/date-picker/locale/az_AZ.ts#L7-L10). An [Azerbaijani government form](https://customs.gov.az/uploads/legislation/73/e6f7a091217405a5c5039e4e0a63352a.pdf?v=1642020815#page=6) uses "başlama vaxtı" and "bitmə vaxtı" for start and end times.',
+    cause:
+      "The time range pair used the date noun `tarixi` in both positions. The patch changes both to `vaxtı` and preserves the single time prompt and date picker labels.",
+    action: "timeRange()",
+    observation: "decodeURIComponent(result)",
+    actual: "Başlama tarixi / Bitmə tarixi",
+    expected: "Başlama vaxtı / Bitmə vaxtı",
+    invariant: "promptsAskForTimes",
+    property:
+      "`timeRange` joins the two exported prompts in order. `singleTime` reads the single prompt. `promptsAskForTimes` compares each result with its expected Azerbaijani text, using percent encoding in the trace to preserve diacritics.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <timeRange>\n/\\ tested = TRUE\n/\\ result = "Ba%C5%9Flama%20tarixi%20%2F%20Bitm%C9%99%20tarixi"\n/\\ expected = "Ba%C5%9Flama%20vaxt%C4%B1%20%2F%20Bitm%C9%99%20vaxt%C4%B1"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const timeRange = () => {\n  tested = true;\n  result = encodeURIComponent(locale.rangePlaceholder.join(" / "));\n  expected = encodeURIComponent("Başlama vaxtı / Bitmə vaxtı");\n};\n\nexport const singleTime = () => {\n  tested = true;\n  result = encodeURIComponent(locale.placeholder);\n  expected = encodeURIComponent("Vaxtı seç");\n};\n\nexport const promptsAskForTimes = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/time-picker/locale/az_AZ.ts b/components/time-picker/locale/az_AZ.ts\nindex 12e6563..d4853a7 100644\n--- a/components/time-picker/locale/az_AZ.ts\n+++ b/components/time-picker/locale/az_AZ.ts\n@@ -2,7 +2,7 @@ import type { TimePickerLocale } from '..';\n \n const locale: TimePickerLocale = {\n   placeholder: 'Vaxtı seç',\n-  rangePlaceholder: ['Başlama tarixi', 'Bitmə tarixi'],\n+  rangePlaceholder: ['Başlama vaxtı', 'Bitmə vaxtı'],\n };\n \n export default locale;\n",
+  },
+  {
+    name: "element-plus",
+    bundle: "browser",
+    version: "2.14.10",
+    slug: "element-plus-kyrgyz-sunday-heading",
+    file: "packages/locale/lang/ky.ts",
+    line: 58,
+    project: "Element Plus",
+    title: "The Kyrgyz date picker labeled Sunday as seven weeks",
+    summary:
+      "`ky.el.datepicker.weeks.sun` returned `жети жума` (seven weeks). The Kyrgyz name for Sunday is `жекшемби`.",
+    example:
+      "The [Kyrgyz locale](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/docs/en-US/guide/i18n.md#L120) supplies [visible weekday headers](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/packages/components/date-picker-panel/src/date-picker-com/basic-date-table.vue#L15-L23) for a date picker. A calendar showing Sunday, July 7, 2024 needs a day name above that column. The [Unicode CLDR Kyrgyz weekday list](https://github.com/unicode-org/cldr/blob/release-48/common/main/ky.xml#L1441-L1449) gives `жекшемби` for Sunday and matches the other six headings exactly.",
+    cause:
+      "The `sun` entry in the visible weekday table contained a duration. The patch replaces that entry with the full Kyrgyz day name, following the other six entries.",
+    action: "sunday()",
+    observation: "result",
+    actual: "1078,1077,1090,1080,32,1078,1091,1084,1072",
+    expected: "1078,1077,1082,1096,1077,1084,1073,1080",
+    invariant: "headingMatchesDay",
+    property:
+      "`sunday` and `monday` read the published locale's weekday keys. `headingMatchesDay` requires each heading to match the corresponding Kyrgyz day name. The model stores each exact string as a list of UTF-16 code units joined with commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sunday>\n/\\ tested = TRUE\n/\\ result = "1078,1077,1090,1080,32,1078,1091,1084,1072"\n/\\ expected = "1078,1077,1082,1096,1077,1084,1073,1080"',
+    states: 3,
+    model:
+      'import ky from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sunday = () => {\n  tested = true;\n  result = ky.el.datepicker.weeks.sun.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1078,1077,1082,1096,1077,1084,1073,1080";\n};\n\nexport const monday = () => {\n  tested = true;\n  result = ky.el.datepicker.weeks.mon.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1076,1199,1081,1096,1257,1084,1073,1199";\n};\n\nexport const headingMatchesDay = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/locale/lang/ky.ts b/packages/locale/lang/ky.ts\nindex 8fbcff6..b2db844 100644\n--- a/packages/locale/lang/ky.ts\n+++ b/packages/locale/lang/ky.ts\n@@ -55,7 +55,7 @@ export default {\n       month11: 'он биринчи ай',\n       month12: 'он экинчи айда',\n       weeks: {\n-        sun: 'жети жума',\n+        sun: 'жекшемби',\n         mon: 'дүйшөмбү',\n         tue: 'шейшемби',\n         wed: 'шаршемби',\n",
+  },
+  {
+    name: "@full-ui/headless-calendar",
+    dependencies: ["fullcalendar@7.2.0", "temporal-polyfill@1.0.9"],
+    bundle: "browser",
+    entry: "packages/headless-calendar/src/index.ts",
+    version: "7.2.0",
+    slug: "fullcalendar-missing-week-label",
+    file: "packages/headless-calendar/src/env.ts",
+    line: 79,
+    project: "FullCalendar",
+    title: "FullCalendar printed undefined in place of the week label",
+    summary:
+      'Using the English locale and week one of 2025, `joinDateTimeFormatParts(env.formatToParts(date, new NativeDateFormatter({ week: "long" })))` returned `"undefined 1"` instead of `"Week 1"`.',
+    example:
+      'A weekly shift report needs the heading "Week 1". FullCalendar\'s [week label contract](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/options.ts#L187-L199) takes the long label from the locale. The [English locale](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/locales/en.ts#L24-L45) supplies both "Week" and "W". In UTC the standalone call `formatDate(new Date(Date.UTC(2025, 0, 1)), { week: "long" })` also printed `"undefined 1"`. [Issue #8144](https://github.com/fullcalendar/fullcalendar/issues/8144) describes this symptom and [PR #8148](https://github.com/fullcalendar/fullcalendar/pull/8148) proposes a fix in the standalone caller.',
+    cause:
+      "The [standalone formatter](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/formatting-api.ts#L54-L64) provides a locale and omits the [optional week labels](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/headless-calendar/src/env.ts#L26-L35). DateEnv reads only the explicit settings. The formatter then includes an undefined literal in its parts. The patch lets DateEnv use the locale labels when the settings omit them. Explicit labels retain their original precedence.",
+    action: "longWeek()",
+    observation: "result",
+    actual: "undefined 1",
+    expected: "Week 1",
+    invariant: "usesWeekLabel",
+    property:
+      'longWeek and numericWeek construct a UTC DateEnv with the English locale options and call the published headless formatting API for January 1, 2025. usesWeekLabel requires "Week 1" in long form and "1" in numeric form.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <longWeek>\n/\\ tested = TRUE\n/\\ result = "undefined 1"\n/\\ expected = "Week 1"',
+    states: 3,
+    model:
+      'import { DateEnv, NativeDateFormatter, joinDateTimeFormatParts } from "./module.js";\nimport en from "fullcalendar/locales/en";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst formatWeek = (week: "long" | "numeric") => {\n  const env = new DateEnv({\n    timeZone: "UTC",\n    calendarSystem: "gregory",\n    locale: {\n      codeArg: "en",\n      codes: ["en"],\n      week: en.week,\n      simpleNumberFormat: new Intl.NumberFormat("en"),\n      options: en,\n    },\n  });\n  const date = new Date(Date.UTC(2025, 0, 1));\n  const formatter = new NativeDateFormatter({ week });\n  return joinDateTimeFormatParts(env.formatToParts(date, formatter));\n};\n\nexport const longWeek = () => {\n  tested = true;\n  result = formatWeek("long");\n  expected = "Week 1";\n};\n\nexport const numericWeek = () => {\n  tested = true;\n  result = formatWeek("numeric");\n  expected = "1";\n};\n\nexport const usesWeekLabel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/headless-calendar/src/env.ts b/packages/headless-calendar/src/env.ts\nindex be8aac0..0772fcb 100644\n--- a/packages/headless-calendar/src/env.ts\n+++ b/packages/headless-calendar/src/env.ts\n@@ -76,8 +76,9 @@ export class DateEnv {\n       this.weekNumberFunc = settings.weekNumberCalculation\n     }\n \n-    this.weekTextLong = settings.weekTextLong\n-    this.weekTextShort = settings.weekTextShort ?? settings.weekTextLong\n+    this.weekTextLong = settings.weekTextLong ?? this.locale.options.weekTextLong\n+    this.weekTextShort = settings.weekTextShort ?? settings.weekTextLong ??\n+      this.locale.options.weekTextShort ?? this.weekTextLong\n \n     this.cmdFormatter = settings.cmdFormatter\n   }\n",
+  },
+  {
+    name: "fullcalendar",
+    dependencies: ["@full-ui/headless-calendar@7.2.0", "temporal-polyfill@1.0.9"],
+    bundle: "browser",
+    version: "7.2.0",
+    slug: "fullcalendar-nepali-week-number",
+    file: "packages/preact/src/locales/ne.ts",
+    line: 6,
+    project: "FullCalendar",
+    title: "The Nepali locale put New Year's Day in week 52",
+    summary:
+      "With `ne` from `fullcalendar/locales/ne`, `weekOfYear(new Date(Date.UTC(2025, 0, 1)), ne.week.dow, ne.week.doy)` returned `52`. The expected local week was `1`.",
+    example:
+      "A team in Nepal labels shifts by [local week number](https://fullcalendar.io/docs/weekNumberCalculation). The [Nepali locale](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/preact/src/locales/ne.ts#L3-L8) starts weeks on Sunday and places January 1 in week one. This agrees with [Unicode's week rules](https://unicode.org/reports/tr35/tr35-dates.html#Week_Data) and [CLDR data for Nepal](https://github.com/unicode-org/cldr/blob/790c106bb0e437e5374ce452dc72ae274025bd39/common/supplemental/supplementalData.xml#L4511-L4582). The shift on Wednesday, January 1, 2025 belongs to the first week, which began on December 29. The [original locale PR](https://github.com/fullcalendar/fullcalendar/pull/5574) introduced the settings.",
+    cause:
+      "FullCalendar [passes the locale settings to weekOfYear](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/headless-calendar/src/env.ts#L346-L351). The [week calculation](https://github.com/fullcalendar/fullcalendar/blob/d61a2e1ce2cf227856ce9b1a37a4b1b60213d922/packages/headless-calendar/src/marker.ts#L145-L153) uses `7 + dow - doy` as the January date that must fall in week one. The pair `7, 1` selects January 13. The patch uses Sunday's index `0` and `doy: 6` to select January 1.",
+    action: "localWeek()",
+    observation: "result",
+    actual: 52,
+    expected: 1,
+    invariant: "januaryFirstIsWeekOne",
+    property:
+      "The localWeek action calls the exported weekOfYear function with the Nepali locale settings. The isoWeek control calls the same function with ISO settings. For January 1, 2025, januaryFirstIsWeekOne requires both results to equal one.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <localWeek>\n/\\ tested = TRUE\n/\\ result = 52\n/\\ expected = 1",
+    states: 2,
+    model:
+      'import ne from "./module.js";\nimport { weekOfYear } from "@full-ui/headless-calendar";\n\nlet tested = false;\nlet result = 0;\nlet expected = 0;\n\nexport const localWeek = () => {\n  tested = true;\n  result = weekOfYear(new Date(Date.UTC(2025, 0, 1)), ne.week.dow, ne.week.doy);\n  expected = 1;\n};\n\nexport const isoWeek = () => {\n  tested = true;\n  result = weekOfYear(new Date(Date.UTC(2025, 0, 1)), 1, 4);\n  expected = 1;\n};\n\nexport const januaryFirstIsWeekOne = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/preact/src/locales/ne.ts b/packages/preact/src/locales/ne.ts\nindex 5a6e486..6f1aa95 100644\n--- a/packages/preact/src/locales/ne.ts\n+++ b/packages/preact/src/locales/ne.ts\n@@ -3,8 +3,8 @@ import { LocaleInput } from '../datelib/locale'\n export default {\n   code: 'ne', // code for nepal\n   week: {\n-    dow: 7, // Sunday is the first day of the week.\n-    doy: 1, // The week that contains Jan 1st is the first week of the year.\n+    dow: 0, // Sunday is the first day of the week.\n+    doy: 6, // The week that contains Jan 1st is the first week of the year.\n   },\n   prevText: 'अघिल्लो',\n   nextText: 'अर्को',\n",
+  },
+  {
+    name: "@mui/material",
+    bundle: "browser",
+    version: "9.6.0",
+    slug: "material-ui-azerbaijani-counted-stars",
+    file: "packages/mui-material/src/locale/azAZ.ts",
+    line: 36,
+    project: "Material UI",
+    title: "The Azerbaijani rating added a plural suffix after explicit star counts",
+    summary:
+      "`azAZ.components.MuiRating.defaultProps.getLabelText(3)` returned `3 Ulduzlar`. The expected label was `3 Ulduz`.",
+    example:
+      "When someone chooses three stars, the [rating label](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/packages/mui-material/src/Rating/Rating.d.ts#L94-L105) supplies the name of that choice to a screen reader. The [Azerbaijani locale](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/docs/data/material/guides/localization/localization.md#L37-L46) added in [the original translation](https://github.com/mui/material-ui/pull/18859) uses `Ulduz` at five stars but `Ulduzlar` at three. Azerbaijani requires a singular noun after [an exact cardinal number](https://unec.edu.az/application/uploads/2015/07/Az-dili-ve-nitq-medeniyyet-I-kollekvium-25-yaz-l-sual-ve-cavab.pdf#page=23) and [a fractional quantity](https://trims.edu.az/noduploads/book/dovlat-dili-quot-azarbaycan-dili-quot-fanni-uzra-6-ci-sinif-ucun-metodik-vasait-1757975935-274.pdf#page=88).",
+    cause:
+      "The callback added the plural ending `lar` when the remainder after division by ten was greater than one and less than five. Azerbaijani has no such exception for counted nouns. The patch appends the existing singular noun to every numeric rating.",
+    action: "threeStars()",
+    observation: "result",
+    actual: "3 Ulduzlar",
+    expected: "3 Ulduz",
+    invariant: "countedNounStaysSingular",
+    property:
+      "`threeStars`, `oneStar` and `fiveStars` call the Azerbaijani formatter for three choices on the default scale. `countedNounStaysSingular` checks that the label preserves each number and always uses `Ulduz`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeStars>\n/\\ tested = TRUE\n/\\ result = "3 Ulduzlar"\n/\\ expected = "3 Ulduz"',
+    states: 4,
+    model:
+      'import { azAZ } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const threeStars = () => {\n  tested = true;\n  result = azAZ.components.MuiRating.defaultProps.getLabelText(3);\n  expected = "3 Ulduz";\n};\n\nexport const oneStar = () => {\n  tested = true;\n  result = azAZ.components.MuiRating.defaultProps.getLabelText(1);\n  expected = "1 Ulduz";\n};\n\nexport const fiveStars = () => {\n  tested = true;\n  result = azAZ.components.MuiRating.defaultProps.getLabelText(5);\n  expected = "5 Ulduz";\n};\n\nexport const countedNounStaysSingular = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/mui-material/src/locale/azAZ.ts b/packages/mui-material/src/locale/azAZ.ts\nindex 632bce9..c12c3dd 100644\n--- a/packages/mui-material/src/locale/azAZ.ts\n+++ b/packages/mui-material/src/locale/azAZ.ts\n@@ -29,16 +29,7 @@ export const azAZ: Localization = {\n     },\n     MuiRating: {\n       defaultProps: {\n-        getLabelText: (value) => {\n-          let pluralForm = 'Ulduz';\n-          const lastDigit = value % 10;\n-\n-          if (lastDigit > 1 && lastDigit < 5) {\n-            pluralForm = 'Ulduzlar';\n-          }\n-\n-          return `${value} ${pluralForm}`;\n-        },\n+        getLabelText: (value) => `${value} Ulduz`,\n         emptyLabelText: 'Boş',\n       },\n     },\n",
+  },
+  {
+    name: "@mui/material",
+    bundle: "browser",
+    version: "9.6.0",
+    slug: "material-ui-russian-half-star-label",
+    file: "packages/mui-material/src/locale/ruRU.ts",
+    line: 39,
+    project: "Material UI",
+    title: "The Russian rating label used a plural noun for half a star",
+    summary:
+      "`ruRU.components.MuiRating.defaultProps.getLabelText(0.5)` returned `0.5 Звёзд`. The expected label was `0.5 Звезды`.",
+    example:
+      "A reviewer can select half a star using [the documented precision setting](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/docs/data/material/components/rating/rating.md#L20-L25). The [label callback](https://github.com/mui/material-ui/blob/595a6eb64f2c629d0bfaaad43aca86862e963d7c/packages/mui-material/src/Rating/Rating.d.ts#L94-L105) names the current rating for screen readers. Under [Russian numeral agreement](https://gramota.ru/biblioteka/spravochniki/russkij-yazyk-kratkij-teoreticheskij-kurs-dlya-shkolnikov/grammaticheskie-priznaki-kolichestvennykh-chislitelnykh), half of one star takes the genitive singular [звезды](https://gramota.ru/poisk?mode=slovari&query=%D0%B7%D0%B2%D0%B5%D0%B7%D0%B4%D0%B0). The plural `звёзд` refers to a set of stars. The [original translation discussion](https://github.com/mui/material-ui/pull/18422) covered integer counts.",
+    cause:
+      "The label chose its noun from the remainder after division by ten. A remainder of 0.5 fell through to the same form as five whole stars. The patch selects the genitive singular whenever the remainder has a fractional part and preserves the existing number text and integer branches.",
+    action: "halfStar()",
+    observation: "result",
+    actual: "0.5%20%D0%97%D0%B2%D1%91%D0%B7%D0%B4",
+    expected: "0.5%20%D0%97%D0%B2%D0%B5%D0%B7%D0%B4%D1%8B",
+    invariant: "ratingNounAgrees",
+    property:
+      "`halfStar`, `twoAndHalfStars` and `fiveStars` call the Russian rating label. `ratingNounAgrees` checks that both fractional ratings use the genitive singular and the integer five keeps the genitive plural. The model percent-encodes the complete labels for an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <halfStar>\n/\\ tested = TRUE\n/\\ result = "0.5%20%D0%97%D0%B2%D1%91%D0%B7%D0%B4"\n/\\ expected = "0.5%20%D0%97%D0%B2%D0%B5%D0%B7%D0%B4%D1%8B"',
+    states: 4,
+    model:
+      'import { ruRU } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const halfStar = () => {\n  tested = true;\n  result = encodeURIComponent(ruRU.components.MuiRating.defaultProps.getLabelText(0.5));\n  expected = encodeURIComponent("0.5 Звезды");\n};\n\nexport const twoAndHalfStars = () => {\n  tested = true;\n  result = encodeURIComponent(ruRU.components.MuiRating.defaultProps.getLabelText(2.5));\n  expected = encodeURIComponent("2.5 Звезды");\n};\n\nexport const fiveStars = () => {\n  tested = true;\n  result = encodeURIComponent(ruRU.components.MuiRating.defaultProps.getLabelText(5));\n  expected = encodeURIComponent("5 Звёзд");\n};\n\nexport const ratingNounAgrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/mui-material/src/locale/ruRU.ts b/packages/mui-material/src/locale/ruRU.ts\nindex 5cb79b4..89f5051 100644\n--- a/packages/mui-material/src/locale/ruRU.ts\n+++ b/packages/mui-material/src/locale/ruRU.ts\n@@ -36,7 +36,7 @@ export const ruRU: Localization = {\n           let pluralForm = 'Звёзд';\n           const lastDigit = value % 10;\n \n-          if (lastDigit > 1 && lastDigit < 5) {\n+          if (!Number.isInteger(lastDigit) || (lastDigit > 1 && lastDigit < 5)) {\n             pluralForm = 'Звезды';\n           } else if (lastDigit === 1) {\n             pluralForm = 'Звезда';\n",
+  },
+  {
+    name: "@mui/x-data-grid",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-belarusian-selected-rows-112",
+    file: "packages/x-data-grid/src/locales/beBY.ts",
+    line: 21,
+    project: "MUI X",
+    title: "The Belarusian grid footer used the wrong plural form for 112 selected rows",
+    summary:
+      "`beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(112, String)` returned `112 абраных радка`. The expected label was `112 абраных радкоў`.",
+    example:
+      "When a user selects 12 more rows after selecting 100, the [grid footer](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/components/GridSelectedRowCount.tsx#L53-L62) passes 112 to the [selected row label](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/models/api/gridLocaleTextApi.ts#L222-L226). The [Belarusian cardinal rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#be) put counts ending in 12 through 14 in the same category as 12. The [translation](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/beBY.ts#L264-L273) supplies `абраных радкоў` for that category. [An earlier fix](https://github.com/mui/mui-x/pull/24511) applied plural rules to these callbacks in Croatian and Icelandic.",
+    cause:
+      "The shared helper excluded 12 through 14 by comparing the entire count with 10 and 20. At 112 the last digit qualified for the few form and the full count exceeded 20. The patch checks the last two digits for 12 through 14, including in both filter tooltips.",
+    action: "select112()",
+    observation: "result",
+    actual: "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%B0",
+    expected:
+      "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%BE%D1%9E",
+    invariant: "selectedRowsAgree",
+    property:
+      "`select112`, `select12` and `select22` call the published locale API with String as the number formatter. `selectedRowsAgree` checks the complete label against the many form for 112 and 12 and the few form for 22. Both labels are percent-encoded to preserve the complete Cyrillic text in an ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <select112>\n/\\ tested = TRUE\n/\\ result = "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%B0"\n/\\ expected = "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%BE%D1%9E"',
+    states: 4,
+    model:
+      'import { beBY } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const select112 = () => {\n  tested = true;\n  result = encodeURIComponent(beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(112, String));\n  expected = encodeURIComponent("112 абраных радкоў");\n};\n\nexport const select12 = () => {\n  tested = true;\n  result = encodeURIComponent(beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(12, String));\n  expected = encodeURIComponent("12 абраных радкоў");\n};\n\nexport const select22 = () => {\n  tested = true;\n  result = encodeURIComponent(beBY.components.MuiDataGrid.defaultProps.localeText.footerRowSelected(22, String));\n  expected = encodeURIComponent("22 абраных радка");\n};\n\nexport const selectedRowsAgree = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-data-grid/src/locales/beBY.ts b/packages/x-data-grid/src/locales/beBY.ts\nindex 4062a0f..a19ec79 100644\n--- a/packages/x-data-grid/src/locales/beBY.ts\n+++ b/packages/x-data-grid/src/locales/beBY.ts\n@@ -18,7 +18,7 @@ const getPluralForm = (\n   let pluralForm = options.many;\n   const lastDigit = count % 10;\n \n-  if (lastDigit > 1 && lastDigit < 5 && (count < 10 || count > 20)) {\n+  if (lastDigit > 1 && lastDigit < 5 && (count % 100 < 12 || count % 100 > 14)) {\n     pluralForm = options.few;\n   } else if (lastDigit === 1 && count % 100 !== 11) {\n     pluralForm = options.one;\n",
+  },
+  {
+    name: "@mui/x-date-pickers",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-croatian-clock-midnight",
+    file: "packages/x-date-pickers/src/locales/hrHR.ts",
+    line: 55,
+    project: "MUI X",
+    title: "The Croatian clock labeled midnight with the hour form for two through four",
+    summary:
+      '`hrHR.components.MuiLocalizationProvider.defaultProps.localeText.hoursClockNumberText("00")` returned `00 sata`. The expected label was `00 sati`.',
+    example:
+      "The [24-hour clock](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/TimeClock/ClockNumbers.tsx#L54-L74) passes `00` for midnight to the [hour label callback](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/locales/utils/pickersLocaleTextApi.ts#L63-L67). [Unicode's Croatian rules](https://www.unicode.org/cldr/charts/49/supplemental/language_plural_rules.html#hr) put zero with `5 sati`, two with `2 sata` and 21 with `1 sat`. [The clock pluralization change](https://github.com/mui/mui-x/pull/23683) assumed Croatian already selected the correct forms. [The grid fix](https://github.com/mui/mui-x/pull/24511) corrected a similar distinction in a different component.",
+    cause:
+      "The hour and second callbacks treated every number below five except one as a count from two to four. All three callbacks also missed the repeating endings after twenty. The patch uses a shared unit selector for clock values from zero to 59. It checks the last digit, excludes 11 through 14 and preserves the original digit padding.",
+    action: "midnight()",
+    observation: "result",
+    actual: "00 sata",
+    expected: "00 sati",
+    invariant: "clockUnitAgrees",
+    property:
+      "`midnight`, `twoHours` and `evening` call the Croatian hour formatter with 00, 2 and 21. `clockUnitAgrees` requires the complete hour label to preserve the supplied digits and use the corresponding Croatian form.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <midnight>\n/\\ tested = TRUE\n/\\ result = "00 sata"\n/\\ expected = "00 sati"',
+    states: 4,
+    model:
+      'import { hrHR } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const midnight = () => {\n  tested = true;\n  result = hrHR.components.MuiLocalizationProvider.defaultProps.localeText.hoursClockNumberText("00");\n  expected = "00 sati";\n};\n\nexport const twoHours = () => {\n  tested = true;\n  result = hrHR.components.MuiLocalizationProvider.defaultProps.localeText.hoursClockNumberText("2");\n  expected = "2 sata";\n};\n\nexport const evening = () => {\n  tested = true;\n  result = hrHR.components.MuiLocalizationProvider.defaultProps.localeText.hoursClockNumberText("21");\n  expected = "21 sat";\n};\n\nexport const clockUnitAgrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-date-pickers/src/locales/hrHR.ts b/packages/x-date-pickers/src/locales/hrHR.ts\nindex d752a1d..1541a95 100644\n--- a/packages/x-date-pickers/src/locales/hrHR.ts\n+++ b/packages/x-date-pickers/src/locales/hrHR.ts\n@@ -10,6 +10,18 @@ const timeViews: Record<TimeViewWithMeridiem, string> = {\n   meridiem: 'meridiem',\n };\n \n+function clockNumberText(value: string, one: string, few: string, other: string) {\n+  const count = Number(value);\n+  const lastDigit = count % 10;\n+  let suffix = other;\n+  if (lastDigit === 1 && count !== 11) {\n+    suffix = one;\n+  } else if (lastDigit >= 2 && lastDigit <= 4 && (count < 12 || count > 14)) {\n+    suffix = few;\n+  }\n+  return `${value} ${suffix}`;\n+}\n+\n const hrHRPickers: Partial<PickersLocaleText> = {\n   // Calendar navigation\n   previousMonth: 'Prethodni mjesec',\n@@ -48,26 +60,9 @@ const hrHRPickers: Partial<PickersLocaleText> = {\n   // Clock labels\n   clockLabelText: (view, formattedTime) =>\n     `Odaberi ${timeViews[view] ?? view}. ${!formattedTime ? 'Vrijeme nije odabrano' : `Odabrano vrijeme je ${formattedTime}`}`,\n-  hoursClockNumberText: (hours) => {\n-    let suffix = 'sati';\n-    if (Number(hours) === 1) {\n-      suffix = 'sat';\n-    } else if (Number(hours) < 5) {\n-      suffix = 'sata';\n-    }\n-    return `${hours} ${suffix}`;\n-  },\n-  minutesClockNumberText: (minutes) =>\n-    `${minutes} ${Number(minutes) > 1 && Number(minutes) < 5 ? 'minute' : 'minuta'}`,\n-  secondsClockNumberText: (seconds) => {\n-    let suffix = 'sekundi';\n-    if (Number(seconds) === 1) {\n-      suffix = 'sekunda';\n-    } else if (Number(seconds) < 5) {\n-      suffix = 'sekunde';\n-    }\n-    return `${seconds} ${suffix}`;\n-  },\n+  hoursClockNumberText: (hours) => clockNumberText(hours, 'sat', 'sata', 'sati'),\n+  minutesClockNumberText: (minutes) => clockNumberText(minutes, 'minuta', 'minute', 'minuta'),\n+  secondsClockNumberText: (seconds) => clockNumberText(seconds, 'sekunda', 'sekunde', 'sekundi'),\n \n   // Digital clock labels\n   selectViewText: (view) => `Odaberi ${timeViews[view]}`,\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-khmer-date-prompt-for-time",
+    file: "src/locales/common/kmKH.ts",
+    line: 38,
+    project: "Naive UI",
+    title: "The Khmer date picker asked for a date in the time field",
+    summary:
+      "`kmKH.DatePicker.selectTime` returned `ជ្រើសរើសកាលបរិច្ឆេទ` (select a date), exactly the same as `selectDate`. The time field needs `ជ្រើសរើសម៉ោង` (select a time).",
+    example:
+      "A booking form with the [Khmer locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L85) can ask for a date and a time side by side. The [datetime panel](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/panel/datetime.tsx#L58-L75) gives the first prompt to the date input and the second to the time picker. Google's Khmer [date picker](https://github.com/material-components/material-components-android/blob/d925edbfdf673e5d4568e4754b831831b574e6cc/lib/java/com/google/android/material/datepicker/res/values-km/strings.xml#L19) and [time picker](https://github.com/material-components/material-components-android/blob/d925edbfdf673e5d4568e4754b831831b574e6cc/lib/java/com/google/android/material/timepicker/res/values-km/strings.xml#L19-L28) use distinct terms. [Element Plus](https://github.com/element-plus/element-plus/blob/e81168f14443995ef5650c3163d7ccc4c7d686e3/packages/locale/lang/km.ts#L32-L33) supplies both prompts with the same verb as Naive UI.",
+    cause:
+      "The [original translation](https://github.com/tusen-ai/naive-ui/pull/6589) gave both fields the date prompt. The patch keeps the verb and replaces the date noun in `selectTime` with the Khmer term for clock time.",
+    action: "timePrompt()",
+    observation: "result",
+    actual:
+      "6023,6098,6042,6078,6047,6042,6078,6047,6016,6070,6043,6036,6042,6071,6021,6098,6022,6081,6033",
+    expected: "6023,6098,6042,6078,6047,6042,6078,6047,6040,6089,6084,6020",
+    invariant: "promptMatchesField",
+    property:
+      "`timePrompt` and `datePrompt` read the two Khmer DatePicker prompts. `promptMatchesField` requires the corresponding time and date labels. The model stores each exact string as a list of UTF-16 code units joined with commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <timePrompt>\n/\\ tested = TRUE\n/\\ result = "6023,6098,6042,6078,6047,6042,6078,6047,6016,6070,6043,6036,6042,6071,6021,6098,6022,6081,6033"\n/\\ expected = "6023,6098,6042,6078,6047,6042,6078,6047,6040,6089,6084,6020"',
+    states: 3,
+    model:
+      'import kmKH from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const timePrompt = () => {\n  tested = true;\n  result = kmKH.DatePicker.selectTime.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "6023,6098,6042,6078,6047,6042,6078,6047,6040,6089,6084,6020";\n};\n\nexport const datePrompt = () => {\n  tested = true;\n  result = kmKH.DatePicker.selectDate.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "6023,6098,6042,6078,6047,6042,6078,6047,6016,6070,6043,6036,6042,6071,6021,6098,6022,6081,6033";\n};\n\nexport const promptMatchesField = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/kmKH.ts b/src/locales/common/kmKH.ts\nindex b2304d1..6e36544 100644\n--- a/src/locales/common/kmKH.ts\n+++ b/src/locales/common/kmKH.ts\n@@ -35,7 +35,7 @@ const kmKH: NLocale = {\n     clear: 'ច្បាស់',\n     now: 'ឥឡូវនេះ',\n     confirm: 'បញ្ជាក់',\n-    selectTime: 'ជ្រើសរើសកាលបរិច្ឆេទ',\n+    selectTime: 'ជ្រើសរើសម៉ោង',\n     selectDate: 'ជ្រើសរើសកាលបរិច្ឆេទ',\n     datePlaceholder: 'ជ្រើសរើសកាលបរិច្ឆេទ',\n     datetimePlaceholder: 'ជ្រើសរើសពេលវេលាកាលបរិច្ឆេទ',\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-persian-quarter-number",
+    file: "src/locales/common/faIR.ts",
+    line: 33,
+    project: "Naive UI",
+    title: "The Persian date picker format gave all four quarters the same label",
+    summary:
+      "`faIR.DatePicker.quarterFormat` returned `سه ماهه yyyy`. With that pattern date-fns formatted both January 1 and April 1 of 2024 as `سه ماهه 2024`, omitting the quarter number.",
+    example:
+      "A report from the first quarter and one from the second need distinct labels. The [quarter picker demo](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/demos/enUS/quarter.demo.vue#L8-L13) uses the default format. The [picker selects the quarter pattern](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/DatePicker.tsx#L142-L165) from the [configured locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L68) and [formats the input](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/DatePicker.tsx#L558-L568). The [Persian CLDR names](https://github.com/unicode-org/cldr/blob/release-48/common/main/fa.xml#L2016-L2019) distinguish all four quarters.",
+    cause:
+      "The [Persian locale](https://github.com/tusen-ai/naive-ui/pull/4714) specified a literal quarter label and a year. Only the year could vary. Adding the [numeric quarter token `q`](https://github.com/date-fns/date-fns/blob/v4.1.0/src/format/index.ts#L115) preserves the existing wording and gives `سه ماهه 1 2024` and `سه ماهه 2 2024` for the two dates.",
+    action: "quarter()",
+    observation: "result",
+    actual: "1587,1607,32,1605,1575,1607,1607,32,121,121,121,121",
+    expected: "1587,1607,32,1605,1575,1607,1607,32,113,32,121,121,121,121",
+    invariant: "patternMatchesPeriod",
+    property:
+      "`quarter` reads the Persian quarter pattern and `month` reads the month pattern. `patternMatchesPeriod` checks the respective numeric period token and year in the two formats. The model stores each exact string as a list of UTF-16 code units joined with commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <quarter>\n/\\ tested = TRUE\n/\\ result = "1587,1607,32,1605,1575,1607,1607,32,121,121,121,121"\n/\\ expected = "1587,1607,32,1605,1575,1607,1607,32,113,32,121,121,121,121"',
+    states: 3,
+    model:
+      'import faIR from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const quarter = () => {\n  tested = true;\n  result = faIR.DatePicker.quarterFormat.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1587,1607,32,1605,1575,1607,1607,32,113,32,121,121,121,121";\n};\n\nexport const month = () => {\n  tested = true;\n  result = faIR.DatePicker.monthTypeFormat.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "77,77,47,121,121,121,121";\n};\n\nexport const patternMatchesPeriod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/faIR.ts b/src/locales/common/faIR.ts\nindex 4dff668..d8ff71e 100644\n--- a/src/locales/common/faIR.ts\n+++ b/src/locales/common/faIR.ts\n@@ -30,7 +30,7 @@ const faIR: NLocale = {\n     monthTypeFormat: 'MM/yyyy',\n     dateFormat: 'yyyy/MM/dd',\n     dateTimeFormat: 'yyyy/MM/dd HH:mm:ss',\n-    quarterFormat: 'سه ماهه yyyy',\n+    quarterFormat: 'سه ماهه q yyyy',\n     weekFormat: 'YYYY-w',\n     clear: 'پاک کردن',\n     now: 'اکنون',\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-thai-time-picker-now",
+    file: "src/locales/common/thTH.ts",
+    line: 85,
+    project: "Naive UI",
+    title: "The Thai time picker labeled its Now button as Today",
+    summary:
+      "`thTH.TimePicker.now` returned `วันนี้` (today). The button sets the current clock time, which calls for `ขณะนี้` (now).",
+    example:
+      "When editing a time attached to a future date, the [Now action](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/tests/TimePicker.spec.ts#L12-L25) [copies hours, minutes and seconds onto that date](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/src/TimePicker.tsx#L750-L775). The [Thai locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L118) calls this action Today. Unicode CLDR distinguishes [the current day](https://github.com/unicode-org/cldr/blob/release-48/common/main/th.xml#L4295-L4301) from [the current instant](https://github.com/unicode-org/cldr/blob/release-48/common/main/th.xml#L4659-L4663).",
+    cause:
+      "The [time picker](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time-picker/src/TimePicker.tsx#L327-L332) reads its Now label from a field containing the same Thai term as the calendar's Today label. The patch changes only the time picker action and keeps the day label.",
+    action: "clockAction()",
+    observation: "result",
+    actual: "3623,3633,3609,3609,3637,3657",
+    expected: "3586,3603,3632,3609,3637,3657",
+    invariant: "labelMatchesTimeUnit",
+    property:
+      "`clockAction` reads `TimePicker.now` and `calendarDay` reads `DatePicker.today`. `labelMatchesTimeUnit` checks each against its Thai CLDR term. The model stores each exact string as a list of UTF-16 code units joined with commas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clockAction>\n/\\ tested = TRUE\n/\\ result = "3623,3633,3609,3609,3637,3657"\n/\\ expected = "3586,3603,3632,3609,3637,3657"',
+    states: 3,
+    model:
+      'import thTH from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clockAction = () => {\n  tested = true;\n  result = thTH.TimePicker.now.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "3586,3603,3632,3609,3637,3657";\n};\n\nexport const calendarDay = () => {\n  tested = true;\n  result = thTH.DatePicker.today.split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "3623,3633,3609,3609,3637,3657";\n};\n\nexport const labelMatchesTimeUnit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/thTH.ts b/src/locales/common/thTH.ts\nindex 5003d62..28a9367 100644\n--- a/src/locales/common/thTH.ts\n+++ b/src/locales/common/thTH.ts\n@@ -82,7 +82,7 @@ const thTH: NLocale = {\n     placeholder: 'เวลา',\n     positiveText: 'ตกลง',\n     negativeText: 'ยกเลิก',\n-    now: 'วันนี้',\n+    now: 'ขณะนี้',\n     clear: 'ล้าง'\n   },\n   Pagination: {\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-uzbek-week-start",
+    file: "src/locales/common/uzUZ.ts",
+    line: 53,
+    project: "Naive UI",
+    title: "The Uzbek date picker started each week on Tuesday",
+    summary:
+      "`uzUZ.DatePicker.firstDayOfWeek` returned `1`, the index for Tuesday. The locale specifies Monday, which Naive UI numbers `0`.",
+    example:
+      "The [Uzbek locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L123) should put Monday first, as stated in its [source comment](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/locales/common/uzUZ.ts#L53) and the [Unicode CLDR week data for Uzbekistan](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/supplementalData.xml#L4711-L4733). [DatePicker's API](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/demos/enUS/index.demo-entry.md#L53) numbers Monday zero. An [upstream test](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/tests/DatePicker.spec.tsx#L254-L268) explicitly checks that one puts Tuesday first. [PR 8265](https://github.com/tusen-ai/naive-ui/pull/8265) addresses other Uzbek translations.",
+    cause:
+      "The [original locale](https://github.com/tusen-ai/naive-ui/pull/6132) used one for Monday. In the absence of an override, the [calendar uses this index](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/panel/use-calendar.ts#L108-L116) to lay out dates and [derive their column headings](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/date-picker/src/panel/use-calendar.ts#L151-L160). The patch sets the locale default to zero and preserves explicit overrides.",
+    action: "firstColumn()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "weekdaySettingsMatch",
+    property:
+      "`firstColumn` reads the Uzbek week start and `dayFormat` reads its weekday format. `weekdaySettingsMatch` checks for the Monday index and unchanged short day format.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstColumn>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import uzUZ from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstColumn = () => {\n  tested = true;\n  result = String(uzUZ.DatePicker.firstDayOfWeek);\n  expected = "0";\n};\n\nexport const dayFormat = () => {\n  tested = true;\n  result = uzUZ.DatePicker.dayFormat;\n  expected = "eeeeee";\n};\n\nexport const weekdaySettingsMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/uzUZ.ts b/src/locales/common/uzUZ.ts\nindex 007919b..c0f1530 100644\n--- a/src/locales/common/uzUZ.ts\n+++ b/src/locales/common/uzUZ.ts\n@@ -50,7 +50,7 @@ const uzUZ: NLocale = {\n     startMonthPlaceholder: 'Boshlang`ich oy',\n     endMonthPlaceholder: 'Oxirgi oy',\n     monthBeforeYear: true,\n-    firstDayOfWeek: 1 as 0 | 1 | 2 | 3 | 4 | 5 | 6, // in Uzbekistan monday\n+    firstDayOfWeek: 0 as 0 | 1 | 2 | 3 | 4 | 5 | 6, // in Uzbekistan monday\n     today: 'Bugun'\n   },\n   DataTable: {\n",
+  },
+  {
+    name: "naive-ui",
+    bundle: "browser",
+    version: "2.45.3",
+    slug: "naive-ui-vietnamese-time-empty-date-format",
+    file: "src/locales/common/viVN.ts",
+    line: 22,
+    project: "Naive UI",
+    title: "The Vietnamese Time locale supplied an empty date format",
+    summary:
+      '`viVN.Time.dateFormat` returned `""`. Calling date-fns `format(0, viVN.Time.dateFormat, { locale: dateViVN.locale })` in UTC threw a `TypeError` instead of returning `01-01-1970`.',
+    example:
+      "The [Time demo](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time/demos/enUS/type.demo.vue#L7-L14) asks for the date at timestamp zero. With the [Vietnamese locale pair](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L124), [Time takes the pattern from the locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time/src/Time.ts#L72-L86). The [Vietnamese CLDR data](https://github.com/unicode-org/cldr/blob/release-48/common/main/vi.xml#L3165) uses day, month, year order. The package already uses `dd-MM-yyyy` in its [datetime and DatePicker patterns](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/locales/common/viVN.ts#L21-L32). [PR 3458](https://github.com/tusen-ai/naive-ui/pull/3458) corrected the DatePicker pattern.",
+    cause:
+      "The [original translation](https://github.com/tusen-ai/naive-ui/pull/3164) left the date-only Time pattern empty. An empty format gives date-fns no tokens to process. The patch uses the date portion of the locale's datetime pattern.",
+    action: "dateOnly()",
+    observation: "result",
+    actual: "",
+    expected: "dd-MM-yyyy",
+    invariant: "timePatternMatchesMode",
+    property:
+      "`dateOnly` reads `viVN.Time.dateFormat` and `dateTime` reads `viVN.Time.dateTimeFormat`. `timePatternMatchesMode` requires the shared date pattern in both and time fields in datetime mode.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <dateOnly>\n/\\ tested = TRUE\n/\\ result = ""\n/\\ expected = "dd-MM-yyyy"',
+    states: 3,
+    model:
+      'import viVN from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const dateOnly = () => {\n  tested = true;\n  result = viVN.Time.dateFormat;\n  expected = "dd-MM-yyyy";\n};\n\nexport const dateTime = () => {\n  tested = true;\n  result = viVN.Time.dateTimeFormat;\n  expected = "HH:mm:ss dd-MM-yyyy";\n};\n\nexport const timePatternMatchesMode = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/common/viVN.ts b/src/locales/common/viVN.ts\nindex b42b8ce..fc10420 100644\n--- a/src/locales/common/viVN.ts\n+++ b/src/locales/common/viVN.ts\n@@ -19,7 +19,7 @@ const viVN: NLocale = {\n       `Vui lòng tải tất cả thông tin con của ${label} trước.`\n   },\n   Time: {\n-    dateFormat: '',\n+    dateFormat: 'dd-MM-yyyy',\n     dateTimeFormat: 'HH:mm:ss dd-MM-yyyy'\n   },\n   DatePicker: {\n",
+  },
+  {
+    name: "quasar",
+    version: "2.36.0",
+    slug: "quasar-guarani-next-month-year-label",
+    file: "ui/lang/gn.js",
+    line: 38,
+    project: "Quasar",
+    title: "Quasar's Guaraní next month label announced a year",
+    summary:
+      "Reading `gn.date.nextMonth` from `quasar/lang/gn.js` returned `Año próximo`, Spanish for next year. The label should say next month, `Jasy oúva`.",
+    example:
+      "A reader navigating from May to June would hear a label for moving a year. [Quasar documents separate month and year labels](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/plugins/lang/Lang.json#L239-L248) and [QDate chooses between them](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/components/date/QDate.js#L1455-L1465). The [Guaraní pack](https://github.com/quasarframework/quasar/pull/17884) supplies the text. [Paraguay's language secretariat](https://spl.gov.py/files/DGIL/Nombre_propio_%20guarani_ESP.pdf#page=20) lists `jasy` for month and [uses the phrase `jasy oúvape`](https://spl.gov.py/gn/2024/10/page/2/) for upcoming months.",
+    cause:
+      "The Guaraní pack stores the Spanish phrase for next year under `nextMonth`. The patch changes that entry to `Jasy oúva`, using the same word for next as [the pack's next page label](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/lang/gn.js#L64-L69).",
+    action: "advanceMonth()",
+    observation: "result",
+    actual: "65 241 111 32 112 114 243 120 105 109 111",
+    expected: "74 97 115 121 32 111 250 118 97",
+    invariant: "labelMatchesStep",
+    property:
+      "`advanceMonth` reads the month button label and `advancePage` reads the page button label from the same public language pack. `labelMatchesStep` checks that each names the right unit. The state stores character codes so the trace preserves both accented labels in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <advanceMonth>\n/\\ tested = TRUE\n/\\ result = "65 241 111 32 112 114 243 120 105 109 111"\n/\\ expected = "74 97 115 121 32 111 250 118 97"',
+    states: 3,
+    model:
+      'import gn from "./package/ui/lang/gn.js";\n\nfunction codes(label: string) {\n  return label.split("").map(c => c.charCodeAt(0)).join(" ");\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const advanceMonth = () => {\n  tested = true;\n  result = codes(gn.date.nextMonth);\n  expected = codes("Jasy oúva");\n};\n\nexport const advancePage = () => {\n  tested = true;\n  result = codes(gn.pagination.next);\n  expected = codes("Kuatia oúva");\n};\n\nexport const labelMatchesStep = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/ui/lang/gn.js b/ui/lang/gn.js\nindex e8cc830..6c25bf8 100644\n--- a/ui/lang/gn.js\n+++ b/ui/lang/gn.js\n@@ -35,7 +35,7 @@ export default {\n     format24h: true,\n     pluralDay: 'ára',\n     prevMonth: 'Aravó mês',\n-    nextMonth: 'Año próximo',\n+    nextMonth: 'Jasy oúva',\n     prevYear: 'Aravó ary',\n     nextYear: 'Año oúvo',\n     today: \"Ko'ẽ\",\n",
+  },
+  {
+    name: "quasar",
+    version: "2.36.0",
+    slug: "quasar-slovenian-selection-dual-count",
+    file: "ui/lang/sl.js",
+    line: 56,
+    project: "Quasar",
+    title: "Quasar used the wrong Slovenian row form for 102 selections",
+    summary:
+      "The Slovenian pack's `table.selectedRecords(102)` returned `102 izbranih vrstic.` The dual form is `102 izbrani vrstici.`",
+    example:
+      "A table has 102 selected orders. [Quasar's language API](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/plugins/lang/Lang.json#L332-L349) takes the selected row count and [QTable passes it to this label](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/components/table/QTable.js#L1005-L1015). [Unicode's Slovenian cardinal rules](https://www.unicode.org/cldr/charts/48/verify/numbers/sl.html) put 102 in the same dual category as 2. [The language pack](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/lang/sl.js#L53-L58) already uses `izbrani vrstici` for 2. A [previous correction to the Norwegian label](https://github.com/quasarframework/quasar/pull/18334) concerned a separate translation.",
+    cause:
+      "The function checked whether the entire count was 1 or 2. It used the same ending for all larger numbers. The patch selects the form using the last two digits, including the separate form for 3 and 4, and keeps the full count and the existing zero label.",
+    action: "selectBatch()",
+    observation: "result",
+    actual: "102 izbranih vrstic.",
+    expected: "102 izbrani vrstici.",
+    invariant: "selectionMatchesCount",
+    property:
+      "`selectBatch` and `selectPair` ask the Slovenian language pack for the labels for 102 and 2 selected rows. `selectionMatchesCount` requires each result to contain its full count with the dual ending.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <selectBatch>\n/\\ tested = TRUE\n/\\ result = "102 izbranih vrstic."\n/\\ expected = "102 izbrani vrstici."',
+    states: 3,
+    model:
+      'import sl from "./package/ui/lang/sl.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const selectBatch = () => {\n  tested = true;\n  result = sl.table.selectedRecords(102);\n  expected = "102 izbrani vrstici.";\n};\n\nexport const selectPair = () => {\n  tested = true;\n  result = sl.table.selectedRecords(2);\n  expected = "2 izbrani vrstici.";\n};\n\nexport const selectionMatchesCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/ui/lang/sl.js b/ui/lang/sl.js\nindex 913eb12..193bf3d 100644\n--- a/ui/lang/sl.js\n+++ b/ui/lang/sl.js\n@@ -50,12 +50,23 @@ export default {\n     noData: 'Ni dosegljivih podatkov',\n     noResults: 'Ne najdem ustreznic',\n     loading: 'Nalagam...',\n-    selectedRecords: rows =>\n-      rows === 1\n-        ? '1 izbrana vrstica.'\n-        : rows === 2\n-          ? '2 izbrani vrstici.'\n-          : (rows === 0 ? 'Ni' : rows) + ' izbranih vrstic.',\n+    selectedRecords: rows => {\n+      switch (rows % 100) {\n+        case 1: {\n+          return rows === 1 ? '1 izbrana vrstica.' : rows + ' izbrana vrstica.'\n+        }\n+        case 2: {\n+          return rows === 2 ? '2 izbrani vrstici.' : rows + ' izbrani vrstici.'\n+        }\n+        case 3:\n+        case 4: {\n+          return rows + ' izbrane vrstice.'\n+        }\n+        default: {\n+          return (rows === 0 ? 'Ni' : rows) + ' izbranih vrstic.'\n+        }\n+      }\n+    },\n     recordsPerPage: 'Vrstic na stran:',\n     allRows: 'Vse',\n     pagination: (start, end, total) => start + '-' + end + ' od ' + total,\n",
+  },
+  {
+    name: "quasar",
+    version: "2.36.0",
+    slug: "quasar-urdu-pagination-pashto",
+    file: "ui/lang/ur-PK.js",
+    line: 79,
+    project: "Quasar",
+    title: "Quasar's Urdu pack returned Pashto page navigation labels",
+    summary:
+      "Reading `urPK.pagination.prev` from `quasar/lang/ur-PK.js` returned the Pashto `مخکینۍ پاڼه`. The Urdu label is `پچھلا صفحہ`.",
+    example:
+      "With direction links enabled, a screen reader gets a Pashto name for the previous-page button in the Urdu interface. [The pack identifies itself as Urdu for Pakistan](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/lang/ur-PK.js#L14-L17). [QPagination](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/src/components/pagination/QPagination.js#L378-L425) takes all four button names from [the language API](https://github.com/quasarframework/quasar/blob/7de7b9f8fd64848fa64b9dd5cb303ffa05e71f23/ui/types/lang.d.ts#L156-L161). The previous label uses ڼ and ۍ, letters in [Unicode's Pashto set](https://github.com/unicode-org/cldr/blob/release-48/common/main/ps.xml#L1005-L1006) absent from [the Urdu set](https://github.com/unicode-org/cldr/blob/release-48/common/main/ur.xml#L1071-L1072). [Mozilla's Urdu page controls](https://github.com/mozilla/pdf.js/blob/89c957dbc795793b7d6b5b98f305b9e1b4ef45c8/l10n/ur/viewer.ftl#L8-L13) give the Urdu previous and next labels.",
+    cause:
+      "The [follow-up to the Urdu pack](https://github.com/quasarframework/quasar/commit/8c1683a93628ac37026669c05163ee15f59e0296) supplied all four page controls in Pashto. The patch changes their names to Urdu and leaves the Urdu group label intact.",
+    action: "previousPage()",
+    observation: "result",
+    actual: "1605 1582 1705 1740 1606 1741 32 1662 1575 1724 1607",
+    expected: "1662 1670 1726 1604 1575 32 1589 1601 1581 1729",
+    invariant: "labelsInUrdu",
+    property:
+      "`previousPage` and `navigationGroup` read the previous button and the group name from the Urdu language pack. `labelsInUrdu` compares each label to its Urdu text. The state stores character codes so the trace preserves both scripts in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <previousPage>\n/\\ tested = TRUE\n/\\ result = "1605 1582 1705 1740 1606 1741 32 1662 1575 1724 1607"\n/\\ expected = "1662 1670 1726 1604 1575 32 1589 1601 1581 1729"',
+    states: 3,
+    model:
+      'import urPK from "./package/ui/lang/ur-PK.js";\n\nfunction codes(label: string) {\n  return label.split("").map(c => c.charCodeAt(0)).join(" ");\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const previousPage = () => {\n  tested = true;\n  result = codes(urPK.pagination.prev);\n  expected = codes("پچھلا صفحہ");\n};\n\nexport const navigationGroup = () => {\n  tested = true;\n  result = codes(urPK.pagination.label);\n  expected = codes("صفحہ بندی");\n};\n\nexport const labelsInUrdu = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/ui/lang/ur-PK.js b/ui/lang/ur-PK.js\nindex 7fb712b..f69bd6c 100644\n--- a/ui/lang/ur-PK.js\n+++ b/ui/lang/ur-PK.js\n@@ -75,10 +75,10 @@ export default {\n   },\n   pagination: {\n     label: 'صفحہ بندی',\n-    first: 'لومړی مخ',\n-    prev: 'مخکینۍ پاڼه',\n-    next: 'بل مخ',\n-    last: 'وروستۍ پاڼه'\n+    first: 'پہلا صفحہ',\n+    prev: 'پچھلا صفحہ',\n+    next: 'اگلا صفحہ',\n+    last: 'آخری صفحہ'\n   },\n   carousel: {\n     prevSlide: 'پچھلی سلائیڈ',\n",
+  },
+  {
+    name: "@rc-component/picker",
+    bundle: "browser",
+    entry: "src/locale/fr_BE.ts",
+    version: "1.18.0",
+    slug: "rc-picker-belgian-french-date-prompt",
+    file: "src/locale/fr_BE.ts",
+    line: 16,
+    project: "@rc-component/picker",
+    title: "The Belgian French date prompt asked for a time",
+    summary:
+      "The default export of `@rc-component/picker/locale/fr_BE` returned `Sélectionner l'heure` for `dateSelect`. The date prompt should be `Sélectionner la date`.",
+    example:
+      "A scheduling form using the [published locale objects](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/README.md#L89-L95) can ask for an appointment date and then its time. The [Locale type](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/interface.tsx#L59-L65) provides separate fields. In French, [date](https://www.cnrtl.fr/definition/date) identifies a calendar date and [heure](https://www.cnrtl.fr/definition/heure) can identify the time of day. A form reading these two Belgian French fields displays the same time prompt at both steps. The picker itself does not read dateSelect. This independently reproduces [issue 430](https://github.com/react-component/picker/issues/430), also addressed by [open PR 1003](https://github.com/react-component/picker/pull/1003).",
+    cause:
+      "The `dateSelect` entry repeated the value of `timeSelect`. The patch uses the [existing French date prompt](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/locale/fr_FR.ts#L15-L16) and leaves the time prompt intact.",
+    action: "read_dateSelect()",
+    observation: "decodeURIComponent(result)",
+    actual: "Sélectionner l'heure",
+    expected: "Sélectionner la date",
+    invariant: "promptNamesSelection",
+    property:
+      "The `read_dateSelect` and `read_timeSelect` actions read the corresponding locale fields. `promptNamesSelection` checks each against its expected French prompt. Both strings use percent encoding in the trace to preserve accents.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <read_dateSelect>\n/\\ tested = TRUE\n/\\ result = "S%C3%A9lectionner%20l\'heure"\n/\\ expected = "S%C3%A9lectionner%20la%20date"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const read_dateSelect = () => {\n  tested = true;\n  result = encodeURIComponent(locale.dateSelect);\n  expected = encodeURIComponent("Sélectionner la date");\n};\n\nexport const read_timeSelect = () => {\n  tested = true;\n  result = encodeURIComponent(locale.timeSelect);\n  expected = encodeURIComponent("Sélectionner l\'heure");\n};\n\nexport const promptNamesSelection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/fr_BE.ts b/src/locale/fr_BE.ts\nindex d7de697..5f8b7fa 100644\n--- a/src/locale/fr_BE.ts\n+++ b/src/locale/fr_BE.ts\n@@ -13,7 +13,7 @@ const locale: Locale = {\n   month: 'Mois',\n   year: 'Année',\n   timeSelect: \"Sélectionner l'heure\",\n-  dateSelect: \"Sélectionner l'heure\",\n+  dateSelect: 'Sélectionner la date',\n   monthSelect: 'Choisissez un mois',\n   yearSelect: 'Choisissez une année',\n   decadeSelect: 'Choisissez une décennie',\n",
+  },
+  {
+    name: "@rc-component/picker",
+    bundle: "browser",
+    entry: "src/locale/ca_ES.ts",
+    version: "1.18.0",
+    slug: "rc-picker-catalan-next-year",
+    file: "src/locale/ca_ES.ts",
+    line: 23,
+    project: "@rc-component/picker",
+    title: "The Catalan picker labeled the next year as the next month",
+    summary:
+      "The default export of `@rc-component/picker/locale/ca_ES` returned `Mes següent` for `nextYear`. The year label should be `Any següent`.",
+    example:
+      "In a booking calendar, advancing from June 2026 to June 2027 calls for a different label from advancing to July 2026. The [date panel](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/DatePanel/index.tsx#L188-L191) advances by month or year. Its [header](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/PanelHeader.tsx#L154-L171) takes the two button names from the [public locale](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/README.md#L89-L95). Unicode CLDR gives [any for year](https://github.com/unicode-org/cldr/blob/release-48/common/main/ca.xml#L2866-L2870) and [mes for month](https://github.com/unicode-org/cldr/blob/release-48/common/main/ca.xml#L2950-L2954). The Catalan export gave both buttons the month label.",
+    cause:
+      "The `nextYear` entry repeated `nextMonth`. The patch uses the same noun as `year` and `previousYear` and retains the forward direction.",
+    action: "read_nextYear()",
+    observation: "decodeURIComponent(result)",
+    actual: "Mes següent",
+    expected: "Any següent",
+    invariant: "navigationNamesUnit",
+    property:
+      "The `read_nextYear` and `read_nextMonth` actions read the two exported labels. `navigationNamesUnit` checks that each names the unit the button advances. Both strings use percent encoding in the trace to preserve accents.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <read_nextYear>\n/\\ tested = TRUE\n/\\ result = "Mes%20seg%C3%BCent"\n/\\ expected = "Any%20seg%C3%BCent"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const read_nextYear = () => {\n  tested = true;\n  result = encodeURIComponent(locale.nextYear);\n  expected = encodeURIComponent("Any següent");\n};\n\nexport const read_nextMonth = () => {\n  tested = true;\n  result = encodeURIComponent(locale.nextMonth);\n  expected = encodeURIComponent("Mes següent");\n};\n\nexport const navigationNamesUnit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/ca_ES.ts b/src/locale/ca_ES.ts\nindex 5ff39a1..7d34bea 100644\n--- a/src/locale/ca_ES.ts\n+++ b/src/locale/ca_ES.ts\n@@ -20,7 +20,7 @@ const locale: Locale = {\n   previousMonth: 'Mes anterior',\n   nextMonth: 'Mes següent',\n   previousYear: 'Any anterior',\n-  nextYear: 'Mes següent',\n+  nextYear: 'Any següent',\n   previousDecade: 'Dècada anterior',\n   nextDecade: 'Dècada següent',\n   previousCentury: 'Segle anterior',\n",
+  },
+  {
+    name: "@rc-component/picker",
+    bundle: "browser",
+    entry: "src/locale/km_KH.ts",
+    version: "1.18.0",
+    slug: "rc-picker-khmer-decade-age",
+    file: "src/locale/km_KH.ts",
+    line: 22,
+    project: "@rc-component/picker",
+    title: "The Khmer decade selector asked for an age",
+    summary:
+      "The default export of `@rc-component/picker/locale/km_KH` gave `ជ្រើសរើសអាយុ` for `decadeSelect`. Selecting a decade calls for `ជ្រើសរើសទសវត្សរ៍`.",
+    example:
+      "The picker groups [ten consecutive calendar years](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/YearPanel/index.tsx#L25-L32) such as 2020 through 2029. Its [decade button](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/src/PickerPanel/YearPanel/index.tsx#L75-L87) takes its accessible name from the [public locale export](https://github.com/react-component/picker/blob/b92dd5b71bfd2735d22950933b37ffce76bc8478/README.md#L89-L95). The Khmer label used [អាយុ, meaning age](https://en.wiktionary.org/wiki/%E1%9E%A2%E1%9E%B6%E1%9E%99%E1%9E%BB). Unicode CLDR gives [ទសវត្សរ៍ for decade and ឆ្នាំ for year](https://github.com/unicode-org/cldr/blob/release-48/common/main/km.xml#L7054-L7060).",
+    cause:
+      "The Khmer `decadeSelect` entry paired the selection verb with the noun for age. The patch keeps the verb used by the month and year controls and supplies the decade unit.",
+    action: "read_decadeSelect()",
+    observation: "decodeURIComponent(result)",
+    actual: "ជ្រើសរើសអាយុ",
+    expected: "ជ្រើសរើសទសវត្សរ៍",
+    invariant: "promptNamesPeriod",
+    property:
+      "The `read_decadeSelect` and `read_yearSelect` actions look up the decade and year prompts. `promptNamesPeriod` checks each against the corresponding Khmer label. Both strings use percent encoding in the trace to preserve Khmer text.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <read_decadeSelect>\n/\\ tested = TRUE\n/\\ result = "%E1%9E%87%E1%9F%92%E1%9E%9A%E1%9E%BE%E1%9E%9F%E1%9E%9A%E1%9E%BE%E1%9E%9F%E1%9E%A2%E1%9E%B6%E1%9E%99%E1%9E%BB"\n/\\ expected = "%E1%9E%87%E1%9F%92%E1%9E%9A%E1%9E%BE%E1%9E%9F%E1%9E%9A%E1%9E%BE%E1%9E%9F%E1%9E%91%E1%9E%9F%E1%9E%9C%E1%9E%8F%E1%9F%92%E1%9E%9F%E1%9E%9A%E1%9F%8D"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const read_decadeSelect = () => {\n  tested = true;\n  result = encodeURIComponent(locale.decadeSelect);\n  expected = encodeURIComponent("ជ្រើសរើសទសវត្សរ៍");\n};\n\nexport const read_yearSelect = () => {\n  tested = true;\n  result = encodeURIComponent(locale.yearSelect);\n  expected = encodeURIComponent("ជ្រើសរើសឆ្នាំ");\n};\n\nexport const promptNamesPeriod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/km_KH.ts b/src/locale/km_KH.ts\nindex 0db542a..8b8bc4a 100644\n--- a/src/locale/km_KH.ts\n+++ b/src/locale/km_KH.ts\n@@ -19,7 +19,7 @@ const locale: Locale = {\n   nextMonth: 'ខែបន្ទាប់',\n   monthSelect: 'ជ្រើសរើសខែ',\n   yearSelect: 'ជ្រើសរើសឆ្នាំ',\n-  decadeSelect: 'ជ្រើសរើសអាយុ',\n+  decadeSelect: 'ជ្រើសរើសទសវត្សរ៍',\n \n   previousYear: 'ឆ្នាំមុន',\n   nextYear: 'ឆ្នាំក្រោយ',\n",
+  },
+];
+
+const STUDIES_29: NpmStudy[] = [
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-azerbaijani-five-minutes",
+    file: "pkgs/core/src/locale/az/_lib/formatDistance/index.ts",
+    line: 25,
+    project: "date-fns",
+    title: "Azerbaijani printed both five and one for a five-minute limit",
+    summary:
+      '`az.formatDistance("lessThanXMinutes", 5)` returned `5 bir dəqiqədən az` instead of `5 dəqiqədən az`.',
+    example:
+      'The [locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008) uses this exact call to display "less than 5 minutes." In an Azerbaijani wait estimate, the [word `bir` means one](https://dergipark.anas.az/index.php/phas/article/view/4145). The [Unicode minute patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/az.xml#L7472-L7476) pair the count directly with `dəqiqə`. Keeping `bir` after `5` gives the estimate two numbers.',
+    cause:
+      "The plural minute limit inserts a count before the entire one-minute phrase. The patch removes `bir` from the plural template and retains the ablative ending in `dəqiqədən`.",
+    action: "fiveMinutes()",
+    observation: "result",
+    actual: "5 bir d{0259}qiq{0259}d{0259}n az",
+    expected: "5 d{0259}qiq{0259}d{0259}n az",
+    invariant: "minuteLimitHasOneCount",
+    property:
+      "`fiveMinutes` and `oneMinute` call the Azerbaijani locale formatter for a minute limit. `minuteLimitHasOneCount` checks the full label for `5` or `bir` as the only count. Both labels use {0259} for each ə so the entire result fits in the ASCII trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveMinutes>\n/\\ tested = TRUE\n/\\ result = "5 bir d{0259}qiq{0259}d{0259}n az"\n/\\ expected = "5 d{0259}qiq{0259}d{0259}n az"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveMinutes = () => {\n  tested = true;\n  result = formatDistance("lessThanXMinutes", 5).replaceAll("ə", "{0259}");\n  expected = "5 d{0259}qiq{0259}d{0259}n az";\n};\n\nexport const oneMinute = () => {\n  tested = true;\n  result = formatDistance("lessThanXMinutes", 1).replaceAll("ə", "{0259}");\n  expected = "bir d{0259}qiq{0259}d{0259}n az";\n};\n\nexport const minuteLimitHasOneCount = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/az/_lib/formatDistance/index.ts b/pkgs/core/src/locale/az/_lib/formatDistance/index.ts\nindex e78a68e..b1e3494 100644\n--- a/pkgs/core/src/locale/az/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/az/_lib/formatDistance/index.ts\n@@ -22,7 +22,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   lessThanXMinutes: {\n     one: "bir dəqiqədən az",\n-    other: "{{count}} bir dəqiqədən az",\n+    other: "{{count}} dəqiqədən az",\n   },\n \n   xMinutes: {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-belarusian-about-one-week",
+    file: "pkgs/core/src/locale/be/_lib/formatDistance/index.ts",
+    line: 184,
+    project: "date-fns",
+    title: "Belarusian used a plural ending for an estimate of about one week",
+    summary:
+      '`be.formatDistance("aboutXWeeks", 1)` returned `каля 1 тыдні` instead of `каля 1 тыдня`.',
+    example:
+      "A delivery estimate can use the [approximate week token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L100-L110) to display a wait of about one week. The Belarusian explanatory dictionary lists [`каля` with the genitive](https://verbum.by/tsbm/kalia) and [`тыдня` as the genitive singular of `тыдзень`](https://verbum.by/tsbm/tydzien). [An earlier correction](https://github.com/date-fns/date-fns/pull/3720) replaced month labels with week labels but used `тыдні` here.",
+    cause:
+      "The regular approximate-week template for singular counts contains the plural form used for two or three exact weeks. The patch uses the singular genitive after `каля`. The separate future template starts with different words and stays unchanged.",
+    action: "aboutOneWeek()",
+    observation: "result",
+    actual: " 1082 1072 1083 1103 32 49 32 1090 1099 1076 1085 1110",
+    expected: " 1082 1072 1083 1103 32 49 32 1090 1099 1076 1085 1103",
+    invariant: "weekFormMatchesCount",
+    property:
+      "`aboutOneWeek` and `aboutTwoWeeks` call the Belarusian locale formatter for an approximate duration. `weekFormMatchesCount` compares the full labels as sequences of UTF-16 code units to keep Cyrillic text readable by the trace checker.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <aboutOneWeek>\n/\\ tested = TRUE\n/\\ result = " 1082 1072 1083 1103 32 49 32 1090 1099 1076 1085 1110"\n/\\ expected = " 1082 1072 1083 1103 32 49 32 1090 1099 1076 1085 1103"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nfunction units(text: string) {\n  let out = "";\n  for (let i = 0; i < text.length; i++) {\n    out += " " + text.charCodeAt(i);\n  }\n  return out;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const aboutOneWeek = () => {\n  tested = true;\n  result = units(formatDistance("aboutXWeeks", 1));\n  expected = units("каля 1 тыдня");\n};\n\nexport const aboutTwoWeeks = () => {\n  tested = true;\n  result = units(formatDistance("aboutXWeeks", 2));\n  expected = units("каля 2 тыдняў");\n};\n\nexport const weekFormMatchesCount = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/be/_lib/formatDistance/index.ts b/pkgs/core/src/locale/be/_lib/formatDistance/index.ts\nindex fbe6bc5..5978727 100644\n--- a/pkgs/core/src/locale/be/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/be/_lib/formatDistance/index.ts\n@@ -181,7 +181,7 @@ const formatDistanceLocale = {\n \n   aboutXWeeks: buildLocalizeTokenFn({\n     regular: {\n-      singularNominative: "каля {{count}} тыдні",\n+      singularNominative: "каля {{count}} тыдня",\n       singularGenitive: "каля {{count}} тыдняў",\n       pluralGenitive: "каля {{count}} тыдняў",\n     },\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-finnish-two-weeks-ahead",
+    file: "pkgs/core/src/locale/fi/_lib/formatDistance/index.ts",
+    line: 26,
+    project: "date-fns",
+    title: "Finnish left an extra vowel in a two-week reminder",
+    summary:
+      '`fi.formatDistance("xWeeks", 2, { addSuffix: true, comparison: 1 })` returned `2 viikona kuluttua` instead of `2 viikon kuluttua`.',
+    example:
+      "A reminder due in two weeks uses the [week token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L105-L110) with [future direction](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L60-L65). The phrase takes the genitive, as in [`kahden viikon kuluttua` in Finnish government text](https://www.finlex.fi/fi/lainsaadanto/1994/750). [Unicode's Finnish week forms](https://github.com/unicode-org/cldr/blob/release-48/common/main/fi.xml#L8978-L8986) give `viikkoa` for the standalone count and `viikon` for the genitive.",
+    cause:
+      "The first alternative in `(viikko|viikkoa)` matches the beginning of `viikkoa`. Replacing that prefix with `viikon` leaves the final `a` behind. The patch makes the final vowel optional so the match consumes it when present.",
+    action: "twoWeeksAhead()",
+    observation: "result",
+    actual: "2 viikona kuluttua",
+    expected: "2 viikon kuluttua",
+    invariant: "futureWeekUsesGenitive",
+    property:
+      "`twoWeeksAhead` and `oneWeekAhead` call the Finnish locale formatter with future suffixes. `futureWeekUsesGenitive` checks the complete phrase for each count, preserving the existing one-week wording.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoWeeksAhead>\n/\\ tested = TRUE\n/\\ result = "2 viikona kuluttua"\n/\\ expected = "2 viikon kuluttua"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoWeeksAhead = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 2, { addSuffix: true, comparison: 1 });\n  expected = "2 viikon kuluttua";\n};\n\nexport const oneWeekAhead = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 1, { addSuffix: true, comparison: 1 });\n  expected = "viikon kuluttua";\n};\n\nexport const futureWeekUsesGenitive = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/fi/_lib/formatDistance/index.ts b/pkgs/core/src/locale/fi/_lib/formatDistance/index.ts\nindex 9673fc2..c283a7d 100644\n--- a/pkgs/core/src/locale/fi/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/fi/_lib/formatDistance/index.ts\n@@ -23,7 +23,7 @@ function futureDays(text: string): string {\n }\n \n function futureWeeks(text: string): string {\n-  return text.replace(/(viikko|viikkoa)/, "viikon");\n+  return text.replace(/viikkoa?/, "viikon");\n }\n \n function futureMonths(text: string): string {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-frisian-over-two-years",
+    file: "pkgs/core/src/locale/fy/_lib/formatDistance/index.ts",
+    line: 80,
+    project: "date-fns",
+    title: "A West Frisian age label added an s to the year count",
+    summary:
+      '`fy.formatDistance("overXYears", 2)` returned `mear as 2s jier` instead of `mear as 2 jier`.',
+    example:
+      "A photo taken two and a half years ago falls in the [over N years interval](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L45-L47). The [locale API](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008) takes the number of units to display. [Unicode's West Frisian year patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/fy.xml#L7652-L7656) put a space between the number and `jier`. The formatter does that for one year but prints `2s` for two.",
+    cause:
+      "The plural `overXYears` template has a literal `s` immediately after the count placeholder. Substitution leaves it attached to the number. The patch removes that letter.",
+    action: "overTwoYears()",
+    observation: "result",
+    actual: "mear as 2s jier",
+    expected: "mear as 2 jier",
+    invariant: "yearCountIsPlain",
+    property:
+      "`overTwoYears` and `overOneYear` call the West Frisian locale formatter with counts 2 and 1. `yearCountIsPlain` requires the full label to contain the requested number followed by a space and `jier`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <overTwoYears>\n/\\ tested = TRUE\n/\\ result = "mear as 2s jier"\n/\\ expected = "mear as 2 jier"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const overTwoYears = () => {\n  tested = true;\n  result = formatDistance("overXYears", 2);\n  expected = "mear as 2 jier";\n};\n\nexport const overOneYear = () => {\n  tested = true;\n  result = formatDistance("overXYears", 1);\n  expected = "mear as 1 jier";\n};\n\nexport const yearCountIsPlain = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/fy/_lib/formatDistance/index.ts b/pkgs/core/src/locale/fy/_lib/formatDistance/index.ts\nindex 4121b8b..9ce2f8b 100644\n--- a/pkgs/core/src/locale/fy/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/fy/_lib/formatDistance/index.ts\n@@ -77,7 +77,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   overXYears: {\n     one: "mear as 1 jier",\n-    other: "mear as {{count}}s jier",\n+    other: "mear as {{count}} jier",\n   },\n \n   almostXYears: {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/gd/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-gaelic-about-two-hours",
+    file: "pkgs/core/src/locale/gd/_lib/formatDistance/index.ts",
+    line: 41,
+    project: "date-fns",
+    title: "Scottish Gaelic lost the two-hour form when the wait was approximate",
+    summary:
+      '`gd.formatDistance("aboutXHours", 2)` returned `"mu 2 uairean de thìde"` instead of `"mu 2 uair de thìde"`.',
+    example:
+      'A two-hour wait reaches [aboutXHours](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L162-L166) in ordinary distance formatting. The [Gaelic correction reported in issue 1913](https://github.com/date-fns/date-fns/issues/1913) and the [two-hour duration snapshot](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/gd/snapshot.md#L528) use `2 uair de thìde`. [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/gd.html#2f8eb45fe80b0f8) likewise uses `uair` for two. Adding `mu` for "about" should keep that counted form.',
+    cause:
+      "The locale checks for special entries at two and twenty. The exact hour table defines both, but the approximate hour table omits them and falls back to uairean. The patch adds the two missing entries using the exact hour forms with mu.",
+    action: "approximateHours()",
+    observation: "result",
+    actual: "109,117,32,50,32,117,97,105,114,101,97,110,32,100,101,32,116,104,236,100,101",
+    expected: "109,117,32,50,32,117,97,105,114,32,100,101,32,116,104,236,100,101",
+    invariant: "twoHourFormMatches",
+    property:
+      "`approximateHours` and `exactHours` request a two-hour label with and without the approximation. `twoHourFormMatches` compares each complete label with its expected text. Both strings are stored as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <approximateHours>\n/\\ tested = TRUE\n/\\ result = "109,117,32,50,32,117,97,105,114,101,97,110,32,100,101,32,116,104,236,100,101"\n/\\ expected = "109,117,32,50,32,117,97,105,114,32,100,101,32,116,104,236,100,101"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const approximateHours = () => {\n  tested = true;\n  result = formatDistance("aboutXHours", 2).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "109,117,32,50,32,117,97,105,114,32,100,101,32,116,104,236,100,101";\n};\n\nexport const exactHours = () => {\n  tested = true;\n  result = formatDistance("xHours", 2).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,117,97,105,114,32,100,101,32,116,104,236,100,101";\n};\n\nexport const twoHourFormMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/gd/_lib/formatDistance/index.ts b/pkgs/core/src/locale/gd/_lib/formatDistance/index.ts\nindex 201d958..3492d38 100644\n--- a/pkgs/core/src/locale/gd/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/gd/_lib/formatDistance/index.ts\n@@ -38,6 +38,8 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   aboutXHours: {\n     one: "mu uair de thìde",\n+    two: "mu 2 uair de thìde",\n+    twenty: "mu 20 uair de thìde",\n     other: "mu {{count}} uairean de thìde",\n   },\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ka/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-georgian-weeks-ago",
+    file: "pkgs/core/src/locale/ka/_lib/formatDistance/index.ts",
+    line: 65,
+    project: "date-fns",
+    title: "The Georgian label for two weeks ago repeated the week word",
+    summary:
+      '`ka.formatDistance("xWeeks", 2, { addSuffix: true, comparison: -1 })` returned `"2 კვირას კვირა"` instead of `"2 კვირის წინ"`.',
+    example:
+      "An activity feed asks for the age of a post in weeks. The [locale interface](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) uses a comparison of −1 with addSuffix for elapsed time and [supports xWeeks](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L99-L115). [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/ka.html#67f8aae12bf2f9ea) gives `{0} კვირის წინ` for weeks ago. The displayed phrase lacks `წინ`, the word that marks the past.",
+    cause:
+      "The past xWeeks template places two forms of the week word together. The patch replaces that phrase with the Georgian genitive followed by წინ. The future and standalone templates stay unchanged.",
+    action: "weeksAgo()",
+    observation: "result",
+    actual: "50,32,4313,4309,4312,4320,4304,4321,32,4313,4309,4312,4320,4304",
+    expected: "50,32,4313,4309,4312,4320,4312,4321,32,4332,4312,4316",
+    invariant: "weekPhraseMatchesDirection",
+    property:
+      "`weeksAgo` and `weeksAhead` request the past and future forms of the same two-week interval. `weekPhraseMatchesDirection` compares each complete label with its expected text. Both strings are stored as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <weeksAgo>\n/\\ tested = TRUE\n/\\ result = "50,32,4313,4309,4312,4320,4304,4321,32,4313,4309,4312,4320,4304"\n/\\ expected = "50,32,4313,4309,4312,4320,4312,4321,32,4332,4312,4316"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const weeksAgo = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 2, { addSuffix: true, comparison: -1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,4313,4309,4312,4320,4312,4321,32,4332,4312,4316";\n};\n\nexport const weeksAhead = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,4313,4309,4312,4320,4304,4328,4312";\n};\n\nexport const weekPhraseMatchesDirection = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ka/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ka/_lib/formatDistance/index.ts\nindex dc1384a..d59884d 100644\n--- a/pkgs/core/src/locale/ka/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ka/_lib/formatDistance/index.ts\n@@ -62,7 +62,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   },\n \n   xWeeks: {\n-    past: "{{count}} კვირას კვირა",\n+    past: "{{count}} კვირის წინ",\n     present: "{{count}} კვირა",\n     future: "{{count}} კვირაში",\n   },\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/he/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-hebrew-zero-days",
+    file: "pkgs/core/src/locale/he/_lib/formatDistance/index.ts",
+    line: 107,
+    project: "date-fns",
+    title: "Hebrew described a wait of zero days as the day after tomorrow",
+    summary:
+      '`he.formatDistance("xDays", 0, { addSuffix: true, comparison: 1 })` returned `"מחרתיים"` instead of `"בעוד 0 ימים"`.',
+    example:
+      "A reminder due in one hour rounds to zero days when the caller forces the day unit. [Strict day formatting](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistanceStrict/index.ts#L196-L200) sends that rounded count to the [locale function](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66). The [Hebrew CLDR table](https://www.unicode.org/cldr/charts/48/summary/he.html#77fb211a314469b1) reserves `מחרתיים` for two days ahead. Its numeric future pattern gives `בעוד 0 ימים` for zero.",
+    cause:
+      "With addSuffix enabled, the formatter uses the special day names for any count at most two. Zero falls through to the two-day name. The patch reserves those names for exactly one or two days and lets zero take the ordinary numeric path.",
+    action: "zeroDays()",
+    observation: "result",
+    actual: "1502,1495,1512,1514,1497,1497,1501",
+    expected: "1489,1506,1493,1491,32,48,32,1497,1502,1497,1501",
+    invariant: "futureDayCountMatches",
+    property:
+      "`zeroDays` and `twoDays` request future labels for the rounded count and the two-day control. `futureDayCountMatches` compares each complete label with its expected text. Both strings are stored as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroDays>\n/\\ tested = TRUE\n/\\ result = "1502,1495,1512,1514,1497,1497,1501"\n/\\ expected = "1489,1506,1493,1491,32,48,32,1497,1502,1497,1501"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 0, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1489,1506,1493,1491,32,48,32,1497,1502,1497,1501";\n};\n\nexport const twoDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1502,1495,1512,1514,1497,1497,1501";\n};\n\nexport const futureDayCountMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/he/_lib/formatDistance/index.ts b/pkgs/core/src/locale/he/_lib/formatDistance/index.ts\nindex 35b271c..718b346 100644\n--- a/pkgs/core/src/locale/he/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/he/_lib/formatDistance/index.ts\n@@ -104,7 +104,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   // Return word instead of `in one day` or `one day ago`\n-  if (token === "xDays" && options?.addSuffix && count <= 2) {\n+  if (token === "xDays" && options?.addSuffix && (count === 1 || count === 2)) {\n     if (options.comparison && options.comparison > 0) {\n       return count === 1 ? "מחר" : "מחרתיים";\n     }\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/lv/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-latvian-almost-three-years",
+    file: "pkgs/core/src/locale/lv/_lib/formatDistance/index.ts",
+    line: 163,
+    project: "date-fns",
+    title: "Latvian described almost three years as more than three years",
+    summary:
+      '`lv.formatDistance("almostXYears", 3)` returned `"vairāk nekā 3 gadi"` instead of `"gandrīz 3 gadi"`.',
+    example:
+      "A service record spanning two years and eleven months is still short of its third anniversary. The [distance table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L42-L47) and [upstream example](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/test.ts#L162-L168) call this almost three years. In Latvian, [gandrīz](https://tezaurs.lv/gandr%C4%ABz%3A1) means almost. [Vairāk nekā](https://dict.lv/word/nek%C4%81?lang=en) puts the duration above the threshold.",
+    cause:
+      "The plural template for almostXYears repeats the wording for overXYears. The patch uses the same adverb as the singular almostXYears entry and keeps the existing year endings.",
+    action: "almostThreeYears()",
+    observation: "result",
+    actual: "118,97,105,114,257,107,32,110,101,107,257,32,51,32,103,97,100,105",
+    expected: "103,97,110,100,114,299,122,32,51,32,103,97,100,105",
+    invariant: "anniversarySideMatches",
+    property:
+      "`almostThreeYears` and `overThreeYears` request labels on opposite sides of the third anniversary. `anniversarySideMatches` compares each complete label with its expected text. Both strings are stored as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <almostThreeYears>\n/\\ tested = TRUE\n/\\ result = "118,97,105,114,257,107,32,110,101,107,257,32,51,32,103,97,100,105"\n/\\ expected = "103,97,110,100,114,299,122,32,51,32,103,97,100,105"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const almostThreeYears = () => {\n  tested = true;\n  result = formatDistance("almostXYears", 3).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "103,97,110,100,114,299,122,32,51,32,103,97,100,105";\n};\n\nexport const overThreeYears = () => {\n  tested = true;\n  result = formatDistance("overXYears", 3).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "118,97,105,114,257,107,32,110,101,107,257,32,51,32,103,97,100,105";\n};\n\nexport const anniversarySideMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/lv/_lib/formatDistance/index.ts b/pkgs/core/src/locale/lv/_lib/formatDistance/index.ts\nindex bf65936..9e1bc0e 100644\n--- a/pkgs/core/src/locale/lv/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/lv/_lib/formatDistance/index.ts\n@@ -160,7 +160,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   almostXYears: buildLocalizeTokenFn({\n     one: ["gandrīz 1 {{time}}", "gads", "gada"],\n-    other: ["vairāk nekā {{count}} {{time}}", "gads", "gadi", "gada", "gadiem"],\n+    other: ["gandrīz {{count}} {{time}}", "gads", "gadi", "gada", "gadiem"],\n   }),\n };\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-maltese-twelve-years",
+    file: "pkgs/core/src/locale/mt/_lib/formatDistance/index.ts",
+    line: 78,
+    project: "date-fns",
+    title: "A Maltese anniversary label used the six-year plural for twelve years",
+    summary:
+      '`mt.formatDistance("xYears", 12, { addSuffix: true, comparison: -1 })` returned `"12 snin ilu"` instead of `"12-il sena ilu"`.',
+    example:
+      "A Maltese account history shows how long ago someone joined. The [locale API](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L55) uses [comparison -1 with a suffix](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L60-L66) for past events. [Unicode CLDR plural rules](https://github.com/unicode-org/cldr/blob/release-48/common/supplemental/plurals.xml#L209-L215) put six in the few category and twelve in many. The [Maltese past-year patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/mt.xml#L1570-L1576) distinguish `6 snin ilu` from `12-il sena ilu`. The formatter kept the first pattern for both.",
+    cause:
+      "All four year templates had dedicated forms for one and two but used `snin` for every other count. The patch adds the few and many forms to the year templates. It selects `snin` for zero or final digit pairs 03 through 10, `-il sena` for 11 through 19 and `sena` for the remaining plural counts.",
+    action: "twelveYearsAgo()",
+    observation: "result",
+    actual: "12 snin ilu",
+    expected: "12-il sena ilu",
+    invariant: "pastYearsUseTheRightForm",
+    property:
+      "`twelveYearsAgo` and `sixYearsAgo` call the Maltese formatter with the past suffix. `pastYearsUseTheRightForm` checks the full label for each count against its CLDR pattern.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveYearsAgo>\n/\\ tested = TRUE\n/\\ result = "12 snin ilu"\n/\\ expected = "12-il sena ilu"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twelveYearsAgo = () => {\n  tested = true;\n  result = formatDistance("xYears", 12, { addSuffix: true, comparison: -1 });\n  expected = "12-il sena ilu";\n};\n\nexport const sixYearsAgo = () => {\n  tested = true;\n  result = formatDistance("xYears", 6, { addSuffix: true, comparison: -1 });\n  expected = "6 snin ilu";\n};\n\nexport const pastYearsUseTheRightForm = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/mt/_lib/formatDistance/index.ts b/pkgs/core/src/locale/mt/_lib/formatDistance/index.ts\nindex 5bd3a65..5ea7663 100644\n--- a/pkgs/core/src/locale/mt/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/mt/_lib/formatDistance/index.ts\n@@ -5,6 +5,8 @@ type FormatDistanceTokenValue =\n   | {\n       one: string;\n       two?: string;\n+      few?: string;\n+      many?: string;\n       other: string;\n     };\n \n@@ -69,25 +71,33 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   aboutXYears: {\n     one: "madwar sena",\n     two: "madwar sentejn",\n-    other: "madwar {{count}} snin",\n+    few: "madwar {{count}} snin",\n+    many: "madwar {{count}}-il sena",\n+    other: "madwar {{count}} sena",\n   },\n \n   xYears: {\n     one: "sena",\n     two: "sentejn",\n-    other: "{{count}} snin",\n+    few: "{{count}} snin",\n+    many: "{{count}}-il sena",\n+    other: "{{count}} sena",\n   },\n \n   overXYears: {\n     one: "aktar minn sena",\n     two: "aktar minn sentejn",\n-    other: "aktar minn {{count}} snin",\n+    few: "aktar minn {{count}} snin",\n+    many: "aktar minn {{count}}-il sena",\n+    other: "aktar minn {{count}} sena",\n   },\n \n   almostXYears: {\n     one: "kważi sena",\n     two: "kważi sentejn",\n-    other: "kważi {{count}} snin",\n+    few: "kważi {{count}} snin",\n+    many: "kważi {{count}}-il sena",\n+    other: "kważi {{count}} sena",\n   },\n };\n \n@@ -102,7 +112,16 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   } else if (count === 2 && tokenValue.two) {\n     result = tokenValue.two;\n   } else {\n-    result = tokenValue.other.replace("{{count}}", String(count));\n+    let template = tokenValue.other;\n+    if (tokenValue.few && tokenValue.many && Number.isInteger(count)) {\n+      const lastTwo = Math.abs(count) % 100;\n+      if (count === 0 || (lastTwo >= 3 && lastTwo <= 10)) {\n+        template = tokenValue.few;\n+      } else if (lastTwo >= 11 && lastTwo <= 19) {\n+        template = tokenValue.many;\n+      }\n+    }\n+    result = template.replace("{{count}}", String(count));\n   }\n \n   if (options?.addSuffix) {\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/se/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-northern-sami-minute-bound",
+    file: "pkgs/core/src/locale/se/_lib/formatDistance/index.ts",
+    line: 24,
+    project: "date-fns",
+    title: "The Northern Sámi formatter cut the one-minute limit in half",
+    summary:
+      '`se.formatDistance("lessThanXMinutes", 1)` returned `unnit go bealle minuhta`, less than half a minute. It should say `unnit go ovtta minuhta`, less than one minute.',
+    example:
+      'A 45-second wait exceeds half a minute. With seconds enabled the [distance table](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L49-L57) calls for "less than a minute" and [passes a count of one](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDistance/index.ts#L139-L143). The [locale](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/se/_lib/formatDistance/index.ts#L10-L26) uses `bealle minuhta` for half a minute and `ovtta` for one in the parallel seconds phrase. [UN Association of Norway teaching material](https://fn.no/assets/images/Sami/Undervisningshefter/Guoddeva%C5%A1vuohta-undervisningshefte-barneskole-h%C3%B8y-oppl%C3%B8sning.pdf#page=16) uses `ovtta minuhta` for one minute.',
+    cause:
+      "The singular less-than template repeats the half-minute label after `unnit go`. The patch changes the quantity word to `ovtta`, leaving the separate half-minute token intact.",
+    action: "underOneMinute()",
+    observation: "result",
+    actual: "unnit go bealle minuhta",
+    expected: "unnit go ovtta minuhta",
+    invariant: "minuteBoundMatches",
+    property:
+      "`underOneMinute` asks for the one-minute upper limit. `halfMinute` asks for the separate half-minute label. `minuteBoundMatches` checks the phrase for each token.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <underOneMinute>\n/\\ tested = TRUE\n/\\ result = "unnit go bealle minuhta"\n/\\ expected = "unnit go ovtta minuhta"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const underOneMinute = () => {\n  tested = true;\n  result = formatDistance("lessThanXMinutes", 1);\n  expected = "unnit go ovtta minuhta";\n};\n\nexport const halfMinute = () => {\n  tested = true;\n  result = formatDistance("halfAMinute", 0);\n  expected = "bealle minuhta";\n};\n\nexport const minuteBoundMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/se/_lib/formatDistance/index.ts b/pkgs/core/src/locale/se/_lib/formatDistance/index.ts\nindex 5134ddc..e14331d 100644\n--- a/pkgs/core/src/locale/se/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/se/_lib/formatDistance/index.ts\n@@ -21,7 +21,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   halfAMinute: "bealle minuhta",\n \n   lessThanXMinutes: {\n-    one: "unnit go bealle minuhta",\n+    one: "unnit go ovtta minuhta",\n     other: "unnit go {{count}} minuhta",\n   },\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    version: "4.4.0",
+    slug: "date-fns-nynorsk-negative-hours",
+    file: "pkgs/core/src/locale/nn/_lib/formatDistance/index.ts",
+    line: 116,
+    project: "date-fns",
+    title: "A Nynorsk duration displayed undefined in place of a negative hour count",
+    summary:
+      '`nn.formatDistance("xHours", -11)` returned `"undefined timar"` instead of `"-11 timar"`. The same text appeared in `formatDuration({ hours: -11 }, { locale: nn })`.',
+    example:
+      "A shift moved eleven hours earlier. The [interval tests](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/intervalToDuration/test.ts#L238-L246) include a duration with `hours: -11`. [formatDuration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDuration/index.ts#L100-L108) passes that number straight to the [locale formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L1002-L1008). The [Nynorsk hours pattern](https://github.com/unicode-org/cldr/blob/release-48/common/main/nn.xml#L8143-L8150) places the count before `timar`. A [proposal to remove spelled-out numbers](https://github.com/date-fns/date-fns/pull/3824) addressed a different concern. The fix keeps `elleve timar` for positive eleven.",
+    cause:
+      "When filling the plural template, the formatter used counts below 13 as indices into a list of number words from zero to twelve. The lookup for -11 returned undefined, which the string replacement inserted as text. The patch uses the numeric string whenever the list has no entry.",
+    action: "earlierShift()",
+    observation: "result",
+    actual: "undefined timar",
+    expected: "-11 timar",
+    invariant: "hoursKeepTheirCount",
+    property:
+      "`earlierShift` and `laterShift` call the Nynorsk formatter for -11 and 11 hours. `hoursKeepTheirCount` requires the signed numeric label for -11 and the existing word for 11.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <earlierShift>\n/\\ tested = TRUE\n/\\ result = "undefined timar"\n/\\ expected = "-11 timar"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const earlierShift = () => {\n  tested = true;\n  result = formatDistance("xHours", -11);\n  expected = "-11 timar";\n};\n\nexport const laterShift = () => {\n  tested = true;\n  result = formatDistance("xHours", 11);\n  expected = "elleve timar";\n};\n\nexport const hoursKeepTheirCount = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/nn/_lib/formatDistance/index.ts b/pkgs/core/src/locale/nn/_lib/formatDistance/index.ts\nindex b9977d5..d6fd659 100644\n--- a/pkgs/core/src/locale/nn/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/nn/_lib/formatDistance/index.ts\n@@ -113,7 +113,7 @@ export const formatDistance: FormatDistanceFn = (token, count, options) => {\n   } else {\n     result = tokenValue.other.replace(\n       "{{count}}",\n-      count < 13 ? wordMapping[count] : String(count),\n+      wordMapping[count] ?? String(count),\n     );\n   }\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/sr/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-serbian-standalone-week",
+    file: "pkgs/core/src/locale/sr/_lib/formatDistance/index.ts",
+    line: 100,
+    project: "date-fns",
+    title: "The Serbian one-week duration used the ending for a future reminder",
+    summary: '`sr.formatDistance("xWeeks", 1)` returned `1 недељу` instead of `1 недеља`.',
+    example:
+      "A subscription table lists the duration of a trial. [formatDuration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDuration/index.ts#L100-L108) asks for a standalone unit. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/sr.xml#L8911-L8918) gives `недеља` for one week and `недељу` in the accusative, as in [the future phrase](https://github.com/unicode-org/cldr/blob/release-48/common/main/sr.xml#L2921-L2925) `за 1 недељу`. The published `formatDuration({ weeks: 1 }, { locale: sr })` used that accusative ending even without the preposition.",
+    cause:
+      "The Serbian `xWeeks.one` entry repeats the same accusative form in every grammatical context. The patch changes only the standalone entry to the nominative. The test covers the Cyrillic locale and leaves other cases and scripts alone.",
+    action: "trialLength()",
+    observation: "result",
+    actual: "49,32,1085,1077,1076,1077,1113,1091",
+    expected: "49,32,1085,1077,1076,1077,1113,1072",
+    invariant: "weekLabelMatchesContext",
+    property:
+      "`trialLength` asks for a standalone week and `trialReminder` asks for a week in the future. `weekLabelMatchesContext` checks the nominative in the first label and the accusative after `за` in the second. The model stores complete strings as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <trialLength>\n/\\ tested = TRUE\n/\\ result = "49,32,1085,1077,1076,1077,1113,1091"\n/\\ expected = "49,32,1085,1077,1076,1077,1113,1072"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const trialLength = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 1).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "49,32,1085,1077,1076,1077,1113,1072";\n};\n\nexport const trialReminder = () => {\n  tested = true;\n  result = formatDistance("xWeeks", 1, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1079,1072,32,49,32,1085,1077,1076,1077,1113,1091";\n};\n\nexport const weekLabelMatchesContext = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/sr/_lib/formatDistance/index.ts b/pkgs/core/src/locale/sr/_lib/formatDistance/index.ts\nindex 1487c84..96ddb86 100644\n--- a/pkgs/core/src/locale/sr/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/sr/_lib/formatDistance/index.ts\n@@ -97,7 +97,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xWeeks: {\n     one: {\n-      standalone: "1 недељу",\n+      standalone: "1 недеља",\n       withPrepositionAgo: "1 недељу",\n       withPrepositionIn: "1 недељу",\n     },\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ta/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-tamil-approximate-hours-reversed",
+    file: "pkgs/core/src/locale/ta/_lib/formatDistance/index.ts",
+    line: 87,
+    project: "date-fns",
+    title: "Tamil reminders put future events in the past",
+    summary:
+      '`ta.formatDistance("aboutXHours", 2, { addSuffix: true, comparison: 1 })` returned `சுமார் 2 மணி நேரத்திற்கு முன்பு`, meaning about two hours ago. The future label is `சுமார் 2 மணி நேரத்தில்`.',
+    example:
+      "A meeting starts in about two hours. The [locale contract](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/types.ts#L41-L66) assigns 1 to future and -1 to past. [Unicode CLDR](https://github.com/unicode-org/cldr/blob/release-48/common/main/ta.xml#L3458-L3468) distinguishes the future hour ending from the past marker. The [Tamil formatter](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts#L79-L103) uses these directions correctly for exact hours and for about one hour, but reverses them for about two hours.",
+    cause:
+      "The plural `aboutXHours` entry stores the past phrase under `in` and the future phrase under `ago`. The patch swaps those two strings.",
+    action: "upcomingMeeting()",
+    observation: "result",
+    actual:
+      "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009",
+    expected:
+      "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021",
+    invariant: "hourDirectionMatches",
+    property:
+      "`upcomingMeeting` and `previousMeeting` ask for about two hours with opposite comparison signs. `hourDirectionMatches` checks the full Tamil phrase for the selected direction. The model stores complete strings as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <upcomingMeeting>\n/\\ tested = TRUE\n/\\ result = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009"\n/\\ expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const upcomingMeeting = () => {\n  tested = true;\n  result = formatDistance("aboutXHours", 2, { addSuffix: true, comparison: 1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2994,3021";\n};\n\nexport const previousMeeting = () => {\n  tested = true;\n  result = formatDistance("aboutXHours", 2, { addSuffix: true, comparison: -1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "2970,3009,2990,3006,2992,3021,32,50,32,2990,2979,3007,32,2984,3015,2992,2980,3021,2980,3007,2993,3021,2965,3009,32,2990,3009,2985,3021,2986,3009";\n};\n\nexport const hourDirectionMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\nindex 448eeb4..c45ff39 100644\n--- a/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ta/_lib/formatDistance/index.ts\n@@ -84,8 +84,8 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n     },\n     other: {\n       default: "சுமார் {{count}} மணி நேரம்",\n-      in: "சுமார் {{count}} மணி நேரத்திற்கு முன்பு",\n-      ago: "சுமார் {{count}} மணி நேரத்தில்",\n+      in: "சுமார் {{count}} மணி நேரத்தில்",\n+      ago: "சுமார் {{count}} மணி நேரத்திற்கு முன்பு",\n     },\n   },\n \n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/te/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-telugu-standalone-seconds",
+    file: "pkgs/core/src/locale/te/_lib/formatDistance/index.ts",
+    line: 30,
+    project: "date-fns",
+    title: "The Telugu formatter left plural seconds in a form that needs a following word",
+    summary:
+      '`te.formatDistance("xSeconds", 2)` returned `2 సెకన్ల`. The standalone duration is `2 సెకన్లు`.',
+    example:
+      "A timer shows a two-second interval on its own. [formatDuration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDuration/index.ts#L100-L108) requests the unit without a preposition. The [Telugu source](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/te/_lib/formatDistance/index.ts#L1-L13) cites Unicode CLDR and distinguishes standalone phrases from those used with a preposition. [CLDR's duration entry](https://github.com/unicode-org/cldr/blob/release-48/common/main/te.xml#L7487-L7492) gives `సెకన్లు` as the plural for seconds. The published `formatDuration({ seconds: 2 }, { locale: te })` showed the incomplete form.",
+    cause:
+      "Both plural entries for `xSeconds` contain `సెకన్ల`, the form used before words such as `క్రితం` (ago). The patch supplies the standalone plural only in the branch without a suffix.",
+    action: "elapsedSeconds()",
+    observation: "result",
+    actual: "50,32,3128,3142,3093,3112,3149,3122",
+    expected: "50,32,3128,3142,3093,3112,3149,3122,3137",
+    invariant: "secondsMatchContext",
+    property:
+      "`elapsedSeconds` requests a bare two-second label. `secondsAgo` requests the same count in the past. `secondsMatchContext` checks the complete standalone and relative phrases. The model stores complete strings as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <elapsedSeconds>\n/\\ tested = TRUE\n/\\ result = "50,32,3128,3142,3093,3112,3149,3122"\n/\\ expected = "50,32,3128,3142,3093,3112,3149,3122,3137"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const elapsedSeconds = () => {\n  tested = true;\n  result = formatDistance("xSeconds", 2).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,3128,3142,3093,3112,3149,3122,3137";\n};\n\nexport const secondsAgo = () => {\n  tested = true;\n  result = formatDistance("xSeconds", 2, { addSuffix: true, comparison: -1 }).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "50,32,3128,3142,3093,3112,3149,3122,32,3093,3149,3120,3135,3108,3074";\n};\n\nexport const secondsMatchContext = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/te/_lib/formatDistance/index.ts b/pkgs/core/src/locale/te/_lib/formatDistance/index.ts\nindex b7af6e4..2ce0e0a 100644\n--- a/pkgs/core/src/locale/te/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/te/_lib/formatDistance/index.ts\n@@ -27,7 +27,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n   xSeconds: {\n     standalone: {\n       one: "ఒక సెకను", // CLDR #1314\n-      other: "{{count}} సెకన్ల",\n+      other: "{{count}} సెకన్లు",\n     },\n     withPreposition: {\n       one: "ఒక సెకను",\n',
+  },
+  {
+    name: "date-fns",
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ug/_lib/formatDistance/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-uyghur-duration-count-placement",
+    file: "pkgs/core/src/locale/ug/_lib/formatDistance/index.ts",
+    line: 45,
+    project: "date-fns",
+    title: "Uyghur durations put each number after its unit",
+    summary:
+      '`ug.formatDistance("xDays", 3)` returned `كۈن 3` (day, then 3). The expected sequence is `3 كۈن` (3, then day).',
+    example:
+      "A delivery estimate is three days and seven hours. [formatDuration](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/formatDuration/index.ts#L100-L108) joins the unit labels in order. The published call `formatDuration({ days: 3, hours: 7 }, { locale: ug })` gave the sequence day, 3, hour, 7. That puts 3 immediately before the word for hour and leaves 7 at the end. [Unicode CLDR's Uyghur duration patterns](https://github.com/unicode-org/cldr/blob/release-48/common/main/ug.xml#L5128-L5162) put the numeral before each unit in logical string order. The [locale itself](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts#L38-L46) puts the word for one before day and hour.",
+    cause:
+      "The seven exact duration templates for counts other than one put the placeholder at the end. The patch moves the placeholder before the unit in those templates. It keeps the words, singular expressions and separate approximation templates unchanged.",
+    action: "deliveryDays()",
+    observation: "result",
+    actual: "1603,1736,1606,32,51",
+    expected: "51,32,1603,1736,1606",
+    invariant: "dayCountPrecedesUnit",
+    property:
+      "`deliveryDays` requests three days and `singleDay` requests one. `dayCountPrecedesUnit` checks that the quantity comes first in both strings. The model stores complete strings as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <deliveryDays>\n/\\ tested = TRUE\n/\\ result = "1603,1736,1606,32,51"\n/\\ expected = "51,32,1603,1736,1606"',
+    states: 3,
+    model:
+      'import { formatDistance } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const deliveryDays = () => {\n  tested = true;\n  result = formatDistance("xDays", 3).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "51,32,1603,1736,1606";\n};\n\nexport const singleDay = () => {\n  tested = true;\n  result = formatDistance("xDays", 1).split("").map((letter) => letter.charCodeAt(0)).join(",");\n  expected = "1576,1609,1585,32,1603,1736,1606";\n};\n\nexport const dayCountPrecedesUnit = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts b/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\nindex 31e3efa..ec95429 100644\n--- a/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\n+++ b/pkgs/core/src/locale/ug/_lib/formatDistance/index.ts\n@@ -15,7 +15,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xSeconds: {\n     one: "بىر سىكۇنت",\n-    other: "سىكۇنت {{count}}",\n+    other: "{{count}} سىكۇنت",\n   },\n \n   halfAMinute: "يىرىم مىنۇت",\n@@ -27,7 +27,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xMinutes: {\n     one: "بىر مىنۇت",\n-    other: "مىنۇت {{count}}",\n+    other: "{{count}} مىنۇت",\n   },\n \n   aboutXHours: {\n@@ -37,12 +37,12 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xHours: {\n     one: "بىر سائەت",\n-    other: "سائەت {{count}}",\n+    other: "{{count}} سائەت",\n   },\n \n   xDays: {\n     one: "بىر كۈن",\n-    other: "كۈن {{count}}",\n+    other: "{{count}} كۈن",\n   },\n \n   aboutXWeeks: {\n@@ -52,7 +52,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xWeeks: {\n     one: "بىرھەپتە",\n-    other: "ھەپتە {{count}}",\n+    other: "{{count}} ھەپتە",\n   },\n \n   aboutXMonths: {\n@@ -62,7 +62,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xMonths: {\n     one: "بىر ئاي",\n-    other: "ئاي {{count}}",\n+    other: "{{count}} ئاي",\n   },\n \n   aboutXYears: {\n@@ -72,7 +72,7 @@ const formatDistanceLocale: FormatDistanceLocale<FormatDistanceTokenValue> = {\n \n   xYears: {\n     one: "بىر يىل",\n-    other: "يىل {{count}}",\n+    other: "{{count}} يىل",\n   },\n \n   overXYears: {\n',
+  },
+  {
+    name: "@js-joda/core",
+    bundle: "browser",
+    entry: "packages/core/src/js-joda.js",
+    version: "6.3.2",
+    slug: "js-joda-core-local-time-adjustment",
+    file: "packages/core/src/LocalTime.js",
+    line: 1019,
+    project: "js-joda",
+    title: "Applying a new clock time to a UTC appointment threw a TypeError",
+    summary:
+      "`LocalTime.of(9, 30).adjustInto(LocalDateTime.of(2025, 7, 1, 8, 15).atZone(ZoneOffset.UTC))` threw `TypeError` instead of returning `2025-07-01T09:30Z`.",
+    example:
+      "A clinic moves an appointment from 08:15 to 09:30 UTC on July 1. The [time adjustment contract](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/src/LocalTime.js#L995-L1009) says that `time.adjustInto(appointment)` and `appointment.with(time)` are equivalent. Only the second worked. [Upstream PR #868](https://github.com/js-joda/js-joda/pull/868) reports the missing field.",
+    cause:
+      "`adjustInto` reads `NANO_OF_DAY` from `LocalTime`, which has no such field. The patch passes `ChronoField.NANO_OF_DAY` to the target with the new time in nanoseconds.",
+    action: "applyTime()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "2025-07-01T09:30Z",
+    invariant: "appointmentMoved",
+    property:
+      "`applyTime` adjusts the appointment directly and `useWith` applies the same change in reverse. `appointmentMoved` requires the new time on the original date. A thrown exception records its name.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <applyTime>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "2025-07-01T09:30Z"',
+    states: 2,
+    model:
+      'import { LocalTime, LocalDateTime, ZoneOffset } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const applyTime = () => {\n  tested = true;\n  expected = "2025-07-01T09:30Z";\n  try {\n    result = LocalTime.of(9, 30).adjustInto(LocalDateTime.of(2025, 7, 1, 8, 15).atZone(ZoneOffset.UTC)).toString();\n  } catch (error) {\n    result = error.name;\n  }\n};\n\nexport const useWith = () => {\n  tested = true;\n  expected = "2025-07-01T09:30Z";\n  result = LocalDateTime.of(2025, 7, 1, 8, 15).atZone(ZoneOffset.UTC).with(LocalTime.of(9, 30)).toString();\n};\n\nexport const appointmentMoved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/LocalTime.js b/packages/core/src/LocalTime.js\nindex d224433..c76f0d9 100644\n--- a/packages/core/src/LocalTime.js\n+++ b/packages/core/src/LocalTime.js\n@@ -1016,7 +1016,7 @@ export class LocalTime extends Temporal /** implements Temporal, TemporalAdjuste\n      * @throws {ArithmeticException} if numeric overflow occurs\n      */\n     adjustInto(temporal) {\n-        return temporal.with(LocalTime.NANO_OF_DAY, this.toNanoOfDay());\n+        return temporal.with(ChronoField.NANO_OF_DAY, this.toNanoOfDay());\n     }\n \n     /**\n",
+  },
+];
+
+const STUDIES_30: NpmStudy[] = [
+  {
+    name: "@arco-design/web-react",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "2.66.20",
+    slug: "arco-design-arabic-calendar-reversed-labels",
+    file: "components/locale/ar-EG.tsx",
+    line: 18,
+    project: "Arco Design",
+    title: "Arco's Arabic calendar labeled January as December and Monday as Friday",
+    summary:
+      "The Egyptian Arabic locale returned `ديسمبر` (December) for `Calendar.month.long.January` and `الجمعة` (Friday) for `Calendar.week.short.monday`. The labels should be `يناير` and `الاثنين`.",
+    example:
+      "For a shift starting Monday, January 1, 2024, the [Egyptian Arabic locale](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/site/docs/i18n.zh-CN.md#L26-L43) gives the wrong month and weekday. Arco uses [month keys in calendar order](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/year.tsx#L19-L37) to look up [month titles](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/year.tsx#L85-L97) and [weekday keys](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/week-list.tsx#L14-L28) to look up column labels. The [Unicode Arabic Gregorian calendar](https://www.unicode.org/cldr/charts/48/summary/ar.html) lists January as يناير and Monday as الاثنين. [PR 932](https://github.com/arco-design/arco-design/pull/932) added the locale. [Issue 940](https://github.com/arco-design/arco-design/issues/940) concerns text direction, which does not change the meaning of a month key.",
+    cause:
+      "Both widths of the month table run from December to January. Both weekday tables reverse Monday through Friday. The patch pairs each key with its Arabic name in the two tables shared by Calendar and DatePicker.",
+    action: "january()",
+    observation: "result",
+    actual: "1583 1610 1587 1605 1576 1585",
+    expected: "1610 1606 1575 1610 1585",
+    invariant: "calendarLabelMatchesKey",
+    property:
+      "The actions read January from Calendar, Monday from DatePicker and Saturday as an unchanged control. calendarLabelMatchesKey requires each result to name the requested month or weekday. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <january>\n/\\ tested = TRUE\n/\\ result = "1583 1610 1587 1605 1576 1585"\n/\\ expected = "1610 1606 1575 1610 1585"',
+    states: 4,
+    model:
+      'import locale from "./module.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const january = () => {\n  tested = true;\n  result = units(locale.Calendar.month.long.January);\n  expected = units("يناير");\n};\n\nexport const monday = () => {\n  tested = true;\n  result = units(locale.DatePicker.Calendar.week.short.monday);\n  expected = units("الاثنين");\n};\n\nexport const saturday = () => {\n  tested = true;\n  result = units(locale.Calendar.week.long.saturday);\n  expected = units("السبت");\n};\n\nexport const calendarLabelMatchesKey = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/ar-EG.tsx b/components/locale/ar-EG.tsx\nindex 7fdbbd7..e4d47fe 100644\n--- a/components/locale/ar-EG.tsx\n+++ b/components/locale/ar-EG.tsx\n@@ -15,52 +15,52 @@ const Calendar = {\n   },\n   month: {\n     long: {\n-      January: 'ديسمبر',\n-      February: 'نوفمبر',\n-      March: 'أكتوبر',\n-      April: 'سبتمبر',\n-      May: ' أغسطس',\n-      June: 'يوليه',\n-      July: 'يونيو',\n-      August: 'مايو',\n-      September: 'أبريل',\n-      October: 'مارس',\n-      November: 'فبراير',\n-      December: 'يناير',\n+      January: 'يناير',\n+      February: 'فبراير',\n+      March: 'مارس',\n+      April: 'أبريل',\n+      May: 'مايو',\n+      June: 'يونيو',\n+      July: 'يوليو',\n+      August: 'أغسطس',\n+      September: 'سبتمبر',\n+      October: 'أكتوبر',\n+      November: 'نوفمبر',\n+      December: 'ديسمبر',\n     },\n     short: {\n-      January: 'ديسمبر',\n-      February: 'نوفمبر',\n-      March: 'أكتوبر',\n-      April: 'سبتمبر',\n-      May: ' أغسطس',\n-      June: 'يوليه',\n-      July: 'يونيو',\n-      August: 'مايو',\n-      September: 'أبريل',\n-      October: 'مارس',\n-      November: 'فبراير',\n-      December: 'يناير',\n+      January: 'يناير',\n+      February: 'فبراير',\n+      March: 'مارس',\n+      April: 'أبريل',\n+      May: 'مايو',\n+      June: 'يونيو',\n+      July: 'يوليو',\n+      August: 'أغسطس',\n+      September: 'سبتمبر',\n+      October: 'أكتوبر',\n+      November: 'نوفمبر',\n+      December: 'ديسمبر',\n     },\n   },\n   week: {\n     long: {\n       self: 'أسبوع',\n-      monday: 'الجمعة',\n-      tuesday: 'الخميس',\n+      monday: 'الاثنين',\n+      tuesday: 'الثلاثاء',\n       wednesday: 'الأربعاء',\n-      thursday: 'الثلاثاء',\n-      friday: 'الإثنين',\n+      thursday: 'الخميس',\n+      friday: 'الجمعة',\n       saturday: 'السبت',\n       sunday: 'الأحد',\n     },\n     short: {\n       self: 'أسبوع',\n-      monday: 'الجمعة',\n-      tuesday: 'الخميس',\n+      monday: 'الاثنين',\n+      tuesday: 'الثلاثاء',\n       wednesday: 'الأربعاء',\n-      thursday: 'الثلاثاء',\n-      friday: 'الإثنين',\n+      thursday: 'الخميس',\n+      friday: 'الجمعة',\n       saturday: 'السبت',\n       sunday: 'الأحد',\n     },\n",
+  },
+  {
+    name: "@arco-design/web-react",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "2.66.20",
+    slug: "arco-design-indonesian-may-month-name",
+    file: "components/locale/id-ID.tsx",
+    line: 20,
+    project: "Arco Design",
+    title: 'Arco\'s Indonesian calendar called May "Mungkin"',
+    summary:
+      "In the Indonesian locale, `Calendar.month.long.May` and `DatePicker.Calendar.month.short.May` both returned `Mungkin`. The month is `Mei`.",
+    example:
+      "A user choosing May from a year view needs the month name Mei. Arco documents the [Indonesian locale](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/site/docs/i18n.en-US.md#L11-L35) and [imports it in the ConfigProvider example](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/ConfigProvider/__demo__/basic.md#L32). The calendar uses [May as the fifth month key](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/year.tsx#L19-L37) for [both panel and full titles](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Calendar/year.tsx#L85-L97). The [Unicode Indonesian Gregorian calendar](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/id/ca-gregorian.json) gives Mei for both the full and abbreviated names.",
+    cause:
+      'Both month tables use the translation of "may" as a possibility. Replacing the two values with `Mei` fixes the shared Calendar and DatePicker locale data.',
+    action: "mayTitle()",
+    observation: "result",
+    actual: "Mungkin",
+    expected: "Mei",
+    invariant: "calendarLabelMatchesKey",
+    property:
+      "mayTitle and mayPanel read the full and short names for May. aprilTitle reads a neighboring month as a control. calendarLabelMatchesKey requires each name to match the month key.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <mayTitle>\n/\\ tested = TRUE\n/\\ result = "Mungkin"\n/\\ expected = "Mei"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const mayTitle = () => {\n  tested = true;\n  result = locale.Calendar.month.long.May;\n  expected = "Mei";\n};\n\nexport const mayPanel = () => {\n  tested = true;\n  result = locale.DatePicker.Calendar.month.short.May;\n  expected = "Mei";\n};\n\nexport const aprilTitle = () => {\n  tested = true;\n  result = locale.Calendar.month.long.April;\n  expected = "April";\n};\n\nexport const calendarLabelMatchesKey = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/id-ID.tsx b/components/locale/id-ID.tsx\nindex fa25ead..58e01bf 100644\n--- a/components/locale/id-ID.tsx\n+++ b/components/locale/id-ID.tsx\n@@ -17,7 +17,7 @@ const Calendar = {\n       February: 'Februari',\n       March: 'Maret',\n       April: 'April',\n-      May: 'Mungkin',\n+      May: 'Mei',\n       June: 'Juni',\n       July: 'Juli',\n       August: 'Agustus',\n@@ -31,7 +31,7 @@ const Calendar = {\n       February: 'Feb',\n       March: 'Mar',\n       April: 'Apr',\n-      May: 'Mungkin',\n+      May: 'Mei',\n       June: 'Jun',\n       July: 'Jul',\n       August: 'Agu',\n",
+  },
+  {
+    name: "@arco-design/web-react",
+    dependencies: ["dayjs@1.11.23"],
+    bundle: "browser",
+    version: "2.66.20",
+    slug: "arco-design-vietnamese-page-jump-directions",
+    file: "components/locale/vi-VN.tsx",
+    line: 113,
+    project: "Arco Design",
+    title: "Arco's Vietnamese pagination labels reversed the jump directions",
+    summary:
+      'In the Vietnamese locale, `Pagination.nextSomePages.replace("{0}", "5")` returned `Quay lại 5 trang` (go back five pages). The forward label should be `Chuyển tiếp 5 trang`.',
+    example:
+      "On page 12 of 30, the [default five-page jump](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Pagination/pagination.tsx#L258-L273) goes forward to page 17. The [Vietnamese locale](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/site/docs/i18n.en-US.md#L26-L42), added in [PR 824](https://github.com/arco-design/arco-design/pull/824), supplies the opposite direction for the [accessible label](https://github.com/arco-design/arco-design/blob/f8cc4be8ad838902f14df4ca53892dcaf0343068/components/Pagination/page-item.tsx#L135-L152). Apple's [Vietnamese navigation guide](https://support.apple.com/vi-vn/guide/ipod-touch/iph1fbef4daa/ios) names the first two controls Quay lại and Chuyển tiếp. The [English guide](https://support.apple.com/guide/ipod-touch/iph1fbef4daa/ios) identifies those same controls as Back and Forward.",
+    cause:
+      "The Vietnamese strings for previous and next page groups were swapped. The patch exchanges the two templates, keeping the page count placeholder and the single-page labels intact.",
+    action: "forwardFive()",
+    observation: "result",
+    actual: "81 117 97 121 32 108 7841 105 32 53 32 116 114 97 110 103",
+    expected: "67 104 117 121 7875 110 32 116 105 7871 112 32 53 32 116 114 97 110 103",
+    invariant: "labelMatchesDirection",
+    property:
+      "forwardFive and backFive fill the exported templates with the same count. nextPage reads the unchanged single-page control. labelMatchesDirection checks that each label names the intended direction. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <forwardFive>\n/\\ tested = TRUE\n/\\ result = "81 117 97 121 32 108 7841 105 32 53 32 116 114 97 110 103"\n/\\ expected = "67 104 117 121 7875 110 32 116 105 7871 112 32 53 32 116 114 97 110 103"',
+    states: 4,
+    model:
+      'import locale from "./module.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const forwardFive = () => {\n  tested = true;\n  result = units(locale.Pagination.nextSomePages.replace("{0}", "5"));\n  expected = units("Chuyển tiếp 5 trang");\n};\n\nexport const backFive = () => {\n  tested = true;\n  result = units(locale.Pagination.prevSomePages.replace("{0}", "5"));\n  expected = units("Quay lại 5 trang");\n};\n\nexport const nextPage = () => {\n  tested = true;\n  result = units(locale.Pagination.next);\n  expected = units("Trang tiếp theo");\n};\n\nexport const labelMatchesDirection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/vi-VN.tsx b/components/locale/vi-VN.tsx\nindex afc7de4..3218451 100644\n--- a/components/locale/vi-VN.tsx\n+++ b/components/locale/vi-VN.tsx\n@@ -110,8 +110,8 @@ export default {\n     prev: 'Trang trước',\n     next: 'Trang tiếp theo',\n     currentPage: 'Trang {0}',\n-    prevSomePages: 'Chuyển tiếp {0} trang',\n-    nextSomePages: 'Quay lại {0} trang',\n+    prevSomePages: 'Quay lại {0} trang',\n+    nextSomePages: 'Chuyển tiếp {0} trang',\n     pageSize: 'Số trang',\n   },\n   Popconfirm: {\n",
+  },
+  {
+    name: "@blueprintjs/datetime",
+    dependencies: ["date-fns@2.30.0", "@blueprintjs/core@6.25.1"],
+    bundle: "browser",
+    version: "6.3.8",
+    slug: "blueprint-range-reported-empty-endpoint",
+    file: "packages/datetime/src/common/dateRangeSelectionStrategy.ts",
+    line: 134,
+    project: "Blueprint",
+    title: "Blueprint reported the wrong endpoint when a click cleared a partial date range",
+    summary:
+      'With `d = new Date(2015, 0, 10)`, `DateRangeSelectionStrategy.getNextState([d, null], d, false).boundary` returned `"end"`. Only the start changed.',
+    example:
+      "A traveler clicks their selected departure date again before choosing a return date. The [selection contract](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/common/dateRangeSelectionStrategy.ts#L22-L47) identifies the endpoint modified by the click. The [picker test](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/components/date-range-picker/dateRangePicker.test.tsx#L1153-L1159) confirms the selection clears. The strategy returned two empty dates but said the return date changed. The [selection refactor](https://github.com/palantir/blueprint/pull/880) introduced this boundary result for the hover callback.",
+    cause:
+      "With only a start selected, the default strategy always reported the end. With only an end, it always reported the start. That assumes the click completes the pair. The patch checks whether the pair was cleared and in that case reports the previously selected endpoint.",
+    action: "clearDeparture()",
+    observation: "result",
+    actual: "end",
+    expected: "start",
+    invariant: "namesChangedEndpoint",
+    property:
+      "`clearDeparture` clicks the existing start with single-day ranges disabled. `completeTrip` clicks a later return date. `namesChangedEndpoint` requires the strategy to report the start for the first action and the end for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clearDeparture>\n/\\ tested = TRUE\n/\\ result = "end"\n/\\ expected = "start"',
+    states: 3,
+    model:
+      'import { DateRangeSelectionStrategy } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst click = (day: number) => {\n  const start = new Date(2015, 0, 10);\n  return DateRangeSelectionStrategy.getNextState([start, null], new Date(2015, 0, day), false).boundary;\n};\n\nexport const clearDeparture = () => {\n  tested = true;\n  result = click(10);\n  expected = "start";\n};\n\nexport const completeTrip = () => {\n  tested = true;\n  result = click(14);\n  expected = "end";\n};\n\nexport const namesChangedEndpoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/datetime/src/common/dateRangeSelectionStrategy.ts b/packages/datetime/src/common/dateRangeSelectionStrategy.ts\nindex 15d8c7b..2ae53dc 100644\n--- a/packages/datetime/src/common/dateRangeSelectionStrategy.ts\n+++ b/packages/datetime/src/common/dateRangeSelectionStrategy.ts\n@@ -131,9 +131,10 @@ export class DateRangeSelectionStrategy {\n             nextDateRange = [day, null];\n         } else if (start != null && end == null) {\n             nextDateRange = this.createRange(day, start, allowSingleDayRange);\n-            nextBoundary = Boundary.END;\n+            nextBoundary = nextDateRange[1] == null ? Boundary.START : Boundary.END;\n         } else if (start == null && end != null) {\n             nextDateRange = this.createRange(day, end, allowSingleDayRange);\n+            nextBoundary = nextDateRange[0] == null ? Boundary.END : Boundary.START;\n         } else {\n             const isStart = start != null && isSameDay(start, day);\n             const isEnd = end != null && isSameDay(end, day);\n",
+  },
+  {
+    name: "@blueprintjs/datetime",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "6.3.8",
+    slug: "blueprint-time-range-equal-bounds",
+    file: "packages/datetime/src/common/dateUtils.ts",
+    line: 134,
+    project: "Blueprint",
+    title: "Blueprint counted every time as in range when both limits were equal",
+    summary:
+      "With `at(h) = new Date(2025, 0, 1, h)`, `DateUtils.isTimeInRange(at(10), at(9), at(9))` returned `true`. Only 09:00 falls in this range.",
+    example:
+      "A calendar offers a single departure at 09:00. The [time picker contract](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/common/timePickerProps.ts#L96-L112) says equal limits restrict the range to that one time. Blueprint [uses the public DateUtils function](https://github.com/palantir/blueprint/blob/c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987/packages/datetime/src/components/time-picker/timePicker.tsx#L322-L338) to check the new time. It counted 10:00 as inside the same range. The [original feature request](https://github.com/palantir/blueprint/issues/1220) concerned the addition of time bounds.",
+    cause:
+      "The overnight branch ran whenever the upper limit was earlier than or equal to the lower limit. With equal limits every time is either at least that late or at most that late. The patch uses the overnight branch only when the upper limit is strictly earlier.",
+    action: "oneHourLater()",
+    observation: "result",
+    actual: true,
+    expected: false,
+    invariant: "matchesSingleTime",
+    property:
+      "`oneHourLater` and `atDeparture` query the same single-time range at 10:00 and 09:00. `matchesSingleTime` requires membership only at 09:00.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = FALSE\n/\\ expected = FALSE\n\nState 2: <oneHourLater>\n/\\ tested = TRUE\n/\\ result = TRUE\n/\\ expected = FALSE",
+    states: 3,
+    model:
+      'import { isTimeInRange } from "./module.js";\n\nlet tested = false;\nlet result = false;\nlet expected = false;\n\nconst at = (hour: number) => new Date(2025, 0, 1, hour);\n\nexport const oneHourLater = () => {\n  tested = true;\n  result = isTimeInRange(at(10), at(9), at(9));\n  expected = false;\n};\n\nexport const atDeparture = () => {\n  tested = true;\n  result = isTimeInRange(at(9), at(9), at(9));\n  expected = true;\n};\n\nexport const matchesSingleTime = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/datetime/src/common/dateUtils.ts b/packages/datetime/src/common/dateUtils.ts\nindex 7a7f389..fe2b54f 100644\n--- a/packages/datetime/src/common/dateUtils.ts\n+++ b/packages/datetime/src/common/dateUtils.ts\n@@ -131,7 +131,7 @@ export function isTimeInRange(date: Date, minDate: Date, maxDate: Date): boolean\n     const isTimeGreaterThanMinTime = isTimeEqualOrGreaterThan(time, minTime);\n     const isTimeSmallerThanMaxTime = isTimeEqualOrSmallerThan(time, maxTime);\n \n-    if (isTimeEqualOrSmallerThan(maxTime, minTime)) {\n+    if (maxTime.getTime() < minTime.getTime()) {\n         return isTimeGreaterThanMinTime || isTimeSmallerThanMaxTime;\n     }\n \n",
+  },
+  {
+    name: "@marceloterreiro/flash-calendar",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "flash-calendar-short-year-date-id",
+    file: "packages/flash-calendar/src/helpers/dates.ts",
+    line: 14,
+    project: "Flash Calendar",
+    title: "Flash Calendar left leading zeros off the year in date IDs",
+    summary: '`toDateId(new Date(999, 11, 31))` returned `"999-12-31"` instead of `"0999-12-31"`.',
+    example:
+      "A historical calendar indexes entries by [Flash Calendar date ID](https://github.com/MarceloPrado/flash-calendar/blob/d15d0e53aaaeb85afff414440d68c09aaca0b200/apps/docs/docs/fundamentals/tips-and-tricks.mdx#L18-L29). Its documented `YYYY-MM-DD` format puts dates in chronological order when sorted as strings. The ID for December 31 of year 999 sorted after January 1 of year 1000 because the year used only three digits.",
+    cause:
+      "The formatter padded single-digit months and days but inserted the year as a number. The patch adds the missing leading zeros for nonnegative years below 1000.",
+    action: "lastDay()",
+    observation: "result",
+    actual: "999-12-31",
+    expected: "0999-12-31",
+    invariant: "hasFourDigitYear",
+    property:
+      "`lastDay` and `nextDay` format consecutive days across the year 1000 boundary. `hasFourDigitYear` checks the complete date ID for each day.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastDay>\n/\\ tested = TRUE\n/\\ result = "999-12-31"\n/\\ expected = "0999-12-31"',
+    states: 3,
+    model:
+      'import { toDateId } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastDay = () => {\n  tested = true;\n  result = toDateId(new Date(999, 11, 31));\n  expected = "0999-12-31";\n};\n\nexport const nextDay = () => {\n  tested = true;\n  result = toDateId(new Date(1000, 0, 1));\n  expected = "1000-01-01";\n};\n\nexport const hasFourDigitYear = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/flash-calendar/src/helpers/dates.ts b/packages/flash-calendar/src/helpers/dates.ts\nindex 785c7c5..433d720 100644\n--- a/packages/flash-calendar/src/helpers/dates.ts\n+++ b/packages/flash-calendar/src/helpers/dates.ts\n@@ -7,11 +7,11 @@ export function toDateId(date: Date) {\n   const month = date.getMonth() + 1; // getMonth() returns 0-11\n   const day = date.getDate();\n \n-  // Pad single digit month and day with leading zeros\n+  const yearFormatted = year >= 0 && year < 1000 ? ("000" + year).slice(-4) : year;\n   const monthFormatted = month < 10 ? `0${month}` : month;\n   const dayFormatted = day < 10 ? `0${day}` : day;\n \n-  return `${year}-${monthFormatted}-${dayFormatted}`;\n+  return `${yearFormatted}-${monthFormatted}-${dayFormatted}`;\n }\n \n /**\n',
+  },
+  {
+    name: "ng-zorro-antd",
+    version: "22.2.1",
+    slug: "ng-zorro-bangla-date-order",
+    file: "components/i18n/languages/bn_BD.ts",
+    line: 47,
+    project: "NG-ZORRO",
+    title: "Bangla date labels reversed day and month when the time was omitted",
+    summary:
+      "`transCompatFormat(bn_BD.DatePicker.lang.dateFormat)` returned `M/d/yyyy` instead of `d/M/yyyy`. The native adapter showed May 6 as `5/6/2026` without the time and `6/5/2026 12:34:56` with it.",
+    example:
+      "For a May 6 appointment, a [Bangla (Bangladesh) locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L80-L84) user could read `5/6/2026` as June 5. In [the month view of `nz-calendar`](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/calendar/calendar.component.ts#L61-L70), the [date cell title](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/lib/date-table.component.ts#L80-L89) uses this pattern because Calendar passes no format to the date table. DatePicker sets its own default format. [Unicode CLDR for Bangla](https://www.unicode.org/cldr/charts/48/summary/bn.html) gives day before month in the Gregorian short and yMd patterns. The [combined date and time pattern](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/bn_BD.ts#L46-L49) already follows that order. [PR #10026](https://github.com/NG-ZORRO/ng-zorro-antd/pull/10026) corrected a similar issue for Turkish.",
+    cause:
+      "The two date-only patterns start with `M/D` while their date and time counterparts start with `D/M`. The patch reorders just the date-only fields in DatePicker and Calendar, preserving the separators and unpadded numbers.",
+    action: "pickerDate()",
+    observation: "result",
+    actual: "M/d/yyyy",
+    expected: "d/M/yyyy",
+    invariant: "datesPutDayFirst",
+    property:
+      "`pickerDate` and `calendarDate` convert each date-only pattern with `transCompatFormat`. `pickerTime` converts the combined pattern as a control. `datesPutDayFirst` checks the exact output order with and without the time.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pickerDate>\n/\\ tested = TRUE\n/\\ result = "M/d/yyyy"\n/\\ expected = "d/M/yyyy"',
+    states: 3,
+    model:
+      'import locale from "./package/components/i18n/languages/bn_BD.ts";\nimport { transCompatFormat } from "./package/components/date-picker/lib/util.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pickerDate = () => {\n  tested = true;\n  result = transCompatFormat(locale.DatePicker.lang.dateFormat);\n  expected = "d/M/yyyy";\n};\n\nexport const calendarDate = () => {\n  tested = true;\n  result = transCompatFormat(locale.Calendar.lang.dateFormat);\n  expected = "d/M/yyyy";\n};\n\nexport const pickerTime = () => {\n  tested = true;\n  result = transCompatFormat(locale.DatePicker.lang.dateTimeFormat);\n  expected = "d/M/yyyy HH:mm:ss";\n};\n\nexport const datesPutDayFirst = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/i18n/languages/bn_BD.ts b/components/i18n/languages/bn_BD.ts\nindex 9de1bac..cabfb32 100644\n--- a/components/i18n/languages/bn_BD.ts\n+++ b/components/i18n/languages/bn_BD.ts\n@@ -44,7 +44,7 @@ export default {\n       yearSelect: 'বছর পছন্দ করুন',\n       decadeSelect: 'একটি দশক পছন্দ করুন',\n       yearFormat: 'YYYY',\n-      dateFormat: 'M/D/YYYY',\n+      dateFormat: 'D/M/YYYY',\n       dayFormat: 'D',\n       dateTimeFormat: 'D/M/YYYY HH:mm:ss',\n       monthBeforeYear: true,\n@@ -92,7 +92,7 @@ export default {\n       yearSelect: 'বছর পছন্দ করুন',\n       decadeSelect: 'একটি দশক পছন্দ করুন',\n       yearFormat: 'YYYY',\n-      dateFormat: 'M/D/YYYY',\n+      dateFormat: 'D/M/YYYY',\n       dayFormat: 'D',\n       dateTimeFormat: 'D/M/YYYY HH:mm:ss',\n       monthBeforeYear: true,\n",
+  },
+  {
+    name: "ng-zorro-antd",
+    version: "22.2.1",
+    slug: "ng-zorro-lithuanian-minute-second-tokens",
+    file: "components/i18n/languages/lt_LT.ts",
+    line: 48,
+    project: "NG-ZORRO",
+    title: "Lithuanian date and time labels used the month for minutes and printed SS",
+    summary:
+      "`transCompatFormat(lt_LT.DatePicker.lang.dateTimeFormat)` returned `yyyy-MM-dd HH:MM:SS`. At 12:34:56 on May 6, the native adapter formatted this as `2026-05-06 12:05:SS` instead of `2026-05-06 12:34:56`.",
+    example:
+      "A schedule using the [Lithuanian locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L115-L119) should show minutes and seconds. The [adapter test](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/core/time/native-adapter.spec.ts#L191-L201) checks that `HH:mm:ss` shows five minutes and six seconds as `00:05:06`. This matches the [Lithuanian CLDR medium time pattern](https://www.unicode.org/cldr/charts/48/summary/lt.html). When an application passed the converted Lithuanian `dateTimeFormat` to the native adapter, every appointment in May showed `05` in the minutes position. The [default DatePicker input](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/date-picker.component.ts#L810-L829) uses a separate format.",
+    cause:
+      "The two combined patterns use uppercase `MM:SS` for the time. [Pattern conversion](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/date-picker/lib/util.ts#L6-L24) only changes year and day tokens. The [native adapter](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/core/time/native-adapter.ts#L562-L593) reads `MM` as the month and leaves `SS` literal. The patch changes the time suffix to `mm:ss` in both locale entries.",
+    action: "pickerTime()",
+    observation: "result",
+    actual: "yyyy-MM-dd HH:MM:SS",
+    expected: "yyyy-MM-dd HH:mm:ss",
+    invariant: "timeFieldsUseClockTokens",
+    property:
+      "`pickerTime` and `calendarTime` convert the two exported combined patterns with `transCompatFormat`. `pickerDate` checks the date-only control. `timeFieldsUseClockTokens` requires the exact compatible format for each selection.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pickerTime>\n/\\ tested = TRUE\n/\\ result = "yyyy-MM-dd HH:MM:SS"\n/\\ expected = "yyyy-MM-dd HH:mm:ss"',
+    states: 3,
+    model:
+      'import locale from "./package/components/i18n/languages/lt_LT.ts";\nimport { transCompatFormat } from "./package/components/date-picker/lib/util.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pickerTime = () => {\n  tested = true;\n  result = transCompatFormat(locale.DatePicker.lang.dateTimeFormat);\n  expected = "yyyy-MM-dd HH:mm:ss";\n};\n\nexport const calendarTime = () => {\n  tested = true;\n  result = transCompatFormat(locale.Calendar.lang.dateTimeFormat);\n  expected = "yyyy-MM-dd HH:mm:ss";\n};\n\nexport const pickerDate = () => {\n  tested = true;\n  result = transCompatFormat(locale.DatePicker.lang.dateFormat);\n  expected = "yyyy-MM-dd";\n};\n\nexport const timeFieldsUseClockTokens = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/i18n/languages/lt_LT.ts b/components/i18n/languages/lt_LT.ts\nindex 914a3d2..ebf0f63 100644\n--- a/components/i18n/languages/lt_LT.ts\n+++ b/components/i18n/languages/lt_LT.ts\n@@ -45,7 +45,7 @@ export default {\n       yearFormat: 'YYYY',\n       dateFormat: 'YYYY-MM-DD',\n       dayFormat: 'DD',\n-      dateTimeFormat: 'YYYY-MM-DD HH:MM:SS',\n+      dateTimeFormat: 'YYYY-MM-DD HH:mm:ss',\n       monthBeforeYear: true,\n       previousMonth: 'Buvęs mėnesis (PageUp)',\n       nextMonth: 'Sekantis mėnesis (PageDown)',\n@@ -92,7 +92,7 @@ export default {\n       yearFormat: 'YYYY',\n       dateFormat: 'YYYY-MM-DD',\n       dayFormat: 'DD',\n-      dateTimeFormat: 'YYYY-MM-DD HH:MM:SS',\n+      dateTimeFormat: 'YYYY-MM-DD HH:mm:ss',\n       monthBeforeYear: true,\n       previousMonth: 'Buvęs mėnesis (PageUp)',\n       nextMonth: 'Sekantis mėnesis (PageDown)',\n",
+  },
+  {
+    name: "ng-zorro-antd",
+    bundle: "browser",
+    version: "22.2.1",
+    slug: "ng-zorro-mongolian-backward-page-jump",
+    file: "components/i18n/languages/mn_MN.ts",
+    line: 15,
+    project: "NG-ZORRO",
+    title: "Mongolian pagination labeled backward jumps as forward jumps",
+    summary:
+      "Reading `mn_MN.Pagination.prev_5` from `ng-zorro-antd/i18n` returned `Дараагийн 5 хуудас` (next five pages). The backward jump should read `Өмнөх 5 хуудас` (previous five pages).",
+    example:
+      "On page 12 of a long list, the [pagination code](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/pagination/pagination-item.component.ts#L107-L138) uses `prev_5` as the title of the control that subtracts five pages. The [Mongolian locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L118-L123) gives this control the same title as the one that adds five. [MediaWiki's Mongolian translation](https://github.com/wikimedia/mediawiki/blob/0017325c73d3b8880b1fca34c03d9b0be332bc66/languages/i18n/mn.json#L1788-L1789) pairs `өмнөх хуудас` with the left arrow and `дараагийн хуудас` with the right arrow.",
+    cause:
+      "Both `prev_5` and `prev_3` repeat the corresponding forward labels. The patch uses the same direction word as `prev_page` and preserves each count. The three-page entry is part of the exported locale data.",
+    action: "backFive()",
+    observation: "result",
+    actual: "1044,1072,1088,1072,1072,1075,1080,1081,1085,32,53,32,1093,1091,1091,1076,1072,1089",
+    expected: "1256,1084,1085,1257,1093,32,53,32,1093,1091,1091,1076,1072,1089",
+    invariant: "jumpMatchesDirectionAndCount",
+    property:
+      "`backFive` and `backThree` read the two backward labels. `forwardFive` and `forwardThree` read the forward controls. `jumpMatchesDirectionAndCount` checks each label against its direction and number of pages. The model records every UTF-16 code unit as decimal text so the trace preserves the full Cyrillic labels.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <backFive>\n/\\ tested = TRUE\n/\\ result = "1044,1072,1088,1072,1072,1075,1080,1081,1085,32,53,32,1093,1091,1091,1076,1072,1089"\n/\\ expected = "1256,1084,1085,1257,1093,32,53,32,1093,1091,1091,1076,1072,1089"',
+    states: 5,
+    model:
+      'import locale from "./module.js";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const backFive = () => {\n  tested = true;\n  result = labelCodes(locale.Pagination.prev_5);\n  expected = labelCodes("Өмнөх 5 хуудас");\n};\n\nexport const backThree = () => {\n  tested = true;\n  result = labelCodes(locale.Pagination.prev_3);\n  expected = labelCodes("Өмнөх 3 хуудас");\n};\n\nexport const forwardFive = () => {\n  tested = true;\n  result = labelCodes(locale.Pagination.next_5);\n  expected = labelCodes("Дараагийн 5 хуудас");\n};\n\nexport const forwardThree = () => {\n  tested = true;\n  result = labelCodes(locale.Pagination.next_3);\n  expected = labelCodes("Дараагийн 3 хуудас");\n};\n\nexport const jumpMatchesDirectionAndCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/i18n/languages/mn_MN.ts b/components/i18n/languages/mn_MN.ts\nindex 9be739b..4438706 100755\n--- a/components/i18n/languages/mn_MN.ts\n+++ b/components/i18n/languages/mn_MN.ts\n@@ -12,9 +12,9 @@ export default {\n     page: '',\n     prev_page: 'Өмнөх хуудас',\n     next_page: 'Дараагийн хуудас',\n-    prev_5: 'Дараагийн 5 хуудас',\n+    prev_5: 'Өмнөх 5 хуудас',\n     next_5: 'Дараагийн 5 хуудас',\n-    prev_3: 'Дараагийн 3 хуудас',\n+    prev_3: 'Өмнөх 3 хуудас',\n     next_3: 'Дараагийн 3 хуудас',\n     page_size: 'Page Size'\n   },\n",
+  },
+  {
+    name: "ng-zorro-antd",
+    bundle: "browser",
+    version: "22.2.1",
+    slug: "ng-zorro-spanish-calendar-page-keys",
+    file: "components/i18n/languages/es_ES.ts",
+    line: 100,
+    project: "NG-ZORRO",
+    title: "Spanish calendar labels swapped the Page Up and Page Down keys",
+    summary:
+      "Reading `es_ES.Calendar.lang.previousMonth` from `ng-zorro-antd/i18n` returned `Mes anterior (AvPág)`, naming Page Down. The expected Page Up hint is `Mes anterior (RePág)`.",
+    example:
+      "A calendar that uses the [Spanish locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L90-L94) for its navigation hints tells readers to use AvPág to go back from May to April. Both the [English Calendar labels](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/en_US.ts#L98-L103) and the [Spanish DatePicker labels](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/es_ES.ts#L50-L54) specify Page Up for the previous month and Page Down for the next. [Microsoft's Spanish key table](https://learn.microsoft.com/es-es/dotnet/api/system.consolekey?view=net-10.0) identifies Page Up as Re Pág and Page Down as Av Pág.",
+    cause:
+      "The two Calendar strings pair the month descriptions with the opposite key names. The patch exchanges just the parenthesized key names. It leaves the DatePicker labels intact.",
+    action: "previousMonth()",
+    observation: "result",
+    actual: "77,101,115,32,97,110,116,101,114,105,111,114,32,40,65,118,80,225,103,41",
+    expected: "77,101,115,32,97,110,116,101,114,105,111,114,32,40,82,101,80,225,103,41",
+    invariant: "monthHintsMatchKeys",
+    property:
+      "`previousMonth` and `nextMonth` read the Spanish Calendar labels. `pickerPrevious` and `pickerNext` check the corresponding DatePicker labels. `monthHintsMatchKeys` requires each label to name the key for its direction. The model records every UTF-16 code unit as decimal text so the trace preserves the full Spanish labels.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <previousMonth>\n/\\ tested = TRUE\n/\\ result = "77,101,115,32,97,110,116,101,114,105,111,114,32,40,65,118,80,225,103,41"\n/\\ expected = "77,101,115,32,97,110,116,101,114,105,111,114,32,40,82,101,80,225,103,41"',
+    states: 5,
+    model:
+      'import locale from "./module.js";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const previousMonth = () => {\n  tested = true;\n  result = labelCodes(locale.Calendar.lang.previousMonth);\n  expected = labelCodes("Mes anterior (RePág)");\n};\n\nexport const nextMonth = () => {\n  tested = true;\n  result = labelCodes(locale.Calendar.lang.nextMonth);\n  expected = labelCodes("Mes siguiente (AvPág)");\n};\n\nexport const pickerPrevious = () => {\n  tested = true;\n  result = labelCodes(locale.DatePicker.lang.previousMonth);\n  expected = labelCodes("Mes anterior (PageUp)");\n};\n\nexport const pickerNext = () => {\n  tested = true;\n  result = labelCodes(locale.DatePicker.lang.nextMonth);\n  expected = labelCodes("Mes siguiente (PageDown)");\n};\n\nexport const monthHintsMatchKeys = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/i18n/languages/es_ES.ts b/components/i18n/languages/es_ES.ts\nindex b1af8c9..7a3bf8b 100755\n--- a/components/i18n/languages/es_ES.ts\n+++ b/components/i18n/languages/es_ES.ts\n@@ -97,8 +97,8 @@ export default {\n       dayFormat: 'D',\n       dateTimeFormat: 'D/M/YYYY HH:mm:ss',\n       monthBeforeYear: true,\n-      previousMonth: 'Mes anterior (AvPág)',\n-      nextMonth: 'Mes siguiente (RePág)',\n+      previousMonth: 'Mes anterior (RePág)',\n+      nextMonth: 'Mes siguiente (AvPág)',\n       previousYear: 'Año anterior (Control + izquierda)',\n       nextYear: 'Año siguiente (Control + derecha)',\n       previousDecade: 'Década anterior',\n",
+  },
+  {
+    name: "primelocale",
+    bundle: "browser",
+    version: "2.9.0",
+    slug: "primelocale-sorani-saturday-sunday",
+    file: "ckb.json",
+    line: 28,
+    project: "PrimeLocale",
+    title: "PrimeLocale labeled Saturday as Sunday in Central Kurdish",
+    summary:
+      "The Central Kurdish locale exported `ckb.dayNames[6]` as `یەکشەممە` (Sunday). Saturday is `شەممە`. The short weekday names also swapped the two weekend days.",
+    example:
+      "A calendar showing Saturday, June 1, 2024 and Sunday, June 2 gives both dates the full name for Sunday. The [locale API](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L7-L12) lists [weekday names in Sunday through Saturday order](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/README.md#L79-L81). [Unicode CLDR for Central Kurdish](https://github.com/unicode-org/cldr/blob/release-48/common/main/ckb.xml#L1129-L1146) distinguishes Sunday from Saturday. The [minimal names](https://github.com/primefaces/primelocale/blob/9ec64592ed4fa2064d9c6354d6f191e67da680d1/ckb.json#L30-L38) already put the two in the right order.",
+    cause:
+      "The last full name repeats the first. The short array puts the name for Saturday first and the abbreviation for Sunday last. The patch restores Saturday at index 6 and swaps the two short names back.",
+    action: "saturday()",
+    observation: "result",
+    actual: "1740-1749-1705-1588-1749-1605-1605-1749",
+    expected: "1588-1749-1605-1605-1749",
+    invariant: "weekendLabelsMatchDay",
+    property:
+      "`saturday` and `sunday` read the exported full names at indices 6 and 0. `shortSunday` and `shortSaturday` check the corresponding abbreviations. `weekendLabelsMatchDay` requires each result to match the requested day. The model compares the full strings as hyphenated UTF-16 code units so the trace stays in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <saturday>\n/\\ tested = TRUE\n/\\ result = "1740-1749-1705-1588-1749-1605-1605-1749"\n/\\ expected = "1588-1749-1605-1605-1749"',
+    states: 4,
+    model:
+      'import { ckb } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const saturday = () => {\n  tested = true;\n  result = ckb.dayNames[6].split("").map(c => c.charCodeAt(0)).join("-");\n  expected = "1588-1749-1605-1605-1749";\n};\n\nexport const sunday = () => {\n  tested = true;\n  result = ckb.dayNames[0].split("").map(c => c.charCodeAt(0)).join("-");\n  expected = "1740-1749-1705-1588-1749-1605-1605-1749";\n};\n\nexport const shortSunday = () => {\n  tested = true;\n  result = ckb.dayNamesShort[0].split("").map(c => c.charCodeAt(0)).join("-");\n  expected = "1740-1749-1705";\n};\n\nexport const shortSaturday = () => {\n  tested = true;\n  result = ckb.dayNamesShort[6].split("").map(c => c.charCodeAt(0)).join("-");\n  expected = "1588-1749-1605-1605-1749";\n};\n\nexport const weekendLabelsMatchDay = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/ckb.json b/ckb.json\nindex f55fb08..9785fa1 100644\n--- a/ckb.json\n+++ b/ckb.json\n@@ -25,7 +25,7 @@\n       "چوارشەممە",\n       "پێنجشەممە",\n       "هەینی",\n-      "یەکشەممە"\n+      "شەممە"\n     ],\n     "dayNamesMin": [\n       "یەک",\n@@ -37,13 +37,13 @@\n       "شەم"\n     ],\n     "dayNamesShort": [\n-      "شەممە",\n+      "یەک",\n       "دوو",\n       "سێ",\n       "چوار",\n       "پێنج",\n       "هەینی",\n-      "یەک"\n+      "شەممە"\n     ],\n     "emptyFilterMessage": "هیچ ئەنجامێک نەدۆزرایەوە",\n     "emptyMessage": "هیچ هەڵبژاردەیەک بەردەست نیە",\n',
+  },
+  {
+    name: "rsuite",
+    dependencies: ["date-fns@4.4.0"],
+    bundle: "browser",
+    version: "6.3.1",
+    slug: "rsuite-egyptian-short-date-order",
+    file: "src/locales/ar_EG.ts",
+    line: 21,
+    project: "React Suite",
+    title: "The Egyptian Arabic short date put the month before the day",
+    summary:
+      'Reading `arEG.DatePicker.shortDateFormat` returned `"MM/dd/yyyy"`. For 5 April 2024 this yields `04/05/2024` instead of Egypt\'s day-first `05/04/2024`.',
+    example:
+      "A clinic in Cairo displays appointment dates using [React Suite's Egyptian Arabic locale](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/docs/pages/guide/i18n/en-US/index.md#L20-L24). The [DatePicker default](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/DatePicker/DatePicker.tsx#L337) takes the short date pattern from this locale. [Unicode CLDR's Egyptian Gregorian formats](https://github.com/unicode-org/cldr-json/blob/48.0.0/cldr-json/cldr-dates-full/main/ar-EG/ca-gregorian.json#L313-L318) place the day before the month. An appointment on 5 April appears to be on 4 May when read in that order.",
+    cause:
+      "The short date pattern hardcodes the month in the first field. The patch exchanges the two fields while retaining two digits for each, slashes and a four-digit year. It leaves explicit format overrides and the separate ar-SA date adapter and locale code unchanged.",
+    action: "shortDate()",
+    observation: "result",
+    actual: "MM/dd/yyyy",
+    expected: "dd/MM/yyyy",
+    invariant: "datePatternsMatch",
+    property:
+      "`shortDate` reads the default Egyptian DatePicker pattern. `monthHeading` reads the unchanged month heading as a control. `datePatternsMatch` compares each pattern to the expected string.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortDate>\n/\\ tested = TRUE\n/\\ result = "MM/dd/yyyy"\n/\\ expected = "dd/MM/yyyy"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortDate = () => {\n  tested = true;\n  result = locale.DatePicker.shortDateFormat;\n  expected = "dd/MM/yyyy";\n};\n\nexport const monthHeading = () => {\n  tested = true;\n  result = locale.Calendar.formattedMonthPattern;\n  expected = "MMM, yyyy";\n};\n\nexport const datePatternsMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ar_EG.ts b/src/locales/ar_EG.ts\nindex 378dd5f..f571e07 100644\n--- a/src/locales/ar_EG.ts\n+++ b/src/locales/ar_EG.ts\n@@ -18,7 +18,7 @@ const DateTimeFormats = {\n   seconds: 'ثواني',\n   formattedMonthPattern: 'MMM, yyyy',\n   formattedDayPattern: 'MMM dd, yyyy',\n-  shortDateFormat: 'MM/dd/yyyy',\n+  shortDateFormat: 'dd/MM/yyyy',\n   shortTimeFormat: 'HH:mm aa',\n   dateLocale: arSA as any\n };\n",
+  },
+  {
+    name: "rsuite",
+    dependencies: ["date-fns@4.4.0"],
+    bundle: "browser",
+    version: "6.3.1",
+    slug: "rsuite-japanese-page-jump-verb",
+    file: "src/locales/ja_JP.ts",
+    line: 77,
+    project: "React Suite",
+    title: "The Japanese page jump label used the verb for dying",
+    summary:
+      'Reading `jaJP.Pagination.skip` returned `"{0}に逝く"`. The page jump action needs the movement verb in `"{0}に行く"`.',
+    example:
+      "An order list lets readers jump straight to page 12. React Suite [defines skip as a jump to a page](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/Pagination/PaginationGroup.tsx#L18-L25) and [places the page input in the template](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/Pagination/PaginationGroup.tsx#L164-L180). The [Japanese locale export](https://github.com/rsuite/rsuite/blob/1e7fc65bfea02369bba8d067872a5c173329d95e/src/locales/index.ts#L27) supplies 逝く beside that input. [Kanjipedia distinguishes the two verbs](https://www.kanjipedia.jp/sakuin/doukunigi/items/0006900000). 行く expresses movement to another place, while 逝く means to die. A [comment on the Japanese locale PR](https://github.com/rsuite/rsuite/pull/3254#issuecomment-1740111576) reported this mistranslation in 2023.",
+    cause:
+      "The Japanese skip template uses a homophone with a different meaning. The patch replaces 逝 with 行 and keeps the page input placeholder in its original position.",
+    action: "jumpLabel()",
+    observation: "result",
+    actual: "36893",
+    expected: "34892",
+    invariant: "labelsDescribeNavigation",
+    property:
+      "`jumpLabel` reads the kanji at index 4 of the page jump template, right after `{0}に`. `nextLabel` checks the first character of the next page label as a control. `labelsDescribeNavigation` compares their UTF-16 codes with those for 行 and 次 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <jumpLabel>\n/\\ tested = TRUE\n/\\ result = "36893"\n/\\ expected = "34892"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const jumpLabel = () => {\n  tested = true;\n  result = String(locale.Pagination.skip.charCodeAt(4));\n  expected = "34892";\n};\n\nexport const nextLabel = () => {\n  tested = true;\n  result = String(locale.Pagination.next.charCodeAt(0));\n  expected = "27425";\n};\n\nexport const labelsDescribeNavigation = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locales/ja_JP.ts b/src/locales/ja_JP.ts\nindex 68deedf..6927386 100644\n--- a/src/locales/ja_JP.ts\n+++ b/src/locales/ja_JP.ts\n@@ -74,7 +74,7 @@ export default {\n     last: '最後',\n     limit: '{0} / ページ',\n     total: '合計: {0}',\n-    skip: '{0}に逝く'\n+    skip: '{0}に行く'\n   },\n   DateTimeFormats,\n   Calendar,\n",
+  },
+  {
+    name: "@douyinfe/semi-ui",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "2.105.2",
+    slug: "semi-design-albanian-minutes-for-months",
+    file: "packages/semi-ui/locale/source/sq.ts",
+    line: 96,
+    project: "Semi Design",
+    title: "Semi's Albanian locale used minutes as the month",
+    summary:
+      "With the Albanian locale, `format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE)` returned `14.47.2025` instead of `14.11.2025`.",
+    example:
+      "A booking for November 14 at 16:47 needs a date label on the switch back from the time panel. Semi [ships an Albanian locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L27) and [passes its date pattern to date-fns](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L530-L556) for the [switch label](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L574-L584). The [Unicode Albanian Gregorian calendar](https://www.unicode.org/cldr/charts/48/summary/sq.html) puts the day before the month and year. In date-fns, [`mm` means minutes](https://github.com/date-fns/date-fns/blob/v2.30.0/src/format/index.ts#L179-L181), so the label shows 47 in the [month field](https://github.com/date-fns/date-fns/blob/v2.30.0/src/format/index.ts#L105-L107).",
+    cause:
+      "The format string uses lowercase `mm` for the month. The patch changes only those two letters to `MM`, preserving the day, year and separators.",
+    action: "november()",
+    observation: "result",
+    actual: "14.47.2025",
+    expected: "14.11.2025",
+    invariant: "switchShowsCalendarDate",
+    property:
+      "november and leapDay format two local date-times using the exported switch pattern. switchShowsCalendarDate checks the resulting day, month and year. The leap-day control has the same minute and month number.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "14.47.2025"\n/\\ expected = "14.11.2025"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport format from "date-fns/format/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE);\n  expected = "14.11.2025";\n};\n\nexport const leapDay = () => {\n  tested = true;\n  result = format(new Date(2024, 1, 29, 12, 2), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE);\n  expected = "29.02.2024";\n};\n\nexport const switchShowsCalendarDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/semi-ui/locale/source/sq.ts b/packages/semi-ui/locale/source/sq.ts\nindex 4303c66..157e67f 100644\n--- a/packages/semi-ui/locale/source/sq.ts\n+++ b/packages/semi-ui/locale/source/sq.ts\n@@ -93,7 +93,7 @@ const local: Locale = {\n             Sun: 'Die',\n         },\n         localeFormatToken: {\n-            FORMAT_SWITCH_DATE: 'dd.mm.yyyy',\n+            FORMAT_SWITCH_DATE: 'dd.MM.yyyy',\n         },\n     },\n     Popconfirm: {\n",
+  },
+  {
+    name: "@douyinfe/semi-ui",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "2.105.2",
+    slug: "semi-design-bulgarian-literal-date-pattern",
+    file: "packages/semi-ui/locale/source/bg.ts",
+    line: 96,
+    project: "Semi Design",
+    title: "Semi's Bulgarian locale displayed a fixed template in place of the date",
+    summary:
+      "With the Bulgarian locale, `format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE)` returned `ДД.ММ.ГГГГ` instead of `14.11.2025`.",
+    example:
+      "A booking for November 14 at 16:47 needs a date label on the switch back from the time panel. Semi [ships a Bulgarian locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L27) and [passes its date pattern to date-fns](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L530-L556) for the [switch label](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L574-L584). The [Unicode Bulgarian Gregorian calendar](https://www.unicode.org/cldr/charts/48/summary/bg.html) puts the day before the month and year. The Cyrillic letters in `ДД.ММ.ГГГГ` are literal text to [date-fns](https://github.com/date-fns/date-fns/blob/v2.30.0/src/format/index.ts#L431-L456), so the label is identical for every booking.",
+    cause:
+      "The locale translated the format tokens into Cyrillic. The formatter needs its own tokens regardless of the display language. The patch uses `dd.MM.yyyy` to retain the intended order, field widths and dots.",
+    action: "november()",
+    observation: "result",
+    actual: "1044 1044 46 1052 1052 46 1043 1043 1043 1043",
+    expected: "49 52 46 49 49 46 50 48 50 53",
+    invariant: "switchShowsCalendarDate",
+    property:
+      "november and leapDay format two local date-times using the exported switch pattern. switchShowsCalendarDate checks the resulting day, month and year. The dates differ in all three fields. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "1044 1044 46 1052 1052 46 1043 1043 1043 1043"\n/\\ expected = "49 52 46 49 49 46 50 48 50 53"',
+    states: 3,
+    model:
+      'import locale from "./module.js";\nimport format from "date-fns/format/index.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = units(format(new Date(2025, 10, 14, 16, 47), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE));\n  expected = units("14.11.2025");\n};\n\nexport const leapDay = () => {\n  tested = true;\n  result = units(format(new Date(2024, 1, 29, 12, 2), locale.DatePicker.localeFormatToken.FORMAT_SWITCH_DATE));\n  expected = units("29.02.2024");\n};\n\nexport const switchShowsCalendarDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/semi-ui/locale/source/bg.ts b/packages/semi-ui/locale/source/bg.ts\nindex 0e90f1e..e82dfed 100644\n--- a/packages/semi-ui/locale/source/bg.ts\n+++ b/packages/semi-ui/locale/source/bg.ts\n@@ -93,7 +93,7 @@ const local: Locale = {\n             Sun: 'нед.',\n         },\n         localeFormatToken: {\n-            FORMAT_SWITCH_DATE: 'ДД.ММ.ГГГГ',\n+            FORMAT_SWITCH_DATE: 'dd.MM.yyyy',\n         },\n     },\n     Popconfirm: {\n",
+  },
+  {
+    name: "@douyinfe/semi-ui",
+    dependencies: ["date-fns@2.30.0"],
+    bundle: "browser",
+    version: "2.105.2",
+    slug: "semi-design-thai-year-end-months",
+    file: "packages/semi-ui/locale/source/th_TH.ts",
+    line: 72,
+    project: "Semi Design",
+    title: "Semi's Thai DatePicker locale labeled November and December as October",
+    summary:
+      "Both `DatePicker.months[11]` and `DatePicker.months[12]` returned `ตุลาคม` (October). The expected labels are `พฤศจิกายน` (November) and `ธันวาคม` (December).",
+    example:
+      "When a booking spans October through December, the [Thai locale](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/content/other/locale/index-en-US.md#L37-L51) supplies the same month label for all three months. Semi [uses the one-based month number to look up the header](https://github.com/DouyinFE/semi-design/blob/7db305200a2b0fd2b20f0559819f2fa55631e2ba/packages/semi-ui/datePicker/monthsGrid.tsx#L334-L344). The [Unicode Thai Gregorian calendar](https://www.unicode.org/cldr/charts/48/summary/th.html) lists three distinct names for these months.",
+    cause:
+      "The last two entries of the month table repeat October. The patch replaces only those entries with the Thai names for November and December. The separate numeric wheel labels stay unchanged.",
+    action: "november()",
+    observation: "result",
+    actual: "3605 3640 3621 3634 3588 3617",
+    expected: "3614 3620 3624 3592 3636 3585 3634 3618 3609",
+    invariant: "monthLabelMatchesNumber",
+    property:
+      "november and december read the two year-end labels. october checks the preceding month as a control. monthLabelMatchesNumber requires the Thai name at each index. The model records each string as decimal UTF-16 code units to keep the trace readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <november>\n/\\ tested = TRUE\n/\\ result = "3605 3640 3621 3634 3588 3617"\n/\\ expected = "3614 3620 3624 3592 3636 3585 3634 3618 3609"',
+    states: 4,
+    model:
+      'import locale from "./module.js";\n\nfunction units(text: string) {\n  let encoded = "";\n  for (let i = 0; i < text.length; i++) {\n    if (i) encoded += " ";\n    encoded += String(text.charCodeAt(i));\n  }\n  return encoded;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const november = () => {\n  tested = true;\n  result = units(locale.DatePicker.months[11]);\n  expected = units("พฤศจิกายน");\n};\n\nexport const december = () => {\n  tested = true;\n  result = units(locale.DatePicker.months[12]);\n  expected = units("ธันวาคม");\n};\n\nexport const october = () => {\n  tested = true;\n  result = units(locale.DatePicker.months[10]);\n  expected = units("ตุลาคม");\n};\n\nexport const monthLabelMatchesNumber = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/semi-ui/locale/source/th_TH.ts b/packages/semi-ui/locale/source/th_TH.ts\nindex 3f08d34..b495117 100644\n--- a/packages/semi-ui/locale/source/th_TH.ts\n+++ b/packages/semi-ui/locale/source/th_TH.ts\n@@ -69,8 +69,8 @@ const local: Locale = {\n             8: 'สิงหาคม',\n             9: 'กันยายน',\n             10: 'ตุลาคม',\n-            11: 'ตุลาคม',\n-            12: 'ตุลาคม',\n+            11: 'พฤศจิกายน',\n+            12: 'ธันวาคม',\n         },\n         // timepicker scrollwheel里只需要展示[1、2……]，所以这里的fullMonths根据UI定制了\n         fullMonths: {\n",
+  },
+  {
+    name: "vant",
+    version: "4.10.2",
+    slug: "vant-farsi-calendar-week-origin",
+    file: "packages/vant/src/locale/lang/fa-IR.ts",
+    line: 20,
+    project: "Vant",
+    title: "Vant shifted every Farsi weekday heading back one day",
+    summary:
+      'The Farsi locale returned `"جمعه"` (Friday) for `vanCalendar.weekdays[6]`. A week starting on Saturday needs `"شنبه"` at that index.',
+    example:
+      "July 1, 2023 was a Saturday. For a [Saturday start](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/README.md#L275-L282), Vant places that date in the first column. Its [date offset](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarMonth.tsx#L75-L85) uses [JavaScript weekday numbers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getDay), where Saturday is 6. The [header](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarHeader.tsx#L160-L166) likewise starts with item 6. The [Farsi locale](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L50-L55) puts Friday there. [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/fa.html#1463) gives the Persian names for all seven days.",
+    cause:
+      "The locale stores the week in Saturday-first display order. Vant separately rotates the labels and the dates for the configured start day, so the offset between them persists for every start day. The patch moves Saturday to the end of the base list and preserves all seven names.",
+    action: "saturdayStart()",
+    observation: "result",
+    actual: "1580,1605,1593,1607",
+    expected: "1588,1606,1576,1607",
+    invariant: "firstColumnOrTitleMatches",
+    property:
+      "`saturdayStart` reads the label at index 6, the first heading for a Saturday start. `julyTitle` reads the title for July 2023 as a control. `firstColumnOrTitleMatches` checks the respective labels. The model stores the full labels as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <saturdayStart>\n/\\ tested = TRUE\n/\\ result = "1580,1605,1593,1607"\n/\\ expected = "1588,1606,1576,1607"',
+    states: 3,
+    model:
+      'import locale from "./package/packages/vant/src/locale/lang/fa-IR.ts";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const saturdayStart = () => {\n  tested = true;\n  result = labelCodes(locale.vanCalendar.weekdays[6]);\n  expected = labelCodes("شنبه");\n};\n\nexport const julyTitle = () => {\n  tested = true;\n  result = labelCodes(locale.vanCalendar.monthTitle(2023, 7));\n  expected = labelCodes("2023/7");\n};\n\nexport const firstColumnOrTitleMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vant/src/locale/lang/fa-IR.ts b/packages/vant/src/locale/lang/fa-IR.ts\nindex 8ad2a7f..de34016 100644\n--- a/packages/vant/src/locale/lang/fa-IR.ts\n+++ b/packages/vant/src/locale/lang/fa-IR.ts\n@@ -17,13 +17,13 @@ export default {\n     start: 'شروع',\n     title: 'تقویم',\n     weekdays: [\n-      'شنبه',\n       'یکشنبه',\n       'دوشنبه',\n       'سه‌شنبه',\n       'چهارشنبه',\n       'پنج‌شنبه',\n       'جمعه',\n+      'شنبه',\n     ],\n     monthTitle: (year: number, month: number) => `${year}/${month}`,\n     rangePrompt: (maxRange: number) => `بیشتر از ${maxRange} روز انتخاب کنید`,\n",
+  },
+  {
+    name: "vant",
+    version: "4.10.2",
+    slug: "vant-formal-german-wednesday",
+    file: "packages/vant/src/locale/lang/de-DE-formal.ts",
+    line: 19,
+    project: "Vant",
+    title: "Vant labeled Wednesday as Monday in formal German",
+    summary:
+      'The formal German locale returned `"Mo"` for `vanCalendar.weekdays[3]`. Wednesday is `"Mi"`. Monday already has `"Mo"` at index 1.',
+    example:
+      "A booking for Wednesday, January 4, 2023 falls under the same heading as Monday, January 2. Vant lists [formal German](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L38-L49) as a separate locale. Its [calendar header](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/CalendarHeader.tsx#L161-L169) rotates a [Sunday-first list](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/lang/en-US.ts#L15-L21). [Unicode CLDR](https://www.unicode.org/cldr/charts/48/summary/de.html#53ab4ec59794c02e) gives the standalone abbreviations `Mo` and `Mi`. [Vant PR #13865](https://github.com/youzan/vant/pull/13865) fixed the same heading in the informal locale only.",
+    cause:
+      "The fourth entry in the formal weekday list repeats the second. The patch changes only the Wednesday entry to `Mi`.",
+    action: "wednesday()",
+    observation: "result",
+    actual: "Mo",
+    expected: "Mi",
+    invariant: "weekdayMatchesDate",
+    property:
+      "`wednesday` and `monday` read indices 3 and 1 from the formal German locale. `weekdayMatchesDate` checks the result against the abbreviation for the chosen day.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wednesday>\n/\\ tested = TRUE\n/\\ result = "Mo"\n/\\ expected = "Mi"',
+    states: 3,
+    model:
+      'import locale from "./package/packages/vant/src/locale/lang/de-DE-formal.ts";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wednesday = () => {\n  tested = true;\n  result = locale.vanCalendar.weekdays[3];\n  expected = "Mi";\n};\n\nexport const monday = () => {\n  tested = true;\n  result = locale.vanCalendar.weekdays[1];\n  expected = "Mo";\n};\n\nexport const weekdayMatchesDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vant/src/locale/lang/de-DE-formal.ts b/packages/vant/src/locale/lang/de-DE-formal.ts\nindex 7107276..5677245 100644\n--- a/packages/vant/src/locale/lang/de-DE-formal.ts\n+++ b/packages/vant/src/locale/lang/de-DE-formal.ts\n@@ -16,7 +16,7 @@ export default {\n     end: 'Ende',\n     start: 'Start',\n     title: 'Kalender',\n-    weekdays: ['So', 'Mo', 'Di', 'Mo', 'Do', 'Fr', 'Sa'],\n+    weekdays: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],\n     monthTitle: (year: number, month: number) => `${year}/${month}`,\n     rangePrompt: (maxRange: number) => `Wähle nicht mehr als ${maxRange} Tage`,\n   },\n",
+  },
+  {
+    name: "vant",
+    version: "4.10.2",
+    slug: "vant-russian-calendar-range-limit",
+    file: "packages/vant/src/locale/lang/ru-RU.ts",
+    line: 21,
+    project: "Vant",
+    title: "Vant asked Russian users to exceed the calendar limit",
+    summary:
+      'The Russian locale returned `"Укажите более 5 дней"` for `vanCalendar.rangePrompt(5)`. That asks for more than five days when five is the maximum.',
+    example:
+      'A customer tries to book six days on a calendar with a [five-day maximum](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/README.md#L227-L233). Vant [passes the maximum to the prompt](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/calendar/Calendar.tsx#L380-L389) when the chosen range exceeds it. The [Russian locale](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L71-L74) tells the customer to do exactly what triggered the warning. [WordReference](https://www.wordreference.com/ruen/более) translates `более` as "more than" and [OpenRussian](https://en.openrussian.org/ru/более) distinguishes `не более`, meaning "at most".',
+    cause:
+      "The Russian template omits the negation before `более`. Adding `не` preserves the day count and makes the prompt describe the inclusive upper limit.",
+    action: "fiveDayLimit()",
+    observation: "result",
+    actual:
+      "1059,1082,1072,1078,1080,1090,1077,32,1073,1086,1083,1077,1077,32,53,32,1076,1085,1077,1081",
+    expected:
+      "1059,1082,1072,1078,1080,1090,1077,32,1085,1077,32,1073,1086,1083,1077,1077,32,53,32,1076,1085,1077,1081",
+    invariant: "calendarLabelMatchesRequest",
+    property:
+      "`fiveDayLimit` requests a prompt for a maximum of five days. `mayTitle` checks the month title for May 2026 in the same calendar locale. `calendarLabelMatchesRequest` requires the corresponding maximum or month. The model stores the full labels as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveDayLimit>\n/\\ tested = TRUE\n/\\ result = "1059,1082,1072,1078,1080,1090,1077,32,1073,1086,1083,1077,1077,32,53,32,1076,1085,1077,1081"\n/\\ expected = "1059,1082,1072,1078,1080,1090,1077,32,1085,1077,32,1073,1086,1083,1077,1077,32,53,32,1076,1085,1077,1081"',
+    states: 3,
+    model:
+      'import locale from "./package/packages/vant/src/locale/lang/ru-RU.ts";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveDayLimit = () => {\n  tested = true;\n  result = labelCodes(locale.vanCalendar.rangePrompt(5));\n  expected = labelCodes("Укажите не более 5 дней");\n};\n\nexport const mayTitle = () => {\n  tested = true;\n  result = labelCodes(locale.vanCalendar.monthTitle(2026, 5));\n  expected = labelCodes("2026/5");\n};\n\nexport const calendarLabelMatchesRequest = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vant/src/locale/lang/ru-RU.ts b/packages/vant/src/locale/lang/ru-RU.ts\nindex edb885a..abdc255 100644\n--- a/packages/vant/src/locale/lang/ru-RU.ts\n+++ b/packages/vant/src/locale/lang/ru-RU.ts\n@@ -18,7 +18,7 @@ export default {\n     title: 'Календарь',\n     weekdays: ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'],\n     monthTitle: (year: number, month: number) => `${year}/${month}`,\n-    rangePrompt: (maxRange: number) => `Укажите более ${maxRange} дней`,\n+    rangePrompt: (maxRange: number) => `Укажите не более ${maxRange} дней`,\n   },\n   vanCascader: {\n     select: 'Выбрать',\n",
+  },
+  {
+    name: "vant",
+    version: "4.10.2",
+    slug: "vant-thai-coupon-count-pictures",
+    file: "packages/vant/src/locale/lang/th-TH.ts",
+    line: 45,
+    project: "Vant",
+    title: "Vant counted pictures in the Thai coupon label",
+    summary:
+      'The Thai locale returned `"มีรูปภาพ 2 รูป"` for `vanCouponCell.count(2)`, meaning there are two pictures. Two coupons would be `"มีคูปอง 2 ใบ"`.',
+    example:
+      "A shopper has two coupons and has yet to select one. Vant documents a [list of coupons](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/coupon-list/README.md#L91-L97) and [passes its length to the count label](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/coupon-cell/CouponCell.tsx#L45-L60). In the [Thai locale](https://github.com/youzan/vant/blob/89f46ccae0b74124b95c564559be4ea6ce821d39/packages/vant/src/locale/README.md#L73-L77), the empty label and title refer to coupons, but the count refers to pictures. The words for [picture](https://en.wiktionary.org/wiki/รูปภาพ) and [coupon](https://en.wiktionary.org/wiki/คูปอง) are different. [Wongnai's coupon guide](https://help.wongnai.com/wongnai-pos-crm/member-web/redeem-coupon/) uses `2 ใบ` to count two coupons.",
+    cause:
+      "The count template inserts the right number between the noun and classifier for pictures. The patch replaces those two words with the coupon noun and its classifier.",
+    action: "twoCoupons()",
+    observation: "result",
+    actual: "3617,3637,3619,3641,3611,3616,3634,3614,32,50,32,3619,3641,3611",
+    expected: "3617,3637,3588,3641,3611,3629,3591,32,50,32,3651,3610",
+    invariant: "labelCountsCoupons",
+    property:
+      "`twoCoupons` calls the Thai count function with 2. `emptyList` reads the no-coupon message used for zero. `labelCountsCoupons` requires both messages to describe the corresponding coupon inventory. The model stores the full labels as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoCoupons>\n/\\ tested = TRUE\n/\\ result = "3617,3637,3619,3641,3611,3616,3634,3614,32,50,32,3619,3641,3611"\n/\\ expected = "3617,3637,3588,3641,3611,3629,3591,32,50,32,3651,3610"',
+    states: 3,
+    model:
+      'import locale from "./package/packages/vant/src/locale/lang/th-TH.ts";\n\nfunction labelCodes(label: string) {\n  let codes = "";\n  for (let i = 0; i < label.length; i++) {\n    if (i > 0) codes += ",";\n    codes += String(label.charCodeAt(i));\n  }\n  return codes;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoCoupons = () => {\n  tested = true;\n  result = labelCodes(locale.vanCouponCell.count(2));\n  expected = labelCodes("มีคูปอง 2 ใบ");\n};\n\nexport const emptyList = () => {\n  tested = true;\n  result = labelCodes(locale.noCoupon);\n  expected = labelCodes("ไม่มีคูปอง");\n};\n\nexport const labelCountsCoupons = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vant/src/locale/lang/th-TH.ts b/packages/vant/src/locale/lang/th-TH.ts\nindex 432e1e7..a26f1c0 100644\n--- a/packages/vant/src/locale/lang/th-TH.ts\n+++ b/packages/vant/src/locale/lang/th-TH.ts\n@@ -42,7 +42,7 @@ export default {\n   },\n   vanCouponCell: {\n     title: 'คูปอง',\n-    count: (count: number) => `มีรูปภาพ ${count} รูป`,\n+    count: (count: number) => `มีคูปอง ${count} ใบ`,\n   },\n   vanCouponList: {\n     exchange: 'แลกเปลี่ยน',\n",
+  },
+];
+
+const STUDIES_31: NpmStudy[] = [
+  {
+    name: "itertools-ts",
+    bundle: "browser",
+    version: "2.8.0",
+    slug: "itertools-ts-limit-skipped-next-name",
+    file: "src/single.ts",
+    line: 609,
+    project: "itertools-ts",
+    title: "limit advanced the array iterator past the last requested value",
+    summary:
+      'With `const names = ["Ada", "Bo", "Cy"].values()`, `Array.from(single.limit(names, 2))` returned `["Ada", "Bo"]` but the next `Array.from(names)` returned `[]` instead of `["Cy"]`.',
+    example:
+      "A presenter draws two names from a roster and leaves the rest for the next round. [The limit documentation](https://github.com/Smoren/itertools-ts/blob/b10b2db4ce2e9d2b33fcb35b363eec7b4699f9e7/README.md#L773-L782) says iteration stops once the limit is reached. Its [iterator signature](https://github.com/Smoren/itertools-ts/blob/b10b2db4ce2e9d2b33fcb35b363eec7b4699f9e7/src/single.ts#L593-L602) accepts an array iterator directly. Cy disappeared from both rounds.",
+    cause:
+      "The loop fetched the next value before checking how many it had already returned. The patch ends iteration after yielding the requested number of values and handles a zero limit before requesting the first item. This preserves the next item in a resumable array iterator. A generator can still close when the loop exits.",
+    action: "twoNames()",
+    observation: "result",
+    actual: "Ada,Bo",
+    expected: "Ada,Bo,Cy",
+    invariant: "completeRoster",
+    property:
+      "`twoNames` takes two names and `allNames` takes three. Both append all the names still in the original array iterator. `completeRoster` checks that the combined rounds preserve all three names in order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoNames>\n/\\ tested = TRUE\n/\\ result = "Ada,Bo"\n/\\ expected = "Ada,Bo,Cy"',
+    states: 2,
+    model:
+      'import { limit } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoNames = () => {\n  tested = true;\n  const names = ["Ada", "Bo", "Cy"].values();\n  const first = Array.from(limit(names, 2));\n  result = first.concat(Array.from(names)).join(",");\n  expected = "Ada,Bo,Cy";\n};\n\nexport const allNames = () => {\n  tested = true;\n  const names = ["Ada", "Bo", "Cy"].values();\n  const first = Array.from(limit(names, 3));\n  result = first.concat(Array.from(names)).join(",");\n  expected = "Ada,Bo,Cy";\n};\n\nexport const completeRoster = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/single.ts b/src/single.ts\nindex 86f8c76..228882b 100644\n--- a/src/single.ts\n+++ b/src/single.ts\n@@ -604,13 +604,16 @@ export function* limit<T>(\n     throw new InvalidArgumentError(`Limit must be ≥ 0. Got ${count}`);\n   }\n \n+  if (count === 0) {\n+    return;\n+  }\n+\n   let i = 0;\n   for (const datum of toIterable(data)) {\n-    if (i >= count) {\n+    yield datum;\n+    if (++i >= count) {\n       return;\n     }\n-    yield datum;\n-    ++i;\n   }\n }\n \n",
+  },
+  {
+    name: "linq-to-typescript",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "12.1.2",
+    slug: "linq-to-typescript-takewhile-defaulted-index",
+    file: "src/sync/_private/takeWhile.ts",
+    line: 8,
+    project: "LINQ to TypeScript",
+    title: "takeWhile ignored a defaulted index after one required parameter",
+    summary:
+      '`from(["Ada", "Bo", "Cy"]).takeWhile((_name, i = 0) => i < 2).toArray()` returned `["Ada", "Bo", "Cy"]` instead of `["Ada", "Bo"]`.',
+    example:
+      "A roster preview has room for two names. A shared predicate uses zero as a fallback when called on a single name. The [takeWhile contract](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/types/IEnumerable.ts#L718-L725) supplies each element's index as the second argument, so the predicate should stop at Cy. Removing the fallback makes the preview work.",
+    cause:
+      "JavaScript counts only parameters before the first default in a function's `length`. The implementation saw a length of one and passed only the name, so the predicate used zero for every index. The patch keeps one indexed loop and constructs the result with the source element type `TSource`.",
+    action: "defaultIndex()",
+    observation: "result",
+    actual: "Ada,Bo,Cy",
+    expected: "Ada,Bo",
+    invariant: "previewFits",
+    property:
+      "`defaultIndex` and `requiredIndex` take the same prefix with and without a default for the index. `previewFits` checks the joined names against `Ada,Bo`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultIndex>\n/\\ tested = TRUE\n/\\ result = "Ada,Bo,Cy"\n/\\ expected = "Ada,Bo"',
+    states: 2,
+    model:
+      'import { from } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultIndex = () => {\n  tested = true;\n  result = from(["Ada", "Bo", "Cy"]).takeWhile((_name, i = 0) => i < 2).toArray().join(",");\n  expected = "Ada,Bo";\n};\n\nexport const requiredIndex = () => {\n  tested = true;\n  result = from(["Ada", "Bo", "Cy"]).takeWhile((_name, i) => i < 2).toArray().join(",");\n  expected = "Ada,Bo";\n};\n\nexport const previewFits = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/sync/_private/takeWhile.ts b/src/sync/_private/takeWhile.ts\nindex aea9f67..2c375fa 100644\n--- a/src/sync/_private/takeWhile.ts\n+++ b/src/sync/_private/takeWhile.ts\n@@ -4,32 +4,6 @@ import { BasicEnumerable } from "../BasicEnumerable"\n export const takeWhile = <TSource>(\n     source: Iterable<TSource>,\n     predicate: (x: TSource, index: number) => boolean): IEnumerable<TSource> => {\n-\n-    if (predicate.length === 1) {\n-        return takeWhile1(source, predicate as (x: TSource) => boolean)\n-    } else {\n-        return takeWhile2(source, predicate)\n-    }\n-}\n-\n-const takeWhile1 = <T>(source: Iterable<T>, predicate: (x: T) => boolean): IEnumerable<T> => {\n-    /**\n-     * @internal\n-     */\n-    function* iterator() {\n-        for (const item of source) {\n-            if (predicate(item)) {\n-                yield item\n-            } else {\n-                break\n-            }\n-        }\n-    }\n-\n-    return new BasicEnumerable<T>(iterator)\n-}\n-\n-const takeWhile2 = <T>(source: Iterable<T>, predicate: (x: T, index: number) => boolean): IEnumerable<T> => {\n     function* iterator() {\n         let index = 0\n         for (const item of source) {\n@@ -41,5 +15,5 @@ const takeWhile2 = <T>(source: Iterable<T>, predicate: (x: T, index: number) =>\n         }\n     }\n \n-    return new BasicEnumerable<T>(iterator)\n+    return new BasicEnumerable<TSource>(iterator)\n }\n',
+  },
+  {
+    name: "mnemonist",
+    dependencies: ["obliterator@2.0.5"],
+    bundle: "browser",
+    version: "0.40.8",
+    slug: "mnemonist-fixed-reverse-heap-peek-after-clear",
+    file: "fixed-reverse-heap.js",
+    line: 163,
+    project: "Mnemonist",
+    title: "FixedReverseHeap.peek returned a removed item after clear",
+    summary:
+      "After `push(34)` and `clear()` on a `new FixedReverseHeap(Array, 3)`, `peek()` returned `34`. A fresh empty heap returned `undefined`.",
+    example:
+      "A race timer keeps the three best times in each heat. It [clears the heap](https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-reverse-heap.js#L121-L130) between heats. The [peek contract](https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-reverse-heap.js#L157-L176) says it reports the worst time still in the heap. Before any runner finishes the new heat, the timer can still see 34 seconds from the previous heat.",
+    cause:
+      "`clear` and `consume` reset the size but reuse the backing array. `peek` reads its first slot even when no items remain. The patch returns `undefined` for size zero and otherwise reads the same slot.",
+    action: "clearedHeat()",
+    observation: "result",
+    actual: "34",
+    expected: "undefined",
+    invariant: "emptyHasNoTime",
+    property:
+      "`clearedHeat` inserts a time and clears the heap. `freshHeat` leaves the heap empty from construction. `emptyHasNoTime` requires both peeks to return `undefined`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clearedHeat>\n/\\ tested = TRUE\n/\\ result = "34"\n/\\ expected = "undefined"',
+    states: 2,
+    model:
+      'import FixedReverseHeap from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clearedHeat = () => {\n  const heap = new FixedReverseHeap(Array, 3);\n  heap.push(34);\n  heap.clear();\n  tested = true;\n  result = String(heap.peek());\n  expected = "undefined";\n};\n\nexport const freshHeat = () => {\n  const heap = new FixedReverseHeap(Array, 3);\n  tested = true;\n  result = String(heap.peek());\n  expected = "undefined";\n};\n\nexport const emptyHasNoTime = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/fixed-reverse-heap.js b/fixed-reverse-heap.js\nindex 197aac4..00de776 100644\n--- a/fixed-reverse-heap.js\n+++ b/fixed-reverse-heap.js\n@@ -160,7 +160,7 @@ FixedReverseHeap.prototype.push = function(item) {\n  * @return {any}\n  */\n FixedReverseHeap.prototype.peek = function() {\n-  return this.items[0];\n+  return this.size ? this.items[0] : undefined;\n };\n \n /**\n",
+  },
+  {
+    name: "radashi",
+    bundle: "browser",
+    version: "13.1.2",
+    slug: "radashi-boil-max",
+    file: "src/array/boil.ts",
+    line: 17,
+    project: "Radashi",
+    title: "Radashi returned NaN when Math.max compared two scores",
+    summary: "`boil([4, 9], Math.max)` returned `NaN` instead of `9`.",
+    example:
+      "A player scores 4 and 9 in two rounds. The [boil contract](https://github.com/radashi-org/radashi/blob/3b19db77ed0c502acd371e72cb246cbff2cd773f/src/array/boil.ts#L1-L16) says the callback compares two entries and keeps the winner. Passing `Math.max` directly loses the winning score. A two-argument arrow function that calls the same operation returns 9.",
+    cause:
+      "The native reducer supplies the array position and the array as extra arguments. Math.max considers all four arguments and converts the two-score array to NaN. The patch starts with the first present item and calls the comparator with only the current winner and the next present item. It retains the original length and skips gaps, preserving the empty result of null and the TypeError for a nonempty array containing only holes.",
+    action: "directMax()",
+    observation: "result",
+    actual: "NaN",
+    expected: "9",
+    invariant: "winnerIsNine",
+    property:
+      "`directMax` passes Math.max as the comparator. `pairMax` calls it through a two-argument function. `winnerIsNine` requires the same winning score in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <directMax>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "9"',
+    states: 2,
+    model:
+      'import { boil } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const directMax = () => {\n  tested = true;\n  result = String(boil([4, 9], Math.max));\n  expected = "9";\n};\n\nexport const pairMax = () => {\n  tested = true;\n  result = String(boil([4, 9], (a, b) => Math.max(a, b)));\n  expected = "9";\n};\n\nexport const winnerIsNine = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/array/boil.ts b/src/array/boil.ts\nindex 9504749..02b78e3 100644\n--- a/src/array/boil.ts\n+++ b/src/array/boil.ts\n@@ -14,5 +14,14 @@ export function boil<T>(\n   array: readonly T[],\n   compareFunc: (a: T, b: T) => T,\n ): T | null {\n-  return array.length ? array.reduce(compareFunc) : null\n+  const length = array.length\n+  if (!length) return null\n+  let index = 0\n+  while (index < length && !(index in array)) index++\n+  if (index === length) throw new TypeError('Reduce of empty array with no initial value')\n+  let winner: T = array[index++]!\n+  for (; index < length; index++) {\n+    if (index in array) winner = compareFunc(winner, array[index]!)\n+  }\n+  return winner\n }\n",
+  },
+  {
+    name: "rambda",
+    bundle: "browser",
+    version: "11.4.0",
+    slug: "rambda-dropwhile-index",
+    file: "source/dropWhile.js",
+    line: 8,
+    project: "Rambda",
+    title: "Rambda passed index 1 for the first item in dropWhile",
+    summary: "`dropWhile((x, i) => i < 1)([4, 7])` returned `[4, 7]` instead of `[7]`.",
+    example:
+      "A scale records an initial calibration reading of 4 and then a weight of 7. To skip the calibration reading, a caller tests the [array index supplied to the predicate](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/README.md#L2270-L2282). The first call gets index 1, so the initial reading stays in the report. The [indexed upstream test](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/source/dropWhile.spec.ts#L21-L31) uses a condition that gives the same result for indices 0 and 1.",
+    cause:
+      "The loop increments the counter when it reads the current element. It then passes the next position to the callback. The patch subtracts one when supplying the index, keeping the counter ready for the next read.",
+    action: "skipByIndex()",
+    observation: "result",
+    actual: "[4,7]",
+    expected: "[7]",
+    invariant: "onlyWeightRemains",
+    property:
+      "`skipByIndex` drops the first position and `skipByValue` drops the initial reading by value. `onlyWeightRemains` checks the entire returned list in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <skipByIndex>\n/\\ tested = TRUE\n/\\ result = "[4,7]"\n/\\ expected = "[7]"',
+    states: 2,
+    model:
+      'import { dropWhile } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const skipByIndex = () => {\n  tested = true;\n  result = JSON.stringify(dropWhile((x, i) => i < 1)([4, 7]));\n  expected = "[7]";\n};\n\nexport const skipByValue = () => {\n  tested = true;\n  result = JSON.stringify(dropWhile(x => x === 4)([4, 7]));\n  expected = "[7]";\n};\n\nexport const onlyWeightRemains = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/dropWhile.js b/source/dropWhile.js\nindex aef30de..84f567d 100644\n--- a/source/dropWhile.js\n+++ b/source/dropWhile.js\n@@ -5,7 +5,7 @@ export function dropWhile(predicate) {\n \n     while (counter < iterable.length) {\n       const item = iterable[counter++]\n-      if (!predicate(item, counter)) {\n+      if (!predicate(item, counter - 1)) {\n         toReturn.push(item)\n         break\n       }\n",
+  },
+  {
+    name: "rambda",
+    bundle: "browser",
+    version: "11.4.0",
+    slug: "rambda-findnth-missed-search",
+    file: "source/findNth.js",
+    line: 10,
+    project: "Rambda",
+    title: "Rambda counted a match from a previous list in findNth",
+    summary:
+      "With `const second = findNth(x => x > 0, 1)`, calling `second([3])` and then `second([4, 7])` returned `undefined` and `4`. The second positive value in the new list is `7`.",
+    example:
+      "An analyst wants the second positive reading in each batch. One batch has just a single reading. Searching that batch changes which reading the same function selects in the next batch. The [findNth example](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/README.md#L4107-L4122) counts matching entries from zero within a list.",
+    cause:
+      "Each match decrements the captured `nth` parameter until it reaches zero. A search that runs out of entries still consumes some of that count. The patch copies the requested position into a local counter at the start of each search.",
+    action: "afterShortBatch()",
+    observation: "result",
+    actual: "4",
+    expected: "7",
+    invariant: "secondReadingIsSeven",
+    property:
+      "`afterShortBatch` searches a one-item batch before looking for the second positive reading in the next batch. `freshSearch` searches only the second batch. `secondReadingIsSeven` checks that both searches return 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <afterShortBatch>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { findNth } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const afterShortBatch = () => {\n  tested = true;\n  const second = findNth(x => x > 0, 1);\n  second([3]);\n  result = String(second([4, 7]));\n  expected = "7";\n};\n\nexport const freshSearch = () => {\n  tested = true;\n  result = String(findNth(x => x > 0, 1)([4, 7]));\n  expected = "7";\n};\n\nexport const secondReadingIsSeven = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/findNth.js b/source/findNth.js\nindex 29a97f6..f8a476e 100644\n--- a/source/findNth.js\n+++ b/source/findNth.js\n@@ -1,13 +1,14 @@\n export function findNth(predicate, nth) {\n   return list => {\n+    let remaining = nth\n     let index = 0\n     const len = list.length\n \n     while (index < len) {\n       const x = list[index]\n       if (predicate(x)) {\n-\t\t\t\tif (nth === 0) return x\n-\t\t\t\tnth--\n+\t\t\t\tif (remaining === 0) return x\n+\t\t\t\tremaining--\n       }\n \n       index++\n",
+  },
+  {
+    name: "rambda",
+    bundle: "browser",
+    version: "11.4.0",
+    slug: "rambda-reduce-reused-total",
+    file: "source/reduce.js",
+    line: 15,
+    project: "Rambda",
+    title: "Rambda added a previous list's total to the next list",
+    summary:
+      "After `const total = reduce((a, b) => a + b, 0)` and `total([2, 3])`, calling `total([7])` returned `12` instead of `7`.",
+    example:
+      "Two shifts ship 5 and 7 orders respectively. A worker defines one function to add up each shift's shipments, with an [initial value of zero](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/README.md#L9419-L9435). On the second shift it reports the cumulative count. Creating a fresh function for that shift gives the right answer.",
+    cause:
+      "The returned function assigns the running total to the outer `acc` parameter. The next call starts with that stored value. The patch keeps the initial value in the outer function and creates a local accumulator for each list.",
+    action: "twoShifts()",
+    observation: "result",
+    actual: "12",
+    expected: "7",
+    invariant: "secondTotalIsSeven",
+    property:
+      "`twoShifts` runs the same function on both lists and records the second total. `oneShift` totals the second list alone. `secondTotalIsSeven` requires 7 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoShifts>\n/\\ tested = TRUE\n/\\ result = "12"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { reduce } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoShifts = () => {\n  tested = true;\n  const total = reduce((a, b) => a + b, 0);\n  total([2, 3]);\n  result = String(total([7]));\n  expected = "7";\n};\n\nexport const oneShift = () => {\n  tested = true;\n  result = String(reduce((a, b) => a + b, 0)([7]));\n  expected = "7";\n};\n\nexport const secondTotalIsSeven = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/reduce.js b/source/reduce.js\nindex bedc299..c31ffc9 100644\n--- a/source/reduce.js\n+++ b/source/reduce.js\n@@ -1,7 +1,8 @@\n import { isArray } from './_internals/isArray.js'\n \n-export function reduce(reducer, acc) {\n+export function reduce(reducer, initialValue) {\n   return list => {\n+    let acc = initialValue\n     if (list == null) {\n       return acc\n     }\n",
+  },
+  {
+    name: "rambda",
+    bundle: "browser",
+    version: "11.4.0",
+    slug: "rambda-takewhile-omitted-index",
+    file: "source/takeWhile.js",
+    line: 8,
+    project: "Rambda",
+    title: "Rambda omitted the index when calling the takeWhile predicate",
+    summary:
+      "`takeWhile((x, i) => x > 0 || i === 1)([4, 0, 7, 0])` returned `[4]` instead of `[4, 0, 7]`.",
+    example:
+      "A production line pauses during the second interval. A report includes readings until the first unplanned zero. The [takeWhile predicate](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/README.md#L11339-L11352) can use the index to allow the scheduled zero at position 1. Without that argument the report stops at the planned pause and misses the next seven units.",
+    cause:
+      "The loop calls the predicate with only the reading. The index parameter is therefore undefined throughout the scan. The patch also passes the position of the item just read.",
+    action: "scheduledPause()",
+    observation: "result",
+    actual: "[4]",
+    expected: "[4,0,7]",
+    invariant: "prefixMatchesSchedule",
+    property:
+      "`scheduledPause` allows a zero at index 1. `noPause` stops on any zero. `prefixMatchesSchedule` checks the whole prefix in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scheduledPause>\n/\\ tested = TRUE\n/\\ result = "[4]"\n/\\ expected = "[4,0,7]"',
+    states: 3,
+    model:
+      'import { takeWhile } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scheduledPause = () => {\n  tested = true;\n  result = JSON.stringify(takeWhile((x, i) => x > 0 || i === 1)([4, 0, 7, 0]));\n  expected = "[4,0,7]";\n};\n\nexport const noPause = () => {\n  tested = true;\n  result = JSON.stringify(takeWhile(x => x > 0)([4, 0, 7, 0]));\n  expected = "[4]";\n};\n\nexport const prefixMatchesSchedule = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/takeWhile.js b/source/takeWhile.js\nindex 84e3836..d4e459e 100644\n--- a/source/takeWhile.js\n+++ b/source/takeWhile.js\n@@ -5,7 +5,7 @@ export function takeWhile(predicate) {\n \n     while (counter < iterable.length) {\n       const item = iterable[counter++]\n-      if (!predicate(item)) {\n+      if (!predicate(item, counter - 1)) {\n         break\n       }\n       toReturn.push(item)\n",
+  },
+  {
+    name: "@philiprehberger/sorted-array",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "0.3.0",
+    slug: "sorted-array-closest-upper-neighbor",
+    file: "src/sorted.ts",
+    line: 104,
+    project: "@philiprehberger/sorted-array",
+    title: "closest chose the lower number even when the higher one was nearer",
+    summary:
+      "After inserting 10 and 20 into `sortedArray()`, `closest(18)` returned `10`. The nearer value is `20`.",
+    example:
+      "A dial snaps to the [nearest available value](https://github.com/philiprehberger/ts-sorted-array/blob/8a0c441904a6fe3e6daf8f549e15aa38e27265c8/README.md#L95-L108). Turning it to 18 should select 20, two units away. Instead it selects 10, eight units away. The [numeric examples](https://github.com/philiprehberger/ts-sorted-array/blob/8a0c441904a6fe3e6daf8f549e15aa38e27265c8/README.md#L50-L59) use the default comparator.",
+    cause:
+      "The default comparator returns only a sign. Taking its magnitude gives both neighbors a distance of one, so the tie always favors the lower value. The patch measures the numeric gaps for the default order and keeps the existing behavior for custom comparators.",
+    action: "nearUpper()",
+    observation: "result",
+    actual: "10",
+    expected: "20",
+    invariant: "nearestSetting",
+    property:
+      "`nearUpper` and `nearLower` insert 10 and 20, then look up 18 and 12 respectively. `nearestSetting` expects 20 and 10.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nearUpper>\n/\\ tested = TRUE\n/\\ result = "10"\n/\\ expected = "20"',
+    states: 3,
+    model:
+      'import { sortedArray } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearUpper = () => {\n  tested = true;\n  const settings = sortedArray();\n  settings.insert(10);\n  settings.insert(20);\n  result = String(settings.closest(18));\n  expected = "20";\n};\n\nexport const nearLower = () => {\n  tested = true;\n  const settings = sortedArray();\n  settings.insert(10);\n  settings.insert(20);\n  result = String(settings.closest(12));\n  expected = "10";\n};\n\nexport const nearestSetting = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/sorted.ts b/src/sorted.ts\nindex e20a1d1..f1f6cc8 100644\n--- a/src/sorted.ts\n+++ b/src/sorted.ts\n@@ -100,6 +100,13 @@ export function sortedArray<T>(\n       if (idx >= items.length) return items[items.length - 1];\n       if (cmp(items[idx], value) === 0) return items[idx];\n       if (idx === 0) return items[0];\n+      if (!comparator && typeof value === 'number') {\n+        const left = items[idx - 1];\n+        const right = items[idx];\n+        if (typeof left === 'number' && typeof right === 'number') {\n+          return value - left <= right - value ? left : right;\n+        }\n+      }\n       // Compare distance to idx and idx-1 using comparator magnitude\n       const diffLeft = Math.abs(\n         cmp(items[idx - 1], value),\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-broadcast-array-except-dimensions",
+    dependencies: [
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/array-base-copy@0.2.3",
+      "@stdlib/array-base-join@0.1.2",
+      "@stdlib/array-base-zeros@0.2.3",
+      "@stdlib/ndarray-base-ctor@0.3.1",
+      "@stdlib/ndarray-base-dtype@0.2.3",
+      "@stdlib/ndarray-base-order@0.2.3",
+      "@stdlib/ndarray-base-shape@0.2.3",
+      "@stdlib/ndarray-base-offset@0.2.3",
+      "@stdlib/ndarray-base-strides@0.2.3",
+      "@stdlib/ndarray-base-data-buffer@0.2.3",
+      "@stdlib/ndarray-base-normalize-indices@0.1.1",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-broadcast-expanded-excluded-axis",
+    file: "lib/main.js",
+    line: 124,
+    project: "@stdlib/ndarray-base-broadcast-array-except-dimensions",
+    title: "Broadcasting expanded an excluded axis in an eleven-dimensional view",
+    summary:
+      "For an eleven-axis singleton view `x`, `broadcastArrayExceptDimensions(x, [1,1,1,1,1,1,1,1,1,1,3], [-9,-1]).shape` returned `[1,1,1,1,1,1,1,1,1,1,3]`. The last axis should have stayed at size 1.",
+    example:
+      "An experiment records one measurement with eleven labeled axes. When aligning the result to a table with three channels, a caller excludes the channel axis and one other axis to retain their measured sizes. The [broadcasting contract](https://github.com/stdlib-js/ndarray-base-broadcast-array-except-dimensions/blob/497694580904da20a779eda8c86b0f01de3d5355/docs/types/index.d.ts#L27-L40) counts excluded axes from the right, so `-1` always preserves the final axis. Here a single reading appears in three channels.",
+    cause:
+      "Default array sorting compares the normalized indices 2 and 10 as text. The loop walks backward and looks for axis 2 first, so it passes axis 10 without applying the exclusion. A numeric comparator puts the indices in ascending order.",
+    action: "thirdAxis()",
+    observation: "result",
+    actual: "1,1,1,1,1,1,1,1,1,1,3",
+    expected: "1,1,1,1,1,1,1,1,1,1,1",
+    invariant: "retainedShape",
+    property:
+      "`thirdAxis` and `secondAxis` broadcast an ndarray-like input with one value and eleven singleton axes. Each action excludes the last axis and one earlier axis. `retainedShape` requires all eleven sizes to remain 1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <thirdAxis>\n/\\ tested = TRUE\n/\\ result = "1,1,1,1,1,1,1,1,1,1,3"\n/\\ expected = "1,1,1,1,1,1,1,1,1,1,1"',
+    states: 2,
+    model:
+      'import run from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thirdAxis = () => {\n  tested = true;\n  result = run({data: [8], shape: [1,1,1,1,1,1,1,1,1,1,1], strides: [1,1,1,1,1,1,1,1,1,1,1], offset: 0, order: "row-major", dtype: "generic"}, [1,1,1,1,1,1,1,1,1,1,3], [-9,-1]).shape.join(",");\n  expected = "1,1,1,1,1,1,1,1,1,1,1";\n};\n\nexport const secondAxis = () => {\n  tested = true;\n  result = run({data: [8], shape: [1,1,1,1,1,1,1,1,1,1,1], strides: [1,1,1,1,1,1,1,1,1,1,1], offset: 0, order: "row-major", dtype: "generic"}, [1,1,1,1,1,1,1,1,1,1,3], [-10,-1]).shape.join(",");\n  expected = "1,1,1,1,1,1,1,1,1,1,1";\n};\n\nexport const retainedShape = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 8ec01ad..b489c61 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -121,7 +121,7 @@ function broadcastArrayExceptDimensions( arr, shape, dims ) { // eslint-disable-\n \tif ( idx === null ) {\n \t\tthrow new RangeError( format( 'invalid argument. Third argument contains an out-of-bounds dimension index. Value: [%s].', join( dims, ',' ) ) );\n \t}\n-\tidx.sort(); // sort in ascending order\n+\tidx.sort( function ascending( a, b ) { return a - b; } ); // sort in ascending order\n \tif ( idx.length !== dl ) {\n \t\tthrow new Error( format( 'invalid argument. Third argument must contain a list of unique dimension indices. Value: [%s].', join( dims, ',' ) ) );\n \t}\n",
+  },
+  {
+    name: "@stdlib/stats-ranks",
+    dependencies: [
+      "@stdlib/array-base-assert-contains@0.2.3",
+      "@stdlib/array-base-filled@0.2.3",
+      "@stdlib/array-base-zeros@0.2.3",
+      "@stdlib/assert-contains@0.3.1",
+      "@stdlib/assert-has-own-property@0.2.3",
+      "@stdlib/assert-is-array@0.2.3",
+      "@stdlib/assert-is-collection@0.2.3",
+      "@stdlib/assert-is-object@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-dense-ranks-gap-before-missing",
+    file: "lib/main.js",
+    line: 168,
+    project: "@stdlib/stats-ranks",
+    title: "Dense ranks skipped a place before a missing score",
+    summary:
+      '`ranks([10, 10, 99], { method: "dense", encoding: [99] })` returned `[1, 1, 3]`. The next dense rank after the tie is 2.',
+    example:
+      "Two runners finish in ten minutes. The race records 99 for a runner who did not finish. The [dense ranking rule](https://github.com/stdlib-js/stats-ranks/blob/37275772494b0bed4f1d9964ba59d508b2e37887/README.md#L86-L92) gives the next position after a tie the next integer. With the [missing code placed last](https://github.com/stdlib-js/stats-ranks/blob/37275772494b0bed4f1d9964ba59d508b2e37887/README.md#L123-L144), the standings should read 1, 1, 2. The package skipped second place.",
+    cause:
+      "The dense calculation counts positions removed by ties. When reinserting missing values at the end, the function uses the number of observations without subtracting those positions. The patch subtracts the existing duplicate count, which stays zero for all other ranking methods.",
+    action: "missingTime()",
+    observation: "result",
+    actual: "1,1,3",
+    expected: "1,1,2",
+    invariant: "placesAreDense",
+    property:
+      "`missingTime` marks 99 as missing. `recordedTime` uses an ordinary slower finish. `placesAreDense` requires both last-place entries to follow the two tied leaders at rank 2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingTime>\n/\\ tested = TRUE\n/\\ result = "1,1,3"\n/\\ expected = "1,1,2"',
+    states: 2,
+    model:
+      'import ranks from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingTime = () => {\n  tested = true;\n  result = ranks([10, 10, 99], { method: "dense", encoding: [99] }).join(",");\n  expected = "1,1,2";\n};\n\nexport const recordedTime = () => {\n  tested = true;\n  result = ranks([10, 10, 15], { method: "dense" }).join(",");\n  expected = "1,1,2";\n};\n\nexport const placesAreDense = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 1ebc0c7..94c4647 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -165,7 +165,7 @@ function ranks( x, options ) {\n \t\tfinalRanks = [];\n \t\tfor ( i = 0; i < missingIndices.length; i++ ) {\n \t\t\tif ( missingIndices[ i ] ) {\n-\t\t\t\tfinalRanks.push( i + ranks.length + 1 );\n+\t\t\t\tfinalRanks.push( i + ranks.length + 1 - totalNoTies );\n \t\t\t} else {\n \t\t\t\tfinalRanks.push( ranks.shift() );\n \t\t\t}\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-find",
+    dependencies: [
+      "@stdlib/array-base-reverse@0.2.3",
+      "@stdlib/array-base-zero-to@0.2.2",
+      "@stdlib/ndarray-base-numel@0.2.3",
+      "@stdlib/ndarray-base-ind2sub@0.2.3",
+      "@stdlib/ndarray-base-vind2bind@0.2.3",
+      "@stdlib/array-base-take-indexed@0.2.3",
+      "@stdlib/ndarray-base-strides2order@0.2.3",
+      "@stdlib/ndarray-base-ndarraylike2object@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-find-reordered-singleton-view",
+    file: "lib/3d.js",
+    line: 104,
+    project: "@stdlib/ndarray-base-find",
+    title: "find skipped the first match in a row-major view",
+    summary:
+      "For a row-major view `x` of `[1,2,3,4]` with shape `[2,1,2]` and strides `[2,0,1]`, `find([x, sentinel], v => v > 1)` returned `3`. The first match is `2`.",
+    example:
+      "A sensor records two samples per day for one station. The [first-match contract](https://github.com/stdlib-js/ndarray-base-find/blob/2d20c923568681097b658da00af72b9652f46fba/README.md#L76-L78) and the [three-dimensional row-major test](https://github.com/stdlib-js/ndarray-base-find/blob/2d20c923568681097b658da00af72b9652f46fba/test/test.3d.js#L139-L171) put the second sample of day one before the first sample of day two. Giving the single station a stride of zero changes none of the addresses. Yet the search reports a reading from day two first.",
+    cause:
+      "The three-dimensional indexed loop guesses traversal order from stride magnitudes. The sequence 2, 0, 1 is neither increasing nor decreasing, so the loop defaults to column-major traversal. The patch reads the declared order of the view. The change covers indexed arrays with three dimensions. The accessor path and higher-dimensional loops are unchanged.",
+    action: "stationView()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "firstMatch",
+    property:
+      "`stationView` and `packedView` search the same four values using middle strides of 0 and 2 respectively. The sentinel is a scalar containing -1. `firstMatch` requires both searches to return 2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <stationView>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import run from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const stationView = () => {\n  tested = true;\n  result = String(run([{data: [1,2,3,4], shape: [2,1,2], strides: [2,0,1], offset: 0, order: "row-major", dtype: "generic"}, {data: [-1], shape: [], strides: [0], offset: 0, order: "row-major", dtype: "generic"}], v => v > 1));\n  expected = "2";\n};\n\nexport const packedView = () => {\n  tested = true;\n  result = String(run([{data: [1,2,3,4], shape: [2,1,2], strides: [2,2,1], offset: 0, order: "row-major", dtype: "generic"}, {data: [-1], shape: [], strides: [0], offset: 0, order: "row-major", dtype: "generic"}], v => v > 1));\n  expected = "2";\n};\n\nexport const firstMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/3d.js b/lib/3d.js\nindex 429e099..fe443fb 100644\n--- a/lib/3d.js\n+++ b/lib/3d.js\n@@ -20,7 +20,6 @@\n \n // MODULES //\n \n-var strides2order = require( '@stdlib/ndarray-base-strides2order' );\n var zeroTo = require( '@stdlib/array-base-zero-to' );\n var reverse = require( '@stdlib/array-base-reverse' );\n var take = require( '@stdlib/array-base-take-indexed' );\n@@ -101,7 +100,7 @@ function find3d( x, sentinelValue, predicate, thisArg ) {\n \tsh = x.shape;\n \tsx = x.strides;\n \tidx = zeroTo( sh.length );\n-\tif ( strides2order( sx ) === 1 ) {\n+\tif ( x.order === 'row-major' ) {\n \t\t// For row-major ndarrays, the last dimensions have the fastest changing indices...\n \t\tS0 = sh[ 2 ];\n \t\tS1 = sh[ 1 ];\n",
+  },
+  {
+    name: "@stdlib/dstructs-linked-list",
+    dependencies: [
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-accessor@0.2.4",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/utils-define-property@0.2.5",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-linked-list-iterator-included-later-append",
+    file: "lib/main.js",
+    line: 297,
+    project: "@stdlib/dstructs-linked-list",
+    title: "The linked list iterator included an item appended after the snapshot",
+    summary:
+      "After `list.push(1)`, `const it = list.iterator()` and `list.push(2)`, `Array.from(it)` returned `[1, 2]`. The snapshot contained only `[1]`.",
+    example:
+      "A worker takes a snapshot of job numbers at the start of a batch. Job 2 arrives before the worker converts that snapshot to an array. The [iterator contract](https://github.com/stdlib-js/dstructs-linked-list/blob/be7dd5ea36c642407171345ea6a015a8987f84d7/lib/main.js#L196-L206) and [README](https://github.com/stdlib-js/dstructs-linked-list/blob/be7dd5ea36c642407171345ea6a015a8987f84d7/README.md#L158-L182) fix the contents at the time of the call to `list.iterator()`. Job 2 should wait until the next batch.",
+    cause:
+      "The first iterator captures an array, but the iterable factory called by `Array.from` asks the live list for a new snapshot. The patch gives each cursor its own position over the original array. This preserves the [independent cursors tested upstream](https://github.com/stdlib-js/dstructs-linked-list/blob/be7dd5ea36c642407171345ea6a015a8987f84d7/test/test.js#L268-L298).",
+    action: "lateAppend()",
+    observation: "result",
+    actual: "1,2",
+    expected: "1",
+    invariant: "batchIsFixed",
+    property:
+      "`lateAppend` appends job 2 between creating and reading the iterator. `unchangedList` reads it immediately. `batchIsFixed` requires both arrays to contain only job 1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lateAppend>\n/\\ tested = TRUE\n/\\ result = "1,2"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import linkedList from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lateAppend = () => {\n  const list = linkedList();\n  list.push(1);\n  const it = list.iterator();\n  list.push(2);\n  tested = true;\n  result = Array.from(it).join(",");\n  expected = "1";\n};\n\nexport const unchangedList = () => {\n  const list = linkedList();\n  list.push(1);\n  const it = list.iterator();\n  tested = true;\n  result = Array.from(it).join(",");\n  expected = "1";\n};\n\nexport const batchIsFixed = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 308b574..5a2f1bb 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -225,20 +225,24 @@ setReadOnly( LinkedList.prototype, 'insert', function insert( node, value ) {\n * // returns true\n */\n setReadOnly( LinkedList.prototype, 'iterator', function iterator() {\n-\tvar values;\n+\treturn fromSnapshot( this.toArray() );\n+});\n+\n+/**\n+* Creates an independent iterator over a list snapshot.\n+*\n+* @private\n+* @param {Array} values - list snapshot\n+* @returns {Iterator} iterator\n+*/\n+function fromSnapshot( values ) {\n \tvar iter;\n-\tvar self;\n \tvar FLG;\n \tvar i;\n \n-\tself = this;\n-\n \t// Initialize the iteration index:\n \ti = -1;\n \n-\t// Create a copy of list values (necessary in order to \"snapshot\" the list; otherwise, values could come and go between calls to `next`):\n-\tvalues = this.toArray();\n-\n \t// Create an iterator protocol-compliant object:\n \titer = {};\n \tsetReadOnly( iter, 'next', next );\n@@ -294,9 +298,9 @@ setReadOnly( LinkedList.prototype, 'iterator', function iterator() {\n \t* @returns {Iterator} iterator\n \t*/\n \tfunction factory() {\n-\t\treturn self.iterator();\n+\t\treturn fromSnapshot( values );\n \t}\n-});\n+}\n \n /**\n * Returns the last node.\n",
+  },
+  {
+    name: "@stdlib/stats-strided-minsorted",
+    dependencies: [
+      "@stdlib/array-base-arraylike2object@0.2.2",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-assert-is-negative-zero@0.2.3",
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-minsorted-singleton-offset",
+    file: "lib/ndarray.js",
+    line: 59,
+    project: "@stdlib/stats-strided-minsorted",
+    title: "minsorted ignored the offset for a single value",
+    summary:
+      "`minsorted.ndarray(1, [10, 20], 1, 1)` returned `10`. The only selected value was `20`.",
+    example:
+      "The two sorted bids are 10 and 20. After the first is withdrawn, the lowest remaining bid is 20. The [offset parameter](https://github.com/stdlib-js/stats-strided-minsorted/blob/5a7f5828ee244b29466a6eb19b08fc34c47adcb0/README.md#L119-L140) sets the starting index, and the [single-element test](https://github.com/stdlib-js/stats-strided-minsorted/blob/5a7f5828ee244b29466a6eb19b08fc34c47adcb0/test/test.ndarray.js#L152-L162) expects the first indexed value. The function still reports the withdrawn bid.",
+    cause:
+      "The shortcut for one element or zero stride reads the first slot of the backing array. The patch reads the starting index supplied by the caller. The change covers indexed arrays. The separate accessor path still ignores the offset.",
+    action: "secondBid()",
+    observation: "result",
+    actual: "10",
+    expected: "20",
+    invariant: "minimumIsSelectedBid",
+    property:
+      "`secondBid` and `firstBid` each select one bid using different starting indices. `minimumIsSelectedBid` requires the reported minimum to equal the selected bid.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <secondBid>\n/\\ tested = TRUE\n/\\ result = "10"\n/\\ expected = "20"',
+    states: 3,
+    model:
+      'import minsorted from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const secondBid = () => {\n  tested = true;\n  result = String(minsorted.ndarray(1, [10, 20], 1, 1));\n  expected = "20";\n};\n\nexport const firstBid = () => {\n  tested = true;\n  result = String(minsorted.ndarray(1, [10, 20], 1, 0));\n  expected = "10";\n};\n\nexport const minimumIsSelectedBid = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex ec78c3e..6db930a 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -56,7 +56,7 @@ function minsorted( N, x, strideX, offsetX ) {\n \t\treturn accessors( N, o, strideX, offsetX );\n \t}\n \tif ( N === 1 || strideX === 0 ) {\n-\t\treturn x[ 0 ];\n+\t\treturn x[ offsetX ];\n \t}\n \tv1 = x[ offsetX ];\n \tv2 = x[ offsetX + ((N-1)*strideX) ];\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-ctor",
+    dependencies: [
+      "@stdlib/array-uint8@0.2.3",
+      "@stdlib/bigint-ctor@0.2.3",
+      "@stdlib/array-buffer@0.2.3",
+      "@stdlib/boolean-ctor@0.2.3",
+      "@stdlib/array-dataview@0.2.3",
+      "@stdlib/ndarray-orders@0.2.3",
+      "@stdlib/string-replace@0.2.3",
+      "@stdlib/array-base-slice@0.3.1",
+      "@stdlib/ndarray-index-modes@0.2.3",
+      "@stdlib/complex-float64-imag@0.1.2",
+      "@stdlib/complex-float64-real@0.1.2",
+      "@stdlib/assert-is-little-endian@0.2.3",
+      "@stdlib/ndarray-base-dtype-enums@0.1.1",
+      "@stdlib/assert-has-bigint-support@0.2.3",
+      "@stdlib/ndarray-base-strides2order@0.2.3",
+      "@stdlib/ndarray-base-iteration-order@0.2.3",
+      "@stdlib/ndarray-base-bytes-per-element@0.3.1",
+      "@stdlib/number-float64-base-to-int64-bytes@0.2.3",
+      "@stdlib/ndarray-base-minmax-view-buffer-index@0.2.3",
+      "@stdlib/ndarray-base-assert-is-column-major-string@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-accessor@0.2.4",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.3.1",
+    slug: "stdlib-ndarray-broadcast-gap-linear-read",
+    file: "lib/is_contiguous.js",
+    line: 48,
+    project: "@stdlib/ndarray-base-ctor",
+    title: "Linear indexing read a skipped value in a broadcast view",
+    summary:
+      '`ndarray("generic", [5,6,7,8], [2,2], [3,0], 0, "row-major").iget(1)` returned `6`. The second element in the first row is `5`.',
+    example:
+      "A data logger records a reading and two auxiliary values per row. A two-column view repeats each reading by using a row stride of 3 and a column stride of 0. The [stride definition](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L96-L102) gives this view the rows `[5,5]` and `[8,8]`. The [two indexing methods](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L443-L484) should return the same value at linear position 1 and at row 0, column 1.",
+    cause:
+      "The constructor infers contiguity from the span of the buffer indices. The repeated addresses 0, 0, 3 and 3 span four positions, so linear access incorrectly takes a shortcut through adjacent elements. The patch rules out contiguity when a dimension longer than one has zero stride. This keeps linear reads and writes on the existing stride-aware path.",
+    action: "linearRead()",
+    observation: "result",
+    actual: "6",
+    expected: "5",
+    invariant: "firstReading",
+    property:
+      "`linearRead` reads position 1 and `rowColumnRead` reads row 0, column 1 of the same row-major view. `firstReading` requires both to yield 5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <linearRead>\n/\\ tested = TRUE\n/\\ result = "6"\n/\\ expected = "5"',
+    states: 2,
+    model:
+      'import run from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const linearRead = () => {\n  tested = true;\n  result = String(run("generic", [5,6,7,8], [2,2], [3,0], 0, "row-major").iget(1));\n  expected = "5";\n};\n\nexport const rowColumnRead = () => {\n  tested = true;\n  result = String(run("generic", [5,6,7,8], [2,2], [3,0], 0, "row-major").get(0, 1));\n  expected = "5";\n};\n\nexport const firstReading = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/is_contiguous.js b/lib/is_contiguous.js\nindex 430f3aa..f0d7209 100644\n--- a/lib/is_contiguous.js\n+++ b/lib/is_contiguous.js\n@@ -38,11 +38,18 @@ var minmaxViewBufferIndex = require( '@stdlib/ndarray-base-minmax-view-buffer-in\n */\n function isContiguous( len, shape, strides, offset, iterationOrder ) {\n \tvar buf;\n+\tvar i;\n \n \t// If an array does not contain any elements, then no data to store, and, if the array is unordered, adjacent array elements are not guaranteed to be stored next to each other.\n \tif ( len === 0 || iterationOrder === 0 ) {\n \t\treturn false;\n \t}\n+\t// A broadcast dimension repeats addresses even if the buffer span equals the array length:\n+\tfor ( i = 0; i < shape.length; i++ ) {\n+\t\tif ( strides[ i ] === 0 && shape[ i ] > 1 ) {\n+\t\t\treturn false;\n+\t\t}\n+\t}\n \t// Ensure that the array is compatible with a single memory segment:\n \tbuf = minmaxViewBufferIndex( shape, strides, offset );\n \treturn ( len === ( buf[1]-buf[0]+1 ) );\n",
+  },
+  {
+    name: "@thi.ng/arrays",
+    dependencies: ["@thi.ng/compare@2.5.17"],
+    bundle: "browser",
+    version: "2.14.28",
+    slug: "thi-ng-binary-search-32-missed-fifth-item",
+    file: "packages/arrays/src/binary-search.ts",
+    line: 150,
+    project: "@thi.ng/arrays",
+    title: "binarySearch32 missed the fifth item in a sorted list",
+    summary:
+      "For `days` containing the numbers 1 through 32 in ascending order, `binarySearch32(days, 5)` returned `-10` instead of `4`.",
+    example:
+      "A schedule lists 32 consecutive days. Day 5 is present at index 4. The [binarySearch32 contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/binary-search.ts#L141-L154) reserves a negative result for an absent value. The result even suggests an insertion at index 9, after day 9.",
+    cause:
+      "After choosing a half of the array, the search decides whether to advance eight positions by examining the item just four positions ahead. This can skip the target. The patch compares at offset eight before continuing with offsets four, two and one.",
+    action: "fixedSearch()",
+    observation: "result",
+    actual: "-10",
+    expected: "4",
+    invariant: "fifthItemFound",
+    property:
+      "`fixedSearch` calls the specialized 32-item search. `numericSearch` runs the general numeric search on the same list. `fifthItemFound` requires the zero-based index 4 from each.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fixedSearch>\n/\\ tested = TRUE\n/\\ result = "-10"\n/\\ expected = "4"',
+    states: 2,
+    model:
+      'import { binarySearch32, binarySearchNumeric } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fixedSearch = () => {\n  tested = true;\n  result = String(binarySearch32([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], 5));\n  expected = "4";\n};\n\nexport const numericSearch = () => {\n  tested = true;\n  result = String(binarySearchNumeric([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], 5));\n  expected = "4";\n};\n\nexport const fifthItemFound = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/arrays/src/binary-search.ts b/packages/arrays/src/binary-search.ts\nindex 3774288..d4f09bf 100644\n--- a/packages/arrays/src/binary-search.ts\n+++ b/packages/arrays/src/binary-search.ts\n@@ -147,7 +147,7 @@ export const binarySearch16 = (buf: ArrayLike<number>, x: number) => {\n  */\n export const binarySearch32 = (buf: ArrayLike<number>, x: number) => {\n \tlet idx = buf[16] <= x ? 16 : 0;\n-\tidx |= buf[idx + 4] <= x ? 8 : 0;\n+\tidx |= buf[idx + 8] <= x ? 8 : 0;\n \tidx |= buf[idx + 4] <= x ? 4 : 0;\n \tidx |= buf[idx + 2] <= x ? 2 : 0;\n \tidx |= buf[idx + 1] <= x ? 1 : 0;\n",
+  },
+  {
+    name: "@thi.ng/arrays",
+    bundle: "browser",
+    version: "2.14.28",
+    slug: "thi-ng-blit-overlap-both-ends",
+    file: "packages/arrays/src/blit.ts",
+    line: 157,
+    project: "@thi.ng/arrays",
+    title: "blit1d grew the destination when the source crossed both ends",
+    summary: "`blit1d([0, 0], -1, [3, 4, 7, 8], 0)` returned `[4, 7, 8]` instead of `[4, 7]`.",
+    example:
+      "A chart shows two readings from a longer series. Starting the series one position to the left places 4 and 7 in the visible slots. The [blit1d contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/blit.ts#L4-L29) promises region clipping even when the starting position is outside the destination. The last value, 8, should stay off the chart.",
+    cause:
+      "The shared clipping helper checks the right edge only if the offset is nonnegative. After removing the portion to the left, the remaining input can still be wider than the destination. The patch checks the right edge independently using the adjusted position and width.",
+    action: "bothEdges()",
+    observation: "result",
+    actual: "[4,7,8]",
+    expected: "[4,7]",
+    invariant: "visiblePair",
+    property:
+      "`bothEdges` copies four readings into two positions starting at offset -1. `leftEdge` copies the same series without its final reading. `visiblePair` requires the same two visible readings in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <bothEdges>\n/\\ tested = TRUE\n/\\ result = "[4,7,8]"\n/\\ expected = "[4,7]"',
+    states: 2,
+    model:
+      'import { blit1d } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const bothEdges = () => {\n  tested = true;\n  result = JSON.stringify([...blit1d([0, 0], -1, [3, 4, 7, 8], 0)]);\n  expected = "[4,7]";\n};\n\nexport const leftEdge = () => {\n  tested = true;\n  result = JSON.stringify([...blit1d([0, 0], -1, [3, 4, 7], 0)]);\n  expected = "[4,7]";\n};\n\nexport const visiblePair = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/arrays/src/blit.ts b/packages/arrays/src/blit.ts\nindex bdb9251..a613fbd 100644\n--- a/packages/arrays/src/blit.ts\n+++ b/packages/arrays/src/blit.ts\n@@ -154,7 +154,8 @@ const __clip = (sx: number, sw: number, dx: number, dw: number) => {\n \t\tsx -= dx;\n \t\tsw += dx;\n \t\tdx = 0;\n-\t} else if (dx + sw > dw) {\n+\t}\n+\tif (dx + sw > dw) {\n \t\tsw = dw - dx;\n \t}\n \treturn [sx, sw, dx, dw];\n",
+  },
+  {
+    name: "@thi.ng/heaps",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/compare@2.5.17", "@thi.ng/equiv@2.1.118"],
+    bundle: "browser",
+    version: "2.1.138",
+    slug: "thi-ng-dheap-remove-last-item-kept-length-one",
+    file: "packages/heaps/src/dheap.ts",
+    line: 86,
+    project: "@thi.ng/heaps",
+    title: "DHeap still had length one after removing its only item",
+    summary:
+      "For `const h = new DHeap([7])`, `h.remove(7)` returned `true` but `h.length` remained `1`. The empty heap should have length `0`.",
+    example:
+      "A scheduler cancels its last queued task by number. The [d-ary priority queue](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/heaps/src/dheap.ts#L11-L35) uses [Heap.remove](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/heaps/src/heap.ts#L165-L175) to delete a matching item and restore heap order. The [length test](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/heaps/test/dheap.test.ts#L15-L17) counts the stored items. The scheduler still sees one pending task after the cancellation.",
+    cause:
+      "After removal, `heapify` divides the last index by the arity and truncates toward zero. With no elements, truncating −1/4 gives zero. Sifting from there writes `undefined` into slot zero and extends the array. The patch starts at the last parent using `DHeap.parentIndex`, which returns −1 when there is no parent.",
+    action: "cancelTask()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "queueIsEmpty",
+    property:
+      "`cancelTask` removes task 7 by value. `runTask` pops the only task. `queueIsEmpty` checks that each action leaves a length of zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <cancelTask>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { DHeap } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const cancelTask = () => {\n  const heap = new DHeap([7]);\n  heap.remove(7);\n  tested = true;\n  result = String(heap.length);\n  expected = "0";\n};\n\nexport const runTask = () => {\n  const heap = new DHeap([7]);\n  heap.pop();\n  tested = true;\n  result = String(heap.length);\n  expected = "0";\n};\n\nexport const queueIsEmpty = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/heaps/src/dheap.ts b/packages/heaps/src/dheap.ts\nindex 7cbdae2..bf8fc8c 100644\n--- a/packages/heaps/src/dheap.ts\n+++ b/packages/heaps/src/dheap.ts\n@@ -83,7 +83,7 @@ export class DHeap<T>\n \t}\n \n \theapify(vals = this.values) {\n-\t\tfor (let i = ((vals.length - 1) / this.d) | 0; i >= 0; i--) {\n+\t\tfor (let i = DHeap.parentIndex(vals.length - 1, this.d); i >= 0; i--) {\n \t\t\tthis.percolateDown(i, vals);\n \t\t}\n \t}\n",
+  },
+  {
+    name: "@thi.ng/dcons",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/dcons/src/ring.ts",
+    version: "3.2.205",
+    slug: "thi-ng-dring-find-absent-returned-head",
+    file: "packages/dcons/src/alist.ts",
+    line: 300,
+    project: "@thi.ng/dcons",
+    title: "DRing.find returned the first cell for a missing value",
+    summary:
+      "In `new DRing([3, 5])`, `find(8) !== undefined` was `true`. Neither cell holds 8, so the expression should be `false`.",
+    example:
+      "A rotation of workstations contains stations 3 and 5. A scheduler uses the [list search methods](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dcons/src/alist.ts#L131-L137) to check whether station 8 is in the rotation. The [ring traversal](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dcons/src/ring.ts#L146-L152) makes one circuit. On a miss, the search reports the cell for station 3. [The package's lookup examples](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dcons/test/sol.test.ts#L11-L16) expect a returned cell to contain a matching value.",
+    cause:
+      "`find` stops traversal when a cell matches. Traversal also stops on returning to the start of a ring and returns that cell even when nothing matched. The patch returns a cell only when the callback stops traversal. A completed circuit yields `undefined`.",
+    action: "missingStation()",
+    observation: "result",
+    actual: "true",
+    expected: "false",
+    invariant: "missingStaysAbsent",
+    property:
+      "`missingStation` searches a nonempty ring for 8. `emptyRotation` searches an empty ring for 8. `missingStaysAbsent` requires both searches to report no cell.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingStation>\n/\\ tested = TRUE\n/\\ result = "true"\n/\\ expected = "false"',
+    states: 2,
+    model:
+      'import { DRing } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingStation = () => {\n  const ring = new DRing([3, 5]);\n  tested = true;\n  result = String(ring.find(8) !== undefined);\n  expected = "false";\n};\n\nexport const emptyRotation = () => {\n  const ring = new DRing();\n  tested = true;\n  result = String(ring.find(8) !== undefined);\n  expected = "false";\n};\n\nexport const missingStaysAbsent = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dcons/src/alist.ts b/packages/dcons/src/alist.ts\nindex 96e06d0..ad43d8b 100644\n--- a/packages/dcons/src/alist.ts\n+++ b/packages/dcons/src/alist.ts\n@@ -297,10 +297,9 @@ export abstract class AList<L extends AList<any, T>, T>\n \t\tif (!this._head) return;\n \t\tlet cell = start!;\n \t\tdo {\n-\t\t\tif (!fn(cell)) break;\n+\t\t\tif (!fn(cell)) return cell;\n \t\t\tcell = cell.next!;\n \t\t} while (cell !== end);\n-\t\treturn cell;\n \t}\n \n \tprotected _map<R extends AList<any, V>, V>(res: R, fn: Fn<T, V>) {\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "9.7.2",
+    slug: "thi-ng-sliding-window-shrink",
+    file: "packages/transducers/src/sliding-window.ts",
+    line: 62,
+    project: "@thi.ng/transducers",
+    title: "slidingWindow kept older items when its width shrank",
+    summary:
+      "With `widths = [3, 1]`, `[...slidingWindow({ deref: () => widths.shift() }, false, [4, 7])]` returned `[[4, 7]]` instead of `[[7]]`.",
+    example:
+      "A live chart switches from three readings to just the latest one as the second reading arrives. The [slidingWindow documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/sliding-window.ts#L7-L33) says the width is evaluated for each input. With partial windows off, the first reading cannot fill a window of three and the second should appear on its own.",
+    cause:
+      "The code checks whether the buffer is large enough for the new width but emits all the accumulated readings before resizing. The patch keeps the newest values when a narrower width leaves too many readings in the buffer.",
+    action: "shrinkWindow()",
+    observation: "result",
+    actual: "[[4,7]]",
+    expected: "[[7]]",
+    invariant: "onlyNewest",
+    property:
+      "`shrinkWindow` supplies widths three and one for two readings. `singleReading` presents just the second reading at width one. `onlyNewest` requires one window containing only 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shrinkWindow>\n/\\ tested = TRUE\n/\\ result = "[[4,7]]"\n/\\ expected = "[[7]]"',
+    states: 2,
+    model:
+      'import { slidingWindow } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shrinkWindow = () => {\n  tested = true;\n  const widths = [3, 1];\n  result = JSON.stringify([...slidingWindow({ deref: () => widths.shift() }, false, [4, 7])]);\n  expected = "[[7]]";\n};\n\nexport const singleReading = () => {\n  tested = true;\n  result = JSON.stringify([...slidingWindow(1, false, [7])]);\n  expected = "[[7]]";\n};\n\nexport const onlyNewest = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/sliding-window.ts b/packages/transducers/src/sliding-window.ts\nindex e404372..1961d17 100644\n--- a/packages/transducers/src/sliding-window.ts\n+++ b/packages/transducers/src/sliding-window.ts\n@@ -59,6 +59,7 @@ export function slidingWindow<T>(...args: any[]): any {\n \t\treturn compR(rfn, (acc, x: T) => {\n \t\t\tbuf.push(x);\n \t\t\tconst _size = deref(size);\n+\t\t\tif (buf.length > _size) buf = buf.slice(-_size);\n \t\t\tif (partial || buf.length >= _size) {\n \t\t\t\tacc = reduce(acc, buf);\n \t\t\t\tbuf = buf.slice(buf.length >= _size ? 1 : 0, _size);\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "9.7.2",
+    slug: "thi-ng-take-last-zero",
+    file: "packages/transducers/src/take-last.ts",
+    line: 34,
+    project: "@thi.ng/transducers",
+    title: "takeLast returned every item when asked for zero",
+    summary: "`[...takeLast(0, [4, 7])]` returned `[4, 7]` instead of `[]`.",
+    example:
+      "A dashboard has room for zero recent readings. The [takeLast contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/take-last.ts#L7-L24) says it yields only the last `n` values of a finite input. With no slots left, neither reading should appear. The companion [take tests](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/test/take.test.ts#L5-L10) also use zero to request an empty result.",
+    cause:
+      "The first item triggers a shift on the empty buffer. The code then appends the item and the buffer never has length zero again. The patch leaves the accumulator unchanged for a zero count, so the completion step has nothing to emit.",
+    action: "zeroSlots()",
+    observation: "result",
+    actual: "[4,7]",
+    expected: "[]",
+    invariant: "noReadings",
+    property:
+      "`zeroSlots` requests zero readings from a pair. `emptyHistory` requests two readings from an empty source. `noReadings` requires an empty array in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroSlots>\n/\\ tested = TRUE\n/\\ result = "[4,7]"\n/\\ expected = "[]"',
+    states: 2,
+    model:
+      'import { takeLast } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroSlots = () => {\n  tested = true;\n  result = JSON.stringify([...takeLast(0, [4, 7])]);\n  expected = "[]";\n};\n\nexport const emptyHistory = () => {\n  tested = true;\n  result = JSON.stringify([...takeLast(2, [])]);\n  expected = "[]";\n};\n\nexport const noReadings = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/take-last.ts b/packages/transducers/src/take-last.ts\nindex da0ca4c..f1eb7ce 100644\n--- a/packages/transducers/src/take-last.ts\n+++ b/packages/transducers/src/take-last.ts\n@@ -31,6 +31,7 @@ export function takeLast<T>(n: number, src?: Iterable<T>): any {\n \t\t\t\t\tinit,\n \t\t\t\t\t__drain(buf, complete, reduce),\n \t\t\t\t\t(acc, x) => {\n+\t\t\t\t\t\tif (n === 0) return acc;\n \t\t\t\t\t\tif (buf.length === n) {\n \t\t\t\t\t\t\tbuf.shift();\n \t\t\t\t\t\t}\n",
+  },
+  {
+    name: "@tsdotnet/linq",
+    bundle: "browser",
+    version: "1.6.2",
+    slug: "tsdotnet-linq-take-reused-count",
+    file: "src/filters/take.ts",
+    line: 25,
+    project: "@tsdotnet/linq",
+    title: "A short array reduced the limit on later calls to the same take filter",
+    summary:
+      'After `const firstTwo = filters.take(2)` and `Array.from(firstTwo(["Jan"]))`, `Array.from(firstTwo(["Ada", "Bo", "Cy"]))` returned `["Ada"]` instead of `["Ada", "Bo"]`.',
+    example:
+      "A directory shows the first two members of each team. The [take filter](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/src/filters/take.ts#L10-L18) takes the requested number of elements from the beginning of a sequence. If the first team has only Jan, the next team still has room for Ada and Bo. Reusing the filter dropped Bo.",
+    cause:
+      "The array iterator assigns the smaller of the requested count and the array length to the captured count. Later iterations inherit that smaller limit. The patch stores the minimum in a local constant for each iteration.",
+    action: "shortTeamFirst()",
+    observation: "result",
+    actual: "Ada",
+    expected: "Ada,Bo",
+    invariant: "teamPreview",
+    property:
+      "`shortTeamFirst` enumerates a team of one before the three-member team. `firstTeamOnly` uses a fresh filter on the three-member team. `teamPreview` requires the same first two names in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortTeamFirst>\n/\\ tested = TRUE\n/\\ result = "Ada"\n/\\ expected = "Ada,Bo"',
+    states: 2,
+    model:
+      'import take from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortTeamFirst = () => {\n  tested = true;\n  const firstTwo = take(2);\n  Array.from(firstTwo(["Jan"]));\n  result = Array.from(firstTwo(["Ada", "Bo", "Cy"])).join(",");\n  expected = "Ada,Bo";\n};\n\nexport const firstTeamOnly = () => {\n  tested = true;\n  result = Array.from(take(2)(["Ada", "Bo", "Cy"])).join(",");\n  expected = "Ada,Bo";\n};\n\nexport const teamPreview = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/filters/take.ts b/src/filters/take.ts\nindex 96c9f3c..e8ae6af 100644\n--- a/src/filters/take.ts\n+++ b/src/filters/take.ts\n@@ -22,8 +22,8 @@ export default function take<T> (count: number): IterableFilter<T> {\n \t\t\t\tif(sequence instanceof Array)\n \t\t\t\t{\n \t\t\t\t\tconst len = sequence.length;\n-\t\t\t\t\tcount = Math.min(count, len);\n-\t\t\t\t\tfor(let i = 0; i<count; i++)\n+\t\t\t\t\tconst limit = Math.min(count, len);\n+\t\t\t\t\tfor(let i = 0; i<limit; i++)\n \t\t\t\t\t{\n \t\t\t\t\t\tif(len!==sequence.length) throw Error('Array length changed during iteration.');\n \t\t\t\t\t\tyield sequence[i];\n",
+  },
+];
+
+const STUDIES_32: NpmStudy[] = [
+  {
+    name: "@stdlib/array-bool",
+    dependencies: [
+      "@stdlib/array-base-accessor-getter@0.2.3",
+      "@stdlib/array-base-getter@0.2.3",
+      "@stdlib/array-uint8@0.2.3",
+      "@stdlib/assert-has-iterator-symbol-support@0.2.3",
+      "@stdlib/assert-is-arraybuffer@0.2.3",
+      "@stdlib/assert-is-boolean@0.2.3",
+      "@stdlib/assert-is-collection@0.2.3",
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-integer@0.2.3",
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-object@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/assert-is-string-array@0.2.3",
+      "@stdlib/boolean-ctor@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/types@0.4.3",
+      "@stdlib/utils-define-nonenumerable-read-only-accessor@0.2.4",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.2",
+    slug: "stdlib-boolean-array-copy-lost-true-values",
+    file: "lib/main.js",
+    line: 178,
+    project: "@stdlib/array-bool",
+    title: "The BooleanArray copy constructor cleared every true value",
+    summary:
+      'For `flags = new BooleanArray([true, false, false, true])`, `new BooleanArray(flags).toString()` returned `"false,false,false,false"` instead of `"true,false,false,true"`.',
+    example:
+      "A schedule marks the first and last slots as available. Copying the schedule with the [documented BooleanArray constructor example](https://github.com/stdlib-js/array-bool/blob/c5b4fd1e3defa4562f141019bf01bfd1b892262b/README.md#L99-L112) preserves the number of slots but makes every slot appear unavailable. Constructing the copy from the original list of booleans preserves both openings.",
+    cause:
+      "The constructor treated another BooleanArray as an ordinary indexed collection. [The conversion loop](LINKlib/from_array.js#L36-L44) read each element with brackets, which returned `undefined` for the accessor-based array. For arrays created by the same BooleanArray constructor, the patch copies the input's byte view into a new Uint8Array, preserving the flags in independent storage.",
+    action: "copyFlags()",
+    observation: "result",
+    actual: "false,false,false,false",
+    expected: "true,false,false,true",
+    invariant: "flagsPreserved",
+    property:
+      "`copyFlags` constructs a second BooleanArray from the first. `plainFlags` builds one from the equivalent list. `flagsPreserved` requires both constructions to preserve all four flags in order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <copyFlags>\n/\\ tested = TRUE\n/\\ result = "false,false,false,false"\n/\\ expected = "true,false,false,true"',
+    states: 2,
+    model:
+      'import BooleanArray from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const copyFlags = () => {\n  const flags = new BooleanArray([true, false, false, true]);\n  tested = true;\n  result = new BooleanArray(flags).toString();\n  expected = "true,false,false,true";\n};\n\nexport const plainFlags = () => {\n  tested = true;\n  result = new BooleanArray([true, false, false, true]).toString();\n  expected = "true,false,false,true";\n};\n\nexport const flagsPreserved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 6448a45..f785d2f 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -174,6 +174,8 @@ function BooleanArray() {\n \t\targ = arguments[ 0 ];\n \t\tif ( isNonNegativeInteger( arg ) ) {\n \t\t\tbuf = new Uint8Array( arg );\n+\t\t} else if ( arg instanceof BooleanArray ) {\n+\t\t\tbuf = new Uint8Array( arg._buffer ); // eslint-disable-line no-underscore-dangle\n \t\t} else if ( isCollection( arg ) ) {\n \t\t\tbuf = fromArray( new Uint8Array( arg.length ), arg );\n \t\t} else if ( isArrayBuffer( arg ) ) {\n",
+  },
+  {
+    name: "@stdlib/string-base-format-interpolate",
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.4",
+    slug: "stdlib-interpolate-positive-zero-padding",
+    file: "lib/main.js",
+    line: 229,
+    project: "@stdlib/string-base-format-interpolate",
+    title: "Zero padding moved the plus sign inside a count",
+    summary:
+      '`formatInterpolate([{specifier: "i", flags: "+0", width: 4}], 9)` returned `"00+9"` instead of `"+009"`.',
+    example:
+      "A dashboard gives each change in word count four positions, including a sign. The [public token example](https://github.com/stdlib-js/string-base-format-interpolate/blob/c9a10ea0168a5126e03aaacdf7e6ff1eabb0eb80/README.md#L85-L101) shows how to supply the field directly. The [flag definitions and signed 9 example](https://github.com/stdlib-js/string-format/blob/3dcd319e83eea13c9fae3e4e9cce237b03618e4b/README.md#L160-L179) require a leading sign and allow zero padding. That formatter [uses this interpolator](https://github.com/stdlib-js/string-format/blob/3dcd319e83eea13c9fae3e4e9cce237b03618e4b/lib/main.js#L23-L58). The [upstream report](https://github.com/stdlib-js/stdlib/pull/16539) also describes the misplaced sign.",
+    cause:
+      "The field formatter sends the signed value to `zeroPad`, which moves only a minus sign ahead of the zeros. The patch reserves one column for an explicit plus or space on numeric fields and pads the remaining digits separately.",
+    action: "increase()",
+    observation: "result",
+    actual: "00+9",
+    expected: "+009",
+    invariant: "signPrecedesPadding",
+    property:
+      "`increase` and `decrease` interpolate opposite changes with the same flags and width. `signPrecedesPadding` checks the whole field including the leading sign.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <increase>\n/\\ tested = TRUE\n/\\ result = "00+9"\n/\\ expected = "+009"',
+    states: 3,
+    model:
+      'import formatInterpolate from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const increase = () => {\n  tested = true;\n  result = formatInterpolate([{specifier: "i", flags: "+0", width: 4}], 9);\n  expected = "+009";\n};\n\nexport const decrease = () => {\n  tested = true;\n  result = formatInterpolate([{specifier: "i", flags: "+0", width: 4}], -9);\n  expected = "-009";\n};\n\nexport const signPrecedesPadding = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex fdfe710..cf9c034 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -225,7 +225,9 @@ function formatInterpolate( tokens ) {\n \t\t\tif ( token.maxWidth >= 0 && token.arg.length > token.maxWidth ) {\n \t\t\t\ttoken.arg = token.arg.substring( 0, token.maxWidth );\n \t\t\t}\n-\t\t\tif ( token.padZeros ) {\n+\t\t\tif ( token.padZeros && token.sign && token.arg.length < token.width && token.specifier !== 's' && token.specifier !== 'c' && token.arg[ 0 ] === token.sign ) {\n+\t\t\t\ttoken.arg = token.sign + zeroPad( token.arg.slice( 1 ), token.width - 1, token.padRight );\n+\t\t\t} else if ( token.padZeros ) {\n \t\t\t\ttoken.arg = zeroPad( token.arg, token.width || token.precision, token.padRight ); // eslint-disable-line max-len\n \t\t\t} else if ( token.width ) {\n \t\t\t\ttoken.arg = spacePad( token.arg, token.width, token.padRight );\n",
+  },
+  {
+    name: "@stdlib/array-base-slice",
+    dependencies: [
+      "@stdlib/array-base-arraylike2object@0.2.2",
+      "@stdlib/types@0.4.3",
+      "@stdlib/array-base-to-accessor-array@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.3.1",
+    slug: "stdlib-slice-negative-end-accessor-array",
+    file: "lib/main.js",
+    line: 99,
+    project: "@stdlib/array-base-slice",
+    title:
+      "slice returned an empty array for accessor bounds 1 and -1 instead of the interior elements",
+    summary: "`slice(toAccessorArray([1, 2, 3, 4]), 1, -1)` returned `[]` instead of `[2, 3]`.",
+    example:
+      "A series of four readings begins and ends with calibration samples. The [slice documentation](https://github.com/stdlib-js/array-base-slice/blob/215bd024df23f5ba1a4c323aacd8d432326c4a60/README.md#L76-L106) specifies an inclusive start and an exclusive end. The [negative end test](https://github.com/stdlib-js/array-base-slice/blob/215bd024df23f5ba1a4c323aacd8d432326c4a60/test/test.js#L79-L105) uses `-1` to omit the last sample, and the [accessor example](https://github.com/stdlib-js/array-base-slice/blob/215bd024df23f5ba1a4c323aacd8d432326c4a60/test/test.js#L155-L181) uses `x.length - 1` to do the same. Using `-1` with the accessor array lost both interior readings.",
+    cause:
+      "Native slice resolves negative bounds relative to the array length. The accessor loop compared the starting position directly with the negative end and returned without reading a value. The patch translates negative bounds and clips the accessor loop to the input range.",
+    action: "relativeEnd()",
+    observation: "result",
+    actual: "[]",
+    expected: "[2,3]",
+    invariant: "keepsInterior",
+    property:
+      "`relativeEnd` and `absoluteEnd` each create an accessor array with the same four readings and use equivalent end positions. After either action, `keepsInterior` checks that the result contains the two interior readings in order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <relativeEnd>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "[2,3]"',
+    states: 2,
+    model:
+      'import slice from "./module.js";\nimport toAccessorArray from "./node_modules/@stdlib/array-base-to-accessor-array/lib/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const relativeEnd = () => {\n  const x = toAccessorArray([1, 2, 3, 4]);\n  tested = true;\n  result = JSON.stringify(slice(x, 1, -1));\n  expected = "[2,3]";\n};\n\nexport const absoluteEnd = () => {\n  const x = toAccessorArray([1, 2, 3, 4]);\n  tested = true;\n  result = JSON.stringify(slice(x, 1, x.length - 1));\n  expected = "[2,3]";\n};\n\nexport const keepsInterior = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 58482d2..223d55f 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -95,6 +95,17 @@ function accessors( x, start, end ) {\n \n \tdata = x.data;\n \tget = x.accessors[ 0 ];\n+\tif ( start < 0 ) {\n+\t\tstart += data.length;\n+\t\tif ( start < 0 ) {\n+\t\t\tstart = 0;\n+\t\t}\n+\t}\n+\tif ( end < 0 ) {\n+\t\tend += data.length;\n+\t} else if ( end > data.length ) {\n+\t\tend = data.length;\n+\t}\n \tout = [];\n \tfor ( i = start; i < end; i++ ) {\n \t\tout.push( get( data, i ) );\n",
+  },
+  {
+    name: "@stdlib/string-truncate-middle",
+    dependencies: [
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+      "@stdlib/math-base-special-round@0.3.1",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/string-next-grapheme-cluster-break@0.2.2",
+      "@stdlib/string-num-grapheme-clusters@0.2.2",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-truncate-middle-empty-tail",
+    file: "lib/main.js",
+    line: 113,
+    project: "@stdlib/string-truncate-middle",
+    title: "Middle truncation repeated the label when the dots filled the field",
+    summary:
+      '`truncateMiddle("Sales", 3)` returned `"Sales...Sales"` instead of `"..."`. A width of four returned `"S...Sales"` instead of `"S..."`.',
+    example:
+      "A narrow report column has room for just the three dots in the [documented truncation example](https://github.com/stdlib-js/string-truncate-middle/blob/d25a7f1ebc641bb21d1feeb3974c1aa509a4a8be/README.md#L76-L93). The [typed API](https://github.com/stdlib-js/string-truncate-middle/blob/d25a7f1ebc641bb21d1feeb3974c1aa509a4a8be/docs/types/index.d.ts#L23-L45) counts the replacement sequence toward the output length. [Issue 17617](https://github.com/stdlib-js/stdlib/issues/17617) and [PR 17620](https://github.com/stdlib-js/stdlib/pull/17620) describe the equal-width case. The same empty suffix occurs when one extra column goes to the first letter.",
+    cause:
+      "With no room for a suffix, the function either skips both index loops or reaches the end of the input looking for another break. The resulting undefined indices or negative suffix index cause substring to include the entire label. The patch initializes the prefix boundary to zero and returns the prefix and marker directly when the suffix is empty.",
+    action: "markerOnly()",
+    observation: "result",
+    actual: "Sales...Sales",
+    expected: "...",
+    invariant: "labelFitsColumn",
+    property:
+      "`markerOnly` and `firstLetter` fit the label into three or four columns. `wideColumn` leaves it intact. `labelFitsColumn` compares the complete displayed text with the expected label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <markerOnly>\n/\\ tested = TRUE\n/\\ result = "Sales...Sales"\n/\\ expected = "..."',
+    states: 4,
+    model:
+      'import truncateMiddle from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const markerOnly = () => {\n  tested = true;\n  result = truncateMiddle("Sales", 3);\n  expected = "...";\n};\n\nexport const firstLetter = () => {\n  tested = true;\n  result = truncateMiddle("Sales", 4);\n  expected = "S...";\n};\n\nexport const wideColumn = () => {\n  tested = true;\n  result = truncateMiddle("Sales", 6);\n  expected = "Sales";\n};\n\nexport const labelFitsColumn = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex b4f84ba..5ea5a5e 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -104,12 +104,16 @@ function truncateMiddle( str, len, seq ) {\n \t}\n \tseqStart = round( ( len - seqLength ) / 2 );\n \tseqEnd = strLength - floor( ( len - seqLength ) / 2 );\n+\tidx1 = 0;\n \tnVisual = 0;\n \twhile ( nVisual < seqStart ) {\n \t\tidx1 = nextGraphemeClusterBreak( str, fromIndex );\n \t\tfromIndex = idx1;\n \t\tnVisual += 1;\n \t}\n+\tif ( seqEnd === strLength ) {\n+\t\treturn str.substring( 0, idx1 ) + seq;\n+\t}\n \tidx2 = idx1;\n \twhile ( idx2 > 0 ) {\n \t\tidx2 = nextGraphemeClusterBreak( str, fromIndex );\n",
+  },
+  {
+    name: "@thi.ng/geom-arc",
+    dependencies: ["@thi.ng/math@5.15.18", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    entry: "packages/geom-arc/src/bounds.ts",
+    version: "2.1.231",
+    slug: "thi-ng-arc-bounds-omitted-last-quadrant-peak",
+    file: "packages/geom-arc/src/bounds.ts",
+    line: 42,
+    project: "@thi.ng/geom-arc",
+    title: "Arc bounds missed the final interior quarter turn",
+    summary:
+      "`bounds([0,0], [2,2], 0, 0, 2)[1][1]` returned `1.8185948536513634`. The arc passes through `[0,2]` at π/2.",
+    example:
+      "A two-radian stroke rises to height 2 before turning down. Its [bounding rectangle](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bounds.ts#L56-L67) must include that peak. The [arc implementation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-arc/src/bounds.ts#L32-L47) explicitly includes multiples of π/2 within the sweep. [Issue 101](https://github.com/thi-ng/umbrella/issues/101) concerned inconsistent direction flags. This call uses the angle range directly.",
+    cause:
+      "The loop stopped before the nearest quarter turn to the end angle. When that quarter turn fell inside the arc it could be the highest point. Both endpoints are already included. The patch visits every quarter turn strictly between them.",
+    action: "shortSweep()",
+    observation: "result",
+    actual: "1.8185948536513634",
+    expected: "2",
+    invariant: "topIncludesPeak",
+    property:
+      "`shortSweep` and `halfCircle` both cross π/2. `topIncludesPeak` checks the maximum y coordinate of each returned box.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortSweep>\n/\\ tested = TRUE\n/\\ result = "1.8185948536513634"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { bounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortSweep = () => {\n  tested = true;\n  result = String(bounds([0,0], [2,2], 0, 0, 2)[1][1]);\n  expected = "2";\n};\n\nexport const halfCircle = () => {\n  tested = true;\n  result = String(bounds([0,0], [2,2], 0, 0, Math.PI)[1][1]);\n  expected = "2";\n};\n\nexport const topIncludesPeak = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/geom-arc/src/bounds.ts b/packages/geom-arc/src/bounds.ts\nindex 5ede418..a2695c7 100644\n--- a/packages/geom-arc/src/bounds.ts\n+++ b/packages/geom-arc/src/bounds.ts\n@@ -1,7 +1,5 @@\n // SPDX-License-Identifier: Apache-2.0\n import { HALF_PI } from "@thi.ng/math/api";\n-import { inRange } from "@thi.ng/math/interval";\n-import { roundTo } from "@thi.ng/math/prec";\n import {\n \tMAX2,\n \tMIN2,\n@@ -38,11 +36,11 @@ export const bounds = (\n \t}\n \t// include multiples of π/2 within [start,end] interval\n \tfor (\n-\t\tlet i = roundTo(start, HALF_PI), j = roundTo(end, HALF_PI);\n-\t\ti < j;\n+\t\tlet i = (Math.floor(start / HALF_PI) + 1) * HALF_PI;\n+\t\ti < end;\n \t\ti += HALF_PI\n \t) {\n-\t\tinRange(i, start, end) && update(i);\n+\t\tupdate(i);\n \t}\n \treturn [min, max];\n };\n',
+  },
+  {
+    name: "@thi.ng/geom-arc",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom-arc/src/sample.ts",
+    version: "2.1.231",
+    slug: "thi-ng-arc-sample-coarse-angle",
+    file: "packages/geom-arc/src/sample.ts",
+    line: 35,
+    project: "@thi.ng/geom-arc",
+    title: "Arc sampling lost the start point when the angular step exceeded twice the sweep",
+    summary:
+      "`sample([0,0], [2,2], 0, 0, Math.PI/6, {theta: Math.PI/2})` returned `[[NaN,NaN]]`. The first point should be `[2,0]`.",
+    example:
+      "A drawing app previews a 30° arc with a 90° sampling step. The [angular resolution option](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-resample/src/api.ts#L18-L30) calls for at most the endpoints and [last](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-resample/src/api.ts#L39-L48) defaults to true on open shapes. [Issue 345](https://github.com/thi-ng/umbrella/issues/345) confirms that arcs support this option. Both endpoints should remain drawable.",
+    cause:
+      "Rounding the sweep divided by the angular step produced zero segments. Dividing by zero then multiplying by the starting index zero made the first angle NaN. The patch counts at least one segment from the magnitude of the ratio and keeps the sweep direction in the angle increment.",
+    action: "coarseAngle()",
+    observation: "result",
+    actual: "NaN,NaN",
+    expected: "2,0",
+    invariant: "startsAtRadius",
+    property:
+      "`coarseAngle` uses the angular step and `singleStep` requests one segment directly. `startsAtRadius` compares the first sample coordinates to the point at zero radians.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <coarseAngle>\n/\\ tested = TRUE\n/\\ result = "NaN,NaN"\n/\\ expected = "2,0"',
+    states: 2,
+    model:
+      'import { sample } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const coarseAngle = () => {\n  tested = true;\n  result = String(sample([0,0], [2,2], 0, 0, Math.PI/6, {theta: Math.PI/2})[0]);\n  expected = "2,0";\n};\n\nexport const singleStep = () => {\n  tested = true;\n  result = String(sample([0,0], [2,2], 0, 0, Math.PI/6, {num: 1})[0]);\n  expected = "2,0";\n};\n\nexport const startsAtRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-arc/src/sample.ts b/packages/geom-arc/src/sample.ts\nindex a0ac534..d36b4ae 100644\n--- a/packages/geom-arc/src/sample.ts\n+++ b/packages/geom-arc/src/sample.ts\n@@ -32,7 +32,9 @@ export const sample = (\n \t\t? { num: opts, last: true }\n \t\t: { num: DEFAULT_SAMPLES, ...opts };\n \tlet delta = end - start;\n-\tlet num = opts.theta ? Math.round(delta / opts.theta) : opts.num!;\n+\tlet num = opts.theta\n+\t\t? Math.max(1, Math.round(Math.abs(delta / opts.theta)))\n+\t\t: opts.num!;\n \tdelta /= num;\n \topts.last !== false && num++;\n \tconst pts: Vec[] = new Array(num);\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/distance.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-blue-distance-used-green",
+    file: "packages/color/src/distance.ts",
+    line: 123,
+    project: "@thi.ng/color",
+    title: "The blue channel distance compared green values",
+    summary: "`distRgbBlue([0, 0, 0, 1], [0, 0, 1, 1])` returned `0` instead of `1`.",
+    example:
+      "A palette editor compares opaque black with pure blue. The [blue difference function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/distance.ts#L117-L123) should report a full unit because blue is the [third RGB channel](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/rgb/rgb.ts#L45-L48). The colors have equal green values, so the editor reports no difference.",
+    cause:
+      "Both the green and blue helpers selected index 1. The patch selects index 2 for blue, retaining the [absolute difference calculation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/distance.ts#L13-L22).",
+    action: "blueOnly()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "blueDistance",
+    property:
+      "`blueOnly` and `cyan` compare black with two colors at maximum blue. `blueDistance` requires the result to stay at one whether green is zero or one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blueOnly>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { distRgbBlue } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blueOnly = () => {\n  tested = true;\n  result = String(distRgbBlue([0, 0, 0, 1], [0, 0, 1, 1]));\n  expected = "1";\n};\n\nexport const cyan = () => {\n  tested = true;\n  result = String(distRgbBlue([0, 0, 0, 1], [0, 1, 1, 1]));\n  expected = "1";\n};\n\nexport const blueDistance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/distance.ts b/packages/color/src/distance.ts\nindex 5d74ee7..d050b58 100644\n--- a/packages/color/src/distance.ts\n+++ b/packages/color/src/distance.ts\n@@ -120,7 +120,7 @@ export const distRgbGreen = distChannel(1);\n  * @param a -\n  * @param b -\n  */\n-export const distRgbBlue = distChannel(1);\n+export const distRgbBlue = distChannel(2);\n \n const H6 = 6 * DEG2RAD;\n const H25 = 25 * DEG2RAD;\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/closest-hue.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-closest-primary-hue",
+    file: "packages/color/src/closest-hue.ts",
+    line: 17,
+    project: "@thi.ng/color",
+    title: "The nearest primary or secondary hue for 36 degrees came back red",
+    summary: "`closestPrimaryHue(0.1)` returned `0` (red) instead of `2` (yellow).",
+    example:
+      "A color picker snaps an HSV hue of 0.1 turns to the [nearest primary or secondary hue](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/closest-hue.ts#L12-L17). The [named hues](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/api.ts#L48-L64) occupy [twelfths of a turn](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/rgb/hue-rgb.ts#L25-L26). Yellow at 60 degrees is 24 degrees away, while red at zero is 36 degrees away.",
+    cause:
+      "The function rounded to one of twelve hues and always moved odd positions down to the previous even one. It therefore picked red for the entire orange sector. The patch rounds directly to six positions, keeps the earlier hue at exact ties and wraps the final position to red.",
+    action: "orangeSide()",
+    observation: "result",
+    actual: "0",
+    expected: "2",
+    invariant: "nearestHue",
+    property:
+      "`orangeSide` uses 0.1 turns and `yellow` uses one sixth of a turn. `nearestHue` requires the yellow enum value 2 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <orangeSide>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { closestPrimaryHue } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const orangeSide = () => {\n  tested = true;\n  result = String(closestPrimaryHue(0.1));\n  expected = "2";\n};\n\nexport const yellow = () => {\n  tested = true;\n  result = String(closestPrimaryHue(1 / 6));\n  expected = "2";\n};\n\nexport const nearestHue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/closest-hue.ts b/packages/color/src/closest-hue.ts\nindex ff28f34..d5c0387 100644\n--- a/packages/color/src/closest-hue.ts\n+++ b/packages/color/src/closest-hue.ts\n@@ -14,4 +14,5 @@ export const closestHue = (h: number): Hue => Math.round(fract(h) * 12) % 12;\n  *\n  * @param h - normalized hue\n  */\n-export const closestPrimaryHue = (h: number): Hue => closestHue(h) & 0xe;\n+export const closestPrimaryHue = (h: number): Hue =>\n+\t2 * (Math.max(0, Math.ceil(fract(h) * 6 - 0.5)) % 6);\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/hsl/hsl-hsv.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-hsl-black-saturation",
+    file: "packages/color/src/hsl/hsl-hsv.ts",
+    line: 11,
+    project: "@thi.ng/color",
+    title: "Converting black from HSL to HSV produced NaN saturation",
+    summary: "`hslHsv([], [0, 0, 0, 1])` returned `[0, NaN, 0, 1]` instead of `[0, 0, 0, 1]`.",
+    example:
+      "A color picker switches from HSL to HSV with opaque black selected. The [HSV factory](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/hsv/hsv.ts#L43-L54) uses `hslHsv` for this conversion. The [RGB route](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/rgb/rgb-hsv.ts#L6-L10) gives black zero saturation. The direct route instead produces a saturation that turns all three channels into `NaN` on [conversion back to RGB](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/hsv/hsv-rgb.ts#L7-L18).",
+    cause:
+      "The saturation formula divides twice the difference between value and lightness by value. Both are zero at black. The patch assigns zero saturation at zero value and keeps the formula elsewhere.",
+    action: "black()",
+    observation: "result",
+    actual: "0,NaN,0,1",
+    expected: "0,0,0,1",
+    invariant: "hsvChannels",
+    property:
+      "`black` and `red` convert opaque HSL colors with the same hue to HSV. `hsvChannels` checks all four output channels, including zero saturation for black and full saturation for red.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <black>\n/\\ tested = TRUE\n/\\ result = "0,NaN,0,1"\n/\\ expected = "0,0,0,1"',
+    states: 3,
+    model:
+      'import { hslHsv } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const black = () => {\n  tested = true;\n  result = String(hslHsv([], [0, 0, 0, 1]));\n  expected = "0,0,0,1";\n};\n\nexport const red = () => {\n  tested = true;\n  result = String(hslHsv([], [0, 1, 0.5, 1]));\n  expected = "0,1,1,1";\n};\n\nexport const hsvChannels = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/hsl/hsl-hsv.ts b/packages/color/src/hsl/hsl-hsv.ts\nindex fa186d8..30c0dad 100644\n--- a/packages/color/src/hsl/hsl-hsv.ts\n+++ b/packages/color/src/hsl/hsl-hsv.ts\n@@ -8,7 +8,7 @@ export const hslHsv: ColorOp = (out, src) => {\n \tconst l = out[2];\n \tconst l2 = 2 * l;\n \tconst v = (l2 + s * (1 - Math.abs(l2 - 1))) * 0.5;\n-\tout[1] = (2 * (v - l)) / v;\n+\tout[1] = v ? (2 * (v - l)) / v : 0;\n \tout[2] = v;\n \treturn out;\n };\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-hsl-white-at-full-lightness",
+    file: "packages/color/src/is-white.ts",
+    line: 30,
+    project: "@thi.ng/color",
+    title: "The white test rejected HSL white at full saturation",
+    summary:
+      "`isWhite(hsl(0, 1, 1))` returned `false` even though `rgb(hsl(0, 1, 1))` has channels `[1, 1, 1, 1]` and passes the same test.",
+    example:
+      "When a designer turns the lightness slider up to 100%, the [HSL conversion](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/hsl/hsl-rgb.ts#L8-L19) gives zero chroma and three RGB channels equal to one regardless of the saturation setting. This is exactly the [WHITE swatch](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/api/constants.ts#L12). The [white predicate](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/is-white.ts#L23-L44) changes its answer when that swatch is converted to RGB.",
+    cause:
+      "The predicate used the HSV rule for HSL, requiring low saturation even at full lightness. In HSV, full value can still produce saturated red. The patch handles full HSL lightness directly and retains the existing tolerance test for other HSL colors.",
+    action: "fullLightness()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "recognizedWhite",
+    property:
+      "`fullLightness` checks an HSL swatch and `convertedWhite` checks its RGB representation. `recognizedWhite` requires both to return true.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fullLightness>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { isWhite, hsl, rgb } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fullLightness = () => {\n  tested = true;\n  result = String(isWhite(hsl(0, 1, 1)));\n  expected = "true";\n};\n\nexport const convertedWhite = () => {\n  tested = true;\n  result = String(isWhite(rgb(hsl(0, 1, 1))));\n  expected = "true";\n};\n\nexport const recognizedWhite = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/color/src/is-white.ts b/packages/color/src/is-white.ts\nindex 2836df1..3b31574 100644\n--- a/packages/color/src/is-white.ts\n+++ b/packages/color/src/is-white.ts\n@@ -27,7 +27,6 @@ export const isWhite: IsGrayFn = defmulti<\n >(\n \t__dispatch0,\n \t{\n-\t\thsl: "hsv",\n \t\thsi: "hsv",\n \t\tlabD50: "lch",\n \t\tlabD65: "lch",\n@@ -37,6 +36,10 @@ export const isWhite: IsGrayFn = defmulti<\n \t{\n \t\t[DEFAULT]: (x: any) => __isWhiteRgb(rgb(x)),\n \t\thcy: (x, eps = EPS) => x[1] <= eps && x[2] >= 1 - eps,\n+\t\thsl: (x, eps = EPS) => {\n+\t\t\tconst l = x[2];\n+\t\t\treturn l === 1 || (l >= 1 - eps && x[1] <= eps);\n+\t\t},\n \t\thsv: __isWhiteHsv,\n \t\tlch: __isWhiteLch,\n \t\trgb: __isWhiteRgb,\n',
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/errors@2.6.19",
+    ],
+    bundle: "browser",
+    version: "9.7.2",
+    slug: "thi-ng-convolve-wrapped-kernel-offset",
+    file: "packages/transducers/src/convolve.ts",
+    line: 90,
+    project: "@thi.ng/transducers",
+    title: "convolve1d read the wrong neighbor across the end of an array",
+    summary:
+      "`[...convolve1d({ src: [1,2,3,4,5], width: 5, weights: [1,1,1,1,1], kwidth: 5 }, [1])]` returned `[14]` instead of `[15]`.",
+    example:
+      "Five sensors around a wheel report 1 through 5. With [wrap enabled by default](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/convolve.ts#L21-L42), a five-sensor sum should include each sensor once. At position 1, the neighbor two places to the left is sensor 4 with reading 5. The iterator counts reading 4 twice instead.",
+    cause:
+      "When an offset crosses an edge, the lookup uses the offset alone and loses the center coordinate. The patch wraps the sum of the center and the offset modulo the dimension. It applies the same correction to both axes in the two-dimensional lookup.",
+    action: "nearEdge()",
+    observation: "result",
+    actual: "[14]",
+    expected: "[15]",
+    invariant: "ringSum",
+    property:
+      "`nearEdge` and `atCenter` sum the five readings at positions 1 and 2. `ringSum` requires each iterator to yield exactly the total of 15.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nearEdge>\n/\\ tested = TRUE\n/\\ result = "[14]"\n/\\ expected = "[15]"',
+    states: 2,
+    model:
+      'import { convolve1d } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearEdge = () => {\n  tested = true;\n  result = JSON.stringify([...convolve1d({ src: [1,2,3,4,5], width: 5, weights: [1,1,1,1,1], kwidth: 5 }, [1])]);\n  expected = "[15]";\n};\n\nexport const atCenter = () => {\n  tested = true;\n  result = JSON.stringify([...convolve1d({ src: [1,2,3,4,5], width: 5, weights: [1,1,1,1,1], kwidth: 5 }, [2])]);\n  expected = "[15]";\n};\n\nexport const ringSum = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/convolve.ts b/packages/transducers/src/convolve.ts\nindex 6e34704..83c430d 100644\n--- a/packages/transducers/src/convolve.ts\n+++ b/packages/transducers/src/convolve.ts\n@@ -76,6 +76,10 @@ export const buildKernel2d = (\n \treturn [...zip(weights, range2d(-w2, w2 + 1, -h2, h2 + 1))];\n };\n \n+/** @internal */\n+const __wrapIndex = (i: number, size: number) =>\n+\ti >= 0 && i < size ? i : ((i % size) + size) % size;\n+\n /** @internal */\n const __kernelLookup1d = (\n \tsrc: ArrayLike<number>,\n@@ -86,8 +90,7 @@ const __kernelLookup1d = (\n ): Fn<[number, number], number> =>\n \twrap\n \t\t? ({ 0: w, 1: ox }) => {\n-\t\t\t\tconst xx =\n-\t\t\t\t\tx < -ox ? width + ox : x >= width - ox ? ox - 1 : x + ox;\n+\t\t\t\tconst xx = __wrapIndex(x + ox, width);\n \t\t\t\treturn w * src[xx];\n \t\t\t}\n \t\t: ({ 0: w, 1: ox }) => {\n@@ -106,10 +109,8 @@ const __kernelLookup2d = (\n ): Fn<[number, [number, number]], number> =>\n \twrap\n \t\t? ({ 0: w, 1: { 0: ox, 1: oy } }) => {\n-\t\t\t\tconst xx =\n-\t\t\t\t\tx < -ox ? width + ox : x >= width - ox ? ox - 1 : x + ox;\n-\t\t\t\tconst yy =\n-\t\t\t\t\ty < -oy ? height + oy : y >= height - oy ? oy - 1 : y + oy;\n+\t\t\t\tconst xx = __wrapIndex(x + ox, width);\n+\t\t\t\tconst yy = __wrapIndex(y + oy, height);\n \t\t\t\treturn w * src[yy * width + xx];\n \t\t\t}\n \t\t: ({ 0: w, 1: { 0: ox, 1: oy } }) => {\n",
+  },
+  {
+    name: "@thi.ng/geom-splines",
+    dependencies: ["@thi.ng/math@5.15.18"],
+    bundle: "browser",
+    entry: "packages/geom-splines/src/cubic-bounds.ts",
+    version: "2.3.98",
+    slug: "thi-ng-cubic-bounds-flat-start",
+    file: "packages/geom-splines/src/cubic-bounds.ts",
+    line: 49,
+    project: "@thi.ng/geom-splines",
+    title: "cubicBounds missed a peak after a horizontal start",
+    summary:
+      "`cubicBounds([0,0], [1,0], [2,4], [3,-4])` returned `[[0,-4],[3,0]]`. The cubic reaches `[1.5,1]` halfway along its parameter range.",
+    example:
+      "A path editor crops a Bézier stroke to its [cubic bounds](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-splines/src/cubic-bounds.ts#L5-L17). The [shape bounds operation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/bounds.ts#L129-L134) uses these corners for the crop. The height function `12t² − 16t³` peaks at `t = 0.5`, so cropping at zero cuts off the crest. [Issue 100](https://github.com/thi-ng/umbrella/issues/100) reported occasional errors in cubic bounds. This example isolates a flat starting tangent.",
+    cause:
+      "The derivative in one coordinate is proportional to `k0 + 2k1 t + k2 t²`. When the first two heights match, k0 is zero. The two root expressions yield zero and 0/0, losing the interior root. The patch factors out t in that case and evaluates the remaining root directly.",
+    action: "flatStart()",
+    observation: "result",
+    actual: "[[0,-4],[3,0]]",
+    expected: "[[0,-4],[3,1]]",
+    invariant: "boxCoversCurve",
+    property:
+      "`flatStart` and `reversed` trace the same curve in opposite directions. `boxCoversCurve` requires both complete bounds to match the endpoint and peak values.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <flatStart>\n/\\ tested = TRUE\n/\\ result = "[[0,-4],[3,0]]"\n/\\ expected = "[[0,-4],[3,1]]"',
+    states: 2,
+    model:
+      'import { cubicBounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const flatStart = () => {\n  tested = true;\n  result = JSON.stringify(cubicBounds([0,0], [1,0], [2,4], [3,-4]));\n  expected = "[[0,-4],[3,1]]";\n};\n\nexport const reversed = () => {\n  tested = true;\n  result = JSON.stringify(cubicBounds([3,-4], [2,4], [1,0], [0,0]));\n  expected = "[[0,-4],[3,1]]";\n};\n\nexport const boxCoversCurve = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-splines/src/cubic-bounds.ts b/packages/geom-splines/src/cubic-bounds.ts\nindex 35dbc21..5270fca 100644\n--- a/packages/geom-splines/src/cubic-bounds.ts\n+++ b/packages/geom-splines/src/cubic-bounds.ts\n@@ -46,8 +46,12 @@ const __axisBounds = (\n \t\t\t}\n \t\t};\n \n-\t\tupdate(k0 / (-k1 - h));\n-\t\tupdate(k0 / (-k1 + h));\n+\t\tif (k0 === 0) {\n+\t\t\tupdate((-2 * k1) / k2);\n+\t\t} else {\n+\t\t\tupdate(k0 / (-k1 - h));\n+\t\t\tupdate(k0 / (-k1 + h));\n+\t\t}\n \t}\n };\n \n",
+  },
+  {
+    name: "@thi.ng/grid-iterators",
+    dependencies: ["@thi.ng/api@8.12.29"],
+    bundle: "browser",
+    version: "4.0.175",
+    slug: "thi-ng-diagonal-ends-reversed-all",
+    file: "packages/grid-iterators/src/diagonal-ends.ts",
+    line: 21,
+    project: "@thi.ng/grid-iterators",
+    title: "diagonalEnds2d reversed the all option",
+    summary:
+      "`[...diagonalEnds2d({ cols: 2 })]` returned `[[0,0],[1,0],[0,1],[1,1]]` instead of `[[1,0],[0,1]]`.",
+    example:
+      "A drawing tool can use each consecutive pair of endpoints for a diagonal stroke. The [diagonalEnds2d contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/grid-iterators/src/diagonal-ends.ts#L7-L16) skips the two single-point diagonals by default. On a two by two grid the only stroke should connect the top right to the bottom left. With the extra corners, the pairs instead trace the two horizontal edges.",
+    cause:
+      "The iterator applies the test that skips the first and last point when `all` is true. The patch selects that test only when `all` is false or absent.",
+    action: "defaultEnds()",
+    observation: "result",
+    actual: "[[0,0],[1,0],[0,1],[1,1]]",
+    expected: "[[1,0],[0,1]]",
+    invariant: "cornersMatchOption",
+    property:
+      "`defaultEnds` and `allEnds` collect endpoints on the same two by two grid. `cornersMatchOption` checks the exact sequence with the corners omitted by default and included on request.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultEnds>\n/\\ tested = TRUE\n/\\ result = "[[0,0],[1,0],[0,1],[1,1]]"\n/\\ expected = "[[1,0],[0,1]]"',
+    states: 3,
+    model:
+      'import { diagonalEnds2d } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultEnds = () => {\n  tested = true;\n  result = JSON.stringify([...diagonalEnds2d({ cols: 2 })]);\n  expected = "[[1,0],[0,1]]";\n};\n\nexport const allEnds = () => {\n  tested = true;\n  result = JSON.stringify([...diagonalEnds2d({ cols: 2, all: true })]);\n  expected = "[[0,0],[1,0],[0,1],[1,1]]";\n};\n\nexport const cornersMatchOption = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/grid-iterators/src/diagonal-ends.ts b/packages/grid-iterators/src/diagonal-ends.ts\nindex 272f137..9f0387b 100644\n--- a/packages/grid-iterators/src/diagonal-ends.ts\n+++ b/packages/grid-iterators/src/diagonal-ends.ts\n@@ -18,7 +18,7 @@ export function* diagonalEnds2d(opts: GridIterOpts2D & { all?: boolean }) {\n \tconst num = cols * rows - 1;\n \tconst maxX = cols - 1;\n \tconst maxY = rows - 1;\n-\tconst check = opts.all ? (i: number) => i > 0 && i < num : () => true;\n+\tconst check = !opts.all ? (i: number) => i > 0 && i < num : () => true;\n \tlet i = 0;\n \tfor (const p of diagonal2d({ cols, rows })) {\n \t\tif (check(i)) {\n",
+  },
+  {
+    name: "@thi.ng/grid-iterators",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "4.0.175",
+    slug: "thi-ng-diagonal-slope-x-repeated-first-row",
+    file: "packages/grid-iterators/src/diagonal-slope.ts",
+    line: 92,
+    project: "@thi.ng/grid-iterators",
+    title: "diagonalSlopeX repeated the first row when the step spanned the grid",
+    summary:
+      "`[...diagonalSlopeX({ cols: 2, slope: 2 })]` returned `[[1,0],[0,0],[1,0],[0,0]]` instead of `[[1,0],[0,0],[1,1],[0,1]]`.",
+    example:
+      "A tile renderer visiting a two by two image should reach all four tiles. The [diagonalSlopeX traversal](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/grid-iterators/src/diagonal-slope.ts#L74-L86) should visit each row from right to left for a slope of two, starting at the top right. It paints the top row twice and leaves both bottom tiles untouched.",
+    cause:
+      "The next starting column is capped at the right edge. The iterator starts the next run on row zero whenever that column is positive, even if the first run already started there. The patch stays on row zero only if the next starting column advances. Otherwise it starts on row one.",
+    action: "fullRow()",
+    observation: "result",
+    actual: "[[1,0],[0,0],[1,0],[0,0]]",
+    expected: "[[1,0],[0,0],[1,1],[0,1]]",
+    invariant: "gridOrder",
+    property:
+      "`fullRow` and `unitStep` traverse the same two by two grid at slopes two and one. `gridOrder` checks that both visit every cell once in the order for the selected slope.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fullRow>\n/\\ tested = TRUE\n/\\ result = "[[1,0],[0,0],[1,0],[0,0]]"\n/\\ expected = "[[1,0],[0,0],[1,1],[0,1]]"',
+    states: 3,
+    model:
+      'import { diagonalSlopeX } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fullRow = () => {\n  tested = true;\n  result = JSON.stringify([...diagonalSlopeX({ cols: 2, slope: 2 })]);\n  expected = "[[1,0],[0,0],[1,1],[0,1]]";\n};\n\nexport const unitStep = () => {\n  tested = true;\n  result = JSON.stringify([...diagonalSlopeX({ cols: 2, slope: 1 })]);\n  expected = "[[0,0],[1,0],[0,1],[1,1]]";\n};\n\nexport const gridOrder = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/grid-iterators/src/diagonal-slope.ts b/packages/grid-iterators/src/diagonal-slope.ts\nindex a2608b0..42f5b61 100644\n--- a/packages/grid-iterators/src/diagonal-slope.ts\n+++ b/packages/grid-iterators/src/diagonal-slope.ts\n@@ -89,7 +89,7 @@ export function* diagonalSlopeX(opts: DiagonalSlopeOpts) {\n \tlet y = 0;\n \tlet n = x + 1;\n \tlet nx = Math.min(x + slope, maxX);\n-\tlet ny = nx > 0 ? 0 : slope;\n+\tlet ny = nx > x ? 0 : 1;\n \tconst reset = () => {\n \t\tx = nx;\n \t\ty = ny;\n",
+  },
+  {
+    name: "@thi.ng/arrays",
+    bundle: "browser",
+    entry: "packages/arrays/src/filter-all.ts",
+    version: "2.14.28",
+    slug: "thi-ng-filter-all-extra-column",
+    file: "packages/arrays/src/filter-all.ts",
+    line: 41,
+    project: "@thi.ng/arrays",
+    title: "filterAll added an empty column",
+    summary:
+      "`filterAll(x => x > 0, [1, 0, 2], [5, 8, 9])` returned `[[1,2],[5,9],[]]` instead of `[[1,2],[5,9]]`.",
+    example:
+      "A report filters a quantity column and a price column together to skip zero quantities. The [documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/filter-all.ts#L5-L9) describes a tuple of filtered arrays, and the [return type](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/filter-all.ts#L37-L40) preserves the input tuple. With the predicate written as `(x: number) => x > 0`, TypeScript infers a tuple of length two. A loop over all the returned columns encounters a third, empty column.",
+    cause:
+      "The result allocation reserves one more array than the number of inputs. The inner loop only fills one array per input. The patch allocates exactly that many.",
+    action: "positiveQuantity()",
+    observation: "result",
+    actual: "[[1,2],[5,9],[]]",
+    expected: "[[1,2],[5,9]]",
+    invariant: "columnsMatch",
+    property:
+      "`positiveQuantity` keeps two rows and `soldOut` keeps none. `columnsMatch` compares the full returned tuple with the two expected filtered columns.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <positiveQuantity>\n/\\ tested = TRUE\n/\\ result = "[[1,2],[5,9],[]]"\n/\\ expected = "[[1,2],[5,9]]"',
+    states: 3,
+    model:
+      'import { filterAll } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const positiveQuantity = () => {\n  tested = true;\n  result = JSON.stringify(filterAll((x: number) => x > 0, [1, 0, 2], [5, 8, 9]));\n  expected = "[[1,2],[5,9]]";\n};\n\nexport const soldOut = () => {\n  tested = true;\n  result = JSON.stringify(filterAll((x: number) => x > 0, [0, 0], [5, 8]));\n  expected = "[[],[]]";\n};\n\nexport const columnsMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/arrays/src/filter-all.ts b/packages/arrays/src/filter-all.ts\nindex d68d3d3..e8d9f58 100644\n--- a/packages/arrays/src/filter-all.ts\n+++ b/packages/arrays/src/filter-all.ts\n@@ -38,7 +38,7 @@ export const filterAll = <A, Xs extends [A[], ...any[][]]>(\n \tpred: Predicate<A>,\n \t...xs: Xs\n ): Xs => {\n-\tconst res = <any>new Array(xs.length + 1).fill(0).map(() => []);\n+\tconst res = <any>new Array(xs.length).fill(0).map(() => []);\n \tconst a = xs[0];\n \tfor (let i = 0, n = a.length, m = xs.length; i < n; i++) {\n \t\tif (pred(a[i])) {\n",
+  },
+  {
+    name: "@thi.ng/arrays",
+    bundle: "browser",
+    entry: "packages/arrays/src/levenshtein.ts",
+    version: "2.14.28",
+    slug: "thi-ng-levenshtein-short-distance-limit",
+    file: "packages/arrays/src/levenshtein.ts",
+    line: 78,
+    project: "@thi.ng/arrays",
+    title: "levenshtein returned a finite distance above the limit",
+    summary: "`levenshtein([1, 2, 3], [1, 7, 8], 1)` returned `2` instead of `Infinity`.",
+    example:
+      "A melody search allows one edit. After the common first note, both remaining notes differ. The [distance contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/levenshtein.ts#L7-L11) specifies `Infinity` when the required number of edits exceeds `maxDist`. A caller that keeps finite results would include this two-edit melody.",
+    cause:
+      "The short-input path returns the remaining length without checking the limit. The general path checks intermediate minima, so its final cell can also exceed the limit. The patch applies the limit to both final distances and preserves the early exits.",
+    action: "oneEdit()",
+    observation: "result",
+    actual: "2",
+    expected: "Infinity",
+    invariant: "distanceRespectsLimit",
+    property:
+      "`oneEdit` and `twoEdits` compare the same notes with different limits. `distanceRespectsLimit` checks the string representation of each distance, including the infinity sentinel.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneEdit>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "Infinity"',
+    states: 3,
+    model:
+      'import { levenshtein } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneEdit = () => {\n  tested = true;\n  result = String(levenshtein([1, 2, 3], [1, 7, 8], 1));\n  expected = "Infinity";\n};\n\nexport const twoEdits = () => {\n  tested = true;\n  result = String(levenshtein([1, 2, 3], [1, 7, 8], 2));\n  expected = "2";\n};\n\nexport const distanceRespectsLimit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/arrays/src/levenshtein.ts b/packages/arrays/src/levenshtein.ts\nindex 801dd4e..e977c1c 100644\n--- a/packages/arrays/src/levenshtein.ts\n+++ b/packages/arrays/src/levenshtein.ts\n@@ -75,7 +75,7 @@ export const levenshtein = <T>(\n \tla -= offset;\n \tlb -= offset;\n \tif (la === 0 || lb < 3) {\n-\t\treturn lb;\n+\t\treturn lb > maxDist ? Infinity : lb;\n \t}\n \n \tlet x = 0;\n@@ -147,7 +147,7 @@ export const levenshtein = <T>(\n \t\tif (minDist > maxDist) return Infinity;\n \t}\n \n-\treturn dd!;\n+\treturn dd! > maxDist ? Infinity : dd!;\n };\n \n /**\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+    ],
+    bundle: "browser",
+    version: "9.7.2",
+    slug: "thi-ng-moving-median-partial-tail",
+    file: "packages/transducers/src/moving-median.ts",
+    line: 41,
+    project: "@thi.ng/transducers",
+    title: "movingMedian emitted an extra value when reduction finished",
+    summary:
+      "`transduce(movingMedian(3), push(), [1,2,3])` returned `[2,3]` instead of `[2]`. Direct iteration with `[...movingMedian(3, [1,2,3])]` returned `[2]`.",
+    example:
+      "Three consecutive meter readings make one full three-reading window. The [movingMedian overloads](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/moving-median.ts#L9-L32) expose the transducer and direct iterator as [alternative ways to apply the transformation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/README.md#L82-L88). Collecting the results with a reducer adds a second reading of 3 even though the only window has median 2.",
+    cause:
+      "The partitioner retains the last two readings for the next window. It also emits those readings at completion because movingMedian requests partial partitions. Sorting the pair and taking index one adds 3. The direct iterator skips completion. The patch disables partial partitions so both paths use only full windows.",
+    action: "reducedWindow()",
+    observation: "result",
+    actual: "[2,3]",
+    expected: "[2]",
+    invariant: "oneMedian",
+    property:
+      "`reducedWindow` runs the three stages of the movingMedian reducer with an array accumulator. `directWindow` uses its iterable overload. `oneMedian` requires exactly one result of 2 for both actions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <reducedWindow>\n/\\ tested = TRUE\n/\\ result = "[2,3]"\n/\\ expected = "[2]"',
+    states: 2,
+    model:
+      'import { movingMedian } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const reducedWindow = () => {\n  tested = true;\n  const [init, complete, step] = movingMedian(3)([() => [], xs => xs, (xs, x) => xs.concat([x])]);\n  result = JSON.stringify(complete([1,2,3].reduce(step, init())));\n  expected = "[2]";\n};\n\nexport const directWindow = () => {\n  tested = true;\n  result = JSON.stringify([...movingMedian(3, [1,2,3])]);\n  expected = "[2]";\n};\n\nexport const oneMedian = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/moving-median.ts b/packages/transducers/src/moving-median.ts\nindex 4f4b7bb..b11e6c5 100644\n--- a/packages/transducers/src/moving-median.ts\n+++ b/packages/transducers/src/moving-median.ts\n@@ -38,7 +38,7 @@ export function movingMedian<A, B>(...args: any[]): any {\n \tconst n = args[0];\n \tconst m = n >> 1;\n \treturn comp(\n-\t\tpartition<A>(n, 1, true),\n+\t\tpartition<A>(n, 1, false),\n \t\tmap(\n \t\t\t(window: A[]) =>\n \t\t\t\twindow.slice().sort((a, b) => compare(key(a), key(b)))[m]\n",
+  },
+  {
+    name: "@thi.ng/units",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/args@3.2.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/sexpr@1.1.41",
+      "@thi.ng/strings@3.12.12",
+    ],
+    bundle: "browser",
+    entry: "packages/units/src/index.ts",
+    version: "1.5.2",
+    slug: "thi-ng-units-scalar-minus-vector",
+    file: "packages/units/src/unit.ts",
+    line: 328,
+    project: "@thi.ng/units",
+    title: "Subtracting a vector from a scalar reversed the operands",
+    summary:
+      '`convert(sub(quantity(10, "m"), quantity([3, 7], "m")), "m")` returned `[-7, -3]` instead of `[7, 3]`.',
+    example:
+      "Two ten-meter rolls have supplied three and seven meters of fabric. The [subtraction example and overloads](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/units/src/unit.ts#L288-L318) put the starting quantity first and allow a scalar followed by a vector. Repeating the starting length in a vector gives the correct seven and three meters left.",
+    cause:
+      "The scalar-first branch mapped each component of the second quantity to that component minus the scalar. The patch subtracts each component from the scalar, keeping the same unit conversion.",
+    action: "scalarStart()",
+    observation: "result",
+    actual: "-7,-3",
+    expected: "7,3",
+    invariant: "remainingLengths",
+    property:
+      "`scalarStart` subtracts the used lengths from a single starting length. `pairedStarts` supplies that length twice. `remainingLengths` requires both answers in meters to be `7,3`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scalarStart>\n/\\ tested = TRUE\n/\\ result = "-7,-3"\n/\\ expected = "7,3"',
+    states: 2,
+    model:
+      'import { convert, quantity, sub } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scalarStart = () => {\n  tested = true;\n  result = String(convert(sub(quantity(10, "m"), quantity([3, 7], "m")), "m"));\n  expected = "7,3";\n};\n\nexport const pairedStarts = () => {\n  tested = true;\n  result = String(convert(sub(quantity([10, 10], "m"), quantity([3, 7], "m")), "m"));\n  expected = "7,3";\n};\n\nexport const remainingLengths = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/units/src/unit.ts b/packages/units/src/unit.ts\nindex f023e96..90181e1 100644\n--- a/packages/units/src/unit.ts\n+++ b/packages/units/src/unit.ts\n@@ -325,7 +325,7 @@ export function sub(a: Quantity<any>, b: Quantity<any>): any {\n \t\t\t? valA.map((x, i) => x - valB[i])\n \t\t\t: valA.map((x) => x - valB)\n \t\t: isArray(valB)\n-\t\t\t? valB.map((x) => x - valA)\n+\t\t\t? valB.map((x) => valA - x)\n \t\t\t: valA - valB;\n \treturn quantity(val, $unit);\n }\n",
+  },
+];
+
+const STUDIES_33: NpmStudy[] = [
+  {
+    name: "@antv/g-math",
+    dependencies: ["gl-matrix@3.4.4", "@antv/util@3.3.12"],
+    bundle: "browser",
+    entry: "packages/g-math/src/index.ts",
+    version: "3.1.0",
+    slug: "antv-g-math-circle-center-projection",
+    file: "packages/g-math/src/ellipse.ts",
+    line: 63,
+    project: "@antv/g-math",
+    title: "The nearest point on a circular arc had NaN coordinates for a query at its center",
+    summary:
+      "`arcNearestPoint(0, 0, 5, 5, 0, 0, Math.PI / 2, 0, 0)` returned `{x: NaN, y: NaN}`. Every point on the quarter circle is exactly five units from the query.",
+    example:
+      "A drawing tool snapping the center of a dial to its rim has many equally good choices. The [public arc projection](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/arc.ts#L170-L202) must still return coordinates on the rim. The [ellipse helper](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/ellipse.ts#L20-L42) takes the local query and both radii. For this circle, (5, 0) is one valid answer.",
+    cause:
+      "For a circle the two squared radii cancel in each offset. At the center the remaining query vector has length zero, so the iteration divides zero by zero. The patch picks the positive x extremity for this tie and lets the existing arc logic restrict it to the requested sweep.",
+    action: "atCenter()",
+    observation: "result",
+    actual: "NaN",
+    expected: "25",
+    invariant: "squaredRadius",
+    property:
+      "`atCenter` and `onRim` ask for a nearest point from the center and from the point (3, 4). `squaredRadius` checks that the returned coordinates have squared radius 25 without prescribing a unique tie winner.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <atCenter>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "25"',
+    states: 2,
+    model:
+      'import { arcNearestPoint } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const atCenter = () => {\n  tested = true;\n  result = (() => { const p = arcNearestPoint(0, 0, 5, 5, 0, 0, Math.PI / 2, 0, 0); return String(p.x * p.x + p.y * p.y); })();\n  expected = "25";\n};\n\nexport const onRim = () => {\n  tested = true;\n  result = (() => { const p = arcNearestPoint(0, 0, 5, 5, 0, 0, Math.PI / 2, 3, 4); return String(p.x * p.x + p.y * p.y); })();\n  expected = "25";\n};\n\nexport const squaredRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/g-math/src/ellipse.ts b/packages/g-math/src/ellipse.ts\nindex 8d13309..c660e7a 100644\n--- a/packages/g-math/src/ellipse.ts\n+++ b/packages/g-math/src/ellipse.ts\n@@ -39,6 +39,9 @@ export function nearestPoint(\n   const relativeY = y0 - y;\n   const px = Math.abs(relativeX);\n   const py = Math.abs(relativeY);\n+  if (a === b && px === 0 && py === 0) {\n+    return { x: x + a, y };\n+  }\n   const squareA = a * a;\n   const squareB = b * b;\n   // const angle0 = Math.atan2(relativeY, relativeX);\n",
+  },
+  {
+    name: "@antv/g-math",
+    dependencies: ["gl-matrix@3.4.4", "@antv/util@3.3.12"],
+    bundle: "browser",
+    entry: "packages/g-math/src/index.ts",
+    version: "3.1.0",
+    slug: "antv-g-math-cubic-box-extrapolation",
+    file: "packages/g-math/src/cubic.ts",
+    line: 49,
+    project: "@antv/g-math",
+    title: "A cubic Bézier bounding box included a point beyond the end of the curve",
+    summary:
+      "`cubicBox(0, 0, 4, 1, 6, 2, 7, 3).width` returned `8`. The curve runs from x = 0 to x = 7 and never leaves that interval.",
+    example:
+      "A drawing tool fitting a selection to this stroke would leave an extra unit on the right. G uses [cubicBox](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/cubic.ts#L133-L154) for [the bounds of a cubic segment](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-lite/src/utils/path.ts#L134-L164). All four x coordinates lie between 0 and 7, and the endpoints attain both limits. The [box utility](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/util.ts#L9-L19) takes the difference between maximum and minimum.",
+    cause:
+      "The x derivative is 3(t − 2)². The solver accepted its repeated root at t = 2 and evaluated the extended curve there. The patch checks the same interval from 0 to 1 that the solver already uses for distinct roots.",
+    action: "outsideRoot()",
+    observation: "result",
+    actual: "8",
+    expected: "7",
+    invariant: "widthMatchesSpan",
+    property:
+      "`outsideRoot` and `linearX` read the width of a cubic with the same endpoints. The control uses evenly spaced x coordinates. `widthMatchesSpan` requires a width of 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <outsideRoot>\n/\\ tested = TRUE\n/\\ result = "8"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { cubicBox } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const outsideRoot = () => {\n  tested = true;\n  result = String(cubicBox(0, 0, 4, 1, 6, 2, 7, 3).width);\n  expected = "7";\n};\n\nexport const linearX = () => {\n  tested = true;\n  result = String(cubicBox(0, 0, 7 / 3, 1, 14 / 3, 2, 7, 3).width);\n  expected = "7";\n};\n\nexport const widthMatchesSpan = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/g-math/src/cubic.ts b/packages/g-math/src/cubic.ts\nindex 8eae0c4..4c82f5a 100644\n--- a/packages/g-math/src/cubic.ts\n+++ b/packages/g-math/src/cubic.ts\n@@ -46,7 +46,10 @@ function extrema(p0: number, p1: number, p2: number, p3: number) {\n   } else {\n     const disc = b * b - 4 * a * c;\n     if (isNumberEqual(disc, 0)) {\n-      extremas.push(-b / (2 * a));\n+      t1 = -b / (2 * a);\n+      if (t1 >= 0 && t1 <= 1) {\n+        extremas.push(t1);\n+      }\n     } else if (disc > 0) {\n       discSqrt = Math.sqrt(disc);\n       t1 = (-b + discSqrt) / (2 * a);\n",
+  },
+  {
+    name: "@antv/g-math",
+    dependencies: ["gl-matrix@3.4.4", "@antv/util@3.3.12"],
+    bundle: "browser",
+    entry: "packages/g-math/src/index.ts",
+    version: "3.1.0",
+    slug: "antv-g-math-polyline-missing-endpoint",
+    file: "packages/g-math/src/segments.ts",
+    line: 63,
+    project: "@antv/g-math",
+    title: "Polyline interpolation returned null at the final vertex",
+    summary:
+      "`polylinePointAt([[0,0],[1,0],[1,4],[2,4]], 1)` returned `null` instead of `{x: 2, y: 4}`.",
+    example:
+      "An animation sampling this route at 100% needs the final position of its marker. The [interpolation contract](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/packages/g-math/src/segments.ts#L37-L48) includes both 0 and 1. G's separate display-object implementation has an [upstream polyline test](https://github.com/antvis/g/blob/695c93a04e03289539a20bc551b086c34f84052f/__tests__/unit/display-objects/polyline.spec.ts#L117-L130) that checks the last vertex at 1. [PR #2288](https://github.com/antvis/g/pull/2288) concerns repeated starting vertices. Here all three edges have positive length.",
+    cause:
+      "Adding the three fractions 1/6, 4/6 and 1/6 in order gives 0.9999999999999999. No segment accepts 1, so the initial null survives. The patch returns the last vertex directly when the requested fraction is exactly 1.",
+    action: "threeEdges()",
+    observation: "result",
+    actual: "null",
+    expected: "2,4",
+    invariant: "endsAtLastVertex",
+    property:
+      "`threeEdges` and `twoEdges` sample different routes to (2, 4) at fraction 1. `endsAtLastVertex` requires both coordinates of the endpoint.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <threeEdges>\n/\\ tested = TRUE\n/\\ result = "null"\n/\\ expected = "2,4"',
+    states: 2,
+    model:
+      'import { polylinePointAt } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const threeEdges = () => {\n  tested = true;\n  result = (() => { const p = polylinePointAt([[0, 0], [1, 0], [1, 4], [2, 4]], 1); return p === null ? "null" : p.x + "," + p.y; })();\n  expected = "2,4";\n};\n\nexport const twoEdges = () => {\n  tested = true;\n  result = (() => { const p = polylinePointAt([[0, 0], [2, 0], [2, 4]], 1); return p === null ? "null" : p.x + "," + p.y; })();\n  expected = "2,4";\n};\n\nexport const endsAtLastVertex = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/g-math/src/segments.ts b/packages/g-math/src/segments.ts\nindex 13ff93d..b3cf0bf 100644\n--- a/packages/g-math/src/segments.ts\n+++ b/packages/g-math/src/segments.ts\n@@ -45,6 +45,10 @@ export function pointAtSegments(points: PointTuple[], t: number): Point | null {\n   if (t > 1 || t < 0 || points.length < 2) {\n     return null;\n   }\n+  if (t === 1) {\n+    const last = points[points.length - 1];\n+    return { x: last[0], y: last[1] };\n+  }\n   const { segments, totalLength } = analyzePoints(points);\n   // 多个点有可能重合\n   if (totalLength === 0) {\n",
+  },
+  {
+    name: "@antv/scale",
+    dependencies: ["@antv/util@3.3.12", "color-string@1.9.1", "fecha@4.2.3"],
+    bundle: "browser",
+    version: "0.5.2",
+    slug: "antv-scale-hundredth-tick-at-start",
+    file: "src/tick-methods/d3-ticks.ts",
+    line: 44,
+    project: "@antv/scale",
+    title: "d3Ticks skipped the first hundredth on a rate axis",
+    summary:
+      "`d3Ticks(0.07, 0.12, 5)` returned `[0.08,0.09,0.1,0.11,0.12]`. The tick at `0.07` was missing.",
+    example:
+      "A plot of rates from 7% through 12% needs a tick at each percentage point. The [D3 tick method](https://github.com/antvis/scale/blob/9d85dfa5a53564a857235f14dfbad8991409882a/docs/api/tick-methods.md#L12-L27) includes aligned decimal endpoints in the [upstream example](https://github.com/antvis/scale/blob/9d85dfa5a53564a857235f14dfbad8991409882a/__tests__/unit/tick-methods/d3-ticks.spec.ts#L19-L21). The first label here was 8%. [Pull request 220](https://github.com/antvis/scale/pull/220) reported the corresponding loss at the upper end.",
+    cause:
+      "Multiplying `0.07` by 100 gives `7.000000000000001`, so taking the ceiling starts at index 8. The patch rounds to the nearest index first and compares the actual tick value with each limit. It moves the index inward only when the tick would lie outside the domain.",
+    action: "sevenPercent()",
+    observation: "result",
+    actual: "[0.08,0.09,0.1,0.11,0.12]",
+    expected: "[0.07,0.08,0.09,0.1,0.11,0.12]",
+    invariant: "everyHundredth",
+    property:
+      "`sevenPercent` and `eightPercent` ask for five intervals spanning five percentage points. `everyHundredth` checks the complete series including both endpoints.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sevenPercent>\n/\\ tested = TRUE\n/\\ result = "[0.08,0.09,0.1,0.11,0.12]"\n/\\ expected = "[0.07,0.08,0.09,0.1,0.11,0.12]"',
+    states: 3,
+    model:
+      'import { d3Ticks } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sevenPercent = () => {\n  tested = true;\n  result = JSON.stringify(d3Ticks(0.07, 0.12, 5));\n  expected = "[0.07,0.08,0.09,0.1,0.11,0.12]";\n};\n\nexport const eightPercent = () => {\n  tested = true;\n  result = JSON.stringify(d3Ticks(0.08, 0.13, 5));\n  expected = "[0.08,0.09,0.1,0.11,0.12,0.13]";\n};\n\nexport const everyHundredth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/tick-methods/d3-ticks.ts b/src/tick-methods/d3-ticks.ts\nindex 857ccf3..ebcde76 100644\n--- a/src/tick-methods/d3-ticks.ts\n+++ b/src/tick-methods/d3-ticks.ts\n@@ -41,8 +41,10 @@ export const d3Ticks: TickMethod = (begin: number, end: number, count: number, b\n     }\n   } else {\n     step = -step;\n-    start = Math.ceil(start * step);\n-    stop = Math.floor(stop * step);\n+    start = Math.round(start * step);\n+    stop = Math.round(stop * step);\n+    if (start / step < begin) start += 1;\n+    if (stop / step > end) stop -= 1;\n     ticks = new Array((n = Math.ceil(stop - start + 1)));\n     for (let i = 0; i < n; i += 1) {\n       ticks[i] = (start + i) / step;\n",
+  },
+  {
+    name: "@antv/scale",
+    dependencies: ["@antv/util@3.3.12", "color-string@1.9.1", "fecha@4.2.3"],
+    bundle: "browser",
+    version: "0.5.2",
+    slug: "antv-scale-zero-threshold-extent",
+    file: "src/scales/quantize.ts",
+    line: 65,
+    project: "@antv/scale",
+    title: "Quantize extended the middle bin past a zero boundary",
+    summary:
+      "After `scale.update({ domain: [-2, 4], range: [1, 2, 3] })` on a new `Quantize`, `scale.invert(2)` returned `[-2,2]` instead of `[0,2]`.",
+    example:
+      "A temperature legend divides −2 to 4 degrees into three equal bands. The middle band starts at freezing. The [inverse mapping](https://github.com/antvis/scale/blob/9d85dfa5a53564a857235f14dfbad8991409882a/docs/api/scales/quantize.md#L48-L54) should give its extent between the [two thresholds](https://github.com/antvis/scale/blob/9d85dfa5a53564a857235f14dfbad8991409882a/docs/api/scales/quantize.md#L23-L28). The reported interval also included the entire coldest band.",
+    cause:
+      "The inverse lookup gets the correct thresholds, then replaces each falsy endpoint with the corresponding domain limit. Zero is a legitimate threshold. The patch uses nullish coalescing so only missing bounds fall back to the domain limits.",
+    action: "freezingBoundary()",
+    observation: "result",
+    actual: "[-2,2]",
+    expected: "[0,2]",
+    invariant: "middleBinMatchesThresholds",
+    property:
+      "`freezingBoundary` and `positiveBoundary` update a Quantize scale and read the middle band. `middleBinMatchesThresholds` requires the interval between the two cuts, either `[0,2]` or `[2,4]`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <freezingBoundary>\n/\\ tested = TRUE\n/\\ result = "[-2,2]"\n/\\ expected = "[0,2]"',
+    states: 3,
+    model:
+      'import { Quantize } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const freezingBoundary = () => {\n  tested = true;\n  const scale = new Quantize();\n  scale.update({ domain: [-2, 4], range: [1, 2, 3] });\n  result = JSON.stringify(scale.invert(2));\n  expected = "[0,2]";\n};\n\nexport const positiveBoundary = () => {\n  tested = true;\n  const scale = new Quantize();\n  scale.update({ domain: [0, 6], range: [1, 2, 3] });\n  result = JSON.stringify(scale.invert(2));\n  expected = "[2,4]";\n};\n\nexport const middleBinMatchesThresholds = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/scales/quantize.ts b/src/scales/quantize.ts\nindex 6c02a34..97b8de6 100644\n--- a/src/scales/quantize.ts\n+++ b/src/scales/quantize.ts\n@@ -62,7 +62,7 @@ export class Quantize extends Threshold<QuantizeOptions> {\n   public invert(y: Range<QuantizeOptions>) {\n     const [a, b] = super.invert(y);\n     const [x0, x1] = this.options.domain;\n-    return a === undefined && b === undefined ? [a, b] : [a || x0, b || x1];\n+    return a === undefined && b === undefined ? [a, b] : [a ?? x0, b ?? x1];\n   }\n \n   public getThresholds() {\n",
+  },
+  {
+    name: "fabric",
+    bundle: "browser",
+    version: "7.4.0",
+    slug: "fabric-zero-black-white-threshold",
+    file: "src/color/Color.ts",
+    line: 164,
+    project: "Fabric.js",
+    title: "Fabric.js turned red black when the threshold fell to zero",
+    summary:
+      "`new Color([255, 0, 0]).toBlackWhite(0).getSource()` returned `[0, 0, 0, 1]`. Red has a grayscale value of 77, so the result should be white, `[255, 255, 255, 1]`.",
+    example:
+      "A designer lowers a black and white filter from 1 to 0. The [threshold comparison](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/color/Color.ts#L157-L167) makes any shade at or above the threshold white. The [red swatch test](https://github.com/fabricjs/fabric.js/blob/ce64f450bad811750cb5a75aa749fc1502c644be/src/color/color.test.ts#L155-L167) already expects white at 1. Lowering the threshold should keep red white. [Open pull request 11296](https://github.com/fabricjs/fabric.js/pull/11296) reports the same reversal for dark gray.",
+    cause:
+      "The expression `threshold || 127` replaced zero with 127, putting red below the cutoff. The patch uses `??` to keep zero and retain the fallback for a missing threshold.",
+    action: "zeroThreshold()",
+    observation: "result",
+    actual: "[0,0,0,1]",
+    expected: "[255,255,255,1]",
+    invariant: "redStaysWhite",
+    property:
+      "`zeroThreshold` and `oneThreshold` apply the two cutoffs to fresh red swatches. `redStaysWhite` requires opaque white for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroThreshold>\n/\\ tested = TRUE\n/\\ result = "[0,0,0,1]"\n/\\ expected = "[255,255,255,1]"',
+    states: 2,
+    model:
+      'import { Color } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroThreshold = () => {\n  tested = true;\n  result = JSON.stringify(new Color([255, 0, 0]).toBlackWhite(0).getSource());\n  expected = "[255,255,255,1]";\n};\n\nexport const oneThreshold = () => {\n  tested = true;\n  result = JSON.stringify(new Color([255, 0, 0]).toBlackWhite(1).getSource());\n  expected = "[255,255,255,1]";\n};\n\nexport const redStaysWhite = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/color/Color.ts b/src/color/Color.ts\nindex 2787df0..fb7179c 100644\n--- a/src/color/Color.ts\n+++ b/src/color/Color.ts\n@@ -161,7 +161,7 @@ export class Color {\n    */\n   toBlackWhite(threshold: number) {\n     const [average, , , a] = greyAverage(this.getSource()),\n-      bOrW = average < (threshold || 127) ? 0 : 255;\n+      bOrW = average < (threshold ?? 127) ? 0 : 255;\n     this.setSource([bOrW, bOrW, bOrW, a]);\n     return this;\n   }\n",
+  },
+  {
+    name: "@kurkle/color",
+    bundle: "browser",
+    entry: "src/index.esm.ts",
+    version: "0.6.6",
+    slug: "kurkle-color-clone-lost-alpha-byte",
+    file: "src/color.ts",
+    line: 228,
+    project: "@kurkle/color",
+    title: "Cloning a red swatch erased its last byte of opacity",
+    summary:
+      "`new Color([255, 0, 0, 1 / 255]).clone().hexString()` returned `#F000`, fully transparent red. The original swatch was `#FF000001`.",
+    example:
+      "A palette editor duplicates a faint red overlay before adjusting its hue. The [clone test](https://github.com/kurkle/color/blob/95f376562d3440ee2293a561baad60d2f267d04e/src/color.test.ts#L188-L196) requires a distinct instance with the same values, and [hex output](https://github.com/kurkle/color/blob/95f376562d3440ee2293a561baad60d2f267d04e/docs/src/content/docs/formatting.md#L9-L13) includes the alpha channel. The original opacity of one unit out of 255 disappeared on the copy.",
+    cause:
+      "`clone()` rebuilt the color from the public `rgb` getter. That getter rounds opacity to hundredths, turning 1/255 into zero before the constructor converts it back to a byte. The patch copies the stored channels and validity flag directly into a separate Color instance.",
+    action: "faintRed()",
+    observation: "result",
+    actual: "#F000",
+    expected: "#FF000001",
+    invariant: "copyKeepsColor",
+    property:
+      "`faintRed` and `opaqueRed` clone numeric RGBA swatches. `copyKeepsColor` compares each copy with the original swatch in hex, including any alpha byte.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <faintRed>\n/\\ tested = TRUE\n/\\ result = "#F000"\n/\\ expected = "#FF000001"',
+    states: 3,
+    model:
+      'import { Color } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const faintRed = () => {\n  tested = true;\n  result = new Color([255, 0, 0, 1 / 255]).clone().hexString();\n  expected = "#FF000001";\n};\n\nexport const opaqueRed = () => {\n  tested = true;\n  result = new Color([255, 0, 0, 1]).clone().hexString();\n  expected = "#F00";\n};\n\nexport const copyKeepsColor = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/color.ts b/src/color.ts\nindex c8967ac..a57e4e3 100644\n--- a/src/color.ts\n+++ b/src/color.ts\n@@ -225,7 +225,10 @@ export default class Color {\n    * @returns {Color}\n    */\n   clone(): Color {\n-    return new Color(this.rgb)\n+    const copy = Object.create(Color.prototype) as Color\n+    copy._rgb = clone(this._rgb)!\n+    copy._valid = this._valid\n+    return copy\n   }\n \n   /**\n",
+  },
+  {
+    name: "@kurkle/color",
+    bundle: "browser",
+    version: "0.6.6",
+    slug: "kurkle-color-gradient-start-channels",
+    file: "src/srgb.ts",
+    line: 38,
+    project: "@kurkle/color",
+    title: "Linear sRGB interpolation changed the first color at position zero",
+    summary:
+      "`interpolate({r:12,g:34,b:56,a:255}, {r:255,g:255,b:255,a:255}, 0)` returned RGB `[13,33,56]`. The first swatch should stay `[12,34,56]`.",
+    example:
+      "A designer starts a gradient at #0C2238 and fades to white. The [endpoint tests](https://github.com/kurkle/color/blob/95f376562d3440ee2293a561baad60d2f267d04e/src/srgb.test.ts#L9-L18) require the first color at zero and the last at one. The [linear sRGB interpolation](https://github.com/kurkle/color/blob/95f376562d3440ee2293a561baad60d2f267d04e/src/srgb.ts#L26-L37) instead starts the gradient at #0D2138.",
+    cause:
+      "The function used `b2n`, which rounds normalized channels to hundredths before converting them to linear light. The patch divides each byte by 255 directly. It interpolates bytes 0 through 10 directly when both endpoints lie in that linear region so rounding ties survive the conversion.",
+    action: "blueStart()",
+    observation: "result",
+    actual: "[13,33,56]",
+    expected: "[12,34,56]",
+    invariant: "firstSwatchMatches",
+    property:
+      "`blueStart` and `blackStart` sample two gradients to white at position zero. `firstSwatchMatches` compares the returned RGB channels with the exact starting triplet.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blueStart>\n/\\ tested = TRUE\n/\\ result = "[13,33,56]"\n/\\ expected = "[12,34,56]"',
+    states: 3,
+    model:
+      'import { interpolate } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blueStart = () => {\n  tested = true;\n  result = (() => { const color = interpolate({ r: 12, g: 34, b: 56, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }, 0); return JSON.stringify([color.r, color.g, color.b]); })();\n  expected = "[12,34,56]";\n};\n\nexport const blackStart = () => {\n  tested = true;\n  result = (() => { const color = interpolate({ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }, 0); return JSON.stringify([color.r, color.g, color.b]); })();\n  expected = "[0,0,0]";\n};\n\nexport const firstSwatchMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/srgb.ts b/src/srgb.ts\nindex 50beead..8b9b500 100644\n--- a/src/srgb.ts\n+++ b/src/srgb.ts\n@@ -5,7 +5,7 @@\n \n import type { RGBA } from './color.js'\n \n-import { b2n, n2b } from './byte.js'\n+import { n2b } from './byte.js'\n \n /**\n  * Convert a linear-light sRGB component (0..1) to a gamma-encoded sRGB component (0..1)\n@@ -35,13 +35,19 @@ export function srgb2linear(srgb: number): number {\n  * @returns interpolated\n  */\n export function interpolate(from: RGBA, to: RGBA, t: number): RGBA {\n-  const r = srgb2linear(b2n(from.r))\n-  const g = srgb2linear(b2n(from.g))\n-  const b = srgb2linear(b2n(from.b))\n   return {\n     a: from.a + t * (to.a - from.a),\n-    b: n2b(linear2srgb(b + t * (srgb2linear(b2n(to.b)) - b))),\n-    g: n2b(linear2srgb(g + t * (srgb2linear(b2n(to.g)) - g))),\n-    r: n2b(linear2srgb(r + t * (srgb2linear(b2n(to.r)) - r))),\n+    b: interpolateChannel(from.b, to.b, t),\n+    g: interpolateChannel(from.g, to.g, t),\n+    r: interpolateChannel(from.r, to.r, t),\n   }\n }\n+\n+function interpolateChannel(from: number, to: number, t: number): number {\n+  // The first eleven sRGB bytes are linear. Keep half-byte ties exact.\n+  if (from <= 10 && to <= 10 && t >= 0 && t <= 1) {\n+    return Math.round(from + t * (to - from))\n+  }\n+  const start = srgb2linear(from / 255)\n+  return n2b(linear2srgb(start + t * (srgb2linear(to / 255) - start)))\n+}\n",
+  },
+  {
+    name: "@xyflow/system",
+    bundle: "browser",
+    version: "1.0.2",
+    slug: "xyflow-asymmetric-viewport-padding",
+    file: "packages/system/src/utils/general.ts",
+    line: 299,
+    project: "xyflow",
+    title: "xyflow shifted fitted bounds half a pixel outside the viewport",
+    summary:
+      "`getViewportForBounds({ x: 0, y: 0, width: 99, height: 50 }, 100, 100, 0.5, 2, { left: 1 })` returned `{ x: 1.5, y: 25, zoom: 1 }`. The right edge landed at 100.5. An x translation of 1 fits both sides.",
+    example:
+      "A 99-pixel diagram fits exactly in a 100-pixel preview with one pixel reserved on the left. The [viewport contract](https://github.com/xyflow/xyflow/blob/fc211d90dcdf7cf41d5380d568c09343cd34a4d4/packages/system/src/utils/general.ts#L306-L329) promises to enclose the bounds with padding. An extra half pixel of movement clips the far edge. [Upstream pull request 6217](https://github.com/xyflow/xyflow/pull/6217) reports the same rounding error for a 101-pixel viewport.",
+    cause:
+      "Centering leaves half a pixel on either side. Rounding those margins down to zero makes the left margin look a full pixel short. The patch keeps the measured margins fractional when computing the translation.",
+    action: "oddGap()",
+    observation: "result",
+    actual: "100.5",
+    expected: "100",
+    invariant: "rightEdgeFits",
+    property:
+      "`oddGap` fits 99 pixels with one pixel of padding. `evenGap` fits 98 pixels with two. `rightEdgeFits` computes the transformed right edge and requires it to land at 100 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oddGap>\n/\\ tested = TRUE\n/\\ result = "100.5"\n/\\ expected = "100"',
+    states: 2,
+    model:
+      'import { getViewportForBounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction fit(width: number, left: number) {\n  const view = getViewportForBounds({x: 0, y: 0, width, height: 50}, 100, 100, 0.5, 2, {left});\n  tested = true;\n  result = String(view.x + width * view.zoom);\n  expected = "100";\n}\n\nexport const oddGap = () => { fit(99, 1); };\nexport const evenGap = () => { fit(98, 2); };\nexport const rightEdgeFits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/system/src/utils/general.ts b/packages/system/src/utils/general.ts\nindex a16c63a..6c72932 100644\n--- a/packages/system/src/utils/general.ts\n+++ b/packages/system/src/utils/general.ts\n@@ -296,10 +296,10 @@ function calculateAppliedPaddings(bounds: Rect, x: number, y: number, zoom: numb\n   const bottom = height - boundBottom;\n \n   return {\n-    left: Math.floor(left),\n-    top: Math.floor(top),\n-    right: Math.floor(right),\n-    bottom: Math.floor(bottom),\n+    left,\n+    top,\n+    right,\n+    bottom,\n   };\n }\n \n",
+  },
+  {
+    name: "@xyflow/system",
+    dependencies: ["d3-drag@3.0.1", "d3-interpolate@3.0.2", "d3-selection@3.0.1", "d3-zoom@3.0.1"],
+    bundle: "browser",
+    version: "1.0.2",
+    slug: "xyflow-stepped-edge-label-offset",
+    file: "packages/system/src/utils/edges/smoothstep-edge.ts",
+    line: 216,
+    project: "xyflow",
+    title: "xyflow reported a label offset of 100 for a step 60 pixels below the source",
+    summary:
+      "`getSmoothStepPath({ sourceX: 0, sourceY: 0, targetX: 100, targetY: 200, stepPosition: 0.25 })` placed the label at (50,60) but returned `offsetY` of `100`. The vertical distance from the source is `60`.",
+    example:
+      "A diagram editor can use the edge offsets to place a label relative to its source. The [stepped path documentation](https://github.com/xyflow/xyflow/blob/fc211d90dcdf7cf41d5380d568c09343cd34a4d4/packages/system/src/utils/edges/smoothstep-edge.ts#L240-L254) defines those offsets as the absolute differences between the source and label coordinates. With 20 pixels at each end, the step sits a quarter of the way along the remaining 160 pixels. Using the reported offset places the label 40 pixels below that step.",
+    cause:
+      "The function computed offsets by taking half the difference between endpoints before routing the edge. Moving the bend changed the label position without changing those offsets. The patch computes both differences from the final label coordinates.",
+    action: "quarterStep()",
+    observation: "result",
+    actual: "60/100",
+    expected: "60/60",
+    invariant: "labelOffset",
+    property:
+      "`quarterStep` and `middleStep` route edges of different heights so the label stays at y = 60. `labelOffset` requires both the label height and the vertical offset from y = 0 to equal 60.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <quarterStep>\n/\\ tested = TRUE\n/\\ result = "60/100"\n/\\ expected = "60/60"',
+    states: 2,
+    model:
+      'import { getSmoothStepPath } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction route(targetY: number, stepPosition: number) {\n  const edge = getSmoothStepPath({sourceX: 0, sourceY: 0, targetX: 100, targetY, stepPosition});\n  tested = true;\n  result = String(edge[2]) + "/" + String(edge[4]);\n  expected = "60/60";\n}\n\nexport const quarterStep = () => { route(200, 0.25); };\nexport const middleStep = () => { route(120, 0.5); };\nexport const labelOffset = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/system/src/utils/edges/smoothstep-edge.ts b/packages/system/src/utils/edges/smoothstep-edge.ts\nindex 613782f..6fa2fc6 100644\n--- a/packages/system/src/utils/edges/smoothstep-edge.ts\n+++ b/packages/system/src/utils/edges/smoothstep-edge.ts\n@@ -1,4 +1,3 @@\n-import { getEdgeCenter } from './general';\n import { Position, type XYPosition } from '../../types';\n \n export interface GetSmoothStepPathParams {\n@@ -101,13 +100,6 @@ function getPoints({\n   const sourceGapOffset = { x: 0, y: 0 };\n   const targetGapOffset = { x: 0, y: 0 };\n \n-  const [, , defaultOffsetX, defaultOffsetY] = getEdgeCenter({\n-    sourceX: source.x,\n-    sourceY: source.y,\n-    targetX: target.x,\n-    targetY: target.y,\n-  });\n-\n   // opposite handle positions, default case\n   if (sourceDir[dirAccessor] * targetDir[dirAccessor] === -1) {\n     if (dirAccessor === 'x') {\n@@ -213,7 +205,7 @@ function getPoints({\n     pathPoints.push(point);\n   }\n \n-  return [pathPoints, centerX, centerY, defaultOffsetX, defaultOffsetY];\n+  return [pathPoints, centerX, centerY, Math.abs(centerX - source.x), Math.abs(centerY - source.y)];\n }\n \n function getBend(a: XYPosition, b: XYPosition, c: XYPosition, size: number): string {\n",
+  },
+];
+
+const STUDIES_34: NpmStudy[] = [
+  {
+    name: "@stdlib/array-to-iterator",
+    dependencies: [
+      "@stdlib/array-base-accessor-getter@0.2.3",
+      "@stdlib/array-base-assert-is-accessor-array@0.2.3",
+      "@stdlib/array-base-getter@0.2.3",
+      "@stdlib/array-dtype@0.3.1",
+      "@stdlib/assert-is-collection@0.2.3",
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-array-iterator-resumed-after-completion",
+    file: "lib/main.js",
+    line: 110,
+    project: "@stdlib/array-to-iterator",
+    title: "array2iterator resumed mapping values after it reported completion",
+    summary:
+      "With `a = [1]`, `it = array2iterator(a, x => x * 10)` yielded 10 and then reported completion. After `a.push(2, 3)`, `it.next()` returned `{ value: 30, done: false }` instead of `{ done: true }`.",
+    example:
+      "A reader scales each reading by ten. When two more readings arrive after the reader has finished, another poll skips the first new reading and processes the second. The [array2iterator example](https://github.com/stdlib-js/array-to-iterator/blob/9ac25b88578dde8274b20becc6f5d0546e7eae0f/README.md#L76-L119) documents the mapping callback and iterator protocol. The [ECMAScript iterator interface](https://tc39.es/ecma262/multipage/control-abstraction-objects.html#sec-iterator-interface) says later calls should keep reporting completion, although the language does not enforce this.",
+    cause:
+      "Each call advances the index and checks the current array length. Only an explicit `return()` records completion, so appending two values can put the index back inside the array. The patch sets the existing completion flag at the end of both mapped and plain iteration.",
+    action: "appendAfterEnd()",
+    observation: "result",
+    actual: "10,true,30",
+    expected: "10,true,done",
+    invariant: "staysFinished",
+    property:
+      "`appendAfterEnd` reads to the end and `appendAfterClose` closes the iterator explicitly. Each appends two readings and polls the same iterator again. `staysFinished` checks the first mapped value, the completion flag and the result of the final poll.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <appendAfterEnd>\n/\\ tested = TRUE\n/\\ result = "10,true,30"\n/\\ expected = "10,true,done"',
+    states: 2,
+    model:
+      'import array2iterator from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const appendAfterEnd = () => {\n  const values = [1];\n  const it = array2iterator(values, x => x * 10);\n  const first = it.next();\n  const last = it.next();\n  values.push(2, 3);\n  const retry = it.next();\n  tested = true;\n  result = String(first.value) + "," + String(last.done) + "," + (retry.done ? "done" : String(retry.value));\n  expected = "10,true,done";\n};\n\nexport const appendAfterClose = () => {\n  const values = [1];\n  const it = array2iterator(values, x => x * 10);\n  const first = it.next();\n  const last = it.return();\n  values.push(2, 3);\n  const retry = it.next();\n  tested = true;\n  result = String(first.value) + "," + String(last.done) + "," + (retry.done ? "done" : String(retry.value));\n  expected = "10,true,done";\n};\n\nexport const staysFinished = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 2df0ea0..fbcb6eb 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -108,6 +108,7 @@ function array2iterator( src ) {\n \tfunction next1() {\n \t\ti += 1;\n \t\tif ( FLG || i >= src.length ) {\n+\t\t\tFLG = true;\n \t\t\treturn {\n \t\t\t\t'done': true\n \t\t\t};\n@@ -127,6 +128,7 @@ function array2iterator( src ) {\n \tfunction next2() {\n \t\ti += 1;\n \t\tif ( FLG || i >= src.length ) {\n+\t\t\tFLG = true;\n \t\t\treturn {\n \t\t\t\t'done': true\n \t\t\t};\n",
+  },
+  {
+    name: "@stdlib/array-to-circular-iterator",
+    dependencies: [
+      "@stdlib/array-base-accessor-getter@0.2.3",
+      "@stdlib/array-base-assert-is-accessor-array@0.2.3",
+      "@stdlib/array-base-getter@0.2.3",
+      "@stdlib/array-dtype@0.3.1",
+      "@stdlib/assert-has-own-property@0.2.3",
+      "@stdlib/assert-is-collection@0.2.3",
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-plain-object@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-circular-iterator-removed-reading",
+    file: "lib/main.js",
+    line: 178,
+    project: "@stdlib/array-to-circular-iterator",
+    title: "Reverse circular iteration mapped a removed element after the array shrank",
+    summary:
+      "With `a = [1, 2, 3]`, `it = circarray2iterator(a, { dir: -1 }, x => x * 10)` first yielded 30. After `a.length = 1`, `it.next().value` was `NaN` instead of `10`.",
+    example:
+      "A display cycles backward through readings and scales them by ten. When two readings are removed, the display should keep showing the only remaining reading. The [reverse iteration and callback examples](https://github.com/stdlib-js/array-to-circular-iterator/blob/41a335a6fc34496acd2ed08b2f8b32087803813d/README.md#L149-L206) explain how to cycle and scale values. The [notes on array changes](https://github.com/stdlib-js/array-to-circular-iterator/blob/41a335a6fc34496acd2ed08b2f8b32087803813d/README.md#L264-L269) say that the iterator reflects changes to the original array.",
+    cause:
+      "The reverse cursor moves from index 2 to index 1 and only wraps when it becomes negative. After truncation, index 1 is already past the end, so the callback receives `undefined`. The patch moves either reverse cursor to the current last index whenever the next index is outside the array.",
+    action: "shortenList()",
+    observation: "result",
+    actual: "30,NaN",
+    expected: "30,10",
+    invariant: "mapsExistingValues",
+    property:
+      "`shortenList` shortens a three-element array to one element between calls. `keepList` leaves all readings in place. `mapsExistingValues` checks both scaled readings against the elements in the current array.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortenList>\n/\\ tested = TRUE\n/\\ result = "30,NaN"\n/\\ expected = "30,10"',
+    states: 3,
+    model:
+      'import circarray2iterator from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortenList = () => {\n  const values = [1, 2, 3];\n  const it = circarray2iterator(values, { dir: -1 }, x => x * 10);\n  const first = it.next();\n  values.length = 1;\n  const second = it.next();\n  tested = true;\n  result = String(first.value) + "," + String(second.value);\n  expected = "30,10";\n};\n\nexport const keepList = () => {\n  const values = [1, 2, 3];\n  const it = circarray2iterator(values, { dir: -1 }, x => x * 10);\n  const first = it.next();\n  const second = it.next();\n  tested = true;\n  result = String(first.value) + "," + String(second.value);\n  expected = "30,20";\n};\n\nexport const mapsExistingValues = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex bf42ae1..8a929ea 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -175,8 +175,8 @@ function circarray2iterator( src ) {\n \t*/\n \tfunction next1b() {\n \t\ti -= 1;\n-\t\tif ( i < 0 ) {\n-\t\t\ti += src.length;\n+\t\tif ( i < 0 || i >= src.length ) {\n+\t\t\ti = src.length - 1;\n \t\t}\n \t\tcount += 1;\n \t\tif ( FLG || count > opts.iter || src.length === 0 ) {\n@@ -218,8 +218,8 @@ function circarray2iterator( src ) {\n \t*/\n \tfunction next2b() {\n \t\ti -= 1;\n-\t\tif ( i < 0 ) {\n-\t\t\ti += src.length;\n+\t\tif ( i < 0 || i >= src.length ) {\n+\t\t\ti = src.length - 1;\n \t\t}\n \t\tcount += 1;\n \t\tif ( FLG || count > opts.iter || src.length === 0 ) {\n",
+  },
+  {
+    name: "@stdlib/array-base-dedupe",
+    dependencies: ["@stdlib/math-base-assert-is-nan@0.2.3"],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-dedupe-overwrote-retained-zero",
+    file: "lib/main.js",
+    line: 74,
+    project: "@stdlib/array-base-dedupe",
+    title: "dedupe changed the sign of a zero it kept",
+    summary:
+      "`dedupe([0, -0], 2, false)` returned `[0, 0]`. The limit allows both inputs, so the result should remain `[0, -0]`.",
+    example:
+      "Two velocities round to zero from opposite directions. The [dedupe limit example](https://github.com/stdlib-js/array-base-dedupe/blob/939ce1615bfd63cc23199080a1f5827e9407159d/README.md#L76-L109) allows two consecutive equal values. Even treating the two zeros as duplicates, neither exceeds the limit. After the call, `Object.is(x[1], -0)` changes from true to false, losing the direction of the second reading.",
+    cause:
+      "Strict equality groups both signs of zero together. When a duplicate is within the limit, the function writes the first value in the run over the retained value. The patch writes the current value in both NaN modes without changing which elements count as duplicates.",
+    action: "keepPair()",
+    observation: "result",
+    actual: "2,false",
+    expected: "2,true",
+    invariant: "retainedBoth",
+    property:
+      "`keepPair` passes consecutive zeros of opposite signs and `keepSeparated` passes a nonzero value followed by negative zero. With a limit of two, `retainedBoth` expects two outputs and checks the second with `Object.is`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <keepPair>\n/\\ tested = TRUE\n/\\ result = "2,false"\n/\\ expected = "2,true"',
+    states: 2,
+    model:
+      'import dedupe from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const keepPair = () => {\n  const out = dedupe([0, -0], 2, false);\n  tested = true;\n  result = String(out.length) + "," + String(Object.is(out[1], -0));\n  expected = "2,true";\n};\n\nexport const keepSeparated = () => {\n  const out = dedupe([1, -0], 2, false);\n  tested = true;\n  result = String(out.length) + "," + String(Object.is(out[1], -0));\n  expected = "2,true";\n};\n\nexport const retainedBoth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex a7ce66f..cfc7e90 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -71,7 +71,7 @@ function dedupeInPlace( x, limit ) {\n \t\tif ( v === prev ) {\n \t\t\tcount += 1;\n \t\t\tif ( count <= limit ) {\n-\t\t\t\tx[ ptr ] = prev;\n+\t\t\t\tx[ ptr ] = v;\n \t\t\t\tptr += 1;\n \t\t\t}\n \t\t} else {\n@@ -136,7 +136,7 @@ function dedupeEqualNaNs( x, limit ) {\n \t\tif ( v === prev || ( FLG && isnan( v ) ) ) {\n \t\t\tcount += 1;\n \t\t\tif ( count <= limit ) {\n-\t\t\t\tx[ ptr ] = prev;\n+\t\t\t\tx[ ptr ] = v;\n \t\t\t\tptr += 1;\n \t\t\t}\n \t\t} else {\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-expand-dimensions",
+    dependencies: [
+      "@stdlib/ndarray-base-assert-is-row-major-string@0.1.1",
+      "@stdlib/ndarray-base-ctor@0.3.1",
+      "@stdlib/ndarray-base-data-buffer@0.2.3",
+      "@stdlib/ndarray-base-dtype@0.2.3",
+      "@stdlib/ndarray-base-normalize-index@0.2.3",
+      "@stdlib/ndarray-base-offset@0.2.3",
+      "@stdlib/ndarray-base-order@0.2.3",
+      "@stdlib/ndarray-base-shape@0.2.3",
+      "@stdlib/ndarray-base-strides@0.2.3",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.3.1",
+    slug: "stdlib-expand-dimensions-scalar-reading",
+    file: "lib/main.js",
+    line: 87,
+    project: "@stdlib/ndarray-base-expand-dimensions",
+    title: "Expanding a scalar lost its only reading",
+    summary:
+      "For a row-major scalar `x` containing 12, `expandDimensions(x, 0, false).get(0)` returned `undefined` instead of `12`.",
+    example:
+      "A sensor reports a single reading of 12. A chart expects a vector, so the caller [adds a dimension at index zero](https://github.com/stdlib-js/ndarray-base-expand-dimensions/blob/d87b2357875c5996fd7876eb7405e02ae66e027b/README.md#L76-L127). The [ndarray constructor](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L104-L118) allows either storage order for a scalar with shape `[]` and strides `[0]`. Both should give a vector with one reading. Only the column-major vector returned 12 at index zero.",
+    cause:
+      "The row-major branch multiplies the first dimension size by the first stride. A scalar has no first dimension, so the multiplication yields `NaN`, and indexing the new view misses the reading. The patch uses the existing zero stride for a scalar and keeps the multiplication for higher ranks.",
+    action: "rowMajor()",
+    observation: "result",
+    actual: "undefined",
+    expected: "12",
+    invariant: "retainedReading",
+    property:
+      "`rowMajor` and `columnMajor` insert an axis at position zero in the same scalar reading. `retainedReading` compares element zero of the vector with the original scalar.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rowMajor>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "12"',
+    states: 2,
+    model:
+      'import expandDimensions from "./module.js";\nimport ndarray from "./node_modules/@stdlib/ndarray-base-ctor/lib/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rowMajor = () => {\n  const x = ndarray("generic", [12], [], [0], 0, "row-major");\n  tested = true;\n  result = String(expandDimensions(x, 0, false).get(0));\n  expected = String(x.get());\n};\n\nexport const columnMajor = () => {\n  const x = ndarray("generic", [12], [], [0], 0, "column-major");\n  tested = true;\n  result = String(expandDimensions(x, 0, false).get(0));\n  expected = String(x.get());\n};\n\nexport const retainedReading = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex cb6510c..ca03b7b 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -83,7 +83,7 @@ function expandDimensions( x, dim, writable ) {\n \tif ( d === 0 ) {\n \t\t// Prepend singleton dimension...\n \t\tshape.push( 1 );\n-\t\tif ( isrm ) {\n+\t\tif ( isrm && N > 0 ) {\n \t\t\tstrides.push( sh[ 0 ] * st[ 0 ] );\n \t\t} else {\n \t\t\tstrides.push( st[ 0 ] );\n",
+  },
+  {
+    name: "@stdlib/iter-pipeline-thunk",
+    dependencies: [
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-iterator-like@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-pipeline-thunk-extra-argument",
+    file: "lib/main.js",
+    line: 78,
+    project: "@stdlib/iter-pipeline-thunk",
+    title: "An iterator thunk added an extra argument",
+    summary:
+      "With `countBatch = (it, ...extra) => Array.from(it).length + extra.length`, `iterThunk(countBatch, 3)([1, 2].values())` returned `4` instead of `3`.",
+    example:
+      "Suppose two readings arrive through an iterator and a third is supplied when setting up a pipeline. A batch counter counts the readings in the iterator plus the supplied arguments. The [partial application contract](https://github.com/stdlib-js/iter-pipeline-thunk/blob/9a193febae9fad19afa4701e09d302de0f7ac1c5/README.md#L95-L112) says the wrapper passes the iterator and the previously supplied arguments. A direct call counts three readings. The deferred call counts a fourth because the wrapper appends an extra `undefined`.",
+    cause:
+      "The outer argument count includes the function itself. The saved array contains only the arguments that follow it. Using the outer count when copying that array reads one position past its end. The patch copies exactly the saved array length.",
+    action: "countDeferred()",
+    observation: "result",
+    actual: "4",
+    expected: "3",
+    invariant: "threeReadings",
+    property:
+      "`countDeferred` binds the last reading with `iterThunk` and `countDirect` passes it directly. `threeReadings` requires both calls to count the same three values.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <countDeferred>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "3"',
+    states: 2,
+    model:
+      'import iterThunk from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst countBatch = (it, ...extra) => Array.from(it).length + extra.length;\n\nexport const countDeferred = () => {\n  tested = true;\n  result = String(iterThunk(countBatch, 3)([1, 2].values()));\n  expected = "3";\n};\n\nexport const countDirect = () => {\n  tested = true;\n  result = String(countBatch([1, 2].values(), 3));\n  expected = "3";\n};\n\nexport const threeReadings = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 53fd0c1..03880d6 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -75,7 +75,7 @@ function iterThunk( iterFcn ) {\n \t\t\tthrow new TypeError( format( 'invalid argument. Must provide an iterator. Value: `%s`.', iter ) );\n \t\t}\n \t\targs = [ iter ];\n-\t\tfor ( i = 0; i < nargs; i++ ) {\n+\t\tfor ( i = 0; i < pargs.length; i++ ) {\n \t\t\targs.push( pargs[ i ] );\n \t\t}\n \t\treturn iterFcn.apply( null, args );\n",
+  },
+  {
+    name: "@stdlib/iter-replicate-by",
+    dependencies: [
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-integer@0.2.3",
+      "@stdlib/assert-is-iterator-like@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-replicate-by-counted-skips",
+    file: "lib/main.js",
+    line: 116,
+    project: "@stdlib/iter-replicate-by",
+    title: "Skipped values advanced the replication iterator's output index",
+    summary:
+      "`Array.from(iterReplicateBy([0, 7, 9].values(), (x, i, n) => x > 0 && n < 2 ? 1 : 0))` returned `[7]` instead of `[7, 9]`.",
+    example:
+      "Suppose a report needs the first two positive readings. The [callback contract](https://github.com/stdlib-js/iter-replicate-by/blob/8e17730ad93eb9bbbb11800a90cfc5ebcedbec28/README.md#L119-L123) distinguishes the source index from the iteration index. The [upstream example in the tests](https://github.com/stdlib-js/iter-replicate-by/blob/8e17730ad93eb9bbbb11800a90cfc5ebcedbec28/test/test.js#L371-L458) uses the latter to count positions in the output. [Returning zero skips a reading](https://github.com/stdlib-js/iter-replicate-by/blob/8e17730ad93eb9bbbb11800a90cfc5ebcedbec28/README.md#L168-L172). With 0, 7 and 9, skipping 0 uses up one of the two available positions, so 9 disappears.",
+    cause:
+      "The output counter advances inside the loop that searches for a value to emit. A skipped input increments the counter even when the same call to `next()` is still looking for its first value. The patch advances it once per call and keeps the source counter inside the loop.",
+    action: "skipZero()",
+    observation: "result",
+    actual: "7",
+    expected: "7,9",
+    invariant: "keepsBoth",
+    property:
+      "`skipZero` supplies a leading zero and `positiveOnly` supplies only the two positive readings. `keepsBoth` checks that the same callback emits 7 and 9 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <skipZero>\n/\\ tested = TRUE\n/\\ result = "7"\n/\\ expected = "7,9"',
+    states: 2,
+    model:
+      'import iterReplicateBy from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const skipZero = () => {\n  const it = iterReplicateBy([0, 7, 9].values(), (x, i, n) => x > 0 && n < 2 ? 1 : 0);\n  tested = true;\n  result = Array.from(it).join(",");\n  expected = "7,9";\n};\n\nexport const positiveOnly = () => {\n  const it = iterReplicateBy([7, 9].values(), (x, i, n) => x > 0 && n < 2 ? 1 : 0);\n  tested = true;\n  result = Array.from(it).join(",");\n  expected = "7,9";\n};\n\nexport const keepsBoth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 1b217f7..d08a54a 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -112,8 +112,8 @@ function iterReplicateBy( iterator, fcn, thisArg ) {\n \t\t\t\t'done': true\n \t\t\t};\n \t\t}\n+\t\tt += 1;\n \t\twhile ( true ) {\n-\t\t\tt += 1;\n \t\t\ti += 1;\n \t\t\tif ( i >= n ) {\n \t\t\t\tv = iterator.next();\n",
+  },
+  {
+    name: "@stdlib/iter-unitspace",
+    dependencies: [
+      "@stdlib/assert-is-number@0.2.3",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-unitspace-dropped-start",
+    file: "lib/main.js",
+    line: 72,
+    project: "@stdlib/iter-unitspace",
+    title: "Unitspace skipped the only value in a fractional range",
+    summary: "`Array.from(iterUnitspace(0.3, 0.3))` returned `[]` instead of `[0.3]`.",
+    example:
+      "Suppose a sampler starts at 0.3 seconds and then takes readings one second apart. A window ending at 0.3 seconds should contain the first reading. The [iterator documentation](https://github.com/stdlib-js/iter-unitspace/blob/1878b77a4dd031927e616bb97b9880a7713f1f57/README.md#L126-L131) guarantees the start value and says iteration stops only after the stop value is exceeded. The [fractional start test](https://github.com/stdlib-js/iter-unitspace/blob/1878b77a4dd031927e616bb97b9880a7713f1f57/test/test.js#L125-L144) uses 0.5, which survives the initial arithmetic exactly.",
+    cause:
+      "The iterator subtracts one from the start and then adds it back before the first bounds check. With 0.3 that gives 0.30000000000000004, already past the stop. The patch checks the supplied start directly and advances after saving the current value.",
+    action: "decimalWindow()",
+    observation: "result",
+    actual: "[]",
+    expected: "[0.3]",
+    invariant: "includesStart",
+    property:
+      "`decimalWindow` and `halfWindow` collect ranges with equal endpoints. `includesStart` requires each range to yield its sole endpoint.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <decimalWindow>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "[0.3]"',
+    states: 3,
+    model:
+      'import iterUnitspace from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const decimalWindow = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(iterUnitspace(0.3, 0.3)));\n  expected = "[0.3]";\n};\n\nexport const halfWindow = () => {\n  tested = true;\n  result = JSON.stringify(Array.from(iterUnitspace(0.5, 0.5)));\n  expected = "[0.5]";\n};\n\nexport const includesStart = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex e7d8c95..84fb67a 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -69,7 +69,7 @@ function iterUnitspace( start, stop ) {\n \t} else {\n \t\tSTOP = PINF;\n \t}\n-\tcurr = start - 1;\n+\tcurr = start;\n \n \t// Create an iterator protocol-compliant object:\n \titer = {};\n@@ -89,20 +89,22 @@ function iterUnitspace( start, stop ) {\n \t* @returns {Object} iterator protocol-compliant object\n \t*/\n \tfunction next() {\n+\t\tvar v;\n \t\tif ( FLG ) {\n \t\t\treturn {\n \t\t\t\t'done': true\n \t\t\t};\n \t\t}\n-\t\tcurr += 1;\n \t\tif ( curr > STOP ) {\n \t\t\tFLG = true;\n \t\t\treturn {\n \t\t\t\t'done': true\n \t\t\t};\n \t\t}\n+\t\tv = curr;\n+\t\tcurr += 1;\n \t\treturn {\n-\t\t\t'value': curr,\n+\t\t\t'value': v,\n \t\t\t'done': false\n \t\t};\n \t}\n",
+  },
+  {
+    name: "@stdlib/stats-incr-mmin",
+    dependencies: [
+      "@stdlib/array-float64@0.2.3",
+      "@stdlib/assert-is-positive-integer@0.2.3",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-assert-is-negative-zero@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-moving-minimum-negative-zero",
+    file: "lib/main.js",
+    line: 127,
+    project: "@stdlib/stats-incr-mmin",
+    title: "The moving minimum missed negative zero when a larger reading left",
+    summary:
+      "With `const m = incrmmin(2)`, the calls `m(1), m(0), m(-0)` ended at `+0`. The minimum of the last two readings is `-0`.",
+    example:
+      "A sensor that rounds small negative temperatures to negative zero can preserve which side of freezing they came from. The [window definition](https://github.com/stdlib-js/stats-incr-mmin/blob/afb3720e24591436d4a6101ac149cc627e54d4b4/README.md#L66-L76) limits the minimum to the last two values. The [signed zero test](https://github.com/stdlib-js/stats-incr-mmin/blob/afb3720e24591436d4a6101ac149cc627e54d4b4/test/test.js#L117-L165) expects negative zero to win a tie. Starting directly with `[0, -0]` works. Prepending a reading of 1 changes the sign even after it leaves.",
+    cause:
+      "The sliding update handles a tie at zero only if the outgoing value equals the minimum. This skips an incoming negative zero when a larger value expires. The patch checks every zero tie and keeps the existing scan for a departing negative zero.",
+    action: "slideWindow()",
+    observation: "result",
+    actual: "+0",
+    expected: "-0",
+    invariant: "minimumKeepsSign",
+    property:
+      "`slideWindow` expires a positive reading and `fillWindow` starts with the same final pair. Both use `Object.is` to distinguish negative zero. `minimumKeepsSign` requires the result to be negative zero in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <slideWindow>\n/\\ tested = TRUE\n/\\ result = "+0"\n/\\ expected = "-0"',
+    states: 2,
+    model:
+      'import incrmmin from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const slideWindow = () => {\n  tested = true;\n  const m = incrmmin(2);\n  m(1);\n  m(0);\n  result = Object.is(m(-0), -0) ? "-0" : "+0";\n  expected = "-0";\n};\n\nexport const fillWindow = () => {\n  tested = true;\n  const m = incrmmin(2);\n  m(0);\n  result = Object.is(m(-0), -0) ? "-0" : "+0";\n  expected = "-0";\n};\n\nexport const minimumKeepsSign = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 21cc908..94f6dc2 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -123,8 +123,8 @@ function incrmmin( W ) {\n \t\t\t\t}\n \t\t\t}\n \t\t}\n-\t\t// Case: outgoing value is the current minimum, which is zero, and the new value is also zero, and, thus, we need to correctly handle signed zeros...\n-\t\telse if ( buf[ i ] === min && x === min && x === 0.0 ) {\n+\t\t// Case: incoming zero ties a zero minimum, regardless of which value leaves...\n+\t\telse if ( x === min && x === 0.0 ) {\n \t\t\tif ( isNegativeZero( x ) ) {\n \t\t\t\tmin = x;\n \t\t\t} else if ( isNegativeZero( buf[ i ] ) ) {\n@@ -137,7 +137,7 @@ function incrmmin( W ) {\n \t\t\t\t\t}\n \t\t\t\t}\n \t\t\t}\n-\t\t\t// Case: the outgoing and incoming values are both positive zero, so nothing changes\n+\t\t\t// Case: positive zero enters without discarding negative zero, so nothing changes\n \t\t}\n \t\t// Case: updating existing window; however, the minimum value does not change so nothing to do but update our buffer...\n \n",
+  },
+  {
+    name: "@stdlib/array-base-one-to",
+    bundle: "browser",
+    entry: "lib/main.js",
+    version: "0.2.3",
+    slug: "stdlib-one-to-missed-final-index",
+    file: "lib/main.js",
+    line: 41,
+    project: "@stdlib/array-base-one-to",
+    title: "oneTo omitted the second index for a count just above one",
+    summary: "`oneTo(1.0000000000000002)` returned `[1]`. Rounding the count up requires `[1,2]`.",
+    example:
+      "A chart labels each started interval with a number. Dividing a duration of 0.30000000000000004 seconds by 0.3 seconds gives 1.0000000000000002 intervals. The [oneTo documentation](https://github.com/stdlib-js/array-base-one-to/blob/3e33784bc8a1fb1c398cc257385514c5c6511127/README.md#L66-L90) specifies `ceil(n)` labels for a positive fractional count. The [fractional input test](https://github.com/stdlib-js/array-base-one-to/blob/3e33784bc8a1fb1c398cc257385514c5c6511127/test/test.main.js#L50-L63) likewise expects six labels for 5.0000001. Here the chart gets only one label for two intervals.",
+    cause:
+      "The loop started at one and compared the index with `n + 1`. That sum rounded to exactly 2, so the loop stopped before writing 2. The patch compares a zero-based counter directly with `n` and adds one only when writing the label.",
+    action: "justAboveOne()",
+    observation: "result",
+    actual: "[1]",
+    expected: "[1,2]",
+    invariant: "coversBothIntervals",
+    property:
+      "`justAboveOne` requests labels for 1.0000000000000002 intervals and `oneAndAHalf` requests labels for 1.5. Both counts round up to two. `coversBothIntervals` checks that both calls produce `[1,2]`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <justAboveOne>\n/\\ tested = TRUE\n/\\ result = "[1]"\n/\\ expected = "[1,2]"',
+    states: 2,
+    model:
+      'import oneTo from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const justAboveOne = () => {\n  tested = true;\n  result = JSON.stringify(oneTo(1.0000000000000002));\n  expected = "[1,2]";\n};\n\nexport const oneAndAHalf = () => {\n  tested = true;\n  result = JSON.stringify(oneTo(1.5));\n  expected = "[1,2]";\n};\n\nexport const coversBothIntervals = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex d1c25c9..559390f 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -38,8 +38,8 @@ function oneTo( n ) {\n \tif ( n <= 0 ) {\n \t\treturn arr;\n \t}\n-\tfor ( i = 1; i < n+1; i++ ) {\n-\t\tarr.push( i );\n+\tfor ( i = 0; i < n; i++ ) {\n+\t\tarr.push( i+1 );\n \t}\n \treturn arr;\n }\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-remove-singleton-dimensions",
+    dependencies: [
+      "@stdlib/ndarray-base-ctor@0.3.1",
+      "@stdlib/ndarray-base-assert-is-read-only@0.2.3",
+      "@stdlib/ndarray-base-dtype@0.2.3",
+      "@stdlib/ndarray-base-shape@0.2.3",
+      "@stdlib/ndarray-base-strides@0.2.3",
+      "@stdlib/ndarray-base-offset@0.2.3",
+      "@stdlib/ndarray-base-order@0.2.3",
+      "@stdlib/ndarray-base-data-buffer@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-squeezed-matrix-scalar-stride",
+    file: "lib/main.js",
+    line: 93,
+    project: "@stdlib/ndarray-base-remove-singleton-dimensions",
+    title: "Removing both axes of a one-cell matrix dropped the scalar stride",
+    summary:
+      "For a one-cell matrix `x` created with `@stdlib/ndarray-base-ctor` and shape `[1, 1]`, `removeSingletonDimensions(x).strides` returned `[]` instead of `[0]`.",
+    example:
+      "A measurement arrives as a one-cell matrix containing 12, created with `@stdlib/ndarray-base-ctor`. [Removing all size-one dimensions](https://github.com/stdlib-js/ndarray-base-remove-singleton-dimensions/blob/00396f08f2d64b482f49830c3f39c0622ba577fb/README.md#L76-L106) should produce a scalar view. The [base ndarray constructor](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L104-L117) specifies shape `[]` and strides `[0]` for that view. The result still reads as 12 on its own, but adding a leading axis with `prependSingletonDimensions(y, 1, false)` gives a vector whose first element is `undefined`.",
+    cause:
+      "The loop keeps a stride only if it keeps the corresponding axis. Removing every axis therefore empties both arrays. When the new shape is empty the patch adds the required zero stride before constructing the view.",
+    action: "singleCell()",
+    observation: "result",
+    actual: "[]",
+    expected: "[0]",
+    invariant: "scalarStrides",
+    property:
+      "`singleCell` removes both dimensions of a one-cell matrix. `existingScalar` passes a scalar directly. The invariant `scalarStrides` checks that both views have the single zero stride required by the constructor.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <singleCell>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "[0]"',
+    states: 2,
+    model:
+      'import removeSingletonDimensions from "./module.js";\nimport ndarray from "./node_modules/@stdlib/ndarray-base-ctor/lib/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const singleCell = () => {\n  const x = ndarray("generic", [12], [1, 1], [1, 1], 0, "row-major");\n  tested = true;\n  result = JSON.stringify(removeSingletonDimensions(x).strides);\n  expected = "[0]";\n};\n\nexport const existingScalar = () => {\n  const x = ndarray("generic", [12], [], [0], 0, "row-major");\n  tested = true;\n  result = JSON.stringify(removeSingletonDimensions(x).strides);\n  expected = "[0]";\n};\n\nexport const scalarStrides = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 9f10a54..4d57bb7 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -97,6 +97,9 @@ function removeSingletonDimensions( x ) {\n \t\t// We did not find any singleton dimensions...\n \t\treturn x;\n \t}\n+\tif ( shape.length === 0 ) {\n+\t\tstrides.push( 0 );\n+\t}\n \tif ( isReadOnly( x ) ) {\n \t\t// If provided a read-only view, the returned array should also be read-only...\n \t\treturn new x.constructor( getDType( x ), getData( x ), shape, strides, getOffset( x ), getOrder( x ), { // eslint-disable-line max-len\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -252435,6 +257062,14 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_24,
   ...STUDIES_25,
   ...STUDIES_26,
+  ...STUDIES_27,
+  ...STUDIES_28,
+  ...STUDIES_29,
+  ...STUDIES_30,
+  ...STUDIES_31,
+  ...STUDIES_32,
+  ...STUDIES_33,
+  ...STUDIES_34,
   {
     name: "iconv-lite",
     version: "0.7.3",

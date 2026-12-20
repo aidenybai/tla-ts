@@ -2303,23 +2303,267 @@ describe("runs Node's Headers, which keeps a sorted list of fields", () => {
   });
 
   it.each([
-    ['new Headers([["a", "b"]])', "tla-ts can't run the host's Headers"],
-    ["new Headers(new Proxy({}, {}))", "tla-ts can't run the host's Headers"],
-    ['new Headers({ [Symbol()]: "v" })', "tla-ts can't run the host's Headers"],
     [
-      'new Headers({ ["__proto__"]: "v" })',
-      "tla-ts can't run Node's Headers on a header named __proto__",
+      'new Headers()[Symbol.for("nodejs.util.inspect.custom")](2, {})',
+      "tla-ts can't run the host's Headers",
     ],
-    ["Headers.prototype", "tla-ts can't run the host's Headers"],
-    ["new Headers().constructor", "tla-ts can't run the host's Headers"],
-    ["Headers()", "tla-ts can't run the host's Headers"],
-    ['new Headers().get.call({}, "a")', "tla-ts can't run the host's Headers"],
+    [
+      "Function.prototype.toString.call(Headers)",
+      "tla-ts can't give the source text of the host's function",
+    ],
+    [
+      "new Headers({ [Symbol.iterator]() { return { next: () => 1 }; } })",
+      "tla-ts can't run Node's Headers on an iterator whose next gives a primitive",
+    ],
+    [
+      "const entries = function* () {}; entries.bind = () => 1; new Headers({ [Symbol.iterator]: entries })",
+      "tla-ts can't run Node's Headers on an iterator whose bind gives no function",
+    ],
     [
       'Array.prototype.sort = () => []; const many = new Headers(); for (let index = 0; index < 33; index++) many.set(`h${index}`, "v"); [...many]',
       "tla-ts can't sort Node's Headers with a replaced Array.prototype.sort",
     ],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("runs Node's Headers as undici defines its class", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}:\${error.code}\`); }
+      };
+      const flags = (o) => Reflect.ownKeys(o).map((key) => {
+        const d = Object.getOwnPropertyDescriptor(o, key);
+        return \`\${String(key)}:\${"value" in d ? typeof d.value : "accessor"}:\${+!!d.writable}\${+d.enumerable}\${+d.configurable}\`;
+      }).join();
+      const show = (h) => [...h].map((pair) => pair.join("=")).join("&");
+      const P = Headers.prototype;
+      log.push(flags(Headers), flags(P), Object.getPrototypeOf(Headers) === Function.prototype, P.constructor === Headers);
+      for (const key of Reflect.ownKeys(P)) {
+        const value = P[key];
+        if (typeof value === "function") log.push(\`\${value.name}/\${value.length}/\${flags(value)}/\${value.prototype ? flags(value.prototype) : "-"}\`);
+      }
+      log.push(P[Symbol.iterator] === P.entries, Object.prototype.toString.call(P), Headers[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance]);
+      const h = new Headers({ b: "2", A: "1" });
+      log.push(h instanceof Headers, ({}) instanceof Headers, Object.create(P) instanceof Headers, Reflect.ownKeys(h).length, Object.getPrototypeOf(h) === P);
+      attempt(() => Headers());
+      attempt(() => Headers.call(h));
+      class Sub extends Headers {
+        constructor(init) { super(init); this.extra = 1; }
+        get(name) { return \`sub:\${super.get(name)}\`; }
+      }
+      const sub = new Sub([["X", "y"]]);
+      log.push(sub.get("x"), sub instanceof Headers, sub instanceof Sub, Object.prototype.toString.call(sub), show(sub), Object.keys(sub).join());
+      function Plain() {}
+      const made = Reflect.construct(Headers, [{ a: "1" }], Plain);
+      log.push(Object.getPrototypeOf(made) === Plain.prototype, P.get.call(made, "a"));
+      Plain.prototype = 1;
+      log.push(Object.getPrototypeOf(Reflect.construct(Headers, [], Plain)) === Object.prototype);
+      const seen = [];
+      const target = new Proxy(function () {}, { get(t, key) { seen.push(String(key)); return Reflect.get(t, key); } });
+      Reflect.construct(Headers, [], target);
+      log.push(seen.join());
+      for (const f of [
+        () => P.append.call({}, "a", "b"),
+        () => P.get.call(Object.create(P), "a"),
+        () => P.has.call(new Proxy(h, {}), "a"),
+        () => P.keys.call(1),
+        () => P.getSetCookie.call(undefined),
+        () => P.forEach.call(null, () => {}),
+        () => new P.keys(),
+        () => new P.forEach(),
+        () => new P.append(),
+        () => new P[Symbol.iterator](),
+      ]) attempt(f);
+      const it = h.keys();
+      const IP = Object.getPrototypeOf(it);
+      log.push(flags(IP), Object.getPrototypeOf(IP) === Iterator.prototype, IP.next.name, IP.next.length, Reflect.ownKeys(it).length);
+      log.push(Object.prototype.toString.call(it), it.map((key) => key.toUpperCase()).toArray().join(), it.next().done);
+      attempt(() => IP.next.call({}));
+      attempt(() => IP.next.call(h));
+      attempt(() => h.entries().next.call(h.values()).value);
+      log.push(show(new Headers([["B", "1"], ["a", " 2 "], ["set-cookie", "x"], ["Set-Cookie", "y"]])));
+      log.push(show(new Headers(new Map([["m", "1"], ["n", "2"]]))));
+      log.push(show(new Headers((function* () { yield ["g", "1"]; yield new Set(["h", "2"]); })())));
+      log.push(show(new Headers({ [Symbol.iterator]: function* () { yield [this.k, "v"]; }, k: "self" })));
+      const own = new Headers({ a: "1" });
+      own[Symbol.iterator] = function* () { yield ["own", "1"]; };
+      log.push(show(new Headers(own)));
+      const cookies = new Headers([["X-A", "1"], ["set-cookie", "a"], ["set-cookie", "b"]]);
+      log.push(show(new Headers(cookies)), new Headers(cookies).getSetCookie().join());
+      const fake = { [Symbol.iterator]: P.entries };
+      attempt(() => new Headers(fake));
+      const order = [];
+      const proxy = new Proxy({ b: "2", 1: "one", hidden: "h" }, {
+        ownKeys(t) { order.push("ownKeys"); return ["b", "1", "hidden"]; },
+        getOwnPropertyDescriptor(t, key) { order.push(\`desc:\${key}\`); const d = Reflect.getOwnPropertyDescriptor(t, key); if (key === "hidden") d.enumerable = false; return d; },
+        get(t, key) { order.push(\`get:\${String(key)}\`); return Reflect.get(t, key); },
+      });
+      Object.defineProperty(proxy, "hidden", { enumerable: false });
+      log.push(show(new Headers(proxy)), order.join());
+      log.push(show(new Headers(JSON.parse('{"__proto__":"x","a":"1"}'))), show(new Headers({ ["__proto__"]: "v", b: "2" })));
+      const hidden = { a: "1" };
+      Object.defineProperty(hidden, "h", { value: "2", enumerable: false });
+      log.push(show(new Headers(hidden)));
+      let steps = 0;
+      const closing = { [Symbol.iterator]() { return { next() { steps++; return steps === 1 ? { value: ["a", "1"], done: false } : { value: 1, done: false }; }, return() { log.push("closed"); return {}; } }; } };
+      for (const f of [
+        () => new Headers([["a"]]),
+        () => new Headers([["a", "b", "c"]]),
+        () => new Headers([1]),
+        () => new Headers(["ab"]),
+        () => new Headers([Symbol("s")]),
+        () => new Headers([Symbol()]),
+        () => new Headers([10n]),
+        () => new Headers([undefined]),
+        () => new Headers([[Symbol("v"), "x"]]),
+        () => new Headers([["a", "b"], ["a b", "c"]]),
+        () => new Headers([["a b", "c"], [1]]),
+        () => new Headers({ [Symbol("s")]: "v" }),
+        () => new Headers(new Proxy({ [Symbol("p")]: "v" }, {})),
+        () => new Headers({ [Symbol.iterator]: 1 }),
+        () => new Headers({ [Symbol.iterator]() { return undefined; } }),
+        () => new Headers({ [Symbol.iterator]() { return {}; } }),
+        () => new Headers([{ [Symbol.iterator]: 1 }]),
+        () => new Headers([{ [Symbol.iterator]: null }]),
+        () => new Headers(closing),
+        () => new Headers((function* () { throw new RangeError("gen"); })()),
+        () => new Headers(1),
+        () => new Headers(() => {}),
+      ]) attempt(f);
+      log.push(steps);
+      const response = new Response("x", { headers: [["a", "1"]] });
+      log.push(response.headers instanceof Headers, Object.getPrototypeOf(response.headers) === P, show(response.headers));
+      const values = [new Headers(), {}, null, 1, new Map(), Object.create(P)];
+      log.push(typeof Headers === "undefined", values.map((value) => value instanceof Headers).join());
+      log.push(typeof Response === "undefined", [...values, response].map((value) => value instanceof Response).join(), Object.getPrototypeOf(response) === Response.prototype);
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = [
+    "length:number:001,name:string:001,prototype:object:000",
+    "constructor:function:101,append:function:111,delete:function:111,get:function:111,has:function:111,set:function:111,getSetCookie:function:111,keys:function:111,values:function:111,entries:function:111,forEach:function:111,Symbol(nodejs.util.inspect.custom):function:101,Symbol(Symbol.iterator):function:101,Symbol(Symbol.toStringTag):string:001",
+    true,
+    true,
+    "Headers/0/length:number:001,name:string:001,prototype:object:000/constructor:function:101,append:function:111,delete:function:111,get:function:111,has:function:111,set:function:111,getSetCookie:function:111,keys:function:111,values:function:111,entries:function:111,forEach:function:111,Symbol(nodejs.util.inspect.custom):function:101,Symbol(Symbol.iterator):function:101,Symbol(Symbol.toStringTag):string:001",
+    "append/2/length:number:001,name:string:001/-",
+    "delete/1/length:number:001,name:string:001/-",
+    "get/1/length:number:001,name:string:001/-",
+    "has/1/length:number:001,name:string:001/-",
+    "set/2/length:number:001,name:string:001/-",
+    "getSetCookie/0/length:number:001,name:string:001/-",
+    "keys/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "values/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "entries/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "forEach/1/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "[nodejs.util.inspect.custom]/2/length:number:001,name:string:001/-",
+    "entries/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    true,
+    "[object Headers]",
+    true,
+    true,
+    false,
+    true,
+    0,
+    true,
+    "TypeError:Class constructor Headers cannot be invoked without 'new':undefined",
+    "TypeError:Class constructor Headers cannot be invoked without 'new':undefined",
+    "sub:y",
+    true,
+    true,
+    "[object Headers]",
+    "x=y",
+    "extra",
+    true,
+    "1",
+    true,
+    "prototype",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:P.append is not a constructor:undefined",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "next:function:111,Symbol(Symbol.toStringTag):string:001",
+    true,
+    "next",
+    0,
+    0,
+    "[object Headers Iterator]",
+    "A,B",
+    true,
+    "TypeError:'next' called on an object that does not implement interface Headers Iterator.:undefined",
+    "TypeError:'next' called on an object that does not implement interface Headers Iterator.:undefined",
+    "1",
+    "a=2&b=1&set-cookie=x&set-cookie=y",
+    "m=1&n=2",
+    "g=1&h=2",
+    "self=v",
+    "own=1",
+    "set-cookie=a&set-cookie=b&x-a=1",
+    "a,b",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "1=one&b=2",
+    "get:Symbol(Symbol.iterator),ownKeys,desc:b,get:b,desc:1,get:1,desc:hidden",
+    "a=1",
+    "b=2",
+    "a=1&h=2",
+    "TypeError:Headers constructor: expected name/value pair to be length 2, found 1.:undefined",
+    "TypeError:Headers constructor: expected name/value pair to be length 2, found 3.:undefined",
+    "TypeError:Headers constructor: init[0] (1) is not iterable.:undefined",
+    'TypeError:Headers constructor: init[0] ("ab") is not iterable.:undefined',
+    "TypeError:Headers constructor: init[0] (Symbol(s)) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (Symbol(undefined)) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (10n) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (undefined) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0][0] is a symbol, which cannot be converted to a ByteString.:undefined",
+    'TypeError:Headers.append: "a b" is an invalid header name.:undefined',
+    'TypeError:Headers.append: "a b" is an invalid header name.:undefined',
+    "TypeError:Headers constructor: Key Symbol(s) in init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: Key Symbol(Symbol.iterator) in init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: init is not iterable.:undefined",
+    "TypeError:Headers constructor: init is not iterable.:undefined",
+    "TypeError:V?.[Symbol.iterator] is not a function:undefined",
+    "TypeError:Headers constructor: init[0] is not iterable.:undefined",
+    "TypeError:Headers constructor: init[1] (1) is not iterable.:undefined",
+    "RangeError:gen:undefined",
+    "TypeError:Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.:undefined",
+    {},
+    2,
+    true,
+    true,
+    "a=1&content-type=text/plain;charset=UTF-8",
+    false,
+    "true,false,false,false,false,true",
+    false,
+    "false,false,false,false,false,false,true",
+    true,
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(
+        LOG.map((value) =>
+          value === "TypeError:Illegal invocation:ERR_INVALID_THIS"
+            ? "TypeError:Illegal invocation:undefined"
+            : value,
+        ),
+      ),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 });
 
@@ -2512,7 +2756,6 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
       'new Response("x", { status: 200.5 })',
       "tla-ts can't convert a Response status other than an integer from 0 to 65535",
     ],
-    ['new Response("x", { headers: [["a", "b"]] })', "tla-ts can't run the host's Headers"],
     ["Response()", "tla-ts can't run the host's Response"],
     ["Response.json({})", "tla-ts can't run the host's Response"],
     ['new Response("x").body', "tla-ts can't run the host's Response"],

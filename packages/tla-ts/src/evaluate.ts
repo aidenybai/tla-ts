@@ -90,6 +90,7 @@ import {
 import {
   contextualApplications,
   frameSubstitutions,
+  getSubstitutedOccurrence,
   isCalledCopy,
   substitutedExpressions,
   substitutionFrames,
@@ -583,7 +584,7 @@ export const createJunctionError = (
     range.start.column === expression.location.column;
   if (isBulleted || !range) {
     return new TlaEvaluationError(
-      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(expression.operands[index])}`,
+      `A non-boolean expression (${getKindString(value)}) was used as a formula in a ${expression.kind === "And" ? "conjunction" : "disjunction"}.\n${describeNode(getSubstitutedOccurrence(expression.operands[index]) ?? expression.operands[index])}`,
     );
   }
   const end = expression.prefixEnds?.[Math.max(index, 1) - 1] ?? range.end;

@@ -1,11 +1,17 @@
 import ts from "@typescript/typescript6";
-import type { Bound, Definition, Expression } from "../../ast";
+import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
-import { getCommonJsExports, hasModifier, isCast } from "../context";
+import {
+  findTimerValue,
+  getCommonJsExports,
+  hasModifier,
+  hasTopLevelAwait,
+  isCast,
+} from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -42,6 +48,7 @@ import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
+import { getDocumentedErrors } from "./tags";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
@@ -89,6 +96,12 @@ PathRead(r, this, path) ==
   ELSE IF ~IsObject(Val(r)) THEN Assert(FALSE, "tla-ts can't read a constructor from a value that isn't an object")
   ELSE PathRead(Get(r.s, Val(r), Str(Head(path))), Val(r), Tail(path))
 NotExited(r) == IF IsExiting(r.s) THEN Assert(FALSE, "tla-ts can't check a function that calls process.exit") ELSE r
+\* The jobs and tasks that a call r leaves, where the model awaits the promise that r returns, as
+\* await does: it handles the promise, and throws its reason where it rejects.
+ModelAwait(r) ==
+  IF ~IsPromise(r.s, Val(r)) THEN ModelSettle(r) ELSE
+  LET t == ModelSettle([r EXCEPT !.s = SetSlots(r.s, Val(r), [isHandled |-> TRUE])]) IN
+  IF IsAbrupt(t) \/ Slots(t.s, Val(r)).state # "rejected" THEN t ELSE ThrowValue(t.s, Slots(t.s, Val(r)).result)
 \* A call of the function that the module's binding Head(path) holds at the properties Tail(path),
 \* as Node calls ns.f(...) with ns as its this, or, where isNew, a new of it, and the jobs and
 \* tasks it leaves.
@@ -98,7 +111,7 @@ PathCall(s, path, isNew, args) ==
   IN IF IsAbrupt(f) THEN f ELSE
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
-  NotExited(IF IsAbrupt(r) THEN r ELSE ModelSettle(r))
+  NotExited(IF IsAbrupt(r) THEN r ELSE ModelAwait(r))
 \* A call of the function that name names, or, where helper names one of the module's bindings, a
 \* call of the function that it holds with that function and args, and the jobs and tasks it leaves,
 \* which may exit the process.
@@ -107,7 +120,7 @@ HelperCall(s, name, helper, args) ==
       g == IF IsAbrupt(f) \/ helper = <<>> THEN f ELSE BindingValue(f.s, helper)
   IN IF IsAbrupt(g) THEN g ELSE
   LET r == Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args) IN
-  IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
+  IF IsAbrupt(r) THEN r ELSE ModelAwait(r)
 \* The driver's function that a call of name goes through: where name names a React component, a
 \* render of it with the props args, as react-dom/server's renderToString renders it, or, where it
 \* names a React hook, a render of a component that calls it with args, and <<>> for a plain call.
@@ -145,11 +158,14 @@ ThrownText(r) ==
 CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the message that Node writes" ELSE ThrownText(r)
 \* Whether a step threw an error that the engine raised itself, rather than one the program made.
 IsEngineError(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "engine" \in DOMAIN O(r.s, r.c.value).slots
+\* Whether a step left a promise rejected with no handler, which ends Node's process.
+IsUnhandled(r) == r.c.target # Empty /\ r.c.target.kind = "rejection"
 \* Whether a step threw a fault: an engine's error of a kind that marks a bug, as reading a property
 \* of undefined or calling a value that isn't a function does, which the function's documentation,
-\* of the names in documented, doesn't say it throws, or any error where documented holds never.
+\* of the names in documented, doesn't say it throws, or any error where documented holds never, or
+\* left a promise rejected with no handler.
 IsFault(r, documented) ==
-  "never" \in documented \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
+  "never" \in documented \/ IsUnhandled(r) \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
 \* Whether a step threw an error that React or React DOM made, as they do where a component loops on
 \* its updates or changes its hooks, which the top frame of the error's stack shows.
 IsReactError(r) ==
@@ -167,14 +183,17 @@ IsReactError(r) ==
 IsMountable(thrown) == thrown = <<>> \/ IsReactError(thrown[1])
 \* The text of an engine's error, as Node prints it: the error's name, then its message.
 EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
-\* The text of what a check's call threw, as a violation or a note shows it.
-OutcomeText(r) == IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r)
+\* The text of what a check's call threw, or of the reason of a promise that it left rejected with no
+\* handler, as a violation or a note shows it.
+OutcomeText(r) ==
+  (IF IsUnhandled(r) THEN "a promise is left rejected with no handler: " ELSE "")
+  \o (IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r))
 \* The text of what the user's event a, <<state, kind, target, value>>, threw, or of the reason of a
 \* promise that it left rejected with no handler, as a violation shows it.
 EventText(a, r) ==
   LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
-  IN IF r.c.target # Empty /\ r.c.target.kind = "rejection" THEN name \o " leaves a promise rejected with no handler: " \o text
+  IN IF IsUnhandled(r) THEN name \o " leaves a promise rejected with no handler: " \o text
      ELSE name \o " throws: " \o text
 Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
@@ -407,19 +426,6 @@ const printExpression = (expression: Expression) =>
     isRecursive: false,
     location: expression.location,
   }).replace(/^X ==\s*/, "");
-
-const getDocumentedErrors = (node: ts.Node) =>
-  ts
-    .getJSDocCommentsAndTags(node)
-    .flatMap((doc) =>
-      [
-        ...doc
-          .getText()
-          .matchAll(
-            /(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b|@throws\s*\{\s*(never)\s*\}/g,
-          ),
-      ].map((match) => match[1] ?? match[2]),
-    );
 
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 
@@ -893,7 +899,9 @@ const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      (hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
+      (hasTopLevelAwait(file) ||
+        findTimerValue(file) !== undefined ||
+        hostGlobals.some((name) => name !== "process" && identifiers.has(name)) ||
         isReadingImportMeta(file) ||
         [...today.constructors.values()].some((constructor) => constructor.module !== undefined)));
   const module = today.source;
@@ -1747,6 +1755,40 @@ const planModel = (
   };
   const KEPT = new Set(["Init", "Next", "vars", "Spec"]);
   const isKept = (name: string) => KEPT.has(name) || exported.has(name);
+  const getFreeName = (base: string): string =>
+    definitions.has(base) || exported.has(base) || runtime.names.has(base)
+      ? getFreeName(`${base}_`)
+      : base;
+  const guardedSteps = new Map<string, { operator: string; body: string }>();
+  const getGuardedName = (base: string): string => {
+    const name = getFreeName(base);
+    return [...guardedSteps.values()].some((step) => step.operator === name)
+      ? getGuardedName(`${name}_`)
+      : name;
+  };
+  // TLC names a step whose \E set depends on the state after the definition that holds the \E.
+  const getInnerCall = (expression: Expression): Expression =>
+    expression.kind === "Exists" ? getInnerCall(expression.body) : expression;
+  const renameInnerCall = (expression: Expression, operator: string): Expression =>
+    expression.kind === "Exists"
+      ? { ...expression, body: renameInnerCall(expression.body, operator) }
+      : expression.kind === "Apply"
+        ? { ...expression, operator }
+        : expression;
+  const hasStateBound = (expression: Expression): boolean =>
+    expression.kind === "Exists" &&
+    (expression.bounds.some((bound) => isStateful(bound.set) || isComputed(bound.set)) ||
+      hasStateBound(expression.body));
+  const nameGuardedStep = (exists: QuantifierExpression): Expression => {
+    const call = getInnerCall(exists);
+    if (call.kind !== "Apply" || !exported.has(call.operator)) return exists;
+    const operator = getGuardedName(call.operator);
+    guardedSteps.set(call.operator, {
+      operator,
+      body: printExpression(renameInnerCall(exists, operator)),
+    });
+    return { kind: "Identifier", name: call.operator, location: exists.location };
+  };
   const rewriteGuards = (expression: Expression, application?: Application): Expression => {
     switch (expression.kind) {
       case "Or":
@@ -1758,11 +1800,14 @@ const planModel = (
       case "Exists":
       case "Forall": {
         const inner = application ?? getApplication(expression.body);
-        return {
+        const rewritten = {
           ...expression,
           bounds: expression.bounds.map((bound) => rewriteBound(bound, inner)),
           body: rewriteGuards(expression.body, inner),
         };
+        return application === undefined && hasStateBound(expression)
+          ? nameGuardedStep(rewritten)
+          : rewritten;
       }
       case "WeakFairness":
       case "StrongFairness":
@@ -1787,6 +1832,7 @@ const planModel = (
         if (isKept(expression.operator)) {
           return {
             ...expression,
+            operator: guardedSteps.get(expression.operator)?.operator ?? expression.operator,
             args: expression.args.map((argument) => rewriteGuards(argument, application)),
           };
         }
@@ -2198,10 +2244,6 @@ const planModel = (
       ? `${getCallSiteArguments(action)}(${state}, ${values(0)})`
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
-  const getFreeName = (base: string): string =>
-    definitions.has(base) || exported.has(base) || runtime.names.has(base)
-      ? getFreeName(`${base}_`)
-      : base;
   const calls = getFreeName("serviceCalls");
   const idleInit =
     options.isService === true
@@ -2216,14 +2258,15 @@ const planModel = (
   for (const [action, bounds] of actions) {
     entries.add(bindings.get(action) ?? action);
     const startIndex = startIndexes.get(action);
+    const guarded = guardedSteps.get(action);
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
-        `${action}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}`,
+        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
       );
       continue;
     }
@@ -2237,7 +2280,7 @@ const planModel = (
               `${name}(a) ==\n  LET n == ${nativeCall} IN\n  IF n.type = "bail" THEN ${step}(a) ELSE IF n.w THEN {n.m} ELSE {}`,
           );
     steps.push(
-      `${action}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`,
+      `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${variable}' \\in ApplyTo(${run}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
     );
   }
   const addCheckedFunction = (name: string, bounds: Bound[]) => {

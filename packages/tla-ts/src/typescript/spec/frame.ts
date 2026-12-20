@@ -25,6 +25,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { getOuterParts } from "./locals";
+import { getTags, PREDICATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
@@ -359,41 +360,6 @@ interface Shape {
   rest?: Shape;
 }
 
-const TEMPORAL_TAGS = new Map([
-  ["eventually", (value: string) => `<>(${value})`],
-  ["alwaysEventually", (value: string) => `[]<>(${value})`],
-  ["eventuallyAlways", (value: string) => `<>[](${value})`],
-]);
-
-const PREDICATE_TAGS = new Map([
-  ["constraint", "CONSTRAINTS"],
-  ["actionConstraint", "ACTION_CONSTRAINTS"],
-]);
-
-const VALUE_TAGS = new Set([
-  ...TEMPORAL_TAGS.keys(),
-  ...PREDICATE_TAGS.keys(),
-  "always",
-  "leadsTo",
-  "view",
-  "refines",
-]);
-
-const REMOVED_TAGS = new Map([
-  [
-    "initially",
-    "Remove @initially: call process.exit() at the top level where the model may not start",
-  ],
-  ["terminating", "Remove @terminating: call process.exit() in an action where the model may stop"],
-  [
-    "noDeadlock",
-    "Remove @noDeadlock: export an action that only calls process.exit(), so the model may stop in any state",
-  ],
-  ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
-]);
-
-const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "symmetric"]);
-
 const MUTATING_METHODS = new Set([
   "push",
   "unshift",
@@ -586,36 +552,6 @@ const MOST_DOMAIN_CHARACTERS = 1_000_000;
 const GUARDED = "GuardedSet";
 
 const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
-
-const isOneTypoApart = (name: string, other: string) => {
-  const [shorter, longer] = name.length <= other.length ? [name, other] : [other, name];
-  const start = [...shorter].findIndex((character, index) => character !== longer[index]);
-  if (start === -1) return longer.length - shorter.length === 1;
-  if (longer.length - shorter.length === 1) return shorter.slice(start) === longer.slice(start + 1);
-  return (
-    longer.length === shorter.length &&
-    (shorter.slice(start + 1) === longer.slice(start + 1) ||
-      (shorter[start] === longer[start + 1] &&
-        shorter[start + 1] === longer[start] &&
-        shorter.slice(start + 2) === longer.slice(start + 2)))
-  );
-};
-
-const getTags = (node: ts.Node) =>
-  new Map(
-    ts.getJSDocTags(node).flatMap((tag): [string, string][] => {
-      const name = tag.tagName.text;
-      const removal = REMOVED_TAGS.get(name);
-      if (removal !== undefined) throw new TlaTypeScriptError(removal, tag);
-      if (!KNOWN_TAGS.has(name)) {
-        if ([...KNOWN_TAGS].some((known) => isOneTypoApart(name, known))) {
-          throw new TlaTypeScriptError(`Unknown tag: @${name}`, tag);
-        }
-        return [];
-      }
-      return [[name, ts.getTextOfJSDocComment(tag.comment)?.trim() ?? ""]];
-    }),
-  );
 
 const getRoot = (node: ts.Expression): ts.Expression =>
   isPropertyAccessExpression(node) ||
@@ -1215,9 +1151,9 @@ export const frameModel = (
     const signature =
       type !== undefined
         ? getCalledSignature(checker.getTypeFromTypeNode(type), initializer)
-        : isIdentifier(aliased) || isPropertyAccessExpression(aliased)
-          ? getCalledSignature(checker.getTypeAtLocation(declared.identifier), initializer)
-          : undefined;
+        : isArrowFunction(aliased) || isFunctionExpression(aliased)
+          ? undefined
+          : getCalledSignature(checker.getTypeAtLocation(declared.identifier), initializer);
     const called = signature?.value.getDeclaration();
     return signature !== undefined &&
       called !== undefined &&
@@ -4349,7 +4285,7 @@ export const frameModel = (
     list("INVARIANTS", definition.name);
   }
   rung = RUNGS[0];
-  const endless = findEndlessCount(sourceFile, checker, steps, (target) => {
+  const endless = findEndlessCount(sourceFile, checker, steps, called, (target) => {
     const symbol = isIdentifier(target) ? getSymbol(target) : undefined;
     const declaration = symbol?.valueDeclaration;
     const initializer =
@@ -4373,9 +4309,20 @@ export const frameModel = (
   const isChecking = [...sections.entries()].some(
     ([sectionName, innerNames]) => sectionName !== "VIEW" && innerNames.length > 0,
   );
+  const endlessSymbol = endless === undefined ? undefined : getSymbol(endless);
+  const counter =
+    endless === undefined || endlessSymbol === undefined || stateSymbols.has(endlessSymbol)
+      ? undefined
+      : called.find(
+          (definition) => definition.node.pos <= endless.pos && endless.end <= definition.node.end,
+        );
+  const endlessText =
+    counter === undefined
+      ? endless?.getText()
+      : `${getShownName(counter)}'s captured ${endless?.getText()}`;
   if (endless !== undefined && !isChecking) {
     throw new TlaTypeScriptError(
-      `tla-ts can't check a model whose states never end: an action counts ${endless.getText()} on at each step, and the model checks nothing that could stop it`,
+      `tla-ts can't check a model whose states never end: an action counts ${endlessText} on at each step, and the model checks nothing that could stop it`,
       endless,
     );
   }
@@ -4454,7 +4401,7 @@ export const frameModel = (
     ),
     callSites,
     keptCounts: new Map([...keptCounts].map((entry) => [entry[0].name, entry[1]] as const)),
-    endlessCount: endless?.getText(),
+    endlessCount: endlessText,
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),
     ),
@@ -4792,6 +4739,7 @@ const getCounted = (
 const findEndlessCount = (
   sourceFile: ts.SourceFile,
   checker: ts.TypeChecker,
+  steps: readonly Exported[],
   called: readonly Exported[],
   isState: (target: ts.Expression) => boolean,
 ): ts.Expression | undefined => {
@@ -4807,7 +4755,28 @@ const findEndlessCount = (
         (declaration) =>
           declaration.initializer === undefined || isInertValue(declaration.initializer),
       ));
-  if (!sourceFile.statements.every(isInertStatement)) return undefined;
+  const isInert = sourceFile.statements.every(isInertStatement);
+  const isCaptured = (target: ts.Expression) => {
+    const symbol = isIdentifier(target) ? checker.getSymbolAtLocation(target) : undefined;
+    const declaration = symbol?.valueDeclaration;
+    if (declaration === undefined || !isVariableDeclaration(declaration)) return false;
+    const scope = ts.findAncestor(declaration, isFunctionLike);
+    const isSealed = (node: ts.Node): boolean =>
+      (!isIdentifier(node) ||
+        node === target ||
+        node === declaration.name ||
+        checker.getSymbolAtLocation(node) !== symbol) &&
+      ts.forEachChild(node, (child) => (isSealed(child) ? undefined : true)) === undefined;
+    return (
+      scope !== undefined &&
+      (declaration.parent.flags & ts.NodeFlags.Let) !== 0 &&
+      declaration.initializer !== undefined &&
+      isNumericLiteral(declaration.initializer) &&
+      Number.isSafeInteger(Number(declaration.initializer.text)) &&
+      ts.findAncestor(target, isFunctionLike) !== scope &&
+      isSealed(scope)
+    );
+  };
   // The values of a type that is a union of literals, which TLC takes each of.
   const getLiterals = (node: ts.Node) => {
     const type = checker.getTypeAtLocation(node);
@@ -4818,16 +4787,21 @@ const findEndlessCount = (
       ? types
       : undefined;
   };
-  const counts = called.map((definition) =>
-    !definition.node.parameters.every((parameter) => getLiterals(parameter.name) !== undefined)
+  const getCounts = (definition: Exported, isCounted: (target: ts.Expression) => boolean) => {
+    const node = definition.node;
+    const body = "body" in node && node.body !== undefined ? node.body : definition.body;
+    return !node.parameters.every((parameter) => getLiterals(parameter.name) !== undefined)
       ? [undefined]
-      : (isBlock(definition.body)
-          ? definition.body.statements
-          : [ts.factory.createExpressionStatement(definition.body)]
-        ).map((statement) => getCounted(statement, isState, getLiterals)),
-  );
+      : (isBlock(body) ? body.statements : [ts.factory.createExpressionStatement(body)]).map(
+          (statement) => getCounted(statement, isCounted, getLiterals),
+        );
+  };
+  const counts = isInert ? steps.map((definition) => getCounts(definition, isState)) : [];
   const counted = counts.flat().at(0);
-  return counted === undefined || counts.some((count) => count.includes(undefined))
-    ? undefined
-    : counted;
+  return counted !== undefined && !counts.some((count) => count.includes(undefined))
+    ? counted
+    : called
+        .map((definition) => getCounts(definition, isCaptured))
+        .find((count) => count.length > 0 && !count.includes(undefined))
+        ?.at(0);
 };

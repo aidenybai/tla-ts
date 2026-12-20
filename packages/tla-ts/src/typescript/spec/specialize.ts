@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { hasModifier } from "../context";
+import { hasModifier, hasTopLevelAwait } from "../context";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
 import {
@@ -101,7 +101,6 @@ const {
   isArrayLiteralExpression,
   isArrowFunction,
   isAsExpression,
-  isAwaitExpression,
   isBigIntLiteral,
   isBinaryExpression,
   isBindingElement,
@@ -708,22 +707,6 @@ const isExported = (node: ts.Node) => hasModifier(node, SK.ExportKeyword);
 
 const getDeclaredName = (node: ts.FunctionDeclaration | ts.ClassDeclaration) =>
   node.name?.text ?? "*default*";
-
-const hasTopLevelAwait = (node: ts.Node): boolean => {
-  if (
-    isAwaitExpression(node) ||
-    (isForOfStatement(node) && node.awaitModifier !== undefined) ||
-    (isVariableDeclarationList(node) && (node.flags & NF.BlockScoped) === NF.AwaitUsing)
-  )
-    return true;
-  if (isClassStaticBlockDeclaration(node)) return false;
-  if (isFunctionLike(node) || isPropertyDeclaration(node)) {
-    return (
-      node.name !== undefined && isComputedPropertyName(node.name) && hasTopLevelAwait(node.name)
-    );
-  }
-  return forEachChild(node, (child) => (hasTopLevelAwait(child) ? true : undefined)) ?? false;
-};
 
 const getFunctionsToInitialize = (functions: ts.FunctionDeclaration[]) => {
   const seen = new Set<string>();
