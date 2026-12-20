@@ -9,6 +9,7 @@ import {
   layOutStoredModule,
   patchCachedStringModuleDef,
   printStoredModule,
+  type LayoutPrefixHint,
   type ShippedLayout,
 } from "./code-tree";
 import {
@@ -51,11 +52,19 @@ export const getCodeFacts = (
   parts: readonly (string | number)[],
   _trees: readonly OperatorDefinition[],
 ) => ({
-  hasLetInstances: parts.some((part) => typeof part === "string" && /\bINSTANCE\b/.test(part)),
+  hasLetInstances: parts.some(
+    (part) =>
+      typeof part === "string" && part.indexOf("INSTANCE") !== -1 && /\bINSTANCE\b/.test(part),
+  ),
   isStoredLiteralsChecked: getCodeStore().isEveryNumberTlc() ? true : undefined,
 });
 
-export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKey?: string) => {
+export const layOutProgramCode = (
+  parts: readonly (string | CodeNode)[],
+  cacheKey?: string,
+  prefixHint?: LayoutPrefixHint,
+  allowLazyIntlParts?: boolean,
+) => {
   const letOwners: LetOwners = new WeakMap();
   const laidOut = layOutStoredModule(
     "ProgramCode",
@@ -64,6 +73,8 @@ export const layOutProgramCode = (parts: readonly (string | CodeNode)[], cacheKe
       noteLetOwners(definition, letOwners);
     },
     cacheKey,
+    prefixHint,
+    allowLazyIntlParts,
   );
   return {
     laidOut,
@@ -182,10 +193,11 @@ export const layOutLazyProgramCode = (
   stringModuleBytes?: Uint8Array,
   treeNameIndex?: TreeNameIndex,
   hostProcessPatch?: readonly [oldPart: string, newPart: string],
+  inMemoryStringModule?: Module,
 ) => {
   const store = installCodeStore(rows);
   const letOwners: LetOwners = new WeakMap();
-  let cachedStringModule = decodeCachedStringModule(stringModuleBytes);
+  let cachedStringModule = inMemoryStringModule ?? decodeCachedStringModule(stringModuleBytes);
   if (cachedStringModule !== undefined && hostProcessPatch !== undefined) {
     cachedStringModule = patchCachedStringModuleDef(
       cachedStringModule,
