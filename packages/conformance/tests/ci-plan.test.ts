@@ -65,6 +65,50 @@ describe("npm CI plans", () => {
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
 
+  it("checks the website once when a study adds a repository and a bug model", () => {
+    const plan = getPlan([
+      "packages/conformance/npm-extra-repositories.json",
+      "packages/conformance/npm-studies.ts",
+      "packages/website/bug-models/cytoscape-circle-layout-ignores-sort.json",
+      "packages/website/scripts/popularity.json",
+    ]);
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts",
+      },
+    ]);
+    expect(plan.get("conformance-shards")).toBe("[]");
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
+  it("runs the website and changed unit tests when a fuzz study changes", () => {
+    const plan = getPlan([
+      "packages/conformance/fuzz-studies.ts",
+      "packages/tla-ts/tests/unit/step-engine.test.ts",
+    ]);
+    expect(plan.get("test-jobs")).toContain("tests/unit/website-properties.test.ts");
+    expect(plan.get("test-jobs")).toContain("tests/unit/step-engine.test.ts");
+    expect(plan.get("conformance-shards")).toBe("[]");
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
+  it("keeps all tests and checker conformance when a study accompanies an engine change", () => {
+    const plan = getPlan([
+      "packages/conformance/npm-studies.ts",
+      "packages/tla-ts/src/typescript/spec/frame.ts",
+    ]);
+    expect(plan.get("test-jobs")).toBe(
+      getPlan(["packages/tla-ts/src/typescript/spec/frame.ts"]).get("test-jobs"),
+    );
+    expect(plan.get("conformance-shards")).toBe("[0,1,2,3,4,5,6,7,8,9,10,11]");
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
   it("keeps checker conformance when npm notes accompany an engine change", () => {
     const plan = getPlan([
       "packages/conformance/npm-notes.json",
@@ -84,4 +128,19 @@ describe("npm CI plans", () => {
       expect(plan.get("tlapm-shards")).toBe("[0,1]");
     },
   );
+
+  it("checks the website and both recording directories when a study and recordings change", () => {
+    const plan = getPlan([
+      "packages/conformance/npm-studies.ts",
+      "packages/conformance/test/tlc/checker/actions/angle_next_action.tla",
+      "packages/conformance/test/tlapm/smoke/arith_by_smt.tla",
+    ]);
+    expect(plan.get("test-jobs")).toContain("tests/unit/website-properties.test.ts");
+    expect(plan.get("conformance-shards")).toBe("[0]");
+    expect(plan.get("tlc-shards")).toBe("[0]");
+    expect(plan.get("tlapm-shards")).toBe("[0]");
+    expect(plan.get("conformance-filters")).toBe("test/tlapm/smoke/ test/tlc/checker/actions/");
+    expect(plan.get("tlc-filters")).toBe("test/tlc/checker/actions/");
+    expect(plan.get("tlapm-filters")).toBe("test/tlapm/smoke/");
+  });
 });

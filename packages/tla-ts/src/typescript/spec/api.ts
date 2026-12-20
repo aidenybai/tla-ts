@@ -1,8 +1,8 @@
 import ts from "@typescript/typescript6";
-import type { CompiledSpec, CompileOptions } from "../../compile";
+import { markAcceptedCompiledSpec, type CompiledSpec, type CompileOptions } from "../../compile";
 import { isEsModule } from "../context";
-import { createLibrary, type Library } from "../program";
-import { createMemorySystem, getHostSystem, type ProgramSystem } from "../system";
+import { getProgramLibrary, type Library } from "../program";
+import { getProgramSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { type ExportCounts, getScriptEntry } from "./frame";
@@ -60,18 +60,9 @@ export const compileJsTla = (
   sources: ProgramSources = {},
   heldExports?: ReadonlyMap<number, string>,
 ): JsTlaCompiled => {
-  const library =
-    sources.library ??
-    (options.libraries === undefined ? undefined : createLibrary(options.libraries));
-  const system =
-    sources.system ??
-    (options.files === undefined && ts.sys !== undefined
-      ? getHostSystem()
-      : createMemorySystem(options.files ?? new Map(), {
-          fileName: options.fileName ?? "spec.ts",
-          source: options.source,
-        }));
   const fileName = options.fileName ?? "spec.ts";
+  const library = sources.library ?? getProgramLibrary(options);
+  const system = sources.system ?? getProgramSystem(options, fileName);
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model =
     getScriptEntry(sourceFile) ??
@@ -84,20 +75,24 @@ export const compileJsTla = (
         system,
       })
     : model;
-  const getCompiled = (compiled: JsTlaSpec): CompiledSpec => ({
-    name: compiled.name,
-    source: compiled.source,
-    // A spec without variables has a next-state action that TLC reads only within a formula.
-    config: isScriptFile
+  const getCompiled = (compiled: JsTlaSpec): CompiledSpec => {
+    const config = isScriptFile
       ? compiled.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
       : /^CHECK_DEADLOCK /m.test(compiled.config)
         ? compiled.config
-        : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
-    loadModule: compiled.loadModule,
-    preparedModules: compiled.preparedModules,
-    learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
-    answerHost: compiled.answerHost,
-  });
+        : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`;
+    markAcceptedCompiledSpec(compiled.preparedModules, compiled.source, config, options);
+    return {
+      name: compiled.name,
+      source: compiled.source,
+      // A spec without variables has a next-state action that TLC reads only within a formula.
+      config,
+      loadModule: compiled.loadModule,
+      preparedModules: compiled.preparedModules,
+      learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
+      answerHost: compiled.answerHost,
+    };
+  };
   return {
     ...getCompiled(spec),
     codeLength: spec.codeLength,

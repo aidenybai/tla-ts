@@ -139,9 +139,6 @@ export const getAgentSteps = (options: AgentStepsOptions) =>
 AgentVars == <<agents, memory>>
 ${getClockRuns("ApplyTo(RunProgram, t)")}
 AgentLimit == 2
-AgentFrames(frames) ==
-  LET kept == SelectSeq(frames, LAMBDA frame : frame.step # "LoopRunThen")
-  IN [i \in DOMAIN kept |-> IF kept[i].step = "LoopFromThen" THEN [kept[i] EXCEPT !.args[2] = 0] ELSE kept[i]]
 AgentIsShared(w) == "agent" \in DOMAIN w \/ "block" \in DOMAIN w.buffer
 AgentWith(s) == [s EXCEPT !.blocks = memory.blocks, !.waiters = @ \o memory.waiters]
 AgentEnter(i, c) == AgentWith([EnterRealm(agents[i].heap, c.value.realmId) EXCEPT !.callers = c.value.callers])
@@ -160,7 +157,7 @@ AgentMainEnd(r) ==
   ELSE IF ${options.ended} THEN [kind |-> "ended"] ELSE Assert(FALSE, "the script didn't end")`
   }
 AgentSettle(i, r, ags) ==
-  LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> [r.c EXCEPT !.frames = AgentFrames(@)]]
+  LET state == IF IsSuspended(r) THEN [kind |-> "suspended", c |-> r.c]
                ELSE IF i = 1 THEN AgentMainEnd(r)
                ELSE IF r.c.type # "normal" THEN ${AGENT_STOPS.thrown}
                ELSE [kind |-> "idle"]
@@ -478,11 +475,27 @@ export const readPrepared = (
 export const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime => {
   let extensions: ReadonlyMap<string, PreparedModule> | undefined;
   const getView = createModuleView(parts.modules[parts.modules.length - 1]);
+  const viewCache = new Map<string, PreparedModule>();
+  const MAX_VIEW_CACHE = 16;
   return {
     modules: parts.modules.slice(0, -1),
     getView: (names, leaves) => {
+      const sortedNames = names.length > 1 ? names.toSorted() : names;
+      const sortedLeaves = leaves.length > 1 ? leaves.toSorted() : leaves;
+      const key = `${sortedNames.join("\0")}\u0001${sortedLeaves.join("\0")}`;
+      const cached = viewCache.get(key);
+      if (cached !== undefined) {
+        viewCache.delete(key);
+        viewCache.set(key, cached);
+        return cached;
+      }
       const viewed = getView(names, leaves);
       viewed.view = { names, leaves };
+      if (viewCache.size >= MAX_VIEW_CACHE) {
+        const oldest = viewCache.keys().next().value;
+        if (oldest !== undefined) viewCache.delete(oldest);
+      }
+      viewCache.set(key, viewed);
       return viewed;
     },
     names: new Set(

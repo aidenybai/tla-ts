@@ -18,6 +18,14 @@ export const complete = (index) => {
 export const getLabels = () => open.map((pending) => pending.label);
 `;
 
+const SYNC_START = `  let returned;
+  try {
+    returned = Promise.resolve(entry(...args));
+  } catch (error) {
+    returned = Promise.reject(error);
+  }
+`;
+
 export const IO_DRIVER = {
   start: "$tlaTsIoStart",
   complete: "$tlaTsIoComplete",
@@ -25,16 +33,22 @@ export const IO_DRIVER = {
   returned: "$tlaTsIoReturned",
 };
 
+interface IoDriverOptions {
+  entries: number;
+  limit: number;
+  /** Whether a sync export is a call, whose value or throw the driver turns into a promise. */
+  hasSyncStarts: boolean;
+}
+
 export const getIoDriverCode = (
-  entries: number,
-  limit: number,
+  options: IoDriverOptions,
 ) => `import { complete as ${IO_DRIVER.complete}, getLabels as ${IO_DRIVER.labels} } from ${JSON.stringify(IO_MODULE)};
-const $tlaTsIoRunning = [${Array.from({ length: entries }, () => "0").join(", ")}];
+const $tlaTsIoRunning = [${Array.from({ length: options.entries }, () => "0").join(", ")}];
 const $tlaTsIoReturns = [];
 const ${IO_DRIVER.start} = (index, entry, ...args) => {
-  if ($tlaTsIoRunning[index] === ${limit}) return false;
+  if ($tlaTsIoRunning[index] === ${options.limit}) return false;
   $tlaTsIoRunning[index] += 1;
-  entry(...args).then(
+${options.hasSyncStarts ? SYNC_START : ""}  ${options.hasSyncStarts ? "returned" : "entry(...args)"}.then(
     (value) => {
       $tlaTsIoRunning[index] -= 1;
       $tlaTsIoReturns.push({ index, args, isRejected: false, value });

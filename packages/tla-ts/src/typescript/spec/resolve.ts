@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
 import { isNodeModule } from "../common-js";
-import { getProject, getProjectOptions } from "../program";
+import { getProject, getProjectOptions, getTypedFile, hasCheckedImport } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
 
@@ -212,6 +212,48 @@ const getRethrowSource = () => {
       );
 };
 
+const parseNodeOptionsEnvVar = (nodeOptions: string) => {
+  const envArgv: string[] = [];
+  let isInString = false;
+  let shouldStartArgument = true;
+  for (let index = 0; index < nodeOptions.length; index++) {
+    let character = nodeOptions[index];
+    if (character === "\\" && isInString) {
+      character = nodeOptions[++index];
+    } else if (character === " " && !isInString) {
+      shouldStartArgument = true;
+      continue;
+    } else if (character === '"') {
+      isInString = !isInString;
+      continue;
+    }
+    if (shouldStartArgument) {
+      envArgv.push(character);
+      shouldStartArgument = false;
+    } else {
+      envArgv[envArgv.length - 1] += character;
+    }
+  }
+  return envArgv;
+};
+
+// Node runs the entry through its async loader once a flag preloads a module or loader, and reports the first throw there.
+const getLinkedSyncSource = (error: Error) => {
+  const args = [...process.execArgv, ...parseNodeOptionsEnvVar(process.env.NODE_OPTIONS ?? "")];
+  if (
+    args.some((argument) =>
+      /^--(?:config-file|experimental-config-file|experimental-default-config-file)(?:=|$)/.test(
+        argument,
+      ),
+    )
+  ) {
+    return undefined;
+  }
+  return args.some((argument) => /^--(?:import|experimental-loader|loader)(?:=|$)/.test(argument))
+    ? getThrowSource(error)
+    : getRethrowSource();
+};
+
 const isNodeErrorShape = (error: Error) => {
   const prototype: unknown = Object.getPrototypeOf(error);
   const base: unknown = typeof prototype === "object" ? Object.getPrototypeOf(prototype) : null;
@@ -229,7 +271,7 @@ const isNodeErrorShape = (error: Error) => {
 
 const getFailure = (error: Error, code: string, isLinkedSync: boolean): ResolutionFailure => {
   const util = process.getBuiltinModule("node:util");
-  const source = isLinkedSync ? getRethrowSource() : getThrowSource(error);
+  const source = isLinkedSync ? getLinkedSyncSource(error) : getThrowSource(error);
   const inspected = util.inspect(error, {
     colors: false,
     customInspect: false,
@@ -650,8 +692,30 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
   const isLinkedSync = isLinkedSyncEntry(entry, system);
   return (literal: ts.StringLiteralLike, isRequire: boolean) => {
     const specifier = literal.text;
-    const containingFile = literal.getSourceFile().fileName;
-    const resolution = getResolution(getProject(containingFile, system) ?? entryProject);
+    const containingFile = system.resolvePath(literal.getSourceFile().fileName);
+    const project = getProject(containingFile, system) ?? entryProject;
+    const named = /^\.\.?(?:\/|$)/.test(specifier)
+      ? decodeURIComponent(new URL(specifier, `file://${containingFile}`).pathname)
+      : undefined;
+    if (
+      module !== undefined &&
+      !isRequire &&
+      named?.endsWith(".ts") &&
+      containingFile.endsWith(".ts") &&
+      project !== undefined &&
+      project.options.configFilePath === entryProject?.options.configFilePath &&
+      project.options.moduleResolution !== ts.ModuleResolutionKind.Bundler &&
+      hasCheckedImport(literal, entry, named)
+    ) {
+      const node = resolveWithNode(module, specifier, containingFile, isRequire, isLinkedSync);
+      return {
+        file: node.file,
+        isMissing: node.isMissing,
+        failure: node.failure,
+        isCheckedFile: node.file === named,
+      };
+    }
+    const resolution = getResolution(project);
     const options = resolution.options;
     const manifest = specifier.startsWith("#")
       ? getPackageManifest(system.resolvePath(containingFile), system)
@@ -670,9 +734,6 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
             isRequire ? ts.ModuleKind.CommonJS : ts.ModuleKind.ESNext,
           ).resolvedModule;
     const typeScriptFile = typeScriptModule?.resolvedFileName;
-    const named = /^\.\.?(?:\/|$)/.test(specifier)
-      ? decodeURIComponent(new URL(specifier, `file://${containingFile}`).pathname)
-      : undefined;
     if (
       !isRequire &&
       /\.[cm]?tsx?$/.test(containingFile) &&
@@ -681,7 +742,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       !system.directoryExists(named) &&
       typeScriptFile?.replace(/\.([cm]?)tsx?$/, ".$1js") === named
     ) {
-      return { file: typeScriptFile, isMissing: false, failure: undefined };
+      return { file: typeScriptFile, isMissing: false, failure: undefined, isCheckedFile: false };
     }
     const withNode =
       module === undefined
@@ -713,7 +774,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
           literal,
         );
       }
-      return { file: resolved, isMissing: false, failure: undefined };
+      return { file: resolved, isMissing: false, failure: undefined, isCheckedFile: false };
     }
     const node =
       withNode ??
@@ -732,8 +793,31 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       file,
       isMissing: node?.isMissing === true,
       failure: withNode?.failure,
+      isCheckedFile: false,
     };
   };
+};
+
+export const resolveTypedModule = (
+  resolveModule: ReturnType<typeof createModuleResolver>,
+  literal: ts.StringLiteralLike,
+  isRequire: boolean,
+  fileName: string,
+  system: ProgramSystem,
+) => {
+  const resolved = resolveModule(literal, isRequire);
+  if (resolved.file === undefined) return undefined;
+  if (!resolved.isCheckedFile) {
+    const typed = getTypedFile(literal, fileName, system);
+    const getRealPath = (path: string) => system.realpath(system.resolvePath(path));
+    if (typed !== undefined && getRealPath(resolved.file) !== getRealPath(typed)) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
+        literal,
+      );
+    }
+  }
+  return resolved.file;
 };
 
 const getPackageManifest = (path: string, system: ProgramSystem): string | undefined => {

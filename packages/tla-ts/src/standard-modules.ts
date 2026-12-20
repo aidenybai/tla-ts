@@ -502,7 +502,7 @@ const createSequencesOperators = (version: TlcVersion) => {
             const result = test.call([element]);
             if (typeof result !== "boolean") {
               throw new TlaModuleError(
-                `The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Operator ${test.name}>`,
+                `The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n${prettyPrint(formatValue(test))}`,
               );
             }
             return result;
