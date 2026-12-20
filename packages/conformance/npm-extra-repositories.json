@@ -3548,5 +3548,45 @@
     "name": "@rc-component/picker",
     "repository": "https://github.com/react-component/picker.git",
     "commit": "b92dd5b71bfd2735d22950933b37ffce76bc8478"
+  },
+  {
+    "name": "@arco-design/web-react",
+    "repository": "https://github.com/arco-design/arco-design.git",
+    "commit": "f8cc4be8ad838902f14df4ca53892dcaf0343068"
+  },
+  {
+    "name": "@blueprintjs/datetime",
+    "repository": "https://github.com/palantir/blueprint.git",
+    "commit": "c28fe9ed9c7f5ba727207b2f5d1e4a52ff4a4987"
+  },
+  {
+    "name": "@marceloterreiro/flash-calendar",
+    "repository": "https://github.com/MarceloPrado/flash-calendar.git",
+    "commit": "d15d0e53aaaeb85afff414440d68c09aaca0b200"
+  },
+  {
+    "name": "ng-zorro-antd",
+    "repository": "https://github.com/NG-ZORRO/ng-zorro-antd.git",
+    "commit": "d3093bfa34cada0c6429d62d73654aa66fe1f130"
+  },
+  {
+    "name": "primelocale",
+    "repository": "https://github.com/primefaces/primelocale.git",
+    "commit": "9ec64592ed4fa2064d9c6354d6f191e67da680d1"
+  },
+  {
+    "name": "rsuite",
+    "repository": "https://github.com/rsuite/rsuite.git",
+    "commit": "1e7fc65bfea02369bba8d067872a5c173329d95e"
+  },
+  {
+    "name": "@douyinfe/semi-ui",
+    "repository": "https://github.com/DouyinFE/semi-design.git",
+    "commit": "7db305200a2b0fd2b20f0559819f2fa55631e2ba"
+  },
+  {
+    "name": "vant",
+    "repository": "https://github.com/youzan/vant.git",
+    "commit": "89f46ccae0b74124b95c564559be4ea6ce821d39"
   }
 ]
