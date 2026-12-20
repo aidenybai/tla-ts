@@ -131,7 +131,6 @@ const {
   isForStatement,
   isFunctionDeclaration,
   isFunctionExpression,
-  isFunctionLike,
   isGetAccessorDeclaration,
   isIdentifier,
   isIfStatement,
