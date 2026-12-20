@@ -450,9 +450,11 @@ export const reportStartup = (
     const image = loadStartupValuesImage(cacheKey);
     if (image !== undefined) {
       const factDefs = environment.facts.definitions;
+      const isLazyProgramCode = environment.facts.isLazyStoredId;
       let valid = true;
       for (let i = 0; i < image.entries.length; i++) {
         const [defId, name, mod] = image.entries[i];
+        if (mod === "ProgramCode" && isLazyProgramCode?.(defId) === true) continue;
         const def = factDefs[defId];
         if (def === undefined || def.name !== name || (getBodyModule(def) ?? "") !== mod) {
           valid = false;
@@ -486,7 +488,9 @@ export const reportStartup = (
               markNormalized(value);
               environment.startupValues[defId] = value;
               environment.preparedStartup[defId] = undefined;
-              environment.releaseExportInput?.(factDefs[defId]);
+              if (environment.releaseExportInput !== undefined) {
+                environment.releaseExportInput(factDefs[defId]);
+              }
             }
             if (image.initialStateCount > 0 && image.initialStateWidth > 0) {
               const width = image.initialStateWidth;
@@ -640,13 +644,13 @@ export const reportStartup = (
     }
   };
 
-  if (!deferSave) saveSnapshot();
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
       onProgress?.({ kind: "constant-level-invariant", name });
       continue;
     }
+    if (loadedFromCache) continue;
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
       const note =
@@ -662,6 +666,7 @@ export const reportStartup = (
       );
     }
   }
+  if (!deferSave) saveSnapshot();
   return cacheKey !== undefined
     ? {
         cachedInitialStates,
@@ -1194,8 +1199,7 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 
 export interface Search {
   properties: Properties;
-  toRecord: (state: Value[]) => Record<string, Value>;
-  getTraceRecord: (state: State) => Record<string, Value>;
+  toRecord: (state: State) => Record<string, Value>;
   evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
   getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
@@ -1214,6 +1218,7 @@ export interface Search {
   isTraceRebuildShown: boolean;
   isTraceEffectFree: boolean;
   isViewTraced: boolean;
+  isViewPure: boolean;
   isImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
@@ -1742,7 +1747,7 @@ export const createSearch = (
     environment,
   );
   const invariants = [...checkedInvariants, ...runtimeChecks];
-  // Deviation from TLC: a constraint whose literal body has a [Mod] value, or that a substituted name reaches, throws a ClassCastException.
+  // Deviation from TLC: SpecProcessor#processConstraints and #processActionConstraints make a constraint's body hold its OpDefNode, so a literal body, one a [Mod] value gives or one a substituted name reaches, throws a ClassCastException.
   const namedConstraints = getNamedExpressions(
     "constraint",
     [...config.constraints, ...getModuleOperators("constraint").map((operator) => operator.name)],
@@ -1887,7 +1892,7 @@ export const createSearch = (
       .sort((left, right) => getTlcPosition(left) - getTlcPosition(right));
     return tlcOrder;
   };
-  const getViewValue = (expression: Expression, state: Value[], viewEnvironment = environment) =>
+  const getViewValue = (expression: Expression, state: State, viewEnvironment = environment) =>
     evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
     const representative =
@@ -1991,11 +1996,7 @@ export const createSearch = (
     viewDefinition?.body.kind === "Tuple" &&
     viewNames.length === viewElements.length &&
     new Set(viewNames).size === viewNames.length;
-  const getPrintedViewValue = (
-    expression: Expression,
-    state: Value[],
-    level: number | undefined,
-  ) => {
+  const getPrintedViewValue = (expression: Expression, state: State, level: number | undefined) => {
     if (level === undefined) return getViewValue(expression, state);
     const searchLevel = runtime.getLevel;
     runtime.getLevel = () => level;
@@ -2005,26 +2006,32 @@ export const createSearch = (
       runtime.getLevel = searchLevel;
     }
   };
-  const getViewText = (expression: Expression, state: Value[], level: number | undefined) =>
-    isStateView
-      ? getTlcOrder()
-          .filter((index) => viewNames.includes(environment.variables[index]))
+  const getViewText = (expression: Expression, state: State, level: number | undefined) => {
+    const indexes = getTlcOrder().filter((index) =>
+      viewNames.includes(environment.variables[index]),
+    );
+    const values = indexes.map((index) => state[index]);
+    return isStateView && values.every((value) => value !== undefined)
+      ? values
           .map(
-            (index) =>
-              `/\\ ${environment.variables[index]} = ${prettyPrint(formatValue(state[index]))}\n`,
+            (value, position) =>
+              `/\\ ${environment.variables[indexes[position]]} = ${prettyPrint(formatValue(value))}\n`,
           )
           .join("")
       : prettyPrint(formatValue(getPrintedViewValue(expression, state, level)));
-  const toRecord = (state: Value[]): Record<string, Value> => {
+  };
+  const toRecord = (state: State): Record<string, Value> => {
     const record = Object.fromEntries(
-      getTlcOrder().map((index) => [environment.variables[index], state[index]]),
+      getTlcOrder().map((index) => [
+        environment.variables[index],
+        state[index] ?? createModelValue("null"),
+      ]),
     );
     return view === undefined
       ? record
       : setViewText(record, (level) => getViewText(view.expression, state, level));
   };
   runtime.toRecord = toRecord;
-  const getTraceRecord = (state: State) => toRecord(getTraceState(state));
   const getAliasRecord = (
     alias: string,
     state: State,
@@ -2041,14 +2048,14 @@ export const createSearch = (
     } catch (error) {
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
       return {
-        ...getTraceRecord(state),
+        ...toRecord(state),
         [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
       };
     }
   };
   const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
     const record = getAliasRecord(alias, state, next);
-    return record ? setAliasedState(record, () => getTraceRecord(state)) : getTraceRecord(state);
+    return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
   const isStartupValueReplayed = hasReplayedStartupValue(environment);
@@ -2056,7 +2063,6 @@ export const createSearch = (
     properties,
     spec,
     toRecord,
-    getTraceRecord,
     evaluateAlias,
     getGraphState: (state, fingerprint, level) => ({
       fingerprint: BigInt.asIntN(64, fingerprint),
@@ -2110,6 +2116,7 @@ export const createSearch = (
       ),
     isViewTraced:
       view !== undefined && isExpressionImpure([view.expression], environment, "traced"),
+    isViewPure: view === undefined || !isExpressionImpure([view.expression], environment, "any"),
     isImpure: () => {
       const checkScopes = [
         ...invariants,
