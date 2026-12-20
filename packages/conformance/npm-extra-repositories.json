@@ -3958,5 +3958,15 @@
     "name": "@thi.ng/porter-duff",
     "repository": "https://github.com/thi-ng/umbrella.git",
     "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@fxts/core",
+    "repository": "https://github.com/marpple/FxTS.git",
+    "commit": "08be69be55617a023524c5ed561aaf9aa2c0b89f"
+  },
+  {
+    "name": "@visactor/vutils",
+    "repository": "https://github.com/VisActor/VUtil.git",
+    "commit": "2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6"
   }
 ]
