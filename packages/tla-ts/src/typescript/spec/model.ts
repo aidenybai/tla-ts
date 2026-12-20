@@ -48,6 +48,7 @@ import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
+import { getDocumentedErrors } from "./tags";
 
 interface JsTlaModel extends JsTlaSpec {
   isScript: false;
@@ -418,19 +419,6 @@ const printExpression = (expression: Expression) =>
     isRecursive: false,
     location: expression.location,
   }).replace(/^X ==\s*/, "");
-
-const getDocumentedErrors = (node: ts.Node) =>
-  ts
-    .getJSDocCommentsAndTags(node)
-    .flatMap((doc) =>
-      [
-        ...doc
-          .getText()
-          .matchAll(
-            /(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b|@throws\s*\{\s*(never)\s*\}/g,
-          ),
-      ].map((match) => match[1] ?? match[2]),
-    );
 
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 

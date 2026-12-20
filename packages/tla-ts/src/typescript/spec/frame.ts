@@ -25,6 +25,7 @@ import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames, getFreshName } from "../names";
 import { getMayReadArguments } from "./eval-code";
 import { getOuterParts } from "./locals";
+import { getTags, PREDICATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
@@ -359,41 +360,6 @@ interface Shape {
   rest?: Shape;
 }
 
-const TEMPORAL_TAGS = new Map([
-  ["eventually", (value: string) => `<>(${value})`],
-  ["alwaysEventually", (value: string) => `[]<>(${value})`],
-  ["eventuallyAlways", (value: string) => `<>[](${value})`],
-]);
-
-const PREDICATE_TAGS = new Map([
-  ["constraint", "CONSTRAINTS"],
-  ["actionConstraint", "ACTION_CONSTRAINTS"],
-]);
-
-const VALUE_TAGS = new Set([
-  ...TEMPORAL_TAGS.keys(),
-  ...PREDICATE_TAGS.keys(),
-  "always",
-  "leadsTo",
-  "view",
-  "refines",
-]);
-
-const REMOVED_TAGS = new Map([
-  [
-    "initially",
-    "Remove @initially: call process.exit() at the top level where the model may not start",
-  ],
-  ["terminating", "Remove @terminating: call process.exit() in an action where the model may stop"],
-  [
-    "noDeadlock",
-    "Remove @noDeadlock: export an action that only calls process.exit(), so the model may stop in any state",
-  ],
-  ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
-]);
-
-const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "symmetric"]);
-
 const MUTATING_METHODS = new Set([
   "push",
   "unshift",
@@ -586,36 +552,6 @@ const MOST_DOMAIN_CHARACTERS = 1_000_000;
 const GUARDED = "GuardedSet";
 
 const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
-
-const isOneTypoApart = (name: string, other: string) => {
-  const [shorter, longer] = name.length <= other.length ? [name, other] : [other, name];
-  const start = [...shorter].findIndex((character, index) => character !== longer[index]);
-  if (start === -1) return longer.length - shorter.length === 1;
-  if (longer.length - shorter.length === 1) return shorter.slice(start) === longer.slice(start + 1);
-  return (
-    longer.length === shorter.length &&
-    (shorter.slice(start + 1) === longer.slice(start + 1) ||
-      (shorter[start] === longer[start + 1] &&
-        shorter[start + 1] === longer[start] &&
-        shorter.slice(start + 2) === longer.slice(start + 2)))
-  );
-};
-
-const getTags = (node: ts.Node) =>
-  new Map(
-    ts.getJSDocTags(node).flatMap((tag): [string, string][] => {
-      const name = tag.tagName.text;
-      const removal = REMOVED_TAGS.get(name);
-      if (removal !== undefined) throw new TlaTypeScriptError(removal, tag);
-      if (!KNOWN_TAGS.has(name)) {
-        if ([...KNOWN_TAGS].some((known) => isOneTypoApart(name, known))) {
-          throw new TlaTypeScriptError(`Unknown tag: @${name}`, tag);
-        }
-        return [];
-      }
-      return [[name, ts.getTextOfJSDocComment(tag.comment)?.trim() ?? ""]];
-    }),
-  );
 
 const getRoot = (node: ts.Expression): ts.Expression =>
   isPropertyAccessExpression(node) ||
