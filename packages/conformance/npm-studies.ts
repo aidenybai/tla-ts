@@ -254892,6 +254892,761 @@ const STUDIES_30: NpmStudy[] = [
   },
 ];
 
+const STUDIES_31: NpmStudy[] = [
+  {
+    name: "itertools-ts",
+    bundle: "browser",
+    version: "2.8.0",
+    slug: "itertools-ts-limit-skipped-next-name",
+    file: "src/single.ts",
+    line: 609,
+    project: "itertools-ts",
+    title: "limit advanced the array iterator past the last requested value",
+    summary:
+      'With `const names = ["Ada", "Bo", "Cy"].values()`, `Array.from(single.limit(names, 2))` returned `["Ada", "Bo"]` but the next `Array.from(names)` returned `[]` instead of `["Cy"]`.',
+    example:
+      "A presenter draws two names from a roster and leaves the rest for the next round. [The limit documentation](https://github.com/Smoren/itertools-ts/blob/b10b2db4ce2e9d2b33fcb35b363eec7b4699f9e7/README.md#L773-L782) says iteration stops once the limit is reached. Its [iterator signature](https://github.com/Smoren/itertools-ts/blob/b10b2db4ce2e9d2b33fcb35b363eec7b4699f9e7/src/single.ts#L593-L602) accepts an array iterator directly. Cy disappeared from both rounds.",
+    cause:
+      "The loop fetched the next value before checking how many it had already returned. The patch ends iteration after yielding the requested number of values and handles a zero limit before requesting the first item. This preserves the next item in a resumable array iterator. A generator can still close when the loop exits.",
+    action: "twoNames()",
+    observation: "result",
+    actual: "Ada,Bo",
+    expected: "Ada,Bo,Cy",
+    invariant: "completeRoster",
+    property:
+      "`twoNames` takes two names and `allNames` takes three. Both append all the names still in the original array iterator. `completeRoster` checks that the combined rounds preserve all three names in order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoNames>\n/\\ tested = TRUE\n/\\ result = "Ada,Bo"\n/\\ expected = "Ada,Bo,Cy"',
+    states: 2,
+    model:
+      'import { limit } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoNames = () => {\n  tested = true;\n  const names = ["Ada", "Bo", "Cy"].values();\n  const first = Array.from(limit(names, 2));\n  result = first.concat(Array.from(names)).join(",");\n  expected = "Ada,Bo,Cy";\n};\n\nexport const allNames = () => {\n  tested = true;\n  const names = ["Ada", "Bo", "Cy"].values();\n  const first = Array.from(limit(names, 3));\n  result = first.concat(Array.from(names)).join(",");\n  expected = "Ada,Bo,Cy";\n};\n\nexport const completeRoster = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/single.ts b/src/single.ts\nindex 86f8c76..228882b 100644\n--- a/src/single.ts\n+++ b/src/single.ts\n@@ -604,13 +604,16 @@ export function* limit<T>(\n     throw new InvalidArgumentError(`Limit must be ≥ 0. Got ${count}`);\n   }\n \n+  if (count === 0) {\n+    return;\n+  }\n+\n   let i = 0;\n   for (const datum of toIterable(data)) {\n-    if (i >= count) {\n+    yield datum;\n+    if (++i >= count) {\n       return;\n     }\n-    yield datum;\n-    ++i;\n   }\n }\n \n",
+  },
+  {
+    name: "linq-to-typescript",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "12.1.2",
+    slug: "linq-to-typescript-takewhile-defaulted-index",
+    file: "src/sync/_private/takeWhile.ts",
+    line: 8,
+    project: "LINQ to TypeScript",
+    title: "takeWhile ignored a defaulted index after one required parameter",
+    summary:
+      '`from(["Ada", "Bo", "Cy"]).takeWhile((_name, i = 0) => i < 2).toArray()` returned `["Ada", "Bo", "Cy"]` instead of `["Ada", "Bo"]`.',
+    example:
+      "A roster preview has room for two names. A shared predicate uses zero as a fallback when called on a single name. The [takeWhile contract](https://github.com/arogozine/LinqToTypeScript/blob/2a47717bbb3993cf5911291e7738abadf331cec0/src/types/IEnumerable.ts#L718-L725) supplies each element's index as the second argument, so the predicate should stop at Cy. Removing the fallback makes the preview work.",
+    cause:
+      "JavaScript counts only parameters before the first default in a function's `length`. The implementation saw a length of one and passed only the name, so the predicate used zero for every index. The patch keeps one indexed loop and constructs the result with the source element type `TSource`.",
+    action: "defaultIndex()",
+    observation: "result",
+    actual: "Ada,Bo,Cy",
+    expected: "Ada,Bo",
+    invariant: "previewFits",
+    property:
+      "`defaultIndex` and `requiredIndex` take the same prefix with and without a default for the index. `previewFits` checks the joined names against `Ada,Bo`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultIndex>\n/\\ tested = TRUE\n/\\ result = "Ada,Bo,Cy"\n/\\ expected = "Ada,Bo"',
+    states: 2,
+    model:
+      'import { from } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultIndex = () => {\n  tested = true;\n  result = from(["Ada", "Bo", "Cy"]).takeWhile((_name, i = 0) => i < 2).toArray().join(",");\n  expected = "Ada,Bo";\n};\n\nexport const requiredIndex = () => {\n  tested = true;\n  result = from(["Ada", "Bo", "Cy"]).takeWhile((_name, i) => i < 2).toArray().join(",");\n  expected = "Ada,Bo";\n};\n\nexport const previewFits = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/sync/_private/takeWhile.ts b/src/sync/_private/takeWhile.ts\nindex aea9f67..2c375fa 100644\n--- a/src/sync/_private/takeWhile.ts\n+++ b/src/sync/_private/takeWhile.ts\n@@ -4,32 +4,6 @@ import { BasicEnumerable } from "../BasicEnumerable"\n export const takeWhile = <TSource>(\n     source: Iterable<TSource>,\n     predicate: (x: TSource, index: number) => boolean): IEnumerable<TSource> => {\n-\n-    if (predicate.length === 1) {\n-        return takeWhile1(source, predicate as (x: TSource) => boolean)\n-    } else {\n-        return takeWhile2(source, predicate)\n-    }\n-}\n-\n-const takeWhile1 = <T>(source: Iterable<T>, predicate: (x: T) => boolean): IEnumerable<T> => {\n-    /**\n-     * @internal\n-     */\n-    function* iterator() {\n-        for (const item of source) {\n-            if (predicate(item)) {\n-                yield item\n-            } else {\n-                break\n-            }\n-        }\n-    }\n-\n-    return new BasicEnumerable<T>(iterator)\n-}\n-\n-const takeWhile2 = <T>(source: Iterable<T>, predicate: (x: T, index: number) => boolean): IEnumerable<T> => {\n     function* iterator() {\n         let index = 0\n         for (const item of source) {\n@@ -41,5 +15,5 @@ const takeWhile2 = <T>(source: Iterable<T>, predicate: (x: T, index: number) =>\n         }\n     }\n \n-    return new BasicEnumerable<T>(iterator)\n+    return new BasicEnumerable<TSource>(iterator)\n }\n',
+  },
+  {
+    name: "mnemonist",
+    dependencies: ["obliterator@2.0.5"],
+    bundle: "browser",
+    version: "0.40.8",
+    slug: "mnemonist-fixed-reverse-heap-peek-after-clear",
+    file: "fixed-reverse-heap.js",
+    line: 163,
+    project: "Mnemonist",
+    title: "FixedReverseHeap.peek returned a removed item after clear",
+    summary:
+      "After `push(34)` and `clear()` on a `new FixedReverseHeap(Array, 3)`, `peek()` returned `34`. A fresh empty heap returned `undefined`.",
+    example:
+      "A race timer keeps the three best times in each heat. It [clears the heap](https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-reverse-heap.js#L121-L130) between heats. The [peek contract](https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-reverse-heap.js#L157-L176) says it reports the worst time still in the heap. Before any runner finishes the new heat, the timer can still see 34 seconds from the previous heat.",
+    cause:
+      "`clear` and `consume` reset the size but reuse the backing array. `peek` reads its first slot even when no items remain. The patch returns `undefined` for size zero and otherwise reads the same slot.",
+    action: "clearedHeat()",
+    observation: "result",
+    actual: "34",
+    expected: "undefined",
+    invariant: "emptyHasNoTime",
+    property:
+      "`clearedHeat` inserts a time and clears the heap. `freshHeat` leaves the heap empty from construction. `emptyHasNoTime` requires both peeks to return `undefined`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clearedHeat>\n/\\ tested = TRUE\n/\\ result = "34"\n/\\ expected = "undefined"',
+    states: 2,
+    model:
+      'import FixedReverseHeap from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clearedHeat = () => {\n  const heap = new FixedReverseHeap(Array, 3);\n  heap.push(34);\n  heap.clear();\n  tested = true;\n  result = String(heap.peek());\n  expected = "undefined";\n};\n\nexport const freshHeat = () => {\n  const heap = new FixedReverseHeap(Array, 3);\n  tested = true;\n  result = String(heap.peek());\n  expected = "undefined";\n};\n\nexport const emptyHasNoTime = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/fixed-reverse-heap.js b/fixed-reverse-heap.js\nindex 197aac4..00de776 100644\n--- a/fixed-reverse-heap.js\n+++ b/fixed-reverse-heap.js\n@@ -160,7 +160,7 @@ FixedReverseHeap.prototype.push = function(item) {\n  * @return {any}\n  */\n FixedReverseHeap.prototype.peek = function() {\n-  return this.items[0];\n+  return this.size ? this.items[0] : undefined;\n };\n \n /**\n",
+  },
+  {
+    name: "radashi",
+    bundle: "browser",
+    version: "13.1.2",
+    slug: "radashi-boil-max",
+    file: "src/array/boil.ts",
+    line: 17,
+    project: "Radashi",
+    title: "Radashi returned NaN when Math.max compared two scores",
+    summary: "`boil([4, 9], Math.max)` returned `NaN` instead of `9`.",
+    example:
+      "A player scores 4 and 9 in two rounds. The [boil contract](https://github.com/radashi-org/radashi/blob/3b19db77ed0c502acd371e72cb246cbff2cd773f/src/array/boil.ts#L1-L16) says the callback compares two entries and keeps the winner. Passing `Math.max` directly loses the winning score. A two-argument arrow function that calls the same operation returns 9.",
+    cause:
+      "The native reducer supplies the array position and the array as extra arguments. Math.max considers all four arguments and converts the two-score array to NaN. The patch starts with the first present item and calls the comparator with only the current winner and the next present item. It retains the original length and skips gaps, preserving the empty result of null and the TypeError for a nonempty array containing only holes.",
+    action: "directMax()",
+    observation: "result",
+    actual: "NaN",
+    expected: "9",
+    invariant: "winnerIsNine",
+    property:
+      "`directMax` passes Math.max as the comparator. `pairMax` calls it through a two-argument function. `winnerIsNine` requires the same winning score in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <directMax>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "9"',
+    states: 2,
+    model:
+      'import { boil } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const directMax = () => {\n  tested = true;\n  result = String(boil([4, 9], Math.max));\n  expected = "9";\n};\n\nexport const pairMax = () => {\n  tested = true;\n  result = String(boil([4, 9], (a, b) => Math.max(a, b)));\n  expected = "9";\n};\n\nexport const winnerIsNine = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/array/boil.ts b/src/array/boil.ts\nindex 9504749..02b78e3 100644\n--- a/src/array/boil.ts\n+++ b/src/array/boil.ts\n@@ -14,5 +14,14 @@ export function boil<T>(\n   array: readonly T[],\n   compareFunc: (a: T, b: T) => T,\n ): T | null {\n-  return array.length ? array.reduce(compareFunc) : null\n+  const length = array.length\n+  if (!length) return null\n+  let index = 0\n+  while (index < length && !(index in array)) index++\n+  if (index === length) throw new TypeError('Reduce of empty array with no initial value')\n+  let winner: T = array[index++]!\n+  for (; index < length; index++) {\n+    if (index in array) winner = compareFunc(winner, array[index]!)\n+  }\n+  return winner\n }\n",
+  },
+  {
+    name: "rambda",
+    bundle: "browser",
+    version: "11.4.0",
+    slug: "rambda-dropwhile-index",
+    file: "source/dropWhile.js",
+    line: 8,
+    project: "Rambda",
+    title: "Rambda passed index 1 for the first item in dropWhile",
+    summary: "`dropWhile((x, i) => i < 1)([4, 7])` returned `[4, 7]` instead of `[7]`.",
+    example:
+      "A scale records an initial calibration reading of 4 and then a weight of 7. To skip the calibration reading, a caller tests the [array index supplied to the predicate](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/README.md#L2270-L2282). The first call gets index 1, so the initial reading stays in the report. The [indexed upstream test](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/source/dropWhile.spec.ts#L21-L31) uses a condition that gives the same result for indices 0 and 1.",
+    cause:
+      "The loop increments the counter when it reads the current element. It then passes the next position to the callback. The patch subtracts one when supplying the index, keeping the counter ready for the next read.",
+    action: "skipByIndex()",
+    observation: "result",
+    actual: "[4,7]",
+    expected: "[7]",
+    invariant: "onlyWeightRemains",
+    property:
+      "`skipByIndex` drops the first position and `skipByValue` drops the initial reading by value. `onlyWeightRemains` checks the entire returned list in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <skipByIndex>\n/\\ tested = TRUE\n/\\ result = "[4,7]"\n/\\ expected = "[7]"',
+    states: 2,
+    model:
+      'import { dropWhile } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const skipByIndex = () => {\n  tested = true;\n  result = JSON.stringify(dropWhile((x, i) => i < 1)([4, 7]));\n  expected = "[7]";\n};\n\nexport const skipByValue = () => {\n  tested = true;\n  result = JSON.stringify(dropWhile(x => x === 4)([4, 7]));\n  expected = "[7]";\n};\n\nexport const onlyWeightRemains = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/dropWhile.js b/source/dropWhile.js\nindex aef30de..84f567d 100644\n--- a/source/dropWhile.js\n+++ b/source/dropWhile.js\n@@ -5,7 +5,7 @@ export function dropWhile(predicate) {\n \n     while (counter < iterable.length) {\n       const item = iterable[counter++]\n-      if (!predicate(item, counter)) {\n+      if (!predicate(item, counter - 1)) {\n         toReturn.push(item)\n         break\n       }\n",
+  },
+  {
+    name: "rambda",
+    bundle: "browser",
+    version: "11.4.0",
+    slug: "rambda-findnth-missed-search",
+    file: "source/findNth.js",
+    line: 10,
+    project: "Rambda",
+    title: "Rambda counted a match from a previous list in findNth",
+    summary:
+      "With `const second = findNth(x => x > 0, 1)`, calling `second([3])` and then `second([4, 7])` returned `undefined` and `4`. The second positive value in the new list is `7`.",
+    example:
+      "An analyst wants the second positive reading in each batch. One batch has just a single reading. Searching that batch changes which reading the same function selects in the next batch. The [findNth example](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/README.md#L4107-L4122) counts matching entries from zero within a list.",
+    cause:
+      "Each match decrements the captured `nth` parameter until it reaches zero. A search that runs out of entries still consumes some of that count. The patch copies the requested position into a local counter at the start of each search.",
+    action: "afterShortBatch()",
+    observation: "result",
+    actual: "4",
+    expected: "7",
+    invariant: "secondReadingIsSeven",
+    property:
+      "`afterShortBatch` searches a one-item batch before looking for the second positive reading in the next batch. `freshSearch` searches only the second batch. `secondReadingIsSeven` checks that both searches return 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <afterShortBatch>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { findNth } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const afterShortBatch = () => {\n  tested = true;\n  const second = findNth(x => x > 0, 1);\n  second([3]);\n  result = String(second([4, 7]));\n  expected = "7";\n};\n\nexport const freshSearch = () => {\n  tested = true;\n  result = String(findNth(x => x > 0, 1)([4, 7]));\n  expected = "7";\n};\n\nexport const secondReadingIsSeven = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/findNth.js b/source/findNth.js\nindex 29a97f6..f8a476e 100644\n--- a/source/findNth.js\n+++ b/source/findNth.js\n@@ -1,13 +1,14 @@\n export function findNth(predicate, nth) {\n   return list => {\n+    let remaining = nth\n     let index = 0\n     const len = list.length\n \n     while (index < len) {\n       const x = list[index]\n       if (predicate(x)) {\n-\t\t\t\tif (nth === 0) return x\n-\t\t\t\tnth--\n+\t\t\t\tif (remaining === 0) return x\n+\t\t\t\tremaining--\n       }\n \n       index++\n",
+  },
+  {
+    name: "rambda",
+    bundle: "browser",
+    version: "11.4.0",
+    slug: "rambda-reduce-reused-total",
+    file: "source/reduce.js",
+    line: 15,
+    project: "Rambda",
+    title: "Rambda added a previous list's total to the next list",
+    summary:
+      "After `const total = reduce((a, b) => a + b, 0)` and `total([2, 3])`, calling `total([7])` returned `12` instead of `7`.",
+    example:
+      "Two shifts ship 5 and 7 orders respectively. A worker defines one function to add up each shift's shipments, with an [initial value of zero](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/README.md#L9419-L9435). On the second shift it reports the cumulative count. Creating a fresh function for that shift gives the right answer.",
+    cause:
+      "The returned function assigns the running total to the outer `acc` parameter. The next call starts with that stored value. The patch keeps the initial value in the outer function and creates a local accumulator for each list.",
+    action: "twoShifts()",
+    observation: "result",
+    actual: "12",
+    expected: "7",
+    invariant: "secondTotalIsSeven",
+    property:
+      "`twoShifts` runs the same function on both lists and records the second total. `oneShift` totals the second list alone. `secondTotalIsSeven` requires 7 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoShifts>\n/\\ tested = TRUE\n/\\ result = "12"\n/\\ expected = "7"',
+    states: 2,
+    model:
+      'import { reduce } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoShifts = () => {\n  tested = true;\n  const total = reduce((a, b) => a + b, 0);\n  total([2, 3]);\n  result = String(total([7]));\n  expected = "7";\n};\n\nexport const oneShift = () => {\n  tested = true;\n  result = String(reduce((a, b) => a + b, 0)([7]));\n  expected = "7";\n};\n\nexport const secondTotalIsSeven = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/reduce.js b/source/reduce.js\nindex bedc299..c31ffc9 100644\n--- a/source/reduce.js\n+++ b/source/reduce.js\n@@ -1,7 +1,8 @@\n import { isArray } from './_internals/isArray.js'\n \n-export function reduce(reducer, acc) {\n+export function reduce(reducer, initialValue) {\n   return list => {\n+    let acc = initialValue\n     if (list == null) {\n       return acc\n     }\n",
+  },
+  {
+    name: "rambda",
+    bundle: "browser",
+    version: "11.4.0",
+    slug: "rambda-takewhile-omitted-index",
+    file: "source/takeWhile.js",
+    line: 8,
+    project: "Rambda",
+    title: "Rambda omitted the index when calling the takeWhile predicate",
+    summary:
+      "`takeWhile((x, i) => x > 0 || i === 1)([4, 0, 7, 0])` returned `[4]` instead of `[4, 0, 7]`.",
+    example:
+      "A production line pauses during the second interval. A report includes readings until the first unplanned zero. The [takeWhile predicate](https://github.com/selfrefactor/rambda/blob/09a5076b0e030945aded25906beea42b2c03385d/README.md#L11339-L11352) can use the index to allow the scheduled zero at position 1. Without that argument the report stops at the planned pause and misses the next seven units.",
+    cause:
+      "The loop calls the predicate with only the reading. The index parameter is therefore undefined throughout the scan. The patch also passes the position of the item just read.",
+    action: "scheduledPause()",
+    observation: "result",
+    actual: "[4]",
+    expected: "[4,0,7]",
+    invariant: "prefixMatchesSchedule",
+    property:
+      "`scheduledPause` allows a zero at index 1. `noPause` stops on any zero. `prefixMatchesSchedule` checks the whole prefix in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scheduledPause>\n/\\ tested = TRUE\n/\\ result = "[4]"\n/\\ expected = "[4,0,7]"',
+    states: 3,
+    model:
+      'import { takeWhile } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scheduledPause = () => {\n  tested = true;\n  result = JSON.stringify(takeWhile((x, i) => x > 0 || i === 1)([4, 0, 7, 0]));\n  expected = "[4,0,7]";\n};\n\nexport const noPause = () => {\n  tested = true;\n  result = JSON.stringify(takeWhile(x => x > 0)([4, 0, 7, 0]));\n  expected = "[4]";\n};\n\nexport const prefixMatchesSchedule = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/source/takeWhile.js b/source/takeWhile.js\nindex 84e3836..d4e459e 100644\n--- a/source/takeWhile.js\n+++ b/source/takeWhile.js\n@@ -5,7 +5,7 @@ export function takeWhile(predicate) {\n \n     while (counter < iterable.length) {\n       const item = iterable[counter++]\n-      if (!predicate(item)) {\n+      if (!predicate(item, counter - 1)) {\n         break\n       }\n       toReturn.push(item)\n",
+  },
+  {
+    name: "@philiprehberger/sorted-array",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "0.3.0",
+    slug: "sorted-array-closest-upper-neighbor",
+    file: "src/sorted.ts",
+    line: 104,
+    project: "@philiprehberger/sorted-array",
+    title: "closest chose the lower number even when the higher one was nearer",
+    summary:
+      "After inserting 10 and 20 into `sortedArray()`, `closest(18)` returned `10`. The nearer value is `20`.",
+    example:
+      "A dial snaps to the [nearest available value](https://github.com/philiprehberger/ts-sorted-array/blob/8a0c441904a6fe3e6daf8f549e15aa38e27265c8/README.md#L95-L108). Turning it to 18 should select 20, two units away. Instead it selects 10, eight units away. The [numeric examples](https://github.com/philiprehberger/ts-sorted-array/blob/8a0c441904a6fe3e6daf8f549e15aa38e27265c8/README.md#L50-L59) use the default comparator.",
+    cause:
+      "The default comparator returns only a sign. Taking its magnitude gives both neighbors a distance of one, so the tie always favors the lower value. The patch measures the numeric gaps for the default order and keeps the existing behavior for custom comparators.",
+    action: "nearUpper()",
+    observation: "result",
+    actual: "10",
+    expected: "20",
+    invariant: "nearestSetting",
+    property:
+      "`nearUpper` and `nearLower` insert 10 and 20, then look up 18 and 12 respectively. `nearestSetting` expects 20 and 10.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nearUpper>\n/\\ tested = TRUE\n/\\ result = "10"\n/\\ expected = "20"',
+    states: 3,
+    model:
+      'import { sortedArray } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nearUpper = () => {\n  tested = true;\n  const settings = sortedArray();\n  settings.insert(10);\n  settings.insert(20);\n  result = String(settings.closest(18));\n  expected = "20";\n};\n\nexport const nearLower = () => {\n  tested = true;\n  const settings = sortedArray();\n  settings.insert(10);\n  settings.insert(20);\n  result = String(settings.closest(12));\n  expected = "10";\n};\n\nexport const nearestSetting = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/sorted.ts b/src/sorted.ts\nindex e20a1d1..f1f6cc8 100644\n--- a/src/sorted.ts\n+++ b/src/sorted.ts\n@@ -100,6 +100,13 @@ export function sortedArray<T>(\n       if (idx >= items.length) return items[items.length - 1];\n       if (cmp(items[idx], value) === 0) return items[idx];\n       if (idx === 0) return items[0];\n+      if (!comparator && typeof value === 'number') {\n+        const left = items[idx - 1];\n+        const right = items[idx];\n+        if (typeof left === 'number' && typeof right === 'number') {\n+          return value - left <= right - value ? left : right;\n+        }\n+      }\n       // Compare distance to idx and idx-1 using comparator magnitude\n       const diffLeft = Math.abs(\n         cmp(items[idx - 1], value),\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-broadcast-array-except-dimensions",
+    dependencies: [
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/array-base-copy@0.2.3",
+      "@stdlib/array-base-join@0.1.2",
+      "@stdlib/array-base-zeros@0.2.3",
+      "@stdlib/ndarray-base-ctor@0.3.1",
+      "@stdlib/ndarray-base-dtype@0.2.3",
+      "@stdlib/ndarray-base-order@0.2.3",
+      "@stdlib/ndarray-base-shape@0.2.3",
+      "@stdlib/ndarray-base-offset@0.2.3",
+      "@stdlib/ndarray-base-strides@0.2.3",
+      "@stdlib/ndarray-base-data-buffer@0.2.3",
+      "@stdlib/ndarray-base-normalize-indices@0.1.1",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-broadcast-expanded-excluded-axis",
+    file: "lib/main.js",
+    line: 124,
+    project: "@stdlib/ndarray-base-broadcast-array-except-dimensions",
+    title: "Broadcasting expanded an excluded axis in an eleven-dimensional view",
+    summary:
+      "For an eleven-axis singleton view `x`, `broadcastArrayExceptDimensions(x, [1,1,1,1,1,1,1,1,1,1,3], [-9,-1]).shape` returned `[1,1,1,1,1,1,1,1,1,1,3]`. The last axis should have stayed at size 1.",
+    example:
+      "An experiment records one measurement with eleven labeled axes. When aligning the result to a table with three channels, a caller excludes the channel axis and one other axis to retain their measured sizes. The [broadcasting contract](https://github.com/stdlib-js/ndarray-base-broadcast-array-except-dimensions/blob/497694580904da20a779eda8c86b0f01de3d5355/docs/types/index.d.ts#L27-L40) counts excluded axes from the right, so `-1` always preserves the final axis. Here a single reading appears in three channels.",
+    cause:
+      "Default array sorting compares the normalized indices 2 and 10 as text. The loop walks backward and looks for axis 2 first, so it passes axis 10 without applying the exclusion. A numeric comparator puts the indices in ascending order.",
+    action: "thirdAxis()",
+    observation: "result",
+    actual: "1,1,1,1,1,1,1,1,1,1,3",
+    expected: "1,1,1,1,1,1,1,1,1,1,1",
+    invariant: "retainedShape",
+    property:
+      "`thirdAxis` and `secondAxis` broadcast an ndarray-like input with one value and eleven singleton axes. Each action excludes the last axis and one earlier axis. `retainedShape` requires all eleven sizes to remain 1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <thirdAxis>\n/\\ tested = TRUE\n/\\ result = "1,1,1,1,1,1,1,1,1,1,3"\n/\\ expected = "1,1,1,1,1,1,1,1,1,1,1"',
+    states: 2,
+    model:
+      'import run from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const thirdAxis = () => {\n  tested = true;\n  result = run({data: [8], shape: [1,1,1,1,1,1,1,1,1,1,1], strides: [1,1,1,1,1,1,1,1,1,1,1], offset: 0, order: "row-major", dtype: "generic"}, [1,1,1,1,1,1,1,1,1,1,3], [-9,-1]).shape.join(",");\n  expected = "1,1,1,1,1,1,1,1,1,1,1";\n};\n\nexport const secondAxis = () => {\n  tested = true;\n  result = run({data: [8], shape: [1,1,1,1,1,1,1,1,1,1,1], strides: [1,1,1,1,1,1,1,1,1,1,1], offset: 0, order: "row-major", dtype: "generic"}, [1,1,1,1,1,1,1,1,1,1,3], [-10,-1]).shape.join(",");\n  expected = "1,1,1,1,1,1,1,1,1,1,1";\n};\n\nexport const retainedShape = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 8ec01ad..b489c61 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -121,7 +121,7 @@ function broadcastArrayExceptDimensions( arr, shape, dims ) { // eslint-disable-\n \tif ( idx === null ) {\n \t\tthrow new RangeError( format( 'invalid argument. Third argument contains an out-of-bounds dimension index. Value: [%s].', join( dims, ',' ) ) );\n \t}\n-\tidx.sort(); // sort in ascending order\n+\tidx.sort( function ascending( a, b ) { return a - b; } ); // sort in ascending order\n \tif ( idx.length !== dl ) {\n \t\tthrow new Error( format( 'invalid argument. Third argument must contain a list of unique dimension indices. Value: [%s].', join( dims, ',' ) ) );\n \t}\n",
+  },
+  {
+    name: "@stdlib/stats-ranks",
+    dependencies: [
+      "@stdlib/array-base-assert-contains@0.2.3",
+      "@stdlib/array-base-filled@0.2.3",
+      "@stdlib/array-base-zeros@0.2.3",
+      "@stdlib/assert-contains@0.3.1",
+      "@stdlib/assert-has-own-property@0.2.3",
+      "@stdlib/assert-is-array@0.2.3",
+      "@stdlib/assert-is-collection@0.2.3",
+      "@stdlib/assert-is-object@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-dense-ranks-gap-before-missing",
+    file: "lib/main.js",
+    line: 168,
+    project: "@stdlib/stats-ranks",
+    title: "Dense ranks skipped a place before a missing score",
+    summary:
+      '`ranks([10, 10, 99], { method: "dense", encoding: [99] })` returned `[1, 1, 3]`. The next dense rank after the tie is 2.',
+    example:
+      "Two runners finish in ten minutes. The race records 99 for a runner who did not finish. The [dense ranking rule](https://github.com/stdlib-js/stats-ranks/blob/37275772494b0bed4f1d9964ba59d508b2e37887/README.md#L86-L92) gives the next position after a tie the next integer. With the [missing code placed last](https://github.com/stdlib-js/stats-ranks/blob/37275772494b0bed4f1d9964ba59d508b2e37887/README.md#L123-L144), the standings should read 1, 1, 2. The package skipped second place.",
+    cause:
+      "The dense calculation counts positions removed by ties. When reinserting missing values at the end, the function uses the number of observations without subtracting those positions. The patch subtracts the existing duplicate count, which stays zero for all other ranking methods.",
+    action: "missingTime()",
+    observation: "result",
+    actual: "1,1,3",
+    expected: "1,1,2",
+    invariant: "placesAreDense",
+    property:
+      "`missingTime` marks 99 as missing. `recordedTime` uses an ordinary slower finish. `placesAreDense` requires both last-place entries to follow the two tied leaders at rank 2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingTime>\n/\\ tested = TRUE\n/\\ result = "1,1,3"\n/\\ expected = "1,1,2"',
+    states: 2,
+    model:
+      'import ranks from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingTime = () => {\n  tested = true;\n  result = ranks([10, 10, 99], { method: "dense", encoding: [99] }).join(",");\n  expected = "1,1,2";\n};\n\nexport const recordedTime = () => {\n  tested = true;\n  result = ranks([10, 10, 15], { method: "dense" }).join(",");\n  expected = "1,1,2";\n};\n\nexport const placesAreDense = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 1ebc0c7..94c4647 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -165,7 +165,7 @@ function ranks( x, options ) {\n \t\tfinalRanks = [];\n \t\tfor ( i = 0; i < missingIndices.length; i++ ) {\n \t\t\tif ( missingIndices[ i ] ) {\n-\t\t\t\tfinalRanks.push( i + ranks.length + 1 );\n+\t\t\t\tfinalRanks.push( i + ranks.length + 1 - totalNoTies );\n \t\t\t} else {\n \t\t\t\tfinalRanks.push( ranks.shift() );\n \t\t\t}\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-find",
+    dependencies: [
+      "@stdlib/array-base-reverse@0.2.3",
+      "@stdlib/array-base-zero-to@0.2.2",
+      "@stdlib/ndarray-base-numel@0.2.3",
+      "@stdlib/ndarray-base-ind2sub@0.2.3",
+      "@stdlib/ndarray-base-vind2bind@0.2.3",
+      "@stdlib/array-base-take-indexed@0.2.3",
+      "@stdlib/ndarray-base-strides2order@0.2.3",
+      "@stdlib/ndarray-base-ndarraylike2object@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-find-reordered-singleton-view",
+    file: "lib/3d.js",
+    line: 104,
+    project: "@stdlib/ndarray-base-find",
+    title: "find skipped the first match in a row-major view",
+    summary:
+      "For a row-major view `x` of `[1,2,3,4]` with shape `[2,1,2]` and strides `[2,0,1]`, `find([x, sentinel], v => v > 1)` returned `3`. The first match is `2`.",
+    example:
+      "A sensor records two samples per day for one station. The [first-match contract](https://github.com/stdlib-js/ndarray-base-find/blob/2d20c923568681097b658da00af72b9652f46fba/README.md#L76-L78) and the [three-dimensional row-major test](https://github.com/stdlib-js/ndarray-base-find/blob/2d20c923568681097b658da00af72b9652f46fba/test/test.3d.js#L139-L171) put the second sample of day one before the first sample of day two. Giving the single station a stride of zero changes none of the addresses. Yet the search reports a reading from day two first.",
+    cause:
+      "The three-dimensional indexed loop guesses traversal order from stride magnitudes. The sequence 2, 0, 1 is neither increasing nor decreasing, so the loop defaults to column-major traversal. The patch reads the declared order of the view. The change covers indexed arrays with three dimensions. The accessor path and higher-dimensional loops are unchanged.",
+    action: "stationView()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "firstMatch",
+    property:
+      "`stationView` and `packedView` search the same four values using middle strides of 0 and 2 respectively. The sentinel is a scalar containing -1. `firstMatch` requires both searches to return 2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <stationView>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import run from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const stationView = () => {\n  tested = true;\n  result = String(run([{data: [1,2,3,4], shape: [2,1,2], strides: [2,0,1], offset: 0, order: "row-major", dtype: "generic"}, {data: [-1], shape: [], strides: [0], offset: 0, order: "row-major", dtype: "generic"}], v => v > 1));\n  expected = "2";\n};\n\nexport const packedView = () => {\n  tested = true;\n  result = String(run([{data: [1,2,3,4], shape: [2,1,2], strides: [2,2,1], offset: 0, order: "row-major", dtype: "generic"}, {data: [-1], shape: [], strides: [0], offset: 0, order: "row-major", dtype: "generic"}], v => v > 1));\n  expected = "2";\n};\n\nexport const firstMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/3d.js b/lib/3d.js\nindex 429e099..fe443fb 100644\n--- a/lib/3d.js\n+++ b/lib/3d.js\n@@ -20,7 +20,6 @@\n \n // MODULES //\n \n-var strides2order = require( '@stdlib/ndarray-base-strides2order' );\n var zeroTo = require( '@stdlib/array-base-zero-to' );\n var reverse = require( '@stdlib/array-base-reverse' );\n var take = require( '@stdlib/array-base-take-indexed' );\n@@ -101,7 +100,7 @@ function find3d( x, sentinelValue, predicate, thisArg ) {\n \tsh = x.shape;\n \tsx = x.strides;\n \tidx = zeroTo( sh.length );\n-\tif ( strides2order( sx ) === 1 ) {\n+\tif ( x.order === 'row-major' ) {\n \t\t// For row-major ndarrays, the last dimensions have the fastest changing indices...\n \t\tS0 = sh[ 2 ];\n \t\tS1 = sh[ 1 ];\n",
+  },
+  {
+    name: "@stdlib/dstructs-linked-list",
+    dependencies: [
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-accessor@0.2.4",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+      "@stdlib/utils-define-property@0.2.5",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-linked-list-iterator-included-later-append",
+    file: "lib/main.js",
+    line: 297,
+    project: "@stdlib/dstructs-linked-list",
+    title: "The linked list iterator included an item appended after the snapshot",
+    summary:
+      "After `list.push(1)`, `const it = list.iterator()` and `list.push(2)`, `Array.from(it)` returned `[1, 2]`. The snapshot contained only `[1]`.",
+    example:
+      "A worker takes a snapshot of job numbers at the start of a batch. Job 2 arrives before the worker converts that snapshot to an array. The [iterator contract](https://github.com/stdlib-js/dstructs-linked-list/blob/be7dd5ea36c642407171345ea6a015a8987f84d7/lib/main.js#L196-L206) and [README](https://github.com/stdlib-js/dstructs-linked-list/blob/be7dd5ea36c642407171345ea6a015a8987f84d7/README.md#L158-L182) fix the contents at the time of the call to `list.iterator()`. Job 2 should wait until the next batch.",
+    cause:
+      "The first iterator captures an array, but the iterable factory called by `Array.from` asks the live list for a new snapshot. The patch gives each cursor its own position over the original array. This preserves the [independent cursors tested upstream](https://github.com/stdlib-js/dstructs-linked-list/blob/be7dd5ea36c642407171345ea6a015a8987f84d7/test/test.js#L268-L298).",
+    action: "lateAppend()",
+    observation: "result",
+    actual: "1,2",
+    expected: "1",
+    invariant: "batchIsFixed",
+    property:
+      "`lateAppend` appends job 2 between creating and reading the iterator. `unchangedList` reads it immediately. `batchIsFixed` requires both arrays to contain only job 1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lateAppend>\n/\\ tested = TRUE\n/\\ result = "1,2"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import linkedList from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lateAppend = () => {\n  const list = linkedList();\n  list.push(1);\n  const it = list.iterator();\n  list.push(2);\n  tested = true;\n  result = Array.from(it).join(",");\n  expected = "1";\n};\n\nexport const unchangedList = () => {\n  const list = linkedList();\n  list.push(1);\n  const it = list.iterator();\n  tested = true;\n  result = Array.from(it).join(",");\n  expected = "1";\n};\n\nexport const batchIsFixed = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 308b574..5a2f1bb 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -225,20 +225,24 @@ setReadOnly( LinkedList.prototype, 'insert', function insert( node, value ) {\n * // returns true\n */\n setReadOnly( LinkedList.prototype, 'iterator', function iterator() {\n-\tvar values;\n+\treturn fromSnapshot( this.toArray() );\n+});\n+\n+/**\n+* Creates an independent iterator over a list snapshot.\n+*\n+* @private\n+* @param {Array} values - list snapshot\n+* @returns {Iterator} iterator\n+*/\n+function fromSnapshot( values ) {\n \tvar iter;\n-\tvar self;\n \tvar FLG;\n \tvar i;\n \n-\tself = this;\n-\n \t// Initialize the iteration index:\n \ti = -1;\n \n-\t// Create a copy of list values (necessary in order to \"snapshot\" the list; otherwise, values could come and go between calls to `next`):\n-\tvalues = this.toArray();\n-\n \t// Create an iterator protocol-compliant object:\n \titer = {};\n \tsetReadOnly( iter, 'next', next );\n@@ -294,9 +298,9 @@ setReadOnly( LinkedList.prototype, 'iterator', function iterator() {\n \t* @returns {Iterator} iterator\n \t*/\n \tfunction factory() {\n-\t\treturn self.iterator();\n+\t\treturn fromSnapshot( values );\n \t}\n-});\n+}\n \n /**\n * Returns the last node.\n",
+  },
+  {
+    name: "@stdlib/stats-strided-minsorted",
+    dependencies: [
+      "@stdlib/array-base-arraylike2object@0.2.2",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-assert-is-negative-zero@0.2.3",
+      "@stdlib/strided-base-stride2offset@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.1",
+    slug: "stdlib-minsorted-singleton-offset",
+    file: "lib/ndarray.js",
+    line: 59,
+    project: "@stdlib/stats-strided-minsorted",
+    title: "minsorted ignored the offset for a single value",
+    summary:
+      "`minsorted.ndarray(1, [10, 20], 1, 1)` returned `10`. The only selected value was `20`.",
+    example:
+      "The two sorted bids are 10 and 20. After the first is withdrawn, the lowest remaining bid is 20. The [offset parameter](https://github.com/stdlib-js/stats-strided-minsorted/blob/5a7f5828ee244b29466a6eb19b08fc34c47adcb0/README.md#L119-L140) sets the starting index, and the [single-element test](https://github.com/stdlib-js/stats-strided-minsorted/blob/5a7f5828ee244b29466a6eb19b08fc34c47adcb0/test/test.ndarray.js#L152-L162) expects the first indexed value. The function still reports the withdrawn bid.",
+    cause:
+      "The shortcut for one element or zero stride reads the first slot of the backing array. The patch reads the starting index supplied by the caller. The change covers indexed arrays. The separate accessor path still ignores the offset.",
+    action: "secondBid()",
+    observation: "result",
+    actual: "10",
+    expected: "20",
+    invariant: "minimumIsSelectedBid",
+    property:
+      "`secondBid` and `firstBid` each select one bid using different starting indices. `minimumIsSelectedBid` requires the reported minimum to equal the selected bid.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <secondBid>\n/\\ tested = TRUE\n/\\ result = "10"\n/\\ expected = "20"',
+    states: 3,
+    model:
+      'import minsorted from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const secondBid = () => {\n  tested = true;\n  result = String(minsorted.ndarray(1, [10, 20], 1, 1));\n  expected = "20";\n};\n\nexport const firstBid = () => {\n  tested = true;\n  result = String(minsorted.ndarray(1, [10, 20], 1, 0));\n  expected = "10";\n};\n\nexport const minimumIsSelectedBid = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/ndarray.js b/lib/ndarray.js\nindex ec78c3e..6db930a 100644\n--- a/lib/ndarray.js\n+++ b/lib/ndarray.js\n@@ -56,7 +56,7 @@ function minsorted( N, x, strideX, offsetX ) {\n \t\treturn accessors( N, o, strideX, offsetX );\n \t}\n \tif ( N === 1 || strideX === 0 ) {\n-\t\treturn x[ 0 ];\n+\t\treturn x[ offsetX ];\n \t}\n \tv1 = x[ offsetX ];\n \tv2 = x[ offsetX + ((N-1)*strideX) ];\n",
+  },
+  {
+    name: "@stdlib/ndarray-base-ctor",
+    dependencies: [
+      "@stdlib/array-uint8@0.2.3",
+      "@stdlib/bigint-ctor@0.2.3",
+      "@stdlib/array-buffer@0.2.3",
+      "@stdlib/boolean-ctor@0.2.3",
+      "@stdlib/array-dataview@0.2.3",
+      "@stdlib/ndarray-orders@0.2.3",
+      "@stdlib/string-replace@0.2.3",
+      "@stdlib/array-base-slice@0.3.1",
+      "@stdlib/ndarray-index-modes@0.2.3",
+      "@stdlib/complex-float64-imag@0.1.2",
+      "@stdlib/complex-float64-real@0.1.2",
+      "@stdlib/assert-is-little-endian@0.2.3",
+      "@stdlib/ndarray-base-dtype-enums@0.1.1",
+      "@stdlib/assert-has-bigint-support@0.2.3",
+      "@stdlib/ndarray-base-strides2order@0.2.3",
+      "@stdlib/ndarray-base-iteration-order@0.2.3",
+      "@stdlib/ndarray-base-bytes-per-element@0.3.1",
+      "@stdlib/number-float64-base-to-int64-bytes@0.2.3",
+      "@stdlib/ndarray-base-minmax-view-buffer-index@0.2.3",
+      "@stdlib/ndarray-base-assert-is-column-major-string@0.1.1",
+      "@stdlib/utils-define-nonenumerable-read-only-accessor@0.2.4",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.3.1",
+    slug: "stdlib-ndarray-broadcast-gap-linear-read",
+    file: "lib/is_contiguous.js",
+    line: 48,
+    project: "@stdlib/ndarray-base-ctor",
+    title: "Linear indexing read a skipped value in a broadcast view",
+    summary:
+      '`ndarray("generic", [5,6,7,8], [2,2], [3,0], 0, "row-major").iget(1)` returned `6`. The second element in the first row is `5`.',
+    example:
+      "A data logger records a reading and two auxiliary values per row. A two-column view repeats each reading by using a row stride of 3 and a column stride of 0. The [stride definition](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L96-L102) gives this view the rows `[5,5]` and `[8,8]`. The [two indexing methods](https://github.com/stdlib-js/ndarray-base-ctor/blob/8e39281fe3e7e956e84c43660aa9d70a801702c7/README.md#L443-L484) should return the same value at linear position 1 and at row 0, column 1.",
+    cause:
+      "The constructor infers contiguity from the span of the buffer indices. The repeated addresses 0, 0, 3 and 3 span four positions, so linear access incorrectly takes a shortcut through adjacent elements. The patch rules out contiguity when a dimension longer than one has zero stride. This keeps linear reads and writes on the existing stride-aware path.",
+    action: "linearRead()",
+    observation: "result",
+    actual: "6",
+    expected: "5",
+    invariant: "firstReading",
+    property:
+      "`linearRead` reads position 1 and `rowColumnRead` reads row 0, column 1 of the same row-major view. `firstReading` requires both to yield 5.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <linearRead>\n/\\ tested = TRUE\n/\\ result = "6"\n/\\ expected = "5"',
+    states: 2,
+    model:
+      'import run from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const linearRead = () => {\n  tested = true;\n  result = String(run("generic", [5,6,7,8], [2,2], [3,0], 0, "row-major").iget(1));\n  expected = "5";\n};\n\nexport const rowColumnRead = () => {\n  tested = true;\n  result = String(run("generic", [5,6,7,8], [2,2], [3,0], 0, "row-major").get(0, 1));\n  expected = "5";\n};\n\nexport const firstReading = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/is_contiguous.js b/lib/is_contiguous.js\nindex 430f3aa..f0d7209 100644\n--- a/lib/is_contiguous.js\n+++ b/lib/is_contiguous.js\n@@ -38,11 +38,18 @@ var minmaxViewBufferIndex = require( '@stdlib/ndarray-base-minmax-view-buffer-in\n */\n function isContiguous( len, shape, strides, offset, iterationOrder ) {\n \tvar buf;\n+\tvar i;\n \n \t// If an array does not contain any elements, then no data to store, and, if the array is unordered, adjacent array elements are not guaranteed to be stored next to each other.\n \tif ( len === 0 || iterationOrder === 0 ) {\n \t\treturn false;\n \t}\n+\t// A broadcast dimension repeats addresses even if the buffer span equals the array length:\n+\tfor ( i = 0; i < shape.length; i++ ) {\n+\t\tif ( strides[ i ] === 0 && shape[ i ] > 1 ) {\n+\t\t\treturn false;\n+\t\t}\n+\t}\n \t// Ensure that the array is compatible with a single memory segment:\n \tbuf = minmaxViewBufferIndex( shape, strides, offset );\n \treturn ( len === ( buf[1]-buf[0]+1 ) );\n",
+  },
+  {
+    name: "@thi.ng/arrays",
+    dependencies: ["@thi.ng/compare@2.5.17"],
+    bundle: "browser",
+    version: "2.14.28",
+    slug: "thi-ng-binary-search-32-missed-fifth-item",
+    file: "packages/arrays/src/binary-search.ts",
+    line: 150,
+    project: "@thi.ng/arrays",
+    title: "binarySearch32 missed the fifth item in a sorted list",
+    summary:
+      "For `days` containing the numbers 1 through 32 in ascending order, `binarySearch32(days, 5)` returned `-10` instead of `4`.",
+    example:
+      "A schedule lists 32 consecutive days. Day 5 is present at index 4. The [binarySearch32 contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/binary-search.ts#L141-L154) reserves a negative result for an absent value. The result even suggests an insertion at index 9, after day 9.",
+    cause:
+      "After choosing a half of the array, the search decides whether to advance eight positions by examining the item just four positions ahead. This can skip the target. The patch compares at offset eight before continuing with offsets four, two and one.",
+    action: "fixedSearch()",
+    observation: "result",
+    actual: "-10",
+    expected: "4",
+    invariant: "fifthItemFound",
+    property:
+      "`fixedSearch` calls the specialized 32-item search. `numericSearch` runs the general numeric search on the same list. `fifthItemFound` requires the zero-based index 4 from each.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fixedSearch>\n/\\ tested = TRUE\n/\\ result = "-10"\n/\\ expected = "4"',
+    states: 2,
+    model:
+      'import { binarySearch32, binarySearchNumeric } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fixedSearch = () => {\n  tested = true;\n  result = String(binarySearch32([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], 5));\n  expected = "4";\n};\n\nexport const numericSearch = () => {\n  tested = true;\n  result = String(binarySearchNumeric([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32], 5));\n  expected = "4";\n};\n\nexport const fifthItemFound = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/arrays/src/binary-search.ts b/packages/arrays/src/binary-search.ts\nindex 3774288..d4f09bf 100644\n--- a/packages/arrays/src/binary-search.ts\n+++ b/packages/arrays/src/binary-search.ts\n@@ -147,7 +147,7 @@ export const binarySearch16 = (buf: ArrayLike<number>, x: number) => {\n  */\n export const binarySearch32 = (buf: ArrayLike<number>, x: number) => {\n \tlet idx = buf[16] <= x ? 16 : 0;\n-\tidx |= buf[idx + 4] <= x ? 8 : 0;\n+\tidx |= buf[idx + 8] <= x ? 8 : 0;\n \tidx |= buf[idx + 4] <= x ? 4 : 0;\n \tidx |= buf[idx + 2] <= x ? 2 : 0;\n \tidx |= buf[idx + 1] <= x ? 1 : 0;\n",
+  },
+  {
+    name: "@thi.ng/arrays",
+    bundle: "browser",
+    version: "2.14.28",
+    slug: "thi-ng-blit-overlap-both-ends",
+    file: "packages/arrays/src/blit.ts",
+    line: 157,
+    project: "@thi.ng/arrays",
+    title: "blit1d grew the destination when the source crossed both ends",
+    summary: "`blit1d([0, 0], -1, [3, 4, 7, 8], 0)` returned `[4, 7, 8]` instead of `[4, 7]`.",
+    example:
+      "A chart shows two readings from a longer series. Starting the series one position to the left places 4 and 7 in the visible slots. The [blit1d contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/arrays/src/blit.ts#L4-L29) promises region clipping even when the starting position is outside the destination. The last value, 8, should stay off the chart.",
+    cause:
+      "The shared clipping helper checks the right edge only if the offset is nonnegative. After removing the portion to the left, the remaining input can still be wider than the destination. The patch checks the right edge independently using the adjusted position and width.",
+    action: "bothEdges()",
+    observation: "result",
+    actual: "[4,7,8]",
+    expected: "[4,7]",
+    invariant: "visiblePair",
+    property:
+      "`bothEdges` copies four readings into two positions starting at offset -1. `leftEdge` copies the same series without its final reading. `visiblePair` requires the same two visible readings in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <bothEdges>\n/\\ tested = TRUE\n/\\ result = "[4,7,8]"\n/\\ expected = "[4,7]"',
+    states: 2,
+    model:
+      'import { blit1d } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const bothEdges = () => {\n  tested = true;\n  result = JSON.stringify([...blit1d([0, 0], -1, [3, 4, 7, 8], 0)]);\n  expected = "[4,7]";\n};\n\nexport const leftEdge = () => {\n  tested = true;\n  result = JSON.stringify([...blit1d([0, 0], -1, [3, 4, 7], 0)]);\n  expected = "[4,7]";\n};\n\nexport const visiblePair = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/arrays/src/blit.ts b/packages/arrays/src/blit.ts\nindex bdb9251..a613fbd 100644\n--- a/packages/arrays/src/blit.ts\n+++ b/packages/arrays/src/blit.ts\n@@ -154,7 +154,8 @@ const __clip = (sx: number, sw: number, dx: number, dw: number) => {\n \t\tsx -= dx;\n \t\tsw += dx;\n \t\tdx = 0;\n-\t} else if (dx + sw > dw) {\n+\t}\n+\tif (dx + sw > dw) {\n \t\tsw = dw - dx;\n \t}\n \treturn [sx, sw, dx, dw];\n",
+  },
+  {
+    name: "@thi.ng/heaps",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/compare@2.5.17", "@thi.ng/equiv@2.1.118"],
+    bundle: "browser",
+    version: "2.1.138",
+    slug: "thi-ng-dheap-remove-last-item-kept-length-one",
+    file: "packages/heaps/src/dheap.ts",
+    line: 86,
+    project: "@thi.ng/heaps",
+    title: "DHeap still had length one after removing its only item",
+    summary:
+      "For `const h = new DHeap([7])`, `h.remove(7)` returned `true` but `h.length` remained `1`. The empty heap should have length `0`.",
+    example:
+      "A scheduler cancels its last queued task by number. The [d-ary priority queue](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/heaps/src/dheap.ts#L11-L35) uses [Heap.remove](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/heaps/src/heap.ts#L165-L175) to delete a matching item and restore heap order. The [length test](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/heaps/test/dheap.test.ts#L15-L17) counts the stored items. The scheduler still sees one pending task after the cancellation.",
+    cause:
+      "After removal, `heapify` divides the last index by the arity and truncates toward zero. With no elements, truncating −1/4 gives zero. Sifting from there writes `undefined` into slot zero and extends the array. The patch starts at the last parent using `DHeap.parentIndex`, which returns −1 when there is no parent.",
+    action: "cancelTask()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "queueIsEmpty",
+    property:
+      "`cancelTask` removes task 7 by value. `runTask` pops the only task. `queueIsEmpty` checks that each action leaves a length of zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <cancelTask>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { DHeap } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const cancelTask = () => {\n  const heap = new DHeap([7]);\n  heap.remove(7);\n  tested = true;\n  result = String(heap.length);\n  expected = "0";\n};\n\nexport const runTask = () => {\n  const heap = new DHeap([7]);\n  heap.pop();\n  tested = true;\n  result = String(heap.length);\n  expected = "0";\n};\n\nexport const queueIsEmpty = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/heaps/src/dheap.ts b/packages/heaps/src/dheap.ts\nindex 7cbdae2..bf8fc8c 100644\n--- a/packages/heaps/src/dheap.ts\n+++ b/packages/heaps/src/dheap.ts\n@@ -83,7 +83,7 @@ export class DHeap<T>\n \t}\n \n \theapify(vals = this.values) {\n-\t\tfor (let i = ((vals.length - 1) / this.d) | 0; i >= 0; i--) {\n+\t\tfor (let i = DHeap.parentIndex(vals.length - 1, this.d); i >= 0; i--) {\n \t\t\tthis.percolateDown(i, vals);\n \t\t}\n \t}\n",
+  },
+  {
+    name: "@thi.ng/dcons",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/dcons/src/ring.ts",
+    version: "3.2.205",
+    slug: "thi-ng-dring-find-absent-returned-head",
+    file: "packages/dcons/src/alist.ts",
+    line: 300,
+    project: "@thi.ng/dcons",
+    title: "DRing.find returned the first cell for a missing value",
+    summary:
+      "In `new DRing([3, 5])`, `find(8) !== undefined` was `true`. Neither cell holds 8, so the expression should be `false`.",
+    example:
+      "A rotation of workstations contains stations 3 and 5. A scheduler uses the [list search methods](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dcons/src/alist.ts#L131-L137) to check whether station 8 is in the rotation. The [ring traversal](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dcons/src/ring.ts#L146-L152) makes one circuit. On a miss, the search reports the cell for station 3. [The package's lookup examples](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dcons/test/sol.test.ts#L11-L16) expect a returned cell to contain a matching value.",
+    cause:
+      "`find` stops traversal when a cell matches. Traversal also stops on returning to the start of a ring and returns that cell even when nothing matched. The patch returns a cell only when the callback stops traversal. A completed circuit yields `undefined`.",
+    action: "missingStation()",
+    observation: "result",
+    actual: "true",
+    expected: "false",
+    invariant: "missingStaysAbsent",
+    property:
+      "`missingStation` searches a nonempty ring for 8. `emptyRotation` searches an empty ring for 8. `missingStaysAbsent` requires both searches to report no cell.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingStation>\n/\\ tested = TRUE\n/\\ result = "true"\n/\\ expected = "false"',
+    states: 2,
+    model:
+      'import { DRing } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingStation = () => {\n  const ring = new DRing([3, 5]);\n  tested = true;\n  result = String(ring.find(8) !== undefined);\n  expected = "false";\n};\n\nexport const emptyRotation = () => {\n  const ring = new DRing();\n  tested = true;\n  result = String(ring.find(8) !== undefined);\n  expected = "false";\n};\n\nexport const missingStaysAbsent = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dcons/src/alist.ts b/packages/dcons/src/alist.ts\nindex 96e06d0..ad43d8b 100644\n--- a/packages/dcons/src/alist.ts\n+++ b/packages/dcons/src/alist.ts\n@@ -297,10 +297,9 @@ export abstract class AList<L extends AList<any, T>, T>\n \t\tif (!this._head) return;\n \t\tlet cell = start!;\n \t\tdo {\n-\t\t\tif (!fn(cell)) break;\n+\t\t\tif (!fn(cell)) return cell;\n \t\t\tcell = cell.next!;\n \t\t} while (cell !== end);\n-\t\treturn cell;\n \t}\n \n \tprotected _map<R extends AList<any, V>, V>(res: R, fn: Fn<T, V>) {\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "9.7.2",
+    slug: "thi-ng-sliding-window-shrink",
+    file: "packages/transducers/src/sliding-window.ts",
+    line: 62,
+    project: "@thi.ng/transducers",
+    title: "slidingWindow kept older items when its width shrank",
+    summary:
+      "With `widths = [3, 1]`, `[...slidingWindow({ deref: () => widths.shift() }, false, [4, 7])]` returned `[[4, 7]]` instead of `[[7]]`.",
+    example:
+      "A live chart switches from three readings to just the latest one as the second reading arrives. The [slidingWindow documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/sliding-window.ts#L7-L33) says the width is evaluated for each input. With partial windows off, the first reading cannot fill a window of three and the second should appear on its own.",
+    cause:
+      "The code checks whether the buffer is large enough for the new width but emits all the accumulated readings before resizing. The patch keeps the newest values when a narrower width leaves too many readings in the buffer.",
+    action: "shrinkWindow()",
+    observation: "result",
+    actual: "[[4,7]]",
+    expected: "[[7]]",
+    invariant: "onlyNewest",
+    property:
+      "`shrinkWindow` supplies widths three and one for two readings. `singleReading` presents just the second reading at width one. `onlyNewest` requires one window containing only 7.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shrinkWindow>\n/\\ tested = TRUE\n/\\ result = "[[4,7]]"\n/\\ expected = "[[7]]"',
+    states: 2,
+    model:
+      'import { slidingWindow } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shrinkWindow = () => {\n  tested = true;\n  const widths = [3, 1];\n  result = JSON.stringify([...slidingWindow({ deref: () => widths.shift() }, false, [4, 7])]);\n  expected = "[[7]]";\n};\n\nexport const singleReading = () => {\n  tested = true;\n  result = JSON.stringify([...slidingWindow(1, false, [7])]);\n  expected = "[[7]]";\n};\n\nexport const onlyNewest = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/sliding-window.ts b/packages/transducers/src/sliding-window.ts\nindex e404372..1961d17 100644\n--- a/packages/transducers/src/sliding-window.ts\n+++ b/packages/transducers/src/sliding-window.ts\n@@ -59,6 +59,7 @@ export function slidingWindow<T>(...args: any[]): any {\n \t\treturn compR(rfn, (acc, x: T) => {\n \t\t\tbuf.push(x);\n \t\t\tconst _size = deref(size);\n+\t\t\tif (buf.length > _size) buf = buf.slice(-_size);\n \t\t\tif (partial || buf.length >= _size) {\n \t\t\t\tacc = reduce(acc, buf);\n \t\t\t\tbuf = buf.slice(buf.length >= _size ? 1 : 0, _size);\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: ["@thi.ng/api@8.12.29", "@thi.ng/checks@3.11.3", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "9.7.2",
+    slug: "thi-ng-take-last-zero",
+    file: "packages/transducers/src/take-last.ts",
+    line: 34,
+    project: "@thi.ng/transducers",
+    title: "takeLast returned every item when asked for zero",
+    summary: "`[...takeLast(0, [4, 7])]` returned `[4, 7]` instead of `[]`.",
+    example:
+      "A dashboard has room for zero recent readings. The [takeLast contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/take-last.ts#L7-L24) says it yields only the last `n` values of a finite input. With no slots left, neither reading should appear. The companion [take tests](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/test/take.test.ts#L5-L10) also use zero to request an empty result.",
+    cause:
+      "The first item triggers a shift on the empty buffer. The code then appends the item and the buffer never has length zero again. The patch leaves the accumulator unchanged for a zero count, so the completion step has nothing to emit.",
+    action: "zeroSlots()",
+    observation: "result",
+    actual: "[4,7]",
+    expected: "[]",
+    invariant: "noReadings",
+    property:
+      "`zeroSlots` requests zero readings from a pair. `emptyHistory` requests two readings from an empty source. `noReadings` requires an empty array in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroSlots>\n/\\ tested = TRUE\n/\\ result = "[4,7]"\n/\\ expected = "[]"',
+    states: 2,
+    model:
+      'import { takeLast } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroSlots = () => {\n  tested = true;\n  result = JSON.stringify([...takeLast(0, [4, 7])]);\n  expected = "[]";\n};\n\nexport const emptyHistory = () => {\n  tested = true;\n  result = JSON.stringify([...takeLast(2, [])]);\n  expected = "[]";\n};\n\nexport const noReadings = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers/src/take-last.ts b/packages/transducers/src/take-last.ts\nindex da0ca4c..f1eb7ce 100644\n--- a/packages/transducers/src/take-last.ts\n+++ b/packages/transducers/src/take-last.ts\n@@ -31,6 +31,7 @@ export function takeLast<T>(n: number, src?: Iterable<T>): any {\n \t\t\t\t\tinit,\n \t\t\t\t\t__drain(buf, complete, reduce),\n \t\t\t\t\t(acc, x) => {\n+\t\t\t\t\t\tif (n === 0) return acc;\n \t\t\t\t\t\tif (buf.length === n) {\n \t\t\t\t\t\t\tbuf.shift();\n \t\t\t\t\t\t}\n",
+  },
+  {
+    name: "@tsdotnet/linq",
+    bundle: "browser",
+    version: "1.6.2",
+    slug: "tsdotnet-linq-take-reused-count",
+    file: "src/filters/take.ts",
+    line: 25,
+    project: "@tsdotnet/linq",
+    title: "A short array reduced the limit on later calls to the same take filter",
+    summary:
+      'After `const firstTwo = filters.take(2)` and `Array.from(firstTwo(["Jan"]))`, `Array.from(firstTwo(["Ada", "Bo", "Cy"]))` returned `["Ada"]` instead of `["Ada", "Bo"]`.',
+    example:
+      "A directory shows the first two members of each team. The [take filter](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/src/filters/take.ts#L10-L18) takes the requested number of elements from the beginning of a sequence. If the first team has only Jan, the next team still has room for Ada and Bo. Reusing the filter dropped Bo.",
+    cause:
+      "The array iterator assigns the smaller of the requested count and the array length to the captured count. Later iterations inherit that smaller limit. The patch stores the minimum in a local constant for each iteration.",
+    action: "shortTeamFirst()",
+    observation: "result",
+    actual: "Ada",
+    expected: "Ada,Bo",
+    invariant: "teamPreview",
+    property:
+      "`shortTeamFirst` enumerates a team of one before the three-member team. `firstTeamOnly` uses a fresh filter on the three-member team. `teamPreview` requires the same first two names in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortTeamFirst>\n/\\ tested = TRUE\n/\\ result = "Ada"\n/\\ expected = "Ada,Bo"',
+    states: 2,
+    model:
+      'import take from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortTeamFirst = () => {\n  tested = true;\n  const firstTwo = take(2);\n  Array.from(firstTwo(["Jan"]));\n  result = Array.from(firstTwo(["Ada", "Bo", "Cy"])).join(",");\n  expected = "Ada,Bo";\n};\n\nexport const firstTeamOnly = () => {\n  tested = true;\n  result = Array.from(take(2)(["Ada", "Bo", "Cy"])).join(",");\n  expected = "Ada,Bo";\n};\n\nexport const teamPreview = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/filters/take.ts b/src/filters/take.ts\nindex 96c9f3c..e8ae6af 100644\n--- a/src/filters/take.ts\n+++ b/src/filters/take.ts\n@@ -22,8 +22,8 @@ export default function take<T> (count: number): IterableFilter<T> {\n \t\t\t\tif(sequence instanceof Array)\n \t\t\t\t{\n \t\t\t\t\tconst len = sequence.length;\n-\t\t\t\t\tcount = Math.min(count, len);\n-\t\t\t\t\tfor(let i = 0; i<count; i++)\n+\t\t\t\t\tconst limit = Math.min(count, len);\n+\t\t\t\t\tfor(let i = 0; i<limit; i++)\n \t\t\t\t\t{\n \t\t\t\t\t\tif(len!==sequence.length) throw Error('Array length changed during iteration.');\n \t\t\t\t\t\tyield sequence[i];\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -254923,6 +255678,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_28,
   ...STUDIES_29,
   ...STUDIES_30,
+  ...STUDIES_31,
   {
     name: "iconv-lite",
     version: "0.7.3",

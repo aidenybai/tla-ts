@@ -2226,5 +2226,69 @@
   "@blueprintjs/datetime": {
     "downloads": 611915,
     "stars": 22302
+  },
+  "linq-to-typescript": {
+    "downloads": 22288,
+    "stars": 156
+  },
+  "radashi": {
+    "downloads": 1475861,
+    "stars": 968
+  },
+  "@philiprehberger/sorted-array": {
+    "downloads": 88,
+    "stars": 1
+  },
+  "@stdlib/stats-ranks": {
+    "downloads": 14756,
+    "stars": 2
+  },
+  "@stdlib/dstructs-linked-list": {
+    "downloads": 185,
+    "stars": 0
+  },
+  "@stdlib/ndarray-base-ctor": {
+    "downloads": 35146,
+    "stars": 3
+  },
+  "rambda": {
+    "downloads": 10598501,
+    "stars": 1760
+  },
+  "@thi.ng/transducers": {
+    "downloads": 140200,
+    "stars": 3845
+  },
+  "@stdlib/ndarray-base-find": {
+    "downloads": 150,
+    "stars": 0
+  },
+  "@stdlib/stats-strided-minsorted": {
+    "downloads": 782,
+    "stars": 0
+  },
+  "@stdlib/ndarray-base-broadcast-array-except-dimensions": {
+    "downloads": 265,
+    "stars": 0
+  },
+  "@thi.ng/dcons": {
+    "downloads": 82077,
+    "stars": 3845
+  },
+  "@tsdotnet/linq": {
+    "downloads": 2236,
+    "stars": 43
+  },
+  "itertools-ts": {
+    "downloads": 6537,
+    "stars": 93
+  },
+  "@thi.ng/arrays": {
+    "downloads": 2736101,
+    "stars": 3845
+  },
+  "@thi.ng/heaps": {
+    "downloads": 8243,
+    "stars": 3845
   }
 }

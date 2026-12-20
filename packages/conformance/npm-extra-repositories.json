@@ -3588,5 +3588,85 @@
     "name": "vant",
     "repository": "https://github.com/youzan/vant.git",
     "commit": "89f46ccae0b74124b95c564559be4ea6ce821d39"
+  },
+  {
+    "name": "itertools-ts",
+    "repository": "https://github.com/Smoren/itertools-ts.git",
+    "commit": "b10b2db4ce2e9d2b33fcb35b363eec7b4699f9e7"
+  },
+  {
+    "name": "linq-to-typescript",
+    "repository": "https://github.com/arogozine/LinqToTypeScript.git",
+    "commit": "2a47717bbb3993cf5911291e7738abadf331cec0"
+  },
+  {
+    "name": "radashi",
+    "repository": "https://github.com/radashi-org/radashi.git",
+    "commit": "3b19db77ed0c502acd371e72cb246cbff2cd773f"
+  },
+  {
+    "name": "rambda",
+    "repository": "https://github.com/selfrefactor/rambda.git",
+    "commit": "09a5076b0e030945aded25906beea42b2c03385d"
+  },
+  {
+    "name": "@philiprehberger/sorted-array",
+    "repository": "https://github.com/philiprehberger/ts-sorted-array.git",
+    "commit": "8a0c441904a6fe3e6daf8f549e15aa38e27265c8"
+  },
+  {
+    "name": "@stdlib/ndarray-base-broadcast-array-except-dimensions",
+    "repository": "https://github.com/stdlib-js/ndarray-base-broadcast-array-except-dimensions.git",
+    "commit": "497694580904da20a779eda8c86b0f01de3d5355"
+  },
+  {
+    "name": "@stdlib/stats-ranks",
+    "repository": "https://github.com/stdlib-js/stats-ranks.git",
+    "commit": "37275772494b0bed4f1d9964ba59d508b2e37887"
+  },
+  {
+    "name": "@stdlib/ndarray-base-find",
+    "repository": "https://github.com/stdlib-js/ndarray-base-find.git",
+    "commit": "2d20c923568681097b658da00af72b9652f46fba"
+  },
+  {
+    "name": "@stdlib/dstructs-linked-list",
+    "repository": "https://github.com/stdlib-js/dstructs-linked-list.git",
+    "commit": "be7dd5ea36c642407171345ea6a015a8987f84d7"
+  },
+  {
+    "name": "@stdlib/stats-strided-minsorted",
+    "repository": "https://github.com/stdlib-js/stats-strided-minsorted.git",
+    "commit": "5a7f5828ee244b29466a6eb19b08fc34c47adcb0"
+  },
+  {
+    "name": "@stdlib/ndarray-base-ctor",
+    "repository": "https://github.com/stdlib-js/ndarray-base-ctor.git",
+    "commit": "8e39281fe3e7e956e84c43660aa9d70a801702c7"
+  },
+  {
+    "name": "@thi.ng/arrays",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/heaps",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/dcons",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@thi.ng/transducers",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "@tsdotnet/linq",
+    "repository": "https://github.com/tsdotnet/linq.git",
+    "commit": "7a109fc5c8b25afbfebfbf263da25f61b18d1674"
   }
 ]
