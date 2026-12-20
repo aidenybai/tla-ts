@@ -3198,5 +3198,40 @@
     "name": "@turf/standard-deviational-ellipse",
     "repository": "https://github.com/Turfjs/turf.git",
     "commit": "7ece33fb2e3f124b6572c2bba747e32da3d7be3e"
+  },
+  {
+    "name": "bit-twiddle",
+    "repository": "https://github.com/mikolalysenko/bit-twiddle.git",
+    "commit": "0c4c32db753108c5ec7e3779d35eb103be8e7ee1"
+  },
+  {
+    "name": "bn.js",
+    "repository": "https://github.com/indutny/bn.js.git",
+    "commit": "eb2e57c4e50a9b9a1f277a59ef446c13f564dddc"
+  },
+  {
+    "name": "cron-converter",
+    "repository": "https://github.com/roccivic/cron-converter.git",
+    "commit": "0cfb27c40329182087ff6bad5b58f8fd140d475d"
+  },
+  {
+    "name": "cronosjs",
+    "repository": "https://github.com/jaclarke/cronosjs.git",
+    "commit": "01db9715b0c6395a12d828fa8ed509f07a07cbf8"
+  },
+  {
+    "name": "@formulajs/formulajs",
+    "repository": "https://github.com/formulajs/formulajs.git",
+    "commit": "af0f0b41ed9786b795909b93ace268b139cbdb08"
+  },
+  {
+    "name": "vscode-css-languageservice",
+    "repository": "https://github.com/microsoft/vscode-css-languageservice.git",
+    "commit": "3cc501502dd8af1e0b75d78895c795cbc5c6075a"
+  },
+  {
+    "name": "vscode-html-languageservice",
+    "repository": "https://github.com/microsoft/vscode-html-languageservice.git",
+    "commit": "8ad6d99dd1ddf6ddd123f5fbc024d7736e6f6c10"
   }
 ]

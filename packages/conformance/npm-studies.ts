@@ -246850,6 +246850,536 @@ const STUDIES_19: NpmStudy[] = [
   },
 ];
 
+const STUDIES_20: NpmStudy[] = [
+  {
+    name: "bit-twiddle",
+    bundle: "browser",
+    entry: "twiddle.js",
+    version: "1.0.2",
+    slug: "bit-twiddle-deinterleave2-drops-bits-above-eighth",
+    file: "twiddle.js",
+    line: 160,
+    project: "bit-twiddle",
+    title: "bit-twiddle deinterleave2 returned 45 for a code that interleave2 built from 300",
+    summary:
+      "`deinterleave2(interleave2(300, 5), 0)` returned `45`. The README says the call returns x, which is `300`. Values below 256 come back unchanged.",
+    example:
+      'A quadtree index packs tile coordinates with `interleave2(x, y)` and reads them back with `deinterleave2`. For the tile (300, 5) the x-coordinate comes back as 45, and for (1000, 2000) the pair comes back as (235, 215). Each of the 32,512 x-coordinates from 256 to 32767 comes back wrong. The [README](https://github.com/mikolalysenko/bit-twiddle/blob/0c4c32db753108c5ec7e3779d35eb103be8e7ee1/README.md#L65-L71) says: "If both x and y are 16 bit, then it is true that: `deinterleave2(interleave2(x,y), 0) === x`". The upstream test checks x and y below 100 only.',
+    cause:
+      "The last compaction step of `deinterleave2` reads `v = (v | (v >>> 16)) & 0x000FFFF`. At that point the two result bytes sit in bits 0 to 7 and 16 to 23, so the upper byte must move down by 8. A shift by 16 puts it on top of the lower byte, and bits 8 to 15 of the result are lost. The patch shifts by 8.",
+    action: "decodeValueAbove255()",
+    observation: "decoded",
+    actual: 45,
+    expected: 300,
+    invariant: "decodeReturnsEncodedValue",
+    property:
+      "`decodeValueAbove255` calls `deinterleave2(interleave2(300, 5), 0)` and stores the result beside 300. `decodeValueBelow256` does the same for 200. `decodeReturnsEncodedValue` requires the decoded value to equal the encoded one.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ decoded = 0\n/\\ encoded = 0\n\nState 2: <decodeValueAbove255>\n/\\ tested = TRUE\n/\\ decoded = 45\n/\\ encoded = 300",
+    states: 3,
+    model:
+      'import { deinterleave2, interleave2 } from "./module.js";\n\nlet tested = false;\nlet decoded = 0;\nlet encoded = 0;\n\nexport const decodeValueAbove255 = () => {\n  tested = true;\n  encoded = 300;\n  decoded = deinterleave2(interleave2(300, 5), 0);\n};\n\nexport const decodeValueBelow256 = () => {\n  tested = true;\n  encoded = 200;\n  decoded = deinterleave2(interleave2(200, 5), 0);\n};\n\nexport const decodeReturnsEncodedValue = () => !tested || decoded === encoded;\n',
+    patch:
+      "diff --git a/twiddle.js b/twiddle.js\nindex 07031da..f6d7cce 100644\n--- a/twiddle.js\n+++ b/twiddle.js\n@@ -157,7 +157,7 @@ exports.deinterleave2 = function(v, n) {\n   v = (v | (v >>> 1))  & 0x33333333;\n   v = (v | (v >>> 2))  & 0x0F0F0F0F;\n   v = (v | (v >>> 4))  & 0x00FF00FF;\n-  v = (v | (v >>> 16)) & 0x000FFFF;\n+  v = (v | (v >>> 8))  & 0x000FFFF;\n   return (v << 16) >> 16;\n }\n \n",
+  },
+  {
+    name: "bn.js",
+    bundle: "browser",
+    entry: "lib/bn.js",
+    version: "5.2.5",
+    slug: "bn-cmpn-oversized-number-compared-without-error",
+    file: "lib/bn.js",
+    line: 2864,
+    project: "bn.js",
+    title: "bn.js gten returned true when comparing 9 billion with 100 billion",
+    summary:
+      "`new BN(9000000000).gten(100000000000)` returned `true`. The README says a number argument of 0x4000000 or more throws, and `new BN(5).gten(100000000000)` does throw `Number is too big`.",
+    example:
+      'The comparison `new BN(9000000000).gten(100000000000)` passes even though the first number is smaller. `cmpn` returns `1` for the same pair, and `gtn` returns `true`. The [README](https://github.com/indutny/bn.js/blob/eb2e57c4e50a9b9a1f277a59ef446c13f564dddc/README.md#L47) says of the methods with the `n` postfix: "The number passed must be smaller than 0x4000000 (67_108_864). Otherwise, an error is thrown." The open issue [#294](https://github.com/indutny/bn.js/issues/294) reports this call. Collaborator fanatid answered "Probably we need to move this assertion before `if`". The open PR [#322](https://github.com/indutny/bn.js/pull/322) proposes that and is not merged.',
+    cause:
+      "`cmpn` returns 1 for a receiver that needs more than one 26-bit word, and checks the size of the number only in the other branch. A receiver of 2^26 or more is then reported as greater than a number of the same sign, whatever the number is. The patch runs the existing range assertion before that branch, so an oversized number throws `Number is too big` for a receiver of the same sign and more than one word, as it already did for a receiver of one word. The fix also makes calls that returned the right answer by accident throw, as the README says they do.",
+    action: "compareLargeReceiver()",
+    observation: "outcome",
+    actual: "true",
+    expected: "Number is too big",
+    invariant: "oversizedNumberThrows",
+    property:
+      "`compareLargeReceiver` calls `new BN(9000000000).gten(100000000000)` and stores the result as text, or the error message when the call throws. `compareSmallReceiver` does the same for `new BN(5).gten(100000000000)`. `oversizedNumberThrows` requires `Number is too big` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ outcome = ""\n\nState 2: <compareLargeReceiver>\n/\\ tested = TRUE\n/\\ outcome = "true"',
+    states: 2,
+    model:
+      'import BN from "./module.js";\n\nlet tested = false;\nlet outcome = "";\n\nconst describeComparison = (receiver: number) => {\n  try {\n    return String(new BN(receiver).gten(100000000000));\n  } catch (error) {\n    return error instanceof Error ? error.message : "threw";\n  }\n};\n\nexport const compareLargeReceiver = () => {\n  tested = true;\n  outcome = describeComparison(9000000000);\n};\n\nexport const compareSmallReceiver = () => {\n  tested = true;\n  outcome = describeComparison(5);\n};\n\nexport const oversizedNumberThrows = () => !tested || outcome === "Number is too big";\n',
+    patch:
+      "diff --git a/lib/bn.js b/lib/bn.js\nindex 3a3707d..c2013ee 100644\n--- a/lib/bn.js\n+++ b/lib/bn.js\n@@ -2860,16 +2860,16 @@\n \n     this._strip();\n \n+    if (negative) {\n+      num = -num;\n+    }\n+\n+    assert(num <= 0x3ffffff, 'Number is too big');\n+\n     var res;\n     if (this.length > 1) {\n       res = 1;\n     } else {\n-      if (negative) {\n-        num = -num;\n-      }\n-\n-      assert(num <= 0x3ffffff, 'Number is too big');\n-\n       var w = this.words[0] | 0;\n       res = w === num ? 0 : w < num ? -1 : 1;\n     }\n",
+  },
+  {
+    name: "cron-converter",
+    dependencies: ["luxon"],
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.1.0",
+    slug: "cron-converter-zero-step-accepted",
+    file: "src/part.ts",
+    line: 248,
+    project: "cron-converter",
+    title: "stringToArray accepted a step of 0 and read it as every value",
+    summary:
+      '`stringToArray("*/0 * * * *")` returned all 60 minutes, the same as `* * * * *`. A step of 0 is not a valid interval, and steps such as `a` or an empty step throw `Invalid interval step value`.',
+    example:
+      'A user means `*/10 * * * *` and types `*/0 * * * *`. The string passes validation, converts back to `* * * * *`, and the job runs each minute. `1-5/0` is read as `1-5` and `5/0` as `5`. The [upstream tests](https://github.com/roccivic/cron-converter/blob/0cfb27c40329182087ff6bad5b58f8fd140d475d/test/cron.invalid.string.ts#L65-L72) expect an unusable step to throw. Version 1.0.2 threw `Invalid interval step value` for a step below 1. Commit 171b379, "Stricter integer parsing", dropped that check in 2022.',
+    cause:
+      "`parseStep` returns 0 when no step is written, and `applyInterval` treats 0 as no step. A written step of 0 takes the same path, so the step is dropped without an error. The patch makes `parseStep` throw `Invalid interval step value` when a written step is less than 1.",
+    action: "checkZeroStep()",
+    observation: "minutes",
+    actual: 60,
+    expected: -1,
+    invariant: "zeroStepIsRejected",
+    property:
+      "`checkZeroStep` converts `*/0 * * * *` and stores how many minutes the result selects, or -1 when the conversion throws. `checkTenStep` converts `*/10 * * * *`, which selects 6. `zeroStepIsRejected` requires -1 or 6.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ minutes = 0\n\nState 2: <checkZeroStep>\n/\\ tested = TRUE\n/\\ minutes = 60",
+    states: 3,
+    model:
+      'import { stringToArray } from "./module.js";\n\nlet tested = false;\nlet minutes = 0;\n\nconst countMinutes = (cron: string) => {\n  try {\n    return stringToArray(cron)[0].length;\n  } catch {\n    return -1;\n  }\n};\n\nexport const checkZeroStep = () => {\n  tested = true;\n  minutes = countMinutes("*/0 * * * *");\n};\n\nexport const checkTenStep = () => {\n  tested = true;\n  minutes = countMinutes("*/10 * * * *");\n};\n\nexport const zeroStepIsRejected = () => !tested || minutes === -1 || minutes === 6;\n',
+    patch:
+      'diff --git a/src/part.ts b/src/part.ts\nindex 5584873..1dbd920 100644\n--- a/src/part.ts\n+++ b/src/part.ts\n@@ -245,7 +245,7 @@ const parseRange = (\n const parseStep = (step: string, unit: Unit, options: ParseOptions) => {\n   if (step !== undefined) {\n     const parsedStep = parseNumber(unit, step, options);\n-    if (parsedStep === undefined) {\n+    if (parsedStep === undefined || parsedStep < 1) {\n       throw getError(`Invalid interval step value "${step}"`, unit);\n     }\n     return parsedStep;\n',
+  },
+  {
+    name: "cronosjs",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "1.7.1",
+    slug: "cronosjs-day-of-week-range-zero-to-seven",
+    file: "src/parser.ts",
+    line: 223,
+    project: "CronosJS",
+    title: "CronosJS scheduled only Sundays for the day-of-week range 0-7",
+    summary:
+      '`CronosExpression.parse("0 0 * * 0-7", { timezone: 0 }).nextNDates(new Date(Date.UTC(2024, 0, 1)), 3)` returned 7, 14 and 21 January 2024, three Sundays. The range `0-7` covers each day of the week, so the next dates are 2, 3 and 4 January.',
+    example:
+      "A job written as `0 0 * * 0-7`, midnight on each day of the week, runs once a week. `0-7/2` also runs on Sundays only. `1-7`, `0-6` and `5-7` work. The [README](https://github.com/jaclarke/cronosjs/blob/01db9715b0c6395a12d828fa8ed509f07a07cbf8/readme.md#L116) gives `0-7` as the allowed range. It defines both `0` and `7` as Sunday and says ranges include both endpoints.",
+    cause:
+      "`FieldItem.parse` turns 7 into 0 at both ends of a range before it builds the range, so `0-7` becomes `0-0`, a single Sunday. The patch keeps the numbers as written, and when a rising range starts and ends on the same day after the mapping it uses the full range of the field.",
+    action: "checkZeroToSeven()",
+    observation: "days",
+    actual: "2024-01-07 2024-01-14 2024-01-21",
+    expected: "2024-01-02 2024-01-03 2024-01-04",
+    invariant: "rangeCoversEachDay",
+    property:
+      "`checkZeroToSeven` parses `0 0 * * 0-7` with a UTC offset of zero and stores the next three dates after 1 January 2024. `checkOneToSeven` does the same for `0 0 * * 1-7`. `rangeCoversEachDay` requires 2, 3 and 4 January.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ days = ""\n\nState 2: <checkZeroToSeven>\n/\\ tested = TRUE\n/\\ days = "2024-01-07 2024-01-14 2024-01-21"',
+    states: 2,
+    model:
+      'import { CronosExpression } from "./module.js";\n\nlet tested = false;\nlet days = "";\n\nconst nextDays = (cron: string) =>\n  CronosExpression.parse(cron, { timezone: 0 })\n    .nextNDates(new Date(Date.UTC(2024, 0, 1)), 3)\n    .map((date) => date.toISOString().slice(0, 10))\n    .join(" ");\n\nexport const checkZeroToSeven = () => {\n  tested = true;\n  days = nextDays("0 0 * * 0-7");\n};\n\nexport const checkOneToSeven = () => {\n  tested = true;\n  days = nextDays("0 0 * * 1-7");\n};\n\nexport const rangeCoversEachDay = () => !tested || days === "2024-01-02 2024-01-03 2024-01-04";\n',
+    patch:
+      'diff --git a/src/parser.ts b/src/parser.ts\nindex 7679aaf..4fa35c6 100644\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -220,10 +220,17 @@ class FieldItem {\n         to: step ? null : start,\n       };\n     } else if (range) {\n-      const [rangeStart, rangeEnd] = range.split("-").map((x) => {\n-        const n = parseInt(x, 10);\n-        return transformer ? transformer(n) : n;\n-      }) as [number, number];\n+      const [rawStart, rawEnd] = range\n+        .split("-")\n+        .map((x) => parseInt(x, 10)) as [number, number];\n+      let rangeStart = transformer ? transformer(rawStart) : rawStart;\n+      let rangeEnd = transformer ? transformer(rawEnd) : rawEnd;\n+\n+      // an alias at each end of the range, eg. 0-7 (Sun-Sun), spans every value\n+      if (rawStart < rawEnd && rangeStart === rangeEnd) {\n+        rangeStart = first;\n+        rangeEnd = last;\n+      }\n \n       if (\n         rangeStart < first ||\n',
+  },
+  {
+    name: "@formulajs/formulajs",
+    dependencies: ["jstat@1.9.6"],
+    bundle: "browser",
+    entry: "src/math-trig.js",
+    version: "4.6.1",
+    slug: "formulajs-atan2-coordinates-passed-in-wrong-order",
+    file: "src/math-trig.js",
+    line: 303,
+    project: "Formula.js",
+    title: "Formula.js ATAN2 swapped the x and y coordinates",
+    summary:
+      "`ATAN2(1, 2)` returned `0.4636476090008061`, the angle of the point (2, 1). The point with x-coordinate 1 and y-coordinate 2 lies at `1.1071487177940904` radians.",
+    example:
+      'A sheet computes a bearing with `ATAN2(dx, dy)`. For a point straight up the y-axis, `ATAN2(0, 1)` returns `0` and not `1.5707963267948966`. `ATAN2(3, 4)` returns `0.6435011087932844`, and the angle of (3, 4) is `0.9272952180016122`. The [JSDoc](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/math-trig.js#L286-L291) says the function "Returns the arctangent from x- and y-coordinates", that `x_num` is "The x-coordinate of the point" and that `y_num` is "The y-coordinate of the point". The only upstream test with two numbers is `ATAN2(1, 1)`, where the order does not matter. The open PR [#255](https://github.com/formulajs/formulajs/pull/255) lists the same fault and is not reviewed.',
+    cause:
+      "`ATAN2(x_num, y_num)` ends with `Math.atan2(x_num, y_num)`. `Math.atan2` takes the y-coordinate first, so the function returns the angle of the point (y_num, x_num). The patch passes `y_num` first.",
+    action: "angleOfPointOneTwo()",
+    observation: "angle",
+    actual: "0.4636",
+    expected: "1.1071",
+    invariant: "angleMatchesPoint",
+    property:
+      "`angleOfPointOneTwo` calls `ATAN2(1, 2)` and stores the angle with four decimals beside the angle of the point (1, 2). `angleOfPointOneOne` does the same for `ATAN2(1, 1)`. `angleMatchesPoint` requires the stored angle to equal the expected one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ angle = ""\n/\\ expected = ""\n\nState 2: <angleOfPointOneTwo>\n/\\ tested = TRUE\n/\\ angle = "0.4636"\n/\\ expected = "1.1071"',
+    states: 3,
+    model:
+      'import { ATAN2 } from "./module.js";\n\nlet tested = false;\nlet angle = "";\nlet expected = "";\n\nexport const angleOfPointOneTwo = () => {\n  tested = true;\n  angle = ATAN2(1, 2).toFixed(4);\n  expected = "1.1071";\n};\n\nexport const angleOfPointOneOne = () => {\n  tested = true;\n  angle = ATAN2(1, 1).toFixed(4);\n  expected = "0.7854";\n};\n\nexport const angleMatchesPoint = () => !tested || angle === expected;\n',
+    patch:
+      "diff --git a/src/math-trig.js b/src/math-trig.js\nindex fa33c79..0aa4d4f 100644\n--- a/src/math-trig.js\n+++ b/src/math-trig.js\n@@ -300,7 +300,7 @@ export function ATAN2(x_num, y_num) {\n     return anyError\n   }\n \n-  return Math.atan2(x_num, y_num)\n+  return Math.atan2(y_num, x_num)\n }\n \n /**\n",
+  },
+  {
+    name: "@formulajs/formulajs",
+    dependencies: ["jstat@1.9.6", "bessel@1.0.2"],
+    bundle: "browser",
+    entry: "src/engineering.js",
+    version: "4.6.1",
+    slug: "formulajs-convert-electronvolt-ratio-missing-exponent",
+    file: "src/engineering.js",
+    line: 499,
+    project: "Formula.js",
+    title: "Formula.js CONVERT returned 1.602 joules for one electronvolt",
+    summary:
+      '`CONVERT(1, "eV", "J")` returned `1.60217656514141`. One electronvolt is exactly `1.602176634e-19` joules. The result was about 10^19 times too large.',
+    example:
+      'A physics sheet converts a 13.6 eV ionisation energy with `CONVERT(13.6, "eV", "J")` and gets `21.789601285923176` joules. The energy is 2.18e-18 joules. The other direction is wrong by the same factor: `CONVERT(1, "J", "eV")` returns `0.6241509342709296`. The [JSDoc](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/engineering.js#L444) says CONVERT "Converts a number from one measurement system to another". The unit table gives each unit\'s ratio to the SI unit of its quantity, the joule for energy, and the [electronvolt row](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/engineering.js#L499) holds `1.60217656514141`. The row for the elementary charge, 35 lines above, holds `1.60217653141414e-19`. No upstream test converts electronvolts.',
+    cause:
+      "The unit table row for the electronvolt has the ratio `1.60217656514141`. The patch restores the missing exponent and keeps the table's original digits. Its value of `1.60217656514141e-19` joules still differs slightly from the exact conversion.",
+    action: "electronvoltToJoule()",
+    observation: "converted",
+    actual: "1.60217656514141",
+    expected: "1.60217656514141e-19",
+    invariant: "energyIsConverted",
+    property:
+      '`electronvoltToJoule` calls `CONVERT(1, "eV", "J")` and stores the result as text beside the expected value. `wattHourToJoule` does the same for `CONVERT(1, "Wh", "J")`, which is 3600. `energyIsConverted` requires the stored result to equal the expected one.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ converted = ""\n/\\ expected = ""\n\nState 2: <electronvoltToJoule>\n/\\ tested = TRUE\n/\\ converted = "1.60217656514141"\n/\\ expected = "1.60217656514141e-19"',
+    states: 3,
+    model:
+      'import { CONVERT } from "./module.js";\n\nlet tested = false;\nlet converted = "";\nlet expected = "";\n\nexport const electronvoltToJoule = () => {\n  tested = true;\n  converted = String(CONVERT(1, "eV", "J"));\n  expected = "1.60217656514141e-19";\n};\n\nexport const wattHourToJoule = () => {\n  tested = true;\n  converted = String(CONVERT(1, "Wh", "J"));\n  expected = "3600";\n};\n\nexport const energyIsConverted = () => !tested || converted === expected;\n',
+    patch:
+      "diff --git a/src/engineering.js b/src/engineering.js\nindex 280501a..70d695f 100644\n--- a/src/engineering.js\n+++ b/src/engineering.js\n@@ -496,7 +496,7 @@ export function CONVERT(number, from_unit, to_unit) {\n     ['degree', '°', null, 'angle', false, false, 0.0174532925199433],\n     ['degrees Rankine', 'Rank', null, 'temperature', false, true, 0.555555555555556],\n     ['dyne', 'dyn', ['dy'], 'force', false, true, 0.00001],\n-    ['electronvolt', 'eV', ['ev'], 'energy', false, true, 1.60217656514141],\n+    ['electronvolt', 'eV', ['ev'], 'energy', false, true, 1.60217656514141e-19],\n     ['ell', 'ell', null, 'length', false, true, 1.143],\n     ['erg', 'erg', ['e'], 'energy', false, true, 1e-7],\n     ['farad', 'F', null, 'electric_capacitance', true, false, 1],\n",
+  },
+  {
+    name: "@formulajs/formulajs",
+    dependencies: ["jstat@1.9.6"],
+    bundle: "browser",
+    entry: "src/statistical.js",
+    version: "4.6.1",
+    slug: "formulajs-flatten-pushes-scalar-into-callers-array",
+    file: "src/utils/common.js",
+    line: 140,
+    project: "Formula.js",
+    title: "Formula.js AVERAGE changed its input array on each call",
+    summary:
+      "With `range = [1, 2, 3]`, `AVERAGE(range, 10)` returned `4` and left `range` as `[1, 2, 3, 10]`. The second `AVERAGE(range, 10)` returned `5.2`.",
+    example:
+      'A sheet engine keeps a column as an array and evaluates `AVERAGE(column, 10)` on each recalculation. Each evaluation adds another 10 to the stored column, so the average drifts from 4 to 5.2 to 6 and the other formulas that read the column see the added values. The same happens in other functions that flatten their arguments when a scalar follows an array first argument: `PRODUCT(range, 2)` returns 12 and then 24, and `COUNT(range, 1)` returns 4 and then 5. The [JSDoc](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/statistical.js#L39-L43) says AVERAGE "Returns the average of its arguments", which are "Numbers, value references or ranges for which you want the average". The open PR [#257](https://github.com/formulajs/formulajs/pull/257), from a team that uses Formula.js in a spreadsheet product, notes that `flattenShallow` "pushes into its input". It is not reviewed. The documentation describes the return value but makes no explicit promise about preserving input arrays.',
+    cause:
+      "`flattenShallow` reduces the argument list without an initial value, so the accumulator starts as the first argument itself. When that argument is an array and the next one is not, the reducer calls `a.push(b)` on the caller's array. The patch copies the accumulator before the first push. Later pushes go to that copy.",
+    action: "averageRangeAndScalarTwice()",
+    observation: "secondAverage",
+    actual: "5.2",
+    expected: "4",
+    invariant: "secondCallMatchesFirst",
+    property:
+      "`averageRangeAndScalarTwice` builds the array `[1, 2, 3]`, calls `AVERAGE(range, 10)` twice and stores the second result as text. `averageTwoRangesTwice` does the same with `AVERAGE(range, [10])`. `secondCallMatchesFirst` requires `4`, the average of 1, 2, 3 and 10.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ secondAverage = ""\n\nState 2: <averageRangeAndScalarTwice>\n/\\ tested = TRUE\n/\\ secondAverage = "5.2"',
+    states: 2,
+    model:
+      'import { AVERAGE } from "./module.js";\n\nlet tested = false;\nlet secondAverage = "";\n\nexport const averageRangeAndScalarTwice = () => {\n  tested = true;\n  const range = [1, 2, 3];\n  AVERAGE(range, 10);\n  secondAverage = String(AVERAGE(range, 10));\n};\n\nexport const averageTwoRangesTwice = () => {\n  tested = true;\n  const range = [1, 2, 3];\n  AVERAGE(range, [10]);\n  secondAverage = String(AVERAGE(range, [10]));\n};\n\nexport const secondCallMatchesFirst = () => !tested || secondAverage === "4";\n',
+    patch:
+      "diff --git a/src/utils/common.js b/src/utils/common.js\nindex 5d1e2ad..d0a5016 100644\n--- a/src/utils/common.js\n+++ b/src/utils/common.js\n@@ -128,7 +128,7 @@ export function flattenShallow(array) {\n     return [array]\n   }\n \n-  return array.reduce((a, b) => {\n+  return array.reduce((a, b, index) => {\n     const aIsArray = Array.isArray(a)\n     const bIsArray = Array.isArray(b)\n \n@@ -137,6 +137,11 @@ export function flattenShallow(array) {\n     }\n \n     if (aIsArray) {\n+      // At index 1 the accumulator is still the caller's first element\n+      if (index === 1) {\n+        a = a.slice()\n+      }\n+\n       a.push(b)\n \n       return a\n",
+  },
+  {
+    name: "@formulajs/formulajs",
+    dependencies: ["jstat@1.9.6"],
+    bundle: "browser",
+    entry: "src/math-trig.js",
+    version: "4.6.1",
+    slug: "formulajs-gcd-lcm-fraction-not-truncated",
+    file: "src/math-trig.js",
+    line: 867,
+    project: "Formula.js",
+    title: "Formula.js GCD returned 0.5 for 10.5 and 4 because it did not truncate the fraction",
+    summary:
+      "`GCD(10.5, 4)` returned `0.5`. The docs say a value that is not an integer is truncated, and the greatest common divisor of 10 and 4 is `2`.",
+    example:
+      'A sheet computes pack sizes with `GCD` over cells that hold measured quantities such as 10.5. `GCD(10.5, 4)` returns 0.5, and `GCD(24.9, 36.9)` returns `7.105427357601002e-15`, where the truncated values 24 and 36 give 12. LCM has the same gap: `LCM(4.5, 6.5)` returns `29.25` and the least common multiple of 4 and 6 is 12. The [JSDoc of GCD](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/math-trig.js#L856) says "If any value is not an integer, it is truncated", and the [JSDoc of LCM](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/math-trig.js#L916) says "If value is not an integer, it is truncated". The upstream tests call both functions with integers only.',
+    cause:
+      "`GCD` runs Euclid's algorithm and `LCM` runs a factorisation loop on the parsed numbers as they are. Neither drops the fraction first, so the remainder steps work on fractions. The patch truncates each number before use.",
+    action: "gcdOfFractionAndInteger()",
+    observation: "divisor",
+    actual: "0.5",
+    expected: "2",
+    invariant: "fractionIsTruncated",
+    property:
+      "`gcdOfFractionAndInteger` calls `GCD(10.5, 4)` and stores the result as text. `gcdOfIntegers` calls `GCD(10, 4)`. `fractionIsTruncated` requires `2` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ divisor = ""\n\nState 2: <gcdOfFractionAndInteger>\n/\\ tested = TRUE\n/\\ divisor = "0.5"',
+    states: 2,
+    model:
+      'import { GCD } from "./module.js";\n\nlet tested = false;\nlet divisor = "";\n\nexport const gcdOfFractionAndInteger = () => {\n  tested = true;\n  divisor = String(GCD(10.5, 4));\n};\n\nexport const gcdOfIntegers = () => {\n  tested = true;\n  divisor = String(GCD(10, 4));\n};\n\nexport const fractionIsTruncated = () => !tested || divisor === "2";\n',
+    patch:
+      "diff --git a/src/math-trig.js b/src/math-trig.js\nindex fa33c79..acfc026 100644\n--- a/src/math-trig.js\n+++ b/src/math-trig.js\n@@ -864,11 +864,11 @@ export function GCD() {\n   }\n \n   const n = range.length\n-  const r0 = range[0]\n+  const r0 = Math.trunc(range[0])\n   let x = r0 < 0 ? -r0 : r0\n \n   for (let i = 1; i < n; i++) {\n-    const ri = range[i]\n+    const ri = Math.trunc(range[i])\n     let y = ri < 0 ? -ri : ri\n \n     while (x && y) {\n@@ -924,6 +924,10 @@ export function LCM() {\n     return o\n   }\n \n+  for (let k = 0; k < o.length; k++) {\n+    o[k] = Math.trunc(o[k])\n+  }\n+\n   for (var i, j, n, d, r = 1; (n = o.pop()) !== undefined; ) {\n     if (n === 0) {\n       return 0\n",
+  },
+  {
+    name: "@formulajs/formulajs",
+    dependencies: ["jstat@1.9.6", "bessel@1.0.2"],
+    bundle: "browser",
+    entry: "src/engineering.js",
+    version: "4.6.1",
+    slug: "formulajs-imln-left-half-plane-angle",
+    file: "src/engineering.js",
+    line: 1449,
+    project: "Formula.js",
+    title: "Formula.js IMLN returned the logarithm of 3-4i for the complex number -3+4i",
+    summary:
+      '`IMLN("-3+4i")` returned `"1.6094379124341003-0.9272952180016122i"`, which is the natural logarithm of 3-4i. The logarithm of -3+4i is `"1.6094379124341003+2.214297435588181i"`.',
+    example:
+      'A sheet takes the logarithm of a complex gain with a negative real part. `IMEXP(IMLN("-3+4i"))` gives back `"3.0000000000000004-3.9999999999999996i"`, the number with both signs flipped. For a negative real number the imaginary part is lost: `IMLN("-1")` returns `0`, and the logarithm of -1 is 3.141592653589793i. `IMLOG10("-10")` returns `"1"` and `IMLOG2("-8")` returns `"3"` for the same reason. The [JSDoc](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/engineering.js#L1428) says IMLN "Returns the natural logarithm of a complex number". The upstream tests call the three functions with `3+4i` only. The open PR [#255](https://github.com/formulajs/formulajs/pull/255) fixes the same fault with `Math.atan2` and is not reviewed.',
+    cause:
+      "`IMLN`, `IMLOG10` and `IMLOG2` compute the angle of the number as `Math.atan(y / x)`. That covers only angles between -pi/2 and pi/2, so a number with a negative real part gets the angle of its negation. The patch adds or subtracts pi when the real part is negative. Numbers with a real part of zero or more take the same code path as before.",
+    action: "logOfLeftHalfPlaneNumber()",
+    observation: "logarithm",
+    actual: "1.6094379124341003-0.9272952180016122i",
+    expected: "1.6094379124341003+2.214297435588181i",
+    invariant: "logarithmKeepsAngle",
+    property:
+      '`logOfLeftHalfPlaneNumber` calls `IMLN("-3+4i")` and stores the result beside the logarithm of -3+4i. `logOfRightHalfPlaneNumber` does the same for `IMLN("3+4i")`. `logarithmKeepsAngle` requires the stored result to equal the expected one.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ logarithm = ""\n/\\ expected = ""\n\nState 2: <logOfLeftHalfPlaneNumber>\n/\\ tested = TRUE\n/\\ logarithm = "1.6094379124341003-0.9272952180016122i"\n/\\ expected = "1.6094379124341003+2.214297435588181i"',
+    states: 3,
+    model:
+      'import { IMLN } from "./module.js";\n\nlet tested = false;\nlet logarithm = "";\nlet expected = "";\n\nexport const logOfLeftHalfPlaneNumber = () => {\n  tested = true;\n  logarithm = String(IMLN("-3+4i"));\n  expected = "1.6094379124341003+2.214297435588181i";\n};\n\nexport const logOfRightHalfPlaneNumber = () => {\n  tested = true;\n  logarithm = String(IMLN("3+4i"));\n  expected = "1.6094379124341003+0.9272952180016122i";\n};\n\nexport const logarithmKeepsAngle = () => !tested || logarithm === expected;\n',
+    patch:
+      "diff --git a/src/engineering.js b/src/engineering.js\nindex 280501a..6a93adc 100644\n--- a/src/engineering.js\n+++ b/src/engineering.js\n@@ -1445,8 +1445,11 @@ export function IMLN(inumber) {\n   let unit = inumber.substring(inumber.length - 1)\n   unit = unit === 'i' || unit === 'j' ? unit : 'i'\n \n+  // Math.atan covers only the right half-plane\n+  const theta = x < 0 ? Math.atan(y / x) + (y < 0 ? -Math.PI : Math.PI) : Math.atan(y / x)\n+\n   // Return exponential of complex number\n-  return COMPLEX(Math.log(Math.sqrt(x * x + y * y)), Math.atan(y / x), unit)\n+  return COMPLEX(Math.log(Math.sqrt(x * x + y * y)), theta, unit)\n }\n \n /**\n@@ -1470,8 +1473,11 @@ export function IMLOG10(inumber) {\n   let unit = inumber.substring(inumber.length - 1)\n   unit = unit === 'i' || unit === 'j' ? unit : 'i'\n \n+  // Math.atan covers only the right half-plane\n+  const theta = x < 0 ? Math.atan(y / x) + (y < 0 ? -Math.PI : Math.PI) : Math.atan(y / x)\n+\n   // Return exponential of complex number\n-  return COMPLEX(Math.log(Math.sqrt(x * x + y * y)) / Math.log(10), Math.atan(y / x) / Math.log(10), unit)\n+  return COMPLEX(Math.log(Math.sqrt(x * x + y * y)) / Math.log(10), theta / Math.log(10), unit)\n }\n \n /**\n@@ -1495,8 +1501,11 @@ export function IMLOG2(inumber) {\n   let unit = inumber.substring(inumber.length - 1)\n   unit = unit === 'i' || unit === 'j' ? unit : 'i'\n \n+  // Math.atan covers only the right half-plane\n+  const theta = x < 0 ? Math.atan(y / x) + (y < 0 ? -Math.PI : Math.PI) : Math.atan(y / x)\n+\n   // Return exponential of complex number\n-  return COMPLEX(Math.log(Math.sqrt(x * x + y * y)) / Math.log(2), Math.atan(y / x) / Math.log(2), unit)\n+  return COMPLEX(Math.log(Math.sqrt(x * x + y * y)) / Math.log(2), theta / Math.log(2), unit)\n }\n \n /**\n",
+  },
+  {
+    name: "@formulajs/formulajs",
+    bundle: "browser",
+    entry: "src/financial.js",
+    version: "4.6.1",
+    slug: "formulajs-mirr-cash-flows-moved-to-first-periods",
+    file: "src/financial.js",
+    line: 944,
+    project: "Formula.js",
+    title: "Formula.js MIRR ignored the timing of a second payment",
+    summary:
+      "`MIRR([-1000, 800, -500, 900], 0.1, 0.1)` returned `0.10415098272884515`, the same value as for `[-1000, -500, 800, 900]`. With the 500 paid in the third period the rate is `0.09746002648517638`.",
+    example:
+      'A project costs 1000 at the start, returns 800 after one period, needs another 500 after two and returns 900 after three. `MIRR([-1000, 800, -500, 900], 0.1, 0.1)` reports 10.42%. Discounting the payments to the start at 10% gives 1413.22, and compounding the receipts to the end at 10% gives 1868, so the rate is (1868 / 1413.22)^(1/3) - 1 = 9.75%. MIRR returns 10.42% for `[-1000, -500, 800, 900]` as well, where the right rate is 6.96%. The [JSDoc](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/financial.js#L912) says the values are "a series of payments (negative values) and income (positive values) occurring at regular periods". The open issue [#288](https://github.com/formulajs/formulajs/issues/288) reports this and the open PR [#296](https://github.com/formulajs/formulajs/pull/296) proposes a fix. On the earlier PR [#253](https://github.com/formulajs/formulajs/pull/253), which its author later closed, contributor npotier wrote "the underlying bug is real and the fix is correct".',
+    cause:
+      "`MIRR` copies the negative values into one array and the others into a second array and runs `NPV` on each. Each array starts again at period one, so a value loses the period it was in. For example, moving the second payment by one period leaves both arrays unchanged. The patch discounts each payment and compounds each receipt by its own index in `values`.",
+    action: "rateWithLaterPayment()",
+    observation: "rate",
+    actual: "0.104151",
+    expected: "0.097460",
+    invariant: "rateUsesEachPeriod",
+    property:
+      "`rateWithLaterPayment` calls `MIRR([-1000, 800, -500, 900], 0.1, 0.1)` and stores the rate with six decimals beside the expected rate. `rateWithOneOutlay` does the same for the series of the upstream test, `MIRR([-75000, 12000, 15000, 18000, 21000, 24000], 0.1, 0.12)`. `rateUsesEachPeriod` requires the stored rate to equal the expected one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ rate = ""\n/\\ expected = ""\n\nState 2: <rateWithLaterPayment>\n/\\ tested = TRUE\n/\\ rate = "0.104151"\n/\\ expected = "0.097460"',
+    states: 3,
+    model:
+      'import { MIRR } from "./module.js";\n\nlet tested = false;\nlet rate = "";\nlet expected = "";\n\nexport const rateWithLaterPayment = () => {\n  tested = true;\n  rate = MIRR([-1000, 800, -500, 900], 0.1, 0.1).toFixed(6);\n  expected = "0.097460";\n};\n\nexport const rateWithOneOutlay = () => {\n  tested = true;\n  rate = MIRR([-75000, 12000, 15000, 18000, 21000, 24000], 0.1, 0.12).toFixed(6);\n  expected = "0.079717";\n};\n\nexport const rateUsesEachPeriod = () => !tested || rate === expected;\n',
+    patch:
+      "diff --git a/src/financial.js b/src/financial.js\nindex a3c979a..3456e10 100644\n--- a/src/financial.js\n+++ b/src/financial.js\n@@ -928,23 +928,21 @@ export function MIRR(values, finance_rate, reinvest_rate) {\n   // Initialize number of values\n   const n = values.length\n \n-  // Lookup payments (negative values) and incomes (positive values)\n-  const payments = []\n-  const incomes = []\n+  // Discount payments (negative values) to the first period and compound\n+  // incomes (positive values) to the last period, each from its own period\n+  let payments = 0\n+  let incomes = 0\n \n   for (let i = 0; i < n; i++) {\n     if (values[i] < 0) {\n-      payments.push(values[i])\n+      payments += values[i] / Math.pow(1 + finance_rate, i)\n     } else {\n-      incomes.push(values[i])\n+      incomes += values[i] * Math.pow(1 + reinvest_rate, n - 1 - i)\n     }\n   }\n \n   // Return modified internal rate of return\n-  const num = -NPV(reinvest_rate, incomes) * Math.pow(1 + reinvest_rate, n - 1)\n-  const den = NPV(finance_rate, payments) * (1 + finance_rate)\n-\n-  return Math.pow(num / den, 1 / (n - 1)) - 1\n+  return Math.pow(-incomes / payments, 1 / (n - 1)) - 1\n }\n \n /**\n",
+  },
+  {
+    name: "@formulajs/formulajs",
+    dependencies: ["jstat@1.9.6"],
+    bundle: "browser",
+    entry: "src/math-trig.js",
+    version: "4.6.1",
+    slug: "formulajs-quotient-exponent-form-read-as-leading-digit",
+    file: "src/math-trig.js",
+    line: 1277,
+    project: "Formula.js",
+    title: "Formula.js QUOTIENT returned 3 for 1 divided by 3000000",
+    summary:
+      "`QUOTIENT(1, 3000000)` returned `3`. The integer portion of 0.000000333 is `0`, and `QUOTIENT(1, 3)` returns `0`.",
+    example:
+      'A sheet computes how many whole cases fit with `QUOTIENT(units, case_size)`. For 1 unit and a case of 3000000 the answer is 0, and `QUOTIENT(1, 3000000)` returns 3. `QUOTIENT(7, 20000000)` returns 3 as well, and `QUOTIENT(1e21, 1)` returns 1. The [JSDoc](https://github.com/formulajs/formulajs/blob/af0f0b41ed9786b795909b93ace268b139cbdb08/src/math-trig.js#L1260) says QUOTIENT "Returns the integer portion of a division". The open issue [#273](https://github.com/formulajs/formulajs/issues/273) reports `QUOTIENT(0.0000005, 1)` returning 5, and the open PR [#282](https://github.com/formulajs/formulajs/pull/282) proposes `Math.trunc`. Neither has a maintainer answer yet.',
+    cause:
+      "`QUOTIENT` returns `parseInt(numerator / denominator, 10)`. `parseInt` first turns the quotient into text. A quotient below 0.000001 or of 1e21 and more prints in exponent form, such as `3.3333333333333335e-7`, and `parseInt` reads the digits before the decimal point. The patch truncates the number with `Math.trunc`. It keeps `NaN` for a quotient that is not finite, as before.",
+    action: "divideByThreeMillion()",
+    observation: "quotient",
+    actual: 3,
+    expected: 0,
+    invariant: "quotientIsIntegerPortion",
+    property:
+      "`divideByThreeMillion` calls `QUOTIENT(1, 3000000)` and stores the result. `divideByThree` calls `QUOTIENT(1, 3)`. `quotientIsIntegerPortion` requires 0 for both.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ quotient = -1\n\nState 2: <divideByThreeMillion>\n/\\ tested = TRUE\n/\\ quotient = 3",
+    states: 2,
+    model:
+      'import { QUOTIENT } from "./module.js";\n\nlet tested = false;\nlet quotient = -1;\n\nexport const divideByThreeMillion = () => {\n  tested = true;\n  quotient = QUOTIENT(1, 3000000);\n};\n\nexport const divideByThree = () => {\n  tested = true;\n  quotient = QUOTIENT(1, 3);\n};\n\nexport const quotientIsIntegerPortion = () => !tested || quotient === 0;\n',
+    patch:
+      "diff --git a/src/math-trig.js b/src/math-trig.js\nindex fa33c79..6befdff 100644\n--- a/src/math-trig.js\n+++ b/src/math-trig.js\n@@ -1274,7 +1274,9 @@ export function QUOTIENT(numerator, denominator) {\n     return anyError\n   }\n \n-  return parseInt(numerator / denominator, 10)\n+  const quotient = numerator / denominator\n+\n+  return Number.isFinite(quotient) ? Math.trunc(quotient) : NaN\n }\n \n /**\n",
+  },
+  {
+    name: "@internationalized/date",
+    bundle: "node",
+    entry: "packages/@internationalized/date/src/index.ts",
+    version: "3.12.4",
+    slug: "internationalized-date-parse-date-time-day-zero",
+    file: "packages/@internationalized/date/src/string.ts",
+    line: 100,
+    project: "@internationalized/date",
+    title: "parseDateTime accepted day 00 and returned a date whose day is 0",
+    summary:
+      '`parseDateTime("2024-01-00T10:30")` returned a `CalendarDateTime` with `day` 0, and its `toString()` gave `2024-01-00T10:30:00`. `parseDate("2024-01-00")` throws a `RangeError` for the same day.',
+    example:
+      'A form passes the placeholder timestamp `2024-01-00T10:30` to `parseDateTime` and gets an object for day 0 of January, a day that does not exist. `parseAbsolute("2024-01-00T10:30Z", "UTC")` turns the same text into `2023-12-31T10:30:00+00:00[UTC]`. Month 00 and day 32 throw. The [upstream tests](https://github.com/adobe/react-spectrum/blob/0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e/packages/@internationalized/date/tests/string.test.js#L209-L213) expect out of range components to throw. The maintainers fixed `parseDate` after [issue #8079](https://github.com/adobe/react-spectrum/issues/8079). The other three parsers still accept day zero.',
+    cause:
+      "`parseDateTime`, `parseZonedDateTime` and `parseAbsolute` check the day with `parseNumber(m[3], 0, daysInMonth)`, so 0 passes, and they assign it without constraining. The patch changes the lower bound to 1 in the three functions, as the earlier fix did in `parseDate`.",
+    action: "checkDayZero()",
+    observation: "day",
+    actual: 0,
+    expected: -1,
+    invariant: "parsedDayIsInMonth",
+    property:
+      "`checkDayZero` parses `2024-01-00T10:30` with `parseDateTime` and stores the day of the result, or -1 when the parser throws. `checkLastDay` parses `2024-01-31T10:30`. `parsedDayIsInMonth` requires a stored day other than 0.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ day = -1\n\nState 2: <checkDayZero>\n/\\ tested = TRUE\n/\\ day = 0",
+    states: 3,
+    model:
+      'import { parseDateTime } from "./module.js";\n\nlet tested = false;\nlet day = -1;\n\nconst readDay = (text: string) => {\n  try {\n    return parseDateTime(text).day;\n  } catch {\n    return -1;\n  }\n};\n\nexport const checkDayZero = () => {\n  tested = true;\n  day = readDay("2024-01-00T10:30");\n};\n\nexport const checkLastDay = () => {\n  tested = true;\n  day = readDay("2024-01-31T10:30");\n};\n\nexport const parsedDayIsInMonth = () => !tested || day !== 0;\n',
+    patch:
+      "diff --git a/packages/@internationalized/date/src/string.ts b/packages/@internationalized/date/src/string.ts\nindex c74244586..f32071d37 100644\n--- a/packages/@internationalized/date/src/string.ts\n+++ b/packages/@internationalized/date/src/string.ts\n@@ -97,7 +97,7 @@ export function parseDateTime(value: string): CalendarDateTime {\n     m[7] ? parseNumber(m[7], 0, Infinity) * 1000 : 0\n   );\n \n-  date.day = parseNumber(m[3], 0, date.calendar.getDaysInMonth(date));\n+  date.day = parseNumber(m[3], 1, date.calendar.getDaysInMonth(date));\n   return date as CalendarDateTime;\n }\n \n@@ -129,7 +129,7 @@ export function parseZonedDateTime(value: string, disambiguation?: Disambiguatio\n     m[7] ? parseNumber(m[7], 0, Infinity) * 1000 : 0\n   );\n \n-  date.day = parseNumber(m[3], 0, date.calendar.getDaysInMonth(date));\n+  date.day = parseNumber(m[3], 1, date.calendar.getDaysInMonth(date));\n \n   let plainDateTime = toCalendarDateTime(date as ZonedDateTime);\n \n@@ -184,7 +184,7 @@ export function parseAbsolute(value: string, timeZone: string): ZonedDateTime {\n     m[7] ? parseNumber(m[7], 0, Infinity) * 1000 : 0\n   );\n \n-  date.day = parseNumber(m[3], 0, date.calendar.getDaysInMonth(date));\n+  date.day = parseNumber(m[3], 1, date.calendar.getDaysInMonth(date));\n \n   if (m[8]) {\n     date.offset =\n",
+  },
+  {
+    name: "vscode-css-languageservice",
+    dependencies: [
+      "@vscode/l10n@0.0.18",
+      "vscode-languageserver-textdocument@1.0.16",
+      "vscode-languageserver-types@3.18.6",
+      "vscode-uri@3.2.0",
+    ],
+    compile: { entry: "src/cssLanguageService.ts", outDir: "build-cjs" },
+    version: "6.3.10",
+    slug: "vscode-css-languageservice-lch-chroma-percent-of-230",
+    file: "src/languageFacts/colors.ts",
+    line: 943,
+    project: "vscode-css-languageservice",
+    title: "findDocumentColors treated 50% chroma in lch() as 115 instead of 75",
+    summary:
+      "For `a { color: lch(50% 50% 40) }` `findDocumentColors` returned the color 254, 0, 0. A chroma of 50% is 75, and `lch(50% 75 40)` gives 215, 65, 39.",
+    example:
+      "Chromium painted both forms as RGB (211, 65, 40) in a canvas. The language service gave `lch(50% 50% 40)` the same swatch as `lch(50% 115 40)`. The model checks whether the two equivalent forms agree within the service. The model builds `Parser` and `CSSNavigation` the way `getCSSLanguageService` does and calls the method the service exposes. It imports the compiled files one by one because the whole `cssLanguageService.ts` also needs the checked-in JavaScript under src/beautify. [Pull request #587](https://github.com/microsoft/vscode-css-languageservice/pull/587) proposes a fix.",
+    cause:
+      "`getNumericValue` turns a percentage into a fraction of 1, and the `lch` case multiplies every chroma by 230, the limit it uses for plain numbers. The patch multiplies a percentage by 150 and leaves plain numbers as they are.",
+    action: "checkPercentChroma()",
+    observation: "percent",
+    actual: "254 0 0",
+    expected: "215 65 39",
+    invariant: "chromaPercentIsOf150",
+    property:
+      "`checkPercentChroma` runs `findDocumentColors` on `a { color: lch(50% 50% 40) }` and stores the first color as three 0 to 255 numbers. `checkNumberChroma` does the same for `lch(50% 75 40)`. `chromaPercentIsOf150` requires `215 65 39` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ percent = ""\n/\\ number = ""\n\nState 2: <checkPercentChroma>\n/\\ percent = "254 0 0"\n/\\ number = ""',
+    states: 7,
+    model:
+      'import parserModule from "./package/build-cjs/parser/cssParser.js";\nimport navigationModule from "./package/build-cjs/services/cssNavigation.js";\nimport types from "./package/build-cjs/cssLanguageTypes.js";\n\nlet percent = "";\nlet number = "";\n\nconst parser = new parserModule.Parser();\nconst navigation = new navigationModule.CSSNavigation(undefined, false);\n\nconst getFirstColor = (css: string) => {\n  const document = types.TextDocument.create("file:///site/main.css", "css", 0, css);\n  const found = navigation.findDocumentColors(document, parser.parseStylesheet(document));\n  if (found.length === 0) return "none";\n  const color = found[0].color;\n  return `${Math.round(color.red * 255)} ${Math.round(color.green * 255)} ${Math.round(color.blue * 255)}`;\n};\n\nexport const checkPercentChroma = () => {\n  percent = getFirstColor("a { color: lch(50% 50% 40) }");\n};\n\nexport const checkNumberChroma = () => {\n  number = getFirstColor("a { color: lch(50% 75 40) }");\n};\n\nexport const chromaPercentIsOf150 = () =>\n  (percent === "" || percent === "215 65 39") && (number === "" || number === "215 65 39");\n',
+    patch:
+      "diff --git a/src/languageFacts/colors.ts b/src/languageFacts/colors.ts\nindex 5c6c8e1..721675c 100644\n--- a/src/languageFacts/colors.ts\n+++ b/src/languageFacts/colors.ts\n@@ -940,9 +940,11 @@ export function getColorValue(node: nodes.Node): Color | null {\n \n \t\t\t\tcase 'lch': {\n \t\t\t\t\tconst l = getNumericValue(colorValues[0], 100);\n-\t\t\t\t\tconst c = getNumericValue(colorValues[1], 230);\n+\t\t\t\t\t// a chroma percentage is relative to 150, a number is limited to 230\n+\t\t\t\t\tconst isChromaPercentage = colorValues[1].getText().endsWith('%');\n+\t\t\t\t\tconst c = getNumericValue(colorValues[1], 230) * (isChromaPercentage ? 150 : 230);\n \t\t\t\t\tconst h = getAngle(colorValues[2]);\n-\t\t\t\t\treturn colorFromLCH(l * 100, c * 230, h, alpha);\n+\t\t\t\t\treturn colorFromLCH(l * 100, c, h, alpha);\n \t\t\t\t}\n \n \t\t\t\tcase 'oklab': {\n",
+  },
+  {
+    name: "vscode-css-languageservice",
+    dependencies: [
+      "@vscode/l10n@0.0.18",
+      "vscode-languageserver-textdocument@1.0.16",
+      "vscode-languageserver-types@3.18.6",
+      "vscode-uri@3.2.0",
+    ],
+    compile: { entry: "src/cssLanguageService.ts", outDir: "build-cjs" },
+    version: "6.3.10",
+    slug: "vscode-css-languageservice-uppercase-color-function-ignored",
+    file: "src/languageFacts/colors.ts",
+    line: 906,
+    project: "vscode-css-languageservice",
+    title: "findDocumentColors found no color for a color function written in upper case",
+    summary:
+      "For the style sheet `a { color: RGB(34, 89, 234) }` `findDocumentColors` returned an empty list. For `rgb(34, 89, 234)` it returns the color 34, 89, 234.",
+    example:
+      "Older style sheets and some generators write `RGB(...)` or `RGBA(...)`. An editor shows no color swatch and no color picker for them, while browsers render the color. `Rgba(34, 89, 234, 0.5)` and `HSL(120, 100%, 50%)` are skipped the same way. The model builds `Parser` and `CSSNavigation` the way `getCSSLanguageService` does and calls the method the service exposes. It imports the compiled files one by one because the whole `cssLanguageService.ts` also needs the checked-in JavaScript under src/beautify. [Pull request #579](https://github.com/microsoft/vscode-css-languageservice/pull/579) proposes a fix.",
+    cause:
+      "`isColorConstructor` accepts the name with a case-insensitive pattern, but `getColorValue` then compares the name as written with lower-case `case` labels. No label matches, so it returns null. The patch lower-cases the name for the switch.",
+    action: "checkUpperCaseName()",
+    observation: "upper",
+    actual: "none",
+    expected: "34 89 234",
+    invariant: "functionNameIgnoresCase",
+    property:
+      "`checkUpperCaseName` runs `findDocumentColors` on `a { color: RGB(34, 89, 234) }` and stores the first color as three 0 to 255 numbers, or `none`. `checkLowerCaseName` does the same for `rgb(34, 89, 234)`. `functionNameIgnoresCase` requires `34 89 234` for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ upper = ""\n/\\ lower = ""\n\nState 2: <checkUpperCaseName>\n/\\ upper = "none"\n/\\ lower = ""',
+    states: 7,
+    model:
+      'import parserModule from "./package/build-cjs/parser/cssParser.js";\nimport navigationModule from "./package/build-cjs/services/cssNavigation.js";\nimport types from "./package/build-cjs/cssLanguageTypes.js";\n\nlet upper = "";\nlet lower = "";\n\nconst parser = new parserModule.Parser();\nconst navigation = new navigationModule.CSSNavigation(undefined, false);\n\nconst getFirstColor = (css: string) => {\n  const document = types.TextDocument.create("file:///site/main.css", "css", 0, css);\n  const found = navigation.findDocumentColors(document, parser.parseStylesheet(document));\n  if (found.length === 0) return "none";\n  const color = found[0].color;\n  return `${Math.round(color.red * 255)} ${Math.round(color.green * 255)} ${Math.round(color.blue * 255)}`;\n};\n\nexport const checkUpperCaseName = () => {\n  upper = getFirstColor("a { color: RGB(34, 89, 234) }");\n};\n\nexport const checkLowerCaseName = () => {\n  lower = getFirstColor("a { color: rgb(34, 89, 234) }");\n};\n\nexport const functionNameIgnoresCase = () =>\n  (upper === "" || upper === "34 89 234") && (lower === "" || lower === "34 89 234");\n',
+    patch:
+      "diff --git a/src/languageFacts/colors.ts b/src/languageFacts/colors.ts\nindex 5c6c8e1..338ccfe 100644\n--- a/src/languageFacts/colors.ts\n+++ b/src/languageFacts/colors.ts\n@@ -903,7 +903,7 @@ export function getColorValue(node: nodes.Node): Color | null {\n \n \t\ttry {\n \t\t\tconst alpha = colorValues.length === 4 ? getNumericValue(colorValues[3], 1) : 1;\n-\t\t\tswitch (name) {\n+\t\t\tswitch (name.toLowerCase()) {\n \t\t\t\tcase 'rgb':\n \t\t\t\tcase 'rgba': {\n \t\t\t\t\treturn {\n",
+  },
+  {
+    name: "vscode-html-languageservice",
+    dependencies: [
+      "@vscode/l10n@0.0.18",
+      "vscode-languageserver-textdocument@1.0.16",
+      "vscode-languageserver-types@3.18.6",
+      "vscode-uri@3.2.0",
+    ],
+    compile: { entry: "src/htmlLanguageService.ts", outDir: "build-cjs" },
+    bundle: "browser",
+    entry: "build-cjs/services/htmlHover.js",
+    version: "5.6.2",
+    slug: "vscode-html-languageservice-entity-hover-half-code-point",
+    file: "src/services/htmlHover.ts",
+    line: 113,
+    project: "vscode-html-languageservice",
+    title: "doHover reported half a surrogate pair as the code point of an entity above U+FFFF",
+    summary:
+      "Hovering `&Aopf;` in `<p>&Aopf;</p>` gave the text `unicode equivalent 'U+D835'`. The entity is the one character U+1D538.",
+    example:
+      "The 133 named references above U+FFFF, such as the double-struck and Fraktur letters used in mathematics, all show `U+D835`. The same line has a second symptom: for the 93 references that stand for two characters only the first is shown, so `&NotEqualTilde;` gives `U+2242` and not `U+2242 U+0338`. For `&copy;` the text is right: `U+00A9`. The model builds the service class the same way `getLanguageService` does, with the package's own `HTMLDataManager` and `TextDocument`. The whole `htmlLanguageService.ts` cannot be bundled at this tag because the formatter needs the checked-in JavaScript under src/beautify. The model parses with `HTMLParser.parse(text, [])` because the void element lookup of `parseDocument` uses `localeCompare`, which TLA-ts does not model. [Pull request #273](https://github.com/microsoft/vscode-html-languageservice/pull/273) proposes a fix.",
+    cause:
+      "`getEntityHover` formats `entities[entity].charCodeAt(0)`, the first UTF-16 code unit of the replacement text. The patch formats every code point of the text with `codePointAt` and joins them with spaces. Entities of one character below U+10000 print as before.",
+    action: "checkAstralEntity()",
+    observation: "astral",
+    actual: "U+D835",
+    expected: "U+1D538",
+    invariant: "hoverNamesCodePoint",
+    property:
+      "`checkAstralEntity` asks `doHover` for the position inside `&Aopf;` and stores the code point text of the hover. `checkBasicEntity` does the same for `&copy;`. `hoverNamesCodePoint` requires `U+1D538` and `U+00A9`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ astral = ""\n/\\ basic = ""\n\nState 2: <checkAstralEntity>\n/\\ astral = "U+D835"\n/\\ basic = ""',
+    states: 4,
+    model:
+      'import hover from "./module.js";\nimport parser from "./package/build-cjs/parser/htmlParser.js";\nimport facts from "./package/build-cjs/languageFacts/dataManager.js";\nimport types from "./package/build-cjs/htmlLanguageTypes.js";\n\nlet astral = "";\nlet basic = "";\n\nconst dataManager = new facts.HTMLDataManager({});\nconst htmlHover = new hover.HTMLHover({}, dataManager);\nconst htmlParser = new parser.HTMLParser(dataManager);\n\nconst getEntityHover = (html: string) => {\n  const document = types.TextDocument.create("file:///site/index.html", "html", 0, html);\n  const result = htmlHover.doHover(document, { line: 0, character: html.indexOf("&") + 1 }, htmlParser.parse(html, []));\n  const text = result === null ? "" : String(result.contents);\n  return text.slice(text.indexOf("U+"), text.lastIndexOf("\'"));\n};\n\nexport const checkAstralEntity = () => {\n  astral = getEntityHover("<p>&Aopf;</p>");\n};\n\nexport const checkBasicEntity = () => {\n  basic = getEntityHover("<p>&copy;</p>");\n};\n\nexport const hoverNamesCodePoint = () =>\n  (astral === "" || astral === "U+1D538") && (basic === "" || basic === "U+00A9");\n',
+    patch:
+      "diff --git a/src/services/htmlHover.ts b/src/services/htmlHover.ts\nindex 141dcc3..3730b40 100644\n--- a/src/services/htmlHover.ts\n+++ b/src/services/htmlHover.ts\n@@ -110,20 +110,14 @@ export class HTMLHover {\n \t\t\t\tconst label = '&' + entity;\n \n \t\t\t\tif (currEntity === label) {\n-\t\t\t\t\tlet code = entities[entity].charCodeAt(0).toString(16).toUpperCase();\n-\t\t\t\t\tlet hex = 'U+';\n-\n-\t\t\t\t\tif (code.length < 4) {\n-\t\t\t\t\t\tconst zeroes = 4 - code.length;\n-\t\t\t\t\t\tlet k = 0;\n-\n-\t\t\t\t\t\twhile (k < zeroes) {\n-\t\t\t\t\t\t\thex += '0';\n-\t\t\t\t\t\t\tk += 1;\n+\t\t\t\t\tlet hex = '';\n+\t\t\t\t\tfor (const character of Array.from(entities[entity])) {\n+\t\t\t\t\t\tlet code = character.codePointAt(0)!.toString(16).toUpperCase();\n+\t\t\t\t\t\twhile (code.length < 4) {\n+\t\t\t\t\t\t\tcode = '0' + code;\n \t\t\t\t\t\t}\n+\t\t\t\t\t\thex += (hex ? ' ' : '') + 'U+' + code;\n \t\t\t\t\t}\n-\n-\t\t\t\t\thex += code;\n \t\t\t\t\tconst contentsDoc = l10n.t('Character entity representing \\'{0}\\', unicode equivalent \\'{1}\\'', entities[entity], hex);\n \t\t\t\t\tif (contentsDoc) {\n \t\t\t\t\t\thover = { contents: contentsDoc, range };\n",
+  },
+  {
+    name: "vscode-html-languageservice",
+    dependencies: [
+      "@vscode/l10n@0.0.18",
+      "vscode-languageserver-textdocument@1.0.16",
+      "vscode-languageserver-types@3.18.6",
+      "vscode-uri@3.2.0",
+    ],
+    compile: { entry: "src/htmlLanguageService.ts", outDir: "build-cjs" },
+    bundle: "browser",
+    entry: "build-cjs/services/htmlLinks.js",
+    version: "5.6.2",
+    slug: "vscode-html-languageservice-link-target-keeps-character-reference",
+    file: "src/services/htmlLinks.ts",
+    line: 70,
+    project: "vscode-html-languageservice",
+    title: "findDocumentLinks left `&amp;` in the target of a link",
+    summary:
+      'For `<a href="https://example.com/search?q=1&amp;page=2">` the link target was `https://example.com/search?q=1&amp;page=2`. The attribute value is `https://example.com/search?q=1&page=2`.',
+    example:
+      "An HTML link can use `&amp;` to separate query parameters. An editor that opens the link from `findDocumentLinks` requests `https://example.com/search?q=1&amp;page=2`, where the server sees a parameter named `amp;page`. Numeric references such as `&#38;` stay undecoded too. The model builds the service class the same way `getLanguageService` does, with the package's own `HTMLDataManager` and `TextDocument`. The whole `htmlLanguageService.ts` cannot be bundled at this tag because the formatter needs the checked-in JavaScript under src/beautify. [VS Code issue #116840](https://github.com/microsoft/vscode/issues/116840) reports the same behavior. [Pull request #270](https://github.com/microsoft/vscode-html-languageservice/pull/270) proposes a fix.",
+    cause:
+      "`createLink` passes the raw text of the attribute to `getWorkspaceUrl`. Character references in it are never decoded. The patch decodes numeric references and the named references of the package's own entity table before it builds the target, and decodes `id` values the same way so local links still match. The patch leaves references without a semicolon unchanged and does not remap numeric references such as `&#128;` to the Windows-1252 character.",
+    action: "checkEscapedAmpersand()",
+    observation: "escaped",
+    actual: "https://example.com/search?q=1&amp;page=2",
+    expected: "https://example.com/search?q=1&page=2",
+    invariant: "linkTargetIsDecoded",
+    property:
+      "`checkEscapedAmpersand` runs `findDocumentLinks` on an anchor whose `href` has `&amp;` between two query parameters and stores the target of the link. `checkPlainLink` does the same for an `href` with one parameter. `linkTargetIsDecoded` requires the first target to have a plain `&` and the second to equal its `href`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ escaped = ""\n/\\ plain = ""\n\nState 2: <checkEscapedAmpersand>\n/\\ escaped = "https://example.com/search?q=1&amp;page=2"\n/\\ plain = ""',
+    states: 4,
+    model:
+      'import links from "./module.js";\nimport facts from "./package/build-cjs/languageFacts/dataManager.js";\nimport types from "./package/build-cjs/htmlLanguageTypes.js";\n\nlet escaped = "";\nlet plain = "";\n\nconst service = new links.HTMLDocumentLinks(new facts.HTMLDataManager({}));\nconst context = { resolveReference: (reference: string, base: string) => base.slice(0, base.lastIndexOf("/") + 1) + reference };\n\nconst getFirstTarget = (html: string) => {\n  const document = types.TextDocument.create("file:///site/index.html", "html", 0, html);\n  return service.findDocumentLinks(document, context)[0].target ?? "";\n};\n\nexport const checkEscapedAmpersand = () => {\n  escaped = getFirstTarget(\'<a href="https://example.com/search?q=1&amp;page=2">next</a>\');\n};\n\nexport const checkPlainLink = () => {\n  plain = getFirstTarget(\'<a href="https://example.com/search?q=1">first</a>\');\n};\n\nexport const linkTargetIsDecoded = () =>\n  (escaped === "" || escaped === "https://example.com/search?q=1&page=2") &&\n  (plain === "" || plain === "https://example.com/search?q=1");\n',
+    patch:
+      "diff --git a/src/services/htmlLinks.ts b/src/services/htmlLinks.ts\nindex 6f1833a..2c0a21f 100644\n--- a/src/services/htmlLinks.ts\n+++ b/src/services/htmlLinks.ts\n@@ -4,6 +4,7 @@\n  *--------------------------------------------------------------------------------------------*/\n \n import { createScanner } from '../parser/htmlScanner';\n+import { entities } from '../parser/htmlEntities';\n import * as strings from '../utils/strings';\n import { URI as Uri } from 'vscode-uri';\n \n@@ -29,6 +30,43 @@ function validateRef(url: string, languageId: string): boolean {\n \treturn /\\b(w[\\w\\d+.-]*:\\/\\/)?[^\\s()<>]+(?:\\([\\w\\d]+\\)|([^[:punct:]\\s]|\\/?))/.test(url);\n }\n \n+function decodeCharacterReference(ref: string): string | undefined {\n+\tif (ref.charCodeAt(0) === 35 /* # */) {\n+\t\tconst isHex = ref.charCodeAt(1) === 120 /* x */ || ref.charCodeAt(1) === 88 /* X */;\n+\t\tif (!(isHex ? /^#.[0-9a-fA-F]+$/ : /^#[0-9]+$/).test(ref)) {\n+\t\t\treturn undefined;\n+\t\t}\n+\t\tconst codePoint = isHex ? parseInt(ref.substring(2), 16) : parseInt(ref.substring(1), 10);\n+\t\treturn codePoint > 0 && codePoint <= 0x10FFFF ? String.fromCodePoint(codePoint) : undefined;\n+\t}\n+\tconst name = ref + ';';\n+\treturn Object.prototype.hasOwnProperty.call(entities, name) ? entities[name] : undefined;\n+}\n+\n+function decodeCharacterReferences(value: string): string {\n+\tlet start = value.indexOf('&');\n+\tif (start === -1) {\n+\t\treturn value;\n+\t}\n+\tlet result = '';\n+\tlet last = 0;\n+\twhile (start !== -1) {\n+\t\tconst end = value.indexOf(';', start + 2);\n+\t\tif (end === -1) {\n+\t\t\tbreak;\n+\t\t}\n+\t\tconst decoded = decodeCharacterReference(value.substring(start + 1, end));\n+\t\tif (decoded !== undefined) {\n+\t\t\tresult += value.substring(last, start) + decoded;\n+\t\t\tlast = end + 1;\n+\t\t\tstart = value.indexOf('&', last);\n+\t\t} else {\n+\t\t\tstart = value.indexOf('&', start + 1);\n+\t\t}\n+\t}\n+\treturn last === 0 ? value : result + value.substring(last);\n+}\n+\n function getWorkspaceUrl(documentUri: string, tokenContent: string, documentContext: DocumentContext, base: string | undefined): string | undefined {\n \tif (/^\\s*javascript\\:/i.test(tokenContent) || /[\\n\\r]/.test(tokenContent)) {\n \t\treturn undefined;\n@@ -67,7 +105,7 @@ function createLink(document: TextDocument, documentContext: DocumentContext, at\n \t\tstartOffset++;\n \t\tendOffset--;\n \t}\n-\tconst workspaceUrl = getWorkspaceUrl(document.uri, tokenContent, documentContext, base);\n+\tconst workspaceUrl = getWorkspaceUrl(document.uri, decodeCharacterReferences(tokenContent), documentContext, base);\n \tif (!workspaceUrl) {\n \t\treturn undefined;\n \t}\n@@ -143,7 +181,7 @@ export class HTMLDocumentLinks {\n \t\t\t\t\t\tafterBase = false;\n \t\t\t\t\t\tlastAttributeName = undefined;\n \t\t\t\t\t} else if (lastAttributeName === 'id') {\n-\t\t\t\t\t\tconst id = normalizeRef(scanner.getTokenText());\n+\t\t\t\t\t\tconst id = decodeCharacterReferences(normalizeRef(scanner.getTokenText()));\n \t\t\t\t\t\tidLocations[id] = scanner.getTokenOffset();\n \t\t\t\t\t}\n \t\t\t\t\tbreak;\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -246870,6 +247400,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_17,
   ...STUDIES_18,
   ...STUDIES_19,
+  ...STUDIES_20,
   {
     name: "iconv-lite",
     version: "0.7.3",
