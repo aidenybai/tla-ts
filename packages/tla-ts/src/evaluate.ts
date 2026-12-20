@@ -24,7 +24,7 @@ import {
   type SourceRange,
   type TuplePattern,
 } from "./ast";
-import { getKindString } from "./builtins";
+import { getJavaFailure, getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
@@ -4234,11 +4234,17 @@ const compileCoveredBuiltin = (
   ) {
     const set = getEvaluator(args[0], environment);
     const isFinite = builtin.evaluateUnary;
+    const signature = builtin.signature;
     return (context) => {
       const value = set(context);
-      const result = isFinite(value);
-      chargeIsFinite(coverage, value);
-      return result;
+      const depth = setTrace.sets?.length ?? 0;
+      try {
+        chargeIsFinite(coverage, value);
+      } catch (error) {
+        // TLC's UnionValue#isFinite charges each set it draws, also the one that fails inside MethodValue.
+        throw signature === undefined ? error : getJavaFailure(builtin, signature, error, depth);
+      }
+      return isFinite(value);
     };
   }
   if (
