@@ -1,8 +1,10 @@
 import ts from "@typescript/typescript6";
+import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
 import { createJavaScriptFile, resolveModule } from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { hasNonErasableSyntax } from "./spec/strip-types";
+import { mayReadJsDoc } from "./spec/tags";
 import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
 const {
@@ -1481,6 +1483,9 @@ export const createLibrary = (texts: ReadonlyMap<string, string>): Library => ({
   texts,
 });
 
+export const getProgramLibrary = (options: CompileOptions) =>
+  options.libraries === undefined ? undefined : createLibrary(options.libraries);
+
 let defaultLibrary: Library | undefined;
 const getDefaultLibrary = () => (defaultLibrary ??= { files: new Map(), texts: undefined });
 
@@ -1999,6 +2004,11 @@ const isResolvedWithoutTypes = (program: ts.Program, rootFile: ts.SourceFile): b
   return isResolved;
 };
 
+const parseAllJsDoc = (given: ts.ScriptTarget | ts.CreateSourceFileOptions) => ({
+  ...(typeof given === "object" ? given : { languageVersion: given }),
+  jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
+});
+
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
@@ -2138,14 +2148,9 @@ const createRootsProgram = (
       );
     }
     if (fileName === source?.path) {
-      const reused = tryReuseOldFile(fileName, source.text, languageVersion);
-      return (
-        reused ??
-        rememberJsDocMode(
-          createFile(fileName, source.text, languageVersion, system),
-          languageVersion,
-        )
-      );
+      const mode = mayReadJsDoc(source.text) ? parseAllJsDoc(languageVersion) : languageVersion;
+      const reused = tryReuseOldFile(fileName, source.text, mode);
+      return reused ?? rememberJsDocMode(createFile(fileName, source.text, mode, system), mode);
     }
     const declared = library.files.get(fileName);
     if (declared !== undefined) return declared;
@@ -2167,11 +2172,9 @@ const createRootsProgram = (
     }
     const text = host.readFile(fileName);
     if (text === undefined) return undefined;
-    const reused = tryReuseOldFile(fileName, text, languageVersion);
-    return (
-      reused ??
-      rememberJsDocMode(createFile(fileName, text, languageVersion, system), languageVersion)
-    );
+    const mode = mayReadJsDoc(text) ? parseAllJsDoc(languageVersion) : languageVersion;
+    const reused = tryReuseOldFile(fileName, text, mode);
+    return reused ?? rememberJsDocMode(createFile(fileName, text, mode, system), mode);
   };
   const resolutionCache = ts.createModuleResolutionCache(
     system.getCurrentDirectory(),
@@ -2186,12 +2189,7 @@ const createRootsProgram = (
     jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
     useSourceOfProjectReferenceRedirect: () => true,
     getSourceFile: (fileName, given) => {
-      const languageVersion = roots.includes(fileName)
-        ? {
-            ...(typeof given === "object" ? given : { languageVersion: given }),
-            jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
-          }
-        : given;
+      const languageVersion = roots.includes(fileName) ? parseAllJsDoc(given) : given;
       if (runFiles !== undefined) {
         const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
         const shared = runFiles.get(key);

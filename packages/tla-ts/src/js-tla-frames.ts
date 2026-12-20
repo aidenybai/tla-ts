@@ -97,7 +97,6 @@ export const FRAME_ARGS = new Map<string, readonly FrameArg[]>([
   ["LabelThen", ["plain"]],
   ["LogicalThen", ["context", "plain", "node"]],
   ["LoopFromThen", ["loop", "plain"]],
-  ["LoopRunThen", ["loop", "plain"]],
   ["MemberBaseThen", ["context", "node"]],
   ["MemberKeyThen", ["value", "plain"]],
   ["MethodDefinitionThen", ["value", "node", "plain"]],
