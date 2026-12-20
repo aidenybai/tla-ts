@@ -2090,5 +2090,29 @@
   "@stdlib/array-base-cusome": {
     "downloads": 62,
     "stars": 1
+  },
+  "pretty-num": {
+    "downloads": 9468,
+    "stars": 15
+  },
+  "to-words": {
+    "downloads": 872173,
+    "stars": 139
+  },
+  "numfmt": {
+    "downloads": 4151140,
+    "stars": 71
+  },
+  "@tonaljs/rhythm-pattern": {
+    "downloads": 90791,
+    "stars": 4306
+  },
+  "vexflow": {
+    "downloads": 474596,
+    "stars": 281
+  },
+  "solarlunar": {
+    "downloads": 24798,
+    "stars": 247
   }
 }

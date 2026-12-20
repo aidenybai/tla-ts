@@ -3418,5 +3418,35 @@
     "name": "@univerjs/engine-formula",
     "repository": "https://github.com/dream-num/univer.git",
     "commit": "fbd23961232b6704a14c4ff91ab567f20d89023e"
+  },
+  {
+    "name": "numfmt",
+    "repository": "https://github.com/borgar/numfmt.git",
+    "commit": "13628ebd19c91dffd128571d1c6840142f27b46a"
+  },
+  {
+    "name": "pretty-num",
+    "repository": "https://github.com/shrpne/pretty-num.git",
+    "commit": "88654bdf978f6e9278c712d6b2c686171dcf382c"
+  },
+  {
+    "name": "solarlunar",
+    "repository": "https://github.com/yize/solarlunar.git",
+    "commit": "df2cbf9851ac631fdeeb9ba08325ef8fed97a43d"
+  },
+  {
+    "name": "to-words",
+    "repository": "https://github.com/mastermunj/to-words.git",
+    "commit": "9c1e2f37d96dc1d7f81676ec41db9d99058151c5"
+  },
+  {
+    "name": "@tonaljs/rhythm-pattern",
+    "repository": "https://github.com/tonaljs/tonal.git",
+    "commit": "bac60f8b0d250c1f3478b5cac58981438daabbb6"
+  },
+  {
+    "name": "vexflow",
+    "repository": "https://github.com/vexflow/vexflow.git",
+    "commit": "7852b82fa1f5f47f469ffbdfcc6704711cf20ac8"
   }
 ]
