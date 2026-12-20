@@ -837,6 +837,13 @@ console.log(JSON.stringify([whileWorking, alone, await after.isWorking()]));`),
       ).toEqual([true, false, false]);
     });
 
+    it("checks a service whose only functions are checks", async () => {
+      const isOk = await checkRuns("export const isOk = () => true;\n");
+      expectCounts(isOk).toEqual(["success", 0, 0]);
+      const isNotOk = await checkRuns("export const isOk = () => false;\n");
+      expect(isNotOk.name, isNotOk.message).toBe("runs_isOk");
+    });
+
     it("passes where cancel checks and writes in one request", async () => {
       expectCounts(
         await checkService(`await updateUnless(id, "cancelling", "completed");`),
