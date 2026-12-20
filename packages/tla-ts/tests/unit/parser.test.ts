@@ -194,6 +194,21 @@ describe("parseModule reads operators like SANY", () => {
     expect(definition?.body).toMatchObject({ kind: "Apply", operator });
   });
 
+  it.each([
+    ["G(2)) = {1}", true],
+    ["g[2]) = {1}", true],
+    ["G(2)) = {2}", false],
+  ])(
+    "applies a prefix operator that ends a line of arguments to %s on the next line",
+    async (rest, isHolding) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nF(a, b) == b\nG(a) == <<a>>\ng == [n \\in 1..2 |-> <<n>>]\nASSUME F(1, DOMAIN\n  ${rest}\n====`,
+        config: "",
+      });
+      expect(result.status === "success").toBe(isHolding);
+    },
+  );
+
   it.each(["(2\n   + 3)", "[a |->\n   2].a", "{1,\n2}"])(
     "ends a conjunct at a token left of its bullet inside %j as SANY does",
     (operand) => {

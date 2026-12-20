@@ -46,6 +46,12 @@ import {
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
+import {
+  getClassInstances,
+  getConstructedAssumptions,
+  getInstanceText,
+  getMethodCode,
+} from "./instances";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getUnitsOf, isTlaString } from "./units";
 import { getDocumentedErrors } from "./tags";
@@ -835,15 +841,19 @@ interface ModelOptions {
 }
 
 const planModel = (
-  source: string,
+  written: string,
   fileName: string,
   runtime: JsTlaRuntime,
   options: ModelOptions = {},
 ): ModelPlan | JsTlaScript => {
   const system = options.system ?? getHostSystem();
   const isStrict = options.isStrict ?? false;
-  const text = options.compiledText ?? getCompiledText(fileName, source, system);
-  const file = parseFile(fileName, text);
+  const compiled = options.compiledText ?? getCompiledText(fileName, written, system);
+  const parsed = parseFile(fileName, written);
+  const instances = getClassInstances(parsed);
+  const source = `${written}${getInstanceText(instances, /\.[cm]?tsx?$/.test(fileName))}`;
+  const text = compiled === written ? source : `${compiled}${getInstanceText(instances, false)}`;
+  const file = text === written ? parsed : parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
     if (ts.isIdentifier(node)) identifiers.add(node.text);
@@ -878,6 +888,7 @@ const planModel = (
     options.heldExports ?? new Map(),
     file,
     options.isService,
+    instances,
   );
   if (today.isScript) {
     return {
@@ -1044,6 +1055,15 @@ const planModel = (
       node: found.node,
     });
   }
+  for (const [binding, method] of today.methods) {
+    exported.set(binding, {
+      parameters: method.node.parameters.map((parameter) => parameter.name.getText()),
+      types: method.node.parameters.map((parameter) => parameter.type),
+      tags: getTags(method.node),
+      documented: getDocumentedErrors(method.node),
+      node: method.node,
+    });
+  }
   for (const [binding, imported] of today.imported) {
     exported.set(binding, {
       parameters: imported.node.parameters.map((parameter) => parameter.name.getText()),
@@ -1092,6 +1112,7 @@ const planModel = (
       (entry) =>
         `import { ${/^[A-Za-z_$][\w$]*$/.test(entry[1].name) ? entry[1].name : JSON.stringify(entry[1].name)} as ${entry[0]} } from ${JSON.stringify(entry[1].specifier)};`,
     ),
+    ...[...today.methods].map((entry) => getMethodCode(entry[0], entry[1].instance, entry[1].name)),
   ];
   const entries = new Set([
     ...(isDriven ? Object.values(DRIVER) : []),
@@ -2277,6 +2298,7 @@ const planModel = (
     const binding = bindings.get(name);
     return (
       today.imported.get(binding ?? "")?.path ??
+      today.methods.get(binding ?? "")?.path ??
       today.exportNames.get(name) ??
       (binding === "*default*" ? "default" : (binding ?? name))
     );
@@ -2906,6 +2928,25 @@ const planModel = (
     }`,
     `InitialStates(s) ==\n  {m \\in {ApplyTo(InitialModel, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}} : ApplyTo(InitialHolds, m)}`,
   ];
+  const thrownInstances = instances.filter((instance) => instance.parameters.length > 0);
+  const thrownText = isStrict ? "CheckText" : "OutcomeText";
+  const constructedStop = `${thrownInstances
+    .map((instance, index) => {
+      const chosen = choose.flatMap((choice, choiceIndex) =>
+        instance.parameters.some(
+          (parameter) => parameter.binding === (bindings.get(choice.name) ?? choice.name),
+        )
+          ? [`a[${choiceIndex + 2}]`]
+          : [],
+      );
+      const documented = (
+        instance.declaration === undefined ? [] : getDocumentedErrors(instance.declaration)
+      ).map((error) => JSON.stringify(error));
+      const shown = `new ${instance.name}`;
+      const thrown = `r${index + 1}`;
+      return `LET e${index + 1} == Get(s, Intrinsic(s, "GlobalObject"), Str(${getUnitsOf(instance.thrown)}))\n         ${thrown} == ThrowValue(s, Val(e${index + 1}))\n     IN IF ~IsAbrupt(e${index + 1}) /\\ Val(e${index + 1}) # Undefined THEN IF ${isStrict ? "TRUE" : `IsFault(${thrown}, {${documented.join(", ")}})`} THEN {[fault |-> [text |-> ${thrownText}(${thrown}), shown |-> ${JSON.stringify(`${shown} throws: `)} \\o ${thrownText}(${thrown}), call |-> [function |-> ${JSON.stringify(shown)}, arguments |-> ${chosen.length === 0 ? "<<>>" : chosen.join(" \\o ")}]]]} ELSE {}\n     ELSE `;
+    })
+    .join("")}{}`;
   const initialSteps = [
     `InitialChoice(a) ==\n  LET s0 == a[1]${choose
       .map(
@@ -2916,10 +2957,12 @@ const planModel = (
       choose.length === 0
         ? "\n      s == ModelLoad(s0)"
         : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnitsOf(INITIAL)}), choiceList.v))\n      s == ModelLoad(g.s)`
-    }\n  IN IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE {}\n     ELSE {StepEnd(s)}`,
+    }\n  IN IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE ${thrownInstances.length === 0 ? "{}" : constructedStop}\n     ELSE {StepEnd(s)}`,
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
     // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
-    "InitialSet == ApplyTo(InitialStates, InitialState)",
+    thrownInstances.length === 0
+      ? "InitialSet == ApplyTo(InitialStates, InitialState)"
+      : 'InitialOutcomes == ApplyTo(InitialStates, InitialState)\nConstructedFaults == {o \\in InitialOutcomes : "fault" \\in DOMAIN o}\nInitialSet == InitialOutcomes \\ ConstructedFaults',
     `Init == ${variable} \\in InitialSet${idleInit}`,
   ];
   const mounts = [...today.components].map((name) => {
@@ -3042,7 +3085,10 @@ const planModel = (
     ...(options.isService === true
       ? [
           { name: "openRequests", value: "IoLabels(s)" },
-          { name: "running", value: `${calls}.running` },
+          {
+            name: "running",
+            value: `IoSorted([i \\in DOMAIN ${calls}.running |-> ${calls}.running[i].call])`,
+          },
           {
             name: "returned",
             value: `[i \\in DOMAIN ${calls}.returned |-> ${calls}.returned[i].call \\o " " \\o ${calls}.returned[i].result]`,
@@ -3243,6 +3289,13 @@ const planModel = (
         : [],
     ),
     ...(returned === undefined ? [] : [`ASSUME ${returned}`]),
+    ...(thrownInstances.length === 0
+      ? []
+      : [
+          "ASSUME ConstructedFaults = {} \\/ LET chosen == CHOOSE fault \\in ConstructedFaults : TRUE IN PrintT(chosen.fault.shown) /\\ PrintT(chosen.fault.call)",
+          "ASSUME ConstructedFaults = {} \\/ Assert(FALSE, (CHOOSE fault \\in ConstructedFaults : TRUE).fault.text)",
+        ]),
+    ...getConstructedAssumptions(instances),
     ...(isStateless
       ? config.invariants
           .filter((name) => checkStepNames.has(name))

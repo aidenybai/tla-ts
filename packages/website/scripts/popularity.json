@@ -2638,5 +2638,45 @@
   "@thi.ng/pixel-convolve": {
     "downloads": 1564,
     "stars": 3845
+  },
+  "@tidyjs/tidy": {
+    "downloads": 173667,
+    "stars": 761
+  },
+  "@stdlib/stats-strided-sstdevpn": {
+    "downloads": 210,
+    "stars": 0
+  },
+  "@stdlib/stats-incr-ewvariance": {
+    "downloads": 520,
+    "stars": 1
+  },
+  "@stdlib/stats-strided-dsemwd": {
+    "downloads": 74,
+    "stars": 0
+  },
+  "@stdlib/stats-strided-dmaxabssorted": {
+    "downloads": 117,
+    "stars": 0
+  },
+  "@thi.ng/transducers-stats": {
+    "downloads": 4754,
+    "stars": 3845
+  },
+  "relative-time-lite": {
+    "downloads": 408,
+    "stars": 0
+  },
+  "spacetime": {
+    "downloads": 1849256,
+    "stars": 4101
+  },
+  "@formkit/tempo": {
+    "downloads": 609816,
+    "stars": 2590
+  },
+  "@thi.ng/geom-accel": {
+    "downloads": 7541,
+    "stars": 3845
   }
 }

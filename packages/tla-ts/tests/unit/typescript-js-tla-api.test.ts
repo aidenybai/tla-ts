@@ -263,6 +263,25 @@ describe("compile and check a script as Node runs it", () => {
     });
   });
 
+  describe("stop at Buffer on a browser's worker, which has no source for Node's buffer module", () => {
+    const named = 'if (typeof Buffer !== "function") throw new Error(typeof Buffer);\n';
+    const used = 'if (Buffer.from("ab").length !== 2) throw new Error("length");\n';
+
+    it("names Buffer as Node does", async () => {
+      expect(runNode({ "named.ts": named }, "named.ts").status).toBe(0);
+      expect(await getBrowserOutcome(named, "named.ts", true)).toMatchObject({
+        status: "success",
+      });
+    });
+
+    it("stops at a call that Node runs", async () => {
+      expect(runNode({ "used.ts": used }, "used.ts").status).toBe(0);
+      expect(getFailure(await getBrowserOutcome(used, "used.ts", true))).toContain(
+        "tla-ts can't run Node's buffer, which it doesn't model yet",
+      );
+    });
+  });
+
   describe("fail with the value that a script throws", () => {
     const getSource = (factor: number) => `if (${factor} * 7 === 42) throw 42;\n`;
 
