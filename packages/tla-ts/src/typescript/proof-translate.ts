@@ -1036,6 +1036,16 @@ export const createTranslator = (module: ProofModule) => {
     throw new TlaTypeScriptError(`tla-ts can't prove ${describe(node)}`, node);
   };
 
+  const requireExponent = (node: ts.Expression, scope: Scope) => {
+    if (!ts.isNumericLiteral(node)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't prove ${describe(node.parent)}: write the exponent as a literal, since a negative one gives a fraction`,
+        node,
+      );
+    }
+    return requireNumber(node, scope);
+  };
+
   const translateArithmetic = (operator: ts.SyntaxKind, left: Value, right: Value): Value =>
     operator === Kind.PercentToken
       ? getApplication(useHelper("Remainder"), [left, right])
@@ -1066,7 +1076,9 @@ export const createTranslator = (module: ProofModule) => {
       return translateArithmetic(
         kind,
         requireNumber(node.left, scope),
-        requireNumber(node.right, scope),
+        kind === Kind.AsteriskAsteriskToken
+          ? requireExponent(node.right, scope)
+          : requireNumber(node.right, scope),
       );
     }
     const relation = RELATIONS.get(kind);
@@ -1548,7 +1560,10 @@ export const createTranslator = (module: ProofModule) => {
             node,
           );
         }
-        const operand = requireNumber(node.right, scope);
+        const operand =
+          compound === Kind.AsteriskAsteriskToken
+            ? requireExponent(node.right, scope)
+            : requireNumber(node.right, scope);
         return rest(
           updateTarget(target, scope.environment, (old) =>
             translateArithmetic(compound, old, operand),

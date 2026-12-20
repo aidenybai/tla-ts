@@ -377,6 +377,11 @@ describe("compileProof tells what lies outside the provable subset", () => {
       "spec.ts:3:11 tla-ts can't prove / of numbers, which may not be an integer: write Math.floor(a / b)",
     ],
     [
+      "an exponent that isn't a literal",
+      getStep("  count = 2 ** count;\n"),
+      "spec.ts:3:16 tla-ts can't prove 2 ** count: write the exponent as a literal, since a negative one gives a fraction",
+    ],
+    [
       "a fraction",
       `let count = 0.5;\n${INVARIANT}`,
       "spec.ts:1:13 tla-ts can't prove the number 0.5: it proves integers",
