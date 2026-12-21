@@ -2882,5 +2882,89 @@
   "@thi.ng/tensors": {
     "downloads": 2211,
     "stars": 3845
+  },
+  "moment-jalaali": {
+    "downloads": 134251,
+    "stars": 976
+  },
+  "view-ui-plus": {
+    "downloads": 21824,
+    "stars": 428
+  },
+  "@flighter/a1-notation": {
+    "downloads": 8018,
+    "stars": 8
+  },
+  "@nivo/scales": {
+    "downloads": 6546256,
+    "stars": 14154
+  },
+  "@borgar/fx": {
+    "downloads": 145343,
+    "stars": 7
+  },
+  "twgl.js": {
+    "downloads": 210305,
+    "stars": 3040
+  },
+  "@ant-design/pro-components": {
+    "downloads": 838276,
+    "stars": 4872
+  },
+  "@formkit/i18n": {
+    "downloads": 595411,
+    "stars": 4794
+  },
+  "strip-indent": {
+    "downloads": 600342717,
+    "stars": 152
+  },
+  "math": {
+    "downloads": 86800,
+    "stars": 1364
+  },
+  "dayjs-business-days2": {
+    "downloads": 197424,
+    "stars": 29
+  },
+  "haversine-distance": {
+    "downloads": 642182,
+    "stars": 84
+  },
+  "inflectkit": {
+    "downloads": 8687,
+    "stars": 0
+  },
+  "date-chinese": {
+    "downloads": 7362516,
+    "stars": 50
+  },
+  "@storepass/money": {
+    "downloads": 5236,
+    "stars": 1
+  },
+  "d3-color": {
+    "downloads": 487253598,
+    "stars": 430
+  },
+  "@jscad/modeling": {
+    "downloads": 306016,
+    "stars": 3297
+  },
+  "midi-writer-js": {
+    "downloads": 184556,
+    "stars": 609
+  },
+  "@joint/core": {
+    "downloads": 368895,
+    "stars": 5408
+  },
+  "chordpro-core": {
+    "downloads": 811,
+    "stars": 1
+  },
+  "react-native-paper-dates": {
+    "downloads": 404745,
+    "stars": 763
   }
 }
