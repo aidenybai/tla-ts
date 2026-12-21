@@ -228,7 +228,9 @@ describe("runTest on a module that lists files", () => {
 });
 
 describe("runTest with shared workers", () => {
-  const directory = mkdtempSync(join(import.meta.dirname, "expressions-"));
+  const scripts = join(import.meta.dirname, "../.scripts");
+  mkdirSync(scripts, { recursive: true });
+  const directory = mkdtempSync(join(scripts, "workers-"));
   beforeAll(() => {
     execFileSync("bun", [
       "build",
