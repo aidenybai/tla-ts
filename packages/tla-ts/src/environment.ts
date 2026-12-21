@@ -752,7 +752,7 @@ class LazyReplacedDefinitions implements Map<string, Definition> {
   }
 
   has(key: string): boolean {
-    return this.own.has(key) || this.lazy.has(key);
+    return (this.own.size > 0 && this.own.has(key)) || (this.lazy.size > 0 && this.lazy.has(key));
   }
 
   get(key: string): Definition | undefined {
@@ -1061,7 +1061,7 @@ class LayeredSymbols implements Symbols {
       const parent = this.parent;
       if (parent === undefined || isEmptySymbols(parent)) {
         total += defs.length;
-      } else if (parent instanceof Map && parent.size < defs.length) {
+      } else if (parent.size < defs.length) {
         let overlap = 0;
         const table = lazy.table;
         for (const name of parent.keys()) {

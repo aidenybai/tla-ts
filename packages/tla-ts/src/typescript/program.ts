@@ -1350,6 +1350,8 @@ const canUseCorePreludeForPrimitiveExports = (sourceFile: ts.SourceFile): boolea
   return exportedCount > 0;
 };
 
+let lastFastProgram: { optionsKey: string; program: ts.Program } | undefined;
+
 const tryCreateFastProgram = (
   root: string,
   rootText: string,
@@ -1361,25 +1363,6 @@ const tryCreateFastProgram = (
   const isImportCandidate =
     !isSimpleCandidate && /\.[cm]?tsx?$/.test(root) && !FAST_IMPORT_DISQUALIFIER.test(rootText);
   if (!isSimpleCandidate && !isImportCandidate) return undefined;
-  const rootFile = createFile(
-    root,
-    rootText,
-    { languageVersion: ts.ScriptTarget.ESNext, jsDocParsingMode: ts.JSDocParsingMode.ParseAll },
-    system,
-  );
-  if (
-    isImportCandidate &&
-    !canUseCorePreludeWithImports(rootFile) &&
-    !canUseCorePreludeForPrimitiveExports(rootFile)
-  ) {
-    return undefined;
-  }
-  const preludeFile = ts.createSourceFile(
-    CORE_PRELUDE.path,
-    CORE_PRELUDE.text,
-    LIBRARY_PARSE_OPTIONS,
-    true,
-  );
   const fastOptions: ts.CompilerOptions = {
     ...options,
     noLib: true,
@@ -1388,6 +1371,34 @@ const tryCreateFastProgram = (
     jsx: ts.JsxEmit.Preserve,
     jsxImportSource: undefined,
   };
+  const fastOptionsKey = JSON.stringify(fastOptions);
+  const oldFast =
+    lastFastProgram !== undefined && lastFastProgram.optionsKey === fastOptionsKey
+      ? lastFastProgram.program
+      : undefined;
+  const reusedRoot = oldFast?.getSourceFile(root);
+  const rootFile =
+    reusedRoot !== undefined && reusedRoot.text === rootText
+      ? reusedRoot
+      : createFile(
+          root,
+          rootText,
+          {
+            languageVersion: ts.ScriptTarget.ESNext,
+            jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
+          },
+          system,
+        );
+  if (
+    isImportCandidate &&
+    !canUseCorePreludeWithImports(rootFile) &&
+    !canUseCorePreludeForPrimitiveExports(rootFile)
+  ) {
+    return undefined;
+  }
+  const preludeFile =
+    oldFast?.getSourceFile(CORE_PRELUDE.path) ??
+    ts.createSourceFile(CORE_PRELUDE.path, CORE_PRELUDE.text, LIBRARY_PARSE_OPTIONS, true);
   const fastHost: ts.CompilerHost = {
     getSourceFile: (fileName) => {
       if (fileName === root) return rootFile;
@@ -1409,7 +1420,9 @@ const tryCreateFastProgram = (
     rootNames: [root, CORE_PRELUDE.path],
     options: fastOptions,
     host: fastHost,
+    oldProgram: oldFast,
   });
+  lastFastProgram = { optionsKey: fastOptionsKey, program };
   if (isImportCandidate || isCoveredByCorePrelude(rootFile)) return program;
   return program.getSemanticDiagnostics(rootFile).length === 0 ? program : undefined;
 };
@@ -2367,6 +2380,13 @@ export const getRunSourceFile = (path: string, text: string) => {
     const file = reusable.getSourceFile(path);
     if (file?.fileName === path && file.text === text) {
       return { file, errors: reusable.getSyntacticDiagnostics(file) };
+    }
+  }
+  const fast = lastFastProgram?.program;
+  if (fast !== undefined) {
+    const file = fast.getSourceFile(path);
+    if (file?.fileName === path && file.text === text) {
+      return { file, errors: fast.getSyntacticDiagnostics(file) };
     }
   }
   return undefined;

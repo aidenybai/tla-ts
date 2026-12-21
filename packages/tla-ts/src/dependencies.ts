@@ -3233,21 +3233,30 @@ export const createDefinitionFacts = (
       prefixTreeCount <= ids.getLazyLen();
     const factsPrefixCacheKey = canUseFactsPrefix
       ? (() => {
+          const prefixTextCount = directLazyStored.prefixTextCount ?? 0;
+          const prefixTextIds = directLazyStored.code.textIds;
+          const isTailActionKey = (k: string): boolean => {
+            if (
+              !/^(?:Check\d+(?:(?:CheckStepOf|FaultStepOf|SettledStepOf)Convert\d+)?|Convert\d+)(?:@ProgramCode)?$/.test(
+                k,
+              )
+            ) {
+              return false;
+            }
+            if (prefixTextCount > 0 && prefixTextIds !== undefined) {
+              const shortName = k.endsWith("@ProgramCode") ? k.slice(0, -12) : k;
+              const tid = prefixTextIds.get(shortName);
+              if (tid !== undefined && tid < prefixTextCount) return false;
+            }
+            return true;
+          };
           let nonActionBuiltins = 0;
           for (const k of environment.builtins.keys()) {
-            if (
-              !/^Check\d+(?:CheckStepOf|FaultStepOf|SettledStepOf)Convert\d+$|^Convert\d+/.test(k)
-            ) {
-              nonActionBuiltins++;
-            }
+            if (!isTailActionKey(k)) nonActionBuiltins++;
           }
           let nonActionReplaced = 0;
           for (const k of environment.replacedDefinitions.keys()) {
-            if (
-              !/^Check\d+(?:CheckStepOf|FaultStepOf|SettledStepOf)Convert\d+$|^Convert\d+/.test(k)
-            ) {
-              nonActionReplaced++;
-            }
+            if (!isTailActionKey(k)) nonActionReplaced++;
           }
           let nonSpecialConstants = 0;
           const prefixHasCodeArgs = directLazyStored.code.textIds?.has("CodeArgs") === true;

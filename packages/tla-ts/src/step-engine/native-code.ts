@@ -1099,12 +1099,28 @@ const setFrame = (frame: NativeValue[]) => {
   return STATE;
 };
 
-const callPure = (program: Program, key: string, reps: Rep[], values: Slot[]) =>
-  callTla(
+const programModuleNodeFast = new WeakMap<Program, (fileId: Value) => Value | undefined>();
+
+export const registerProgramModuleNodeFast = (
+  program: Program,
+  lookup: (fileId: Value) => Value | undefined,
+): void => {
+  programModuleNodeFast.set(program, lookup);
+};
+
+const callPure = (program: Program, key: string, reps: Rep[], values: Slot[]) => {
+  if (key === "ProgramModuleNode@ProgramCode" && values.length === 1) {
+    const fileId = reps[0] === "n" ? toTla(toNative(values[0])) : toValue(values[0]);
+    const fast = programModuleNodeFast.get(program)?.(fileId);
+    if (fast !== undefined) return fast;
+    return callTla(program, key, [fileId]);
+  }
+  return callTla(
     program,
     key,
     values.map((value, index) => (reps[index] === "n" ? toTla(toNative(value)) : toValue(value))),
   );
+};
 
 const isTlaFunction = (value: NativeValue): value is FunctionValue =>
   typeof value === "object" && value !== null && "kind" in value && value.kind === "Function";
@@ -5223,12 +5239,6 @@ const evalStoredPureConst = (
       const subIdx = id < sc.defIndexByTextId.length ? sc.defIndexByTextId[id] : -1;
       if (subIdx >= 0) {
         if (code.counts[sc.stored.definitionNodes[subIdx]] !== 1) return undefined;
-        if (
-          sc.hasProgramCodeReplacements &&
-          sc.natives.program.context.environment.replacedDefinitions.has(resolveStoredKey(sc, id))
-        ) {
-          return undefined;
-        }
         const val = evalStoredPureConst(sc, sc.stored.bodyNodes[subIdx], depth + 1);
         if (val !== undefined) {
           sc.globalsById.set(id, val);
@@ -5355,10 +5365,7 @@ const getStoredGlobal = (sc: StoredCompilerState, textId: number): Value => {
   const defIdx = sc.defIndexByTextId[textId];
   const env = sc.natives.program.context.environment;
   if (defIdx >= 0) {
-    if (
-      sc.code.counts[sc.stored.definitionNodes[defIdx]] === 1 &&
-      (!sc.hasProgramCodeReplacements || !env.replacedDefinitions.has(resolveStoredKey(sc, textId)))
-    ) {
+    if (sc.code.counts[sc.stored.definitionNodes[defIdx]] === 1) {
       const fastVal = evalStoredPureConst(sc, sc.stored.bodyNodes[defIdx], 0);
       if (fastVal !== undefined) {
         sc.globalsById.set(textId, fastVal);
@@ -10076,6 +10083,8 @@ const computePureConstInfo = (
         pt !== "+" &&
         pt !== "-" &&
         pt !== "StringUnits" &&
+        pt !== "N" &&
+        pt !== "SV" &&
         pt !== "Str" &&
         pt !== "IntV" &&
         pt !== "Num" &&
@@ -10604,10 +10613,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     key.endsWith("@ProgramCode")
   ) {
     const env = natives.program.context.environment;
-    if (
-      (!existingSc.hasProgramCodeReplacements || !env.replacedDefinitions.has(key)) &&
-      (env.substitutions.size === 0 || !env.substitutions.has(key))
-    ) {
+    if (env.substitutions.size === 0 || !env.substitutions.has(key)) {
       const shortName = key.slice(0, -12);
       const stored = existingSc.stored;
       let tree = -1;
@@ -10738,7 +10744,6 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
             const codeNames = sc.code.names;
             const hasTreeIndex = sc.stored.treeNameIndex !== undefined;
             const defByName = sc.defIndexByName;
-            const replaced = natives.program.context.environment.replacedDefinitions;
             for (
               let cachedContent: MemCachedFragment | undefined = cachedHead;
               cachedContent !== undefined;
@@ -10752,8 +10757,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
                   const shortName = dep.shortName;
                   if (
                     shortName !== undefined &&
-                    (hasTreeIndex || defByName !== undefined || textIds !== undefined) &&
-                    (!sc.hasProgramCodeReplacements || !replaced.has(dep.key))
+                    (hasTreeIndex || defByName !== undefined || textIds !== undefined)
                   ) {
                     let defIdx = -1;
                     if (hasTreeIndex) {
@@ -11214,6 +11218,8 @@ export const runCode = (
 export const toResultTla = (state: Value, result: Slot): Value =>
   toResultRecord(state, getCompletion(result));
 
+let cachedPlainLoopShape = 0;
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,
@@ -11222,9 +11228,8 @@ export const runLoop = (
 ): NativeValue | typeof ABRUPT => {
   const loopShape = typeof loop === "object" && loop.kind === "Function" ? loop.shape : 0;
   const idSlot = loopShape > 0 ? FIELDS.id.slots[loopShape] : -1;
-  const loopId = getNumber(
-    idSlot >= 0 ? (loop as FunctionValue).range[idSlot] : getField(loop, FIELDS.id),
-  );
+  const rawLoopId = idSlot >= 0 ? (loop as FunctionValue).range[idSlot] : getField(loop, FIELDS.id);
+  const loopId = typeof rawLoopId === "number" ? rawLoopId : getNumber(rawLoopId);
   const cached = natives.iterations[loopId];
   const fragment =
     cached !== undefined
@@ -11238,19 +11243,82 @@ export const runLoop = (
           loopId,
           true,
         );
-  const loopValue: NativeValue =
+  let loopValue: NativeValue;
+  if (loopShape > 0 && loopShape === cachedPlainLoopShape) {
+    loopValue = loop;
+  } else if (
     loopShape > 0 &&
     FIELDS.type.slots[loopShape] < 0 &&
     FIELDS.lex.slots[loopShape] < 0 &&
     FIELDS.f.slots[loopShape] < 0
-      ? loop
-      : fromTla(loop);
+  ) {
+    cachedPlainLoopShape = loopShape;
+    loopValue = loop;
+  } else {
+    loopValue = fromTla(loop);
+  }
   let context = initialContext;
   let value = start;
   let mark = FIRST_REPEAT_MARK - 1;
   let remaining = (1 << FIRST_REPEAT_MARK) - 1;
   let before: Value | undefined;
-  const directKey = fragment === null ? natives.iterationKeys[loopId] : null;
+  if (fragment !== null && fragment.isLoop === true) {
+    const fragRun = fragment.run;
+    const fragRefs = fragment.refs;
+    for (;;) {
+      const result = fragRun(HELPERS, fragRefs, STATE, context, loopValue, value, remaining) as
+        | NativeValue
+        | typeof ABRUPT;
+      if (result !== ABRUPT) return result;
+      const completion = registers.nativeHeap.completion;
+      if (completion.type !== "iterate") return ABRUPT;
+      context = completion.ctx;
+      value = completion.value;
+      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      if (before !== undefined && valuesEqual(before, after)) {
+        return crossResult(
+          natives.program,
+          "LoopFrom@ESRuntime",
+          ["state", "n", "raw", "n", "raw"],
+          [STATE, context, loop, value, mark],
+        );
+      }
+      before = after;
+      mark++;
+      remaining = 2 ** mark;
+    }
+  }
+  if (fragment !== null) {
+    const fragRun = fragment.run;
+    const fragRefs = fragment.refs;
+    const isDirectResult = fragment.rep === "result";
+    for (;;) {
+      const result: NativeValue | typeof ABRUPT = isDirectResult
+        ? (fragRun(HELPERS, fragRefs, STATE, context, loopValue, value) as
+            | NativeValue
+            | typeof ABRUPT)
+        : toResult(fragRun(HELPERS, fragRefs, STATE, context, loopValue, value));
+      if (result !== ABRUPT) return result;
+      const completion = registers.nativeHeap.completion;
+      if (completion.type !== "iterate") return ABRUPT;
+      context = completion.ctx;
+      value = completion.value;
+      if (--remaining !== 0) continue;
+      const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
+      if (before !== undefined && valuesEqual(before, after)) {
+        return crossResult(
+          natives.program,
+          "LoopFrom@ESRuntime",
+          ["state", "n", "raw", "n", "raw"],
+          [STATE, context, loop, value, mark],
+        );
+      }
+      before = after;
+      mark++;
+      remaining = 2 ** mark;
+    }
+  }
+  const directKey = natives.iterationKeys[loopId];
   const directTarget =
     directKey !== null && directKey !== undefined
       ? getTlaDefinition(natives.program, directKey)
@@ -11262,32 +11330,19 @@ export const runLoop = (
     directTarget.params.length === 4
       ? directKey
       : "ProgramLoopIteration@ProgramCode";
-  const isLoopFrag = fragment !== null && fragment.isLoop === true;
-  const isDirectResult = fragment !== null && fragment.rep === "result";
   for (;;) {
-    const result: NativeValue | typeof ABRUPT =
-      fragment === null
-        ? crossResult(
-            natives.program,
-            crossKey,
-            ["state", "n", "raw", "n"],
-            [STATE, context, loop, value],
-          )
-        : isLoopFrag
-          ? (fragment.run(HELPERS, fragment.refs, STATE, context, loopValue, value, remaining) as
-              | NativeValue
-              | typeof ABRUPT)
-          : isDirectResult
-            ? (fragment.run(HELPERS, fragment.refs, STATE, context, loopValue, value) as
-                | NativeValue
-                | typeof ABRUPT)
-            : toResult(fragment.run(HELPERS, fragment.refs, STATE, context, loopValue, value));
+    const result: NativeValue | typeof ABRUPT = crossResult(
+      natives.program,
+      crossKey,
+      ["state", "n", "raw", "n"],
+      [STATE, context, loop, value],
+    );
     if (result !== ABRUPT) return result;
     const completion = registers.nativeHeap.completion;
     if (completion.type !== "iterate") return ABRUPT;
     context = completion.ctx;
     value = completion.value;
-    if (!isLoopFrag && --remaining !== 0) continue;
+    if (--remaining !== 0) continue;
     const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
     if (before !== undefined && valuesEqual(before, after)) {
       return crossResult(

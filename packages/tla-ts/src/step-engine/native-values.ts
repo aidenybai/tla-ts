@@ -645,7 +645,20 @@ export const toRaw = (value: NativeValue): Value =>
 export const toList = (value: NativeValue): NativeValue[] => {
   if (Array.isArray(value)) return value;
   if (typeof value === "object" && value !== null && "kind" in value) {
-    return getList(value).map(fromTla);
+    if (value.kind === "Function" && value.functionClass === "tuple") {
+      const range = value.range;
+      const len = range.length;
+      if (len === 0) return [];
+      const out: NativeValue[] = Array.from({ length: len });
+      for (let i = 0; i < len; i++) out[i] = fromTla(range[i]);
+      return out;
+    }
+    const list = getList(value);
+    const len = list.length;
+    if (len === 0) return [];
+    const out: NativeValue[] = Array.from({ length: len });
+    for (let i = 0; i < len; i++) out[i] = fromTla(list[i]);
+    return out;
   }
   throw new TlaStepEngineFallback("a list that isn't a tuple");
 };
