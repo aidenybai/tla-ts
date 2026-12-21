@@ -6237,6 +6237,40 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "x' = {r \\in SUBSET (1 .. 4) : PrintT(r)}",
+      [
+        "{}",
+        "{1}",
+        "{2}",
+        "{3}",
+        "{4}",
+        "{1, 2}",
+        "{1, 3}",
+        "{1, 4}",
+        "{2, 3}",
+        "{2, 4}",
+        "{3, 4}",
+      ],
+    ],
+    [
+      "x' = {r \\in SUBSET (1 .. 4) : PrintT(r)} \\cup {{9}}",
+      ["{}", "{1}", "{2}", "{3}", "{4}", "{1, 2}", "{1, 3}", "{1, 4}", "{2, 3}", "{2, 4}"],
+    ],
+  ])(
+    "prints a filter's output once as the trace looks for the step to a state past -maxSetSize, as TLC does: %s",
+    async (next, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = {}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        maxSetSize: 10,
+        onPrint: () => undefined,
+      });
+      expect(result.failure?.traceFailure?.output).toEqual(printed);
+    },
+  );
+
   it("stops rebuilding the step at the first successor whose comparison passes -maxSetSize, as TLC's Tool#getState lets the WrongInvocationException through", async () => {
     const prints: string[] = [];
     const result = await check({

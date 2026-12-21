@@ -125,6 +125,7 @@ export const createTraceBuilder = (context: TraceContext) => {
   const current = context.current;
   const states = context.states;
   const captureOutput = context.captureOutput;
+  const printOutput = context.printOutput;
   const is174 = runtime.version === "1.7.4";
   const isReducing = config.view !== undefined || config.symmetry !== undefined;
   const aliasDefinition =
@@ -270,9 +271,12 @@ export const createTraceBuilder = (context: TraceContext) => {
     search.getTlcOrder().every((position) => {
       const value = state[position];
       const counts = coverage && getCounts(coverage);
-      const error = getFingerprintError(value);
+      const probe = captureOutput(() => getFingerprintError(value));
+      const error = probe.result;
       // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
-      if (error && isEvalException(error) && hasLazyPart(value)) throw error;
+      const isFailed = error !== undefined && isEvalException(error) && hasLazyPart(value);
+      if (error === undefined || isFailed) printOutput(probe.lines);
+      if (isFailed) throw error;
       if (error && coverage && counts) setCounts(coverage, counts);
       return isEqualOnRebuild(value, successor[position]);
     });
@@ -965,7 +969,7 @@ export const createTraceBuilder = (context: TraceContext) => {
   const getPathSteps = (path: number[]) => {
     const lines: OutputLine[] = [];
     const steps = getPathStates(path, lines);
-    if (steps.length < path.length) context.printOutput(lines);
+    if (steps.length < path.length) printOutput(lines);
     if (steps.length === 0) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
     if (steps.length < path.length) throw new TlaEvaluationError(NEXT_RECOVERY_FAILURE);
     return steps;
