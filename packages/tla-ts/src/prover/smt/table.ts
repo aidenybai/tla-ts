@@ -147,7 +147,11 @@ export const axiom = (
 ): Axiom => ({
   name,
   args,
-  label: label ?? [name, ...args.flat()].join(" "),
+  // Deviation from tlapm: it writes a string's | and \ into the quoted name, which ends the name early.
+  label: (label ?? [name, ...args.flat()].join(" ")).replace(
+    /[|\\\u0000-\u001f]/g,
+    (character) => `u${(character.codePointAt(0) ?? 0).toString(16)}_`,
+  ),
   formula,
 });
 
