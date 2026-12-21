@@ -4,17 +4,17 @@ import { getExpressionReferences, getFieldNames, isComparingExcept } from "./pro
 import type { Unfolding } from "./proof-slice";
 import {
   getHeapEntry,
-  getHeapOwner,
+  deriveHeap,
   getHeapSize,
-  getSourceTerm,
-  getStateTerm,
   getStateValue,
   getTerm,
   hasStateOrHeap,
+  isHeap,
   isClosedTerm,
   HEAP_FIELDS,
+  getRecordField,
   preparePlan,
-  type HeapSource,
+  type NamedHeap,
   type NamedState,
   type Terms,
 } from "./proof-terms";
@@ -37,11 +37,6 @@ export interface CallSteps {
 interface StatedCall {
   head: string;
   result: string;
-}
-
-interface HeapOwner {
-  state: NamedState | undefined;
-  field: string;
 }
 
 interface BaseFrame {
@@ -80,7 +75,7 @@ interface StepContext extends StepOptions {
   fieldFacts: Map<string, string[]>;
   /** The step that states that each named state has the base state's domain, by name. */
   domainFacts: Map<string, string[]>;
-  /** The steps or facts that state the shape of each heap, by owner and field. */
+  /** The step or fact that states the shape of each heap, by term. */
   heapFacts: Map<string, string[]>;
   /** The fields of the base state, which every named state shares. */
   stateFields: ReadonlySet<string>;
@@ -88,13 +83,12 @@ interface StepContext extends StepOptions {
   baseFrames: Map<string, BaseFrame>;
   /** The step that states that each heap keeps the base state's first entries, by the heap's term and their count. */
   baseEntries: Map<string, string[]>;
-  /** The step that states how each state's definition writes each heap, by the heap's term. */
-  heapDefinitions: Map<string, string[]>;
+  /** The step or fact that states an entry of a heap, by its statement. */
+  heapEntries: Map<string, string>;
   /** The step that states that two terms name the same function, by its statement. */
   aliases: Map<string, string>;
 }
 
-const HEAP_LEMMAS = ["JsHeapSet", "JsHeapSetShape", "JsHeapAppend", "JsHeapTruncate"];
 const HEAP_OPERATORS = new Set(["HeapSet", "HeapAppend", "HeapTruncate"]);
 const LIBRARY_LEMMAS = new Map([["Cardinality", ["FS_EmptySet"]]]);
 /** The facts that hold by definition, which check() can't evaluate. */
@@ -224,83 +218,27 @@ const getDomainFacts = (state: NamedState | undefined, context: StepContext): st
   return [label];
 };
 
-const getOwnerTerm = (owner: HeapOwner, context: StepContext) =>
-  `${getStateTerm(owner.state, context.terms)}.${owner.field}`;
-
-/** The step that states how the definition of state writes the heap in field. */
-const getHeapDefinition = (
-  state: NamedState,
-  field: string,
-  source: HeapSource,
+/** Proves that left and right, each a name of heap, are equal, entry by entry. */
+const emitSameHeap = (
+  left: NamedHeap,
+  right: NamedHeap,
+  heap: Value,
   context: StepContext,
 ): string[] => {
-  const key = `${state.term}.${field}`;
-  const known = context.heapDefinitions.get(key);
-  if (known !== undefined) return known;
-  const label = pushStep(
-    context,
-    `${key} = ${getSourceTerm(source, context.terms)}`,
-    getBy(
-      [
-        ...getDomainFacts(state.previous, context),
-        getFactName(`"${field}" \\in DOMAIN ${context.terms.baseTerm}`, context),
-      ],
-      [state.operator, ...getFunctionNames(getSourceTerm(source, context.terms))],
-    ),
-  );
-  context.heapDefinitions.set(key, [label]);
-  return [label];
-};
-
-/** The number of entries from the first that heap shares with the base state's. */
-const getSharedCount = (heap: Value, field: string, context: StepContext) => {
-  const base = applyFunction(context.terms.base, field);
-  const size = Math.min(getHeapSize(heap), getHeapSize(base));
-  let count = 0;
-  while (count < size && getHeapEntry(heap, count + 1) === getHeapEntry(base, count + 1)) count++;
-  return count;
-};
-
-/** Proves that state holds a heap that another state holds, entry by entry, where it rebuilt it. */
-const emitSameHeap = (
-  state: NamedState,
-  field: string,
-  owner: HeapOwner,
-  context: StepContext,
-): string[] | undefined => {
-  const heap = applyFunction(state.value, field);
-  const size = getHeapSize(heap);
-  const count = getSharedCount(heap, field, context);
-  const own = { state, field };
-  const frame = getBaseEntries(own, count, context);
-  const ownerFrame = getBaseEntries(owner, count, context);
-  if (frame === undefined || ownerFrame === undefined) return undefined;
-  const reads: string[] = [];
-  for (let index = count + 1; index <= size; index++) {
+  const statement = `${left.term} = ${right.term}`;
+  const known = context.aliases.get(statement);
+  if (known !== undefined) return [known];
+  const count = Math.min(getKeptCount(left), getKeptCount(right));
+  const cited = [left, right].flatMap((named) => [
+    ...getShapeFacts(named, context),
+    ...getBaseEntries(named, count, context),
+  ]);
+  for (let index = count + 1; index <= left.size; index++) {
     const result = getTerm(getHeapEntry(heap, index), context.terms);
-    for (const holder of [own, owner]) {
-      const head = `HeapGet(${getOwnerTerm(holder, context)}, ${index})`;
-      const read = emitOwnerRead(holder, index, head, result, context);
-      if (read === undefined) return undefined;
-      reads.push(...read);
-    }
+    for (const named of [left, right]) cited.push(emitEntry(named, index, result, context));
   }
-  const statement = `${getOwnerTerm(own, context)} = ${getOwnerTerm(owner, context)}`;
-  const label = pushStep(
-    context,
-    statement,
-    getBy(
-      [
-        "JsHeapSame",
-        ...getOwnerFacts(own, context),
-        ...getOwnerFacts(owner, context),
-        ...frame,
-        ...ownerFrame,
-        ...reads,
-      ],
-      [],
-    ),
-  );
+  const label = pushStep(context, statement, getBy(["JsHeapSame", ...cited], []));
+  context.aliases.set(statement, label);
   return [label];
 };
 
@@ -319,24 +257,11 @@ const getFieldFacts = (
   const known = context.fieldFacts.get(key);
   if (known !== undefined) return known;
   const value = applyFunction(state.value, field);
-  const owner = HEAP_FIELDS.includes(field) ? getHeapOwner(value, terms) : undefined;
-  const source = state.heaps.get(field);
-  if (owner !== undefined && source !== undefined) {
-    const steps =
-      owner.state === state
-        ? getHeapDefinition(state, field, source, context)
-        : emitSameHeap(state, field, owner, context);
-    if (steps !== undefined) {
-      context.fieldFacts.set(key, steps);
-      return steps;
-    }
-  }
   const before = applyFunction(getStateValue(state.previous, terms), field);
-  const isUnchanged = HEAP_FIELDS.includes(field)
-    ? getHeapOwner(before, terms)?.state !== state.previous
-    : value === before || valuesEqual(value, before);
+  const isUnchanged =
+    value === before || (!HEAP_FIELDS.includes(field) && valuesEqual(value, before));
   const previous = isUnchanged ? getFieldFacts(state.previous, field, context) : [];
-  const term = owner === undefined ? getTerm(value, terms) : getOwnerTerm(owner, context);
+  const term = getTerm(value, terms);
   const facts = [...terms.facts].map((fact) => getFactName(fact, context));
   terms.facts.clear();
   const statement = `${key} = ${term}`;
@@ -401,131 +326,112 @@ const getBaseFrame = (state: NamedState | undefined, context: StepContext): Base
 };
 
 const getHeapFacts = (heap: Value, context: StepContext): string[] => {
-  const owner = getHeapOwner(heap, context.terms);
-  return owner === undefined ? [] : getOwnerFacts(owner, context);
+  const named = context.terms.heaps.get(heap);
+  return named === undefined ? [] : getShapeFacts(named, context);
 };
 
-/** The step or fact that states the shape of the heap that owner holds. */
-const getOwnerFacts = (owner: HeapOwner, context: StepContext): string[] => {
-  const terms = context.terms;
-  const term = getOwnerTerm(owner, context);
-  const heap = applyFunction(getStateValue(owner.state, terms), owner.field);
-  const statement = `JsHeap(${term}) /\\ ${term}.size = ${getHeapSize(heap)}`;
-  if (owner.state === undefined) return [getFactName(statement, context)];
-  const known = context.heapFacts.get(term);
+/** The lemmas on the operator that the definition of a named heap applies. */
+const getHeapLemmas = (body: string) =>
+  body.startsWith("HeapSet") ? ["JsHeapSet", "JsHeapSetShape"] : [`Js${body.slice(0, body.indexOf("("))}`];
+
+/** The step or fact that states the shape of heap. */
+const getShapeFacts = (heap: NamedHeap, context: StepContext): string[] => {
+  const statement = `JsHeap(${heap.term}) /\\ ${heap.term}.size = ${heap.size}`;
+  if (heap.write === undefined) return [getFactName(statement, context)];
+  const known = context.heapFacts.get(heap.term);
   if (known !== undefined) return known;
-  const source = owner.state.heaps.get(owner.field);
   const label = pushStep(
     context,
     statement,
-    source === undefined
-      ? getBy([...getFieldFacts(owner.state, owner.field, context), ...getHeapFacts(heap, context)], [])
-      : getBy(
-          [
-            ...getHeapDefinition(owner.state, owner.field, source, context),
-            ...getHeapFacts(source.before, context),
-            ...HEAP_LEMMAS,
-          ],
-          [],
-        ),
+    getBy(
+      [...getShapeFacts(heap.write.before, context), ...getHeapLemmas(heap.write.body)],
+      [heap.write.operator],
+    ),
   );
-  context.heapFacts.set(term, [label]);
+  context.heapFacts.set(heap.term, [label]);
   return [label];
+};
+
+/** Proves that entry index of heap is result. */
+const emitEntry = (
+  heap: NamedHeap,
+  index: number,
+  result: string,
+  context: StepContext,
+): string => {
+  const statement = `HeapGet(${heap.term}, ${index}) = ${result}`;
+  if (heap.write === undefined) return getFactName(statement, context);
+  const known = context.heapEntries.get(statement);
+  if (known !== undefined) return known;
+  const write = heap.write;
+  const isWritten = write.change.index === index;
+  const label = pushStep(
+    context,
+    statement,
+    getBy(
+      [
+        ...(isWritten ? [] : [emitEntry(write.before, index, result, context)]),
+        ...getShapeFacts(write.before, context),
+        ...getHeapLemmas(write.body),
+      ],
+      [
+        write.operator,
+        ...(isWritten && write.change.entry !== result
+          ? getFunctionNames(`${write.change.entry} ${result}`)
+          : []),
+      ],
+    ),
+  );
+  context.heapEntries.set(statement, label);
+  return label;
 };
 
 const emitHeapRead = (call: TracedCall, head: string, result: string, context: StepContext) => {
   const [heap, index] = call.args;
-  if (typeof index !== "number" || getHeapEntry(heap, index) === undefined) return undefined;
-  const owner = getHeapOwner(heap, context.terms);
-  return owner === undefined ? undefined : emitOwnerRead(owner, index, head, result, context);
-};
-
-/** Proves that head, which reads entry index of the heap that holder holds, is result. */
-const emitOwnerRead = (
-  holder: HeapOwner,
-  index: number,
-  head: string,
-  result: string,
-  context: StepContext,
-) => {
-  const terms = context.terms;
-  const proof: string[] = [];
-  const links: string[] = [];
-  let owner = holder;
-  for (;;) {
-    const currentTerm = getOwnerTerm(owner, context);
-    if (owner.state === undefined) {
-      links.push(getFactName(`HeapGet(${currentTerm}, ${index}) = ${result}`, context));
-      break;
-    }
-    const source = owner.state.heaps.get(owner.field);
-    const before = source === undefined ? undefined : getHeapOwner(source.before, terms);
-    if (source === undefined || before === undefined) return undefined;
-    const isWritten = source.changes.some((change) => change.index === index);
-    const cited = [
-      ...getHeapDefinition(owner.state, owner.field, source, context),
-      ...getOwnerFacts(before, context),
-      ...HEAP_LEMMAS,
-    ];
-    const label = `<${context.level + 1}>${links.length + 1}`;
-    proof.push(
-      `  ${label}. HeapGet(${currentTerm}, ${index}) = ${isWritten ? result : `HeapGet(${getOwnerTerm(before, context)}, ${index})`}`,
-      `    ${getBy(cited, isWritten ? [...getFunctionNames(result), ...getFunctionNames(getSourceTerm(source, terms))] : [])}`,
-    );
-    links.push(label);
-    if (isWritten) break;
-    owner = before;
-  }
-  const label = pushStep(context, `${head} = ${result}`, "", [
-    ...proof,
-    `  <${context.level + 1}> QED BY SMT, ${links.join(", ")}`,
-  ]);
+  const named = context.terms.heaps.get(heap);
+  if (named === undefined || typeof index !== "number") return undefined;
+  const label = emitEntry(named, index, result, context);
+  context.statements.set(label, `${head} = ${result}`);
   context.calls.set(label, { head, result });
   return [label];
 };
 
-/** The steps that state that the heap owner holds keeps the first count entries of the base state's, where it does. */
-const getBaseEntries = (
-  owner: HeapOwner,
-  count: number,
-  context: StepContext,
-): string[] | undefined => {
-  const terms = context.terms;
-  if (owner.state === undefined) return [];
-  const term = getOwnerTerm(owner, context);
-  const key = `${term} ${count}`;
+/** The steps that state that heap keeps the first count entries of the base state's, where it changes none of them. */
+const getBaseEntries = (heap: NamedHeap, count: number, context: StepContext): string[] => {
+  if (heap.write === undefined || count === 0) return [];
+  const key = `${heap.term} ${count}`;
   const known = context.baseEntries.get(key);
   if (known !== undefined) return known;
-  const source = owner.state.heaps.get(owner.field);
-  const before = source === undefined ? undefined : getHeapOwner(source.before, terms);
-  if (source === undefined || before === undefined) return undefined;
-  if (source.changes.some((change) => Number(change.index ?? Number(change.entry) + 1) <= count)) {
-    return undefined;
-  }
-  const previous = getBaseEntries(before, count, context);
-  if (previous === undefined) return undefined;
+  const write = heap.write;
   const label = pushStep(
     context,
-    `\\A jsEntry \\in 1..${count} : HeapGet(${term}, jsEntry) = HeapGet(${terms.baseTerm}.${owner.field}, jsEntry)`,
+    `\\A jsEntry \\in 1..${count} : HeapGet(${heap.term}, jsEntry) = HeapGet(${context.terms.baseTerm}.${heap.field}, jsEntry)`,
     getBy(
       [
-        ...getHeapDefinition(owner.state, owner.field, source, context),
-        ...getOwnerFacts(before, context),
-        ...HEAP_LEMMAS,
-        ...previous,
+        ...getBaseEntries(write.before, count, context),
+        ...getShapeFacts(write.before, context),
+        ...getHeapLemmas(write.body),
       ],
-      [],
+      [write.operator],
     ),
   );
   context.baseEntries.set(key, [label]);
   return [label];
 };
 
+/** The number of entries from the first that neither heap nor one it changes writes. */
+const getKeptCount = (heap: NamedHeap): number => {
+  if (heap.write === undefined) return heap.size;
+  const change = heap.write.change;
+  const kept = change.index === undefined ? Number(change.entry) : change.index - 1;
+  return Math.min(kept, getKeptCount(heap.write.before));
+};
+
 const getRealmFrame = (heap: Value, count: number, context: StepContext) => {
-  const owner = getHeapOwner(heap, context.terms);
-  return owner === undefined || getHeapSize(heap) < count
+  const named = context.terms.heaps.get(heap);
+  return named === undefined || getKeptCount(named) < count
     ? undefined
-    : getBaseEntries(owner, count, context);
+    : getBaseEntries(named, count, context);
 };
 
 /** Proves that a step changed no object of the realm by JsRealmKept, in place of a read of each object. */
@@ -539,19 +445,16 @@ const emitRealmKept = (call: TracedCall, context: StepContext) => {
   const frame = getRealmFrame(heap, count, context);
   if (initialFrame === undefined || frame === undefined) return undefined;
   const head = `${call.operator}(${args.join(", ")})`;
-  const unwritten = call.args.flatMap((value) => {
-    const state = typeof value === "object" ? terms.byValue.get(value) : undefined;
-    return state !== undefined && getHeapOwner(applyFunction(value, "objs"), terms)?.state !== state
-      ? getFieldFacts(state, "objs", context)
-      : [];
-  });
+  const held = call.args.flatMap((value) =>
+    typeof value === "object" ? getFieldFacts(terms.byValue.get(value), "objs", context) : [],
+  );
   const label = pushStep(
     context,
     `${head} = <<>>`,
     getBy(
       [
         "JsRealmKept",
-        ...unwritten,
+        ...held,
         ...frame,
         ...initialFrame,
         ...getHeapFacts(initialHeap, context),
@@ -670,6 +573,57 @@ const getReadFields = (operators: readonly string[], context: StepContext) =>
     }),
   );
 
+const getStateHeaps = (state: Value) => HEAP_FIELDS.map((field) => applyFunction(state, field));
+
+/** The heaps that value is or holds, directly, in a state or in a completion's state. */
+const getHeaps = (value: Value, terms: Terms): Value[] => {
+  if (typeof value !== "object") return [];
+  if (isHeap(value)) return [value];
+  const state = getRecordField(value, "s") ?? value;
+  return state === terms.base || (typeof state === "object" && terms.byValue.has(state))
+    ? getStateHeaps(state)
+    : [];
+};
+
+/** The operators that define each heap call makes, and the steps that state that the result names it otherwise. */
+const emitResultHeaps = (
+  call: TracedCall,
+  introduced: readonly NamedState[],
+  context: StepContext,
+) => {
+  const terms = context.terms;
+  const stated = getCalls(call.calls, context).filter((child) => !HEAP_OPERATORS.has(child.operator));
+  const known = [...call.args, ...stated.map((child) => child.result)].flatMap((value) =>
+    getHeaps(value, terms),
+  );
+  const knownTerms = new Set(known.map((heap) => terms.heaps.get(heap)?.term));
+  const operators = new Set<string>();
+  const labels: string[] = [];
+  const made = [...getHeaps(call.result, terms), ...introduced.flatMap((state) => getStateHeaps(state.value))];
+  for (const heap of new Set(made)) {
+    const named = terms.heaps.get(heap);
+    if (named === undefined || knownTerms.has(named.term)) continue;
+    const field = named.field;
+    const derived = deriveHeap(
+      heap,
+      known.filter((candidate) => terms.heaps.get(candidate)?.field === field),
+      terms,
+    );
+    if (derived === undefined) continue;
+    for (
+      let current = derived.heap;
+      current !== derived.before && current.write !== undefined;
+      current = current.write.before
+    ) {
+      operators.add(current.write.operator);
+    }
+    if (derived.heap.term !== named.term) {
+      labels.push(...emitSameHeap(derived.heap, named, heap, context));
+    }
+  }
+  return { operators: [...operators], labels };
+};
+
 const emitCall = (call: TracedCall, context: StepContext): string[] => {
   const terms = context.terms;
   const isClosed = [...call.args, call.result].every((value) => isClosedTerm(value, terms));
@@ -755,6 +709,9 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
       !isIn(state, args.join(" ")) &&
       !isIn(state, childResults),
   );
+  const shapeFacts = fields.has("size")
+    ? [...call.args, call.result].filter(isHeap).flatMap((heap) => getHeapFacts(heap, context))
+    : [];
   const hasIntRange = [call.operator, ...inlined].includes("NumFromInt");
   const facts = [
     ...termFacts.map((fact) => getFactName(fact, context)),
@@ -773,10 +730,11 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     ...children,
     ...baseFacts,
     ...stateFacts,
+    ...shapeFacts,
     ...facts,
     ...libraryLemmas,
-    ...(introduced.length === 0 ? [] : ["JsHeapSetSet"]),
   ];
+
   const unfolding = context.unfoldings.get(call.operator);
   const applied = (operator: string) =>
     args.length === 0 ? operator : `${operator}(${args.join(", ")})`;
@@ -790,6 +748,8 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     context.calls.set(value, { head, result });
     return [...domain, value];
   }
+  const heaps = emitResultHeaps(call, introduced, context);
+  cited.push(...heaps.labels);
   const lifted = getLifted(call.operator, context);
   const calls = getCalls(call.calls, context);
   const replay = replayCall(call, calls, lifted, context);
@@ -821,6 +781,7 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   const expanded = [
     ...(lifted === undefined ? inlined : []),
     ...introduced.map((state) => state.operator),
+    ...heaps.operators,
     ...functions,
     ...(hasIntRange ? ["JsIntRange"] : []),
   ];
@@ -875,7 +836,7 @@ export const getCallSteps = (path: TracedPath, options: StepOptions): CallSteps 
     stateFields: new Set(options.terms.base.domain.map(String)),
     baseFrames: new Map(),
     baseEntries: new Map(),
-    heapDefinitions: new Map(),
+    heapEntries: new Map(),
     aliases: new Map(),
   };
   for (const call of getCalls(path.calls, context)) {
