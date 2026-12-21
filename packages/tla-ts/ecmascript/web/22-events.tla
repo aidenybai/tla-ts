@@ -287,14 +287,14 @@ WebRunHandler(s, target, name, event) ==
 
 \* Reports an exception (HTML §8.1.4.6). Its message is the one that Chrome gives.
 WebReport(s, v) ==
-  LET thrown == DescribeThrown(s, v)
-      isError == IsObject(v) /\ O(s, v).class = "error"
-      message == N("Uncaught ") \o thrown.message
-      s1 == SetWebState(s, [errors |-> Append(WebState(s).errors, v)])
-  IN IF WebState(s1).isReporting THEN s1 ELSE
-     LET fired == WebFireWith(SetWebState(s1, [isReporting |-> TRUE]), Intrinsic(s1, "GlobalObject"), "ErrorEvent", N("error"),
+  LET isHostError == IsObject(v) /\ "hostMessage" \in DOMAIN O(s, v).slots
+      message == N("Uncaught ") \o (IF isHostError THEN ThrownNameUnits(ThrownName(s, v)) ELSE DescribeThrown(s, v).message)
+      Keep(state) == SetWebState(state, [errors |-> Append(WebState(state).errors, v)])
+  IN IF WebState(s).isReporting THEN Keep(s) ELSE
+     LET fired == WebFireWith(SetWebState(s, [isReporting |-> TRUE]), Intrinsic(s, "GlobalObject"), "ErrorEvent", N("error"),
                               [cancelable |-> True, message |-> Str(message), error |-> v])
-     IN SetWebState(fired.s, [isReporting |-> FALSE])
+         s1 == SetWebState(fired.s, [isReporting |-> FALSE])
+     IN IF Val(fired) = True THEN Keep(s1) ELSE s1
 Window_reportError(s, this, a) == Ok(WebReport(s, a[1]), Undefined)
 
 \* Activation behavior, which HTML gives these elements.

@@ -72,3 +72,10 @@ WebRunTasks(s) ==
      LET timer == Head(tasks)
          s2 == SetWebState(s1, [tasks |-> Tail(tasks), time |-> timer.at, nesting |-> timer.nesting + 1])
      IN WebRunTasks(SetWebState(WebRunTask(s2, timer), [nesting |-> 0]))
+\* Runs a page whose script completed with r, and then its tasks. The page fails where nothing
+\* handled an exception.
+WebRunProgram(r) ==
+  LET left == WebLeaveScript(r)
+      s1 == WebRunTasks(IF left.c.type = "throw" THEN WebReport(left.s, left.c.value) ELSE left.s)
+      errors == WebState(s1).errors
+  IN IF errors = <<>> THEN Ok(s1, Undefined) ELSE ThrowValue(s1, errors[1])

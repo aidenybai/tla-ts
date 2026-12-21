@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getDomDeclarationText } from "../src/typescript/program";
-import { foldNames } from "../src/typescript/spec/library";
 import { SpecificationError } from "./errors";
 import { readShippedMembers, readWebIdl, writeWebTables } from "./web-idl";
 
@@ -24,7 +23,7 @@ const implemented = new Set(
 const shipped = readShippedMembers(getDomDeclarationText());
 const tables = writeWebTables(readWebIdl(interfacesDirectory, shipped), implemented);
 
-const texts = [tables.text, ...parts].map(foldNames);
+const texts = [tables.text, ...parts];
 const operators = texts.flatMap((text) =>
   [...text.matchAll(OPERATOR_PATTERN)].map((match) => ({
     name: match[1],

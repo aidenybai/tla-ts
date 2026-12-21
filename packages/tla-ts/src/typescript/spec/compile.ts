@@ -204,6 +204,11 @@ export interface JsTlaSpec {
   entryCache?: JsTlaEntryCacheInfo;
 }
 
+export interface WebLibrary {
+  families: readonly string[];
+  internalKeys: readonly string[];
+}
+
 interface JsTlaSteps {
   steps: string | ((files: readonly ProgramFile[], fileIds: readonly number[]) => string);
   entries: readonly string[];
@@ -217,6 +222,8 @@ interface JsTlaSteps {
   isCompiled?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
+  /** ESWeb's built-in families and the property names it reads, for a program that runs in its Window. */
+  web?: WebLibrary;
   assumptions?: readonly string[];
   domTables?: DomTables;
   /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
@@ -6180,7 +6187,7 @@ export const compileToJsTla = (
       activeFiles,
       moduleKeys,
       getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
-      new Set([...runtime.internalKeys, ...model.entries]),
+      new Set([...runtime.internalKeys, ...(model.web?.internalKeys ?? []), ...model.entries]),
       getTrackedEnv,
       new Set([
         ...runtime.globals,
@@ -6190,7 +6197,7 @@ export const compileToJsTla = (
       { hasFrameLocals: !isRunningAgents },
     );
     const timerValue =
-      !isModule && specialized.identifiers.has("setTimeout")
+      !isModule && model.web === undefined && specialized.identifiers.has("setTimeout")
         ? activeFiles
             .map((file) => {
               if (file.cachedMeta !== undefined && !file.cachedMeta.hasTimerValue) return undefined;
@@ -6269,7 +6276,9 @@ export const compileToJsTla = (
   const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
   const words = new Set([...program.words, ...model.entries]);
-  const hostOnly = isModule
+  const isWeb = model.web !== undefined;
+  const hostOnly =
+    isModule || isWeb
     ? undefined
     : (runtime.realm.scriptGlobals.find(
         (global) => program.identifiers.has(global.name) && global.record === undefined,
@@ -6285,7 +6294,9 @@ export const compileToJsTla = (
     words.has("Promise") ||
     words.has("then") ||
     program.identifiers.has("setTimeout");
-  const hostProperties = isModule
+  const hostProperties = isWeb
+    ? []
+    : isModule
     ? [
         ...runtime.realm.moduleGlobals.filter((global) => words.has(global.name)),
         ...runtime.realm.builtInProperties.filter(
@@ -6305,6 +6316,7 @@ export const compileToJsTla = (
             )),
       ];
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
+    isWeb ||
     ((isModule || files.length > 1 || hostProperties.length > 0) &&
       MODULE_GROUPS.has(gate.group)) ||
     (isQueuing && gate.group === "86-promise.tla") ||
@@ -6340,8 +6352,9 @@ export const compileToJsTla = (
     model.entries.length === 0 && words.has("MessageChannel")
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
-  const run =
-    files[0].kind === "module"
+  const run = isWeb
+    ? "RunProgram(s) == WebRunProgram(Program(WebEnterScript(s)))"
+    : files[0].kind === "module"
       ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
       : isModule
         ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
@@ -6613,7 +6626,10 @@ export const compileToJsTla = (
       arity: 6,
       text: getCallBuiltin(
         "CallBuiltin",
-        runtime.families.filter((family) => !leftOut.has(family.group)),
+        [
+          ...runtime.families.filter((family) => !leftOut.has(family.group)),
+          ...(model.web?.families ?? []).map((name) => ({ name, group: "web" })),
+        ],
         LOCALE_METHODS,
       ),
     },

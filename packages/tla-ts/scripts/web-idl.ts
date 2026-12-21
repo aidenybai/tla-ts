@@ -473,7 +473,11 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
     const attributes: Attribute[] = [];
     const operations = new Map<string, Operation>();
     const statics = new Map<string, Operation>();
-    const prototype = definition.kind === "namespace" || isGlobal ? "" : "Prototype";
+    const holder = isGlobal
+      ? "GlobalObject"
+      : definition.kind === "namespace"
+        ? `Web${name}`
+        : `Web${name}Prototype`;
     const unscopables: string[] = [];
     for (const member of definition.members) {
       if (member.type === "const") {
@@ -499,7 +503,7 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
         });
         if (attribute.special === "stringifier") {
           propertyLines.push(
-            `WebM("Web${name}${prototype}", SV("toString"), "Web${name}", "toString", 0, TRUE)`,
+            `WebM("${holder}", SV("toString"), "Web${name}", "toString", 0, TRUE)`,
           );
           if (implemented.has(`${name}_get_${attribute.name}`)) {
             arms.push(
@@ -530,11 +534,11 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
     }
     for (const attribute of attributes) {
       const isUnforgeable = getAttribute(attribute.attributes, "LegacyUnforgeable") !== undefined;
-      const holder = attribute.isStatic
+      const owner = attribute.isStatic
         ? `Web${name}`
         : isUnforgeable && !isGlobal
-          ? undefined
-          : `Web${name}${prototype}`;
+          ? `WebOwn${name}`
+          : holder;
       const forwards = getAttribute(attribute.attributes, "PutForwards")?.rhs;
       const isReplaceable = getAttribute(attribute.attributes, "Replaceable") !== undefined;
       const isLenientSetter =
@@ -638,10 +642,9 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
           noteSetter(true);
         } else noteSetter(false);
       }
-      const accessor = (owner: string) =>
-        `WebG(${getText(owner)}, SV(${getText(attribute.name)}), "Web${name}", ${getText(`get ${attribute.name}`)}, ${hasSetter ? getText(`set ${attribute.name}`) : '""'}, ${getBoolean(!isUnforgeable)})`;
-      if (holder !== undefined) propertyLines.push(accessor(holder));
-      else propertyLines.push(accessor(`WebOwn${name}`));
+      propertyLines.push(
+        `WebG(${getText(owner)}, SV(${getText(attribute.name)}), "Web${name}", ${getText(`get ${attribute.name}`)}, ${hasSetter ? getText(`set ${attribute.name}`) : '""'}, ${getBoolean(!isUnforgeable)})`,
+      );
     }
     for (const operation of [...operations.values(), ...statics.values()]) {
       const operator = `${name}_${operation.name}`;
@@ -683,18 +686,18 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
           `m = "toJSON" -> IF ~WebIs(s, this, ${getText(name)}) THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, ${getTuple(names.map((attributeName) => `SV(${getText(attributeName)})`))})`,
         );
       }
-      const holder = operation.isStatic
+      const owner = operation.isStatic
         ? `Web${name}`
         : isUnforgeable && !isGlobal
           ? `WebOwn${name}`
-          : `Web${name}${prototype}`;
+          : holder;
       propertyLines.push(
-        `WebM(${getText(holder)}, SV(${getText(operation.name)}), "Web${name}", ${getText(id)}, ${getLength(overloads)}, ${getBoolean(!isUnforgeable)})`,
+        `WebM(${getText(owner)}, SV(${getText(operation.name)}), "Web${name}", ${getText(id)}, ${getLength(overloads)}, ${getBoolean(!isUnforgeable)})`,
       );
     }
     if (unscopables.length > 0) {
       propertyLines.push(
-        `[t |-> "unscopables", o |-> "Web${name}${prototype}", names |-> ${getTuple(unscopables.map((entry) => `SV(${getText(entry)})`))}]`,
+        `[t |-> "unscopables", o |-> "${holder}", names |-> ${getTuple(unscopables.map((entry) => `SV(${getText(entry)})`))}]`,
       );
     }
     const iterables = definition.members.filter((member) =>
