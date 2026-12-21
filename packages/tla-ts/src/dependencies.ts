@@ -3244,11 +3244,16 @@ export const createDefinitionFacts = (
               nonActionReplaced++;
             }
           }
+          let nonSpecialConstants = 0;
+          const prefixHasCodeArgs = directLazyStored.code.textIds?.has("CodeArgs") === true;
+          for (const k of environment.constants.keys()) {
+            if (k !== "CodeArgs" || prefixHasCodeArgs) nonSpecialConstants++;
+          }
           let substKey = "";
           if (environment.substitutions.size > 0) {
             for (const [sk, sv] of environment.substitutions) substKey += `${sk}=${sv},`;
           }
-          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${nonActionBuiltins}\0${environment.constants.size}\0${substKey}\0${nonActionReplaced}`;
+          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${nonActionBuiltins}\0${nonSpecialConstants}\0${substKey}\0${nonActionReplaced}`;
         })()
       : undefined;
     let activeFactsSnap: FactsPrefixSnapshot | undefined;
@@ -3407,10 +3412,6 @@ export const createDefinitionFacts = (
           if (tid >= 0 && tid < definitions.length) recIdToTree[tid] = t;
         }
       }
-    }
-    if (!fastFixedPointActive && packFastFpActive && definitions.length > 10000) {
-      packFastFpActive = false;
-      ensureResolvedPacks();
     }
     const directLazyTable =
       directLazyStored !== undefined ? getStoredTextTable(directLazyStored) : undefined;

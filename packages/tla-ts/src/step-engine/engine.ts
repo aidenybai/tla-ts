@@ -52,6 +52,7 @@ export interface Constants {
   makeLegacyRegExp: Shape;
   makeTypedArraySlots: Shape;
   makeArrayBufferSlots: Shape;
+  makeDataViewSlots: Shape;
   makeDataBlock: Shape;
   makeSlots: Shape;
   numberSlotE: number;
@@ -199,6 +200,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     ]),
     makeTypedArraySlots: createShape(["buffer", "name", "byteLength", "byteOffset", "arrayLength"]),
     makeArrayBufferSlots: createShape(["data", "detached", "immutable", "shared", "max"]),
+    makeDataViewSlots: createShape(["buffer", "byteOffset", "byteLength"]),
     makeDataBlock: createShape(["size", "pages"]),
     makeSlots: createShape([
       "realm",

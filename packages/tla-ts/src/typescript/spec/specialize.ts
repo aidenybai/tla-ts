@@ -7737,7 +7737,8 @@ export const specialize = (
       // Promote to a larger snapshot when there are >= 24 extra non-entry modules, OR when the
       // exact same full unit-key prefix is seen a second time (e.g. a shared harness like pairs +
       // witnesses whose pruned tail has few files but thousands of definitions).
-      if (targetPrefixLen > startOrderPos) {
+      const promoteLen = fullPrefixLen > startOrderPos ? fullPrefixLen : targetPrefixLen;
+      if (promoteLen > startOrderPos) {
         const divIdx = blitOrder[startOrderPos];
         const divModKey = moduleKeys[divIdx];
         const divUnitKey = unitKeys[divIdx] ?? "";
@@ -7762,11 +7763,11 @@ export const specialize = (
           finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
         } else {
           const fullUnitKey = Array.from(
-            { length: targetPrefixLen },
+            { length: promoteLen },
             (_unused, p) => unitKeys[blitOrder[p]] ?? "",
           ).join("\n");
           if (seenFullPrefixKeys.has(fullUnitKey)) {
-            finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
+            finalizeAndSavePrefix(startOrderPos, promoteLen);
           } else {
             if (seenFullPrefixKeys.size >= 64) seenFullPrefixKeys.clear();
             seenFullPrefixKeys.add(fullUnitKey);

@@ -2536,12 +2536,26 @@ const canonicalStateOf = (
     let isEveryUnmoved = true;
     for (let index = first; index < end; index++) {
       const target = array[index];
-      const targetNumber = reach(target);
       if (target > 0) {
+        let targetNumber: number;
+        if (target <= objectBound) {
+          targetNumber = target;
+        } else {
+          targetNumber = objectNumbers[target];
+          if (targetNumber === 0) targetNumber = reach(target);
+        }
         if (targetNumber !== target) isEveryUnmoved = false;
         renamed[offset++] = targetNumber;
       } else {
-        if (targetNumber !== -target) isEveryUnmoved = false;
+        const envId = -target;
+        let targetNumber: number;
+        if (envId <= environmentBound) {
+          targetNumber = envId;
+        } else {
+          targetNumber = environmentNumbers[envId];
+          if (targetNumber === 0) targetNumber = reach(target);
+        }
+        if (targetNumber !== envId) isEveryUnmoved = false;
         renamed[offset++] = -targetNumber;
       }
     }
@@ -2630,12 +2644,18 @@ const canonicalStateOf = (
           !isCanonicalPage(rawRecord) &&
           !(rawRecord instanceof TextUnits)
         ) {
-          const packedLoc = sortedLoc === undefined ? undefined : Int32Array.from(sortedLoc);
+          let packedLoc: Int32Array | undefined;
+          if (sortedLoc !== undefined) {
+            packedLoc = new Int32Array(sortedLoc.length);
+            for (let li = 0; li < sortedLoc.length; li++) packedLoc[li] = sortedLoc[li];
+          }
+          const packedRefs = new Int32Array(refs.length);
+          for (let ri = 0; ri < refs.length; ri++) packedRefs[ri] = refs[ri];
           const entry: RawNodeWalkCacheEntry = {
             realmObjects: realm.objects,
             realmEnvironments: realm.environments,
             isClockScan: realm.isClockScan,
-            refs: Int32Array.from(refs),
+            refs: packedRefs,
             located: packedLoc,
             hasClock: realm.foundClock,
             isWeakMap,
@@ -3298,7 +3318,67 @@ const canonicalStateOf = (
     [FIELDS.privs, renameElements],
     [FIELDS.slots, (_slots: Value, object: Value) => renameSlots(object)],
   ];
-  const renameObject = (object: Value) => exceptByFields(object, objectFieldChanges);
+  let cachedObjShape = -1;
+  let cachedObjProtoIdx = -1;
+  let cachedObjPropsIdx = -1;
+  let cachedObjPrivsIdx = -1;
+  let cachedObjSlotsIdx = -1;
+  const renameObject = (object: Value): FunctionValue => {
+    if (typeof object === "object" && object.kind === "Function") {
+      const shape = object.shape > 0 ? object.shape : getShape(object);
+      if (shape > 0) {
+        let protoIdx: number;
+        let propsIdx: number;
+        let privsIdx: number;
+        let slotsIdx: number;
+        if (shape === cachedObjShape) {
+          protoIdx = cachedObjProtoIdx;
+          propsIdx = cachedObjPropsIdx;
+          privsIdx = cachedObjPrivsIdx;
+          slotsIdx = cachedObjSlotsIdx;
+        } else {
+          protoIdx = PROTO_SLOTS[shape];
+          propsIdx = PROPS_SLOTS[shape];
+          privsIdx = PRIVS_SLOTS[shape];
+          slotsIdx = SLOTS_SLOTS[shape];
+          if (protoIdx >= 0 && propsIdx >= 0 && privsIdx >= 0 && slotsIdx >= 0) {
+            cachedObjShape = shape;
+            cachedObjProtoIdx = protoIdx;
+            cachedObjPropsIdx = propsIdx;
+            cachedObjPrivsIdx = privsIdx;
+            cachedObjSlotsIdx = slotsIdx;
+          }
+        }
+        if (protoIdx >= 0 && propsIdx >= 0 && privsIdx >= 0 && slotsIdx >= 0) {
+          const range = object.range;
+          const oldProto = range[protoIdx];
+          const newProto = renameMaybe(oldProto);
+          const oldProps = range[propsIdx];
+          const newProps = renameProps(oldProps);
+          const oldPrivs = range[privsIdx];
+          const newPrivs = renameElements(oldPrivs);
+          const oldSlots = range[slotsIdx];
+          const newSlots = renameSlots(object);
+          if (
+            newProto === oldProto &&
+            newProps === oldProps &&
+            newPrivs === oldPrivs &&
+            newSlots === oldSlots &&
+            object.writtenKeys === undefined
+          ) {
+            return object;
+          }
+          const nextRange = range.slice();
+          nextRange[protoIdx] = newProto;
+          nextRange[propsIdx] = newProps;
+          nextRange[privsIdx] = newPrivs;
+          nextRange[slotsIdx] = newSlots;
+          return createChangedFunction(object, nextRange);
+        }
+      }
+    }
+    return exceptByFields(object, objectFieldChanges);
+  };
   const renameBinding = (binding: Value) => exceptField1(binding, FIELDS.value, renameMaybe);
   const renameBindings = (bindings: Value) => mapRange(bindings, renameBinding);
   const declarativeFieldChanges: readonly FieldChange[] = [
@@ -3712,8 +3792,26 @@ const canonicalStateOf = (
           for (let index = edgeStart; index < edgeEnd; index++) {
             pageScratch[pageAt++] = walkRenamed[index];
           }
-          if (!isWalked) keepSlot(node, nodePage, slots, true);
-          else rename(node, number, flags, nodePage, renameRecord, slots);
+          if (!isWalked) {
+            keepSlot(node, nodePage, slots, true);
+          } else if (
+            nodePage !== undefined &&
+            (flags & EDGES_UNMOVED) !== 0 &&
+            (!isObjectWalk ||
+              !nodePage.hasClassBits ||
+              !hasSlotBit(nodePage.edges, WEAK_CLASS_BITS, getSlot(node)))
+          ) {
+            const ns = getSlot(node);
+            const sc = slots.count++;
+            slots.records[sc] = nodePage.records[ns];
+            slots.sources[sc] = nodePage.sources[ns];
+            slots.plans[sc] = nodePage.plans[ns];
+            slots.hashes[sc] = nodePage.hashes[ns];
+            slots.fingerprints[sc] = nodePage.fingerprints[ns];
+            slots.isInPlace[sc] = (node > 0 ? node : -node) === number ? 1 : 0;
+          } else {
+            rename(node, number, flags, nodePage, renameRecord, slots);
+          }
         }
         locations[slot] = getLocated(
           node,
