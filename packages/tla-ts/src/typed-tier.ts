@@ -2861,20 +2861,22 @@ const unwrapIife = (expression: string): string | undefined => {
   if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
   let depth = 0;
   let inString: string | undefined;
-  for (let pos = 7; pos < expression.length - 3; pos++) {
-    const ch = expression[pos];
+  for (let position = 7; position < expression.length - 3; position++) {
+    const character = expression[position];
     if (inString !== undefined) {
-      if (ch === "\\") pos++;
-      else if (ch === inString) inString = undefined;
+      if (character === "\\") position++;
+      else if (character === inString) inString = undefined;
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      inString = ch;
-    } else if (ch === "{") {
+    if (character === '"' || character === "'" || character === "`") {
+      inString = character;
+    } else if (character === "{") {
       depth++;
-    } else if (ch === "}") {
+    } else if (character === "}") {
       depth--;
-      if (depth === 0) return pos === expression.length - 4 ? expression.slice(8, -4) : undefined;
+      if (depth === 0) {
+        return position === expression.length - 4 ? expression.slice(8, -4) : undefined;
+      }
     }
   }
   return undefined;
@@ -2882,7 +2884,7 @@ const unwrapIife = (expression: string): string | undefined => {
 
 const countMatches = (code: string, pattern: RegExp) => code.match(pattern)?.length ?? 0;
 
-// JavaScriptCore allocates a closure and its scope for each call of an IIFE in a function too large for it to inline.
+// Bun allocates a closure and its scope for each call of an IIFE in a function too large for it to inline.
 const getConstantStatement = (name: string, code: string) => {
   const body = unwrapIife(code);
   const returned =
@@ -10905,7 +10907,7 @@ const getCodeInputs = (
   };
 };
 
-// JavaScriptCore frees a dropped array only at its next collection, which a search that allocates little may not reach for gigabytes.
+// Bun frees a dropped array only at its next collection, which a search that allocates little may not reach for gigabytes.
 const freeArray = (array: ArrayBufferView) => {
   if (array.buffer instanceof ArrayBuffer) array.buffer.transfer(0);
 };
@@ -10952,7 +10954,6 @@ const growTable = (table: StateTable) => {
   }
   freeArray(oldHashes);
 };
-
 
 const createProgram = (
   environment: Environment,
