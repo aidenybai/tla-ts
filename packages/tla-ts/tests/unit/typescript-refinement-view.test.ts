@@ -391,6 +391,16 @@ export const grows = (prev: { box: typeof box; s: typeof s; t: typeof t }) => pr
     expect(checked.result.status).toBe("liveness-violation");
   });
 
+  it("checks an @always function whose before-state type has 2^64 values", async () => {
+    const flags = Array.from({ length: 64 }, (_value, index) => `flag${index}: boolean`).join("; ");
+    const checked = await runModel(
+      getModel(`/** @always */
+export const grows = (prev: { box: typeof box; ${flags} }) => prev.box.n <= box.n;`),
+      files,
+    );
+    expect(checked.result.status).toBe("liveness-violation");
+  });
+
   it("applies an @actionConstraint function", async () => {
     const checked = await runModel(
       getModel(`/** @actionConstraint */
