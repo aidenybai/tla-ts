@@ -10216,20 +10216,16 @@ const compileSpec = (
   const hashWriterCode = isAllScalarHash
     ? allInlineScalars.length === 1
       ? `{ const w0 = ${allInlineScalars[0]}; a = Math.imul(a ^ w0, 0x85ebca6b); a ^= a >>> 16; b = Math.imul(b ^ ((w0 + 0x9e3779b9) | 0), 0x27d4eb2d); b ^= b >>> 15; a = Math.imul(a ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ a, 0x165667b1); b ^= b >>> 15; }`
-      : `${allInlineScalars
-          .map((scalar, index) => {
-            if ((index & 1) === 0) {
-              return index === 0
-                ? `a = Math.imul(a ^ (${scalar}), 0x85ebca6b);`
-                : `a = Math.imul(((a << 13) | (a >>> 19)) ^ (${scalar}), 0x85ebca6b);`;
-            }
-            return index === 1
-              ? `b = Math.imul(b ^ (${scalar}), 0x27d4eb2d);`
-              : `b = Math.imul(((b << 15) | (b >>> 17)) ^ (${scalar}), 0x27d4eb2d);`;
-          })
-          .join(
-            " ",
-          )} a ^= a >>> 16; b ^= b >>> 15; a = Math.imul(a ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ a, 0x165667b1); b ^= b >>> 15;`
+      : allInlineScalars.length === 2
+        ? `a = Math.imul(a ^ (${allInlineScalars[0]}), 0x85ebca6b); b = Math.imul(b ^ (${allInlineScalars[1]}), 0x27d4eb2d); a ^= a >>> 16; b ^= b >>> 15; a = Math.imul(a ^ b, 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ a, 0x165667b1); b ^= b >>> 15;`
+        : `${allInlineScalars
+            .map((scalar) => {
+              const word = getName(program, "w");
+              return `{ const ${word} = ${scalar}; t = Math.imul(${word}, 0xcc9e2d51); a ^= Math.imul((t << 15) | (t >>> 17), 0x1b873593); a = (Math.imul((a << 13) | (a >>> 19), 5) + 0xe6546b64) | 0; t = Math.imul(${word}, 0x85ebca77); b ^= Math.imul((t << 13) | (t >>> 19), 0xc2b2ae3d); b = (Math.imul((b << 17) | (b >>> 15), 9) + 0x27d4eb2f) | 0; }`;
+            })
+            .join(
+              " ",
+            )} a = Math.imul(a ^ (a >>> 16), 0x85ebca6b); a = Math.imul(a ^ (a >>> 13), 0xc2b2ae35); a ^= a >>> 16; b = Math.imul(b ^ (b >>> 16), 0x85ebca6b); b = Math.imul(b ^ (b >>> 13), 0xc2b2ae35); b ^= b >>> 16;`
     : writers
         .map((writer, index) => {
           const firstSeed = mixHash(0x811c9dc5 ^ index);
