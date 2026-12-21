@@ -4333,5 +4333,20 @@
     "name": "@vueform/vueform",
     "repository": "https://github.com/vueform/vueform.git",
     "commit": "8d11010348df177bd05c5f55b67813e4e50f7151"
+  },
+  {
+    "name": "@arco-design/web-vue",
+    "repository": "https://github.com/arco-design/arco-design-vue.git",
+    "commit": "d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3"
+  },
+  {
+    "name": "handsontable",
+    "repository": "https://github.com/handsontable/handsontable.git",
+    "commit": "6941cffd7848ac6d33d5e9583421e7cc49932e3c"
+  },
+  {
+    "name": "igniteui-i18n-resources",
+    "repository": "https://github.com/IgniteUI/igniteui-i18n.git",
+    "commit": "7d12ca47e8b5797f7e38dd5519f4190d7b5b757d"
   }
 ]

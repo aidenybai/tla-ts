@@ -2822,5 +2822,17 @@
   "natural": {
     "downloads": 8422855,
     "stars": 10879
+  },
+  "igniteui-i18n-resources": {
+    "downloads": 13900,
+    "stars": 7
+  },
+  "handsontable": {
+    "downloads": 1649577,
+    "stars": 22091
+  },
+  "@arco-design/web-vue": {
+    "downloads": 121210,
+    "stars": 3128
   }
 }
