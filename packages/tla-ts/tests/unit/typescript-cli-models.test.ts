@@ -1896,7 +1896,9 @@ export const measure = (box: Box) => {
       expect(result.node.status).toBe(1);
       expect(result.node.stderr).toContain("Error: tick");
       expect([result.cli.status, result.cli.stderr]).toEqual([14, ""]);
-      expect(result.cli.stdout).toContain('the second argument was:\n"tick"');
+      expect(result.cli.stdout).toContain(
+        'the second argument was:\n"start throws: tick (arguments <<>>, at tick.ts:3)"',
+      );
     });
 
     it("passes where the callback doesn't throw", () => {
