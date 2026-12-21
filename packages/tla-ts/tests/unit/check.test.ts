@@ -18967,6 +18967,74 @@ Next == /\\ x = 0
 
   it.each([
     [
+      "UNION {r \\in SUBSET {1, 2} : r # {2}}",
+      [
+        "line 5, col 9 to line 5, col 50 of module M: 2",
+        "|line 5, col 14 to line 5, col 50 of module M: 2",
+        "||line 5, col 20 to line 5, col 50 of module M: 2:24",
+        "|||line 5, col 43 to line 5, col 49 of module M: 8",
+        "|||line 5, col 27 to line 5, col 39 of module M: 2:12",
+        "||||line 5, col 34 to line 5, col 39 of module M: 2",
+      ],
+    ],
+    [
+      "UNION {{r \\in SUBSET {1, 2} : r # {2}}, {{9}}}",
+      [
+        "line 5, col 9 to line 5, col 59 of module M: 2",
+        "|line 5, col 14 to line 5, col 59 of module M: 2",
+        "||line 5, col 20 to line 5, col 59 of module M: 2:24",
+        "|||line 5, col 21 to line 5, col 51 of module M: 2:22",
+        "||||line 5, col 44 to line 5, col 50 of module M: 16",
+        "||||line 5, col 28 to line 5, col 40 of module M: 2",
+        "|||line 5, col 54 to line 5, col 58 of module M: 2:4",
+        "||||line 5, col 55 to line 5, col 57 of module M: 2",
+      ],
+    ],
+    [
+      "UNION ({r \\in SUBSET {1, 2} : r # {2} \\/ 1 \\div 0 = 1} \\cup {{9}})",
+      [
+        "line 5, col 9 to line 5, col 79 of module M: 2",
+        "|line 5, col 14 to line 5, col 79 of module M: 3",
+        "||line 5, col 21 to line 5, col 78 of module M: 3",
+        "|||line 5, col 21 to line 5, col 67 of module M: 3:9",
+        "||||line 5, col 44 to line 5, col 66 of module M: 9",
+        "|||||line 5, col 44 to line 5, col 50 of module M: 9",
+        "|||||line 5, col 55 to line 5, col 66 of module M: 3",
+        "||||line 5, col 28 to line 5, col 40 of module M: 3:9",
+        "|||||line 5, col 35 to line 5, col 40 of module M: 3",
+        "|||line 5, col 74 to line 5, col 78 of module M: 3:36",
+        "||||line 5, col 75 to line 5, col 77 of module M: 3:6",
+      ],
+    ],
+    [
+      "(UNION {{r \\in SUBSET {1, 2} : r # {2} \\/ 1 \\div 0 = 1}, {{9}}}) \\X {7}",
+      [
+        "line 5, col 9 to line 5, col 84 of module M: 2",
+        "|line 5, col 14 to line 5, col 84 of module M: 3",
+        "||line 5, col 15 to line 5, col 76 of module M: 3",
+        "|||line 5, col 21 to line 5, col 76 of module M: 3",
+        "||||line 5, col 22 to line 5, col 68 of module M: 3:9",
+        "|||||line 5, col 45 to line 5, col 67 of module M: 9",
+        "||||||line 5, col 45 to line 5, col 51 of module M: 9",
+        "||||||line 5, col 56 to line 5, col 67 of module M: 3",
+        "|||||line 5, col 29 to line 5, col 41 of module M: 3",
+        "||||line 5, col 71 to line 5, col 75 of module M: 3",
+        "||line 5, col 82 to line 5, col 84 of module M: 3",
+      ],
+    ],
+  ])(
+    "charges a UNION over a filter for each element it draws under coverage, as TLC does for %s",
+    async (value, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "{r \\in SUBSET {1, 2} : r # {2} \\/ 1 \\div 0 = 1} \\X {7}",
       [
         "line 5, col 9 to line 5, col 67 of module M: 2",

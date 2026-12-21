@@ -5811,13 +5811,22 @@ interface ChargedFilterStream {
   base: ChargedStream;
 }
 
+interface ChargedUnionedStream {
+  kind: "ChargedUnioned";
+  node: number;
+  union: UnionValue;
+  base: ChargedStream;
+  part: ChargedStream | undefined;
+}
+
 type ChargedStream =
   | PlainStream
   | ChargedLeafStream
   | ChargedProductStream
   | ChargedUnionStream
   | ChargedSelectedStream
-  | ChargedFilterStream;
+  | ChargedFilterStream
+  | ChargedUnionedStream;
 
 const EMPTY_CHARGED_STREAM: PlainStream = { kind: "Plain", part: EMPTY_STREAM };
 
@@ -5878,9 +5887,22 @@ const isChargedOperation = (charges: ChargeTable, value: SetOperationValue): boo
   );
 };
 
+const isChargedUnion = (charges: ChargeTable, value: UnionValue): boolean => {
+  if (value.enumerated !== undefined || !isPredicated(value)) return false;
+  if (getValueNode(charges, value) === undefined || !isTlcEnumerable(value.base)) return false;
+  if (!isEnumeratedSet(value.base)) return isChargedPart(charges, value.base);
+  const sets = value.base.elements;
+  for (let index = 0; index < sets.length; index++) {
+    if (!isTlcEnumerable(sets[index]) || !isChargedPart(charges, sets[index])) return false;
+  }
+  return true;
+};
+
 const isChargedPart = (charges: ChargeTable, value: Value): boolean => {
   if (typeof value !== "object") return true;
-  if (value.kind === "Union") return value.cost?.charges === undefined;
+  if (value.kind === "Union") {
+    return value.cost?.charges === undefined || isChargedUnion(charges, value);
+  }
   if (value.kind === "SetOperation") return isChargedOperation(charges, value);
   if (value.kind !== "FunctionSet" && value.kind !== "RecordSet" && value.kind !== "ProductSet") {
     return true;
@@ -5902,6 +5924,16 @@ const getChargedFilterNode = (charges: ChargeTable, value: FilteredSetValue) =>
   isCachedSet(value) || !isChargedBase(charges, value.base)
     ? undefined
     : getValueNode(charges, value);
+
+const openNextChargedUnionPart = (
+  charges: ChargeTable,
+  union: UnionValue,
+  base: ChargedStream,
+  index: number,
+) => {
+  const set = getNextChargedElement(charges, base);
+  return set === undefined ? undefined : openChargedPart(charges, getUnionSet(set, index, union));
+};
 
 const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
   const node =
@@ -5950,6 +5982,18 @@ const openChargedPart = (charges: ChargeTable, value: Value): ChargedStream => {
     };
     sets?.pop();
     return stream;
+  }
+  if (
+    node !== undefined &&
+    typeof value === "object" &&
+    value.kind === "Union" &&
+    isChargedUnion(charges, value)
+  ) {
+    sets?.push(value);
+    const base = openChargedPart(charges, value.base);
+    const part = openNextChargedUnionPart(charges, value, base, 0);
+    sets?.pop();
+    return { kind: "ChargedUnioned", node, union: value, base, part };
   }
   const product =
     node === undefined || typeof value !== "object" ? undefined : getPredicatedProduct(value);
@@ -6067,6 +6111,10 @@ const resetChargedStream = (charges: ChargeTable, stream: ChargedStream): void =
     case "ChargedSelected":
     case "ChargedFilter":
       resetChargedStream(charges, stream.base);
+      return;
+    case "ChargedUnioned":
+      resetChargedStream(charges, stream.base);
+      stream.part = openNextChargedUnionPart(charges, stream.union, stream.base, 0);
   }
 };
 
@@ -6110,6 +6158,8 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
       return getNextSelectedElement(charges, stream);
     case "ChargedFilter":
       return getNextFilteredElement(charges, stream);
+    case "ChargedUnioned":
+      return getNextUnionedElement(charges, stream);
   }
 };
 
@@ -6135,6 +6185,24 @@ const getNextFilteredElement = (charges: ChargeTable, stream: ChargedFilterStrea
     if (stream.set.test(element, false)) return element;
   }
   return undefined;
+};
+
+// TLC's UnionValue enumerator recurses into the next set, and every frame charges as it returns.
+const getNextUnionedElement = (
+  charges: ChargeTable,
+  stream: ChargedUnionedStream,
+): Value | undefined => {
+  let element: Value | undefined;
+  let frames = 0;
+  while (stream.part !== undefined && element === undefined) {
+    element = getNextChargedElement(charges, stream.part);
+    if (element === undefined) {
+      stream.part = openNextChargedUnionPart(charges, stream.union, stream.base, 1);
+    }
+    if (stream.part !== undefined) frames++;
+  }
+  charges.secondary[stream.node] += frames;
+  return element;
 };
 
 const drainChargedStream = (charges: ChargeTable, stream: ChargedStream) => {
@@ -6248,16 +6316,20 @@ export const drainChargedSet = (charges: ChargeTable, value: Value, isKept: bool
       ? isChargedOperation(charges, value)
         ? value
         : undefined
-      : node === undefined
-        ? undefined
-        : getChargedProduct(charges, value);
+      : value.kind === "Union"
+        ? isChargedUnion(charges, value)
+          ? value
+          : undefined
+        : node === undefined
+          ? undefined
+          : getChargedProduct(charges, value);
   if (drained === undefined) return undefined;
   const elements = drainChargedStream(charges, openChargedPart(charges, drained));
   if (node !== undefined) charges.secondary[node] += elements.length;
   const sorted =
-    drained.kind !== "SetOperation" && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
+    isCartesianProduct(drained) && isStreamedApart(drained) ? sortLikeTlc(elements) : elements;
   const set =
-    drained.kind === "SetOperation"
+    drained.kind === "SetOperation" || drained.kind === "Union"
       ? createSortedSet(toFiniteSet(createEnumeratedSet(elements)).elements)
       : drained.kind === "RecordSet"
         ? createSet(sorted)

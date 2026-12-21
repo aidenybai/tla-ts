@@ -1774,7 +1774,7 @@ const convertCharged = (
     return converted;
   }
   if (
-    (set.kind !== "Union" && drainChargedSet(coverage, set, true) !== undefined) ||
+    drainChargedSet(coverage, set, true) !== undefined ||
     (set.kind === "RecordSet" || set.kind === "ProductSet"
       ? computeOnFailure(chargeSetEnumeration, chargeFailedConversion, coverage, set)
       : chargeSetEnumeration(coverage, set))
