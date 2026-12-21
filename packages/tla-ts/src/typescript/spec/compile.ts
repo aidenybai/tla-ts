@@ -2840,27 +2840,27 @@ const getParsed = (code: string, fileName: string, isModule: boolean) => {
       errors: getErrors(program.getSyntacticDiagnostics(sourceFile)),
     };
   }
-  const parseOptions: ts.CreateSourceFileOptions = {
-    languageVersion: ts.ScriptTarget.ESNext,
-    impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
-    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
-  };
-  const directSourceFile = ts.createSourceFile(
-    fileName,
-    code,
-    parseOptions,
-    true,
-    isJavaScript ? ts.ScriptKind.JS : undefined,
-  );
-  const directDiagnostics = (directSourceFile as { parseDiagnostics?: readonly ts.Diagnostic[] })
-    .parseDiagnostics;
-  if (directDiagnostics !== undefined) {
-    return {
-      sourceFile: directSourceFile,
-      errors: getErrors(directDiagnostics),
-    };
-  }
-  const program = createParseProgram(fileName, isModule, () => directSourceFile);
+  const program = createParseProgram(fileName, isModule, (languageVersion) => {
+    const parseOptions: ts.CreateSourceFileOptions =
+      typeof languageVersion === "object"
+        ? {
+            ...languageVersion,
+            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+          }
+        : {
+            languageVersion,
+            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+          };
+    return ts.createSourceFile(
+      fileName,
+      code,
+      parseOptions,
+      true,
+      isJavaScript ? ts.ScriptKind.JS : undefined,
+    );
+  });
   const sourceFile = program.getSourceFile(fileName);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${fileName}`);
   return {
