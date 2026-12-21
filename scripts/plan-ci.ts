@@ -215,7 +215,7 @@ const getTestJobs = (files: string[] | undefined): TestJob[] => {
 const testJobs = isTesting ? getTestJobs(affectedTests) : [];
 
 const plans = {
-  conformance: getSuitePlan(isConforming, suiteDirectories, 12, 4000),
+  conformance: getSuitePlan(isConforming, suiteDirectories, 7, 4000),
   tlc: getSuitePlan(
     isRecording,
     suiteDirectories.filter((directory) => directory.startsWith("tlc/")),
