@@ -293,7 +293,7 @@ interface SuspendPrefixSnapshot {
   readonly prefixResumptionDefs: readonly CodeDefinition[];
 }
 
-const MAX_SUSPEND_PREFIX_CACHE = 8;
+const MAX_SUSPEND_PREFIX_CACHE = 16;
 const suspendPrefixCache = new Map<string, SuspendPrefixSnapshot>();
 
 const getSuspendPrefixSnapshot = (key: string): SuspendPrefixSnapshot | undefined => {
@@ -411,6 +411,7 @@ export const suspendDefinitions = (
       prefixDefCount: usePrefix ? prefixHint!.defCount : 0,
     };
   }
+  store.materializeDeferredPrefix();
   for (let index = scanStart; index < definitions.length; index++) {
     const definition = definitions[index];
     if (definition.code !== undefined && !store.textIds.has(definition.name)) {
@@ -483,7 +484,6 @@ export const suspendDefinitions = (
     getChildren(expression).some(isSuspending);
   const steps: { name: string; captures: Capture[] }[] = [];
   const resumptions: OperatorDefinition[] = [];
-  store.materializeDeferredPrefix();
   const waitOn = (
     value: Expression,
     name: string,

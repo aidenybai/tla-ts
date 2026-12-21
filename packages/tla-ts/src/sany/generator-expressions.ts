@@ -891,7 +891,7 @@ export const generateExpression = (
         () => {
           const paramIndexes = findNameTokens(
             generation.file,
-            getExpressionSpan(generation.file, expression).start,
+            getExpressionSpan(generation.file, expression).start + 1,
             getExpressionSpan(generation.file, expression.body).start,
             expression.params,
           );

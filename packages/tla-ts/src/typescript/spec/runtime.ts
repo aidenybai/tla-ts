@@ -55,6 +55,9 @@ const DEFINITIONS = [
   IN IF rejected = {} THEN Ok(s, Undefined)
      ELSE Abrupt(s, Completion("throw", HeapGet(s.objs, CHOOSE i \\in rejected : \\A j \\in rejected : i <= j).slots.result,
                                [kind |-> "rejection"]))`,
+  `UncaughtThen(r) ==
+  IF r.c.type = "throw" /\\ ~IsExiting(r.s) /\\ (r.c.target = Empty \\/ r.c.target.kind # "rejection")
+  THEN [r EXCEPT !.c.target = [kind |-> "uncaught"]] ELSE r`,
   `ThrowRejection(s, promise) ==
   ThrowValue(SetSlots(s, promise, [isHandled |-> TRUE]), Slots(s, promise).result)`,
   `RunTasks(s) == RunTasksSince(s, s, 0, 1)`,
@@ -79,6 +82,7 @@ const DEFINITIONS = [
        THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
             THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
             ELSE <<>>
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "delayTimer" THEN DelayTimerStop
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
        THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
@@ -87,9 +91,11 @@ const DEFINITIONS = [
   ELSE IF ready[1].kind = "unrefTimer"
   THEN IF \\A i \\in DOMAIN ready : ready[i].isFresh THEN <<Ok(s, Undefined)>>
        ELSE Assert(FALSE, "tla-ts can't tell whether Node fires the timer of AbortSignal.timeout before it exits, which its clock decides")
+  ELSE IF ready[1].kind = "delayTimer" /\\ Len(ready) > 1 THEN DelayTimerStop
   ELSE IF \\E i \\in DOMAIN ready : ready[1].kind = "message" /\\ ready[i].port # ready[1].port
   THEN Assert(FALSE, "tla-ts can't tell which of two MessagePorts Node delivers a message to first")
   ELSE <<>>`,
+  `DelayTimerStop == Assert(FALSE, "tla-ts can't tell when Node fires a timer of a delay among other tasks, which its clock decides")`,
   `TasksRepeatName(s) ==
   LET task == Head(SelectSeq(s.tasks, LAMBDA t : IsReadyTask(s, t)))
       d == IF "callback" \\in DOMAIN task THEN OrdinaryGetOwnProperty(O(s, task.callback), SV("name")) ELSE Absent
@@ -466,15 +472,16 @@ const DEFINITIONS = [
       fns == HostImportFunctions(f.s, <<"hostLoad", "hostDependencies", "hostStatus", "hostError", "hostInstantiate", "hostHasAsyncGraph", "hostEvaluate", "hostEvaluateSync", "hostNamespace", "hostFailure", "hostUntrace", "hostExplain">>, <<>>)
       r == Call(fns.s, f.v, Undefined, fns.v)
   IN IF IsAbrupt(r) THEN r ELSE Ok([r.s EXCEPT !.hostImport = Val(r)], Empty)`,
-  `SetupEventTarget(s, id) ==
+  `SetupGlobals(s, id, names, isAccessor) ==
   LET exports == RequireFile(s, id, 0) IN
-  IF IsAbrupt(exports) THEN exports ELSE SetEventTargetGlobals(exports.s, Val(exports), <<SV("EventTarget"), SV("Event"), SV("CustomEvent")>>)`,
-  `SetEventTargetGlobals(s, exports, names) ==
+  IF IsAbrupt(exports) THEN exports ELSE SetGlobals(exports.s, Val(exports), names, isAccessor)`,
+  `SetGlobals(s, exports, names, isAccessor) ==
   IF names = <<>> THEN Ok(s, Empty) ELSE
   LET value == Get(s, exports, Head(names))
       d == IF IsAbrupt(value) THEN value
+           ELSE IF isAccessor THEN ReplaceableAccessor(value.s, Intrinsic(s, "GlobalObject"), Head(names).value, Val(value), N("get"), N("set"), FALSE)
            ELSE DefinePropertyOrThrow(value.s, Intrinsic(s, "GlobalObject"), Head(names), DataDesc(Val(value), TRUE, FALSE, TRUE))
-  IN IF IsAbrupt(d) THEN d ELSE SetEventTargetGlobals(d.s, exports, Tail(names))`,
+  IN IF IsAbrupt(d) THEN d ELSE SetGlobals(d.s, exports, Tail(names), isAccessor)`,
   `HostImportFunctions(s, methods, acc) ==
   IF methods = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET f == CreateBuiltinFunction(s, <<"Module", Head(methods)>>, 0, <<>>, Empty) IN
@@ -561,7 +568,7 @@ const DEFINITIONS = [
                                               p.isConstructor, p.name, s.realmId))
               IN Ok(a.s, a.v)
       target == CASE p.kind = "function" /\\ p.isConstructor -> HostPrototype(stop.s, Val(stop), p.name)
-                  [] p.kind \\in {"function", "Buffer"} -> stop
+                  [] p.kind = "function" -> stop
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
@@ -572,11 +579,10 @@ const DEFINITIONS = [
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
-                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "clearTimeout", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "Headers" -> HeadersConstructor(target.s)
                  [] p.kind = "Response" -> ResponseConstructor(target.s)
-                 [] p.kind = "Buffer" -> HostBufferConstructor(target.s, Val(target))
                  [] p.kind = "performance" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "performanceGet"],
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
@@ -585,16 +591,16 @@ const DEFINITIONS = [
                  [] OTHER -> ProxyCreate(target.s, Val(target), handler)
       getter == IF p.kind = "accessor" THEN Ok(value.s, Val(stop))
                 ELSE CreateBuiltinFunction(value.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(value))
-      d == IF p.kind = "performance" THEN ReplaceableAccessor(value.s, Intrinsic(s, p.owner), p.name, Val(value))
+      d == IF p.kind = "performance" THEN ReplaceableAccessor(value.s, Intrinsic(s, p.owner), p.name, Val(value), N("get ") \\o p.name, N("set ") \\o p.name, TRUE)
            ELSE IF p.isAccessor
            THEN DefinePropertyOrThrow(getter.s, Intrinsic(s, p.owner), Str(p.name), AccessorDesc(Val(getter), Val(stop), p.enumerable, p.configurable))
            ELSE DefinePropertyOrThrow(value.s, Intrinsic(s, p.owner), Str(p.name), DataDesc(Val(value), p.writable, p.enumerable, p.configurable))
   IN IF IsAbrupt(d) THEN d ELSE DefineHostWith(d.s, handler, Tail(properties))`,
-  `ReplaceableAccessor(s, owner, name, value) ==
+  `ReplaceableAccessor(s, owner, name, value, getName, setName, isEnumerable) ==
   LET cell == Alloc(s, MakeObject(Null, "cell", [value |-> value]))
-      get == HostMethod(cell.s, N("get ") \\o name, 0, TRUE, name, "replaceableGet", cell.v)
-      set == HostMethod(get.s, N("set ") \\o name, 1, TRUE, name, "replaceableSet", cell.v)
-  IN DefinePropertyOrThrow(set.s, owner, Str(name), AccessorDesc(Val(get), Val(set), TRUE, TRUE))`,
+      get == HostMethod(cell.s, getName, 0, TRUE, name, "replaceableGet", cell.v)
+      set == HostMethod(get.s, setName, 1, TRUE, name, "replaceableSet", cell.v)
+  IN DefinePropertyOrThrow(set.s, owner, Str(name), AccessorDesc(Val(get), Val(set), isEnumerable, TRUE))`,
   `ImportMeta(s, m) ==
   LET o == OrdinaryObjectCreate(s, Null)
       file == ModuleAt(s, m).node.file
@@ -756,10 +762,6 @@ const DEFINITIONS = [
   `DOMExceptionObject(s, fields) ==
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("DOMException")]))
   IN StoppingProxy(target.s, target.v, N("DOMException"), <<[trap |-> SV("get"), method |-> "domExceptionGet", data |-> fields]>>)`,
-  `HostBufferConstructor(s, target) ==
-  LET toString == HostMethod(s, N("toString"), 3, FALSE, N("Buffer"), "bufferToString", Empty)
-      from == HostMethod(toString.s, N("from"), 3, FALSE, N("Buffer"), "bufferFrom", Val(toString))
-  IN StoppingProxy(from.s, target, N("Buffer"), <<[trap |-> SV("get"), method |-> "bufferGet", data |-> Val(from)]>>)`,
   `ThrowInvalidCharacter(s, message) ==
   LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
   IN ThrowValue(e.s, Val(e))`,
@@ -1186,15 +1188,17 @@ const DEFINITIONS = [
                      [] Val(headers) = Undefined -> Ok(headers.s, <<>>)
                      [] OTHER -> HeadersInit(headers.s, Val(headers), N("undefined"), N("undefined.headers"))
       status == IF IsAbrupt(converted) THEN converted ELSE ResponseInitGet(converted.s, init, SV("status"))
-  IN IF IsAbrupt(status) THEN status
-     ELSE IF Val(status) # Undefined /\\ ~(IsNumber(Val(status)) /\\ Val(status).value.k = "int" /\\ Val(status).value.i \\in 0..65535)
-     THEN Assert(FALSE, "tla-ts can't convert a Response status other than an integer from 0 to 65535")
-     ELSE LET statusText == ResponseInitGet(status.s, init, SV("statusText"))
+      numeric == IF IsAbrupt(status) \\/ Val(status) = Undefined THEN status ELSE ToNumeric(status.s, Val(status))
+      code == IF IsAbrupt(numeric) \\/ ~IsBigInt(Val(numeric)) THEN numeric ELSE Ok(numeric.s, Num(BigIntToNumber(Val(numeric).value)))
+  IN IF IsAbrupt(code) THEN code
+     ELSE LET statusText == ResponseInitGet(code.s, init, SV("statusText"))
               reason == CASE IsAbrupt(statusText) -> statusText
                           [] Val(statusText) = Undefined -> Ok(statusText.s, EmptyStr)
                           [] OTHER -> ByteString(statusText.s, Val(statusText), N("undefined"), N("undefined.statusText"))
           IN IF IsAbrupt(reason) THEN reason
-             ELSE ResponseCreate(reason.s, body, IF Val(status) = Undefined THEN 200 ELSE Val(status).value.i, Val(reason).value, Val(converted))`,
+             ELSE ResponseCreate(reason.s, body, (CASE Val(code) = Undefined -> 200
+                                                     [] NumLess(Val(code).value, PosZero) -> -NumToUint16(NumUnaryMinus(Val(code).value))
+                                                     [] OTHER -> NumToUint16(Val(code).value)), Val(reason).value, Val(converted))`,
   `ResponseCreate(s, body, status, reason, headers) ==
   LET h == HeadersNew(s, HiddenGet(s, s.hostHandler, SV("headersPrototype")), N("response"))
       filled == HeadersFill(h.s, Val(h), headers)
@@ -1453,6 +1457,7 @@ const STACK_DEFINITIONS = [
      /\\ O(s, frame.f).slots.kind = "normal" /\\ IsAgentCallChain(s, frame.next))`,
   `PushFrame(s, f, this, args, isNew, site) ==
   [s EXCEPT !.callers = [f |-> f, args |-> args, this |-> this, isNew |-> isNew, site |-> site, next |-> s.callers]]`,
+  `CallerThis(s) == s.callers.this`,
   `DataOnChain(s, o, k) ==
   IF o = Null THEN Absent
   ELSE IF O(s, o).class = "proxy" THEN Undefined
@@ -1474,11 +1479,35 @@ const STACK_DEFINITIONS = [
   `CaptureStack(s, o, newTarget) ==
   IF s.callers = Null \\/ ~IsErrorConstructor(s, s.callers.f) THEN s ELSE
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
-      trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
+      trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
+  // V8 14.6.202.34 finds an error's async frames when it makes the error, before their promises settle.
+  `StackTask(s) ==
+  IF s.task.kind # "reaction" THEN s.task
+  ELSE [kind |-> "reaction", mayHaveAsyncFrames |-> MayHaveAsyncFrames(s, TaskPromise(s, JobHandler(s.callers)))]`,
+  `JobHandler(frame) == IF frame.next = Null THEN frame.f ELSE JobHandler(frame.next)`,
+  `IsBuiltinOf(s, f, ids) == f # Empty /\\ O(s, f).class = "builtin" /\\ O(s, f).slots.id \\in ids`,
+  `AwaitResumes == {<<"Await", "fulfilled">>, <<"Await", "rejected">>}`,
+  `TaskPromise(s, handler) ==
+  IF ~IsBuiltinOf(s, handler, AwaitResumes) THEN s.task.promise ELSE
+  LET owner == O(s, handler).slots.data.owner IN
+  IF owner.kind = "async" THEN owner.capability.promise
+  ELSE IF O(s, owner.generator).slots.queue = <<>> THEN Empty
+  ELSE Head(O(s, owner.generator).slots.queue).capability.promise`,
+  `MayHaveAsyncFrames(s, p) ==
+  IF p = Empty \\/ ~IsPromise(s, p) THEN FALSE ELSE
+  LET slots == O(s, p).slots IN
+  IF slots.state # "pending" \\/ Len(slots.fulfillReactions) # 1 THEN FALSE ELSE
+  LET reaction == slots.fulfillReactions[1] IN
+  IF IsBuiltinOf(s, reaction.handler, {<<"Await", "fulfilled">>, <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>}) \\/
+     IsBuiltinOf(s, slots.rejectReactions[1].handler, {<<"Promise", "anyReject">>}) THEN TRUE
+  ELSE IF IsBuiltinOf(s, reaction.handler, {<<"Promise", "resolveFunction">>}) THEN
+    LET resolved == O(s, O(s, reaction.handler).slots.data).slots.promise IN
+    resolved = Empty \\/ MayHaveAsyncFrames(s, resolved)
+  ELSE reaction.capability # Empty /\\ MayHaveAsyncFrames(s, reaction.capability.promise)`,
   `ThrowMessageAt(s, kind, units, pos) ==
   IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
-  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId, at |-> pos]
+  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]
       a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
@@ -1526,9 +1555,13 @@ const STACK_DEFINITIONS = [
                  ELSE WalkFrames(s, t, e.next, e.site, r)
             [] r.skipping /\\ t.target # Empty /\\ ~SameValue(e.f, t.target) -> WalkFrames(s, t, e.next, e.site, r)
             \\* An await's resumption, of which V8 shows the resumed code's frame, at its position.
-            [] ~r.isText /\\ o.class = "builtin" /\\ o.slots.id \\in {<<"Await", "fulfilled">>, <<"Await", "rejected">>} ->
-                 WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, [kind |-> "top", pos |-> pos], r))
+            [] o.class = "builtin" /\\ o.slots.id \\in AwaitResumes ->
+                 WalkFrames(s, t, e.next, e.site, VisitFrame(s, t, ResumedFrame(s, r, o.slots.data.owner, pos), r))
             [] OTHER -> Assert(FALSE, "tla-ts can't tell whether Node shows this frame of a stack")`,
+  `ResumedFrame(s, r, owner, pos) ==
+  CASE ~r.isText \\/ (owner.kind = "async" /\\ owner.f = Empty) -> [kind |-> "top", pos |-> pos]
+    [] owner.kind = "asyncGenerator" -> GeneratorFrame(s, owner.generator, pos)
+    [] OTHER -> [kind |-> "function", f |-> owner.f, this |-> owner.this, isNew |-> FALSE, pos |-> pos]`,
   `GeneratorFrame(s, gen, pos) ==
   LET ctx == O(s, gen).slots.ctx IN
   [kind |-> "function", f |-> ctx.fn, this |-> E(s, GetThisEnvironment(s, ctx.lex)).this, isNew |-> FALSE, pos |-> pos]`,
@@ -1545,12 +1578,7 @@ const STACK_DEFINITIONS = [
          ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
          ELSE VisitHostFrames(s, t, HostEntryFrames(1), top)
     [] t.task.kind = "reaction" /\\ pos = <<>> ->
-         IF t.task.promise # Empty /\\ O(s, t.task.promise).slots.state = "pending" /\\
-            Len(O(s, t.task.promise).slots.fulfillReactions) = 1 /\\
-            O(s, t.task.promise).slots.fulfillReactions[1].handler # Empty /\\
-            O(s, O(s, t.task.promise).slots.fulfillReactions[1].handler).class = "builtin"
-         THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does")
-         ELSE r
+         IF t.task.mayHaveAsyncFrames THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does") ELSE r
     [] ~r.isText /\\ pos # <<>> -> VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
     [] OTHER -> Assert(FALSE, "tla-ts can't tell the frames below this job's as Node writes them")`,
   `VisitHostFrames(s, t, lines, r) ==
@@ -2042,13 +2070,14 @@ const HOST_PATCHES = [
     to: `    [] m = "setTimeout" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN Unsupported(s, <<>>)
          ELSE IF ~(Arg(args, 2) = Undefined \\/ (IsNumber(Arg(args, 2)) /\\ ~IsClock(Arg(args, 2)) /\\ ~NumIsNaN(Arg(args, 2).value)
-                                                /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(1), Arg(args, 2).value)))
-         THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times")
-         ELSE IF s.hostHandler = Empty
-         THEN Ok([s EXCEPT !.tasks = Append(@, [kind |-> "timer", callback |-> Arg(args, 1), this |-> Undefined, args |-> Rest(args, 3), contextFrame |-> s.contextFrame])], Undefined)
+                                               /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(2147483647), Arg(args, 2).value)))
+         THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times") ELSE
+         LET kind == IF Arg(args, 2) # Undefined /\\ NumLess(NumFromInt(1), Arg(args, 2).value) THEN "delayTimer" ELSE "timer" IN
+         IF s.hostHandler = Empty
+         THEN Ok([s EXCEPT !.tasks = Append(@, [kind |-> kind, callback |-> Arg(args, 1), this |-> Undefined, args |-> Rest(args, 3), contextFrame |-> s.contextFrame])], Undefined)
          ELSE LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("Timeout")]))
                   timeout == ProxyCreate(target.s, target.v, s.hostHandler)
-              IN Ok([timeout.s EXCEPT !.tasks = Append(@, [kind |-> "timer", callback |-> Arg(args, 1), this |-> Val(timeout), args |-> Rest(args, 3),
+              IN Ok([timeout.s EXCEPT !.tasks = Append(@, [kind |-> kind, callback |-> Arg(args, 1), this |-> Val(timeout), args |-> Rest(args, 3),
                                                             contextFrame |-> s.contextFrame])],
                     Val(timeout))
     [] m = "gc" ->`,
@@ -2343,6 +2372,13 @@ const HOST_PATCHES = [
             ELSE IF ~ToBooleanValue(immediate) THEN Ok(list.s, Undefined)
             ELSE IF ~IsHostObject(list.s, immediate, N("Immediate")) THEN HostStop(N("clearImmediate"))
             ELSE Ok([list.s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # immediate)], Undefined)
+    [] m = "clearTimeout" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
+             timeout == Arg(Val(list), 1)
+         IN IF IsAbrupt(list) THEN list
+            ELSE IF ~ToBooleanValue(timeout) THEN Ok(list.s, Undefined)
+            ELSE IF ~IsHostObject(list.s, timeout, N("Timeout")) THEN HostStop(N("clearTimeout"))
+            ELSE Ok([list.s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # timeout)], Undefined)
     [] m = "replaceableGet" -> Ok(s, O(s, data).slots.value)
     [] m = "replaceableSet" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
@@ -2588,23 +2624,6 @@ const HOST_PATCHES = [
          IN IF Val(list) = <<>> THEN Ok(composite, Val(result)) ELSE AnyFrom(composite, Val(result), Val(list))
     [] m = "signalAbort" ->
          LET reason == AbortReason(s, Arg(args, 1)) IN AbortSignalObject(reason.s, True, Val(reason))
-    [] m = "bufferGet" -> IF Arg(args, 2) # SV("from") THEN HostStop(N("Buffer")) ELSE Ok(s, data)
-    [] m = "bufferFrom" ->
-         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
-         IF IsAbrupt(list) THEN list
-         ELSE IF ~IsString(Arg(Val(list), 1)) \\/ Arg(Val(list), 2) # SV("binary") THEN HostStop(N("Buffer")) ELSE
-         LET units == Arg(Val(list), 1).value
-             instance == Alloc(list.s, MakeObject(Null, "ordinary", [hostName |-> N("Buffer"), bytes |-> [i \\in DOMAIN units |-> units[i] % 256]]))
-         IN StoppingProxy(instance.s, instance.v, N("Buffer"), <<[trap |-> SV("get"), method |-> "bufferInstanceGet", data |-> data]>>)
-    [] m = "bufferInstanceGet" -> IF Arg(args, 2) # SV("toString") THEN HostStop(N("Buffer")) ELSE Ok(s, data)
-    [] m = "bufferToString" ->
-         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
-             buffer == Arg(args, 2)
-         IN IF IsAbrupt(list) THEN list
-            ELSE IF ~IsObject(buffer) \\/ O(s, buffer).class # "proxy" \\/ "bytes" \\notin DOMAIN O(s, O(s, buffer).slots.target).slots
-                    \\/ Arg(Val(list), 1) # SV("base64")
-            THEN HostStop(N("Buffer"))
-            ELSE Btoa(list.s, O(s, O(s, buffer).slots.target).slots.bytes)
     [] m = "textEncoderGet" ->
          CASE Arg(args, 2) = SV("encode") -> Ok(s, data)
            [] Arg(args, 2) = SV("encoding") -> Ok(s, SV("utf-8"))
@@ -2696,6 +2715,9 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:listener")
          THEN Assert(FALSE, "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick")
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:align") THEN AlignedOffset(list.s, Arg(Val(list), 2), NumToSmallInt(Arg(Val(list), 3).value))
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:view") THEN LibViewGet(list.s, Arg(Val(list), 2), Arg(Val(list), 3), Arg(Val(list), 4))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)

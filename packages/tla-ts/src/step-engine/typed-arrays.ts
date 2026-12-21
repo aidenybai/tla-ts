@@ -78,10 +78,14 @@ const readBytes = (buffer: Value | NBuffer, offset: number, bytes: Uint8Array, s
     const start = (offset + copied) % PAGE_BYTES;
     const page = getList(pages[Math.floor((offset + copied) / PAGE_BYTES)]);
     const count = Math.min(size - copied, PAGE_BYTES - start);
-    for (let index = 0; index < count; index++)
-      bytes[copied + index] = getNumber(page[start + index]);
+    for (let index = 0; index < count; index++) {
+      const byte = getNumber(page[start + index]);
+      if (byte < 0) return false;
+      bytes[copied + index] = byte;
+    }
     copied += count;
   }
+  return true;
 };
 
 const storeBytes = (
@@ -140,7 +144,7 @@ export const createTypedArrays = () => {
     const buffer = heap.getBufferSlots(getBufferId(view));
     const size = format.ArrayType.BYTES_PER_ELEMENT;
     if (index >= (getViewLength(view, buffer, size) ?? 0)) return undefined;
-    readBytes(buffer, getOffset(view) + index * size, scratch, size);
+    if (!readBytes(buffer, getOffset(view) + index * size, scratch, size)) return undefined;
     return format.element[0];
   };
   const write = (id: number, index: number, value: number) => {
@@ -174,7 +178,7 @@ export const createTypedArrays = () => {
     const bytes = new Uint8Array(array.buffer);
     const offset = getOffset(view);
     if (fill === undefined) {
-      readBytes(buffer, offset, bytes, bytes.length);
+      if (!readBytes(buffer, offset, bytes, bytes.length)) return false;
       sortNumbers(array, bytes);
     } else {
       array.fill(fill);
