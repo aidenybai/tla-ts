@@ -4551,6 +4551,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           let added = 0;
           for (let ki = 0; ki < ownKeys.length; ki++) {
             const k = ownKeys[ki];
+            if (typeof k === "string" && getBucket(k) >= 0) continue;
             if (
               k !== "length" &&
               k !== "name" &&
@@ -4663,7 +4664,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         const keys = h.getOwnKeys(cur.id);
         for (let ki = 0; ki < keys.length; ki++) {
           const k = keys[ki];
-          if (typeof k !== "string") continue;
+          if (typeof k !== "string" || getBucket(k) >= 0) continue;
           const d = h.getOwn(cur.id, k);
           if (d !== undefined && d.enumerable === true && holdsFunction(d, fId)) {
             if (count === 0) {
