@@ -3,7 +3,9 @@ import {
   getDefinitionNameTable,
   getLazyDefinitionList,
   type LazyDefinitionList,
+  type StoredCodeView,
 } from "./lazy-body";
+import { CODE_KINDS } from "./typescript/spec/code-store";
 import {
   hasSameSetAsPrevious,
   isRecursiveConstruction,
@@ -659,6 +661,32 @@ const createPlaceholder = (definition: Definition, maxLevel: number, weight: num
   };
 };
 
+let letScanStack = new Int32Array(256);
+
+const storedTreeHasLet = (code: StoredCodeView, root: number): boolean => {
+  const kinds = code.kinds;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  let sp = 1;
+  letScanStack[0] = root;
+  while (sp > 0) {
+    const node = letScanStack[--sp];
+    if (kinds[node] === CODE_KINDS.Let) return true;
+    const count = counts[node];
+    if (count > 0) {
+      if (sp + count > letScanStack.length) {
+        const grown = new Int32Array(Math.max(letScanStack.length * 2, sp + count));
+        grown.set(letScanStack);
+        letScanStack = grown;
+      }
+      const first = firsts[node];
+      for (let i = 0; i < count; i++) letScanStack[sp++] = operands[first + i];
+    }
+  }
+  return false;
+};
+
 const getRecursiveSections = (
   base: Scope,
   root: ModuleUnit[] | LetExpression,
@@ -728,8 +756,8 @@ const getRecursiveSections = (
     scopes.pop();
   };
 
-  const walkDefinition = (definition: Definition) => {
-    if (hasRecursiveLet) {
+  const walkDefinition = (definition: Definition, skipBody = false) => {
+    if (!skipBody) {
       if (definition.kind === "Function") {
         for (let index = 0; index < definition.bounds.length; index++) {
           walkExpression(definition.bounds[index].set);
@@ -819,7 +847,11 @@ const getRecursiveSections = (
           continue;
         }
         if (m >= 0) {
-          walkDefinition(lazyMeta.stored.definitions[m]);
+          const def = lazyMeta.stored.definitions[m];
+          const skipBody =
+            def.kind === "Operator" &&
+            !storedTreeHasLet(lazyMeta.stored.code, lazyMeta.stored.bodyNodes[m]);
+          walkDefinition(def, skipBody);
           continue;
         }
         const unit = extraUnits[-m - 1];
@@ -836,6 +868,10 @@ const getRecursiveSections = (
           const isRechecked = (pending[depth] ??= new Set()).size > 0;
           for (const definition of getInnerInstanceSymbols(unit.instance))
             sections.at(-1)?.members.push({ definition, scope: getScope(), isRechecked });
+        }
+        if (unit.kind === "Assumption") walkExpression(unit.assumption.expression);
+        else if (unit.kind === "Theorem" && unit.theorem.statement.kind !== "AssumeProve") {
+          walkExpression(unit.theorem.statement);
         } else if (unit.kind === "Definition") walkDefinition(unit.definition);
       }
       return;
