@@ -82,6 +82,7 @@ import {
   setCrossingKeyObserver,
   toIterated,
   toObject,
+  registerProgramModuleNodeFast,
   type NativePorts,
   type Port,
   type PortArgs,
@@ -4025,10 +4026,22 @@ export const createNativePorts = (program: Program): NativePorts => {
     let fastLeafKind = 0;
     if (
       builtin === "Map" &&
-      (method === "get" || method === "has" || method === "delete" || method === "set")
+      (method === "get" ||
+        method === "has" ||
+        method === "delete" ||
+        method === "set" ||
+        method === "size" ||
+        method === "clear")
     ) {
       fastLeafKind = 1;
-    } else if (builtin === "Set" && (method === "has" || method === "add" || method === "delete")) {
+    } else if (
+      builtin === "Set" &&
+      (method === "has" ||
+        method === "add" ||
+        method === "delete" ||
+        method === "size" ||
+        method === "clear")
+    ) {
       fastLeafKind = 2;
     } else if (builtin === "Array" && method === "pop") {
       fastLeafKind = 4;
@@ -4056,145 +4069,64 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const framePool: NFrame[] = [];
   const ctxPool: NCtx[] = [];
-  const callObjectAt = (
+  const EMPTY_NATIVE_ARGS: NativeValue[] = [];
+  const callBuiltinObject = (
+    h: NativeHeap,
     func: NObj,
+    funcId: number,
     thisValue: NativeValue,
     args: NativeValue,
     site: Value,
   ): Result => {
-    const h = heap();
-    const funcId = func.id;
-    const objectClass =
-      h.objectValidEpoch[funcId] === h.objectEpoch ? h.objectClass[funcId]! : h.getClass(funcId);
-    if (objectClass === "function") {
-      const callers = h.getCallers();
-      const frame =
-        framePool.length > 0
-          ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
-          : new NFrame(func, args, thisValue, site, callers);
-      h.setCallers(frame);
-      const prevRealmId = h.realmId;
-      let info = h.funcCallInfo[funcId] as CachedFuncCallInfo | undefined;
-      if (info === undefined) {
-        info = getFuncCallInfo(h.slots[funcId] as Value);
-        h.funcCallInfo[funcId] = info;
-      }
-      const funcRealmId = info.realmId;
-      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-      const envSize = h.environmentSize;
-      let result: Result;
-      if (info.isClassCtor) {
-        result = crossing(
-          "OrdinaryCallRun",
-          ["state", "n", "n", "n"],
-          [STATE, func, thisValue, args],
-        );
-      } else {
-        const closure = info.closure;
-        const priv = info.priv;
-        let context: NCtx;
-        let pooledCtx: NCtx | undefined;
-        if (info.isBare) {
-          const cachedCtx = info.bareCtx;
-          if (cachedCtx !== undefined && cachedCtx.func === func) {
-            context = cachedCtx;
-          } else {
-            context = new NCtx(closure, closure, priv, func, null);
-            info.bareCtx = context;
-          }
-        } else {
-          const mode = info.mode;
-          if (mode !== "strict" && mode !== "lexical") {
-            throw new TlaStepEngineFallback("a sloppy function's this");
-          }
-          const isStrictThis = mode === "strict";
-          const environment = h.allocFunctionEnvironment(
-            closure,
-            registers.constants.functionEnvironment,
-            isStrictThis,
-            isStrictThis ? thisValue : undefined,
-            func,
-          );
-          context =
-            ctxPool.length > 0
-              ? ctxPool.pop()!.reset(environment, environment, priv, func, null)
-              : new NCtx(environment, environment, priv, func, null);
-          pooledCtx = context;
-        }
-        const callArgs = Array.isArray(args) ? args : toList(args);
-        const bodyId = info.bodyId;
-        const cachedFrag = natives.calls[bodyId];
-        const runRes: Result =
-          cachedFrag !== undefined && cachedFrag !== null
-            ? cachedFrag.rep === "result"
-              ? (cachedFrag.run(
-                  HELPERS,
-                  cachedFrag.refs,
-                  STATE,
-                  func,
-                  context,
-                  callArgs,
-                  bodyId,
-                ) as NativeValue | typeof ABRUPT)
-              : toResult(
-                  cachedFrag.run(HELPERS, cachedFrag.refs, STATE, func, context, callArgs, bodyId),
-                )
-            : runCode(natives, bodyId, func, context, callArgs);
-        if (runRes !== ABRUPT) {
-          result = undefined;
-        } else {
-          const completion = registers.nativeHeap.completion;
-          result = completion.type === "return" ? completion.value : ABRUPT;
-        }
-        if (
-          pooledCtx !== undefined &&
-          result !== ABRUPT &&
-          registers.nativeHeap.envsHeld <= envSize &&
-          ctxPool.length < 128
-        ) {
-          pooledCtx.clear();
-          ctxPool.push(pooledCtx);
-        }
-      }
-      const afterHeap = registers.nativeHeap;
-      if (result === ABRUPT && afterHeap.completion.type === "tailcall") {
-        throw new TlaStepEngineFallback("a tail call");
-      }
-      if (!(afterHeap.envsHeld > envSize || afterHeap.environmentSize === envSize)) {
-        afterHeap.truncateEnvironments(envSize);
-      }
-      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-      afterHeap.setCallers(callers);
-      if (frame.tla === undefined && framePool.length < 128 && afterHeap.callers !== frame) {
-        frame.clear();
-        framePool.push(frame);
-      }
-      return result;
+    let bInfo = h.funcCallInfo[funcId] as CachedBuiltinCallInfo | undefined;
+    if (bInfo === undefined) {
+      bInfo = getBuiltinCallInfo(h.slots[funcId] as Value);
+      h.funcCallInfo[funcId] = bInfo;
     }
-    if (objectClass === "builtin") {
-      let bInfo = h.funcCallInfo[funcId] as CachedBuiltinCallInfo | undefined;
-      if (bInfo === undefined) {
-        bInfo = getBuiltinCallInfo(h.slots[funcId] as Value);
-        h.funcCallInfo[funcId] = bInfo;
-      }
-      const prevRealmId = h.realmId;
-      const funcRealmId = bInfo.realmId;
-      const fastLeafKind = bInfo.fastLeafKind;
-      if (
-        fastLeafKind !== 0 &&
-        isProgramCallBuiltin &&
-        Array.isArray(args) &&
-        !isHostValue(thisValue)
+    const prevRealmId = h.realmId;
+    const funcRealmId = bInfo.realmId;
+    const fastLeafKind = bInfo.fastLeafKind;
+    if (fastLeafKind !== 0 && isProgramCallBuiltin && !isHostValue(thisValue)) {
+      let argList: NativeValue[] | undefined;
+      let singlePushItem: NativeValue = undefined;
+      let hasSinglePushItem = false;
+      if (Array.isArray(args)) {
+        argList = args;
+      } else if (
+        typeof args === "object" &&
+        args !== null &&
+        "kind" in args &&
+        args.kind === "Function" &&
+        args.functionClass === "tuple"
       ) {
+        const tupleRange = args.range;
+        const tupleLen = tupleRange.length;
+        if (tupleLen === 0) {
+          argList = EMPTY_NATIVE_ARGS;
+        } else if (fastLeafKind === 5 && tupleLen === 1) {
+          singlePushItem = fromTla(tupleRange[0]);
+          hasSinglePushItem = true;
+        } else if (tupleLen === 1) {
+          argList = [fromTla(tupleRange[0])];
+        } else {
+          argList = toList(args);
+        }
+      }
+      if (argList !== undefined || hasSinglePushItem) {
         if (fastLeafKind === 4 || fastLeafKind === 5) {
           if (thisValue instanceof NObj) {
             const targetId = thisValue.id;
             if (h.getClass(targetId) === "array" && !h.isRandomKeyed[targetId]) {
               let hasHostArg = false;
-              for (let i = 0; i < args.length; i++) {
-                if (isHostValue(args[i])) {
-                  hasHostArg = true;
-                  break;
+              if (hasSinglePushItem) {
+                hasHostArg = isHostValue(singlePushItem);
+              } else {
+                const list = argList!;
+                for (let i = 0; i < list.length; i++) {
+                  if (isHostValue(list[i])) {
+                    hasHostArg = true;
+                    break;
+                  }
                 }
               }
               if (!hasHostArg) {
@@ -4223,7 +4155,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                       return last.value;
                     }
                   } else {
-                    const itemCount = args.length;
+                    const itemCount = hasSinglePushItem ? 1 : argList!.length;
                     const newLength = len + itemCount;
                     if (h.isExtensible(targetId) && newLength <= 0xfffffffe) {
                       if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
@@ -4250,12 +4182,14 @@ export const createNativePorts = (program: Program): NativePorts => {
                               h.getOwn(arrProtoId, k) === undefined &&
                               h.getOwn(objProtoId, k) === undefined
                             ) {
-                              h.putOwn(targetId, k, dataDesc(args[0], true, true, true));
+                              const pushVal = hasSinglePushItem ? singlePushItem : argList![0];
+                              h.putOwn(targetId, k, dataDesc(pushVal, true, true, true));
                               h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
                               if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
                               return newLength;
                             }
                           } else {
+                            const list = argList!;
                             let canDirect = true;
                             for (let i = 0; i < itemCount; i++) {
                               const k = String(len + i);
@@ -4272,7 +4206,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                                 h.putOwn(
                                   targetId,
                                   String(len + i),
-                                  dataDesc(args[i], true, true, true),
+                                  dataDesc(list[i], true, true, true),
                                 );
                               }
                               h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
@@ -4290,14 +4224,15 @@ export const createNativePorts = (program: Program): NativePorts => {
             }
           }
         } else {
+          const list = argList!;
           const canSkipFrame =
             fastLeafKind === 3 ||
             (thisValue instanceof NObj &&
               h.getClass(thisValue.id) === (fastLeafKind === 1 ? "map" : "set"));
           if (canSkipFrame) {
             let hasHostArg = false;
-            for (let i = 0; i < args.length; i++) {
-              if (isHostValue(args[i])) {
+            for (let i = 0; i < list.length; i++) {
+              if (isHostValue(list[i])) {
                 hasHostArg = true;
                 break;
               }
@@ -4312,7 +4247,16 @@ export const createNativePorts = (program: Program): NativePorts => {
               ) {
                 h.isWritten = true;
               }
-              const fastRes = runBuiltin(bInfo.builtin, bInfo.method, thisValue, args, undefined);
+              const fastRes =
+                fastLeafKind === 1 || fastLeafKind === 2
+                  ? runCollectionMethod(
+                      bInfo.builtin,
+                      bInfo.method,
+                      thisValue,
+                      list.length > 0 ? list[0] : undefined,
+                      list.length > 1 ? list[1] : undefined,
+                    )
+                  : runBuiltin(bInfo.builtin, bInfo.method, thisValue, list, undefined);
               if (fastRes !== NONE) {
                 if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
                 return fastRes;
@@ -4322,23 +4266,33 @@ export const createNativePorts = (program: Program): NativePorts => {
           }
         }
       }
-      const callers = h.getCallers();
-      const frame =
-        framePool.length > 0
-          ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
-          : new NFrame(func, args, thisValue, site, callers);
-      h.setCallers(frame);
-      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-      const result = callBuiltinWithInfo(frame, bInfo);
-      const afterHeap = heap();
-      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-      afterHeap.setCallers(callers);
-      if (frame.tla === undefined && framePool.length < 128 && afterHeap.callers !== frame) {
-        frame.clear();
-        framePool.push(frame);
-      }
-      return result;
     }
+    const callers = h.isCallersRead ? h.callers : h.getCallers();
+    const frame =
+      framePool.length > 0
+        ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
+        : new NFrame(func, args, thisValue, site, callers);
+    h.callers = frame;
+    h.isCallersRead = true;
+    if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+    const result = callBuiltinWithInfo(frame, bInfo);
+    const afterHeap = registers.nativeHeap;
+    if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+    afterHeap.callers = callers;
+    afterHeap.isCallersRead = true;
+    if (frame.tla === undefined && framePool.length < 128 && afterHeap.callers !== frame) {
+      frame.clear();
+      framePool.push(frame);
+    }
+    return result;
+  };
+  const callOtherObject = (
+    objectClass: string,
+    func: NObj,
+    thisValue: NativeValue,
+    args: NativeValue,
+    site: Value,
+  ): Result => {
     if (objectClass === "bound") {
       const slots = heap().getSlots(func.id);
       const target = fromTla(getFieldOf(slots, FIELDS.target));
@@ -4409,6 +4363,142 @@ export const createNativePorts = (program: Program): NativePorts => {
       ["state", "n", "n", "n", "raw"],
       [STATE, func, thisValue, args, site],
     );
+  };
+  const callObjectAt = (
+    func: NObj,
+    thisValue: NativeValue,
+    args: NativeValue,
+    site: Value,
+  ): Result => {
+    const h = registers.nativeHeap;
+    const funcId = func.id;
+    const objectClass =
+      h.objectValidEpoch[funcId] === h.objectEpoch ? h.objectClass[funcId]! : h.getClass(funcId);
+    if (objectClass === "function") {
+      const callers = h.isCallersRead ? h.callers : h.getCallers();
+      const frame =
+        framePool.length > 0
+          ? framePool.pop()!.reset(func, args, thisValue, site, callers, false)
+          : new NFrame(func, args, thisValue, site, callers);
+      h.callers = frame;
+      h.isCallersRead = true;
+      const prevRealmId = h.realmId;
+      let info = h.funcCallInfo[funcId] as CachedFuncCallInfo | undefined;
+      if (info === undefined) {
+        info = getFuncCallInfo(h.slots[funcId] as Value);
+        h.funcCallInfo[funcId] = info;
+      }
+      const funcRealmId = info.realmId;
+      if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+      const envSize = h.environmentSize;
+      let result: Result;
+      if (info.isClassCtor) {
+        result = crossing(
+          "OrdinaryCallRun",
+          ["state", "n", "n", "n"],
+          [STATE, func, thisValue, args],
+        );
+      } else {
+        const closure = info.closure;
+        const priv = info.priv;
+        let context: NCtx;
+        let pooledCtx: NCtx | undefined;
+        if (info.isBare) {
+          const cachedCtx = info.bareCtx;
+          if (cachedCtx !== undefined && cachedCtx.func === func) {
+            context = cachedCtx;
+          } else {
+            context = new NCtx(closure, closure, priv, func, null);
+            info.bareCtx = context;
+          }
+        } else {
+          const mode = info.mode;
+          if (mode !== "strict" && mode !== "lexical") {
+            throw new TlaStepEngineFallback("a sloppy function's this");
+          }
+          const isStrictThis = mode === "strict";
+          const environment = h.allocFunctionEnvironment(
+            closure,
+            registers.constants.functionEnvironment,
+            isStrictThis,
+            isStrictThis ? thisValue : undefined,
+            func,
+          );
+          context =
+            ctxPool.length > 0
+              ? ctxPool.pop()!.reset(environment, environment, priv, func, null)
+              : new NCtx(environment, environment, priv, func, null);
+          pooledCtx = context;
+        }
+        let callArgs: NativeValue[];
+        if (Array.isArray(args)) {
+          callArgs = args;
+        } else if (
+          typeof args === "object" &&
+          args !== null &&
+          "kind" in args &&
+          args.kind === "Function" &&
+          args.functionClass === "tuple" &&
+          args.range.length === 0
+        ) {
+          callArgs = EMPTY_NATIVE_ARGS;
+        } else {
+          callArgs = toList(args);
+        }
+        const bodyId = info.bodyId;
+        const cachedFrag = natives.calls[bodyId];
+        const runRes: Result =
+          cachedFrag !== undefined && cachedFrag !== null
+            ? cachedFrag.rep === "result"
+              ? (cachedFrag.run(
+                  HELPERS,
+                  cachedFrag.refs,
+                  STATE,
+                  func,
+                  context,
+                  callArgs,
+                  bodyId,
+                ) as NativeValue | typeof ABRUPT)
+              : toResult(
+                  cachedFrag.run(HELPERS, cachedFrag.refs, STATE, func, context, callArgs, bodyId),
+                )
+            : runCode(natives, bodyId, func, context, callArgs);
+        if (runRes !== ABRUPT) {
+          result = undefined;
+        } else {
+          const completion = registers.nativeHeap.completion;
+          result = completion.type === "return" ? completion.value : ABRUPT;
+        }
+        if (
+          pooledCtx !== undefined &&
+          result !== ABRUPT &&
+          registers.nativeHeap.envsHeld <= envSize &&
+          ctxPool.length < 128
+        ) {
+          pooledCtx.clear();
+          ctxPool.push(pooledCtx);
+        }
+      }
+      const afterHeap = registers.nativeHeap;
+      if (result === ABRUPT && afterHeap.completion.type === "tailcall") {
+        throw new TlaStepEngineFallback("a tail call");
+      }
+      if (afterHeap.environmentSize !== envSize && afterHeap.envsHeld <= envSize) {
+        afterHeap.truncateEnvironments(envSize);
+      }
+      if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+      afterHeap.callers = callers;
+      afterHeap.isCallersRead = true;
+      if (frame.tla === undefined && framePool.length < 128 && afterHeap.callers !== frame) {
+        frame.clear();
+        framePool.push(frame);
+      }
+      return result;
+    }
+    if (objectClass === "builtin") {
+      return callBuiltinObject(h, func, funcId, thisValue, args, site);
+    }
+    return callOtherObject(objectClass, func, thisValue, args, site);
   };
   const enterRealm = (id: Value) => {
     const h = heap();
@@ -7342,6 +7432,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return evaluated;
   };
+  registerProgramModuleNodeFast(program, getModuleNodeFast);
   const isFileInPrefix = (fileId: number): boolean => {
     const envDefs = program.context.environment.definitions;
     const dispatchDef = envDefs.get(moduleNodeKey);
@@ -9093,6 +9184,107 @@ export const createNativePorts = (program: Program): NativePorts => {
                 );
                 return heap().getRef(typedArrayId);
               }
+            }
+          }
+          return NONE;
+        }
+        if (
+          method === "from" &&
+          thisValue instanceof NObj &&
+          thisValue.id === intrinsic("Uint8Array").id &&
+          first instanceof NObj &&
+          heap().getClass(first.id) === "ordinary" &&
+          (second === undefined || isCallable(second))
+        ) {
+          let noIter = true;
+          for (let cur: NativeValue = first; cur instanceof NObj; cur = heap().getProto(cur.id)) {
+            if (heap().getClass(cur.id) !== "ordinary") {
+              noIter = false;
+              break;
+            }
+            const iterDesc = heap().getOwn(cur.id, iteratorSymbol);
+            if (iterDesc !== undefined) {
+              if (!isData(iterDesc) || (iterDesc.value !== undefined && iterDesc.value !== null)) {
+                noIter = false;
+              }
+              break;
+            }
+          }
+          if (noIter) {
+            const lenDesc = heap().getOwn(first.id, "length");
+            if (
+              lenDesc !== undefined &&
+              isData(lenDesc) &&
+              typeof lenDesc.value === "number" &&
+              Number.isInteger(lenDesc.value) &&
+              lenDesc.value >= 0 &&
+              lenDesc.value <= 4096
+            ) {
+              const len = lenDesc.value;
+              const constants = registers.constants;
+              const third = args.length > 2 ? args[2] : undefined;
+              const typedArrayId = heap().allocObject(
+                intrinsic("Uint8ArrayPrototype"),
+                "typedArray",
+                constants.makeTypedArraySlots([constants.undefinedValue, "Uint8Array", 0, 0, 0]),
+              );
+              const bufferId = heap().allocObject(
+                intrinsic("ArrayBufferPrototype"),
+                "arrayBuffer",
+                constants.makeArrayBufferSlots([
+                  getZeroBlock(len),
+                  false,
+                  false,
+                  false,
+                  constants.empty,
+                ]),
+              );
+              const bufferRef = heap().getRef(bufferId);
+              heap().setSlots(
+                typedArrayId,
+                constants.makeTypedArraySlots([toTla(bufferRef), "Uint8Array", len, 0, len]),
+              );
+              const bytes = new Uint8Array(len);
+              for (let i = 0; i < len; i++) {
+                const rawVal = checkFetched(getV(first, String(i), first));
+                if (rawVal === ABRUPT) return ABRUPT;
+                const elem =
+                  second !== undefined ? callFunction(second, third, [rawVal, i]) : rawVal;
+                if (elem === ABRUPT) return ABRUPT;
+                if (typeof elem === "number") {
+                  bytes[i] = Number.isFinite(elem) ? Math.trunc(elem) & 0xff : 0;
+                } else if (typeof elem === "string") {
+                  const n = Number(elem);
+                  bytes[i] = Number.isFinite(n) ? Math.trunc(n) & 0xff : 0;
+                } else if (typeof elem === "boolean") {
+                  bytes[i] = elem ? 1 : 0;
+                } else if (elem === null || elem === undefined) {
+                  bytes[i] = 0;
+                } else {
+                  throw new TlaStepEngineFallback("TypedArray.from non-primitive mapped value");
+                }
+              }
+              const pages: Value[] = [];
+              for (let offset = 0; offset < len; offset += DATA_BLOCK_PAGE_SIZE) {
+                const end = Math.min(offset + DATA_BLOCK_PAGE_SIZE, len);
+                const page = new Array<number>(end - offset);
+                for (let idx = offset; idx < end; idx++) page[idx - offset] = bytes[idx];
+                pages.push(createTuple(page));
+              }
+              heap().setSlots(
+                bufferId,
+                constants.makeArrayBufferSlots([
+                  constants.makeDataBlock([
+                    len,
+                    pages.length === 0 ? constants.emptyTuple : createTuple(pages),
+                  ]),
+                  false,
+                  false,
+                  false,
+                  constants.empty,
+                ]),
+              );
+              return heap().getRef(typedArrayId);
             }
           }
           return NONE;

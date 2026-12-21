@@ -1514,6 +1514,7 @@ export class NativeHeap {
   private objectProtoId = -1;
   private readonly immutablePropsCache = new WeakMap<FunctionValue, Map<NKey, NDesc | null>>();
   private readonly immutableCompletePropsCache = new WeakMap<FunctionValue, NamedBucket>();
+  private readonly immutableKeysCache = new WeakMap<FunctionValue, HeapKey[]>();
   private readonly immutableBindingsCache = new WeakMap<
     FunctionValue,
     Map<string, NBinding | null>
@@ -2671,18 +2672,33 @@ export class NativeHeap {
       this.keys[id] = this.keys[id]?.slice();
       return copy;
     }
-    const written = new Map<HeapKey, NDesc>();
     const source = this.propsTla[id];
     if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
-    const props = lookup(source, NAMED);
+    const props =
+      source.domain.length > 0 && source.domain[0] === NAMED
+        ? source.range[0]
+        : lookup(source, NAMED);
+    let written: Map<HeapKey, NDesc>;
     if (props !== undefined) {
       if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
-      for (let index = 0; index < props.domain.length; index++) {
-        written.set(
-          this.getOwnedHeapKey(props.domain[index]),
-          descriptorFromTla(props.range[index]),
-        );
+      const cached = !this.isRandomKeyed[id]
+        ? this.immutableCompletePropsCache.get(props)
+        : undefined;
+      if (cached !== undefined) {
+        written = new Map(cached);
+      } else {
+        written = new Map<HeapKey, NDesc>();
+        const domain = props.domain;
+        const range = props.range;
+        for (let index = 0; index < domain.length; index++) {
+          written.set(this.getOwnedHeapKey(domain[index]), descriptorFromTla(range[index]));
+        }
+        if (!this.isRandomKeyed[id] && domain.length <= 256) {
+          this.immutableCompletePropsCache.set(props, new Map(written));
+        }
       }
+    } else {
+      written = new Map<HeapKey, NDesc>();
     }
     this.namedBuckets[id] = written;
     this.keys[id] = this.keys[id]?.slice();
@@ -2774,6 +2790,20 @@ export class NativeHeap {
       const keysTla = this.keysTla[id];
       if (keysTla === registers.constants.emptyTuple) {
         keys = [];
+      } else if (isFunctionValue(keysTla) && !this.isRandomKeyed[id]) {
+        const cached = this.immutableKeysCache.get(keysTla);
+        if (cached !== undefined) {
+          keys = cached.slice();
+        } else {
+          const list = keysTla.range;
+          const decoded: HeapKey[] = [];
+          decoded.length = list.length;
+          for (let index = 0; index < list.length; index++) {
+            decoded[index] = this.getOwnedHeapKey(list[index]);
+          }
+          this.immutableKeysCache.set(keysTla, decoded);
+          keys = decoded.slice();
+        }
       } else {
         const list = getList(keysTla);
         keys = [];
