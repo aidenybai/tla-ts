@@ -52,7 +52,11 @@ const TEST_GROUPS: TestGroup[] = [
   {
     task: "test js-tla",
     environment: "JS_TLA_WORKERS=4 ",
-    files: ["tests/unit/typescript-js-tla.test.ts", "tests/unit/step-engine-strings.test.ts"],
+    files: [
+      "tests/unit/typescript-js-tla.test.ts",
+      "tests/unit/step-engine-strings.test.ts",
+      "tests/unit/typescript-react-events.test.ts",
+    ],
   },
   {
     task: "test react",
@@ -61,7 +65,6 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react.test.ts",
       "tests/unit/typescript-react-components.test.ts",
       "tests/unit/typescript-react-dom.test.ts",
-      "tests/unit/typescript-react-events.test.ts",
       "tests/unit/typescript-react-hooks.test.ts",
       "tests/unit/typescript-react-props.test.ts",
       "tests/unit/typescript-react-trees.test.ts",
