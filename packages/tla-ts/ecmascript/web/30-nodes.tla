@@ -45,9 +45,23 @@ WebNewNode(s, interface, doc, slots) == WebAlloc(s, interface, WebNodeStart(doc)
 WebNewText(s, doc, data) == WebNewNode(s, "Text", doc, [data |-> data])
 WebElementInterface(ns, local) ==
   CASE ns = WebHtmlNamespace -> WebHtmlInterface(local)
-    [] ns \in {SV("http://www.w3.org/2000/svg"), SV("http://www.w3.org/1998/Math/MathML")} -> WebStopWhere("an SVG or MathML element")
+    [] ns = HtmlNamespaces.svg -> WebSvgInterface(local)
+    [] ns = HtmlNamespaces.math -> "MathMLElement"
     [] OTHER -> "Element"
 WebNewElement(s, doc, ns, prefix, local) ==
+  LET element == WebNewPlainElement(s, doc, ns, prefix, local) IN
+  IF ns # WebHtmlNamespace \/ local # N("template") THEN element ELSE
+  LET inert == WebInertDocument(element.s, doc)
+      content == WebNewNode(inert.s, "DocumentFragment", inert.v, [host |-> element.v])
+  IN [s |-> SetSlots(content.s, element.v, [content |-> content.v]), v |-> element.v]
+\* The appropriate template contents owner document (HTML §4.12.3).
+WebInertDocument(s, doc) ==
+  LET slots == O(s, doc).slots
+      type == slots.type
+      made == WebNewDocument(s, IF type = "html" THEN "Document" ELSE "XMLDocument", type, slots.contentType, N("about:blank"))
+  IN IF "inert" \in DOMAIN slots THEN [s |-> s, v |-> slots.inert]
+     ELSE [s |-> SetSlots(SetSlots(made.s, made.v, [inert |-> made.v]), doc, [inert |-> made.v]), v |-> made.v]
+WebNewPlainElement(s, doc, ns, prefix, local) ==
   WebNewNode(IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
              ELSE IF local = N("base") THEN SetWebState(s, [hasBase |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
              [ns |-> ns, prefix |-> prefix, local |-> local,
@@ -71,6 +85,9 @@ WebAfter(s, node, root) ==
 WebInclusiveDescendants(s, root) == WebDescendantsFrom(s, root, root, <<>>)
 WebDescendantsFrom(s, node, root, acc) ==
   IF node = Null THEN acc ELSE WebDescendantsFrom(s, WebFollowing(s, node, root), root, Append(acc, node))
+WebIsHostIncludingAncestor(s, ancestor, node) ==
+  IF node = Null THEN FALSE ELSE
+  node = ancestor \/ LET parent == O(s, node).slots.parent IN WebIsHostIncludingAncestor(s, ancestor, IF parent = Null THEN WebLink(s, node, "host") ELSE parent)
 WebIsInclusiveAncestor(s, ancestor, node) ==
   IF node = Null THEN FALSE ELSE node = ancestor \/ WebIsInclusiveAncestor(s, ancestor, O(s, node).slots.parent)
 WebIsConnected(s, node) == WebIs(s, WebRoot(s, WebRootHost(s, node)), "Document")
@@ -85,7 +102,7 @@ WebEnsureInsert(s, node, parent, child, excluded) ==
       HasElement == WebHasChild(s, parent, "Element", excluded)
       isFragment == WebIs(s, node, "DocumentFragment")
   IN CASE ~WebIs(s, parent, "Document") /\ ~WebIs(s, parent, "DocumentFragment") /\ ~WebIs(s, parent, "Element") -> Bad
-       [] WebIsInclusiveAncestor(s, node, parent) -> Bad
+       [] WebIsHostIncludingAncestor(s, node, parent) -> Bad
        [] child # Null /\ O(s, child).slots.parent # parent -> WebThrow(s, "NotFoundError")
        [] ~isFragment /\ ~WebIs(s, node, "DocumentType") /\ ~WebIs(s, node, "Element") /\ ~WebIs(s, node, "CharacterData") -> Bad
        [] ~WebIs(s, parent, "Document") -> IF WebIs(s, node, "DocumentType") THEN Bad ELSE Good
@@ -126,7 +143,13 @@ WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
   ELSE LET s1 == SetSlots(s, Head(nodes), [doc |-> doc])
            attrs == IF WebIs(s1, Head(nodes), "Element") THEN SelectSeq(O(s1, Head(nodes)).slots.attrs, LAMBDA attr : attr.node # Null) ELSE <<>>
-       IN WebSetDocuments(WebSetAttrDocuments(s1, attrs, doc), Tail(nodes), doc)
+       IN WebSetDocuments(WebAdoptContent(WebSetAttrDocuments(s1, attrs, doc), Head(nodes), doc), Tail(nodes), doc)
+\* A template's adopting steps (HTML §4.12.3).
+WebAdoptContent(s, node, doc) ==
+  IF ~WebIsHtml(s, node, {N("template")}) THEN s ELSE
+  LET inert == WebInertDocument(s, doc)
+      content == O(s, node).slots.content
+  IN WebSetDocuments(inert.s, WebInclusiveDescendants(inert.s, content), inert.v)
 WebSetAttrDocuments(s, attrs, doc) ==
   IF attrs = <<>> THEN s ELSE WebSetAttrDocuments(SetSlots(s, Head(attrs).node, [doc |-> doc]), Tail(attrs), doc)
 WebAdopt(s, node, doc) ==
@@ -147,6 +170,7 @@ WebLoaders ==
 WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("href"), N("data"), N("http-equiv")}
 WebIsLoading(s, node) ==
   /\ WebIsHtml(s, node, WebLoaders)
+  /\ O(s, node).slots.doc = WebState(s).document
   /\ LET slots == O(s, node).slots IN
      \/ slots.local \in {N("iframe"), N("frame")}
      \/ slots.local = N("style") /\ slots.first # Null
@@ -154,7 +178,10 @@ WebIsLoading(s, node) ==
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
   ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
-  ELSE IF WebIsHtml(s, Head(nodes), {N("script")}) /\ (O(s, Head(nodes)).slots.first # Null \/ O(s, Head(nodes)).slots.attrs # <<>>)
+  ELSE IF /\ WebIsHtml(s, Head(nodes), {N("script")})
+          /\ O(s, Head(nodes)).slots.doc = WebState(s).document
+          /\ "isStarted" \notin DOMAIN O(s, Head(nodes)).slots
+          /\ (O(s, Head(nodes)).slots.first # Null \/ O(s, Head(nodes)).slots.attrs # <<>>)
   THEN WebStopWhere("a script element that enters a document")
   ELSE WebConnect(s, Tail(nodes))
 
@@ -278,20 +305,23 @@ Node_compareDocumentPosition(s, this, a) ==
 WebCloneOne(s, node, doc) ==
   LET slots == O(s, node).slots IN
   IF WebIs(s, node, "Document") THEN WebNewDocument(s, slots.iface, slots.type, slots.contentType, slots.url)
+  ELSE IF WebIs(s, node, "Element")
+  THEN LET element == WebNewElement(s, doc, slots.ns, slots.prefix, slots.local)
+       IN [s |-> HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1), v |-> element.v]
   ELSE WebNewNode(s, slots.iface, doc,
-         CASE WebIs(s, node, "Element") ->
-                [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name,
-                 attrs |-> [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]]]
-           [] WebIs(s, node, "Attr") ->
+         CASE WebIs(s, node, "Attr") ->
                 [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name, value |-> WebAttrValue(s, node), element |-> Null]
            [] WebIs(s, node, "DocumentType") -> [name |-> slots.name, publicId |-> slots.publicId, systemId |-> slots.systemId]
            [] WebIs(s, node, "ProcessingInstruction") -> [piTarget |-> slots.piTarget, data |-> slots.data]
            [] WebIs(s, node, "CharacterData") -> [data |-> slots.data]
            [] OTHER -> <<>>)
 WebClone(s, node, doc, isDeep, parent) ==
-  IF WebIsHtml(s, node, {N("input"), N("script"), N("template"), N("select"), N("textarea")}) THEN WebStopWhere("a form control's, script's or template's clone") ELSE
+  IF WebIsHtml(s, node, {N("input"), N("script"), N("select"), N("textarea")}) THEN WebStopWhere("a form control's or script's clone") ELSE
   LET copy == WebCloneOne(s, node, doc)
-      s1 == IF parent = Null THEN copy.s ELSE WebInsert(copy.s, copy.v, parent, Null)
+      started == IF ~isDeep \/ ~WebIsHtml(s, node, {N("template")}) THEN copy.s ELSE
+                 LET content == O(copy.s, copy.v).slots.content
+                 IN WebCloneEach(copy.s, WebChildren(s, O(s, node).slots.content), O(copy.s, content).slots.doc, content)
+      s1 == IF parent = Null THEN started ELSE WebInsert(started, copy.v, parent, Null)
   IN [s |-> IF isDeep THEN WebCloneEach(s1, WebChildren(s1, node), IF WebIs(s1, node, "Document") THEN copy.v ELSE doc, copy.v) ELSE s1, v |-> copy.v]
 WebCloneEach(s, nodes, doc, parent) ==
   IF nodes = <<>> THEN s ELSE WebCloneEach(WebClone(s, Head(nodes), doc, TRUE, parent).s, Tail(nodes), doc, parent)

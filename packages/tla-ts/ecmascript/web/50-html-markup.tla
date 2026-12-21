@@ -1,0 +1,118 @@
+\* HTML in the DOM's APIs (HTML §8.5 and §13.3).
+\* Parses a string as the content of a target, an element or a DocumentFragment that has a host, and
+\* returns the new state and a DocumentFragment (HTML §13.4). Its scripts don't run.
+HtmlTokenizerState(entry, isScripted) ==
+  CASE entry.tag \in {"title", "textarea"} -> "rcdata"
+    [] entry.tag \in {"style", "xmp", "iframe", "noembed", "noframes"} -> "rawtext"
+    [] entry.tag = "script" -> "script"
+    [] entry.tag = "noscript" /\ isScripted -> "rawtext"
+    [] entry.tag = "plaintext" -> "plaintext"
+    [] OTHER -> "data"
+HtmlFormOf(s, node) == IF node = Null \/ WebIsHtml(s, node, {N("form")}) THEN node ELSE HtmlFormOf(s, WebLink(s, node, "parent"))
+HtmlNamespaceName(ns) ==
+  CASE ns = HtmlNamespaces.html -> "html" [] ns = HtmlNamespaces.svg -> "svg" [] ns = HtmlNamespaces.math -> "math" [] OTHER -> "other"
+HtmlParseFragment(s, target, markup) ==
+  LET element == IF WebIs(s, target, "Element") THEN target ELSE WebLink(s, target, "host")
+      slots == O(s, element).slots
+      ns == HtmlNamespaceName(slots.ns)
+      entry == HtmlEntry(element, ns, slots.local, HtmlIsPoint([name |-> slots.local, attrs |-> slots.attrs], ns))
+      isScripted == slots.doc = WebState(s).document
+      doc == WebNewDocument(s, "Document", "html", N("text/html"), N("about:blank"))
+      root == WebNewElement(SetSlots(doc.s, doc.v, [mode |-> O(s, slots.doc).slots.mode]), doc.v, WebHtmlNamespace, Null, N("html"))
+      fragment == WebNewNode(WebInsert(root.s, root.v, doc.v, Null), "DocumentFragment", slots.doc, <<>>)
+      h == [HtmlNewParser(fragment.s, doc.v, markup) EXCEPT
+              !.context = entry, !.target = fragment.v, !.isScripted = isScripted, !.state = HtmlTokenizerState(entry, isScripted),
+              !.stack = <<HtmlEntry(root.v, "html", N("html"), FALSE)>>, !.templates = IF entry.tag = "template" THEN <<"in template">> ELSE <<>>,
+              !.form = HtmlFormOf(s, element)]
+      parsed == HtmlParse(HtmlReset(h))
+  IN [s |-> HtmlStartScripts(parsed.s, WebInclusiveDescendants(parsed.s, fragment.v)), v |-> fragment.v]
+\* Marks the scripts among some nodes as already started, so that they never run.
+HtmlStartScripts(s, nodes) ==
+  IF nodes = <<>> THEN s
+  ELSE HtmlStartScripts(CASE WebIsHtml(s, Head(nodes), {N("script")}) -> SetSlots(s, Head(nodes), [isStarted |-> TRUE])
+                          [] WebIsHtml(s, Head(nodes), {N("template")}) -> HtmlStartScripts(s, WebInclusiveDescendants(s, O(s, Head(nodes)).slots.content))
+                          [] OTHER -> s, Tail(nodes))
+WebIsScript(s, node) == O(s, node).slots.local = N("script") /\ O(s, node).slots.ns \in {HtmlNamespaces.html, HtmlNamespaces.svg}
+HtmlMarkup(v) == IF IsObject(v) THEN WebStopWhere("a trusted type") ELSE WebUnits(v)
+HtmlFragment(s, target, v) ==
+  IF ~WebIsHtmlDocument(s, O(s, target).slots.doc) THEN WebStopWhere("an XML fragment") ELSE HtmlParseFragment(s, target, HtmlMarkup(v))
+
+\* Serializes a node's children (§13.3).
+HtmlVoid ==
+  {N("area"), N("base"), N("basefont"), N("bgsound"), N("br"), N("col"), N("embed"), N("frame"), N("hr"), N("img"), N("input"), N("keygen"),
+   N("link"), N("meta"), N("param"), N("source"), N("track"), N("wbr")}
+HtmlLiteral == {N("style"), N("script"), N("xmp"), N("iframe"), N("noembed"), N("noframes"), N("plaintext")}
+HtmlEscape(units, isAttribute) ==
+  LET escaped == {38, 60, 62, 160} \cup (IF isAttribute THEN {34} ELSE {}) IN
+  IF \A i \in DOMAIN units : units[i] \notin escaped THEN units
+  ELSE ConcatMap(units, LAMBDA c : CASE c = 38 -> N("&amp;")
+                                     [] c = 160 -> N("&nbsp;")
+                                     [] c = 34 /\ isAttribute -> N("&quot;")
+                                     [] c = 60 -> N("&lt;")
+                                     [] c = 62 -> N("&gt;")
+                                     [] OTHER -> <<c>>)
+HtmlAttributeName(attr) ==
+  CASE attr.ns = Null -> attr.local
+    [] attr.ns = WebXmlNamespace -> N("xml:") \o attr.local
+    [] attr.ns = WebXmlnsNamespace -> IF attr.local = N("xmlns") THEN attr.local ELSE N("xmlns:") \o attr.local
+    [] attr.ns = HtmlXlink -> N("xlink:") \o attr.local
+    [] OTHER -> attr.name
+HtmlIsVoid(s, node) == WebIsHtml(s, node, HtmlVoid)
+HtmlSerializeText(s, node) ==
+  LET slots == O(s, node).slots
+      parent == slots.parent
+  IN IF parent # Null /\ (WebIsHtml(s, parent, HtmlLiteral) \/ (WebIsHtml(s, parent, {N("noscript")}) /\ slots.doc = WebState(s).document)) THEN slots.data
+     ELSE HtmlEscape(slots.data, FALSE)
+HtmlSerializeOne(s, node) ==
+  LET slots == O(s, node).slots
+      name == IF slots.ns \in {HtmlNamespaces.html, HtmlNamespaces.svg, HtmlNamespaces.math} THEN slots.local ELSE slots.name
+      attributes == ConcatMap(slots.attrs, LAMBDA attr : <<32>> \o HtmlAttributeName(attr) \o <<61, 34>> \o HtmlEscape(attr.value, TRUE) \o <<34>>)
+      start == <<60>> \o name \o attributes \o <<62>>
+  IN CASE WebIs(s, node, "Element") -> IF HtmlIsVoid(s, node) THEN start ELSE start \o HtmlSerialize(s, node) \o <<60, 47>> \o name \o <<62>>
+       [] WebIs(s, node, "Text") -> HtmlSerializeText(s, node)
+       [] WebIs(s, node, "Comment") -> N("<!--") \o slots.data \o N("-->")
+       [] WebIs(s, node, "ProcessingInstruction") -> N("<?") \o slots.piTarget \o <<32>> \o slots.data \o N("?>")
+       [] OTHER -> N("<!DOCTYPE ") \o slots.name \o <<62>>
+HtmlSerialize(s, node) ==
+  IF HtmlIsVoid(s, node) THEN <<>>
+  ELSE ConcatMap(WebChildren(s, IF WebIsHtml(s, node, {N("template")}) THEN O(s, node).slots.content ELSE node), LAMBDA child : HtmlSerializeOne(s, child))
+HtmlSerialized(s, this, units) == IF WebIsHtmlDocument(s, O(s, this).slots.doc) THEN Ok(s, Str(units)) ELSE WebStopWhere("a node's XML")
+
+Element_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, this))
+ShadowRoot_get_innerHTML(s, this) == HtmlSerialized(s, this, HtmlSerialize(s, this))
+Element_get_outerHTML(s, this) == HtmlSerialized(s, this, HtmlSerializeOne(s, this))
+Element_set_innerHTML(s, this, v) ==
+  LET target == IF WebIsHtml(s, this, {N("template")}) THEN O(s, this).slots.content ELSE this
+      fragment == HtmlFragment(s, this, v)
+  IN Ok(WebReplaceAll(fragment.s, fragment.v, target), Undefined)
+ShadowRoot_set_innerHTML(s, this, v) == LET fragment == HtmlFragment(s, this, v) IN Ok(WebReplaceAll(fragment.s, fragment.v, this), Undefined)
+HtmlBodyFor(s, node) == WebNewElement(s, O(s, node).slots.doc, WebHtmlNamespace, Null, N("body"))
+Element_set_outerHTML(s, this, v) ==
+  LET parent == WebLink(s, this, "parent")
+      isFragment == WebIs(s, parent, "DocumentFragment")
+      body == HtmlBodyFor(s, this)
+      fragment == IF isFragment THEN HtmlFragment(body.s, body.v, v) ELSE HtmlFragment(s, parent, v)
+  IN CASE parent = Null -> Ok(s, Undefined)
+       [] WebIs(s, parent, "Document") -> WebThrow(s, "NoModificationAllowedError")
+       [] OTHER -> WebDone(Node_replaceChild(fragment.s, parent, <<fragment.v, this>>))
+Element_insertAdjacentHTML(s, this, a) ==
+  LET where == WebLower(a[1].value)
+      isOutside == where \in {N("beforebegin"), N("afterend")}
+      context == IF isOutside THEN WebLink(s, this, "parent") ELSE this
+      needsBody == ~WebIs(s, context, "Element") \/ (WebIsHtmlDocument(s, O(s, context).slots.doc) /\ WebIsHtml(s, context, {N("html")}))
+      body == HtmlBodyFor(s, this)
+      fragment == IF needsBody THEN HtmlFragment(body.s, body.v, a[2]) ELSE HtmlFragment(s, context, a[2])
+      child == CASE where = N("beforebegin") -> this
+                 [] where = N("afterbegin") -> WebLink(fragment.s, this, "first")
+                 [] where = N("beforeend") -> Null
+                 [] OTHER -> WebLink(fragment.s, this, "next")
+  IN CASE where \notin {N("beforebegin"), N("afterbegin"), N("beforeend"), N("afterend")} -> WebThrow(s, "SyntaxError")
+       [] isOutside /\ (context = Null \/ WebIs(s, context, "Document")) -> WebThrow(s, "NoModificationAllowedError")
+       [] OTHER -> WebDone(WebPreInsert(fragment.s, fragment.v, context, child))
+HTMLTemplateElement_get_content(s, this) == Ok(s, O(s, this).slots.content)
+
+DOMParser_new(s, this, a) == Ok(s, this)
+DOMParser_parseFromString(s, this, a) ==
+  LET doc == WebNewDocument(s, "Document", "html", N("text/html"), O(s, WebState(s).document).slots.url)
+      parsed == HtmlParse(HtmlNewParser(doc.s, doc.v, HtmlMarkup(a[1])))
+  IN IF a[2].value # N("text/html") THEN WebStopWhere("a parser of XML") ELSE Ok(HtmlStartScripts(parsed.s, WebInclusiveDescendants(parsed.s, doc.v)), doc.v)

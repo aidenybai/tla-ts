@@ -1,6 +1,6 @@
 import { fork } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, extname, join, relative } from "node:path";
+import { basename, dirname, extname, join, relative } from "node:path";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import { compileToJsTla, type PageScript } from "../src/typescript/spec/compile";
@@ -97,8 +97,44 @@ const readResources = (id: string, source: string) => {
   });
 };
 
+const TREE_TESTS = "html/syntax/parsing/resources";
+
+// The page's own parser runs scripts, which these files and tests need.
+const isTreeTest = (id: string) =>
+  id.startsWith(`${TREE_TESTS}/`) && id.endsWith(".dat") && !basename(id).startsWith("scripted_");
+
+const getTreeScript = (id: string) => {
+  const { source } = readScript(`${TREE_TESTS}/test.js`);
+  const getSource = (start: string, end: string) =>
+    source.slice(source.indexOf(start), source.indexOf(end));
+  return `
+${getSource("const NAMESPACES", "// Per-flavor runners.")}
+${getSource("function parseDat", "function printDiff").replace("scriptOff:", 'scriptOn: "script-on" in c, scriptOff:')}
+const getActual = (testCase) => {
+  if (testCase.fragment === undefined) {
+    return serializeTree(new DOMParser().parseFromString(testCase.data, "text/html"));
+  }
+  const owner = testCase.scriptOff ? document.implementation.createHTMLDocument("") : document;
+  const [prefix, local] = testCase.fragment.split(" ");
+  const container = local === undefined
+    ? owner.createElement(prefix)
+    : owner.createElementNS(NAMESPACES[prefix], prefix + ":" + local);
+  container.innerHTML = testCase.data;
+  return serializeTree(prefix === "template" ? container.content : container)
+    .replace(/^.*/, "#document");
+};
+for (const testCase of parseDat(${JSON.stringify(readScript(id).source)})) {
+  if (testCase.fragment === undefined && testCase.scriptOn) continue;
+  test(() => {
+    assert_equals(getActual(testCase), "#document\\n" + testCase.document);
+  }, JSON.stringify(testCase.data) + (testCase.fragment === undefined ? "" : " in " + testCase.fragment));
+}
+`;
+};
+
 const getPage = (id: string) => {
-  const test = readScript(id);
+  const script = readScript(id);
+  const test = isTreeTest(id) ? { ...script, source: getTreeScript(id) } : script;
   const url = `${ORIGIN}/${id.replace(/\.js$/, ".html")}`;
   return {
     url,
@@ -251,7 +287,7 @@ if (process.argv.includes("--worker")) {
     .map((path) => relative(root, path))
     .filter(
       (id) =>
-        /\.(?:any|window)\.js$/.test(id) &&
+        (/\.(?:any|window)\.js$/.test(id) || isTreeTest(id)) &&
         !/[./]tentative[./]/.test(id) &&
         (prefixes.length === 0 || prefixes.some((prefix) => id.startsWith(prefix))) &&
         isInWindow(id),

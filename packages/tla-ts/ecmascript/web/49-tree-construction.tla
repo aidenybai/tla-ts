@@ -1,0 +1,717 @@
+\* Tree construction (HTML §13.2.6). A parser h holds the state s and the parser's own: its input in,
+\* the place pos in it, the tokenizer's state and last start tag, the insertion mode and the one to
+\* return to, the stack of open elements, whose last is the current node, the list of active
+\* formatting elements, the template insertion modes, and the element pointers. An open element is
+\* [el, ns, name, tag, isPoint], whose tag is its name as a string where a rule names it, after "svg"
+\* or "math" in those namespaces, and isPoint is whether it is an HTML integration point.
+HtmlTagList ==
+  <<
+    <<N("a"), "a">>, <<N("address"), "address">>, <<N("applet"), "applet">>, <<N("area"), "area">>, <<N("article"), "article">>,
+    <<N("aside"), "aside">>, <<N("b"), "b">>, <<N("base"), "base">>, <<N("basefont"), "basefont">>, <<N("bgsound"), "bgsound">>,
+    <<N("big"), "big">>, <<N("blockquote"), "blockquote">>, <<N("body"), "body">>, <<N("br"), "br">>, <<N("button"), "button">>,
+    <<N("caption"), "caption">>, <<N("center"), "center">>, <<N("code"), "code">>, <<N("col"), "col">>, <<N("colgroup"), "colgroup">>,
+    <<N("dd"), "dd">>, <<N("details"), "details">>, <<N("dialog"), "dialog">>, <<N("dir"), "dir">>, <<N("div"), "div">>, <<N("dl"), "dl">>,
+    <<N("dt"), "dt">>, <<N("em"), "em">>, <<N("embed"), "embed">>, <<N("fieldset"), "fieldset">>, <<N("figcaption"), "figcaption">>,
+    <<N("figure"), "figure">>, <<N("font"), "font">>, <<N("footer"), "footer">>, <<N("form"), "form">>, <<N("frame"), "frame">>,
+    <<N("frameset"), "frameset">>, <<N("h1"), "h1">>, <<N("h2"), "h2">>, <<N("h3"), "h3">>, <<N("h4"), "h4">>, <<N("h5"), "h5">>,
+    <<N("h6"), "h6">>, <<N("head"), "head">>, <<N("header"), "header">>, <<N("hgroup"), "hgroup">>, <<N("hr"), "hr">>, <<N("html"), "html">>,
+    <<N("i"), "i">>, <<N("iframe"), "iframe">>, <<N("image"), "image">>, <<N("img"), "img">>, <<N("input"), "input">>,
+    <<N("keygen"), "keygen">>, <<N("li"), "li">>, <<N("link"), "link">>, <<N("listing"), "listing">>, <<N("main"), "main">>,
+    <<N("malignmark"), "malignmark">>, <<N("marquee"), "marquee">>, <<N("math"), "math">>, <<N("menu"), "menu">>, <<N("meta"), "meta">>,
+    <<N("mglyph"), "mglyph">>, <<N("nav"), "nav">>, <<N("nobr"), "nobr">>, <<N("noembed"), "noembed">>, <<N("noframes"), "noframes">>,
+    <<N("noscript"), "noscript">>, <<N("object"), "object">>, <<N("ol"), "ol">>, <<N("optgroup"), "optgroup">>, <<N("option"), "option">>,
+    <<N("p"), "p">>, <<N("param"), "param">>, <<N("plaintext"), "plaintext">>, <<N("pre"), "pre">>, <<N("rb"), "rb">>, <<N("rp"), "rp">>,
+    <<N("rt"), "rt">>, <<N("rtc"), "rtc">>, <<N("ruby"), "ruby">>, <<N("s"), "s">>, <<N("script"), "script">>, <<N("search"), "search">>,
+    <<N("section"), "section">>, <<N("select"), "select">>, <<N("small"), "small">>, <<N("source"), "source">>, <<N("span"), "span">>,
+    <<N("strike"), "strike">>, <<N("strong"), "strong">>, <<N("style"), "style">>, <<N("sub"), "sub">>, <<N("summary"), "summary">>,
+    <<N("sup"), "sup">>, <<N("svg"), "svg">>, <<N("table"), "table">>, <<N("tbody"), "tbody">>, <<N("td"), "td">>,
+    <<N("template"), "template">>, <<N("textarea"), "textarea">>, <<N("tfoot"), "tfoot">>, <<N("th"), "th">>, <<N("thead"), "thead">>,
+    <<N("title"), "title">>, <<N("tr"), "tr">>, <<N("track"), "track">>, <<N("tt"), "tt">>, <<N("u"), "u">>, <<N("ul"), "ul">>,
+    <<N("var"), "var">>, <<N("wbr"), "wbr">>, <<N("xmp"), "xmp">>
+  >>
+HtmlTags == HtmlTable(HtmlTagList, 1, Len(HtmlTagList))
+HtmlSvgTagList ==
+  <<
+    N("altGlyph"), N("altGlyphDef"), N("altGlyphItem"), N("animateColor"), N("animateMotion"), N("animateTransform"), N("clipPath"),
+    N("feBlend"), N("feColorMatrix"), N("feComponentTransfer"), N("feComposite"), N("feConvolveMatrix"), N("feDiffuseLighting"),
+    N("feDisplacementMap"), N("feDistantLight"), N("feDropShadow"), N("feFlood"), N("feFuncA"), N("feFuncB"), N("feFuncG"), N("feFuncR"),
+    N("feGaussianBlur"), N("feImage"), N("feMerge"), N("feMergeNode"), N("feMorphology"), N("feOffset"), N("fePointLight"),
+    N("feSpecularLighting"), N("feSpotLight"), N("feTile"), N("feTurbulence"), N("foreignObject"), N("glyphRef"), N("linearGradient"),
+    N("radialGradient"), N("textPath")
+  >>
+HtmlSvgAttributeList ==
+  <<
+    N("attributeName"), N("attributeType"), N("baseFrequency"), N("baseProfile"), N("calcMode"), N("clipPathUnits"), N("diffuseConstant"),
+    N("edgeMode"), N("filterUnits"), N("glyphRef"), N("gradientTransform"), N("gradientUnits"), N("kernelMatrix"), N("kernelUnitLength"),
+    N("keyPoints"), N("keySplines"), N("keyTimes"), N("lengthAdjust"), N("limitingConeAngle"), N("markerHeight"), N("markerUnits"),
+    N("markerWidth"), N("maskContentUnits"), N("maskUnits"), N("numOctaves"), N("pathLength"), N("patternContentUnits"), N("patternTransform"),
+    N("patternUnits"), N("pointsAtX"), N("pointsAtY"), N("pointsAtZ"), N("preserveAlpha"), N("preserveAspectRatio"), N("primitiveUnits"),
+    N("refX"), N("refY"), N("repeatCount"), N("repeatDur"), N("requiredExtensions"), N("requiredFeatures"), N("specularConstant"),
+    N("specularExponent"), N("spreadMethod"), N("startOffset"), N("stdDeviation"), N("stitchTiles"), N("surfaceScale"), N("systemLanguage"),
+    N("tableValues"), N("targetX"), N("targetY"), N("textLength"), N("viewBox"), N("viewTarget"), N("xChannelSelector"), N("yChannelSelector"),
+    N("zoomAndPan")
+  >>
+\* The function from each of some names in lowercase to the name.
+HtmlCases(names) == LET pairs == [i \in DOMAIN names |-> <<WebLower(names[i]), names[i]>>] IN HtmlTable(pairs, 1, Len(pairs))
+HtmlSvgTags == HtmlCases(HtmlSvgTagList)
+HtmlSvgAttributes == HtmlCases(HtmlSvgAttributeList)
+HtmlNamespaces == [html |-> WebHtmlNamespace, svg |-> SV("http://www.w3.org/2000/svg"), math |-> SV("http://www.w3.org/1998/Math/MathML")]
+HtmlXlink == SV("http://www.w3.org/1999/xlink")
+HtmlForeignAttributes ==
+  [name \in {N("xlink:actuate"), N("xlink:arcrole"), N("xlink:href"), N("xlink:role"), N("xlink:show"), N("xlink:title"), N("xlink:type")} |->
+     WebAttr(HtmlXlink, SV("xlink"), SubSeq(name, 7, Len(name)), <<>>)]
+  @@ [name \in {N("xml:lang"), N("xml:space")} |-> WebAttr(WebXmlNamespace, SV("xml"), SubSeq(name, 5, Len(name)), <<>>)]
+  @@ (N("xmlns") :> WebAttr(WebXmlnsNamespace, Null, N("xmlns"), <<>>))
+  @@ (N("xmlns:xlink") :> WebAttr(WebXmlnsNamespace, SV("xmlns"), N("xlink"), <<>>))
+
+\* The doctypes of quirks mode and limited-quirks mode (§13.2.6.4.1).
+HtmlQuirksStarts ==
+  <<
+    WebLower(N("+//Silmaril//dtd html Pro v0r11 19970101//")), WebLower(N("-//AS//DTD HTML 3.0 asWedit + extensions//")),
+    WebLower(N("-//AdvaSoft Ltd//DTD HTML 3.0 asWedit + extensions//")), WebLower(N("-//IETF//DTD HTML 2.0 Level 1//")),
+    WebLower(N("-//IETF//DTD HTML 2.0 Level 2//")), WebLower(N("-//IETF//DTD HTML 2.0 Strict Level 1//")),
+    WebLower(N("-//IETF//DTD HTML 2.0 Strict Level 2//")), WebLower(N("-//IETF//DTD HTML 2.0 Strict//")),
+    WebLower(N("-//IETF//DTD HTML 2.0//")), WebLower(N("-//IETF//DTD HTML 2.1E//")), WebLower(N("-//IETF//DTD HTML 3.0//")),
+    WebLower(N("-//IETF//DTD HTML 3.2 Final//")), WebLower(N("-//IETF//DTD HTML 3.2//")), WebLower(N("-//IETF//DTD HTML 3//")),
+    WebLower(N("-//IETF//DTD HTML Level 0//")), WebLower(N("-//IETF//DTD HTML Level 1//")), WebLower(N("-//IETF//DTD HTML Level 2//")),
+    WebLower(N("-//IETF//DTD HTML Level 3//")), WebLower(N("-//IETF//DTD HTML Strict Level 0//")),
+    WebLower(N("-//IETF//DTD HTML Strict Level 1//")), WebLower(N("-//IETF//DTD HTML Strict Level 2//")),
+    WebLower(N("-//IETF//DTD HTML Strict Level 3//")), WebLower(N("-//IETF//DTD HTML Strict//")), WebLower(N("-//IETF//DTD HTML//")),
+    WebLower(N("-//Metrius//DTD Metrius Presentational//")), WebLower(N("-//Microsoft//DTD Internet Explorer 2.0 HTML Strict//")),
+    WebLower(N("-//Microsoft//DTD Internet Explorer 2.0 HTML//")), WebLower(N("-//Microsoft//DTD Internet Explorer 2.0 Tables//")),
+    WebLower(N("-//Microsoft//DTD Internet Explorer 3.0 HTML Strict//")), WebLower(N("-//Microsoft//DTD Internet Explorer 3.0 HTML//")),
+    WebLower(N("-//Microsoft//DTD Internet Explorer 3.0 Tables//")), WebLower(N("-//Netscape Comm. Corp.//DTD HTML//")),
+    WebLower(N("-//Netscape Comm. Corp.//DTD Strict HTML//")), WebLower(N("-//O'Reilly and Associates//DTD HTML 2.0//")),
+    WebLower(N("-//O'Reilly and Associates//DTD HTML Extended 1.0//")),
+    WebLower(N("-//O'Reilly and Associates//DTD HTML Extended Relaxed 1.0//")), WebLower(N("-//SQ//DTD HTML 2.0 HoTMetaL + extensions//")),
+    WebLower(N("-//SoftQuad Software//DTD HoTMetaL PRO 6.0::19990601::extensions to HTML 4.0//")),
+    WebLower(N("-//SoftQuad//DTD HoTMetaL PRO 4.0::19971010::extensions to HTML 4.0//")), WebLower(N("-//Spyglass//DTD HTML 2.0 Extended//")),
+    WebLower(N("-//Sun Microsystems Corp.//DTD HotJava HTML//")), WebLower(N("-//Sun Microsystems Corp.//DTD HotJava Strict HTML//")),
+    WebLower(N("-//W3C//DTD HTML 3 1995-03-24//")), WebLower(N("-//W3C//DTD HTML 3.2 Draft//")), WebLower(N("-//W3C//DTD HTML 3.2 Final//")),
+    WebLower(N("-//W3C//DTD HTML 3.2//")), WebLower(N("-//W3C//DTD HTML 3.2S Draft//")), WebLower(N("-//W3C//DTD HTML 4.0 Frameset//")),
+    WebLower(N("-//W3C//DTD HTML 4.0 Transitional//")), WebLower(N("-//W3C//DTD HTML Experimental 19960712//")),
+    WebLower(N("-//W3C//DTD HTML Experimental 970421//")), WebLower(N("-//W3C//DTD W3 HTML//")), WebLower(N("-//W3O//DTD W3 HTML 3.0//")),
+    WebLower(N("-//WebTechs//DTD Mozilla HTML 2.0//")), WebLower(N("-//WebTechs//DTD Mozilla HTML//"))
+  >>
+HtmlStartsWithAny(units, starts) == \E i \in DOMAIN starts : HtmlStarts(units, 1, starts[i])
+HtmlDoctypeMode(t) ==
+  LET public == IF t.publicId = Absent THEN <<>> ELSE WebLower(t.publicId)
+      system == IF t.systemId = Absent THEN <<>> ELSE WebLower(t.systemId)
+      isStrict4 == HtmlStartsWithAny(public, <<WebLower(N("-//W3C//DTD HTML 4.01 Frameset//")), WebLower(N("-//W3C//DTD HTML 4.01 Transitional//"))>>)
+  IN CASE \/ t.isQuirks
+          \/ t.name # N("html")
+          \/ public \in {WebLower(N("-//W3O//DTD W3 HTML Strict 3.0//EN//")), WebLower(N("-/W3C/DTD HTML 4.0 Transitional/EN")), N("html")}
+          \/ system = N("http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd")
+          \/ HtmlStartsWithAny(public, HtmlQuirksStarts)
+          \/ isStrict4 /\ system = <<>> -> "quirks"
+       [] isStrict4 \/ HtmlStartsWithAny(public, <<WebLower(N("-//W3C//DTD XHTML 1.0 Frameset//")), WebLower(N("-//W3C//DTD XHTML 1.0 Transitional//"))>>) ->
+            "limited-quirks"
+       [] OTHER -> "no-quirks"
+
+\* The sets of elements that the rules name (§13.2.4.2 and §13.2.6.3).
+HtmlMathTexts == {"math mi", "math mo", "math mn", "math ms", "math mtext"}
+HtmlForeignKeys ==
+  (N("foreignObject") :> "svg foreignObject") @@ (N("desc") :> "svg desc") @@ (N("title") :> "svg title") @@ (N("script") :> "svg script")
+HtmlMathKeys ==
+  (N("mi") :> "math mi") @@ (N("mo") :> "math mo") @@ (N("mn") :> "math mn") @@ (N("ms") :> "math ms") @@ (N("mtext") :> "math mtext")
+  @@ (N("annotation-xml") :> "math annotation-xml")
+HtmlSpecial ==
+  HtmlMathTexts \cup {"math annotation-xml", "svg foreignObject", "svg desc", "svg title"} \cup
+  {"address", "applet", "area", "article", "aside", "base", "basefont", "bgsound", "blockquote", "body", "br", "button", "caption", "center",
+   "col", "colgroup", "dd", "details", "dir", "div", "dl", "dt", "embed", "fieldset", "figcaption", "figure", "footer", "form", "frame",
+   "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "iframe", "img", "input", "keygen", "li", "link",
+   "listing", "main", "marquee", "menu", "meta", "nav", "noembed", "noframes", "noscript", "object", "ol", "p", "param", "plaintext", "pre",
+   "script", "search", "section", "select", "source", "style", "summary", "table", "tbody", "td", "template", "textarea", "tfoot", "th",
+   "thead", "title", "tr", "track", "ul", "wbr", "xmp"}
+HtmlScope ==
+  HtmlMathTexts \cup {"math annotation-xml", "svg foreignObject", "svg desc", "svg title"} \cup
+  {"applet", "caption", "html", "table", "td", "th", "marquee", "object", "select", "template"}
+HtmlListScope == HtmlScope \cup {"ol", "ul"}
+HtmlButtonScope == HtmlScope \cup {"button"}
+HtmlTableScope == {"html", "table", "template"}
+HtmlHeadings == {"h1", "h2", "h3", "h4", "h5", "h6"}
+HtmlImpliedEnds == {"dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc"}
+HtmlRowGroups == {"tbody", "tfoot", "thead"}
+HtmlTableParts == {"caption", "col", "colgroup", "td", "th", "tr"} \cup HtmlRowGroups
+HtmlInHeadTags == {"base", "basefont", "bgsound", "link", "meta", "noframes", "script", "style", "template", "title"}
+HtmlBreakouts ==
+  {"b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4", "h5", "h6",
+   "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small", "span", "strong", "strike",
+   "sub", "sup", "table", "tt", "u", "ul", "var"}
+
+\* The stack of open elements, each operator giving a place in it, or 0.
+HtmlEntry(el, ns, name, isPoint) ==
+  [el |-> el, ns |-> ns, name |-> name, isPoint |-> isPoint,
+   tag |-> CASE ns = "html" -> HtmlTagOf(name)
+             [] ns = "svg" -> IF name \in DOMAIN HtmlForeignKeys THEN HtmlForeignKeys[name] ELSE ""
+             [] ns = "math" -> IF name \in DOMAIN HtmlMathKeys THEN HtmlMathKeys[name] ELSE ""
+             [] OTHER -> ""]
+HtmlCurrent(h) == h.stack[Len(h.stack)]
+HtmlAdjusted(h) == IF h.context # Absent /\ Len(h.stack) = 1 THEN h.context ELSE HtmlCurrent(h)
+HtmlFind(stack, i, tags, scope) ==
+  IF i = 0 \/ stack[i].tag \in tags THEN i ELSE IF stack[i].tag \in scope THEN 0 ELSE HtmlFind(stack, i - 1, tags, scope)
+HtmlInScope(h, tags, scope) == HtmlFind(h.stack, Len(h.stack), tags, scope)
+HtmlHasTemplate(h) == HtmlInScope(h, {"template"}, {}) # 0
+HtmlInTemplate(h) == HtmlHasTemplate(h) \/ (h.context # Absent /\ h.context.tag = "template")
+HtmlPlaceOf(entries, i, el) == IF i = 0 \/ entries[i].el = el THEN i ELSE HtmlPlaceOf(entries, i - 1, el)
+HtmlWithout(entries, i) == SubSeq(entries, 1, i - 1) \o SubSeq(entries, i + 1, Len(entries))
+\* Pops the open elements from a place on.
+HtmlCut(h, i) == [h EXCEPT !.stack = SubSeq(@, 1, i - 1)]
+HtmlPop(h) == HtmlCut(h, Len(h.stack))
+HtmlImply(h, tags) == IF HtmlCurrent(h).tag \in tags THEN HtmlImply(HtmlPop(h), tags) ELSE h
+\* Pops an element that is in scope, and what is above it, or ignores the token.
+HtmlClose(h, tags, scope) == LET i == HtmlInScope(h, tags, scope) IN IF i = 0 THEN h ELSE HtmlCut(h, i)
+HtmlCloseP(h) == HtmlClose(h, {"p"}, HtmlButtonScope)
+HtmlBackTo(h, tags) == IF HtmlCurrent(h).tag \in tags THEN h ELSE HtmlBackTo(HtmlPop(h), tags)
+
+\* The list of active formatting elements, each [el, tag, token], where a marker's el is Null.
+HtmlMark(h) == [h EXCEPT !.active = Append(@, [el |-> Null, tag |-> "", token |-> Absent])]
+HtmlUnmark(h) ==
+  LET i == HtmlPlaceOf(h.active, Len(h.active), Null) IN [h EXCEPT !.active = SubSeq(@, 1, IF i = 0 THEN 0 ELSE i - 1)]
+\* The place of the last with a tag after the last marker.
+HtmlFormatting(active, i, tag) == IF i = 0 \/ active[i].el = Null THEN 0 ELSE IF active[i].tag = tag THEN i ELSE HtmlFormatting(active, i - 1, tag)
+HtmlActivate(h, t) ==
+  LET marker == HtmlPlaceOf(h.active, Len(h.active), Null)
+      same == {i \in (marker + 1)..Len(h.active) : h.active[i].tag = t.tag /\ Range(h.active[i].token.attrs) = Range(t.attrs)}
+      kept == IF Cardinality(same) < 3 THEN h.active ELSE HtmlWithout(h.active, CHOOSE i \in same : \A j \in same : i <= j)
+  IN [h EXCEPT !.active = Append(kept, [el |-> HtmlCurrent(h).el, tag |-> t.tag, token |-> t])]
+HtmlIsOpen(h, entry) == entry.el = Null \/ HtmlPlaceOf(h.stack, Len(h.stack), entry.el) # 0
+HtmlFirstClosed(h, i) == IF i = 0 \/ HtmlIsOpen(h, h.active[i]) THEN i + 1 ELSE HtmlFirstClosed(h, i - 1)
+HtmlReopen(h, i) ==
+  IF i > Len(h.active) THEN h
+  ELSE LET next == HtmlAdd(h, h.active[i].token) IN HtmlReopen([next EXCEPT !.active[i].el = HtmlCurrent(next).el], i + 1)
+HtmlReconstruct(h) == IF h.active = <<>> THEN h ELSE HtmlReopen(h, HtmlFirstClosed(h, Len(h.active)))
+
+\* Creating and inserting nodes (§13.2.6.1). An insertion location is a parent and its child to
+\* insert before, or Null.
+HtmlInside(h, parent, child) ==
+  CASE WebIsHtml(h.s, parent, {N("template")}) -> [parent |-> O(h.s, parent).slots.content, child |-> Null]
+    [] h.target # Null /\ parent = h.stack[1].el -> [parent |-> h.target, child |-> Null]
+    [] OTHER -> [parent |-> parent, child |-> child]
+HtmlLocation(h, entry) ==
+  IF ~h.isFostering \/ entry.tag \notin {"table", "tbody", "tfoot", "thead", "tr"} THEN HtmlInside(h, entry.el, Null) ELSE
+  LET i == HtmlInScope(h, {"template", "table"}, {})
+      parent == IF i = 0 THEN Null ELSE WebLink(h.s, h.stack[i].el, "parent")
+  IN CASE i = 0 -> HtmlInside(h, h.stack[1].el, Null)
+       [] h.stack[i].tag = "template" -> HtmlInside(h, h.stack[i].el, Null)
+       [] parent # Null -> HtmlInside(h, parent, h.stack[i].el)
+       [] OTHER -> HtmlInside(h, h.stack[i - 1].el, Null)
+HtmlDocumentLocation(h) == [parent |-> h.doc, child |-> Null]
+HtmlRootLocation(h) == HtmlInside(h, h.stack[1].el, Null)
+
+HtmlAttribute(attr, ns) ==
+  CASE ns = "html" -> WebAttr(Null, Null, attr.name, attr.value)
+    [] attr.name \in DOMAIN HtmlForeignAttributes -> [HtmlForeignAttributes[attr.name] EXCEPT !.value = attr.value]
+    [] ns = "svg" /\ attr.name \in DOMAIN HtmlSvgAttributes -> WebAttr(Null, Null, HtmlSvgAttributes[attr.name], attr.value)
+    [] ns = "math" /\ attr.name = N("definitionurl") -> WebAttr(Null, Null, N("definitionURL"), attr.value)
+    [] OTHER -> WebAttr(Null, Null, attr.name, attr.value)
+HtmlAddAttributes(s, element, attrs, i) == IF i > Len(attrs) THEN s ELSE HtmlAddAttributes(WebAppendAttr(s, element, attrs[i]), element, attrs, i + 1)
+\* Creates an element for a token, and returns the new state and the element.
+HtmlCreate(s, t, ns, parent) ==
+  LET element == WebNewElement(s, O(s, parent).slots.doc, HtmlNamespaces[ns], Null, t.name)
+  IN [s |-> HtmlAddAttributes(element.s, element.v, [i \in DOMAIN t.attrs |-> HtmlAttribute(t.attrs[i], ns)], 1), v |-> element.v]
+HtmlPut(s, node, at) ==
+  IF WebIs(s, at.parent, "Document") /\ WebIs(s, node, "Element") /\ WebDocumentElement(s, at.parent) # Null THEN s
+  ELSE WebInsert(s, node, at.parent, at.child)
+HtmlIsPoint(t, ns) ==
+  \/ ns = "svg" /\ t.name \in {N("foreignObject"), N("desc"), N("title")}
+  \/ ns = "math" /\ t.name = N("annotation-xml")
+     /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("encoding") /\ WebLower(t.attrs[i].value) \in {N("text/html"), N("application/xhtml+xml")}
+HtmlAddAt(h, t, ns, at) ==
+  LET made == HtmlCreate(h.s, t, ns, at.parent)
+  IN [h EXCEPT !.s = HtmlPut(made.s, made.v, at), !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
+HtmlAddForeign(from, t, ns) == LET h == HtmlFlush(from) IN HtmlAddAt(h, t, ns, HtmlLocation(h, HtmlCurrent(h)))
+HtmlAdd(h, t) == HtmlAddForeign(h, t, "html")
+HtmlAddVoid(h, t) == HtmlPop(HtmlAdd(h, t))
+HtmlUnitsOfTag == HtmlTable([i \in DOMAIN HtmlTagList |-> <<HtmlTagList[i][2], HtmlTagList[i][1]>>], 1, Len(HtmlTagList))
+HtmlBare(tag) == [type |-> "start", name |-> HtmlUnitsOfTag[tag], tag |-> tag, attrs |-> <<>>, isSelfClosing |-> FALSE]
+HtmlMerge(h, element, attrs) ==
+  LET added == SelectSeq(attrs, LAMBDA attr : WebAttrAt(h.s, element, Null, attr.name) = 0)
+  IN [h EXCEPT !.s = HtmlAddAttributes(@, element, [i \in DOMAIN added |-> HtmlAttribute(added[i], "html")], 1)]
+
+\* Text, which waits as pending, [at, data], until a token that isn't characters.
+HtmlFlush(h) ==
+  IF h.pending = Absent THEN h ELSE
+  LET at == h.pending.at
+      data == h.pending.data
+      before == IF at.child = Null THEN WebLink(h.s, at.parent, "last") ELSE WebLink(h.s, at.child, "prev")
+      text == WebNewText(h.s, O(h.s, at.parent).slots.doc, data)
+  IN [h EXCEPT !.pending = Absent,
+               !.s = IF before # Null /\ WebIs(h.s, before, "Text") THEN WebReplaceData(h.s, before, Len(O(h.s, before).slots.data), 0, data).s
+                     ELSE WebInsert(text.s, text.v, at.parent, at.child)]
+HtmlAddText(from, data) ==
+  LET at == HtmlLocation(from, HtmlCurrent(from))
+      isSame == from.pending # Absent /\ from.pending.at = at
+      h == IF isSame THEN from ELSE HtmlFlush(from)
+  IN IF data = <<>> \/ WebIs(h.s, at.parent, "Document") THEN h
+     ELSE [h EXCEPT !.pending = [at |-> at, data |-> IF isSame THEN from.pending.data \o data ELSE data]]
+HtmlAddSpaces(h, t) == HtmlAddText(h, SelectSeq(t.data, LAMBDA c : c \in HtmlSpaces))
+\* Inserts a comment or a processing instruction.
+HtmlAddNode(h, t, at) ==
+  LET doc == O(h.s, at.parent).slots.doc
+      node == IF t.type = "comment" THEN WebNewNode(h.s, "Comment", doc, [data |-> t.data])
+              ELSE WebNewNode(h.s, "ProcessingInstruction", doc, [piTarget |-> t.piTarget, data |-> t.data])
+  IN [h EXCEPT !.s = WebInsert(node.s, node.v, at.parent, at.child)]
+HtmlAddHere(h, t) == HtmlAddNode(h, t, HtmlLocation(h, HtmlCurrent(h)))
+HtmlIsNode(t) == t.type \in {"comment", "instruction"}
+HtmlIsStart(t, tags) == t.type = "start" /\ t.tag \in tags
+HtmlIsEndOf(t, tags) == t.type = "end" /\ t.tag \in tags
+HtmlIsSpace(t) == t.type = "chars" /\ t.kind = "space"
+
+\* Resets the insertion mode appropriately (§13.2.4.1).
+HtmlReset(h) == [h EXCEPT !.mode = HtmlResetFrom(h, Len(h.stack))]
+HtmlResetFrom(h, i) ==
+  LET isLast == i = 1
+      tag == IF isLast /\ h.context # Absent THEN h.context.tag ELSE h.stack[i].tag
+  IN CASE tag \in {"td", "th"} /\ ~isLast -> "in cell"
+       [] tag = "tr" -> "in row"
+       [] tag \in HtmlRowGroups -> "in table body"
+       [] tag = "caption" -> "in caption"
+       [] tag = "colgroup" -> "in column group"
+       [] tag = "table" -> "in table"
+       [] tag = "template" -> h.templates[Len(h.templates)]
+       [] tag = "head" /\ ~isLast -> "in head"
+       [] tag = "body" -> "in body"
+       [] tag = "frameset" -> "in frameset"
+       [] tag = "html" -> IF h.head = Null THEN "before head" ELSE "after head"
+       [] isLast -> "in body"
+       [] OTHER -> HtmlResetFrom(h, i - 1)
+
+\* The tree construction dispatcher.
+HtmlDispatch(h, t) ==
+  IF h.stack = <<>> \/ t.type = "eof" THEN HtmlRules(h, t) ELSE
+  LET node == HtmlAdjusted(h) IN
+  IF \/ node.ns = "html"
+     \/ node.tag \in HtmlMathTexts /\ (t.type = "chars" \/ (t.type = "start" /\ t.tag \notin {"mglyph", "malignmark"}))
+     \/ node.tag = "math annotation-xml" /\ HtmlIsStart(t, {"svg"})
+     \/ node.isPoint /\ t.type \in {"start", "chars"}
+  THEN HtmlRules(h, t) ELSE HtmlForeign(h, t)
+HtmlRules(h, t) ==
+  CASE h.mode = "in body" -> HtmlBody(h, t)
+    [] h.mode = "text" -> HtmlTextMode(h, t)
+    [] h.mode = "initial" -> HtmlInitial(h, t)
+    [] h.mode = "before html" -> HtmlBeforeHtml(h, t)
+    [] h.mode = "before head" -> HtmlBeforeHead(h, t)
+    [] h.mode = "in head" -> HtmlHead(h, t)
+    [] h.mode = "in head noscript" -> HtmlHeadNoscript(h, t)
+    [] h.mode = "after head" -> HtmlAfterHead(h, t)
+    [] h.mode = "in table" -> HtmlTableMode(h, t)
+    [] h.mode = "in table text" -> HtmlTableText(h, t)
+    [] h.mode = "in caption" -> HtmlCaption(h, t)
+    [] h.mode = "in column group" -> HtmlColumns(h, t)
+    [] h.mode = "in table body" -> HtmlTableBody(h, t)
+    [] h.mode = "in row" -> HtmlRow(h, t)
+    [] h.mode = "in cell" -> HtmlCell(h, t)
+    [] h.mode = "in template" -> HtmlTemplate(h, t)
+    [] h.mode = "after body" -> HtmlAfterBody(h, t)
+    [] h.mode = "in frameset" -> HtmlFrameset(h, t)
+    [] h.mode = "after frameset" -> HtmlAfterFrameset(h, t)
+    [] h.mode = "after after body" -> HtmlAfterAfterBody(h, t)
+    [] h.mode = "after after frameset" -> HtmlAfterAfterFrameset(h, t)
+HtmlAs(h, mode) == [h EXCEPT !.mode = mode]
+HtmlAgain(h, mode, t) == HtmlDispatch([h EXCEPT !.mode = mode], t)
+HtmlStop(h) == [h EXCEPT !.isDone = TRUE]
+
+HtmlInitial(h, t) ==
+  LET doctype == WebNewDoctype(h.s, h.doc, IF t.name = Absent THEN <<>> ELSE t.name, IF t.publicId = Absent THEN <<>> ELSE t.publicId,
+                               IF t.systemId = Absent THEN <<>> ELSE t.systemId)
+  IN CASE HtmlIsSpace(t) -> h
+       [] HtmlIsNode(t) -> HtmlAddNode(h, t, HtmlDocumentLocation(h))
+       [] t.type = "doctype" ->
+            [h EXCEPT !.mode = "before html", !.s = SetSlots(WebInsert(doctype.s, doctype.v, h.doc, Null), h.doc, [mode |-> HtmlDoctypeMode(t)])]
+       [] OTHER -> HtmlAgain([h EXCEPT !.s = SetSlots(@, h.doc, [mode |-> "quirks"])], "before html", t)
+HtmlBeforeHtml(h, t) ==
+  CASE t.type = "doctype" \/ HtmlIsSpace(t) \/ (t.type = "end" /\ t.tag \notin {"head", "body", "html", "br"}) -> h
+    [] HtmlIsNode(t) -> HtmlAddNode(h, t, HtmlDocumentLocation(h))
+    [] HtmlIsStart(t, {"html"}) -> HtmlAs(HtmlAddAt(h, t, "html", HtmlDocumentLocation(h)), "before head")
+    [] OTHER -> HtmlAgain(HtmlAddAt(h, HtmlBare("html"), "html", HtmlDocumentLocation(h)), "before head", t)
+HtmlAddHead(h, t) == LET next == HtmlAdd(h, t) IN [next EXCEPT !.head = HtmlCurrent(next).el, !.mode = "in head"]
+HtmlBeforeHead(h, t) ==
+  CASE t.type = "doctype" \/ HtmlIsSpace(t) \/ (t.type = "end" /\ t.tag \notin {"head", "body", "html", "br"}) -> h
+    [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+    [] HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
+    [] HtmlIsStart(t, {"head"}) -> HtmlAddHead(h, t)
+    [] OTHER -> HtmlDispatch(HtmlAddHead(h, HtmlBare("head")), t)
+
+\* Adds an element whose content is text that the tokenizer reads in a state.
+HtmlAddRaw(h, t, state) == [HtmlAdd(h, t) EXCEPT !.state = state, !.return = h.mode, !.mode = "text"]
+HtmlHead(h, t) ==
+  CASE HtmlIsSpace(t) -> HtmlAddText(h, t.data)
+    [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+    [] t.type = "doctype" -> h
+    [] t.type = "start" /\ t.tag \in {"html", "base", "basefont", "bgsound", "link", "meta", "title", "noframes", "style", "noscript", "script",
+                                      "template", "head"} ->
+         CASE t.tag = "html" -> HtmlBody(h, t)
+           [] t.tag = "title" -> HtmlAddRaw(h, t, "rcdata")
+           [] t.tag \in {"noframes", "style"} -> HtmlAddRaw(h, t, "rawtext")
+           [] t.tag = "noscript" -> IF h.isScripted THEN HtmlAddRaw(h, t, "rawtext") ELSE HtmlAs(HtmlAdd(h, t), "in head noscript")
+           [] t.tag = "script" -> HtmlAddRaw(h, t, "script")
+           [] t.tag = "template" -> HtmlOpenTemplate(h, t)
+           [] t.tag = "head" -> h
+           [] OTHER -> HtmlAddVoid(h, t)
+    [] HtmlIsEndOf(t, {"head"}) -> HtmlAs(HtmlPop(h), "after head")
+    [] HtmlIsEndOf(t, {"template"}) -> HtmlCloseTemplate(h)
+    [] t.type = "end" /\ t.tag \notin {"body", "html", "br"} -> h
+    [] OTHER -> HtmlAgain(HtmlPop(h), "after head", t)
+HtmlOpenTemplate(h, t) ==
+  LET isPatch == \E i \in DOMAIN t.attrs : t.attrs[i].name = N("for")
+      isShadow == \E i \in DOMAIN t.attrs : t.attrs[i].name = N("shadowrootmode") /\ WebLower(t.attrs[i].value) \in {N("open"), N("closed")}
+  IN IF h.hasShadows /\ isShadow THEN WebStopWhere("a declarative shadow root")
+     ELSE IF isPatch THEN WebStopWhere("a template that patches content")
+     ELSE [HtmlAdd(HtmlMark(h), t) EXCEPT !.isFramesetOk = FALSE, !.mode = "in template", !.templates = Append(@, "in template")]
+HtmlCloseTemplate(h) ==
+  LET i == HtmlInScope(h, {"template"}, {}) IN
+  IF i = 0 THEN h ELSE HtmlReset([HtmlUnmark(HtmlCut(h, i)) EXCEPT !.templates = SubSeq(@, 1, Len(@) - 1)])
+HtmlHeadNoscript(h, t) ==
+  CASE t.type = "doctype" \/ HtmlIsStart(t, {"head", "noscript"}) \/ (t.type = "end" /\ t.tag \notin {"noscript", "br"}) -> h
+    [] HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
+    [] HtmlIsEndOf(t, {"noscript"}) -> HtmlAs(HtmlPop(h), "in head")
+    [] HtmlIsSpace(t) \/ HtmlIsNode(t) \/ HtmlIsStart(t, {"basefont", "bgsound", "link", "meta", "noframes", "style"}) -> HtmlHead(h, t)
+    [] OTHER -> HtmlAgain(HtmlPop(h), "in head", t)
+HtmlAfterHead(h, t) ==
+  LET headed == HtmlHead([h EXCEPT !.stack = Append(@, HtmlEntry(h.head, "html", N("head"), FALSE))], t) IN
+  CASE HtmlIsSpace(t) -> HtmlAddText(h, t.data)
+    [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+    [] t.type = "doctype" \/ HtmlIsStart(t, {"head"}) \/ (t.type = "end" /\ t.tag \notin {"template", "body", "html", "br"}) -> h
+    [] HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
+    [] HtmlIsStart(t, {"body"}) -> [HtmlAdd(h, t) EXCEPT !.isFramesetOk = FALSE, !.mode = "in body"]
+    [] HtmlIsStart(t, {"frameset"}) -> HtmlAs(HtmlAdd(h, t), "in frameset")
+    [] HtmlIsStart(t, HtmlInHeadTags) -> [headed EXCEPT !.stack = HtmlWithout(@, HtmlPlaceOf(@, Len(@), h.head))]
+    [] HtmlIsEndOf(t, {"template"}) -> HtmlHead(h, t)
+    [] OTHER -> HtmlAgain([HtmlAdd(h, HtmlBare("body")) EXCEPT !.isFramesetOk = TRUE], "in body", t)
+
+HtmlBody(h, t) ==
+  CASE t.type = "chars" ->
+         IF t.kind = "null" THEN h
+         ELSE LET next == HtmlAddText(HtmlReconstruct(h), t.data) IN IF t.kind = "space" THEN next ELSE [next EXCEPT !.isFramesetOk = FALSE]
+    [] t.type = "start" -> HtmlBodyStart(h, t)
+    [] t.type = "end" -> HtmlBodyEnd(h, t)
+    [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+    [] t.type = "doctype" -> h
+    [] t.type = "eof" -> IF h.templates # <<>> THEN HtmlTemplate(h, t) ELSE HtmlStop(h)
+HtmlNotOk(h) == [h EXCEPT !.isFramesetOk = FALSE]
+HtmlIsHidden(t) == \E i \in DOMAIN t.attrs : t.attrs[i].name = N("type") /\ WebLower(t.attrs[i].value) = N("hidden")
+\* The place of the open list item that a start tag closes.
+HtmlItem(stack, i, tags) ==
+  IF stack[i].tag \in tags THEN i ELSE IF stack[i].tag \in HtmlSpecial \ {"address", "div", "p"} THEN 0 ELSE HtmlItem(stack, i - 1, tags)
+HtmlIsInSelect(h) == HtmlInScope(h, {"select"}, HtmlScope) # 0
+HtmlOption(h) == IF HtmlCurrent(h).tag = "option" THEN HtmlPop(h) ELSE h
+HtmlBodyStart(h, t) ==
+  LET tag == t.tag
+      item == HtmlItem(h.stack, Len(h.stack), IF tag = "li" THEN {"li"} ELSE {"dd", "dt"})
+      closed == HtmlCloseP(h)
+      existing == HtmlFormatting(h.active, Len(h.active), "a")
+      isInSelect == HtmlIsInSelect(h)
+  IN CASE tag \in {"", "span", "var", "sub", "sup"} -> HtmlAdd(HtmlReconstruct(h), t)
+       [] tag = "html" -> IF HtmlHasTemplate(h) THEN h ELSE HtmlMerge(h, h.stack[1].el, t.attrs)
+       [] tag \in HtmlInHeadTags -> HtmlHead(h, t)
+       [] tag = "body" ->
+            IF Len(h.stack) = 1 \/ h.stack[2].tag # "body" \/ HtmlHasTemplate(h) THEN h ELSE HtmlMerge(HtmlNotOk(h), h.stack[2].el, t.attrs)
+       [] tag = "frameset" ->
+            IF Len(h.stack) = 1 \/ h.stack[2].tag # "body" \/ ~h.isFramesetOk THEN h ELSE
+            LET body == h.stack[2].el
+                s == IF WebLink(h.s, body, "parent") = Null THEN h.s ELSE WebRemove(h.s, body)
+            IN HtmlAs(HtmlAdd([HtmlCut(h, 2) EXCEPT !.s = s], t), "in frameset")
+       [] tag \in {"address", "article", "aside", "blockquote", "center", "details", "dialog", "dir", "div", "dl", "fieldset", "figcaption",
+                   "figure", "footer", "header", "hgroup", "main", "menu", "nav", "ol", "p", "search", "section", "summary", "ul"} -> HtmlAdd(closed, t)
+       [] tag \in HtmlHeadings -> HtmlAdd(IF HtmlCurrent(closed).tag \in HtmlHeadings THEN HtmlPop(closed) ELSE closed, t)
+       [] tag \in {"pre", "listing"} -> [HtmlAdd(closed, t) EXCEPT !.isFramesetOk = FALSE, !.isSkipping = TRUE]
+       [] tag = "form" ->
+            IF HtmlInTemplate(h) THEN HtmlAdd(closed, t)
+            ELSE IF h.form # Null THEN h
+            ELSE LET next == HtmlAdd(closed, t) IN [next EXCEPT !.form = HtmlCurrent(next).el]
+       [] tag \in {"li", "dd", "dt"} -> HtmlAdd(HtmlCloseP(HtmlNotOk(IF item = 0 THEN h ELSE HtmlCut(h, item))), t)
+       [] tag = "plaintext" -> [HtmlAdd(closed, t) EXCEPT !.state = "plaintext"]
+       [] tag = "button" -> HtmlNotOk(HtmlAdd(HtmlReconstruct(HtmlClose(h, {"button"}, HtmlScope)), t))
+       [] tag = "a" ->
+            LET adopted == HtmlAdoption(h, t)
+                old == h.active[existing].el
+                active == HtmlPlaceOf(adopted.active, Len(adopted.active), old)
+                open == HtmlPlaceOf(adopted.stack, Len(adopted.stack), old)
+                next == IF existing = 0 THEN h
+                        ELSE [adopted EXCEPT !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active),
+                                             !.stack = IF open = 0 THEN @ ELSE HtmlWithout(@, open)]
+            IN HtmlActivate(HtmlAdd(HtmlReconstruct(next), t), t)
+       [] tag \in {"b", "big", "code", "em", "font", "i", "s", "small", "strike", "strong", "tt", "u"} -> HtmlActivate(HtmlAdd(HtmlReconstruct(h), t), t)
+       [] tag = "nobr" ->
+            LET next == HtmlReconstruct(h)
+                clean == IF HtmlInScope(next, {"nobr"}, HtmlScope) = 0 THEN next ELSE HtmlReconstruct(HtmlAdoption(next, t))
+            IN HtmlActivate(HtmlAdd(clean, t), t)
+       [] tag \in {"applet", "marquee", "object"} -> HtmlNotOk(HtmlMark(HtmlAdd(HtmlReconstruct(h), t)))
+       [] tag = "table" -> [HtmlAdd(IF O(h.s, h.doc).slots.mode = "quirks" THEN h ELSE closed, t) EXCEPT !.isFramesetOk = FALSE, !.mode = "in table"]
+       [] tag \in {"area", "br", "embed", "img", "keygen", "wbr"} -> HtmlNotOk(HtmlAddVoid(HtmlReconstruct(h), t))
+       [] tag = "input" ->
+            IF h.context # Absent /\ h.context.tag = "select" THEN h ELSE
+            LET next == HtmlAddVoid(HtmlReconstruct(HtmlClose(h, {"select"}, HtmlScope)), t)
+            IN IF HtmlIsHidden(t) THEN next ELSE HtmlNotOk(next)
+       [] tag \in {"param", "source", "track"} -> HtmlAddVoid(h, t)
+       [] tag = "hr" -> HtmlNotOk(HtmlAddVoid(IF HtmlIsInSelect(closed) THEN HtmlImply(closed, HtmlImpliedEnds) ELSE closed, t))
+       [] tag = "image" -> HtmlDispatch(h, [t EXCEPT !.name = N("img"), !.tag = "img"])
+       [] tag = "textarea" ->
+            [HtmlAdd(h, t) EXCEPT !.isSkipping = TRUE, !.state = "rcdata", !.return = h.mode, !.isFramesetOk = FALSE, !.mode = "text"]
+       [] tag = "xmp" -> HtmlAddRaw(HtmlNotOk(HtmlReconstruct(closed)), t, "rawtext")
+       [] tag = "iframe" -> HtmlAddRaw(HtmlNotOk(h), t, "rawtext")
+       [] tag = "noembed" \/ (tag = "noscript" /\ h.isScripted) -> HtmlAddRaw(h, t, "rawtext")
+       [] tag = "select" ->
+            IF h.context # Absent /\ h.context.tag = "select" THEN h
+            ELSE IF isInSelect THEN HtmlClose(h, {"select"}, HtmlScope)
+            ELSE HtmlNotOk(HtmlAdd(HtmlReconstruct(h), t))
+       [] tag = "option" -> HtmlAdd(HtmlReconstruct(IF isInSelect THEN HtmlImply(h, HtmlImpliedEnds \ {"optgroup"}) ELSE HtmlOption(h)), t)
+       [] tag = "optgroup" -> HtmlAdd(HtmlReconstruct(IF isInSelect THEN HtmlImply(h, HtmlImpliedEnds) ELSE HtmlOption(h)), t)
+       [] tag \in {"rb", "rtc"} -> HtmlAdd(IF HtmlInScope(h, {"ruby"}, HtmlScope) = 0 THEN h ELSE HtmlImply(h, HtmlImpliedEnds), t)
+       [] tag \in {"rp", "rt"} -> HtmlAdd(IF HtmlInScope(h, {"ruby"}, HtmlScope) = 0 THEN h ELSE HtmlImply(h, HtmlImpliedEnds \ {"rtc"}), t)
+       [] tag \in {"math", "svg"} -> LET next == HtmlAddForeign(HtmlReconstruct(h), t, tag) IN IF t.isSelfClosing THEN HtmlPop(next) ELSE next
+       [] tag \in HtmlTableParts \cup {"frame", "head"} -> h
+       [] OTHER -> HtmlAdd(HtmlReconstruct(h), t)
+HtmlOtherEnd(h, t, i) ==
+  CASE h.stack[i].ns = "html" /\ h.stack[i].name = t.name -> HtmlCut(h, i)
+    [] h.stack[i].tag \in HtmlSpecial -> h
+    [] OTHER -> HtmlOtherEnd(h, t, i - 1)
+HtmlBodyEnd(h, t) ==
+  LET tag == t.tag IN
+  CASE tag = "template" -> HtmlCloseTemplate(h)
+    [] tag = "body" -> IF HtmlInScope(h, {"body"}, HtmlScope) = 0 THEN h ELSE HtmlAs(h, "after body")
+    [] tag = "html" -> IF HtmlInScope(h, {"body"}, HtmlScope) = 0 THEN h ELSE HtmlAgain(h, "after body", t)
+    [] tag \in {"address", "article", "aside", "blockquote", "button", "center", "details", "dialog", "dir", "div", "dl", "fieldset",
+                "figcaption", "figure", "footer", "header", "hgroup", "listing", "main", "menu", "nav", "ol", "pre", "search", "section",
+                "select", "summary", "ul", "dd", "dt"} -> HtmlClose(h, {tag}, HtmlScope)
+    [] tag = "form" ->
+         IF HtmlInTemplate(h) THEN HtmlClose(h, {"form"}, HtmlScope) ELSE
+         LET at == HtmlPlaceOf(h.stack, Len(h.stack), h.form)
+             next == HtmlImply([h EXCEPT !.form = Null], HtmlImpliedEnds)
+         IN IF h.form = Null \/ at = 0 \/ (\E i \in (at + 1)..Len(h.stack) : h.stack[i].tag \in HtmlScope) THEN [h EXCEPT !.form = Null]
+            ELSE [next EXCEPT !.stack = HtmlWithout(@, at)]
+    [] tag = "p" -> HtmlCloseP(IF HtmlInScope(h, {"p"}, HtmlButtonScope) = 0 THEN HtmlAdd(h, HtmlBare("p")) ELSE h)
+    [] tag = "li" -> HtmlClose(h, {"li"}, HtmlListScope)
+    [] tag \in HtmlHeadings -> HtmlClose(h, HtmlHeadings, HtmlScope)
+    [] tag \in {"a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u"} -> HtmlAdoption(h, t)
+    [] tag \in {"applet", "marquee", "object"} ->
+         LET i == HtmlInScope(h, {tag}, HtmlScope) IN IF i = 0 THEN h ELSE HtmlUnmark(HtmlCut(h, i))
+    [] tag = "br" -> HtmlBodyStart(h, HtmlBare("br"))
+    [] OTHER -> HtmlOtherEnd(h, t, Len(h.stack))
+
+\* The adoption agency algorithm (§13.2.6.4.7).
+HtmlAdoption(h, t) ==
+  LET node == HtmlCurrent(h) IN
+  IF node.tag = t.tag /\ HtmlPlaceOf(h.active, Len(h.active), node.el) = 0 THEN HtmlPop(h) ELSE HtmlAdopt(h, t, 1)
+HtmlAdopt(h, t, count) ==
+  IF count > 8 THEN h ELSE
+  LET active == HtmlFormatting(h.active, Len(h.active), t.tag)
+      open == HtmlPlaceOf(h.stack, Len(h.stack), h.active[active].el)
+      blocks == {i \in (open + 1)..Len(h.stack) : h.stack[i].tag \in HtmlSpecial}
+  IN CASE active = 0 -> HtmlOtherEnd(h, t, Len(h.stack))
+       [] open = 0 -> [h EXCEPT !.active = HtmlWithout(@, active)]
+       [] \E i \in (open + 1)..Len(h.stack) : h.stack[i].tag \in HtmlScope -> h
+       [] blocks = {} -> [HtmlCut(h, open) EXCEPT !.active = HtmlWithout(@, active)]
+       [] OTHER -> HtmlAdopt(HtmlAdoptBlock(h, active, open, CHOOSE i \in blocks : \A j \in blocks : i <= j), t, count + 1)
+\* Moves the elements between a formatting element, at the place open, and the furthest block.
+HtmlAdoptBlock(h, active, open, block) ==
+  LET formatting == h.active[active]
+      furthest == h.stack[block]
+      inner == HtmlAdoptInner([h |-> h, last |-> furthest.el, bookmark |-> active, isMoved |-> FALSE], open, block - 1, 1)
+      s1 == HtmlPut(inner.h.s, inner.last, HtmlLocation(inner.h, h.stack[open - 1]))
+      at == HtmlInside(inner.h, furthest.el, Null)
+      made == HtmlCreate(s1, formatting.token, "html", at.parent)
+      s2 == WebInsert(HtmlMoveChildren(made.s, WebChildren(made.s, furthest.el), made.v), made.v, at.parent, at.child)
+      old == HtmlPlaceOf(inner.h.active, Len(inner.h.active), formatting.el)
+      others == HtmlWithout(inner.h.active, old)
+      mark == IF old < inner.bookmark THEN inner.bookmark - 1 ELSE inner.bookmark
+      stack == HtmlWithout(inner.h.stack, open)
+      below == HtmlPlaceOf(stack, Len(stack), furthest.el)
+  IN [inner.h EXCEPT !.s = s2,
+                     !.active = SubSeq(others, 1, mark - 1) \o <<[formatting EXCEPT !.el = made.v]>> \o SubSeq(others, mark, Len(others)),
+                     !.stack = SubSeq(stack, 1, below) \o <<HtmlEntry(made.v, "html", formatting.token.name, FALSE)>>
+                               \o SubSeq(stack, below + 1, Len(stack))]
+HtmlMoveChildren(s, nodes, parent) == IF nodes = <<>> THEN s ELSE HtmlMoveChildren(WebInsert(s, Head(nodes), parent, Null), Tail(nodes), parent)
+HtmlAdoptInner(r, open, i, count) ==
+  IF i = open THEN r ELSE
+  LET h == r.h
+      active == HtmlPlaceOf(h.active, Len(h.active), h.stack[i].el)
+      token == h.active[active].token
+      made == HtmlCreate(h.s, token, "html", HtmlInside(h, h.stack[open - 1].el, Null).parent)
+  IN IF active = 0 \/ count > 3
+     THEN HtmlAdoptInner([r EXCEPT !.h = [h EXCEPT !.stack = HtmlWithout(@, i), !.active = IF active = 0 THEN @ ELSE HtmlWithout(@, active)],
+                                   !.bookmark = IF active # 0 /\ active < @ THEN @ - 1 ELSE @], open, i - 1, count + 1)
+     ELSE HtmlAdoptInner([h |-> [h EXCEPT !.s = WebInsert(made.s, r.last, made.v, Null), !.active[active].el = made.v, !.stack[i].el = made.v],
+                          last |-> made.v, bookmark |-> IF r.isMoved THEN r.bookmark ELSE active + 1, isMoved |-> TRUE], open, i - 1, count + 1)
+
+HtmlTextMode(h, t) ==
+  CASE t.type = "chars" -> HtmlAddText(h, t.data)
+    [] t.type = "eof" -> HtmlAgain(HtmlPop(h), h.return, t)
+    [] OTHER -> HtmlAs(HtmlPop(h), h.return)
+
+\* Tables (§13.2.6.4.9 to §13.2.6.4.15).
+HtmlFoster(h, t) == [HtmlBody([h EXCEPT !.isFostering = TRUE], t) EXCEPT !.isFostering = FALSE]
+HtmlTableMode(h, t) ==
+  LET table == HtmlInScope(h, {"table"}, HtmlTableScope)
+      closed == HtmlReset(HtmlCut(h, table))
+      context == HtmlBackTo(h, HtmlTableScope)
+  IN CASE t.type = "chars" ->
+            IF HtmlCurrent(h).tag \in {"table", "tbody", "template", "tfoot", "thead", "tr"}
+            THEN HtmlTableText([h EXCEPT !.tableText = <<>>, !.return = h.mode, !.mode = "in table text"], t)
+            ELSE HtmlFoster(h, t)
+       [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+       [] t.type = "doctype" -> h
+       [] HtmlIsStart(t, {"caption"}) -> HtmlAs(HtmlAdd(HtmlMark(context), t), "in caption")
+       [] HtmlIsStart(t, {"colgroup"}) -> HtmlAs(HtmlAdd(context, t), "in column group")
+       [] HtmlIsStart(t, {"col"}) -> HtmlAgain(HtmlAdd(context, HtmlBare("colgroup")), "in column group", t)
+       [] HtmlIsStart(t, HtmlRowGroups) -> HtmlAs(HtmlAdd(context, t), "in table body")
+       [] HtmlIsStart(t, {"td", "th", "tr"}) -> HtmlAgain(HtmlAdd(context, HtmlBare("tbody")), "in table body", t)
+       [] HtmlIsStart(t, {"table"}) -> IF table = 0 THEN h ELSE HtmlDispatch(closed, t)
+       [] HtmlIsEndOf(t, {"table"}) -> IF table = 0 THEN h ELSE closed
+       [] HtmlIsEndOf(t, HtmlTableParts \cup {"body", "html"}) -> h
+       [] HtmlIsStart(t, {"style", "script", "template"}) \/ HtmlIsEndOf(t, {"template"}) -> HtmlHead(h, t)
+       [] HtmlIsStart(t, {"input"}) /\ HtmlIsHidden(t) -> HtmlAddVoid(h, t)
+       [] HtmlIsStart(t, {"form"}) ->
+            IF HtmlInTemplate(h) THEN HtmlAddVoid(h, t)
+            ELSE IF h.form # Null THEN h
+            ELSE LET next == HtmlAdd(h, t) IN [HtmlPop(next) EXCEPT !.form = HtmlCurrent(next).el]
+       [] t.type = "eof" -> HtmlBody(h, t)
+       [] OTHER -> HtmlFoster(h, t)
+HtmlTableText(h, t) ==
+  LET token == HtmlText(h.tableText) IN
+  CASE t.type = "chars" -> IF t.kind = "null" THEN h ELSE [h EXCEPT !.tableText = @ \o t.data]
+    [] token.kind = "text" -> HtmlAgain(HtmlFlush(HtmlFoster(h, token)), h.return, t)
+    [] OTHER -> HtmlAgain(HtmlFlush(HtmlAddText(h, h.tableText)), h.return, t)
+HtmlCaption(h, t) ==
+  LET i == HtmlInScope(h, {"caption"}, HtmlTableScope)
+      closed == HtmlAs(HtmlUnmark(HtmlCut(h, i)), "in table")
+  IN CASE HtmlIsEndOf(t, {"caption"}) -> IF i = 0 THEN h ELSE closed
+       [] HtmlIsStart(t, HtmlTableParts) \/ HtmlIsEndOf(t, {"table"}) -> IF i = 0 THEN h ELSE HtmlDispatch(closed, t)
+       [] HtmlIsEndOf(t, (HtmlTableParts \ {"caption"}) \cup {"body", "html"}) -> h
+       [] OTHER -> HtmlBody(h, t)
+HtmlColumns(h, t) ==
+  LET isColgroup == HtmlCurrent(h).tag = "colgroup" IN
+  CASE HtmlIsSpace(t) -> HtmlAddText(h, t.data)
+    [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+    [] t.type = "doctype" \/ HtmlIsEndOf(t, {"col"}) -> h
+    [] HtmlIsStart(t, {"html"}) \/ t.type = "eof" -> HtmlBody(h, t)
+    [] HtmlIsStart(t, {"col"}) -> HtmlAddVoid(h, t)
+    [] HtmlIsEndOf(t, {"colgroup"}) -> IF isColgroup THEN HtmlAs(HtmlPop(h), "in table") ELSE h
+    [] HtmlIsStart(t, {"template"}) \/ HtmlIsEndOf(t, {"template"}) -> HtmlHead(h, t)
+    [] isColgroup -> HtmlAgain(HtmlPop(h), "in table", t)
+    [] OTHER -> IF t.type = "chars" THEN HtmlAddSpaces(h, t) ELSE h
+HtmlTableBody(h, t) ==
+  LET context == HtmlBackTo(h, HtmlRowGroups \cup {"template", "html"})
+      closed == HtmlAs(HtmlPop(context), "in table")
+  IN CASE HtmlIsStart(t, {"tr"}) -> HtmlAs(HtmlAdd(context, t), "in row")
+       [] HtmlIsStart(t, {"th", "td"}) -> HtmlAgain(HtmlAdd(context, HtmlBare("tr")), "in row", t)
+       [] HtmlIsEndOf(t, HtmlRowGroups) -> IF HtmlInScope(h, {t.tag}, HtmlTableScope) = 0 THEN h ELSE closed
+       [] HtmlIsStart(t, HtmlRowGroups \cup {"caption", "col", "colgroup"}) \/ HtmlIsEndOf(t, {"table"}) ->
+            IF HtmlInScope(h, HtmlRowGroups, HtmlTableScope) = 0 THEN h ELSE HtmlDispatch(closed, t)
+       [] HtmlIsEndOf(t, {"body", "caption", "col", "colgroup", "html", "td", "th", "tr"}) -> h
+       [] OTHER -> HtmlTableMode(h, t)
+HtmlRow(h, t) ==
+  LET context == HtmlBackTo(h, {"tr", "template", "html"})
+      hasRow == HtmlInScope(h, {"tr"}, HtmlTableScope) # 0
+      closed == HtmlAs(HtmlPop(context), "in table body")
+  IN CASE HtmlIsStart(t, {"th", "td"}) -> HtmlMark(HtmlAs(HtmlAdd(context, t), "in cell"))
+       [] HtmlIsEndOf(t, {"tr"}) -> IF hasRow THEN closed ELSE h
+       [] HtmlIsStart(t, HtmlTableParts) \/ HtmlIsEndOf(t, {"table"}) -> IF hasRow THEN HtmlDispatch(closed, t) ELSE h
+       [] HtmlIsEndOf(t, HtmlRowGroups) -> IF hasRow /\ HtmlInScope(h, {t.tag}, HtmlTableScope) # 0 THEN HtmlDispatch(closed, t) ELSE h
+       [] HtmlIsEndOf(t, {"body", "caption", "col", "colgroup", "html", "td", "th"}) -> h
+       [] OTHER -> HtmlTableMode(h, t)
+HtmlCell(h, t) ==
+  LET Closed(tags) == HtmlAs(HtmlUnmark(HtmlCut(h, HtmlInScope(h, tags, HtmlTableScope))), "in row")
+      isOpen == HtmlInScope(h, {t.tag}, HtmlTableScope) # 0
+  IN CASE HtmlIsEndOf(t, {"td", "th"}) -> IF isOpen THEN Closed({t.tag}) ELSE h
+       [] HtmlIsStart(t, HtmlTableParts) -> HtmlDispatch(Closed({"td", "th"}), t)
+       [] HtmlIsEndOf(t, {"body", "caption", "col", "colgroup", "html"}) -> h
+       [] HtmlIsEndOf(t, HtmlRowGroups \cup {"table", "tr"}) -> IF isOpen THEN HtmlDispatch(Closed({"td", "th"}), t) ELSE h
+       [] OTHER -> HtmlBody(h, t)
+
+HtmlTemplate(h, t) ==
+  LET As(mode) == HtmlAgain([h EXCEPT !.templates[Len(h.templates)] = mode], mode, t) IN
+  CASE t.type \in {"chars", "doctype"} \/ HtmlIsNode(t) -> HtmlBody(h, t)
+    [] HtmlIsStart(t, HtmlInHeadTags) \/ HtmlIsEndOf(t, {"template"}) -> HtmlHead(h, t)
+    [] HtmlIsStart(t, HtmlRowGroups \cup {"caption", "colgroup"}) -> As("in table")
+    [] HtmlIsStart(t, {"col"}) -> As("in column group")
+    [] HtmlIsStart(t, {"tr"}) -> As("in table body")
+    [] HtmlIsStart(t, {"td", "th"}) -> As("in row")
+    [] t.type = "start" -> As("in body")
+    [] t.type = "end" -> h
+    [] OTHER -> IF HtmlHasTemplate(h) THEN HtmlDispatch(HtmlCloseTemplate(h), t) ELSE HtmlStop(h)
+
+\* After the body, and framesets (§13.2.6.4.17 to §13.2.6.4.21).
+HtmlAfterBody(h, t) ==
+  CASE HtmlIsSpace(t) \/ HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
+    [] HtmlIsNode(t) -> HtmlAddNode(h, t, HtmlRootLocation(h))
+    [] t.type = "doctype" -> h
+    [] HtmlIsEndOf(t, {"html"}) -> IF h.context = Absent THEN HtmlAs(h, "after after body") ELSE h
+    [] t.type = "eof" -> HtmlStop(h)
+    [] OTHER -> HtmlAgain(h, "in body", t)
+HtmlFrameset(h, t) ==
+  CASE t.type = "chars" -> HtmlAddSpaces(h, t)
+    [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+    [] HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
+    [] HtmlIsStart(t, {"frameset"}) -> HtmlAdd(h, t)
+    [] HtmlIsEndOf(t, {"frameset"}) ->
+         IF Len(h.stack) = 1 THEN h ELSE
+         LET next == HtmlPop(h) IN IF h.context = Absent /\ HtmlCurrent(next).tag # "frameset" THEN HtmlAs(next, "after frameset") ELSE next
+    [] HtmlIsStart(t, {"frame"}) -> HtmlAddVoid(h, t)
+    [] HtmlIsStart(t, {"noframes"}) -> HtmlHead(h, t)
+    [] t.type = "eof" -> HtmlStop(h)
+    [] OTHER -> h
+HtmlAfterFrameset(h, t) ==
+  CASE t.type = "chars" -> HtmlAddSpaces(h, t)
+    [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+    [] HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
+    [] HtmlIsEndOf(t, {"html"}) -> HtmlAs(h, "after after frameset")
+    [] HtmlIsStart(t, {"noframes"}) -> HtmlHead(h, t)
+    [] t.type = "eof" -> HtmlStop(h)
+    [] OTHER -> h
+HtmlAfterAfterBody(h, t) ==
+  CASE HtmlIsNode(t) -> HtmlAddNode(h, t, HtmlDocumentLocation(h))
+    [] t.type = "doctype" \/ HtmlIsSpace(t) \/ HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
+    [] t.type = "eof" -> HtmlStop(h)
+    [] OTHER -> HtmlAgain(h, "in body", t)
+HtmlAfterAfterFrameset(h, t) ==
+  CASE HtmlIsNode(t) -> HtmlAddNode(h, t, HtmlDocumentLocation(h))
+    [] t.type = "chars" -> LET spaces == SelectSeq(t.data, LAMBDA c : c \in HtmlSpaces) IN IF spaces = <<>> THEN h ELSE HtmlBody(h, HtmlText(spaces))
+    [] HtmlIsStart(t, {"html"}) -> HtmlBody(h, t)
+    [] t.type = "eof" -> HtmlStop(h)
+    [] HtmlIsStart(t, {"noframes"}) -> HtmlHead(h, t)
+    [] OTHER -> h
+
+\* Foreign content (§13.2.6.5).
+HtmlIsBreakout(t) ==
+  \/ HtmlIsStart(t, HtmlBreakouts)
+  \/ HtmlIsStart(t, {"font"}) /\ \E i \in DOMAIN t.attrs : t.attrs[i].name \in {N("color"), N("face"), N("size")}
+  \/ HtmlIsEndOf(t, {"br", "p"})
+HtmlBreakOut(h) == LET node == HtmlCurrent(h) IN IF node.tag \in HtmlMathTexts \/ node.isPoint \/ node.ns = "html" THEN h ELSE HtmlBreakOut(HtmlPop(h))
+HtmlForeignEnd(h, t, i) ==
+  CASE i = 1 -> h
+    [] WebLower(h.stack[i].name) = t.name -> HtmlCut(h, i)
+    [] h.stack[i - 1].ns = "html" -> HtmlRules(h, t)
+    [] OTHER -> HtmlForeignEnd(h, t, i - 1)
+HtmlForeign(h, t) ==
+  CASE t.type = "chars" ->
+         LET next == HtmlAddText(h, IF t.kind = "null" THEN <<65533>> ELSE t.data) IN IF t.kind = "text" THEN HtmlNotOk(next) ELSE next
+    [] HtmlIsNode(t) -> HtmlAddHere(h, t)
+    [] t.type = "doctype" -> h
+    [] HtmlIsBreakout(t) -> HtmlRules(HtmlBreakOut(h), t)
+    [] t.type = "start" ->
+         LET ns == HtmlAdjusted(h).ns
+             name == IF ns = "svg" /\ t.name \in DOMAIN HtmlSvgTags THEN HtmlSvgTags[t.name] ELSE t.name
+             next == HtmlAddForeign(h, [t EXCEPT !.name = name], ns)
+         IN IF t.isSelfClosing THEN HtmlPop(next) ELSE next
+    [] OTHER -> HtmlForeignEnd(h, t, Len(h.stack))
+
+\* Runs a parser until it stops parsing.
+HtmlNewParser(s, doc, input) ==
+  [s |-> s, doc |-> doc, in |-> HtmlInput(input), pos |-> 1, state |-> "data", last |-> <<>>, mode |-> "initial", return |-> "initial",
+   stack |-> <<>>, active |-> <<>>, templates |-> <<>>, head |-> Null, form |-> Null, context |-> Absent, target |-> Null,
+   pending |-> Absent, tableText |-> <<>>, isFramesetOk |-> TRUE, isFostering |-> FALSE, isSkipping |-> FALSE, isScripted |-> FALSE,
+   hasShadows |-> FALSE, isDone |-> FALSE]
+HtmlHandle(h, t, isSkipping) ==
+  CASE t.type # "chars" -> HtmlDispatch(HtmlFlush(h), t)
+    [] isSkipping /\ t.data = <<10>> -> h
+    [] isSkipping /\ t.data[1] = 10 -> HtmlDispatch(h, [t EXCEPT !.data = Tail(@)])
+    [] OTHER -> HtmlDispatch(h, t)
+HtmlParse(h) ==
+  IF h.isDone THEN h ELSE
+  LET isForeign == h.stack # <<>> /\ HtmlAdjusted(h).ns # "html"
+      next == HtmlNext(h.in, h.pos, h.state, h.last, isForeign)
+      t == next.token
+  IN HtmlParse(HtmlHandle([h EXCEPT !.pos = next.pos, !.state = next.state, !.isSkipping = FALSE, !.last = IF t.type = "start" THEN t.name ELSE @],
+                          t, h.isSkipping))

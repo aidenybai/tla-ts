@@ -132,6 +132,7 @@
       "dom",
       "encoding",
       "html/dom",
+      "html/syntax/parsing",
       "html/webappapis",
       "interfaces",
       "resources",
