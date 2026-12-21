@@ -297,7 +297,7 @@ const printAxiom = (name: string, expression: Expression) => {
     : undefined;
 };
 
-const printOperator = (definition: OperatorDefinition) => {
+export const printOperator = (definition: OperatorDefinition) => {
   const text = printDefinition(definition);
   const unit = parse(`---- MODULE JsOperator ----\n${text}\n====\n`, "tlc").units[0];
   return unit?.kind === "Definition" &&

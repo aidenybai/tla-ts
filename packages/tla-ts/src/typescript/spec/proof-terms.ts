@@ -439,8 +439,17 @@ const writeFunction = (
   return `[jsKey \\in {${keys.join(", ")}} |-> ${body}]`;
 };
 
-const isHeap = (value: FunctionValue): boolean =>
+export const isHeap = (value: Value) =>
+  isFunction(value) &&
   value.domain.length === 2 && value.domain.every((key) => key === "pages" || key === "size");
+
+/** Whether value is a page of a heap that a state holds, or the sequence of its pages. */
+export const isHeapPart = (value: Value, terms: Terms) =>
+  typeof value === "object" &&
+  [...terms.heapOwners.keys()].some((heap) => {
+    const pages = applyFunction(heap, "pages");
+    return value === pages || (isFunction(pages) && pages.range.includes(value));
+  });
 
 /** Whether value is or holds a whole state of the interpreter or one of its heaps, which the terms write by name. */
 export const hasStateOrHeap = (value: Value, terms: Terms): boolean => {

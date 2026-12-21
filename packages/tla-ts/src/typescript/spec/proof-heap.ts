@@ -352,6 +352,11 @@ LEMMA JsHeapTruncate == \A h, n : JsHeap(h) /\ n \in 0..h.size =>
   <1> QED BY <1>6, <1>7`;
 
 /** A step that keeps every object of the realm leaves ChangedRealmObjects empty, whatever the pages it copied. */
+export const EMPTY_FUNCTION_LEMMA = String.raw`LEMMA JsEmptyBody == \A f : [i \in {} |-> f[i]] = <<>>
+  BY Isa
+LEMMA JsEmptyFunction == \A f : f = [i \in DOMAIN f |-> f[i]] /\ DOMAIN f = {} => f = <<>>
+  BY SMT, JsEmptyBody`;
+
 export const SAME_HEAP_LEMMA = String.raw`LEMMA JsHeapSame == \A g, h :
     JsHeap(g) /\ JsHeap(h) /\ g.size = h.size /\ (\A i \in 1..h.size : HeapGet(g, i) = HeapGet(h, i)) => g = h
   <1> SUFFICES ASSUME NEW g, NEW h, JsHeap(g), JsHeap(h), g.size = h.size,

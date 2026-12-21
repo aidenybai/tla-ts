@@ -511,7 +511,9 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
     }
     return false;
   }
-  if (typeof left !== "object" || typeof right !== "object") return valuesEqual(left, right);
+  if (typeof left !== "object" || typeof right !== "object") {
+    return typeof left === typeof right && valuesEqual(left, right);
+  }
   if (left.kind === "Function" && right.kind === "Function") {
     return (
       left.domain.length === right.domain.length &&
@@ -525,5 +527,6 @@ export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolea
       left.elements.every((element, index) => isSameValue(symbols, element, right.elements[index]))
     );
   }
-  return valuesEqual(left, right);
+  const isIncomparable = (left.kind === "Function") !== (right.kind === "Function");
+  return !isIncomparable && valuesEqual(left, right);
 };

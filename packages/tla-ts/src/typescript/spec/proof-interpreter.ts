@@ -4,6 +4,7 @@ import { applyFunction, createRecord, createTuple, type Value } from "../../valu
 import { getExpressionReferences } from "./proof-expressions";
 import { createLoopSummaries, writeLoopLemma, type LoopSummary } from "./proof-loops";
 import type { Slice } from "./proof-slice";
+import type { LiftedOperator } from "./proof-lift";
 import { ASSUMED_FACT, getCallSteps } from "./proof-steps";
 import {
   createSymbolicNumber,
@@ -293,6 +294,7 @@ export const writeActionProofs = (
     nameFamily(terms, traced.model, undefined, FAMILY, FAMILY_VARIABLE);
   }
   const facts = new Map<string, string>();
+  const lifted = new Map<string, LiftedOperator | undefined>();
   const lemmas = planLoops(traced.summaries, terms);
   const options = {
     tracer,
@@ -303,6 +305,7 @@ export const writeActionProofs = (
     lemmas,
     modelValues,
     facts,
+    lifted,
   };
   const model = getTerm(traced.model, terms);
   const isInFamily = (paths: readonly TracedPath[]) =>
@@ -406,7 +409,9 @@ export const writeActionProofs = (
   if (family !== undefined) {
     facts.set(INITIAL_FAMILY, `InitialSet = {${FAMILY}(${getTerm(getFamilyInteger(family, family.base) ?? false, terms)})}`);
   }
+  const liftedOperators = [...lifted.values()].filter((entry) => entry !== undefined);
   const definitions = [
+    ...liftedOperators.flatMap((entry) => entry.definitions),
     ...(family === undefined ? [] : [`${HEAP_BASE} == CHOOSE jsS \\in InitialSet : TRUE`]),
     ...terms.definitions,
   ];
@@ -435,7 +440,7 @@ export const writeActionProofs = (
     checks,
     definitions,
     facts: [...facts].map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),
-    lemmas: lemmaTexts,
+    lemmas: [...liftedOperators.map((entry) => entry.proof), ...lemmaTexts],
     closed: [
       ...[...named].flatMap((entry) => (needed.has(entry[0]) ? [entry[1]] : [])),
       ...tlcFacts.map((entry) => `ASSUME ${entry[0]} == ${entry[1]}`),

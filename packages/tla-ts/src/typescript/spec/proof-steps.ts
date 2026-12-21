@@ -1,6 +1,6 @@
 import type { Definition } from "../../ast";
 import { applyFunction, createSet, formatValue, getSequenceElements, valuesEqual, type Value } from "../../values";
-import { getExpressionReferences, getFieldNames, isComparingExcept, isReadingFunction } from "./proof-expressions";
+import { getExpressionReferences, getFieldNames, isComparingExcept } from "./proof-expressions";
 import type { Unfolding } from "./proof-slice";
 import {
   getHeapEntry,
@@ -10,6 +10,7 @@ import {
   getStateTerm,
   getStateValue,
   getTerm,
+  hasStateOrHeap,
   isClosedTerm,
   HEAP_FIELDS,
   preparePlan,
@@ -17,7 +18,9 @@ import {
   type NamedState,
   type Terms,
 } from "./proof-terms";
-import { getComputed, type Computed } from "./proof-computed";
+import { replayCall, type Computed } from "./proof-computed";
+import { liftOperator, type LiftedOperator } from "./proof-lift";
+import { isSameValue } from "./proof-symbols";
 import type { TracedCall, TracedPath, Tracer } from "./proof-trace";
 
 /** The steps that prove what each call of a traced evaluation returns, with the facts they cite. */
@@ -62,6 +65,8 @@ export interface StepOptions {
   modelValues: ReadonlySet<string>;
   /** Each fact that a step cites, by name, shared by every theorem of a module. */
   facts: Map<string, string>;
+  /** Each operator that a step unfolds in lifted form, or undefined where it builds nothing, by name. */
+  lifted: Map<string, LiftedOperator | undefined>;
 }
 
 interface StepContext extends StepOptions {
@@ -85,6 +90,8 @@ interface StepContext extends StepOptions {
   baseEntries: Map<string, string[]>;
   /** The step that states how each state's definition writes each heap, by the heap's term. */
   heapDefinitions: Map<string, string[]>;
+  /** The step that states that two terms name the same function, by its statement. */
+  aliases: Map<string, string>;
 }
 
 const HEAP_LEMMAS = ["JsHeapSet", "JsHeapSetShape", "JsHeapAppend", "JsHeapTruncate"];
@@ -557,6 +564,20 @@ const emitRealmKept = (call: TracedCall, context: StepContext) => {
   return [label];
 };
 
+const getLifted = (operator: string, context: StepContext) => {
+  if (!context.lifted.has(operator)) {
+    context.lifted.set(
+      operator,
+      liftOperator(
+        context.definitions.get(operator),
+        context.unfoldings.get(operator)?.body ?? operator,
+        context.definitions,
+      ),
+    );
+  }
+  return context.lifted.get(operator);
+};
+
 /** States that computed has its value, which check() evaluates where it mentions no symbol. */
 const emitComputed = (computed: Computed, cited: readonly string[], context: StepContext) => {
   const terms = context.terms;
@@ -566,25 +587,79 @@ const emitComputed = (computed: Computed, cited: readonly string[], context: Ste
   terms.facts.clear();
   const statement = `${computed.text} = ${value}`;
   if (computed.isClosed) return getFactName(statement, context);
-  if (computed.isEmptyFunction) return pushStep(context, statement, "BY Isa");
-  const functions = getReachedFunctions(statement, terms);
-  const operators = COMPUTED_OPERATORS.filter((operator) => computed.text.includes(operator));
-  const expanded = [...operators, ...functions];
-  if (typeof computed.value !== "object" || computed.value.kind !== "Function")
-    return pushStep(context, statement, getBy(cites, expanded));
-  if (getSequenceElements(computed.value) !== undefined)
-    return pushStep(context, statement, getBy(cites, expanded));
+  const part = computed.part;
+  const operators = [
+    ...COMPUTED_OPERATORS.filter((operator) => computed.text.includes(operator)),
+    ...(part === undefined ? [] : [part.name]),
+  ];
+  const built =
+    typeof computed.value === "object" && computed.value.kind === "Function"
+      ? computed.value
+      : undefined;
+  if (built?.domain.length === 0 && part !== undefined) {
+    return pushStep(context, statement, getBy(["JsEmptyFunction"], operators));
+  }
+  const functions = getReachedFunctions(part === undefined ? statement : value, terms);
+  if (computed.isRead) {
+    return pushStep(context, statement, getBy([], getFunctionNames(computed.text)));
+  }
+  if (
+    built === undefined ||
+    built.functionClass === "record" ||
+    getSequenceElements(built) !== undefined
+  ) {
+    return pushStep(context, statement, getBy(cites, [...operators, ...functions]));
+  }
   const label = `<${context.level + 1}>`;
-  const domain = getTerm(createSet(computed.value.domain), terms);
+  const domain = getTerm(createSet(built.domain), terms);
   return pushStep(context, statement, "", [
     `  ${label}1. DOMAIN (${computed.text}) = ${domain}`,
-    `    ${getBy(cites, expanded)}`,
+    `    ${getBy(cites, [...operators, ...functions])}`,
     `  ${label}2. \\A jsKey \\in ${domain} : (${computed.text})[jsKey] = ${value}[jsKey]`,
-    `    ${getBy(cites, expanded)}`,
+    `    ${getBy(cites, [...operators, ...functions])}`,
     `  ${label}3. (${computed.text}) = [jsKey \\in DOMAIN (${computed.text}) |-> (${computed.text})[jsKey]]`,
     `    ${getBy([], operators)}`,
     `  ${label} QED BY SMT, ${label}1, ${label}2, ${label}3${functions.length === 0 ? "" : ` DEF ${functions.join(", ")}`}`,
   ]);
+};
+
+/** Adds each function in value that a term names, by its term. */
+const collectNamedFunctions = (value: Value, found: Map<string, Value>, terms: Terms) => {
+  if (typeof value !== "object" || hasStateOrHeap(value, terms)) return;
+  if (value.kind === "Set") {
+    for (const element of value.elements) collectNamedFunctions(element, found, terms);
+  }
+  if (value.kind !== "Function") return;
+  const term = getTerm(value, terms);
+  if (term.startsWith("JsV")) found.set(term, value);
+  for (const inner of value.range) collectNamedFunctions(inner, found, terms);
+};
+
+/** Proves each function in results equal to one in values that another term names. */
+const emitAliases = (
+  results: readonly Value[],
+  values: readonly Value[],
+  context: StepContext,
+) => {
+  const terms = context.terms;
+  const known = new Map<string, Value>();
+  for (const value of values) collectNamedFunctions(value, known, terms);
+  const written = new Map<string, Value>();
+  for (const result of results) collectNamedFunctions(result, written, terms);
+  terms.facts.clear();
+  return [...written].flatMap(([term, value]) =>
+    known.has(term)
+      ? []
+      : [...known].flatMap(([other, otherValue]) => {
+          if (!isSameValue(terms.symbols, value, otherValue)) return [];
+          const statement = `${other} = ${term}`;
+          const label =
+            context.aliases.get(statement) ??
+            pushStep(context, statement, getBy([], getReachedFunctions(statement, terms)));
+          context.aliases.set(statement, label);
+          return [label];
+        }),
+  );
 };
 
 const getReadFields = (operators: readonly string[], context: StepContext) =>
@@ -680,20 +755,6 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
       !isIn(state, args.join(" ")) &&
       !isIn(state, childResults),
   );
-  const isReading = [call.operator, ...inlined].some((operator) => {
-    const definition = context.definitions.get(operator);
-    return definition?.kind === "Operator" && isReadingFunction(definition.body);
-  });
-  const given = new Set(isReading ? [] : getFunctionNames(head));
-  const functions = getReachedFunctions(
-    [
-      statement,
-      ...children.map((label) => context.statements.get(label) ?? ""),
-      ...introduced.map((state) => state.body),
-      ...(isReading ? stateFacts : []).map((label) => context.statements.get(label) ?? ""),
-    ].join(" "),
-    terms,
-  ).filter((name) => !given.has(name));
   const hasIntRange = [call.operator, ...inlined].includes("NumFromInt");
   const facts = [
     ...termFacts.map((fact) => getFactName(fact, context)),
@@ -717,7 +778,6 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     ...(introduced.length === 0 ? [] : ["JsHeapSetSet"]),
   ];
   const unfolding = context.unfoldings.get(call.operator);
-  const expanded = [...inlined, ...introduced.map((state) => state.operator), ...functions, ...(hasIntRange ? ["JsIntRange"] : [])];
   const applied = (operator: string) =>
     args.length === 0 ? operator : `${operator}(${args.join(", ")})`;
   const lemma = call.isSummarized ? context.lemmas.get(call.args) : undefined;
@@ -730,10 +790,43 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     context.calls.set(value, { head, result });
     return [...domain, value];
   }
-  const computed = getComputed(call, getCalls(call.calls, context), context);
-  for (const entry of computed) cited.push(emitComputed(entry, cited, context));
+  const lifted = getLifted(call.operator, context);
+  const calls = getCalls(call.calls, context);
+  const replay = replayCall(call, calls, lifted, context);
+  for (const entry of replay.computed) cited.push(emitComputed(entry, cited, context));
+  cited.push(
+    ...emitAliases(
+      [call.result, ...calls.flatMap((child) => child.args)],
+      [
+        ...replay.computed.map((entry) => entry.value),
+        ...calls.map((child) => child.result),
+        ...call.args,
+      ],
+      context,
+    ),
+  );
+  const functions = getReachedFunctions(
+    [
+      ...replay.compared,
+      ...(introduced.length === 0
+        ? []
+        : [
+            statement,
+            ...children.map((label) => context.statements.get(label) ?? ""),
+            ...introduced.map((state) => state.body),
+          ]),
+    ].join(" "),
+    terms,
+  );
+  const expanded = [
+    ...(lifted === undefined ? inlined : []),
+    ...introduced.map((state) => state.operator),
+    ...functions,
+    ...(hasIntRange ? ["JsIntRange"] : []),
+  ];
+  if (lifted !== undefined) cited.push(lifted.lemma);
   if (unfolding === undefined) {
-    const value = pushStep(context, statement, getBy(cited, [call.operator, ...expanded]));
+    const value = pushStep(context, statement, getBy(cited, [lifted?.name ?? call.operator, ...expanded]));
     context.calls.set(value, { head, result });
     return [value];
   }
@@ -744,7 +837,7 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
           pushStep(
             context,
             applied(unfolding.premise),
-            getBy(cited, [unfolding.premise, ...expanded]),
+            getBy(cited, [unfolding.premise, ...inlined, ...expanded]),
           ),
         ];
   const domain = pushStep(
@@ -760,7 +853,7 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   const value = pushStep(
     context,
     statement,
-    getBy([unfolded, ...cited], [unfolding.body, ...expanded]),
+    getBy([unfolded, ...cited], [lifted?.name ?? unfolding.body, ...expanded]),
   );
   context.calls.set(value, { head, result });
   return [...premise, domain, unfolded, value];
@@ -783,6 +876,7 @@ export const getCallSteps = (path: TracedPath, options: StepOptions): CallSteps 
     baseFrames: new Map(),
     baseEntries: new Map(),
     heapDefinitions: new Map(),
+    aliases: new Map(),
   };
   for (const call of getCalls(path.calls, context)) {
     const labels = emitCall(call, context);

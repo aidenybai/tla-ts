@@ -1,27 +1,36 @@
-import { getExceptAtExpression, type Definition, type Expression } from "../../ast";
+import { getExceptAtExpression, type Definition, type Expression, type OperatorDefinition } from "../../ast";
 import { TlaEvaluationError } from "../../errors";
 import { bindValue, evaluate, type Scope } from "../../evaluate";
 import { getSortedFiniteElements, type Value } from "../../values";
 import {
-  getExpressionReferences,
-  mapBounds,
+  getPatternNames,
   mapChildren,
   mapExpression,
-  substituteIdentifiers,
 } from "./proof-expressions";
+import { expandParts, type LiftedOperator } from "./proof-lift";
 import { printExpression } from "./proof-slice";
 import { getTruth, startPath } from "./proof-symbols";
-import { getTerm, isClosedTerm, hasStateOrHeap, type Terms } from "./proof-terms";
+import { getTerm, isClosedTerm, hasStateOrHeap, isHeapPart, type Terms } from "./proof-terms";
 import type { TracedCall, TracedPath, Tracer } from "./proof-trace";
 
-/** A function, set or sequence that the body of a call builds, with the value it has. */
+/** A function, set or sequence that the body of a call builds or reads, with the value it has. */
 export interface Computed {
   text: string;
   value: Value;
   /** Whether text mentions no symbol, so that check() can evaluate it. */
   isClosed: boolean;
-  /** Whether text constructs a function over {}, whose value Isabelle knows. */
-  isEmptyFunction: boolean;
+  /** The part of the lifted operator that text applies, where it applies one. */
+  part: OperatorDefinition | undefined;
+  /** Whether text reads an entry of a function that a term names. */
+  isRead: boolean;
+}
+
+/** What the body of a call computes on the way to its result. */
+export interface Replay {
+  /** Each value that the body builds or reads, inner ones first. */
+  computed: Computed[];
+  /** The functions that the body compares with others, by term. */
+  compared: Set<string>;
 }
 
 /** Where the values of a call's body come from. */
@@ -33,7 +42,9 @@ export interface ComputedOptions {
 }
 
 interface ComputedContext extends ComputedOptions {
+  parts: LiftedOperator["parts"];
   computed: Map<string, Computed>;
+  compared: Set<string>;
 }
 
 /** Where a part of a body is evaluated: the values of its names, and the parts that LET names are short for. */
@@ -56,118 +67,152 @@ const COMPUTING_OPERATORS = new Set([
   "SubSeq",
   "SelectSeq",
   "DOMAIN",
+  "..",
+  "ToString",
 ]);
 const ELEMENT_LIMIT = 12;
 const EXCEPT_NAME = "jsPrevious";
+const NAMED_FUNCTION = /^Js/;
 
-const applyOperator = (expression: Expression, operators: ReadonlyMap<string, Expression>) =>
-  mapExpression(expression, (inner) => {
-    if (inner.kind === "Identifier") return operators.get(inner.name) ?? inner;
-    if (inner.kind !== "Apply") return inner;
-    const operator = operators.get(inner.operator);
-    if (operator?.kind === "Lambda") {
-      return substituteIdentifiers(
-        operator.body,
-        new Map(operator.params.map((name, index) => [name, inner.args[index]])),
-      );
-    }
-    if (operator?.kind === "OperatorReference") return { ...inner, operator: operator.operator };
-    return operator?.kind === "Identifier" ? { ...inner, operator: operator.name } : inner;
-  });
-
-const getValue = (expression: Expression, scope: Scope | undefined, tracer: Tracer): Value => {
+const getValue = (
+  expression: Expression,
+  scope: Scope | undefined,
+  context: ComputedContext,
+): Value => {
+  const environment = context.tracer.environment;
   const names = new Set<string>();
   for (let node = scope; node !== undefined; node = node.parent) names.add(node.name);
   const getKey = (name: string) =>
-    names.has(name) ? name : (tracer.environment.rootKeys.get(name) ?? name);
+    names.has(name) ? name : (environment.rootKeys.get(name) ?? name);
   return evaluate(
-    mapExpression(expression, (inner) => {
+    mapExpression(expandParts(expression, context.parts), (inner) => {
       if (inner.kind === "Identifier") return { ...inner, name: getKey(inner.name) };
       return inner.kind === "Apply" || inner.kind === "OperatorReference"
         ? { ...inner, operator: getKey(inner.operator) }
         : inner;
     }),
-    { environment: tracer.environment, scope, state: undefined, next: undefined },
+    { environment, scope, state: undefined, next: undefined },
   );
 };
 
-const getScopeValues = (expression: Expression, scope: Scope | undefined) => {
-  const names = getExpressionReferences(expression);
-  const values = new Map<string, Value>();
-  for (let node = scope; node !== undefined; node = node.parent) {
-    if (names.has(node.name) && node.binding.kind === "Value" && !values.has(node.name)) {
-      values.set(node.name, node.binding.value);
-    }
+/** The value of a LET definition, or undefined where only a branch that the body doesn't take can use it. */
+const getDefinedValue = (
+  expression: Expression,
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
+  try {
+    return getValue(expression, scope, context);
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    return undefined;
   }
-  return values;
+};
+
+const isUpdatingFunction = (expression: Extract<Expression, { kind: "Except" }>) =>
+  expression.updates.some((update) => update.path.some((step) => step.kind === "Index"));
+
+const isOperatorArgument = (
+  argument: Expression,
+  definitions: ReadonlyMap<string, Definition>,
+) => {
+  if (argument.kind === "Lambda" || argument.kind === "OperatorReference") return true;
+  if (argument.kind !== "Identifier") return false;
+  const definition = definitions.get(argument.name);
+  return definition?.kind === "Operator" && definition.params.length > 0;
 };
 
 const addComputed = (expression: Expression, scope: Scope | undefined, context: ComputedContext) => {
   const terms = context.terms;
-  const value = getValue(expression, scope, context.tracer);
-  if (hasStateOrHeap(value, terms)) return;
-  if (
-    expression.kind === "Apply" &&
-    expression.operator === "DOMAIN" &&
-    hasStateOrHeap(getValue(expression.args[0], scope, context.tracer), terms)
-  ) {
-    return;
-  }
+  const value = getValue(expression, scope, context);
+  if (hasStateOrHeap(value, terms) || isHeapPart(value, terms)) return;
   const read: Value[] = [value];
-  const getIdentifier = (inner: Value): Expression => {
+  const evaluateOperand = (operand: Expression): Expression => {
+    if (isOperatorArgument(operand, context.definitions)) return operand;
+    const inner = getValue(operand, scope, context);
     read.push(inner);
     return { kind: "Identifier", name: getTerm(inner, terms), location: expression.location };
   };
-  const evaluateOperand = (operand: Expression) =>
-    operand.kind === "Lambda" ||
-    operand.kind === "OperatorReference" ||
-    (operand.kind === "Identifier" && context.definitions.get(operand.name)?.kind === "Operator")
-      ? operand
-      : getIdentifier(getValue(operand, scope, context.tracer));
   const operands =
+    expression.kind === "Except"
+      ? {
+          ...expression,
+          function: evaluateOperand(expression.function),
+          updates: expression.updates.map((update, index) => {
+            const updated = bindValue(
+              scope,
+              EXCEPT_NAME,
+              getValue(getExceptAtExpression(expression, index), scope, context),
+            );
+            const inner = getValue(replaceAt(update.value), updated, context);
+            read.push(inner);
+            return {
+              ...update,
+              path: update.path.map((step) =>
+                step.kind === "Index" ? { ...step, args: step.args.map(evaluateOperand) } : step,
+              ),
+              value: {
+                kind: "Identifier" as const,
+                name: getTerm(inner, terms),
+                location: expression.location,
+              },
+            };
+          }),
+        }
+      : mapChildren(expression, evaluateOperand);
+  const text = printExpression(operands);
+  const operator =
     expression.kind === "Apply"
-      ? { ...expression, args: expression.args.map(evaluateOperand) }
-      : expression.kind === "SetFilter"
-        ? { ...expression, bound: { ...expression.bound, set: evaluateOperand(expression.bound.set) } }
-        : expression.kind === "SetMap" || expression.kind === "FunctionConstruction"
-          ? { ...expression, bounds: mapBounds(expression.bounds, evaluateOperand) }
-          : expression;
-  const values = getScopeValues(operands, scope);
-  const text = printExpression(
-    substituteIdentifiers(
-      operands,
-      new Map([...values].map((entry) => [entry[0], getIdentifier(entry[1])])),
-    ),
-  );
-  if (text === getTerm(value, terms)) return;
+      ? expression.operator
+      : expression.kind === "Identifier"
+        ? expression.name
+        : "";
+  if (text.replaceAll(" ", "") === getTerm(value, terms).replaceAll(" ", "")) return;
   context.computed.set(text, {
     text,
     value,
     isClosed: read.every((inner) => isClosedTerm(inner, terms)),
-    isEmptyFunction:
-      expression.kind === "FunctionConstruction" &&
-      expression.bounds.length === 1 &&
-      typeof value === "object" &&
-      value.kind === "Function" &&
-      value.domain.length === 0,
+    part: context.parts.get(operator),
+    isRead: expression.kind === "FunctionApplication",
   });
 };
 
-const isBuilt = (expression: Expression) =>
-  expression.kind === "FunctionConstruction" ||
-  expression.kind === "SetFilter" ||
-  expression.kind === "SetMap" ||
-  (expression.kind === "Apply" && COMPUTING_OPERATORS.has(expression.operator));
+/** The value of update with the @ of its EXCEPT as a name. */
+const replaceAt = (expression: Expression): Expression =>
+  mapExpression(expression, (inner) =>
+    inner.kind === "ExceptAt"
+      ? { kind: "Identifier", name: EXCEPT_NAME, location: inner.location }
+      : inner,
+  );
+
+const collectElements = (
+  set: Expression,
+  names: readonly string[],
+  body: Expression,
+  frame: Frame,
+  context: ComputedContext,
+  isLast: (value: Value) => boolean,
+) => {
+  if (names.length !== 1) return;
+  const elements = getSortedFiniteElements(getValue(set, frame.scope, context));
+  if (elements.length > ELEMENT_LIMIT) return;
+  for (const element of elements) {
+    const scope = bindValue(frame.scope, names[0], element);
+    collect(body, { ...frame, scope }, context);
+    if (isLast(getValue(body, scope, context))) return;
+  }
+};
 
 const collect = (expression: Expression, frame: Frame, context: ComputedContext): void => {
   const scope = frame.scope;
-  const tracer = context.tracer;
   const isTrue = (condition: Expression) =>
-    getTruth(tracer.symbols, getValue(condition, scope, tracer), "a condition");
+    getTruth(context.tracer.symbols, getValue(condition, scope, context), "a condition");
   const visit = (inner: Expression) => {
     collect(inner, frame, context);
     return inner;
   };
+  const visitElements = (set: Expression, names: readonly string[], body: Expression) =>
+    collectElements(set, names, body, frame, context, () => false);
   switch (expression.kind) {
     case "If":
       visit(expression.condition);
@@ -189,121 +234,170 @@ const collect = (expression: Expression, frame: Frame, context: ComputedContext)
         if (isTrue(operand) === (expression.kind === "Or")) return;
       }
       return;
-    case "Identifier":
-      frame.lets.get(expression.name)?.();
-      return;
     case "Let": {
-      const operators = new Map<string, Expression>();
       let inner = frame;
       for (const definition of expression.definitions) {
-        if (definition.kind === "Function") return;
-        const body = applyOperator(definition.body, operators);
-        const params = definition.params.map((param) => param.name);
-        if (params.length > 0) {
-          operators.set(definition.name, {
-            kind: "Lambda",
-            params,
-            body,
-            location: definition.location,
-          });
-          continue;
-        }
+        if (definition.kind === "Function" || definition.params.length > 0) return;
         const outer = inner;
-        let value: Value;
-        try {
-          value = getValue(body, outer.scope, tracer);
-        } catch (error) {
-          if (!(error instanceof TlaEvaluationError)) throw error;
-          operators.set(definition.name, body);
-          continue;
-        }
+        const value = getDefinedValue(definition.body, outer.scope, context);
+        if (value === undefined) continue;
         inner = {
           scope: bindValue(outer.scope, definition.name, value),
-          lets: new Map(outer.lets).set(definition.name, () => collect(body, outer, context)),
+          lets: new Map(outer.lets).set(definition.name, () =>
+            collect(definition.body, outer, context),
+          ),
         };
       }
-      collect(applyOperator(expression.body, operators), inner, context);
+      collect(expression.body, inner, context);
       return;
     }
     case "SetFilter":
-      visit(expression.bound.set);
-      break;
+      visitElements(
+        expression.bound.set,
+        getPatternNames(expression.bound.pattern),
+        expression.predicate,
+      );
+      return;
     case "SetMap":
-      for (const bound of expression.bounds) visit(bound.set);
-      break;
     case "FunctionConstruction": {
-      for (const bound of expression.bounds) visit(bound.set);
       const bound = expression.bounds[0];
-      const pattern = bound.pattern;
-      if (expression.bounds.length > 1 || pattern.kind !== "Name") break;
-      const elements = getSortedFiniteElements(getValue(bound.set, scope, tracer));
-      if (elements.length > ELEMENT_LIMIT) break;
-      for (const element of elements) {
-        collect(
-          expression.body,
-          { ...frame, scope: bindValue(scope, pattern.name, element) },
-          context,
-        );
-      }
-      break;
+      if (expression.bounds.length > 1) return;
+      visitElements(
+        bound.set,
+        getPatternNames(bound.pattern),
+        expression.kind === "SetMap" ? expression.expression : expression.body,
+      );
+      return;
     }
     case "Forall":
-    case "Exists":
-    case "UnboundedQuantifier":
+    case "Exists": {
+      const bound = expression.bounds[0];
+      visit(bound.set);
+      if (expression.bounds.length > 1) return;
+      collectElements(
+        bound.set,
+        getPatternNames(bound.pattern),
+        expression.body,
+        frame,
+        context,
+        (value) =>
+          getTruth(context.tracer.symbols, value, "a condition") === (expression.kind === "Exists"),
+      );
+      return;
+    }
     case "Choose":
+      if (expression.set !== undefined) {
+        visitElements(expression.set, getPatternNames(expression.pattern), expression.body);
+      }
+      return;
+    case "UnboundedQuantifier":
     case "Lambda":
       return;
     case "Except":
       visit(expression.function);
       for (const [index, update] of expression.updates.entries()) {
-        const previous = getValue(getExceptAtExpression(expression, index), scope, tracer);
+        const previous = getValue(getExceptAtExpression(expression, index), scope, context);
         collect(
-          mapExpression(update.value, (inner) =>
-            inner.kind === "ExceptAt"
-              ? { kind: "Identifier", name: EXCEPT_NAME, location: inner.location }
-              : inner,
-          ),
+          replaceAt(update.value),
           { ...frame, scope: bindValue(scope, EXCEPT_NAME, previous) },
           context,
         );
       }
+      if (isUpdatingFunction(expression)) {
+        addComputed(expression, scope, context);
+      }
       return;
+    case "FunctionApplication":
+      mapChildren(expression, visit);
+      if (NAMED_FUNCTION.test(getFunctionTerm(expression.function, scope, context))) {
+        addComputed(expression, scope, context);
+      }
+      return;
+    case "Identifier":
     case "Apply": {
-      const definition = context.definitions.get(expression.operator);
-      if (definition?.kind === "Operator" && definition.params.some((param) => param.arity > 0)) {
-        visit(
-          applyOperator(
-            definition.body,
-            new Map(definition.params.map((param, index) => [param.name, expression.args[index]])),
-          ),
+      const args = expression.kind === "Apply" ? expression.args : [];
+      const operator = expression.kind === "Apply" ? expression.operator : expression.name;
+      frame.lets.get(operator)?.();
+      const part = context.parts.get(operator);
+      const isReadingHeap = () =>
+        args.some(
+          (argument) =>
+            !isOperatorArgument(argument, context.definitions) &&
+            isHeapPart(getValue(argument, scope, context), context.terms),
         );
+      if (part !== undefined) {
+        for (const argument of args) visit(argument);
+        if (isReadingHeap()) return;
+        collect(
+          part.body,
+          {
+            scope: part.params.reduce<Scope | undefined>(
+              (inner, param, index) =>
+                bindValue(inner, param.name, getValue(args[index], scope, context)),
+              undefined,
+            ),
+            lets: new Map(),
+          },
+          context,
+        );
+        addComputed(expression, scope, context);
         return;
       }
       mapChildren(expression, visit);
-      break;
+      if (args.some((argument) => argument.kind === "Lambda")) return;
+      if (operator === "=" || operator === "#") addCompared(args, scope, context);
+      if (operator === "DOMAIN" && getFunctionTerm(args[0], scope, context) === "") return;
+      if (COMPUTING_OPERATORS.has(operator) && !isReadingHeap()) addComputed(expression, scope, context);
+      return;
     }
     default:
       mapChildren(expression, visit);
   }
-  if (isBuilt(expression)) addComputed(expression, scope, context);
 };
 
-/** Each function, set and sequence that call's body builds on the way to its result, inner ones first. */
-export const getComputed = (
+/** The term of the function that expression gives, or "" where it is, holds or is a page of a state or heap. */
+const getFunctionTerm = (
+  expression: Expression,
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
+  const value = getValue(expression, scope, context);
+  return hasStateOrHeap(value, context.terms) || isHeapPart(value, context.terms)
+    ? ""
+    : getTerm(value, context.terms);
+};
+
+const addCompared = (
+  args: readonly Expression[],
+  scope: Scope | undefined,
+  context: ComputedContext,
+) => {
+  const [left, right] = args.map((argument) => getFunctionTerm(argument, scope, context));
+  if (left !== right) for (const term of [left, right]) context.compared.add(term);
+};
+
+/** What call's body, lifted where it builds something, builds and reads on the way to its result. */
+export const replayCall = (
   call: TracedCall,
   calls: readonly TracedCall[],
+  lifted: LiftedOperator | undefined,
   options: ComputedOptions,
-): Computed[] => {
+): Replay => {
   const definition = options.definitions.get(call.operator);
-  if (definition?.kind !== "Operator") return [];
+  if (definition?.kind !== "Operator") return { computed: [], compared: new Set() };
   const tracer = options.tracer;
-  const context: ComputedContext = { ...options, computed: new Map() };
+  const context: ComputedContext = {
+    ...options,
+    parts: lifted?.parts ?? new Map(),
+    computed: new Map(),
+    compared: new Set(),
+  };
   startPath(tracer.symbols, [], options.path.intervals);
   tracer.symbols.taken = [...options.path.decisions];
   tracer.replayed.length = 0;
   tracer.replayed.push(...calls);
   collect(
-    definition.body,
+    lifted?.body ?? definition.body,
     {
       scope: definition.params.reduce<Scope | undefined>(
         (scope, param, index) => bindValue(scope, param.name, call.args[index]),
@@ -313,5 +407,5 @@ export const getComputed = (
     },
     context,
   );
-  return [...context.computed.values()];
+  return { computed: [...context.computed.values()], compared: context.compared };
 };
