@@ -74,6 +74,7 @@ interface StepContext extends StepOptions {
   fieldFacts: Map<string, string[]>;
   /** The step that states that each named state has the base state's domain, by name. */
   domainFacts: Map<string, string[]>;
+  copyFacts: Map<string, string>;
   /** The step or fact that states the shape of each heap, by term. */
   heapFacts: Map<string, string[]>;
   /** The fields of the base state, which every named state shares. */
@@ -253,6 +254,19 @@ const emitSameHeap = (
   ]);
   context.aliases.set(statement, label);
   return [label];
+};
+
+/** The step that state is a function, which only its definition says. */
+const getCopyFact = (state: NamedState, context: StepContext) => {
+  const known = context.copyFacts.get(state.term);
+  if (known !== undefined) return known;
+  const label = pushStep(
+    context,
+    `${state.term} = [jsKey \\in DOMAIN ${state.term} |-> ${state.term}[jsKey]]`,
+    getBy([], [state.operator]),
+  );
+  context.copyFacts.set(state.term, label);
+  return label;
 };
 
 const getFieldFacts = (
@@ -676,30 +690,44 @@ const emitHeapWrites = (calls: readonly TracedCall[], context: StepContext) => {
   return { operators, labels };
 };
 
-/** The facts that show that each of made, which the terms write over a state that none of known is, differs from one of known as a call writes. */
-const getFrameFacts = (
+/** States each of made as an update of each of known, where the terms write it over a state that none of known is. */
+const emitUpdates = (
   made: readonly NamedState[],
   known: readonly NamedState[],
   context: StepContext,
 ) =>
   made.flatMap((state) => {
-    if (known.length === 0 || (state.previous !== undefined && known.includes(state.previous))) return [];
+    if (state.previous !== undefined && known.includes(state.previous)) return [];
     const frame = getBaseFrame(state, context);
-    const base = context.terms.baseTerm;
-    return [
-      getFactName(`${base} = [jsKey \\in DOMAIN ${base} |-> ${base}[jsKey]]`, context),
-      ...frame.labels,
-      ...known.flatMap((other) => {
-        const otherFrame = getBaseFrame(other, context);
-        return [
-          ...otherFrame.labels,
-          ...[...new Set([...frame.differing, ...otherFrame.differing])].flatMap((field) => [
-            ...getFieldFacts(state, field, context),
-            ...getFieldFacts(other, field, context),
-          ]),
-        ];
-      }),
-    ];
+    return known.map((other) => {
+      const otherFrame = getBaseFrame(other, context);
+      const fields = [...new Set([...frame.differing, ...otherFrame.differing])];
+      const updates = fields.flatMap((field) => {
+        const term = getTerm(applyFunction(state.value, field), context.terms);
+        return term === getTerm(applyFunction(other.value, field), context.terms)
+          ? []
+          : [`!.${field} = ${term}`];
+      });
+      return pushStep(
+        context,
+        `${state.term} = ${updates.length === 0 ? other.term : `[${other.term} EXCEPT ${updates.join(", ")}]`}`,
+        getBy(
+          [
+            getCopyFact(state, context),
+            getCopyFact(other, context),
+            ...getDomainFacts(state, context),
+            ...getDomainFacts(other, context),
+            ...frame.labels,
+            ...otherFrame.labels,
+            ...fields.flatMap((field) => [
+              ...getFieldFacts(state, field, context),
+              ...getFieldFacts(other, field, context),
+            ]),
+          ],
+          [],
+        ),
+      );
+    });
   });
 
 const emitCall = (call: TracedCall, context: StepContext): string[] => {
@@ -812,7 +840,7 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     ...shapeFacts,
     ...facts,
     ...libraryLemmas,
-    ...getFrameFacts(
+    ...emitUpdates(
       introduced.filter((state) => isIn(state, result)),
       mentioned.filter((state) => isIn(state, args.join(" ")) || isIn(state, childResults)),
       context,
@@ -913,6 +941,7 @@ export const getCallSteps = (path: TracedPath, options: StepOptions): CallSteps 
     calls: new Map(),
     fieldFacts: new Map(),
     domainFacts: new Map(),
+    copyFacts: new Map(),
     heapFacts: new Map(),
     stateFields: new Set(options.terms.base.domain.map(String)),
     baseFrames: new Map(),
