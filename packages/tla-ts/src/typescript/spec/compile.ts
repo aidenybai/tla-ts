@@ -515,12 +515,7 @@ interface NamedSpan {
   end: number;
 }
 
-const INLINE_UNITS_HOST_DEFS = new Set([
-  "ProgramHostParseDate",
-  "ProgramHostFileLocation",
-  "ProgramHostFilePath",
-  "ProgramHostModulePackageJson",
-]);
+const INLINE_UNITS_HOST_DEFS = new Set(["ProgramHostParseDate"]);
 
 const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
   const merged = new Map<string, string>();
