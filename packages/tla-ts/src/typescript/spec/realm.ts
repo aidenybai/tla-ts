@@ -204,6 +204,12 @@ export const getRealmQuery = (library: Library): RealmQuery => ({
 const rejectedZoneCache = new WeakMap<object, Map<string, boolean>>();
 const MAX_REJECTED_ZONE_CACHE = 4096;
 
+export const hasHostTemporalZonedDateTime = (scriptGlobal: object): boolean => {
+  const temporal: unknown = Reflect.get(scriptGlobal, "Temporal");
+  if (typeof temporal !== "object" || temporal === null) return false;
+  return typeof Reflect.get(temporal, "ZonedDateTime") === "function";
+};
+
 export const isRejectedZone = (scriptGlobal: object, name: string) => {
   let cache = rejectedZoneCache.get(scriptGlobal);
   const cached = cache?.get(name);
@@ -401,7 +407,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       return cachedZoneName;
     },
     parseDate: (text) => Date.parse(text),
-    isRejectedZone: (name) => isRejectedZone(scriptGlobal, name),
+    isRejectedZone: hasHostTemporalZonedDateTime(scriptGlobal)
+      ? (name) => isRejectedZone(scriptGlobal, name)
+      : undefined,
     getLocale,
     get recordedLocales() {
       recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));
