@@ -2874,5 +2874,13 @@
   "@stdlib/stats-base-dists-negative-binomial-mode": {
     "downloads": 743,
     "stars": 2
+  },
+  "vega-scenegraph": {
+    "downloads": 11583728,
+    "stars": 12083
+  },
+  "@thi.ng/tensors": {
+    "downloads": 2211,
+    "stars": 3845
   }
 }

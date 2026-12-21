@@ -4398,5 +4398,15 @@
     "name": "@tonaljs/chart",
     "repository": "https://github.com/tonaljs/tonal.git",
     "commit": "10bd06803dc6e66f261687bc42757360f2bbf83f"
+  },
+  {
+    "name": "@thi.ng/tensors",
+    "repository": "https://github.com/thi-ng/umbrella.git",
+    "commit": "19f02a7d1d41978b96603df9291d5404564608e8"
+  },
+  {
+    "name": "vega-scenegraph",
+    "repository": "https://github.com/vega/vega.git",
+    "commit": "b9fb458657e25dce6891c6968a0c62275dd69c59"
   }
 ]
