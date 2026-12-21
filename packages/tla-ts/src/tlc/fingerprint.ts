@@ -174,6 +174,7 @@ let high = 0;
 let low = 0;
 let activePolynomialIndex = -1;
 const zeroPowerTables: (Int32Array | undefined)[] = [];
+const zeroRadix4Tables: (Int32Array | undefined)[] = [];
 
 const MIN_CACHED_BYTES = 80;
 const MIN_CACHED_RECORD_BYTES = 24;
@@ -335,6 +336,55 @@ const squareZeroTable = (source: Int32Array): Int32Array => {
   return next;
 };
 
+const composeZeroTables = (first: Int32Array, second: Int32Array): Int32Array => {
+  const next = new Int32Array(4096);
+  for (let pos = 0; pos < 8; pos++) {
+    const base = pos << 9;
+    for (let bit = 1; bit < 256; bit <<= 1) {
+      const idx = base | (bit << 1);
+      const m = first[idx];
+      const g = first[idx | 1];
+      const i0 = (m & 255) << 1;
+      const i1 = 512 | (((m >>> 8) & 255) << 1);
+      const i2 = 1024 | (((m >>> 16) & 255) << 1);
+      const i3 = 1536 | ((m >>> 24) << 1);
+      const i4 = 2048 | ((g & 255) << 1);
+      const i5 = 2560 | (((g >>> 8) & 255) << 1);
+      const i6 = 3072 | (((g >>> 16) & 255) << 1);
+      const i7 = 3584 | ((g >>> 24) << 1);
+      next[idx] =
+        second[i0] ^
+        second[i1] ^
+        second[i2] ^
+        second[i3] ^
+        second[i4] ^
+        second[i5] ^
+        second[i6] ^
+        second[i7];
+      next[idx | 1] =
+        second[i0 | 1] ^
+        second[i1 | 1] ^
+        second[i2 | 1] ^
+        second[i3 | 1] ^
+        second[i4 | 1] ^
+        second[i5 | 1] ^
+        second[i6 | 1] ^
+        second[i7 | 1];
+    }
+    for (let byte = 3; byte < 256; byte++) {
+      const lowBit = byte & -byte;
+      const rest = byte ^ lowBit;
+      if (rest === 0) continue;
+      const dst = base | (byte << 1);
+      const rIdx = base | (rest << 1);
+      const lIdx = base | (lowBit << 1);
+      next[dst] = next[rIdx] ^ next[lIdx];
+      next[dst | 1] = next[rIdx | 1] ^ next[lIdx | 1];
+    }
+  }
+  return next;
+};
+
 const getZeroPowerTable = (power: number): Int32Array => {
   let table = zeroPowerTables[power];
   if (table !== undefined) return table;
@@ -343,6 +393,23 @@ const getZeroPowerTable = (power: number): Int32Array => {
       ? interleaveZeroTable(getZeroRunTable(16))
       : squareZeroTable(getZeroPowerTable(power - 1));
   zeroPowerTables[power] = table;
+  return table;
+};
+
+const getZeroRadix4Table = (slot: number): Int32Array => {
+  let table = zeroRadix4Tables[slot];
+  if (table !== undefined) return table;
+  const group = (slot / 3) | 0;
+  const rem = slot - group * 3;
+  const basePower = 4 + (group << 1);
+  if (rem === 0) {
+    table = getZeroPowerTable(basePower);
+  } else if (rem === 1) {
+    table = getZeroPowerTable(basePower + 1);
+  } else {
+    table = composeZeroTables(getZeroPowerTable(basePower), getZeroPowerTable(basePower + 1));
+  }
+  zeroRadix4Tables[slot] = table;
   return table;
 };
 
@@ -379,10 +446,12 @@ const shiftHighLowByBytes = (length: number) => {
   }
   let blocks = length >>> 4;
   if (blocks !== 0) {
-    for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
-      if ((blocks & 1) !== 0) {
-        let table = zeroPowerTables[power];
-        if (table === undefined) table = getZeroPowerTable(power);
+    for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
+      const digit = blocks & 3;
+      if (digit !== 0) {
+        const slot = group + digit - 1;
+        let table = zeroRadix4Tables[slot];
+        if (table === undefined) table = getZeroRadix4Table(slot);
         const m = l;
         const g = h;
         const i0 = (m & 255) << 1;
@@ -450,6 +519,7 @@ export const setFingerprintPolynomial = (index: number) => {
   }
   activePolynomialIndex = index;
   zeroPowerTables.length = 0;
+  zeroRadix4Tables.length = 0;
   lastPolynomialIndex = -1;
   const polynomial = POLYNOMIALS[index];
   const powers: bigint[] = [];
@@ -1618,10 +1688,12 @@ const extendCanonicalPage = (functionValue: CanonicalPage): number => {
                     dh = (dh >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
                   }
                   let blocks = dist >>> 4;
-                  for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
-                    if ((blocks & 1) !== 0) {
-                      let table = zeroPowerTables[power];
-                      if (table === undefined) table = getZeroPowerTable(power);
+                  for (let group = 0; blocks !== 0; blocks >>>= 2, group += 3) {
+                    const digit = blocks & 3;
+                    if (digit !== 0) {
+                      const slot = group + digit - 1;
+                      let table = zeroRadix4Tables[slot];
+                      if (table === undefined) table = getZeroRadix4Table(slot);
                       const m = dl;
                       const g = dh;
                       const i0 = (m & 255) << 1;

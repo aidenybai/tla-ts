@@ -6478,37 +6478,6 @@ export const compileToJsTla = (
   const seenDefBits = new Uint32Array((textCount + 31) >>> 5);
   const seenDefFallback = new Set<string>();
   let twice: string | undefined;
-  const checkSingleNamed = (definition: CodeDefinition) => {
-    const name = definition.name;
-    if (definition.code !== undefined) {
-      const id = store.names[definition.code];
-      const word = id >>> 5;
-      const bit = 1 << (id & 31);
-      if ((seenDefBits[word] & bit) !== 0 || runtime.names.has(name)) {
-        twice = name;
-        return false;
-      }
-      seenDefBits[word] |= bit;
-      return true;
-    }
-    const id = store.textIds.get(name);
-    if (id !== undefined) {
-      const word = id >>> 5;
-      const bit = 1 << (id & 31);
-      if ((seenDefBits[word] & bit) !== 0 || runtime.names.has(name)) {
-        twice = name;
-        return false;
-      }
-      seenDefBits[word] |= bit;
-      return true;
-    }
-    if (seenDefFallback.has(name) || runtime.names.has(name)) {
-      twice = name;
-      return false;
-    }
-    seenDefFallback.add(name);
-    return true;
-  };
   const dupSnap = collectedNames?.prefixSnap;
   const dupTotalUnits = collectedNames?.totalUnitsCount;
   const dupKeptPrefix = collectedNames?.keptPrefixCount;
@@ -6555,19 +6524,23 @@ export const compileToJsTla = (
       twice = dupSnap.keptPrefixDupName;
     } else {
       let rtConflict = dupSnap.keptPrefixRuntimeConflictCache.get(runtime.names);
+      const runtimeBits = new Uint32Array((textCount + 31) >>> 5);
       if (rtConflict === undefined) {
         rtConflict = null;
         const pBits = dupSnap.keptPrefixSeenBits;
         const pFallback = dupSnap.keptPrefixSeenFallback!;
+        const pTextCount = dupSnap.prefixTextCount;
         for (const runtimeName of runtime.names) {
           const id = store.textIds.get(runtimeName);
-          if (
-            id !== undefined &&
-            id < dupSnap.prefixTextCount &&
-            (pBits[id >>> 5] & (1 << (id & 31))) !== 0
-          ) {
-            rtConflict = runtimeName;
-            break;
+          if (id !== undefined) {
+            runtimeBits[id >>> 5] |= 1 << (id & 31);
+            if (
+              rtConflict === null &&
+              id < pTextCount &&
+              (pBits[id >>> 5] & (1 << (id & 31))) !== 0
+            ) {
+              rtConflict = runtimeName;
+            }
           }
         }
         if (rtConflict === null && pFallback.length > 0) {
@@ -6579,10 +6552,46 @@ export const compileToJsTla = (
           }
         }
         dupSnap.keptPrefixRuntimeConflictCache.set(runtime.names, rtConflict);
+      } else if (rtConflict === null) {
+        for (const runtimeName of runtime.names) {
+          const id = store.textIds.get(runtimeName);
+          if (id !== undefined) runtimeBits[id >>> 5] |= 1 << (id & 31);
+        }
       }
       if (rtConflict !== null) {
         twice = rtConflict;
       } else {
+        const checkSingleNamed = (definition: CodeDefinition) => {
+          const name = definition.name;
+          if (definition.code !== undefined) {
+            const id = store.names[definition.code];
+            const word = id >>> 5;
+            const bit = 1 << (id & 31);
+            if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
+              twice = name;
+              return false;
+            }
+            seenDefBits[word] |= bit;
+            return true;
+          }
+          const id = store.textIds.get(name);
+          if (id !== undefined) {
+            const word = id >>> 5;
+            const bit = 1 << (id & 31);
+            if ((seenDefBits[word] & bit) !== 0 || (runtimeBits[word] & bit) !== 0) {
+              twice = name;
+              return false;
+            }
+            seenDefBits[word] |= bit;
+            return true;
+          }
+          if (seenDefFallback.has(name) || runtime.names.has(name)) {
+            twice = name;
+            return false;
+          }
+          seenDefFallback.add(name);
+          return true;
+        };
         seenDefBits.set(dupSnap.keptPrefixSeenBits, 0);
         const pFallback = dupSnap.keptPrefixSeenFallback!;
         for (let i = 0; i < pFallback.length; i++) seenDefFallback.add(pFallback[i]);
