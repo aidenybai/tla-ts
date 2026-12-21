@@ -4169,19 +4169,20 @@ const canonicalStateOf = (
             rename(node, number, flags, nodePage, renameRecord, slots);
           }
         }
-        locations[slot] = getLocated(
-          node,
-          (flags & BY_RECORD) !== 0,
-          isKeptPage ? keptPage : nodePage,
-        );
+        locations[slot] =
+          (flags & BY_RECORD) !== 0
+            ? node > 0
+              ? walkedObjLocations[node]
+              : walkedEnvLocations[absNode]
+            : (isKeptPage ? keptPage : nodePage)?.locations[nodeSlot];
         if (isWalked) {
           if ((flags & HAS_CLOCK) !== 0) setSlotBit(pageScratch, CLOCK_BITS, slot);
         } else if (isKeptPage) {
-          if (keptPage.hasClock && hasSlotBit(keptPage.edges, CLOCK_BITS, getSlot(node))) {
+          if (keptPage.hasClock && hasSlotBit(keptPage.edges, CLOCK_BITS, nodeSlot)) {
             setSlotBit(pageScratch, CLOCK_BITS, slot);
           }
         } else if (nodePage !== undefined) {
-          if (nodePage.hasClock && hasSlotBit(nodePage.edges, CLOCK_BITS, getSlot(node))) {
+          if (nodePage.hasClock && hasSlotBit(nodePage.edges, CLOCK_BITS, nodeSlot)) {
             setSlotBit(pageScratch, CLOCK_BITS, slot);
           }
         } else if (!isObjectWalk && hasClockInEnvironment(slots.sources[slot])) {
