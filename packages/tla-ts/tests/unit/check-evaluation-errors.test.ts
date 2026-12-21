@@ -1305,6 +1305,82 @@ describe("evaluation errors match TLC", () => {
   );
 
   it.each([
+    [
+      "Next == x' = x /\\ F",
+      "INIT Init\nNEXT Next",
+      "line 5, col 1 to line 5, col 22",
+      [
+        "Line 6, column 9 to line 6, column 19 in M",
+        "Line 6, column 9 to line 6, column 14 in M",
+        "Line 6, column 19 to line 6, column 19 in M",
+        "Line 5, column 1 to line 5, column 22 in M",
+      ],
+    ],
+    [
+      "Spec == Init /\\ [][F]_x",
+      "SPECIFICATION Spec",
+      "line 5, col 1 to line 5, col 22",
+      ["Line 5, column 1 to line 5, column 22 in M"],
+    ],
+    [
+      "Next == x' = x",
+      "INIT Init\nNEXT F",
+      "line 5, col 1 to line 5, col 22",
+      ["Line 5, column 1 to line 5, column 22 in M"],
+    ],
+    [
+      "Next == LET G[n \\in 1..2] == x = n IN G",
+      "INIT Init\nNEXT Next",
+      "line 6, col 13 to line 6, col 34",
+      ["Line 6, column 13 to line 6, column 34 in M"],
+    ],
+  ])(
+    "blames the definition of a function an action names in %s with %j, as TLC's getNextStates enters it",
+    async (definition, config, location, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nF[n \\in 1..2] == x = n\n${definition}\n====`,
+        config,
+        isWarningEnabled: false,
+      });
+      expect([
+        result.failure?.message,
+        formatCallStackLines(result),
+        result.failure?.exitCode,
+      ]).toEqual([
+        `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found <<FALSE, FALSE>>.\n${location} of module M`,
+        callStack,
+        75,
+      ]);
+    },
+  );
+
+  it.each([
+    ["Next == x' = x", "INIT F\nNEXT Next"],
+    ["Spec == F /\\ [][x' = x]_x", "SPECIFICATION Spec"],
+  ])(
+    "fails to fingerprint the definition of a function an initial predicate names in %s with %j, as TLC's getInitStates enters it",
+    async (definition, config) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nF[n \\in 1..2] == x = n\n${definition}\n====`,
+        config,
+      });
+      expect([
+        result.failure?.message,
+        formatFingerprintLines(result),
+        formatCallStackLines(result),
+      ]).toEqual([
+        "In evaluation, the identifier x is either undefined or not an operator.\nline 5, col 18 to line 5, col 18 of module M",
+        ["line 5, col 1 to line 5, col 22 of module M"],
+        [
+          "Line 5, column 1 to line 5, column 22 in M",
+          "Line 5, column 18 to line 5, column 22 in M",
+          "Line 5, column 18 to line 5, column 18 in M",
+        ],
+      ]);
+    },
+  );
+
+  it.each([
     ["{Ku3, Ka2, Kd2} \\X {Ku3, Ka2, Kd2}", ["line 4, col 13 to line 4, col 46 of module M"]],
     ["[{Kc1, Kc3} -> {Ku3, Ka2, Kd2}]", ["line 4, col 13 to line 4, col 43 of module M"]],
     [
