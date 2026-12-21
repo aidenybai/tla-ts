@@ -2914,6 +2914,23 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ["[<<a>> \\in {TRUE} |-> 1]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["{<<a>> \\in {TRUE} : TRUE}", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<a>> \\in {<<1, 2>>} |-> a]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<a, b>> \\in {<<1>>} |-> a]", "line 6, col 18 to line 6, col 18 of module M"],
+    ["{<<a>> \\in {<<1, 2>>} : a = 1}", "line 6, col 18 to line 6, col 18 of module M"],
+    ["[<<>> \\in {<<1>>} |-> 1]", ""],
+  ])(
+    "rejects an element that doesn't match the tuple pattern of %s, where TLC casts it to TupleValue without checking its length",
+    async (expression, location) => {
+      const result = await checkModule(`ASSUME PrintT(${expression})`);
+      expect(result.violation?.message).toBe(
+        `Argument mismatch in operator application.${location}`,
+      );
+    },
+  );
+
+  it.each([
     "\\E <<a, b>> \\in {[i \\in {1, 2} |-> i]} : x' = a + b",
     "x' = 3 /\\ {<<a, b>> \\in {[i \\in {1, 2} |-> i]} : a = 1} # {}",
     "x' = 3 /\\ ENABLED (\\E <<a, b>> \\in {[i \\in {1, 2} |-> i]} : x' = a)",
