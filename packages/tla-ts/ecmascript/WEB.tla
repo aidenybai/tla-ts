@@ -10,6 +10,7 @@ RECURSIVE WebItemNames(_, _)
 RECURSIVE WebItemNamed(_, _, _)
 RECURSIVE WebSetItemNamed(_, _, _, _)
 RECURSIVE WebDeleteItemNamed(_, _, _)
+RECURSIVE WebANGLE_instanced_arraysBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAbortControllerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebEventTargetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAbortSignalBuiltin(_, _, _, _, _, _)
@@ -170,6 +171,8 @@ RECURSIVE WebDataTransferItemListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDecompressionStreamBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDelayNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDeviceMotionEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDeviceMotionEventAccelerationBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDeviceMotionEventRotationRateBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDeviceOrientationEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDigitalCredentialBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDocumentBuiltin(_, _, _, _, _, _)
@@ -179,6 +182,17 @@ RECURSIVE WebDocumentTypeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMouseEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDragEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDynamicsCompressorNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_blend_minmaxBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_color_buffer_floatBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_color_buffer_half_floatBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_float_blendBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_frag_depthBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_sRGBBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_shader_texture_lodBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_texture_compression_bptcBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_texture_compression_rgtcBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_texture_filter_anisotropicBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEXT_texture_norm16Builtin(_, _, _, _, _, _)
 RECURSIVE WebElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebElementInternalsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebEncodedAudioChunkBuiltin(_, _, _, _, _, _)
@@ -358,6 +372,7 @@ RECURSIVE WebInputDeviceInfoBuiltin(_, _, _, _, _, _)
 RECURSIVE WebInputEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebIntersectionObserverBuiltin(_, _, _, _, _, _)
 RECURSIVE WebIntersectionObserverEntryBuiltin(_, _, _, _, _, _)
+RECURSIVE WebKHR_parallel_shader_compileBuiltin(_, _, _, _, _, _)
 RECURSIVE WebKeyboardEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebKeyframeEffectBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceEntryBuiltin(_, _, _, _, _, _)
@@ -422,6 +437,16 @@ RECURSIVE WebNodeRangeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNotRestoredReasonDetailsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNotRestoredReasonsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNotificationBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_draw_buffers_indexedBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_element_index_uintBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_fbo_render_mipmapBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_standard_derivativesBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_texture_floatBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_texture_float_linearBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_texture_half_floatBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_texture_half_float_linearBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOES_vertex_array_objectBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOVR_multiview2Builtin(_, _, _, _, _, _)
 RECURSIVE WebOfflineAudioCompletionEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebOfflineAudioContextBuiltin(_, _, _, _, _, _)
 RECURSIVE WebOffscreenCanvasBuiltin(_, _, _, _, _, _)
@@ -478,6 +503,7 @@ RECURSIVE WebRTCEncodedVideoFrameBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCErrorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCErrorEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCIceCandidateBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRTCIceCandidatePairBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCIceTransportBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCPeerConnectionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCPeerConnectionIceErrorEventBuiltin(_, _, _, _, _, _)
@@ -676,6 +702,19 @@ RECURSIVE WebViewTransitionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebViewTransitionTypeSetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVisibilityStateEntryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVisualViewportBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_color_buffer_floatBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_compressed_texture_astcBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_compressed_texture_etcBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_compressed_texture_etc1Builtin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_compressed_texture_pvrtcBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_compressed_texture_s3tcBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_compressed_texture_s3tc_srgbBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_debug_renderer_infoBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_debug_shadersBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_depth_textureBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_draw_buffersBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_lose_contextBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWEBGL_multi_drawBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWGSLLanguageFeaturesBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWakeLockBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWakeLockSentinelBuiltin(_, _, _, _, _, _)
@@ -698,6 +737,7 @@ RECURSIVE WebWebGLTextureBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebGLTransformFeedbackBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebGLUniformLocationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebGLVertexArrayObjectBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWebGLVertexArrayObjectOESBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebSocketBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebTransportBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebTransportBidirectionalStreamBuiltin(_, _, _, _, _, _)
@@ -734,6 +774,7 @@ RECURSIVE DOMException_get_name(_, _)
 RECURSIVE DOMException_get_message(_, _)
 RECURSIVE DOMException_get_code(_, _)
 RECURSIVE WebConvert(_, _, _)
+RECURSIVE WebScalars(_)
 RECURSIVE WebIsBufferType(_, _, _)
 RECURSIVE WebConvertInteger(_, _, _)
 RECURSIVE WebRoundEven(_)
@@ -797,6 +838,28 @@ RECURSIVE WebExoticKeys(_, _)
 RECURSIVE WebExoticBuiltin(_, _, _, _, _, _)
 RECURSIVE WebItemOr(_, _, _)
 RECURSIVE WebSame(_, _, _, _, _)
+RECURSIVE WebIdnaMap(_)
+RECURSIVE WebClassOf(_, _, _)
+RECURSIVE WebBidiClass(_)
+RECURSIVE WebIdnaToAscii(_)
+RECURSIVE WebIsAscii(_)
+RECURSIVE WebHasAcePrefix(_)
+RECURSIVE WebIdnaDecoded(_)
+RECURSIVE WebIsValidLabel(_, _)
+RECURSIVE WebIsJoinerValid(_, _)
+RECURSIVE WebJoinsAt(_, _, _, _)
+RECURSIVE WebIsBidiValid(_)
+RECURSIVE WebLastStrong(_, _)
+RECURSIVE WebPunycodeThreshold(_, _)
+RECURSIVE WebPunycodeAdapt(_, _, _)
+RECURSIVE WebPunycodeBias(_, _)
+RECURSIVE WebPunycode(_)
+RECURSIVE WebPunycodeRounds(_, _)
+RECURSIVE WebPunycodePass(_, _, _)
+RECURSIVE WebPunycodeInteger(_, _, _)
+RECURSIVE WebPunycodeDecode(_)
+RECURSIVE WebPunycodeInsert(_, _, _, _, _, _)
+RECURSIVE WebPunycodeRead(_, _, _, _, _, _)
 RECURSIVE WebFind(_, _, _)
 RECURSIVE WebAll(_, _)
 RECURSIVE WebFrom(_, _)
@@ -1203,6 +1266,129 @@ RECURSIVE Window_get_frames(_, _)
 RECURSIVE Window_get_parent(_, _)
 RECURSIVE Window_get_top(_, _)
 RECURSIVE Window_get_document(_, _)
+RECURSIVE WebSetText(_, _, _, _)
+RECURSIVE WebDropAttr(_, _, _)
+RECURSIVE WebReflectGet(_, _, _)
+RECURSIVE WebReflectSet(_, _, _, _)
+RECURSIVE WebReflectedUrl(_, _, _, _)
+RECURSIVE WebNumberStart(_, _)
+RECURSIVE WebParseInteger(_)
+RECURSIVE WebParseFloat(_)
+RECURSIVE WebReflectedInteger(_, _, _)
+RECURSIVE WebElementsSet(_, _, _, _)
+RECURSIVE WebElementsPut(_, _, _, _)
+RECURSIVE WebSetLinked(_, _, _, _)
+RECURSIVE WebUnlink(_, _, _)
+RECURSIVE WebIsInScope(_, _, _)
+RECURSIVE WebLinked(_, _, _, _)
+RECURSIVE WebLinkedArray(_, _, _)
+RECURSIVE WebKnown(_, _, _, _)
+RECURSIVE WebWordsOr(_, _)
+RECURSIVE HTMLElement_get_dir(_, _)
+RECURSIVE HTMLElement_set_dir(_, _, _)
+RECURSIVE Document_get_dir(_, _)
+RECURSIVE Document_set_dir(_, _, _)
+RECURSIVE HTMLElement_get_popover(_, _)
+RECURSIVE HTMLElement_set_popover(_, _, _)
+RECURSIVE ElementContentEditable_get_enterKeyHint(_, _)
+RECURSIVE ElementContentEditable_set_enterKeyHint(_, _, _)
+RECURSIVE ElementContentEditable_get_inputMode(_, _)
+RECURSIVE ElementContentEditable_set_inputMode(_, _, _)
+RECURSIVE ElementContentEditable_get_contentEditable(_, _)
+RECURSIVE ElementContentEditable_set_contentEditable(_, _, _)
+RECURSIVE HTMLLinkElement_get_crossOrigin(_, _)
+RECURSIVE HTMLLinkElement_set_crossOrigin(_, _, _)
+RECURSIVE HTMLImageElement_get_crossOrigin(_, _)
+RECURSIVE HTMLImageElement_set_crossOrigin(_, _, _)
+RECURSIVE HTMLMediaElement_get_crossOrigin(_, _)
+RECURSIVE HTMLMediaElement_set_crossOrigin(_, _, _)
+RECURSIVE HTMLScriptElement_get_crossOrigin(_, _)
+RECURSIVE HTMLScriptElement_set_crossOrigin(_, _, _)
+RECURSIVE HTMLLinkElement_get_referrerPolicy(_, _)
+RECURSIVE HTMLLinkElement_set_referrerPolicy(_, _, _)
+RECURSIVE HTMLAnchorElement_get_referrerPolicy(_, _)
+RECURSIVE HTMLAnchorElement_set_referrerPolicy(_, _, _)
+RECURSIVE HTMLImageElement_get_referrerPolicy(_, _)
+RECURSIVE HTMLImageElement_set_referrerPolicy(_, _, _)
+RECURSIVE HTMLIFrameElement_get_referrerPolicy(_, _)
+RECURSIVE HTMLIFrameElement_set_referrerPolicy(_, _, _)
+RECURSIVE HTMLAreaElement_get_referrerPolicy(_, _)
+RECURSIVE HTMLAreaElement_set_referrerPolicy(_, _, _)
+RECURSIVE HTMLScriptElement_get_referrerPolicy(_, _)
+RECURSIVE HTMLScriptElement_set_referrerPolicy(_, _, _)
+RECURSIVE HTMLLinkElement_get_fetchPriority(_, _)
+RECURSIVE HTMLLinkElement_set_fetchPriority(_, _, _)
+RECURSIVE HTMLImageElement_get_fetchPriority(_, _)
+RECURSIVE HTMLImageElement_set_fetchPriority(_, _, _)
+RECURSIVE HTMLScriptElement_get_fetchPriority(_, _)
+RECURSIVE HTMLScriptElement_set_fetchPriority(_, _, _)
+RECURSIVE HTMLImageElement_get_loading(_, _)
+RECURSIVE HTMLImageElement_set_loading(_, _, _)
+RECURSIVE HTMLIFrameElement_get_loading(_, _)
+RECURSIVE HTMLIFrameElement_set_loading(_, _, _)
+RECURSIVE HTMLMediaElement_get_loading(_, _)
+RECURSIVE HTMLMediaElement_set_loading(_, _, _)
+RECURSIVE HTMLImageElement_get_decoding(_, _)
+RECURSIVE HTMLImageElement_set_decoding(_, _, _)
+RECURSIVE HTMLLinkElement_get_as(_, _)
+RECURSIVE HTMLLinkElement_set_as(_, _, _)
+RECURSIVE HTMLMediaElement_get_preload(_, _)
+RECURSIVE HTMLMediaElement_set_preload(_, _, _)
+RECURSIVE HTMLTrackElement_get_kind(_, _)
+RECURSIVE HTMLTrackElement_set_kind(_, _, _)
+RECURSIVE HTMLTableCellElement_get_scope(_, _)
+RECURSIVE HTMLTableCellElement_set_scope(_, _, _)
+RECURSIVE HTMLFormElement_get_autocomplete(_, _)
+RECURSIVE HTMLFormElement_set_autocomplete(_, _, _)
+RECURSIVE HTMLFormElement_get_enctype(_, _)
+RECURSIVE HTMLFormElement_set_enctype(_, _, _)
+RECURSIVE HTMLFormElement_get_encoding(_, _)
+RECURSIVE HTMLFormElement_set_encoding(_, _, _)
+RECURSIVE HTMLFormElement_get_method(_, _)
+RECURSIVE HTMLFormElement_set_method(_, _, _)
+RECURSIVE HTMLInputElement_get_formEnctype(_, _)
+RECURSIVE HTMLInputElement_set_formEnctype(_, _, _)
+RECURSIVE HTMLInputElement_get_formMethod(_, _)
+RECURSIVE HTMLInputElement_set_formMethod(_, _, _)
+RECURSIVE HTMLButtonElement_get_formEnctype(_, _)
+RECURSIVE HTMLButtonElement_set_formEnctype(_, _, _)
+RECURSIVE HTMLButtonElement_get_formMethod(_, _)
+RECURSIVE HTMLButtonElement_set_formMethod(_, _, _)
+RECURSIVE HTMLInputElement_get_colorSpace(_, _)
+RECURSIVE HTMLInputElement_set_colorSpace(_, _, _)
+RECURSIVE HTMLInputElement_get_type(_, _)
+RECURSIVE HTMLTemplateElement_get_shadowRootMode(_, _)
+RECURSIVE HTMLTemplateElement_set_shadowRootMode(_, _, _)
+RECURSIVE HTMLTemplateElement_get_shadowRootSlotAssignment(_, _)
+RECURSIVE HTMLTemplateElement_set_shadowRootSlotAssignment(_, _, _)
+RECURSIVE PopoverTargetAttributes_get_popoverTargetAction(_, _)
+RECURSIVE PopoverTargetAttributes_set_popoverTargetAction(_, _, _)
+RECURSIVE WebParentElement(_, _)
+RECURSIVE WebActionUrl(_, _, _)
+RECURSIVE HTMLFormElement_get_action(_, _)
+RECURSIVE HTMLInputElement_get_formAction(_, _)
+RECURSIVE HTMLButtonElement_get_formAction(_, _)
+RECURSIVE HTMLBaseElement_get_href(_, _)
+RECURSIVE HTMLBaseElement_set_href(_, _, _)
+RECURSIVE HTMLOrSVGOrMathMLElement_get_tabIndex(_, _)
+RECURSIVE HTMLElement_get_translate(_, _)
+RECURSIVE WebIsTranslated(_, _)
+RECURSIVE WebAttrOr(_, _, _, _)
+RECURSIVE HTMLElement_set_translate(_, _, _)
+RECURSIVE HTMLElement_get_draggable(_, _)
+RECURSIVE HTMLElement_set_draggable(_, _, _)
+RECURSIVE HTMLElement_get_hidden(_, _)
+RECURSIVE HTMLElement_set_hidden(_, _, _)
+RECURSIVE HTMLElement_get_spellcheck(_, _)
+RECURSIVE WebIsSpellchecked(_, _)
+RECURSIVE HTMLElement_set_spellcheck(_, _, _)
+RECURSIVE HTMLElement_get_writingSuggestions(_, _)
+RECURSIVE WebHasSuggestions(_, _)
+RECURSIVE HTMLAnchorElement_get_text(_, _)
+RECURSIVE HTMLAnchorElement_set_text(_, _, _)
+RECURSIVE HTMLTitleElement_get_text(_, _)
+RECURSIVE HTMLTitleElement_set_text(_, _, _)
+RECURSIVE HTMLScriptElement_get_text(_, _)
 RECURSIVE WebElementBefore(_, _)
 RECURSIVE WebElementChildren(_, _)
 RECURSIVE WebAsNode(_, _, _)
@@ -1397,6 +1583,26 @@ RECURSIVE Location_set_search(_, _, _)
 RECURSIVE Location_set_hash(_, _, _)
 RECURSIVE WebLinkUrl(_, _)
 RECURSIVE HTMLHyperlinkElementUtils_get_href(_, _)
+RECURSIVE WebLinkSet(_, _, _, _)
+RECURSIVE HyperlinkElementUtils_get_protocol(_, _)
+RECURSIVE HyperlinkElementUtils_get_origin(_, _)
+RECURSIVE HyperlinkElementUtils_get_username(_, _)
+RECURSIVE HyperlinkElementUtils_get_password(_, _)
+RECURSIVE HyperlinkElementUtils_get_host(_, _)
+RECURSIVE HyperlinkElementUtils_get_hostname(_, _)
+RECURSIVE HyperlinkElementUtils_get_port(_, _)
+RECURSIVE HyperlinkElementUtils_get_pathname(_, _)
+RECURSIVE HyperlinkElementUtils_get_search(_, _)
+RECURSIVE HyperlinkElementUtils_get_hash(_, _)
+RECURSIVE HyperlinkElementUtils_set_protocol(_, _, _)
+RECURSIVE HyperlinkElementUtils_set_username(_, _, _)
+RECURSIVE HyperlinkElementUtils_set_password(_, _, _)
+RECURSIVE HyperlinkElementUtils_set_host(_, _, _)
+RECURSIVE HyperlinkElementUtils_set_hostname(_, _, _)
+RECURSIVE HyperlinkElementUtils_set_port(_, _, _)
+RECURSIVE HyperlinkElementUtils_set_pathname(_, _, _)
+RECURSIVE HyperlinkElementUtils_set_search(_, _, _)
+RECURSIVE HyperlinkElementUtils_set_hash(_, _, _)
 RECURSIVE Window_btoa(_, _, _)
 RECURSIVE Window_atob(_, _, _)
 RECURSIVE WebBase64Decode(_)
@@ -1415,7 +1621,8 @@ RECURSIVE Body_text(_, _, _)
 RECURSIVE Body_json(_, _, _)
 
 WebInterfaces ==
-  << [name |-> "AbortController", units |-> N("AbortController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+  << [name |-> "ANGLE_instanced_arrays", units |-> N("ANGLE_instanced_arrays"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "AbortController", units |-> N("AbortController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "EventTarget", units |-> N("EventTarget"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "AbortSignal", units |-> N("AbortSignal"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "AbstractRange", units |-> N("AbstractRange"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -1575,6 +1782,8 @@ WebInterfaces ==
      [name |-> "DecompressionStream", units |-> N("DecompressionStream"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "DelayNode", units |-> N("DelayNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "DeviceMotionEvent", units |-> N("DeviceMotionEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DeviceMotionEventAcceleration", units |-> N("DeviceMotionEventAcceleration"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "DeviceMotionEventRotationRate", units |-> N("DeviceMotionEventRotationRate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "DeviceOrientationEvent", units |-> N("DeviceOrientationEvent"), parent |-> "Event", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "DigitalCredential", units |-> N("DigitalCredential"), parent |-> "Credential", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "Document", units |-> N("Document"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -1584,6 +1793,17 @@ WebInterfaces ==
      [name |-> "MouseEvent", units |-> N("MouseEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "DragEvent", units |-> N("DragEvent"), parent |-> "MouseEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "DynamicsCompressorNode", units |-> N("DynamicsCompressorNode"), parent |-> "AudioNode", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "EXT_blend_minmax", units |-> N("EXT_blend_minmax"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_color_buffer_float", units |-> N("EXT_color_buffer_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_color_buffer_half_float", units |-> N("EXT_color_buffer_half_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_float_blend", units |-> N("EXT_float_blend"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_frag_depth", units |-> N("EXT_frag_depth"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_sRGB", units |-> N("EXT_sRGB"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_shader_texture_lod", units |-> N("EXT_shader_texture_lod"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_compression_bptc", units |-> N("EXT_texture_compression_bptc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_compression_rgtc", units |-> N("EXT_texture_compression_rgtc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_filter_anisotropic", units |-> N("EXT_texture_filter_anisotropic"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "EXT_texture_norm16", units |-> N("EXT_texture_norm16"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
      [name |-> "Element", units |-> N("Element"), parent |-> "Node", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "ElementInternals", units |-> N("ElementInternals"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "EncodedAudioChunk", units |-> N("EncodedAudioChunk"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -1763,6 +1983,7 @@ WebInterfaces ==
      [name |-> "InputEvent", units |-> N("InputEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "IntersectionObserver", units |-> N("IntersectionObserver"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "IntersectionObserverEntry", units |-> N("IntersectionObserverEntry"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "KHR_parallel_shader_compile", units |-> N("KHR_parallel_shader_compile"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
      [name |-> "KeyboardEvent", units |-> N("KeyboardEvent"), parent |-> "UIEvent", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "KeyframeEffect", units |-> N("KeyframeEffect"), parent |-> "AnimationEffect", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "PerformanceEntry", units |-> N("PerformanceEntry"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -1827,6 +2048,16 @@ WebInterfaces ==
      [name |-> "NotRestoredReasonDetails", units |-> N("NotRestoredReasonDetails"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "NotRestoredReasons", units |-> N("NotRestoredReasons"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "Notification", units |-> N("Notification"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "OES_draw_buffers_indexed", units |-> N("OES_draw_buffers_indexed"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_element_index_uint", units |-> N("OES_element_index_uint"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_fbo_render_mipmap", units |-> N("OES_fbo_render_mipmap"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_standard_derivatives", units |-> N("OES_standard_derivatives"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_texture_float", units |-> N("OES_texture_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_texture_float_linear", units |-> N("OES_texture_float_linear"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_texture_half_float", units |-> N("OES_texture_half_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_texture_half_float_linear", units |-> N("OES_texture_half_float_linear"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OES_vertex_array_object", units |-> N("OES_vertex_array_object"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "OVR_multiview2", units |-> N("OVR_multiview2"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
      [name |-> "OfflineAudioCompletionEvent", units |-> N("OfflineAudioCompletionEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "OfflineAudioContext", units |-> N("OfflineAudioContext"), parent |-> "BaseAudioContext", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "OffscreenCanvas", units |-> N("OffscreenCanvas"), parent |-> "EventTarget", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -1883,6 +2114,7 @@ WebInterfaces ==
      [name |-> "RTCError", units |-> N("RTCError"), parent |-> "DOMException", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "RTCErrorEvent", units |-> N("RTCErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "RTCIceCandidate", units |-> N("RTCIceCandidate"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "RTCIceCandidatePair", units |-> N("RTCIceCandidatePair"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "RTCIceTransport", units |-> N("RTCIceTransport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "RTCPeerConnection", units |-> N("RTCPeerConnection"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "RTCPeerConnectionIceErrorEvent", units |-> N("RTCPeerConnectionIceErrorEvent"), parent |-> "Event", kind |-> "interface", length |-> 2, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -2081,6 +2313,19 @@ WebInterfaces ==
      [name |-> "ViewTransitionTypeSet", units |-> N("ViewTransitionTypeSet"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "VisibilityStateEntry", units |-> N("VisibilityStateEntry"), parent |-> "PerformanceEntry", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "VisualViewport", units |-> N("VisualViewport"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WEBGL_color_buffer_float", units |-> N("WEBGL_color_buffer_float"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_astc", units |-> N("WEBGL_compressed_texture_astc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_etc", units |-> N("WEBGL_compressed_texture_etc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_etc1", units |-> N("WEBGL_compressed_texture_etc1"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_pvrtc", units |-> N("WEBGL_compressed_texture_pvrtc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_s3tc", units |-> N("WEBGL_compressed_texture_s3tc"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_compressed_texture_s3tc_srgb", units |-> N("WEBGL_compressed_texture_s3tc_srgb"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_debug_renderer_info", units |-> N("WEBGL_debug_renderer_info"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_debug_shaders", units |-> N("WEBGL_debug_shaders"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_depth_texture", units |-> N("WEBGL_depth_texture"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_draw_buffers", units |-> N("WEBGL_draw_buffers"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_lose_context", units |-> N("WEBGL_lose_context"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
+     [name |-> "WEBGL_multi_draw", units |-> N("WEBGL_multi_draw"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
      [name |-> "WGSLLanguageFeatures", units |-> N("WGSLLanguageFeatures"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "WakeLock", units |-> N("WakeLock"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "WakeLockSentinel", units |-> N("WakeLockSentinel"), parent |-> "EventTarget", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -2103,6 +2348,7 @@ WebInterfaces ==
      [name |-> "WebGLTransformFeedback", units |-> N("WebGLTransformFeedback"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "WebGLUniformLocation", units |-> N("WebGLUniformLocation"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "WebGLVertexArrayObject", units |-> N("WebGLVertexArrayObject"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
+     [name |-> "WebGLVertexArrayObjectOES", units |-> N("WebGLVertexArrayObjectOES"), parent |-> "WebGLObject", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> FALSE, aliases |-> <<>>],
      [name |-> "WebSocket", units |-> N("WebSocket"), parent |-> "EventTarget", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "WebTransport", units |-> N("WebTransport"), parent |-> "", kind |-> "interface", length |-> 1, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "WebTransportBidirectionalStream", units |-> N("WebTransportBidirectionalStream"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -2124,7 +2370,12 @@ WebInterfaces ==
      [name |-> "XSLTProcessor", units |-> N("XSLTProcessor"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
      [name |-> "console", units |-> N("console"), parent |-> "", kind |-> "namespace", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>] >>
 WebRealmMembers ==
-  << WebG("WebAbortControllerPrototype", SV("signal"), "WebAbortController", "get signal", "", TRUE),
+  << V("WebANGLE_instanced_arrays", SV("VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE"), IntV(35070), FALSE, TRUE, FALSE),
+     V("WebANGLE_instanced_arraysPrototype", SV("VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE"), IntV(35070), FALSE, TRUE, FALSE),
+     WebM("WebANGLE_instanced_arraysPrototype", SV("drawArraysInstancedANGLE"), "WebANGLE_instanced_arrays", "drawArraysInstancedANGLE", 4, TRUE),
+     WebM("WebANGLE_instanced_arraysPrototype", SV("drawElementsInstancedANGLE"), "WebANGLE_instanced_arrays", "drawElementsInstancedANGLE", 5, TRUE),
+     WebM("WebANGLE_instanced_arraysPrototype", SV("vertexAttribDivisorANGLE"), "WebANGLE_instanced_arrays", "vertexAttribDivisorANGLE", 2, TRUE),
+     WebG("WebAbortControllerPrototype", SV("signal"), "WebAbortController", "get signal", "", TRUE),
      WebM("WebAbortControllerPrototype", SV("abort"), "WebAbortController", "abort", 0, TRUE),
      WebM("WebEventTargetPrototype", SV("addEventListener"), "WebEventTarget", "addEventListener", 2, TRUE),
      WebM("WebEventTargetPrototype", SV("removeEventListener"), "WebEventTarget", "removeEventListener", 2, TRUE),
@@ -2179,6 +2430,9 @@ WebRealmMembers ==
      WebM("WebAnimationPrototype", SV("reverse"), "WebAnimation", "reverse", 0, TRUE),
      WebM("WebAnimationPrototype", SV("persist"), "WebAnimation", "persist", 0, TRUE),
      WebM("WebAnimationPrototype", SV("commitStyles"), "WebAnimation", "commitStyles", 0, TRUE),
+     WebM("WebAnimationEffectPrototype", SV("getTiming"), "WebAnimationEffect", "getTiming", 0, TRUE),
+     WebM("WebAnimationEffectPrototype", SV("getComputedTiming"), "WebAnimationEffect", "getComputedTiming", 0, TRUE),
+     WebM("WebAnimationEffectPrototype", SV("updateTiming"), "WebAnimationEffect", "updateTiming", 0, TRUE),
      V("WebEvent", SV("NONE"), IntV(0), FALSE, TRUE, FALSE),
      V("WebEventPrototype", SV("NONE"), IntV(0), FALSE, TRUE, FALSE),
      V("WebEvent", SV("CAPTURING_PHASE"), IntV(1), FALSE, TRUE, FALSE),
@@ -2210,6 +2464,8 @@ WebRealmMembers ==
      WebG("WebAnimationEventPrototype", SV("pseudoElement"), "WebAnimationEvent", "get pseudoElement", "", TRUE),
      WebG("WebAnimationPlaybackEventPrototype", SV("currentTime"), "WebAnimationPlaybackEvent", "get currentTime", "", TRUE),
      WebG("WebAnimationPlaybackEventPrototype", SV("timelineTime"), "WebAnimationPlaybackEvent", "get timelineTime", "", TRUE),
+     WebG("WebAnimationTimelinePrototype", SV("currentTime"), "WebAnimationTimeline", "get currentTime", "", TRUE),
+     WebG("WebAnimationTimelinePrototype", SV("duration"), "WebAnimationTimeline", "get duration", "", TRUE),
      V("WebNode", SV("ELEMENT_NODE"), IntV(1), FALSE, TRUE, FALSE),
      V("WebNodePrototype", SV("ELEMENT_NODE"), IntV(1), FALSE, TRUE, FALSE),
      V("WebNode", SV("ATTRIBUTE_NODE"), IntV(2), FALSE, TRUE, FALSE),
@@ -2282,6 +2538,13 @@ WebRealmMembers ==
      WebG("WebAttrPrototype", SV("value"), "WebAttr", "get value", "set value", TRUE),
      WebG("WebAttrPrototype", SV("ownerElement"), "WebAttr", "get ownerElement", "", TRUE),
      WebG("WebAttrPrototype", SV("specified"), "WebAttr", "get specified", "", TRUE),
+     WebG("WebAudioBufferPrototype", SV("sampleRate"), "WebAudioBuffer", "get sampleRate", "", TRUE),
+     WebG("WebAudioBufferPrototype", SV("length"), "WebAudioBuffer", "get length", "", TRUE),
+     WebG("WebAudioBufferPrototype", SV("duration"), "WebAudioBuffer", "get duration", "", TRUE),
+     WebG("WebAudioBufferPrototype", SV("numberOfChannels"), "WebAudioBuffer", "get numberOfChannels", "", TRUE),
+     WebM("WebAudioBufferPrototype", SV("getChannelData"), "WebAudioBuffer", "getChannelData", 1, TRUE),
+     WebM("WebAudioBufferPrototype", SV("copyFromChannel"), "WebAudioBuffer", "copyFromChannel", 2, TRUE),
+     WebM("WebAudioBufferPrototype", SV("copyToChannel"), "WebAudioBuffer", "copyToChannel", 2, TRUE),
      WebG("WebAudioScheduledSourceNodePrototype", SV("onended"), "WebAudioScheduledSourceNode", "get onended", "set onended", TRUE),
      WebM("WebAudioScheduledSourceNodePrototype", SV("start"), "WebAudioScheduledSourceNode", "start", 0, TRUE),
      WebM("WebAudioScheduledSourceNodePrototype", SV("stop"), "WebAudioScheduledSourceNode", "stop", 0, TRUE),
@@ -2327,6 +2590,16 @@ WebRealmMembers ==
      WebM("WebAudioContextPrototype", SV("createMediaElementSource"), "WebAudioContext", "createMediaElementSource", 1, TRUE),
      WebM("WebAudioContextPrototype", SV("createMediaStreamSource"), "WebAudioContext", "createMediaStreamSource", 1, TRUE),
      WebM("WebAudioContextPrototype", SV("createMediaStreamDestination"), "WebAudioContext", "createMediaStreamDestination", 0, TRUE),
+     WebG("WebAudioDataPrototype", SV("format"), "WebAudioData", "get format", "", TRUE),
+     WebG("WebAudioDataPrototype", SV("sampleRate"), "WebAudioData", "get sampleRate", "", TRUE),
+     WebG("WebAudioDataPrototype", SV("numberOfFrames"), "WebAudioData", "get numberOfFrames", "", TRUE),
+     WebG("WebAudioDataPrototype", SV("numberOfChannels"), "WebAudioData", "get numberOfChannels", "", TRUE),
+     WebG("WebAudioDataPrototype", SV("duration"), "WebAudioData", "get duration", "", TRUE),
+     WebG("WebAudioDataPrototype", SV("timestamp"), "WebAudioData", "get timestamp", "", TRUE),
+     WebM("WebAudioDataPrototype", SV("allocationSize"), "WebAudioData", "allocationSize", 1, TRUE),
+     WebM("WebAudioDataPrototype", SV("copyTo"), "WebAudioData", "copyTo", 2, TRUE),
+     WebM("WebAudioDataPrototype", SV("clone"), "WebAudioData", "clone", 0, TRUE),
+     WebM("WebAudioDataPrototype", SV("close"), "WebAudioData", "close", 0, TRUE),
      WebG("WebAudioDecoderPrototype", SV("state"), "WebAudioDecoder", "get state", "", TRUE),
      WebG("WebAudioDecoderPrototype", SV("decodeQueueSize"), "WebAudioDecoder", "get decodeQueueSize", "", TRUE),
      WebG("WebAudioDecoderPrototype", SV("ondequeue"), "WebAudioDecoder", "get ondequeue", "set ondequeue", TRUE),
@@ -2346,6 +2619,29 @@ WebRealmMembers ==
      WebM("WebAudioEncoderPrototype", SV("reset"), "WebAudioEncoder", "reset", 0, TRUE),
      WebM("WebAudioEncoderPrototype", SV("close"), "WebAudioEncoder", "close", 0, TRUE),
      WebM("WebAudioEncoder", SV("isConfigSupported"), "WebAudioEncoder", "static isConfigSupported", 1, TRUE),
+     WebG("WebAudioListenerPrototype", SV("positionX"), "WebAudioListener", "get positionX", "", TRUE),
+     WebG("WebAudioListenerPrototype", SV("positionY"), "WebAudioListener", "get positionY", "", TRUE),
+     WebG("WebAudioListenerPrototype", SV("positionZ"), "WebAudioListener", "get positionZ", "", TRUE),
+     WebG("WebAudioListenerPrototype", SV("forwardX"), "WebAudioListener", "get forwardX", "", TRUE),
+     WebG("WebAudioListenerPrototype", SV("forwardY"), "WebAudioListener", "get forwardY", "", TRUE),
+     WebG("WebAudioListenerPrototype", SV("forwardZ"), "WebAudioListener", "get forwardZ", "", TRUE),
+     WebG("WebAudioListenerPrototype", SV("upX"), "WebAudioListener", "get upX", "", TRUE),
+     WebG("WebAudioListenerPrototype", SV("upY"), "WebAudioListener", "get upY", "", TRUE),
+     WebG("WebAudioListenerPrototype", SV("upZ"), "WebAudioListener", "get upZ", "", TRUE),
+     WebM("WebAudioListenerPrototype", SV("setPosition"), "WebAudioListener", "setPosition", 3, TRUE),
+     WebM("WebAudioListenerPrototype", SV("setOrientation"), "WebAudioListener", "setOrientation", 6, TRUE),
+     WebG("WebAudioParamPrototype", SV("value"), "WebAudioParam", "get value", "set value", TRUE),
+     WebG("WebAudioParamPrototype", SV("automationRate"), "WebAudioParam", "get automationRate", "set automationRate", TRUE),
+     WebG("WebAudioParamPrototype", SV("defaultValue"), "WebAudioParam", "get defaultValue", "", TRUE),
+     WebG("WebAudioParamPrototype", SV("minValue"), "WebAudioParam", "get minValue", "", TRUE),
+     WebG("WebAudioParamPrototype", SV("maxValue"), "WebAudioParam", "get maxValue", "", TRUE),
+     WebM("WebAudioParamPrototype", SV("setValueAtTime"), "WebAudioParam", "setValueAtTime", 2, TRUE),
+     WebM("WebAudioParamPrototype", SV("linearRampToValueAtTime"), "WebAudioParam", "linearRampToValueAtTime", 2, TRUE),
+     WebM("WebAudioParamPrototype", SV("exponentialRampToValueAtTime"), "WebAudioParam", "exponentialRampToValueAtTime", 2, TRUE),
+     WebM("WebAudioParamPrototype", SV("setTargetAtTime"), "WebAudioParam", "setTargetAtTime", 3, TRUE),
+     WebM("WebAudioParamPrototype", SV("setValueCurveAtTime"), "WebAudioParam", "setValueCurveAtTime", 3, TRUE),
+     WebM("WebAudioParamPrototype", SV("cancelScheduledValues"), "WebAudioParam", "cancelScheduledValues", 1, TRUE),
+     WebM("WebAudioParamPrototype", SV("cancelAndHoldAtTime"), "WebAudioParam", "cancelAndHoldAtTime", 1, TRUE),
      [t |-> "iterable", o |-> "WebAudioParamMapPrototype", interface |-> "AudioParamMap", kind |-> "maplike", isReadonly |-> TRUE],
      WebG("WebAudioProcessingEventPrototype", SV("playbackTime"), "WebAudioProcessingEvent", "get playbackTime", "", TRUE),
      WebG("WebAudioProcessingEventPrototype", SV("inputBuffer"), "WebAudioProcessingEvent", "get inputBuffer", "", TRUE),
@@ -2365,6 +2661,7 @@ WebRealmMembers ==
      WebG("WebAudioWorkletNodePrototype", SV("parameters"), "WebAudioWorkletNode", "get parameters", "", TRUE),
      WebG("WebAudioWorkletNodePrototype", SV("port"), "WebAudioWorkletNode", "get port", "", TRUE),
      WebG("WebAudioWorkletNodePrototype", SV("onprocessorerror"), "WebAudioWorkletNode", "get onprocessorerror", "set onprocessorerror", TRUE),
+     WebG("WebAuthenticatorResponsePrototype", SV("clientDataJSON"), "WebAuthenticatorResponse", "get clientDataJSON", "", TRUE),
      WebG("WebAuthenticatorAssertionResponsePrototype", SV("authenticatorData"), "WebAuthenticatorAssertionResponse", "get authenticatorData", "", TRUE),
      WebG("WebAuthenticatorAssertionResponsePrototype", SV("signature"), "WebAuthenticatorAssertionResponse", "get signature", "", TRUE),
      WebG("WebAuthenticatorAssertionResponsePrototype", SV("userHandle"), "WebAuthenticatorAssertionResponse", "get userHandle", "", TRUE),
@@ -2525,12 +2822,15 @@ WebRealmMembers ==
      WebG("WebCSSMathNegatePrototype", SV("value"), "WebCSSMathNegate", "get value", "", TRUE),
      WebG("WebCSSMathProductPrototype", SV("values"), "WebCSSMathProduct", "get values", "", TRUE),
      WebG("WebCSSMathSumPrototype", SV("values"), "WebCSSMathSum", "get values", "", TRUE),
+     WebG("WebCSSTransformComponentPrototype", SV("is2D"), "WebCSSTransformComponent", "get is2D", "set is2D", TRUE),
      WebM("WebCSSTransformComponentPrototype", SV("toString"), "WebCSSTransformComponent", "toString", 0, TRUE),
+     WebM("WebCSSTransformComponentPrototype", SV("toMatrix"), "WebCSSTransformComponent", "toMatrix", 0, TRUE),
      WebG("WebCSSMatrixComponentPrototype", SV("matrix"), "WebCSSMatrixComponent", "get matrix", "set matrix", TRUE),
      WebG("WebCSSMediaRulePrototype", SV("media"), "WebCSSMediaRule", "get media", "set media", TRUE),
      WebG("WebCSSNamespaceRulePrototype", SV("namespaceURI"), "WebCSSNamespaceRule", "get namespaceURI", "", TRUE),
      WebG("WebCSSNamespaceRulePrototype", SV("prefix"), "WebCSSNamespaceRule", "get prefix", "", TRUE),
      WebG("WebCSSNestedDeclarationsPrototype", SV("style"), "WebCSSNestedDeclarations", "get style", "set style", TRUE),
+     WebG("WebCSSNumericArrayPrototype", SV("length"), "WebCSSNumericArray", "get length", "", TRUE),
      [t |-> "iterable", o |-> "WebCSSNumericArrayPrototype", interface |-> "CSSNumericArray", kind |-> "value", isReadonly |-> FALSE],
      WebG("WebCSSStyleDeclarationPrototype", SV("cssText"), "WebCSSStyleDeclaration", "get cssText", "set cssText", TRUE),
      WebG("WebCSSStyleDeclarationPrototype", SV("length"), "WebCSSStyleDeclaration", "get length", "", TRUE),
@@ -2682,8 +2982,22 @@ WebRealmMembers ==
      WebG("WebCSSUnitValuePrototype", SV("unit"), "WebCSSUnitValue", "get unit", "", TRUE),
      WebG("WebCSSUnparsedValuePrototype", SV("length"), "WebCSSUnparsedValue", "get length", "", TRUE),
      [t |-> "iterable", o |-> "WebCSSUnparsedValuePrototype", interface |-> "CSSUnparsedValue", kind |-> "value", isReadonly |-> FALSE],
+     WebG("WebCSSVariableReferenceValuePrototype", SV("variable"), "WebCSSVariableReferenceValue", "get variable", "set variable", TRUE),
+     WebG("WebCSSVariableReferenceValuePrototype", SV("fallback"), "WebCSSVariableReferenceValue", "get fallback", "", TRUE),
      WebG("WebCSSViewTransitionRulePrototype", SV("navigation"), "WebCSSViewTransitionRule", "get navigation", "", TRUE),
      WebG("WebCSSViewTransitionRulePrototype", SV("types"), "WebCSSViewTransitionRule", "get types", "", TRUE),
+     WebM("WebCachePrototype", SV("match"), "WebCache", "match", 1, TRUE),
+     WebM("WebCachePrototype", SV("matchAll"), "WebCache", "matchAll", 0, TRUE),
+     WebM("WebCachePrototype", SV("add"), "WebCache", "add", 1, TRUE),
+     WebM("WebCachePrototype", SV("addAll"), "WebCache", "addAll", 1, TRUE),
+     WebM("WebCachePrototype", SV("put"), "WebCache", "put", 2, TRUE),
+     WebM("WebCachePrototype", SV("delete"), "WebCache", "delete", 1, TRUE),
+     WebM("WebCachePrototype", SV("keys"), "WebCache", "keys", 0, TRUE),
+     WebM("WebCacheStoragePrototype", SV("match"), "WebCacheStorage", "match", 1, TRUE),
+     WebM("WebCacheStoragePrototype", SV("has"), "WebCacheStorage", "has", 1, TRUE),
+     WebM("WebCacheStoragePrototype", SV("open"), "WebCacheStorage", "open", 1, TRUE),
+     WebM("WebCacheStoragePrototype", SV("delete"), "WebCacheStorage", "delete", 1, TRUE),
+     WebM("WebCacheStoragePrototype", SV("keys"), "WebCacheStorage", "keys", 0, TRUE),
      WebG("WebMediaStreamTrackPrototype", SV("kind"), "WebMediaStreamTrack", "get kind", "", TRUE),
      WebG("WebMediaStreamTrackPrototype", SV("id"), "WebMediaStreamTrack", "get id", "", TRUE),
      WebG("WebMediaStreamTrackPrototype", SV("label"), "WebMediaStreamTrack", "get label", "", TRUE),
@@ -2777,11 +3091,17 @@ WebRealmMembers ==
      WebM("WebCanvasRenderingContext2DPrototype", SV("roundRect"), "WebCanvasRenderingContext2D", "roundRect", 4, TRUE),
      WebM("WebCanvasRenderingContext2DPrototype", SV("arc"), "WebCanvasRenderingContext2D", "arc", 5, TRUE),
      WebM("WebCanvasRenderingContext2DPrototype", SV("ellipse"), "WebCanvasRenderingContext2D", "ellipse", 7, TRUE),
+     WebG("WebCaretPositionPrototype", SV("offsetNode"), "WebCaretPosition", "get offsetNode", "", TRUE),
+     WebG("WebCaretPositionPrototype", SV("offset"), "WebCaretPosition", "get offset", "", TRUE),
+     WebM("WebCaretPositionPrototype", SV("getClientRect"), "WebCaretPosition", "getClientRect", 0, TRUE),
      WebM("WebClipboardPrototype", SV("read"), "WebClipboard", "read", 0, TRUE),
      WebM("WebClipboardPrototype", SV("readText"), "WebClipboard", "readText", 0, TRUE),
      WebM("WebClipboardPrototype", SV("write"), "WebClipboard", "write", 1, TRUE),
      WebM("WebClipboardPrototype", SV("writeText"), "WebClipboard", "writeText", 1, TRUE),
      WebG("WebClipboardEventPrototype", SV("clipboardData"), "WebClipboardEvent", "get clipboardData", "", TRUE),
+     WebG("WebClipboardItemPrototype", SV("presentationStyle"), "WebClipboardItem", "get presentationStyle", "", TRUE),
+     WebG("WebClipboardItemPrototype", SV("types"), "WebClipboardItem", "get types", "", TRUE),
+     WebM("WebClipboardItemPrototype", SV("getType"), "WebClipboardItem", "getType", 1, TRUE),
      WebM("WebClipboardItem", SV("supports"), "WebClipboardItem", "static supports", 1, TRUE),
      WebG("WebCloseEventPrototype", SV("wasClean"), "WebCloseEvent", "get wasClean", "", TRUE),
      WebG("WebCloseEventPrototype", SV("code"), "WebCloseEvent", "get code", "", TRUE),
@@ -2812,8 +3132,24 @@ WebRealmMembers ==
      WebM("WebCookieStorePrototype", SV("getAll"), "WebCookieStore", "getAll", 0, TRUE),
      WebM("WebCookieStorePrototype", SV("set"), "WebCookieStore", "set", 1, TRUE),
      WebM("WebCookieStorePrototype", SV("delete"), "WebCookieStore", "delete", 1, TRUE),
+     WebM("WebCookieStoreManagerPrototype", SV("subscribe"), "WebCookieStoreManager", "subscribe", 1, TRUE),
+     WebM("WebCookieStoreManagerPrototype", SV("getSubscriptions"), "WebCookieStoreManager", "getSubscriptions", 0, TRUE),
+     WebM("WebCookieStoreManagerPrototype", SV("unsubscribe"), "WebCookieStoreManager", "unsubscribe", 1, TRUE),
      WebG("WebCountQueuingStrategyPrototype", SV("highWaterMark"), "WebCountQueuingStrategy", "get highWaterMark", "", TRUE),
      WebG("WebCountQueuingStrategyPrototype", SV("size"), "WebCountQueuingStrategy", "get size", "", TRUE),
+     WebG("WebCredentialPrototype", SV("id"), "WebCredential", "get id", "", TRUE),
+     WebG("WebCredentialPrototype", SV("type"), "WebCredential", "get type", "", TRUE),
+     WebM("WebCredentialsContainerPrototype", SV("get"), "WebCredentialsContainer", "get", 0, TRUE),
+     WebM("WebCredentialsContainerPrototype", SV("store"), "WebCredentialsContainer", "store", 1, TRUE),
+     WebM("WebCredentialsContainerPrototype", SV("create"), "WebCredentialsContainer", "create", 0, TRUE),
+     WebM("WebCredentialsContainerPrototype", SV("preventSilentAccess"), "WebCredentialsContainer", "preventSilentAccess", 0, TRUE),
+     WebG("WebCryptoPrototype", SV("subtle"), "WebCrypto", "get subtle", "", TRUE),
+     WebM("WebCryptoPrototype", SV("getRandomValues"), "WebCrypto", "getRandomValues", 1, TRUE),
+     WebM("WebCryptoPrototype", SV("randomUUID"), "WebCrypto", "randomUUID", 0, TRUE),
+     WebG("WebCryptoKeyPrototype", SV("type"), "WebCryptoKey", "get type", "", TRUE),
+     WebG("WebCryptoKeyPrototype", SV("extractable"), "WebCryptoKey", "get extractable", "", TRUE),
+     WebG("WebCryptoKeyPrototype", SV("algorithm"), "WebCryptoKey", "get algorithm", "", TRUE),
+     WebG("WebCryptoKeyPrototype", SV("usages"), "WebCryptoKey", "get usages", "", TRUE),
      WebM("WebCustomElementRegistryPrototype", SV("define"), "WebCustomElementRegistry", "define", 2, TRUE),
      WebM("WebCustomElementRegistryPrototype", SV("get"), "WebCustomElementRegistry", "get", 1, TRUE),
      WebM("WebCustomElementRegistryPrototype", SV("getName"), "WebCustomElementRegistry", "getName", 1, TRUE),
@@ -3029,6 +3365,7 @@ WebRealmMembers ==
      WebG("WebDataTransferItemPrototype", SV("type"), "WebDataTransferItem", "get type", "", TRUE),
      WebM("WebDataTransferItemPrototype", SV("getAsString"), "WebDataTransferItem", "getAsString", 1, TRUE),
      WebM("WebDataTransferItemPrototype", SV("getAsFile"), "WebDataTransferItem", "getAsFile", 0, TRUE),
+     WebM("WebDataTransferItemPrototype", SV("webkitGetAsEntry"), "WebDataTransferItem", "webkitGetAsEntry", 0, TRUE),
      WebG("WebDataTransferItemListPrototype", SV("length"), "WebDataTransferItemList", "get length", "", TRUE),
      WebM("WebDataTransferItemListPrototype", SV("add"), "WebDataTransferItemList", "add", 1, TRUE),
      WebM("WebDataTransferItemListPrototype", SV("remove"), "WebDataTransferItemList", "remove", 1, TRUE),
@@ -3041,6 +3378,12 @@ WebRealmMembers ==
      WebG("WebDeviceMotionEventPrototype", SV("accelerationIncludingGravity"), "WebDeviceMotionEvent", "get accelerationIncludingGravity", "", TRUE),
      WebG("WebDeviceMotionEventPrototype", SV("rotationRate"), "WebDeviceMotionEvent", "get rotationRate", "", TRUE),
      WebG("WebDeviceMotionEventPrototype", SV("interval"), "WebDeviceMotionEvent", "get interval", "", TRUE),
+     WebG("WebDeviceMotionEventAccelerationPrototype", SV("x"), "WebDeviceMotionEventAcceleration", "get x", "", TRUE),
+     WebG("WebDeviceMotionEventAccelerationPrototype", SV("y"), "WebDeviceMotionEventAcceleration", "get y", "", TRUE),
+     WebG("WebDeviceMotionEventAccelerationPrototype", SV("z"), "WebDeviceMotionEventAcceleration", "get z", "", TRUE),
+     WebG("WebDeviceMotionEventRotationRatePrototype", SV("alpha"), "WebDeviceMotionEventRotationRate", "get alpha", "", TRUE),
+     WebG("WebDeviceMotionEventRotationRatePrototype", SV("beta"), "WebDeviceMotionEventRotationRate", "get beta", "", TRUE),
+     WebG("WebDeviceMotionEventRotationRatePrototype", SV("gamma"), "WebDeviceMotionEventRotationRate", "get gamma", "", TRUE),
      WebG("WebDeviceOrientationEventPrototype", SV("alpha"), "WebDeviceOrientationEvent", "get alpha", "", TRUE),
      WebG("WebDeviceOrientationEventPrototype", SV("beta"), "WebDeviceOrientationEvent", "get beta", "", TRUE),
      WebG("WebDeviceOrientationEventPrototype", SV("gamma"), "WebDeviceOrientationEvent", "get gamma", "", TRUE),
@@ -3102,14 +3445,26 @@ WebRealmMembers ==
      WebG("WebDocumentPrototype", SV("onpointerlockerror"), "WebDocument", "get onpointerlockerror", "set onpointerlockerror", TRUE),
      WebG("WebDocumentPrototype", SV("fragmentDirective"), "WebDocument", "get fragmentDirective", "", TRUE),
      WebG("WebDocumentPrototype", SV("timeline"), "WebDocument", "get timeline", "", TRUE),
+     WebG("WebDocumentPrototype", SV("fonts"), "WebDocument", "get fonts", "", TRUE),
      WebG("WebDocumentPrototype", SV("styleSheets"), "WebDocument", "get styleSheets", "", TRUE),
      WebG("WebDocumentPrototype", SV("adoptedStyleSheets"), "WebDocument", "get adoptedStyleSheets", "set adoptedStyleSheets", TRUE),
      WebG("WebDocumentPrototype", SV("customElementRegistry"), "WebDocument", "get customElementRegistry", "", TRUE),
+     WebG("WebDocumentPrototype", SV("fullscreenElement"), "WebDocument", "get fullscreenElement", "set fullscreenElement", TRUE),
      WebG("WebDocumentPrototype", SV("activeElement"), "WebDocument", "get activeElement", "", TRUE),
+     WebG("WebDocumentPrototype", SV("pictureInPictureElement"), "WebDocument", "get pictureInPictureElement", "", TRUE),
+     WebG("WebDocumentPrototype", SV("pointerLockElement"), "WebDocument", "get pointerLockElement", "", TRUE),
      WebG("WebDocumentPrototype", SV("children"), "WebDocument", "get children", "", TRUE),
      WebG("WebDocumentPrototype", SV("firstElementChild"), "WebDocument", "get firstElementChild", "", TRUE),
      WebG("WebDocumentPrototype", SV("lastElementChild"), "WebDocument", "get lastElementChild", "", TRUE),
      WebG("WebDocumentPrototype", SV("childElementCount"), "WebDocument", "get childElementCount", "", TRUE),
+     WebG("WebDocumentPrototype", SV("onanimationstart"), "WebDocument", "get onanimationstart", "set onanimationstart", TRUE),
+     WebG("WebDocumentPrototype", SV("onanimationiteration"), "WebDocument", "get onanimationiteration", "set onanimationiteration", TRUE),
+     WebG("WebDocumentPrototype", SV("onanimationend"), "WebDocument", "get onanimationend", "set onanimationend", TRUE),
+     WebG("WebDocumentPrototype", SV("onanimationcancel"), "WebDocument", "get onanimationcancel", "set onanimationcancel", TRUE),
+     WebG("WebDocumentPrototype", SV("ontransitionrun"), "WebDocument", "get ontransitionrun", "set ontransitionrun", TRUE),
+     WebG("WebDocumentPrototype", SV("ontransitionstart"), "WebDocument", "get ontransitionstart", "set ontransitionstart", TRUE),
+     WebG("WebDocumentPrototype", SV("ontransitionend"), "WebDocument", "get ontransitionend", "set ontransitionend", TRUE),
+     WebG("WebDocumentPrototype", SV("ontransitioncancel"), "WebDocument", "get ontransitioncancel", "set ontransitioncancel", TRUE),
      WebG("WebDocumentPrototype", SV("onabort"), "WebDocument", "get onabort", "set onabort", TRUE),
      WebG("WebDocumentPrototype", SV("onauxclick"), "WebDocument", "get onauxclick", "set onauxclick", TRUE),
      WebG("WebDocumentPrototype", SV("onbeforeinput"), "WebDocument", "get onbeforeinput", "set onbeforeinput", TRUE),
@@ -3186,8 +3541,23 @@ WebRealmMembers ==
      WebG("WebDocumentPrototype", SV("onwebkitanimationstart"), "WebDocument", "get onwebkitanimationstart", "set onwebkitanimationstart", TRUE),
      WebG("WebDocumentPrototype", SV("onwebkittransitionend"), "WebDocument", "get onwebkittransitionend", "set onwebkittransitionend", TRUE),
      WebG("WebDocumentPrototype", SV("onwheel"), "WebDocument", "get onwheel", "set onwheel", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointerover"), "WebDocument", "get onpointerover", "set onpointerover", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointerenter"), "WebDocument", "get onpointerenter", "set onpointerenter", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointerdown"), "WebDocument", "get onpointerdown", "set onpointerdown", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointermove"), "WebDocument", "get onpointermove", "set onpointermove", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointerrawupdate"), "WebDocument", "get onpointerrawupdate", "set onpointerrawupdate", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointerup"), "WebDocument", "get onpointerup", "set onpointerup", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointercancel"), "WebDocument", "get onpointercancel", "set onpointercancel", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointerout"), "WebDocument", "get onpointerout", "set onpointerout", TRUE),
+     WebG("WebDocumentPrototype", SV("onpointerleave"), "WebDocument", "get onpointerleave", "set onpointerleave", TRUE),
+     WebG("WebDocumentPrototype", SV("ongotpointercapture"), "WebDocument", "get ongotpointercapture", "set ongotpointercapture", TRUE),
+     WebG("WebDocumentPrototype", SV("onlostpointercapture"), "WebDocument", "get onlostpointercapture", "set onlostpointercapture", TRUE),
      WebG("WebDocumentPrototype", SV("onselectstart"), "WebDocument", "get onselectstart", "set onselectstart", TRUE),
      WebG("WebDocumentPrototype", SV("onselectionchange"), "WebDocument", "get onselectionchange", "set onselectionchange", TRUE),
+     WebG("WebDocumentPrototype", SV("ontouchstart"), "WebDocument", "get ontouchstart", "set ontouchstart", TRUE),
+     WebG("WebDocumentPrototype", SV("ontouchend"), "WebDocument", "get ontouchend", "set ontouchend", TRUE),
+     WebG("WebDocumentPrototype", SV("ontouchmove"), "WebDocument", "get ontouchmove", "set ontouchmove", TRUE),
+     WebG("WebDocumentPrototype", SV("ontouchcancel"), "WebDocument", "get ontouchcancel", "set ontouchcancel", TRUE),
      WebM("WebDocumentPrototype", SV("getElementsByTagName"), "WebDocument", "getElementsByTagName", 1, TRUE),
      WebM("WebDocumentPrototype", SV("getElementsByTagNameNS"), "WebDocument", "getElementsByTagNameNS", 2, TRUE),
      WebM("WebDocumentPrototype", SV("getElementsByClassName"), "WebDocument", "getElementsByClassName", 1, TRUE),
@@ -3230,6 +3600,7 @@ WebRealmMembers ==
      WebM("WebDocumentPrototype", SV("hasStorageAccess"), "WebDocument", "hasStorageAccess", 0, TRUE),
      WebM("WebDocumentPrototype", SV("requestStorageAccess"), "WebDocument", "requestStorageAccess", 0, TRUE),
      WebM("WebDocumentPrototype", SV("getElementById"), "WebDocument", "getElementById", 1, TRUE),
+     WebM("WebDocumentPrototype", SV("getAnimations"), "WebDocument", "getAnimations", 0, TRUE),
      WebM("WebDocumentPrototype", SV("prepend"), "WebDocument", "prepend", 0, TRUE),
      WebM("WebDocumentPrototype", SV("append"), "WebDocument", "append", 0, TRUE),
      WebM("WebDocumentPrototype", SV("replaceChildren"), "WebDocument", "replaceChildren", 0, TRUE),
@@ -3292,6 +3663,62 @@ WebRealmMembers ==
      WebG("WebDynamicsCompressorNodePrototype", SV("reduction"), "WebDynamicsCompressorNode", "get reduction", "", TRUE),
      WebG("WebDynamicsCompressorNodePrototype", SV("attack"), "WebDynamicsCompressorNode", "get attack", "", TRUE),
      WebG("WebDynamicsCompressorNodePrototype", SV("release"), "WebDynamicsCompressorNode", "get release", "", TRUE),
+     V("WebEXT_blend_minmax", SV("MIN_EXT"), IntV(32775), FALSE, TRUE, FALSE),
+     V("WebEXT_blend_minmaxPrototype", SV("MIN_EXT"), IntV(32775), FALSE, TRUE, FALSE),
+     V("WebEXT_blend_minmax", SV("MAX_EXT"), IntV(32776), FALSE, TRUE, FALSE),
+     V("WebEXT_blend_minmaxPrototype", SV("MAX_EXT"), IntV(32776), FALSE, TRUE, FALSE),
+     V("WebEXT_color_buffer_half_float", SV("RGBA16F_EXT"), IntV(34842), FALSE, TRUE, FALSE),
+     V("WebEXT_color_buffer_half_floatPrototype", SV("RGBA16F_EXT"), IntV(34842), FALSE, TRUE, FALSE),
+     V("WebEXT_color_buffer_half_float", SV("RGB16F_EXT"), IntV(34843), FALSE, TRUE, FALSE),
+     V("WebEXT_color_buffer_half_floatPrototype", SV("RGB16F_EXT"), IntV(34843), FALSE, TRUE, FALSE),
+     V("WebEXT_color_buffer_half_float", SV("FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT"), IntV(33297), FALSE, TRUE, FALSE),
+     V("WebEXT_color_buffer_half_floatPrototype", SV("FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT"), IntV(33297), FALSE, TRUE, FALSE),
+     V("WebEXT_color_buffer_half_float", SV("UNSIGNED_NORMALIZED_EXT"), IntV(35863), FALSE, TRUE, FALSE),
+     V("WebEXT_color_buffer_half_floatPrototype", SV("UNSIGNED_NORMALIZED_EXT"), IntV(35863), FALSE, TRUE, FALSE),
+     V("WebEXT_sRGB", SV("SRGB_EXT"), IntV(35904), FALSE, TRUE, FALSE),
+     V("WebEXT_sRGBPrototype", SV("SRGB_EXT"), IntV(35904), FALSE, TRUE, FALSE),
+     V("WebEXT_sRGB", SV("SRGB_ALPHA_EXT"), IntV(35906), FALSE, TRUE, FALSE),
+     V("WebEXT_sRGBPrototype", SV("SRGB_ALPHA_EXT"), IntV(35906), FALSE, TRUE, FALSE),
+     V("WebEXT_sRGB", SV("SRGB8_ALPHA8_EXT"), IntV(35907), FALSE, TRUE, FALSE),
+     V("WebEXT_sRGBPrototype", SV("SRGB8_ALPHA8_EXT"), IntV(35907), FALSE, TRUE, FALSE),
+     V("WebEXT_sRGB", SV("FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING_EXT"), IntV(33296), FALSE, TRUE, FALSE),
+     V("WebEXT_sRGBPrototype", SV("FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING_EXT"), IntV(33296), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_bptc", SV("COMPRESSED_RGBA_BPTC_UNORM_EXT"), IntV(36492), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_bptcPrototype", SV("COMPRESSED_RGBA_BPTC_UNORM_EXT"), IntV(36492), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_bptc", SV("COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT"), IntV(36493), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_bptcPrototype", SV("COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT"), IntV(36493), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_bptc", SV("COMPRESSED_RGB_BPTC_SIGNED_FLOAT_EXT"), IntV(36494), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_bptcPrototype", SV("COMPRESSED_RGB_BPTC_SIGNED_FLOAT_EXT"), IntV(36494), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_bptc", SV("COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT"), IntV(36495), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_bptcPrototype", SV("COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT"), IntV(36495), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_rgtc", SV("COMPRESSED_RED_RGTC1_EXT"), IntV(36283), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_rgtcPrototype", SV("COMPRESSED_RED_RGTC1_EXT"), IntV(36283), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_rgtc", SV("COMPRESSED_SIGNED_RED_RGTC1_EXT"), IntV(36284), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_rgtcPrototype", SV("COMPRESSED_SIGNED_RED_RGTC1_EXT"), IntV(36284), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_rgtc", SV("COMPRESSED_RED_GREEN_RGTC2_EXT"), IntV(36285), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_rgtcPrototype", SV("COMPRESSED_RED_GREEN_RGTC2_EXT"), IntV(36285), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_rgtc", SV("COMPRESSED_SIGNED_RED_GREEN_RGTC2_EXT"), IntV(36286), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_compression_rgtcPrototype", SV("COMPRESSED_SIGNED_RED_GREEN_RGTC2_EXT"), IntV(36286), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_filter_anisotropic", SV("TEXTURE_MAX_ANISOTROPY_EXT"), IntV(34046), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_filter_anisotropicPrototype", SV("TEXTURE_MAX_ANISOTROPY_EXT"), IntV(34046), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_filter_anisotropic", SV("MAX_TEXTURE_MAX_ANISOTROPY_EXT"), IntV(34047), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_filter_anisotropicPrototype", SV("MAX_TEXTURE_MAX_ANISOTROPY_EXT"), IntV(34047), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16", SV("R16_EXT"), IntV(33322), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16Prototype", SV("R16_EXT"), IntV(33322), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16", SV("RG16_EXT"), IntV(33324), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16Prototype", SV("RG16_EXT"), IntV(33324), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16", SV("RGB16_EXT"), IntV(32852), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16Prototype", SV("RGB16_EXT"), IntV(32852), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16", SV("RGBA16_EXT"), IntV(32859), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16Prototype", SV("RGBA16_EXT"), IntV(32859), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16", SV("R16_SNORM_EXT"), IntV(36760), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16Prototype", SV("R16_SNORM_EXT"), IntV(36760), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16", SV("RG16_SNORM_EXT"), IntV(36761), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16Prototype", SV("RG16_SNORM_EXT"), IntV(36761), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16", SV("RGB16_SNORM_EXT"), IntV(36762), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16Prototype", SV("RGB16_SNORM_EXT"), IntV(36762), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16", SV("RGBA16_SNORM_EXT"), IntV(36763), FALSE, TRUE, FALSE),
+     V("WebEXT_texture_norm16Prototype", SV("RGBA16_SNORM_EXT"), IntV(36763), FALSE, TRUE, FALSE),
      WebG("WebElementPrototype", SV("namespaceURI"), "WebElement", "get namespaceURI", "", TRUE),
      WebG("WebElementPrototype", SV("prefix"), "WebElement", "get prefix", "", TRUE),
      WebG("WebElementPrototype", SV("localName"), "WebElement", "get localName", "", TRUE),
@@ -3324,6 +3751,58 @@ WebRealmMembers ==
      WebG("WebElementPrototype", SV("previousElementSibling"), "WebElement", "get previousElementSibling", "", TRUE),
      WebG("WebElementPrototype", SV("nextElementSibling"), "WebElement", "get nextElementSibling", "", TRUE),
      WebG("WebElementPrototype", SV("assignedSlot"), "WebElement", "get assignedSlot", "", TRUE),
+     WebG("WebElementPrototype", SV("role"), "WebElement", "get role", "set role", TRUE),
+     WebG("WebElementPrototype", SV("ariaActiveDescendantElement"), "WebElement", "get ariaActiveDescendantElement", "set ariaActiveDescendantElement", TRUE),
+     WebG("WebElementPrototype", SV("ariaAtomic"), "WebElement", "get ariaAtomic", "set ariaAtomic", TRUE),
+     WebG("WebElementPrototype", SV("ariaAutoComplete"), "WebElement", "get ariaAutoComplete", "set ariaAutoComplete", TRUE),
+     WebG("WebElementPrototype", SV("ariaBrailleLabel"), "WebElement", "get ariaBrailleLabel", "set ariaBrailleLabel", TRUE),
+     WebG("WebElementPrototype", SV("ariaBrailleRoleDescription"), "WebElement", "get ariaBrailleRoleDescription", "set ariaBrailleRoleDescription", TRUE),
+     WebG("WebElementPrototype", SV("ariaBusy"), "WebElement", "get ariaBusy", "set ariaBusy", TRUE),
+     WebG("WebElementPrototype", SV("ariaChecked"), "WebElement", "get ariaChecked", "set ariaChecked", TRUE),
+     WebG("WebElementPrototype", SV("ariaColCount"), "WebElement", "get ariaColCount", "set ariaColCount", TRUE),
+     WebG("WebElementPrototype", SV("ariaColIndex"), "WebElement", "get ariaColIndex", "set ariaColIndex", TRUE),
+     WebG("WebElementPrototype", SV("ariaColIndexText"), "WebElement", "get ariaColIndexText", "set ariaColIndexText", TRUE),
+     WebG("WebElementPrototype", SV("ariaColSpan"), "WebElement", "get ariaColSpan", "set ariaColSpan", TRUE),
+     WebG("WebElementPrototype", SV("ariaControlsElements"), "WebElement", "get ariaControlsElements", "set ariaControlsElements", TRUE),
+     WebG("WebElementPrototype", SV("ariaCurrent"), "WebElement", "get ariaCurrent", "set ariaCurrent", TRUE),
+     WebG("WebElementPrototype", SV("ariaDescribedByElements"), "WebElement", "get ariaDescribedByElements", "set ariaDescribedByElements", TRUE),
+     WebG("WebElementPrototype", SV("ariaDescription"), "WebElement", "get ariaDescription", "set ariaDescription", TRUE),
+     WebG("WebElementPrototype", SV("ariaDetailsElements"), "WebElement", "get ariaDetailsElements", "set ariaDetailsElements", TRUE),
+     WebG("WebElementPrototype", SV("ariaDisabled"), "WebElement", "get ariaDisabled", "set ariaDisabled", TRUE),
+     WebG("WebElementPrototype", SV("ariaErrorMessageElements"), "WebElement", "get ariaErrorMessageElements", "set ariaErrorMessageElements", TRUE),
+     WebG("WebElementPrototype", SV("ariaExpanded"), "WebElement", "get ariaExpanded", "set ariaExpanded", TRUE),
+     WebG("WebElementPrototype", SV("ariaFlowToElements"), "WebElement", "get ariaFlowToElements", "set ariaFlowToElements", TRUE),
+     WebG("WebElementPrototype", SV("ariaHasPopup"), "WebElement", "get ariaHasPopup", "set ariaHasPopup", TRUE),
+     WebG("WebElementPrototype", SV("ariaHidden"), "WebElement", "get ariaHidden", "set ariaHidden", TRUE),
+     WebG("WebElementPrototype", SV("ariaInvalid"), "WebElement", "get ariaInvalid", "set ariaInvalid", TRUE),
+     WebG("WebElementPrototype", SV("ariaKeyShortcuts"), "WebElement", "get ariaKeyShortcuts", "set ariaKeyShortcuts", TRUE),
+     WebG("WebElementPrototype", SV("ariaLabel"), "WebElement", "get ariaLabel", "set ariaLabel", TRUE),
+     WebG("WebElementPrototype", SV("ariaLabelledByElements"), "WebElement", "get ariaLabelledByElements", "set ariaLabelledByElements", TRUE),
+     WebG("WebElementPrototype", SV("ariaLevel"), "WebElement", "get ariaLevel", "set ariaLevel", TRUE),
+     WebG("WebElementPrototype", SV("ariaLive"), "WebElement", "get ariaLive", "set ariaLive", TRUE),
+     WebG("WebElementPrototype", SV("ariaModal"), "WebElement", "get ariaModal", "set ariaModal", TRUE),
+     WebG("WebElementPrototype", SV("ariaMultiLine"), "WebElement", "get ariaMultiLine", "set ariaMultiLine", TRUE),
+     WebG("WebElementPrototype", SV("ariaMultiSelectable"), "WebElement", "get ariaMultiSelectable", "set ariaMultiSelectable", TRUE),
+     WebG("WebElementPrototype", SV("ariaOrientation"), "WebElement", "get ariaOrientation", "set ariaOrientation", TRUE),
+     WebG("WebElementPrototype", SV("ariaOwnsElements"), "WebElement", "get ariaOwnsElements", "set ariaOwnsElements", TRUE),
+     WebG("WebElementPrototype", SV("ariaPlaceholder"), "WebElement", "get ariaPlaceholder", "set ariaPlaceholder", TRUE),
+     WebG("WebElementPrototype", SV("ariaPosInSet"), "WebElement", "get ariaPosInSet", "set ariaPosInSet", TRUE),
+     WebG("WebElementPrototype", SV("ariaPressed"), "WebElement", "get ariaPressed", "set ariaPressed", TRUE),
+     WebG("WebElementPrototype", SV("ariaReadOnly"), "WebElement", "get ariaReadOnly", "set ariaReadOnly", TRUE),
+     WebG("WebElementPrototype", SV("ariaRelevant"), "WebElement", "get ariaRelevant", "set ariaRelevant", TRUE),
+     WebG("WebElementPrototype", SV("ariaRequired"), "WebElement", "get ariaRequired", "set ariaRequired", TRUE),
+     WebG("WebElementPrototype", SV("ariaRoleDescription"), "WebElement", "get ariaRoleDescription", "set ariaRoleDescription", TRUE),
+     WebG("WebElementPrototype", SV("ariaRowCount"), "WebElement", "get ariaRowCount", "set ariaRowCount", TRUE),
+     WebG("WebElementPrototype", SV("ariaRowIndex"), "WebElement", "get ariaRowIndex", "set ariaRowIndex", TRUE),
+     WebG("WebElementPrototype", SV("ariaRowIndexText"), "WebElement", "get ariaRowIndexText", "set ariaRowIndexText", TRUE),
+     WebG("WebElementPrototype", SV("ariaRowSpan"), "WebElement", "get ariaRowSpan", "set ariaRowSpan", TRUE),
+     WebG("WebElementPrototype", SV("ariaSelected"), "WebElement", "get ariaSelected", "set ariaSelected", TRUE),
+     WebG("WebElementPrototype", SV("ariaSetSize"), "WebElement", "get ariaSetSize", "set ariaSetSize", TRUE),
+     WebG("WebElementPrototype", SV("ariaSort"), "WebElement", "get ariaSort", "set ariaSort", TRUE),
+     WebG("WebElementPrototype", SV("ariaValueMax"), "WebElement", "get ariaValueMax", "set ariaValueMax", TRUE),
+     WebG("WebElementPrototype", SV("ariaValueMin"), "WebElement", "get ariaValueMin", "set ariaValueMin", TRUE),
+     WebG("WebElementPrototype", SV("ariaValueNow"), "WebElement", "get ariaValueNow", "set ariaValueNow", TRUE),
+     WebG("WebElementPrototype", SV("ariaValueText"), "WebElement", "get ariaValueText", "set ariaValueText", TRUE),
      WebM("WebElementPrototype", SV("hasAttributes"), "WebElement", "hasAttributes", 0, TRUE),
      WebM("WebElementPrototype", SV("getAttributeNames"), "WebElement", "getAttributeNames", 0, TRUE),
      WebM("WebElementPrototype", SV("getAttribute"), "WebElement", "getAttribute", 1, TRUE),
@@ -3398,6 +3877,8 @@ WebRealmMembers ==
      WebM("WebElementPrototype", SV("after"), "WebElement", "after", 0, TRUE),
      WebM("WebElementPrototype", SV("replaceWith"), "WebElement", "replaceWith", 0, TRUE),
      WebM("WebElementPrototype", SV("remove"), "WebElement", "remove", 0, TRUE),
+     WebM("WebElementPrototype", SV("animate"), "WebElement", "animate", 1, TRUE),
+     WebM("WebElementPrototype", SV("getAnimations"), "WebElement", "getAnimations", 0, TRUE),
      [t |-> "unscopables", o |-> "WebElementPrototype", names |-> <<SV("slot"), SV("prepend"), SV("append"), SV("replaceChildren"), SV("before"), SV("after"), SV("replaceWith"), SV("remove")>>],
      WebG("WebElementInternalsPrototype", SV("shadowRoot"), "WebElementInternals", "get shadowRoot", "", TRUE),
      WebG("WebElementInternalsPrototype", SV("form"), "WebElementInternals", "get form", "", TRUE),
@@ -3406,10 +3887,72 @@ WebRealmMembers ==
      WebG("WebElementInternalsPrototype", SV("validationMessage"), "WebElementInternals", "get validationMessage", "", TRUE),
      WebG("WebElementInternalsPrototype", SV("labels"), "WebElementInternals", "get labels", "", TRUE),
      WebG("WebElementInternalsPrototype", SV("states"), "WebElementInternals", "get states", "", TRUE),
+     WebG("WebElementInternalsPrototype", SV("role"), "WebElementInternals", "get role", "set role", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaActiveDescendantElement"), "WebElementInternals", "get ariaActiveDescendantElement", "set ariaActiveDescendantElement", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaAtomic"), "WebElementInternals", "get ariaAtomic", "set ariaAtomic", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaAutoComplete"), "WebElementInternals", "get ariaAutoComplete", "set ariaAutoComplete", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaBrailleLabel"), "WebElementInternals", "get ariaBrailleLabel", "set ariaBrailleLabel", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaBrailleRoleDescription"), "WebElementInternals", "get ariaBrailleRoleDescription", "set ariaBrailleRoleDescription", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaBusy"), "WebElementInternals", "get ariaBusy", "set ariaBusy", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaChecked"), "WebElementInternals", "get ariaChecked", "set ariaChecked", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaColCount"), "WebElementInternals", "get ariaColCount", "set ariaColCount", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaColIndex"), "WebElementInternals", "get ariaColIndex", "set ariaColIndex", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaColIndexText"), "WebElementInternals", "get ariaColIndexText", "set ariaColIndexText", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaColSpan"), "WebElementInternals", "get ariaColSpan", "set ariaColSpan", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaControlsElements"), "WebElementInternals", "get ariaControlsElements", "set ariaControlsElements", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaCurrent"), "WebElementInternals", "get ariaCurrent", "set ariaCurrent", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaDescribedByElements"), "WebElementInternals", "get ariaDescribedByElements", "set ariaDescribedByElements", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaDescription"), "WebElementInternals", "get ariaDescription", "set ariaDescription", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaDetailsElements"), "WebElementInternals", "get ariaDetailsElements", "set ariaDetailsElements", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaDisabled"), "WebElementInternals", "get ariaDisabled", "set ariaDisabled", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaErrorMessageElements"), "WebElementInternals", "get ariaErrorMessageElements", "set ariaErrorMessageElements", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaExpanded"), "WebElementInternals", "get ariaExpanded", "set ariaExpanded", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaFlowToElements"), "WebElementInternals", "get ariaFlowToElements", "set ariaFlowToElements", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaHasPopup"), "WebElementInternals", "get ariaHasPopup", "set ariaHasPopup", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaHidden"), "WebElementInternals", "get ariaHidden", "set ariaHidden", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaInvalid"), "WebElementInternals", "get ariaInvalid", "set ariaInvalid", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaKeyShortcuts"), "WebElementInternals", "get ariaKeyShortcuts", "set ariaKeyShortcuts", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaLabel"), "WebElementInternals", "get ariaLabel", "set ariaLabel", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaLabelledByElements"), "WebElementInternals", "get ariaLabelledByElements", "set ariaLabelledByElements", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaLevel"), "WebElementInternals", "get ariaLevel", "set ariaLevel", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaLive"), "WebElementInternals", "get ariaLive", "set ariaLive", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaModal"), "WebElementInternals", "get ariaModal", "set ariaModal", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaMultiLine"), "WebElementInternals", "get ariaMultiLine", "set ariaMultiLine", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaMultiSelectable"), "WebElementInternals", "get ariaMultiSelectable", "set ariaMultiSelectable", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaOrientation"), "WebElementInternals", "get ariaOrientation", "set ariaOrientation", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaOwnsElements"), "WebElementInternals", "get ariaOwnsElements", "set ariaOwnsElements", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaPlaceholder"), "WebElementInternals", "get ariaPlaceholder", "set ariaPlaceholder", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaPosInSet"), "WebElementInternals", "get ariaPosInSet", "set ariaPosInSet", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaPressed"), "WebElementInternals", "get ariaPressed", "set ariaPressed", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaReadOnly"), "WebElementInternals", "get ariaReadOnly", "set ariaReadOnly", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaRelevant"), "WebElementInternals", "get ariaRelevant", "set ariaRelevant", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaRequired"), "WebElementInternals", "get ariaRequired", "set ariaRequired", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaRoleDescription"), "WebElementInternals", "get ariaRoleDescription", "set ariaRoleDescription", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaRowCount"), "WebElementInternals", "get ariaRowCount", "set ariaRowCount", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaRowIndex"), "WebElementInternals", "get ariaRowIndex", "set ariaRowIndex", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaRowIndexText"), "WebElementInternals", "get ariaRowIndexText", "set ariaRowIndexText", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaRowSpan"), "WebElementInternals", "get ariaRowSpan", "set ariaRowSpan", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaSelected"), "WebElementInternals", "get ariaSelected", "set ariaSelected", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaSetSize"), "WebElementInternals", "get ariaSetSize", "set ariaSetSize", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaSort"), "WebElementInternals", "get ariaSort", "set ariaSort", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaValueMax"), "WebElementInternals", "get ariaValueMax", "set ariaValueMax", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaValueMin"), "WebElementInternals", "get ariaValueMin", "set ariaValueMin", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaValueNow"), "WebElementInternals", "get ariaValueNow", "set ariaValueNow", TRUE),
+     WebG("WebElementInternalsPrototype", SV("ariaValueText"), "WebElementInternals", "get ariaValueText", "set ariaValueText", TRUE),
      WebM("WebElementInternalsPrototype", SV("setFormValue"), "WebElementInternals", "setFormValue", 1, TRUE),
      WebM("WebElementInternalsPrototype", SV("setValidity"), "WebElementInternals", "setValidity", 0, TRUE),
      WebM("WebElementInternalsPrototype", SV("checkValidity"), "WebElementInternals", "checkValidity", 0, TRUE),
      WebM("WebElementInternalsPrototype", SV("reportValidity"), "WebElementInternals", "reportValidity", 0, TRUE),
+     WebG("WebEncodedAudioChunkPrototype", SV("type"), "WebEncodedAudioChunk", "get type", "", TRUE),
+     WebG("WebEncodedAudioChunkPrototype", SV("timestamp"), "WebEncodedAudioChunk", "get timestamp", "", TRUE),
+     WebG("WebEncodedAudioChunkPrototype", SV("duration"), "WebEncodedAudioChunk", "get duration", "", TRUE),
+     WebG("WebEncodedAudioChunkPrototype", SV("byteLength"), "WebEncodedAudioChunk", "get byteLength", "", TRUE),
+     WebM("WebEncodedAudioChunkPrototype", SV("copyTo"), "WebEncodedAudioChunk", "copyTo", 1, TRUE),
+     WebG("WebEncodedVideoChunkPrototype", SV("type"), "WebEncodedVideoChunk", "get type", "", TRUE),
+     WebG("WebEncodedVideoChunkPrototype", SV("timestamp"), "WebEncodedVideoChunk", "get timestamp", "", TRUE),
+     WebG("WebEncodedVideoChunkPrototype", SV("duration"), "WebEncodedVideoChunk", "get duration", "", TRUE),
+     WebG("WebEncodedVideoChunkPrototype", SV("byteLength"), "WebEncodedVideoChunk", "get byteLength", "", TRUE),
+     WebM("WebEncodedVideoChunkPrototype", SV("copyTo"), "WebEncodedVideoChunk", "copyTo", 1, TRUE),
      WebG("WebErrorEventPrototype", SV("message"), "WebErrorEvent", "get message", "", TRUE),
      WebG("WebErrorEventPrototype", SV("filename"), "WebErrorEvent", "get filename", "", TRUE),
      WebG("WebErrorEventPrototype", SV("lineno"), "WebErrorEvent", "get lineno", "", TRUE),
@@ -3458,14 +4001,26 @@ WebRealmMembers ==
      WebM("WebFileReaderPrototype", SV("readAsText"), "WebFileReader", "readAsText", 1, TRUE),
      WebM("WebFileReaderPrototype", SV("readAsDataURL"), "WebFileReader", "readAsDataURL", 1, TRUE),
      WebM("WebFileReaderPrototype", SV("abort"), "WebFileReader", "abort", 0, TRUE),
+     WebG("WebFileSystemPrototype", SV("name"), "WebFileSystem", "get name", "", TRUE),
+     WebG("WebFileSystemPrototype", SV("root"), "WebFileSystem", "get root", "", TRUE),
+     WebG("WebFileSystemEntryPrototype", SV("isFile"), "WebFileSystemEntry", "get isFile", "", TRUE),
+     WebG("WebFileSystemEntryPrototype", SV("isDirectory"), "WebFileSystemEntry", "get isDirectory", "", TRUE),
+     WebG("WebFileSystemEntryPrototype", SV("name"), "WebFileSystemEntry", "get name", "", TRUE),
+     WebG("WebFileSystemEntryPrototype", SV("fullPath"), "WebFileSystemEntry", "get fullPath", "", TRUE),
+     WebG("WebFileSystemEntryPrototype", SV("filesystem"), "WebFileSystemEntry", "get filesystem", "", TRUE),
+     WebM("WebFileSystemEntryPrototype", SV("getParent"), "WebFileSystemEntry", "getParent", 0, TRUE),
      WebM("WebFileSystemDirectoryEntryPrototype", SV("createReader"), "WebFileSystemDirectoryEntry", "createReader", 0, TRUE),
      WebM("WebFileSystemDirectoryEntryPrototype", SV("getFile"), "WebFileSystemDirectoryEntry", "getFile", 0, TRUE),
      WebM("WebFileSystemDirectoryEntryPrototype", SV("getDirectory"), "WebFileSystemDirectoryEntry", "getDirectory", 0, TRUE),
+     WebG("WebFileSystemHandlePrototype", SV("kind"), "WebFileSystemHandle", "get kind", "", TRUE),
+     WebG("WebFileSystemHandlePrototype", SV("name"), "WebFileSystemHandle", "get name", "", TRUE),
+     WebM("WebFileSystemHandlePrototype", SV("isSameEntry"), "WebFileSystemHandle", "isSameEntry", 1, TRUE),
      WebM("WebFileSystemDirectoryHandlePrototype", SV("getFileHandle"), "WebFileSystemDirectoryHandle", "getFileHandle", 1, TRUE),
      WebM("WebFileSystemDirectoryHandlePrototype", SV("getDirectoryHandle"), "WebFileSystemDirectoryHandle", "getDirectoryHandle", 1, TRUE),
      WebM("WebFileSystemDirectoryHandlePrototype", SV("removeEntry"), "WebFileSystemDirectoryHandle", "removeEntry", 1, TRUE),
      WebM("WebFileSystemDirectoryHandlePrototype", SV("resolve"), "WebFileSystemDirectoryHandle", "resolve", 1, TRUE),
      [t |-> "iterable", o |-> "WebFileSystemDirectoryHandlePrototype", interface |-> "FileSystemDirectoryHandle", kind |-> "async_iterable", isReadonly |-> FALSE],
+     WebM("WebFileSystemDirectoryReaderPrototype", SV("readEntries"), "WebFileSystemDirectoryReader", "readEntries", 1, TRUE),
      WebM("WebFileSystemFileEntryPrototype", SV("file"), "WebFileSystemFileEntry", "file", 1, TRUE),
      WebM("WebFileSystemFileHandlePrototype", SV("getFile"), "WebFileSystemFileHandle", "getFile", 0, TRUE),
      WebM("WebFileSystemFileHandlePrototype", SV("createWritable"), "WebFileSystemFileHandle", "createWritable", 0, TRUE),
@@ -3477,6 +4032,19 @@ WebRealmMembers ==
      WebM("WebFileSystemWritableFileStreamPrototype", SV("seek"), "WebFileSystemWritableFileStream", "seek", 1, TRUE),
      WebM("WebFileSystemWritableFileStreamPrototype", SV("truncate"), "WebFileSystemWritableFileStream", "truncate", 1, TRUE),
      WebG("WebFocusEventPrototype", SV("relatedTarget"), "WebFocusEvent", "get relatedTarget", "", TRUE),
+     WebG("WebFontFacePrototype", SV("family"), "WebFontFace", "get family", "set family", TRUE),
+     WebG("WebFontFacePrototype", SV("style"), "WebFontFace", "get style", "set style", TRUE),
+     WebG("WebFontFacePrototype", SV("weight"), "WebFontFace", "get weight", "set weight", TRUE),
+     WebG("WebFontFacePrototype", SV("unicodeRange"), "WebFontFace", "get unicodeRange", "set unicodeRange", TRUE),
+     WebG("WebFontFacePrototype", SV("featureSettings"), "WebFontFace", "get featureSettings", "set featureSettings", TRUE),
+     WebG("WebFontFacePrototype", SV("variationSettings"), "WebFontFace", "get variationSettings", "set variationSettings", TRUE),
+     WebG("WebFontFacePrototype", SV("display"), "WebFontFace", "get display", "set display", TRUE),
+     WebG("WebFontFacePrototype", SV("ascentOverride"), "WebFontFace", "get ascentOverride", "set ascentOverride", TRUE),
+     WebG("WebFontFacePrototype", SV("descentOverride"), "WebFontFace", "get descentOverride", "set descentOverride", TRUE),
+     WebG("WebFontFacePrototype", SV("lineGapOverride"), "WebFontFace", "get lineGapOverride", "set lineGapOverride", TRUE),
+     WebG("WebFontFacePrototype", SV("status"), "WebFontFace", "get status", "", TRUE),
+     WebG("WebFontFacePrototype", SV("loaded"), "WebFontFace", "get loaded", "", TRUE),
+     WebM("WebFontFacePrototype", SV("load"), "WebFontFace", "load", 0, TRUE),
      WebG("WebFontFaceSetPrototype", SV("onloading"), "WebFontFaceSet", "get onloading", "set onloading", TRUE),
      WebG("WebFontFaceSetPrototype", SV("onloadingdone"), "WebFontFaceSet", "get onloadingdone", "set onloadingdone", TRUE),
      WebG("WebFontFaceSetPrototype", SV("onloadingerror"), "WebFontFaceSet", "get onloadingerror", "set onloadingerror", TRUE),
@@ -3494,6 +4062,20 @@ WebRealmMembers ==
      WebM("WebFormDataPrototype", SV("set"), "WebFormData", "set", 2, TRUE),
      [t |-> "iterable", o |-> "WebFormDataPrototype", interface |-> "FormData", kind |-> "pair", isReadonly |-> FALSE],
      WebG("WebFormDataEventPrototype", SV("formData"), "WebFormDataEvent", "get formData", "", TRUE),
+     WebG("WebGPUPrototype", SV("wgslLanguageFeatures"), "WebGPU", "get wgslLanguageFeatures", "", TRUE),
+     WebM("WebGPUPrototype", SV("requestAdapter"), "WebGPU", "requestAdapter", 0, TRUE),
+     WebM("WebGPUPrototype", SV("getPreferredCanvasFormat"), "WebGPU", "getPreferredCanvasFormat", 0, TRUE),
+     WebG("WebGPUAdapterPrototype", SV("features"), "WebGPUAdapter", "get features", "", TRUE),
+     WebG("WebGPUAdapterPrototype", SV("limits"), "WebGPUAdapter", "get limits", "", TRUE),
+     WebG("WebGPUAdapterPrototype", SV("info"), "WebGPUAdapter", "get info", "", TRUE),
+     WebM("WebGPUAdapterPrototype", SV("requestDevice"), "WebGPUAdapter", "requestDevice", 0, TRUE),
+     WebG("WebGPUAdapterInfoPrototype", SV("vendor"), "WebGPUAdapterInfo", "get vendor", "", TRUE),
+     WebG("WebGPUAdapterInfoPrototype", SV("architecture"), "WebGPUAdapterInfo", "get architecture", "", TRUE),
+     WebG("WebGPUAdapterInfoPrototype", SV("device"), "WebGPUAdapterInfo", "get device", "", TRUE),
+     WebG("WebGPUAdapterInfoPrototype", SV("description"), "WebGPUAdapterInfo", "get description", "", TRUE),
+     WebG("WebGPUAdapterInfoPrototype", SV("subgroupMinSize"), "WebGPUAdapterInfo", "get subgroupMinSize", "", TRUE),
+     WebG("WebGPUAdapterInfoPrototype", SV("subgroupMaxSize"), "WebGPUAdapterInfo", "get subgroupMaxSize", "", TRUE),
+     WebG("WebGPUAdapterInfoPrototype", SV("isFallbackAdapter"), "WebGPUAdapterInfo", "get isFallbackAdapter", "", TRUE),
      WebG("WebGPUBindGroupPrototype", SV("label"), "WebGPUBindGroup", "get label", "set label", TRUE),
      WebG("WebGPUBindGroupLayoutPrototype", SV("label"), "WebGPUBindGroupLayout", "get label", "set label", TRUE),
      WebG("WebGPUBufferPrototype", SV("size"), "WebGPUBuffer", "get size", "", TRUE),
@@ -3504,6 +4086,11 @@ WebRealmMembers ==
      WebM("WebGPUBufferPrototype", SV("getMappedRange"), "WebGPUBuffer", "getMappedRange", 0, TRUE),
      WebM("WebGPUBufferPrototype", SV("unmap"), "WebGPUBuffer", "unmap", 0, TRUE),
      WebM("WebGPUBufferPrototype", SV("destroy"), "WebGPUBuffer", "destroy", 0, TRUE),
+     WebG("WebGPUCanvasContextPrototype", SV("canvas"), "WebGPUCanvasContext", "get canvas", "", TRUE),
+     WebM("WebGPUCanvasContextPrototype", SV("configure"), "WebGPUCanvasContext", "configure", 1, TRUE),
+     WebM("WebGPUCanvasContextPrototype", SV("unconfigure"), "WebGPUCanvasContext", "unconfigure", 0, TRUE),
+     WebM("WebGPUCanvasContextPrototype", SV("getConfiguration"), "WebGPUCanvasContext", "getConfiguration", 0, TRUE),
+     WebM("WebGPUCanvasContextPrototype", SV("getCurrentTexture"), "WebGPUCanvasContext", "getCurrentTexture", 0, TRUE),
      WebG("WebGPUCommandBufferPrototype", SV("label"), "WebGPUCommandBuffer", "get label", "set label", TRUE),
      WebG("WebGPUCommandEncoderPrototype", SV("label"), "WebGPUCommandEncoder", "get label", "set label", TRUE),
      WebM("WebGPUCommandEncoderPrototype", SV("beginRenderPass"), "WebGPUCommandEncoder", "beginRenderPass", 1, TRUE),
@@ -3515,12 +4102,27 @@ WebRealmMembers ==
      WebM("WebGPUCommandEncoderPrototype", SV("clearBuffer"), "WebGPUCommandEncoder", "clearBuffer", 1, TRUE),
      WebM("WebGPUCommandEncoderPrototype", SV("resolveQuerySet"), "WebGPUCommandEncoder", "resolveQuerySet", 5, TRUE),
      WebM("WebGPUCommandEncoderPrototype", SV("finish"), "WebGPUCommandEncoder", "finish", 0, TRUE),
+     WebM("WebGPUCommandEncoderPrototype", SV("pushDebugGroup"), "WebGPUCommandEncoder", "pushDebugGroup", 1, TRUE),
+     WebM("WebGPUCommandEncoderPrototype", SV("popDebugGroup"), "WebGPUCommandEncoder", "popDebugGroup", 0, TRUE),
+     WebM("WebGPUCommandEncoderPrototype", SV("insertDebugMarker"), "WebGPUCommandEncoder", "insertDebugMarker", 1, TRUE),
+     WebG("WebGPUCompilationInfoPrototype", SV("messages"), "WebGPUCompilationInfo", "get messages", "", TRUE),
+     WebG("WebGPUCompilationMessagePrototype", SV("message"), "WebGPUCompilationMessage", "get message", "", TRUE),
+     WebG("WebGPUCompilationMessagePrototype", SV("type"), "WebGPUCompilationMessage", "get type", "", TRUE),
+     WebG("WebGPUCompilationMessagePrototype", SV("lineNum"), "WebGPUCompilationMessage", "get lineNum", "", TRUE),
+     WebG("WebGPUCompilationMessagePrototype", SV("linePos"), "WebGPUCompilationMessage", "get linePos", "", TRUE),
+     WebG("WebGPUCompilationMessagePrototype", SV("offset"), "WebGPUCompilationMessage", "get offset", "", TRUE),
+     WebG("WebGPUCompilationMessagePrototype", SV("length"), "WebGPUCompilationMessage", "get length", "", TRUE),
      WebG("WebGPUComputePassEncoderPrototype", SV("label"), "WebGPUComputePassEncoder", "get label", "set label", TRUE),
      WebM("WebGPUComputePassEncoderPrototype", SV("setPipeline"), "WebGPUComputePassEncoder", "setPipeline", 1, TRUE),
      WebM("WebGPUComputePassEncoderPrototype", SV("dispatchWorkgroups"), "WebGPUComputePassEncoder", "dispatchWorkgroups", 1, TRUE),
      WebM("WebGPUComputePassEncoderPrototype", SV("dispatchWorkgroupsIndirect"), "WebGPUComputePassEncoder", "dispatchWorkgroupsIndirect", 2, TRUE),
      WebM("WebGPUComputePassEncoderPrototype", SV("end"), "WebGPUComputePassEncoder", "end", 0, TRUE),
+     WebM("WebGPUComputePassEncoderPrototype", SV("pushDebugGroup"), "WebGPUComputePassEncoder", "pushDebugGroup", 1, TRUE),
+     WebM("WebGPUComputePassEncoderPrototype", SV("popDebugGroup"), "WebGPUComputePassEncoder", "popDebugGroup", 0, TRUE),
+     WebM("WebGPUComputePassEncoderPrototype", SV("insertDebugMarker"), "WebGPUComputePassEncoder", "insertDebugMarker", 1, TRUE),
+     WebM("WebGPUComputePassEncoderPrototype", SV("setBindGroup"), "WebGPUComputePassEncoder", "setBindGroup", 2, TRUE),
      WebG("WebGPUComputePipelinePrototype", SV("label"), "WebGPUComputePipeline", "get label", "set label", TRUE),
+     WebM("WebGPUComputePipelinePrototype", SV("getBindGroupLayout"), "WebGPUComputePipeline", "getBindGroupLayout", 1, TRUE),
      WebG("WebGPUDevicePrototype", SV("features"), "WebGPUDevice", "get features", "", TRUE),
      WebG("WebGPUDevicePrototype", SV("limits"), "WebGPUDevice", "get limits", "", TRUE),
      WebG("WebGPUDevicePrototype", SV("adapterInfo"), "WebGPUDevice", "get adapterInfo", "", TRUE),
@@ -3546,6 +4148,9 @@ WebRealmMembers ==
      WebM("WebGPUDevicePrototype", SV("createQuerySet"), "WebGPUDevice", "createQuerySet", 1, TRUE),
      WebM("WebGPUDevicePrototype", SV("pushErrorScope"), "WebGPUDevice", "pushErrorScope", 1, TRUE),
      WebM("WebGPUDevicePrototype", SV("popErrorScope"), "WebGPUDevice", "popErrorScope", 0, TRUE),
+     WebG("WebGPUDeviceLostInfoPrototype", SV("reason"), "WebGPUDeviceLostInfo", "get reason", "", TRUE),
+     WebG("WebGPUDeviceLostInfoPrototype", SV("message"), "WebGPUDeviceLostInfo", "get message", "", TRUE),
+     WebG("WebGPUErrorPrototype", SV("message"), "WebGPUError", "get message", "", TRUE),
      WebG("WebGPUExternalTexturePrototype", SV("label"), "WebGPUExternalTexture", "get label", "set label", TRUE),
      WebG("WebGPUPipelineErrorPrototype", SV("reason"), "WebGPUPipelineError", "get reason", "", TRUE),
      WebG("WebGPUPipelineLayoutPrototype", SV("label"), "WebGPUPipelineLayout", "get label", "set label", TRUE),
@@ -3562,7 +4167,17 @@ WebRealmMembers ==
      WebG("WebGPURenderBundlePrototype", SV("label"), "WebGPURenderBundle", "get label", "set label", TRUE),
      WebG("WebGPURenderBundleEncoderPrototype", SV("label"), "WebGPURenderBundleEncoder", "get label", "set label", TRUE),
      WebM("WebGPURenderBundleEncoderPrototype", SV("finish"), "WebGPURenderBundleEncoder", "finish", 0, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("pushDebugGroup"), "WebGPURenderBundleEncoder", "pushDebugGroup", 1, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("popDebugGroup"), "WebGPURenderBundleEncoder", "popDebugGroup", 0, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("insertDebugMarker"), "WebGPURenderBundleEncoder", "insertDebugMarker", 1, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("setBindGroup"), "WebGPURenderBundleEncoder", "setBindGroup", 2, TRUE),
      WebM("WebGPURenderBundleEncoderPrototype", SV("setPipeline"), "WebGPURenderBundleEncoder", "setPipeline", 1, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("setIndexBuffer"), "WebGPURenderBundleEncoder", "setIndexBuffer", 2, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("setVertexBuffer"), "WebGPURenderBundleEncoder", "setVertexBuffer", 2, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("draw"), "WebGPURenderBundleEncoder", "draw", 1, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("drawIndexed"), "WebGPURenderBundleEncoder", "drawIndexed", 1, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("drawIndirect"), "WebGPURenderBundleEncoder", "drawIndirect", 2, TRUE),
+     WebM("WebGPURenderBundleEncoderPrototype", SV("drawIndexedIndirect"), "WebGPURenderBundleEncoder", "drawIndexedIndirect", 2, TRUE),
      WebG("WebGPURenderPassEncoderPrototype", SV("label"), "WebGPURenderPassEncoder", "get label", "set label", TRUE),
      WebM("WebGPURenderPassEncoderPrototype", SV("setViewport"), "WebGPURenderPassEncoder", "setViewport", 6, TRUE),
      WebM("WebGPURenderPassEncoderPrototype", SV("setScissorRect"), "WebGPURenderPassEncoder", "setScissorRect", 4, TRUE),
@@ -3572,12 +4187,54 @@ WebRealmMembers ==
      WebM("WebGPURenderPassEncoderPrototype", SV("endOcclusionQuery"), "WebGPURenderPassEncoder", "endOcclusionQuery", 0, TRUE),
      WebM("WebGPURenderPassEncoderPrototype", SV("executeBundles"), "WebGPURenderPassEncoder", "executeBundles", 1, TRUE),
      WebM("WebGPURenderPassEncoderPrototype", SV("end"), "WebGPURenderPassEncoder", "end", 0, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("pushDebugGroup"), "WebGPURenderPassEncoder", "pushDebugGroup", 1, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("popDebugGroup"), "WebGPURenderPassEncoder", "popDebugGroup", 0, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("insertDebugMarker"), "WebGPURenderPassEncoder", "insertDebugMarker", 1, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("setBindGroup"), "WebGPURenderPassEncoder", "setBindGroup", 2, TRUE),
      WebM("WebGPURenderPassEncoderPrototype", SV("setPipeline"), "WebGPURenderPassEncoder", "setPipeline", 1, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("setIndexBuffer"), "WebGPURenderPassEncoder", "setIndexBuffer", 2, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("setVertexBuffer"), "WebGPURenderPassEncoder", "setVertexBuffer", 2, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("draw"), "WebGPURenderPassEncoder", "draw", 1, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("drawIndexed"), "WebGPURenderPassEncoder", "drawIndexed", 1, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("drawIndirect"), "WebGPURenderPassEncoder", "drawIndirect", 2, TRUE),
+     WebM("WebGPURenderPassEncoderPrototype", SV("drawIndexedIndirect"), "WebGPURenderPassEncoder", "drawIndexedIndirect", 2, TRUE),
      WebG("WebGPURenderPipelinePrototype", SV("label"), "WebGPURenderPipeline", "get label", "set label", TRUE),
+     WebM("WebGPURenderPipelinePrototype", SV("getBindGroupLayout"), "WebGPURenderPipeline", "getBindGroupLayout", 1, TRUE),
      WebG("WebGPUSamplerPrototype", SV("label"), "WebGPUSampler", "get label", "set label", TRUE),
      WebG("WebGPUShaderModulePrototype", SV("label"), "WebGPUShaderModule", "get label", "set label", TRUE),
      WebM("WebGPUShaderModulePrototype", SV("getCompilationInfo"), "WebGPUShaderModule", "getCompilationInfo", 0, TRUE),
      [t |-> "iterable", o |-> "WebGPUSupportedFeaturesPrototype", interface |-> "GPUSupportedFeatures", kind |-> "setlike", isReadonly |-> TRUE],
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxTextureDimension1D"), "WebGPUSupportedLimits", "get maxTextureDimension1D", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxTextureDimension2D"), "WebGPUSupportedLimits", "get maxTextureDimension2D", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxTextureDimension3D"), "WebGPUSupportedLimits", "get maxTextureDimension3D", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxTextureArrayLayers"), "WebGPUSupportedLimits", "get maxTextureArrayLayers", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxBindGroups"), "WebGPUSupportedLimits", "get maxBindGroups", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxBindGroupsPlusVertexBuffers"), "WebGPUSupportedLimits", "get maxBindGroupsPlusVertexBuffers", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxBindingsPerBindGroup"), "WebGPUSupportedLimits", "get maxBindingsPerBindGroup", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxDynamicUniformBuffersPerPipelineLayout"), "WebGPUSupportedLimits", "get maxDynamicUniformBuffersPerPipelineLayout", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxDynamicStorageBuffersPerPipelineLayout"), "WebGPUSupportedLimits", "get maxDynamicStorageBuffersPerPipelineLayout", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxSampledTexturesPerShaderStage"), "WebGPUSupportedLimits", "get maxSampledTexturesPerShaderStage", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxSamplersPerShaderStage"), "WebGPUSupportedLimits", "get maxSamplersPerShaderStage", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxStorageBuffersPerShaderStage"), "WebGPUSupportedLimits", "get maxStorageBuffersPerShaderStage", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxStorageTexturesPerShaderStage"), "WebGPUSupportedLimits", "get maxStorageTexturesPerShaderStage", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxUniformBuffersPerShaderStage"), "WebGPUSupportedLimits", "get maxUniformBuffersPerShaderStage", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxUniformBufferBindingSize"), "WebGPUSupportedLimits", "get maxUniformBufferBindingSize", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxStorageBufferBindingSize"), "WebGPUSupportedLimits", "get maxStorageBufferBindingSize", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("minUniformBufferOffsetAlignment"), "WebGPUSupportedLimits", "get minUniformBufferOffsetAlignment", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("minStorageBufferOffsetAlignment"), "WebGPUSupportedLimits", "get minStorageBufferOffsetAlignment", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxVertexBuffers"), "WebGPUSupportedLimits", "get maxVertexBuffers", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxBufferSize"), "WebGPUSupportedLimits", "get maxBufferSize", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxVertexAttributes"), "WebGPUSupportedLimits", "get maxVertexAttributes", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxVertexBufferArrayStride"), "WebGPUSupportedLimits", "get maxVertexBufferArrayStride", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxInterStageShaderVariables"), "WebGPUSupportedLimits", "get maxInterStageShaderVariables", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxColorAttachments"), "WebGPUSupportedLimits", "get maxColorAttachments", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxColorAttachmentBytesPerSample"), "WebGPUSupportedLimits", "get maxColorAttachmentBytesPerSample", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxComputeWorkgroupStorageSize"), "WebGPUSupportedLimits", "get maxComputeWorkgroupStorageSize", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxComputeInvocationsPerWorkgroup"), "WebGPUSupportedLimits", "get maxComputeInvocationsPerWorkgroup", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxComputeWorkgroupSizeX"), "WebGPUSupportedLimits", "get maxComputeWorkgroupSizeX", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxComputeWorkgroupSizeY"), "WebGPUSupportedLimits", "get maxComputeWorkgroupSizeY", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxComputeWorkgroupSizeZ"), "WebGPUSupportedLimits", "get maxComputeWorkgroupSizeZ", "", TRUE),
+     WebG("WebGPUSupportedLimitsPrototype", SV("maxComputeWorkgroupsPerDimension"), "WebGPUSupportedLimits", "get maxComputeWorkgroupsPerDimension", "", TRUE),
      WebG("WebGPUTexturePrototype", SV("width"), "WebGPUTexture", "get width", "", TRUE),
      WebG("WebGPUTexturePrototype", SV("height"), "WebGPUTexture", "get height", "", TRUE),
      WebG("WebGPUTexturePrototype", SV("depthOrArrayLayers"), "WebGPUTexture", "get depthOrArrayLayers", "", TRUE),
@@ -3592,13 +4249,42 @@ WebRealmMembers ==
      WebG("WebGPUTextureViewPrototype", SV("label"), "WebGPUTextureView", "get label", "set label", TRUE),
      WebG("WebGPUUncapturedErrorEventPrototype", SV("error"), "WebGPUUncapturedErrorEvent", "get error", "", TRUE),
      WebG("WebGainNodePrototype", SV("gain"), "WebGainNode", "get gain", "", TRUE),
+     WebG("WebGamepadPrototype", SV("id"), "WebGamepad", "get id", "", TRUE),
+     WebG("WebGamepadPrototype", SV("index"), "WebGamepad", "get index", "", TRUE),
+     WebG("WebGamepadPrototype", SV("connected"), "WebGamepad", "get connected", "", TRUE),
+     WebG("WebGamepadPrototype", SV("timestamp"), "WebGamepad", "get timestamp", "", TRUE),
+     WebG("WebGamepadPrototype", SV("mapping"), "WebGamepad", "get mapping", "", TRUE),
+     WebG("WebGamepadPrototype", SV("axes"), "WebGamepad", "get axes", "", TRUE),
+     WebG("WebGamepadPrototype", SV("buttons"), "WebGamepad", "get buttons", "", TRUE),
+     WebG("WebGamepadPrototype", SV("vibrationActuator"), "WebGamepad", "get vibrationActuator", "", TRUE),
+     WebG("WebGamepadButtonPrototype", SV("pressed"), "WebGamepadButton", "get pressed", "", TRUE),
+     WebG("WebGamepadButtonPrototype", SV("touched"), "WebGamepadButton", "get touched", "", TRUE),
+     WebG("WebGamepadButtonPrototype", SV("value"), "WebGamepadButton", "get value", "", TRUE),
      WebG("WebGamepadEventPrototype", SV("gamepad"), "WebGamepadEvent", "get gamepad", "", TRUE),
+     WebM("WebGamepadHapticActuatorPrototype", SV("playEffect"), "WebGamepadHapticActuator", "playEffect", 1, TRUE),
+     WebM("WebGamepadHapticActuatorPrototype", SV("reset"), "WebGamepadHapticActuator", "reset", 0, TRUE),
+     WebM("WebGeolocationPrototype", SV("getCurrentPosition"), "WebGeolocation", "getCurrentPosition", 1, TRUE),
+     WebM("WebGeolocationPrototype", SV("watchPosition"), "WebGeolocation", "watchPosition", 1, TRUE),
+     WebM("WebGeolocationPrototype", SV("clearWatch"), "WebGeolocation", "clearWatch", 1, TRUE),
+     WebG("WebGeolocationCoordinatesPrototype", SV("accuracy"), "WebGeolocationCoordinates", "get accuracy", "", TRUE),
+     WebG("WebGeolocationCoordinatesPrototype", SV("latitude"), "WebGeolocationCoordinates", "get latitude", "", TRUE),
+     WebG("WebGeolocationCoordinatesPrototype", SV("longitude"), "WebGeolocationCoordinates", "get longitude", "", TRUE),
+     WebG("WebGeolocationCoordinatesPrototype", SV("altitude"), "WebGeolocationCoordinates", "get altitude", "", TRUE),
+     WebG("WebGeolocationCoordinatesPrototype", SV("altitudeAccuracy"), "WebGeolocationCoordinates", "get altitudeAccuracy", "", TRUE),
+     WebG("WebGeolocationCoordinatesPrototype", SV("heading"), "WebGeolocationCoordinates", "get heading", "", TRUE),
+     WebG("WebGeolocationCoordinatesPrototype", SV("speed"), "WebGeolocationCoordinates", "get speed", "", TRUE),
+     WebM("WebGeolocationCoordinatesPrototype", SV("toJSON"), "WebGeolocationCoordinates", "toJSON", 0, TRUE),
+     WebG("WebGeolocationPositionPrototype", SV("coords"), "WebGeolocationPosition", "get coords", "", TRUE),
+     WebG("WebGeolocationPositionPrototype", SV("timestamp"), "WebGeolocationPosition", "get timestamp", "", TRUE),
+     WebM("WebGeolocationPositionPrototype", SV("toJSON"), "WebGeolocationPosition", "toJSON", 0, TRUE),
      V("WebGeolocationPositionError", SV("PERMISSION_DENIED"), IntV(1), FALSE, TRUE, FALSE),
      V("WebGeolocationPositionErrorPrototype", SV("PERMISSION_DENIED"), IntV(1), FALSE, TRUE, FALSE),
      V("WebGeolocationPositionError", SV("POSITION_UNAVAILABLE"), IntV(2), FALSE, TRUE, FALSE),
      V("WebGeolocationPositionErrorPrototype", SV("POSITION_UNAVAILABLE"), IntV(2), FALSE, TRUE, FALSE),
      V("WebGeolocationPositionError", SV("TIMEOUT"), IntV(3), FALSE, TRUE, FALSE),
      V("WebGeolocationPositionErrorPrototype", SV("TIMEOUT"), IntV(3), FALSE, TRUE, FALSE),
+     WebG("WebGeolocationPositionErrorPrototype", SV("code"), "WebGeolocationPositionError", "get code", "", TRUE),
+     WebG("WebGeolocationPositionErrorPrototype", SV("message"), "WebGeolocationPositionError", "get message", "", TRUE),
      WebG("WebHTMLAllCollectionPrototype", SV("length"), "WebHTMLAllCollection", "get length", "", TRUE),
      WebM("WebHTMLAllCollectionPrototype", SV("namedItem"), "WebHTMLAllCollection", "namedItem", 1, TRUE),
      WebM("WebHTMLAllCollectionPrototype", SV("item"), "WebHTMLAllCollection", "item", 0, TRUE),
@@ -3627,7 +4313,16 @@ WebRealmMembers ==
      WebG("WebHTMLElementPrototype", SV("offsetLeft"), "WebHTMLElement", "get offsetLeft", "", TRUE),
      WebG("WebHTMLElementPrototype", SV("offsetWidth"), "WebHTMLElement", "get offsetWidth", "", TRUE),
      WebG("WebHTMLElementPrototype", SV("offsetHeight"), "WebHTMLElement", "get offsetHeight", "", TRUE),
+     WebG("WebHTMLElementPrototype", SV("attributeStyleMap"), "WebHTMLElement", "get attributeStyleMap", "", TRUE),
      WebG("WebHTMLElementPrototype", SV("style"), "WebHTMLElement", "get style", "set style", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onanimationstart"), "WebHTMLElement", "get onanimationstart", "set onanimationstart", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onanimationiteration"), "WebHTMLElement", "get onanimationiteration", "set onanimationiteration", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onanimationend"), "WebHTMLElement", "get onanimationend", "set onanimationend", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onanimationcancel"), "WebHTMLElement", "get onanimationcancel", "set onanimationcancel", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ontransitionrun"), "WebHTMLElement", "get ontransitionrun", "set ontransitionrun", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ontransitionstart"), "WebHTMLElement", "get ontransitionstart", "set ontransitionstart", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ontransitionend"), "WebHTMLElement", "get ontransitionend", "set ontransitionend", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ontransitioncancel"), "WebHTMLElement", "get ontransitioncancel", "set ontransitioncancel", TRUE),
      WebG("WebHTMLElementPrototype", SV("onabort"), "WebHTMLElement", "get onabort", "set onabort", TRUE),
      WebG("WebHTMLElementPrototype", SV("onauxclick"), "WebHTMLElement", "get onauxclick", "set onauxclick", TRUE),
      WebG("WebHTMLElementPrototype", SV("onbeforeinput"), "WebHTMLElement", "get onbeforeinput", "set onbeforeinput", TRUE),
@@ -3704,8 +4399,23 @@ WebRealmMembers ==
      WebG("WebHTMLElementPrototype", SV("onwebkitanimationstart"), "WebHTMLElement", "get onwebkitanimationstart", "set onwebkitanimationstart", TRUE),
      WebG("WebHTMLElementPrototype", SV("onwebkittransitionend"), "WebHTMLElement", "get onwebkittransitionend", "set onwebkittransitionend", TRUE),
      WebG("WebHTMLElementPrototype", SV("onwheel"), "WebHTMLElement", "get onwheel", "set onwheel", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointerover"), "WebHTMLElement", "get onpointerover", "set onpointerover", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointerenter"), "WebHTMLElement", "get onpointerenter", "set onpointerenter", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointerdown"), "WebHTMLElement", "get onpointerdown", "set onpointerdown", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointermove"), "WebHTMLElement", "get onpointermove", "set onpointermove", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointerrawupdate"), "WebHTMLElement", "get onpointerrawupdate", "set onpointerrawupdate", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointerup"), "WebHTMLElement", "get onpointerup", "set onpointerup", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointercancel"), "WebHTMLElement", "get onpointercancel", "set onpointercancel", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointerout"), "WebHTMLElement", "get onpointerout", "set onpointerout", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onpointerleave"), "WebHTMLElement", "get onpointerleave", "set onpointerleave", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ongotpointercapture"), "WebHTMLElement", "get ongotpointercapture", "set ongotpointercapture", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onlostpointercapture"), "WebHTMLElement", "get onlostpointercapture", "set onlostpointercapture", TRUE),
      WebG("WebHTMLElementPrototype", SV("onselectstart"), "WebHTMLElement", "get onselectstart", "set onselectstart", TRUE),
      WebG("WebHTMLElementPrototype", SV("onselectionchange"), "WebHTMLElement", "get onselectionchange", "set onselectionchange", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ontouchstart"), "WebHTMLElement", "get ontouchstart", "set ontouchstart", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ontouchend"), "WebHTMLElement", "get ontouchend", "set ontouchend", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ontouchmove"), "WebHTMLElement", "get ontouchmove", "set ontouchmove", TRUE),
+     WebG("WebHTMLElementPrototype", SV("ontouchcancel"), "WebHTMLElement", "get ontouchcancel", "set ontouchcancel", TRUE),
      WebG("WebHTMLElementPrototype", SV("contentEditable"), "WebHTMLElement", "get contentEditable", "set contentEditable", TRUE),
      WebG("WebHTMLElementPrototype", SV("enterKeyHint"), "WebHTMLElement", "get enterKeyHint", "set enterKeyHint", TRUE),
      WebG("WebHTMLElementPrototype", SV("isContentEditable"), "WebHTMLElement", "get isContentEditable", "", TRUE),
@@ -3842,6 +4552,8 @@ WebRealmMembers ==
      WebG("WebHTMLBodyElementPrototype", SV("aLink"), "WebHTMLBodyElement", "get aLink", "set aLink", TRUE),
      WebG("WebHTMLBodyElementPrototype", SV("bgColor"), "WebHTMLBodyElement", "get bgColor", "set bgColor", TRUE),
      WebG("WebHTMLBodyElementPrototype", SV("background"), "WebHTMLBodyElement", "get background", "set background", TRUE),
+     WebG("WebHTMLBodyElementPrototype", SV("ongamepadconnected"), "WebHTMLBodyElement", "get ongamepadconnected", "set ongamepadconnected", TRUE),
+     WebG("WebHTMLBodyElementPrototype", SV("ongamepaddisconnected"), "WebHTMLBodyElement", "get ongamepaddisconnected", "set ongamepaddisconnected", TRUE),
      WebG("WebHTMLBodyElementPrototype", SV("onafterprint"), "WebHTMLBodyElement", "get onafterprint", "set onafterprint", TRUE),
      WebG("WebHTMLBodyElementPrototype", SV("onbeforeprint"), "WebHTMLBodyElement", "get onbeforeprint", "set onbeforeprint", TRUE),
      WebG("WebHTMLBodyElementPrototype", SV("onbeforeunload"), "WebHTMLBodyElement", "get onbeforeunload", "set onbeforeunload", TRUE),
@@ -3961,6 +4673,8 @@ WebRealmMembers ==
      WebG("WebHTMLFrameElementPrototype", SV("marginWidth"), "WebHTMLFrameElement", "get marginWidth", "set marginWidth", TRUE),
      WebG("WebHTMLFrameSetElementPrototype", SV("cols"), "WebHTMLFrameSetElement", "get cols", "set cols", TRUE),
      WebG("WebHTMLFrameSetElementPrototype", SV("rows"), "WebHTMLFrameSetElement", "get rows", "set rows", TRUE),
+     WebG("WebHTMLFrameSetElementPrototype", SV("ongamepadconnected"), "WebHTMLFrameSetElement", "get ongamepadconnected", "set ongamepadconnected", TRUE),
+     WebG("WebHTMLFrameSetElementPrototype", SV("ongamepaddisconnected"), "WebHTMLFrameSetElement", "get ongamepaddisconnected", "set ongamepaddisconnected", TRUE),
      WebG("WebHTMLFrameSetElementPrototype", SV("onafterprint"), "WebHTMLFrameSetElement", "get onafterprint", "set onafterprint", TRUE),
      WebG("WebHTMLFrameSetElementPrototype", SV("onbeforeprint"), "WebHTMLFrameSetElement", "get onbeforeprint", "set onbeforeprint", TRUE),
      WebG("WebHTMLFrameSetElementPrototype", SV("onbeforeunload"), "WebHTMLFrameSetElement", "get onbeforeunload", "set onbeforeunload", TRUE),
@@ -4422,6 +5136,8 @@ WebRealmMembers ==
      WebM("WebHeadersPrototype", SV("has"), "WebHeaders", "has", 1, TRUE),
      WebM("WebHeadersPrototype", SV("set"), "WebHeaders", "set", 2, TRUE),
      [t |-> "iterable", o |-> "WebHeadersPrototype", interface |-> "Headers", kind |-> "pair", isReadonly |-> FALSE],
+     WebG("WebHighlightPrototype", SV("priority"), "WebHighlight", "get priority", "set priority", TRUE),
+     WebG("WebHighlightPrototype", SV("type"), "WebHighlight", "get type", "set type", TRUE),
      [t |-> "iterable", o |-> "WebHighlightPrototype", interface |-> "Highlight", kind |-> "setlike", isReadonly |-> FALSE],
      [t |-> "iterable", o |-> "WebHighlightRegistryPrototype", interface |-> "HighlightRegistry", kind |-> "maplike", isReadonly |-> FALSE],
      WebG("WebHistoryPrototype", SV("length"), "WebHistory", "get length", "", TRUE),
@@ -4432,6 +5148,16 @@ WebRealmMembers ==
      WebM("WebHistoryPrototype", SV("forward"), "WebHistory", "forward", 0, TRUE),
      WebM("WebHistoryPrototype", SV("pushState"), "WebHistory", "pushState", 2, TRUE),
      WebM("WebHistoryPrototype", SV("replaceState"), "WebHistory", "replaceState", 2, TRUE),
+     WebG("WebIDBCursorPrototype", SV("source"), "WebIDBCursor", "get source", "", TRUE),
+     WebG("WebIDBCursorPrototype", SV("direction"), "WebIDBCursor", "get direction", "", TRUE),
+     WebG("WebIDBCursorPrototype", SV("key"), "WebIDBCursor", "get key", "", TRUE),
+     WebG("WebIDBCursorPrototype", SV("primaryKey"), "WebIDBCursor", "get primaryKey", "", TRUE),
+     WebG("WebIDBCursorPrototype", SV("request"), "WebIDBCursor", "get request", "", TRUE),
+     WebM("WebIDBCursorPrototype", SV("advance"), "WebIDBCursor", "advance", 1, TRUE),
+     WebM("WebIDBCursorPrototype", SV("continue"), "WebIDBCursor", "continue", 0, TRUE),
+     WebM("WebIDBCursorPrototype", SV("continuePrimaryKey"), "WebIDBCursor", "continuePrimaryKey", 2, TRUE),
+     WebM("WebIDBCursorPrototype", SV("update"), "WebIDBCursor", "update", 1, TRUE),
+     WebM("WebIDBCursorPrototype", SV("delete"), "WebIDBCursor", "delete", 0, TRUE),
      WebG("WebIDBCursorWithValuePrototype", SV("value"), "WebIDBCursorWithValue", "get value", "", TRUE),
      WebG("WebIDBDatabasePrototype", SV("name"), "WebIDBDatabase", "get name", "", TRUE),
      WebG("WebIDBDatabasePrototype", SV("version"), "WebIDBDatabase", "get version", "", TRUE),
@@ -4444,10 +5170,50 @@ WebRealmMembers ==
      WebM("WebIDBDatabasePrototype", SV("close"), "WebIDBDatabase", "close", 0, TRUE),
      WebM("WebIDBDatabasePrototype", SV("createObjectStore"), "WebIDBDatabase", "createObjectStore", 1, TRUE),
      WebM("WebIDBDatabasePrototype", SV("deleteObjectStore"), "WebIDBDatabase", "deleteObjectStore", 1, TRUE),
+     WebM("WebIDBFactoryPrototype", SV("open"), "WebIDBFactory", "open", 1, TRUE),
+     WebM("WebIDBFactoryPrototype", SV("deleteDatabase"), "WebIDBFactory", "deleteDatabase", 1, TRUE),
+     WebM("WebIDBFactoryPrototype", SV("databases"), "WebIDBFactory", "databases", 0, TRUE),
+     WebM("WebIDBFactoryPrototype", SV("cmp"), "WebIDBFactory", "cmp", 2, TRUE),
+     WebG("WebIDBIndexPrototype", SV("name"), "WebIDBIndex", "get name", "set name", TRUE),
+     WebG("WebIDBIndexPrototype", SV("objectStore"), "WebIDBIndex", "get objectStore", "", TRUE),
+     WebG("WebIDBIndexPrototype", SV("keyPath"), "WebIDBIndex", "get keyPath", "", TRUE),
+     WebG("WebIDBIndexPrototype", SV("multiEntry"), "WebIDBIndex", "get multiEntry", "", TRUE),
+     WebG("WebIDBIndexPrototype", SV("unique"), "WebIDBIndex", "get unique", "", TRUE),
+     WebM("WebIDBIndexPrototype", SV("get"), "WebIDBIndex", "get", 1, TRUE),
+     WebM("WebIDBIndexPrototype", SV("getKey"), "WebIDBIndex", "getKey", 1, TRUE),
+     WebM("WebIDBIndexPrototype", SV("getAll"), "WebIDBIndex", "getAll", 0, TRUE),
+     WebM("WebIDBIndexPrototype", SV("getAllKeys"), "WebIDBIndex", "getAllKeys", 0, TRUE),
+     WebM("WebIDBIndexPrototype", SV("count"), "WebIDBIndex", "count", 0, TRUE),
+     WebM("WebIDBIndexPrototype", SV("openCursor"), "WebIDBIndex", "openCursor", 0, TRUE),
+     WebM("WebIDBIndexPrototype", SV("openKeyCursor"), "WebIDBIndex", "openKeyCursor", 0, TRUE),
+     WebG("WebIDBKeyRangePrototype", SV("lower"), "WebIDBKeyRange", "get lower", "", TRUE),
+     WebG("WebIDBKeyRangePrototype", SV("upper"), "WebIDBKeyRange", "get upper", "", TRUE),
+     WebG("WebIDBKeyRangePrototype", SV("lowerOpen"), "WebIDBKeyRange", "get lowerOpen", "", TRUE),
+     WebG("WebIDBKeyRangePrototype", SV("upperOpen"), "WebIDBKeyRange", "get upperOpen", "", TRUE),
+     WebM("WebIDBKeyRangePrototype", SV("includes"), "WebIDBKeyRange", "includes", 1, TRUE),
      WebM("WebIDBKeyRange", SV("only"), "WebIDBKeyRange", "static only", 1, TRUE),
      WebM("WebIDBKeyRange", SV("lowerBound"), "WebIDBKeyRange", "static lowerBound", 1, TRUE),
      WebM("WebIDBKeyRange", SV("upperBound"), "WebIDBKeyRange", "static upperBound", 1, TRUE),
      WebM("WebIDBKeyRange", SV("bound"), "WebIDBKeyRange", "static bound", 2, TRUE),
+     WebG("WebIDBObjectStorePrototype", SV("name"), "WebIDBObjectStore", "get name", "set name", TRUE),
+     WebG("WebIDBObjectStorePrototype", SV("keyPath"), "WebIDBObjectStore", "get keyPath", "", TRUE),
+     WebG("WebIDBObjectStorePrototype", SV("indexNames"), "WebIDBObjectStore", "get indexNames", "", TRUE),
+     WebG("WebIDBObjectStorePrototype", SV("transaction"), "WebIDBObjectStore", "get transaction", "", TRUE),
+     WebG("WebIDBObjectStorePrototype", SV("autoIncrement"), "WebIDBObjectStore", "get autoIncrement", "", TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("put"), "WebIDBObjectStore", "put", 1, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("add"), "WebIDBObjectStore", "add", 1, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("delete"), "WebIDBObjectStore", "delete", 1, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("clear"), "WebIDBObjectStore", "clear", 0, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("get"), "WebIDBObjectStore", "get", 1, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("getKey"), "WebIDBObjectStore", "getKey", 1, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("getAll"), "WebIDBObjectStore", "getAll", 0, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("getAllKeys"), "WebIDBObjectStore", "getAllKeys", 0, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("count"), "WebIDBObjectStore", "count", 0, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("openCursor"), "WebIDBObjectStore", "openCursor", 0, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("openKeyCursor"), "WebIDBObjectStore", "openKeyCursor", 0, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("index"), "WebIDBObjectStore", "index", 1, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("createIndex"), "WebIDBObjectStore", "createIndex", 2, TRUE),
+     WebM("WebIDBObjectStorePrototype", SV("deleteIndex"), "WebIDBObjectStore", "deleteIndex", 1, TRUE),
      WebG("WebIDBRequestPrototype", SV("result"), "WebIDBRequest", "get result", "", TRUE),
      WebG("WebIDBRequestPrototype", SV("error"), "WebIDBRequest", "get error", "", TRUE),
      WebG("WebIDBRequestPrototype", SV("source"), "WebIDBRequest", "get source", "", TRUE),
@@ -4471,24 +5237,68 @@ WebRealmMembers ==
      WebG("WebIDBVersionChangeEventPrototype", SV("oldVersion"), "WebIDBVersionChangeEvent", "get oldVersion", "", TRUE),
      WebG("WebIDBVersionChangeEventPrototype", SV("newVersion"), "WebIDBVersionChangeEvent", "get newVersion", "", TRUE),
      WebM("WebIIRFilterNodePrototype", SV("getFrequencyResponse"), "WebIIRFilterNode", "getFrequencyResponse", 3, TRUE),
+     WebG("WebIdleDeadlinePrototype", SV("didTimeout"), "WebIdleDeadline", "get didTimeout", "", TRUE),
+     WebM("WebIdleDeadlinePrototype", SV("timeRemaining"), "WebIdleDeadline", "timeRemaining", 0, TRUE),
      WebG("WebImageBitmapPrototype", SV("width"), "WebImageBitmap", "get width", "", TRUE),
      WebG("WebImageBitmapPrototype", SV("height"), "WebImageBitmap", "get height", "", TRUE),
      WebM("WebImageBitmapPrototype", SV("close"), "WebImageBitmap", "close", 0, TRUE),
      WebG("WebImageBitmapRenderingContextPrototype", SV("canvas"), "WebImageBitmapRenderingContext", "get canvas", "", TRUE),
      WebM("WebImageBitmapRenderingContextPrototype", SV("transferFromImageBitmap"), "WebImageBitmapRenderingContext", "transferFromImageBitmap", 1, TRUE),
+     WebG("WebImageCapturePrototype", SV("track"), "WebImageCapture", "get track", "", TRUE),
+     WebM("WebImageCapturePrototype", SV("takePhoto"), "WebImageCapture", "takePhoto", 0, TRUE),
+     WebM("WebImageCapturePrototype", SV("getPhotoCapabilities"), "WebImageCapture", "getPhotoCapabilities", 0, TRUE),
+     WebM("WebImageCapturePrototype", SV("getPhotoSettings"), "WebImageCapture", "getPhotoSettings", 0, TRUE),
+     WebM("WebImageCapturePrototype", SV("grabFrame"), "WebImageCapture", "grabFrame", 0, TRUE),
      WebG("WebImageDataPrototype", SV("width"), "WebImageData", "get width", "", TRUE),
      WebG("WebImageDataPrototype", SV("height"), "WebImageData", "get height", "", TRUE),
      WebG("WebImageDataPrototype", SV("data"), "WebImageData", "get data", "", TRUE),
      WebG("WebImageDataPrototype", SV("pixelFormat"), "WebImageData", "get pixelFormat", "", TRUE),
      WebG("WebImageDataPrototype", SV("colorSpace"), "WebImageData", "get colorSpace", "", TRUE),
+     WebG("WebImageDecoderPrototype", SV("type"), "WebImageDecoder", "get type", "", TRUE),
+     WebG("WebImageDecoderPrototype", SV("complete"), "WebImageDecoder", "get complete", "", TRUE),
+     WebG("WebImageDecoderPrototype", SV("completed"), "WebImageDecoder", "get completed", "", TRUE),
+     WebG("WebImageDecoderPrototype", SV("tracks"), "WebImageDecoder", "get tracks", "", TRUE),
+     WebM("WebImageDecoderPrototype", SV("decode"), "WebImageDecoder", "decode", 0, TRUE),
+     WebM("WebImageDecoderPrototype", SV("reset"), "WebImageDecoder", "reset", 0, TRUE),
+     WebM("WebImageDecoderPrototype", SV("close"), "WebImageDecoder", "close", 0, TRUE),
      WebM("WebImageDecoder", SV("isTypeSupported"), "WebImageDecoder", "static isTypeSupported", 1, TRUE),
+     WebG("WebImageTrackPrototype", SV("animated"), "WebImageTrack", "get animated", "", TRUE),
+     WebG("WebImageTrackPrototype", SV("frameCount"), "WebImageTrack", "get frameCount", "", TRUE),
+     WebG("WebImageTrackPrototype", SV("repetitionCount"), "WebImageTrack", "get repetitionCount", "", TRUE),
+     WebG("WebImageTrackPrototype", SV("selected"), "WebImageTrack", "get selected", "set selected", TRUE),
+     WebG("WebImageTrackListPrototype", SV("ready"), "WebImageTrackList", "get ready", "", TRUE),
+     WebG("WebImageTrackListPrototype", SV("length"), "WebImageTrackList", "get length", "", TRUE),
+     WebG("WebImageTrackListPrototype", SV("selectedIndex"), "WebImageTrackList", "get selectedIndex", "", TRUE),
+     WebG("WebImageTrackListPrototype", SV("selectedTrack"), "WebImageTrackList", "get selectedTrack", "", TRUE),
      [t |-> "iterable", o |-> "WebImageTrackListPrototype", interface |-> "ImageTrackList", kind |-> "indexed", isReadonly |-> TRUE],
+     WebG("WebMediaDeviceInfoPrototype", SV("deviceId"), "WebMediaDeviceInfo", "get deviceId", "", TRUE),
+     WebG("WebMediaDeviceInfoPrototype", SV("kind"), "WebMediaDeviceInfo", "get kind", "", TRUE),
+     WebG("WebMediaDeviceInfoPrototype", SV("label"), "WebMediaDeviceInfo", "get label", "", TRUE),
+     WebG("WebMediaDeviceInfoPrototype", SV("groupId"), "WebMediaDeviceInfo", "get groupId", "", TRUE),
+     WebM("WebMediaDeviceInfoPrototype", SV("toJSON"), "WebMediaDeviceInfo", "toJSON", 0, TRUE),
      WebM("WebInputDeviceInfoPrototype", SV("getCapabilities"), "WebInputDeviceInfo", "getCapabilities", 0, TRUE),
      WebG("WebInputEventPrototype", SV("data"), "WebInputEvent", "get data", "", TRUE),
      WebG("WebInputEventPrototype", SV("isComposing"), "WebInputEvent", "get isComposing", "", TRUE),
      WebG("WebInputEventPrototype", SV("inputType"), "WebInputEvent", "get inputType", "", TRUE),
      WebG("WebInputEventPrototype", SV("dataTransfer"), "WebInputEvent", "get dataTransfer", "", TRUE),
      WebM("WebInputEventPrototype", SV("getTargetRanges"), "WebInputEvent", "getTargetRanges", 0, TRUE),
+     WebG("WebIntersectionObserverPrototype", SV("root"), "WebIntersectionObserver", "get root", "", TRUE),
+     WebG("WebIntersectionObserverPrototype", SV("rootMargin"), "WebIntersectionObserver", "get rootMargin", "", TRUE),
+     WebG("WebIntersectionObserverPrototype", SV("scrollMargin"), "WebIntersectionObserver", "get scrollMargin", "", TRUE),
+     WebG("WebIntersectionObserverPrototype", SV("thresholds"), "WebIntersectionObserver", "get thresholds", "", TRUE),
+     WebM("WebIntersectionObserverPrototype", SV("observe"), "WebIntersectionObserver", "observe", 1, TRUE),
+     WebM("WebIntersectionObserverPrototype", SV("unobserve"), "WebIntersectionObserver", "unobserve", 1, TRUE),
+     WebM("WebIntersectionObserverPrototype", SV("disconnect"), "WebIntersectionObserver", "disconnect", 0, TRUE),
+     WebM("WebIntersectionObserverPrototype", SV("takeRecords"), "WebIntersectionObserver", "takeRecords", 0, TRUE),
+     WebG("WebIntersectionObserverEntryPrototype", SV("time"), "WebIntersectionObserverEntry", "get time", "", TRUE),
+     WebG("WebIntersectionObserverEntryPrototype", SV("rootBounds"), "WebIntersectionObserverEntry", "get rootBounds", "", TRUE),
+     WebG("WebIntersectionObserverEntryPrototype", SV("boundingClientRect"), "WebIntersectionObserverEntry", "get boundingClientRect", "", TRUE),
+     WebG("WebIntersectionObserverEntryPrototype", SV("intersectionRect"), "WebIntersectionObserverEntry", "get intersectionRect", "", TRUE),
+     WebG("WebIntersectionObserverEntryPrototype", SV("isIntersecting"), "WebIntersectionObserverEntry", "get isIntersecting", "", TRUE),
+     WebG("WebIntersectionObserverEntryPrototype", SV("intersectionRatio"), "WebIntersectionObserverEntry", "get intersectionRatio", "", TRUE),
+     WebG("WebIntersectionObserverEntryPrototype", SV("target"), "WebIntersectionObserverEntry", "get target", "", TRUE),
+     V("WebKHR_parallel_shader_compile", SV("COMPLETION_STATUS_KHR"), IntV(37297), FALSE, TRUE, FALSE),
+     V("WebKHR_parallel_shader_compilePrototype", SV("COMPLETION_STATUS_KHR"), IntV(37297), FALSE, TRUE, FALSE),
      V("WebKeyboardEvent", SV("DOM_KEY_LOCATION_STANDARD"), IntV(0), FALSE, TRUE, FALSE),
      V("WebKeyboardEventPrototype", SV("DOM_KEY_LOCATION_STANDARD"), IntV(0), FALSE, TRUE, FALSE),
      V("WebKeyboardEvent", SV("DOM_KEY_LOCATION_LEFT"), IntV(1), FALSE, TRUE, FALSE),
@@ -4516,11 +5326,18 @@ WebRealmMembers ==
      WebG("WebKeyframeEffectPrototype", SV("iterationComposite"), "WebKeyframeEffect", "get iterationComposite", "set iterationComposite", TRUE),
      WebM("WebKeyframeEffectPrototype", SV("getKeyframes"), "WebKeyframeEffect", "getKeyframes", 0, TRUE),
      WebM("WebKeyframeEffectPrototype", SV("setKeyframes"), "WebKeyframeEffect", "setKeyframes", 1, TRUE),
+     WebG("WebPerformanceEntryPrototype", SV("name"), "WebPerformanceEntry", "get name", "", TRUE),
+     WebG("WebPerformanceEntryPrototype", SV("entryType"), "WebPerformanceEntry", "get entryType", "", TRUE),
+     WebG("WebPerformanceEntryPrototype", SV("startTime"), "WebPerformanceEntry", "get startTime", "", TRUE),
+     WebG("WebPerformanceEntryPrototype", SV("duration"), "WebPerformanceEntry", "get duration", "", TRUE),
+     WebM("WebPerformanceEntryPrototype", SV("toJSON"), "WebPerformanceEntry", "toJSON", 0, TRUE),
      WebG("WebLargestContentfulPaintPrototype", SV("loadTime"), "WebLargestContentfulPaint", "get loadTime", "", TRUE),
      WebG("WebLargestContentfulPaintPrototype", SV("size"), "WebLargestContentfulPaint", "get size", "", TRUE),
      WebG("WebLargestContentfulPaintPrototype", SV("id"), "WebLargestContentfulPaint", "get id", "", TRUE),
      WebG("WebLargestContentfulPaintPrototype", SV("url"), "WebLargestContentfulPaint", "get url", "", TRUE),
      WebG("WebLargestContentfulPaintPrototype", SV("element"), "WebLargestContentfulPaint", "get element", "", TRUE),
+     WebG("WebLargestContentfulPaintPrototype", SV("paintTime"), "WebLargestContentfulPaint", "get paintTime", "", TRUE),
+     WebG("WebLargestContentfulPaintPrototype", SV("presentationTime"), "WebLargestContentfulPaint", "get presentationTime", "", TRUE),
      WebG("WebLargestContentfulPaintPrototype", SV("renderTime"), "WebLargestContentfulPaint", "get renderTime", "", TRUE),
      WebM("WebLargestContentfulPaintPrototype", SV("toJSON"), "WebLargestContentfulPaint", "toJSON", 0, TRUE),
      WebM("WebLocationPrototype", SV("toString"), "WebLocation", "toString", 0, TRUE),
@@ -4537,6 +5354,10 @@ WebRealmMembers ==
      WebM("WebOwnLocation", SV("assign"), "WebLocation", "assign", 1, FALSE),
      WebM("WebOwnLocation", SV("replace"), "WebLocation", "replace", 1, FALSE),
      WebM("WebOwnLocation", SV("reload"), "WebLocation", "reload", 0, FALSE),
+     WebG("WebLockPrototype", SV("name"), "WebLock", "get name", "", TRUE),
+     WebG("WebLockPrototype", SV("mode"), "WebLock", "get mode", "", TRUE),
+     WebM("WebLockManagerPrototype", SV("request"), "WebLockManager", "request", 2, TRUE),
+     WebM("WebLockManagerPrototype", SV("query"), "WebLockManager", "query", 0, TRUE),
      WebG("WebMIDIAccessPrototype", SV("inputs"), "WebMIDIAccess", "get inputs", "", TRUE),
      WebG("WebMIDIAccessPrototype", SV("outputs"), "WebMIDIAccess", "get outputs", "", TRUE),
      WebG("WebMIDIAccessPrototype", SV("onstatechange"), "WebMIDIAccess", "get onstatechange", "set onstatechange", TRUE),
@@ -4557,7 +5378,16 @@ WebRealmMembers ==
      WebG("WebMIDIMessageEventPrototype", SV("data"), "WebMIDIMessageEvent", "get data", "", TRUE),
      WebM("WebMIDIOutputPrototype", SV("send"), "WebMIDIOutput", "send", 1, TRUE),
      [t |-> "iterable", o |-> "WebMIDIOutputMapPrototype", interface |-> "MIDIOutputMap", kind |-> "maplike", isReadonly |-> TRUE],
+     WebG("WebMathMLElementPrototype", SV("attributeStyleMap"), "WebMathMLElement", "get attributeStyleMap", "", TRUE),
      WebG("WebMathMLElementPrototype", SV("style"), "WebMathMLElement", "get style", "set style", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onanimationstart"), "WebMathMLElement", "get onanimationstart", "set onanimationstart", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onanimationiteration"), "WebMathMLElement", "get onanimationiteration", "set onanimationiteration", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onanimationend"), "WebMathMLElement", "get onanimationend", "set onanimationend", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onanimationcancel"), "WebMathMLElement", "get onanimationcancel", "set onanimationcancel", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ontransitionrun"), "WebMathMLElement", "get ontransitionrun", "set ontransitionrun", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ontransitionstart"), "WebMathMLElement", "get ontransitionstart", "set ontransitionstart", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ontransitionend"), "WebMathMLElement", "get ontransitionend", "set ontransitionend", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ontransitioncancel"), "WebMathMLElement", "get ontransitioncancel", "set ontransitioncancel", TRUE),
      WebG("WebMathMLElementPrototype", SV("onabort"), "WebMathMLElement", "get onabort", "set onabort", TRUE),
      WebG("WebMathMLElementPrototype", SV("onauxclick"), "WebMathMLElement", "get onauxclick", "set onauxclick", TRUE),
      WebG("WebMathMLElementPrototype", SV("onbeforeinput"), "WebMathMLElement", "get onbeforeinput", "set onbeforeinput", TRUE),
@@ -4634,14 +5464,31 @@ WebRealmMembers ==
      WebG("WebMathMLElementPrototype", SV("onwebkitanimationstart"), "WebMathMLElement", "get onwebkitanimationstart", "set onwebkitanimationstart", TRUE),
      WebG("WebMathMLElementPrototype", SV("onwebkittransitionend"), "WebMathMLElement", "get onwebkittransitionend", "set onwebkittransitionend", TRUE),
      WebG("WebMathMLElementPrototype", SV("onwheel"), "WebMathMLElement", "get onwheel", "set onwheel", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointerover"), "WebMathMLElement", "get onpointerover", "set onpointerover", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointerenter"), "WebMathMLElement", "get onpointerenter", "set onpointerenter", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointerdown"), "WebMathMLElement", "get onpointerdown", "set onpointerdown", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointermove"), "WebMathMLElement", "get onpointermove", "set onpointermove", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointerrawupdate"), "WebMathMLElement", "get onpointerrawupdate", "set onpointerrawupdate", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointerup"), "WebMathMLElement", "get onpointerup", "set onpointerup", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointercancel"), "WebMathMLElement", "get onpointercancel", "set onpointercancel", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointerout"), "WebMathMLElement", "get onpointerout", "set onpointerout", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onpointerleave"), "WebMathMLElement", "get onpointerleave", "set onpointerleave", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ongotpointercapture"), "WebMathMLElement", "get ongotpointercapture", "set ongotpointercapture", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onlostpointercapture"), "WebMathMLElement", "get onlostpointercapture", "set onlostpointercapture", TRUE),
      WebG("WebMathMLElementPrototype", SV("onselectstart"), "WebMathMLElement", "get onselectstart", "set onselectstart", TRUE),
      WebG("WebMathMLElementPrototype", SV("onselectionchange"), "WebMathMLElement", "get onselectionchange", "set onselectionchange", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ontouchstart"), "WebMathMLElement", "get ontouchstart", "set ontouchstart", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ontouchend"), "WebMathMLElement", "get ontouchend", "set ontouchend", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ontouchmove"), "WebMathMLElement", "get ontouchmove", "set ontouchmove", TRUE),
+     WebG("WebMathMLElementPrototype", SV("ontouchcancel"), "WebMathMLElement", "get ontouchcancel", "set ontouchcancel", TRUE),
      WebG("WebMathMLElementPrototype", SV("dataset"), "WebMathMLElement", "get dataset", "", TRUE),
      WebG("WebMathMLElementPrototype", SV("nonce"), "WebMathMLElement", "get nonce", "set nonce", TRUE),
      WebG("WebMathMLElementPrototype", SV("autofocus"), "WebMathMLElement", "get autofocus", "set autofocus", TRUE),
      WebG("WebMathMLElementPrototype", SV("tabIndex"), "WebMathMLElement", "get tabIndex", "set tabIndex", TRUE),
      WebM("WebMathMLElementPrototype", SV("focus"), "WebMathMLElement", "focus", 0, TRUE),
      WebM("WebMathMLElementPrototype", SV("blur"), "WebMathMLElement", "blur", 0, TRUE),
+     WebM("WebMediaCapabilitiesPrototype", SV("decodingInfo"), "WebMediaCapabilities", "decodingInfo", 1, TRUE),
+     WebM("WebMediaCapabilitiesPrototype", SV("encodingInfo"), "WebMediaCapabilities", "encodingInfo", 1, TRUE),
      WebG("WebMediaDevicesPrototype", SV("ondevicechange"), "WebMediaDevices", "get ondevicechange", "set ondevicechange", TRUE),
      WebM("WebMediaDevicesPrototype", SV("enumerateDevices"), "WebMediaDevices", "enumerateDevices", 0, TRUE),
      WebM("WebMediaDevicesPrototype", SV("getSupportedConstraints"), "WebMediaDevices", "getSupportedConstraints", 0, TRUE),
@@ -4673,7 +5520,16 @@ WebRealmMembers ==
      WebM("WebMediaKeySessionPrototype", SV("update"), "WebMediaKeySession", "update", 1, TRUE),
      WebM("WebMediaKeySessionPrototype", SV("close"), "WebMediaKeySession", "close", 0, TRUE),
      WebM("WebMediaKeySessionPrototype", SV("remove"), "WebMediaKeySession", "remove", 0, TRUE),
+     WebG("WebMediaKeyStatusMapPrototype", SV("size"), "WebMediaKeyStatusMap", "get size", "", TRUE),
+     WebM("WebMediaKeyStatusMapPrototype", SV("has"), "WebMediaKeyStatusMap", "has", 1, TRUE),
+     WebM("WebMediaKeyStatusMapPrototype", SV("get"), "WebMediaKeyStatusMap", "get", 1, TRUE),
      [t |-> "iterable", o |-> "WebMediaKeyStatusMapPrototype", interface |-> "MediaKeyStatusMap", kind |-> "pair", isReadonly |-> FALSE],
+     WebG("WebMediaKeySystemAccessPrototype", SV("keySystem"), "WebMediaKeySystemAccess", "get keySystem", "", TRUE),
+     WebM("WebMediaKeySystemAccessPrototype", SV("getConfiguration"), "WebMediaKeySystemAccess", "getConfiguration", 0, TRUE),
+     WebM("WebMediaKeySystemAccessPrototype", SV("createMediaKeys"), "WebMediaKeySystemAccess", "createMediaKeys", 0, TRUE),
+     WebM("WebMediaKeysPrototype", SV("createSession"), "WebMediaKeys", "createSession", 0, TRUE),
+     WebM("WebMediaKeysPrototype", SV("getStatusForPolicy"), "WebMediaKeys", "getStatusForPolicy", 0, TRUE),
+     WebM("WebMediaKeysPrototype", SV("setServerCertificate"), "WebMediaKeys", "setServerCertificate", 1, TRUE),
      WebM("WebMediaListPrototype", SV("toString"), "WebMediaList", "toString", 0, TRUE),
      WebG("WebMediaListPrototype", SV("mediaText"), "WebMediaList", "get mediaText", "set mediaText", TRUE),
      WebG("WebMediaListPrototype", SV("length"), "WebMediaList", "get length", "", TRUE),
@@ -4681,6 +5537,10 @@ WebRealmMembers ==
      WebM("WebMediaListPrototype", SV("appendMedium"), "WebMediaList", "appendMedium", 1, TRUE),
      WebM("WebMediaListPrototype", SV("deleteMedium"), "WebMediaList", "deleteMedium", 1, TRUE),
      [t |-> "iterable", o |-> "WebMediaListPrototype", interface |-> "MediaList", kind |-> "indexed", isReadonly |-> TRUE],
+     WebG("WebMediaMetadataPrototype", SV("title"), "WebMediaMetadata", "get title", "set title", TRUE),
+     WebG("WebMediaMetadataPrototype", SV("artist"), "WebMediaMetadata", "get artist", "set artist", TRUE),
+     WebG("WebMediaMetadataPrototype", SV("album"), "WebMediaMetadata", "get album", "set album", TRUE),
+     WebG("WebMediaMetadataPrototype", SV("artwork"), "WebMediaMetadata", "get artwork", "set artwork", TRUE),
      WebG("WebMediaQueryListPrototype", SV("media"), "WebMediaQueryList", "get media", "", TRUE),
      WebG("WebMediaQueryListPrototype", SV("matches"), "WebMediaQueryList", "get matches", "", TRUE),
      WebG("WebMediaQueryListPrototype", SV("onchange"), "WebMediaQueryList", "get onchange", "set onchange", TRUE),
@@ -4705,6 +5565,12 @@ WebRealmMembers ==
      WebM("WebMediaRecorderPrototype", SV("resume"), "WebMediaRecorder", "resume", 0, TRUE),
      WebM("WebMediaRecorderPrototype", SV("requestData"), "WebMediaRecorder", "requestData", 0, TRUE),
      WebM("WebMediaRecorder", SV("isTypeSupported"), "WebMediaRecorder", "static isTypeSupported", 1, TRUE),
+     WebG("WebMediaSessionPrototype", SV("metadata"), "WebMediaSession", "get metadata", "set metadata", TRUE),
+     WebG("WebMediaSessionPrototype", SV("playbackState"), "WebMediaSession", "get playbackState", "set playbackState", TRUE),
+     WebM("WebMediaSessionPrototype", SV("setActionHandler"), "WebMediaSession", "setActionHandler", 2, TRUE),
+     WebM("WebMediaSessionPrototype", SV("setPositionState"), "WebMediaSession", "setPositionState", 0, TRUE),
+     WebM("WebMediaSessionPrototype", SV("setMicrophoneActive"), "WebMediaSession", "setMicrophoneActive", 1, TRUE),
+     WebM("WebMediaSessionPrototype", SV("setCameraActive"), "WebMediaSession", "setCameraActive", 1, TRUE),
      WebG("WebMediaSourcePrototype", SV("sourceBuffers"), "WebMediaSource", "get sourceBuffers", "", TRUE),
      WebG("WebMediaSourcePrototype", SV("activeSourceBuffers"), "WebMediaSource", "get activeSourceBuffers", "", TRUE),
      WebG("WebMediaSourcePrototype", SV("readyState"), "WebMediaSource", "get readyState", "", TRUE),
@@ -4824,6 +5690,10 @@ WebRealmMembers ==
      WebM("WebNavigationHistoryEntryPrototype", SV("getState"), "WebNavigationHistoryEntry", "getState", 0, TRUE),
      WebM("WebNavigationPrecommitControllerPrototype", SV("redirect"), "WebNavigationPrecommitController", "redirect", 1, TRUE),
      WebM("WebNavigationPrecommitControllerPrototype", SV("addHandler"), "WebNavigationPrecommitController", "addHandler", 1, TRUE),
+     WebM("WebNavigationPreloadManagerPrototype", SV("enable"), "WebNavigationPreloadManager", "enable", 0, TRUE),
+     WebM("WebNavigationPreloadManagerPrototype", SV("disable"), "WebNavigationPreloadManager", "disable", 0, TRUE),
+     WebM("WebNavigationPreloadManagerPrototype", SV("setHeaderValue"), "WebNavigationPreloadManager", "setHeaderValue", 1, TRUE),
+     WebM("WebNavigationPreloadManagerPrototype", SV("getState"), "WebNavigationPreloadManager", "getState", 0, TRUE),
      WebG("WebNavigationTransitionPrototype", SV("navigationType"), "WebNavigationTransition", "get navigationType", "", TRUE),
      WebG("WebNavigationTransitionPrototype", SV("from"), "WebNavigationTransition", "get from", "", TRUE),
      WebG("WebNavigationTransitionPrototype", SV("to"), "WebNavigationTransition", "get to", "", TRUE),
@@ -4860,6 +5730,10 @@ WebRealmMembers ==
      WebG("WebNavigatorPrototype", SV("pdfViewerEnabled"), "WebNavigator", "get pdfViewerEnabled", "", TRUE),
      WebG("WebNavigatorPrototype", SV("hardwareConcurrency"), "WebNavigator", "get hardwareConcurrency", "", TRUE),
      WebG("WebNavigatorPrototype", SV("connection"), "WebNavigator", "get connection", "", TRUE),
+     WebG("WebNavigatorPrototype", SV("storage"), "WebNavigator", "get storage", "", TRUE),
+     WebG("WebNavigatorPrototype", SV("locks"), "WebNavigator", "get locks", "", TRUE),
+     WebG("WebNavigatorPrototype", SV("webdriver"), "WebNavigator", "get webdriver", "", TRUE),
+     WebG("WebNavigatorPrototype", SV("gpu"), "WebNavigator", "get gpu", "", TRUE),
      WebM("WebNavigatorPrototype", SV("sendBeacon"), "WebNavigator", "sendBeacon", 1, TRUE),
      WebM("WebNavigatorPrototype", SV("requestMediaKeySystemAccess"), "WebNavigator", "requestMediaKeySystemAccess", 2, TRUE),
      WebM("WebNavigatorPrototype", SV("getGamepads"), "WebNavigator", "getGamepads", 0, TRUE),
@@ -4867,10 +5741,13 @@ WebRealmMembers ==
      WebM("WebNavigatorPrototype", SV("share"), "WebNavigator", "share", 0, TRUE),
      WebM("WebNavigatorPrototype", SV("canShare"), "WebNavigator", "canShare", 0, TRUE),
      WebM("WebNavigatorPrototype", SV("requestMIDIAccess"), "WebNavigator", "requestMIDIAccess", 0, TRUE),
+     WebM("WebNavigatorPrototype", SV("setAppBadge"), "WebNavigator", "setAppBadge", 0, TRUE),
+     WebM("WebNavigatorPrototype", SV("clearAppBadge"), "WebNavigator", "clearAppBadge", 0, TRUE),
      WebM("WebNavigatorPrototype", SV("taintEnabled"), "WebNavigator", "taintEnabled", 0, TRUE),
      WebM("WebNavigatorPrototype", SV("registerProtocolHandler"), "WebNavigator", "registerProtocolHandler", 2, TRUE),
      WebM("WebNavigatorPrototype", SV("unregisterProtocolHandler"), "WebNavigator", "unregisterProtocolHandler", 2, TRUE),
      WebM("WebNavigatorPrototype", SV("javaEnabled"), "WebNavigator", "javaEnabled", 0, TRUE),
+     WebM("WebNavigatorLoginPrototype", SV("setStatus"), "WebNavigatorLogin", "setStatus", 1, TRUE),
      V("WebNodeFilter", SV("FILTER_ACCEPT"), IntV(1), FALSE, TRUE, FALSE),
      V("WebNodeFilter", SV("FILTER_REJECT"), IntV(2), FALSE, TRUE, FALSE),
      V("WebNodeFilter", SV("FILTER_SKIP"), IntV(3), FALSE, TRUE, FALSE),
@@ -4925,6 +5802,32 @@ WebRealmMembers ==
      WebG("WebNotificationPrototype", SV("data"), "WebNotification", "get data", "", TRUE),
      WebM("WebNotificationPrototype", SV("close"), "WebNotification", "close", 0, TRUE),
      WebM("WebNotification", SV("requestPermission"), "WebNotification", "static requestPermission", 0, TRUE),
+     WebM("WebOES_draw_buffers_indexedPrototype", SV("enableiOES"), "WebOES_draw_buffers_indexed", "enableiOES", 2, TRUE),
+     WebM("WebOES_draw_buffers_indexedPrototype", SV("disableiOES"), "WebOES_draw_buffers_indexed", "disableiOES", 2, TRUE),
+     WebM("WebOES_draw_buffers_indexedPrototype", SV("blendEquationiOES"), "WebOES_draw_buffers_indexed", "blendEquationiOES", 2, TRUE),
+     WebM("WebOES_draw_buffers_indexedPrototype", SV("blendEquationSeparateiOES"), "WebOES_draw_buffers_indexed", "blendEquationSeparateiOES", 3, TRUE),
+     WebM("WebOES_draw_buffers_indexedPrototype", SV("blendFunciOES"), "WebOES_draw_buffers_indexed", "blendFunciOES", 3, TRUE),
+     WebM("WebOES_draw_buffers_indexedPrototype", SV("blendFuncSeparateiOES"), "WebOES_draw_buffers_indexed", "blendFuncSeparateiOES", 5, TRUE),
+     WebM("WebOES_draw_buffers_indexedPrototype", SV("colorMaskiOES"), "WebOES_draw_buffers_indexed", "colorMaskiOES", 5, TRUE),
+     V("WebOES_standard_derivatives", SV("FRAGMENT_SHADER_DERIVATIVE_HINT_OES"), IntV(35723), FALSE, TRUE, FALSE),
+     V("WebOES_standard_derivativesPrototype", SV("FRAGMENT_SHADER_DERIVATIVE_HINT_OES"), IntV(35723), FALSE, TRUE, FALSE),
+     V("WebOES_texture_half_float", SV("HALF_FLOAT_OES"), IntV(36193), FALSE, TRUE, FALSE),
+     V("WebOES_texture_half_floatPrototype", SV("HALF_FLOAT_OES"), IntV(36193), FALSE, TRUE, FALSE),
+     V("WebOES_vertex_array_object", SV("VERTEX_ARRAY_BINDING_OES"), IntV(34229), FALSE, TRUE, FALSE),
+     V("WebOES_vertex_array_objectPrototype", SV("VERTEX_ARRAY_BINDING_OES"), IntV(34229), FALSE, TRUE, FALSE),
+     WebM("WebOES_vertex_array_objectPrototype", SV("createVertexArrayOES"), "WebOES_vertex_array_object", "createVertexArrayOES", 0, TRUE),
+     WebM("WebOES_vertex_array_objectPrototype", SV("deleteVertexArrayOES"), "WebOES_vertex_array_object", "deleteVertexArrayOES", 1, TRUE),
+     WebM("WebOES_vertex_array_objectPrototype", SV("isVertexArrayOES"), "WebOES_vertex_array_object", "isVertexArrayOES", 1, TRUE),
+     WebM("WebOES_vertex_array_objectPrototype", SV("bindVertexArrayOES"), "WebOES_vertex_array_object", "bindVertexArrayOES", 1, TRUE),
+     V("WebOVR_multiview2", SV("FRAMEBUFFER_ATTACHMENT_TEXTURE_NUM_VIEWS_OVR"), IntV(38448), FALSE, TRUE, FALSE),
+     V("WebOVR_multiview2Prototype", SV("FRAMEBUFFER_ATTACHMENT_TEXTURE_NUM_VIEWS_OVR"), IntV(38448), FALSE, TRUE, FALSE),
+     V("WebOVR_multiview2", SV("FRAMEBUFFER_ATTACHMENT_TEXTURE_BASE_VIEW_INDEX_OVR"), IntV(38450), FALSE, TRUE, FALSE),
+     V("WebOVR_multiview2Prototype", SV("FRAMEBUFFER_ATTACHMENT_TEXTURE_BASE_VIEW_INDEX_OVR"), IntV(38450), FALSE, TRUE, FALSE),
+     V("WebOVR_multiview2", SV("MAX_VIEWS_OVR"), IntV(38449), FALSE, TRUE, FALSE),
+     V("WebOVR_multiview2Prototype", SV("MAX_VIEWS_OVR"), IntV(38449), FALSE, TRUE, FALSE),
+     V("WebOVR_multiview2", SV("FRAMEBUFFER_INCOMPLETE_VIEW_TARGETS_OVR"), IntV(38451), FALSE, TRUE, FALSE),
+     V("WebOVR_multiview2Prototype", SV("FRAMEBUFFER_INCOMPLETE_VIEW_TARGETS_OVR"), IntV(38451), FALSE, TRUE, FALSE),
+     WebM("WebOVR_multiview2Prototype", SV("framebufferTextureMultiviewOVR"), "WebOVR_multiview2", "framebufferTextureMultiviewOVR", 6, TRUE),
      WebG("WebOfflineAudioCompletionEventPrototype", SV("renderedBuffer"), "WebOfflineAudioCompletionEvent", "get renderedBuffer", "", TRUE),
      WebG("WebOfflineAudioContextPrototype", SV("length"), "WebOfflineAudioContext", "get length", "", TRUE),
      WebG("WebOfflineAudioContextPrototype", SV("oncomplete"), "WebOfflineAudioContext", "get oncomplete", "set oncomplete", TRUE),
@@ -5108,6 +6011,9 @@ WebRealmMembers ==
      V("WebPerformanceNavigationPrototype", SV("TYPE_BACK_FORWARD"), IntV(2), FALSE, TRUE, FALSE),
      V("WebPerformanceNavigation", SV("TYPE_RESERVED"), IntV(255), FALSE, TRUE, FALSE),
      V("WebPerformanceNavigationPrototype", SV("TYPE_RESERVED"), IntV(255), FALSE, TRUE, FALSE),
+     WebG("WebPerformanceNavigationPrototype", SV("type"), "WebPerformanceNavigation", "get type", "", TRUE),
+     WebG("WebPerformanceNavigationPrototype", SV("redirectCount"), "WebPerformanceNavigation", "get redirectCount", "", TRUE),
+     WebM("WebPerformanceNavigationPrototype", SV("toJSON"), "WebPerformanceNavigation", "toJSON", 0, TRUE),
      WebG("WebPerformanceResourceTimingPrototype", SV("initiatorType"), "WebPerformanceResourceTiming", "get initiatorType", "", TRUE),
      WebG("WebPerformanceResourceTimingPrototype", SV("nextHopProtocol"), "WebPerformanceResourceTiming", "get nextHopProtocol", "", TRUE),
      WebG("WebPerformanceResourceTimingPrototype", SV("workerStart"), "WebPerformanceResourceTiming", "get workerStart", "", TRUE),
@@ -5140,11 +6046,46 @@ WebRealmMembers ==
      WebG("WebPerformanceNavigationTimingPrototype", SV("redirectCount"), "WebPerformanceNavigationTiming", "get redirectCount", "", TRUE),
      WebM("WebPerformanceNavigationTimingPrototype", SV("toJSON"), "WebPerformanceNavigationTiming", "toJSON", 0, TRUE),
      WebG("WebPerformanceObserver", SV("supportedEntryTypes"), "WebPerformanceObserver", "get supportedEntryTypes", "", TRUE),
+     WebM("WebPerformanceObserverPrototype", SV("observe"), "WebPerformanceObserver", "observe", 0, TRUE),
+     WebM("WebPerformanceObserverPrototype", SV("disconnect"), "WebPerformanceObserver", "disconnect", 0, TRUE),
+     WebM("WebPerformanceObserverPrototype", SV("takeRecords"), "WebPerformanceObserver", "takeRecords", 0, TRUE),
+     WebM("WebPerformanceObserverEntryListPrototype", SV("getEntries"), "WebPerformanceObserverEntryList", "getEntries", 0, TRUE),
+     WebM("WebPerformanceObserverEntryListPrototype", SV("getEntriesByType"), "WebPerformanceObserverEntryList", "getEntriesByType", 1, TRUE),
+     WebM("WebPerformanceObserverEntryListPrototype", SV("getEntriesByName"), "WebPerformanceObserverEntryList", "getEntriesByName", 1, TRUE),
+     WebG("WebPerformancePaintTimingPrototype", SV("paintTime"), "WebPerformancePaintTiming", "get paintTime", "", TRUE),
+     WebG("WebPerformancePaintTimingPrototype", SV("presentationTime"), "WebPerformancePaintTiming", "get presentationTime", "", TRUE),
      WebG("WebPerformancePaintTimingPrototype", SV("renderTime"), "WebPerformancePaintTiming", "get renderTime", "", TRUE),
      WebM("WebPerformancePaintTimingPrototype", SV("toJSON"), "WebPerformancePaintTiming", "toJSON", 0, TRUE),
+     WebG("WebPerformanceServerTimingPrototype", SV("name"), "WebPerformanceServerTiming", "get name", "", TRUE),
+     WebG("WebPerformanceServerTimingPrototype", SV("duration"), "WebPerformanceServerTiming", "get duration", "", TRUE),
+     WebG("WebPerformanceServerTimingPrototype", SV("description"), "WebPerformanceServerTiming", "get description", "", TRUE),
+     WebM("WebPerformanceServerTimingPrototype", SV("toJSON"), "WebPerformanceServerTiming", "toJSON", 0, TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("navigationStart"), "WebPerformanceTiming", "get navigationStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("unloadEventStart"), "WebPerformanceTiming", "get unloadEventStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("unloadEventEnd"), "WebPerformanceTiming", "get unloadEventEnd", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("redirectStart"), "WebPerformanceTiming", "get redirectStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("redirectEnd"), "WebPerformanceTiming", "get redirectEnd", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("fetchStart"), "WebPerformanceTiming", "get fetchStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("domainLookupStart"), "WebPerformanceTiming", "get domainLookupStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("domainLookupEnd"), "WebPerformanceTiming", "get domainLookupEnd", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("connectStart"), "WebPerformanceTiming", "get connectStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("connectEnd"), "WebPerformanceTiming", "get connectEnd", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("secureConnectionStart"), "WebPerformanceTiming", "get secureConnectionStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("requestStart"), "WebPerformanceTiming", "get requestStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("responseStart"), "WebPerformanceTiming", "get responseStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("responseEnd"), "WebPerformanceTiming", "get responseEnd", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("domLoading"), "WebPerformanceTiming", "get domLoading", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("domInteractive"), "WebPerformanceTiming", "get domInteractive", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("domContentLoadedEventStart"), "WebPerformanceTiming", "get domContentLoadedEventStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("domContentLoadedEventEnd"), "WebPerformanceTiming", "get domContentLoadedEventEnd", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("domComplete"), "WebPerformanceTiming", "get domComplete", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("loadEventStart"), "WebPerformanceTiming", "get loadEventStart", "", TRUE),
+     WebG("WebPerformanceTimingPrototype", SV("loadEventEnd"), "WebPerformanceTiming", "get loadEventEnd", "", TRUE),
+     WebM("WebPerformanceTimingPrototype", SV("toJSON"), "WebPerformanceTiming", "toJSON", 0, TRUE),
      WebG("WebPermissionStatusPrototype", SV("state"), "WebPermissionStatus", "get state", "", TRUE),
      WebG("WebPermissionStatusPrototype", SV("name"), "WebPermissionStatus", "get name", "", TRUE),
      WebG("WebPermissionStatusPrototype", SV("onchange"), "WebPermissionStatus", "get onchange", "set onchange", TRUE),
+     WebM("WebPermissionsPrototype", SV("query"), "WebPermissions", "query", 1, TRUE),
      WebG("WebPictureInPictureEventPrototype", SV("pictureInPictureWindow"), "WebPictureInPictureEvent", "get pictureInPictureWindow", "", TRUE),
      WebG("WebPictureInPictureWindowPrototype", SV("width"), "WebPictureInPictureWindow", "get width", "", TRUE),
      WebG("WebPictureInPictureWindowPrototype", SV("height"), "WebPictureInPictureWindow", "get height", "", TRUE),
@@ -5206,8 +6147,21 @@ WebRealmMembers ==
      WebM("WebPublicKeyCredential", SV("signalAllAcceptedCredentials"), "WebPublicKeyCredential", "static signalAllAcceptedCredentials", 1, TRUE),
      WebM("WebPublicKeyCredential", SV("signalCurrentUserDetails"), "WebPublicKeyCredential", "static signalCurrentUserDetails", 1, TRUE),
      WebG("WebPushManager", SV("supportedContentEncodings"), "WebPushManager", "get supportedContentEncodings", "", TRUE),
+     WebM("WebPushManagerPrototype", SV("subscribe"), "WebPushManager", "subscribe", 0, TRUE),
+     WebM("WebPushManagerPrototype", SV("getSubscription"), "WebPushManager", "getSubscription", 0, TRUE),
+     WebM("WebPushManagerPrototype", SV("permissionState"), "WebPushManager", "permissionState", 0, TRUE),
+     WebG("WebPushSubscriptionPrototype", SV("endpoint"), "WebPushSubscription", "get endpoint", "", TRUE),
+     WebG("WebPushSubscriptionPrototype", SV("expirationTime"), "WebPushSubscription", "get expirationTime", "", TRUE),
+     WebG("WebPushSubscriptionPrototype", SV("options"), "WebPushSubscription", "get options", "", TRUE),
+     WebM("WebPushSubscriptionPrototype", SV("getKey"), "WebPushSubscription", "getKey", 1, TRUE),
+     WebM("WebPushSubscriptionPrototype", SV("unsubscribe"), "WebPushSubscription", "unsubscribe", 0, TRUE),
+     WebM("WebPushSubscriptionPrototype", SV("toJSON"), "WebPushSubscription", "toJSON", 0, TRUE),
+     WebG("WebPushSubscriptionOptionsPrototype", SV("userVisibleOnly"), "WebPushSubscriptionOptions", "get userVisibleOnly", "", TRUE),
+     WebG("WebPushSubscriptionOptionsPrototype", SV("applicationServerKey"), "WebPushSubscriptionOptions", "get applicationServerKey", "", TRUE),
      WebG("WebQuotaExceededErrorPrototype", SV("quota"), "WebQuotaExceededError", "get quota", "", TRUE),
      WebG("WebQuotaExceededErrorPrototype", SV("requested"), "WebQuotaExceededError", "get requested", "", TRUE),
+     WebG("WebRTCCertificatePrototype", SV("expires"), "WebRTCCertificate", "get expires", "", TRUE),
+     WebM("WebRTCCertificatePrototype", SV("getFingerprints"), "WebRTCCertificate", "getFingerprints", 0, TRUE),
      WebG("WebRTCDTMFSenderPrototype", SV("ontonechange"), "WebRTCDTMFSender", "get ontonechange", "set ontonechange", TRUE),
      WebG("WebRTCDTMFSenderPrototype", SV("canInsertDTMF"), "WebRTCDTMFSender", "get canInsertDTMF", "", TRUE),
      WebG("WebRTCDTMFSenderPrototype", SV("toneBuffer"), "WebRTCDTMFSender", "get toneBuffer", "", TRUE),
@@ -5238,12 +6192,34 @@ WebRealmMembers ==
      WebG("WebRTCDtlsTransportPrototype", SV("onstatechange"), "WebRTCDtlsTransport", "get onstatechange", "set onstatechange", TRUE),
      WebG("WebRTCDtlsTransportPrototype", SV("onerror"), "WebRTCDtlsTransport", "get onerror", "set onerror", TRUE),
      WebM("WebRTCDtlsTransportPrototype", SV("getRemoteCertificates"), "WebRTCDtlsTransport", "getRemoteCertificates", 0, TRUE),
+     WebG("WebRTCEncodedAudioFramePrototype", SV("data"), "WebRTCEncodedAudioFrame", "get data", "set data", TRUE),
+     WebM("WebRTCEncodedAudioFramePrototype", SV("getMetadata"), "WebRTCEncodedAudioFrame", "getMetadata", 0, TRUE),
+     WebG("WebRTCEncodedVideoFramePrototype", SV("type"), "WebRTCEncodedVideoFrame", "get type", "", TRUE),
+     WebG("WebRTCEncodedVideoFramePrototype", SV("data"), "WebRTCEncodedVideoFrame", "get data", "set data", TRUE),
+     WebM("WebRTCEncodedVideoFramePrototype", SV("getMetadata"), "WebRTCEncodedVideoFrame", "getMetadata", 0, TRUE),
      WebG("WebRTCErrorPrototype", SV("errorDetail"), "WebRTCError", "get errorDetail", "", TRUE),
      WebG("WebRTCErrorPrototype", SV("sdpLineNumber"), "WebRTCError", "get sdpLineNumber", "", TRUE),
      WebG("WebRTCErrorPrototype", SV("sctpCauseCode"), "WebRTCError", "get sctpCauseCode", "", TRUE),
      WebG("WebRTCErrorPrototype", SV("receivedAlert"), "WebRTCError", "get receivedAlert", "", TRUE),
      WebG("WebRTCErrorPrototype", SV("sentAlert"), "WebRTCError", "get sentAlert", "", TRUE),
      WebG("WebRTCErrorEventPrototype", SV("error"), "WebRTCErrorEvent", "get error", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("candidate"), "WebRTCIceCandidate", "get candidate", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("sdpMid"), "WebRTCIceCandidate", "get sdpMid", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("sdpMLineIndex"), "WebRTCIceCandidate", "get sdpMLineIndex", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("foundation"), "WebRTCIceCandidate", "get foundation", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("component"), "WebRTCIceCandidate", "get component", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("priority"), "WebRTCIceCandidate", "get priority", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("address"), "WebRTCIceCandidate", "get address", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("protocol"), "WebRTCIceCandidate", "get protocol", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("port"), "WebRTCIceCandidate", "get port", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("type"), "WebRTCIceCandidate", "get type", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("tcpType"), "WebRTCIceCandidate", "get tcpType", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("relatedAddress"), "WebRTCIceCandidate", "get relatedAddress", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("relatedPort"), "WebRTCIceCandidate", "get relatedPort", "", TRUE),
+     WebG("WebRTCIceCandidatePrototype", SV("usernameFragment"), "WebRTCIceCandidate", "get usernameFragment", "", TRUE),
+     WebM("WebRTCIceCandidatePrototype", SV("toJSON"), "WebRTCIceCandidate", "toJSON", 0, TRUE),
+     WebG("WebRTCIceCandidatePairPrototype", SV("local"), "WebRTCIceCandidatePair", "get local", "", TRUE),
+     WebG("WebRTCIceCandidatePairPrototype", SV("remote"), "WebRTCIceCandidatePair", "get remote", "", TRUE),
      WebG("WebRTCIceTransportPrototype", SV("state"), "WebRTCIceTransport", "get state", "", TRUE),
      WebG("WebRTCIceTransportPrototype", SV("gatheringState"), "WebRTCIceTransport", "get gatheringState", "", TRUE),
      WebG("WebRTCIceTransportPrototype", SV("onstatechange"), "WebRTCIceTransport", "get onstatechange", "set onstatechange", TRUE),
@@ -5295,13 +6271,40 @@ WebRealmMembers ==
      WebG("WebRTCPeerConnectionIceErrorEventPrototype", SV("errorCode"), "WebRTCPeerConnectionIceErrorEvent", "get errorCode", "", TRUE),
      WebG("WebRTCPeerConnectionIceErrorEventPrototype", SV("errorText"), "WebRTCPeerConnectionIceErrorEvent", "get errorText", "", TRUE),
      WebG("WebRTCPeerConnectionIceEventPrototype", SV("candidate"), "WebRTCPeerConnectionIceEvent", "get candidate", "", TRUE),
+     WebG("WebRTCRtpReceiverPrototype", SV("track"), "WebRTCRtpReceiver", "get track", "", TRUE),
+     WebG("WebRTCRtpReceiverPrototype", SV("transport"), "WebRTCRtpReceiver", "get transport", "", TRUE),
+     WebG("WebRTCRtpReceiverPrototype", SV("jitterBufferTarget"), "WebRTCRtpReceiver", "get jitterBufferTarget", "set jitterBufferTarget", TRUE),
+     WebG("WebRTCRtpReceiverPrototype", SV("transform"), "WebRTCRtpReceiver", "get transform", "set transform", TRUE),
+     WebM("WebRTCRtpReceiverPrototype", SV("getParameters"), "WebRTCRtpReceiver", "getParameters", 0, TRUE),
+     WebM("WebRTCRtpReceiverPrototype", SV("getContributingSources"), "WebRTCRtpReceiver", "getContributingSources", 0, TRUE),
+     WebM("WebRTCRtpReceiverPrototype", SV("getSynchronizationSources"), "WebRTCRtpReceiver", "getSynchronizationSources", 0, TRUE),
+     WebM("WebRTCRtpReceiverPrototype", SV("getStats"), "WebRTCRtpReceiver", "getStats", 0, TRUE),
      WebM("WebRTCRtpReceiver", SV("getCapabilities"), "WebRTCRtpReceiver", "static getCapabilities", 1, TRUE),
+     WebG("WebRTCRtpSenderPrototype", SV("track"), "WebRTCRtpSender", "get track", "", TRUE),
+     WebG("WebRTCRtpSenderPrototype", SV("transport"), "WebRTCRtpSender", "get transport", "", TRUE),
+     WebG("WebRTCRtpSenderPrototype", SV("transform"), "WebRTCRtpSender", "get transform", "set transform", TRUE),
+     WebG("WebRTCRtpSenderPrototype", SV("dtmf"), "WebRTCRtpSender", "get dtmf", "", TRUE),
+     WebM("WebRTCRtpSenderPrototype", SV("setParameters"), "WebRTCRtpSender", "setParameters", 1, TRUE),
+     WebM("WebRTCRtpSenderPrototype", SV("getParameters"), "WebRTCRtpSender", "getParameters", 0, TRUE),
+     WebM("WebRTCRtpSenderPrototype", SV("replaceTrack"), "WebRTCRtpSender", "replaceTrack", 1, TRUE),
+     WebM("WebRTCRtpSenderPrototype", SV("setStreams"), "WebRTCRtpSender", "setStreams", 0, TRUE),
+     WebM("WebRTCRtpSenderPrototype", SV("getStats"), "WebRTCRtpSender", "getStats", 0, TRUE),
      WebM("WebRTCRtpSender", SV("getCapabilities"), "WebRTCRtpSender", "static getCapabilities", 1, TRUE),
+     WebG("WebRTCRtpTransceiverPrototype", SV("mid"), "WebRTCRtpTransceiver", "get mid", "", TRUE),
+     WebG("WebRTCRtpTransceiverPrototype", SV("sender"), "WebRTCRtpTransceiver", "get sender", "", TRUE),
+     WebG("WebRTCRtpTransceiverPrototype", SV("receiver"), "WebRTCRtpTransceiver", "get receiver", "", TRUE),
+     WebG("WebRTCRtpTransceiverPrototype", SV("direction"), "WebRTCRtpTransceiver", "get direction", "set direction", TRUE),
+     WebG("WebRTCRtpTransceiverPrototype", SV("currentDirection"), "WebRTCRtpTransceiver", "get currentDirection", "", TRUE),
+     WebM("WebRTCRtpTransceiverPrototype", SV("stop"), "WebRTCRtpTransceiver", "stop", 0, TRUE),
+     WebM("WebRTCRtpTransceiverPrototype", SV("setCodecPreferences"), "WebRTCRtpTransceiver", "setCodecPreferences", 1, TRUE),
      WebG("WebRTCSctpTransportPrototype", SV("transport"), "WebRTCSctpTransport", "get transport", "", TRUE),
      WebG("WebRTCSctpTransportPrototype", SV("state"), "WebRTCSctpTransport", "get state", "", TRUE),
      WebG("WebRTCSctpTransportPrototype", SV("maxMessageSize"), "WebRTCSctpTransport", "get maxMessageSize", "", TRUE),
      WebG("WebRTCSctpTransportPrototype", SV("maxChannels"), "WebRTCSctpTransport", "get maxChannels", "", TRUE),
      WebG("WebRTCSctpTransportPrototype", SV("onstatechange"), "WebRTCSctpTransport", "get onstatechange", "set onstatechange", TRUE),
+     WebG("WebRTCSessionDescriptionPrototype", SV("type"), "WebRTCSessionDescription", "get type", "", TRUE),
+     WebG("WebRTCSessionDescriptionPrototype", SV("sdp"), "WebRTCSessionDescription", "get sdp", "", TRUE),
+     WebM("WebRTCSessionDescriptionPrototype", SV("toJSON"), "WebRTCSessionDescription", "toJSON", 0, TRUE),
      [t |-> "iterable", o |-> "WebRTCStatsReportPrototype", interface |-> "RTCStatsReport", kind |-> "maplike", isReadonly |-> TRUE],
      WebG("WebRTCTrackEventPrototype", SV("receiver"), "WebRTCTrackEvent", "get receiver", "", TRUE),
      WebG("WebRTCTrackEventPrototype", SV("track"), "WebRTCTrackEvent", "get track", "", TRUE),
@@ -5376,6 +6379,9 @@ WebRealmMembers ==
      WebM("WebRemotePlaybackPrototype", SV("watchAvailability"), "WebRemotePlayback", "watchAvailability", 1, TRUE),
      WebM("WebRemotePlaybackPrototype", SV("cancelWatchAvailability"), "WebRemotePlayback", "cancelWatchAvailability", 0, TRUE),
      WebM("WebRemotePlaybackPrototype", SV("prompt"), "WebRemotePlayback", "prompt", 0, TRUE),
+     WebM("WebReportingObserverPrototype", SV("observe"), "WebReportingObserver", "observe", 0, TRUE),
+     WebM("WebReportingObserverPrototype", SV("disconnect"), "WebReportingObserver", "disconnect", 0, TRUE),
+     WebM("WebReportingObserverPrototype", SV("takeRecords"), "WebReportingObserver", "takeRecords", 0, TRUE),
      WebG("WebRequestPrototype", SV("method"), "WebRequest", "get method", "", TRUE),
      WebG("WebRequestPrototype", SV("url"), "WebRequest", "get url", "", TRUE),
      WebG("WebRequestPrototype", SV("headers"), "WebRequest", "get headers", "", TRUE),
@@ -5402,6 +6408,16 @@ WebRealmMembers ==
      WebM("WebRequestPrototype", SV("json"), "WebRequest", "json", 0, TRUE),
      WebM("WebRequestPrototype", SV("text"), "WebRequest", "text", 0, TRUE),
      WebM("WebRequestPrototype", SV("textStream"), "WebRequest", "textStream", 0, TRUE),
+     WebM("WebResizeObserverPrototype", SV("observe"), "WebResizeObserver", "observe", 1, TRUE),
+     WebM("WebResizeObserverPrototype", SV("unobserve"), "WebResizeObserver", "unobserve", 1, TRUE),
+     WebM("WebResizeObserverPrototype", SV("disconnect"), "WebResizeObserver", "disconnect", 0, TRUE),
+     WebG("WebResizeObserverEntryPrototype", SV("target"), "WebResizeObserverEntry", "get target", "", TRUE),
+     WebG("WebResizeObserverEntryPrototype", SV("contentRect"), "WebResizeObserverEntry", "get contentRect", "", TRUE),
+     WebG("WebResizeObserverEntryPrototype", SV("borderBoxSize"), "WebResizeObserverEntry", "get borderBoxSize", "", TRUE),
+     WebG("WebResizeObserverEntryPrototype", SV("contentBoxSize"), "WebResizeObserverEntry", "get contentBoxSize", "", TRUE),
+     WebG("WebResizeObserverEntryPrototype", SV("devicePixelContentBoxSize"), "WebResizeObserverEntry", "get devicePixelContentBoxSize", "", TRUE),
+     WebG("WebResizeObserverSizePrototype", SV("inlineSize"), "WebResizeObserverSize", "get inlineSize", "", TRUE),
+     WebG("WebResizeObserverSizePrototype", SV("blockSize"), "WebResizeObserverSize", "get blockSize", "", TRUE),
      WebG("WebResponsePrototype", SV("type"), "WebResponse", "get type", "", TRUE),
      WebG("WebResponsePrototype", SV("url"), "WebResponse", "get url", "", TRUE),
      WebG("WebResponsePrototype", SV("redirected"), "WebResponse", "get redirected", "", TRUE),
@@ -5425,6 +6441,14 @@ WebRealmMembers ==
      WebG("WebSVGElementPrototype", SV("className"), "WebSVGElement", "get className", "", TRUE),
      WebG("WebSVGElementPrototype", SV("ownerSVGElement"), "WebSVGElement", "get ownerSVGElement", "", TRUE),
      WebG("WebSVGElementPrototype", SV("viewportElement"), "WebSVGElement", "get viewportElement", "", TRUE),
+     WebG("WebSVGElementPrototype", SV("onanimationstart"), "WebSVGElement", "get onanimationstart", "set onanimationstart", TRUE),
+     WebG("WebSVGElementPrototype", SV("onanimationiteration"), "WebSVGElement", "get onanimationiteration", "set onanimationiteration", TRUE),
+     WebG("WebSVGElementPrototype", SV("onanimationend"), "WebSVGElement", "get onanimationend", "set onanimationend", TRUE),
+     WebG("WebSVGElementPrototype", SV("onanimationcancel"), "WebSVGElement", "get onanimationcancel", "set onanimationcancel", TRUE),
+     WebG("WebSVGElementPrototype", SV("ontransitionrun"), "WebSVGElement", "get ontransitionrun", "set ontransitionrun", TRUE),
+     WebG("WebSVGElementPrototype", SV("ontransitionstart"), "WebSVGElement", "get ontransitionstart", "set ontransitionstart", TRUE),
+     WebG("WebSVGElementPrototype", SV("ontransitionend"), "WebSVGElement", "get ontransitionend", "set ontransitionend", TRUE),
+     WebG("WebSVGElementPrototype", SV("ontransitioncancel"), "WebSVGElement", "get ontransitioncancel", "set ontransitioncancel", TRUE),
      WebG("WebSVGElementPrototype", SV("onabort"), "WebSVGElement", "get onabort", "set onabort", TRUE),
      WebG("WebSVGElementPrototype", SV("onauxclick"), "WebSVGElement", "get onauxclick", "set onauxclick", TRUE),
      WebG("WebSVGElementPrototype", SV("onbeforeinput"), "WebSVGElement", "get onbeforeinput", "set onbeforeinput", TRUE),
@@ -5501,16 +6525,34 @@ WebRealmMembers ==
      WebG("WebSVGElementPrototype", SV("onwebkitanimationstart"), "WebSVGElement", "get onwebkitanimationstart", "set onwebkitanimationstart", TRUE),
      WebG("WebSVGElementPrototype", SV("onwebkittransitionend"), "WebSVGElement", "get onwebkittransitionend", "set onwebkittransitionend", TRUE),
      WebG("WebSVGElementPrototype", SV("onwheel"), "WebSVGElement", "get onwheel", "set onwheel", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointerover"), "WebSVGElement", "get onpointerover", "set onpointerover", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointerenter"), "WebSVGElement", "get onpointerenter", "set onpointerenter", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointerdown"), "WebSVGElement", "get onpointerdown", "set onpointerdown", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointermove"), "WebSVGElement", "get onpointermove", "set onpointermove", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointerrawupdate"), "WebSVGElement", "get onpointerrawupdate", "set onpointerrawupdate", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointerup"), "WebSVGElement", "get onpointerup", "set onpointerup", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointercancel"), "WebSVGElement", "get onpointercancel", "set onpointercancel", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointerout"), "WebSVGElement", "get onpointerout", "set onpointerout", TRUE),
+     WebG("WebSVGElementPrototype", SV("onpointerleave"), "WebSVGElement", "get onpointerleave", "set onpointerleave", TRUE),
+     WebG("WebSVGElementPrototype", SV("ongotpointercapture"), "WebSVGElement", "get ongotpointercapture", "set ongotpointercapture", TRUE),
+     WebG("WebSVGElementPrototype", SV("onlostpointercapture"), "WebSVGElement", "get onlostpointercapture", "set onlostpointercapture", TRUE),
      WebG("WebSVGElementPrototype", SV("onselectstart"), "WebSVGElement", "get onselectstart", "set onselectstart", TRUE),
      WebG("WebSVGElementPrototype", SV("onselectionchange"), "WebSVGElement", "get onselectionchange", "set onselectionchange", TRUE),
+     WebG("WebSVGElementPrototype", SV("ontouchstart"), "WebSVGElement", "get ontouchstart", "set ontouchstart", TRUE),
+     WebG("WebSVGElementPrototype", SV("ontouchend"), "WebSVGElement", "get ontouchend", "set ontouchend", TRUE),
+     WebG("WebSVGElementPrototype", SV("ontouchmove"), "WebSVGElement", "get ontouchmove", "set ontouchmove", TRUE),
+     WebG("WebSVGElementPrototype", SV("ontouchcancel"), "WebSVGElement", "get ontouchcancel", "set ontouchcancel", TRUE),
      WebG("WebSVGElementPrototype", SV("dataset"), "WebSVGElement", "get dataset", "", TRUE),
      WebG("WebSVGElementPrototype", SV("nonce"), "WebSVGElement", "get nonce", "set nonce", TRUE),
      WebG("WebSVGElementPrototype", SV("autofocus"), "WebSVGElement", "get autofocus", "set autofocus", TRUE),
      WebG("WebSVGElementPrototype", SV("tabIndex"), "WebSVGElement", "get tabIndex", "set tabIndex", TRUE),
+     WebG("WebSVGElementPrototype", SV("attributeStyleMap"), "WebSVGElement", "get attributeStyleMap", "", TRUE),
      WebG("WebSVGElementPrototype", SV("style"), "WebSVGElement", "get style", "set style", TRUE),
      WebM("WebSVGElementPrototype", SV("focus"), "WebSVGElement", "focus", 0, TRUE),
      WebM("WebSVGElementPrototype", SV("blur"), "WebSVGElement", "blur", 0, TRUE),
      WebG("WebSVGGraphicsElementPrototype", SV("transform"), "WebSVGGraphicsElement", "get transform", "", TRUE),
+     WebG("WebSVGGraphicsElementPrototype", SV("requiredExtensions"), "WebSVGGraphicsElement", "get requiredExtensions", "", TRUE),
+     WebG("WebSVGGraphicsElementPrototype", SV("systemLanguage"), "WebSVGGraphicsElement", "get systemLanguage", "", TRUE),
      WebM("WebSVGGraphicsElementPrototype", SV("getBBox"), "WebSVGGraphicsElement", "getBBox", 0, TRUE),
      WebM("WebSVGGraphicsElementPrototype", SV("getCTM"), "WebSVGGraphicsElement", "getCTM", 0, TRUE),
      WebM("WebSVGGraphicsElementPrototype", SV("getScreenCTM"), "WebSVGGraphicsElement", "getScreenCTM", 0, TRUE),
@@ -5543,7 +6585,15 @@ WebRealmMembers ==
      V("WebSVGAnglePrototype", SV("SVG_ANGLETYPE_RAD"), IntV(3), FALSE, TRUE, FALSE),
      V("WebSVGAngle", SV("SVG_ANGLETYPE_GRAD"), IntV(4), FALSE, TRUE, FALSE),
      V("WebSVGAnglePrototype", SV("SVG_ANGLETYPE_GRAD"), IntV(4), FALSE, TRUE, FALSE),
+     WebG("WebSVGAnglePrototype", SV("unitType"), "WebSVGAngle", "get unitType", "", TRUE),
+     WebG("WebSVGAnglePrototype", SV("value"), "WebSVGAngle", "get value", "set value", TRUE),
+     WebG("WebSVGAnglePrototype", SV("valueInSpecifiedUnits"), "WebSVGAngle", "get valueInSpecifiedUnits", "set valueInSpecifiedUnits", TRUE),
+     WebG("WebSVGAnglePrototype", SV("valueAsString"), "WebSVGAngle", "get valueAsString", "set valueAsString", TRUE),
+     WebM("WebSVGAnglePrototype", SV("newValueSpecifiedUnits"), "WebSVGAngle", "newValueSpecifiedUnits", 2, TRUE),
+     WebM("WebSVGAnglePrototype", SV("convertToSpecifiedUnits"), "WebSVGAngle", "convertToSpecifiedUnits", 1, TRUE),
      WebG("WebSVGAnimationElementPrototype", SV("targetElement"), "WebSVGAnimationElement", "get targetElement", "", TRUE),
+     WebG("WebSVGAnimationElementPrototype", SV("requiredExtensions"), "WebSVGAnimationElement", "get requiredExtensions", "", TRUE),
+     WebG("WebSVGAnimationElementPrototype", SV("systemLanguage"), "WebSVGAnimationElement", "get systemLanguage", "", TRUE),
      WebM("WebSVGAnimationElementPrototype", SV("getStartTime"), "WebSVGAnimationElement", "getStartTime", 0, TRUE),
      WebM("WebSVGAnimationElementPrototype", SV("getCurrentTime"), "WebSVGAnimationElement", "getCurrentTime", 0, TRUE),
      WebM("WebSVGAnimationElementPrototype", SV("getSimpleDuration"), "WebSVGAnimationElement", "getSimpleDuration", 0, TRUE),
@@ -5551,6 +6601,30 @@ WebRealmMembers ==
      WebM("WebSVGAnimationElementPrototype", SV("beginElementAt"), "WebSVGAnimationElement", "beginElementAt", 1, TRUE),
      WebM("WebSVGAnimationElementPrototype", SV("endElement"), "WebSVGAnimationElement", "endElement", 0, TRUE),
      WebM("WebSVGAnimationElementPrototype", SV("endElementAt"), "WebSVGAnimationElement", "endElementAt", 1, TRUE),
+     WebG("WebSVGAnimatedAnglePrototype", SV("baseVal"), "WebSVGAnimatedAngle", "get baseVal", "", TRUE),
+     WebG("WebSVGAnimatedAnglePrototype", SV("animVal"), "WebSVGAnimatedAngle", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedBooleanPrototype", SV("baseVal"), "WebSVGAnimatedBoolean", "get baseVal", "set baseVal", TRUE),
+     WebG("WebSVGAnimatedBooleanPrototype", SV("animVal"), "WebSVGAnimatedBoolean", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedEnumerationPrototype", SV("baseVal"), "WebSVGAnimatedEnumeration", "get baseVal", "set baseVal", TRUE),
+     WebG("WebSVGAnimatedEnumerationPrototype", SV("animVal"), "WebSVGAnimatedEnumeration", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedIntegerPrototype", SV("baseVal"), "WebSVGAnimatedInteger", "get baseVal", "set baseVal", TRUE),
+     WebG("WebSVGAnimatedIntegerPrototype", SV("animVal"), "WebSVGAnimatedInteger", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedLengthPrototype", SV("baseVal"), "WebSVGAnimatedLength", "get baseVal", "", TRUE),
+     WebG("WebSVGAnimatedLengthPrototype", SV("animVal"), "WebSVGAnimatedLength", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedLengthListPrototype", SV("baseVal"), "WebSVGAnimatedLengthList", "get baseVal", "", TRUE),
+     WebG("WebSVGAnimatedLengthListPrototype", SV("animVal"), "WebSVGAnimatedLengthList", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedNumberPrototype", SV("baseVal"), "WebSVGAnimatedNumber", "get baseVal", "set baseVal", TRUE),
+     WebG("WebSVGAnimatedNumberPrototype", SV("animVal"), "WebSVGAnimatedNumber", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedNumberListPrototype", SV("baseVal"), "WebSVGAnimatedNumberList", "get baseVal", "", TRUE),
+     WebG("WebSVGAnimatedNumberListPrototype", SV("animVal"), "WebSVGAnimatedNumberList", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedPreserveAspectRatioPrototype", SV("baseVal"), "WebSVGAnimatedPreserveAspectRatio", "get baseVal", "", TRUE),
+     WebG("WebSVGAnimatedPreserveAspectRatioPrototype", SV("animVal"), "WebSVGAnimatedPreserveAspectRatio", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedRectPrototype", SV("baseVal"), "WebSVGAnimatedRect", "get baseVal", "", TRUE),
+     WebG("WebSVGAnimatedRectPrototype", SV("animVal"), "WebSVGAnimatedRect", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedStringPrototype", SV("baseVal"), "WebSVGAnimatedString", "get baseVal", "set baseVal", TRUE),
+     WebG("WebSVGAnimatedStringPrototype", SV("animVal"), "WebSVGAnimatedString", "get animVal", "", TRUE),
+     WebG("WebSVGAnimatedTransformListPrototype", SV("baseVal"), "WebSVGAnimatedTransformList", "get baseVal", "", TRUE),
+     WebG("WebSVGAnimatedTransformListPrototype", SV("animVal"), "WebSVGAnimatedTransformList", "get animVal", "", TRUE),
      WebG("WebSVGGeometryElementPrototype", SV("pathLength"), "WebSVGGeometryElement", "get pathLength", "", TRUE),
      WebM("WebSVGGeometryElementPrototype", SV("isPointInFill"), "WebSVGGeometryElement", "isPointInFill", 0, TRUE),
      WebM("WebSVGGeometryElementPrototype", SV("isPointInStroke"), "WebSVGGeometryElement", "isPointInStroke", 0, TRUE),
@@ -5896,6 +6970,22 @@ WebRealmMembers ==
      V("WebSVGLengthPrototype", SV("SVG_LENGTHTYPE_PT"), IntV(9), FALSE, TRUE, FALSE),
      V("WebSVGLength", SV("SVG_LENGTHTYPE_PC"), IntV(10), FALSE, TRUE, FALSE),
      V("WebSVGLengthPrototype", SV("SVG_LENGTHTYPE_PC"), IntV(10), FALSE, TRUE, FALSE),
+     WebG("WebSVGLengthPrototype", SV("unitType"), "WebSVGLength", "get unitType", "", TRUE),
+     WebG("WebSVGLengthPrototype", SV("value"), "WebSVGLength", "get value", "set value", TRUE),
+     WebG("WebSVGLengthPrototype", SV("valueInSpecifiedUnits"), "WebSVGLength", "get valueInSpecifiedUnits", "set valueInSpecifiedUnits", TRUE),
+     WebG("WebSVGLengthPrototype", SV("valueAsString"), "WebSVGLength", "get valueAsString", "set valueAsString", TRUE),
+     WebM("WebSVGLengthPrototype", SV("newValueSpecifiedUnits"), "WebSVGLength", "newValueSpecifiedUnits", 2, TRUE),
+     WebM("WebSVGLengthPrototype", SV("convertToSpecifiedUnits"), "WebSVGLength", "convertToSpecifiedUnits", 1, TRUE),
+     WebG("WebSVGLengthListPrototype", SV("length"), "WebSVGLengthList", "get length", "", TRUE),
+     WebG("WebSVGLengthListPrototype", SV("numberOfItems"), "WebSVGLengthList", "get numberOfItems", "", TRUE),
+     WebM("WebSVGLengthListPrototype", SV("clear"), "WebSVGLengthList", "clear", 0, TRUE),
+     WebM("WebSVGLengthListPrototype", SV("initialize"), "WebSVGLengthList", "initialize", 1, TRUE),
+     WebM("WebSVGLengthListPrototype", SV("getItem"), "WebSVGLengthList", "getItem", 1, TRUE),
+     WebM("WebSVGLengthListPrototype", SV("insertItemBefore"), "WebSVGLengthList", "insertItemBefore", 2, TRUE),
+     WebM("WebSVGLengthListPrototype", SV("replaceItem"), "WebSVGLengthList", "replaceItem", 2, TRUE),
+     WebM("WebSVGLengthListPrototype", SV("removeItem"), "WebSVGLengthList", "removeItem", 1, TRUE),
+     WebM("WebSVGLengthListPrototype", SV("appendItem"), "WebSVGLengthList", "appendItem", 1, TRUE),
+     [t |-> "iterable", o |-> "WebSVGLengthListPrototype", interface |-> "SVGLengthList", kind |-> "indexed", isReadonly |-> TRUE],
      WebG("WebSVGLineElementPrototype", SV("x1"), "WebSVGLineElement", "get x1", "", TRUE),
      WebG("WebSVGLineElementPrototype", SV("y1"), "WebSVGLineElement", "get y1", "", TRUE),
      WebG("WebSVGLineElementPrototype", SV("x2"), "WebSVGLineElement", "get x2", "", TRUE),
@@ -5926,6 +7016,7 @@ WebRealmMembers ==
      WebG("WebSVGMarkerElementPrototype", SV("markerHeight"), "WebSVGMarkerElement", "get markerHeight", "", TRUE),
      WebG("WebSVGMarkerElementPrototype", SV("orientType"), "WebSVGMarkerElement", "get orientType", "", TRUE),
      WebG("WebSVGMarkerElementPrototype", SV("orientAngle"), "WebSVGMarkerElement", "get orientAngle", "", TRUE),
+     WebG("WebSVGMarkerElementPrototype", SV("viewBox"), "WebSVGMarkerElement", "get viewBox", "", TRUE),
      WebG("WebSVGMarkerElementPrototype", SV("preserveAspectRatio"), "WebSVGMarkerElement", "get preserveAspectRatio", "", TRUE),
      WebM("WebSVGMarkerElementPrototype", SV("setOrientToAuto"), "WebSVGMarkerElement", "setOrientToAuto", 0, TRUE),
      WebM("WebSVGMarkerElementPrototype", SV("setOrientToAngle"), "WebSVGMarkerElement", "setOrientToAngle", 1, TRUE),
@@ -5935,6 +7026,17 @@ WebRealmMembers ==
      WebG("WebSVGMaskElementPrototype", SV("y"), "WebSVGMaskElement", "get y", "", TRUE),
      WebG("WebSVGMaskElementPrototype", SV("width"), "WebSVGMaskElement", "get width", "", TRUE),
      WebG("WebSVGMaskElementPrototype", SV("height"), "WebSVGMaskElement", "get height", "", TRUE),
+     WebG("WebSVGNumberPrototype", SV("value"), "WebSVGNumber", "get value", "set value", TRUE),
+     WebG("WebSVGNumberListPrototype", SV("length"), "WebSVGNumberList", "get length", "", TRUE),
+     WebG("WebSVGNumberListPrototype", SV("numberOfItems"), "WebSVGNumberList", "get numberOfItems", "", TRUE),
+     WebM("WebSVGNumberListPrototype", SV("clear"), "WebSVGNumberList", "clear", 0, TRUE),
+     WebM("WebSVGNumberListPrototype", SV("initialize"), "WebSVGNumberList", "initialize", 1, TRUE),
+     WebM("WebSVGNumberListPrototype", SV("getItem"), "WebSVGNumberList", "getItem", 1, TRUE),
+     WebM("WebSVGNumberListPrototype", SV("insertItemBefore"), "WebSVGNumberList", "insertItemBefore", 2, TRUE),
+     WebM("WebSVGNumberListPrototype", SV("replaceItem"), "WebSVGNumberList", "replaceItem", 2, TRUE),
+     WebM("WebSVGNumberListPrototype", SV("removeItem"), "WebSVGNumberList", "removeItem", 1, TRUE),
+     WebM("WebSVGNumberListPrototype", SV("appendItem"), "WebSVGNumberList", "appendItem", 1, TRUE),
+     [t |-> "iterable", o |-> "WebSVGNumberListPrototype", interface |-> "SVGNumberList", kind |-> "indexed", isReadonly |-> TRUE],
      WebG("WebSVGPathElementPrototype", SV("pathLength"), "WebSVGPathElement", "get pathLength", "", TRUE),
      WebM("WebSVGPathElementPrototype", SV("getTotalLength"), "WebSVGPathElement", "getTotalLength", 0, TRUE),
      WebM("WebSVGPathElementPrototype", SV("getPointAtLength"), "WebSVGPathElement", "getPointAtLength", 1, TRUE),
@@ -5945,8 +7047,23 @@ WebRealmMembers ==
      WebG("WebSVGPatternElementPrototype", SV("y"), "WebSVGPatternElement", "get y", "", TRUE),
      WebG("WebSVGPatternElementPrototype", SV("width"), "WebSVGPatternElement", "get width", "", TRUE),
      WebG("WebSVGPatternElementPrototype", SV("height"), "WebSVGPatternElement", "get height", "", TRUE),
+     WebG("WebSVGPatternElementPrototype", SV("viewBox"), "WebSVGPatternElement", "get viewBox", "", TRUE),
      WebG("WebSVGPatternElementPrototype", SV("preserveAspectRatio"), "WebSVGPatternElement", "get preserveAspectRatio", "", TRUE),
      WebG("WebSVGPatternElementPrototype", SV("href"), "WebSVGPatternElement", "get href", "", TRUE),
+     WebG("WebSVGPointListPrototype", SV("length"), "WebSVGPointList", "get length", "", TRUE),
+     WebG("WebSVGPointListPrototype", SV("numberOfItems"), "WebSVGPointList", "get numberOfItems", "", TRUE),
+     WebM("WebSVGPointListPrototype", SV("clear"), "WebSVGPointList", "clear", 0, TRUE),
+     WebM("WebSVGPointListPrototype", SV("initialize"), "WebSVGPointList", "initialize", 1, TRUE),
+     WebM("WebSVGPointListPrototype", SV("getItem"), "WebSVGPointList", "getItem", 1, TRUE),
+     WebM("WebSVGPointListPrototype", SV("insertItemBefore"), "WebSVGPointList", "insertItemBefore", 2, TRUE),
+     WebM("WebSVGPointListPrototype", SV("replaceItem"), "WebSVGPointList", "replaceItem", 2, TRUE),
+     WebM("WebSVGPointListPrototype", SV("removeItem"), "WebSVGPointList", "removeItem", 1, TRUE),
+     WebM("WebSVGPointListPrototype", SV("appendItem"), "WebSVGPointList", "appendItem", 1, TRUE),
+     [t |-> "iterable", o |-> "WebSVGPointListPrototype", interface |-> "SVGPointList", kind |-> "indexed", isReadonly |-> TRUE],
+     WebG("WebSVGPolygonElementPrototype", SV("points"), "WebSVGPolygonElement", "get points", "", TRUE),
+     WebG("WebSVGPolygonElementPrototype", SV("animatedPoints"), "WebSVGPolygonElement", "get animatedPoints", "", TRUE),
+     WebG("WebSVGPolylineElementPrototype", SV("points"), "WebSVGPolylineElement", "get points", "", TRUE),
+     WebG("WebSVGPolylineElementPrototype", SV("animatedPoints"), "WebSVGPolylineElement", "get animatedPoints", "", TRUE),
      V("WebSVGPreserveAspectRatio", SV("SVG_PRESERVEASPECTRATIO_UNKNOWN"), IntV(0), FALSE, TRUE, FALSE),
      V("WebSVGPreserveAspectRatioPrototype", SV("SVG_PRESERVEASPECTRATIO_UNKNOWN"), IntV(0), FALSE, TRUE, FALSE),
      V("WebSVGPreserveAspectRatio", SV("SVG_PRESERVEASPECTRATIO_NONE"), IntV(1), FALSE, TRUE, FALSE),
@@ -5975,6 +7092,8 @@ WebRealmMembers ==
      V("WebSVGPreserveAspectRatioPrototype", SV("SVG_MEETORSLICE_MEET"), IntV(1), FALSE, TRUE, FALSE),
      V("WebSVGPreserveAspectRatio", SV("SVG_MEETORSLICE_SLICE"), IntV(2), FALSE, TRUE, FALSE),
      V("WebSVGPreserveAspectRatioPrototype", SV("SVG_MEETORSLICE_SLICE"), IntV(2), FALSE, TRUE, FALSE),
+     WebG("WebSVGPreserveAspectRatioPrototype", SV("align"), "WebSVGPreserveAspectRatio", "get align", "set align", TRUE),
+     WebG("WebSVGPreserveAspectRatioPrototype", SV("meetOrSlice"), "WebSVGPreserveAspectRatio", "get meetOrSlice", "set meetOrSlice", TRUE),
      WebG("WebSVGRadialGradientElementPrototype", SV("cx"), "WebSVGRadialGradientElement", "get cx", "", TRUE),
      WebG("WebSVGRadialGradientElementPrototype", SV("cy"), "WebSVGRadialGradientElement", "get cy", "", TRUE),
      WebG("WebSVGRadialGradientElementPrototype", SV("r"), "WebSVGRadialGradientElement", "get r", "", TRUE),
@@ -5993,7 +7112,10 @@ WebRealmMembers ==
      WebG("WebSVGSVGElementPrototype", SV("height"), "WebSVGSVGElement", "get height", "", TRUE),
      WebG("WebSVGSVGElementPrototype", SV("currentScale"), "WebSVGSVGElement", "get currentScale", "set currentScale", TRUE),
      WebG("WebSVGSVGElementPrototype", SV("currentTranslate"), "WebSVGSVGElement", "get currentTranslate", "", TRUE),
+     WebG("WebSVGSVGElementPrototype", SV("viewBox"), "WebSVGSVGElement", "get viewBox", "", TRUE),
      WebG("WebSVGSVGElementPrototype", SV("preserveAspectRatio"), "WebSVGSVGElement", "get preserveAspectRatio", "", TRUE),
+     WebG("WebSVGSVGElementPrototype", SV("ongamepadconnected"), "WebSVGSVGElement", "get ongamepadconnected", "set ongamepadconnected", TRUE),
+     WebG("WebSVGSVGElementPrototype", SV("ongamepaddisconnected"), "WebSVGSVGElement", "get ongamepaddisconnected", "set ongamepaddisconnected", TRUE),
      WebG("WebSVGSVGElementPrototype", SV("onafterprint"), "WebSVGSVGElement", "get onafterprint", "set onafterprint", TRUE),
      WebG("WebSVGSVGElementPrototype", SV("onbeforeprint"), "WebSVGSVGElement", "get onbeforeprint", "set onbeforeprint", TRUE),
      WebG("WebSVGSVGElementPrototype", SV("onbeforeunload"), "WebSVGSVGElement", "get onbeforeunload", "set onbeforeunload", TRUE),
@@ -6038,11 +7160,22 @@ WebRealmMembers ==
      WebG("WebSVGScriptElementPrototype", SV("type"), "WebSVGScriptElement", "get type", "set type", TRUE),
      WebG("WebSVGScriptElementPrototype", SV("href"), "WebSVGScriptElement", "get href", "", TRUE),
      WebG("WebSVGStopElementPrototype", SV("offset"), "WebSVGStopElement", "get offset", "", TRUE),
+     WebG("WebSVGStringListPrototype", SV("length"), "WebSVGStringList", "get length", "", TRUE),
+     WebG("WebSVGStringListPrototype", SV("numberOfItems"), "WebSVGStringList", "get numberOfItems", "", TRUE),
+     WebM("WebSVGStringListPrototype", SV("clear"), "WebSVGStringList", "clear", 0, TRUE),
+     WebM("WebSVGStringListPrototype", SV("initialize"), "WebSVGStringList", "initialize", 1, TRUE),
+     WebM("WebSVGStringListPrototype", SV("getItem"), "WebSVGStringList", "getItem", 1, TRUE),
+     WebM("WebSVGStringListPrototype", SV("insertItemBefore"), "WebSVGStringList", "insertItemBefore", 2, TRUE),
+     WebM("WebSVGStringListPrototype", SV("replaceItem"), "WebSVGStringList", "replaceItem", 2, TRUE),
+     WebM("WebSVGStringListPrototype", SV("removeItem"), "WebSVGStringList", "removeItem", 1, TRUE),
+     WebM("WebSVGStringListPrototype", SV("appendItem"), "WebSVGStringList", "appendItem", 1, TRUE),
+     [t |-> "iterable", o |-> "WebSVGStringListPrototype", interface |-> "SVGStringList", kind |-> "indexed", isReadonly |-> TRUE],
      WebG("WebSVGStyleElementPrototype", SV("type"), "WebSVGStyleElement", "get type", "set type", TRUE),
      WebG("WebSVGStyleElementPrototype", SV("media"), "WebSVGStyleElement", "get media", "set media", TRUE),
      WebG("WebSVGStyleElementPrototype", SV("title"), "WebSVGStyleElement", "get title", "set title", TRUE),
      WebG("WebSVGStyleElementPrototype", SV("disabled"), "WebSVGStyleElement", "get disabled", "set disabled", TRUE),
      WebG("WebSVGStyleElementPrototype", SV("sheet"), "WebSVGStyleElement", "get sheet", "", TRUE),
+     WebG("WebSVGSymbolElementPrototype", SV("viewBox"), "WebSVGSymbolElement", "get viewBox", "", TRUE),
      WebG("WebSVGSymbolElementPrototype", SV("preserveAspectRatio"), "WebSVGSymbolElement", "get preserveAspectRatio", "", TRUE),
      V("WebSVGTextContentElement", SV("LENGTHADJUST_UNKNOWN"), IntV(0), FALSE, TRUE, FALSE),
      V("WebSVGTextContentElementPrototype", SV("LENGTHADJUST_UNKNOWN"), IntV(0), FALSE, TRUE, FALSE),
@@ -6096,6 +7229,27 @@ WebRealmMembers ==
      V("WebSVGTransformPrototype", SV("SVG_TRANSFORM_SKEWX"), IntV(5), FALSE, TRUE, FALSE),
      V("WebSVGTransform", SV("SVG_TRANSFORM_SKEWY"), IntV(6), FALSE, TRUE, FALSE),
      V("WebSVGTransformPrototype", SV("SVG_TRANSFORM_SKEWY"), IntV(6), FALSE, TRUE, FALSE),
+     WebG("WebSVGTransformPrototype", SV("type"), "WebSVGTransform", "get type", "", TRUE),
+     WebG("WebSVGTransformPrototype", SV("matrix"), "WebSVGTransform", "get matrix", "", TRUE),
+     WebG("WebSVGTransformPrototype", SV("angle"), "WebSVGTransform", "get angle", "", TRUE),
+     WebM("WebSVGTransformPrototype", SV("setMatrix"), "WebSVGTransform", "setMatrix", 0, TRUE),
+     WebM("WebSVGTransformPrototype", SV("setTranslate"), "WebSVGTransform", "setTranslate", 2, TRUE),
+     WebM("WebSVGTransformPrototype", SV("setScale"), "WebSVGTransform", "setScale", 2, TRUE),
+     WebM("WebSVGTransformPrototype", SV("setRotate"), "WebSVGTransform", "setRotate", 3, TRUE),
+     WebM("WebSVGTransformPrototype", SV("setSkewX"), "WebSVGTransform", "setSkewX", 1, TRUE),
+     WebM("WebSVGTransformPrototype", SV("setSkewY"), "WebSVGTransform", "setSkewY", 1, TRUE),
+     WebG("WebSVGTransformListPrototype", SV("length"), "WebSVGTransformList", "get length", "", TRUE),
+     WebG("WebSVGTransformListPrototype", SV("numberOfItems"), "WebSVGTransformList", "get numberOfItems", "", TRUE),
+     WebM("WebSVGTransformListPrototype", SV("clear"), "WebSVGTransformList", "clear", 0, TRUE),
+     WebM("WebSVGTransformListPrototype", SV("initialize"), "WebSVGTransformList", "initialize", 1, TRUE),
+     WebM("WebSVGTransformListPrototype", SV("getItem"), "WebSVGTransformList", "getItem", 1, TRUE),
+     WebM("WebSVGTransformListPrototype", SV("insertItemBefore"), "WebSVGTransformList", "insertItemBefore", 2, TRUE),
+     WebM("WebSVGTransformListPrototype", SV("replaceItem"), "WebSVGTransformList", "replaceItem", 2, TRUE),
+     WebM("WebSVGTransformListPrototype", SV("removeItem"), "WebSVGTransformList", "removeItem", 1, TRUE),
+     WebM("WebSVGTransformListPrototype", SV("appendItem"), "WebSVGTransformList", "appendItem", 1, TRUE),
+     WebM("WebSVGTransformListPrototype", SV("createSVGTransformFromMatrix"), "WebSVGTransformList", "createSVGTransformFromMatrix", 0, TRUE),
+     WebM("WebSVGTransformListPrototype", SV("consolidate"), "WebSVGTransformList", "consolidate", 0, TRUE),
+     [t |-> "iterable", o |-> "WebSVGTransformListPrototype", interface |-> "SVGTransformList", kind |-> "indexed", isReadonly |-> TRUE],
      V("WebSVGUnitTypes", SV("SVG_UNIT_TYPE_UNKNOWN"), IntV(0), FALSE, TRUE, FALSE),
      V("WebSVGUnitTypesPrototype", SV("SVG_UNIT_TYPE_UNKNOWN"), IntV(0), FALSE, TRUE, FALSE),
      V("WebSVGUnitTypes", SV("SVG_UNIT_TYPE_USERSPACEONUSE"), IntV(1), FALSE, TRUE, FALSE),
@@ -6107,6 +7261,7 @@ WebRealmMembers ==
      WebG("WebSVGUseElementPrototype", SV("width"), "WebSVGUseElement", "get width", "", TRUE),
      WebG("WebSVGUseElementPrototype", SV("height"), "WebSVGUseElement", "get height", "", TRUE),
      WebG("WebSVGUseElementPrototype", SV("href"), "WebSVGUseElement", "get href", "", TRUE),
+     WebG("WebSVGViewElementPrototype", SV("viewBox"), "WebSVGViewElement", "get viewBox", "", TRUE),
      WebG("WebSVGViewElementPrototype", SV("preserveAspectRatio"), "WebSVGViewElement", "get preserveAspectRatio", "", TRUE),
      WebM("WebSanitizerPrototype", SV("get"), "WebSanitizer", "get", 0, TRUE),
      WebM("WebSanitizerPrototype", SV("allowElement"), "WebSanitizer", "allowElement", 1, TRUE),
@@ -6120,6 +7275,15 @@ WebRealmMembers ==
      WebM("WebSanitizerPrototype", SV("setDataAttributes"), "WebSanitizer", "setDataAttributes", 1, TRUE),
      WebM("WebSanitizerPrototype", SV("setJavascriptURLs"), "WebSanitizer", "setJavascriptURLs", 1, TRUE),
      WebM("WebSanitizerPrototype", SV("removeUnsafe"), "WebSanitizer", "removeUnsafe", 0, TRUE),
+     WebM("WebSchedulerPrototype", SV("postTask"), "WebScheduler", "postTask", 1, TRUE),
+     WebM("WebSchedulerPrototype", SV("yield"), "WebScheduler", "yield", 0, TRUE),
+     WebG("WebScreenPrototype", SV("availWidth"), "WebScreen", "get availWidth", "", TRUE),
+     WebG("WebScreenPrototype", SV("availHeight"), "WebScreen", "get availHeight", "", TRUE),
+     WebG("WebScreenPrototype", SV("width"), "WebScreen", "get width", "", TRUE),
+     WebG("WebScreenPrototype", SV("height"), "WebScreen", "get height", "", TRUE),
+     WebG("WebScreenPrototype", SV("colorDepth"), "WebScreen", "get colorDepth", "", TRUE),
+     WebG("WebScreenPrototype", SV("pixelDepth"), "WebScreen", "get pixelDepth", "", TRUE),
+     WebG("WebScreenPrototype", SV("orientation"), "WebScreen", "get orientation", "", TRUE),
      WebG("WebScreenOrientationPrototype", SV("type"), "WebScreenOrientation", "get type", "", TRUE),
      WebG("WebScreenOrientationPrototype", SV("angle"), "WebScreenOrientation", "get angle", "", TRUE),
      WebG("WebScreenOrientationPrototype", SV("onchange"), "WebScreenOrientation", "get onchange", "set onchange", TRUE),
@@ -6188,6 +7352,7 @@ WebRealmMembers ==
      WebG("WebServiceWorkerRegistrationPrototype", SV("updateViaCache"), "WebServiceWorkerRegistration", "get updateViaCache", "", TRUE),
      WebG("WebServiceWorkerRegistrationPrototype", SV("onupdatefound"), "WebServiceWorkerRegistration", "get onupdatefound", "set onupdatefound", TRUE),
      WebG("WebServiceWorkerRegistrationPrototype", SV("cookies"), "WebServiceWorkerRegistration", "get cookies", "", TRUE),
+     WebG("WebServiceWorkerRegistrationPrototype", SV("pushManager"), "WebServiceWorkerRegistration", "get pushManager", "", TRUE),
      WebM("WebServiceWorkerRegistrationPrototype", SV("update"), "WebServiceWorkerRegistration", "update", 0, TRUE),
      WebM("WebServiceWorkerRegistrationPrototype", SV("unregister"), "WebServiceWorkerRegistration", "unregister", 0, TRUE),
      WebM("WebServiceWorkerRegistrationPrototype", SV("showNotification"), "WebServiceWorkerRegistration", "showNotification", 1, TRUE),
@@ -6203,7 +7368,10 @@ WebRealmMembers ==
      WebG("WebShadowRootPrototype", SV("styleSheets"), "WebShadowRoot", "get styleSheets", "", TRUE),
      WebG("WebShadowRootPrototype", SV("adoptedStyleSheets"), "WebShadowRoot", "get adoptedStyleSheets", "set adoptedStyleSheets", TRUE),
      WebG("WebShadowRootPrototype", SV("customElementRegistry"), "WebShadowRoot", "get customElementRegistry", "", TRUE),
+     WebG("WebShadowRootPrototype", SV("fullscreenElement"), "WebShadowRoot", "get fullscreenElement", "set fullscreenElement", TRUE),
      WebG("WebShadowRootPrototype", SV("activeElement"), "WebShadowRoot", "get activeElement", "", TRUE),
+     WebG("WebShadowRootPrototype", SV("pictureInPictureElement"), "WebShadowRoot", "get pictureInPictureElement", "", TRUE),
+     WebG("WebShadowRootPrototype", SV("pointerLockElement"), "WebShadowRoot", "get pointerLockElement", "", TRUE),
      WebM("WebShadowRootPrototype", SV("setHTML"), "WebShadowRoot", "setHTML", 1, TRUE),
      WebM("WebShadowRootPrototype", SV("appendHTML"), "WebShadowRoot", "appendHTML", 1, TRUE),
      WebM("WebShadowRootPrototype", SV("prependHTML"), "WebShadowRoot", "prependHTML", 1, TRUE),
@@ -6217,6 +7385,7 @@ WebRealmMembers ==
      WebM("WebShadowRootPrototype", SV("streamAppendHTMLUnsafe"), "WebShadowRoot", "streamAppendHTMLUnsafe", 0, TRUE),
      WebM("WebShadowRootPrototype", SV("streamPrependHTMLUnsafe"), "WebShadowRoot", "streamPrependHTMLUnsafe", 0, TRUE),
      WebM("WebShadowRootPrototype", SV("getHTML"), "WebShadowRoot", "getHTML", 0, TRUE),
+     WebM("WebShadowRootPrototype", SV("getAnimations"), "WebShadowRoot", "getAnimations", 0, TRUE),
      WebG("WebSharedWorkerPrototype", SV("port"), "WebSharedWorker", "get port", "", TRUE),
      WebG("WebSharedWorkerPrototype", SV("onerror"), "WebSharedWorker", "get onerror", "set onerror", TRUE),
      WebG("WebSourceBufferPrototype", SV("mode"), "WebSourceBuffer", "get mode", "set mode", TRUE),
@@ -6238,10 +7407,19 @@ WebRealmMembers ==
      WebG("WebSourceBufferListPrototype", SV("onaddsourcebuffer"), "WebSourceBufferList", "get onaddsourcebuffer", "set onaddsourcebuffer", TRUE),
      WebG("WebSourceBufferListPrototype", SV("onremovesourcebuffer"), "WebSourceBufferList", "get onremovesourcebuffer", "set onremovesourcebuffer", TRUE),
      [t |-> "iterable", o |-> "WebSourceBufferListPrototype", interface |-> "SourceBufferList", kind |-> "indexed", isReadonly |-> TRUE],
+     WebG("WebSpeechRecognitionAlternativePrototype", SV("transcript"), "WebSpeechRecognitionAlternative", "get transcript", "", TRUE),
+     WebG("WebSpeechRecognitionAlternativePrototype", SV("confidence"), "WebSpeechRecognitionAlternative", "get confidence", "", TRUE),
      WebG("WebSpeechRecognitionErrorEventPrototype", SV("error"), "WebSpeechRecognitionErrorEvent", "get error", "", TRUE),
      WebG("WebSpeechRecognitionErrorEventPrototype", SV("message"), "WebSpeechRecognitionErrorEvent", "get message", "", TRUE),
      WebG("WebSpeechRecognitionEventPrototype", SV("resultIndex"), "WebSpeechRecognitionEvent", "get resultIndex", "", TRUE),
      WebG("WebSpeechRecognitionEventPrototype", SV("results"), "WebSpeechRecognitionEvent", "get results", "", TRUE),
+     WebG("WebSpeechRecognitionResultPrototype", SV("length"), "WebSpeechRecognitionResult", "get length", "", TRUE),
+     WebG("WebSpeechRecognitionResultPrototype", SV("isFinal"), "WebSpeechRecognitionResult", "get isFinal", "", TRUE),
+     WebM("WebSpeechRecognitionResultPrototype", SV("item"), "WebSpeechRecognitionResult", "item", 1, TRUE),
+     [t |-> "iterable", o |-> "WebSpeechRecognitionResultPrototype", interface |-> "SpeechRecognitionResult", kind |-> "indexed", isReadonly |-> TRUE],
+     WebG("WebSpeechRecognitionResultListPrototype", SV("length"), "WebSpeechRecognitionResultList", "get length", "", TRUE),
+     WebM("WebSpeechRecognitionResultListPrototype", SV("item"), "WebSpeechRecognitionResultList", "item", 1, TRUE),
+     [t |-> "iterable", o |-> "WebSpeechRecognitionResultListPrototype", interface |-> "SpeechRecognitionResultList", kind |-> "indexed", isReadonly |-> TRUE],
      WebG("WebSpeechSynthesisPrototype", SV("pending"), "WebSpeechSynthesis", "get pending", "", TRUE),
      WebG("WebSpeechSynthesisPrototype", SV("speaking"), "WebSpeechSynthesis", "get speaking", "", TRUE),
      WebG("WebSpeechSynthesisPrototype", SV("paused"), "WebSpeechSynthesis", "get paused", "", TRUE),
@@ -6270,6 +7448,11 @@ WebRealmMembers ==
      WebG("WebSpeechSynthesisUtterancePrototype", SV("onresume"), "WebSpeechSynthesisUtterance", "get onresume", "set onresume", TRUE),
      WebG("WebSpeechSynthesisUtterancePrototype", SV("onmark"), "WebSpeechSynthesisUtterance", "get onmark", "set onmark", TRUE),
      WebG("WebSpeechSynthesisUtterancePrototype", SV("onboundary"), "WebSpeechSynthesisUtterance", "get onboundary", "set onboundary", TRUE),
+     WebG("WebSpeechSynthesisVoicePrototype", SV("voiceURI"), "WebSpeechSynthesisVoice", "get voiceURI", "", TRUE),
+     WebG("WebSpeechSynthesisVoicePrototype", SV("name"), "WebSpeechSynthesisVoice", "get name", "", TRUE),
+     WebG("WebSpeechSynthesisVoicePrototype", SV("lang"), "WebSpeechSynthesisVoice", "get lang", "", TRUE),
+     WebG("WebSpeechSynthesisVoicePrototype", SV("localService"), "WebSpeechSynthesisVoice", "get localService", "", TRUE),
+     WebG("WebSpeechSynthesisVoicePrototype", SV("default"), "WebSpeechSynthesisVoice", "get default", "", TRUE),
      WebG("WebStereoPannerNodePrototype", SV("pan"), "WebStereoPannerNode", "get pan", "", TRUE),
      WebG("WebStoragePrototype", SV("length"), "WebStorage", "get length", "", TRUE),
      WebM("WebStoragePrototype", SV("key"), "WebStorage", "key", 1, TRUE),
@@ -6283,6 +7466,14 @@ WebRealmMembers ==
      WebG("WebStorageEventPrototype", SV("url"), "WebStorageEvent", "get url", "", TRUE),
      WebG("WebStorageEventPrototype", SV("storageArea"), "WebStorageEvent", "get storageArea", "", TRUE),
      WebM("WebStorageEventPrototype", SV("initStorageEvent"), "WebStorageEvent", "initStorageEvent", 1, TRUE),
+     WebM("WebStorageManagerPrototype", SV("persisted"), "WebStorageManager", "persisted", 0, TRUE),
+     WebM("WebStorageManagerPrototype", SV("persist"), "WebStorageManager", "persist", 0, TRUE),
+     WebM("WebStorageManagerPrototype", SV("estimate"), "WebStorageManager", "estimate", 0, TRUE),
+     WebM("WebStorageManagerPrototype", SV("getDirectory"), "WebStorageManager", "getDirectory", 0, TRUE),
+     WebG("WebStylePropertyMapReadOnlyPrototype", SV("size"), "WebStylePropertyMapReadOnly", "get size", "", TRUE),
+     WebM("WebStylePropertyMapReadOnlyPrototype", SV("get"), "WebStylePropertyMapReadOnly", "get", 1, TRUE),
+     WebM("WebStylePropertyMapReadOnlyPrototype", SV("getAll"), "WebStylePropertyMapReadOnly", "getAll", 1, TRUE),
+     WebM("WebStylePropertyMapReadOnlyPrototype", SV("has"), "WebStylePropertyMapReadOnly", "has", 1, TRUE),
      [t |-> "iterable", o |-> "WebStylePropertyMapReadOnlyPrototype", interface |-> "StylePropertyMapReadOnly", kind |-> "pair", isReadonly |-> FALSE],
      WebM("WebStylePropertyMapPrototype", SV("set"), "WebStylePropertyMap", "set", 1, TRUE),
      WebM("WebStylePropertyMapPrototype", SV("append"), "WebStylePropertyMap", "append", 1, TRUE),
@@ -6292,6 +7483,18 @@ WebRealmMembers ==
      WebM("WebStyleSheetListPrototype", SV("item"), "WebStyleSheetList", "item", 1, TRUE),
      [t |-> "iterable", o |-> "WebStyleSheetListPrototype", interface |-> "StyleSheetList", kind |-> "indexed", isReadonly |-> TRUE],
      WebG("WebSubmitEventPrototype", SV("submitter"), "WebSubmitEvent", "get submitter", "", TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("encrypt"), "WebSubtleCrypto", "encrypt", 3, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("decrypt"), "WebSubtleCrypto", "decrypt", 3, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("sign"), "WebSubtleCrypto", "sign", 3, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("verify"), "WebSubtleCrypto", "verify", 4, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("digest"), "WebSubtleCrypto", "digest", 2, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("generateKey"), "WebSubtleCrypto", "generateKey", 3, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("deriveKey"), "WebSubtleCrypto", "deriveKey", 5, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("deriveBits"), "WebSubtleCrypto", "deriveBits", 2, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("importKey"), "WebSubtleCrypto", "importKey", 5, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("exportKey"), "WebSubtleCrypto", "exportKey", 2, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("wrapKey"), "WebSubtleCrypto", "wrapKey", 4, TRUE),
+     WebM("WebSubtleCryptoPrototype", SV("unwrapKey"), "WebSubtleCrypto", "unwrapKey", 7, TRUE),
      WebM("WebTaskControllerPrototype", SV("setPriority"), "WebTaskController", "setPriority", 1, TRUE),
      WebG("WebTaskPriorityChangeEventPrototype", SV("previousPriority"), "WebTaskPriorityChangeEvent", "get previousPriority", "", TRUE),
      WebG("WebTaskSignalPrototype", SV("priority"), "WebTaskSignal", "get priority", "", TRUE),
@@ -6359,6 +7562,18 @@ WebRealmMembers ==
      WebG("WebToggleEventPrototype", SV("oldState"), "WebToggleEvent", "get oldState", "", TRUE),
      WebG("WebToggleEventPrototype", SV("newState"), "WebToggleEvent", "get newState", "", TRUE),
      WebG("WebToggleEventPrototype", SV("source"), "WebToggleEvent", "get source", "", TRUE),
+     WebG("WebTouchPrototype", SV("identifier"), "WebTouch", "get identifier", "", TRUE),
+     WebG("WebTouchPrototype", SV("target"), "WebTouch", "get target", "", TRUE),
+     WebG("WebTouchPrototype", SV("screenX"), "WebTouch", "get screenX", "", TRUE),
+     WebG("WebTouchPrototype", SV("screenY"), "WebTouch", "get screenY", "", TRUE),
+     WebG("WebTouchPrototype", SV("clientX"), "WebTouch", "get clientX", "", TRUE),
+     WebG("WebTouchPrototype", SV("clientY"), "WebTouch", "get clientY", "", TRUE),
+     WebG("WebTouchPrototype", SV("pageX"), "WebTouch", "get pageX", "", TRUE),
+     WebG("WebTouchPrototype", SV("pageY"), "WebTouch", "get pageY", "", TRUE),
+     WebG("WebTouchPrototype", SV("radiusX"), "WebTouch", "get radiusX", "", TRUE),
+     WebG("WebTouchPrototype", SV("radiusY"), "WebTouch", "get radiusY", "", TRUE),
+     WebG("WebTouchPrototype", SV("rotationAngle"), "WebTouch", "get rotationAngle", "", TRUE),
+     WebG("WebTouchPrototype", SV("force"), "WebTouch", "get force", "", TRUE),
      WebG("WebTouchEventPrototype", SV("touches"), "WebTouchEvent", "get touches", "", TRUE),
      WebG("WebTouchEventPrototype", SV("targetTouches"), "WebTouchEvent", "get targetTouches", "", TRUE),
      WebG("WebTouchEventPrototype", SV("changedTouches"), "WebTouchEvent", "get changedTouches", "", TRUE),
@@ -6366,6 +7581,9 @@ WebRealmMembers ==
      WebG("WebTouchEventPrototype", SV("metaKey"), "WebTouchEvent", "get metaKey", "", TRUE),
      WebG("WebTouchEventPrototype", SV("ctrlKey"), "WebTouchEvent", "get ctrlKey", "", TRUE),
      WebG("WebTouchEventPrototype", SV("shiftKey"), "WebTouchEvent", "get shiftKey", "", TRUE),
+     WebG("WebTouchListPrototype", SV("length"), "WebTouchList", "get length", "", TRUE),
+     WebM("WebTouchListPrototype", SV("item"), "WebTouchList", "item", 1, TRUE),
+     [t |-> "iterable", o |-> "WebTouchListPrototype", interface |-> "TouchList", kind |-> "indexed", isReadonly |-> TRUE],
      WebG("WebTrackEventPrototype", SV("track"), "WebTrackEvent", "get track", "", TRUE),
      WebG("WebTransformStreamPrototype", SV("readable"), "WebTransformStream", "get readable", "", TRUE),
      WebG("WebTransformStreamPrototype", SV("writable"), "WebTransformStream", "get writable", "", TRUE),
@@ -6405,6 +7623,17 @@ WebRealmMembers ==
      WebM("WebURL", SV("canParse"), "WebURL", "static canParse", 1, TRUE),
      WebM("WebURL", SV("createObjectURL"), "WebURL", "static createObjectURL", 1, TRUE),
      WebM("WebURL", SV("revokeObjectURL"), "WebURL", "static revokeObjectURL", 1, TRUE),
+     WebG("WebURLPatternPrototype", SV("protocol"), "WebURLPattern", "get protocol", "", TRUE),
+     WebG("WebURLPatternPrototype", SV("username"), "WebURLPattern", "get username", "", TRUE),
+     WebG("WebURLPatternPrototype", SV("password"), "WebURLPattern", "get password", "", TRUE),
+     WebG("WebURLPatternPrototype", SV("hostname"), "WebURLPattern", "get hostname", "", TRUE),
+     WebG("WebURLPatternPrototype", SV("port"), "WebURLPattern", "get port", "", TRUE),
+     WebG("WebURLPatternPrototype", SV("pathname"), "WebURLPattern", "get pathname", "", TRUE),
+     WebG("WebURLPatternPrototype", SV("search"), "WebURLPattern", "get search", "", TRUE),
+     WebG("WebURLPatternPrototype", SV("hash"), "WebURLPattern", "get hash", "", TRUE),
+     WebG("WebURLPatternPrototype", SV("hasRegExpGroups"), "WebURLPattern", "get hasRegExpGroups", "", TRUE),
+     WebM("WebURLPatternPrototype", SV("test"), "WebURLPattern", "test", 0, TRUE),
+     WebM("WebURLPatternPrototype", SV("exec"), "WebURLPattern", "exec", 0, TRUE),
      WebG("WebURLSearchParamsPrototype", SV("size"), "WebURLSearchParams", "get size", "", TRUE),
      WebM("WebURLSearchParamsPrototype", SV("append"), "WebURLSearchParams", "append", 2, TRUE),
      WebM("WebURLSearchParamsPrototype", SV("delete"), "WebURLSearchParams", "delete", 1, TRUE),
@@ -6428,6 +7657,14 @@ WebRealmMembers ==
      WebG("WebVTTCuePrototype", SV("align"), "WebVTTCue", "get align", "set align", TRUE),
      WebG("WebVTTCuePrototype", SV("text"), "WebVTTCue", "get text", "set text", TRUE),
      WebM("WebVTTCuePrototype", SV("getCueAsHTML"), "WebVTTCue", "getCueAsHTML", 0, TRUE),
+     WebG("WebVTTRegionPrototype", SV("id"), "WebVTTRegion", "get id", "set id", TRUE),
+     WebG("WebVTTRegionPrototype", SV("width"), "WebVTTRegion", "get width", "set width", TRUE),
+     WebG("WebVTTRegionPrototype", SV("lines"), "WebVTTRegion", "get lines", "set lines", TRUE),
+     WebG("WebVTTRegionPrototype", SV("regionAnchorX"), "WebVTTRegion", "get regionAnchorX", "set regionAnchorX", TRUE),
+     WebG("WebVTTRegionPrototype", SV("regionAnchorY"), "WebVTTRegion", "get regionAnchorY", "set regionAnchorY", TRUE),
+     WebG("WebVTTRegionPrototype", SV("viewportAnchorX"), "WebVTTRegion", "get viewportAnchorX", "set viewportAnchorX", TRUE),
+     WebG("WebVTTRegionPrototype", SV("viewportAnchorY"), "WebVTTRegion", "get viewportAnchorY", "set viewportAnchorY", TRUE),
+     WebG("WebVTTRegionPrototype", SV("scroll"), "WebVTTRegion", "get scroll", "set scroll", TRUE),
      WebG("WebValidityStatePrototype", SV("valueMissing"), "WebValidityState", "get valueMissing", "", TRUE),
      WebG("WebValidityStatePrototype", SV("typeMismatch"), "WebValidityState", "get typeMismatch", "", TRUE),
      WebG("WebValidityStatePrototype", SV("patternMismatch"), "WebValidityState", "get patternMismatch", "", TRUE),
@@ -6439,6 +7676,11 @@ WebRealmMembers ==
      WebG("WebValidityStatePrototype", SV("badInput"), "WebValidityState", "get badInput", "", TRUE),
      WebG("WebValidityStatePrototype", SV("customError"), "WebValidityState", "get customError", "", TRUE),
      WebG("WebValidityStatePrototype", SV("valid"), "WebValidityState", "get valid", "", TRUE),
+     WebG("WebVideoColorSpacePrototype", SV("primaries"), "WebVideoColorSpace", "get primaries", "", TRUE),
+     WebG("WebVideoColorSpacePrototype", SV("transfer"), "WebVideoColorSpace", "get transfer", "", TRUE),
+     WebG("WebVideoColorSpacePrototype", SV("matrix"), "WebVideoColorSpace", "get matrix", "", TRUE),
+     WebG("WebVideoColorSpacePrototype", SV("fullRange"), "WebVideoColorSpace", "get fullRange", "", TRUE),
+     WebM("WebVideoColorSpacePrototype", SV("toJSON"), "WebVideoColorSpace", "toJSON", 0, TRUE),
      WebG("WebVideoDecoderPrototype", SV("state"), "WebVideoDecoder", "get state", "", TRUE),
      WebG("WebVideoDecoderPrototype", SV("decodeQueueSize"), "WebVideoDecoder", "get decodeQueueSize", "", TRUE),
      WebG("WebVideoDecoderPrototype", SV("ondequeue"), "WebVideoDecoder", "get ondequeue", "set ondequeue", TRUE),
@@ -6457,6 +7699,24 @@ WebRealmMembers ==
      WebM("WebVideoEncoderPrototype", SV("reset"), "WebVideoEncoder", "reset", 0, TRUE),
      WebM("WebVideoEncoderPrototype", SV("close"), "WebVideoEncoder", "close", 0, TRUE),
      WebM("WebVideoEncoder", SV("isConfigSupported"), "WebVideoEncoder", "static isConfigSupported", 1, TRUE),
+     WebG("WebVideoFramePrototype", SV("format"), "WebVideoFrame", "get format", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("codedWidth"), "WebVideoFrame", "get codedWidth", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("codedHeight"), "WebVideoFrame", "get codedHeight", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("codedRect"), "WebVideoFrame", "get codedRect", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("visibleRect"), "WebVideoFrame", "get visibleRect", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("displayWidth"), "WebVideoFrame", "get displayWidth", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("displayHeight"), "WebVideoFrame", "get displayHeight", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("duration"), "WebVideoFrame", "get duration", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("timestamp"), "WebVideoFrame", "get timestamp", "", TRUE),
+     WebG("WebVideoFramePrototype", SV("colorSpace"), "WebVideoFrame", "get colorSpace", "", TRUE),
+     WebM("WebVideoFramePrototype", SV("allocationSize"), "WebVideoFrame", "allocationSize", 0, TRUE),
+     WebM("WebVideoFramePrototype", SV("copyTo"), "WebVideoFrame", "copyTo", 1, TRUE),
+     WebM("WebVideoFramePrototype", SV("clone"), "WebVideoFrame", "clone", 0, TRUE),
+     WebM("WebVideoFramePrototype", SV("close"), "WebVideoFrame", "close", 0, TRUE),
+     WebG("WebVideoPlaybackQualityPrototype", SV("creationTime"), "WebVideoPlaybackQuality", "get creationTime", "", TRUE),
+     WebG("WebVideoPlaybackQualityPrototype", SV("droppedVideoFrames"), "WebVideoPlaybackQuality", "get droppedVideoFrames", "", TRUE),
+     WebG("WebVideoPlaybackQualityPrototype", SV("totalVideoFrames"), "WebVideoPlaybackQuality", "get totalVideoFrames", "", TRUE),
+     WebG("WebVideoPlaybackQualityPrototype", SV("corruptedVideoFrames"), "WebVideoPlaybackQuality", "get corruptedVideoFrames", "", TRUE),
      WebG("WebVideoTrackPrototype", SV("id"), "WebVideoTrack", "get id", "", TRUE),
      WebG("WebVideoTrackPrototype", SV("kind"), "WebVideoTrack", "get kind", "", TRUE),
      WebG("WebVideoTrackPrototype", SV("label"), "WebVideoTrack", "get label", "", TRUE),
@@ -6472,6 +7732,11 @@ WebRealmMembers ==
      WebG("WebViewTimelinePrototype", SV("subject"), "WebViewTimeline", "get subject", "", TRUE),
      WebG("WebViewTimelinePrototype", SV("startOffset"), "WebViewTimeline", "get startOffset", "", TRUE),
      WebG("WebViewTimelinePrototype", SV("endOffset"), "WebViewTimeline", "get endOffset", "", TRUE),
+     WebG("WebViewTransitionPrototype", SV("updateCallbackDone"), "WebViewTransition", "get updateCallbackDone", "", TRUE),
+     WebG("WebViewTransitionPrototype", SV("ready"), "WebViewTransition", "get ready", "", TRUE),
+     WebG("WebViewTransitionPrototype", SV("finished"), "WebViewTransition", "get finished", "", TRUE),
+     WebG("WebViewTransitionPrototype", SV("types"), "WebViewTransition", "get types", "", TRUE),
+     WebM("WebViewTransitionPrototype", SV("skipTransition"), "WebViewTransition", "skipTransition", 0, TRUE),
      [t |-> "iterable", o |-> "WebViewTransitionTypeSetPrototype", interface |-> "ViewTransitionTypeSet", kind |-> "setlike", isReadonly |-> FALSE],
      WebG("WebVisibilityStateEntryPrototype", SV("name"), "WebVisibilityStateEntry", "get name", "", TRUE),
      WebG("WebVisibilityStateEntryPrototype", SV("entryType"), "WebVisibilityStateEntry", "get entryType", "", TRUE),
@@ -6486,7 +7751,199 @@ WebRealmMembers ==
      WebG("WebVisualViewportPrototype", SV("scale"), "WebVisualViewport", "get scale", "", TRUE),
      WebG("WebVisualViewportPrototype", SV("onresize"), "WebVisualViewport", "get onresize", "set onresize", TRUE),
      WebG("WebVisualViewportPrototype", SV("onscroll"), "WebVisualViewport", "get onscroll", "set onscroll", TRUE),
+     V("WebWEBGL_color_buffer_float", SV("RGBA32F_EXT"), IntV(34836), FALSE, TRUE, FALSE),
+     V("WebWEBGL_color_buffer_floatPrototype", SV("RGBA32F_EXT"), IntV(34836), FALSE, TRUE, FALSE),
+     V("WebWEBGL_color_buffer_float", SV("FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT"), IntV(33297), FALSE, TRUE, FALSE),
+     V("WebWEBGL_color_buffer_floatPrototype", SV("FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT"), IntV(33297), FALSE, TRUE, FALSE),
+     V("WebWEBGL_color_buffer_float", SV("UNSIGNED_NORMALIZED_EXT"), IntV(35863), FALSE, TRUE, FALSE),
+     V("WebWEBGL_color_buffer_floatPrototype", SV("UNSIGNED_NORMALIZED_EXT"), IntV(35863), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_4x4_KHR"), IntV(37808), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_4x4_KHR"), IntV(37808), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_5x4_KHR"), IntV(37809), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_5x4_KHR"), IntV(37809), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_5x5_KHR"), IntV(37810), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_5x5_KHR"), IntV(37810), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_6x5_KHR"), IntV(37811), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_6x5_KHR"), IntV(37811), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_6x6_KHR"), IntV(37812), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_6x6_KHR"), IntV(37812), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_8x5_KHR"), IntV(37813), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_8x5_KHR"), IntV(37813), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_8x6_KHR"), IntV(37814), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_8x6_KHR"), IntV(37814), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_8x8_KHR"), IntV(37815), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_8x8_KHR"), IntV(37815), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_10x5_KHR"), IntV(37816), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_10x5_KHR"), IntV(37816), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_10x6_KHR"), IntV(37817), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_10x6_KHR"), IntV(37817), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_10x8_KHR"), IntV(37818), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_10x8_KHR"), IntV(37818), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_10x10_KHR"), IntV(37819), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_10x10_KHR"), IntV(37819), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_12x10_KHR"), IntV(37820), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_12x10_KHR"), IntV(37820), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_RGBA_ASTC_12x12_KHR"), IntV(37821), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_RGBA_ASTC_12x12_KHR"), IntV(37821), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR"), IntV(37840), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR"), IntV(37840), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR"), IntV(37841), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR"), IntV(37841), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR"), IntV(37842), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR"), IntV(37842), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_6x5_KHR"), IntV(37843), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_6x5_KHR"), IntV(37843), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR"), IntV(37844), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR"), IntV(37844), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR"), IntV(37845), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR"), IntV(37845), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR"), IntV(37846), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR"), IntV(37846), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR"), IntV(37847), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR"), IntV(37847), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR"), IntV(37848), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR"), IntV(37848), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR"), IntV(37849), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR"), IntV(37849), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR"), IntV(37850), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR"), IntV(37850), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR"), IntV(37851), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR"), IntV(37851), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR"), IntV(37852), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR"), IntV(37852), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astc", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR"), IntV(37853), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_astcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR"), IntV(37853), FALSE, TRUE, FALSE),
+     WebM("WebWEBGL_compressed_texture_astcPrototype", SV("getSupportedProfiles"), "WebWEBGL_compressed_texture_astc", "getSupportedProfiles", 0, TRUE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_R11_EAC"), IntV(37488), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_R11_EAC"), IntV(37488), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_SIGNED_R11_EAC"), IntV(37489), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_SIGNED_R11_EAC"), IntV(37489), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_RG11_EAC"), IntV(37490), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_RG11_EAC"), IntV(37490), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_SIGNED_RG11_EAC"), IntV(37491), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_SIGNED_RG11_EAC"), IntV(37491), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_RGB8_ETC2"), IntV(37492), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_RGB8_ETC2"), IntV(37492), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_SRGB8_ETC2"), IntV(37493), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_SRGB8_ETC2"), IntV(37493), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2"), IntV(37494), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2"), IntV(37494), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2"), IntV(37495), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2"), IntV(37495), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_RGBA8_ETC2_EAC"), IntV(37496), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_RGBA8_ETC2_EAC"), IntV(37496), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc", SV("COMPRESSED_SRGB8_ALPHA8_ETC2_EAC"), IntV(37497), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etcPrototype", SV("COMPRESSED_SRGB8_ALPHA8_ETC2_EAC"), IntV(37497), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc1", SV("COMPRESSED_RGB_ETC1_WEBGL"), IntV(36196), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_etc1Prototype", SV("COMPRESSED_RGB_ETC1_WEBGL"), IntV(36196), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_pvrtc", SV("COMPRESSED_RGB_PVRTC_4BPPV1_IMG"), IntV(35840), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_pvrtcPrototype", SV("COMPRESSED_RGB_PVRTC_4BPPV1_IMG"), IntV(35840), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_pvrtc", SV("COMPRESSED_RGB_PVRTC_2BPPV1_IMG"), IntV(35841), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_pvrtcPrototype", SV("COMPRESSED_RGB_PVRTC_2BPPV1_IMG"), IntV(35841), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_pvrtc", SV("COMPRESSED_RGBA_PVRTC_4BPPV1_IMG"), IntV(35842), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_pvrtcPrototype", SV("COMPRESSED_RGBA_PVRTC_4BPPV1_IMG"), IntV(35842), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_pvrtc", SV("COMPRESSED_RGBA_PVRTC_2BPPV1_IMG"), IntV(35843), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_pvrtcPrototype", SV("COMPRESSED_RGBA_PVRTC_2BPPV1_IMG"), IntV(35843), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc", SV("COMPRESSED_RGB_S3TC_DXT1_EXT"), IntV(33776), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tcPrototype", SV("COMPRESSED_RGB_S3TC_DXT1_EXT"), IntV(33776), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc", SV("COMPRESSED_RGBA_S3TC_DXT1_EXT"), IntV(33777), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tcPrototype", SV("COMPRESSED_RGBA_S3TC_DXT1_EXT"), IntV(33777), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc", SV("COMPRESSED_RGBA_S3TC_DXT3_EXT"), IntV(33778), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tcPrototype", SV("COMPRESSED_RGBA_S3TC_DXT3_EXT"), IntV(33778), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc", SV("COMPRESSED_RGBA_S3TC_DXT5_EXT"), IntV(33779), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tcPrototype", SV("COMPRESSED_RGBA_S3TC_DXT5_EXT"), IntV(33779), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc_srgb", SV("COMPRESSED_SRGB_S3TC_DXT1_EXT"), IntV(35916), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc_srgbPrototype", SV("COMPRESSED_SRGB_S3TC_DXT1_EXT"), IntV(35916), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc_srgb", SV("COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT"), IntV(35917), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc_srgbPrototype", SV("COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT"), IntV(35917), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc_srgb", SV("COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT"), IntV(35918), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc_srgbPrototype", SV("COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT"), IntV(35918), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc_srgb", SV("COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT"), IntV(35919), FALSE, TRUE, FALSE),
+     V("WebWEBGL_compressed_texture_s3tc_srgbPrototype", SV("COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT"), IntV(35919), FALSE, TRUE, FALSE),
+     V("WebWEBGL_debug_renderer_info", SV("UNMASKED_VENDOR_WEBGL"), IntV(37445), FALSE, TRUE, FALSE),
+     V("WebWEBGL_debug_renderer_infoPrototype", SV("UNMASKED_VENDOR_WEBGL"), IntV(37445), FALSE, TRUE, FALSE),
+     V("WebWEBGL_debug_renderer_info", SV("UNMASKED_RENDERER_WEBGL"), IntV(37446), FALSE, TRUE, FALSE),
+     V("WebWEBGL_debug_renderer_infoPrototype", SV("UNMASKED_RENDERER_WEBGL"), IntV(37446), FALSE, TRUE, FALSE),
+     WebM("WebWEBGL_debug_shadersPrototype", SV("getTranslatedShaderSource"), "WebWEBGL_debug_shaders", "getTranslatedShaderSource", 1, TRUE),
+     V("WebWEBGL_depth_texture", SV("UNSIGNED_INT_24_8_WEBGL"), IntV(34042), FALSE, TRUE, FALSE),
+     V("WebWEBGL_depth_texturePrototype", SV("UNSIGNED_INT_24_8_WEBGL"), IntV(34042), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT0_WEBGL"), IntV(36064), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT0_WEBGL"), IntV(36064), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT1_WEBGL"), IntV(36065), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT1_WEBGL"), IntV(36065), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT2_WEBGL"), IntV(36066), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT2_WEBGL"), IntV(36066), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT3_WEBGL"), IntV(36067), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT3_WEBGL"), IntV(36067), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT4_WEBGL"), IntV(36068), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT4_WEBGL"), IntV(36068), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT5_WEBGL"), IntV(36069), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT5_WEBGL"), IntV(36069), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT6_WEBGL"), IntV(36070), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT6_WEBGL"), IntV(36070), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT7_WEBGL"), IntV(36071), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT7_WEBGL"), IntV(36071), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT8_WEBGL"), IntV(36072), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT8_WEBGL"), IntV(36072), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT9_WEBGL"), IntV(36073), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT9_WEBGL"), IntV(36073), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT10_WEBGL"), IntV(36074), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT10_WEBGL"), IntV(36074), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT11_WEBGL"), IntV(36075), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT11_WEBGL"), IntV(36075), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT12_WEBGL"), IntV(36076), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT12_WEBGL"), IntV(36076), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT13_WEBGL"), IntV(36077), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT13_WEBGL"), IntV(36077), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT14_WEBGL"), IntV(36078), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT14_WEBGL"), IntV(36078), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("COLOR_ATTACHMENT15_WEBGL"), IntV(36079), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("COLOR_ATTACHMENT15_WEBGL"), IntV(36079), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER0_WEBGL"), IntV(34853), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER0_WEBGL"), IntV(34853), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER1_WEBGL"), IntV(34854), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER1_WEBGL"), IntV(34854), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER2_WEBGL"), IntV(34855), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER2_WEBGL"), IntV(34855), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER3_WEBGL"), IntV(34856), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER3_WEBGL"), IntV(34856), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER4_WEBGL"), IntV(34857), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER4_WEBGL"), IntV(34857), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER5_WEBGL"), IntV(34858), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER5_WEBGL"), IntV(34858), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER6_WEBGL"), IntV(34859), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER6_WEBGL"), IntV(34859), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER7_WEBGL"), IntV(34860), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER7_WEBGL"), IntV(34860), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER8_WEBGL"), IntV(34861), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER8_WEBGL"), IntV(34861), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER9_WEBGL"), IntV(34862), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER9_WEBGL"), IntV(34862), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER10_WEBGL"), IntV(34863), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER10_WEBGL"), IntV(34863), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER11_WEBGL"), IntV(34864), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER11_WEBGL"), IntV(34864), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER12_WEBGL"), IntV(34865), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER12_WEBGL"), IntV(34865), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER13_WEBGL"), IntV(34866), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER13_WEBGL"), IntV(34866), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER14_WEBGL"), IntV(34867), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER14_WEBGL"), IntV(34867), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("DRAW_BUFFER15_WEBGL"), IntV(34868), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("DRAW_BUFFER15_WEBGL"), IntV(34868), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("MAX_COLOR_ATTACHMENTS_WEBGL"), IntV(36063), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("MAX_COLOR_ATTACHMENTS_WEBGL"), IntV(36063), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffers", SV("MAX_DRAW_BUFFERS_WEBGL"), IntV(34852), FALSE, TRUE, FALSE),
+     V("WebWEBGL_draw_buffersPrototype", SV("MAX_DRAW_BUFFERS_WEBGL"), IntV(34852), FALSE, TRUE, FALSE),
+     WebM("WebWEBGL_draw_buffersPrototype", SV("drawBuffersWEBGL"), "WebWEBGL_draw_buffers", "drawBuffersWEBGL", 1, TRUE),
+     WebM("WebWEBGL_lose_contextPrototype", SV("loseContext"), "WebWEBGL_lose_context", "loseContext", 0, TRUE),
+     WebM("WebWEBGL_lose_contextPrototype", SV("restoreContext"), "WebWEBGL_lose_context", "restoreContext", 0, TRUE),
+     WebM("WebWEBGL_multi_drawPrototype", SV("multiDrawArraysWEBGL"), "WebWEBGL_multi_draw", "multiDrawArraysWEBGL", 6, TRUE),
+     WebM("WebWEBGL_multi_drawPrototype", SV("multiDrawElementsWEBGL"), "WebWEBGL_multi_draw", "multiDrawElementsWEBGL", 7, TRUE),
+     WebM("WebWEBGL_multi_drawPrototype", SV("multiDrawArraysInstancedWEBGL"), "WebWEBGL_multi_draw", "multiDrawArraysInstancedWEBGL", 8, TRUE),
+     WebM("WebWEBGL_multi_drawPrototype", SV("multiDrawElementsInstancedWEBGL"), "WebWEBGL_multi_draw", "multiDrawElementsInstancedWEBGL", 9, TRUE),
      [t |-> "iterable", o |-> "WebWGSLLanguageFeaturesPrototype", interface |-> "WGSLLanguageFeatures", kind |-> "setlike", isReadonly |-> TRUE],
+     WebM("WebWakeLockPrototype", SV("request"), "WebWakeLock", "request", 0, TRUE),
      WebG("WebWakeLockSentinelPrototype", SV("released"), "WebWakeLockSentinel", "get released", "", TRUE),
      WebG("WebWakeLockSentinelPrototype", SV("type"), "WebWakeLockSentinel", "get type", "", TRUE),
      WebG("WebWakeLockSentinelPrototype", SV("onrelease"), "WebWakeLockSentinel", "get onrelease", "set onrelease", TRUE),
@@ -7612,12 +9069,237 @@ WebRealmMembers ==
      V("WebWebGL2RenderingContext", SV("MAX_CLIENT_WAIT_TIMEOUT_WEBGL"), IntV(37447), FALSE, TRUE, FALSE),
      V("WebWebGL2RenderingContextPrototype", SV("MAX_CLIENT_WAIT_TIMEOUT_WEBGL"), IntV(37447), FALSE, TRUE, FALSE),
      WebG("WebWebGL2RenderingContextPrototype", SV("canvas"), "WebWebGL2RenderingContext", "get canvas", "", TRUE),
+     WebG("WebWebGL2RenderingContextPrototype", SV("drawingBufferWidth"), "WebWebGL2RenderingContext", "get drawingBufferWidth", "", TRUE),
+     WebG("WebWebGL2RenderingContextPrototype", SV("drawingBufferHeight"), "WebWebGL2RenderingContext", "get drawingBufferHeight", "", TRUE),
+     WebG("WebWebGL2RenderingContextPrototype", SV("drawingBufferColorSpace"), "WebWebGL2RenderingContext", "get drawingBufferColorSpace", "set drawingBufferColorSpace", TRUE),
+     WebG("WebWebGL2RenderingContextPrototype", SV("unpackColorSpace"), "WebWebGL2RenderingContext", "get unpackColorSpace", "set unpackColorSpace", TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getContextAttributes"), "WebWebGL2RenderingContext", "getContextAttributes", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isContextLost"), "WebWebGL2RenderingContext", "isContextLost", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getSupportedExtensions"), "WebWebGL2RenderingContext", "getSupportedExtensions", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getExtension"), "WebWebGL2RenderingContext", "getExtension", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("activeTexture"), "WebWebGL2RenderingContext", "activeTexture", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("attachShader"), "WebWebGL2RenderingContext", "attachShader", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindAttribLocation"), "WebWebGL2RenderingContext", "bindAttribLocation", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindBuffer"), "WebWebGL2RenderingContext", "bindBuffer", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindFramebuffer"), "WebWebGL2RenderingContext", "bindFramebuffer", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindRenderbuffer"), "WebWebGL2RenderingContext", "bindRenderbuffer", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindTexture"), "WebWebGL2RenderingContext", "bindTexture", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("blendColor"), "WebWebGL2RenderingContext", "blendColor", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("blendEquation"), "WebWebGL2RenderingContext", "blendEquation", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("blendEquationSeparate"), "WebWebGL2RenderingContext", "blendEquationSeparate", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("blendFunc"), "WebWebGL2RenderingContext", "blendFunc", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("blendFuncSeparate"), "WebWebGL2RenderingContext", "blendFuncSeparate", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("checkFramebufferStatus"), "WebWebGL2RenderingContext", "checkFramebufferStatus", 1, TRUE),
      WebM("WebWebGL2RenderingContextPrototype", SV("clear"), "WebWebGL2RenderingContext", "clear", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("clearColor"), "WebWebGL2RenderingContext", "clearColor", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("clearDepth"), "WebWebGL2RenderingContext", "clearDepth", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("clearStencil"), "WebWebGL2RenderingContext", "clearStencil", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("colorMask"), "WebWebGL2RenderingContext", "colorMask", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("compileShader"), "WebWebGL2RenderingContext", "compileShader", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("copyTexImage2D"), "WebWebGL2RenderingContext", "copyTexImage2D", 8, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("copyTexSubImage2D"), "WebWebGL2RenderingContext", "copyTexSubImage2D", 8, TRUE),
      WebM("WebWebGL2RenderingContextPrototype", SV("createBuffer"), "WebWebGL2RenderingContext", "createBuffer", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("createFramebuffer"), "WebWebGL2RenderingContext", "createFramebuffer", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("createProgram"), "WebWebGL2RenderingContext", "createProgram", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("createRenderbuffer"), "WebWebGL2RenderingContext", "createRenderbuffer", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("createShader"), "WebWebGL2RenderingContext", "createShader", 1, TRUE),
      WebM("WebWebGL2RenderingContextPrototype", SV("createTexture"), "WebWebGL2RenderingContext", "createTexture", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("cullFace"), "WebWebGL2RenderingContext", "cullFace", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteBuffer"), "WebWebGL2RenderingContext", "deleteBuffer", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteFramebuffer"), "WebWebGL2RenderingContext", "deleteFramebuffer", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteProgram"), "WebWebGL2RenderingContext", "deleteProgram", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteRenderbuffer"), "WebWebGL2RenderingContext", "deleteRenderbuffer", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteShader"), "WebWebGL2RenderingContext", "deleteShader", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteTexture"), "WebWebGL2RenderingContext", "deleteTexture", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("depthFunc"), "WebWebGL2RenderingContext", "depthFunc", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("depthMask"), "WebWebGL2RenderingContext", "depthMask", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("depthRange"), "WebWebGL2RenderingContext", "depthRange", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("detachShader"), "WebWebGL2RenderingContext", "detachShader", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("disable"), "WebWebGL2RenderingContext", "disable", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("disableVertexAttribArray"), "WebWebGL2RenderingContext", "disableVertexAttribArray", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("drawArrays"), "WebWebGL2RenderingContext", "drawArrays", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("drawElements"), "WebWebGL2RenderingContext", "drawElements", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("enable"), "WebWebGL2RenderingContext", "enable", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("enableVertexAttribArray"), "WebWebGL2RenderingContext", "enableVertexAttribArray", 1, TRUE),
      WebM("WebWebGL2RenderingContextPrototype", SV("finish"), "WebWebGL2RenderingContext", "finish", 0, TRUE),
      WebM("WebWebGL2RenderingContextPrototype", SV("flush"), "WebWebGL2RenderingContext", "flush", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("framebufferRenderbuffer"), "WebWebGL2RenderingContext", "framebufferRenderbuffer", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("framebufferTexture2D"), "WebWebGL2RenderingContext", "framebufferTexture2D", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("frontFace"), "WebWebGL2RenderingContext", "frontFace", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("generateMipmap"), "WebWebGL2RenderingContext", "generateMipmap", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getActiveAttrib"), "WebWebGL2RenderingContext", "getActiveAttrib", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getActiveUniform"), "WebWebGL2RenderingContext", "getActiveUniform", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getAttachedShaders"), "WebWebGL2RenderingContext", "getAttachedShaders", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getAttribLocation"), "WebWebGL2RenderingContext", "getAttribLocation", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getBufferParameter"), "WebWebGL2RenderingContext", "getBufferParameter", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getParameter"), "WebWebGL2RenderingContext", "getParameter", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getError"), "WebWebGL2RenderingContext", "getError", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getFramebufferAttachmentParameter"), "WebWebGL2RenderingContext", "getFramebufferAttachmentParameter", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getProgramParameter"), "WebWebGL2RenderingContext", "getProgramParameter", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getProgramInfoLog"), "WebWebGL2RenderingContext", "getProgramInfoLog", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getRenderbufferParameter"), "WebWebGL2RenderingContext", "getRenderbufferParameter", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getShaderParameter"), "WebWebGL2RenderingContext", "getShaderParameter", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getShaderPrecisionFormat"), "WebWebGL2RenderingContext", "getShaderPrecisionFormat", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getShaderInfoLog"), "WebWebGL2RenderingContext", "getShaderInfoLog", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getShaderSource"), "WebWebGL2RenderingContext", "getShaderSource", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getTexParameter"), "WebWebGL2RenderingContext", "getTexParameter", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getUniform"), "WebWebGL2RenderingContext", "getUniform", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getUniformLocation"), "WebWebGL2RenderingContext", "getUniformLocation", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getVertexAttrib"), "WebWebGL2RenderingContext", "getVertexAttrib", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getVertexAttribOffset"), "WebWebGL2RenderingContext", "getVertexAttribOffset", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("hint"), "WebWebGL2RenderingContext", "hint", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isBuffer"), "WebWebGL2RenderingContext", "isBuffer", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isEnabled"), "WebWebGL2RenderingContext", "isEnabled", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isFramebuffer"), "WebWebGL2RenderingContext", "isFramebuffer", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isProgram"), "WebWebGL2RenderingContext", "isProgram", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isRenderbuffer"), "WebWebGL2RenderingContext", "isRenderbuffer", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isShader"), "WebWebGL2RenderingContext", "isShader", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isTexture"), "WebWebGL2RenderingContext", "isTexture", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("lineWidth"), "WebWebGL2RenderingContext", "lineWidth", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("linkProgram"), "WebWebGL2RenderingContext", "linkProgram", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("pixelStorei"), "WebWebGL2RenderingContext", "pixelStorei", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("polygonOffset"), "WebWebGL2RenderingContext", "polygonOffset", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("renderbufferStorage"), "WebWebGL2RenderingContext", "renderbufferStorage", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("sampleCoverage"), "WebWebGL2RenderingContext", "sampleCoverage", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("scissor"), "WebWebGL2RenderingContext", "scissor", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("shaderSource"), "WebWebGL2RenderingContext", "shaderSource", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("stencilFunc"), "WebWebGL2RenderingContext", "stencilFunc", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("stencilFuncSeparate"), "WebWebGL2RenderingContext", "stencilFuncSeparate", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("stencilMask"), "WebWebGL2RenderingContext", "stencilMask", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("stencilMaskSeparate"), "WebWebGL2RenderingContext", "stencilMaskSeparate", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("stencilOp"), "WebWebGL2RenderingContext", "stencilOp", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("stencilOpSeparate"), "WebWebGL2RenderingContext", "stencilOpSeparate", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("texParameterf"), "WebWebGL2RenderingContext", "texParameterf", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("texParameteri"), "WebWebGL2RenderingContext", "texParameteri", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform1f"), "WebWebGL2RenderingContext", "uniform1f", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform2f"), "WebWebGL2RenderingContext", "uniform2f", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform3f"), "WebWebGL2RenderingContext", "uniform3f", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform4f"), "WebWebGL2RenderingContext", "uniform4f", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform1i"), "WebWebGL2RenderingContext", "uniform1i", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform2i"), "WebWebGL2RenderingContext", "uniform2i", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform3i"), "WebWebGL2RenderingContext", "uniform3i", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform4i"), "WebWebGL2RenderingContext", "uniform4i", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("useProgram"), "WebWebGL2RenderingContext", "useProgram", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("validateProgram"), "WebWebGL2RenderingContext", "validateProgram", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttrib1f"), "WebWebGL2RenderingContext", "vertexAttrib1f", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttrib2f"), "WebWebGL2RenderingContext", "vertexAttrib2f", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttrib3f"), "WebWebGL2RenderingContext", "vertexAttrib3f", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttrib4f"), "WebWebGL2RenderingContext", "vertexAttrib4f", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttrib1fv"), "WebWebGL2RenderingContext", "vertexAttrib1fv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttrib2fv"), "WebWebGL2RenderingContext", "vertexAttrib2fv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttrib3fv"), "WebWebGL2RenderingContext", "vertexAttrib3fv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttrib4fv"), "WebWebGL2RenderingContext", "vertexAttrib4fv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttribPointer"), "WebWebGL2RenderingContext", "vertexAttribPointer", 6, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("viewport"), "WebWebGL2RenderingContext", "viewport", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("copyBufferSubData"), "WebWebGL2RenderingContext", "copyBufferSubData", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getBufferSubData"), "WebWebGL2RenderingContext", "getBufferSubData", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("blitFramebuffer"), "WebWebGL2RenderingContext", "blitFramebuffer", 10, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("framebufferTextureLayer"), "WebWebGL2RenderingContext", "framebufferTextureLayer", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("invalidateFramebuffer"), "WebWebGL2RenderingContext", "invalidateFramebuffer", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("invalidateSubFramebuffer"), "WebWebGL2RenderingContext", "invalidateSubFramebuffer", 6, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("readBuffer"), "WebWebGL2RenderingContext", "readBuffer", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getInternalformatParameter"), "WebWebGL2RenderingContext", "getInternalformatParameter", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("renderbufferStorageMultisample"), "WebWebGL2RenderingContext", "renderbufferStorageMultisample", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("texStorage2D"), "WebWebGL2RenderingContext", "texStorage2D", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("texStorage3D"), "WebWebGL2RenderingContext", "texStorage3D", 6, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("texImage3D"), "WebWebGL2RenderingContext", "texImage3D", 10, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("texSubImage3D"), "WebWebGL2RenderingContext", "texSubImage3D", 11, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("copyTexSubImage3D"), "WebWebGL2RenderingContext", "copyTexSubImage3D", 9, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("compressedTexImage3D"), "WebWebGL2RenderingContext", "compressedTexImage3D", 8, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("compressedTexSubImage3D"), "WebWebGL2RenderingContext", "compressedTexSubImage3D", 10, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getFragDataLocation"), "WebWebGL2RenderingContext", "getFragDataLocation", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform1ui"), "WebWebGL2RenderingContext", "uniform1ui", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform2ui"), "WebWebGL2RenderingContext", "uniform2ui", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform3ui"), "WebWebGL2RenderingContext", "uniform3ui", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform4ui"), "WebWebGL2RenderingContext", "uniform4ui", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform1uiv"), "WebWebGL2RenderingContext", "uniform1uiv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform2uiv"), "WebWebGL2RenderingContext", "uniform2uiv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform3uiv"), "WebWebGL2RenderingContext", "uniform3uiv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform4uiv"), "WebWebGL2RenderingContext", "uniform4uiv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix3x2fv"), "WebWebGL2RenderingContext", "uniformMatrix3x2fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix4x2fv"), "WebWebGL2RenderingContext", "uniformMatrix4x2fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix2x3fv"), "WebWebGL2RenderingContext", "uniformMatrix2x3fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix4x3fv"), "WebWebGL2RenderingContext", "uniformMatrix4x3fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix2x4fv"), "WebWebGL2RenderingContext", "uniformMatrix2x4fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix3x4fv"), "WebWebGL2RenderingContext", "uniformMatrix3x4fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttribI4i"), "WebWebGL2RenderingContext", "vertexAttribI4i", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttribI4iv"), "WebWebGL2RenderingContext", "vertexAttribI4iv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttribI4ui"), "WebWebGL2RenderingContext", "vertexAttribI4ui", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttribI4uiv"), "WebWebGL2RenderingContext", "vertexAttribI4uiv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttribIPointer"), "WebWebGL2RenderingContext", "vertexAttribIPointer", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("vertexAttribDivisor"), "WebWebGL2RenderingContext", "vertexAttribDivisor", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("drawArraysInstanced"), "WebWebGL2RenderingContext", "drawArraysInstanced", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("drawElementsInstanced"), "WebWebGL2RenderingContext", "drawElementsInstanced", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("drawRangeElements"), "WebWebGL2RenderingContext", "drawRangeElements", 6, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("drawBuffers"), "WebWebGL2RenderingContext", "drawBuffers", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("clearBufferfv"), "WebWebGL2RenderingContext", "clearBufferfv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("clearBufferiv"), "WebWebGL2RenderingContext", "clearBufferiv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("clearBufferuiv"), "WebWebGL2RenderingContext", "clearBufferuiv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("clearBufferfi"), "WebWebGL2RenderingContext", "clearBufferfi", 4, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("createQuery"), "WebWebGL2RenderingContext", "createQuery", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteQuery"), "WebWebGL2RenderingContext", "deleteQuery", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isQuery"), "WebWebGL2RenderingContext", "isQuery", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("beginQuery"), "WebWebGL2RenderingContext", "beginQuery", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("endQuery"), "WebWebGL2RenderingContext", "endQuery", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getQuery"), "WebWebGL2RenderingContext", "getQuery", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getQueryParameter"), "WebWebGL2RenderingContext", "getQueryParameter", 2, TRUE),
      WebM("WebWebGL2RenderingContextPrototype", SV("createSampler"), "WebWebGL2RenderingContext", "createSampler", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteSampler"), "WebWebGL2RenderingContext", "deleteSampler", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isSampler"), "WebWebGL2RenderingContext", "isSampler", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindSampler"), "WebWebGL2RenderingContext", "bindSampler", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("samplerParameteri"), "WebWebGL2RenderingContext", "samplerParameteri", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("samplerParameterf"), "WebWebGL2RenderingContext", "samplerParameterf", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getSamplerParameter"), "WebWebGL2RenderingContext", "getSamplerParameter", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("fenceSync"), "WebWebGL2RenderingContext", "fenceSync", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isSync"), "WebWebGL2RenderingContext", "isSync", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteSync"), "WebWebGL2RenderingContext", "deleteSync", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("clientWaitSync"), "WebWebGL2RenderingContext", "clientWaitSync", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("waitSync"), "WebWebGL2RenderingContext", "waitSync", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getSyncParameter"), "WebWebGL2RenderingContext", "getSyncParameter", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("createTransformFeedback"), "WebWebGL2RenderingContext", "createTransformFeedback", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteTransformFeedback"), "WebWebGL2RenderingContext", "deleteTransformFeedback", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isTransformFeedback"), "WebWebGL2RenderingContext", "isTransformFeedback", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindTransformFeedback"), "WebWebGL2RenderingContext", "bindTransformFeedback", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("beginTransformFeedback"), "WebWebGL2RenderingContext", "beginTransformFeedback", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("endTransformFeedback"), "WebWebGL2RenderingContext", "endTransformFeedback", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("transformFeedbackVaryings"), "WebWebGL2RenderingContext", "transformFeedbackVaryings", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getTransformFeedbackVarying"), "WebWebGL2RenderingContext", "getTransformFeedbackVarying", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("pauseTransformFeedback"), "WebWebGL2RenderingContext", "pauseTransformFeedback", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("resumeTransformFeedback"), "WebWebGL2RenderingContext", "resumeTransformFeedback", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindBufferBase"), "WebWebGL2RenderingContext", "bindBufferBase", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindBufferRange"), "WebWebGL2RenderingContext", "bindBufferRange", 5, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getIndexedParameter"), "WebWebGL2RenderingContext", "getIndexedParameter", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getUniformIndices"), "WebWebGL2RenderingContext", "getUniformIndices", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getActiveUniforms"), "WebWebGL2RenderingContext", "getActiveUniforms", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getUniformBlockIndex"), "WebWebGL2RenderingContext", "getUniformBlockIndex", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getActiveUniformBlockParameter"), "WebWebGL2RenderingContext", "getActiveUniformBlockParameter", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("getActiveUniformBlockName"), "WebWebGL2RenderingContext", "getActiveUniformBlockName", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformBlockBinding"), "WebWebGL2RenderingContext", "uniformBlockBinding", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("createVertexArray"), "WebWebGL2RenderingContext", "createVertexArray", 0, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("deleteVertexArray"), "WebWebGL2RenderingContext", "deleteVertexArray", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("isVertexArray"), "WebWebGL2RenderingContext", "isVertexArray", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bindVertexArray"), "WebWebGL2RenderingContext", "bindVertexArray", 1, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bufferData"), "WebWebGL2RenderingContext", "bufferData", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("bufferSubData"), "WebWebGL2RenderingContext", "bufferSubData", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("texImage2D"), "WebWebGL2RenderingContext", "texImage2D", 6, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("texSubImage2D"), "WebWebGL2RenderingContext", "texSubImage2D", 7, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("compressedTexImage2D"), "WebWebGL2RenderingContext", "compressedTexImage2D", 7, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("compressedTexSubImage2D"), "WebWebGL2RenderingContext", "compressedTexSubImage2D", 8, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform1fv"), "WebWebGL2RenderingContext", "uniform1fv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform2fv"), "WebWebGL2RenderingContext", "uniform2fv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform3fv"), "WebWebGL2RenderingContext", "uniform3fv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform4fv"), "WebWebGL2RenderingContext", "uniform4fv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform1iv"), "WebWebGL2RenderingContext", "uniform1iv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform2iv"), "WebWebGL2RenderingContext", "uniform2iv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform3iv"), "WebWebGL2RenderingContext", "uniform3iv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniform4iv"), "WebWebGL2RenderingContext", "uniform4iv", 2, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix2fv"), "WebWebGL2RenderingContext", "uniformMatrix2fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix3fv"), "WebWebGL2RenderingContext", "uniformMatrix3fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("uniformMatrix4fv"), "WebWebGL2RenderingContext", "uniformMatrix4fv", 3, TRUE),
+     WebM("WebWebGL2RenderingContextPrototype", SV("readPixels"), "WebWebGL2RenderingContext", "readPixels", 7, TRUE),
+     WebG("WebWebGLActiveInfoPrototype", SV("size"), "WebWebGLActiveInfo", "get size", "", TRUE),
+     WebG("WebWebGLActiveInfoPrototype", SV("type"), "WebWebGLActiveInfo", "get type", "", TRUE),
+     WebG("WebWebGLActiveInfoPrototype", SV("name"), "WebWebGLActiveInfo", "get name", "", TRUE),
      WebG("WebWebGLContextEventPrototype", SV("statusMessage"), "WebWebGLContextEvent", "get statusMessage", "", TRUE),
      V("WebWebGLRenderingContext", SV("DEPTH_BUFFER_BIT"), IntV(256), FALSE, TRUE, FALSE),
      V("WebWebGLRenderingContextPrototype", SV("DEPTH_BUFFER_BIT"), IntV(256), FALSE, TRUE, FALSE),
@@ -8214,11 +9896,149 @@ WebRealmMembers ==
      V("WebWebGLRenderingContext", SV("BROWSER_DEFAULT_WEBGL"), IntV(37444), FALSE, TRUE, FALSE),
      V("WebWebGLRenderingContextPrototype", SV("BROWSER_DEFAULT_WEBGL"), IntV(37444), FALSE, TRUE, FALSE),
      WebG("WebWebGLRenderingContextPrototype", SV("canvas"), "WebWebGLRenderingContext", "get canvas", "", TRUE),
+     WebG("WebWebGLRenderingContextPrototype", SV("drawingBufferWidth"), "WebWebGLRenderingContext", "get drawingBufferWidth", "", TRUE),
+     WebG("WebWebGLRenderingContextPrototype", SV("drawingBufferHeight"), "WebWebGLRenderingContext", "get drawingBufferHeight", "", TRUE),
+     WebG("WebWebGLRenderingContextPrototype", SV("drawingBufferColorSpace"), "WebWebGLRenderingContext", "get drawingBufferColorSpace", "set drawingBufferColorSpace", TRUE),
+     WebG("WebWebGLRenderingContextPrototype", SV("unpackColorSpace"), "WebWebGLRenderingContext", "get unpackColorSpace", "set unpackColorSpace", TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getContextAttributes"), "WebWebGLRenderingContext", "getContextAttributes", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("isContextLost"), "WebWebGLRenderingContext", "isContextLost", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getSupportedExtensions"), "WebWebGLRenderingContext", "getSupportedExtensions", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getExtension"), "WebWebGLRenderingContext", "getExtension", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("activeTexture"), "WebWebGLRenderingContext", "activeTexture", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("attachShader"), "WebWebGLRenderingContext", "attachShader", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("bindAttribLocation"), "WebWebGLRenderingContext", "bindAttribLocation", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("bindBuffer"), "WebWebGLRenderingContext", "bindBuffer", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("bindFramebuffer"), "WebWebGLRenderingContext", "bindFramebuffer", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("bindRenderbuffer"), "WebWebGLRenderingContext", "bindRenderbuffer", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("bindTexture"), "WebWebGLRenderingContext", "bindTexture", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("blendColor"), "WebWebGLRenderingContext", "blendColor", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("blendEquation"), "WebWebGLRenderingContext", "blendEquation", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("blendEquationSeparate"), "WebWebGLRenderingContext", "blendEquationSeparate", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("blendFunc"), "WebWebGLRenderingContext", "blendFunc", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("blendFuncSeparate"), "WebWebGLRenderingContext", "blendFuncSeparate", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("checkFramebufferStatus"), "WebWebGLRenderingContext", "checkFramebufferStatus", 1, TRUE),
      WebM("WebWebGLRenderingContextPrototype", SV("clear"), "WebWebGLRenderingContext", "clear", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("clearColor"), "WebWebGLRenderingContext", "clearColor", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("clearDepth"), "WebWebGLRenderingContext", "clearDepth", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("clearStencil"), "WebWebGLRenderingContext", "clearStencil", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("colorMask"), "WebWebGLRenderingContext", "colorMask", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("compileShader"), "WebWebGLRenderingContext", "compileShader", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("copyTexImage2D"), "WebWebGLRenderingContext", "copyTexImage2D", 8, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("copyTexSubImage2D"), "WebWebGLRenderingContext", "copyTexSubImage2D", 8, TRUE),
      WebM("WebWebGLRenderingContextPrototype", SV("createBuffer"), "WebWebGLRenderingContext", "createBuffer", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("createFramebuffer"), "WebWebGLRenderingContext", "createFramebuffer", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("createProgram"), "WebWebGLRenderingContext", "createProgram", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("createRenderbuffer"), "WebWebGLRenderingContext", "createRenderbuffer", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("createShader"), "WebWebGLRenderingContext", "createShader", 1, TRUE),
      WebM("WebWebGLRenderingContextPrototype", SV("createTexture"), "WebWebGLRenderingContext", "createTexture", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("cullFace"), "WebWebGLRenderingContext", "cullFace", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("deleteBuffer"), "WebWebGLRenderingContext", "deleteBuffer", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("deleteFramebuffer"), "WebWebGLRenderingContext", "deleteFramebuffer", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("deleteProgram"), "WebWebGLRenderingContext", "deleteProgram", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("deleteRenderbuffer"), "WebWebGLRenderingContext", "deleteRenderbuffer", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("deleteShader"), "WebWebGLRenderingContext", "deleteShader", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("deleteTexture"), "WebWebGLRenderingContext", "deleteTexture", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("depthFunc"), "WebWebGLRenderingContext", "depthFunc", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("depthMask"), "WebWebGLRenderingContext", "depthMask", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("depthRange"), "WebWebGLRenderingContext", "depthRange", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("detachShader"), "WebWebGLRenderingContext", "detachShader", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("disable"), "WebWebGLRenderingContext", "disable", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("disableVertexAttribArray"), "WebWebGLRenderingContext", "disableVertexAttribArray", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("drawArrays"), "WebWebGLRenderingContext", "drawArrays", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("drawElements"), "WebWebGLRenderingContext", "drawElements", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("enable"), "WebWebGLRenderingContext", "enable", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("enableVertexAttribArray"), "WebWebGLRenderingContext", "enableVertexAttribArray", 1, TRUE),
      WebM("WebWebGLRenderingContextPrototype", SV("finish"), "WebWebGLRenderingContext", "finish", 0, TRUE),
      WebM("WebWebGLRenderingContextPrototype", SV("flush"), "WebWebGLRenderingContext", "flush", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("framebufferRenderbuffer"), "WebWebGLRenderingContext", "framebufferRenderbuffer", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("framebufferTexture2D"), "WebWebGLRenderingContext", "framebufferTexture2D", 5, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("frontFace"), "WebWebGLRenderingContext", "frontFace", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("generateMipmap"), "WebWebGLRenderingContext", "generateMipmap", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getActiveAttrib"), "WebWebGLRenderingContext", "getActiveAttrib", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getActiveUniform"), "WebWebGLRenderingContext", "getActiveUniform", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getAttachedShaders"), "WebWebGLRenderingContext", "getAttachedShaders", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getAttribLocation"), "WebWebGLRenderingContext", "getAttribLocation", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getBufferParameter"), "WebWebGLRenderingContext", "getBufferParameter", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getParameter"), "WebWebGLRenderingContext", "getParameter", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getError"), "WebWebGLRenderingContext", "getError", 0, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getFramebufferAttachmentParameter"), "WebWebGLRenderingContext", "getFramebufferAttachmentParameter", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getProgramParameter"), "WebWebGLRenderingContext", "getProgramParameter", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getProgramInfoLog"), "WebWebGLRenderingContext", "getProgramInfoLog", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getRenderbufferParameter"), "WebWebGLRenderingContext", "getRenderbufferParameter", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getShaderParameter"), "WebWebGLRenderingContext", "getShaderParameter", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getShaderPrecisionFormat"), "WebWebGLRenderingContext", "getShaderPrecisionFormat", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getShaderInfoLog"), "WebWebGLRenderingContext", "getShaderInfoLog", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getShaderSource"), "WebWebGLRenderingContext", "getShaderSource", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getTexParameter"), "WebWebGLRenderingContext", "getTexParameter", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getUniform"), "WebWebGLRenderingContext", "getUniform", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getUniformLocation"), "WebWebGLRenderingContext", "getUniformLocation", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getVertexAttrib"), "WebWebGLRenderingContext", "getVertexAttrib", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("getVertexAttribOffset"), "WebWebGLRenderingContext", "getVertexAttribOffset", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("hint"), "WebWebGLRenderingContext", "hint", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("isBuffer"), "WebWebGLRenderingContext", "isBuffer", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("isEnabled"), "WebWebGLRenderingContext", "isEnabled", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("isFramebuffer"), "WebWebGLRenderingContext", "isFramebuffer", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("isProgram"), "WebWebGLRenderingContext", "isProgram", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("isRenderbuffer"), "WebWebGLRenderingContext", "isRenderbuffer", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("isShader"), "WebWebGLRenderingContext", "isShader", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("isTexture"), "WebWebGLRenderingContext", "isTexture", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("lineWidth"), "WebWebGLRenderingContext", "lineWidth", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("linkProgram"), "WebWebGLRenderingContext", "linkProgram", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("pixelStorei"), "WebWebGLRenderingContext", "pixelStorei", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("polygonOffset"), "WebWebGLRenderingContext", "polygonOffset", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("renderbufferStorage"), "WebWebGLRenderingContext", "renderbufferStorage", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("sampleCoverage"), "WebWebGLRenderingContext", "sampleCoverage", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("scissor"), "WebWebGLRenderingContext", "scissor", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("shaderSource"), "WebWebGLRenderingContext", "shaderSource", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("stencilFunc"), "WebWebGLRenderingContext", "stencilFunc", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("stencilFuncSeparate"), "WebWebGLRenderingContext", "stencilFuncSeparate", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("stencilMask"), "WebWebGLRenderingContext", "stencilMask", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("stencilMaskSeparate"), "WebWebGLRenderingContext", "stencilMaskSeparate", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("stencilOp"), "WebWebGLRenderingContext", "stencilOp", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("stencilOpSeparate"), "WebWebGLRenderingContext", "stencilOpSeparate", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("texParameterf"), "WebWebGLRenderingContext", "texParameterf", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("texParameteri"), "WebWebGLRenderingContext", "texParameteri", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform1f"), "WebWebGLRenderingContext", "uniform1f", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform2f"), "WebWebGLRenderingContext", "uniform2f", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform3f"), "WebWebGLRenderingContext", "uniform3f", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform4f"), "WebWebGLRenderingContext", "uniform4f", 5, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform1i"), "WebWebGLRenderingContext", "uniform1i", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform2i"), "WebWebGLRenderingContext", "uniform2i", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform3i"), "WebWebGLRenderingContext", "uniform3i", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform4i"), "WebWebGLRenderingContext", "uniform4i", 5, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("useProgram"), "WebWebGLRenderingContext", "useProgram", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("validateProgram"), "WebWebGLRenderingContext", "validateProgram", 1, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttrib1f"), "WebWebGLRenderingContext", "vertexAttrib1f", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttrib2f"), "WebWebGLRenderingContext", "vertexAttrib2f", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttrib3f"), "WebWebGLRenderingContext", "vertexAttrib3f", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttrib4f"), "WebWebGLRenderingContext", "vertexAttrib4f", 5, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttrib1fv"), "WebWebGLRenderingContext", "vertexAttrib1fv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttrib2fv"), "WebWebGLRenderingContext", "vertexAttrib2fv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttrib3fv"), "WebWebGLRenderingContext", "vertexAttrib3fv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttrib4fv"), "WebWebGLRenderingContext", "vertexAttrib4fv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("vertexAttribPointer"), "WebWebGLRenderingContext", "vertexAttribPointer", 6, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("viewport"), "WebWebGLRenderingContext", "viewport", 4, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("bufferData"), "WebWebGLRenderingContext", "bufferData", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("bufferSubData"), "WebWebGLRenderingContext", "bufferSubData", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("compressedTexImage2D"), "WebWebGLRenderingContext", "compressedTexImage2D", 7, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("compressedTexSubImage2D"), "WebWebGLRenderingContext", "compressedTexSubImage2D", 8, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("readPixels"), "WebWebGLRenderingContext", "readPixels", 7, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("texImage2D"), "WebWebGLRenderingContext", "texImage2D", 6, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("texSubImage2D"), "WebWebGLRenderingContext", "texSubImage2D", 7, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform1fv"), "WebWebGLRenderingContext", "uniform1fv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform2fv"), "WebWebGLRenderingContext", "uniform2fv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform3fv"), "WebWebGLRenderingContext", "uniform3fv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform4fv"), "WebWebGLRenderingContext", "uniform4fv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform1iv"), "WebWebGLRenderingContext", "uniform1iv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform2iv"), "WebWebGLRenderingContext", "uniform2iv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform3iv"), "WebWebGLRenderingContext", "uniform3iv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniform4iv"), "WebWebGLRenderingContext", "uniform4iv", 2, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniformMatrix2fv"), "WebWebGLRenderingContext", "uniformMatrix2fv", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniformMatrix3fv"), "WebWebGLRenderingContext", "uniformMatrix3fv", 3, TRUE),
+     WebM("WebWebGLRenderingContextPrototype", SV("uniformMatrix4fv"), "WebWebGLRenderingContext", "uniformMatrix4fv", 3, TRUE),
+     WebG("WebWebGLShaderPrecisionFormatPrototype", SV("rangeMin"), "WebWebGLShaderPrecisionFormat", "get rangeMin", "", TRUE),
+     WebG("WebWebGLShaderPrecisionFormatPrototype", SV("rangeMax"), "WebWebGLShaderPrecisionFormat", "get rangeMax", "", TRUE),
+     WebG("WebWebGLShaderPrecisionFormatPrototype", SV("precision"), "WebWebGLShaderPrecisionFormat", "get precision", "", TRUE),
      V("WebWebSocket", SV("CONNECTING"), IntV(0), FALSE, TRUE, FALSE),
      V("WebWebSocketPrototype", SV("CONNECTING"), IntV(0), FALSE, TRUE, FALSE),
      V("WebWebSocket", SV("OPEN"), IntV(1), FALSE, TRUE, FALSE),
@@ -8239,6 +10059,20 @@ WebRealmMembers ==
      WebG("WebWebSocketPrototype", SV("binaryType"), "WebWebSocket", "get binaryType", "set binaryType", TRUE),
      WebM("WebWebSocketPrototype", SV("close"), "WebWebSocket", "close", 0, TRUE),
      WebM("WebWebSocketPrototype", SV("send"), "WebWebSocket", "send", 1, TRUE),
+     WebG("WebWebTransportPrototype", SV("ready"), "WebWebTransport", "get ready", "", TRUE),
+     WebG("WebWebTransportPrototype", SV("closed"), "WebWebTransport", "get closed", "", TRUE),
+     WebG("WebWebTransportPrototype", SV("datagrams"), "WebWebTransport", "get datagrams", "", TRUE),
+     WebG("WebWebTransportPrototype", SV("incomingBidirectionalStreams"), "WebWebTransport", "get incomingBidirectionalStreams", "", TRUE),
+     WebG("WebWebTransportPrototype", SV("incomingUnidirectionalStreams"), "WebWebTransport", "get incomingUnidirectionalStreams", "", TRUE),
+     WebM("WebWebTransportPrototype", SV("close"), "WebWebTransport", "close", 0, TRUE),
+     WebM("WebWebTransportPrototype", SV("createBidirectionalStream"), "WebWebTransport", "createBidirectionalStream", 0, TRUE),
+     WebM("WebWebTransportPrototype", SV("createUnidirectionalStream"), "WebWebTransport", "createUnidirectionalStream", 0, TRUE),
+     WebG("WebWebTransportBidirectionalStreamPrototype", SV("readable"), "WebWebTransportBidirectionalStream", "get readable", "", TRUE),
+     WebG("WebWebTransportBidirectionalStreamPrototype", SV("writable"), "WebWebTransportBidirectionalStream", "get writable", "", TRUE),
+     WebG("WebWebTransportDatagramDuplexStreamPrototype", SV("readable"), "WebWebTransportDatagramDuplexStream", "get readable", "", TRUE),
+     WebG("WebWebTransportDatagramDuplexStreamPrototype", SV("maxDatagramSize"), "WebWebTransportDatagramDuplexStream", "get maxDatagramSize", "", TRUE),
+     WebG("WebWebTransportDatagramDuplexStreamPrototype", SV("incomingMaxAge"), "WebWebTransportDatagramDuplexStream", "get incomingMaxAge", "set incomingMaxAge", TRUE),
+     WebG("WebWebTransportDatagramDuplexStreamPrototype", SV("outgoingMaxAge"), "WebWebTransportDatagramDuplexStream", "get outgoingMaxAge", "set outgoingMaxAge", TRUE),
      WebG("WebWebTransportErrorPrototype", SV("source"), "WebWebTransportError", "get source", "", TRUE),
      WebG("WebWebTransportErrorPrototype", SV("streamErrorCode"), "WebWebTransportError", "get streamErrorCode", "", TRUE),
      V("WebWheelEvent", SV("DOM_DELTA_PIXEL"), IntV(0), FALSE, TRUE, FALSE),
@@ -8300,6 +10134,14 @@ WebRealmMembers ==
      WebG("GlobalObject", SV("ondeviceorientationabsolute"), "WebWindow", "get ondeviceorientationabsolute", "set ondeviceorientationabsolute", TRUE),
      WebG("GlobalObject", SV("ondevicemotion"), "WebWindow", "get ondevicemotion", "set ondevicemotion", TRUE),
      WebG("GlobalObject", SV("speechSynthesis"), "WebWindow", "get speechSynthesis", "", TRUE),
+     WebG("GlobalObject", SV("onanimationstart"), "WebWindow", "get onanimationstart", "set onanimationstart", TRUE),
+     WebG("GlobalObject", SV("onanimationiteration"), "WebWindow", "get onanimationiteration", "set onanimationiteration", TRUE),
+     WebG("GlobalObject", SV("onanimationend"), "WebWindow", "get onanimationend", "set onanimationend", TRUE),
+     WebG("GlobalObject", SV("onanimationcancel"), "WebWindow", "get onanimationcancel", "set onanimationcancel", TRUE),
+     WebG("GlobalObject", SV("ontransitionrun"), "WebWindow", "get ontransitionrun", "set ontransitionrun", TRUE),
+     WebG("GlobalObject", SV("ontransitionstart"), "WebWindow", "get ontransitionstart", "set ontransitionstart", TRUE),
+     WebG("GlobalObject", SV("ontransitionend"), "WebWindow", "get ontransitionend", "set ontransitionend", TRUE),
+     WebG("GlobalObject", SV("ontransitioncancel"), "WebWindow", "get ontransitioncancel", "set ontransitioncancel", TRUE),
      WebG("GlobalObject", SV("onabort"), "WebWindow", "get onabort", "set onabort", TRUE),
      WebG("GlobalObject", SV("onauxclick"), "WebWindow", "get onauxclick", "set onauxclick", TRUE),
      WebG("GlobalObject", SV("onbeforeinput"), "WebWindow", "get onbeforeinput", "set onbeforeinput", TRUE),
@@ -8376,8 +10218,25 @@ WebRealmMembers ==
      WebG("GlobalObject", SV("onwebkitanimationstart"), "WebWindow", "get onwebkitanimationstart", "set onwebkitanimationstart", TRUE),
      WebG("GlobalObject", SV("onwebkittransitionend"), "WebWindow", "get onwebkittransitionend", "set onwebkittransitionend", TRUE),
      WebG("GlobalObject", SV("onwheel"), "WebWindow", "get onwheel", "set onwheel", TRUE),
+     WebG("GlobalObject", SV("onpointerover"), "WebWindow", "get onpointerover", "set onpointerover", TRUE),
+     WebG("GlobalObject", SV("onpointerenter"), "WebWindow", "get onpointerenter", "set onpointerenter", TRUE),
+     WebG("GlobalObject", SV("onpointerdown"), "WebWindow", "get onpointerdown", "set onpointerdown", TRUE),
+     WebG("GlobalObject", SV("onpointermove"), "WebWindow", "get onpointermove", "set onpointermove", TRUE),
+     WebG("GlobalObject", SV("onpointerrawupdate"), "WebWindow", "get onpointerrawupdate", "set onpointerrawupdate", TRUE),
+     WebG("GlobalObject", SV("onpointerup"), "WebWindow", "get onpointerup", "set onpointerup", TRUE),
+     WebG("GlobalObject", SV("onpointercancel"), "WebWindow", "get onpointercancel", "set onpointercancel", TRUE),
+     WebG("GlobalObject", SV("onpointerout"), "WebWindow", "get onpointerout", "set onpointerout", TRUE),
+     WebG("GlobalObject", SV("onpointerleave"), "WebWindow", "get onpointerleave", "set onpointerleave", TRUE),
+     WebG("GlobalObject", SV("ongotpointercapture"), "WebWindow", "get ongotpointercapture", "set ongotpointercapture", TRUE),
+     WebG("GlobalObject", SV("onlostpointercapture"), "WebWindow", "get onlostpointercapture", "set onlostpointercapture", TRUE),
      WebG("GlobalObject", SV("onselectstart"), "WebWindow", "get onselectstart", "set onselectstart", TRUE),
      WebG("GlobalObject", SV("onselectionchange"), "WebWindow", "get onselectionchange", "set onselectionchange", TRUE),
+     WebG("GlobalObject", SV("ontouchstart"), "WebWindow", "get ontouchstart", "set ontouchstart", TRUE),
+     WebG("GlobalObject", SV("ontouchend"), "WebWindow", "get ontouchend", "set ontouchend", TRUE),
+     WebG("GlobalObject", SV("ontouchmove"), "WebWindow", "get ontouchmove", "set ontouchmove", TRUE),
+     WebG("GlobalObject", SV("ontouchcancel"), "WebWindow", "get ontouchcancel", "set ontouchcancel", TRUE),
+     WebG("GlobalObject", SV("ongamepadconnected"), "WebWindow", "get ongamepadconnected", "set ongamepadconnected", TRUE),
+     WebG("GlobalObject", SV("ongamepaddisconnected"), "WebWindow", "get ongamepaddisconnected", "set ongamepaddisconnected", TRUE),
      WebG("GlobalObject", SV("onafterprint"), "WebWindow", "get onafterprint", "set onafterprint", TRUE),
      WebG("GlobalObject", SV("onbeforeprint"), "WebWindow", "get onbeforeprint", "set onbeforeprint", TRUE),
      WebG("GlobalObject", SV("onbeforeunload"), "WebWindow", "get onbeforeunload", "set onbeforeunload", TRUE),
@@ -8396,12 +10255,17 @@ WebRealmMembers ==
      WebG("GlobalObject", SV("onstorage"), "WebWindow", "get onstorage", "set onstorage", TRUE),
      WebG("GlobalObject", SV("onunhandledrejection"), "WebWindow", "get onunhandledrejection", "set onunhandledrejection", TRUE),
      WebG("GlobalObject", SV("onunload"), "WebWindow", "get onunload", "set onunload", TRUE),
+     WebG("GlobalObject", SV("indexedDB"), "WebWindow", "get indexedDB", "", TRUE),
      WebG("GlobalObject", SV("performance"), "WebWindow", "get performance", "set performance", TRUE),
      WebG("GlobalObject", SV("origin"), "WebWindow", "get origin", "set origin", TRUE),
      WebG("GlobalObject", SV("isSecureContext"), "WebWindow", "get isSecureContext", "", TRUE),
      WebG("GlobalObject", SV("crossOriginIsolated"), "WebWindow", "get crossOriginIsolated", "", TRUE),
+     WebG("GlobalObject", SV("scheduler"), "WebWindow", "get scheduler", "set scheduler", TRUE),
+     WebG("GlobalObject", SV("caches"), "WebWindow", "get caches", "", TRUE),
+     WebG("GlobalObject", SV("crypto"), "WebWindow", "get crypto", "", TRUE),
      WebG("GlobalObject", SV("sessionStorage"), "WebWindow", "get sessionStorage", "", TRUE),
      WebG("GlobalObject", SV("localStorage"), "WebWindow", "get localStorage", "", TRUE),
+     WebG("GlobalObject", SV("pushManager"), "WebWindow", "get pushManager", "", TRUE),
      WebM("GlobalObject", SV("close"), "WebWindow", "close", 0, TRUE),
      WebM("GlobalObject", SV("stop"), "WebWindow", "stop", 0, TRUE),
      WebM("GlobalObject", SV("focus"), "WebWindow", "focus", 0, TRUE),
@@ -10005,11 +11869,19 @@ WebExotics ==
    Plugin |-> [isIndexed |-> TRUE, isNamed |-> TRUE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> TRUE],
    PluginArray |-> [isIndexed |-> TRUE, isNamed |-> TRUE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> TRUE],
    RadioNodeList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   SVGLengthList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "SVGLength"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   SVGNumberList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "SVGNumber"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   SVGPointList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "SVGPoint"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   SVGStringList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "DOMString", isNullEmpty |-> FALSE], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   SVGTransformList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> [k |-> "interface", name |-> "SVGTransform"], nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    SourceBufferList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   SpeechRecognitionResult |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   SpeechRecognitionResultList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    Storage |-> [isIndexed |-> FALSE, isNamed |-> TRUE, itemType |-> Absent, nameType |-> [k |-> "DOMString", isNullEmpty |-> FALSE], isDeleted |-> TRUE, isOverriding |-> FALSE, isHidden |-> FALSE],
    StyleSheetList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    TextTrackCueList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    TextTrackList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
+   TouchList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    VideoTrackList |-> [isIndexed |-> TRUE, isNamed |-> FALSE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> FALSE, isHidden |-> FALSE],
    XMLDocument |-> [isIndexed |-> FALSE, isNamed |-> TRUE, itemType |-> Absent, nameType |-> Absent, isDeleted |-> FALSE, isOverriding |-> TRUE, isHidden |-> FALSE]]
 WebParents == [name \in {WebInterfaces[i].name : i \in DOMAIN WebInterfaces} |->
@@ -10048,6 +11920,314 @@ WebAgentStart ==
   [tasks |-> <<>>, time |-> 0, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 WebInitialState == WebStartDocument(WebRealm(InitialState))
+WebIdnaRuns ==
+  <<
+    <<837, 837, 1, 116>>, <<1010, 1010, 1, -47>>, <<5024, 5109, 1, 0>>, <<5112, 5117, 1, -8>>, <<7296, 7296, 1, -6222>>, <<7297, 7297, 1, -6221>>,
+    <<7298, 7298, 1, -6212>>, <<7299, 7300, 1, -6210>>, <<7301, 7301, 1, -6211>>, <<7302, 7302, 1, -6204>>, <<7303, 7303, 1, -6180>>,
+    <<7304, 7304, 1, 35267>>, <<12290, 12290, 1, -12244>>, <<43888, 43967, 1, -38864>>, <<65377, 65377, 1, -65331>>, <<120531, 120531, 1, -119568>>,
+    <<120589, 120589, 1, -119626>>, <<120647, 120647, 1, -119684>>, <<120705, 120705, 1, -119742>>, <<120763, 120763, 1, -119800>>
+  >>
+WebIdnaSpecial ==
+  <<
+    <<890, <<32, 953>>>>, <<8064, <<7936, 953>>>>, <<8065, <<7937, 953>>>>, <<8066, <<7938, 953>>>>, <<8067, <<7939, 953>>>>, <<8068, <<7940, 953>>>>,
+    <<8069, <<7941, 953>>>>, <<8070, <<7942, 953>>>>, <<8071, <<7943, 953>>>>, <<8072, <<7936, 953>>>>, <<8073, <<7937, 953>>>>, <<8074, <<7938, 953>>>>,
+    <<8075, <<7939, 953>>>>, <<8076, <<7940, 953>>>>, <<8077, <<7941, 953>>>>, <<8078, <<7942, 953>>>>, <<8079, <<7943, 953>>>>, <<8080, <<7968, 953>>>>,
+    <<8081, <<7969, 953>>>>, <<8082, <<7970, 953>>>>, <<8083, <<7971, 953>>>>, <<8084, <<7972, 953>>>>, <<8085, <<7973, 953>>>>, <<8086, <<7974, 953>>>>,
+    <<8087, <<7975, 953>>>>, <<8088, <<7968, 953>>>>, <<8089, <<7969, 953>>>>, <<8090, <<7970, 953>>>>, <<8091, <<7971, 953>>>>, <<8092, <<7972, 953>>>>,
+    <<8093, <<7973, 953>>>>, <<8094, <<7974, 953>>>>, <<8095, <<7975, 953>>>>, <<8096, <<8032, 953>>>>, <<8097, <<8033, 953>>>>, <<8098, <<8034, 953>>>>,
+    <<8099, <<8035, 953>>>>, <<8100, <<8036, 953>>>>, <<8101, <<8037, 953>>>>, <<8102, <<8038, 953>>>>, <<8103, <<8039, 953>>>>, <<8104, <<8032, 953>>>>,
+    <<8105, <<8033, 953>>>>, <<8106, <<8034, 953>>>>, <<8107, <<8035, 953>>>>, <<8108, <<8036, 953>>>>, <<8109, <<8037, 953>>>>, <<8110, <<8038, 953>>>>,
+    <<8111, <<8039, 953>>>>, <<8114, <<8048, 953>>>>, <<8115, <<945, 953>>>>, <<8116, <<940, 953>>>>, <<8119, <<8118, 953>>>>, <<8124, <<945, 953>>>>,
+    <<8130, <<8052, 953>>>>, <<8131, <<951, 953>>>>, <<8132, <<942, 953>>>>, <<8135, <<8134, 953>>>>, <<8140, <<951, 953>>>>, <<8178, <<8060, 953>>>>,
+    <<8179, <<969, 953>>>>, <<8180, <<974, 953>>>>, <<8183, <<8182, 953>>>>, <<8188, <<969, 953>>>>
+  >>
+WebIdnaIgnored ==
+  <<
+    <<173, 173>>, <<847, 847>>, <<4447, 4448>>, <<6068, 6069>>, <<6155, 6159>>, <<8203, 8203>>, <<8288, 8292>>, <<8298, 8303>>, <<12644, 12644>>,
+    <<65024, 65039>>, <<65279, 65279>>, <<65440, 65440>>, <<113824, 113827>>, <<119155, 119162>>, <<917760, 917999>>
+  >>
+WebIdnaDisallowed ==
+  <<
+    <<128, 159>>, <<888, 889>>, <<896, 899>>, <<907, 907>>, <<909, 909>>, <<930, 930>>, <<1328, 1328>>, <<1367, 1368>>, <<1419, 1420>>, <<1424, 1424>>,
+    <<1480, 1487>>, <<1515, 1518>>, <<1525, 1541>>, <<1564, 1564>>, <<1757, 1757>>, <<1806, 1807>>, <<1867, 1868>>, <<1970, 1983>>, <<2043, 2044>>,
+    <<2094, 2095>>, <<2111, 2111>>, <<2140, 2141>>, <<2143, 2143>>, <<2155, 2159>>, <<2192, 2198>>, <<2274, 2274>>, <<2436, 2436>>, <<2445, 2446>>,
+    <<2449, 2450>>, <<2473, 2473>>, <<2481, 2481>>, <<2483, 2485>>, <<2490, 2491>>, <<2501, 2502>>, <<2505, 2506>>, <<2511, 2518>>, <<2520, 2523>>,
+    <<2526, 2526>>, <<2532, 2533>>, <<2559, 2560>>, <<2564, 2564>>, <<2571, 2574>>, <<2577, 2578>>, <<2601, 2601>>, <<2609, 2609>>, <<2612, 2612>>,
+    <<2615, 2615>>, <<2618, 2619>>, <<2621, 2621>>, <<2627, 2630>>, <<2633, 2634>>, <<2638, 2640>>, <<2642, 2648>>, <<2653, 2653>>, <<2655, 2661>>,
+    <<2679, 2688>>, <<2692, 2692>>, <<2702, 2702>>, <<2706, 2706>>, <<2729, 2729>>, <<2737, 2737>>, <<2740, 2740>>, <<2746, 2747>>, <<2758, 2758>>,
+    <<2762, 2762>>, <<2766, 2767>>, <<2769, 2783>>, <<2788, 2789>>, <<2802, 2808>>, <<2816, 2816>>, <<2820, 2820>>, <<2829, 2830>>, <<2833, 2834>>,
+    <<2857, 2857>>, <<2865, 2865>>, <<2868, 2868>>, <<2874, 2875>>, <<2885, 2886>>, <<2889, 2890>>, <<2894, 2900>>, <<2904, 2907>>, <<2910, 2910>>,
+    <<2916, 2917>>, <<2936, 2945>>, <<2948, 2948>>, <<2955, 2957>>, <<2961, 2961>>, <<2966, 2968>>, <<2971, 2971>>, <<2973, 2973>>, <<2976, 2978>>,
+    <<2981, 2983>>, <<2987, 2989>>, <<3002, 3005>>, <<3011, 3013>>, <<3017, 3017>>, <<3022, 3023>>, <<3025, 3030>>, <<3032, 3045>>, <<3067, 3071>>,
+    <<3085, 3085>>, <<3089, 3089>>, <<3113, 3113>>, <<3130, 3131>>, <<3141, 3141>>, <<3145, 3145>>, <<3150, 3156>>, <<3159, 3159>>, <<3163, 3163>>,
+    <<3166, 3167>>, <<3172, 3173>>, <<3184, 3190>>, <<3213, 3213>>, <<3217, 3217>>, <<3241, 3241>>, <<3252, 3252>>, <<3258, 3259>>, <<3269, 3269>>,
+    <<3273, 3273>>, <<3278, 3284>>, <<3287, 3291>>, <<3295, 3295>>, <<3300, 3301>>, <<3312, 3312>>, <<3316, 3327>>, <<3341, 3341>>, <<3345, 3345>>,
+    <<3397, 3397>>, <<3401, 3401>>, <<3408, 3411>>, <<3428, 3429>>, <<3456, 3456>>, <<3460, 3460>>, <<3479, 3481>>, <<3506, 3506>>, <<3516, 3516>>,
+    <<3518, 3519>>, <<3527, 3529>>, <<3531, 3534>>, <<3541, 3541>>, <<3543, 3543>>, <<3552, 3557>>, <<3568, 3569>>, <<3573, 3584>>, <<3643, 3646>>,
+    <<3676, 3712>>, <<3715, 3715>>, <<3717, 3717>>, <<3723, 3723>>, <<3748, 3748>>, <<3750, 3750>>, <<3774, 3775>>, <<3781, 3781>>, <<3783, 3783>>,
+    <<3791, 3791>>, <<3802, 3803>>, <<3808, 3839>>, <<3912, 3912>>, <<3949, 3952>>, <<3992, 3992>>, <<4029, 4029>>, <<4045, 4045>>, <<4059, 4095>>,
+    <<4294, 4294>>, <<4296, 4300>>, <<4302, 4303>>, <<4681, 4681>>, <<4686, 4687>>, <<4695, 4695>>, <<4697, 4697>>, <<4702, 4703>>, <<4745, 4745>>,
+    <<4750, 4751>>, <<4785, 4785>>, <<4790, 4791>>, <<4799, 4799>>, <<4801, 4801>>, <<4806, 4807>>, <<4823, 4823>>, <<4881, 4881>>, <<4886, 4887>>,
+    <<4955, 4956>>, <<4989, 4991>>, <<5018, 5023>>, <<5110, 5111>>, <<5118, 5119>>, <<5760, 5760>>, <<5789, 5791>>, <<5881, 5887>>, <<5910, 5918>>,
+    <<5943, 5951>>, <<5972, 5983>>, <<5997, 5997>>, <<6001, 6001>>, <<6004, 6015>>, <<6110, 6111>>, <<6122, 6127>>, <<6138, 6143>>, <<6170, 6175>>,
+    <<6265, 6271>>, <<6315, 6319>>, <<6390, 6399>>, <<6431, 6431>>, <<6444, 6447>>, <<6460, 6463>>, <<6465, 6467>>, <<6510, 6511>>, <<6517, 6527>>,
+    <<6572, 6575>>, <<6602, 6607>>, <<6619, 6621>>, <<6684, 6685>>, <<6751, 6751>>, <<6781, 6782>>, <<6794, 6799>>, <<6810, 6815>>, <<6830, 6831>>,
+    <<6878, 6879>>, <<6892, 6911>>, <<6989, 6989>>, <<7156, 7163>>, <<7224, 7226>>, <<7242, 7244>>, <<7307, 7311>>, <<7355, 7356>>, <<7368, 7375>>,
+    <<7419, 7423>>, <<7958, 7959>>, <<7966, 7967>>, <<8006, 8007>>, <<8014, 8015>>, <<8024, 8024>>, <<8026, 8026>>, <<8028, 8028>>, <<8030, 8030>>,
+    <<8062, 8063>>, <<8117, 8117>>, <<8133, 8133>>, <<8148, 8149>>, <<8156, 8156>>, <<8176, 8177>>, <<8181, 8181>>, <<8191, 8191>>, <<8206, 8207>>,
+    <<8228, 8230>>, <<8232, 8238>>, <<8293, 8297>>, <<8306, 8307>>, <<8335, 8335>>, <<8349, 8351>>, <<8386, 8399>>, <<8433, 8447>>, <<8588, 8591>>,
+    <<9258, 9279>>, <<9291, 9311>>, <<9352, 9371>>, <<11124, 11125>>, <<11508, 11512>>, <<11558, 11558>>, <<11560, 11564>>, <<11566, 11567>>,
+    <<11624, 11630>>, <<11633, 11646>>, <<11671, 11679>>, <<11687, 11687>>, <<11695, 11695>>, <<11703, 11703>>, <<11711, 11711>>, <<11719, 11719>>,
+    <<11727, 11727>>, <<11735, 11735>>, <<11743, 11743>>, <<11870, 11903>>, <<11930, 11930>>, <<12020, 12031>>, <<12246, 12287>>, <<12352, 12352>>,
+    <<12439, 12440>>, <<12544, 12548>>, <<12592, 12592>>, <<12687, 12687>>, <<12774, 12783>>, <<12831, 12831>>, <<13250, 13250>>, <<13255, 13255>>,
+    <<13272, 13272>>, <<42125, 42127>>, <<42183, 42191>>, <<42540, 42559>>, <<42744, 42751>>, <<42973, 42992>>, <<43053, 43055>>, <<43066, 43071>>,
+    <<43128, 43135>>, <<43206, 43213>>, <<43226, 43231>>, <<43348, 43358>>, <<43389, 43391>>, <<43470, 43470>>, <<43482, 43485>>, <<43519, 43519>>,
+    <<43575, 43583>>, <<43598, 43599>>, <<43610, 43611>>, <<43715, 43738>>, <<43767, 43776>>, <<43783, 43784>>, <<43791, 43792>>, <<43799, 43807>>,
+    <<43815, 43815>>, <<43823, 43823>>, <<43884, 43887>>, <<44014, 44015>>, <<44026, 44031>>, <<55204, 55215>>, <<55239, 55242>>, <<55292, 63743>>,
+    <<64110, 64111>>, <<64218, 64255>>, <<64263, 64274>>, <<64280, 64284>>, <<64311, 64311>>, <<64317, 64317>>, <<64319, 64319>>, <<64322, 64322>>,
+    <<64325, 64325>>, <<64976, 65007>>, <<65042, 65042>>, <<65049, 65055>>, <<65072, 65072>>, <<65106, 65107>>, <<65127, 65127>>, <<65132, 65135>>,
+    <<65141, 65141>>, <<65277, 65278>>, <<65280, 65280>>, <<65471, 65473>>, <<65480, 65481>>, <<65488, 65489>>, <<65496, 65497>>, <<65501, 65503>>,
+    <<65511, 65511>>, <<65519, 65535>>, <<65548, 65548>>, <<65575, 65575>>, <<65595, 65595>>, <<65598, 65598>>, <<65614, 65615>>, <<65630, 65663>>,
+    <<65787, 65791>>, <<65795, 65798>>, <<65844, 65846>>, <<65935, 65935>>, <<65949, 65951>>, <<65953, 65999>>, <<66046, 66175>>, <<66205, 66207>>,
+    <<66257, 66271>>, <<66300, 66303>>, <<66340, 66348>>, <<66379, 66383>>, <<66427, 66431>>, <<66462, 66462>>, <<66500, 66503>>, <<66518, 66559>>,
+    <<66718, 66719>>, <<66730, 66735>>, <<66772, 66775>>, <<66812, 66815>>, <<66856, 66863>>, <<66916, 66926>>, <<66939, 66939>>, <<66955, 66955>>,
+    <<66963, 66963>>, <<66966, 66966>>, <<66978, 66978>>, <<66994, 66994>>, <<67002, 67002>>, <<67005, 67007>>, <<67060, 67071>>, <<67383, 67391>>,
+    <<67414, 67423>>, <<67432, 67455>>, <<67462, 67462>>, <<67505, 67505>>, <<67515, 67583>>, <<67590, 67591>>, <<67593, 67593>>, <<67638, 67638>>,
+    <<67641, 67643>>, <<67645, 67646>>, <<67670, 67670>>, <<67743, 67750>>, <<67760, 67807>>, <<67827, 67827>>, <<67830, 67834>>, <<67868, 67870>>,
+    <<67898, 67902>>, <<67930, 67967>>, <<68024, 68027>>, <<68048, 68049>>, <<68100, 68100>>, <<68103, 68107>>, <<68116, 68116>>, <<68120, 68120>>,
+    <<68150, 68151>>, <<68155, 68158>>, <<68169, 68175>>, <<68185, 68191>>, <<68256, 68287>>, <<68327, 68330>>, <<68343, 68351>>, <<68406, 68408>>,
+    <<68438, 68439>>, <<68467, 68471>>, <<68498, 68504>>, <<68509, 68520>>, <<68528, 68607>>, <<68681, 68735>>, <<68787, 68799>>, <<68851, 68857>>,
+    <<68904, 68911>>, <<68922, 68927>>, <<68966, 68968>>, <<68998, 69005>>, <<69008, 69215>>, <<69247, 69247>>, <<69290, 69290>>, <<69294, 69295>>,
+    <<69298, 69313>>, <<69320, 69327>>, <<69337, 69369>>, <<69416, 69423>>, <<69466, 69487>>, <<69514, 69551>>, <<69580, 69599>>, <<69623, 69631>>,
+    <<69710, 69713>>, <<69750, 69758>>, <<69821, 69821>>, <<69827, 69839>>, <<69865, 69871>>, <<69882, 69887>>, <<69941, 69941>>, <<69960, 69967>>,
+    <<70007, 70015>>, <<70112, 70112>>, <<70133, 70143>>, <<70162, 70162>>, <<70210, 70271>>, <<70279, 70279>>, <<70281, 70281>>, <<70286, 70286>>,
+    <<70302, 70302>>, <<70314, 70319>>, <<70379, 70383>>, <<70394, 70399>>, <<70404, 70404>>, <<70413, 70414>>, <<70417, 70418>>, <<70441, 70441>>,
+    <<70449, 70449>>, <<70452, 70452>>, <<70458, 70458>>, <<70469, 70470>>, <<70473, 70474>>, <<70478, 70479>>, <<70481, 70486>>, <<70488, 70492>>,
+    <<70500, 70501>>, <<70509, 70511>>, <<70517, 70527>>, <<70538, 70538>>, <<70540, 70541>>, <<70543, 70543>>, <<70582, 70582>>, <<70593, 70593>>,
+    <<70595, 70596>>, <<70598, 70598>>, <<70603, 70603>>, <<70614, 70614>>, <<70617, 70624>>, <<70627, 70655>>, <<70748, 70748>>, <<70754, 70783>>,
+    <<70856, 70863>>, <<70874, 71039>>, <<71094, 71095>>, <<71134, 71167>>, <<71237, 71247>>, <<71258, 71263>>, <<71277, 71295>>, <<71354, 71359>>,
+    <<71370, 71375>>, <<71396, 71423>>, <<71451, 71452>>, <<71468, 71471>>, <<71495, 71679>>, <<71740, 71839>>, <<71923, 71934>>, <<71943, 71944>>,
+    <<71946, 71947>>, <<71956, 71956>>, <<71959, 71959>>, <<71990, 71990>>, <<71993, 71994>>, <<72007, 72015>>, <<72026, 72095>>, <<72104, 72105>>,
+    <<72152, 72153>>, <<72165, 72191>>, <<72264, 72271>>, <<72355, 72367>>, <<72441, 72447>>, <<72458, 72543>>, <<72552, 72639>>, <<72674, 72687>>,
+    <<72698, 72703>>, <<72713, 72713>>, <<72759, 72759>>, <<72774, 72783>>, <<72813, 72815>>, <<72848, 72849>>, <<72872, 72872>>, <<72887, 72959>>,
+    <<72967, 72967>>, <<72970, 72970>>, <<73015, 73017>>, <<73019, 73019>>, <<73022, 73022>>, <<73032, 73039>>, <<73050, 73055>>, <<73062, 73062>>,
+    <<73065, 73065>>, <<73103, 73103>>, <<73106, 73106>>, <<73113, 73119>>, <<73130, 73135>>, <<73180, 73183>>, <<73194, 73439>>, <<73465, 73471>>,
+    <<73489, 73489>>, <<73531, 73533>>, <<73563, 73647>>, <<73649, 73663>>, <<73714, 73726>>, <<74650, 74751>>, <<74863, 74863>>, <<74869, 74879>>,
+    <<75076, 77711>>, <<77811, 77823>>, <<78896, 78911>>, <<78934, 78943>>, <<82939, 82943>>, <<83527, 90367>>, <<90426, 92159>>, <<92729, 92735>>,
+    <<92767, 92767>>, <<92778, 92781>>, <<92863, 92863>>, <<92874, 92879>>, <<92910, 92911>>, <<92918, 92927>>, <<92998, 93007>>, <<93018, 93018>>,
+    <<93026, 93026>>, <<93048, 93052>>, <<93072, 93503>>, <<93562, 93759>>, <<93851, 93855>>, <<93881, 93882>>, <<93908, 93951>>, <<94027, 94030>>,
+    <<94088, 94094>>, <<94112, 94175>>, <<94181, 94191>>, <<94199, 94207>>, <<101590, 101630>>, <<101663, 101759>>, <<101875, 110575>>, <<110580, 110580>>,
+    <<110588, 110588>>, <<110591, 110591>>, <<110883, 110897>>, <<110899, 110927>>, <<110931, 110932>>, <<110934, 110947>>, <<110952, 110959>>,
+    <<111356, 113663>>, <<113771, 113775>>, <<113789, 113791>>, <<113801, 113807>>, <<113818, 113819>>, <<113828, 117759>>, <<118013, 118015>>,
+    <<118452, 118457>>, <<118481, 118495>>, <<118513, 118527>>, <<118574, 118575>>, <<118599, 118607>>, <<118724, 118783>>, <<119030, 119039>>,
+    <<119079, 119080>>, <<119275, 119295>>, <<119366, 119487>>, <<119508, 119519>>, <<119540, 119551>>, <<119639, 119647>>, <<119673, 119807>>,
+    <<119893, 119893>>, <<119965, 119965>>, <<119968, 119969>>, <<119971, 119972>>, <<119975, 119976>>, <<119981, 119981>>, <<119994, 119994>>,
+    <<119996, 119996>>, <<120004, 120004>>, <<120070, 120070>>, <<120075, 120076>>, <<120085, 120085>>, <<120093, 120093>>, <<120122, 120122>>,
+    <<120127, 120127>>, <<120133, 120133>>, <<120135, 120137>>, <<120145, 120145>>, <<120486, 120487>>, <<120780, 120781>>, <<121484, 121498>>,
+    <<121504, 121504>>, <<121520, 122623>>, <<122655, 122660>>, <<122667, 122879>>, <<122887, 122887>>, <<122905, 122906>>, <<122914, 122914>>,
+    <<122917, 122917>>, <<122923, 122927>>, <<122990, 123022>>, <<123024, 123135>>, <<123181, 123183>>, <<123198, 123199>>, <<123210, 123213>>,
+    <<123216, 123535>>, <<123567, 123583>>, <<123642, 123646>>, <<123648, 124111>>, <<124154, 124367>>, <<124411, 124414>>, <<124416, 124607>>,
+    <<124639, 124639>>, <<124662, 124669>>, <<124672, 124895>>, <<124903, 124903>>, <<124908, 124908>>, <<124911, 124911>>, <<124927, 124927>>,
+    <<125125, 125126>>, <<125143, 125183>>, <<125260, 125263>>, <<125274, 125277>>, <<125280, 126064>>, <<126133, 126208>>, <<126270, 126463>>,
+    <<126468, 126468>>, <<126496, 126496>>, <<126499, 126499>>, <<126501, 126502>>, <<126504, 126504>>, <<126515, 126515>>, <<126520, 126520>>,
+    <<126522, 126522>>, <<126524, 126529>>, <<126531, 126534>>, <<126536, 126536>>, <<126538, 126538>>, <<126540, 126540>>, <<126544, 126544>>,
+    <<126547, 126547>>, <<126549, 126550>>, <<126552, 126552>>, <<126554, 126554>>, <<126556, 126556>>, <<126558, 126558>>, <<126560, 126560>>,
+    <<126563, 126563>>, <<126565, 126566>>, <<126571, 126571>>, <<126579, 126579>>, <<126584, 126584>>, <<126589, 126589>>, <<126591, 126591>>,
+    <<126602, 126602>>, <<126620, 126624>>, <<126628, 126628>>, <<126634, 126634>>, <<126652, 126703>>, <<126706, 126975>>, <<127020, 127023>>,
+    <<127124, 127135>>, <<127151, 127152>>, <<127168, 127168>>, <<127184, 127184>>, <<127222, 127232>>, <<127406, 127461>>, <<127491, 127503>>,
+    <<127548, 127551>>, <<127561, 127567>>, <<127570, 127583>>, <<127590, 127743>>, <<128729, 128731>>, <<128749, 128751>>, <<128765, 128767>>,
+    <<128986, 128991>>, <<129004, 129007>>, <<129009, 129023>>, <<129036, 129039>>, <<129096, 129103>>, <<129114, 129119>>, <<129160, 129167>>,
+    <<129198, 129199>>, <<129212, 129215>>, <<129218, 129231>>, <<129241, 129279>>, <<129624, 129631>>, <<129646, 129647>>, <<129661, 129663>>,
+    <<129675, 129677>>, <<129735, 129735>>, <<129737, 129740>>, <<129757, 129758>>, <<129771, 129774>>, <<129785, 129791>>, <<129939, 129939>>,
+    <<130043, 131071>>, <<173792, 173823>>, <<178206, 178207>>, <<183982, 183983>>, <<191457, 191471>>, <<192094, 194559>>, <<195102, 196607>>,
+    <<201547, 201551>>, <<210042, 917759>>, <<918000, 1114111>>
+  >>
+WebBidiClasses ==
+  <<
+    <<0, 8, "BN">>, <<9, 9, "S">>, <<10, 10, "B">>, <<11, 11, "S">>, <<12, 12, "WS">>, <<13, 13, "B">>, <<14, 27, "BN">>, <<28, 30, "B">>, <<31, 31, "S">>,
+    <<32, 32, "WS">>, <<33, 34, "ON">>, <<35, 37, "ET">>, <<38, 42, "ON">>, <<43, 43, "ES">>, <<44, 44, "CS">>, <<45, 45, "ES">>, <<46, 47, "CS">>,
+    <<48, 57, "EN">>, <<58, 58, "CS">>, <<59, 64, "ON">>, <<91, 96, "ON">>, <<123, 126, "ON">>, <<127, 127, "BN">>, <<160, 160, "CS">>, <<161, 161, "ON">>,
+    <<162, 165, "ET">>, <<166, 169, "ON">>, <<171, 172, "ON">>, <<173, 173, "BN">>, <<174, 175, "ON">>, <<176, 177, "ET">>, <<178, 179, "EN">>,
+    <<180, 180, "ON">>, <<182, 184, "ON">>, <<185, 185, "EN">>, <<187, 191, "ON">>, <<215, 215, "ON">>, <<247, 247, "ON">>, <<697, 698, "ON">>,
+    <<706, 719, "ON">>, <<722, 735, "ON">>, <<741, 749, "ON">>, <<751, 767, "ON">>, <<768, 879, "NSM">>, <<884, 885, "ON">>, <<894, 894, "ON">>,
+    <<900, 901, "ON">>, <<903, 903, "ON">>, <<1014, 1014, "ON">>, <<1155, 1161, "NSM">>, <<1418, 1422, "ON">>, <<1423, 1423, "ET">>, <<1425, 1469, "NSM">>,
+    <<1470, 1470, "R">>, <<1471, 1471, "NSM">>, <<1472, 1472, "R">>, <<1473, 1474, "NSM">>, <<1475, 1475, "R">>, <<1476, 1477, "NSM">>, <<1478, 1478, "R">>,
+    <<1479, 1479, "NSM">>, <<1488, 1524, "R">>, <<1542, 1543, "ON">>, <<1544, 1544, "AL">>, <<1545, 1546, "ET">>, <<1547, 1547, "AL">>,
+    <<1548, 1548, "CS">>, <<1549, 1549, "AL">>, <<1550, 1551, "ON">>, <<1552, 1562, "NSM">>, <<1563, 1610, "AL">>, <<1611, 1631, "NSM">>,
+    <<1632, 1641, "AN">>, <<1642, 1642, "ET">>, <<1643, 1644, "AN">>, <<1645, 1647, "AL">>, <<1648, 1648, "NSM">>, <<1649, 1749, "AL">>,
+    <<1750, 1756, "NSM">>, <<1758, 1758, "ON">>, <<1759, 1764, "NSM">>, <<1765, 1766, "AL">>, <<1767, 1768, "NSM">>, <<1769, 1769, "ON">>,
+    <<1770, 1773, "NSM">>, <<1774, 1775, "AL">>, <<1776, 1785, "EN">>, <<1786, 1808, "AL">>, <<1809, 1809, "NSM">>, <<1810, 1839, "AL">>,
+    <<1840, 1866, "NSM">>, <<1869, 1957, "AL">>, <<1958, 1968, "NSM">>, <<1969, 1969, "AL">>, <<1984, 2026, "R">>, <<2027, 2035, "NSM">>,
+    <<2036, 2037, "R">>, <<2038, 2041, "ON">>, <<2042, 2042, "R">>, <<2045, 2045, "NSM">>, <<2046, 2069, "R">>, <<2070, 2073, "NSM">>, <<2074, 2074, "R">>,
+    <<2075, 2083, "NSM">>, <<2084, 2084, "R">>, <<2085, 2087, "NSM">>, <<2088, 2088, "R">>, <<2089, 2093, "NSM">>, <<2096, 2136, "R">>,
+    <<2137, 2139, "NSM">>, <<2142, 2142, "R">>, <<2144, 2191, "AL">>, <<2199, 2207, "NSM">>, <<2208, 2249, "AL">>, <<2250, 2306, "NSM">>,
+    <<2362, 2362, "NSM">>, <<2364, 2364, "NSM">>, <<2369, 2376, "NSM">>, <<2381, 2381, "NSM">>, <<2385, 2391, "NSM">>, <<2402, 2403, "NSM">>,
+    <<2433, 2433, "NSM">>, <<2492, 2492, "NSM">>, <<2497, 2500, "NSM">>, <<2509, 2509, "NSM">>, <<2530, 2531, "NSM">>, <<2546, 2547, "ET">>,
+    <<2555, 2555, "ET">>, <<2558, 2562, "NSM">>, <<2620, 2620, "NSM">>, <<2625, 2641, "NSM">>, <<2672, 2673, "NSM">>, <<2677, 2677, "NSM">>,
+    <<2689, 2690, "NSM">>, <<2748, 2748, "NSM">>, <<2753, 2760, "NSM">>, <<2765, 2765, "NSM">>, <<2786, 2787, "NSM">>, <<2801, 2801, "ET">>,
+    <<2810, 2817, "NSM">>, <<2876, 2876, "NSM">>, <<2879, 2879, "NSM">>, <<2881, 2884, "NSM">>, <<2893, 2902, "NSM">>, <<2914, 2915, "NSM">>,
+    <<2946, 2946, "NSM">>, <<3008, 3008, "NSM">>, <<3021, 3021, "NSM">>, <<3059, 3064, "ON">>, <<3065, 3065, "ET">>, <<3066, 3066, "ON">>,
+    <<3072, 3072, "NSM">>, <<3076, 3076, "NSM">>, <<3132, 3132, "NSM">>, <<3134, 3136, "NSM">>, <<3142, 3158, "NSM">>, <<3170, 3171, "NSM">>,
+    <<3192, 3198, "ON">>, <<3201, 3201, "NSM">>, <<3260, 3260, "NSM">>, <<3276, 3277, "NSM">>, <<3298, 3299, "NSM">>, <<3328, 3329, "NSM">>,
+    <<3387, 3388, "NSM">>, <<3393, 3396, "NSM">>, <<3405, 3405, "NSM">>, <<3426, 3427, "NSM">>, <<3457, 3457, "NSM">>, <<3530, 3530, "NSM">>,
+    <<3538, 3542, "NSM">>, <<3633, 3633, "NSM">>, <<3636, 3642, "NSM">>, <<3647, 3647, "ET">>, <<3655, 3662, "NSM">>, <<3761, 3761, "NSM">>,
+    <<3764, 3772, "NSM">>, <<3784, 3790, "NSM">>, <<3864, 3865, "NSM">>, <<3893, 3893, "NSM">>, <<3895, 3895, "NSM">>, <<3897, 3897, "NSM">>,
+    <<3898, 3901, "ON">>, <<3953, 3966, "NSM">>, <<3968, 3972, "NSM">>, <<3974, 3975, "NSM">>, <<3981, 4028, "NSM">>, <<4038, 4038, "NSM">>,
+    <<4141, 4144, "NSM">>, <<4146, 4151, "NSM">>, <<4153, 4154, "NSM">>, <<4157, 4158, "NSM">>, <<4184, 4185, "NSM">>, <<4190, 4192, "NSM">>,
+    <<4209, 4212, "NSM">>, <<4226, 4226, "NSM">>, <<4229, 4230, "NSM">>, <<4237, 4237, "NSM">>, <<4253, 4253, "NSM">>, <<4957, 4959, "NSM">>,
+    <<5008, 5017, "ON">>, <<5120, 5120, "ON">>, <<5787, 5788, "ON">>, <<5906, 5908, "NSM">>, <<5938, 5939, "NSM">>, <<5970, 5971, "NSM">>,
+    <<6002, 6003, "NSM">>, <<6068, 6069, "NSM">>, <<6071, 6077, "NSM">>, <<6086, 6086, "NSM">>, <<6089, 6099, "NSM">>, <<6107, 6107, "ET">>,
+    <<6109, 6109, "NSM">>, <<6128, 6154, "ON">>, <<6155, 6157, "NSM">>, <<6158, 6158, "BN">>, <<6159, 6159, "NSM">>, <<6277, 6278, "NSM">>,
+    <<6313, 6313, "NSM">>, <<6432, 6434, "NSM">>, <<6439, 6440, "NSM">>, <<6450, 6450, "NSM">>, <<6457, 6459, "NSM">>, <<6464, 6469, "ON">>,
+    <<6622, 6655, "ON">>, <<6679, 6680, "NSM">>, <<6683, 6683, "NSM">>, <<6742, 6742, "NSM">>, <<6744, 6752, "NSM">>, <<6754, 6754, "NSM">>,
+    <<6757, 6764, "NSM">>, <<6771, 6783, "NSM">>, <<6832, 6915, "NSM">>, <<6964, 6964, "NSM">>, <<6966, 6970, "NSM">>, <<6972, 6972, "NSM">>,
+    <<6978, 6978, "NSM">>, <<7019, 7027, "NSM">>, <<7040, 7041, "NSM">>, <<7074, 7077, "NSM">>, <<7080, 7081, "NSM">>, <<7083, 7085, "NSM">>,
+    <<7142, 7142, "NSM">>, <<7144, 7145, "NSM">>, <<7149, 7149, "NSM">>, <<7151, 7153, "NSM">>, <<7212, 7219, "NSM">>, <<7222, 7223, "NSM">>,
+    <<7376, 7378, "NSM">>, <<7380, 7392, "NSM">>, <<7394, 7400, "NSM">>, <<7405, 7405, "NSM">>, <<7412, 7412, "NSM">>, <<7416, 7417, "NSM">>,
+    <<7616, 7679, "NSM">>, <<8125, 8125, "ON">>, <<8127, 8129, "ON">>, <<8141, 8143, "ON">>, <<8157, 8159, "ON">>, <<8173, 8175, "ON">>,
+    <<8189, 8190, "ON">>, <<8192, 8202, "WS">>, <<8203, 8205, "BN">>, <<8208, 8231, "ON">>, <<8239, 8239, "CS">>, <<8240, 8244, "ET">>,
+    <<8245, 8259, "ON">>, <<8260, 8260, "CS">>, <<8261, 8286, "ON">>, <<8287, 8287, "WS">>, <<8288, 8303, "BN">>, <<8304, 8304, "EN">>,
+    <<8308, 8313, "EN">>, <<8314, 8315, "ES">>, <<8316, 8318, "ON">>, <<8320, 8329, "EN">>, <<8330, 8331, "ES">>, <<8332, 8334, "ON">>,
+    <<8352, 8385, "ET">>, <<8400, 8432, "NSM">>, <<8448, 8449, "ON">>, <<8451, 8454, "ON">>, <<8456, 8457, "ON">>, <<8468, 8468, "ON">>,
+    <<8470, 8472, "ON">>, <<8478, 8483, "ON">>, <<8485, 8485, "ON">>, <<8487, 8487, "ON">>, <<8489, 8489, "ON">>, <<8494, 8494, "ET">>,
+    <<8506, 8507, "ON">>, <<8512, 8516, "ON">>, <<8522, 8525, "ON">>, <<8528, 8543, "ON">>, <<8585, 8721, "ON">>, <<8722, 8722, "ES">>,
+    <<8723, 8723, "ET">>, <<8724, 9013, "ON">>, <<9083, 9108, "ON">>, <<9110, 9351, "ON">>, <<9450, 9899, "ON">>, <<9901, 10239, "ON">>,
+    <<10496, 11263, "ON">>, <<11493, 11498, "ON">>, <<11503, 11505, "NSM">>, <<11513, 11519, "ON">>, <<11647, 11647, "NSM">>, <<11744, 11775, "NSM">>,
+    <<11776, 12245, "ON">>, <<12288, 12288, "WS">>, <<12289, 12292, "ON">>, <<12296, 12320, "ON">>, <<12330, 12333, "NSM">>, <<12336, 12336, "ON">>,
+    <<12342, 12343, "ON">>, <<12349, 12351, "ON">>, <<12441, 12442, "NSM">>, <<12443, 12444, "ON">>, <<12448, 12448, "ON">>, <<12539, 12539, "ON">>,
+    <<12736, 12773, "ON">>, <<12829, 12830, "ON">>, <<12880, 12895, "ON">>, <<12924, 12926, "ON">>, <<12977, 12991, "ON">>, <<13004, 13007, "ON">>,
+    <<13175, 13178, "ON">>, <<13278, 13279, "ON">>, <<13311, 13311, "ON">>, <<19904, 19967, "ON">>, <<42128, 42182, "ON">>, <<42509, 42511, "ON">>,
+    <<42607, 42610, "NSM">>, <<42611, 42611, "ON">>, <<42612, 42621, "NSM">>, <<42622, 42623, "ON">>, <<42654, 42655, "NSM">>, <<42736, 42737, "NSM">>,
+    <<42752, 42785, "ON">>, <<42888, 42888, "ON">>, <<43010, 43010, "NSM">>, <<43014, 43014, "NSM">>, <<43019, 43019, "NSM">>, <<43045, 43046, "NSM">>,
+    <<43048, 43051, "ON">>, <<43052, 43052, "NSM">>, <<43064, 43065, "ET">>, <<43124, 43127, "ON">>, <<43204, 43205, "NSM">>, <<43232, 43249, "NSM">>,
+    <<43263, 43263, "NSM">>, <<43302, 43309, "NSM">>, <<43335, 43345, "NSM">>, <<43392, 43394, "NSM">>, <<43443, 43443, "NSM">>, <<43446, 43449, "NSM">>,
+    <<43452, 43453, "NSM">>, <<43493, 43493, "NSM">>, <<43561, 43566, "NSM">>, <<43569, 43570, "NSM">>, <<43573, 43574, "NSM">>, <<43587, 43587, "NSM">>,
+    <<43596, 43596, "NSM">>, <<43644, 43644, "NSM">>, <<43696, 43696, "NSM">>, <<43698, 43700, "NSM">>, <<43703, 43704, "NSM">>, <<43710, 43711, "NSM">>,
+    <<43713, 43713, "NSM">>, <<43756, 43757, "NSM">>, <<43766, 43766, "NSM">>, <<43882, 43883, "ON">>, <<44005, 44005, "NSM">>, <<44008, 44008, "NSM">>,
+    <<44013, 44013, "NSM">>, <<64285, 64285, "R">>, <<64286, 64286, "NSM">>, <<64287, 64296, "R">>, <<64297, 64297, "ES">>, <<64298, 64335, "R">>,
+    <<64336, 64450, "AL">>, <<64451, 64466, "ON">>, <<64467, 64829, "AL">>, <<64830, 64847, "ON">>, <<64848, 64911, "AL">>, <<64912, 64913, "ON">>,
+    <<64914, 64967, "AL">>, <<64968, 64975, "ON">>, <<65008, 65020, "AL">>, <<65021, 65023, "ON">>, <<65024, 65039, "NSM">>, <<65040, 65048, "ON">>,
+    <<65056, 65071, "NSM">>, <<65073, 65103, "ON">>, <<65104, 65104, "CS">>, <<65105, 65108, "ON">>, <<65109, 65109, "CS">>, <<65110, 65118, "ON">>,
+    <<65119, 65119, "ET">>, <<65120, 65121, "ON">>, <<65122, 65123, "ES">>, <<65124, 65128, "ON">>, <<65129, 65130, "ET">>, <<65131, 65131, "ON">>,
+    <<65136, 65276, "AL">>, <<65279, 65279, "BN">>, <<65281, 65282, "ON">>, <<65283, 65285, "ET">>, <<65286, 65290, "ON">>, <<65291, 65291, "ES">>,
+    <<65292, 65292, "CS">>, <<65293, 65293, "ES">>, <<65294, 65295, "CS">>, <<65296, 65305, "EN">>, <<65306, 65306, "CS">>, <<65307, 65312, "ON">>,
+    <<65339, 65344, "ON">>, <<65371, 65381, "ON">>, <<65504, 65505, "ET">>, <<65506, 65508, "ON">>, <<65509, 65510, "ET">>, <<65512, 65518, "ON">>,
+    <<65793, 65793, "ON">>, <<65856, 65932, "ON">>, <<65936, 65952, "ON">>, <<66045, 66045, "NSM">>, <<66272, 66272, "NSM">>, <<66273, 66299, "EN">>,
+    <<66422, 66426, "NSM">>, <<67584, 67867, "R">>, <<67871, 67871, "ON">>, <<67872, 68096, "R">>, <<68097, 68111, "NSM">>, <<68112, 68149, "R">>,
+    <<68152, 68159, "NSM">>, <<68160, 68324, "R">>, <<68325, 68326, "NSM">>, <<68331, 68405, "R">>, <<68409, 68415, "ON">>, <<68416, 68863, "R">>,
+    <<68864, 68899, "AL">>, <<68900, 68903, "NSM">>, <<68912, 68937, "AN">>, <<68938, 68965, "R">>, <<68969, 68973, "NSM">>, <<68974, 68974, "ON">>,
+    <<68975, 69007, "R">>, <<69216, 69246, "AN">>, <<69248, 69289, "R">>, <<69291, 69292, "NSM">>, <<69293, 69297, "R">>, <<69314, 69319, "AL">>,
+    <<69328, 69336, "ON">>, <<69370, 69375, "NSM">>, <<69376, 69415, "R">>, <<69424, 69445, "AL">>, <<69446, 69456, "NSM">>, <<69457, 69465, "AL">>,
+    <<69488, 69505, "R">>, <<69506, 69509, "NSM">>, <<69510, 69622, "R">>, <<69633, 69633, "NSM">>, <<69688, 69702, "NSM">>, <<69714, 69733, "ON">>,
+    <<69744, 69744, "NSM">>, <<69747, 69748, "NSM">>, <<69759, 69761, "NSM">>, <<69811, 69814, "NSM">>, <<69817, 69818, "NSM">>, <<69826, 69826, "NSM">>,
+    <<69888, 69890, "NSM">>, <<69927, 69931, "NSM">>, <<69933, 69940, "NSM">>, <<70003, 70003, "NSM">>, <<70016, 70017, "NSM">>, <<70070, 70078, "NSM">>,
+    <<70089, 70092, "NSM">>, <<70095, 70095, "NSM">>, <<70191, 70193, "NSM">>, <<70196, 70196, "NSM">>, <<70198, 70199, "NSM">>, <<70206, 70206, "NSM">>,
+    <<70209, 70209, "NSM">>, <<70367, 70367, "NSM">>, <<70371, 70378, "NSM">>, <<70400, 70401, "NSM">>, <<70459, 70460, "NSM">>, <<70464, 70464, "NSM">>,
+    <<70502, 70516, "NSM">>, <<70587, 70592, "NSM">>, <<70606, 70606, "NSM">>, <<70608, 70608, "NSM">>, <<70610, 70610, "NSM">>, <<70625, 70626, "NSM">>,
+    <<70712, 70719, "NSM">>, <<70722, 70724, "NSM">>, <<70726, 70726, "NSM">>, <<70750, 70750, "NSM">>, <<70835, 70840, "NSM">>, <<70842, 70842, "NSM">>,
+    <<70847, 70848, "NSM">>, <<70850, 70851, "NSM">>, <<71090, 71093, "NSM">>, <<71100, 71101, "NSM">>, <<71103, 71104, "NSM">>, <<71132, 71133, "NSM">>,
+    <<71219, 71226, "NSM">>, <<71229, 71229, "NSM">>, <<71231, 71232, "NSM">>, <<71264, 71276, "ON">>, <<71339, 71339, "NSM">>, <<71341, 71341, "NSM">>,
+    <<71344, 71349, "NSM">>, <<71351, 71351, "NSM">>, <<71453, 71453, "NSM">>, <<71455, 71455, "NSM">>, <<71458, 71461, "NSM">>, <<71463, 71467, "NSM">>,
+    <<71727, 71735, "NSM">>, <<71737, 71738, "NSM">>, <<71995, 71996, "NSM">>, <<71998, 71998, "NSM">>, <<72003, 72003, "NSM">>, <<72148, 72155, "NSM">>,
+    <<72160, 72160, "NSM">>, <<72193, 72198, "NSM">>, <<72201, 72202, "NSM">>, <<72243, 72248, "NSM">>, <<72251, 72254, "NSM">>, <<72263, 72263, "NSM">>,
+    <<72273, 72278, "NSM">>, <<72281, 72283, "NSM">>, <<72330, 72342, "NSM">>, <<72344, 72345, "NSM">>, <<72544, 72544, "NSM">>, <<72546, 72548, "NSM">>,
+    <<72550, 72550, "NSM">>, <<72752, 72765, "NSM">>, <<72850, 72871, "NSM">>, <<72874, 72880, "NSM">>, <<72882, 72883, "NSM">>, <<72885, 72886, "NSM">>,
+    <<73009, 73029, "NSM">>, <<73031, 73031, "NSM">>, <<73104, 73105, "NSM">>, <<73109, 73109, "NSM">>, <<73111, 73111, "NSM">>, <<73459, 73460, "NSM">>,
+    <<73472, 73473, "NSM">>, <<73526, 73530, "NSM">>, <<73536, 73536, "NSM">>, <<73538, 73538, "NSM">>, <<73562, 73562, "NSM">>, <<73685, 73692, "ON">>,
+    <<73693, 73696, "ET">>, <<73697, 73713, "ON">>, <<78912, 78912, "NSM">>, <<78919, 78933, "NSM">>, <<90398, 90409, "NSM">>, <<90413, 90415, "NSM">>,
+    <<92912, 92916, "NSM">>, <<92976, 92982, "NSM">>, <<94031, 94031, "NSM">>, <<94095, 94098, "NSM">>, <<94178, 94178, "ON">>, <<94180, 94180, "NSM">>,
+    <<113821, 113822, "NSM">>, <<113824, 113827, "BN">>, <<117760, 117973, "ON">>, <<118000, 118009, "EN">>, <<118010, 118512, "ON">>,
+    <<118528, 118598, "NSM">>, <<119143, 119145, "NSM">>, <<119155, 119162, "BN">>, <<119163, 119170, "NSM">>, <<119173, 119179, "NSM">>,
+    <<119210, 119213, "NSM">>, <<119273, 119361, "ON">>, <<119362, 119364, "NSM">>, <<119365, 119365, "ON">>, <<119552, 119638, "ON">>,
+    <<120513, 120513, "ON">>, <<120539, 120539, "ON">>, <<120571, 120571, "ON">>, <<120597, 120597, "ON">>, <<120629, 120629, "ON">>,
+    <<120655, 120655, "ON">>, <<120687, 120687, "ON">>, <<120713, 120713, "ON">>, <<120745, 120745, "ON">>, <<120771, 120771, "ON">>,
+    <<120782, 120831, "EN">>, <<121344, 121398, "NSM">>, <<121403, 121452, "NSM">>, <<121461, 121461, "NSM">>, <<121476, 121476, "NSM">>,
+    <<121499, 121519, "NSM">>, <<122880, 122922, "NSM">>, <<123023, 123023, "NSM">>, <<123184, 123190, "NSM">>, <<123566, 123566, "NSM">>,
+    <<123628, 123631, "NSM">>, <<123647, 123647, "ET">>, <<124140, 124143, "NSM">>, <<124398, 124399, "NSM">>, <<124643, 124643, "NSM">>,
+    <<124646, 124646, "NSM">>, <<124654, 124655, "NSM">>, <<124661, 124661, "NSM">>, <<124928, 125135, "R">>, <<125136, 125142, "NSM">>,
+    <<125184, 125251, "R">>, <<125252, 125258, "NSM">>, <<125259, 125279, "R">>, <<126065, 126651, "AL">>, <<126704, 127221, "ON">>,
+    <<127233, 127242, "EN">>, <<127243, 127247, "ON">>, <<127279, 127279, "ON">>, <<127338, 127343, "ON">>, <<127405, 127405, "ON">>,
+    <<127584, 130031, "ON">>, <<130032, 130041, "EN">>, <<130042, 130042, "ON">>, <<917760, 917999, "NSM">>
+  >>
+WebJoiningTypes ==
+  <<
+    <<173, 173, "T">>, <<768, 879, "T">>, <<1155, 1161, "T">>, <<1425, 1469, "T">>, <<1471, 1471, "T">>, <<1473, 1474, "T">>, <<1476, 1477, "T">>,
+    <<1479, 1479, "T">>, <<1552, 1562, "T">>, <<1568, 1568, "D">>, <<1570, 1573, "R">>, <<1574, 1574, "D">>, <<1575, 1575, "R">>, <<1576, 1576, "D">>,
+    <<1577, 1577, "R">>, <<1578, 1582, "D">>, <<1583, 1586, "R">>, <<1587, 1599, "D">>, <<1600, 1600, "C">>, <<1601, 1607, "D">>, <<1608, 1608, "R">>,
+    <<1609, 1610, "D">>, <<1611, 1631, "T">>, <<1646, 1647, "D">>, <<1648, 1648, "T">>, <<1649, 1651, "R">>, <<1653, 1655, "R">>, <<1656, 1671, "D">>,
+    <<1672, 1689, "R">>, <<1690, 1727, "D">>, <<1728, 1728, "R">>, <<1729, 1730, "D">>, <<1731, 1739, "R">>, <<1740, 1740, "D">>, <<1741, 1741, "R">>,
+    <<1742, 1742, "D">>, <<1743, 1743, "R">>, <<1744, 1745, "D">>, <<1746, 1747, "R">>, <<1749, 1749, "R">>, <<1750, 1756, "T">>, <<1759, 1764, "T">>,
+    <<1767, 1768, "T">>, <<1770, 1773, "T">>, <<1774, 1775, "R">>, <<1786, 1788, "D">>, <<1791, 1791, "D">>, <<1808, 1808, "R">>, <<1809, 1809, "T">>,
+    <<1810, 1812, "D">>, <<1813, 1817, "R">>, <<1818, 1821, "D">>, <<1822, 1822, "R">>, <<1823, 1831, "D">>, <<1832, 1832, "R">>, <<1833, 1833, "D">>,
+    <<1834, 1834, "R">>, <<1835, 1835, "D">>, <<1836, 1836, "R">>, <<1837, 1838, "D">>, <<1839, 1839, "R">>, <<1840, 1866, "T">>, <<1869, 1869, "R">>,
+    <<1870, 1880, "D">>, <<1881, 1883, "R">>, <<1884, 1898, "D">>, <<1899, 1900, "R">>, <<1901, 1904, "D">>, <<1905, 1905, "R">>, <<1906, 1906, "D">>,
+    <<1907, 1908, "R">>, <<1909, 1911, "D">>, <<1912, 1913, "R">>, <<1914, 1919, "D">>, <<1958, 1968, "T">>, <<1994, 2026, "D">>, <<2027, 2035, "T">>,
+    <<2042, 2042, "C">>, <<2045, 2045, "T">>, <<2070, 2073, "T">>, <<2075, 2083, "T">>, <<2085, 2087, "T">>, <<2089, 2093, "T">>, <<2112, 2112, "R">>,
+    <<2113, 2117, "D">>, <<2118, 2119, "R">>, <<2120, 2120, "D">>, <<2121, 2121, "R">>, <<2122, 2131, "D">>, <<2132, 2132, "R">>, <<2133, 2133, "D">>,
+    <<2134, 2136, "R">>, <<2137, 2139, "T">>, <<2144, 2144, "D">>, <<2146, 2149, "D">>, <<2151, 2151, "R">>, <<2152, 2152, "D">>, <<2153, 2178, "R">>,
+    <<2179, 2181, "C">>, <<2182, 2182, "D">>, <<2185, 2189, "D">>, <<2190, 2190, "R">>, <<2191, 2191, "D">>, <<2199, 2207, "T">>, <<2208, 2217, "D">>,
+    <<2218, 2220, "R">>, <<2222, 2222, "R">>, <<2223, 2224, "D">>, <<2225, 2226, "R">>, <<2227, 2232, "D">>, <<2233, 2233, "R">>, <<2234, 2248, "D">>,
+    <<2250, 2306, "T">>, <<2362, 2362, "T">>, <<2364, 2364, "T">>, <<2369, 2376, "T">>, <<2381, 2381, "T">>, <<2385, 2391, "T">>, <<2402, 2403, "T">>,
+    <<2433, 2433, "T">>, <<2492, 2492, "T">>, <<2497, 2500, "T">>, <<2509, 2509, "T">>, <<2530, 2531, "T">>, <<2558, 2562, "T">>, <<2620, 2620, "T">>,
+    <<2625, 2641, "T">>, <<2672, 2673, "T">>, <<2677, 2677, "T">>, <<2689, 2690, "T">>, <<2748, 2748, "T">>, <<2753, 2760, "T">>, <<2765, 2765, "T">>,
+    <<2786, 2787, "T">>, <<2810, 2817, "T">>, <<2876, 2876, "T">>, <<2879, 2879, "T">>, <<2881, 2884, "T">>, <<2893, 2902, "T">>, <<2914, 2915, "T">>,
+    <<2946, 2946, "T">>, <<3008, 3008, "T">>, <<3021, 3021, "T">>, <<3072, 3072, "T">>, <<3076, 3076, "T">>, <<3132, 3132, "T">>, <<3134, 3136, "T">>,
+    <<3142, 3158, "T">>, <<3170, 3171, "T">>, <<3201, 3201, "T">>, <<3260, 3260, "T">>, <<3263, 3263, "T">>, <<3270, 3270, "T">>, <<3276, 3277, "T">>,
+    <<3298, 3299, "T">>, <<3328, 3329, "T">>, <<3387, 3388, "T">>, <<3393, 3396, "T">>, <<3405, 3405, "T">>, <<3426, 3427, "T">>, <<3457, 3457, "T">>,
+    <<3530, 3530, "T">>, <<3538, 3542, "T">>, <<3633, 3633, "T">>, <<3636, 3642, "T">>, <<3655, 3662, "T">>, <<3761, 3761, "T">>, <<3764, 3772, "T">>,
+    <<3784, 3790, "T">>, <<3864, 3865, "T">>, <<3893, 3893, "T">>, <<3895, 3895, "T">>, <<3897, 3897, "T">>, <<3953, 3966, "T">>, <<3968, 3972, "T">>,
+    <<3974, 3975, "T">>, <<3981, 4028, "T">>, <<4038, 4038, "T">>, <<4141, 4144, "T">>, <<4146, 4151, "T">>, <<4153, 4154, "T">>, <<4157, 4158, "T">>,
+    <<4184, 4185, "T">>, <<4190, 4192, "T">>, <<4209, 4212, "T">>, <<4226, 4226, "T">>, <<4229, 4230, "T">>, <<4237, 4237, "T">>, <<4253, 4253, "T">>,
+    <<4957, 4959, "T">>, <<5906, 5908, "T">>, <<5938, 5939, "T">>, <<5970, 5971, "T">>, <<6002, 6003, "T">>, <<6068, 6069, "T">>, <<6071, 6077, "T">>,
+    <<6086, 6086, "T">>, <<6089, 6099, "T">>, <<6109, 6109, "T">>, <<6151, 6151, "D">>, <<6154, 6154, "C">>, <<6155, 6157, "T">>, <<6159, 6159, "T">>,
+    <<6176, 6264, "D">>, <<6277, 6278, "T">>, <<6279, 6312, "D">>, <<6313, 6313, "T">>, <<6314, 6314, "D">>, <<6432, 6434, "T">>, <<6439, 6440, "T">>,
+    <<6450, 6450, "T">>, <<6457, 6459, "T">>, <<6679, 6680, "T">>, <<6683, 6683, "T">>, <<6742, 6742, "T">>, <<6744, 6752, "T">>, <<6754, 6754, "T">>,
+    <<6757, 6764, "T">>, <<6771, 6783, "T">>, <<6832, 6915, "T">>, <<6964, 6964, "T">>, <<6966, 6970, "T">>, <<6972, 6972, "T">>, <<6978, 6978, "T">>,
+    <<7019, 7027, "T">>, <<7040, 7041, "T">>, <<7074, 7077, "T">>, <<7080, 7081, "T">>, <<7083, 7085, "T">>, <<7142, 7142, "T">>, <<7144, 7145, "T">>,
+    <<7149, 7149, "T">>, <<7151, 7153, "T">>, <<7212, 7219, "T">>, <<7222, 7223, "T">>, <<7376, 7378, "T">>, <<7380, 7392, "T">>, <<7394, 7400, "T">>,
+    <<7405, 7405, "T">>, <<7412, 7412, "T">>, <<7416, 7417, "T">>, <<7616, 7679, "T">>, <<8203, 8203, "T">>, <<8205, 8205, "C">>, <<8288, 8303, "T">>,
+    <<8400, 8432, "T">>, <<11503, 11505, "T">>, <<11647, 11647, "T">>, <<11744, 11775, "T">>, <<12330, 12333, "T">>, <<12441, 12442, "T">>,
+    <<42607, 42610, "T">>, <<42612, 42621, "T">>, <<42654, 42655, "T">>, <<42736, 42737, "T">>, <<43010, 43010, "T">>, <<43014, 43014, "T">>,
+    <<43019, 43019, "T">>, <<43045, 43046, "T">>, <<43052, 43052, "T">>, <<43072, 43121, "D">>, <<43122, 43122, "L">>, <<43204, 43205, "T">>,
+    <<43232, 43249, "T">>, <<43263, 43263, "T">>, <<43302, 43309, "T">>, <<43335, 43345, "T">>, <<43392, 43394, "T">>, <<43443, 43443, "T">>,
+    <<43446, 43449, "T">>, <<43452, 43453, "T">>, <<43493, 43493, "T">>, <<43561, 43566, "T">>, <<43569, 43570, "T">>, <<43573, 43574, "T">>,
+    <<43587, 43587, "T">>, <<43596, 43596, "T">>, <<43644, 43644, "T">>, <<43696, 43696, "T">>, <<43698, 43700, "T">>, <<43703, 43704, "T">>,
+    <<43710, 43711, "T">>, <<43713, 43713, "T">>, <<43756, 43757, "T">>, <<43766, 43766, "T">>, <<44005, 44005, "T">>, <<44008, 44008, "T">>,
+    <<44013, 44013, "T">>, <<64286, 64286, "T">>, <<65024, 65039, "T">>, <<65056, 65071, "T">>, <<65279, 65279, "T">>, <<66045, 66045, "T">>,
+    <<66272, 66272, "T">>, <<66422, 66426, "T">>, <<68097, 68111, "T">>, <<68152, 68159, "T">>, <<68288, 68292, "D">>, <<68293, 68293, "R">>,
+    <<68295, 68295, "R">>, <<68297, 68298, "R">>, <<68301, 68301, "L">>, <<68302, 68306, "R">>, <<68307, 68310, "D">>, <<68311, 68311, "L">>,
+    <<68312, 68316, "D">>, <<68317, 68317, "R">>, <<68318, 68320, "D">>, <<68321, 68321, "R">>, <<68324, 68324, "R">>, <<68325, 68326, "T">>,
+    <<68331, 68334, "D">>, <<68335, 68335, "R">>, <<68480, 68480, "D">>, <<68481, 68481, "R">>, <<68482, 68482, "D">>, <<68483, 68485, "R">>,
+    <<68486, 68488, "D">>, <<68489, 68489, "R">>, <<68490, 68491, "D">>, <<68492, 68492, "R">>, <<68493, 68493, "D">>, <<68494, 68495, "R">>,
+    <<68496, 68496, "D">>, <<68497, 68497, "R">>, <<68521, 68524, "R">>, <<68525, 68526, "D">>, <<68864, 68864, "L">>, <<68865, 68897, "D">>,
+    <<68898, 68898, "R">>, <<68899, 68899, "D">>, <<68900, 68903, "T">>, <<68969, 68973, "T">>, <<69291, 69292, "T">>, <<69314, 69314, "R">>,
+    <<69315, 69316, "D">>, <<69318, 69319, "D">>, <<69370, 69375, "T">>, <<69424, 69426, "D">>, <<69427, 69427, "R">>, <<69428, 69444, "D">>,
+    <<69446, 69456, "T">>, <<69457, 69459, "D">>, <<69460, 69460, "R">>, <<69488, 69491, "D">>, <<69492, 69493, "R">>, <<69494, 69505, "D">>,
+    <<69506, 69509, "T">>, <<69552, 69552, "D">>, <<69554, 69555, "D">>, <<69556, 69558, "R">>, <<69560, 69560, "D">>, <<69561, 69562, "R">>,
+    <<69563, 69564, "D">>, <<69565, 69565, "R">>, <<69566, 69567, "D">>, <<69569, 69569, "D">>, <<69570, 69571, "R">>, <<69572, 69572, "D">>,
+    <<69577, 69577, "R">>, <<69578, 69578, "D">>, <<69579, 69579, "L">>, <<69633, 69633, "T">>, <<69688, 69702, "T">>, <<69744, 69744, "T">>,
+    <<69747, 69748, "T">>, <<69759, 69761, "T">>, <<69811, 69814, "T">>, <<69817, 69818, "T">>, <<69826, 69826, "T">>, <<69888, 69890, "T">>,
+    <<69927, 69931, "T">>, <<69933, 69940, "T">>, <<70003, 70003, "T">>, <<70016, 70017, "T">>, <<70070, 70078, "T">>, <<70089, 70092, "T">>,
+    <<70095, 70095, "T">>, <<70191, 70193, "T">>, <<70196, 70196, "T">>, <<70198, 70199, "T">>, <<70206, 70206, "T">>, <<70209, 70209, "T">>,
+    <<70367, 70367, "T">>, <<70371, 70378, "T">>, <<70400, 70401, "T">>, <<70459, 70460, "T">>, <<70464, 70464, "T">>, <<70502, 70516, "T">>,
+    <<70587, 70592, "T">>, <<70606, 70606, "T">>, <<70608, 70608, "T">>, <<70610, 70610, "T">>, <<70625, 70626, "T">>, <<70712, 70719, "T">>,
+    <<70722, 70724, "T">>, <<70726, 70726, "T">>, <<70750, 70750, "T">>, <<70835, 70840, "T">>, <<70842, 70842, "T">>, <<70847, 70848, "T">>,
+    <<70850, 70851, "T">>, <<71090, 71093, "T">>, <<71100, 71101, "T">>, <<71103, 71104, "T">>, <<71132, 71133, "T">>, <<71219, 71226, "T">>,
+    <<71229, 71229, "T">>, <<71231, 71232, "T">>, <<71339, 71339, "T">>, <<71341, 71341, "T">>, <<71344, 71349, "T">>, <<71351, 71351, "T">>,
+    <<71453, 71453, "T">>, <<71455, 71455, "T">>, <<71458, 71461, "T">>, <<71463, 71467, "T">>, <<71727, 71735, "T">>, <<71737, 71738, "T">>,
+    <<71995, 71996, "T">>, <<71998, 71998, "T">>, <<72003, 72003, "T">>, <<72148, 72155, "T">>, <<72160, 72160, "T">>, <<72193, 72202, "T">>,
+    <<72243, 72248, "T">>, <<72251, 72254, "T">>, <<72263, 72263, "T">>, <<72273, 72278, "T">>, <<72281, 72283, "T">>, <<72330, 72342, "T">>,
+    <<72344, 72345, "T">>, <<72544, 72544, "T">>, <<72546, 72548, "T">>, <<72550, 72550, "T">>, <<72752, 72765, "T">>, <<72767, 72767, "T">>,
+    <<72850, 72871, "T">>, <<72874, 72880, "T">>, <<72882, 72883, "T">>, <<72885, 72886, "T">>, <<73009, 73029, "T">>, <<73031, 73031, "T">>,
+    <<73104, 73105, "T">>, <<73109, 73109, "T">>, <<73111, 73111, "T">>, <<73459, 73460, "T">>, <<73472, 73473, "T">>, <<73526, 73530, "T">>,
+    <<73536, 73536, "T">>, <<73538, 73538, "T">>, <<73562, 73562, "T">>, <<78912, 78912, "T">>, <<78919, 78933, "T">>, <<90398, 90409, "T">>,
+    <<90413, 90415, "T">>, <<92912, 92916, "T">>, <<92976, 92982, "T">>, <<94031, 94031, "T">>, <<94095, 94098, "T">>, <<94180, 94180, "T">>,
+    <<113821, 113822, "T">>, <<113824, 113827, "T">>, <<118528, 118598, "T">>, <<119143, 119145, "T">>, <<119155, 119170, "T">>, <<119173, 119179, "T">>,
+    <<119210, 119213, "T">>, <<119362, 119364, "T">>, <<121344, 121398, "T">>, <<121403, 121452, "T">>, <<121461, 121461, "T">>, <<121476, 121476, "T">>,
+    <<121499, 121519, "T">>, <<122880, 122922, "T">>, <<123023, 123023, "T">>, <<123184, 123190, "T">>, <<123566, 123566, "T">>, <<123628, 123631, "T">>,
+    <<124140, 124143, "T">>, <<124398, 124399, "T">>, <<124643, 124643, "T">>, <<124646, 124646, "T">>, <<124654, 124655, "T">>, <<124661, 124661, "T">>,
+    <<125136, 125142, "T">>, <<125184, 125251, "D">>, <<125252, 125259, "T">>, <<917760, 917999, "T">>
+  >>
 WebAsciiDigits == 48..57
 WebAsciiAlpha == 65..90 \cup 97..122
 WebHexDigits == 48..57 \cup 65..70 \cup 97..102
@@ -10092,11 +12272,32 @@ WebLoaders ==
   {N("iframe"), N("frame"), N("object"), N("embed"), N("link"), N("img"), N("video"), N("audio"), N("source"), N("track"), N("style"),
    N("meta")}
 WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("href"), N("data"), N("http-equiv")}
+WebAsciiSpace == {9, 10, 12, 13, 32}
+WebDirections == WebWordsOr({N("ltr"), N("rtl"), N("auto")}, EmptyStr)
+WebReferrerPolicies ==
+  WebWordsOr({N("no-referrer"), N("no-referrer-when-downgrade"), N("same-origin"), N("origin"), N("strict-origin"), N("origin-when-cross-origin"),
+              N("strict-origin-when-cross-origin"), N("unsafe-url")}, EmptyStr)
+WebCrossOrigins ==
+  [words |-> {N("anonymous"), N("use-credentials")}, missing |-> Null, invalid |-> SV("anonymous"), empty |-> SV("anonymous")]
+WebFetchPriorities == WebWordsOr({N("high"), N("low"), N("auto")}, SV("auto"))
+WebLoadings == WebWordsOr({N("lazy"), N("eager")}, SV("eager"))
+WebEncodings == {N("application/x-www-form-urlencoded"), N("multipart/form-data"), N("text/plain")}
+WebDestinations ==
+  WebWordsOr({N("fetch"), N("font"), N("image"), N("script"), N("style"), N("track"), N("json"), N("text"), N("audioworklet"), N("paintworklet"),
+              N("serviceworker"), N("sharedworker"), N("worker")}, EmptyStr)
+WebInputTypes ==
+  WebWordsOr({N("hidden"), N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("date"), N("month"), N("week"), N("time"),
+              N("datetime-local"), N("number"), N("range"), N("color"), N("checkbox"), N("radio"), N("file"), N("submit"), N("image"), N("reset"),
+              N("button")}, SV("text"))
+WebEditables == {N("true"), N("false"), N("plaintext-only")}
+WebMethods == {N("get"), N("post"), N("dialog")}
 WebNamers == {N("embed"), N("form"), N("iframe"), N("img"), N("object")}
 WebNameStarts ==
   <<<<58, 58>>, <<65, 90>>, <<95, 95>>, <<97, 122>>, <<192, 214>>, <<216, 246>>, <<248, 767>>, <<880, 893>>, <<895, 8191>>, <<8204, 8205>>,
     <<8304, 8591>>, <<11264, 12271>>, <<12289, 55295>>, <<63744, 64975>>, <<65008, 65533>>>>
 WebNameRest == <<<<45, 46>>, <<48, 57>>, <<183, 183>>, <<768, 879>>, <<8255, 8256>>>>
+WebLinkPart(s, this, Part(_)) ==
+  LET parsed == WebLinkUrl(s, this) IN Ok(s, Str(IF parsed.ok THEN Part(parsed.url) ELSE <<>>))
 
 WebPairs(s, this, name) ==
   CASE name = "URLSearchParams" -> URLSearchParams_pairs(s, this)
@@ -10133,6 +12334,9 @@ WebSetItemNamed(s, this, name, v) ==
 WebDeleteItemNamed(s, this, name) ==
   CASE WebIs(s, this, "DOMStringMap") -> DOMStringMap_deleteNamed(s, this, name)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "deleteNamed">>)
+WebANGLE_instanced_arraysBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"ANGLE_instanced_arrays", m>>)
 WebAbortControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "AbortController", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE AbortController_new(r.s, Val(r).this, Val(r).args)
     [] m = "get signal" -> IF ~WebIs(s, this, "AbortController") THEN ThrowTypeError(s) ELSE AbortController_get_signal(s, this)
@@ -10733,6 +12937,12 @@ WebDeviceMotionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DeviceMotionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeviceMotionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get interval" -> IF ~WebIs(s, this, "DeviceMotionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "interval", Null)
     [] OTHER -> WebStop(<<"DeviceMotionEvent", m>>)
+WebDeviceMotionEventAccelerationBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"DeviceMotionEventAcceleration", m>>)
+WebDeviceMotionEventRotationRateBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"DeviceMotionEventRotationRate", m>>)
 WebDeviceOrientationEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DeviceOrientationEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeviceOrientationEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get alpha" -> IF ~WebIs(s, this, "DeviceOrientationEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "alpha", Null)
@@ -10742,7 +12952,7 @@ WebDeviceOrientationEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DeviceOrientationEvent", m>>)
 WebDigitalCredentialBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "toJSON" -> IF ~WebIs(s, this, "DigitalCredential") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("protocol"), SV("data")>>)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "DigitalCredential") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("id"), SV("type"), SV("protocol"), SV("data")>>)
     [] OTHER -> WebStop(<<"DigitalCredential", m>>)
 WebDocumentBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "Document", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_new(r.s, Val(r).this, Val(r).args)
@@ -10767,6 +12977,8 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "get readyState" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_readyState(s, this)
     [] m = "get title" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_title(s, this)
     [] m = "set title" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Document_set_title(r.s, this, Val(r))
+    [] m = "get dir" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_dir(s, this)
+    [] m = "set dir" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Document_set_dir(r.s, this, Val(r))
     [] m = "get body" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_body(s, this)
     [] m = "set body" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "HTMLElement"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Document_set_body(r.s, this, Val(r))
     [] m = "get head" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_head(s, this)
@@ -10779,10 +12991,27 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onpointerlockchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerlockchange"), Val(r))
     [] m = "get onpointerlockerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerlockerror"))
     [] m = "set onpointerlockerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerlockerror"), Val(r))
+    [] m = "set fullscreenElement" -> Ok(s, Undefined)
     [] m = "get children" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_children(s, this)
     [] m = "get firstElementChild" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_firstElementChild(s, this)
     [] m = "get lastElementChild" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_lastElementChild(s, this)
     [] m = "get childElementCount" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE ParentNode_get_childElementCount(s, this)
+    [] m = "get onanimationstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationstart"))
+    [] m = "set onanimationstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationstart"), Val(r))
+    [] m = "get onanimationiteration" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationiteration"))
+    [] m = "set onanimationiteration" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationiteration"), Val(r))
+    [] m = "get onanimationend" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationend"))
+    [] m = "set onanimationend" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationend"), Val(r))
+    [] m = "get onanimationcancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationcancel"))
+    [] m = "set onanimationcancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationcancel"), Val(r))
+    [] m = "get ontransitionrun" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionrun"))
+    [] m = "set ontransitionrun" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
+    [] m = "get ontransitionstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionstart"))
+    [] m = "set ontransitionstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionstart"), Val(r))
+    [] m = "get ontransitionend" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionend"))
+    [] m = "set ontransitionend" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionend"), Val(r))
+    [] m = "get ontransitioncancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitioncancel"))
+    [] m = "set ontransitioncancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitioncancel"), Val(r))
     [] m = "get onabort" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("abort"))
     [] m = "set onabort" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("abort"), Val(r))
     [] m = "get onauxclick" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("auxclick"))
@@ -10935,10 +13164,40 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onwebkittransitionend" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkittransitionend"), Val(r))
     [] m = "get onwheel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("wheel"))
     [] m = "set onwheel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("wheel"), Val(r))
+    [] m = "get onpointerover" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerover"))
+    [] m = "set onpointerover" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerover"), Val(r))
+    [] m = "get onpointerenter" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerenter"))
+    [] m = "set onpointerenter" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerenter"), Val(r))
+    [] m = "get onpointerdown" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerdown"))
+    [] m = "set onpointerdown" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerdown"), Val(r))
+    [] m = "get onpointermove" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointermove"))
+    [] m = "set onpointermove" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointermove"), Val(r))
+    [] m = "get onpointerrawupdate" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerrawupdate"))
+    [] m = "set onpointerrawupdate" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerrawupdate"), Val(r))
+    [] m = "get onpointerup" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerup"))
+    [] m = "set onpointerup" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerup"), Val(r))
+    [] m = "get onpointercancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointercancel"))
+    [] m = "set onpointercancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointercancel"), Val(r))
+    [] m = "get onpointerout" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerout"))
+    [] m = "set onpointerout" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerout"), Val(r))
+    [] m = "get onpointerleave" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerleave"))
+    [] m = "set onpointerleave" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerleave"), Val(r))
+    [] m = "get ongotpointercapture" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gotpointercapture"))
+    [] m = "set ongotpointercapture" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gotpointercapture"), Val(r))
+    [] m = "get onlostpointercapture" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("lostpointercapture"))
+    [] m = "set onlostpointercapture" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("lostpointercapture"), Val(r))
     [] m = "get onselectstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("selectstart"))
     [] m = "set onselectstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectstart"), Val(r))
     [] m = "get onselectionchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("selectionchange"))
     [] m = "set onselectionchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectionchange"), Val(r))
+    [] m = "get ontouchstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchstart"))
+    [] m = "set ontouchstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchstart"), Val(r))
+    [] m = "get ontouchend" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchend"))
+    [] m = "set ontouchend" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchend"), Val(r))
+    [] m = "get ontouchmove" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchmove"))
+    [] m = "set ontouchmove" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchmove"), Val(r))
+    [] m = "get ontouchcancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchcancel"))
+    [] m = "set ontouchcancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchcancel"), Val(r))
     [] m = "getElementsByTagName" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByTagName(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByTagNameNS" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByTagNameNS(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByClassName" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Document_getElementsByClassName(r.s, Val(r).this, Val(r).args)
@@ -11007,6 +13266,39 @@ WebDragEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"DragEvent", m>>)
 WebDynamicsCompressorNodeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"DynamicsCompressorNode", m>>)
+WebEXT_blend_minmaxBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_blend_minmax", m>>)
+WebEXT_color_buffer_floatBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_color_buffer_float", m>>)
+WebEXT_color_buffer_half_floatBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_color_buffer_half_float", m>>)
+WebEXT_float_blendBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_float_blend", m>>)
+WebEXT_frag_depthBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_frag_depth", m>>)
+WebEXT_sRGBBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_sRGB", m>>)
+WebEXT_shader_texture_lodBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_shader_texture_lod", m>>)
+WebEXT_texture_compression_bptcBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_texture_compression_bptc", m>>)
+WebEXT_texture_compression_rgtcBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_texture_compression_rgtc", m>>)
+WebEXT_texture_filter_anisotropicBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_texture_filter_anisotropic", m>>)
+WebEXT_texture_norm16Builtin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"EXT_texture_norm16", m>>)
 WebElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get namespaceURI" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE Element_get_namespaceURI(s, this)
@@ -11033,6 +13325,110 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get childElementCount" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE ParentNode_get_childElementCount(s, this)
     [] m = "get previousElementSibling" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE NonDocumentTypeChildNode_get_previousElementSibling(s, this)
     [] m = "get nextElementSibling" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE NonDocumentTypeChildNode_get_nextElementSibling(s, this)
+    [] m = "get role" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("role"), attribute |-> <<"Element", "role">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set role" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("role"), attribute |-> <<"Element", "role">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaActiveDescendantElement" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-activedescendant"), attribute |-> <<"Element", "ariaActiveDescendantElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaActiveDescendantElement" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-activedescendant"), attribute |-> <<"Element", "ariaActiveDescendantElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaAtomic" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-atomic"), attribute |-> <<"Element", "ariaAtomic">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaAtomic" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-atomic"), attribute |-> <<"Element", "ariaAtomic">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaAutoComplete" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-autocomplete"), attribute |-> <<"Element", "ariaAutoComplete">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaAutoComplete" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-autocomplete"), attribute |-> <<"Element", "ariaAutoComplete">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaBrailleLabel" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-braillelabel"), attribute |-> <<"Element", "ariaBrailleLabel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaBrailleLabel" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-braillelabel"), attribute |-> <<"Element", "ariaBrailleLabel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaBrailleRoleDescription" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-brailleroledescription"), attribute |-> <<"Element", "ariaBrailleRoleDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaBrailleRoleDescription" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-brailleroledescription"), attribute |-> <<"Element", "ariaBrailleRoleDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaBusy" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-busy"), attribute |-> <<"Element", "ariaBusy">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaBusy" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-busy"), attribute |-> <<"Element", "ariaBusy">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaChecked" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-checked"), attribute |-> <<"Element", "ariaChecked">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaChecked" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-checked"), attribute |-> <<"Element", "ariaChecked">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaColCount" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-colcount"), attribute |-> <<"Element", "ariaColCount">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaColCount" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-colcount"), attribute |-> <<"Element", "ariaColCount">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaColIndex" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-colindex"), attribute |-> <<"Element", "ariaColIndex">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaColIndex" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-colindex"), attribute |-> <<"Element", "ariaColIndex">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaColIndexText" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-colindextext"), attribute |-> <<"Element", "ariaColIndexText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaColIndexText" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-colindextext"), attribute |-> <<"Element", "ariaColIndexText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaColSpan" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-colspan"), attribute |-> <<"Element", "ariaColSpan">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaColSpan" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-colspan"), attribute |-> <<"Element", "ariaColSpan">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaControlsElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-controls"), attribute |-> <<"Element", "ariaControlsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaControlsElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-controls"), attribute |-> <<"Element", "ariaControlsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaCurrent" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-current"), attribute |-> <<"Element", "ariaCurrent">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaCurrent" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-current"), attribute |-> <<"Element", "ariaCurrent">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaDescribedByElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-describedby"), attribute |-> <<"Element", "ariaDescribedByElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaDescribedByElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-describedby"), attribute |-> <<"Element", "ariaDescribedByElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaDescription" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-description"), attribute |-> <<"Element", "ariaDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaDescription" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-description"), attribute |-> <<"Element", "ariaDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaDetailsElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-details"), attribute |-> <<"Element", "ariaDetailsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaDetailsElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-details"), attribute |-> <<"Element", "ariaDetailsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaDisabled" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-disabled"), attribute |-> <<"Element", "ariaDisabled">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaDisabled" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-disabled"), attribute |-> <<"Element", "ariaDisabled">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaErrorMessageElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-errormessage"), attribute |-> <<"Element", "ariaErrorMessageElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaErrorMessageElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-errormessage"), attribute |-> <<"Element", "ariaErrorMessageElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaExpanded" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-expanded"), attribute |-> <<"Element", "ariaExpanded">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaExpanded" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-expanded"), attribute |-> <<"Element", "ariaExpanded">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaFlowToElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-flowto"), attribute |-> <<"Element", "ariaFlowToElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaFlowToElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-flowto"), attribute |-> <<"Element", "ariaFlowToElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaHasPopup" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-haspopup"), attribute |-> <<"Element", "ariaHasPopup">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaHasPopup" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-haspopup"), attribute |-> <<"Element", "ariaHasPopup">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaHidden" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-hidden"), attribute |-> <<"Element", "ariaHidden">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaHidden" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-hidden"), attribute |-> <<"Element", "ariaHidden">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaInvalid" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-invalid"), attribute |-> <<"Element", "ariaInvalid">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaInvalid" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-invalid"), attribute |-> <<"Element", "ariaInvalid">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaKeyShortcuts" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-keyshortcuts"), attribute |-> <<"Element", "ariaKeyShortcuts">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaKeyShortcuts" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-keyshortcuts"), attribute |-> <<"Element", "ariaKeyShortcuts">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaLabel" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-label"), attribute |-> <<"Element", "ariaLabel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaLabel" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-label"), attribute |-> <<"Element", "ariaLabel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaLabelledByElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-labelledby"), attribute |-> <<"Element", "ariaLabelledByElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaLabelledByElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-labelledby"), attribute |-> <<"Element", "ariaLabelledByElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaLevel" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-level"), attribute |-> <<"Element", "ariaLevel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaLevel" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-level"), attribute |-> <<"Element", "ariaLevel">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaLive" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-live"), attribute |-> <<"Element", "ariaLive">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaLive" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-live"), attribute |-> <<"Element", "ariaLive">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaModal" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-modal"), attribute |-> <<"Element", "ariaModal">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaModal" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-modal"), attribute |-> <<"Element", "ariaModal">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaMultiLine" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-multiline"), attribute |-> <<"Element", "ariaMultiLine">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaMultiLine" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-multiline"), attribute |-> <<"Element", "ariaMultiLine">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaMultiSelectable" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-multiselectable"), attribute |-> <<"Element", "ariaMultiSelectable">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaMultiSelectable" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-multiselectable"), attribute |-> <<"Element", "ariaMultiSelectable">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaOrientation" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-orientation"), attribute |-> <<"Element", "ariaOrientation">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaOrientation" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-orientation"), attribute |-> <<"Element", "ariaOrientation">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaOwnsElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-owns"), attribute |-> <<"Element", "ariaOwnsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaOwnsElements" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-owns"), attribute |-> <<"Element", "ariaOwnsElements">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "FrozenArray", t |-> [k |-> "interface", name |-> "Element"]]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaPlaceholder" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-placeholder"), attribute |-> <<"Element", "ariaPlaceholder">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaPlaceholder" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-placeholder"), attribute |-> <<"Element", "ariaPlaceholder">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaPosInSet" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-posinset"), attribute |-> <<"Element", "ariaPosInSet">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaPosInSet" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-posinset"), attribute |-> <<"Element", "ariaPosInSet">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaPressed" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-pressed"), attribute |-> <<"Element", "ariaPressed">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaPressed" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-pressed"), attribute |-> <<"Element", "ariaPressed">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaReadOnly" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-readonly"), attribute |-> <<"Element", "ariaReadOnly">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaReadOnly" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-readonly"), attribute |-> <<"Element", "ariaReadOnly">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaRelevant" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-relevant"), attribute |-> <<"Element", "ariaRelevant">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRelevant" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-relevant"), attribute |-> <<"Element", "ariaRelevant">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaRequired" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-required"), attribute |-> <<"Element", "ariaRequired">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRequired" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-required"), attribute |-> <<"Element", "ariaRequired">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaRoleDescription" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-roledescription"), attribute |-> <<"Element", "ariaRoleDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRoleDescription" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-roledescription"), attribute |-> <<"Element", "ariaRoleDescription">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaRowCount" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-rowcount"), attribute |-> <<"Element", "ariaRowCount">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRowCount" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-rowcount"), attribute |-> <<"Element", "ariaRowCount">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaRowIndex" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-rowindex"), attribute |-> <<"Element", "ariaRowIndex">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRowIndex" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-rowindex"), attribute |-> <<"Element", "ariaRowIndex">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaRowIndexText" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-rowindextext"), attribute |-> <<"Element", "ariaRowIndexText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRowIndexText" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-rowindextext"), attribute |-> <<"Element", "ariaRowIndexText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaRowSpan" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-rowspan"), attribute |-> <<"Element", "ariaRowSpan">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaRowSpan" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-rowspan"), attribute |-> <<"Element", "ariaRowSpan">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaSelected" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-selected"), attribute |-> <<"Element", "ariaSelected">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaSelected" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-selected"), attribute |-> <<"Element", "ariaSelected">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaSetSize" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-setsize"), attribute |-> <<"Element", "ariaSetSize">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaSetSize" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-setsize"), attribute |-> <<"Element", "ariaSetSize">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaSort" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-sort"), attribute |-> <<"Element", "ariaSort">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaSort" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-sort"), attribute |-> <<"Element", "ariaSort">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaValueMax" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-valuemax"), attribute |-> <<"Element", "ariaValueMax">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaValueMax" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-valuemax"), attribute |-> <<"Element", "ariaValueMax">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaValueMin" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-valuemin"), attribute |-> <<"Element", "ariaValueMin">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaValueMin" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-valuemin"), attribute |-> <<"Element", "ariaValueMin">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaValueNow" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-valuenow"), attribute |-> <<"Element", "ariaValueNow">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaValueNow" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-valuenow"), attribute |-> <<"Element", "ariaValueNow">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ariaValueText" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("aria-valuetext"), attribute |-> <<"Element", "ariaValueText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>])
+    [] m = "set ariaValueText" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("aria-valuetext"), attribute |-> <<"Element", "ariaValueText">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "hasAttributes" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_hasAttributes(r.s, Val(r).this, Val(r).args)
     [] m = "getAttributeNames" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getAttributeNames(r.s, Val(r).this, Val(r).args)
     [] m = "getAttribute" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getAttribute(r.s, Val(r).this, Val(r).args)
@@ -11292,9 +13688,11 @@ WebGeolocationBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Geolocation", m>>)
 WebGeolocationCoordinatesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "GeolocationCoordinates") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("accuracy"), SV("latitude"), SV("longitude"), SV("altitude"), SV("altitudeAccuracy"), SV("heading"), SV("speed")>>)
     [] OTHER -> WebStop(<<"GeolocationCoordinates", m>>)
 WebGeolocationPositionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "GeolocationPosition") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("coords"), SV("timestamp")>>)
     [] OTHER -> WebStop(<<"GeolocationPosition", m>>)
 WebGeolocationPositionErrorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -11303,7 +13701,52 @@ WebHTMLAllCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HTMLAllCollection", m>>)
 WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set style" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
+  CASE m = "get title" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("title"), attribute |-> <<"HTMLElement", "title">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set title" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("title"), attribute |-> <<"HTMLElement", "title">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get lang" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("lang"), attribute |-> <<"HTMLElement", "lang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set lang" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("lang"), attribute |-> <<"HTMLElement", "lang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get translate" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_translate(s, this)
+    [] m = "set translate" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLElement_set_translate(r.s, this, Val(r))
+    [] m = "get dir" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_dir(s, this)
+    [] m = "set dir" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLElement_set_dir(r.s, this, Val(r))
+    [] m = "get hidden" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_hidden(s, this)
+    [] m = "set hidden" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "boolean"], [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> TRUE], [k |-> "DOMString", isNullEmpty |-> FALSE]>>]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLElement_set_hidden(r.s, this, Val(r))
+    [] m = "get inert" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("inert"), attribute |-> <<"HTMLElement", "inert">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set inert" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("inert"), attribute |-> <<"HTMLElement", "inert">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get accessKey" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("accesskey"), attribute |-> <<"HTMLElement", "accessKey">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set accessKey" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("accesskey"), attribute |-> <<"HTMLElement", "accessKey">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get draggable" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_draggable(s, this)
+    [] m = "set draggable" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLElement_set_draggable(r.s, this, Val(r))
+    [] m = "get spellcheck" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_spellcheck(s, this)
+    [] m = "set spellcheck" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLElement_set_spellcheck(r.s, this, Val(r))
+    [] m = "get writingSuggestions" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_writingSuggestions(s, this)
+    [] m = "set writingSuggestions" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("writingsuggestions"), attribute |-> <<"HTMLElement", "writingSuggestions">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set autocapitalize" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autocapitalize"), attribute |-> <<"HTMLElement", "autocapitalize">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get htmlCustomElementRegistry" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("customelementregistry"), attribute |-> <<"HTMLElement", "htmlCustomElementRegistry">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set htmlCustomElementRegistry" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("customelementregistry"), attribute |-> <<"HTMLElement", "htmlCustomElementRegistry">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get popover" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLElement_get_popover(s, this)
+    [] m = "set popover" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLElement_set_popover(r.s, this, Val(r))
+    [] m = "get headingOffset" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("headingoffset"), attribute |-> <<"HTMLElement", "headingOffset">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<0, 8>>])
+    [] m = "set headingOffset" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("headingoffset"), attribute |-> <<"HTMLElement", "headingOffset">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<0, 8>>], Val(r))
+    [] m = "get headingReset" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("headingreset"), attribute |-> <<"HTMLElement", "headingReset">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set headingReset" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("headingreset"), attribute |-> <<"HTMLElement", "headingReset">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set style" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
+    [] m = "get onanimationstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationstart"))
+    [] m = "set onanimationstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationstart"), Val(r))
+    [] m = "get onanimationiteration" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationiteration"))
+    [] m = "set onanimationiteration" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationiteration"), Val(r))
+    [] m = "get onanimationend" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationend"))
+    [] m = "set onanimationend" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationend"), Val(r))
+    [] m = "get onanimationcancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationcancel"))
+    [] m = "set onanimationcancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationcancel"), Val(r))
+    [] m = "get ontransitionrun" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionrun"))
+    [] m = "set ontransitionrun" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
+    [] m = "get ontransitionstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionstart"))
+    [] m = "set ontransitionstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionstart"), Val(r))
+    [] m = "get ontransitionend" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionend"))
+    [] m = "set ontransitionend" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionend"), Val(r))
+    [] m = "get ontransitioncancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitioncancel"))
+    [] m = "set ontransitioncancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitioncancel"), Val(r))
     [] m = "get onabort" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("abort"))
     [] m = "set onabort" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("abort"), Val(r))
     [] m = "get onauxclick" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("auxclick"))
@@ -11456,22 +13899,168 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onwebkittransitionend" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkittransitionend"), Val(r))
     [] m = "get onwheel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("wheel"))
     [] m = "set onwheel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("wheel"), Val(r))
+    [] m = "get onpointerover" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerover"))
+    [] m = "set onpointerover" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerover"), Val(r))
+    [] m = "get onpointerenter" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerenter"))
+    [] m = "set onpointerenter" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerenter"), Val(r))
+    [] m = "get onpointerdown" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerdown"))
+    [] m = "set onpointerdown" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerdown"), Val(r))
+    [] m = "get onpointermove" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointermove"))
+    [] m = "set onpointermove" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointermove"), Val(r))
+    [] m = "get onpointerrawupdate" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerrawupdate"))
+    [] m = "set onpointerrawupdate" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerrawupdate"), Val(r))
+    [] m = "get onpointerup" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerup"))
+    [] m = "set onpointerup" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerup"), Val(r))
+    [] m = "get onpointercancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointercancel"))
+    [] m = "set onpointercancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointercancel"), Val(r))
+    [] m = "get onpointerout" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerout"))
+    [] m = "set onpointerout" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerout"), Val(r))
+    [] m = "get onpointerleave" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerleave"))
+    [] m = "set onpointerleave" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerleave"), Val(r))
+    [] m = "get ongotpointercapture" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gotpointercapture"))
+    [] m = "set ongotpointercapture" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gotpointercapture"), Val(r))
+    [] m = "get onlostpointercapture" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("lostpointercapture"))
+    [] m = "set onlostpointercapture" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("lostpointercapture"), Val(r))
     [] m = "get onselectstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("selectstart"))
     [] m = "set onselectstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectstart"), Val(r))
     [] m = "get onselectionchange" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("selectionchange"))
     [] m = "set onselectionchange" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectionchange"), Val(r))
+    [] m = "get ontouchstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchstart"))
+    [] m = "set ontouchstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchstart"), Val(r))
+    [] m = "get ontouchend" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchend"))
+    [] m = "set ontouchend" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchend"), Val(r))
+    [] m = "get ontouchmove" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchmove"))
+    [] m = "set ontouchmove" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchmove"), Val(r))
+    [] m = "get ontouchcancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchcancel"))
+    [] m = "set ontouchcancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchcancel"), Val(r))
+    [] m = "get contentEditable" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_contentEditable(s, this)
+    [] m = "set contentEditable" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE ElementContentEditable_set_contentEditable(r.s, this, Val(r))
+    [] m = "get enterKeyHint" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_enterKeyHint(s, this)
+    [] m = "set enterKeyHint" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE ElementContentEditable_set_enterKeyHint(r.s, this, Val(r))
+    [] m = "get inputMode" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE ElementContentEditable_get_inputMode(s, this)
+    [] m = "set inputMode" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE ElementContentEditable_set_inputMode(r.s, this, Val(r))
     [] m = "get dataset" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_dataset(s, this)
+    [] m = "get autofocus" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("autofocus"), attribute |-> <<"HTMLElement", "autofocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set autofocus" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autofocus"), attribute |-> <<"HTMLElement", "autofocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get tabIndex" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_tabIndex(s, this)
+    [] m = "set tabIndex" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("tabindex"), attribute |-> <<"HTMLElement", "tabIndex">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLElement", m>>)
 WebHTMLAnchorElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set relList" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+  CASE m = "get download" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("download"), attribute |-> <<"HTMLAnchorElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set download" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("download"), attribute |-> <<"HTMLAnchorElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ping" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("ping"), attribute |-> <<"HTMLAnchorElement", "ping">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set ping" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("ping"), attribute |-> <<"HTMLAnchorElement", "ping">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rel" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLAnchorElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rel" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rel"), attribute |-> <<"HTMLAnchorElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get relList" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLAnchorElement", "relList">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
+    [] m = "set relList" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+    [] m = "get text" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HTMLAnchorElement_get_text(s, this)
+    [] m = "set text" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLAnchorElement_set_text(r.s, this, Val(r))
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HTMLAnchorElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLAnchorElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get coords" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("coords"), attribute |-> <<"HTMLAnchorElement", "coords">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set coords" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("coords"), attribute |-> <<"HTMLAnchorElement", "coords">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get charset" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("charset"), attribute |-> <<"HTMLAnchorElement", "charset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set charset" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("charset"), attribute |-> <<"HTMLAnchorElement", "charset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLAnchorElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLAnchorElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rev" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rev"), attribute |-> <<"HTMLAnchorElement", "rev">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rev" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rev"), attribute |-> <<"HTMLAnchorElement", "rev">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get shape" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("shape"), attribute |-> <<"HTMLAnchorElement", "shape">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set shape" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("shape"), attribute |-> <<"HTMLAnchorElement", "shape">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get origin" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_origin(s, this)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_protocol(s, this)
+    [] m = "set protocol" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_protocol(r.s, this, Val(r))
+    [] m = "get username" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_username(s, this)
+    [] m = "set username" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_username(r.s, this, Val(r))
+    [] m = "get password" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_password(s, this)
+    [] m = "set password" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_password(r.s, this, Val(r))
+    [] m = "get host" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_host(s, this)
+    [] m = "set host" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_host(r.s, this, Val(r))
+    [] m = "get hostname" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_hostname(s, this)
+    [] m = "set hostname" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_hostname(r.s, this, Val(r))
+    [] m = "get port" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_port(s, this)
+    [] m = "set port" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_port(r.s, this, Val(r))
+    [] m = "get pathname" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_pathname(s, this)
+    [] m = "set pathname" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_pathname(r.s, this, Val(r))
+    [] m = "get search" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_search(s, this)
+    [] m = "set search" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_search(r.s, this, Val(r))
+    [] m = "get hash" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_hash(s, this)
+    [] m = "set hash" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_hash(r.s, this, Val(r))
+    [] m = "get hreflang" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hreflang"), attribute |-> <<"HTMLAnchorElement", "hreflang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set hreflang" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hreflang"), attribute |-> <<"HTMLAnchorElement", "hreflang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLAnchorElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLAnchorElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get href" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HTMLHyperlinkElementUtils_get_href(s, this)
+    [] m = "set href" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("href"), attribute |-> <<"HTMLAnchorElement", "href">>, mode |-> "ReflectSetter", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get target" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("target"), attribute |-> <<"HTMLAnchorElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set target" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("target"), attribute |-> <<"HTMLAnchorElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLAnchorElement", m>>)
 WebHTMLAreaElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set relList" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+  CASE m = "get alt" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("alt"), attribute |-> <<"HTMLAreaElement", "alt">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set alt" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("alt"), attribute |-> <<"HTMLAreaElement", "alt">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get coords" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("coords"), attribute |-> <<"HTMLAreaElement", "coords">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set coords" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("coords"), attribute |-> <<"HTMLAreaElement", "coords">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get shape" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("shape"), attribute |-> <<"HTMLAreaElement", "shape">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set shape" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("shape"), attribute |-> <<"HTMLAreaElement", "shape">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get download" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("download"), attribute |-> <<"HTMLAreaElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set download" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("download"), attribute |-> <<"HTMLAreaElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ping" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("ping"), attribute |-> <<"HTMLAreaElement", "ping">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set ping" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("ping"), attribute |-> <<"HTMLAreaElement", "ping">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rel" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLAreaElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rel" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rel"), attribute |-> <<"HTMLAreaElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get relList" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLAreaElement", "relList">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
+    [] m = "set relList" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HTMLAreaElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLAreaElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get noHref" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("nohref"), attribute |-> <<"HTMLAreaElement", "noHref">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set noHref" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("nohref"), attribute |-> <<"HTMLAreaElement", "noHref">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get origin" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_origin(s, this)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_protocol(s, this)
+    [] m = "set protocol" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_protocol(r.s, this, Val(r))
+    [] m = "get username" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_username(s, this)
+    [] m = "set username" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_username(r.s, this, Val(r))
+    [] m = "get password" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_password(s, this)
+    [] m = "set password" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_password(r.s, this, Val(r))
+    [] m = "get host" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_host(s, this)
+    [] m = "set host" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_host(r.s, this, Val(r))
+    [] m = "get hostname" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_hostname(s, this)
+    [] m = "set hostname" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_hostname(r.s, this, Val(r))
+    [] m = "get port" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_port(s, this)
+    [] m = "set port" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_port(r.s, this, Val(r))
+    [] m = "get pathname" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_pathname(s, this)
+    [] m = "set pathname" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_pathname(r.s, this, Val(r))
+    [] m = "get search" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_search(s, this)
+    [] m = "set search" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_search(r.s, this, Val(r))
+    [] m = "get hash" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_hash(s, this)
+    [] m = "set hash" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_hash(r.s, this, Val(r))
+    [] m = "get hreflang" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hreflang"), attribute |-> <<"HTMLAreaElement", "hreflang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set hreflang" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hreflang"), attribute |-> <<"HTMLAreaElement", "hreflang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLAreaElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLAreaElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get href" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HTMLHyperlinkElementUtils_get_href(s, this)
+    [] m = "set href" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("href"), attribute |-> <<"HTMLAreaElement", "href">>, mode |-> "ReflectSetter", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get target" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("target"), attribute |-> <<"HTMLAreaElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set target" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("target"), attribute |-> <<"HTMLAreaElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLAreaElement", m>>)
 WebHTMLMediaElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get src" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLMediaElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("src"), attribute |-> <<"HTMLMediaElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get crossOrigin" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_crossOrigin(s, this)
+    [] m = "set crossOrigin" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_crossOrigin(r.s, this, Val(r))
+    [] m = "get preload" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_preload(s, this)
+    [] m = "set preload" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_preload(r.s, this, Val(r))
+    [] m = "get autoplay" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("autoplay"), attribute |-> <<"HTMLMediaElement", "autoplay">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set autoplay" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autoplay"), attribute |-> <<"HTMLMediaElement", "autoplay">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get loop" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("loop"), attribute |-> <<"HTMLMediaElement", "loop">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set loop" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("loop"), attribute |-> <<"HTMLMediaElement", "loop">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get controls" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("controls"), attribute |-> <<"HTMLMediaElement", "controls">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set controls" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("controls"), attribute |-> <<"HTMLMediaElement", "controls">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get defaultMuted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("muted"), attribute |-> <<"HTMLMediaElement", "defaultMuted">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set defaultMuted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("muted"), attribute |-> <<"HTMLMediaElement", "defaultMuted">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get loading" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE HTMLMediaElement_get_loading(s, this)
+    [] m = "set loading" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLMediaElement_set_loading(r.s, this, Val(r))
     [] m = "get onencrypted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("encrypted"))
     [] m = "set onencrypted" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("encrypted"), Val(r))
     [] m = "get onwaitingforkey" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("waitingforkey"))
@@ -11480,11 +14069,33 @@ WebHTMLMediaElementBuiltin(s, f, m, this, args, nt) ==
 WebHTMLAudioElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLAudioElement", m>>)
 WebHTMLBRElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLBRElement", m>>)
+  CASE m = "get clear" -> IF ~WebIs(s, this, "HTMLBRElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("clear"), attribute |-> <<"HTMLBRElement", "clear">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set clear" -> IF ~WebIs(s, this, "HTMLBRElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("clear"), attribute |-> <<"HTMLBRElement", "clear">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLBRElement", m>>)
 WebHTMLBaseElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLBaseElement", m>>)
+  CASE m = "get href" -> IF ~WebIs(s, this, "HTMLBaseElement") THEN ThrowTypeError(s) ELSE HTMLBaseElement_get_href(s, this)
+    [] m = "set href" -> IF ~WebIs(s, this, "HTMLBaseElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLBaseElement_set_href(r.s, this, Val(r))
+    [] m = "get target" -> IF ~WebIs(s, this, "HTMLBaseElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("target"), attribute |-> <<"HTMLBaseElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set target" -> IF ~WebIs(s, this, "HTMLBaseElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("target"), attribute |-> <<"HTMLBaseElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLBaseElement", m>>)
 WebHTMLBodyElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onafterprint" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("afterprint"))
+  CASE m = "get text" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("text"), attribute |-> <<"HTMLBodyElement", "text">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set text" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("text"), attribute |-> <<"HTMLBodyElement", "text">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get link" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("link"), attribute |-> <<"HTMLBodyElement", "link">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set link" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("link"), attribute |-> <<"HTMLBodyElement", "link">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vLink" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("vlink"), attribute |-> <<"HTMLBodyElement", "vLink">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set vLink" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("vlink"), attribute |-> <<"HTMLBodyElement", "vLink">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get aLink" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("alink"), attribute |-> <<"HTMLBodyElement", "aLink">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set aLink" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("alink"), attribute |-> <<"HTMLBodyElement", "aLink">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get bgColor" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLBodyElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set bgColor" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLBodyElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get background" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("background"), attribute |-> <<"HTMLBodyElement", "background">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set background" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("background"), attribute |-> <<"HTMLBodyElement", "background">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ongamepadconnected" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gamepadconnected"))
+    [] m = "set ongamepadconnected" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepadconnected"), Val(r))
+    [] m = "get ongamepaddisconnected" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gamepaddisconnected"))
+    [] m = "set ongamepaddisconnected" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepaddisconnected"), Val(r))
+    [] m = "get onafterprint" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("afterprint"))
     [] m = "set onafterprint" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("afterprint"), Val(r))
     [] m = "get onbeforeprint" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("beforeprint"))
     [] m = "set onbeforeprint" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforeprint"), Val(r))
@@ -11522,7 +14133,31 @@ WebHTMLBodyElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onunload" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unload"), Val(r))
     [] OTHER -> WebStop(<<"HTMLBodyElement", m>>)
 WebHTMLButtonElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLButtonElement", m>>)
+  CASE m = "set command" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("command"), attribute |-> <<"HTMLButtonElement", "command">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get commandForElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("commandfor"), attribute |-> <<"HTMLButtonElement", "commandForElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>])
+    [] m = "set commandForElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("commandfor"), attribute |-> <<"HTMLButtonElement", "commandForElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLButtonElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLButtonElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get formAction" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_formAction(s, this)
+    [] m = "set formAction" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formaction"), attribute |-> <<"HTMLButtonElement", "formAction">>, mode |-> "ReflectSetter", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get formEnctype" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_formEnctype(s, this)
+    [] m = "set formEnctype" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLButtonElement_set_formEnctype(r.s, this, Val(r))
+    [] m = "get formMethod" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_formMethod(s, this)
+    [] m = "set formMethod" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLButtonElement_set_formMethod(r.s, this, Val(r))
+    [] m = "get formNoValidate" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("formnovalidate"), attribute |-> <<"HTMLButtonElement", "formNoValidate">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set formNoValidate" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formnovalidate"), attribute |-> <<"HTMLButtonElement", "formNoValidate">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get formTarget" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("formtarget"), attribute |-> <<"HTMLButtonElement", "formTarget">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set formTarget" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formtarget"), attribute |-> <<"HTMLButtonElement", "formTarget">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLButtonElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLButtonElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLButtonElement", "type">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLButtonElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLButtonElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get popoverTargetElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("popovertarget"), attribute |-> <<"HTMLButtonElement", "popoverTargetElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>])
+    [] m = "set popoverTargetElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("popovertarget"), attribute |-> <<"HTMLButtonElement", "popoverTargetElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get popoverTargetAction" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE PopoverTargetAttributes_get_popoverTargetAction(s, this)
+    [] m = "set popoverTargetAction" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PopoverTargetAttributes_set_popoverTargetAction(r.s, this, Val(r))
+    [] OTHER -> WebStop(<<"HTMLButtonElement", m>>)
 WebHTMLCanvasElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLCanvasElement", m>>)
 WebHTMLCollectionBuiltin(s, f, m, this, args, nt) ==
@@ -11532,35 +14167,121 @@ WebHTMLCollectionBuiltin(s, f, m, this, args, nt) ==
     [] m = "namedItem" -> LET r == WebOperation(s, "HTMLCollection", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCollection_namedItem(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLCollection", m>>)
 WebHTMLDListElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLDListElement", m>>)
+  CASE m = "get compact" -> IF ~WebIs(s, this, "HTMLDListElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("compact"), attribute |-> <<"HTMLDListElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set compact" -> IF ~WebIs(s, this, "HTMLDListElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("compact"), attribute |-> <<"HTMLDListElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLDListElement", m>>)
 WebHTMLDataElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLDataElement", m>>)
+  CASE m = "get value" -> IF ~WebIs(s, this, "HTMLDataElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLDataElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLDataElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLDataElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLDataElement", m>>)
 WebHTMLDataListElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLDataListElement", m>>)
 WebHTMLDetailsElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLDetailsElement", m>>)
+  CASE m = "get name" -> IF ~WebIs(s, this, "HTMLDetailsElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLDetailsElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLDetailsElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLDetailsElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get open" -> IF ~WebIs(s, this, "HTMLDetailsElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("open"), attribute |-> <<"HTMLDetailsElement", "open">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set open" -> IF ~WebIs(s, this, "HTMLDetailsElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("open"), attribute |-> <<"HTMLDetailsElement", "open">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLDetailsElement", m>>)
 WebHTMLDialogElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLDialogElement", m>>)
+  CASE m = "get open" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("open"), attribute |-> <<"HTMLDialogElement", "open">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set open" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("open"), attribute |-> <<"HTMLDialogElement", "open">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set closedBy" -> IF ~WebIs(s, this, "HTMLDialogElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("closedby"), attribute |-> <<"HTMLDialogElement", "closedBy">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLDialogElement", m>>)
 WebHTMLDirectoryElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLDirectoryElement", m>>)
+  CASE m = "get compact" -> IF ~WebIs(s, this, "HTMLDirectoryElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("compact"), attribute |-> <<"HTMLDirectoryElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set compact" -> IF ~WebIs(s, this, "HTMLDirectoryElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("compact"), attribute |-> <<"HTMLDirectoryElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLDirectoryElement", m>>)
 WebHTMLDivElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLDivElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLDivElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLDivElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLDivElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLDivElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLDivElement", m>>)
 WebHTMLEmbedElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLEmbedElement", m>>)
+  CASE m = "get src" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLEmbedElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("src"), attribute |-> <<"HTMLEmbedElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLEmbedElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLEmbedElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLEmbedElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLEmbedElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLEmbedElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLEmbedElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get align" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLEmbedElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLEmbedElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLEmbedElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLEmbedElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get hspace" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hspace"), attribute |-> <<"HTMLEmbedElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set hspace" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hspace"), attribute |-> <<"HTMLEmbedElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vspace" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("vspace"), attribute |-> <<"HTMLEmbedElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set vspace" -> IF ~WebIs(s, this, "HTMLEmbedElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("vspace"), attribute |-> <<"HTMLEmbedElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLEmbedElement", m>>)
 WebHTMLFieldSetElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLFieldSetElement", m>>)
+  CASE m = "get disabled" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLFieldSetElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLFieldSetElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLFieldSetElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLFieldSetElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLFieldSetElement", m>>)
 WebHTMLFontElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLFontElement", m>>)
+  CASE m = "get color" -> IF ~WebIs(s, this, "HTMLFontElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("color"), attribute |-> <<"HTMLFontElement", "color">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set color" -> IF ~WebIs(s, this, "HTMLFontElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("color"), attribute |-> <<"HTMLFontElement", "color">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get face" -> IF ~WebIs(s, this, "HTMLFontElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("face"), attribute |-> <<"HTMLFontElement", "face">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set face" -> IF ~WebIs(s, this, "HTMLFontElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("face"), attribute |-> <<"HTMLFontElement", "face">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get size" -> IF ~WebIs(s, this, "HTMLFontElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("size"), attribute |-> <<"HTMLFontElement", "size">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set size" -> IF ~WebIs(s, this, "HTMLFontElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("size"), attribute |-> <<"HTMLFontElement", "size">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLFontElement", m>>)
 WebHTMLFormControlsCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HTMLFormControlsCollection", m>>)
 WebHTMLFormElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set relList" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+  CASE m = "get acceptCharset" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("accept-charset"), attribute |-> <<"HTMLFormElement", "acceptCharset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set acceptCharset" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("accept-charset"), attribute |-> <<"HTMLFormElement", "acceptCharset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get action" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE HTMLFormElement_get_action(s, this)
+    [] m = "set action" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("action"), attribute |-> <<"HTMLFormElement", "action">>, mode |-> "ReflectSetter", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get autocomplete" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE HTMLFormElement_get_autocomplete(s, this)
+    [] m = "set autocomplete" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLFormElement_set_autocomplete(r.s, this, Val(r))
+    [] m = "get enctype" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE HTMLFormElement_get_enctype(s, this)
+    [] m = "set enctype" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLFormElement_set_enctype(r.s, this, Val(r))
+    [] m = "get encoding" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE HTMLFormElement_get_encoding(s, this)
+    [] m = "set encoding" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLFormElement_set_encoding(r.s, this, Val(r))
+    [] m = "get method" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE HTMLFormElement_get_method(s, this)
+    [] m = "set method" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLFormElement_set_method(r.s, this, Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLFormElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLFormElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get noValidate" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("novalidate"), attribute |-> <<"HTMLFormElement", "noValidate">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set noValidate" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("novalidate"), attribute |-> <<"HTMLFormElement", "noValidate">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get target" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("target"), attribute |-> <<"HTMLFormElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set target" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("target"), attribute |-> <<"HTMLFormElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rel" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLFormElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rel" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rel"), attribute |-> <<"HTMLFormElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get relList" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLFormElement", "relList">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
+    [] m = "set relList" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
     [] OTHER -> WebStop(<<"HTMLFormElement", m>>)
 WebHTMLFrameElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLFrameElement", m>>)
+  CASE m = "get name" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLFrameElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLFrameElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get scrolling" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("scrolling"), attribute |-> <<"HTMLFrameElement", "scrolling">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set scrolling" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("scrolling"), attribute |-> <<"HTMLFrameElement", "scrolling">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get src" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLFrameElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("src"), attribute |-> <<"HTMLFrameElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get frameBorder" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("frameborder"), attribute |-> <<"HTMLFrameElement", "frameBorder">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set frameBorder" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("frameborder"), attribute |-> <<"HTMLFrameElement", "frameBorder">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get longDesc" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("longdesc"), attribute |-> <<"HTMLFrameElement", "longDesc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set longDesc" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("longdesc"), attribute |-> <<"HTMLFrameElement", "longDesc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get noResize" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("noresize"), attribute |-> <<"HTMLFrameElement", "noResize">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set noResize" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("noresize"), attribute |-> <<"HTMLFrameElement", "noResize">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get marginHeight" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("marginheight"), attribute |-> <<"HTMLFrameElement", "marginHeight">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set marginHeight" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("marginheight"), attribute |-> <<"HTMLFrameElement", "marginHeight">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get marginWidth" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("marginwidth"), attribute |-> <<"HTMLFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set marginWidth" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("marginwidth"), attribute |-> <<"HTMLFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLFrameElement", m>>)
 WebHTMLFrameSetElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onafterprint" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("afterprint"))
+  CASE m = "get cols" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cols"), attribute |-> <<"HTMLFrameSetElement", "cols">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set cols" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("cols"), attribute |-> <<"HTMLFrameSetElement", "cols">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rows" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rows"), attribute |-> <<"HTMLFrameSetElement", "rows">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rows" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rows"), attribute |-> <<"HTMLFrameSetElement", "rows">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ongamepadconnected" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gamepadconnected"))
+    [] m = "set ongamepadconnected" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepadconnected"), Val(r))
+    [] m = "get ongamepaddisconnected" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gamepaddisconnected"))
+    [] m = "set ongamepaddisconnected" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepaddisconnected"), Val(r))
+    [] m = "get onafterprint" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("afterprint"))
     [] m = "set onafterprint" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("afterprint"), Val(r))
     [] m = "get onbeforeprint" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("beforeprint"))
     [] m = "set onbeforeprint" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("beforeprint"), Val(r))
@@ -11598,114 +14319,619 @@ WebHTMLFrameSetElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onunload" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unload"), Val(r))
     [] OTHER -> WebStop(<<"HTMLFrameSetElement", m>>)
 WebHTMLHRElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLHRElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLHRElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLHRElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get color" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("color"), attribute |-> <<"HTMLHRElement", "color">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set color" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("color"), attribute |-> <<"HTMLHRElement", "color">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get noShade" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("noshade"), attribute |-> <<"HTMLHRElement", "noShade">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set noShade" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("noshade"), attribute |-> <<"HTMLHRElement", "noShade">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get size" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("size"), attribute |-> <<"HTMLHRElement", "size">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set size" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("size"), attribute |-> <<"HTMLHRElement", "size">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLHRElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLHRElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLHRElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLHRElement", m>>)
 WebHTMLHeadElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLHeadElement", m>>)
 WebHTMLHeadingElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLHeadingElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLHeadingElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLHeadingElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLHeadingElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLHeadingElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLHeadingElement", m>>)
 WebHTMLHtmlElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLHtmlElement", m>>)
+  CASE m = "get version" -> IF ~WebIs(s, this, "HTMLHtmlElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("version"), attribute |-> <<"HTMLHtmlElement", "version">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set version" -> IF ~WebIs(s, this, "HTMLHtmlElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("version"), attribute |-> <<"HTMLHtmlElement", "version">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLHtmlElement", m>>)
 WebHTMLIFrameElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set sandbox" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("sandbox"), N("value"), args)
+  CASE m = "get src" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLIFrameElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("src"), attribute |-> <<"HTMLIFrameElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLIFrameElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLIFrameElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get sandbox" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("sandbox"), attribute |-> <<"HTMLIFrameElement", "sandbox">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
+    [] m = "set sandbox" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("sandbox"), N("value"), args)
+    [] m = "get allow" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("allow"), attribute |-> <<"HTMLIFrameElement", "allow">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set allow" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("allow"), attribute |-> <<"HTMLIFrameElement", "allow">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get allowFullscreen" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("allowfullscreen"), attribute |-> <<"HTMLIFrameElement", "allowFullscreen">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set allowFullscreen" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("allowfullscreen"), attribute |-> <<"HTMLIFrameElement", "allowFullscreen">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLIFrameElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLIFrameElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLIFrameElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLIFrameElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE HTMLIFrameElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLIFrameElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get loading" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE HTMLIFrameElement_get_loading(s, this)
+    [] m = "set loading" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLIFrameElement_set_loading(r.s, this, Val(r))
+    [] m = "get align" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLIFrameElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLIFrameElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get scrolling" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("scrolling"), attribute |-> <<"HTMLIFrameElement", "scrolling">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set scrolling" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("scrolling"), attribute |-> <<"HTMLIFrameElement", "scrolling">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get frameBorder" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("frameborder"), attribute |-> <<"HTMLIFrameElement", "frameBorder">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set frameBorder" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("frameborder"), attribute |-> <<"HTMLIFrameElement", "frameBorder">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get longDesc" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("longdesc"), attribute |-> <<"HTMLIFrameElement", "longDesc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set longDesc" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("longdesc"), attribute |-> <<"HTMLIFrameElement", "longDesc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get marginHeight" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("marginheight"), attribute |-> <<"HTMLIFrameElement", "marginHeight">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set marginHeight" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("marginheight"), attribute |-> <<"HTMLIFrameElement", "marginHeight">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get marginWidth" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("marginwidth"), attribute |-> <<"HTMLIFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set marginWidth" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("marginwidth"), attribute |-> <<"HTMLIFrameElement", "marginWidth">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLIFrameElement", m>>)
 WebHTMLImageElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLImageElement", m>>)
+  CASE m = "get alt" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("alt"), attribute |-> <<"HTMLImageElement", "alt">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set alt" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("alt"), attribute |-> <<"HTMLImageElement", "alt">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get src" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLImageElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("src"), attribute |-> <<"HTMLImageElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get srcset" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("srcset"), attribute |-> <<"HTMLImageElement", "srcset">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set srcset" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("srcset"), attribute |-> <<"HTMLImageElement", "srcset">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get sizes" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("sizes"), attribute |-> <<"HTMLImageElement", "sizes">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set sizes" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("sizes"), attribute |-> <<"HTMLImageElement", "sizes">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get crossOrigin" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_crossOrigin(s, this)
+    [] m = "set crossOrigin" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLImageElement_set_crossOrigin(r.s, this, Val(r))
+    [] m = "get useMap" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("usemap"), attribute |-> <<"HTMLImageElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set useMap" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("usemap"), attribute |-> <<"HTMLImageElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get isMap" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("ismap"), attribute |-> <<"HTMLImageElement", "isMap">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set isMap" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("ismap"), attribute |-> <<"HTMLImageElement", "isMap">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get controls" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("controls"), attribute |-> <<"HTMLImageElement", "controls">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set controls" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("controls"), attribute |-> <<"HTMLImageElement", "controls">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLImageElement", "width">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLImageElement", "height">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLImageElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get decoding" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_decoding(s, this)
+    [] m = "set decoding" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLImageElement_set_decoding(r.s, this, Val(r))
+    [] m = "get loading" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_loading(s, this)
+    [] m = "set loading" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLImageElement_set_loading(r.s, this, Val(r))
+    [] m = "get fetchPriority" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE HTMLImageElement_get_fetchPriority(s, this)
+    [] m = "set fetchPriority" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLImageElement_set_fetchPriority(r.s, this, Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLImageElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLImageElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get lowsrc" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("lowsrc"), attribute |-> <<"HTMLImageElement", "lowsrc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set lowsrc" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("lowsrc"), attribute |-> <<"HTMLImageElement", "lowsrc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get align" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLImageElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLImageElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get hspace" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hspace"), attribute |-> <<"HTMLImageElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set hspace" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hspace"), attribute |-> <<"HTMLImageElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vspace" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("vspace"), attribute |-> <<"HTMLImageElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set vspace" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("vspace"), attribute |-> <<"HTMLImageElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get longDesc" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("longdesc"), attribute |-> <<"HTMLImageElement", "longDesc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set longDesc" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("longdesc"), attribute |-> <<"HTMLImageElement", "longDesc">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get border" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("border"), attribute |-> <<"HTMLImageElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set border" -> IF ~WebIs(s, this, "HTMLImageElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("border"), attribute |-> <<"HTMLImageElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLImageElement", m>>)
 WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLInputElement", m>>)
+  CASE m = "get accept" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("accept"), attribute |-> <<"HTMLInputElement", "accept">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set accept" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("accept"), attribute |-> <<"HTMLInputElement", "accept">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get alpha" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("alpha"), attribute |-> <<"HTMLInputElement", "alpha">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set alpha" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("alpha"), attribute |-> <<"HTMLInputElement", "alpha">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get alt" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("alt"), attribute |-> <<"HTMLInputElement", "alt">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set alt" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("alt"), attribute |-> <<"HTMLInputElement", "alt">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set autocomplete" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autocomplete"), attribute |-> <<"HTMLInputElement", "autocomplete">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get defaultChecked" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("checked"), attribute |-> <<"HTMLInputElement", "defaultChecked">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set defaultChecked" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("checked"), attribute |-> <<"HTMLInputElement", "defaultChecked">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get colorSpace" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_colorSpace(s, this)
+    [] m = "set colorSpace" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_colorSpace(r.s, this, Val(r))
+    [] m = "get dirName" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("dirname"), attribute |-> <<"HTMLInputElement", "dirName">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set dirName" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("dirname"), attribute |-> <<"HTMLInputElement", "dirName">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLInputElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLInputElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get formAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_formAction(s, this)
+    [] m = "set formAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formaction"), attribute |-> <<"HTMLInputElement", "formAction">>, mode |-> "ReflectSetter", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get formEnctype" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_formEnctype(s, this)
+    [] m = "set formEnctype" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_formEnctype(r.s, this, Val(r))
+    [] m = "get formMethod" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_formMethod(s, this)
+    [] m = "set formMethod" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_formMethod(r.s, this, Val(r))
+    [] m = "get formNoValidate" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("formnovalidate"), attribute |-> <<"HTMLInputElement", "formNoValidate">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set formNoValidate" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formnovalidate"), attribute |-> <<"HTMLInputElement", "formNoValidate">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get formTarget" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("formtarget"), attribute |-> <<"HTMLInputElement", "formTarget">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set formTarget" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formtarget"), attribute |-> <<"HTMLInputElement", "formTarget">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLInputElement", "height">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get max" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("max"), attribute |-> <<"HTMLInputElement", "max">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set max" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("max"), attribute |-> <<"HTMLInputElement", "max">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get maxLength" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("maxlength"), attribute |-> <<"HTMLInputElement", "maxLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set maxLength" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("maxlength"), attribute |-> <<"HTMLInputElement", "maxLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get min" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("min"), attribute |-> <<"HTMLInputElement", "min">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set min" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("min"), attribute |-> <<"HTMLInputElement", "min">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get minLength" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("minlength"), attribute |-> <<"HTMLInputElement", "minLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set minLength" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("minlength"), attribute |-> <<"HTMLInputElement", "minLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get multiple" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("multiple"), attribute |-> <<"HTMLInputElement", "multiple">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set multiple" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("multiple"), attribute |-> <<"HTMLInputElement", "multiple">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLInputElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLInputElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get pattern" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("pattern"), attribute |-> <<"HTMLInputElement", "pattern">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set pattern" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("pattern"), attribute |-> <<"HTMLInputElement", "pattern">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get placeholder" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("placeholder"), attribute |-> <<"HTMLInputElement", "placeholder">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set placeholder" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("placeholder"), attribute |-> <<"HTMLInputElement", "placeholder">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get readOnly" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("readonly"), attribute |-> <<"HTMLInputElement", "readOnly">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set readOnly" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("readonly"), attribute |-> <<"HTMLInputElement", "readOnly">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get required" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("required"), attribute |-> <<"HTMLInputElement", "required">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set required" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("required"), attribute |-> <<"HTMLInputElement", "required">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get size" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("size"), attribute |-> <<"HTMLInputElement", "size">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set size" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("size"), attribute |-> <<"HTMLInputElement", "size">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get src" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLInputElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("src"), attribute |-> <<"HTMLInputElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get step" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("step"), attribute |-> <<"HTMLInputElement", "step">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set step" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("step"), attribute |-> <<"HTMLInputElement", "step">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get switch" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("switch"), attribute |-> <<"HTMLInputElement", "switch">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set switch" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("switch"), attribute |-> <<"HTMLInputElement", "switch">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_type(s, this)
+    [] m = "get defaultValue" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLInputElement", "defaultValue">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set defaultValue" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLInputElement", "defaultValue">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLInputElement", "width">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get align" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLInputElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLInputElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get useMap" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("usemap"), attribute |-> <<"HTMLInputElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set useMap" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("usemap"), attribute |-> <<"HTMLInputElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get hspace" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hspace"), attribute |-> <<"HTMLInputElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set hspace" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hspace"), attribute |-> <<"HTMLInputElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vspace" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("vspace"), attribute |-> <<"HTMLInputElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set vspace" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("vspace"), attribute |-> <<"HTMLInputElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get popoverTargetElement" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("popovertarget"), attribute |-> <<"HTMLInputElement", "popoverTargetElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>])
+    [] m = "set popoverTargetElement" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("popovertarget"), attribute |-> <<"HTMLInputElement", "popoverTargetElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get popoverTargetAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE PopoverTargetAttributes_get_popoverTargetAction(s, this)
+    [] m = "set popoverTargetAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PopoverTargetAttributes_set_popoverTargetAction(r.s, this, Val(r))
+    [] OTHER -> WebStop(<<"HTMLInputElement", m>>)
 WebHTMLLIElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLLIElement", m>>)
+  CASE m = "get value" -> IF ~WebIs(s, this, "HTMLLIElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLLIElement", "value">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLLIElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLLIElement", "value">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLLIElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLLIElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLLIElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLLIElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLLIElement", m>>)
 WebHTMLLabelElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLLabelElement", m>>)
+  CASE m = "get htmlFor" -> IF ~WebIs(s, this, "HTMLLabelElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("for"), attribute |-> <<"HTMLLabelElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set htmlFor" -> IF ~WebIs(s, this, "HTMLLabelElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("for"), attribute |-> <<"HTMLLabelElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLLabelElement", m>>)
 WebHTMLLegendElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLLegendElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLLegendElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLLegendElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLLegendElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLLegendElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLLegendElement", m>>)
 WebHTMLLinkElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set relList" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+  CASE m = "get href" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("href"), attribute |-> <<"HTMLLinkElement", "href">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set href" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("href"), attribute |-> <<"HTMLLinkElement", "href">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get crossOrigin" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE HTMLLinkElement_get_crossOrigin(s, this)
+    [] m = "set crossOrigin" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLLinkElement_set_crossOrigin(r.s, this, Val(r))
+    [] m = "get rel" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLLinkElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rel" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rel"), attribute |-> <<"HTMLLinkElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get as" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE HTMLLinkElement_get_as(s, this)
+    [] m = "set as" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLLinkElement_set_as(r.s, this, Val(r))
+    [] m = "get relList" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLLinkElement", "relList">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
+    [] m = "set relList" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+    [] m = "get media" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("media"), attribute |-> <<"HTMLLinkElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set media" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("media"), attribute |-> <<"HTMLLinkElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get integrity" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("integrity"), attribute |-> <<"HTMLLinkElement", "integrity">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set integrity" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("integrity"), attribute |-> <<"HTMLLinkElement", "integrity">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get hreflang" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hreflang"), attribute |-> <<"HTMLLinkElement", "hreflang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set hreflang" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hreflang"), attribute |-> <<"HTMLLinkElement", "hreflang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLLinkElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLLinkElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get sizes" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("sizes"), attribute |-> <<"HTMLLinkElement", "sizes">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
     [] m = "set sizes" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("sizes"), N("value"), args)
+    [] m = "get imageSrcset" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("imagesrcset"), attribute |-> <<"HTMLLinkElement", "imageSrcset">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set imageSrcset" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("imagesrcset"), attribute |-> <<"HTMLLinkElement", "imageSrcset">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get imageSizes" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("imagesizes"), attribute |-> <<"HTMLLinkElement", "imageSizes">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set imageSizes" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("imagesizes"), attribute |-> <<"HTMLLinkElement", "imageSizes">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE HTMLLinkElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLLinkElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get blocking" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("blocking"), attribute |-> <<"HTMLLinkElement", "blocking">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
     [] m = "set blocking" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
+    [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLLinkElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLLinkElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get fetchPriority" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE HTMLLinkElement_get_fetchPriority(s, this)
+    [] m = "set fetchPriority" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLLinkElement_set_fetchPriority(r.s, this, Val(r))
+    [] m = "get charset" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("charset"), attribute |-> <<"HTMLLinkElement", "charset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set charset" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("charset"), attribute |-> <<"HTMLLinkElement", "charset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rev" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rev"), attribute |-> <<"HTMLLinkElement", "rev">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rev" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rev"), attribute |-> <<"HTMLLinkElement", "rev">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get target" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("target"), attribute |-> <<"HTMLLinkElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set target" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("target"), attribute |-> <<"HTMLLinkElement", "target">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLLinkElement", m>>)
 WebHTMLMapElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLMapElement", m>>)
+  CASE m = "get name" -> IF ~WebIs(s, this, "HTMLMapElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLMapElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLMapElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLMapElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLMapElement", m>>)
 WebHTMLMarqueeElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLMarqueeElement", m>>)
+  CASE m = "get behavior" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("behavior"), attribute |-> <<"HTMLMarqueeElement", "behavior">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set behavior" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("behavior"), attribute |-> <<"HTMLMarqueeElement", "behavior">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get bgColor" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLMarqueeElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set bgColor" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLMarqueeElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get direction" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("direction"), attribute |-> <<"HTMLMarqueeElement", "direction">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set direction" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("direction"), attribute |-> <<"HTMLMarqueeElement", "direction">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLMarqueeElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLMarqueeElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get hspace" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hspace"), attribute |-> <<"HTMLMarqueeElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set hspace" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hspace"), attribute |-> <<"HTMLMarqueeElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get scrollAmount" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("scrollamount"), attribute |-> <<"HTMLMarqueeElement", "scrollAmount">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(6), range |-> <<>>])
+    [] m = "set scrollAmount" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("scrollamount"), attribute |-> <<"HTMLMarqueeElement", "scrollAmount">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(6), range |-> <<>>], Val(r))
+    [] m = "get scrollDelay" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("scrolldelay"), attribute |-> <<"HTMLMarqueeElement", "scrollDelay">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(85), range |-> <<>>])
+    [] m = "set scrollDelay" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("scrolldelay"), attribute |-> <<"HTMLMarqueeElement", "scrollDelay">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(85), range |-> <<>>], Val(r))
+    [] m = "get trueSpeed" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("truespeed"), attribute |-> <<"HTMLMarqueeElement", "trueSpeed">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set trueSpeed" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("truespeed"), attribute |-> <<"HTMLMarqueeElement", "trueSpeed">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vspace" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("vspace"), attribute |-> <<"HTMLMarqueeElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set vspace" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("vspace"), attribute |-> <<"HTMLMarqueeElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLMarqueeElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLMarqueeElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLMarqueeElement", m>>)
 WebHTMLMenuElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLMenuElement", m>>)
+  CASE m = "get compact" -> IF ~WebIs(s, this, "HTMLMenuElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("compact"), attribute |-> <<"HTMLMenuElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set compact" -> IF ~WebIs(s, this, "HTMLMenuElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("compact"), attribute |-> <<"HTMLMenuElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLMenuElement", m>>)
 WebHTMLMetaElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLMetaElement", m>>)
+  CASE m = "get name" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLMetaElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLMetaElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get httpEquiv" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("http-equiv"), attribute |-> <<"HTMLMetaElement", "httpEquiv">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set httpEquiv" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("http-equiv"), attribute |-> <<"HTMLMetaElement", "httpEquiv">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get content" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("content"), attribute |-> <<"HTMLMetaElement", "content">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set content" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("content"), attribute |-> <<"HTMLMetaElement", "content">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get media" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("media"), attribute |-> <<"HTMLMetaElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set media" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("media"), attribute |-> <<"HTMLMetaElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get scheme" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("scheme"), attribute |-> <<"HTMLMetaElement", "scheme">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set scheme" -> IF ~WebIs(s, this, "HTMLMetaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("scheme"), attribute |-> <<"HTMLMetaElement", "scheme">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLMetaElement", m>>)
 WebHTMLMeterElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLMeterElement", m>>)
+  CASE m = "set value" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLMeterElement", "value">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set min" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("min"), attribute |-> <<"HTMLMeterElement", "min">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set max" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("max"), attribute |-> <<"HTMLMeterElement", "max">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set low" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("low"), attribute |-> <<"HTMLMeterElement", "low">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set high" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("high"), attribute |-> <<"HTMLMeterElement", "high">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set optimum" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("optimum"), attribute |-> <<"HTMLMeterElement", "optimum">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLMeterElement", m>>)
 WebHTMLModElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLModElement", m>>)
+  CASE m = "get cite" -> IF ~WebIs(s, this, "HTMLModElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cite"), attribute |-> <<"HTMLModElement", "cite">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set cite" -> IF ~WebIs(s, this, "HTMLModElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("cite"), attribute |-> <<"HTMLModElement", "cite">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get dateTime" -> IF ~WebIs(s, this, "HTMLModElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("datetime"), attribute |-> <<"HTMLModElement", "dateTime">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set dateTime" -> IF ~WebIs(s, this, "HTMLModElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("datetime"), attribute |-> <<"HTMLModElement", "dateTime">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLModElement", m>>)
 WebHTMLOListElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLOListElement", m>>)
+  CASE m = "get reversed" -> IF ~WebIs(s, this, "HTMLOListElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("reversed"), attribute |-> <<"HTMLOListElement", "reversed">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set reversed" -> IF ~WebIs(s, this, "HTMLOListElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("reversed"), attribute |-> <<"HTMLOListElement", "reversed">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get start" -> IF ~WebIs(s, this, "HTMLOListElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("start"), attribute |-> <<"HTMLOListElement", "start">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> IntV(1), range |-> <<>>])
+    [] m = "set start" -> IF ~WebIs(s, this, "HTMLOListElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("start"), attribute |-> <<"HTMLOListElement", "start">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> IntV(1), range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLOListElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLOListElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLOListElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLOListElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get compact" -> IF ~WebIs(s, this, "HTMLOListElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("compact"), attribute |-> <<"HTMLOListElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set compact" -> IF ~WebIs(s, this, "HTMLOListElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("compact"), attribute |-> <<"HTMLOListElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLOListElement", m>>)
 WebHTMLObjectElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLObjectElement", m>>)
+  CASE m = "get data" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("data"), attribute |-> <<"HTMLObjectElement", "data">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set data" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("data"), attribute |-> <<"HTMLObjectElement", "data">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLObjectElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLObjectElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLObjectElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLObjectElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLObjectElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLObjectElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLObjectElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLObjectElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get align" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLObjectElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLObjectElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get archive" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("archive"), attribute |-> <<"HTMLObjectElement", "archive">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set archive" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("archive"), attribute |-> <<"HTMLObjectElement", "archive">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get code" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("code"), attribute |-> <<"HTMLObjectElement", "code">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set code" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("code"), attribute |-> <<"HTMLObjectElement", "code">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get declare" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("declare"), attribute |-> <<"HTMLObjectElement", "declare">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set declare" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("declare"), attribute |-> <<"HTMLObjectElement", "declare">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get hspace" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hspace"), attribute |-> <<"HTMLObjectElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set hspace" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hspace"), attribute |-> <<"HTMLObjectElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get standby" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("standby"), attribute |-> <<"HTMLObjectElement", "standby">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set standby" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("standby"), attribute |-> <<"HTMLObjectElement", "standby">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vspace" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("vspace"), attribute |-> <<"HTMLObjectElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set vspace" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("vspace"), attribute |-> <<"HTMLObjectElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get codeBase" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("codebase"), attribute |-> <<"HTMLObjectElement", "codeBase">>, mode |-> "ReflectURL", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set codeBase" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("codebase"), attribute |-> <<"HTMLObjectElement", "codeBase">>, mode |-> "ReflectURL", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get codeType" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("codetype"), attribute |-> <<"HTMLObjectElement", "codeType">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set codeType" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("codetype"), attribute |-> <<"HTMLObjectElement", "codeType">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get useMap" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("usemap"), attribute |-> <<"HTMLObjectElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set useMap" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("usemap"), attribute |-> <<"HTMLObjectElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get border" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("border"), attribute |-> <<"HTMLObjectElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set border" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("border"), attribute |-> <<"HTMLObjectElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLObjectElement", m>>)
 WebHTMLOptGroupElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLOptGroupElement", m>>)
+  CASE m = "get disabled" -> IF ~WebIs(s, this, "HTMLOptGroupElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLOptGroupElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLOptGroupElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLOptGroupElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get label" -> IF ~WebIs(s, this, "HTMLOptGroupElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("label"), attribute |-> <<"HTMLOptGroupElement", "label">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set label" -> IF ~WebIs(s, this, "HTMLOptGroupElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("label"), attribute |-> <<"HTMLOptGroupElement", "label">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLOptGroupElement", m>>)
 WebHTMLOptionElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLOptionElement", m>>)
+  CASE m = "get disabled" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLOptionElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLOptionElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set label" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("label"), attribute |-> <<"HTMLOptionElement", "label">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get defaultSelected" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("selected"), attribute |-> <<"HTMLOptionElement", "defaultSelected">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set defaultSelected" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("selected"), attribute |-> <<"HTMLOptionElement", "defaultSelected">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLOptionElement", "value">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLOptionElement", m>>)
 WebHTMLOptionsCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HTMLOptionsCollection", m>>)
 WebHTMLOutputElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set htmlFor" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("htmlFor"), N("value"), args)
+  CASE m = "get htmlFor" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("for"), attribute |-> <<"HTMLOutputElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
+    [] m = "set htmlFor" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("htmlFor"), N("value"), args)
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLOutputElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLOutputElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLOutputElement", m>>)
 WebHTMLParagraphElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLParagraphElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLParagraphElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLParagraphElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLParagraphElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLParagraphElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLParagraphElement", m>>)
 WebHTMLParamElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLParamElement", m>>)
+  CASE m = "get name" -> IF ~WebIs(s, this, "HTMLParamElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLParamElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLParamElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLParamElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLParamElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLParamElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLParamElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLParamElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLParamElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLParamElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLParamElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLParamElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get valueType" -> IF ~WebIs(s, this, "HTMLParamElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("valuetype"), attribute |-> <<"HTMLParamElement", "valueType">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set valueType" -> IF ~WebIs(s, this, "HTMLParamElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("valuetype"), attribute |-> <<"HTMLParamElement", "valueType">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLParamElement", m>>)
 WebHTMLPictureElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLPictureElement", m>>)
 WebHTMLPreElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLPreElement", m>>)
+  CASE m = "get width" -> IF ~WebIs(s, this, "HTMLPreElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLPreElement", "width">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLPreElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLPreElement", "width">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLPreElement", m>>)
 WebHTMLProgressElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLProgressElement", m>>)
+  CASE m = "set value" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLProgressElement", "value">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get max" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("max"), attribute |-> <<"HTMLProgressElement", "max">>, mode |-> "ReflectPositive", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> IntV(1), range |-> <<>>])
+    [] m = "set max" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("max"), attribute |-> <<"HTMLProgressElement", "max">>, mode |-> "ReflectPositive", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> IntV(1), range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLProgressElement", m>>)
 WebHTMLQuoteElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLQuoteElement", m>>)
+  CASE m = "get cite" -> IF ~WebIs(s, this, "HTMLQuoteElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cite"), attribute |-> <<"HTMLQuoteElement", "cite">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set cite" -> IF ~WebIs(s, this, "HTMLQuoteElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("cite"), attribute |-> <<"HTMLQuoteElement", "cite">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLQuoteElement", m>>)
 WebHTMLScriptElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set blocking" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
+  CASE m = "get type" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get noModule" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("nomodule"), attribute |-> <<"HTMLScriptElement", "noModule">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set noModule" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("nomodule"), attribute |-> <<"HTMLScriptElement", "noModule">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get defer" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("defer"), attribute |-> <<"HTMLScriptElement", "defer">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set defer" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("defer"), attribute |-> <<"HTMLScriptElement", "defer">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get blocking" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("blocking"), attribute |-> <<"HTMLScriptElement", "blocking">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
+    [] m = "set blocking" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
+    [] m = "get crossOrigin" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_crossOrigin(s, this)
+    [] m = "set crossOrigin" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLScriptElement_set_crossOrigin(r.s, this, Val(r))
+    [] m = "get referrerPolicy" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_referrerPolicy(s, this)
+    [] m = "set referrerPolicy" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLScriptElement_set_referrerPolicy(r.s, this, Val(r))
+    [] m = "get integrity" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("integrity"), attribute |-> <<"HTMLScriptElement", "integrity">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set integrity" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("integrity"), attribute |-> <<"HTMLScriptElement", "integrity">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get fetchPriority" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_fetchPriority(s, this)
+    [] m = "set fetchPriority" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLScriptElement_set_fetchPriority(r.s, this, Val(r))
+    [] m = "get text" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_text(s, this)
+    [] m = "get charset" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("charset"), attribute |-> <<"HTMLScriptElement", "charset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set charset" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("charset"), attribute |-> <<"HTMLScriptElement", "charset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get event" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("event"), attribute |-> <<"HTMLScriptElement", "event">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set event" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("event"), attribute |-> <<"HTMLScriptElement", "event">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get htmlFor" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("for"), attribute |-> <<"HTMLScriptElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set htmlFor" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("for"), attribute |-> <<"HTMLScriptElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLScriptElement", m>>)
 WebHTMLSelectElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLSelectElement", m>>)
+  CASE m = "set autocomplete" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autocomplete"), attribute |-> <<"HTMLSelectElement", "autocomplete">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLSelectElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLSelectElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get multiple" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("multiple"), attribute |-> <<"HTMLSelectElement", "multiple">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set multiple" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("multiple"), attribute |-> <<"HTMLSelectElement", "multiple">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLSelectElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLSelectElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get required" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("required"), attribute |-> <<"HTMLSelectElement", "required">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set required" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("required"), attribute |-> <<"HTMLSelectElement", "required">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get size" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("size"), attribute |-> <<"HTMLSelectElement", "size">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(0), range |-> <<>>])
+    [] m = "set size" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("size"), attribute |-> <<"HTMLSelectElement", "size">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(0), range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLSelectElement", m>>)
 WebHTMLSelectedContentElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLSelectedContentElement", m>>)
 WebHTMLSlotElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLSlotElement", m>>)
+  CASE m = "get name" -> IF ~WebIs(s, this, "HTMLSlotElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLSlotElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLSlotElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLSlotElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLSlotElement", m>>)
 WebHTMLSourceElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLSourceElement", m>>)
+  CASE m = "get src" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLSourceElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("src"), attribute |-> <<"HTMLSourceElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLSourceElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLSourceElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get srcset" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("srcset"), attribute |-> <<"HTMLSourceElement", "srcset">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set srcset" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("srcset"), attribute |-> <<"HTMLSourceElement", "srcset">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get sizes" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("sizes"), attribute |-> <<"HTMLSourceElement", "sizes">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set sizes" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("sizes"), attribute |-> <<"HTMLSourceElement", "sizes">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get media" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("media"), attribute |-> <<"HTMLSourceElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set media" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("media"), attribute |-> <<"HTMLSourceElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLSourceElement", "width">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLSourceElement", "width">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLSourceElement", "height">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLSourceElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLSourceElement", "height">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLSourceElement", m>>)
 WebHTMLSpanElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLSpanElement", m>>)
 WebHTMLStyleElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "set blocking" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
+  CASE m = "get media" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("media"), attribute |-> <<"HTMLStyleElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set media" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("media"), attribute |-> <<"HTMLStyleElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get blocking" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("blocking"), attribute |-> <<"HTMLStyleElement", "blocking">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
+    [] m = "set blocking" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLStyleElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLStyleElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLStyleElement", m>>)
 WebHTMLTableCaptionElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTableCaptionElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLTableCaptionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableCaptionElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableCaptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLTableCaptionElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTableCaptionElement", m>>)
 WebHTMLTableCellElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTableCellElement", m>>)
+  CASE m = "get colSpan" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("colspan"), attribute |-> <<"HTMLTableCellElement", "colSpan">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(1), range |-> <<1, 1000>>])
+    [] m = "set colSpan" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("colspan"), attribute |-> <<"HTMLTableCellElement", "colSpan">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(1), range |-> <<1, 1000>>], Val(r))
+    [] m = "get rowSpan" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rowspan"), attribute |-> <<"HTMLTableCellElement", "rowSpan">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(1), range |-> <<0, 65534>>])
+    [] m = "set rowSpan" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rowspan"), attribute |-> <<"HTMLTableCellElement", "rowSpan">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(1), range |-> <<0, 65534>>], Val(r))
+    [] m = "get headers" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("headers"), attribute |-> <<"HTMLTableCellElement", "headers">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set headers" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("headers"), attribute |-> <<"HTMLTableCellElement", "headers">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get scope" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE HTMLTableCellElement_get_scope(s, this)
+    [] m = "set scope" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTableCellElement_set_scope(r.s, this, Val(r))
+    [] m = "get abbr" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("abbr"), attribute |-> <<"HTMLTableCellElement", "abbr">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set abbr" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("abbr"), attribute |-> <<"HTMLTableCellElement", "abbr">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get align" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableCellElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLTableCellElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get axis" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("axis"), attribute |-> <<"HTMLTableCellElement", "axis">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set axis" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("axis"), attribute |-> <<"HTMLTableCellElement", "axis">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLTableCellElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLTableCellElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLTableCellElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLTableCellElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ch" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("char"), attribute |-> <<"HTMLTableCellElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set ch" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("char"), attribute |-> <<"HTMLTableCellElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get chOff" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("charoff"), attribute |-> <<"HTMLTableCellElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set chOff" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("charoff"), attribute |-> <<"HTMLTableCellElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get noWrap" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("nowrap"), attribute |-> <<"HTMLTableCellElement", "noWrap">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set noWrap" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("nowrap"), attribute |-> <<"HTMLTableCellElement", "noWrap">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vAlign" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableCellElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set vAlign" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableCellElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get bgColor" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLTableCellElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set bgColor" -> IF ~WebIs(s, this, "HTMLTableCellElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLTableCellElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTableCellElement", m>>)
 WebHTMLTableColElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTableColElement", m>>)
+  CASE m = "get span" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("span"), attribute |-> <<"HTMLTableColElement", "span">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(1), range |-> <<1, 1000>>])
+    [] m = "set span" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("span"), attribute |-> <<"HTMLTableColElement", "span">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(1), range |-> <<1, 1000>>], Val(r))
+    [] m = "get align" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableColElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLTableColElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ch" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("char"), attribute |-> <<"HTMLTableColElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set ch" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("char"), attribute |-> <<"HTMLTableColElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get chOff" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("charoff"), attribute |-> <<"HTMLTableColElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set chOff" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("charoff"), attribute |-> <<"HTMLTableColElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vAlign" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableColElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set vAlign" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableColElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLTableColElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLTableColElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLTableColElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTableColElement", m>>)
 WebHTMLTableElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTableElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLTableElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get border" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("border"), attribute |-> <<"HTMLTableElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set border" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("border"), attribute |-> <<"HTMLTableElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get frame" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("frame"), attribute |-> <<"HTMLTableElement", "frame">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set frame" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("frame"), attribute |-> <<"HTMLTableElement", "frame">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rules" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rules"), attribute |-> <<"HTMLTableElement", "rules">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rules" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rules"), attribute |-> <<"HTMLTableElement", "rules">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get summary" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("summary"), attribute |-> <<"HTMLTableElement", "summary">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set summary" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("summary"), attribute |-> <<"HTMLTableElement", "summary">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get width" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLTableElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLTableElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get bgColor" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLTableElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set bgColor" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLTableElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get cellPadding" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cellpadding"), attribute |-> <<"HTMLTableElement", "cellPadding">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set cellPadding" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("cellpadding"), attribute |-> <<"HTMLTableElement", "cellPadding">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get cellSpacing" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cellspacing"), attribute |-> <<"HTMLTableElement", "cellSpacing">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set cellSpacing" -> IF ~WebIs(s, this, "HTMLTableElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("cellspacing"), attribute |-> <<"HTMLTableElement", "cellSpacing">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTableElement", m>>)
 WebHTMLTableRowElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTableRowElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableRowElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLTableRowElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ch" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("char"), attribute |-> <<"HTMLTableRowElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set ch" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("char"), attribute |-> <<"HTMLTableRowElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get chOff" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("charoff"), attribute |-> <<"HTMLTableRowElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set chOff" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("charoff"), attribute |-> <<"HTMLTableRowElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vAlign" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableRowElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set vAlign" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableRowElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get bgColor" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLTableRowElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
+    [] m = "set bgColor" -> IF ~WebIs(s, this, "HTMLTableRowElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("bgcolor"), attribute |-> <<"HTMLTableRowElement", "bgColor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTableRowElement", m>>)
 WebHTMLTableSectionElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTableSectionElement", m>>)
+  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLTableSectionElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set align" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLTableSectionElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ch" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("char"), attribute |-> <<"HTMLTableSectionElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set ch" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("char"), attribute |-> <<"HTMLTableSectionElement", "ch">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get chOff" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("charoff"), attribute |-> <<"HTMLTableSectionElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set chOff" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("charoff"), attribute |-> <<"HTMLTableSectionElement", "chOff">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get vAlign" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableSectionElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set vAlign" -> IF ~WebIs(s, this, "HTMLTableSectionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("valign"), attribute |-> <<"HTMLTableSectionElement", "vAlign">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTableSectionElement", m>>)
 WebHTMLTemplateElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTemplateElement", m>>)
+  CASE m = "get htmlFor" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("for"), attribute |-> <<"HTMLTemplateElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set htmlFor" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("for"), attribute |-> <<"HTMLTemplateElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get shadowRootMode" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE HTMLTemplateElement_get_shadowRootMode(s, this)
+    [] m = "set shadowRootMode" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTemplateElement_set_shadowRootMode(r.s, this, Val(r))
+    [] m = "get shadowRootDelegatesFocus" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("shadowrootdelegatesfocus"), attribute |-> <<"HTMLTemplateElement", "shadowRootDelegatesFocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set shadowRootDelegatesFocus" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("shadowrootdelegatesfocus"), attribute |-> <<"HTMLTemplateElement", "shadowRootDelegatesFocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get shadowRootSerializable" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("shadowrootserializable"), attribute |-> <<"HTMLTemplateElement", "shadowRootSerializable">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set shadowRootSerializable" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("shadowrootserializable"), attribute |-> <<"HTMLTemplateElement", "shadowRootSerializable">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get shadowRootSlotAssignment" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE HTMLTemplateElement_get_shadowRootSlotAssignment(s, this)
+    [] m = "set shadowRootSlotAssignment" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTemplateElement_set_shadowRootSlotAssignment(r.s, this, Val(r))
+    [] m = "get shadowRootClonable" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("shadowrootclonable"), attribute |-> <<"HTMLTemplateElement", "shadowRootClonable">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set shadowRootClonable" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("shadowrootclonable"), attribute |-> <<"HTMLTemplateElement", "shadowRootClonable">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get shadowRootCustomElementRegistry" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("shadowrootcustomelementregistry"), attribute |-> <<"HTMLTemplateElement", "shadowRootCustomElementRegistry">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set shadowRootCustomElementRegistry" -> IF ~WebIs(s, this, "HTMLTemplateElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("shadowrootcustomelementregistry"), attribute |-> <<"HTMLTemplateElement", "shadowRootCustomElementRegistry">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTemplateElement", m>>)
 WebHTMLTextAreaElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTextAreaElement", m>>)
+  CASE m = "set autocomplete" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autocomplete"), attribute |-> <<"HTMLTextAreaElement", "autocomplete">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get cols" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cols"), attribute |-> <<"HTMLTextAreaElement", "cols">>, mode |-> "ReflectPositiveWithFallback", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(20), range |-> <<>>])
+    [] m = "set cols" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("cols"), attribute |-> <<"HTMLTextAreaElement", "cols">>, mode |-> "ReflectPositiveWithFallback", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(20), range |-> <<>>], Val(r))
+    [] m = "get dirName" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("dirname"), attribute |-> <<"HTMLTextAreaElement", "dirName">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set dirName" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("dirname"), attribute |-> <<"HTMLTextAreaElement", "dirName">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLTextAreaElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLTextAreaElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get maxLength" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("maxlength"), attribute |-> <<"HTMLTextAreaElement", "maxLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set maxLength" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("maxlength"), attribute |-> <<"HTMLTextAreaElement", "maxLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get minLength" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("minlength"), attribute |-> <<"HTMLTextAreaElement", "minLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set minLength" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("minlength"), attribute |-> <<"HTMLTextAreaElement", "minLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get name" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLTextAreaElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set name" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLTextAreaElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get placeholder" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("placeholder"), attribute |-> <<"HTMLTextAreaElement", "placeholder">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set placeholder" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("placeholder"), attribute |-> <<"HTMLTextAreaElement", "placeholder">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get readOnly" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("readonly"), attribute |-> <<"HTMLTextAreaElement", "readOnly">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set readOnly" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("readonly"), attribute |-> <<"HTMLTextAreaElement", "readOnly">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get required" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("required"), attribute |-> <<"HTMLTextAreaElement", "required">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set required" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("required"), attribute |-> <<"HTMLTextAreaElement", "required">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rows" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rows"), attribute |-> <<"HTMLTextAreaElement", "rows">>, mode |-> "ReflectPositiveWithFallback", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(2), range |-> <<>>])
+    [] m = "set rows" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rows"), attribute |-> <<"HTMLTextAreaElement", "rows">>, mode |-> "ReflectPositiveWithFallback", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(2), range |-> <<>>], Val(r))
+    [] m = "get wrap" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("wrap"), attribute |-> <<"HTMLTextAreaElement", "wrap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set wrap" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("wrap"), attribute |-> <<"HTMLTextAreaElement", "wrap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTextAreaElement", m>>)
 WebHTMLTimeElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTimeElement", m>>)
+  CASE m = "get dateTime" -> IF ~WebIs(s, this, "HTMLTimeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("datetime"), attribute |-> <<"HTMLTimeElement", "dateTime">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set dateTime" -> IF ~WebIs(s, this, "HTMLTimeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("datetime"), attribute |-> <<"HTMLTimeElement", "dateTime">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTimeElement", m>>)
 WebHTMLTitleElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTitleElement", m>>)
+  CASE m = "get text" -> IF ~WebIs(s, this, "HTMLTitleElement") THEN ThrowTypeError(s) ELSE HTMLTitleElement_get_text(s, this)
+    [] m = "set text" -> IF ~WebIs(s, this, "HTMLTitleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTitleElement_set_text(r.s, this, Val(r))
+    [] OTHER -> WebStop(<<"HTMLTitleElement", m>>)
 WebHTMLTrackElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLTrackElement", m>>)
+  CASE m = "get kind" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE HTMLTrackElement_get_kind(s, this)
+    [] m = "set kind" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTrackElement_set_kind(r.s, this, Val(r))
+    [] m = "get src" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("src"), attribute |-> <<"HTMLTrackElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("src"), attribute |-> <<"HTMLTrackElement", "src">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get srclang" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("srclang"), attribute |-> <<"HTMLTrackElement", "srclang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set srclang" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("srclang"), attribute |-> <<"HTMLTrackElement", "srclang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get label" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("label"), attribute |-> <<"HTMLTrackElement", "label">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set label" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("label"), attribute |-> <<"HTMLTrackElement", "label">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get default" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("default"), attribute |-> <<"HTMLTrackElement", "default">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set default" -> IF ~WebIs(s, this, "HTMLTrackElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("default"), attribute |-> <<"HTMLTrackElement", "default">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLTrackElement", m>>)
 WebHTMLUListElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLUListElement", m>>)
+  CASE m = "get compact" -> IF ~WebIs(s, this, "HTMLUListElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("compact"), attribute |-> <<"HTMLUListElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set compact" -> IF ~WebIs(s, this, "HTMLUListElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("compact"), attribute |-> <<"HTMLUListElement", "compact">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLUListElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLUListElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLUListElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLUListElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] OTHER -> WebStop(<<"HTMLUListElement", m>>)
 WebHTMLUnknownElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HTMLUnknownElement", m>>)
 WebHTMLVideoElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get onenterpictureinpicture" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("enterpictureinpicture"))
+  CASE m = "get width" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLVideoElement", "width">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set width" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLVideoElement", "width">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get height" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLVideoElement", "height">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
+    [] m = "set height" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLVideoElement", "height">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get poster" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("poster"), attribute |-> <<"HTMLVideoElement", "poster">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set poster" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("poster"), attribute |-> <<"HTMLVideoElement", "poster">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get playsInline" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("playsinline"), attribute |-> <<"HTMLVideoElement", "playsInline">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set playsInline" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("playsinline"), attribute |-> <<"HTMLVideoElement", "playsInline">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get onenterpictureinpicture" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("enterpictureinpicture"))
     [] m = "set onenterpictureinpicture" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("enterpictureinpicture"), Val(r))
     [] m = "get onleavepictureinpicture" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("leavepictureinpicture"))
     [] m = "set onleavepictureinpicture" -> IF ~WebIs(s, this, "HTMLVideoElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("leavepictureinpicture"), Val(r))
@@ -11807,6 +15033,7 @@ WebImageTrackListBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"ImageTrackList", m>>)
 WebMediaDeviceInfoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "MediaDeviceInfo") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("deviceId"), SV("kind"), SV("label"), SV("groupId")>>)
     [] OTHER -> WebStop(<<"MediaDeviceInfo", m>>)
 WebInputDeviceInfoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -11822,6 +15049,9 @@ WebIntersectionObserverBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"IntersectionObserver", m>>)
 WebIntersectionObserverEntryBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"IntersectionObserverEntry", m>>)
+WebKHR_parallel_shader_compileBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"KHR_parallel_shader_compile", m>>)
 WebKeyboardEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "KeyboardEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "KeyboardEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get key" -> IF ~WebIs(s, this, "KeyboardEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "key", Null)
@@ -11840,10 +15070,11 @@ WebKeyframeEffectBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"KeyframeEffect", m>>)
 WebPerformanceEntryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceEntry") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration")>>)
     [] OTHER -> WebStop(<<"PerformanceEntry", m>>)
 WebLargestContentfulPaintBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "toJSON" -> IF ~WebIs(s, this, "LargestContentfulPaint") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("loadTime"), SV("size"), SV("id"), SV("url"), SV("element"), SV("renderTime")>>)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "LargestContentfulPaint") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("loadTime"), SV("size"), SV("id"), SV("url"), SV("element"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"LargestContentfulPaint", m>>)
 WebLocationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -11909,6 +15140,22 @@ WebMIDIOutputMapBuiltin(s, f, m, this, args, nt) ==
 WebMathMLElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "set style" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
+    [] m = "get onanimationstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationstart"))
+    [] m = "set onanimationstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationstart"), Val(r))
+    [] m = "get onanimationiteration" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationiteration"))
+    [] m = "set onanimationiteration" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationiteration"), Val(r))
+    [] m = "get onanimationend" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationend"))
+    [] m = "set onanimationend" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationend"), Val(r))
+    [] m = "get onanimationcancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationcancel"))
+    [] m = "set onanimationcancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationcancel"), Val(r))
+    [] m = "get ontransitionrun" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionrun"))
+    [] m = "set ontransitionrun" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
+    [] m = "get ontransitionstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionstart"))
+    [] m = "set ontransitionstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionstart"), Val(r))
+    [] m = "get ontransitionend" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionend"))
+    [] m = "set ontransitionend" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionend"), Val(r))
+    [] m = "get ontransitioncancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitioncancel"))
+    [] m = "set ontransitioncancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitioncancel"), Val(r))
     [] m = "get onabort" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("abort"))
     [] m = "set onabort" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("abort"), Val(r))
     [] m = "get onauxclick" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("auxclick"))
@@ -12061,11 +15308,45 @@ WebMathMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onwebkittransitionend" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkittransitionend"), Val(r))
     [] m = "get onwheel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("wheel"))
     [] m = "set onwheel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("wheel"), Val(r))
+    [] m = "get onpointerover" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerover"))
+    [] m = "set onpointerover" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerover"), Val(r))
+    [] m = "get onpointerenter" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerenter"))
+    [] m = "set onpointerenter" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerenter"), Val(r))
+    [] m = "get onpointerdown" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerdown"))
+    [] m = "set onpointerdown" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerdown"), Val(r))
+    [] m = "get onpointermove" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointermove"))
+    [] m = "set onpointermove" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointermove"), Val(r))
+    [] m = "get onpointerrawupdate" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerrawupdate"))
+    [] m = "set onpointerrawupdate" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerrawupdate"), Val(r))
+    [] m = "get onpointerup" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerup"))
+    [] m = "set onpointerup" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerup"), Val(r))
+    [] m = "get onpointercancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointercancel"))
+    [] m = "set onpointercancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointercancel"), Val(r))
+    [] m = "get onpointerout" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerout"))
+    [] m = "set onpointerout" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerout"), Val(r))
+    [] m = "get onpointerleave" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerleave"))
+    [] m = "set onpointerleave" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerleave"), Val(r))
+    [] m = "get ongotpointercapture" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gotpointercapture"))
+    [] m = "set ongotpointercapture" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gotpointercapture"), Val(r))
+    [] m = "get onlostpointercapture" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("lostpointercapture"))
+    [] m = "set onlostpointercapture" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("lostpointercapture"), Val(r))
     [] m = "get onselectstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("selectstart"))
     [] m = "set onselectstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectstart"), Val(r))
     [] m = "get onselectionchange" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("selectionchange"))
     [] m = "set onselectionchange" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectionchange"), Val(r))
+    [] m = "get ontouchstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchstart"))
+    [] m = "set ontouchstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchstart"), Val(r))
+    [] m = "get ontouchend" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchend"))
+    [] m = "set ontouchend" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchend"), Val(r))
+    [] m = "get ontouchmove" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchmove"))
+    [] m = "set ontouchmove" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchmove"), Val(r))
+    [] m = "get ontouchcancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchcancel"))
+    [] m = "set ontouchcancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchcancel"), Val(r))
     [] m = "get dataset" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_dataset(s, this)
+    [] m = "get autofocus" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("autofocus"), attribute |-> <<"MathMLElement", "autofocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set autofocus" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autofocus"), attribute |-> <<"MathMLElement", "autofocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get tabIndex" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_tabIndex(s, this)
+    [] m = "set tabIndex" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("tabindex"), attribute |-> <<"MathMLElement", "tabIndex">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"MathMLElement", m>>)
 WebMediaCapabilitiesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -12287,6 +15568,36 @@ WebNotificationBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onclose" -> IF ~WebIs(s, this, "Notification") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("close"))
     [] m = "set onclose" -> IF ~WebIs(s, this, "Notification") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("close"), Val(r))
     [] OTHER -> WebStop(<<"Notification", m>>)
+WebOES_draw_buffers_indexedBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_draw_buffers_indexed", m>>)
+WebOES_element_index_uintBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_element_index_uint", m>>)
+WebOES_fbo_render_mipmapBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_fbo_render_mipmap", m>>)
+WebOES_standard_derivativesBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_standard_derivatives", m>>)
+WebOES_texture_floatBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_texture_float", m>>)
+WebOES_texture_float_linearBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_texture_float_linear", m>>)
+WebOES_texture_half_floatBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_texture_half_float", m>>)
+WebOES_texture_half_float_linearBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_texture_half_float_linear", m>>)
+WebOES_vertex_array_objectBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OES_vertex_array_object", m>>)
+WebOVR_multiview2Builtin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"OVR_multiview2", m>>)
 WebOfflineAudioCompletionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "OfflineAudioCompletionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "OfflineAudioCompletionEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get renderedBuffer" -> IF ~WebIs(s, this, "OfflineAudioCompletionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "renderedBuffer", Null)
@@ -12357,7 +15668,7 @@ WebPerformanceBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Performance", m>>)
 WebPerformanceEventTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceEventTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("processingStart"), SV("processingEnd"), SV("cancelable"), SV("target"), SV("interactionId")>>)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceEventTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("processingStart"), SV("processingEnd"), SV("cancelable"), SV("target"), SV("interactionId")>>)
     [] OTHER -> WebStop(<<"PerformanceEventTiming", m>>)
 WebPerformanceMarkBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"PerformanceMark", m>>)
@@ -12366,14 +15677,15 @@ WebPerformanceMeasureBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PerformanceMeasure", m>>)
 WebPerformanceNavigationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceNavigation") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("type"), SV("redirectCount")>>)
     [] OTHER -> WebStop(<<"PerformanceNavigation", m>>)
 WebPerformanceResourceTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("initiatorType"), SV("nextHopProtocol"), SV("workerStart"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("responseStart"), SV("responseEnd"), SV("transferSize"), SV("encodedBodySize"), SV("decodedBodySize"), SV("responseStatus"), SV("serverTiming")>>)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceResourceTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("initiatorType"), SV("nextHopProtocol"), SV("workerStart"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("responseStart"), SV("responseEnd"), SV("transferSize"), SV("encodedBodySize"), SV("decodedBodySize"), SV("responseStatus"), SV("serverTiming")>>)
     [] OTHER -> WebStop(<<"PerformanceResourceTiming", m>>)
 WebPerformanceNavigationTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("initiatorType"), SV("nextHopProtocol"), SV("workerStart"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("responseStart"), SV("responseEnd"), SV("transferSize"), SV("encodedBodySize"), SV("decodedBodySize"), SV("responseStatus"), SV("serverTiming"), SV("unloadEventStart"), SV("unloadEventEnd"), SV("domInteractive"), SV("domContentLoadedEventStart"), SV("domContentLoadedEventEnd"), SV("domComplete"), SV("loadEventStart"), SV("loadEventEnd"), SV("type"), SV("redirectCount")>>)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("initiatorType"), SV("nextHopProtocol"), SV("workerStart"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("responseStart"), SV("responseEnd"), SV("transferSize"), SV("encodedBodySize"), SV("decodedBodySize"), SV("responseStatus"), SV("serverTiming"), SV("unloadEventStart"), SV("unloadEventEnd"), SV("domInteractive"), SV("domContentLoadedEventStart"), SV("domContentLoadedEventEnd"), SV("domComplete"), SV("loadEventStart"), SV("loadEventEnd"), SV("type"), SV("redirectCount")>>)
     [] OTHER -> WebStop(<<"PerformanceNavigationTiming", m>>)
 WebPerformanceObserverBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"PerformanceObserver", m>>)
@@ -12382,13 +15694,15 @@ WebPerformanceObserverEntryListBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"PerformanceObserverEntryList", m>>)
 WebPerformancePaintTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
-    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformancePaintTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("renderTime")>>)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformancePaintTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("entryType"), SV("startTime"), SV("duration"), SV("paintTime"), SV("presentationTime"), SV("renderTime")>>)
     [] OTHER -> WebStop(<<"PerformancePaintTiming", m>>)
 WebPerformanceServerTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceServerTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("name"), SV("duration"), SV("description")>>)
     [] OTHER -> WebStop(<<"PerformanceServerTiming", m>>)
 WebPerformanceTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("navigationStart"), SV("unloadEventStart"), SV("unloadEventEnd"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("responseStart"), SV("responseEnd"), SV("domLoading"), SV("domInteractive"), SV("domContentLoadedEventStart"), SV("domContentLoadedEventEnd"), SV("domComplete"), SV("loadEventStart"), SV("loadEventEnd")>>)
     [] OTHER -> WebStop(<<"PerformanceTiming", m>>)
 WebPeriodicWaveBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"PeriodicWave", m>>)
@@ -12514,6 +15828,9 @@ WebRTCErrorEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"RTCErrorEvent", m>>)
 WebRTCIceCandidateBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"RTCIceCandidate", m>>)
+WebRTCIceCandidatePairBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"RTCIceCandidatePair", m>>)
 WebRTCIceTransportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onstatechange" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
@@ -12571,7 +15888,8 @@ WebRTCSctpTransportBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
     [] OTHER -> WebStop(<<"RTCSctpTransport", m>>)
 WebRTCSessionDescriptionBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"RTCSessionDescription", m>>)
+  CASE m = "toJSON" -> IF ~WebIs(s, this, "RTCSessionDescription") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("type"), SV("sdp")>>)
+    [] OTHER -> WebStop(<<"RTCSessionDescription", m>>)
 WebRTCStatsReportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"RTCStatsReport", m>>)
@@ -12638,6 +15956,22 @@ WebResponseBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"Response", m>>)
 WebSVGElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get onanimationstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationstart"))
+    [] m = "set onanimationstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationstart"), Val(r))
+    [] m = "get onanimationiteration" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationiteration"))
+    [] m = "set onanimationiteration" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationiteration"), Val(r))
+    [] m = "get onanimationend" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationend"))
+    [] m = "set onanimationend" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationend"), Val(r))
+    [] m = "get onanimationcancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("animationcancel"))
+    [] m = "set onanimationcancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationcancel"), Val(r))
+    [] m = "get ontransitionrun" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionrun"))
+    [] m = "set ontransitionrun" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
+    [] m = "get ontransitionstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionstart"))
+    [] m = "set ontransitionstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionstart"), Val(r))
+    [] m = "get ontransitionend" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionend"))
+    [] m = "set ontransitionend" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionend"), Val(r))
+    [] m = "get ontransitioncancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitioncancel"))
+    [] m = "set ontransitioncancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitioncancel"), Val(r))
     [] m = "get onabort" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("abort"))
     [] m = "set onabort" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("abort"), Val(r))
     [] m = "get onauxclick" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("auxclick"))
@@ -12790,11 +16124,45 @@ WebSVGElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onwebkittransitionend" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkittransitionend"), Val(r))
     [] m = "get onwheel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("wheel"))
     [] m = "set onwheel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("wheel"), Val(r))
+    [] m = "get onpointerover" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerover"))
+    [] m = "set onpointerover" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerover"), Val(r))
+    [] m = "get onpointerenter" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerenter"))
+    [] m = "set onpointerenter" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerenter"), Val(r))
+    [] m = "get onpointerdown" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerdown"))
+    [] m = "set onpointerdown" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerdown"), Val(r))
+    [] m = "get onpointermove" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointermove"))
+    [] m = "set onpointermove" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointermove"), Val(r))
+    [] m = "get onpointerrawupdate" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerrawupdate"))
+    [] m = "set onpointerrawupdate" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerrawupdate"), Val(r))
+    [] m = "get onpointerup" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerup"))
+    [] m = "set onpointerup" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerup"), Val(r))
+    [] m = "get onpointercancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointercancel"))
+    [] m = "set onpointercancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointercancel"), Val(r))
+    [] m = "get onpointerout" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerout"))
+    [] m = "set onpointerout" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerout"), Val(r))
+    [] m = "get onpointerleave" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("pointerleave"))
+    [] m = "set onpointerleave" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerleave"), Val(r))
+    [] m = "get ongotpointercapture" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gotpointercapture"))
+    [] m = "set ongotpointercapture" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gotpointercapture"), Val(r))
+    [] m = "get onlostpointercapture" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("lostpointercapture"))
+    [] m = "set onlostpointercapture" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("lostpointercapture"), Val(r))
     [] m = "get onselectstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("selectstart"))
     [] m = "set onselectstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectstart"), Val(r))
     [] m = "get onselectionchange" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("selectionchange"))
     [] m = "set onselectionchange" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectionchange"), Val(r))
+    [] m = "get ontouchstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchstart"))
+    [] m = "set ontouchstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchstart"), Val(r))
+    [] m = "get ontouchend" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchend"))
+    [] m = "set ontouchend" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchend"), Val(r))
+    [] m = "get ontouchmove" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchmove"))
+    [] m = "set ontouchmove" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchmove"), Val(r))
+    [] m = "get ontouchcancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("touchcancel"))
+    [] m = "set ontouchcancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchcancel"), Val(r))
     [] m = "get dataset" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_dataset(s, this)
+    [] m = "get autofocus" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("autofocus"), attribute |-> <<"SVGElement", "autofocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
+    [] m = "set autofocus" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autofocus"), attribute |-> <<"SVGElement", "autofocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get tabIndex" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_tabIndex(s, this)
+    [] m = "set tabIndex" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("tabindex"), attribute |-> <<"SVGElement", "tabIndex">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "set style" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"SVGElement", m>>)
 WebSVGGraphicsElementBuiltin(s, f, m, this, args, nt) ==
@@ -12802,7 +16170,38 @@ WebSVGGraphicsElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGGraphicsElement", m>>)
 WebSVGAElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get target" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("target"), attribute |-> <<"SVGAElement", "target">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "SVGAnimatedString"], default |-> Absent, range |-> <<>>])
+    [] m = "get download" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("download"), attribute |-> <<"SVGAElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set download" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("download"), attribute |-> <<"SVGAElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get ping" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("ping"), attribute |-> <<"SVGAElement", "ping">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set ping" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("ping"), attribute |-> <<"SVGAElement", "ping">>, mode |-> "Reflect", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get rel" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"SVGAElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set rel" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rel"), attribute |-> <<"SVGAElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get relList" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"SVGAElement", "relList">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
     [] m = "set relList" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+    [] m = "get origin" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_origin(s, this)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_protocol(s, this)
+    [] m = "set protocol" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_protocol(r.s, this, Val(r))
+    [] m = "get username" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_username(s, this)
+    [] m = "set username" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_username(r.s, this, Val(r))
+    [] m = "get password" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_password(s, this)
+    [] m = "set password" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_password(r.s, this, Val(r))
+    [] m = "get host" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_host(s, this)
+    [] m = "set host" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_host(r.s, this, Val(r))
+    [] m = "get hostname" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_hostname(s, this)
+    [] m = "set hostname" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_hostname(r.s, this, Val(r))
+    [] m = "get port" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_port(s, this)
+    [] m = "set port" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_port(r.s, this, Val(r))
+    [] m = "get pathname" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_pathname(s, this)
+    [] m = "set pathname" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_pathname(r.s, this, Val(r))
+    [] m = "get search" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_search(s, this)
+    [] m = "set search" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_search(r.s, this, Val(r))
+    [] m = "get hash" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE HyperlinkElementUtils_get_hash(s, this)
+    [] m = "set hash" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HyperlinkElementUtils_set_hash(r.s, this, Val(r))
+    [] m = "get hreflang" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hreflang"), attribute |-> <<"SVGAElement", "hreflang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set hreflang" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("hreflang"), attribute |-> <<"SVGAElement", "hreflang">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"SVGAElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "SVGAElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"SVGAElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"SVGAElement", m>>)
 WebSVGAngleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -13022,6 +16421,10 @@ WebSVGRectElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGRectElement", m>>)
 WebSVGSVGElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get ongamepadconnected" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gamepadconnected"))
+    [] m = "set ongamepadconnected" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepadconnected"), Val(r))
+    [] m = "get ongamepaddisconnected" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("gamepaddisconnected"))
+    [] m = "set ongamepaddisconnected" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepaddisconnected"), Val(r))
     [] m = "get onafterprint" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("afterprint"))
     [] m = "set onafterprint" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("afterprint"), Val(r))
     [] m = "get onbeforeprint" -> IF ~WebIs(s, this, "SVGSVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("beforeprint"))
@@ -13061,6 +16464,8 @@ WebSVGSVGElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGSVGElement", m>>)
 WebSVGScriptElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"SVGScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "SVGScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"SVGScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"SVGScriptElement", m>>)
 WebSVGSetElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -13073,6 +16478,12 @@ WebSVGStringListBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"SVGStringList", m>>)
 WebSVGStyleElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get type" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"SVGStyleElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set type" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"SVGStyleElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get media" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("media"), attribute |-> <<"SVGStyleElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set media" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("media"), attribute |-> <<"SVGStyleElement", "media">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get title" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("title"), attribute |-> <<"SVGStyleElement", "title">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+    [] m = "set title" -> IF ~WebIs(s, this, "SVGStyleElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("title"), attribute |-> <<"SVGStyleElement", "title">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"SVGStyleElement", m>>)
 WebSVGSwitchElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -13176,6 +16587,7 @@ WebShadowRootBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onslotchange" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("slotchange"))
     [] m = "set onslotchange" -> IF ~WebIs(s, this, "ShadowRoot") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("slotchange"), Val(r))
+    [] m = "set fullscreenElement" -> Ok(s, Undefined)
     [] OTHER -> WebStop(<<"ShadowRoot", m>>)
 WebSharedWorkerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onerror" -> IF ~WebIs(s, this, "SharedWorker") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
@@ -13432,7 +16844,8 @@ WebValidityStateBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ValidityState", m>>)
 WebVideoColorSpaceBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"VideoColorSpace", m>>)
+  CASE m = "toJSON" -> IF ~WebIs(s, this, "VideoColorSpace") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("primaries"), SV("transfer"), SV("matrix"), SV("fullRange")>>)
+    [] OTHER -> WebStop(<<"VideoColorSpace", m>>)
 WebVideoDecoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get ondequeue" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
     [] m = "set ondequeue" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dequeue"), Val(r))
@@ -13476,6 +16889,45 @@ WebVisualViewportBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onscroll" -> IF ~WebIs(s, this, "VisualViewport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scroll"))
     [] m = "set onscroll" -> IF ~WebIs(s, this, "VisualViewport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scroll"), Val(r))
     [] OTHER -> WebStop(<<"VisualViewport", m>>)
+WebWEBGL_color_buffer_floatBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_color_buffer_float", m>>)
+WebWEBGL_compressed_texture_astcBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_compressed_texture_astc", m>>)
+WebWEBGL_compressed_texture_etcBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_compressed_texture_etc", m>>)
+WebWEBGL_compressed_texture_etc1Builtin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_compressed_texture_etc1", m>>)
+WebWEBGL_compressed_texture_pvrtcBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_compressed_texture_pvrtc", m>>)
+WebWEBGL_compressed_texture_s3tcBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_compressed_texture_s3tc", m>>)
+WebWEBGL_compressed_texture_s3tc_srgbBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_compressed_texture_s3tc_srgb", m>>)
+WebWEBGL_debug_renderer_infoBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_debug_renderer_info", m>>)
+WebWEBGL_debug_shadersBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_debug_shaders", m>>)
+WebWEBGL_depth_textureBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_depth_texture", m>>)
+WebWEBGL_draw_buffersBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_draw_buffers", m>>)
+WebWEBGL_lose_contextBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_lose_context", m>>)
+WebWEBGL_multi_drawBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WEBGL_multi_draw", m>>)
 WebWGSLLanguageFeaturesBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"WGSLLanguageFeatures", m>>)
@@ -13544,6 +16996,9 @@ WebWebGLUniformLocationBuiltin(s, f, m, this, args, nt) ==
 WebWebGLVertexArrayObjectBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"WebGLVertexArrayObject", m>>)
+WebWebGLVertexArrayObjectOESBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> ThrowTypeError(s)
+    [] OTHER -> WebStop(<<"WebGLVertexArrayObjectOES", m>>)
 WebWebSocketBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onopen" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("open"))
     [] m = "set onopen" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("open"), Val(r))
@@ -13626,6 +17081,22 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "set ondeviceorientationabsolute" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("deviceorientationabsolute"), Val(r))
     [] m = "get ondevicemotion" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("devicemotion"))
     [] m = "set ondevicemotion" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("devicemotion"), Val(r))
+    [] m = "get onanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationstart"))
+    [] m = "set onanimationstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationstart"), Val(r))
+    [] m = "get onanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationiteration"))
+    [] m = "set onanimationiteration" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationiteration"), Val(r))
+    [] m = "get onanimationend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationend"))
+    [] m = "set onanimationend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationend"), Val(r))
+    [] m = "get onanimationcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("animationcancel"))
+    [] m = "set onanimationcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("animationcancel"), Val(r))
+    [] m = "get ontransitionrun" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitionrun"))
+    [] m = "set ontransitionrun" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
+    [] m = "get ontransitionstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitionstart"))
+    [] m = "set ontransitionstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionstart"), Val(r))
+    [] m = "get ontransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitionend"))
+    [] m = "set ontransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionend"), Val(r))
+    [] m = "get ontransitioncancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitioncancel"))
+    [] m = "set ontransitioncancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitioncancel"), Val(r))
     [] m = "get onabort" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("abort"))
     [] m = "set onabort" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("abort"), Val(r))
     [] m = "get onauxclick" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("auxclick"))
@@ -13778,10 +17249,44 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onwebkittransitionend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("webkittransitionend"), Val(r))
     [] m = "get onwheel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("wheel"))
     [] m = "set onwheel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("wheel"), Val(r))
+    [] m = "get onpointerover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerover"))
+    [] m = "set onpointerover" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerover"), Val(r))
+    [] m = "get onpointerenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerenter"))
+    [] m = "set onpointerenter" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerenter"), Val(r))
+    [] m = "get onpointerdown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerdown"))
+    [] m = "set onpointerdown" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerdown"), Val(r))
+    [] m = "get onpointermove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointermove"))
+    [] m = "set onpointermove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointermove"), Val(r))
+    [] m = "get onpointerrawupdate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerrawupdate"))
+    [] m = "set onpointerrawupdate" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerrawupdate"), Val(r))
+    [] m = "get onpointerup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerup"))
+    [] m = "set onpointerup" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerup"), Val(r))
+    [] m = "get onpointercancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointercancel"))
+    [] m = "set onpointercancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointercancel"), Val(r))
+    [] m = "get onpointerout" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerout"))
+    [] m = "set onpointerout" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerout"), Val(r))
+    [] m = "get onpointerleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("pointerleave"))
+    [] m = "set onpointerleave" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("pointerleave"), Val(r))
+    [] m = "get ongotpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("gotpointercapture"))
+    [] m = "set ongotpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gotpointercapture"), Val(r))
+    [] m = "get onlostpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("lostpointercapture"))
+    [] m = "set onlostpointercapture" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("lostpointercapture"), Val(r))
     [] m = "get onselectstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("selectstart"))
     [] m = "set onselectstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectstart"), Val(r))
     [] m = "get onselectionchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("selectionchange"))
     [] m = "set onselectionchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("selectionchange"), Val(r))
+    [] m = "get ontouchstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("touchstart"))
+    [] m = "set ontouchstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchstart"), Val(r))
+    [] m = "get ontouchend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("touchend"))
+    [] m = "set ontouchend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchend"), Val(r))
+    [] m = "get ontouchmove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("touchmove"))
+    [] m = "set ontouchmove" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchmove"), Val(r))
+    [] m = "get ontouchcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("touchcancel"))
+    [] m = "set ontouchcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("touchcancel"), Val(r))
+    [] m = "get ongamepadconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("gamepadconnected"))
+    [] m = "set ongamepadconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepadconnected"), Val(r))
+    [] m = "get ongamepaddisconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("gamepaddisconnected"))
+    [] m = "set ongamepaddisconnected" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("gamepaddisconnected"), Val(r))
     [] m = "get onafterprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("afterprint"))
     [] m = "set onafterprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("afterprint"), Val(r))
     [] m = "get onbeforeprint" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("beforeprint"))
@@ -13823,6 +17328,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "set origin" -> WebReplace(s, this, N("origin"), args)
     [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
     [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
+    [] m = "set scheduler" -> WebReplace(s, this, N("scheduler"), args)
     [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
     [] m = "reportError" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_reportError(r.s, Val(r).this, Val(r).args)
     [] m = "btoa" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_btoa(r.s, Val(r).this, Val(r).args)
@@ -13916,7 +17422,7 @@ WebConvert(s, v, t) ==
     [] t.k = "float" -> WebConvertFloat(s, v, t)
     [] t.k = "DOMString" -> IF t.isNullEmpty /\ v = Null THEN Ok(s, EmptyStr) ELSE ToStr(s, v)
     [] t.k = "USVString" ->
-         LET r == ToStr(s, v) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Str(ToWellFormed(Val(r).value, 0, <<>>)))
+         LET r == ToStr(s, v) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Str(WebScalars(Val(r).value)))
     [] t.k = "ByteString" ->
          LET r == ToStr(s, v) IN
          IF IsAbrupt(r) THEN r ELSE IF \E i \in DOMAIN Val(r).value : Val(r).value[i] > 255 THEN ThrowTypeError(r.s) ELSE r
@@ -13946,6 +17452,7 @@ WebConvert(s, v, t) ==
     [] t.k = "buffer" -> IF WebIsBufferType(s, v, t.name) THEN Ok(s, v) ELSE ThrowTypeError(s)
     [] t.k = "bigint" -> ToBigInt(s, v)
     [] t.k = "symbol" -> IF IsSymbol(v) THEN Ok(s, v) ELSE ThrowTypeError(s)
+WebScalars(units) == IF \A i \in DOMAIN units : units[i] < 55296 \/ units[i] > 57343 THEN units ELSE ToWellFormed(units, 0, <<>>)
 WebIsBufferType(s, v, name) ==
   IsObject(v) /\
   CASE name = "ArrayBuffer" -> O(s, v).class = "arrayBuffer" /\ ~O(s, v).slots.shared
@@ -14337,6 +17844,103 @@ WebSame(s, this, key, name, slots) ==
   LET same == O(s, this).slots
       made == WebAlloc(s, name, slots)
   IN IF key \in DOMAIN same THEN Ok(s, same[key]) ELSE Ok(SetSlots(made.s, this, key :> made.v), made.v)
+WebIdnaMap(cp) ==
+  LET mapped == UnicodeMapping(WebIdnaRuns, WebIdnaSpecial, cp) IN
+  CASE cp < 128 -> <<IF cp \in 65..90 THEN cp + 32 ELSE cp>>
+    [] UnicodeInRanges(WebIdnaDisallowed, cp) -> <<cp>>
+    [] UnicodeInRanges(WebIdnaIgnored, cp) -> <<>>
+    [] mapped # <<>> -> mapped
+    [] OTHER -> StringToCodePoints(Normalize(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKC")), "NFKC"), 0, <<>>)
+WebClassOf(table, cp, default) ==
+  LET i == UnicodeFloor(table, cp, 1, Len(table)) IN IF i > 0 /\ cp <= table[i][2] THEN table[i][3] ELSE default
+WebBidiClass(cp) == WebClassOf(WebBidiClasses, cp, "L")
+WebIdnaToAscii(units) ==
+  LET cps == StringToCodePoints(units, 0, <<>>)
+      mapped == Normalize(CodePointsToUnits(ConcatMap(cps, WebIdnaMap)), "NFC")
+      labels == WebSplitOn(StringToCodePoints(mapped, 0, <<>>), 46)
+      decoded == [i \in DOMAIN labels |-> WebIdnaDecoded(labels[i])]
+      isBidi == \E i \in DOMAIN decoded : \E j \in DOMAIN decoded[i] : WebBidiClass(decoded[i][j]) \in {"R", "AL", "AN"}
+      ascii == [i \in DOMAIN labels |-> IF WebIsAscii(decoded[i]) THEN decoded[i] ELSE N("xn--") \o WebPunycode(decoded[i])]
+  IN IF \E i \in DOMAIN decoded : decoded[i] = Absent THEN Absent
+     ELSE IF \E i \in DOMAIN decoded : ~WebIsValidLabel(decoded[i], isBidi) THEN Absent
+     ELSE ascii[1] \o ConcatMap(Tail(ascii), LAMBDA label : <<46>> \o label)
+WebIsAscii(cps) == \A i \in DOMAIN cps : cps[i] < 128
+WebHasAcePrefix(label) == Len(label) >= 4 /\ SubSeq(label, 1, 4) = N("xn--")
+WebIdnaDecoded(label) ==
+  LET decoded == WebPunycodeDecode(WebFrom(label, 5)) IN
+  IF ~WebHasAcePrefix(label) THEN label
+  ELSE IF ~WebIsAscii(label) \/ decoded = Absent THEN Absent ELSE IF WebIsAscii(decoded) THEN Absent ELSE decoded
+WebIsValidLabel(label, isBidi) ==
+  \/ label = <<>>
+  \/ /\ ~WebHasAcePrefix(label) /\ ~RxInRanges(RegExpPropertyRanges[14], label[1])
+     /\ \A i \in DOMAIN label : label[i] # 46 /\ WebIdnaMap(label[i]) = <<label[i]>> /\ ~UnicodeInRanges(WebIdnaDisallowed, label[i])
+     /\ LET units == CodePointsToUnits(label) IN Normalize(units, "NFC") = units
+     /\ \A i \in DOMAIN label : label[i] \in {8204, 8205} => WebIsJoinerValid(label, i)
+     /\ isBidi => WebIsBidiValid([i \in DOMAIN label |-> WebBidiClass(label[i])])
+WebIsJoinerValid(label, i) ==
+  \/ i > 1 /\ CombiningClass(label[i - 1]) = 9
+  \/ label[i] = 8204 /\ WebJoinsAt(label, i - 1, -1, {"L", "D"}) /\ WebJoinsAt(label, i + 1, 1, {"R", "D"})
+WebJoinsAt(label, i, step, types) ==
+  IF i \notin DOMAIN label THEN FALSE
+  ELSE LET type == WebClassOf(WebJoiningTypes, label[i], "U") IN IF type = "T" THEN WebJoinsAt(label, i + step, step, types) ELSE type \in types
+WebIsBidiValid(classes) ==
+  LET kinds == Range(classes)
+      last == WebLastStrong(classes, Len(classes))
+  IN IF classes[1] \in {"R", "AL"}
+     THEN /\ kinds \subseteq {"R", "AL", "AN", "EN", "ES", "CS", "ET", "ON", "BN", "NSM"} /\ last \in {"R", "AL", "EN", "AN"}
+          /\ ~{"EN", "AN"} \subseteq kinds
+     ELSE classes[1] = "L" /\ kinds \subseteq {"L", "EN", "ES", "CS", "ET", "ON", "BN", "NSM"} /\ last \in {"L", "EN"}
+WebLastStrong(classes, i) == IF classes[i] = "NSM" /\ i > 1 THEN WebLastStrong(classes, i - 1) ELSE classes[i]
+WebPunycodeThreshold(k, bias) == IF k <= bias THEN 1 ELSE IF k >= bias + 26 THEN 26 ELSE k - bias
+WebPunycodeAdapt(delta, count, isFirst) ==
+  LET halved == IF isFirst THEN delta \div 700 ELSE delta \div 2 IN WebPunycodeBias(halved + halved \div count, 0)
+WebPunycodeBias(delta, k) == IF delta > 455 THEN WebPunycodeBias(delta \div 35, k + 36) ELSE k + (36 * delta) \div (delta + 38)
+WebPunycode(cps) ==
+  LET basic == SelectSeq(cps, LAMBDA cp : cp < 128)
+  IN WebPunycodeRounds(cps, [n |-> 128, delta |-> 0, bias |-> 72, done |-> Len(basic), basic |-> Len(basic),
+                             out |-> IF basic = <<>> THEN <<>> ELSE Append(basic, 45)])
+WebPunycodeRounds(cps, p) ==
+  LET later == {i \in DOMAIN cps : cps[i] >= p.n}
+      next == cps[CHOOSE i \in later : \A j \in later : cps[i] <= cps[j]]
+      q == WebPunycodePass(cps, 1, [p EXCEPT !.n = next, !.delta = p.delta + (next - p.n) * (p.done + 1)])
+  IN IF p.done = Len(cps) THEN p.out ELSE WebPunycodeRounds(cps, [q EXCEPT !.n = q.n + 1, !.delta = q.delta + 1])
+WebPunycodePass(cps, i, p) ==
+  IF i > Len(cps) THEN p
+  ELSE IF cps[i] < p.n THEN WebPunycodePass(cps, i + 1, [p EXCEPT !.delta = p.delta + 1])
+  ELSE IF cps[i] > p.n THEN WebPunycodePass(cps, i + 1, p)
+  ELSE WebPunycodePass(cps, i + 1,
+         [p EXCEPT !.out = p.out \o WebPunycodeInteger(p.delta, 36, p.bias), !.done = p.done + 1, !.delta = 0,
+                   !.bias = WebPunycodeAdapt(p.delta, p.done + 1, p.done = p.basic)])
+WebPunycodeInteger(value, k, bias) ==
+  LET threshold == WebPunycodeThreshold(k, bias)
+      digit == IF value < threshold THEN value ELSE threshold + ((value - threshold) % (36 - threshold))
+      unit == IF digit < 26 THEN digit + 97 ELSE digit + 22
+  IN IF value < threshold THEN <<unit>> ELSE <<unit>> \o WebPunycodeInteger((value - threshold) \div (36 - threshold), k + 36, bias)
+WebPunycodeDecode(units) ==
+  LET hyphens == {i \in DOMAIN units : units[i] = 45}
+      basic == IF hyphens = {} THEN 0 ELSE (CHOOSE i \in hyphens : \A j \in hyphens : j <= i) - 1
+  IN WebPunycodeInsert(units, IF basic > 0 THEN basic + 2 ELSE 1, 128, 0, 72, SubSeq(units, 1, basic))
+WebPunycodeInsert(units, i, n, at, bias, out) ==
+  LET read == WebPunycodeRead(units, i, at, 1, 36, bias)
+      count == Len(out) + 1
+      cp == n + read.value \div count
+      place == read.value % count
+  IN IF i > Len(units) THEN out
+     ELSE IF read = Absent THEN Absent
+     ELSE IF cp > 1114111 \/ cp \in 55296..57343 THEN Absent
+     ELSE WebPunycodeInsert(units, read.next, cp, place + 1, WebPunycodeAdapt(read.value - at, count, at = 0),
+                            SubSeq(out, 1, place) \o <<cp>> \o SubSeq(out, place + 1, Len(out)))
+WebPunycodeRead(units, i, value, weight, k, bias) ==
+  IF i > Len(units) THEN Absent ELSE
+  LET unit == units[i]
+      digit == IF unit \in 97..122 THEN unit - 97 ELSE IF unit \in 48..57 THEN unit - 22 ELSE 36
+      threshold == WebPunycodeThreshold(k, bias)
+      sum == value + digit * weight
+  IN IF digit = 36 THEN Absent
+     ELSE IF digit > (2147483647 - value) \div weight THEN Absent
+     ELSE IF digit < threshold THEN [value |-> sum, next |-> i + 1]
+     ELSE IF weight > 2147483647 \div (36 - threshold) THEN Absent
+     ELSE WebPunycodeRead(units, i + 1, sum, weight * (36 - threshold), k + 36, bias)
 WebFind(units, set, i) ==
   IF i > Len(units) THEN i ELSE IF units[i] \in set THEN i ELSE WebFind(units, set, i + 1)
 WebAll(units, set) == \A i \in DOMAIN units : units[i] \in set
@@ -14386,8 +17990,8 @@ WebParseHost(units, isOpaque) ==
   ELSE LET domain == WebDomainToAscii(WebUtf8Decode(WebPercentDecode(units))) IN
        IF domain = Absent THEN Absent ELSE IF WebEndsInNumber(domain) THEN WebParseIpv4(domain) ELSE domain
 WebDomainToAscii(domain) ==
-  IF \E i \in DOMAIN domain : domain[i] > 127 THEN WebStopWhere("a domain outside ASCII")
-  ELSE IF domain = <<>> \/ \E i \in DOMAIN domain : domain[i] \in WebForbiddenDomain THEN Absent ELSE WebLower(domain)
+  LET result == IF WebIsAscii(domain) THEN WebLower(domain) ELSE WebIdnaToAscii(domain) IN
+  IF result = Absent \/ result = <<>> THEN Absent ELSE IF \E i \in DOMAIN result : result[i] \in WebForbiddenDomain THEN Absent ELSE result
 WebDomainParts(domain) ==
   LET parts == WebSplitOn(domain, 46) IN IF Len(parts) > 1 /\ parts[Len(parts)] = <<>> THEN SubSeq(parts, 1, Len(parts) - 1) ELSE parts
 WebEndsInNumber(domain) ==
@@ -14422,17 +18026,18 @@ WebParseIpv6(units) ==
     IF Len(units) < 2 \/ units[2] # 58 THEN Absent ELSE WebIpv6Pieces(units, 3, <<>>, 0)
   ELSE WebIpv6Pieces(units, 1, <<>>, -1)
 WebIpv6Pieces(units, i, pieces, compress) ==
+  LET count == Len(pieces) + (IF compress >= 0 THEN 1 ELSE 0) IN
   IF i > Len(units) THEN
     IF compress >= 0 THEN SubSeq(pieces, 1, compress) \o Repeat(0, 8 - Len(pieces)) \o WebFrom(pieces, compress + 1)
     ELSE IF Len(pieces) = 8 THEN pieces ELSE Absent
-  ELSE IF Len(pieces) = 8 THEN Absent
+  ELSE IF count = 8 THEN Absent
   ELSE IF units[i] = 58 THEN IF compress >= 0 THEN Absent ELSE WebIpv6Pieces(units, i + 1, pieces, Len(pieces))
   ELSE LET end == CHOOSE e \in i..(i + 4) : /\ \A j \in i..(e - 1) : j <= Len(units) /\ units[j] \in WebHexDigits
                                             /\ e = i + 4 \/ e > Len(units) \/ units[e] \notin WebHexDigits
            piece == WebHexValue(SubSeq(units, i, end - 1), 1, 0)
        IN CASE end > Len(units) -> WebIpv6Pieces(units, end, Append(pieces, piece), compress)
             [] units[end] = 46 ->
-                 LET octets == IF end = i \/ Len(pieces) > 6 THEN Absent ELSE WebIpv6Octets(WebSplitOn(WebFrom(units, i), 46)) IN
+                 LET octets == IF end = i \/ count > 6 THEN Absent ELSE WebIpv6Octets(WebSplitOn(WebFrom(units, i), 46)) IN
                  IF octets = Absent THEN Absent
                  ELSE WebIpv6Pieces(units, Len(units) + 1, pieces \o <<octets[1] * 256 + octets[2], octets[3] * 256 + octets[4]>>, compress)
             [] units[end] = 58 /\ end < Len(units) -> WebIpv6Pieces(units, end + 1, Append(pieces, piece), compress)
@@ -14505,7 +18110,7 @@ WebSchemeStart(p, url) ==
             THEN WebRelativeState(p, next, end + 1)
             ELSE WebAuthorityState(p, next, WebSlashesEnd(p.units, end + 1))
        [] WebUrlUnit(p, end + 1) = 47 ->
-            IF WebUrlUnit(p, end + 2) = 47 THEN WebAuthorityState(p, next, end + 3) ELSE WebPathState(p, next, end + 1)
+            IF WebUrlUnit(p, end + 2) = 47 THEN WebAuthorityState(p, next, end + 3) ELSE WebPathState(p, next, end + 2)
        [] OTHER -> WebOpaqueState(p, [next EXCEPT !.path = <<>>, !.isOpaque = TRUE], end + 1)
 WebSlashesEnd(units, i) == IF i <= Len(units) /\ units[i] \in {47, 92} THEN WebSlashesEnd(units, i + 1) ELSE i
 WebNoScheme(p, url) ==
@@ -15571,11 +19176,12 @@ WebAttr(ns, prefix, local, value) ==
   [ns |-> ns, prefix |-> prefix, local |-> local, name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local,
    value |-> value, node |-> Null]
 WebAttrChanged(s, element, attr, value) ==
+  LET s1 == IF attr.ns = Null THEN WebUnlink(s, element, attr.local) ELSE s IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
-  THEN WebHandlerSet(s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
+  THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
           /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
-  THEN WebStopWhere("an attribute that loads a resource") ELSE s
+  THEN WebStopWhere("an attribute that loads a resource") ELSE s1
 WebAppendAttr(s, element, attr) ==
   WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Str(attr.value))
 WebChangeAttr(s, element, i, value) ==
@@ -15693,6 +19299,273 @@ Window_get_frames(s, this) == WebWindow(s)
 Window_get_parent(s, this) == WebWindow(s)
 Window_get_top(s, this) == WebWindow(s)
 Window_get_document(s, this) == Ok(s, WebState(s).document)
+WebSetText(s, element, local, units) == Ok(WebPutAttr(s, element, Null, Null, local, units), Undefined)
+WebDropAttr(s, element, local) ==
+  LET i == WebAttrAt(s, element, Null, local) IN Ok(IF i = 0 THEN s ELSE WebRemoveAttr(s, element, i), Undefined)
+WebReflectGet(s, this, r) ==
+  LET text == WebAttrOrAbsent(s, this, r.name)
+      units == IF text = Absent THEN <<>> ELSE text
+      default == IF r.default # Absent THEN r.default ELSE IF r.mode = "ReflectNonNegative" THEN IntV(-1) ELSE IntV(IF r.mode \in {"ReflectPositive", "ReflectPositiveWithFallback"} THEN 1 ELSE 0)
+  IN CASE r.mode = "ReflectURL" -> Ok(s, Str(WebReflectedUrl(s, this, units, text = Absent)))
+       [] r.t.k = "boolean" -> Ok(s, Bool(text # Absent))
+       [] r.t.k = "DOMString" -> Ok(s, Str(units))
+       [] r.t.k = "USVString" -> Ok(s, Str(WebScalars(units)))
+       [] r.t.k = "nullable" /\ r.t.t.k = "DOMString" -> Ok(s, IF text = Absent THEN Null ELSE Str(text))
+       [] r.t.k = "nullable" /\ r.t.t.k = "interface" ->
+            LET linked == WebLinked(s, this, r, r.t.t.name) IN Ok(s, IF linked = Absent \/ linked = <<>> THEN Null ELSE linked[1])
+       [] r.t.k = "nullable" /\ r.t.t.k = "FrozenArray" -> WebLinkedArray(s, this, r)
+       [] r.t.k = "integer" -> Ok(s, IF text = Absent THEN default ELSE WebReflectedInteger(WebParseInteger(text), r, default))
+       [] r.t.k = "float" ->
+            LET n == IF text = Absent THEN Absent ELSE WebParseFloat(text) IN
+            Ok(s, IF n = Absent \/ (r.mode = "ReflectPositive" /\ ~NumLess(PosZero, n)) THEN IF r.default # Absent THEN r.default ELSE IntV(0) ELSE Num(n))
+       [] r.t.k = "interface" /\ r.t.name = "DOMTokenList" ->
+            WebSame(s, this, "tokens " \o r.attribute[2], "DOMTokenList", [element |-> this, local |-> r.name])
+       [] OTHER -> WebStop(r.attribute)
+WebReflectSet(s, this, r, v) ==
+  LET isPositive == r.mode \in {"ReflectPositive", "ReflectPositiveWithFallback"}
+      isInRange == v.value.k = "int" /\ v.value.i >= (IF isPositive THEN 1 ELSE 0)
+      number == IF isInRange THEN v ELSE IF r.default # Absent THEN r.default ELSE IntV(IF isPositive THEN 1 ELSE 0)
+  IN CASE r.t.k = "boolean" -> IF v = True THEN WebSetText(s, this, r.name, <<>>) ELSE WebDropAttr(s, this, r.name)
+       [] r.t.k \in {"DOMString", "USVString"} -> WebSetText(s, this, r.name, v.value)
+       [] r.t.k = "nullable" /\ v = Null -> WebDropAttr(s, this, r.name)
+       [] r.t.k = "nullable" /\ r.t.t.k = "DOMString" -> WebSetText(s, this, r.name, v.value)
+       [] r.t.k = "nullable" /\ r.t.t.k = "interface" -> WebSetLinked(s, this, r.name, <<v>>)
+       [] r.t.k = "nullable" /\ r.t.t.k = "FrozenArray" -> WebSetLinked(s, this, r.name, v)
+       [] r.t.k = "integer" /\ r.t.signed ->
+            IF r.mode = "ReflectNonNegative" /\ NumLess(v.value, PosZero) THEN WebThrow(s, "IndexSizeError")
+            ELSE WebSetText(s, this, r.name, NumToString(v.value))
+       [] r.t.k = "integer" ->
+            IF r.mode = "ReflectPositive" /\ v = IntV(0) THEN WebThrow(s, "IndexSizeError") ELSE WebSetText(s, this, r.name, NumToString(number.value))
+       [] r.t.k = "float" ->
+            IF r.mode = "ReflectPositive" /\ ~NumLess(PosZero, v.value) THEN Ok(s, Undefined) ELSE WebSetText(s, this, r.name, NumToString(v.value))
+       [] OTHER -> WebStop(r.attribute)
+WebReflectedUrl(s, element, units, isAbsent) ==
+  LET parsed == WebEncodingParse(s, O(s, element).slots.doc, units)
+  IN IF isAbsent THEN <<>> ELSE IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE WebScalars(units)
+WebNumberStart(units, i) == IF i <= Len(units) /\ units[i] \in WebAsciiSpace THEN WebNumberStart(units, i + 1) ELSE i
+WebParseInteger(units) ==
+  LET start == WebNumberStart(units, 1)
+      isSigned == start <= Len(units) /\ units[start] \in {43, 45}
+      first == IF isSigned THEN start + 1 ELSE start
+      end == WebDigitsEnd(units, first)
+      value == StrToNum(SubSeq(units, first, end - 1))
+  IN IF end = first THEN Absent ELSE IF ~isSigned \/ units[start] = 43 \/ value = PosZero THEN value ELSE NumNeg(value)
+WebParseFloat(units) ==
+  LET start == WebNumberStart(units, 1)
+      isSigned == start <= Len(units) /\ units[start] \in {43, 45}
+      first == IF isSigned THEN start + 1 ELSE start
+      whole == WebDigitsEnd(units, first)
+      fraction == IF whole <= Len(units) /\ units[whole] = 46 THEN WebDigitsEnd(units, whole + 1) ELSE whole
+      hasDigits == whole > first \/ fraction > whole + 1
+      exponent == IF fraction <= Len(units) /\ units[fraction] \in {69, 101} THEN fraction + 1 ELSE 0
+      digits == IF exponent # 0 /\ exponent <= Len(units) /\ units[exponent] \in {43, 45} THEN exponent + 1 ELSE exponent
+      end == IF exponent = 0 THEN fraction ELSE LET last == WebDigitsEnd(units, digits) IN IF last = digits THEN fraction ELSE last
+      value == StrToNum(SubSeq(units, first, end - 1))
+  IN IF ~hasDigits \/ ~NumIsFinite(value) THEN Absent ELSE IF isSigned /\ units[start] = 45 THEN NumNeg(value) ELSE value
+WebReflectedInteger(n, r, default) ==
+  LET low == IF r.range # <<>> THEN r.range[1] ELSE IF r.mode \in {"ReflectPositive", "ReflectPositiveWithFallback"} THEN 1 ELSE 0
+      isLimited == ~r.t.signed \/ r.mode = "ReflectNonNegative"
+  IN IF n = Absent \/ (isLimited /\ NumLess(n, PosZero)) THEN default
+     ELSE IF r.range # <<>> /\ NumLess(NumFromInt(r.range[2]), n) THEN IntV(r.range[2])
+     ELSE IF n.k # "int" THEN default
+     ELSE IF isLimited /\ n.i < low THEN IF r.range = <<>> THEN default ELSE IntV(low)
+     ELSE Num(n)
+WebElementsSet(s, element, key, name) ==
+  LET slots == O(s, element).slots IN IF key \notin DOMAIN slots THEN <<>> ELSE SelectSeq(slots[key], LAMBDA entry : entry.name = name)
+WebElementsPut(s, element, key, entry) ==
+  LET slots == O(s, element).slots
+      others == IF key \notin DOMAIN slots THEN <<>> ELSE SelectSeq(slots[key], LAMBDA other : other.name # entry.name)
+  IN SetSlots(s, element, key :> Append(others, entry))
+WebSetLinked(s, this, name, elements) ==
+  Ok(WebElementsPut(WebSetText(s, this, name, <<>>).s, this, "linked", [name |-> name, elements |-> elements]), Undefined)
+WebUnlink(s, element, name) ==
+  IF "linked" \notin DOMAIN O(s, element).slots THEN s
+  ELSE SetSlots(s, element, [linked |-> SelectSeq(O(s, element).slots.linked, LAMBDA entry : entry.name # name)])
+WebIsInScope(s, element, linked) ==
+  LET root == WebRoot(s, linked) IN root # linked /\ WebIsIncludingAncestor(s, root, WebIncludingParent(s, element))
+WebLinked(s, this, r, name) ==
+  LET set == WebElementsSet(s, this, "linked", r.name)
+      text == WebAttrOrAbsent(s, this, r.name)
+      ids == IF r.t.t.k = "interface" THEN <<text>> ELSE WebSplit(text, 1, 1, <<>>)
+      inTree == WebInclusiveDescendants(s, WebRoot(s, this))
+      Found(id) == LET found == SelectSeq(inTree, LAMBDA node : WebIs(s, node, name) /\ id # <<>> /\ WebAttrOf(s, node, N("id")) = id)
+                   IN IF found = <<>> THEN <<>> ELSE <<found[1]>>
+  IN IF set # <<>> THEN SelectSeq(set[1].elements, LAMBDA linked : WebIsInScope(s, this, linked))
+     ELSE IF text = Absent THEN Absent ELSE ConcatMap(ids, Found)
+WebLinkedArray(s, this, r) ==
+  LET elements == WebLinked(s, this, r, r.t.t.t.name)
+      cached == WebElementsSet(s, this, "linkedArrays", r.name)
+      array == CreateArrayFromList(s, elements)
+      frozen == SetIntegrityLevel(array.s, Val(array), "frozen")
+  IN IF elements = Absent THEN Ok(s, Null)
+     ELSE IF cached # <<>> /\ cached[1].elements = elements THEN Ok(s, cached[1].array)
+     ELSE Ok(WebElementsPut(frozen.s, this, "linkedArrays", [name |-> r.name, elements |-> elements, array |-> Val(array)]), Val(array))
+WebKnown(s, this, local, known) ==
+  LET text == WebAttrOrAbsent(s, this, local)
+      word == WebLower(text)
+  IN Ok(s, IF text = Absent THEN known.missing
+           ELSE IF word \in known.words THEN Str(word)
+           ELSE IF text = <<>> THEN known.empty ELSE known.invalid)
+WebWordsOr(words, default) == [words |-> words, missing |-> default, invalid |-> default, empty |-> default]
+HTMLElement_get_dir(s, this) == WebKnown(s, this, N("dir"), WebDirections)
+HTMLElement_set_dir(s, this, v) == WebSetText(s, this, N("dir"), v.value)
+Document_get_dir(s, this) ==
+  LET root == WebDocumentElement(s, this) IN IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Ok(s, EmptyStr) ELSE HTMLElement_get_dir(s, root)
+Document_set_dir(s, this, v) ==
+  LET root == WebDocumentElement(s, this) IN IF root = Null \/ ~WebIsHtml(s, root, {N("html")}) THEN Ok(s, Undefined) ELSE HTMLElement_set_dir(s, root, v)
+HTMLElement_get_popover(s, this) ==
+  WebKnown(s, this, N("popover"), [words |-> {N("auto"), N("manual"), N("hint")}, missing |-> Null, invalid |-> SV("manual"), empty |-> SV("auto")])
+HTMLElement_set_popover(s, this, v) == IF v = Null THEN WebDropAttr(s, this, N("popover")) ELSE WebSetText(s, this, N("popover"), v.value)
+ElementContentEditable_get_enterKeyHint(s, this) ==
+  WebKnown(s, this, N("enterkeyhint"), WebWordsOr({N("enter"), N("done"), N("go"), N("next"), N("previous"), N("search"), N("send")}, EmptyStr))
+ElementContentEditable_set_enterKeyHint(s, this, v) == WebSetText(s, this, N("enterkeyhint"), v.value)
+ElementContentEditable_get_inputMode(s, this) ==
+  WebKnown(s, this, N("inputmode"),
+           WebWordsOr({N("none"), N("text"), N("tel"), N("url"), N("email"), N("numeric"), N("decimal"), N("search")}, EmptyStr))
+ElementContentEditable_set_inputMode(s, this, v) == WebSetText(s, this, N("inputmode"), v.value)
+ElementContentEditable_get_contentEditable(s, this) ==
+  WebKnown(s, this, N("contenteditable"),
+           [words |-> WebEditables, missing |-> SV("inherit"), invalid |-> SV("inherit"), empty |-> SV("true")])
+ElementContentEditable_set_contentEditable(s, this, v) ==
+  LET word == WebLower(v.value) IN
+  IF word = N("inherit") THEN WebDropAttr(s, this, N("contenteditable"))
+  ELSE IF word \in WebEditables THEN WebSetText(s, this, N("contenteditable"), word) ELSE WebThrow(s, "SyntaxError")
+HTMLLinkElement_get_crossOrigin(s, this) == WebKnown(s, this, N("crossorigin"), WebCrossOrigins)
+HTMLLinkElement_set_crossOrigin(s, this, v) ==
+  IF v = Null THEN WebDropAttr(s, this, N("crossorigin")) ELSE WebSetText(s, this, N("crossorigin"), v.value)
+HTMLImageElement_get_crossOrigin(s, this) == HTMLLinkElement_get_crossOrigin(s, this)
+HTMLImageElement_set_crossOrigin(s, this, v) == HTMLLinkElement_set_crossOrigin(s, this, v)
+HTMLMediaElement_get_crossOrigin(s, this) == HTMLLinkElement_get_crossOrigin(s, this)
+HTMLMediaElement_set_crossOrigin(s, this, v) == HTMLLinkElement_set_crossOrigin(s, this, v)
+HTMLScriptElement_get_crossOrigin(s, this) == HTMLLinkElement_get_crossOrigin(s, this)
+HTMLScriptElement_set_crossOrigin(s, this, v) == HTMLLinkElement_set_crossOrigin(s, this, v)
+HTMLLinkElement_get_referrerPolicy(s, this) == WebKnown(s, this, N("referrerpolicy"), WebReferrerPolicies)
+HTMLLinkElement_set_referrerPolicy(s, this, v) == WebSetText(s, this, N("referrerpolicy"), v.value)
+HTMLAnchorElement_get_referrerPolicy(s, this) == HTMLLinkElement_get_referrerPolicy(s, this)
+HTMLAnchorElement_set_referrerPolicy(s, this, v) == HTMLLinkElement_set_referrerPolicy(s, this, v)
+HTMLImageElement_get_referrerPolicy(s, this) == HTMLLinkElement_get_referrerPolicy(s, this)
+HTMLImageElement_set_referrerPolicy(s, this, v) == HTMLLinkElement_set_referrerPolicy(s, this, v)
+HTMLIFrameElement_get_referrerPolicy(s, this) == HTMLLinkElement_get_referrerPolicy(s, this)
+HTMLIFrameElement_set_referrerPolicy(s, this, v) == HTMLLinkElement_set_referrerPolicy(s, this, v)
+HTMLAreaElement_get_referrerPolicy(s, this) == HTMLLinkElement_get_referrerPolicy(s, this)
+HTMLAreaElement_set_referrerPolicy(s, this, v) == HTMLLinkElement_set_referrerPolicy(s, this, v)
+HTMLScriptElement_get_referrerPolicy(s, this) == HTMLLinkElement_get_referrerPolicy(s, this)
+HTMLScriptElement_set_referrerPolicy(s, this, v) == HTMLLinkElement_set_referrerPolicy(s, this, v)
+HTMLLinkElement_get_fetchPriority(s, this) == WebKnown(s, this, N("fetchpriority"), WebFetchPriorities)
+HTMLLinkElement_set_fetchPriority(s, this, v) == WebSetText(s, this, N("fetchpriority"), v.value)
+HTMLImageElement_get_fetchPriority(s, this) == HTMLLinkElement_get_fetchPriority(s, this)
+HTMLImageElement_set_fetchPriority(s, this, v) == HTMLLinkElement_set_fetchPriority(s, this, v)
+HTMLScriptElement_get_fetchPriority(s, this) == HTMLLinkElement_get_fetchPriority(s, this)
+HTMLScriptElement_set_fetchPriority(s, this, v) == HTMLLinkElement_set_fetchPriority(s, this, v)
+HTMLImageElement_get_loading(s, this) == WebKnown(s, this, N("loading"), WebLoadings)
+HTMLImageElement_set_loading(s, this, v) == WebSetText(s, this, N("loading"), v.value)
+HTMLIFrameElement_get_loading(s, this) == HTMLImageElement_get_loading(s, this)
+HTMLIFrameElement_set_loading(s, this, v) == HTMLImageElement_set_loading(s, this, v)
+HTMLMediaElement_get_loading(s, this) == HTMLImageElement_get_loading(s, this)
+HTMLMediaElement_set_loading(s, this, v) == HTMLImageElement_set_loading(s, this, v)
+HTMLImageElement_get_decoding(s, this) == WebKnown(s, this, N("decoding"), WebWordsOr({N("sync"), N("async"), N("auto")}, SV("auto")))
+HTMLImageElement_set_decoding(s, this, v) == WebSetText(s, this, N("decoding"), v.value)
+HTMLLinkElement_get_as(s, this) == WebKnown(s, this, N("as"), WebDestinations)
+HTMLLinkElement_set_as(s, this, v) == WebSetText(s, this, N("as"), v.value)
+HTMLMediaElement_get_preload(s, this) ==
+  WebKnown(s, this, N("preload"),
+           [words |-> {N("none"), N("metadata"), N("auto")}, missing |-> SV("metadata"), invalid |-> SV("metadata"), empty |-> SV("auto")])
+HTMLMediaElement_set_preload(s, this, v) == WebSetText(s, this, N("preload"), v.value)
+HTMLTrackElement_get_kind(s, this) ==
+  WebKnown(s, this, N("kind"),
+           [words |-> {N("subtitles"), N("captions"), N("descriptions"), N("chapters"), N("metadata")}, missing |-> SV("subtitles"),
+            invalid |-> SV("metadata"), empty |-> SV("metadata")])
+HTMLTrackElement_set_kind(s, this, v) == WebSetText(s, this, N("kind"), v.value)
+HTMLTableCellElement_get_scope(s, this) ==
+  WebKnown(s, this, N("scope"), WebWordsOr({N("row"), N("col"), N("rowgroup"), N("colgroup")}, EmptyStr))
+HTMLTableCellElement_set_scope(s, this, v) == WebSetText(s, this, N("scope"), v.value)
+HTMLFormElement_get_autocomplete(s, this) == WebKnown(s, this, N("autocomplete"), WebWordsOr({N("on"), N("off")}, SV("on")))
+HTMLFormElement_set_autocomplete(s, this, v) == WebSetText(s, this, N("autocomplete"), v.value)
+HTMLFormElement_get_enctype(s, this) == WebKnown(s, this, N("enctype"), WebWordsOr(WebEncodings, SV("application/x-www-form-urlencoded")))
+HTMLFormElement_set_enctype(s, this, v) == WebSetText(s, this, N("enctype"), v.value)
+HTMLFormElement_get_encoding(s, this) == HTMLFormElement_get_enctype(s, this)
+HTMLFormElement_set_encoding(s, this, v) == HTMLFormElement_set_enctype(s, this, v)
+HTMLFormElement_get_method(s, this) == WebKnown(s, this, N("method"), WebWordsOr(WebMethods, SV("get")))
+HTMLFormElement_set_method(s, this, v) == WebSetText(s, this, N("method"), v.value)
+HTMLInputElement_get_formEnctype(s, this) ==
+  WebKnown(s, this, N("formenctype"), [WebWordsOr(WebEncodings, SV("application/x-www-form-urlencoded")) EXCEPT !.missing = EmptyStr])
+HTMLInputElement_set_formEnctype(s, this, v) == WebSetText(s, this, N("formenctype"), v.value)
+HTMLInputElement_get_formMethod(s, this) == WebKnown(s, this, N("formmethod"), [WebWordsOr(WebMethods, SV("get")) EXCEPT !.missing = EmptyStr])
+HTMLInputElement_set_formMethod(s, this, v) == WebSetText(s, this, N("formmethod"), v.value)
+HTMLButtonElement_get_formEnctype(s, this) == HTMLInputElement_get_formEnctype(s, this)
+HTMLButtonElement_set_formEnctype(s, this, v) == HTMLInputElement_set_formEnctype(s, this, v)
+HTMLButtonElement_get_formMethod(s, this) == HTMLInputElement_get_formMethod(s, this)
+HTMLButtonElement_set_formMethod(s, this, v) == HTMLInputElement_set_formMethod(s, this, v)
+HTMLInputElement_get_colorSpace(s, this) ==
+  WebKnown(s, this, N("colorspace"), WebWordsOr({N("limited-srgb"), N("display-p3")}, SV("limited-srgb")))
+HTMLInputElement_set_colorSpace(s, this, v) == WebSetText(s, this, N("colorspace"), v.value)
+HTMLInputElement_get_type(s, this) == WebKnown(s, this, N("type"), WebInputTypes)
+HTMLTemplateElement_get_shadowRootMode(s, this) ==
+  WebKnown(s, this, N("shadowrootmode"), WebWordsOr({N("open"), N("closed")}, EmptyStr))
+HTMLTemplateElement_set_shadowRootMode(s, this, v) == WebSetText(s, this, N("shadowrootmode"), v.value)
+HTMLTemplateElement_get_shadowRootSlotAssignment(s, this) ==
+  WebKnown(s, this, N("shadowrootslotassignment"), WebWordsOr({N("named"), N("manual")}, SV("named")))
+HTMLTemplateElement_set_shadowRootSlotAssignment(s, this, v) == WebSetText(s, this, N("shadowrootslotassignment"), v.value)
+PopoverTargetAttributes_get_popoverTargetAction(s, this) ==
+  WebKnown(s, this, N("popovertargetaction"), WebWordsOr({N("toggle"), N("show"), N("hide")}, SV("toggle")))
+PopoverTargetAttributes_set_popoverTargetAction(s, this, v) == WebSetText(s, this, N("popovertargetaction"), v.value)
+WebParentElement(s, node) == LET parent == WebLink(s, node, "parent") IN IF parent # Null /\ WebIs(s, parent, "Element") THEN parent ELSE Null
+WebActionUrl(s, this, local) ==
+  LET text == WebAttrOrAbsent(s, this, local) IN
+  Ok(s, Str(IF text = Absent \/ text = <<>> THEN O(s, O(s, this).slots.doc).slots.url ELSE WebReflectedUrl(s, this, text, FALSE)))
+HTMLFormElement_get_action(s, this) == WebActionUrl(s, this, N("action"))
+HTMLInputElement_get_formAction(s, this) == WebActionUrl(s, this, N("formaction"))
+HTMLButtonElement_get_formAction(s, this) == WebActionUrl(s, this, N("formaction"))
+HTMLBaseElement_get_href(s, this) ==
+  LET text == WebAttrOrAbsent(s, this, N("href"))
+      units == IF text = Absent THEN <<>> ELSE text
+      parsed == WebParseUrl(units, WebFallbackBaseUrl(s, O(s, this).slots.doc))
+  IN Ok(s, Str(IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE units))
+HTMLBaseElement_set_href(s, this, v) == WebSetText(s, this, N("href"), v.value)
+HTMLOrSVGOrMathMLElement_get_tabIndex(s, this) ==
+  LET text == WebAttrOrAbsent(s, this, N("tabindex"))
+      n == IF text = Absent THEN Absent ELSE WebParseInteger(text)
+      parent == WebLink(s, this, "parent")
+      isSummary == /\ WebIsHtml(s, this, {N("summary")}) /\ parent # Null /\ WebIsHtml(s, parent, {N("details")})
+                   /\ WebHtmlFrom(s, WebLink(s, parent, "first"), {N("summary")}) = this
+      isFocusable == isSummary \/ WebIsHtml(s, this, {N("a"), N("area"), N("button"), N("frame"), N("iframe"), N("input"), N("object"), N("select"), N("textarea")})
+                     \/ O(s, this).slots.ns = SV("http://www.w3.org/1998/Math/MathML")
+                     \/ (O(s, this).slots.ns = SV("http://www.w3.org/2000/svg") /\ O(s, this).slots.local = N("a"))
+  IN Ok(s, IF n # Absent /\ n.k = "int" THEN Num(n) ELSE IntV(IF isFocusable THEN 0 ELSE -1))
+HTMLElement_get_translate(s, this) == Ok(s, Bool(WebIsTranslated(s, this)))
+WebIsTranslated(s, element) ==
+  LET word == WebLower(WebAttrOr(s, element, N("translate"), N("inherit")))
+      parent == WebParentElement(s, element)
+  IN IF WebIsHtml(s, element, {O(s, element).slots.local}) /\ word \in {<<>>, N("yes"), N("no")} THEN word # N("no")
+     ELSE IF parent = Null THEN TRUE ELSE WebIsTranslated(s, parent)
+WebAttrOr(s, element, local, default) == LET text == WebAttrOrAbsent(s, element, local) IN IF text = Absent THEN default ELSE text
+HTMLElement_set_translate(s, this, v) == WebSetText(s, this, N("translate"), IF v = True THEN N("yes") ELSE N("no"))
+HTMLElement_get_draggable(s, this) ==
+  LET word == WebLower(WebAttrOr(s, this, N("draggable"), N("auto"))) IN
+  Ok(s, Bool(word = N("true") \/ (word # N("false") /\ (WebIsHtml(s, this, {N("img")}) \/ (WebIsHtml(s, this, {N("a")}) /\ WebAttrOrAbsent(s, this, N("href")) # Absent)))))
+HTMLElement_set_draggable(s, this, v) == WebSetText(s, this, N("draggable"), IF v = True THEN N("true") ELSE N("false"))
+HTMLElement_get_hidden(s, this) ==
+  LET text == WebAttrOrAbsent(s, this, N("hidden")) IN
+  Ok(s, IF text = Absent THEN False ELSE IF WebLower(text) = N("until-found") THEN SV("until-found") ELSE True)
+HTMLElement_set_hidden(s, this, v) ==
+  IF v.type = "string" /\ WebLower(v.value) = N("until-found") THEN WebSetText(s, this, N("hidden"), N("until-found"))
+  ELSE IF v = Null \/ ~ToBooleanValue(v) THEN WebDropAttr(s, this, N("hidden")) ELSE WebSetText(s, this, N("hidden"), <<>>)
+HTMLElement_get_spellcheck(s, this) == Ok(s, Bool(WebIsSpellchecked(s, this)))
+WebIsSpellchecked(s, element) ==
+  LET word == WebLower(WebAttrOr(s, element, N("spellcheck"), N("default")))
+      parent == WebParentElement(s, element)
+  IN IF word \in {<<>>, N("true"), N("false")} THEN word # N("false") ELSE IF parent = Null THEN TRUE ELSE WebIsSpellchecked(s, parent)
+HTMLElement_set_spellcheck(s, this, v) == WebSetText(s, this, N("spellcheck"), IF v = True THEN N("true") ELSE N("false"))
+HTMLElement_get_writingSuggestions(s, this) == Ok(s, IF WebHasSuggestions(s, this) THEN SV("true") ELSE SV("false"))
+WebHasSuggestions(s, element) ==
+  LET text == WebAttrOrAbsent(s, element, N("writingsuggestions"))
+      parent == WebParentElement(s, element)
+  IN IF text # Absent THEN WebLower(text) # N("false") ELSE IF parent = Null THEN TRUE ELSE WebHasSuggestions(s, parent)
+HTMLAnchorElement_get_text(s, this) == Node_get_textContent(s, this)
+HTMLAnchorElement_set_text(s, this, v) == Node_set_textContent(s, this, v)
+HTMLTitleElement_get_text(s, this) == Ok(s, Str(WebChildText(s, this)))
+HTMLTitleElement_set_text(s, this, v) == Node_set_textContent(s, this, v)
+HTMLScriptElement_get_text(s, this) == Ok(s, Str(WebChildText(s, this)))
 WebElementBefore(s, node) ==
   IF node = Null \/ WebIs(s, node, "Element") THEN node ELSE WebElementBefore(s, WebLink(s, node, "prev"))
 WebElementChildren(s, node) == SelectSeq(WebChildren(s, node), LAMBDA child : WebIs(s, child, "Element"))
@@ -16141,6 +20014,30 @@ HTMLHyperlinkElementUtils_get_href(s, this) ==
   LET parsed == WebLinkUrl(s, this)
       href == WebAttrOrAbsent(s, this, N("href"))
   IN Ok(s, Str(IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE IF href = Absent THEN <<>> ELSE href))
+WebLinkSet(s, this, part, v) ==
+  LET parsed == WebLinkUrl(s, this)
+      isFixed == IF part \in {"username", "password", "port"} THEN WebHasNoPort(parsed.url) ELSE part \in {"host", "hostname", "pathname"} /\ parsed.url.isOpaque
+  IN IF ~parsed.ok \/ isFixed THEN Ok(s, Undefined) ELSE WebSetText(s, this, N("href"), WebWriteUrl(WebSetUrlPart(parsed.url, part, v.value)))
+HyperlinkElementUtils_get_protocol(s, this) ==
+  LET parsed == WebLinkUrl(s, this) IN Ok(s, Str((IF parsed.ok THEN parsed.url.scheme ELSE <<>>) \o <<58>>))
+HyperlinkElementUtils_get_origin(s, this) == WebLinkPart(s, this, LAMBDA url : WebWriteOrigin(url))
+HyperlinkElementUtils_get_username(s, this) == WebLinkPart(s, this, LAMBDA url : url.username)
+HyperlinkElementUtils_get_password(s, this) == WebLinkPart(s, this, LAMBDA url : url.password)
+HyperlinkElementUtils_get_host(s, this) == WebLinkPart(s, this, LAMBDA url : WebWriteHost(url))
+HyperlinkElementUtils_get_hostname(s, this) == WebLinkPart(s, this, LAMBDA url : WebUrlPart(url.host))
+HyperlinkElementUtils_get_port(s, this) == WebLinkPart(s, this, LAMBDA url : WebUrlPart(url.port))
+HyperlinkElementUtils_get_pathname(s, this) == WebLinkPart(s, this, LAMBDA url : WebWritePath(url))
+HyperlinkElementUtils_get_search(s, this) == WebLinkPart(s, this, LAMBDA url : WebWritePrefixed(63, url.query))
+HyperlinkElementUtils_get_hash(s, this) == WebLinkPart(s, this, LAMBDA url : WebWritePrefixed(35, url.fragment))
+HyperlinkElementUtils_set_protocol(s, this, v) == WebLinkSet(s, this, "protocol", v)
+HyperlinkElementUtils_set_username(s, this, v) == WebLinkSet(s, this, "username", v)
+HyperlinkElementUtils_set_password(s, this, v) == WebLinkSet(s, this, "password", v)
+HyperlinkElementUtils_set_host(s, this, v) == WebLinkSet(s, this, "host", v)
+HyperlinkElementUtils_set_hostname(s, this, v) == WebLinkSet(s, this, "hostname", v)
+HyperlinkElementUtils_set_port(s, this, v) == WebLinkSet(s, this, "port", v)
+HyperlinkElementUtils_set_pathname(s, this, v) == WebLinkSet(s, this, "pathname", v)
+HyperlinkElementUtils_set_search(s, this, v) == WebLinkSet(s, this, "search", v)
+HyperlinkElementUtils_set_hash(s, this, v) == WebLinkSet(s, this, "hash", v)
 Window_btoa(s, this, a) ==
   IF \E i \in DOMAIN a[1].value : a[1].value[i] > 255 THEN WebThrow(s, "InvalidCharacterError")
   ELSE Ok(s, Str(EncodeBase64(a[1].value, 1, Base64Digits, FALSE)))

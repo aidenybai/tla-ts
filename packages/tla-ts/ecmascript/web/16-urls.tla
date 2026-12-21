@@ -71,8 +71,8 @@ WebParseHost(units, isOpaque) ==
   ELSE LET domain == WebDomainToAscii(WebUtf8Decode(WebPercentDecode(units))) IN
        IF domain = Absent THEN Absent ELSE IF WebEndsInNumber(domain) THEN WebParseIpv4(domain) ELSE domain
 WebDomainToAscii(domain) ==
-  IF \E i \in DOMAIN domain : domain[i] > 127 THEN WebStopWhere("a domain outside ASCII")
-  ELSE IF domain = <<>> \/ \E i \in DOMAIN domain : domain[i] \in WebForbiddenDomain THEN Absent ELSE WebLower(domain)
+  LET result == IF WebIsAscii(domain) THEN WebLower(domain) ELSE WebIdnaToAscii(domain) IN
+  IF result = Absent \/ result = <<>> THEN Absent ELSE IF \E i \in DOMAIN result : result[i] \in WebForbiddenDomain THEN Absent ELSE result
 
 \* IPv4 addresses, whose numbers are four octets, as TLC's integers are smaller, or Absent where a
 \* number is greater.
@@ -114,17 +114,18 @@ WebParseIpv6(units) ==
 \* The pieces from i on, after those so far, of which the first few come before a compression, or
 \* -1 where there is none.
 WebIpv6Pieces(units, i, pieces, compress) ==
+  LET count == Len(pieces) + (IF compress >= 0 THEN 1 ELSE 0) IN
   IF i > Len(units) THEN
     IF compress >= 0 THEN SubSeq(pieces, 1, compress) \o Repeat(0, 8 - Len(pieces)) \o WebFrom(pieces, compress + 1)
     ELSE IF Len(pieces) = 8 THEN pieces ELSE Absent
-  ELSE IF Len(pieces) = 8 THEN Absent
+  ELSE IF count = 8 THEN Absent
   ELSE IF units[i] = 58 THEN IF compress >= 0 THEN Absent ELSE WebIpv6Pieces(units, i + 1, pieces, Len(pieces))
   ELSE LET end == CHOOSE e \in i..(i + 4) : /\ \A j \in i..(e - 1) : j <= Len(units) /\ units[j] \in WebHexDigits
                                             /\ e = i + 4 \/ e > Len(units) \/ units[e] \notin WebHexDigits
            piece == WebHexValue(SubSeq(units, i, end - 1), 1, 0)
        IN CASE end > Len(units) -> WebIpv6Pieces(units, end, Append(pieces, piece), compress)
             [] units[end] = 46 ->
-                 LET octets == IF end = i \/ Len(pieces) > 6 THEN Absent ELSE WebIpv6Octets(WebSplitOn(WebFrom(units, i), 46)) IN
+                 LET octets == IF end = i \/ count > 6 THEN Absent ELSE WebIpv6Octets(WebSplitOn(WebFrom(units, i), 46)) IN
                  IF octets = Absent THEN Absent
                  ELSE WebIpv6Pieces(units, Len(units) + 1, pieces \o <<octets[1] * 256 + octets[2], octets[3] * 256 + octets[4]>>, compress)
             [] units[end] = 58 /\ end < Len(units) -> WebIpv6Pieces(units, end + 1, Append(pieces, piece), compress)
@@ -212,7 +213,7 @@ WebSchemeStart(p, url) ==
             THEN WebRelativeState(p, next, end + 1)
             ELSE WebAuthorityState(p, next, WebSlashesEnd(p.units, end + 1))
        [] WebUrlUnit(p, end + 1) = 47 ->
-            IF WebUrlUnit(p, end + 2) = 47 THEN WebAuthorityState(p, next, end + 3) ELSE WebPathState(p, next, end + 1)
+            IF WebUrlUnit(p, end + 2) = 47 THEN WebAuthorityState(p, next, end + 3) ELSE WebPathState(p, next, end + 2)
        [] OTHER -> WebOpaqueState(p, [next EXCEPT !.path = <<>>, !.isOpaque = TRUE], end + 1)
 WebSlashesEnd(units, i) == IF i <= Len(units) /\ units[i] \in {47, 92} THEN WebSlashesEnd(units, i + 1) ELSE i
 WebNoScheme(p, url) ==

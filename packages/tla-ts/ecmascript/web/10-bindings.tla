@@ -75,7 +75,7 @@ WebConvert(s, v, t) ==
     [] t.k = "float" -> WebConvertFloat(s, v, t)
     [] t.k = "DOMString" -> IF t.isNullEmpty /\ v = Null THEN Ok(s, EmptyStr) ELSE ToStr(s, v)
     [] t.k = "USVString" ->
-         LET r == ToStr(s, v) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Str(ToWellFormed(Val(r).value, 0, <<>>)))
+         LET r == ToStr(s, v) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Str(WebScalars(Val(r).value)))
     [] t.k = "ByteString" ->
          LET r == ToStr(s, v) IN
          IF IsAbrupt(r) THEN r ELSE IF \E i \in DOMAIN Val(r).value : Val(r).value[i] > 255 THEN ThrowTypeError(r.s) ELSE r
@@ -105,6 +105,9 @@ WebConvert(s, v, t) ==
     [] t.k = "buffer" -> IF WebIsBufferType(s, v, t.name) THEN Ok(s, v) ELSE ThrowTypeError(s)
     [] t.k = "bigint" -> ToBigInt(s, v)
     [] t.k = "symbol" -> IF IsSymbol(v) THEN Ok(s, v) ELSE ThrowTypeError(s)
+
+\* A string's scalar values, as code units (Infra §4.6).
+WebScalars(units) == IF \A i \in DOMAIN units : units[i] < 55296 \/ units[i] > 57343 THEN units ELSE ToWellFormed(units, 0, <<>>)
 
 WebIsBufferType(s, v, name) ==
   IsObject(v) /\

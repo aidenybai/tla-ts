@@ -20,11 +20,12 @@ WebAttr(ns, prefix, local, value) ==
 \* Handles an attribute's change, whose new value is Null where it was removed. An event handler
 \* content attribute sets the handler that its name gives (HTML §8.1.8.1).
 WebAttrChanged(s, element, attr, value) ==
+  LET s1 == IF attr.ns = Null THEN WebUnlink(s, element, attr.local) ELSE s IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
-  THEN WebHandlerSet(s, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
+  THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
           /\ (WebIsConnected(s, element) \/ WebIsHtml(s, element, {N("img"), N("video"), N("audio")}))
-  THEN WebStopWhere("an attribute that loads a resource") ELSE s
+  THEN WebStopWhere("an attribute that loads a resource") ELSE s1
 WebAppendAttr(s, element, attr) ==
   WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Str(attr.value))
 WebChangeAttr(s, element, i, value) ==

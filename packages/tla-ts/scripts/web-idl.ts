@@ -91,7 +91,7 @@ const isIncluded = (attributes: readonly ExtendedAttribute[]) =>
   !attributes.some((attribute) => EXCLUDED_ATTRIBUTES.has(attribute.name));
 
 const INTERFACE_PATTERN =
-  /^(?:interface|declare var) (\w+)(?:<[^{]*>)?(?: extends [^{]+)?(?:: )?\{\n([\s\S]*?)^\}/gm;
+  /^(?:interface|declare var) (\w+)(?:<[^{]*>)?(?: extends [^{]+?)?:? \{\n([\s\S]*?)^\}/gm;
 const MEMBER_PATTERN = /^ {4}(?:readonly |get |set )?"?([\w$-]+)"?\??[(:<]/gm;
 
 export const readShippedMembers = (declarations: string) => {

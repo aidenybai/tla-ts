@@ -74,6 +74,33 @@ HTMLHyperlinkElementUtils_get_href(s, this) ==
   LET parsed == WebLinkUrl(s, this)
       href == WebAttrOrAbsent(s, this, N("href"))
   IN Ok(s, Str(IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE IF href = Absent THEN <<>> ELSE href))
+WebLinkPart(s, this, Part(_)) ==
+  LET parsed == WebLinkUrl(s, this) IN Ok(s, Str(IF parsed.ok THEN Part(parsed.url) ELSE <<>>))
+\* A setter that the URL's kind doesn't allow leaves the content attribute as it was.
+WebLinkSet(s, this, part, v) ==
+  LET parsed == WebLinkUrl(s, this)
+      isFixed == IF part \in {"username", "password", "port"} THEN WebHasNoPort(parsed.url) ELSE part \in {"host", "hostname", "pathname"} /\ parsed.url.isOpaque
+  IN IF ~parsed.ok \/ isFixed THEN Ok(s, Undefined) ELSE WebSetText(s, this, N("href"), WebWriteUrl(WebSetUrlPart(parsed.url, part, v.value)))
+HyperlinkElementUtils_get_protocol(s, this) ==
+  LET parsed == WebLinkUrl(s, this) IN Ok(s, Str((IF parsed.ok THEN parsed.url.scheme ELSE <<>>) \o <<58>>))
+HyperlinkElementUtils_get_origin(s, this) == WebLinkPart(s, this, LAMBDA url : WebWriteOrigin(url))
+HyperlinkElementUtils_get_username(s, this) == WebLinkPart(s, this, LAMBDA url : url.username)
+HyperlinkElementUtils_get_password(s, this) == WebLinkPart(s, this, LAMBDA url : url.password)
+HyperlinkElementUtils_get_host(s, this) == WebLinkPart(s, this, LAMBDA url : WebWriteHost(url))
+HyperlinkElementUtils_get_hostname(s, this) == WebLinkPart(s, this, LAMBDA url : WebUrlPart(url.host))
+HyperlinkElementUtils_get_port(s, this) == WebLinkPart(s, this, LAMBDA url : WebUrlPart(url.port))
+HyperlinkElementUtils_get_pathname(s, this) == WebLinkPart(s, this, LAMBDA url : WebWritePath(url))
+HyperlinkElementUtils_get_search(s, this) == WebLinkPart(s, this, LAMBDA url : WebWritePrefixed(63, url.query))
+HyperlinkElementUtils_get_hash(s, this) == WebLinkPart(s, this, LAMBDA url : WebWritePrefixed(35, url.fragment))
+HyperlinkElementUtils_set_protocol(s, this, v) == WebLinkSet(s, this, "protocol", v)
+HyperlinkElementUtils_set_username(s, this, v) == WebLinkSet(s, this, "username", v)
+HyperlinkElementUtils_set_password(s, this, v) == WebLinkSet(s, this, "password", v)
+HyperlinkElementUtils_set_host(s, this, v) == WebLinkSet(s, this, "host", v)
+HyperlinkElementUtils_set_hostname(s, this, v) == WebLinkSet(s, this, "hostname", v)
+HyperlinkElementUtils_set_port(s, this, v) == WebLinkSet(s, this, "port", v)
+HyperlinkElementUtils_set_pathname(s, this, v) == WebLinkSet(s, this, "pathname", v)
+HyperlinkElementUtils_set_search(s, this, v) == WebLinkSet(s, this, "search", v)
+HyperlinkElementUtils_set_hash(s, this, v) == WebLinkSet(s, this, "hash", v)
 
 \* Base64 (HTML §8.3, Infra §7), whose result is Absent where the text isn't base64.
 Window_btoa(s, this, a) ==
