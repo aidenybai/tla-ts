@@ -120,6 +120,7 @@ import {
   hasEvalOrFunctionCalls,
   LEARN_EVAL,
   type LearnedSource,
+  type PageResource,
 } from "./eval-code";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
@@ -218,6 +219,7 @@ export interface PageScript {
 export interface Page {
   url: string;
   scripts: readonly PageScript[];
+  resources: readonly PageResource[];
 }
 
 interface JsTlaSteps {
@@ -6650,7 +6652,11 @@ export const compileToJsTla = (
       ? []
       : getEvalDefinitions(program.evals.entries, program.evals.functions, learned)),
     ...(isRunningAgents || isWeb ? getAgentDefinitions(program.agents, learned) : []),
-    ...(model.web === undefined ? [] : getPageDefinitions(model.web.page.scripts, program.agents)),
+    ...(model.web === undefined ? [] : getPageDefinitions(
+          model.web.page.scripts,
+          model.web.page.resources,
+          program.agents,
+        )),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -7339,6 +7345,7 @@ export const compileToJsTla = (
       ? [
           "CONSTANT WebRunScript <- PageRunScript",
           "CONSTANT EvalScript <- PageEvalScript",
+          "CONSTANT WebResource <- PageResource",
           "CONSTANT BottomFrames <- WebBottomFrames",
           "CONSTANT WalkUnshown <- WebWalkUnshown",
           "CONSTANT UnknownStackName <- WebUnknownStackName",

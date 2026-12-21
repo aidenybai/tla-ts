@@ -15,6 +15,7 @@ RECURSIVE WebEventTargetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAbortSignalBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAbstractRangeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAudioNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebAnalyserNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAnimationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAnimationEffectBuiltin(_, _, _, _, _, _)
 RECURSIVE WebEventBuiltin(_, _, _, _, _, _)
@@ -23,8 +24,12 @@ RECURSIVE WebAnimationPlaybackEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAnimationTimelineBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAttrBuiltin(_, _, _, _, _, _)
+RECURSIVE WebAudioBufferBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAudioScheduledSourceNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebAudioBufferSourceNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebBaseAudioContextBuiltin(_, _, _, _, _, _)
+RECURSIVE WebAudioContextBuiltin(_, _, _, _, _, _)
+RECURSIVE WebAudioDataBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAudioDecoderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAudioDestinationNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAudioEncoderBuiltin(_, _, _, _, _, _)
@@ -42,11 +47,15 @@ RECURSIVE WebAuthenticatorAssertionResponseBuiltin(_, _, _, _, _, _)
 RECURSIVE WebAuthenticatorAttestationResponseBuiltin(_, _, _, _, _, _)
 RECURSIVE WebBarPropBuiltin(_, _, _, _, _, _)
 RECURSIVE WebBeforeUnloadEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebBiquadFilterNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebBlobBuiltin(_, _, _, _, _, _)
 RECURSIVE WebBlobEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebBroadcastChannelBuiltin(_, _, _, _, _, _)
+RECURSIVE WebByteLengthQueuingStrategyBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCharacterDataBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTextBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCDATASectionBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSAnimationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSGroupingRuleBuiltin(_, _, _, _, _, _)
@@ -61,12 +70,21 @@ RECURSIVE WebCSSImageValueBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSImportRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSKeyframeRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSKeyframesRuleBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSKeywordValueBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSLayerBlockRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSLayerStatementRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSMarginRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSNumericValueBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSMathValueBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSMathClampBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSMathInvertBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSMathMaxBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSMathMinBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSMathNegateBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSMathProductBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSMathSumBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSTransformComponentBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSMatrixComponentBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSMediaRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSNamespaceRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSNestedDeclarationsBuiltin(_, _, _, _, _, _)
@@ -74,17 +92,29 @@ RECURSIVE WebCSSNumericArrayBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSStyleDeclarationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSPageDescriptorsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSPageRuleBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSPerspectiveBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSPositionTryDescriptorsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSPositionTryRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSPropertyRuleBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSRotateBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSRuleListBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSScaleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSScopeRuleBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSSkewBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSSkewXBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSSkewYBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSStartingStyleRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSStylePropertiesBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSStyleRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebStyleSheetBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSStyleSheetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSSupportsRuleBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSTransformValueBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSTransitionBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSTranslateBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSUnitValueBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSUnparsedValueBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCSSVariableReferenceValueBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCSSViewTransitionRuleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCacheBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCacheStorageBuiltin(_, _, _, _, _, _)
@@ -94,51 +124,71 @@ RECURSIVE WebCanvasGradientBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCanvasPatternBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCanvasRenderingContext2DBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCaretPositionBuiltin(_, _, _, _, _, _)
+RECURSIVE WebChannelMergerNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebChannelSplitterNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebClipboardBuiltin(_, _, _, _, _, _)
 RECURSIVE WebClipboardEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebClipboardItemBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCloseEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCloseWatcherBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCommandEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCommentBuiltin(_, _, _, _, _, _)
 RECURSIVE WebUIEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCompositionEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCompressionStreamBuiltin(_, _, _, _, _, _)
+RECURSIVE WebConstantSourceNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebContentVisibilityAutoStateChangeEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebConvolverNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCookieChangeEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCookieStoreBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCookieStoreManagerBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCountQueuingStrategyBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCredentialBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCredentialsContainerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCryptoBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCryptoKeyBuiltin(_, _, _, _, _, _)
+RECURSIVE WebCustomElementRegistryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCustomEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebCustomStateSetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMExceptionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMImplementationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMMatrixReadOnlyBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDOMMatrixBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDOMParserBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMPointReadOnlyBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDOMPointBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMQuadBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMRectReadOnlyBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDOMRectBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMRectListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMStringListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMStringMapBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDOMTokenListBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDataTransferBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDataTransferItemBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDataTransferItemListBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDecompressionStreamBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDelayNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDeviceMotionEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDeviceOrientationEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDigitalCredentialBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDocumentBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDocumentFragmentBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDocumentTimelineBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDocumentTypeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMouseEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebDragEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebDynamicsCompressorNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebElementInternalsBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEncodedAudioChunkBuiltin(_, _, _, _, _, _)
+RECURSIVE WebEncodedVideoChunkBuiltin(_, _, _, _, _, _)
 RECURSIVE WebErrorEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebEventCountsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebEventSourceBuiltin(_, _, _, _, _, _)
 RECURSIVE WebExternalBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFetchLaterResultBuiltin(_, _, _, _, _, _)
+RECURSIVE WebFileBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFileListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFileReaderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFileSystemBuiltin(_, _, _, _, _, _)
@@ -149,10 +199,13 @@ RECURSIVE WebFileSystemDirectoryHandleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFileSystemDirectoryReaderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFileSystemFileEntryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFileSystemFileHandleBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWritableStreamBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFileSystemWritableFileStreamBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFocusEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebFontFaceBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFontFaceSetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFontFaceSetLoadEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebFormDataBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFormDataEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebFragmentDirectiveBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUBuiltin(_, _, _, _, _, _)
@@ -172,6 +225,9 @@ RECURSIVE WebGPUDeviceBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUDeviceLostInfoBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUErrorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUExternalTextureBuiltin(_, _, _, _, _, _)
+RECURSIVE WebGPUInternalErrorBuiltin(_, _, _, _, _, _)
+RECURSIVE WebGPUOutOfMemoryErrorBuiltin(_, _, _, _, _, _)
+RECURSIVE WebGPUPipelineErrorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUPipelineLayoutBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUQuerySetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUQueueBuiltin(_, _, _, _, _, _)
@@ -186,6 +242,8 @@ RECURSIVE WebGPUSupportedLimitsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUTextureBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUTextureViewBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGPUUncapturedErrorEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebGPUValidationErrorBuiltin(_, _, _, _, _, _)
+RECURSIVE WebGainNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGamepadBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGamepadButtonBuiltin(_, _, _, _, _, _)
 RECURSIVE WebGamepadEventBuiltin(_, _, _, _, _, _)
@@ -199,20 +257,80 @@ RECURSIVE WebHTMLElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLAnchorElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLAreaElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLMediaElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLAudioElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLBRElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLBaseElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLBodyElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLButtonElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLCanvasElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLCollectionBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLDListElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLDataElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLDataListElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLDetailsElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLDialogElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLDirectoryElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLDivElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLEmbedElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLFieldSetElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLFontElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLFormControlsCollectionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLFormElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLFrameElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLFrameSetElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLHRElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLHeadElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLHeadingElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLHtmlElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLIFrameElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLImageElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLInputElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLLIElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLLabelElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLLegendElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLLinkElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLMapElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLMarqueeElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLMenuElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLMetaElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLMeterElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLModElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLOListElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLObjectElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLOptGroupElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLOptionElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLOptionsCollectionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLOutputElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLParagraphElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLParamElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLPictureElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLPreElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLProgressElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLQuoteElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLScriptElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLSelectElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLSelectedContentElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLSlotElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLSourceElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLSpanElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLStyleElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTableCaptionElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTableCellElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTableColElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTableElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTableRowElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTableSectionElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTemplateElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTextAreaElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTimeElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTitleElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLTrackElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHTMLUListElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLUnknownElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHTMLVideoElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHashChangeEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHeadersBuiltin(_, _, _, _, _, _)
+RECURSIVE WebHighlightBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHighlightRegistryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebHistoryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebIDBCursorBuiltin(_, _, _, _, _, _)
@@ -226,15 +344,22 @@ RECURSIVE WebIDBRequestBuiltin(_, _, _, _, _, _)
 RECURSIVE WebIDBOpenDBRequestBuiltin(_, _, _, _, _, _)
 RECURSIVE WebIDBTransactionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebIDBVersionChangeEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebIIRFilterNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebIdleDeadlineBuiltin(_, _, _, _, _, _)
 RECURSIVE WebImageBitmapBuiltin(_, _, _, _, _, _)
 RECURSIVE WebImageBitmapRenderingContextBuiltin(_, _, _, _, _, _)
+RECURSIVE WebImageCaptureBuiltin(_, _, _, _, _, _)
+RECURSIVE WebImageDataBuiltin(_, _, _, _, _, _)
+RECURSIVE WebImageDecoderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebImageTrackBuiltin(_, _, _, _, _, _)
 RECURSIVE WebImageTrackListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaDeviceInfoBuiltin(_, _, _, _, _, _)
 RECURSIVE WebInputDeviceInfoBuiltin(_, _, _, _, _, _)
 RECURSIVE WebInputEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebIntersectionObserverBuiltin(_, _, _, _, _, _)
+RECURSIVE WebIntersectionObserverEntryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebKeyboardEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebKeyframeEffectBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceEntryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebLargestContentfulPaintBuiltin(_, _, _, _, _, _)
 RECURSIVE WebLocationBuiltin(_, _, _, _, _, _)
@@ -251,6 +376,7 @@ RECURSIVE WebMIDIOutputMapBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMathMLElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaCapabilitiesBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaDevicesBuiltin(_, _, _, _, _, _)
+RECURSIVE WebMediaElementAudioSourceNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaEncryptedEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaErrorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaKeyMessageEventBuiltin(_, _, _, _, _, _)
@@ -259,6 +385,7 @@ RECURSIVE WebMediaKeyStatusMapBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaKeySystemAccessBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaKeysBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaListBuiltin(_, _, _, _, _, _)
+RECURSIVE WebMediaMetadataBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaQueryListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaQueryListEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaRecorderBuiltin(_, _, _, _, _, _)
@@ -266,11 +393,15 @@ RECURSIVE WebMediaSessionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaSourceBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaSourceHandleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaStreamBuiltin(_, _, _, _, _, _)
+RECURSIVE WebMediaStreamAudioDestinationNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebMediaStreamAudioSourceNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMediaStreamTrackEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebMessageChannelBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMessageEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMessagePortBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMimeTypeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMimeTypeArrayBuiltin(_, _, _, _, _, _)
+RECURSIVE WebMutationObserverBuiltin(_, _, _, _, _, _)
 RECURSIVE WebMutationRecordBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNamedNodeMapBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigateEventBuiltin(_, _, _, _, _, _)
@@ -284,6 +415,7 @@ RECURSIVE WebNavigationPreloadManagerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigationTransitionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigatorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNavigatorLoginBuiltin(_, _, _, _, _, _)
+RECURSIVE WebNodeFilterBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNodeIteratorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNodeListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebNodeRangeBuiltin(_, _, _, _, _, _)
@@ -294,23 +426,31 @@ RECURSIVE WebOfflineAudioCompletionEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebOfflineAudioContextBuiltin(_, _, _, _, _, _)
 RECURSIVE WebOffscreenCanvasBuiltin(_, _, _, _, _, _)
 RECURSIVE WebOffscreenCanvasRenderingContext2DBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOriginBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOscillatorNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebOverconstrainedErrorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPageRevealEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPageSwapEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPageTransitionEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebPannerNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebPath2DBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPaymentRequestUpdateEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPaymentMethodChangeEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPaymentRequestBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPaymentResponseBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceEventTimingBuiltin(_, _, _, _, _, _)
+RECURSIVE WebPerformanceMarkBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceMeasureBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceNavigationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceResourceTimingBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceNavigationTimingBuiltin(_, _, _, _, _, _)
+RECURSIVE WebPerformanceObserverBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceObserverEntryListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformancePaintTimingBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceServerTimingBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPerformanceTimingBuiltin(_, _, _, _, _, _)
+RECURSIVE WebPeriodicWaveBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPermissionStatusBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPermissionsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPictureInPictureEventBuiltin(_, _, _, _, _, _)
@@ -326,30 +466,45 @@ RECURSIVE WebPublicKeyCredentialBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPushManagerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPushSubscriptionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebPushSubscriptionOptionsBuiltin(_, _, _, _, _, _)
+RECURSIVE WebQuotaExceededErrorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCCertificateBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCDTMFSenderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCDTMFToneChangeEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCDataChannelBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCDataChannelEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCDtlsTransportBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRTCEncodedAudioFrameBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRTCEncodedVideoFrameBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRTCErrorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCErrorEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRTCIceCandidateBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCIceTransportBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCPeerConnectionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCPeerConnectionIceErrorEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCPeerConnectionIceEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCRtpReceiverBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRTCRtpScriptTransformBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCRtpSenderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCRtpTransceiverBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCSctpTransportBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRTCSessionDescriptionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCStatsReportBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRTCTrackEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRadioNodeListBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRangeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebReadableByteStreamControllerBuiltin(_, _, _, _, _, _)
+RECURSIVE WebReadableStreamBuiltin(_, _, _, _, _, _)
+RECURSIVE WebReadableStreamBYOBReaderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebReadableStreamBYOBRequestBuiltin(_, _, _, _, _, _)
 RECURSIVE WebReadableStreamDefaultControllerBuiltin(_, _, _, _, _, _)
+RECURSIVE WebReadableStreamDefaultReaderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebRemotePlaybackBuiltin(_, _, _, _, _, _)
+RECURSIVE WebReportingObserverBuiltin(_, _, _, _, _, _)
+RECURSIVE WebRequestBuiltin(_, _, _, _, _, _)
+RECURSIVE WebResizeObserverBuiltin(_, _, _, _, _, _)
 RECURSIVE WebResizeObserverEntryBuiltin(_, _, _, _, _, _)
 RECURSIVE WebResizeObserverSizeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebResponseBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSVGElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSVGGraphicsElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSVGAElementBuiltin(_, _, _, _, _, _)
@@ -444,10 +599,12 @@ RECURSIVE WebSVGTransformListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSVGUnitTypesBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSVGUseElementBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSVGViewElementBuiltin(_, _, _, _, _, _)
+RECURSIVE WebSanitizerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSchedulerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebScreenBuiltin(_, _, _, _, _, _)
 RECURSIVE WebScreenOrientationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebScriptProcessorNodeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebScrollTimelineBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSecurityPolicyViolationEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSelectionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebServiceWorkerBuiltin(_, _, _, _, _, _)
@@ -467,6 +624,8 @@ RECURSIVE WebSpeechSynthesisEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSpeechSynthesisErrorEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSpeechSynthesisUtteranceBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSpeechSynthesisVoiceBuiltin(_, _, _, _, _, _)
+RECURSIVE WebStaticRangeBuiltin(_, _, _, _, _, _)
+RECURSIVE WebStereoPannerNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebStorageBuiltin(_, _, _, _, _, _)
 RECURSIVE WebStorageEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebStorageManagerBuiltin(_, _, _, _, _, _)
@@ -475,8 +634,13 @@ RECURSIVE WebStylePropertyMapBuiltin(_, _, _, _, _, _)
 RECURSIVE WebStyleSheetListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSubmitEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebSubtleCryptoBuiltin(_, _, _, _, _, _)
+RECURSIVE WebTaskControllerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTaskPriorityChangeEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTaskSignalBuiltin(_, _, _, _, _, _)
+RECURSIVE WebTextDecoderBuiltin(_, _, _, _, _, _)
+RECURSIVE WebTextDecoderStreamBuiltin(_, _, _, _, _, _)
+RECURSIVE WebTextEncoderBuiltin(_, _, _, _, _, _)
+RECURSIVE WebTextEncoderStreamBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTextEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTextMetricsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTextTrackBuiltin(_, _, _, _, _, _)
@@ -485,19 +649,29 @@ RECURSIVE WebTextTrackCueListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTextTrackListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTimeRangesBuiltin(_, _, _, _, _, _)
 RECURSIVE WebToggleEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebTouchBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTouchEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTouchListBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTrackEventBuiltin(_, _, _, _, _, _)
+RECURSIVE WebTransformStreamBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTransformStreamDefaultControllerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTransitionEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebTreeWalkerBuiltin(_, _, _, _, _, _)
+RECURSIVE WebURLBuiltin(_, _, _, _, _, _)
+RECURSIVE WebURLPatternBuiltin(_, _, _, _, _, _)
+RECURSIVE WebURLSearchParamsBuiltin(_, _, _, _, _, _)
 RECURSIVE WebUserActivationBuiltin(_, _, _, _, _, _)
+RECURSIVE WebVTTCueBuiltin(_, _, _, _, _, _)
+RECURSIVE WebVTTRegionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebValidityStateBuiltin(_, _, _, _, _, _)
+RECURSIVE WebVideoColorSpaceBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVideoDecoderBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVideoEncoderBuiltin(_, _, _, _, _, _)
+RECURSIVE WebVideoFrameBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVideoPlaybackQualityBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVideoTrackBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVideoTrackListBuiltin(_, _, _, _, _, _)
+RECURSIVE WebViewTimelineBuiltin(_, _, _, _, _, _)
 RECURSIVE WebViewTransitionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebViewTransitionTypeSetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebVisibilityStateEntryBuiltin(_, _, _, _, _, _)
@@ -505,6 +679,7 @@ RECURSIVE WebVisualViewportBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWGSLLanguageFeaturesBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWakeLockBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWakeLockSentinelBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWaveShaperNodeBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebGL2RenderingContextBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebGLActiveInfoBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebGLObjectBuiltin(_, _, _, _, _, _)
@@ -524,18 +699,25 @@ RECURSIVE WebWebGLTransformFeedbackBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebGLUniformLocationBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebGLVertexArrayObjectBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebSocketBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWebTransportBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebTransportBidirectionalStreamBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWebTransportDatagramDuplexStreamBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWebTransportErrorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWheelEventBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWindowBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWorkerBuiltin(_, _, _, _, _, _)
 RECURSIVE WebWritableStreamDefaultControllerBuiltin(_, _, _, _, _, _)
+RECURSIVE WebWritableStreamDefaultWriterBuiltin(_, _, _, _, _, _)
 RECURSIVE WebXMLDocumentBuiltin(_, _, _, _, _, _)
 RECURSIVE WebXMLHttpRequestEventTargetBuiltin(_, _, _, _, _, _)
 RECURSIVE WebXMLHttpRequestBuiltin(_, _, _, _, _, _)
 RECURSIVE WebXMLHttpRequestUploadBuiltin(_, _, _, _, _, _)
+RECURSIVE WebXMLSerializerBuiltin(_, _, _, _, _, _)
+RECURSIVE WebXPathEvaluatorBuiltin(_, _, _, _, _, _)
 RECURSIVE WebXPathExpressionBuiltin(_, _, _, _, _, _)
 RECURSIVE WebXPathResultBuiltin(_, _, _, _, _, _)
+RECURSIVE WebXSLTProcessorBuiltin(_, _, _, _, _, _)
+RECURSIVE WebconsoleBuiltin(_, _, _, _, _, _)
 RECURSIVE WebChain(_)
 RECURSIVE WebIsPlatform(_, _)
 RECURSIVE WebIs(_, _, _)
@@ -565,6 +747,7 @@ RECURSIVE WebFlatten(_)
 RECURSIVE WebUnionHas(_, _)
 RECURSIVE WebIsNullable(_)
 RECURSIVE WebFirst(_, _)
+RECURSIVE WebTagItems(_, _)
 RECURSIVE WebConvertUnion(_, _, _)
 RECURSIVE WebConvertPrimitive(_, _, _)
 RECURSIVE WebArguments(_, _, _, _, _)
@@ -614,6 +797,129 @@ RECURSIVE WebExoticKeys(_, _)
 RECURSIVE WebExoticBuiltin(_, _, _, _, _, _)
 RECURSIVE WebItemOr(_, _, _)
 RECURSIVE WebSame(_, _, _, _, _)
+RECURSIVE WebFind(_, _, _)
+RECURSIVE WebAll(_, _)
+RECURSIVE WebFrom(_, _)
+RECURSIVE WebSplitOn(_, _)
+RECURSIVE WebUtf8Encode(_)
+RECURSIVE WebUtf8Need(_)
+RECURSIVE WebUtf8Range(_)
+RECURSIVE WebUtf8Taken(_, _, _, _)
+RECURSIVE WebUtf8From(_, _, _)
+RECURSIVE WebUtf8Decode(_)
+RECURSIVE WebPercentEncode(_, _)
+RECURSIVE WebPercentDecodeFrom(_, _, _)
+RECURSIVE WebPercentDecode(_)
+RECURSIVE WebParseHost(_, _)
+RECURSIVE WebDomainToAscii(_)
+RECURSIVE WebDomainParts(_)
+RECURSIVE WebEndsInNumber(_)
+RECURSIVE WebIpv4Digits(_)
+RECURSIVE WebIpv4Number(_, _, _, _)
+RECURSIVE WebParseIpv4(_)
+RECURSIVE WebWriteInteger(_)
+RECURSIVE WebParseIpv6(_)
+RECURSIVE WebIpv6Pieces(_, _, _, _)
+RECURSIVE WebHexValue(_, _, _)
+RECURSIVE WebDecimalValue(_, _, _)
+RECURSIVE WebIpv6Octets(_)
+RECURSIVE WebIpv6Run(_, _)
+RECURSIVE WebWriteIpv6(_)
+RECURSIVE WebWriteHex(_)
+RECURSIVE WebIsSpecial(_)
+RECURSIVE WebDefaultPort(_)
+RECURSIVE WebHasCredentials(_)
+RECURSIVE WebHasNoPort(_)
+RECURSIVE WebIsDriveLetter(_)
+RECURSIVE WebStartsWithDriveLetter(_, _)
+RECURSIVE WebShorten(_)
+RECURSIVE WebUrlUnit(_, _)
+RECURSIVE WebUrlDone(_)
+RECURSIVE WebUrlFail(_)
+RECURSIVE WebUrlTrim(_)
+RECURSIVE WebParseUrl(_, _)
+RECURSIVE WebReparseUrl(_, _, _)
+RECURSIVE WebUrlIsOverridden(_)
+RECURSIVE WebUrlEnds(_, _)
+RECURSIVE WebSchemeEnd(_, _)
+RECURSIVE WebSchemeStart(_, _)
+RECURSIVE WebSlashesEnd(_, _)
+RECURSIVE WebNoScheme(_, _)
+RECURSIVE WebRelativeState(_, _, _)
+RECURSIVE WebAuthorityState(_, _, _)
+RECURSIVE WebHostEnd(_, _, _, _)
+RECURSIVE WebHostState(_, _, _)
+RECURSIVE WebDigitsEnd(_, _)
+RECURSIVE WebZeroesEnd(_, _, _)
+RECURSIVE WebPortState(_, _, _)
+RECURSIVE WebIsFileBase(_)
+RECURSIVE WebFileState(_, _, _)
+RECURSIVE WebFileSlashState(_, _, _)
+RECURSIVE WebFileHostState(_, _, _)
+RECURSIVE WebPathStart(_, _, _)
+RECURSIVE WebPathState(_, _, _)
+RECURSIVE WebOpaqueState(_, _, _)
+RECURSIVE WebQueryState(_, _, _)
+RECURSIVE WebFragmentState(_, _, _)
+RECURSIVE WebWriteHost(_)
+RECURSIVE WebWriteUrlWithout(_)
+RECURSIVE WebWriteUrl(_)
+RECURSIVE WebUrlOrigin(_)
+RECURSIVE WebWriteOrigin(_)
+RECURSIVE WebFormDecode(_)
+RECURSIVE WebParseForm(_)
+RECURSIVE WebFormEncode(_)
+RECURSIVE WebWriteForm(_)
+RECURSIVE WebApiParseUrl(_)
+RECURSIVE WebQueryPairs(_)
+RECURSIVE WebInitUrl(_, _, _)
+RECURSIVE URL_new(_, _, _)
+RECURSIVE URL_parse(_, _, _)
+RECURSIVE URL_canParse(_, _, _)
+RECURSIVE WebUrlOf(_, _)
+RECURSIVE WebWritePrefixed(_, _)
+RECURSIVE WebDropPrefix(_, _)
+RECURSIVE URL_get_href(_, _)
+RECURSIVE URL_toJSON(_, _, _)
+RECURSIVE URL_get_origin(_, _)
+RECURSIVE URL_get_protocol(_, _)
+RECURSIVE URL_get_username(_, _)
+RECURSIVE URL_get_password(_, _)
+RECURSIVE URL_get_host(_, _)
+RECURSIVE URL_get_hostname(_, _)
+RECURSIVE URL_get_port(_, _)
+RECURSIVE URL_get_pathname(_, _)
+RECURSIVE URL_get_search(_, _)
+RECURSIVE URL_get_searchParams(_, _)
+RECURSIVE URL_get_hash(_, _)
+RECURSIVE WebUrlPart(_)
+RECURSIVE WebSetUrlPart(_, _, _)
+RECURSIVE WebSetUrlSlot(_, _, _, _)
+RECURSIVE URL_set_href(_, _, _)
+RECURSIVE URL_set_protocol(_, _, _)
+RECURSIVE URL_set_username(_, _, _)
+RECURSIVE URL_set_password(_, _, _)
+RECURSIVE URL_set_host(_, _, _)
+RECURSIVE URL_set_hostname(_, _, _)
+RECURSIVE URL_set_port(_, _, _)
+RECURSIVE URL_set_pathname(_, _, _)
+RECURSIVE URL_set_hash(_, _, _)
+RECURSIVE URL_set_search(_, _, _)
+RECURSIVE WebPairsOf(_, _)
+RECURSIVE WebSetPairs(_, _, _)
+RECURSIVE URLSearchParams_new(_, _, _)
+RECURSIVE URLSearchParams_pairs(_, _)
+RECURSIVE URLSearchParams_toString(_, _, _)
+RECURSIVE URLSearchParams_get_size(_, _)
+RECURSIVE URLSearchParams_append(_, _, _)
+RECURSIVE URLSearchParams_delete(_, _, _)
+RECURSIVE URLSearchParams_get(_, _, _)
+RECURSIVE URLSearchParams_getAll(_, _, _)
+RECURSIVE URLSearchParams_has(_, _, _)
+RECURSIVE URLSearchParams_set(_, _, _)
+RECURSIVE WebMergePairs(_, _, _)
+RECURSIVE WebSortPairs(_)
+RECURSIVE URLSearchParams_sort(_, _, _)
 RECURSIVE WebLink(_, _, _)
 RECURSIVE WebIsNode(_, _)
 RECURSIVE WebIsShadowRoot(_, _)
@@ -830,6 +1136,7 @@ RECURSIVE Comment_new(_, _, _)
 RECURSIVE DocumentFragment_new(_, _, _)
 RECURSIVE WebHtmlInterface(_)
 RECURSIVE WebAttrAt(_, _, _, _)
+RECURSIVE WebAttrOrAbsent(_, _, _)
 RECURSIVE WebAttrName(_, _, _)
 RECURSIVE WebAttrNamed(_, _, _)
 RECURSIVE WebAttr(_, _, _, _)
@@ -1051,6 +1358,61 @@ RECURSIVE WebSetReadiness(_, _, _)
 RECURSIVE WebEndParsing(_)
 RECURSIVE WebContentLoaded(_)
 RECURSIVE WebLoad(_)
+RECURSIVE WebDocumentUrl(_, _)
+RECURSIVE WebPageUrl(_)
+RECURSIVE WebBaseElement(_, _)
+RECURSIVE WebFallbackBaseUrl(_, _)
+RECURSIVE WebBaseUrl(_, _)
+RECURSIVE WebEncodingParse(_, _, _)
+RECURSIVE Node_get_baseURI(_, _)
+RECURSIVE Window_get_location(_, _)
+RECURSIVE Window_set_location(_, _, _)
+RECURSIVE Document_get_location(_, _)
+RECURSIVE Document_set_location(_, _, _)
+RECURSIVE Window_get_origin(_, _)
+RECURSIVE Window_get_isSecureContext(_, _)
+RECURSIVE Window_get_crossOriginIsolated(_, _)
+RECURSIVE WebNavigate(_, _)
+RECURSIVE WebHashChange(_, _)
+RECURSIVE WebLocationTo(_, _)
+RECURSIVE WebLocationSet(_, _, _)
+RECURSIVE Location_get_href(_, _)
+RECURSIVE Location_get_origin(_, _)
+RECURSIVE Location_get_protocol(_, _)
+RECURSIVE Location_get_host(_, _)
+RECURSIVE Location_get_hostname(_, _)
+RECURSIVE Location_get_port(_, _)
+RECURSIVE Location_get_pathname(_, _)
+RECURSIVE Location_get_search(_, _)
+RECURSIVE Location_get_hash(_, _)
+RECURSIVE Location_set_href(_, _, _)
+RECURSIVE Location_assign(_, _, _)
+RECURSIVE Location_replace(_, _, _)
+RECURSIVE Location_set_protocol(_, _, _)
+RECURSIVE Location_set_host(_, _, _)
+RECURSIVE Location_set_hostname(_, _, _)
+RECURSIVE Location_set_port(_, _, _)
+RECURSIVE Location_set_pathname(_, _, _)
+RECURSIVE Location_set_search(_, _, _)
+RECURSIVE Location_set_hash(_, _, _)
+RECURSIVE WebLinkUrl(_, _)
+RECURSIVE HTMLHyperlinkElementUtils_get_href(_, _)
+RECURSIVE Window_btoa(_, _, _)
+RECURSIVE Window_atob(_, _, _)
+RECURSIVE WebBase64Decode(_)
+RECURSIVE WebResource(_)
+RECURSIVE Window_fetch(_, _, _)
+RECURSIVE WebFetched(_, _)
+RECURSIVE Response_get_type(_, _)
+RECURSIVE Response_get_url(_, _)
+RECURSIVE Response_get_redirected(_, _)
+RECURSIVE Response_get_status(_, _)
+RECURSIVE Response_get_ok(_, _)
+RECURSIVE Response_get_statusText(_, _)
+RECURSIVE Body_get_bodyUsed(_, _)
+RECURSIVE WebConsumeBody(_, _)
+RECURSIVE Body_text(_, _, _)
+RECURSIVE Body_json(_, _, _)
 
 WebInterfaces ==
   << [name |-> "AbortController", units |-> N("AbortController"), parent |-> "", kind |-> "interface", length |-> 0, isGlobal |-> FALSE, isShown |-> TRUE, aliases |-> <<>>],
@@ -9684,8 +10046,30 @@ WebIntrinsicNames ==
 WebIntrinsicIndex == [name \in Range(WebIntrinsicNames) |-> CHOOSE i \in DOMAIN WebIntrinsicNames : WebIntrinsicNames[i] = name]
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 0, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, name |-> EmptyStr]
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 WebInitialState == WebStartDocument(WebRealm(InitialState))
+WebAsciiDigits == 48..57
+WebAsciiAlpha == 65..90 \cup 97..122
+WebHexDigits == 48..57 \cup 65..70 \cup 97..102
+WebControlSet == 0..31
+WebFragmentSet == WebControlSet \cup Range(N(" \"<>`"))
+WebQuerySet == WebControlSet \cup Range(N(" \"#<>"))
+WebSpecialQuerySet == WebQuerySet \cup Range(N("'"))
+WebPathSet == WebQuerySet \cup Range(N("?^`{}"))
+WebUserinfoSet == WebPathSet \cup Range(N("/:;=@[\\]|"))
+WebComponentSet == WebUserinfoSet \cup Range(N("$%&+,"))
+WebFormSet == WebComponentSet \cup Range(N("!'()~"))
+WebForbiddenHost == {0, 9, 10, 13, 32} \cup Range(N("#/:<>?@[\\]^|"))
+WebForbiddenDomain == WebForbiddenHost \cup WebControlSet \cup {37, 127}
+WebNoUrl ==
+  [scheme |-> <<>>, username |-> <<>>, password |-> <<>>, host |-> Empty, port |-> Empty, path |-> <<>>, isOpaque |-> FALSE,
+   query |-> Empty, fragment |-> Empty]
+WebSpecialSchemes == {N("ftp"), N("file"), N("http"), N("https"), N("ws"), N("wss")}
+WebUrlStrip(units) == LET IsKept(unit) == unit \notin {9, 10, 13} IN IF WebFind(units, {9, 10, 13}, 1) > Len(units) THEN units ELSE SelectSeq(units, IsKept)
+WebSingleDots == {N("."), N("%2e")}
+WebDoubleDots == {N(".."), N(".%2e"), N("%2e."), N("%2e%2e")}
+WebWritePath(url) == IF url.isOpaque THEN url.path ELSE LET Slashed(segment) == <<47>> \o segment IN ConcatMap(url.path, Slashed)
+WebNamedPairs(s, this, name) == LET IsNamed(pair) == pair[1] = name IN SelectSeq(WebPairsOf(s, this), IsNamed)
 WebHtmlNamespace == SV("http://www.w3.org/1999/xhtml")
 WebLegacyTypes ==
   (N("animationend") :> N("webkitAnimationEnd")) @@ (N("animationiteration") :> N("webkitAnimationIteration")) @@
@@ -9706,7 +10090,7 @@ WebXmlnsNamespace == SV("http://www.w3.org/2000/xmlns/")
 WebSpaces == {9, 10, 12, 13, 32}
 WebLoaders ==
   {N("iframe"), N("frame"), N("object"), N("embed"), N("link"), N("img"), N("video"), N("audio"), N("source"), N("track"), N("style"),
-   N("base"), N("meta")}
+   N("meta")}
 WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("href"), N("data"), N("http-equiv")}
 WebNamers == {N("embed"), N("form"), N("iframe"), N("img"), N("object")}
 WebNameStarts ==
@@ -9715,7 +10099,8 @@ WebNameStarts ==
 WebNameRest == <<<<45, 46>>, <<48, 57>>, <<183, 183>>, <<768, 879>>, <<8255, 8256>>>>
 
 WebPairs(s, this, name) ==
-  WebStopWhere("the pairs of " \o name)
+  CASE name = "URLSearchParams" -> URLSearchParams_pairs(s, this)
+    [] OTHER -> WebStopWhere("the pairs of " \o name)
 WebItemCount(s, this) ==
   CASE WebIs(s, this, "NodeList") -> NodeList_count(s, this)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_count(s, this)
@@ -9776,6 +10161,8 @@ WebAbstractRangeBuiltin(s, f, m, this, args, nt) ==
 WebAudioNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"AudioNode", m>>)
+WebAnalyserNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"AnalyserNode", m>>)
 WebAnimationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onfinish" -> IF ~WebIs(s, this, "Animation") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("finish"))
     [] m = "set onfinish" -> IF ~WebIs(s, this, "Animation") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("finish"), Val(r))
@@ -9826,6 +10213,7 @@ WebNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get nodeType" -> IF ~WebIs(s, this, "Node") THEN ThrowTypeError(s) ELSE Node_get_nodeType(s, this)
     [] m = "get nodeName" -> IF ~WebIs(s, this, "Node") THEN ThrowTypeError(s) ELSE Node_get_nodeName(s, this)
+    [] m = "get baseURI" -> IF ~WebIs(s, this, "Node") THEN ThrowTypeError(s) ELSE Node_get_baseURI(s, this)
     [] m = "get isConnected" -> IF ~WebIs(s, this, "Node") THEN ThrowTypeError(s) ELSE Node_get_isConnected(s, this)
     [] m = "get ownerDocument" -> IF ~WebIs(s, this, "Node") THEN ThrowTypeError(s) ELSE Node_get_ownerDocument(s, this)
     [] m = "get parentNode" -> IF ~WebIs(s, this, "Node") THEN ThrowTypeError(s) ELSE Node_get_parentNode(s, this)
@@ -9863,16 +10251,24 @@ WebAttrBuiltin(s, f, m, this, args, nt) ==
     [] m = "get ownerElement" -> IF ~WebIs(s, this, "Attr") THEN ThrowTypeError(s) ELSE Attr_get_ownerElement(s, this)
     [] m = "get specified" -> IF ~WebIs(s, this, "Attr") THEN ThrowTypeError(s) ELSE Attr_get_specified(s, this)
     [] OTHER -> WebStop(<<"Attr", m>>)
+WebAudioBufferBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"AudioBuffer", m>>)
 WebAudioScheduledSourceNodeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onended" -> IF ~WebIs(s, this, "AudioScheduledSourceNode") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("ended"))
     [] m = "set onended" -> IF ~WebIs(s, this, "AudioScheduledSourceNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("ended"), Val(r))
     [] OTHER -> WebStop(<<"AudioScheduledSourceNode", m>>)
+WebAudioBufferSourceNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"AudioBufferSourceNode", m>>)
 WebBaseAudioContextBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onstatechange" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "BaseAudioContext") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
     [] OTHER -> WebStop(<<"BaseAudioContext", m>>)
+WebAudioContextBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"AudioContext", m>>)
+WebAudioDataBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"AudioData", m>>)
 WebAudioDecoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get ondequeue" -> IF ~WebIs(s, this, "AudioDecoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
     [] m = "set ondequeue" -> IF ~WebIs(s, this, "AudioDecoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dequeue"), Val(r))
@@ -9936,6 +10332,10 @@ WebBarPropBuiltin(s, f, m, this, args, nt) ==
 WebBeforeUnloadEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"BeforeUnloadEvent", m>>)
+WebBiquadFilterNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"BiquadFilterNode", m>>)
+WebBlobBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"Blob", m>>)
 WebBlobEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "BlobEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "BlobEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "BlobEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "data", Null)
@@ -9947,6 +10347,8 @@ WebBroadcastChannelBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onmessageerror" -> IF ~WebIs(s, this, "BroadcastChannel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("messageerror"))
     [] m = "set onmessageerror" -> IF ~WebIs(s, this, "BroadcastChannel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("messageerror"), Val(r))
     [] OTHER -> WebStop(<<"BroadcastChannel", m>>)
+WebByteLengthQueuingStrategyBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ByteLengthQueuingStrategy", m>>)
 WebCharacterDataBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get data" -> IF ~WebIs(s, this, "CharacterData") THEN ThrowTypeError(s) ELSE CharacterData_get_data(s, this)
@@ -9970,6 +10372,8 @@ WebTextBuiltin(s, f, m, this, args, nt) ==
 WebCDATASectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CDATASection", m>>)
+WebCSSBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSS", m>>)
 WebCSSAnimationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSAnimation", m>>)
@@ -10015,6 +10419,8 @@ WebCSSKeyframeRuleBuiltin(s, f, m, this, args, nt) ==
 WebCSSKeyframesRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSKeyframesRule", m>>)
+WebCSSKeywordValueBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSKeywordValue", m>>)
 WebCSSLayerBlockRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSLayerBlockRule", m>>)
@@ -10031,9 +10437,25 @@ WebCSSNumericValueBuiltin(s, f, m, this, args, nt) ==
 WebCSSMathValueBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSMathValue", m>>)
+WebCSSMathClampBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSMathClamp", m>>)
+WebCSSMathInvertBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSMathInvert", m>>)
+WebCSSMathMaxBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSMathMax", m>>)
+WebCSSMathMinBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSMathMin", m>>)
+WebCSSMathNegateBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSMathNegate", m>>)
+WebCSSMathProductBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSMathProduct", m>>)
+WebCSSMathSumBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSMathSum", m>>)
 WebCSSTransformComponentBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSTransformComponent", m>>)
+WebCSSMatrixComponentBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSMatrixComponent", m>>)
 WebCSSMediaRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "set media" -> IF ~WebIs(s, this, "CSSMediaRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("media"), N("mediaText"), args)
@@ -10058,6 +10480,8 @@ WebCSSPageRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "set style" -> IF ~WebIs(s, this, "CSSPageRule") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("style"), N("cssText"), args)
     [] OTHER -> WebStop(<<"CSSPageRule", m>>)
+WebCSSPerspectiveBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSPerspective", m>>)
 WebCSSPositionTryDescriptorsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSPositionTryDescriptors", m>>)
@@ -10068,12 +10492,22 @@ WebCSSPositionTryRuleBuiltin(s, f, m, this, args, nt) ==
 WebCSSPropertyRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSPropertyRule", m>>)
+WebCSSRotateBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSRotate", m>>)
 WebCSSRuleListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSRuleList", m>>)
+WebCSSScaleBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSScale", m>>)
 WebCSSScopeRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSScopeRule", m>>)
+WebCSSSkewBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSSkew", m>>)
+WebCSSSkewXBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSSkewX", m>>)
+WebCSSSkewYBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSSkewY", m>>)
 WebCSSStartingStyleRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSStartingStyleRule", m>>)
@@ -10088,12 +10522,24 @@ WebStyleSheetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "set media" -> IF ~WebIs(s, this, "StyleSheet") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("media"), N("mediaText"), args)
     [] OTHER -> WebStop(<<"StyleSheet", m>>)
+WebCSSStyleSheetBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSStyleSheet", m>>)
 WebCSSSupportsRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSSupportsRule", m>>)
+WebCSSTransformValueBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSTransformValue", m>>)
 WebCSSTransitionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSTransition", m>>)
+WebCSSTranslateBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSTranslate", m>>)
+WebCSSUnitValueBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSUnitValue", m>>)
+WebCSSUnparsedValueBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSUnparsedValue", m>>)
+WebCSSVariableReferenceValueBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CSSVariableReferenceValue", m>>)
 WebCSSViewTransitionRuleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CSSViewTransitionRule", m>>)
@@ -10127,6 +10573,10 @@ WebCanvasRenderingContext2DBuiltin(s, f, m, this, args, nt) ==
 WebCaretPositionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CaretPosition", m>>)
+WebChannelMergerNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ChannelMergerNode", m>>)
+WebChannelSplitterNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ChannelSplitterNode", m>>)
 WebClipboardBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"Clipboard", m>>)
@@ -10134,6 +10584,8 @@ WebClipboardEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ClipboardEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ClipboardEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get clipboardData" -> IF ~WebIs(s, this, "ClipboardEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "clipboardData", Null)
     [] OTHER -> WebStop(<<"ClipboardEvent", m>>)
+WebClipboardItemBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ClipboardItem", m>>)
 WebCloseEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CloseEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CloseEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get wasClean" -> IF ~WebIs(s, this, "CloseEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "wasClean", Null)
@@ -10164,10 +10616,16 @@ WebCompositionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CompositionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CompositionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "CompositionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "data", Null)
     [] OTHER -> WebStop(<<"CompositionEvent", m>>)
+WebCompressionStreamBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CompressionStream", m>>)
+WebConstantSourceNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ConstantSourceNode", m>>)
 WebContentVisibilityAutoStateChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ContentVisibilityAutoStateChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ContentVisibilityAutoStateChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get skipped" -> IF ~WebIs(s, this, "ContentVisibilityAutoStateChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "skipped", Null)
     [] OTHER -> WebStop(<<"ContentVisibilityAutoStateChangeEvent", m>>)
+WebConvolverNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ConvolverNode", m>>)
 WebCookieChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CookieChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CookieChangeEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"CookieChangeEvent", m>>)
@@ -10179,6 +10637,8 @@ WebCookieStoreBuiltin(s, f, m, this, args, nt) ==
 WebCookieStoreManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CookieStoreManager", m>>)
+WebCountQueuingStrategyBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CountQueuingStrategy", m>>)
 WebCredentialBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"Credential", m>>)
@@ -10191,6 +10651,8 @@ WebCryptoBuiltin(s, f, m, this, args, nt) ==
 WebCryptoKeyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"CryptoKey", m>>)
+WebCustomElementRegistryBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"CustomElementRegistry", m>>)
 WebCustomEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "CustomEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CustomEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get detail" -> IF ~WebIs(s, this, "CustomEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "detail", Undefined)
@@ -10215,15 +10677,23 @@ WebDOMImplementationBuiltin(s, f, m, this, args, nt) ==
 WebDOMMatrixReadOnlyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "toJSON" -> IF ~WebIs(s, this, "DOMMatrixReadOnly") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("a"), SV("b"), SV("c"), SV("d"), SV("e"), SV("f"), SV("m11"), SV("m12"), SV("m13"), SV("m14"), SV("m21"), SV("m22"), SV("m23"), SV("m24"), SV("m31"), SV("m32"), SV("m33"), SV("m34"), SV("m41"), SV("m42"), SV("m43"), SV("m44"), SV("is2D"), SV("isIdentity")>>)
     [] OTHER -> WebStop(<<"DOMMatrixReadOnly", m>>)
+WebDOMMatrixBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DOMMatrix", m>>)
+WebDOMParserBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DOMParser", m>>)
 WebDOMPointReadOnlyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "toJSON" -> IF ~WebIs(s, this, "DOMPointReadOnly") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("x"), SV("y"), SV("z"), SV("w")>>)
     [] OTHER -> WebStop(<<"DOMPointReadOnly", m>>)
+WebDOMPointBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DOMPoint", m>>)
 WebDOMQuadBuiltin(s, f, m, this, args, nt) ==
   CASE m = "toJSON" -> IF ~WebIs(s, this, "DOMQuad") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("p1"), SV("p2"), SV("p3"), SV("p4")>>)
     [] OTHER -> WebStop(<<"DOMQuad", m>>)
 WebDOMRectReadOnlyBuiltin(s, f, m, this, args, nt) ==
   CASE m = "toJSON" -> IF ~WebIs(s, this, "DOMRectReadOnly") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("x"), SV("y"), SV("width"), SV("height"), SV("top"), SV("right"), SV("bottom"), SV("left")>>)
     [] OTHER -> WebStop(<<"DOMRectReadOnly", m>>)
+WebDOMRectBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DOMRect", m>>)
 WebDOMRectListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"DOMRectList", m>>)
@@ -10247,12 +10717,18 @@ WebDOMTokenListBuiltin(s, f, m, this, args, nt) ==
     [] m = "replace" -> LET r == WebOperation(s, "DOMTokenList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMTokenList_replace(r.s, Val(r).this, Val(r).args)
     [] m = "supports" -> LET r == WebOperation(s, "DOMTokenList", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DOMTokenList_supports(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DOMTokenList", m>>)
+WebDataTransferBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DataTransfer", m>>)
 WebDataTransferItemBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"DataTransferItem", m>>)
 WebDataTransferItemListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"DataTransferItemList", m>>)
+WebDecompressionStreamBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DecompressionStream", m>>)
+WebDelayNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DelayNode", m>>)
 WebDeviceMotionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DeviceMotionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeviceMotionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get interval" -> IF ~WebIs(s, this, "DeviceMotionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "interval", Null)
@@ -10286,6 +10762,7 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onfullscreenchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("fullscreenchange"), Val(r))
     [] m = "get onfullscreenerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("fullscreenerror"))
     [] m = "set onfullscreenerror" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("fullscreenerror"), Val(r))
+    [] m = "get location" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_location(s, this)
     [] m = "set location" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("location"), N("href"), args)
     [] m = "get readyState" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_readyState(s, this)
     [] m = "get title" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE Document_get_title(s, this)
@@ -10496,6 +10973,8 @@ WebDocumentFragmentBuiltin(s, f, m, this, args, nt) ==
     [] m = "replaceChildren" -> LET r == WebOperation(s, "DocumentFragment", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_replaceChildren(r.s, Val(r).this, Val(r).args)
     [] m = "moveBefore" -> LET r == WebOperation(s, "DocumentFragment", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_moveBefore(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DocumentFragment", m>>)
+WebDocumentTimelineBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DocumentTimeline", m>>)
 WebDocumentTypeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get name" -> IF ~WebIs(s, this, "DocumentType") THEN ThrowTypeError(s) ELSE DocumentType_get_name(s, this)
@@ -10526,6 +11005,8 @@ WebDragEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DragEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DragEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get dataTransfer" -> IF ~WebIs(s, this, "DragEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "dataTransfer", Null)
     [] OTHER -> WebStop(<<"DragEvent", m>>)
+WebDynamicsCompressorNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"DynamicsCompressorNode", m>>)
 WebElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get namespaceURI" -> IF ~WebIs(s, this, "Element") THEN ThrowTypeError(s) ELSE Element_get_namespaceURI(s, this)
@@ -10583,6 +11064,10 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
 WebElementInternalsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ElementInternals", m>>)
+WebEncodedAudioChunkBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"EncodedAudioChunk", m>>)
+WebEncodedVideoChunkBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"EncodedVideoChunk", m>>)
 WebErrorEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "ErrorEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "ErrorEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get message" -> IF ~WebIs(s, this, "ErrorEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "message", Null)
@@ -10608,6 +11093,8 @@ WebExternalBuiltin(s, f, m, this, args, nt) ==
 WebFetchLaterResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FetchLaterResult", m>>)
+WebFileBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"File", m>>)
 WebFileListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FileList", m>>)
@@ -10649,6 +11136,8 @@ WebFileSystemFileEntryBuiltin(s, f, m, this, args, nt) ==
 WebFileSystemFileHandleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FileSystemFileHandle", m>>)
+WebWritableStreamBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"WritableStream", m>>)
 WebFileSystemWritableFileStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"FileSystemWritableFileStream", m>>)
@@ -10656,6 +11145,8 @@ WebFocusEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FocusEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FocusEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get relatedTarget" -> IF ~WebIs(s, this, "FocusEvent") THEN ThrowTypeError(s) ELSE FocusEvent_get_relatedTarget(s, this)
     [] OTHER -> WebStop(<<"FocusEvent", m>>)
+WebFontFaceBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"FontFace", m>>)
 WebFontFaceSetBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onloading" -> IF ~WebIs(s, this, "FontFaceSet") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("loading"))
@@ -10668,6 +11159,8 @@ WebFontFaceSetBuiltin(s, f, m, this, args, nt) ==
 WebFontFaceSetLoadEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FontFaceSetLoadEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FontFaceSetLoadEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"FontFaceSetLoadEvent", m>>)
+WebFormDataBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"FormData", m>>)
 WebFormDataEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "FormDataEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "FormDataEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get formData" -> IF ~WebIs(s, this, "FormDataEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "formData", Null)
@@ -10728,6 +11221,12 @@ WebGPUErrorBuiltin(s, f, m, this, args, nt) ==
 WebGPUExternalTextureBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"GPUExternalTexture", m>>)
+WebGPUInternalErrorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"GPUInternalError", m>>)
+WebGPUOutOfMemoryErrorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"GPUOutOfMemoryError", m>>)
+WebGPUPipelineErrorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"GPUPipelineError", m>>)
 WebGPUPipelineLayoutBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"GPUPipelineLayout", m>>)
@@ -10771,6 +11270,10 @@ WebGPUUncapturedErrorEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "GPUUncapturedErrorEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "GPUUncapturedErrorEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get error" -> IF ~WebIs(s, this, "GPUUncapturedErrorEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "error", Null)
     [] OTHER -> WebStop(<<"GPUUncapturedErrorEvent", m>>)
+WebGPUValidationErrorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"GPUValidationError", m>>)
+WebGainNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"GainNode", m>>)
 WebGamepadBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"Gamepad", m>>)
@@ -10961,9 +11464,11 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLElement", m>>)
 WebHTMLAnchorElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set relList" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+    [] m = "get href" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE HTMLHyperlinkElementUtils_get_href(s, this)
     [] OTHER -> WebStop(<<"HTMLAnchorElement", m>>)
 WebHTMLAreaElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set relList" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+    [] m = "get href" -> IF ~WebIs(s, this, "HTMLAreaElement") THEN ThrowTypeError(s) ELSE HTMLHyperlinkElementUtils_get_href(s, this)
     [] OTHER -> WebStop(<<"HTMLAreaElement", m>>)
 WebHTMLMediaElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -10972,6 +11477,12 @@ WebHTMLMediaElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onwaitingforkey" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("waitingforkey"))
     [] m = "set onwaitingforkey" -> IF ~WebIs(s, this, "HTMLMediaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("waitingforkey"), Val(r))
     [] OTHER -> WebStop(<<"HTMLMediaElement", m>>)
+WebHTMLAudioElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLAudioElement", m>>)
+WebHTMLBRElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLBRElement", m>>)
+WebHTMLBaseElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLBaseElement", m>>)
 WebHTMLBodyElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onafterprint" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("afterprint"))
     [] m = "set onafterprint" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("afterprint"), Val(r))
@@ -11010,18 +11521,44 @@ WebHTMLBodyElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onunload" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("unload"))
     [] m = "set onunload" -> IF ~WebIs(s, this, "HTMLBodyElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unload"), Val(r))
     [] OTHER -> WebStop(<<"HTMLBodyElement", m>>)
+WebHTMLButtonElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLButtonElement", m>>)
+WebHTMLCanvasElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLCanvasElement", m>>)
 WebHTMLCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get length" -> IF ~WebIs(s, this, "HTMLCollection") THEN ThrowTypeError(s) ELSE HTMLCollection_get_length(s, this)
     [] m = "item" -> LET r == WebOperation(s, "HTMLCollection", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCollection_item(r.s, Val(r).this, Val(r).args)
     [] m = "namedItem" -> LET r == WebOperation(s, "HTMLCollection", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLCollection_namedItem(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLCollection", m>>)
+WebHTMLDListElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLDListElement", m>>)
+WebHTMLDataElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLDataElement", m>>)
+WebHTMLDataListElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLDataListElement", m>>)
+WebHTMLDetailsElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLDetailsElement", m>>)
+WebHTMLDialogElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLDialogElement", m>>)
+WebHTMLDirectoryElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLDirectoryElement", m>>)
+WebHTMLDivElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLDivElement", m>>)
+WebHTMLEmbedElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLEmbedElement", m>>)
+WebHTMLFieldSetElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLFieldSetElement", m>>)
+WebHTMLFontElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLFontElement", m>>)
 WebHTMLFormControlsCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HTMLFormControlsCollection", m>>)
 WebHTMLFormElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set relList" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
     [] OTHER -> WebStop(<<"HTMLFormElement", m>>)
+WebHTMLFrameElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLFrameElement", m>>)
 WebHTMLFrameSetElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onafterprint" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("afterprint"))
     [] m = "set onafterprint" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("afterprint"), Val(r))
@@ -11060,26 +11597,110 @@ WebHTMLFrameSetElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onunload" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("unload"))
     [] m = "set onunload" -> IF ~WebIs(s, this, "HTMLFrameSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unload"), Val(r))
     [] OTHER -> WebStop(<<"HTMLFrameSetElement", m>>)
+WebHTMLHRElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLHRElement", m>>)
+WebHTMLHeadElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLHeadElement", m>>)
+WebHTMLHeadingElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLHeadingElement", m>>)
+WebHTMLHtmlElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLHtmlElement", m>>)
 WebHTMLIFrameElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set sandbox" -> IF ~WebIs(s, this, "HTMLIFrameElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("sandbox"), N("value"), args)
     [] OTHER -> WebStop(<<"HTMLIFrameElement", m>>)
+WebHTMLImageElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLImageElement", m>>)
+WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLInputElement", m>>)
+WebHTMLLIElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLLIElement", m>>)
+WebHTMLLabelElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLLabelElement", m>>)
+WebHTMLLegendElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLLegendElement", m>>)
 WebHTMLLinkElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set relList" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
     [] m = "set sizes" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("sizes"), N("value"), args)
     [] m = "set blocking" -> IF ~WebIs(s, this, "HTMLLinkElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
     [] OTHER -> WebStop(<<"HTMLLinkElement", m>>)
+WebHTMLMapElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLMapElement", m>>)
+WebHTMLMarqueeElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLMarqueeElement", m>>)
+WebHTMLMenuElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLMenuElement", m>>)
+WebHTMLMetaElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLMetaElement", m>>)
+WebHTMLMeterElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLMeterElement", m>>)
+WebHTMLModElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLModElement", m>>)
+WebHTMLOListElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLOListElement", m>>)
+WebHTMLObjectElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLObjectElement", m>>)
+WebHTMLOptGroupElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLOptGroupElement", m>>)
+WebHTMLOptionElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLOptionElement", m>>)
 WebHTMLOptionsCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HTMLOptionsCollection", m>>)
 WebHTMLOutputElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set htmlFor" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("htmlFor"), N("value"), args)
     [] OTHER -> WebStop(<<"HTMLOutputElement", m>>)
+WebHTMLParagraphElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLParagraphElement", m>>)
+WebHTMLParamElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLParamElement", m>>)
+WebHTMLPictureElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLPictureElement", m>>)
+WebHTMLPreElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLPreElement", m>>)
+WebHTMLProgressElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLProgressElement", m>>)
+WebHTMLQuoteElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLQuoteElement", m>>)
 WebHTMLScriptElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set blocking" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
     [] OTHER -> WebStop(<<"HTMLScriptElement", m>>)
+WebHTMLSelectElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLSelectElement", m>>)
+WebHTMLSelectedContentElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLSelectedContentElement", m>>)
+WebHTMLSlotElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLSlotElement", m>>)
+WebHTMLSourceElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLSourceElement", m>>)
+WebHTMLSpanElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLSpanElement", m>>)
 WebHTMLStyleElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set blocking" -> IF ~WebIs(s, this, "HTMLStyleElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("blocking"), N("value"), args)
     [] OTHER -> WebStop(<<"HTMLStyleElement", m>>)
+WebHTMLTableCaptionElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTableCaptionElement", m>>)
+WebHTMLTableCellElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTableCellElement", m>>)
+WebHTMLTableColElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTableColElement", m>>)
+WebHTMLTableElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTableElement", m>>)
+WebHTMLTableRowElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTableRowElement", m>>)
+WebHTMLTableSectionElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTableSectionElement", m>>)
+WebHTMLTemplateElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTemplateElement", m>>)
+WebHTMLTextAreaElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTextAreaElement", m>>)
+WebHTMLTimeElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTimeElement", m>>)
+WebHTMLTitleElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTitleElement", m>>)
+WebHTMLTrackElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLTrackElement", m>>)
+WebHTMLUListElementBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"HTMLUListElement", m>>)
 WebHTMLUnknownElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HTMLUnknownElement", m>>)
@@ -11094,6 +11715,10 @@ WebHashChangeEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get oldURL" -> IF ~WebIs(s, this, "HashChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "oldURL", Null)
     [] m = "get newURL" -> IF ~WebIs(s, this, "HashChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "newURL", Null)
     [] OTHER -> WebStop(<<"HashChangeEvent", m>>)
+WebHeadersBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"Headers", m>>)
+WebHighlightBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"Highlight", m>>)
 WebHighlightRegistryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"HighlightRegistry", m>>)
@@ -11157,6 +11782,8 @@ WebIDBVersionChangeEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get oldVersion" -> IF ~WebIs(s, this, "IDBVersionChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "oldVersion", Null)
     [] m = "get newVersion" -> IF ~WebIs(s, this, "IDBVersionChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "newVersion", Null)
     [] OTHER -> WebStop(<<"IDBVersionChangeEvent", m>>)
+WebIIRFilterNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"IIRFilterNode", m>>)
 WebIdleDeadlineBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"IdleDeadline", m>>)
@@ -11166,6 +11793,12 @@ WebImageBitmapBuiltin(s, f, m, this, args, nt) ==
 WebImageBitmapRenderingContextBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ImageBitmapRenderingContext", m>>)
+WebImageCaptureBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ImageCapture", m>>)
+WebImageDataBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ImageData", m>>)
+WebImageDecoderBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ImageDecoder", m>>)
 WebImageTrackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ImageTrack", m>>)
@@ -11185,6 +11818,10 @@ WebInputEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get inputType" -> IF ~WebIs(s, this, "InputEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "inputType", Null)
     [] m = "get dataTransfer" -> IF ~WebIs(s, this, "InputEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "dataTransfer", Null)
     [] OTHER -> WebStop(<<"InputEvent", m>>)
+WebIntersectionObserverBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"IntersectionObserver", m>>)
+WebIntersectionObserverEntryBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"IntersectionObserverEntry", m>>)
 WebKeyboardEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "KeyboardEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "KeyboardEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get key" -> IF ~WebIs(s, this, "KeyboardEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "key", Null)
@@ -11199,6 +11836,8 @@ WebKeyboardEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get charCode" -> IF ~WebIs(s, this, "KeyboardEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "charCode", Null)
     [] m = "get keyCode" -> IF ~WebIs(s, this, "KeyboardEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "keyCode", Null)
     [] OTHER -> WebStop(<<"KeyboardEvent", m>>)
+WebKeyframeEffectBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"KeyframeEffect", m>>)
 WebPerformanceEntryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PerformanceEntry", m>>)
@@ -11208,6 +11847,26 @@ WebLargestContentfulPaintBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"LargestContentfulPaint", m>>)
 WebLocationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "toString" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_href(s, this)
+    [] m = "get href" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_href(s, this)
+    [] m = "set href" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Location_set_href(r.s, this, Val(r))
+    [] m = "get origin" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_origin(s, this)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_protocol(s, this)
+    [] m = "set protocol" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Location_set_protocol(r.s, this, Val(r))
+    [] m = "get host" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_host(s, this)
+    [] m = "set host" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Location_set_host(r.s, this, Val(r))
+    [] m = "get hostname" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_hostname(s, this)
+    [] m = "set hostname" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Location_set_hostname(r.s, this, Val(r))
+    [] m = "get port" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_port(s, this)
+    [] m = "set port" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Location_set_port(r.s, this, Val(r))
+    [] m = "get pathname" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_pathname(s, this)
+    [] m = "set pathname" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Location_set_pathname(r.s, this, Val(r))
+    [] m = "get search" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_search(s, this)
+    [] m = "set search" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Location_set_search(r.s, this, Val(r))
+    [] m = "get hash" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE Location_get_hash(s, this)
+    [] m = "set hash" -> IF ~WebIs(s, this, "Location") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Location_set_hash(r.s, this, Val(r))
+    [] m = "assign" -> LET r == WebOperation(s, "Location", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Location_assign(r.s, Val(r).this, Val(r).args)
+    [] m = "replace" -> LET r == WebOperation(s, "Location", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Location_replace(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Location", m>>)
 WebLockBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -11416,6 +12075,8 @@ WebMediaDevicesBuiltin(s, f, m, this, args, nt) ==
     [] m = "get ondevicechange" -> IF ~WebIs(s, this, "MediaDevices") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("devicechange"))
     [] m = "set ondevicechange" -> IF ~WebIs(s, this, "MediaDevices") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("devicechange"), Val(r))
     [] OTHER -> WebStop(<<"MediaDevices", m>>)
+WebMediaElementAudioSourceNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"MediaElementAudioSourceNode", m>>)
 WebMediaEncryptedEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaEncryptedEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaEncryptedEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get initDataType" -> IF ~WebIs(s, this, "MediaEncryptedEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "initDataType", Null)
@@ -11448,6 +12109,8 @@ WebMediaKeysBuiltin(s, f, m, this, args, nt) ==
 WebMediaListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"MediaList", m>>)
+WebMediaMetadataBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"MediaMetadata", m>>)
 WebMediaQueryListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onchange" -> IF ~WebIs(s, this, "MediaQueryList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
@@ -11492,10 +12155,16 @@ WebMediaStreamBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onremovetrack" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("removetrack"))
     [] m = "set onremovetrack" -> IF ~WebIs(s, this, "MediaStream") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("removetrack"), Val(r))
     [] OTHER -> WebStop(<<"MediaStream", m>>)
+WebMediaStreamAudioDestinationNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"MediaStreamAudioDestinationNode", m>>)
+WebMediaStreamAudioSourceNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"MediaStreamAudioSourceNode", m>>)
 WebMediaStreamTrackEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MediaStreamTrackEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MediaStreamTrackEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get track" -> IF ~WebIs(s, this, "MediaStreamTrackEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "track", Null)
     [] OTHER -> WebStop(<<"MediaStreamTrackEvent", m>>)
+WebMessageChannelBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"MessageChannel", m>>)
 WebMessageEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "MessageEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "MessageEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get data" -> IF ~WebIs(s, this, "MessageEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "data", Undefined)
@@ -11515,6 +12184,8 @@ WebMimeTypeBuiltin(s, f, m, this, args, nt) ==
 WebMimeTypeArrayBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"MimeTypeArray", m>>)
+WebMutationObserverBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"MutationObserver", m>>)
 WebMutationRecordBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"MutationRecord", m>>)
@@ -11585,6 +12256,8 @@ WebNavigatorBuiltin(s, f, m, this, args, nt) ==
 WebNavigatorLoginBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"NavigatorLogin", m>>)
+WebNodeFilterBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"NodeFilter", m>>)
 WebNodeIteratorBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"NodeIterator", m>>)
@@ -11631,6 +12304,12 @@ WebOffscreenCanvasBuiltin(s, f, m, this, args, nt) ==
 WebOffscreenCanvasRenderingContext2DBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"OffscreenCanvasRenderingContext2D", m>>)
+WebOriginBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"Origin", m>>)
+WebOscillatorNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"OscillatorNode", m>>)
+WebOverconstrainedErrorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"OverconstrainedError", m>>)
 WebPageRevealEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "PageRevealEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PageRevealEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get viewTransition" -> IF ~WebIs(s, this, "PageRevealEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "viewTransition", Null)
@@ -11644,6 +12323,10 @@ WebPageTransitionEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "PageTransitionEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PageTransitionEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get persisted" -> IF ~WebIs(s, this, "PageTransitionEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "persisted", Null)
     [] OTHER -> WebStop(<<"PageTransitionEvent", m>>)
+WebPannerNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"PannerNode", m>>)
+WebPath2DBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"Path2D", m>>)
 WebPaymentRequestUpdateEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "PaymentRequestUpdateEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "PaymentRequestUpdateEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"PaymentRequestUpdateEvent", m>>)
@@ -11676,6 +12359,8 @@ WebPerformanceEventTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceEventTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("processingStart"), SV("processingEnd"), SV("cancelable"), SV("target"), SV("interactionId")>>)
     [] OTHER -> WebStop(<<"PerformanceEventTiming", m>>)
+WebPerformanceMarkBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"PerformanceMark", m>>)
 WebPerformanceMeasureBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PerformanceMeasure", m>>)
@@ -11690,6 +12375,8 @@ WebPerformanceNavigationTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "toJSON" -> IF ~WebIs(s, this, "PerformanceNavigationTiming") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("initiatorType"), SV("nextHopProtocol"), SV("workerStart"), SV("redirectStart"), SV("redirectEnd"), SV("fetchStart"), SV("domainLookupStart"), SV("domainLookupEnd"), SV("connectStart"), SV("connectEnd"), SV("secureConnectionStart"), SV("requestStart"), SV("responseStart"), SV("responseEnd"), SV("transferSize"), SV("encodedBodySize"), SV("decodedBodySize"), SV("responseStatus"), SV("serverTiming"), SV("unloadEventStart"), SV("unloadEventEnd"), SV("domInteractive"), SV("domContentLoadedEventStart"), SV("domContentLoadedEventEnd"), SV("domComplete"), SV("loadEventStart"), SV("loadEventEnd"), SV("type"), SV("redirectCount")>>)
     [] OTHER -> WebStop(<<"PerformanceNavigationTiming", m>>)
+WebPerformanceObserverBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"PerformanceObserver", m>>)
 WebPerformanceObserverEntryListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PerformanceObserverEntryList", m>>)
@@ -11703,6 +12390,8 @@ WebPerformanceServerTimingBuiltin(s, f, m, this, args, nt) ==
 WebPerformanceTimingBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PerformanceTiming", m>>)
+WebPeriodicWaveBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"PeriodicWave", m>>)
 WebPermissionStatusBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onchange" -> IF ~WebIs(s, this, "PermissionStatus") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("change"))
@@ -11773,6 +12462,8 @@ WebPushSubscriptionBuiltin(s, f, m, this, args, nt) ==
 WebPushSubscriptionOptionsBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"PushSubscriptionOptions", m>>)
+WebQuotaExceededErrorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"QuotaExceededError", m>>)
 WebRTCCertificateBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"RTCCertificate", m>>)
@@ -11811,10 +12502,18 @@ WebRTCDtlsTransportBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onerror" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("error"))
     [] m = "set onerror" -> IF ~WebIs(s, this, "RTCDtlsTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("error"), Val(r))
     [] OTHER -> WebStop(<<"RTCDtlsTransport", m>>)
+WebRTCEncodedAudioFrameBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"RTCEncodedAudioFrame", m>>)
+WebRTCEncodedVideoFrameBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"RTCEncodedVideoFrame", m>>)
+WebRTCErrorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"RTCError", m>>)
 WebRTCErrorEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "RTCErrorEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RTCErrorEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get error" -> IF ~WebIs(s, this, "RTCErrorEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "error", Null)
     [] OTHER -> WebStop(<<"RTCErrorEvent", m>>)
+WebRTCIceCandidateBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"RTCIceCandidate", m>>)
 WebRTCIceTransportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get onstatechange" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "RTCIceTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
@@ -11858,6 +12557,8 @@ WebRTCPeerConnectionIceEventBuiltin(s, f, m, this, args, nt) ==
 WebRTCRtpReceiverBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"RTCRtpReceiver", m>>)
+WebRTCRtpScriptTransformBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"RTCRtpScriptTransform", m>>)
 WebRTCRtpSenderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"RTCRtpSender", m>>)
@@ -11869,6 +12570,8 @@ WebRTCSctpTransportBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onstatechange" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("statechange"))
     [] m = "set onstatechange" -> IF ~WebIs(s, this, "RTCSctpTransport") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("statechange"), Val(r))
     [] OTHER -> WebStop(<<"RTCSctpTransport", m>>)
+WebRTCSessionDescriptionBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"RTCSessionDescription", m>>)
 WebRTCStatsReportBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"RTCStatsReport", m>>)
@@ -11881,15 +12584,23 @@ WebRTCTrackEventBuiltin(s, f, m, this, args, nt) ==
 WebRadioNodeListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"RadioNodeList", m>>)
+WebRangeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"Range", m>>)
 WebReadableByteStreamControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ReadableByteStreamController", m>>)
+WebReadableStreamBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ReadableStream", m>>)
+WebReadableStreamBYOBReaderBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ReadableStreamBYOBReader", m>>)
 WebReadableStreamBYOBRequestBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ReadableStreamBYOBRequest", m>>)
 WebReadableStreamDefaultControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ReadableStreamDefaultController", m>>)
+WebReadableStreamDefaultReaderBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ReadableStreamDefaultReader", m>>)
 WebRemotePlaybackBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onconnecting" -> IF ~WebIs(s, this, "RemotePlayback") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("connecting"))
@@ -11899,12 +12610,32 @@ WebRemotePlaybackBuiltin(s, f, m, this, args, nt) ==
     [] m = "get ondisconnect" -> IF ~WebIs(s, this, "RemotePlayback") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("disconnect"))
     [] m = "set ondisconnect" -> IF ~WebIs(s, this, "RemotePlayback") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("disconnect"), Val(r))
     [] OTHER -> WebStop(<<"RemotePlayback", m>>)
+WebReportingObserverBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ReportingObserver", m>>)
+WebRequestBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "get bodyUsed" -> IF ~WebIs(s, this, "Request") THEN ThrowTypeError(s) ELSE Body_get_bodyUsed(s, this)
+    [] m = "json" -> WebPromise(LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_json(r.s, Val(r).this, Val(r).args))
+    [] m = "text" -> WebPromise(LET r == WebOperation(s, "Request", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_text(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"Request", m>>)
+WebResizeObserverBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ResizeObserver", m>>)
 WebResizeObserverEntryBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ResizeObserverEntry", m>>)
 WebResizeObserverSizeBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ResizeObserverSize", m>>)
+WebResponseBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "get type" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_type(s, this)
+    [] m = "get url" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_url(s, this)
+    [] m = "get redirected" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_redirected(s, this)
+    [] m = "get status" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_status(s, this)
+    [] m = "get ok" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_ok(s, this)
+    [] m = "get statusText" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Response_get_statusText(s, this)
+    [] m = "get bodyUsed" -> IF ~WebIs(s, this, "Response") THEN ThrowTypeError(s) ELSE Body_get_bodyUsed(s, this)
+    [] m = "json" -> WebPromise(LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_json(r.s, Val(r).this, Val(r).args))
+    [] m = "text" -> WebPromise(LET r == WebOperation(s, "Response", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Body_text(r.s, Val(r).this, Val(r).args))
+    [] OTHER -> WebStop(<<"Response", m>>)
 WebSVGElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] m = "get onabort" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("abort"))
@@ -12382,6 +13113,8 @@ WebSVGUseElementBuiltin(s, f, m, this, args, nt) ==
 WebSVGViewElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SVGViewElement", m>>)
+WebSanitizerBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"Sanitizer", m>>)
 WebSchedulerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"Scheduler", m>>)
@@ -12398,6 +13131,8 @@ WebScriptProcessorNodeBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onaudioprocess" -> IF ~WebIs(s, this, "ScriptProcessorNode") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("audioprocess"))
     [] m = "set onaudioprocess" -> IF ~WebIs(s, this, "ScriptProcessorNode") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("audioprocess"), Val(r))
     [] OTHER -> WebStop(<<"ScriptProcessorNode", m>>)
+WebScrollTimelineBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ScrollTimeline", m>>)
 WebSecurityPolicyViolationEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "SecurityPolicyViolationEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "SecurityPolicyViolationEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get documentURI" -> IF ~WebIs(s, this, "SecurityPolicyViolationEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "documentURI", Null)
@@ -12521,6 +13256,10 @@ WebSpeechSynthesisUtteranceBuiltin(s, f, m, this, args, nt) ==
 WebSpeechSynthesisVoiceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SpeechSynthesisVoice", m>>)
+WebStaticRangeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"StaticRange", m>>)
+WebStereoPannerNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"StereoPannerNode", m>>)
 WebStorageBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"Storage", m>>)
@@ -12551,6 +13290,8 @@ WebSubmitEventBuiltin(s, f, m, this, args, nt) ==
 WebSubtleCryptoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"SubtleCrypto", m>>)
+WebTaskControllerBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"TaskController", m>>)
 WebTaskPriorityChangeEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TaskPriorityChangeEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TaskPriorityChangeEventInit"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get previousPriority" -> IF ~WebIs(s, this, "TaskPriorityChangeEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "previousPriority", Null)
@@ -12560,6 +13301,14 @@ WebTaskSignalBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onprioritychange" -> IF ~WebIs(s, this, "TaskSignal") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("prioritychange"))
     [] m = "set onprioritychange" -> IF ~WebIs(s, this, "TaskSignal") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("prioritychange"), Val(r))
     [] OTHER -> WebStop(<<"TaskSignal", m>>)
+WebTextDecoderBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"TextDecoder", m>>)
+WebTextDecoderStreamBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"TextDecoderStream", m>>)
+WebTextEncoderBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"TextEncoder", m>>)
+WebTextEncoderStreamBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"TextEncoderStream", m>>)
 WebTextEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"TextEvent", m>>)
@@ -12599,6 +13348,8 @@ WebToggleEventBuiltin(s, f, m, this, args, nt) ==
     [] m = "get newState" -> IF ~WebIs(s, this, "ToggleEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "newState", Null)
     [] m = "get source" -> IF ~WebIs(s, this, "ToggleEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "source", Null)
     [] OTHER -> WebStop(<<"ToggleEvent", m>>)
+WebTouchBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"Touch", m>>)
 WebTouchEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TouchEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TouchEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get altKey" -> IF ~WebIs(s, this, "TouchEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "altKey", Null)
@@ -12612,6 +13363,8 @@ WebTouchListBuiltin(s, f, m, this, args, nt) ==
 WebTrackEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "TrackEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "TrackEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"TrackEvent", m>>)
+WebTransformStreamBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"TransformStream", m>>)
 WebTransformStreamDefaultControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"TransformStreamDefaultController", m>>)
@@ -12624,12 +13377,62 @@ WebTransitionEventBuiltin(s, f, m, this, args, nt) ==
 WebTreeWalkerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"TreeWalker", m>>)
+WebURLBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "URL", args, nt, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URL_new(r.s, Val(r).this, Val(r).args)
+    [] m = "toString" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_href(s, this)
+    [] m = "get href" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_href(s, this)
+    [] m = "set href" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_href(r.s, this, Val(r))
+    [] m = "get origin" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_origin(s, this)
+    [] m = "get protocol" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_protocol(s, this)
+    [] m = "set protocol" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_protocol(r.s, this, Val(r))
+    [] m = "get username" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_username(s, this)
+    [] m = "set username" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_username(r.s, this, Val(r))
+    [] m = "get password" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_password(s, this)
+    [] m = "set password" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_password(r.s, this, Val(r))
+    [] m = "get host" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_host(s, this)
+    [] m = "set host" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_host(r.s, this, Val(r))
+    [] m = "get hostname" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_hostname(s, this)
+    [] m = "set hostname" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_hostname(r.s, this, Val(r))
+    [] m = "get port" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_port(s, this)
+    [] m = "set port" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_port(r.s, this, Val(r))
+    [] m = "get pathname" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_pathname(s, this)
+    [] m = "set pathname" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_pathname(r.s, this, Val(r))
+    [] m = "get search" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_search(s, this)
+    [] m = "set search" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_search(r.s, this, Val(r))
+    [] m = "get searchParams" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_searchParams(s, this)
+    [] m = "get hash" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE URL_get_hash(s, this)
+    [] m = "set hash" -> IF ~WebIs(s, this, "URL") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE URL_set_hash(r.s, this, Val(r))
+    [] m = "toJSON" -> LET r == WebOperation(s, "URL", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE URL_toJSON(r.s, Val(r).this, Val(r).args)
+    [] m = "static parse" -> LET r == WebOperation(s, "URL", TRUE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URL_parse(r.s, Val(r).this, Val(r).args)
+    [] m = "static canParse" -> LET r == WebOperation(s, "URL", TRUE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URL_canParse(r.s, Val(r).this, Val(r).args)
+    [] OTHER -> WebStop(<<"URL", m>>)
+WebURLPatternBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"URLPattern", m>>)
+WebURLSearchParamsBuiltin(s, f, m, this, args, nt) ==
+  CASE m = "constructor" -> LET r == WebConstruct(s, f, "URLSearchParams", args, nt, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "sequence", t |-> [k |-> "sequence", t |-> [k |-> "USVString", isNullEmpty |-> FALSE]]], [k |-> "record", key |-> [k |-> "USVString", isNullEmpty |-> FALSE], t |-> [k |-> "USVString", isNullEmpty |-> FALSE]], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> TRUE, rest |-> FALSE, default |-> Str(<<>>)]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_new(r.s, Val(r).this, Val(r).args)
+    [] m = "get size" -> IF ~WebIs(s, this, "URLSearchParams") THEN ThrowTypeError(s) ELSE URLSearchParams_get_size(s, this)
+    [] m = "append" -> LET r == WebOperation(s, "URLSearchParams", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_append(r.s, Val(r).this, Val(r).args)
+    [] m = "delete" -> LET r == WebOperation(s, "URLSearchParams", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_delete(r.s, Val(r).this, Val(r).args)
+    [] m = "get" -> LET r == WebOperation(s, "URLSearchParams", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_get(r.s, Val(r).this, Val(r).args)
+    [] m = "getAll" -> LET r == WebOperation(s, "URLSearchParams", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_getAll(r.s, Val(r).this, Val(r).args)
+    [] m = "has" -> LET r == WebOperation(s, "URLSearchParams", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_has(r.s, Val(r).this, Val(r).args)
+    [] m = "set" -> LET r == WebOperation(s, "URLSearchParams", FALSE, this, args, <<<<[t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "USVString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_set(r.s, Val(r).this, Val(r).args)
+    [] m = "sort" -> LET r == WebOperation(s, "URLSearchParams", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_sort(r.s, Val(r).this, Val(r).args)
+    [] m = "toString" -> LET r == WebOperation(s, "URLSearchParams", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE URLSearchParams_toString(r.s, Val(r).this, Val(r).args)
+    [] m \in {"entries", "keys", "values", "forEach"} -> WebPairIteration(s, this, "URLSearchParams", m, args)
+    [] OTHER -> WebStop(<<"URLSearchParams", m>>)
 WebUserActivationBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"UserActivation", m>>)
+WebVTTCueBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"VTTCue", m>>)
+WebVTTRegionBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"VTTRegion", m>>)
 WebValidityStateBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ValidityState", m>>)
+WebVideoColorSpaceBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"VideoColorSpace", m>>)
 WebVideoDecoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get ondequeue" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
     [] m = "set ondequeue" -> IF ~WebIs(s, this, "VideoDecoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dequeue"), Val(r))
@@ -12638,6 +13441,8 @@ WebVideoEncoderBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get ondequeue" -> IF ~WebIs(s, this, "VideoEncoder") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("dequeue"))
     [] m = "set ondequeue" -> IF ~WebIs(s, this, "VideoEncoder") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("dequeue"), Val(r))
     [] OTHER -> WebStop(<<"VideoEncoder", m>>)
+WebVideoFrameBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"VideoFrame", m>>)
 WebVideoPlaybackQualityBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"VideoPlaybackQuality", m>>)
@@ -12653,6 +13458,8 @@ WebVideoTrackListBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onremovetrack" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("removetrack"))
     [] m = "set onremovetrack" -> IF ~WebIs(s, this, "VideoTrackList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("removetrack"), Val(r))
     [] OTHER -> WebStop(<<"VideoTrackList", m>>)
+WebViewTimelineBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"ViewTimeline", m>>)
 WebViewTransitionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"ViewTransition", m>>)
@@ -12680,6 +13487,8 @@ WebWakeLockSentinelBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onrelease" -> IF ~WebIs(s, this, "WakeLockSentinel") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("release"))
     [] m = "set onrelease" -> IF ~WebIs(s, this, "WakeLockSentinel") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("release"), Val(r))
     [] OTHER -> WebStop(<<"WakeLockSentinel", m>>)
+WebWaveShaperNodeBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"WaveShaperNode", m>>)
 WebWebGL2RenderingContextBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"WebGL2RenderingContext", m>>)
@@ -12745,12 +13554,16 @@ WebWebSocketBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onmessage" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("message"))
     [] m = "set onmessage" -> IF ~WebIs(s, this, "WebSocket") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("message"), Val(r))
     [] OTHER -> WebStop(<<"WebSocket", m>>)
+WebWebTransportBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"WebTransport", m>>)
 WebWebTransportBidirectionalStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"WebTransportBidirectionalStream", m>>)
 WebWebTransportDatagramDuplexStreamBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"WebTransportDatagramDuplexStream", m>>)
+WebWebTransportErrorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"WebTransportError", m>>)
 WebWheelEventBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "WheelEvent", args, nt, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "WheelEventInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE WebEventNew(r.s, Val(r).this, Val(r).args)
     [] m = "get deltaX" -> IF ~WebIs(s, this, "WheelEvent") THEN ThrowTypeError(s) ELSE WebEventGet(s, this, "deltaX", Null)
@@ -12766,6 +13579,7 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get document" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_document(s, self)
     [] m = "get name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_name(s, self)
     [] m = "set name" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE Window_set_name(r.s, this, Val(r))
+    [] m = "get location" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_location(s, self)
     [] m = "set location" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebPutForwards(s, self, N("location"), N("href"), args)
     [] m = "set navigation" -> WebReplace(s, this, N("navigation"), args)
     [] m = "set locationbar" -> WebReplace(s, this, N("locationbar"), args)
@@ -13005,8 +13819,14 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "get onunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("unload"))
     [] m = "set onunload" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("unload"), Val(r))
     [] m = "set performance" -> WebReplace(s, this, N("performance"), args)
+    [] m = "get origin" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_origin(s, self)
     [] m = "set origin" -> WebReplace(s, this, N("origin"), args)
+    [] m = "get isSecureContext" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_isSecureContext(s, self)
+    [] m = "get crossOriginIsolated" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE Window_get_crossOriginIsolated(s, self)
+    [] m = "fetch" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "RequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetch(r.s, Val(r).this, Val(r).args))
     [] m = "reportError" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "any"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_reportError(r.s, Val(r).this, Val(r).args)
+    [] m = "btoa" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_btoa(r.s, Val(r).this, Val(r).args)
+    [] m = "atob" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_atob(r.s, Val(r).this, Val(r).args)
     [] m = "setTimeout" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "interface", name |-> "TrustedScript"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_setTimeout(r.s, Val(r).this, Val(r).args)
     [] m = "clearTimeout" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_clearTimeout(r.s, Val(r).this, Val(r).args)
     [] m = "setInterval" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "DOMString", isNullEmpty |-> FALSE], [k |-> "callback", isObjectAllowed |-> FALSE], [k |-> "interface", name |-> "TrustedScript"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> TRUE, rest |-> FALSE, default |-> IntV(0)], [t |-> [k |-> "any"], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_setInterval(r.s, Val(r).this, Val(r).args)
@@ -13024,6 +13844,8 @@ WebWorkerBuiltin(s, f, m, this, args, nt) ==
 WebWritableStreamDefaultControllerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"WritableStreamDefaultController", m>>)
+WebWritableStreamDefaultWriterBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"WritableStreamDefaultWriter", m>>)
 WebXMLDocumentBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"XMLDocument", m>>)
@@ -13051,12 +13873,20 @@ WebXMLHttpRequestBuiltin(s, f, m, this, args, nt) ==
 WebXMLHttpRequestUploadBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"XMLHttpRequestUpload", m>>)
+WebXMLSerializerBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"XMLSerializer", m>>)
+WebXPathEvaluatorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"XPathEvaluator", m>>)
 WebXPathExpressionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"XPathExpression", m>>)
 WebXPathResultBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
     [] OTHER -> WebStop(<<"XPathResult", m>>)
+WebXSLTProcessorBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"XSLTProcessor", m>>)
+WebconsoleBuiltin(s, f, m, this, args, nt) ==
+  WebStop(<<"console", m>>)
 WebChain(name) == IF name = "" THEN {} ELSE {name} \cup WebChain(WebParents[name])
 WebIsPlatform(s, v) == IsObject(v) /\ "iface" \in DOMAIN O(s, v).slots
 WebIs(s, v, name) == IsObject(v) /\ "iface" \in DOMAIN O(s, v).slots /\ name \in WebAncestors[O(s, v).slots.iface]
@@ -13086,7 +13916,7 @@ WebConvert(s, v, t) ==
     [] t.k = "float" -> WebConvertFloat(s, v, t)
     [] t.k = "DOMString" -> IF t.isNullEmpty /\ v = Null THEN Ok(s, EmptyStr) ELSE ToStr(s, v)
     [] t.k = "USVString" ->
-         LET r == ToStr(s, v) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Str(ToWellFormed(Val(r).value, 1, <<>>)))
+         LET r == ToStr(s, v) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Str(ToWellFormed(Val(r).value, 0, <<>>)))
     [] t.k = "ByteString" ->
          LET r == ToStr(s, v) IN
          IF IsAbrupt(r) THEN r ELSE IF \E i \in DOMAIN Val(r).value : Val(r).value[i] > 255 THEN ThrowTypeError(r.s) ELSE r
@@ -13199,6 +14029,7 @@ WebUnionHas(t, kinds) == LET ts == WebFlatten(t) IN \E i \in DOMAIN ts : ts[i].k
 WebIsNullable(t) == t.k = "nullable" \/ (t.k = "union" /\ \E i \in DOMAIN t.ts : WebIsNullable(t.ts[i]))
 WebFirst(ts, kinds) == LET found == {i \in DOMAIN ts : ts[i].k \in kinds} IN
   IF found = {} THEN Empty ELSE ts[CHOOSE i \in found : \A j \in found : i <= j]
+WebTagItems(type, r) == IF IsAbrupt(r) THEN r ELSE Ok(r.s, [type |-> type, items |-> Val(r)])
 WebConvertUnion(s, v, t) ==
   LET ts == WebFlatten(t)
       Pick(kinds) == WebFirst(ts, kinds)
@@ -13216,9 +14047,10 @@ WebConvertUnion(s, v, t) ==
             LET lists == {"sequence", "FrozenArray"}
                 method == IF HasKind(lists) THEN GetMethod(s, v, SymIterator) ELSE Ok(s, Undefined)
             IN IF IsAbrupt(method) THEN method
-               ELSE IF Val(method) # Undefined THEN WebConvertSequence(method.s, v, Val(method), Pick(lists).t)
-               ELSE IF HasKind({"dictionary", "record", "callbackInterface"})
-               THEN WebConvert(method.s, v, Pick({"dictionary", "record", "callbackInterface"}))
+               ELSE IF Val(method) # Undefined THEN WebTagItems("sequence", WebConvertSequence(method.s, v, Val(method), Pick(lists).t))
+               ELSE IF HasKind({"record"}) THEN WebTagItems("record", Convert({"record"}))
+               ELSE IF HasKind({"dictionary", "callbackInterface"})
+               THEN WebConvert(method.s, v, Pick({"dictionary", "callbackInterface"}))
                ELSE WebConvertPrimitive(method.s, v, ts)
        [] OTHER -> WebConvertPrimitive(s, v, ts)
 WebConvertPrimitive(s, v, ts) ==
@@ -13505,6 +14337,429 @@ WebSame(s, this, key, name, slots) ==
   LET same == O(s, this).slots
       made == WebAlloc(s, name, slots)
   IN IF key \in DOMAIN same THEN Ok(s, same[key]) ELSE Ok(SetSlots(made.s, this, key :> made.v), made.v)
+WebFind(units, set, i) ==
+  IF i > Len(units) THEN i ELSE IF units[i] \in set THEN i ELSE WebFind(units, set, i + 1)
+WebAll(units, set) == \A i \in DOMAIN units : units[i] \in set
+WebFrom(units, i) == SubSeq(units, i, Len(units))
+WebSplitOn(units, separator) ==
+  LET end == WebFind(units, {separator}, 1) IN
+  IF end > Len(units) THEN <<units>> ELSE <<SubSeq(units, 1, end - 1)>> \o WebSplitOn(WebFrom(units, end + 1), separator)
+WebUtf8Encode(units) ==
+  IF \A i \in DOMAIN units : units[i] < 128 THEN units
+  ELSE LET points == StringToCodePoints(units, 0, <<>>) IN ConcatMap(points, UTF8Encode)
+WebUtf8Need(byte) ==
+  CASE byte \in 194..223 -> 1 [] byte \in 224..239 -> 2 [] byte \in 240..244 -> 3 [] OTHER -> 0
+WebUtf8Range(byte) ==
+  CASE byte = 224 -> 160..191 [] byte = 237 -> 128..159 [] byte = 240 -> 144..191 [] byte = 244 -> 128..143 [] OTHER -> 128..191
+WebUtf8Taken(bytes, i, count, need) ==
+  IF count = need \/ i + count + 1 > Len(bytes) THEN count
+  ELSE IF bytes[i + count + 1] \notin (IF count = 0 THEN WebUtf8Range(bytes[i]) ELSE 128..191) THEN count
+  ELSE WebUtf8Taken(bytes, i, count + 1, need)
+WebUtf8From(bytes, i, points) ==
+  IF i > Len(bytes) THEN points
+  ELSE IF bytes[i] < 128 THEN WebUtf8From(bytes, i + 1, Append(points, bytes[i]))
+  ELSE LET need == WebUtf8Need(bytes[i])
+           taken == WebUtf8Taken(bytes, i, 0, need)
+           point == IF need = 0 \/ taken < need THEN 65533 ELSE UTF8Decode(bytes[i], SubSeq(bytes, i + 1, i + need))
+       IN WebUtf8From(bytes, i + taken + 1, Append(points, point))
+WebUtf8Decode(bytes) ==
+  IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE CodePointsToUnits(WebUtf8From(bytes, 1, <<>>))
+WebPercentEncode(units, set) ==
+  IF \A i \in DOMAIN units : units[i] < 127 /\ units[i] \notin set THEN units
+  ELSE LET bytes == WebUtf8Encode(units)
+           Escape1(byte) == IF byte > 126 \/ byte \in set THEN <<37, HexDigit(byte \div 16), HexDigit(byte % 16)>> ELSE <<byte>>
+       IN ConcatMap(bytes, Escape1)
+WebPercentDecodeFrom(bytes, i, decoded) ==
+  LET end == WebFind(bytes, {37}, i) IN
+  IF end > Len(bytes) THEN decoded \o WebFrom(bytes, i)
+  ELSE LET byte == ParseHexOctet(bytes, end + 1) IN
+       IF byte < 0 THEN WebPercentDecodeFrom(bytes, end + 1, decoded \o SubSeq(bytes, i, end))
+       ELSE WebPercentDecodeFrom(bytes, end + 3, decoded \o SubSeq(bytes, i, end - 1) \o <<byte>>)
+WebPercentDecode(units) ==
+  IF WebFind(units, {37}, 1) > Len(units) THEN WebUtf8Encode(units) ELSE WebPercentDecodeFrom(WebUtf8Encode(units), 1, <<>>)
+WebParseHost(units, isOpaque) ==
+  IF units # <<>> /\ units[1] = 91 THEN
+    IF units[Len(units)] # 93 THEN Absent
+    ELSE LET address == WebParseIpv6(SubSeq(units, 2, Len(units) - 1)) IN
+         IF address = Absent THEN Absent ELSE <<91>> \o WebWriteIpv6(address) \o <<93>>
+  ELSE IF isOpaque THEN IF \E i \in DOMAIN units : units[i] \in WebForbiddenHost THEN Absent ELSE WebPercentEncode(units, WebControlSet)
+  ELSE LET domain == WebDomainToAscii(WebUtf8Decode(WebPercentDecode(units))) IN
+       IF domain = Absent THEN Absent ELSE IF WebEndsInNumber(domain) THEN WebParseIpv4(domain) ELSE domain
+WebDomainToAscii(domain) ==
+  IF \E i \in DOMAIN domain : domain[i] > 127 THEN WebStopWhere("a domain outside ASCII")
+  ELSE IF domain = <<>> \/ \E i \in DOMAIN domain : domain[i] \in WebForbiddenDomain THEN Absent ELSE WebLower(domain)
+WebDomainParts(domain) ==
+  LET parts == WebSplitOn(domain, 46) IN IF Len(parts) > 1 /\ parts[Len(parts)] = <<>> THEN SubSeq(parts, 1, Len(parts) - 1) ELSE parts
+WebEndsInNumber(domain) ==
+  LET parts == WebDomainParts(domain)
+      last == parts[Len(parts)]
+  IN last # <<>> /\ (WebAll(last, WebAsciiDigits) \/ WebIpv4Digits(last).isValid)
+WebIpv4Digits(part) ==
+  LET isHex == Len(part) >= 2 /\ part[1] = 48 /\ part[2] \in {88, 120}
+      isOctal == ~isHex /\ Len(part) >= 2 /\ part[1] = 48
+      radix == IF isHex THEN 16 ELSE IF isOctal THEN 8 ELSE 10
+      digits == IF isHex THEN WebFrom(part, 3) ELSE IF isOctal THEN WebFrom(part, 2) ELSE part
+  IN [isValid |-> part # <<>> /\ \A i \in DOMAIN digits : NumDigitValue(digits[i]) < radix, radix |-> radix, digits |-> digits]
+WebIpv4Number(digits, radix, i, octets) ==
+  IF i > Len(digits) \/ octets = Absent THEN octets
+  ELSE LET low == octets[4] * radix + NumDigitValue(digits[i])
+           third == octets[3] * radix + low \div 256
+           second == octets[2] * radix + third \div 256
+           first == octets[1] * radix + second \div 256
+       IN WebIpv4Number(digits, radix, i + 1, IF first > 255 THEN Absent ELSE <<first, second % 256, third % 256, low % 256>>)
+WebParseIpv4(domain) ==
+  LET parts == [i \in DOMAIN WebDomainParts(domain) |-> WebIpv4Digits(WebDomainParts(domain)[i])]
+      count == Len(parts)
+  IN IF count > 4 \/ \E i \in DOMAIN parts : ~parts[i].isValid THEN Absent
+     ELSE LET numbers == [i \in DOMAIN parts |-> WebIpv4Number(parts[i].digits, parts[i].radix, 1, <<0, 0, 0, 0>>)] IN
+          IF \E i \in DOMAIN numbers : numbers[i] = Absent \/ \E j \in 1..(IF i = count THEN count - 1 ELSE 3) : numbers[i][j] # 0
+          THEN Absent
+          ELSE LET octets == [i \in 1..4 |-> IF i < count THEN numbers[i][4] ELSE numbers[count][i]]
+               IN JoinUnits([i \in 1..4 |-> WebWriteInteger(octets[i])], <<46>>)
+WebWriteInteger(n) == NumToString(NumFromInt(n))
+WebParseIpv6(units) ==
+  IF units # <<>> /\ units[1] = 58 THEN
+    IF Len(units) < 2 \/ units[2] # 58 THEN Absent ELSE WebIpv6Pieces(units, 3, <<>>, 0)
+  ELSE WebIpv6Pieces(units, 1, <<>>, -1)
+WebIpv6Pieces(units, i, pieces, compress) ==
+  IF i > Len(units) THEN
+    IF compress >= 0 THEN SubSeq(pieces, 1, compress) \o Repeat(0, 8 - Len(pieces)) \o WebFrom(pieces, compress + 1)
+    ELSE IF Len(pieces) = 8 THEN pieces ELSE Absent
+  ELSE IF Len(pieces) = 8 THEN Absent
+  ELSE IF units[i] = 58 THEN IF compress >= 0 THEN Absent ELSE WebIpv6Pieces(units, i + 1, pieces, Len(pieces))
+  ELSE LET end == CHOOSE e \in i..(i + 4) : /\ \A j \in i..(e - 1) : j <= Len(units) /\ units[j] \in WebHexDigits
+                                            /\ e = i + 4 \/ e > Len(units) \/ units[e] \notin WebHexDigits
+           piece == WebHexValue(SubSeq(units, i, end - 1), 1, 0)
+       IN CASE end > Len(units) -> WebIpv6Pieces(units, end, Append(pieces, piece), compress)
+            [] units[end] = 46 ->
+                 LET octets == IF end = i \/ Len(pieces) > 6 THEN Absent ELSE WebIpv6Octets(WebSplitOn(WebFrom(units, i), 46)) IN
+                 IF octets = Absent THEN Absent
+                 ELSE WebIpv6Pieces(units, Len(units) + 1, pieces \o <<octets[1] * 256 + octets[2], octets[3] * 256 + octets[4]>>, compress)
+            [] units[end] = 58 /\ end < Len(units) -> WebIpv6Pieces(units, end + 1, Append(pieces, piece), compress)
+            [] OTHER -> Absent
+WebHexValue(digits, i, value) == IF i > Len(digits) THEN value ELSE WebHexValue(digits, i + 1, value * 16 + NumDigitValue(digits[i]))
+WebDecimalValue(digits, i, value) == IF i > Len(digits) THEN value ELSE WebDecimalValue(digits, i + 1, value * 10 + digits[i] - 48)
+WebIpv6Octets(parts) ==
+  IF Len(parts) # 4 \/ \E i \in DOMAIN parts : \/ Len(parts[i]) \notin 1..3 \/ ~WebAll(parts[i], WebAsciiDigits)
+                                               \/ (Len(parts[i]) > 1 /\ parts[i][1] = 48) \/ WebDecimalValue(parts[i], 1, 0) > 255
+  THEN Absent ELSE [i \in 1..4 |-> WebDecimalValue(parts[i], 1, 0)]
+WebIpv6Run(pieces, i) == IF i > 8 THEN 0 ELSE IF pieces[i] # 0 THEN 0 ELSE 1 + WebIpv6Run(pieces, i + 1)
+WebWriteIpv6(pieces) ==
+  LET runs == [i \in 1..8 |-> WebIpv6Run(pieces, i)]
+      longest == CHOOSE i \in 1..8 : \A j \in 1..8 : runs[j] < runs[i] \/ (runs[j] = runs[i] /\ i <= j)
+      Write(low, high) == JoinUnits([i \in 1..(high - low + 1) |-> WebWriteHex(pieces[low + i - 1])], <<58>>)
+  IN IF runs[longest] < 2 THEN Write(1, 8)
+     ELSE (IF longest = 1 THEN <<>> ELSE Write(1, longest - 1)) \o <<58, 58>> \o
+          (IF longest + runs[longest] > 8 THEN <<>> ELSE Write(longest + runs[longest], 8))
+WebWriteHex(n) == IF n < 16 THEN <<HexDigits[n + 1]>> ELSE WebWriteHex(n \div 16) \o <<HexDigits[(n % 16) + 1]>>
+WebIsSpecial(url) == url.scheme \in WebSpecialSchemes
+WebDefaultPort(scheme) ==
+  CASE scheme \in {N("http"), N("ws")} -> N("80") [] scheme \in {N("https"), N("wss")} -> N("443") [] scheme = N("ftp") -> N("21")
+    [] OTHER -> <<>>
+WebHasCredentials(url) == url.username # <<>> \/ url.password # <<>>
+WebHasNoPort(url) == url.host = Empty \/ url.host = <<>> \/ url.scheme = N("file")
+WebIsDriveLetter(units) == Len(units) = 2 /\ units[1] \in WebAsciiAlpha /\ units[2] \in {58, 124}
+WebStartsWithDriveLetter(units, i) ==
+  /\ i + 1 <= Len(units) /\ WebIsDriveLetter(SubSeq(units, i, i + 1))
+  /\ i + 1 = Len(units) \/ units[i + 2] \in {47, 92, 63, 35}
+WebShorten(url) ==
+  IF url.path = <<>> \/ (url.scheme = N("file") /\ Len(url.path) = 1 /\ WebIsDriveLetter(url.path[1]) /\ url.path[1][2] = 58) THEN url
+  ELSE [url EXCEPT !.path = SubSeq(@, 1, Len(@) - 1)]
+WebUrlUnit(p, i) == IF i > Len(p.units) THEN -1 ELSE p.units[i]
+WebUrlDone(url) == [ok |-> TRUE, url |-> url]
+WebUrlFail(url) == [ok |-> FALSE, url |-> url]
+WebUrlTrim(units) ==
+  LET kept == {i \in DOMAIN units : units[i] > 32} IN
+  IF kept = {} THEN <<>>
+  ELSE SubSeq(units, CHOOSE i \in kept : \A j \in kept : i <= j, CHOOSE i \in kept : \A j \in kept : i >= j)
+WebParseUrl(units, base) ==
+  LET text == WebUrlStrip(IF units # <<>> /\ (units[1] <= 32 \/ units[Len(units)] <= 32) THEN WebUrlTrim(units) ELSE units)
+  IN WebSchemeStart([units |-> text, base |-> base, override |-> "none"], WebNoUrl)
+WebReparseUrl(units, url, override) ==
+  LET p == [units |-> WebUrlStrip(units), base |-> Empty, override |-> override] IN
+  CASE override = "scheme" -> WebSchemeStart(p, url)
+    [] override \in {"host", "hostname"} -> WebHostState(p, url, 1)
+    [] override = "port" -> WebPortState(p, url, 1)
+    [] override = "path" -> WebPathStart(p, url, 1)
+    [] override = "query" -> WebQueryState(p, url, 1)
+    [] override = "fragment" -> WebFragmentState(p, url, 1)
+WebUrlIsOverridden(p) == p.override # "none"
+WebUrlEnds(p, url) ==
+  {47} \cup (IF WebUrlIsOverridden(p) /\ p.override = "path" THEN {} ELSE {63, 35}) \cup (IF WebIsSpecial(url) THEN {92} ELSE {})
+WebSchemeEnd(units, i) ==
+  IF i > Len(units) THEN i
+  ELSE IF units[i] \in WebAsciiAlpha \/ units[i] \in WebAsciiDigits \/ units[i] \in {43, 45, 46} THEN WebSchemeEnd(units, i + 1) ELSE i
+WebSchemeStart(p, url) ==
+  LET end == IF WebUrlUnit(p, 1) \in WebAsciiAlpha THEN WebSchemeEnd(p.units, 2) ELSE 0
+      scheme == WebLower(SubSeq(p.units, 1, end - 1))
+      isKept == \/ WebIsSpecial(url) # (scheme \in WebSpecialSchemes)
+                \/ (scheme = N("file") /\ (WebHasCredentials(url) \/ url.port # Empty))
+                \/ (url.scheme = N("file") /\ url.host = <<>>)
+      next == [url EXCEPT !.scheme = scheme]
+  IN CASE end = 0 \/ WebUrlUnit(p, end) # 58 -> IF WebUrlIsOverridden(p) THEN WebUrlFail(url) ELSE WebNoScheme(p, url)
+       [] WebUrlIsOverridden(p) ->
+            WebUrlDone(IF isKept THEN url ELSE IF next.port = WebDefaultPort(scheme) THEN [next EXCEPT !.port = Empty] ELSE next)
+       [] scheme = N("file") -> WebFileState(p, next, end + 1)
+       [] WebIsSpecial(next) ->
+            IF p.base # Empty /\ p.base.scheme = scheme /\ ~(WebUrlUnit(p, end + 1) = 47 /\ WebUrlUnit(p, end + 2) = 47)
+            THEN WebRelativeState(p, next, end + 1)
+            ELSE WebAuthorityState(p, next, WebSlashesEnd(p.units, end + 1))
+       [] WebUrlUnit(p, end + 1) = 47 ->
+            IF WebUrlUnit(p, end + 2) = 47 THEN WebAuthorityState(p, next, end + 3) ELSE WebPathState(p, next, end + 1)
+       [] OTHER -> WebOpaqueState(p, [next EXCEPT !.path = <<>>, !.isOpaque = TRUE], end + 1)
+WebSlashesEnd(units, i) == IF i <= Len(units) /\ units[i] \in {47, 92} THEN WebSlashesEnd(units, i + 1) ELSE i
+WebNoScheme(p, url) ==
+  CASE p.base = Empty -> WebUrlFail(url)
+    [] p.base.isOpaque ->
+         IF WebUrlUnit(p, 1) # 35 THEN WebUrlFail(url) ELSE WebFragmentState(p, [p.base EXCEPT !.fragment = <<>>], 2)
+    [] p.base.scheme = N("file") -> WebFileState(p, url, 1)
+    [] OTHER -> WebRelativeState(p, url, 1)
+WebRelativeState(p, url, i) ==
+  LET c == WebUrlUnit(p, i)
+      next == [url EXCEPT !.scheme = p.base.scheme]
+      IsSlash(unit) == unit = 47 \/ (WebIsSpecial(next) /\ unit = 92)
+      based == [next EXCEPT !.username = p.base.username, !.password = p.base.password, !.host = p.base.host, !.port = p.base.port]
+      whole == [based EXCEPT !.path = p.base.path, !.query = p.base.query]
+  IN CASE IsSlash(c) /\ IsSlash(WebUrlUnit(p, i + 1)) ->
+            WebAuthorityState(p, next, IF WebIsSpecial(next) THEN WebSlashesEnd(p.units, i + 2) ELSE i + 2)
+       [] IsSlash(c) -> WebPathState(p, based, i + 1)
+       [] c = 63 -> WebQueryState(p, [whole EXCEPT !.query = <<>>], i + 1)
+       [] c = 35 -> WebFragmentState(p, [whole EXCEPT !.fragment = <<>>], i + 1)
+       [] c = -1 -> WebUrlDone(whole)
+       [] OTHER -> WebPathState(p, WebShorten([whole EXCEPT !.query = Empty]), i)
+WebAuthorityState(p, url, i) ==
+  LET end == WebFind(p.units, WebUrlEnds(p, url), i)
+      signs == {j \in i..(end - 1) : p.units[j] = 64}
+      sign == CHOOSE j \in signs : \A k \in signs : j >= k
+      userinfo == SubSeq(p.units, i, sign - 1)
+      colon == WebFind(userinfo, {58}, 1)
+  IN IF signs = {} THEN WebHostState(p, url, i)
+     ELSE IF sign + 1 = end THEN WebUrlFail(url)
+     ELSE WebHostState(p, [url EXCEPT !.username = WebPercentEncode(SubSeq(userinfo, 1, colon - 1), WebUserinfoSet),
+                                      !.password = WebPercentEncode(WebFrom(userinfo, colon + 1), WebUserinfoSet)], sign + 1)
+WebHostEnd(units, ends, i, isInside) ==
+  CASE i > Len(units) -> i
+    [] units[i] \in ends \/ (units[i] = 58 /\ ~isInside) -> i
+    [] OTHER -> WebHostEnd(units, ends, i + 1, units[i] = 91 \/ (isInside /\ units[i] # 93))
+WebHostState(p, url, i) ==
+  LET end == WebHostEnd(p.units, WebUrlEnds(p, url), i, FALSE)
+      buffer == SubSeq(p.units, i, end - 1)
+      isPort == WebUrlUnit(p, end) = 58
+      host == WebParseHost(buffer, ~WebIsSpecial(url))
+      next == [url EXCEPT !.host = host]
+  IN CASE WebUrlIsOverridden(p) /\ url.scheme = N("file") -> WebFileHostState(p, url, i)
+       [] isPort /\ (buffer = <<>> \/ p.override = "hostname") -> WebUrlFail(url)
+       [] ~isPort /\ buffer = <<>> /\ (WebIsSpecial(url) \/ (WebUrlIsOverridden(p) /\ (WebHasCredentials(url) \/ url.port # Empty))) ->
+            WebUrlFail(url)
+       [] host = Absent -> WebUrlFail(url)
+       [] isPort -> WebPortState(p, next, end + 1)
+       [] WebUrlIsOverridden(p) -> WebUrlDone(next)
+       [] OTHER -> WebPathStart(p, next, end)
+WebDigitsEnd(units, i) == IF i <= Len(units) /\ units[i] \in WebAsciiDigits THEN WebDigitsEnd(units, i + 1) ELSE i
+WebZeroesEnd(units, i, end) == IF i < end - 1 /\ units[i] = 48 THEN WebZeroesEnd(units, i + 1, end) ELSE i
+WebPortState(p, url, i) ==
+  LET end == WebDigitsEnd(p.units, i)
+      port == SubSeq(p.units, WebZeroesEnd(p.units, i, end), end - 1)
+      isTooBig == Len(port) > 5 \/ WebDecimalValue(port, 1, 0) > 65535
+      next == [url EXCEPT !.port = IF port = WebDefaultPort(url.scheme) THEN Empty ELSE port]
+  IN IF end <= Len(p.units) /\ p.units[end] \notin WebUrlEnds(p, url) /\ ~WebUrlIsOverridden(p) THEN WebUrlFail(url)
+     ELSE IF end = i THEN IF WebUrlIsOverridden(p) THEN WebUrlFail(url) ELSE WebPathStart(p, url, end)
+     ELSE IF isTooBig THEN WebUrlFail(url)
+     ELSE IF WebUrlIsOverridden(p) THEN WebUrlDone(next) ELSE WebPathStart(p, next, end)
+WebIsFileBase(p) == p.base # Empty /\ p.base.scheme = N("file")
+WebFileState(p, url, i) ==
+  LET c == WebUrlUnit(p, i)
+      next == [url EXCEPT !.scheme = N("file"), !.host = <<>>]
+      based == [next EXCEPT !.host = p.base.host, !.path = p.base.path, !.query = p.base.query]
+  IN CASE c \in {47, 92} -> WebFileSlashState(p, next, i + 1)
+       [] ~WebIsFileBase(p) -> WebPathState(p, next, i)
+       [] c = 63 -> WebQueryState(p, [based EXCEPT !.query = <<>>], i + 1)
+       [] c = 35 -> WebFragmentState(p, [based EXCEPT !.fragment = <<>>], i + 1)
+       [] c = -1 -> WebUrlDone(based)
+       [] WebStartsWithDriveLetter(p.units, i) -> WebPathState(p, [based EXCEPT !.query = Empty, !.path = <<>>], i)
+       [] OTHER -> WebPathState(p, WebShorten([based EXCEPT !.query = Empty]), i)
+WebFileSlashState(p, url, i) ==
+  LET drive == IF p.base.path # <<>> THEN p.base.path[1] ELSE <<>>
+      hosted == [url EXCEPT !.host = p.base.host]
+  IN CASE WebUrlUnit(p, i) \in {47, 92} -> WebFileHostState(p, url, i + 1)
+       [] ~WebIsFileBase(p) -> WebPathState(p, url, i)
+       [] ~WebStartsWithDriveLetter(p.units, i) /\ WebIsDriveLetter(drive) /\ drive[2] = 58 ->
+            WebPathState(p, [hosted EXCEPT !.path = Append(@, drive)], i)
+       [] OTHER -> WebPathState(p, hosted, i)
+WebFileHostState(p, url, i) ==
+  LET end == WebFind(p.units, {47, 92, 63, 35}, i)
+      buffer == SubSeq(p.units, i, end - 1)
+      host == IF buffer = <<>> THEN <<>> ELSE WebParseHost(buffer, ~WebIsSpecial(url))
+      next == [url EXCEPT !.host = IF host = N("localhost") THEN <<>> ELSE host]
+  IN CASE ~WebUrlIsOverridden(p) /\ WebIsDriveLetter(buffer) -> WebPathState(p, url, i)
+       [] host = Absent -> WebUrlFail(url)
+       [] WebUrlIsOverridden(p) -> WebUrlDone(next)
+       [] OTHER -> WebPathStart(p, next, end)
+WebPathStart(p, url, i) ==
+  LET c == WebUrlUnit(p, i) IN
+  CASE WebIsSpecial(url) -> WebPathState(p, url, IF c \in {47, 92} THEN i + 1 ELSE i)
+    [] ~WebUrlIsOverridden(p) /\ c = 63 -> WebQueryState(p, [url EXCEPT !.query = <<>>], i + 1)
+    [] ~WebUrlIsOverridden(p) /\ c = 35 -> WebFragmentState(p, [url EXCEPT !.fragment = <<>>], i + 1)
+    [] c # -1 -> WebPathState(p, url, IF c = 47 THEN i + 1 ELSE i)
+    [] WebUrlIsOverridden(p) /\ url.host = Empty -> WebUrlDone([url EXCEPT !.path = Append(@, <<>>)])
+    [] OTHER -> WebUrlDone(url)
+WebPathState(p, url, i) ==
+  LET end == WebFind(p.units, WebUrlEnds(p, url), i)
+      c == WebUrlUnit(p, end)
+      isSlash == c = 47 \/ (WebIsSpecial(url) /\ c = 92)
+      segment == WebPercentEncode(SubSeq(p.units, i, end - 1), WebPathSet)
+      dots == IF Len(segment) > 6 THEN <<>> ELSE WebLower(segment)
+      drive == IF url.scheme = N("file") /\ url.path = <<>> /\ WebIsDriveLetter(segment) THEN <<segment[1], 58>> ELSE segment
+      Add(to, added) == [to EXCEPT !.path = Append(@, added)]
+      next == CASE dots \in WebDoubleDots -> IF isSlash THEN WebShorten(url) ELSE Add(WebShorten(url), <<>>)
+                [] dots \in WebSingleDots -> IF isSlash THEN url ELSE Add(url, <<>>)
+                [] OTHER -> Add(url, drive)
+  IN CASE isSlash -> WebPathState(p, next, end + 1)
+       [] c = 63 -> WebQueryState(p, [next EXCEPT !.query = <<>>], end + 1)
+       [] c = 35 -> WebFragmentState(p, [next EXCEPT !.fragment = <<>>], end + 1)
+       [] OTHER -> WebUrlDone(next)
+WebOpaqueState(p, url, i) ==
+  LET end == WebFind(p.units, {63, 35}, i)
+      text == SubSeq(p.units, i, end - 1)
+      isSpaced == end <= Len(p.units) /\ text # <<>> /\ text[Len(text)] = 32
+      path == WebPercentEncode(IF isSpaced THEN SubSeq(text, 1, Len(text) - 1) ELSE text, WebControlSet) \o (IF isSpaced THEN N("%20") ELSE <<>>)
+      next == [url EXCEPT !.path = path]
+  IN CASE WebUrlUnit(p, end) = 63 -> WebQueryState(p, [next EXCEPT !.query = <<>>], end + 1)
+       [] WebUrlUnit(p, end) = 35 -> WebFragmentState(p, [next EXCEPT !.fragment = <<>>], end + 1)
+       [] OTHER -> WebUrlDone(next)
+WebQueryState(p, url, i) ==
+  LET end == IF WebUrlIsOverridden(p) THEN Len(p.units) + 1 ELSE WebFind(p.units, {35}, i)
+      query == WebPercentEncode(SubSeq(p.units, i, end - 1), IF WebIsSpecial(url) THEN WebSpecialQuerySet ELSE WebQuerySet)
+      next == [url EXCEPT !.query = @ \o query]
+  IN IF end > Len(p.units) THEN WebUrlDone(next) ELSE WebFragmentState(p, [next EXCEPT !.fragment = <<>>], end + 1)
+WebFragmentState(p, url, i) ==
+  WebUrlDone([url EXCEPT !.fragment = @ \o WebPercentEncode(WebFrom(p.units, i), WebFragmentSet)])
+WebWriteHost(url) == IF url.host = Empty THEN <<>> ELSE IF url.port = Empty THEN url.host ELSE url.host \o <<58>> \o url.port
+WebWriteUrlWithout(url) ==
+  url.scheme \o <<58>> \o
+  (IF url.host = Empty THEN IF ~url.isOpaque /\ Len(url.path) > 1 /\ url.path[1] = <<>> THEN N("/.") ELSE <<>>
+   ELSE N("//") \o (IF ~WebHasCredentials(url) THEN <<>>
+                    ELSE url.username \o (IF url.password = <<>> THEN <<>> ELSE <<58>> \o url.password) \o <<64>>) \o WebWriteHost(url)) \o
+  WebWritePath(url) \o (IF url.query = Empty THEN <<>> ELSE <<63>> \o url.query)
+WebWriteUrl(url) == WebWriteUrlWithout(url) \o (IF url.fragment = Empty THEN <<>> ELSE <<35>> \o url.fragment)
+WebUrlOrigin(url) ==
+  CASE url.scheme = N("blob") ->
+         LET inner == WebParseUrl(WebWritePath(url), Empty) IN
+         IF inner.ok /\ inner.url.scheme \in {N("http"), N("https")} THEN WebUrlOrigin(inner.url) ELSE <<>>
+    [] WebIsSpecial(url) /\ url.scheme # N("file") -> url.scheme \o N("://") \o WebWriteHost(url)
+    [] OTHER -> <<>>
+WebWriteOrigin(url) == LET origin == WebUrlOrigin(url) IN IF origin = <<>> THEN N("null") ELSE origin
+WebFormDecode(units) ==
+  LET spaced == [i \in DOMAIN units |-> IF units[i] = 43 THEN 32 ELSE units[i]] IN WebUtf8Decode(WebPercentDecode(spaced))
+WebParseForm(units) ==
+  LET HasText(part) == part # <<>>
+      parts == SelectSeq(WebSplitOn(units, 38), HasText)
+      Pair(part) == LET end == WebFind(part, {61}, 1) IN <<WebFormDecode(SubSeq(part, 1, end - 1)), WebFormDecode(WebFrom(part, end + 1))>>
+  IN [i \in DOMAIN parts |-> Pair(parts[i])]
+WebFormEncode(units) ==
+  LET encoded == WebPercentEncode(units, WebFormSet \ {32}) IN [i \in DOMAIN encoded |-> IF encoded[i] = 32 THEN 43 ELSE encoded[i]]
+WebWriteForm(pairs) == JoinUnits([i \in DOMAIN pairs |-> WebFormEncode(pairs[i][1]) \o <<61>> \o WebFormEncode(pairs[i][2])], <<38>>)
+WebApiParseUrl(a) ==
+  LET base == IF a[2] = Absent THEN Empty ELSE WebParseUrl(a[2].value, Empty) IN
+  IF a[2] = Absent THEN WebParseUrl(a[1].value, Empty)
+  ELSE IF ~base.ok THEN base ELSE WebParseUrl(a[1].value, base.url)
+WebQueryPairs(url) == IF url.query = Empty THEN <<>> ELSE WebParseForm(url.query)
+WebInitUrl(s, this, url) ==
+  LET params == WebAlloc(s, "URLSearchParams", [pairs |-> WebQueryPairs(url), owner |-> this])
+  IN SetSlots(params.s, this, [url |-> url, params |-> params.v])
+URL_new(s, this, a) ==
+  LET parsed == WebApiParseUrl(a) IN IF ~parsed.ok THEN ThrowTypeError(s) ELSE Ok(WebInitUrl(s, this, parsed.url), this)
+URL_parse(s, this, a) ==
+  LET parsed == WebApiParseUrl(a) IN
+  IF ~parsed.ok THEN Ok(s, Null) ELSE LET made == WebAlloc(s, "URL", <<>>) IN Ok(WebInitUrl(made.s, made.v, parsed.url), made.v)
+URL_canParse(s, this, a) == Ok(s, Bool(WebApiParseUrl(a).ok))
+WebUrlOf(s, this) == O(s, this).slots.url
+WebWritePrefixed(prefix, units) == IF units = Empty \/ units = <<>> THEN <<>> ELSE <<prefix>> \o units
+WebDropPrefix(units, prefix) == IF units # <<>> /\ units[1] = prefix THEN Tail(units) ELSE units
+URL_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebUrlOf(s, this))))
+URL_toJSON(s, this, a) == URL_get_href(s, this)
+URL_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebUrlOf(s, this))))
+URL_get_protocol(s, this) == Ok(s, Str(WebUrlOf(s, this).scheme \o <<58>>))
+URL_get_username(s, this) == Ok(s, Str(WebUrlOf(s, this).username))
+URL_get_password(s, this) == Ok(s, Str(WebUrlOf(s, this).password))
+URL_get_host(s, this) == Ok(s, Str(WebWriteHost(WebUrlOf(s, this))))
+URL_get_hostname(s, this) == Ok(s, Str(WebUrlPart(WebUrlOf(s, this).host)))
+URL_get_port(s, this) == Ok(s, Str(WebUrlPart(WebUrlOf(s, this).port)))
+URL_get_pathname(s, this) == Ok(s, Str(WebWritePath(WebUrlOf(s, this))))
+URL_get_search(s, this) == Ok(s, Str(WebWritePrefixed(63, WebUrlOf(s, this).query)))
+URL_get_searchParams(s, this) == Ok(s, O(s, this).slots.params)
+URL_get_hash(s, this) == Ok(s, Str(WebWritePrefixed(35, WebUrlOf(s, this).fragment)))
+WebUrlPart(units) == IF units = Empty THEN <<>> ELSE units
+WebSetUrlPart(url, part, units) ==
+  CASE part = "protocol" -> WebReparseUrl(units \o <<58>>, url, "scheme").url
+    [] part = "username" -> IF WebHasNoPort(url) THEN url ELSE [url EXCEPT !.username = WebPercentEncode(units, WebUserinfoSet)]
+    [] part = "password" -> IF WebHasNoPort(url) THEN url ELSE [url EXCEPT !.password = WebPercentEncode(units, WebUserinfoSet)]
+    [] part \in {"host", "hostname"} -> IF url.isOpaque THEN url ELSE WebReparseUrl(units, url, part).url
+    [] part = "port" ->
+         IF WebHasNoPort(url) THEN url ELSE IF units = <<>> THEN [url EXCEPT !.port = Empty] ELSE WebReparseUrl(units, url, "port").url
+    [] part = "pathname" -> IF url.isOpaque THEN url ELSE WebReparseUrl(units, [url EXCEPT !.path = <<>>], "path").url
+    [] part = "search" ->
+         IF units = <<>> THEN [url EXCEPT !.query = Empty]
+         ELSE WebReparseUrl(WebDropPrefix(units, 63), [url EXCEPT !.query = <<>>], "query").url
+    [] part = "hash" ->
+         IF units = <<>> THEN [url EXCEPT !.fragment = Empty]
+         ELSE WebReparseUrl(WebDropPrefix(units, 35), [url EXCEPT !.fragment = <<>>], "fragment").url
+WebSetUrlSlot(s, this, part, v) == Ok(SetSlots(s, this, [url |-> WebSetUrlPart(WebUrlOf(s, this), part, v.value)]), Undefined)
+URL_set_href(s, this, v) ==
+  LET parsed == WebParseUrl(v.value, Empty) IN
+  IF ~parsed.ok THEN ThrowTypeError(s)
+  ELSE Ok(SetSlots(SetSlots(s, this, [url |-> parsed.url]), O(s, this).slots.params, [pairs |-> WebQueryPairs(parsed.url)]), Undefined)
+URL_set_protocol(s, this, v) == WebSetUrlSlot(s, this, "protocol", v)
+URL_set_username(s, this, v) == WebSetUrlSlot(s, this, "username", v)
+URL_set_password(s, this, v) == WebSetUrlSlot(s, this, "password", v)
+URL_set_host(s, this, v) == WebSetUrlSlot(s, this, "host", v)
+URL_set_hostname(s, this, v) == WebSetUrlSlot(s, this, "hostname", v)
+URL_set_port(s, this, v) == WebSetUrlSlot(s, this, "port", v)
+URL_set_pathname(s, this, v) == WebSetUrlSlot(s, this, "pathname", v)
+URL_set_hash(s, this, v) == WebSetUrlSlot(s, this, "hash", v)
+URL_set_search(s, this, v) ==
+  LET url == WebSetUrlPart(WebUrlOf(s, this), "search", v.value)
+  IN Ok(SetSlots(SetSlots(s, this, [url |-> url]), O(s, this).slots.params, [pairs |-> WebQueryPairs(url)]), Undefined)
+WebPairsOf(s, this) == O(s, this).slots.pairs
+WebSetPairs(s, this, pairs) ==
+  LET owner == O(s, this).slots.owner
+      s1 == SetSlots(s, this, [pairs |-> pairs])
+      query == WebWriteForm(pairs)
+  IN IF owner = Null THEN s1 ELSE SetSlots(s1, owner, [url |-> [WebUrlOf(s1, owner) EXCEPT !.query = IF query = <<>> THEN Empty ELSE query]])
+URLSearchParams_new(s, this, a) ==
+  LET init == a[1] IN
+  IF init.type = "string" THEN Ok(SetSlots(s, this, [pairs |-> WebParseForm(WebDropPrefix(init.value, 63)), owner |-> Null]), this)
+  ELSE IF \E i \in DOMAIN init.items : Len(init.items[i]) # 2 THEN ThrowTypeError(s)
+  ELSE Ok(SetSlots(s, this, [pairs |-> [i \in DOMAIN init.items |-> <<init.items[i][1].value, init.items[i][2].value>>], owner |-> Null]), this)
+URLSearchParams_pairs(s, this) == LET pairs == WebPairsOf(s, this) IN [i \in DOMAIN pairs |-> <<Str(pairs[i][1]), Str(pairs[i][2])>>]
+URLSearchParams_toString(s, this, a) == Ok(s, Str(WebWriteForm(WebPairsOf(s, this))))
+URLSearchParams_get_size(s, this) == Ok(s, IntV(Len(WebPairsOf(s, this))))
+URLSearchParams_append(s, this, a) == Ok(WebSetPairs(s, this, Append(WebPairsOf(s, this), <<a[1].value, a[2].value>>)), Undefined)
+URLSearchParams_delete(s, this, a) ==
+  LET IsKept(pair) == pair[1] # a[1].value \/ (a[2] # Absent /\ a[2].value # pair[2])
+  IN Ok(WebSetPairs(s, this, SelectSeq(WebPairsOf(s, this), IsKept)), Undefined)
+URLSearchParams_get(s, this, a) ==
+  LET found == WebNamedPairs(s, this, a[1].value) IN Ok(s, IF found = <<>> THEN Null ELSE Str(found[1][2]))
+URLSearchParams_getAll(s, this, a) ==
+  LET found == WebNamedPairs(s, this, a[1].value) IN CreateArrayFromList(s, [i \in DOMAIN found |-> Str(found[i][2])])
+URLSearchParams_has(s, this, a) ==
+  LET found == WebNamedPairs(s, this, a[1].value) IN Ok(s, Bool(\E i \in DOMAIN found : a[2] = Absent \/ found[i][2] = a[2].value))
+URLSearchParams_set(s, this, a) ==
+  LET pairs == WebPairsOf(s, this)
+      named == {i \in DOMAIN pairs : pairs[i][1] = a[1].value}
+      first == CHOOSE i \in named : \A j \in named : i <= j
+      Kept(i) == IF i = first THEN <<<<a[1].value, a[2].value>>>> ELSE IF i \in named THEN <<>> ELSE <<pairs[i]>>
+  IN Ok(WebSetPairs(s, this, IF named = {} THEN Append(pairs, <<a[1].value, a[2].value>>)
+                             ELSE FoldLeftSeq([i \in DOMAIN pairs |-> Kept(i)])), Undefined)
+WebMergePairs(left, right, merged) ==
+  CASE left = <<>> -> merged \o right
+    [] right = <<>> -> merged \o left
+    [] CodeUnitLess(right[1][1], left[1][1]) -> WebMergePairs(left, Tail(right), Append(merged, right[1]))
+    [] OTHER -> WebMergePairs(Tail(left), right, Append(merged, left[1]))
+WebSortPairs(pairs) ==
+  IF Len(pairs) < 2 THEN pairs
+  ELSE LET half == Len(pairs) \div 2 IN WebMergePairs(WebSortPairs(SubSeq(pairs, 1, half)), WebSortPairs(WebFrom(pairs, half + 1)), <<>>)
+URLSearchParams_sort(s, this, a) == Ok(WebSetPairs(s, this, WebSortPairs(WebPairsOf(s, this))), Undefined)
 WebLink(s, node, name) == LET slots == O(s, node).slots IN IF name \in DOMAIN slots THEN slots[name] ELSE Null
 WebIsNode(s, v) == WebIs(s, v, "Node")
 WebIsShadowRoot(s, v) == WebIs(s, v, "ShadowRoot")
@@ -13895,6 +15150,8 @@ WebRunTask(s, timer) ==
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> WebLoad(s)
+    [] task.kind = "hashChange" -> WebHashChange(s, task)
+    [] task.kind = "fetched" -> WebFetched(s, task)
     [] task.kind = "timer" ->
          IF ~IsCallable(s, task.handler) THEN WebStopWhere("a timer whose handler is a string") ELSE
          LET r == WebLeaveScript(Call(WebEnterScript(s), task.handler, Intrinsic(s, "GlobalObject"), task.args))
@@ -13961,7 +15218,8 @@ WebElementInterface(ns, local) ==
     [] ns \in {SV("http://www.w3.org/2000/svg"), SV("http://www.w3.org/1998/Math/MathML")} -> WebStopWhere("an SVG or MathML element")
     [] OTHER -> "Element"
 WebNewElement(s, doc, ns, prefix, local) ==
-  WebNewNode(IF ns = WebHtmlNamespace /\ local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
+  WebNewNode(IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
+             ELSE IF local = N("base") THEN SetWebState(s, [hasBase |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
              [ns |-> ns, prefix |-> prefix, local |-> local,
               name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local, attrs |-> <<>>])
 WebNewDocument(s, interface, type, contentType, url) ==
@@ -14300,6 +15558,8 @@ WebAttrAt(s, element, ns, local) ==
   LET attrs == O(s, element).slots.attrs
       found == {i \in DOMAIN attrs : attrs[i].local = local /\ attrs[i].ns = ns}
   IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
+WebAttrOrAbsent(s, element, local) ==
+  LET i == WebAttrAt(s, element, Null, local) IN IF i = 0 THEN Absent ELSE O(s, element).slots.attrs[i].value
 WebAttrName(s, element, name) ==
   IF O(s, element).slots.ns = WebHtmlNamespace /\ WebIsHtmlDocument(s, O(s, element).slots.doc) THEN WebLower(name) ELSE name
 WebAttrNamed(s, element, name) ==
@@ -14814,4 +16074,114 @@ WebLoad(s) ==
   LET s1 == WebSetReadiness(s, WebState(s).document, "complete")
       event == WebCreateEvent(s1, "Event", N("load"), <<>>)
   IN WebDispatch(event.s, event.v, Intrinsic(event.s, "GlobalObject"), TRUE).s
+WebDocumentUrl(s, doc) == WebParseUrl(O(s, doc).slots.url, Empty).url
+WebPageUrl(s) == WebDocumentUrl(s, WebState(s).document)
+WebBaseElement(s, doc) ==
+  IF ~WebState(s).hasBase THEN <<>>
+  ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : WebIsHtml(s, node, {N("base")}) /\ WebAttrOrAbsent(s, node, N("href")) # Absent)
+WebFallbackBaseUrl(s, doc) == IF O(s, doc).slots.url = N("about:blank") THEN WebPageUrl(s) ELSE WebDocumentUrl(s, doc)
+WebBaseUrl(s, doc) ==
+  LET bases == WebBaseElement(s, doc)
+      fallback == WebFallbackBaseUrl(s, doc)
+      parsed == WebParseUrl(WebAttrOrAbsent(s, bases[1], N("href")), fallback)
+  IN IF bases = <<>> THEN fallback
+     ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
+WebEncodingParse(s, doc, units) == WebParseUrl(units, WebBaseUrl(s, doc))
+Node_get_baseURI(s, this) ==
+  Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
+Window_get_location(s, this) == WebSame(s, WebState(s).document, "location", "Location", <<>>)
+Window_set_location(s, this, v) == WebLocationTo(s, v)
+Document_get_location(s, this) == IF this = WebState(s).document THEN Window_get_location(s, this) ELSE Ok(s, Null)
+Document_set_location(s, this, v) == IF this = WebState(s).document THEN WebLocationTo(s, v) ELSE Ok(s, Undefined)
+Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebPageUrl(s))))
+Window_get_isSecureContext(s, this) ==
+  LET url == WebPageUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
+Window_get_crossOriginIsolated(s, this) == Ok(s, False)
+WebNavigate(s, url) ==
+  LET old == WebPageUrl(s) IN
+  IF url.fragment = Empty \/ WebWriteUrlWithout(url) # WebWriteUrlWithout(old) THEN WebStopWhere("a navigation to another document") ELSE
+  LET s1 == SetSlots(s, WebState(s).document, [url |-> WebWriteUrl(url)])
+      popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), <<>>)
+      changed == [kind |-> "hashChange", old |-> WebWriteUrl(old), new |-> WebWriteUrl(url)]
+  IN Ok(IF url.fragment = old.fragment THEN popped.s ELSE WebAddTimer(popped.s, NumFromInt(0), changed).s, Undefined)
+WebHashChange(s, task) ==
+  WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
+WebLocationTo(s, v) ==
+  LET parsed == WebEncodingParse(s, WebState(s).document, v.value) IN
+  IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigate(s, parsed.url)
+WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
+Location_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebPageUrl(s))))
+Location_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebPageUrl(s))))
+Location_get_protocol(s, this) == Ok(s, Str(WebPageUrl(s).scheme \o <<58>>))
+Location_get_host(s, this) == Ok(s, Str(WebWriteHost(WebPageUrl(s))))
+Location_get_hostname(s, this) == Ok(s, Str(WebUrlPart(WebPageUrl(s).host)))
+Location_get_port(s, this) == Ok(s, Str(WebUrlPart(WebPageUrl(s).port)))
+Location_get_pathname(s, this) == Ok(s, Str(WebWritePath(WebPageUrl(s))))
+Location_get_search(s, this) == Ok(s, Str(WebWritePrefixed(63, WebPageUrl(s).query)))
+Location_get_hash(s, this) == Ok(s, Str(WebWritePrefixed(35, WebPageUrl(s).fragment)))
+Location_set_href(s, this, v) == WebLocationTo(s, v)
+Location_assign(s, this, a) == WebLocationTo(s, a[1])
+Location_replace(s, this, a) == WebLocationTo(s, a[1])
+Location_set_protocol(s, this, v) ==
+  LET parsed == WebReparseUrl(v.value \o <<58>>, WebPageUrl(s), "scheme") IN
+  IF ~parsed.ok THEN WebThrow(s, "SyntaxError")
+  ELSE IF parsed.url.scheme \notin {N("http"), N("https")} THEN Ok(s, Undefined) ELSE WebNavigate(s, parsed.url)
+Location_set_host(s, this, v) == WebLocationSet(s, "host", v)
+Location_set_hostname(s, this, v) == WebLocationSet(s, "hostname", v)
+Location_set_port(s, this, v) == WebLocationSet(s, "port", v)
+Location_set_pathname(s, this, v) == WebLocationSet(s, "pathname", v)
+Location_set_search(s, this, v) == WebLocationSet(s, "search", v)
+Location_set_hash(s, this, v) ==
+  LET old == WebPageUrl(s)
+      url == WebReparseUrl(WebDropPrefix(v.value, 35), [old EXCEPT !.fragment = <<>>], "fragment").url
+  IN IF WebUrlPart(old.fragment) = url.fragment THEN Ok(s, Undefined) ELSE WebNavigate(s, url)
+WebLinkUrl(s, this) ==
+  LET href == WebAttrOrAbsent(s, this, N("href")) IN IF href = Absent THEN WebUrlFail(WebNoUrl) ELSE WebEncodingParse(s, O(s, this).slots.doc, href)
+HTMLHyperlinkElementUtils_get_href(s, this) ==
+  LET parsed == WebLinkUrl(s, this)
+      href == WebAttrOrAbsent(s, this, N("href"))
+  IN Ok(s, Str(IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE IF href = Absent THEN <<>> ELSE href))
+Window_btoa(s, this, a) ==
+  IF \E i \in DOMAIN a[1].value : a[1].value[i] > 255 THEN WebThrow(s, "InvalidCharacterError")
+  ELSE Ok(s, Str(EncodeBase64(a[1].value, 1, Base64Digits, FALSE)))
+Window_atob(s, this, a) ==
+  LET bytes == WebBase64Decode(a[1].value) IN IF bytes = Absent THEN WebThrow(s, "InvalidCharacterError") ELSE Ok(s, Str(bytes))
+WebBase64Decode(units) ==
+  LET text == SelectSeq(units, LAMBDA unit : unit \notin {9, 10, 12, 13, 32})
+      count == Len(text)
+      padding == IF count % 4 # 0 \/ count = 0 \/ text[count] # 61 THEN 0 ELSE IF text[count - 1] = 61 THEN 2 ELSE 1
+      digits == [i \in 1..(count - padding) |-> Base64Value(text[i])]
+      size == Len(digits)
+      Group(i) == LET At(j) == IF j > size THEN 0 ELSE digits[j]
+                      n == ((At(i) * 64 + At(i + 1)) * 64 + At(i + 2)) * 64 + At(i + 3)
+                  IN SubSeq(<<n \div 65536, (n \div 256) % 256, n % 256>>, 1, IF i + 3 <= size THEN 3 ELSE size - i)
+  IN IF size % 4 = 1 \/ \E i \in DOMAIN digits : digits[i] < 0 THEN Absent
+     ELSE FoldLeftSeq([k \in 1..((size + 3) \div 4) |-> Group(4 * k - 3)])
+WebResource(url) == Absent
+Window_fetch(s, this, a) ==
+  LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
+      url == WebEncodingParse(s, WebState(s).document, a[1].value)
+      task == [kind |-> "fetched", capability |-> Val(cap), url |-> url.url]
+  IN IF "type" \notin DOMAIN a[1] \/ a[1].type # "string" \/ DOMAIN a[2] # {} THEN WebStopWhere("a fetch with a Request or options")
+     ELSE IF ~url.ok \/ WebHasCredentials(url.url) THEN WebPromise(ThrowTypeError(s))
+     ELSE IF url.url.scheme \notin {N("http"), N("https")} \/ WebWriteOrigin(url.url) # WebWriteOrigin(WebPageUrl(s)) THEN WebStopWhere("a fetch from another origin")
+     ELSE Ok(WebAddTimer(cap.s, NumFromInt(0), task).s, Val(cap).promise)
+WebFetched(s, task) ==
+  LET resource == WebResource(WebWriteUrlWithout(task.url))
+      response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), text |-> resource.text, isUsed |-> FALSE])
+  IN IF resource = Absent THEN WebStopWhere("a fetch of a resource that the page's host doesn't have")
+     ELSE WebLeaveScript(Call(WebEnterScript(response.s), task.capability.resolve, Undefined, <<response.v>>)).s
+Response_get_type(s, this) == Ok(s, SV("basic"))
+Response_get_url(s, this) == Ok(s, Str(O(s, this).slots.url))
+Response_get_redirected(s, this) == Ok(s, False)
+Response_get_status(s, this) == Ok(s, IntV(200))
+Response_get_ok(s, this) == Ok(s, True)
+Response_get_statusText(s, this) == Ok(s, SV("OK"))
+Body_get_bodyUsed(s, this) == Ok(s, Bool(O(s, this).slots.isUsed))
+WebConsumeBody(s, this) ==
+  IF O(s, this).slots.isUsed THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [isUsed |-> TRUE]), Str(WebDropPrefix(O(s, this).slots.text, 65279)))
+Body_text(s, this, a) == LET text == WebConsumeBody(s, this) IN IF IsAbrupt(text) THEN text ELSE WebResolved(text.s, Val(text))
+Body_json(s, this, a) ==
+  LET text == WebConsumeBody(s, this) IN IF IsAbrupt(text) THEN text ELSE
+  LET value == JSONParse(text.s, Val(text), Undefined) IN IF IsAbrupt(value) THEN value ELSE WebResolved(value.s, Val(value))
 ====

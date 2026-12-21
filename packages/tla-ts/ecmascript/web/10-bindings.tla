@@ -75,7 +75,7 @@ WebConvert(s, v, t) ==
     [] t.k = "float" -> WebConvertFloat(s, v, t)
     [] t.k = "DOMString" -> IF t.isNullEmpty /\ v = Null THEN Ok(s, EmptyStr) ELSE ToStr(s, v)
     [] t.k = "USVString" ->
-         LET r == ToStr(s, v) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Str(ToWellFormed(Val(r).value, 1, <<>>)))
+         LET r == ToStr(s, v) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Str(ToWellFormed(Val(r).value, 0, <<>>)))
     [] t.k = "ByteString" ->
          LET r == ToStr(s, v) IN
          IF IsAbrupt(r) THEN r ELSE IF \E i \in DOMAIN Val(r).value : Val(r).value[i] > 255 THEN ThrowTypeError(r.s) ELSE r
@@ -205,6 +205,8 @@ WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 
 \* Conversion to a union type (§3.2.24).
+\* A union's sequence or record has a type, as a string does, which tells them apart.
+WebTagItems(type, r) == IF IsAbrupt(r) THEN r ELSE Ok(r.s, [type |-> type, items |-> Val(r)])
 WebConvertUnion(s, v, t) ==
   LET ts == WebFlatten(t)
       Pick(kinds) == WebFirst(ts, kinds)
@@ -222,9 +224,10 @@ WebConvertUnion(s, v, t) ==
             LET lists == {"sequence", "FrozenArray"}
                 method == IF HasKind(lists) THEN GetMethod(s, v, SymIterator) ELSE Ok(s, Undefined)
             IN IF IsAbrupt(method) THEN method
-               ELSE IF Val(method) # Undefined THEN WebConvertSequence(method.s, v, Val(method), Pick(lists).t)
-               ELSE IF HasKind({"dictionary", "record", "callbackInterface"})
-               THEN WebConvert(method.s, v, Pick({"dictionary", "record", "callbackInterface"}))
+               ELSE IF Val(method) # Undefined THEN WebTagItems("sequence", WebConvertSequence(method.s, v, Val(method), Pick(lists).t))
+               ELSE IF HasKind({"record"}) THEN WebTagItems("record", Convert({"record"}))
+               ELSE IF HasKind({"dictionary", "callbackInterface"})
+               THEN WebConvert(method.s, v, Pick({"dictionary", "callbackInterface"}))
                ELSE WebConvertPrimitive(method.s, v, ts)
        [] OTHER -> WebConvertPrimitive(s, v, ts)
 WebConvertPrimitive(s, v, ts) ==

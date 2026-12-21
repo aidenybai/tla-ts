@@ -1,0 +1,94 @@
+\* A page's URL (HTML §2.4 and §7.2.4), its origin, and base64. The page is the only document in its
+\* browsing context, whose navigation to another URL stops.
+WebDocumentUrl(s, doc) == WebParseUrl(O(s, doc).slots.url, Empty).url
+WebPageUrl(s) == WebDocumentUrl(s, WebState(s).document)
+\* The document base URL. An agent's hasBase is TRUE once a base element has an href.
+WebBaseElement(s, doc) ==
+  IF ~WebState(s).hasBase THEN <<>>
+  ELSE SelectSeq(WebDescendants(s, doc), LAMBDA node : WebIsHtml(s, node, {N("base")}) /\ WebAttrOrAbsent(s, node, N("href")) # Absent)
+WebFallbackBaseUrl(s, doc) == IF O(s, doc).slots.url = N("about:blank") THEN WebPageUrl(s) ELSE WebDocumentUrl(s, doc)
+WebBaseUrl(s, doc) ==
+  LET bases == WebBaseElement(s, doc)
+      fallback == WebFallbackBaseUrl(s, doc)
+      parsed == WebParseUrl(WebAttrOrAbsent(s, bases[1], N("href")), fallback)
+  IN IF bases = <<>> THEN fallback
+     ELSE IF ~parsed.ok \/ parsed.url.scheme \in {N("data"), N("javascript")} THEN fallback ELSE parsed.url
+WebEncodingParse(s, doc, units) == WebParseUrl(units, WebBaseUrl(s, doc))
+Node_get_baseURI(s, this) ==
+  Ok(s, Str(WebWriteUrl(WebBaseUrl(s, O(s, this).slots.doc))))
+
+Window_get_location(s, this) == WebSame(s, WebState(s).document, "location", "Location", <<>>)
+Window_set_location(s, this, v) == WebLocationTo(s, v)
+Document_get_location(s, this) == IF this = WebState(s).document THEN Window_get_location(s, this) ELSE Ok(s, Null)
+Document_set_location(s, this, v) == IF this = WebState(s).document THEN WebLocationTo(s, v) ELSE Ok(s, Undefined)
+Window_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebPageUrl(s))))
+Window_get_isSecureContext(s, this) ==
+  LET url == WebPageUrl(s) IN Ok(s, Bool(url.scheme \in {N("https"), N("wss"), N("file")} \/ url.host \in {N("localhost"), N("127.0.0.1"), N("[::1]")}))
+Window_get_crossOriginIsolated(s, this) == Ok(s, False)
+
+WebNavigate(s, url) ==
+  LET old == WebPageUrl(s) IN
+  IF url.fragment = Empty \/ WebWriteUrlWithout(url) # WebWriteUrlWithout(old) THEN WebStopWhere("a navigation to another document") ELSE
+  LET s1 == SetSlots(s, WebState(s).document, [url |-> WebWriteUrl(url)])
+      popped == WebFireWith(s1, Intrinsic(s1, "GlobalObject"), "PopStateEvent", N("popstate"), <<>>)
+      changed == [kind |-> "hashChange", old |-> WebWriteUrl(old), new |-> WebWriteUrl(url)]
+  IN Ok(IF url.fragment = old.fragment THEN popped.s ELSE WebAddTimer(popped.s, NumFromInt(0), changed).s, Undefined)
+WebHashChange(s, task) ==
+  WebFireWith(s, Intrinsic(s, "GlobalObject"), "HashChangeEvent", N("hashchange"), [oldURL |-> Str(task.old), newURL |-> Str(task.new)]).s
+WebLocationTo(s, v) ==
+  LET parsed == WebEncodingParse(s, WebState(s).document, v.value) IN
+  IF ~parsed.ok THEN WebThrow(s, "SyntaxError") ELSE WebNavigate(s, parsed.url)
+WebLocationSet(s, part, v) == WebNavigate(s, WebSetUrlPart(WebPageUrl(s), part, v.value))
+
+Location_get_href(s, this) == Ok(s, Str(WebWriteUrl(WebPageUrl(s))))
+Location_get_origin(s, this) == Ok(s, Str(WebWriteOrigin(WebPageUrl(s))))
+Location_get_protocol(s, this) == Ok(s, Str(WebPageUrl(s).scheme \o <<58>>))
+Location_get_host(s, this) == Ok(s, Str(WebWriteHost(WebPageUrl(s))))
+Location_get_hostname(s, this) == Ok(s, Str(WebUrlPart(WebPageUrl(s).host)))
+Location_get_port(s, this) == Ok(s, Str(WebUrlPart(WebPageUrl(s).port)))
+Location_get_pathname(s, this) == Ok(s, Str(WebWritePath(WebPageUrl(s))))
+Location_get_search(s, this) == Ok(s, Str(WebWritePrefixed(63, WebPageUrl(s).query)))
+Location_get_hash(s, this) == Ok(s, Str(WebWritePrefixed(35, WebPageUrl(s).fragment)))
+Location_set_href(s, this, v) == WebLocationTo(s, v)
+Location_assign(s, this, a) == WebLocationTo(s, a[1])
+Location_replace(s, this, a) == WebLocationTo(s, a[1])
+Location_set_protocol(s, this, v) ==
+  LET parsed == WebReparseUrl(v.value \o <<58>>, WebPageUrl(s), "scheme") IN
+  IF ~parsed.ok THEN WebThrow(s, "SyntaxError")
+  ELSE IF parsed.url.scheme \notin {N("http"), N("https")} THEN Ok(s, Undefined) ELSE WebNavigate(s, parsed.url)
+Location_set_host(s, this, v) == WebLocationSet(s, "host", v)
+Location_set_hostname(s, this, v) == WebLocationSet(s, "hostname", v)
+Location_set_port(s, this, v) == WebLocationSet(s, "port", v)
+Location_set_pathname(s, this, v) == WebLocationSet(s, "pathname", v)
+Location_set_search(s, this, v) == WebLocationSet(s, "search", v)
+\* A hash that doesn't change the fragment, where null is the empty string, navigates nowhere.
+Location_set_hash(s, this, v) ==
+  LET old == WebPageUrl(s)
+      url == WebReparseUrl(WebDropPrefix(v.value, 35), [old EXCEPT !.fragment = <<>>], "fragment").url
+  IN IF WebUrlPart(old.fragment) = url.fragment THEN Ok(s, Undefined) ELSE WebNavigate(s, url)
+
+\* Hyperlinks (HTML §4.6.3), whose URL is parsed at each use.
+WebLinkUrl(s, this) ==
+  LET href == WebAttrOrAbsent(s, this, N("href")) IN IF href = Absent THEN WebUrlFail(WebNoUrl) ELSE WebEncodingParse(s, O(s, this).slots.doc, href)
+HTMLHyperlinkElementUtils_get_href(s, this) ==
+  LET parsed == WebLinkUrl(s, this)
+      href == WebAttrOrAbsent(s, this, N("href"))
+  IN Ok(s, Str(IF parsed.ok THEN WebWriteUrl(parsed.url) ELSE IF href = Absent THEN <<>> ELSE href))
+
+\* Base64 (HTML §8.3, Infra §7), whose result is Absent where the text isn't base64.
+Window_btoa(s, this, a) ==
+  IF \E i \in DOMAIN a[1].value : a[1].value[i] > 255 THEN WebThrow(s, "InvalidCharacterError")
+  ELSE Ok(s, Str(EncodeBase64(a[1].value, 1, Base64Digits, FALSE)))
+Window_atob(s, this, a) ==
+  LET bytes == WebBase64Decode(a[1].value) IN IF bytes = Absent THEN WebThrow(s, "InvalidCharacterError") ELSE Ok(s, Str(bytes))
+WebBase64Decode(units) ==
+  LET text == SelectSeq(units, LAMBDA unit : unit \notin {9, 10, 12, 13, 32})
+      count == Len(text)
+      padding == IF count % 4 # 0 \/ count = 0 \/ text[count] # 61 THEN 0 ELSE IF text[count - 1] = 61 THEN 2 ELSE 1
+      digits == [i \in 1..(count - padding) |-> Base64Value(text[i])]
+      size == Len(digits)
+      Group(i) == LET At(j) == IF j > size THEN 0 ELSE digits[j]
+                      n == ((At(i) * 64 + At(i + 1)) * 64 + At(i + 2)) * 64 + At(i + 3)
+                  IN SubSeq(<<n \div 65536, (n \div 256) % 256, n % 256>>, 1, IF i + 3 <= size THEN 3 ELSE size - i)
+  IN IF size % 4 = 1 \/ \E i \in DOMAIN digits : digits[i] < 0 THEN Absent
+     ELSE FoldLeftSeq([k \in 1..((size + 3) \div 4) |-> Group(4 * k - 3)])

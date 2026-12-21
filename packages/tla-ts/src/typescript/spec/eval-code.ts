@@ -725,8 +725,15 @@ export const getAgentDefinitions = (
   ];
 };
 
+export interface PageResource {
+  url: string;
+  type: string;
+  source: string;
+}
+
 export const getPageDefinitions = (
   scripts: readonly { source: string }[],
+  resources: readonly PageResource[],
   agents: readonly AgentEntry[],
 ): CodeDefinition[] => {
   const entries = new Map(agents.map((entry) => [entry.source, entry]));
@@ -750,6 +757,11 @@ export const getPageDefinitions = (
       name: "PageEvalScript",
       arity: 2,
       text: "PageEvalScript(s, x) == AgentScript(s, x.value)",
+    },
+    {
+      name: "PageResource",
+      arity: 1,
+      text: `PageResource(url) ==\n  ${resources.length === 0 ? "Absent" : `CASE ${resources.map((resource) => `url = ${getUnitsOf(resource.url)} -> [type |-> ${getUnitsOf(resource.type)}, text |-> ${getUnitsOf(resource.source)}]`).join("\n    [] ")}\n    [] OTHER -> Absent`}`,
     },
   ];
 };

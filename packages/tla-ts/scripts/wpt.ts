@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, extname, join, relative } from "node:path";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import { compileToJsTla, type PageScript } from "../src/typescript/spec/compile";
@@ -68,15 +68,32 @@ const internalKeys = [
 ];
 const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
 
+const REWRITES = new Map([["resources/WebIDLParser.js", "resources/webidl2/lib/webidl2.js"]]);
+
 const readScript = (path: string): PageScript => ({
   url: `${ORIGIN}/${path}`,
-  source: readFileSync(join(root, path), "utf8"),
+  source: readFileSync(join(root, REWRITES.get(path) ?? path), "utf8"),
 });
 
 const getMetadata = (text: string, key: string) =>
   [...text.matchAll(/^\/\/ META: *(\w+)=(.*)$/gm)]
     .filter((match) => match[1] === key)
     .map((match) => match[2].trim());
+
+const MIME_TYPES = new Map([
+  [".json", "application/json"],
+  [".txt", "text/plain"],
+]);
+
+const readResources = (id: string, source: string) => {
+  const directory = join(root, dirname(id), "resources");
+  return (existsSync(directory) ? readdirSync(directory) : []).flatMap((name) => {
+    const type = MIME_TYPES.get(extname(name));
+    return type === undefined || !source.includes(name)
+      ? []
+      : [{ ...readScript(`${dirname(id)}/resources/${name}`), type }];
+  });
+};
 
 const getPage = (id: string) => {
   const test = readScript(id);
@@ -87,6 +104,7 @@ const getPage = (id: string) => {
   return {
     isInWindow,
     url,
+    resources: readResources(id, test.source),
     scripts: [
       { url, source: GLOBAL_SCRIPT },
       readScript("resources/testharness.js"),

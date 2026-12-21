@@ -3,6 +3,9 @@ WebAttrAt(s, element, ns, local) ==
   LET attrs == O(s, element).slots.attrs
       found == {i \in DOMAIN attrs : attrs[i].local = local /\ attrs[i].ns = ns}
   IN IF found = {} THEN 0 ELSE CHOOSE i \in found : TRUE
+\* The value of an attribute in no namespace, or Absent.
+WebAttrOrAbsent(s, element, local) ==
+  LET i == WebAttrAt(s, element, Null, local) IN IF i = 0 THEN Absent ELSE O(s, element).slots.attrs[i].value
 \* A qualified name as an element's attributes are looked up by.
 WebAttrName(s, element, name) ==
   IF O(s, element).slots.ns = WebHtmlNamespace /\ WebIsHtmlDocument(s, O(s, element).slots.doc) THEN WebLower(name) ELSE name

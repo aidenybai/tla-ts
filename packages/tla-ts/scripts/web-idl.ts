@@ -812,11 +812,9 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
         `[t |-> "iterable", o |-> "Web${name}Prototype", interface |-> ${getText(name)}, kind |-> "indexed", isReadonly |-> TRUE]`,
       );
     }
-    if (arms.length > 0) {
-      builtins.push(
-        `Web${name}Builtin(s, f, m, this, args, nt) ==\n${arms.map((arm, index) => `  ${index === 0 ? "CASE" : "  []"} ${arm}`).join("\n")}\n    [] OTHER -> WebStop(<<${getText(name)}, m>>)`,
-      );
-    }
+    builtins.push(
+      `Web${name}Builtin(s, f, m, this, args, nt) ==\n${arms.map((arm, index) => `  ${index === 0 ? "CASE" : "  []"} ${arm}`).join("\n")}${arms.length === 0 ? "  " : "\n    [] OTHER -> "}WebStop(<<${getText(name)}, m>>)`,
+    );
   }
   const dictionaryLines = [...idl.dictionaries.keys()].map((name) => {
     const fields = getDictionaryFields(idl, name).map((field) => {

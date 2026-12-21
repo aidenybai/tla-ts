@@ -1,0 +1,30 @@
+\* Fetch, https://fetch.spec.whatwg.org, of the resources that the page's host has. Each is [type,
+\* text], and WebResource gives Absent for a URL without one. A compiled page overrides it.
+WebResource(url) == Absent
+Window_fetch(s, this, a) ==
+  LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
+      url == WebEncodingParse(s, WebState(s).document, a[1].value)
+      task == [kind |-> "fetched", capability |-> Val(cap), url |-> url.url]
+  IN IF "type" \notin DOMAIN a[1] \/ a[1].type # "string" \/ DOMAIN a[2] # {} THEN WebStopWhere("a fetch with a Request or options")
+     ELSE IF ~url.ok \/ WebHasCredentials(url.url) THEN WebPromise(ThrowTypeError(s))
+     ELSE IF url.url.scheme \notin {N("http"), N("https")} \/ WebWriteOrigin(url.url) # WebWriteOrigin(WebPageUrl(s)) THEN WebStopWhere("a fetch from another origin")
+     ELSE Ok(WebAddTimer(cap.s, NumFromInt(0), task).s, Val(cap).promise)
+WebFetched(s, task) ==
+  LET resource == WebResource(WebWriteUrlWithout(task.url))
+      response == WebAlloc(s, "Response", [url |-> WebWriteUrlWithout(task.url), text |-> resource.text, isUsed |-> FALSE])
+  IN IF resource = Absent THEN WebStopWhere("a fetch of a resource that the page's host doesn't have")
+     ELSE WebLeaveScript(Call(WebEnterScript(response.s), task.capability.resolve, Undefined, <<response.v>>)).s
+
+Response_get_type(s, this) == Ok(s, SV("basic"))
+Response_get_url(s, this) == Ok(s, Str(O(s, this).slots.url))
+Response_get_redirected(s, this) == Ok(s, False)
+Response_get_status(s, this) == Ok(s, IntV(200))
+Response_get_ok(s, this) == Ok(s, True)
+Response_get_statusText(s, this) == Ok(s, SV("OK"))
+Body_get_bodyUsed(s, this) == Ok(s, Bool(O(s, this).slots.isUsed))
+WebConsumeBody(s, this) ==
+  IF O(s, this).slots.isUsed THEN ThrowTypeError(s) ELSE Ok(SetSlots(s, this, [isUsed |-> TRUE]), Str(WebDropPrefix(O(s, this).slots.text, 65279)))
+Body_text(s, this, a) == LET text == WebConsumeBody(s, this) IN IF IsAbrupt(text) THEN text ELSE WebResolved(text.s, Val(text))
+Body_json(s, this, a) ==
+  LET text == WebConsumeBody(s, this) IN IF IsAbrupt(text) THEN text ELSE
+  LET value == JSONParse(text.s, Val(text), Undefined) IN IF IsAbrupt(value) THEN value ELSE WebResolved(value.s, Val(value))
