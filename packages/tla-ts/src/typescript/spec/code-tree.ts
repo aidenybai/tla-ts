@@ -3657,7 +3657,7 @@ interface LayoutPrefixSnapshot {
   readonly hasInstance: boolean;
 }
 
-const MAX_LAYOUT_PREFIX_CACHE = 4;
+const MAX_LAYOUT_PREFIX_CACHE = 12;
 const layoutPrefixCache = new Map<string, LayoutPrefixSnapshot>();
 
 const getLayoutPrefixSnapshot = (key: string): LayoutPrefixSnapshot | undefined => {

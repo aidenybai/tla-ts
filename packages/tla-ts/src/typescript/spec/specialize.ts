@@ -1299,7 +1299,7 @@ interface SpecializePrefixSnapshot {
   readonly fileKeys: readonly string[];
 }
 
-const MAX_SPECIALIZE_PREFIX_CACHE = 4;
+const MAX_SPECIALIZE_PREFIX_CACHE = 12;
 const specializePrefixCache = new Map<string, SpecializePrefixSnapshot>();
 const seenFullPrefixKeys = new Set<string>();
 const unitInstanceIds = new WeakMap<CompiledFileUnit, number>();
@@ -7640,9 +7640,6 @@ export const specialize = (
       prefixKey = snapKey;
       prefixLen = toPos;
       prefixDefCount = definitions.length;
-      prefixStoreSize = globalStore.size;
-      prefixOperandSize = globalStore.operandSize;
-      prefixTextCount = globalStore.texts.length;
       const defPositions = new Int32Array(definitions.length);
       for (let i = 0; i < definitions.length; i++) {
         defPositions[i] = fileNumToPos[definitionFiles[i]];
@@ -7653,6 +7650,9 @@ export const specialize = (
       for (let i = 0; i < instantiations.length; i++) {
         snapInstNodes[i] = instantiations[i]("s", "ctx");
       }
+      prefixStoreSize = globalStore.size;
+      prefixOperandSize = globalStore.operandSize;
+      prefixTextCount = globalStore.texts.length;
       const snapSitePositions = new Uint8Array(toPos);
       const snapCodeCounts = new Int32Array(toPos);
       const snapLoopCounts = new Int32Array(toPos);
@@ -7734,10 +7734,10 @@ export const specialize = (
         : fullPrefixLen;
     if (cachedPrefix !== undefined) {
       restorePrefixSnap(cachedPrefix);
-      // Only promote to a larger snapshot when there are >= 24 extra non-entry modules.
-      // If the file at startOrderPos is a mutation of an already-cached moduleKey, wait
-      // until this exact unit-key prefix is seen twice so 1-off mutations don't thrash snapshots.
-      if (targetPrefixLen - startOrderPos >= 24) {
+      // Promote to a larger snapshot when there are >= 24 extra non-entry modules, OR when the
+      // exact same full unit-key prefix is seen a second time (e.g. a shared harness like pairs +
+      // witnesses whose pruned tail has few files but thousands of definitions).
+      if (targetPrefixLen > startOrderPos) {
         const divIdx = blitOrder[startOrderPos];
         const divModKey = moduleKeys[divIdx];
         const divUnitKey = unitKeys[divIdx] ?? "";
@@ -7758,7 +7758,7 @@ export const specialize = (
             }
           }
         }
-        if (!isMutatedModule) {
+        if (targetPrefixLen - startOrderPos >= 24 && !isMutatedModule) {
           finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
         } else {
           const fullUnitKey = Array.from(
@@ -7768,7 +7768,7 @@ export const specialize = (
           if (seenFullPrefixKeys.has(fullUnitKey)) {
             finalizeAndSavePrefix(startOrderPos, targetPrefixLen);
           } else {
-            if (seenFullPrefixKeys.size >= 32) seenFullPrefixKeys.clear();
+            if (seenFullPrefixKeys.size >= 64) seenFullPrefixKeys.clear();
             seenFullPrefixKeys.add(fullUnitKey);
           }
         }
