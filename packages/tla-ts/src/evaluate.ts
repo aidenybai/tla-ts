@@ -2567,6 +2567,8 @@ const compileArgumentBinder = (
     const global = isLocallyResolved(argument)
       ? undefined
       : findGlobalName(argument.name, environment);
+    // TLC's enabled enters an argument's LazyValue, so it reports a value where the argument was written.
+    const runtime = environment.runtime;
     if (global?.kind === "Value") {
       const binding: ArgumentBinding = {
         kind: "Value",
@@ -2574,12 +2576,16 @@ const compileArgumentBinder = (
         argument: environment.callStack ? argument : undefined,
         isSelf: false,
       };
-      return () => binding;
+      return environment.callStack
+        ? () => binding
+        : (context) =>
+            runtime.evalControl === "Enabled" ? createThunk(argument, context, undefined) : binding;
     }
     if (global === undefined && !environment.callStack) {
       return (context) => {
         const binding = lookupScope(context.scope, argument.name);
-        return binding?.kind === "Value" || binding?.kind === "Thunk"
+        return binding?.kind === "Thunk" ||
+          (binding?.kind === "Value" && runtime.evalControl !== "Enabled")
           ? binding
           : createThunk(argument, context, undefined);
       };

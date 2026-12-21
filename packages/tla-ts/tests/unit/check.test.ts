@@ -21181,6 +21181,22 @@ Next == /\\ x = 0
   );
 
   it.each([
+    ["a bound identifier", "\\E p \\in {1} : B(p) \\/ A(p)", "line 8, col 34 to line 8, col 34"],
+    ["a constant", "B(1) \\/ A(K)", "line 8, col 19 to line 8, col 19"],
+  ])(
+    "reports a non-boolean argument of ENABLED in a successor's invariant at %s the call passes, as TLC's Tool#enabled enters a LazyValue",
+    async (_name, next, node) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\nA(p) == x = 1 /\\ x' = {ENABLED p}\nB(p) == x = 0 /\\ x' = 1\nInit == x = 0\nNext == ${next}\nInv == ENABLED Next\n====`,
+        config: "CONSTANT K = 1\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.failure?.message).toBe(
+        `Evaluating invariant Inv failed.\nIn computing ENABLED, TLC expected a boolean expression,\nbut instead found 1.\n${node} of module M`,
+      );
+    },
+  );
+
+  it.each([
     ["WF_x(x)", ["7:22-7:22", "9:33-9:38"]],
     [
       "WF_x(Step /\\ x)",
