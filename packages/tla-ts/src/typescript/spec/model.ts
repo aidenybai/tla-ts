@@ -355,7 +355,16 @@ GuardElements(s, name, args) ==
   LET r == Completed(ModelCall(StepStart(s), name, args)) IN
   IF r.s.written THEN Assert(FALSE, "tla-ts can't choose a parameter from a Set whose read changes the state")
   ELSE IF ~IsObject(Val(r)) \/ O(r.s, Val(r)).class # "set" THEN Assert(FALSE, "tla-ts can't choose a parameter from a value other than a Set")
-  ELSE [state |-> r.s, elements |-> Range(SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty))]
+  ELSE [state |-> r.s, elements |-> SelectSeq(O(r.s, Val(r)).slots.setData, LAMBDA e : e # Empty)]
+\* The values that name a guard's elements: what each shows, or its position where two show the same.
+GuardValues(s, elements) ==
+  LET shown == {Shown(s, elements[i], 0) : i \in DOMAIN elements} IN
+  IF Cardinality(shown) = Len(elements) THEN shown ELSE DOMAIN elements
+\* The position of the element that value names, and 0 where it names none.
+GuardPosition(s, elements, value) ==
+  LET shown == [i \in DOMAIN elements |-> Shown(s, elements[i], 0)]
+      named == IF Cardinality(Range(shown)) = Len(elements) THEN {i \in DOMAIN elements : shown[i] = value} ELSE {value} \cap DOMAIN elements
+  IN IF named = {} THEN 0 ELSE CHOOSE i \in named : TRUE
 \* The built-in methods that change the collection or array they're called on, as today's compiler
 \* reads a step's changes: a step that calls one on what existed before it changes the state, as
 \* one that writes does, even where the collection stays as it was.
@@ -1962,12 +1971,12 @@ const planModel = (
       const previous = index === 0 ? getState("a[1]") : `e${index}.s`;
       return entry.choice === undefined
         ? `e${index + 1} == ${entry.converter}(${previous}, a[${index + 2}])`
-        : `c${index + 1} == GuardElements(${previous}, ${getUnitsOf(entry.choice.name)}, <<>>)\n      e${index + 1} == [s |-> c${index + 1}.state, v |-> CHOOSE e \\in c${index + 1}.elements : Shown(c${index + 1}.state, e, 0) = a[${index + 2}]]`;
+        : `c${index + 1} == GuardElements(${previous}, ${getUnitsOf(entry.choice.name)}, <<>>)\n      e${index + 1} == [s |-> c${index + 1}.state, v |-> c${index + 1}.elements[GuardPosition(c${index + 1}.state, c${index + 1}.elements, a[${index + 2}])]]`;
     };
     const jsTla = define(
       "GuardDomain",
       (name) =>
-        `${name}(a) ==\n  LET ${read.map(getRead).join("\n      ")}${read.length === 0 ? "" : "\n     "} g == GuardElements(${read.length === 0 ? getState("a[1]") : `e${read.length}.s`}, ${getUnitsOf(guard.name)}, <<${read.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)\n  IN {Shown(g.state, e, 0) : e \\in g.elements}`,
+        `${name}(a) ==\n  LET ${read.map(getRead).join("\n      ")}${read.length === 0 ? "" : "\n     "} g == GuardElements(${read.length === 0 ? getState("a[1]") : `e${read.length}.s`}, ${getUnitsOf(guard.name)}, <<${read.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)\n  IN GuardValues(g.state, g.elements)`,
     );
     const nativeGuard = getNativeGuardCall(action, guard, "a[1]", (index) => {
       const parameterIndex = guard.parameters.indexOf(
@@ -1981,7 +1990,7 @@ const planModel = (
         : define(
             "NativeGuardDomain",
             (name) =>
-              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ ~n.w /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN {Shown(ModelBase, e, 0) : e \\in Range(n.v.elems)} ELSE ${jsTla}(a)`,
+              `${name}(a) ==\n  LET n == ${nativeGuard} IN\n  IF n.type # "bail" /\\ ~n.w /\\ n.v.type = "lset" /\\ LPrimitives(n.v) THEN GuardValues(ModelBase, n.v.elems) ELSE ${jsTla}(a)`,
           );
     guardChoices.set(
       action,
@@ -2217,7 +2226,7 @@ const planModel = (
         const call = getNativeGuardCall(argumentsOf, guard, model, values);
         return call === undefined
           ? undefined
-          : `LET g == ${call} IN IF g.type = "bail" \\/ g.w \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) \\/ ~\\E e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)} THEN LBail ELSE CHOOSE e \\in Range(g.v.elems) : Shown(ModelBase, e, 0) = ${values(index)}`;
+          : `LET g == ${call} IN IF g.type = "bail" \\/ g.w \\/ g.v.type # "lset" \\/ ~LPrimitives(g.v) THEN LBail ELSE LET position == GuardPosition(ModelBase, g.v.elems, ${values(index)}) IN IF position = 0 THEN LBail ELSE g.v.elems[position]`;
       }
       return converter === undefined || opaque.has(converter)
         ? undefined
@@ -2292,7 +2301,7 @@ const planModel = (
             const converter = boundConverters.get(`${action} ${index}`);
             const previous = index === 0 ? state : `e${index}.s`;
             return choice !== undefined
-              ? `g${index + 1} == GuardElements(${previous}, ${getUnitsOf(choice.name)}, <<${choice.parameters.map((name) => `e${parameters.indexOf(name) + 1}.v`).join(", ")}>>)\n      e${index + 1} == [s |-> ${previous}, v |-> CHOOSE e \\in g${index + 1}.elements : Shown(g${index + 1}.state, e, 0) = ${values(index)}]`
+              ? `g${index + 1} == GuardElements(${previous}, ${getUnitsOf(choice.name)}, <<${choice.parameters.map((name) => `e${parameters.indexOf(name) + 1}.v`).join(", ")}>>)\n      e${index + 1} == [s |-> ${previous}, v |-> g${index + 1}.elements[GuardPosition(g${index + 1}.state, g${index + 1}.elements, ${values(index)})]]`
               : converter === undefined
                 ? (() => {
                     throw new TlaTypeScriptError(
@@ -2341,10 +2350,15 @@ const planModel = (
     const startIndex = startIndexes.get(action);
     const location = getLocation(action);
     const guarded = guardedSteps.get(action);
+    const chosen = guardChoices.get(action);
+    const shownArguments =
+      chosen === undefined
+        ? "a"
+        : `<<${["a[1]", ...bounds.map((_bound, index) => (chosen.has(index) ? `Shown(converted.s, converted.args[${index + 1}], 0)` : `a[${index + 2}]`))].join(", ")}>>`;
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, a, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(

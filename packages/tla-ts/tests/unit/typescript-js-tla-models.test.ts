@@ -4690,6 +4690,72 @@ export const small = () => count < 2;
     });
   });
 
+  describe("tries each element of a guard's Set, also where two show the same", () => {
+    const objects = `
+      interface Item { count: number }
+      const left: Item = { count: 0 };
+      const right: Item = { count: 0 };
+      const items = new Set<Item>([left, right]);
+      let isDone = false;
+      export const bump = (item: Item) => {
+        if (!items.has(item)) return;
+        if (isDone) return;
+        item.count += 1;
+        isDone = true;
+      };
+    `;
+    const mixed = `
+      const values = new Set<number | string>([0.5, "0.5"]);
+      let last = "";
+      export const pick = (value: number | string) => {
+        if (!values.has(value)) return;
+        last = typeof value;
+      };
+    `;
+    const nested = `
+      interface Group { members: Set<string>; count: number }
+      const first: Group = { members: new Set(["a", "b"]), count: 0 };
+      const second: Group = { members: new Set(["a", "b"]), count: 0 };
+      const groups = new Set<Group>([first, second]);
+      let last = "";
+      export const join = (group: Group, member: string) => {
+        if (!groups.has(group)) return;
+        if (!group.members.has(member)) return;
+        if (last !== "") return;
+        group.count += 1;
+        last = member;
+      };
+    `;
+
+    it.each([
+      ["the first of two equal objects", objects, "left.count === 0"],
+      ["the second of two equal objects", objects, "right.count === 0"],
+      ["a number whose text is also in the Set", mixed, 'last !== "number"'],
+      ["a string whose number is also in the Set", mixed, 'last !== "string"'],
+      ["a member of the first of two equal groups", nested, 'first.count === 0 || last !== "b"'],
+      ["a member of the second of two equal groups", nested, 'second.count === 0 || last !== "b"'],
+    ])("finds the violation of %s", async (_label, source, held) => {
+      const result = await checkModel(`${source}export const isHeld = () => ${held};\n`);
+      expect([result.status, result.name]).toEqual(["invariant-violation", "isHeld"]);
+    });
+
+    it("gives natively what JS.tla gives", async () => {
+      const counts = ["success", 3, 7];
+      expectCounts(await checkModel(mixed, "spec.ts", "native")).toEqual(counts);
+      expectCounts(await checkModel(mixed, "spec.ts", "compared")).toEqual(counts);
+    });
+
+    it("shows the element in the error of a step that throws", async () => {
+      const result = await checkModel(
+        mixed.replace(
+          "last = typeof value;",
+          'if (typeof value === "string") throw new Error("no");',
+        ),
+      );
+      expect(result.message).toContain('(arguments <<"0.5">>');
+    });
+  });
+
   describe("chooses no parameter from a guard whose Set read changes the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-guard-writes-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
