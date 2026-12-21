@@ -512,6 +512,8 @@ interface PlanLevels {
   lastFingerprint: number;
 }
 
+let sharedPageScratch = new Int32Array(EDGE_NODES + 4 * PAGE_SIZE);
+
 const SHARED_PLAN_LEVELS: PlanLevels = {
   planOffs: new Int32Array(64),
   hValues: new Int32Array(64),
@@ -2548,7 +2550,18 @@ const canonicalStateOf = (
     walk.renamedCount = offset;
     return isEveryUnmoved ? EDGES_UNMOVED : 0;
   };
-  const walkedLocations = new Map<number, number[] | Int32Array | undefined>();
+  // eslint-disable-next-line unicorn/no-new-array
+  const walkedObjLocations = new Array<number[] | Int32Array | undefined>(objectNumbers.length);
+  // eslint-disable-next-line unicorn/no-new-array
+  const walkedEnvLocations = new Array<number[] | Int32Array | undefined>(
+    environmentNumbers.length,
+  );
+  // eslint-disable-next-line unicorn/no-new-array
+  const walkedObjCachedRaw = new Array<RawNodeWalkCacheEntry | undefined>(objectNumbers.length);
+  // eslint-disable-next-line unicorn/no-new-array
+  const walkedEnvCachedRaw = new Array<RawNodeWalkCacheEntry | undefined>(
+    environmentNumbers.length,
+  );
   const refs: number[] = [];
   const nodeLocations: number[] = [];
   const path: Path = { steps: [], located: nodeLocations };
@@ -2571,7 +2584,13 @@ const canonicalStateOf = (
       ) {
         isWeakMap = cached.isWeakMap;
         isWeak = cached.isWeak;
-        walkedLocations.set(node, cached.located);
+        if (node > 0) {
+          walkedObjLocations[node] = cached.located;
+          walkedObjCachedRaw[node] = cached;
+        } else {
+          walkedEnvLocations[-node] = cached.located;
+          walkedEnvCachedRaw[-node] = cached;
+        }
         flags =
           BY_RECORD |
           reachEdges(walk, number, cached.refs, 0, cached.refs.length) |
@@ -2612,7 +2631,7 @@ const canonicalStateOf = (
           !(rawRecord instanceof TextUnits)
         ) {
           const packedLoc = sortedLoc === undefined ? undefined : Int32Array.from(sortedLoc);
-          rawNodeWalkCache.set(rawRecord, {
+          const entry: RawNodeWalkCacheEntry = {
             realmObjects: realm.objects,
             realmEnvironments: realm.environments,
             isClockScan: realm.isClockScan,
@@ -2622,10 +2641,19 @@ const canonicalStateOf = (
             isWeakMap,
             isWeak,
             isEntry,
-          });
-          walkedLocations.set(node, packedLoc);
+          };
+          rawNodeWalkCache.set(rawRecord, entry);
+          if (node > 0) {
+            walkedObjLocations[node] = packedLoc;
+            walkedObjCachedRaw[node] = entry;
+          } else {
+            walkedEnvLocations[-node] = packedLoc;
+            walkedEnvCachedRaw[-node] = entry;
+          }
+        } else if (node > 0) {
+          walkedObjLocations[node] = sortedLoc;
         } else {
-          walkedLocations.set(node, sortedLoc);
+          walkedEnvLocations[-node] = sortedLoc;
         }
         flags =
           BY_RECORD |
@@ -3034,11 +3062,18 @@ const canonicalStateOf = (
     [FIELDS.initializers, renameValues],
     [TRACE_FIELD, (trace: Value) => toRecord(trace, [["dropped", true]])],
   ];
-  const fromAsyncChanges = Object.fromEntries(
-    FROM_ASYNC_VALUE_SLOTS.map((field) => [field.name, renameMaybe]),
-  );
-  const finallyChanges = { onFinally: renameValue, c: renameValue };
-  const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field.name, renameMaybe]));
+  let fromAsyncChanges: Record<string, (value: Value) => Value> | undefined;
+  const getFromAsyncChanges = () =>
+    (fromAsyncChanges ??= Object.fromEntries(
+      FROM_ASYNC_VALUE_SLOTS.map((field) => [field.name, renameMaybe]),
+    ));
+  let finallyChanges:
+    | { onFinally: (value: Value) => Value; c: (value: Value) => Value }
+    | undefined;
+  const getFinallyChanges = () => (finallyChanges ??= { onFinally: renameValue, c: renameValue });
+  let intlChanges: Record<string, (value: Value) => Value> | undefined;
+  const getIntlChanges = () =>
+    (intlChanges ??= Object.fromEntries(INTL_SLOTS.map((field) => [field.name, renameMaybe])));
   const functionFieldChanges: readonly FieldChange[] = [
     [FIELDS.env, renameEnvironment],
     [FIELDS.home, renameMaybe],
@@ -3081,7 +3116,7 @@ const canonicalStateOf = (
       return exceptByFields(slotsFn, plainFieldChanges);
     }
     if (VIEW_CLASSES.has(objectClass)) return exceptField1(slots, FIELDS.buffer, renameMaybe);
-    if (INTL_CLASSES.has(objectClass)) return except(slots, intlChanges);
+    if (INTL_CLASSES.has(objectClass)) return except(slots, getIntlChanges());
     switch (objectClass) {
       case "function":
         return exceptByFields(slots, functionFieldChanges);
@@ -3187,7 +3222,7 @@ const canonicalStateOf = (
         return except(slots, getSuspendedChanges().generator);
       case "cell":
         if (hasField(slots, FIELDS.values)) return except(slots, { values: renameValues });
-        if (hasField(slots, FIELDS.onFulfilled)) return except(slots, fromAsyncChanges);
+        if (hasField(slots, FIELDS.onFulfilled)) return except(slots, getFromAsyncChanges());
         return hasField(slots, FIELDS.called) ? slots : mapRange(slots, renameMaybe);
       case "builtin": {
         const builtinKind = getBuiltinKind(slots);
@@ -3215,7 +3250,7 @@ const canonicalStateOf = (
           });
         }
         if (builtinKind === BUILTIN_KIND_FINALLY) {
-          return except(slots, { data: (data) => except(data, finallyChanges) });
+          return except(slots, { data: (data) => except(data, getFinallyChanges()) });
         }
         if (builtinKind === BUILTIN_KIND_ASYNC_FROM_SYNC_CLOSE) {
           return except(slots, getSuspendedChanges().asyncFromSyncClose);
@@ -3298,15 +3333,20 @@ const canonicalStateOf = (
             : globalFieldChanges,
     );
   };
-  let pageScratch = new Int32Array(EDGE_NODES + 4 * PAGE_SIZE);
+  let pageScratch = sharedPageScratch;
   let pageAt = EDGE_NODES;
   const getLocated = (node: number, isByRecord: boolean, page: CanonicalPage | undefined) =>
-    isByRecord ? walkedLocations.get(node) : page?.locations[getSlot(node)];
+    isByRecord
+      ? node > 0
+        ? walkedObjLocations[node]
+        : walkedEnvLocations[-node]
+      : page?.locations[getSlot(node)];
   const reserveScratch = (length: number) => {
     if (pageAt + length <= pageScratch.length) return;
     const grown = new Int32Array(2 * (pageAt + length));
     grown.set(pageScratch);
     pageScratch = grown;
+    sharedPageScratch = grown;
   };
   const planLevels = createPlanLevels();
   let isEveryPositionKept = true;
@@ -3455,7 +3495,11 @@ const canonicalStateOf = (
     }
     const record = page === undefined ? getRecord(node) : getPageRecord(page, slot);
     const cachedRaw =
-      page === undefined && typeof record === "object" ? rawNodeWalkCache.get(record) : undefined;
+      page === undefined
+        ? node > 0
+          ? walkedObjCachedRaw[node]
+          : walkedEnvCachedRaw[-node]
+        : undefined;
     if (
       isIncremental &&
       cachedRaw !== undefined &&
@@ -3508,7 +3552,10 @@ const canonicalStateOf = (
     }
     isEveryPositionKept = true;
     const renamed = markCanonical(renameRecord(record));
-    if (!isEveryPositionKept) walkedLocations.set(node, undefined);
+    if (!isEveryPositionKept) {
+      if (node > 0) walkedObjLocations[node] = undefined;
+      else walkedEnvLocations[-node] = undefined;
+    }
     const hash = ensureValueHashAndFingerprint(renamed);
     const fp = getFingerprintOf(renamed, hash);
     if (

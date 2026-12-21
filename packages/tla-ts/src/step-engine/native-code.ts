@@ -205,6 +205,7 @@ interface Unit {
   isCrossing: boolean;
   isLoop: boolean;
   inlined: number;
+  inlinedDeps?: { readonly key: string; readonly tree: number }[];
   branchDepth: number;
   scopeUndoNames: string[];
   scopeUndoPrev: (Local | undefined)[];
@@ -4418,6 +4419,7 @@ interface StoredCompilerState {
   readonly fieldsById: Map<number, Field>;
   readonly globalsById: Map<number, Value>;
   readonly unitsById: Map<number, Value>;
+  readonly contentKeys: Map<number, string | null>;
   readonly localEpoch: Int32Array;
   readonly localSlot: Int32Array;
   readonly localRep: Uint8Array;
@@ -4507,6 +4509,7 @@ const getStoredCompiler = (
     fieldsById: new Map(),
     globalsById: new Map(),
     unitsById: new Map(),
+    contentKeys: new Map(),
     localEpoch: new Int32Array(textCount),
     localSlot: new Int32Array(textCount),
     localRep: new Uint8Array(textCount),
@@ -6254,6 +6257,7 @@ const inlineStoredFragment = (
   const savedSlotCount = unit.slotCount;
   const savedVersion = unit.version;
   const savedInlined = unit.inlined;
+  const savedInlinedDepsLen = unit.inlinedDeps !== undefined ? unit.inlinedDeps.length : 0;
   const steps: string[] = [];
   const stateArg = convert(
     unit,
@@ -6313,6 +6317,7 @@ const inlineStoredFragment = (
   const entryFrameSlot = unit.entryFrameSlot;
   unit.entryFrameSlot = undefined;
   unit.inlined++;
+  if (unit.inlinedDeps !== undefined) unit.inlinedDeps.push({ key, tree: lazy.tree });
   let body: Code;
   try {
     body = compileStoredExpression(sc, unit, lazy.stored.bodyNodes[lazy.tree]);
@@ -6324,6 +6329,7 @@ const inlineStoredFragment = (
     unit.slotCount = savedSlotCount;
     unit.version = savedVersion;
     unit.inlined = savedInlined;
+    if (unit.inlinedDeps !== undefined) unit.inlinedDeps.length = savedInlinedDepsLen;
     return undefined;
   } finally {
     unwindStoredLocals(sc, savedUndo);
@@ -8121,7 +8127,12 @@ const compileStoredFragment = (
   accepted: NonNullable<LazyStoredCode["accepted"]>,
   tree: number,
   isLoop = false,
-): { readonly fragment: Fragment; readonly source: string; readonly inlined: number } => {
+): {
+  readonly fragment: Fragment;
+  readonly source: string;
+  readonly inlined: number;
+  readonly inlinedDeps: readonly { readonly key: string; readonly tree: number }[];
+} => {
   if (!natives.program.context.environment.isCodeGenerationAllowed) {
     throw new TlaStepEngineFallback("a fragment where code generation isn't allowed");
   }
@@ -8134,6 +8145,7 @@ const compileStoredFragment = (
   const code = sc.code;
   const defNode = stored.definitionNodes[tree];
   const defFirst = code.firsts[defNode];
+  const inlinedDeps: { readonly key: string; readonly tree: number }[] = [];
   const unit: Unit = {
     natives,
     slotCount: 1,
@@ -8146,6 +8158,7 @@ const compileStoredFragment = (
     isLoop,
     functions: [],
     inlined: 0,
+    inlinedDeps,
     branchDepth: 0,
     scopeUndoNames: [],
     scopeUndoPrev: [],
@@ -8211,6 +8224,7 @@ const compileStoredFragment = (
     },
     source,
     inlined: unit.inlined,
+    inlinedDeps,
   };
 };
 
@@ -8227,12 +8241,13 @@ const contentHashStack: number[] = [];
 
 const isCrossPrefixCacheableKey = (key: string): boolean => {
   const ch = key.charCodeAt(0);
-  // Code*, Loop*, Body*, Instantiation*, ModuleDeclarations*
+  // Code*, Loop*, Body*, Instantiation*, ModuleDeclarations*, ModuleNode*, Step*
   if (ch === 67) return key.startsWith("Code");
   if (ch === 76) return key.startsWith("Loop");
   if (ch === 66) return key.startsWith("Body");
   if (ch === 73) return key.startsWith("Instantiation");
-  if (ch === 77) return key.startsWith("ModuleDeclarations");
+  if (ch === 77) return key.startsWith("Module");
+  if (ch === 83) return key.startsWith("Step");
   return false;
 };
 
@@ -8250,8 +8265,9 @@ const computeStoredContentKey = (
   tree: number,
   isLoop: boolean,
   rep: Fragment["rep"],
+  skipKeyPrefixCheck = false,
 ): string | undefined => {
-  if (!isCrossPrefixCacheableKey(key)) return undefined;
+  if (!skipKeyPrefixCheck && !isCrossPrefixCacheableKey(key)) return undefined;
   const code = sc.code;
   const kinds = code.kinds;
   const placements = code.placements;
@@ -8352,7 +8368,22 @@ interface MemCachedFragment {
   readonly isLoop: boolean | undefined;
   readonly run: DirectRun;
   readonly refs: readonly MemRefSlot[];
+  readonly inlinedDeps?: readonly { readonly key: string; readonly contentKey: string }[];
 }
+
+const getMemoizedHelperContentKey = (
+  sc: StoredCompilerState,
+  key: string,
+  definition: Definition & { kind: "Operator" },
+  tree: number,
+): string | null => {
+  const existing = sc.contentKeys.get(tree);
+  if (existing !== undefined) return existing;
+  const computed =
+    computeStoredContentKey(sc, key, definition, tree, false, "result", true) ?? null;
+  sc.contentKeys.set(tree, computed);
+  return computed;
+};
 
 const MAX_PREFIX_FRAG_CACHES = 8;
 const prefixFragmentCaches = new Map<string, Map<string, MemCachedFragment | null>>();
@@ -8557,7 +8588,9 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   let compiled: Fragment | null = null;
   let compiledSource: string | undefined;
   let compiledInlined = -1;
+  let compiledInlinedDeps: readonly { readonly key: string; readonly tree: number }[] | undefined;
   let contentCacheKey: string | undefined;
+  let contentSc: StoredCompilerState | undefined;
   let activeRecorder: FragmentCacheRecorder | undefined;
   const lazy = getLazyStoredBody(definition);
   const memPrefixKey =
@@ -8616,24 +8649,48 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     if (compiled === null) {
       if (natives.program.context.environment.isCodeGenerationAllowed) {
         const sc = getStoredCompiler(natives, lazy.stored, lazy.stored.accepted);
+        contentSc = sc;
         contentCacheKey = computeStoredContentKey(sc, key, definition, lazy.tree, isLoop, rep);
         if (contentCacheKey !== undefined) {
           const cachedContent = storedContentFragCache.get(contentCacheKey);
           if (cachedContent !== undefined) {
-            const hydrated = hydrateMemFragment(cachedContent, natives);
-            if (hydrated !== undefined) {
-              storedContentFragCache.delete(contentCacheKey);
-              storedContentFragCache.set(contentCacheKey, cachedContent);
-              placeholder.rep = hydrated.rep;
-              placeholder.slotCount = hydrated.slotCount;
-              placeholder.arity = hydrated.arity;
-              placeholder.isCrossing = hydrated.isCrossing;
-              placeholder.isLoop = hydrated.isLoop;
-              placeholder.refs = hydrated.refs;
-              placeholder.run = hydrated.run;
-              natives.fragments.set(key, placeholder);
-              if (memPrefixMap !== undefined) memPrefixMap.set(key, cachedContent);
-              return placeholder;
+            let depsMatch = true;
+            const inlinedDeps = cachedContent.inlinedDeps;
+            if (inlinedDeps !== undefined) {
+              for (let di = 0; di < inlinedDeps.length; di++) {
+                const dep = inlinedDeps[di];
+                const depDef = getTlaDefinition(natives.program, dep.key);
+                if (depDef?.kind !== "Operator") {
+                  depsMatch = false;
+                  break;
+                }
+                const depLazy = getLazyStoredBody(depDef);
+                if (
+                  depLazy === undefined ||
+                  depLazy.stored !== sc.stored ||
+                  getMemoizedHelperContentKey(sc, dep.key, depDef, depLazy.tree) !== dep.contentKey
+                ) {
+                  depsMatch = false;
+                  break;
+                }
+              }
+            }
+            if (depsMatch) {
+              const hydrated = hydrateMemFragment(cachedContent, natives);
+              if (hydrated !== undefined) {
+                storedContentFragCache.delete(contentCacheKey);
+                storedContentFragCache.set(contentCacheKey, cachedContent);
+                placeholder.rep = hydrated.rep;
+                placeholder.slotCount = hydrated.slotCount;
+                placeholder.arity = hydrated.arity;
+                placeholder.isCrossing = hydrated.isCrossing;
+                placeholder.isLoop = hydrated.isLoop;
+                placeholder.refs = hydrated.refs;
+                placeholder.run = hydrated.run;
+                natives.fragments.set(key, placeholder);
+                if (memPrefixMap !== undefined) memPrefixMap.set(key, cachedContent);
+                return placeholder;
+              }
             }
           }
         }
@@ -8651,6 +8708,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         compiled = result.fragment;
         compiledSource = result.source;
         compiledInlined = result.inlined;
+        compiledInlinedDeps = result.inlinedDeps;
       } catch (error) {
         if (!(error instanceof TlaStepEngineFallback)) throw error;
         addCount(counts.fallbacks, `native: ${key}: ${error.message}`);
@@ -8692,9 +8750,40 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   placeholder.refs = compiled.refs;
   placeholder.run = compiled.run;
   natives.fragments.set(key, placeholder);
-  if (memPrefixMap !== undefined || (contentCacheKey !== undefined && compiledInlined === 0)) {
+  if (memPrefixMap !== undefined || contentCacheKey !== undefined) {
     const encoded = encodeMemRefs(compiled.refs, natives);
     if (encoded !== undefined) {
+      let resolvedInlinedDeps: { readonly key: string; readonly contentKey: string }[] | undefined;
+      let canSaveContent = contentCacheKey !== undefined;
+      if (canSaveContent && compiledInlined > 0) {
+        if (
+          contentSc === undefined ||
+          compiledInlinedDeps === undefined ||
+          compiledInlinedDeps.length !== compiledInlined
+        ) {
+          canSaveContent = false;
+        } else {
+          const seenKeys = new Set<string>();
+          const deps: { readonly key: string; readonly contentKey: string }[] = [];
+          for (let di = 0; di < compiledInlinedDeps.length; di++) {
+            const dep = compiledInlinedDeps[di];
+            if (seenKeys.has(dep.key)) continue;
+            seenKeys.add(dep.key);
+            const depDef = getTlaDefinition(natives.program, dep.key);
+            if (depDef?.kind !== "Operator") {
+              canSaveContent = false;
+              break;
+            }
+            const depKeyHash = getMemoizedHelperContentKey(contentSc, dep.key, depDef, dep.tree);
+            if (depKeyHash === null) {
+              canSaveContent = false;
+              break;
+            }
+            deps.push({ key: dep.key, contentKey: depKeyHash });
+          }
+          if (canSaveContent) resolvedInlinedDeps = deps;
+        }
+      }
       const memEntry: MemCachedFragment = {
         rep: compiled.rep,
         slotCount: compiled.slotCount,
@@ -8703,9 +8792,10 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         isLoop: compiled.isLoop,
         run: compiled.run,
         refs: encoded,
+        inlinedDeps: resolvedInlinedDeps,
       };
       if (memPrefixMap !== undefined) memPrefixMap.set(key, memEntry);
-      if (contentCacheKey !== undefined && compiledInlined === 0) {
+      if (canSaveContent && contentCacheKey !== undefined) {
         if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE) {
           const oldest = storedContentFragCache.keys().next().value;
           if (oldest !== undefined) storedContentFragCache.delete(oldest);
