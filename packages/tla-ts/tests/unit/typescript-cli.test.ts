@@ -2523,6 +2523,34 @@ export class Timer {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    it("checks a class whose constructor takes no chosen argument beside a function that takes an instance", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "boxes.ts"),
+        `export class Box {
+  value: 0 | 1;
+  constructor(value: 0 | 1) {
+    this.value = value;
+  }
+}
+export const read = (box: Box): number => box.value;
+export class Timer {
+  private ticks = 0;
+  constructor(onTick?: (tick: 0 | 1) => boolean) {}
+  tick(): void {
+    if (this.ticks < 1) this.ticks += 1;
+  }
+}
+`,
+      );
+      const result = runCli(directory, ["boxes.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts calls new Timer without onTick: only the loaded module can build callbacks as tables of their first argument\ntla-ts calls read with Box := new Box(value)\n",
+      );
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
     it("fails where an async method rejects with a fault after another step, as Node does", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
