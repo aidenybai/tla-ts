@@ -3835,9 +3835,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const literals = values.flatMap((value) => (value === undefined ? [] : [value]));
     return literals.length === values.length ? [...new Set(literals)] : undefined;
   };
-  const isStepExport = (definition: Exported) => {
-    if (isStarted(definition)) return true;
-    if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
+  const isAction = (definition: Exported) => {
+    if (components.has(definition) || hooks.has(definition)) return false;
     const returnType = getReturnType(definition);
     const written = findWrittenState(definition.body, new Set());
     if (
@@ -3859,6 +3858,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
     );
   };
+  const isStepExport = (definition: Exported) =>
+    isStarted(definition) || (variables.length > 0 && isAction(definition));
   const getUnlistedKind = (type: ts.Type, node?: ts.TypeNode): string | undefined => {
     if (type.flags & ts.TypeFlags.Any) return node === undefined ? UNTYPED_KIND : ANY_KIND;
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
@@ -4340,6 +4341,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
+  if (variables.length === 0 && called.some((definition) => components.has(definition))) {
+    steps.push(
+      ...called.filter(
+        (definition) =>
+          !steps.includes(definition) && !callSites.has(definition.name) && isAction(definition),
+      ),
+    );
+  }
   for (const [type, trees] of domainRows) {
     let kept = 0;
     for (const tree of trees) {

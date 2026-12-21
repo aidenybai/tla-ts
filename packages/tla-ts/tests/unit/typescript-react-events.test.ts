@@ -274,4 +274,48 @@ describe("checks the React components a file exports as React renders them in No
     ]);
     expect(outcome.verdict).toBeUndefined();
   });
+
+  const EMPTIED: ComponentStep[] = [
+    { kind: "mount", name: "List" },
+    { kind: "call", name: "empty", args: [] },
+    { kind: "settle", event: "empty" },
+  ];
+
+  it("calls an exported function as a step of a mounted component where the module has no state of its own", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+    ]);
+    expect(outcome.node).toEqual([`empty throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([
+      expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
+    ]);
+    expect(outcome.events).toEqual(["mount List"]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("names that function where the states its calls reach never end", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBe(
+      ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("passes that function under a view where the component renders what it sets", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
+      [
+        "export const empty",
+        "/** @view */\nexport const shown = () => document.body.textContent;\n\nexport const empty",
+      ],
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
 });
