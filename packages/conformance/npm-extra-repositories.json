@@ -4513,5 +4513,80 @@
     "name": "view-ui-plus",
     "repository": "https://github.com/view-design/ViewUIPlus.git",
     "commit": "23a8e5bd2c07143bebfbcadcfb30d6f5bd47834b"
+  },
+  {
+    "name": "ant-design-vue",
+    "repository": "https://github.com/vueComponent/ant-design-vue.git",
+    "commit": "4a37016f4e3f829838b2e2b3cd128af220d67be8"
+  },
+  {
+    "name": "@patrady/chord-js",
+    "repository": "https://github.com/patrady/chord-js.git",
+    "commit": "614cf9308403aad5c048a577e94ef43c009ca35e"
+  },
+  {
+    "name": "dhtmlx-gantt",
+    "repository": "https://github.com/DHTMLX/gantt.git",
+    "commit": "3bbbd27fa14b614fe026d2b23120da40a3f61021"
+  },
+  {
+    "name": "js-chess-engine",
+    "repository": "https://github.com/josefjadrny/js-chess-engine.git",
+    "commit": "25c8a1f077b81999faa78d504c74ec42639903b1"
+  },
+  {
+    "name": "layercake",
+    "repository": "https://github.com/mhkeller/layercake.git",
+    "commit": "b366de8ebcdf44a36a1d2a0a8ab437ed812fd00c"
+  },
+  {
+    "name": "@leafer/math",
+    "repository": "https://github.com/leaferjs/leafer.git",
+    "commit": "e000918f907c43ca46749209f8939f160cc54851"
+  },
+  {
+    "name": "markdown-calc",
+    "repository": "https://github.com/markdown-calc/markdown-calc.git",
+    "commit": "21163eecd175d6af38057dbbb24b86f32cd3c050"
+  },
+  {
+    "name": "musictheoryjs",
+    "repository": "https://github.com/Zachacious/MusicTheoryJS.git",
+    "commit": "e90debb07c3150444631d07cc735b08ca535d829"
+  },
+  {
+    "name": "pts",
+    "repository": "https://github.com/williamngan/pts.git",
+    "commit": "6f666fa8be304e0b730f1ef518c7235c0486682f"
+  },
+  {
+    "name": "@qtsurfer/indicators",
+    "repository": "https://github.com/QTSurfer/engine-ts.git",
+    "commit": "f83457022454fe00f682110dc5509ad094616843"
+  },
+  {
+    "name": "@rc-component/pagination",
+    "repository": "https://github.com/react-component/pagination.git",
+    "commit": "a428d413dd7e735a8b2ea56aa299b2583d31778f"
+  },
+  {
+    "name": "@rumenx/chess",
+    "repository": "https://github.com/RumenDamyanov/npm-chess.git",
+    "commit": "96daa8aff51ddc46e0e061cb86cc424e64883026"
+  },
+  {
+    "name": "run-pace",
+    "repository": "https://github.com/Daghall/run-pace.git",
+    "commit": "25e462fee854f1ce5c6d4488cb930068eacd222c"
+  },
+  {
+    "name": "sh-ordinal-numbers",
+    "repository": "https://github.com/HakimeSheikhalishahi/sh-ordinal-numbers.git",
+    "commit": "05daa012a0dbd310b44a4dd33e37cfc50bf65335"
+  },
+  {
+    "name": "vue-hotel-datepicker",
+    "repository": "https://github.com/ZestfulNation/vue-hotel-datepicker.git",
+    "commit": "824a6999bb2d5374bc80dd19da4a8a716e323a5e"
   }
 ]
