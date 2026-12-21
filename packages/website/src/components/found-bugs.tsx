@@ -104,7 +104,7 @@ interface BugCardsProps {
   bugs: BugListing[];
 }
 
-export const BugCards = (props: BugCardsProps) => (
+const BugCards = (props: BugCardsProps) => (
   <ul className="overflow-hidden rounded-[0.875rem] border font-sans text-sm">
     {props.bugs.map((bug) => (
       <li
@@ -124,7 +124,7 @@ export const BugCards = (props: BugCardsProps) => (
 );
 
 const blogBugs = [...featuredBugs, ...npmHighlights].slice(0, 5);
-export const topBugs = blogBugs.slice(0, 3);
+const topBugs = blogBugs.slice(0, 3);
 
 export const FoundBugs = () => (
   <>
