@@ -2833,6 +2833,29 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("reads await as an operator in a module that neither imports nor exports", () => {
+    const getSource = (expected: string) => `
+      let isRead = false;
+      const x = { get y() { isRead = true; return 1; } };
+      const g = 2;
+      const values = [await [], await \`\`, String(await /x.y/g)];
+      if (isRead || values.join("|") !== "${expected}") throw new Error(values.join("|"));
+    `;
+    const runNode = (source: string) =>
+      spawnSync(process.execPath, ["--input-type=module", "-e", source], { encoding: "utf8" })
+        .status;
+
+    it("agrees with Node", async () => {
+      expect(runNode(getSource("||/x.y/g"))).toBe(0);
+      expect((await checkModule(getSource("||/x.y/g"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(runNode(getSource("||0.5"))).toBe(1);
+      expect((await checkModule(getSource("||0.5"))).message).toContain(THREW);
+    });
+  });
+
   describe("awaits the value that an async generator returns", () => {
     const getSource = (expected: string) => `
       const actual: string[] = [];
