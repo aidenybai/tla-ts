@@ -13338,6 +13338,27 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(result.failure?.fingerprint?.sources.map((source) => source.kind)).toEqual(["Apply"]);
   });
 
+  it("fails to fingerprint a set an INSTANCE substitutes for a variable at the substitution, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = <<0, 0>>\nNext == x' = x\nA == INSTANCE Inner WITH t <- x[1] \\ x[2]\nP == A!Init\n====",
+      config: "INIT Init\nNEXT Next\nPROPERTY P",
+      loadModule: (name) =>
+        name === "Inner"
+          ? "---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLE t\nInit == t = 0\nSpec == Init /\\ [][t' = t]_t\n===="
+          : undefined,
+    });
+    expect([result.failure?.fingerprint?.reason, formatCallStackLines(result)]).toEqual([
+      "Attempted to enumerate S \\ T when S:\n0\nis not enumerable.",
+      [
+        "Line 4, column 9 to line 4, column 20 in M",
+        "Line 6, column 1 to line 6, column 41 in M",
+        "Line 4, column 9 to line 4, column 13 in Inner",
+        "Line 6, column 31 to line 6, column 41 in M",
+      ],
+    ]);
+  });
+
   it("lists each set of a union once in the fingerprint trace after charging the union under coverage", async () => {
     const result = await check({
       source:
