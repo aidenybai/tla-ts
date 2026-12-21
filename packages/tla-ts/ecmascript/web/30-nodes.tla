@@ -48,12 +48,12 @@ WebElementInterface(ns, local) ==
     [] ns \in {SV("http://www.w3.org/2000/svg"), SV("http://www.w3.org/1998/Math/MathML")} -> WebStopWhere("an SVG or MathML element")
     [] OTHER -> "Element"
 WebNewElement(s, doc, ns, prefix, local) ==
-  WebNewNode(s, WebElementInterface(ns, local), doc,
+  WebNewNode(IF ns = WebHtmlNamespace /\ local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
              [ns |-> ns, prefix |-> prefix, local |-> local,
               name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local, attrs |-> <<>>])
 \* Creates a document, whose node document is itself.
 WebNewDocument(s, type, contentType, url) ==
-  LET doc == WebNewNode(s, "Document", Null, [type |-> type, contentType |-> contentType, url |-> url])
+  LET doc == WebNewNode(s, "Document", Null, [type |-> type, contentType |-> contentType, url |-> url, mode |-> "no-quirks"])
   IN [s |-> SetSlots(doc.s, doc.v, [doc |-> doc.v]), v |-> doc.v]
 WebIsHtmlDocument(s, doc) == O(s, doc).slots.type = "html"
 
@@ -143,9 +143,16 @@ WebInsertEach(s, nodes, parent, child, doc) ==
 WebLoaders ==
   {N("iframe"), N("frame"), N("object"), N("embed"), N("link"), N("img"), N("video"), N("audio"), N("source"), N("track"), N("style"),
    N("base"), N("meta")}
+WebLoadAttributes == {N("src"), N("srcset"), N("srcdoc"), N("href"), N("data"), N("http-equiv")}
+WebIsLoading(s, node) ==
+  /\ WebIsHtml(s, node, WebLoaders)
+  /\ LET slots == O(s, node).slots IN
+     \/ slots.local \in {N("iframe"), N("frame")}
+     \/ slots.local = N("style") /\ slots.first # Null
+     \/ \E i \in DOMAIN slots.attrs : slots.attrs[i].ns = Null /\ slots.attrs[i].local \in WebLoadAttributes
 WebConnect(s, nodes) ==
   IF nodes = <<>> THEN s
-  ELSE IF WebIsHtml(s, Head(nodes), WebLoaders) THEN WebStopWhere("a resource element that enters a document")
+  ELSE IF WebIsLoading(s, Head(nodes)) THEN WebStopWhere("a resource element that enters a document")
   ELSE IF WebIsHtml(s, Head(nodes), {N("script")}) /\ (O(s, Head(nodes)).slots.first # Null \/ O(s, Head(nodes)).slots.attrs # <<>>)
   THEN WebStopWhere("a script element that enters a document")
   ELSE WebConnect(s, Tail(nodes))

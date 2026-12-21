@@ -123,7 +123,7 @@ export const readWebIdl = (directory: string, shipped: ReadonlyMap<string, Set<s
   };
   const mixins = new Map<string, Member[]>();
   const unlisted = new Map<string, WebInterface>();
-  const partials: { name: string; members: Member[] }[] = [];
+  const partials: { name: string; attributes: ExtendedAttribute[]; members: Member[] }[] = [];
   const includes: { target: string; mixin: string }[] = [];
   const shippedNames = new Set([...shipped.values()].flatMap((members) => [...members]));
   for (const file of readdirSync(directory).toSorted()) {
@@ -190,7 +190,11 @@ export const readWebIdl = (directory: string, shipped: ReadonlyMap<string, Set<s
         continue;
       }
       if (definition.partial) {
-        partials.push({ name: definition.name, members: kept });
+        partials.push({
+          name: definition.name,
+          attributes: attributes.filter((attribute) => attribute.name === "LegacyOverrideBuiltIns"),
+          members: kept,
+        });
         continue;
       }
       if (!isIncluded(attributes)) continue;
@@ -209,7 +213,9 @@ export const readWebIdl = (directory: string, shipped: ReadonlyMap<string, Set<s
     if (parent !== undefined) idl.interfaces.set(parent.name, parent);
   }
   for (const partial of partials) {
-    idl.interfaces.get(partial.name)?.members.push(...partial.members);
+    const definition = idl.interfaces.get(partial.name);
+    definition?.members.push(...partial.members);
+    definition?.attributes.push(...partial.attributes);
   }
   for (const include of includes) {
     idl.interfaces.get(include.target)?.members.push(...(mixins.get(include.mixin) ?? []));
@@ -388,6 +394,40 @@ export interface WebTables {
   members: { id: string; isImplemented: boolean }[];
 }
 
+// The hand-written operators of a legacy platform object, with the dispatcher that finds each.
+const EXOTIC_OPERATORS = [
+  ["count", "WebItemCount", "s, this"],
+  ["at", "WebItemAt", "s, this, i"],
+  ["setAt", "WebSetItemAt", "s, this, i, v"],
+  ["names", "WebItemNames", "s, this"],
+  ["named", "WebItemNamed", "s, this, name"],
+  ["setNamed", "WebSetItemNamed", "s, this, name, v"],
+  ["deleteNamed", "WebDeleteItemNamed", "s, this, name"],
+] as const;
+
+const getExoticFlags = (idl: WebIdl, name: string, writeType: ReturnType<typeof createTypeWriter>) => {
+  const chain = getInclusiveAncestors(idl, name).flatMap((ancestor) => idl.interfaces.get(ancestor) ?? []);
+  const findSpecial = (special: string, isIndexed: boolean) =>
+    chain
+      .flatMap((ancestor) => ancestor.members)
+      .filter((member) => member.type === "operation")
+      .find(
+        (member) =>
+          member.special === special &&
+          (member.arguments[0]?.idlType.idlType === "unsigned long") === isIndexed,
+      );
+  const hasAttribute = (attribute: string) =>
+    chain.some((ancestor) => getAttribute(ancestor.attributes, attribute) !== undefined);
+  const isIndexed = findSpecial("getter", true) !== undefined;
+  const isNamed = findSpecial("getter", false) !== undefined;
+  if (!isIndexed && !isNamed) return undefined;
+  const writeSetter = (isIndexedSetter: boolean) => {
+    const value = findSpecial("setter", isIndexedSetter)?.arguments[1];
+    return value === undefined ? "Absent" : writeType(value.idlType, value.extAttrs);
+  };
+  return `[isIndexed |-> ${getBoolean(isIndexed)}, isNamed |-> ${getBoolean(isNamed)}, itemType |-> ${writeSetter(true)}, nameType |-> ${writeSetter(false)}, isDeleted |-> ${getBoolean(findSpecial("deleter", false) !== undefined)}, isOverriding |-> ${getBoolean(hasAttribute("LegacyOverrideBuiltIns"))}, isHidden |-> ${getBoolean(hasAttribute("LegacyUnenumerableNamedProperties"))}]`;
+};
+
 export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): WebTables => {
   const writeType = createTypeWriter(idl);
   const members: WebTables["members"] = [];
@@ -396,6 +436,10 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
   const builtins: string[] = [];
   const pairArms: string[] = [];
   const eventInits: string[] = [];
+  const exoticLines: string[] = [];
+  const exoticArms = new Map(
+    EXOTIC_OPERATORS.map((operator) => [operator[0], [] as { depth: number; name: string }[]]),
+  );
   const writeArguments = (args: readonly Argument[]) =>
     getTuple(
       args.map((argument) => {
@@ -732,6 +776,13 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
         );
       }
     }
+    const exotic = getExoticFlags(idl, name, writeType);
+    if (exotic !== undefined && !isGlobal) exoticLines.push(`${name} |-> ${exotic}`);
+    for (const [kind, arms] of exoticArms) {
+      if (implemented.has(`${name}_${kind}`)) {
+        arms.unshift({ depth: getInclusiveAncestors(idl, name).length, name });
+      }
+    }
     const hasIndexedGetter = definition.members.some(
       (member) =>
         member.type === "operation" &&
@@ -773,6 +824,13 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
       `WebEventInits ==\n  [${eventInits.join(",\n   ")}]`,
       `WebEnums ==\n  [${enumLines.join(",\n   ")}]`,
       `WebPairs(s, this, name) ==\n  ${pairArms.length === 0 ? "" : `CASE ${pairArms.join("\n    [] ")}\n    [] OTHER -> `}WebStopWhere("the pairs of " \\o name)`,
+      `WebExotics ==\n  [${exoticLines.join(",\n   ")}]`,
+      ...EXOTIC_OPERATORS.map(([kind, operator, parameters]) => {
+        const arms = (exoticArms.get(kind) ?? [])
+          .toSorted((left, right) => right.depth - left.depth)
+          .map((arm) => `WebIs(s, this, ${getText(arm.name)}) -> ${arm.name}_${kind}(${parameters})`);
+        return `${operator}(${parameters}) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}WebStop(<<O(s, this).slots.iface, "${kind}">>)`;
+      }),
       ...builtins,
     ].join("\n\n"),
   };

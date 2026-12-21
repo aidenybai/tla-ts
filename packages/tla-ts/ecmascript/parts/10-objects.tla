@@ -136,7 +136,8 @@ OrdinaryDefineOwnProperty(s, v, k, d) ==
       r == ValidateAndApply(o, k, o.ext, d, OrdinaryGetOwnProperty(o, k))
   IN Ok(SetO(s, v, r.o), Bool(r.ok))
 
-\* The exotic objects' internal methods, chosen by class. Each returns a result [s, c].
+\* The exotic objects' internal methods, chosen by class. Each returns a result [s, c]. Those of class
+\* "exotic" are the web's legacy platform objects, whose internal methods are built-ins.
 GetPrototypeOf(s, v) ==
   IF O(s, v).class = "proxy" THEN ProxyGetPrototypeOf(s, v) ELSE Ok(s, O(s, v).proto)
 
@@ -161,7 +162,7 @@ IsExtensible(s, v) ==
 PreventExtensions(s, v) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxyPreventExtensions(s, v)
-  ELSE IF o.class = "typedArray" /\ ~IsFixedLengthTypedArray(s, v) THEN Ok(s, False)
+  ELSE IF o.class = "exotic" \/ (o.class = "typedArray" /\ ~IsFixedLengthTypedArray(s, v)) THEN Ok(s, False)
   ELSE Ok(SetO(s, v, [o EXCEPT !.ext = FALSE]), True)
 
 GetOwnProperty(s, v, k) ==
@@ -171,6 +172,7 @@ GetOwnProperty(s, v, k) ==
     [] o.class = "arguments" -> Ok(s, ArgumentsGetOwnProperty(s, v, k))
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> Ok(s, TypedArrayGetOwnProperty(s, v, k))
     [] o.class = "namespace" -> NamespaceGetOwnProperty(s, v, k)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "getOwn">>, v, <<k>>, Undefined)
     [] OTHER -> Ok(s, OrdinaryGetOwnProperty(o, k))
 
 DefineOwnProperty(s, v, k, d) ==
@@ -181,6 +183,7 @@ DefineOwnProperty(s, v, k, d) ==
     [] o.class = "arguments" -> ArgumentsDefineOwnProperty(s, v, k, d)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> TypedArrayDefineOwnProperty(s, v, k, d)
     [] o.class = "namespace" -> NamespaceDefineOwnProperty(s, v, k, d)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "define">>, v, <<k, d>>, Undefined)
     [] OTHER -> OrdinaryDefineOwnProperty(s, v, k, d)
 
 HasProperty(s, v, k) ==
@@ -226,6 +229,7 @@ SetV(s, v, k, value, receiver) ==
     [] o.class = "arguments" -> ArgumentsSet(s, v, k, value, receiver)
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) -> TypedArraySet(s, v, k, value, receiver)
     [] o.class = "namespace" -> Ok(s, False)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "set">>, v, <<k, value, receiver>>, Undefined)
     [] OTHER -> OrdinarySet(s, v, k, value, receiver)
 
 OrdinarySet(s, v, k, value, receiver) ==
@@ -260,6 +264,7 @@ Delete(s, v, k) ==
     [] o.class = "typedArray" /\ IsTypedArrayKey(k) ->
          Ok(s, Bool(~IsValidIntegerIndex(s, v, CanonicalIndex(k))))
     [] o.class = "namespace" /\ ~IsSymbolLikeNamespaceKey(s, v, k) -> NamespaceDelete(s, v, k)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "delete">>, v, <<k>>, Undefined)
     [] OTHER -> OrdinaryDelete(s, v, k)
 
 OrdinaryDelete(s, v, k) ==
@@ -275,6 +280,7 @@ OwnPropertyKeys(s, v) ==
     [] o.class = "string" -> Ok(s, StringOwnPropertyKeys(o))
     [] o.class = "typedArray" -> Ok(s, TypedArrayOwnPropertyKeys(s, v))
     [] o.class = "namespace" -> NamespaceOwnPropertyKeys(s, v)
+    [] o.class = "exotic" -> CallBuiltin(s, v, <<"WebExotic", "keys">>, v, <<>>, Undefined)
     [] OTHER -> Ok(s, OwnKeysOf(o))
 
 \* Array exotic objects (§10.4.2).

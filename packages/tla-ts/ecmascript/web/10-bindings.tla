@@ -21,7 +21,8 @@ WebGlobalThis(s, this) == IF IsNullish(this) THEN Intrinsic(s, "GlobalObject") E
 WebAllocWith(s, name, proto, class, slots) ==
   LET own == O(s, Intrinsic(s, "WebOwn" \o name))
   IN Alloc(s, [MakeObject(proto, class, [iface |-> name] @@ slots) EXCEPT !.props = own.props, !.keys = own.keys])
-WebAlloc(s, name, slots) == WebAllocWith(s, name, Intrinsic(s, "Web" \o name \o "Prototype"), "platform", slots)
+WebClass(name) == IF name \in DOMAIN WebExotics THEN "exotic" ELSE "platform"
+WebAlloc(s, name, slots) == WebAllocWith(s, name, Intrinsic(s, "Web" \o name \o "Prototype"), WebClass(name), slots)
 
 WebStop(id) == Assert(FALSE, "tla-ts can't run the browser's " \o id[1] \o "." \o id[2] \o " yet")
 WebStopWhere(what) == Assert(FALSE, "tla-ts can't run " \o what \o " yet")
@@ -330,7 +331,7 @@ WebConstruct(s, f, name, args, nt, overloads) ==
   IF nt = Undefined THEN ThrowTypeError(s) ELSE
   LET r == WebOperation(s, name, TRUE, Undefined, args, overloads) IN IF IsAbrupt(r) THEN r ELSE
   LET proto == GetPrototypeFromConstructor(r.s, nt, "Web" \o name \o "Prototype") IN IF IsAbrupt(proto) THEN proto ELSE
-  LET o == WebAllocWith(proto.s, name, Val(proto), "platform", <<>>)
+  LET o == WebAllocWith(proto.s, name, Val(proto), WebClass(name), <<>>)
   IN Ok(o.s, [this |-> o.v, args |-> Val(r).args])
 
 \* An attribute setter's conversion (§3.7.5), which ends the setter where the value isn't one of an

@@ -135,9 +135,17 @@ import { createTypedArrays } from "./typed-arrays";
 type Result = NativeValue | typeof ABRUPT;
 
 const CALLABLE = new Set(["function", "builtin", "bound", "proxy", "wrapped"]);
-const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace", "string"]);
-const OWN_EXOTIC = new Set(["proxy", "string", "arguments", "typedArray", "namespace"]);
-const DEFINE_EXOTIC = new Set(["proxy", "array", "string", "arguments", "typedArray", "namespace"]);
+const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace", "string", "exotic"]);
+const OWN_EXOTIC = new Set(["proxy", "string", "arguments", "typedArray", "namespace", "exotic"]);
+const DEFINE_EXOTIC = new Set([
+  "proxy",
+  "array",
+  "string",
+  "arguments",
+  "typedArray",
+  "namespace",
+  "exotic",
+]);
 const MUTATORS = new Map([
   [
     "Array",
