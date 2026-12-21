@@ -95,6 +95,7 @@
     "@anomaly/tear": "0.3.1",
     "@types/node": "^22",
     "@types/react": "19.3.3",
+    "@webref/css": "8.8.4",
     "publint": "^0.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

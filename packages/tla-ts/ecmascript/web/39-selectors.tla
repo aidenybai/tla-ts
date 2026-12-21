@@ -1,5 +1,6 @@
 \* CSS tokens (CSS Syntax §4). A token is a record whose t is its type: "space", "ident", "string",
-\* "hash", "number", "dimension", "char", "function", "block" or "other", which no selector has. v is
+\* "hash", "digits" (a hash that is no name), "number", "percentage", "dimension", "char", "function",
+\* "block" or "other". v is
 \* its value, unit or name as code units, and a function's or a block's args are the tokens in it.
 \* Each reader takes a position and returns the one after what it read, as i, and that, as v.
 CssAt(in, i) == IF i <= Len(in) THEN in[i] ELSE 0
@@ -51,10 +52,10 @@ CssNumber(in, i) ==
       sign == IF CssAt(in, fraction + 1) \in {43, 45} THEN fraction + 2 ELSE fraction + 1
       end == IF CssAt(in, fraction) \in {69, 101} /\ CssAt(in, sign) \in 48..57 THEN WebDigitsEnd(in, sign) ELSE fraction
       size == CssInteger(SubSeq(in, IF isSigned THEN i + 1 ELSE i, whole - 1))
-      number == [t |-> "number", v |-> <<>>, isSigned |-> isSigned, value |-> IF end # whole THEN Absent ELSE IF in[i] = 45 THEN 0 - size ELSE size]
+      number == [t |-> "number", v |-> <<>>, isSigned |-> isSigned, raw |-> SubSeq(in, IF in[i] = 43 THEN i + 1 ELSE i, end - 1), value |-> IF end # whole THEN Absent ELSE IF in[i] = 45 THEN 0 - size ELSE size]
       unit == CssName(in, end, <<>>)
   IN CASE CssStartsName(in, end) -> [i |-> unit.i, v |-> [number EXCEPT !.t = "dimension", !.v = unit.v]]
-       [] CssAt(in, end) = 37 -> [i |-> end + 1, v |-> [t |-> "other"]]
+       [] CssAt(in, end) = 37 -> [i |-> end + 1, v |-> [number EXCEPT !.t = "percentage"]]
        [] OTHER -> [i |-> end, v |-> number]
 CssInteger(digits) == LET n == StrToNum(digits) IN IF n.k = "int" /\ n.i < 1000000000 THEN n.i ELSE 1000000000
 CssCommentEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 42 /\ CssAt(in, i + 1) = 47 THEN i + 2 ELSE CssCommentEnd(in, i + 1)
@@ -71,7 +72,7 @@ CssToken(in, i) ==
        [] c \in {9, 10, 32} -> [i |-> CssSkipSpace(in, i), v |-> [t |-> "space"]]
        [] c \in {34, 39} -> CssString(in, i + 1, c, <<>>)
        [] c = 35 /\ (CssIsName(CssAt(in, i + 1)) \/ CssIsEscape(in, i + 1)) ->
-            [i |-> name.i, v |-> IF CssStartsName(in, i + 1) THEN [t |-> "hash", v |-> name.v] ELSE [t |-> "other"]]
+            [i |-> name.i, v |-> IF CssStartsName(in, i + 1) THEN [t |-> "hash", v |-> name.v] ELSE [t |-> "digits", v |-> name.v]]
        [] c \in {40, 91, 123} -> [i |-> block.i, v |-> [t |-> "block", v |-> c, args |-> block.v]]
        [] CssStartsNumber(in, i) -> CssNumber(in, i)
        [] c = 45 /\ CssAt(in, i + 1) = 45 /\ CssAt(in, i + 2) = 62 -> [i |-> i + 3, v |-> [t |-> "other"]]

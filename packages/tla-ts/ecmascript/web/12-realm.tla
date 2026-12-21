@@ -109,8 +109,9 @@ WebInheritOwn(s, i) ==
       parent == O(s, Intrinsic(s, WebHeirs[i][2]))
   IN WebInheritOwn(SetO(s, own, WebPutProps(O(s, own), parent, parent.keys, 1)), i + 1)
 WebPutProps(o, from, keys, i) == IF i > Len(keys) THEN o ELSE WebPutProps(PutProp(o, keys[i], OrdinaryGetOwnProperty(from, keys[i])), from, keys, i + 1)
-\* The state that a page starts in.
-WebInitialState == WebStartDocument(WebRealm(InitialState))
+\* The state that a page starts in, whose realm no page changes.
+WebRealmState == WebRealm(InitialState)
+WebInitialState == WebStartDocument(WebRealmState)
 
 \* The agent's web state.
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])

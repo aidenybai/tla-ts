@@ -15,6 +15,7 @@ import {
   type ValueDescription,
 } from "webidl2";
 import { WebIdlError } from "./errors";
+import { writeStyleTables, type StyleProperty } from "./web-css";
 
 type Member = IDLInterfaceMemberType | IDLInterfaceMixinMemberType | IDLNamespaceMemberType;
 
@@ -442,7 +443,11 @@ const getExoticFlags = (
   return `[isIndexed |-> ${getBoolean(isIndexed)}, isNamed |-> ${getBoolean(isNamed)}, itemType |-> ${writeSetter(true)}, nameType |-> ${writeSetter(false)}, isDeleted |-> ${getBoolean(findSpecial("deleter", false) !== undefined)}, isOverriding |-> ${getBoolean(hasAttribute("LegacyOverrideBuiltIns"))}, isHidden |-> ${getBoolean(hasAttribute("LegacyUnenumerableNamedProperties"))}]`;
 };
 
-export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): WebTables => {
+export const writeWebTables = (
+  idl: WebIdl,
+  implemented: ImplementedOperators,
+  styleProperties: readonly StyleProperty[],
+): WebTables => {
   const writeType = createTypeWriter(idl);
   const members: WebTables["members"] = [];
   const intrinsicNames = ["WebAgent", "WebIteratorPrototype", "WebWindowProperties"];
@@ -780,6 +785,20 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
         `WebM(${getText(owner)}, SV(${getText(operation.name)}), "Web${name}", ${getText(id)}, ${getLength(overloads)}, ${getBoolean(!isUnforgeable)})`,
       );
     }
+    if (name === "CSSStyleProperties" && implemented.has("WebStyleGet")) {
+      const wrong = `IF ~WebIs(s, this, ${getText(name)}) THEN ThrowTypeError(s) ELSE`;
+      const textType = '[k |-> "DOMString", isNullEmpty |-> TRUE]';
+      arms.push(
+        `m \\in DOMAIN WebStyleGetters -> ${wrong} WebStyleGet(s, this, WebStyleGetters[m])`,
+        `m \\in DOMAIN WebStyleSetters -> ${wrong} LET r == WebConvertSetter(s, args, ${textType}) IN IF IsAbrupt(r) THEN r ELSE WebStyleSet(r.s, this, WebStyleSetters[m], Val(r))`,
+      );
+      for (const attribute of styleProperties.flatMap((property) => property.attributes)) {
+        members.push({ id: `${name}.${attribute}`, isImplemented: true });
+        propertyLines.push(
+          `WebG(${getText(holder)}, SV(${getText(attribute)}), "Web${name}", ${getText(`get ${attribute}`)}, ${getText(`set ${attribute}`)}, TRUE)`,
+        );
+      }
+    }
     if (unscopables.length > 0) {
       propertyLines.push(
         `[t |-> "unscopables", o |-> "${holder}", names |-> ${getTuple(unscopables.map((entry) => `SV(${getText(entry)})`))}]`,
@@ -863,6 +882,7 @@ export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): 
           );
         return `${operator.dispatcher}(${operator.parameters}) ==\n  ${arms.length === 0 ? "" : `CASE ${arms.join("\n    [] ")}\n    [] OTHER -> `}WebStop(<<O(s, this).slots.iface, "${operator.kind}">>)`;
       }),
+      writeStyleTables(styleProperties),
       ...builtins,
     ].join("\n\n"),
   };

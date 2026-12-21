@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getDomDeclarationText } from "../src/typescript/program";
 import { SpecificationError } from "./errors";
+import { readStyleProperties } from "./web-css";
 import { readShippedMembers, readWebIdl, writeWebTables } from "./web-idl";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
@@ -21,7 +22,15 @@ const implemented = new Set(
   parts.flatMap((text) => [...text.matchAll(OPERATOR_PATTERN)].map((match) => match[1])),
 );
 const shipped = readShippedMembers(getDomDeclarationText());
-const tables = writeWebTables(readWebIdl(interfacesDirectory, shipped), implemented);
+const tables = writeWebTables(
+  readWebIdl(interfacesDirectory, shipped),
+  implemented,
+  readStyleProperties(
+    new Set(
+      ["CSSStyleDeclaration", "CSSStyleProperties"].flatMap((name) => [...(shipped.get(name) ?? [])]),
+    ),
+  ),
+);
 
 const texts = [tables.text, ...parts];
 const operators = texts.flatMap((text) =>
