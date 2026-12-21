@@ -373,44 +373,53 @@ Shown(s, v, depth) ==
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
-ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE Shown(v.s, Val(v), 0)
-RECURSIVE JoinedShapes(_)
-JoinedShapes(shapes) == IF shapes = <<>> THEN "" ELSE Head(shapes) \o "," \o JoinedShapes(Tail(shapes))
-ShapeWith(kind, shapes) == IF \E i \in DOMAIN shapes : shapes[i] = "" THEN "" ELSE kind \o "(" \o JoinedShapes(shapes) \o ")"
-IsUniform(shapes) == \A i \in DOMAIN shapes : shapes[i] = shapes[1]
-\* The structure of what Shown gives for v, or "" where Shown stops or gives a value that TLC can't compare with itself.
-RECURSIVE ShapeOf(_, _, _)
-ShapeOf(s, v, depth) ==
-  IF depth > 64 \/ IsRandomValue(v) \/ IsClock(v) THEN "" ELSE
-  CASE v.type \in {"undefined", "null", "boolean"} -> v.type
-    [] v.type = "number" -> IF NumIsIntegral(v.value) /\ NumFitsInt(v.value) THEN "integer" ELSE "string"
-    [] v.type = "string" -> IF \A i \in DOMAIN v.value : v.value[i] \in DOMAIN CharacterOf THEN "string" ELSE ""
+RECURSIVE EscapedText(_)
+EscapedText(units) ==
+  IF units = <<>> THEN "" ELSE
+  LET unit == Head(units) IN
+  (IF unit \notin DOMAIN CharacterOf
+   THEN "\\u" \o UnitsToString(<<HexDigit(unit \div 4096), HexDigit((unit \div 256) % 16), HexDigit((unit \div 16) % 16), HexDigit(unit % 16)>>)
+   ELSE (IF unit \in {39, 92} THEN "\\" ELSE "") \o CharacterOf[unit]) \o EscapedText(Tail(units))
+RECURSIVE ListedText(_)
+ListedText(parts) == Head(parts) \o (IF Len(parts) = 1 THEN "" ELSE ", " \o ListedText(Tail(parts)))
+\* A value that Shown can't show, in the form that Node's util.inspect gives it, where path holds the objects around it.
+RECURSIVE InspectedText(_, _, _)
+InspectedText(s, v, path) ==
+  CASE IsRandomValue(v) ->
+         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] IsClock(v) -> ClockStop
+    [] v.type \in {"undefined", "null"} -> v.type
+    [] v.type = "boolean" -> IF v.value THEN "true" ELSE "false"
+    [] v.type = "number" -> UnitsToString(NumToString(v.value))
+    [] v.type = "bigint" -> UnitsToString(BigIntToString(v.value, 10)) \o "n"
+    [] v.type = "string" -> "'" \o EscapedText(v.value) \o "'"
+    [] v.type = "symbol" -> EscapedText(SymbolDescriptiveString(s, v).value)
     [] v.type = "object" ->
          LET o == O(s, v)
-             shape(k) ==
-               IF ~HasProp(o, k) \/ o.props[PropBucket(k)][k].value = Absent THEN ""
-               ELSE ShapeOf(s, o.props[PropBucket(k)][k].value, depth + 1)
-         IN CASE o.class = "array" ->
-                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
-                   IN ShapeWith("array", [i \in 1..NumToInt(o.props[PropBucket(SV("length"))][SV("length")].value.value) |->
-                        IF HasProp(o, key(i)) THEN shape(key(i)) ELSE "undefined"])
+             inner(value) == InspectedText(s, value, path \cup {v.id})
+             data(k) == IF HasProp(o, k) THEN o.props[PropBucket(k)][k].value ELSE Undefined
+             part(k) == IF data(k) = Absent THEN "[Getter]" ELSE inner(data(k))
+             count(n) == "(" \o UnitsToString(IntUnits(n)) \o ") {"
+             listed(open, parts, close) == IF parts = <<>> THEN open \o close ELSE open \o " " \o ListedText(parts) \o " " \o close
+         IN CASE v.id \in path -> "[Circular]"
+              [] o.class = "array" ->
+                   listed("[", [i \in 1..NumToInt(data(SV("length")).value) |-> part(Str(NumToString(NumFromInt(i - 1))))], "]")
               [] o.class = "set" ->
                    LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty)
-                       shapes == [i \in DOMAIN elements |-> ShapeOf(s, elements[i], depth + 1)]
-                   IN IF IsUniform(shapes) THEN ShapeWith("set", SubSeq(shapes, 1, IF shapes = <<>> THEN 0 ELSE 1)) ELSE ""
+                   IN listed("Set" \o count(Len(elements)), [i \in DOMAIN elements |-> inner(elements[i])], "}")
               [] o.class = "map" ->
                    LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                       keys == [i \in DOMAIN entries |-> ShapeOf(s, entries[i].key, depth + 1)]
-                   IN IF IsUniform(keys) THEN ShapeWith("map", keys \o [i \in DOMAIN entries |-> ShapeOf(s, entries[i].value, depth + 1)]) ELSE ""
-              [] o.class \in {"function", "builtin", "bound"} -> IF shape(SV("name")) = "string" THEN "function" ELSE ""
-              [] "randomKeys" \in DOMAIN o -> ""
+                   IN listed("Map" \o count(Len(entries)), [i \in DOMAIN entries |-> inner(entries[i].key) \o " => " \o inner(entries[i].value)], "}")
+              [] o.class \in {"function", "builtin", "bound"} ->
+                   LET name == data(SV("name"))
+                   IN IF name = Absent \/ ~IsString(name) \/ name.value = <<>> THEN "[Function (anonymous)]" ELSE "[Function: " \o EscapedText(name.value) \o "]"
+              [] "randomKeys" \in DOMAIN o ->
+                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
               [] OTHER ->
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-                       isIndexed == [i \in DOMAIN keys |-> IsArrayIndex(keys[i])]
-                   IN IF IsUniform(isIndexed) /\ \A i \in DOMAIN keys : ShapeOf(s, keys[i], 0) = "string"
-                      THEN ShapeWith("object", [i \in DOMAIN keys |-> LET inner == shape(keys[i]) IN IF inner = "" THEN "" ELSE UnitsToString(keys[i].value) \o ":" \o inner])
-                      ELSE ""
-    [] OTHER -> ""
+                   IN listed("{", [i \in DOMAIN keys |-> EscapedText(keys[i].value) \o ": " \o part(keys[i])], "}")
+ShownValue(s, v) == ShownOr(Shown(s, v, 0), InspectedText(s, v, {}))
+ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownValue(v.s, Val(v))
 \* The field of a trace state that shows the variable name of the module of file, or none where the state holds no such variable.
 ModuleVariable(s, file, name, label) ==
   IF <<s.realmId, file>> \notin DOMAIN s.moduleIds THEN <<>> ELSE
@@ -418,7 +427,7 @@ ModuleVariable(s, file, name, label) ==
   IF module.kind # "source" \/ module.env = 0 \/ name \notin DOMAIN E(s, module.env).b THEN <<>> ELSE
   LET v == GetBindingValue(s, module.env, name, TRUE) IN
   IF IsAbrupt(v) THEN <<>>
-  ELSE label :> (IF ShapeOf(s, Val(v), 0) = "" THEN "tla-ts can't show this value" ELSE Shown(s, Val(v), 0))
+  ELSE label :> ShownOr(ShownValue(s, Val(v)), "tla-ts can't show this value")
 \* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
 \* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==
@@ -940,18 +949,17 @@ const planModel = (
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
   const commonJs = getCommonJsExports(file);
+  const moduleFormat = getModuleFormat(fileName, text, system);
   const isCommonJs =
-    (commonJs.locals.size > 0 || commonJs.functions.size > 0) &&
-    getModuleFormat(fileName, text, system) === "commonjs";
-  const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs" ? commonJs.unnamed : undefined;
+    (commonJs.locals.size > 0 || commonJs.functions.size > 0) && moduleFormat === "commonjs";
+  const unnamed = moduleFormat === "commonjs" ? commonJs.unnamed : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
       unnamed,
     );
   }
-  const isModuleFormat = getModuleFormat(fileName, text, system) === "module";
+  const isModuleFormat = moduleFormat === "module";
   const isModuleFile =
     file.statements.some(
       (statement) =>

@@ -491,5 +491,6 @@ CanonicalSymHeap(s, initial, sets) == s
 RefinementStepHolds(edgePairs, from, to) ==
   \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
 RefinementValue(tag, state, value) == value
+ShownOr(value, text) == value
 ====
 `;

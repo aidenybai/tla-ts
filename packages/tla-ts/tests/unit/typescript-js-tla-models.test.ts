@@ -1618,6 +1618,41 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
 
     it.each([
+      ["a Set of a number and a string", 'new Set<unknown>([1])', 'value.add("a")'],
+      ["a Set of integers and NaN", "new Set<unknown>([1])", "value.add(NaN)"],
+      ["a Set of a number and a boolean", "new Set<unknown>([1])", "value.add(true)"],
+      ["a Map with keys of two types", 'new Map<unknown, unknown>([[1, "one"]])', 'value.set("b", [2, null])'],
+      ["a BigInt", "[] as unknown[]", "value.push(2n ** 70n)"],
+      ["a symbol", "[] as unknown[]", 'value.push(Symbol("key"))'],
+      ["a function beside a BigInt", "[] as unknown[]", "value.push(1n, function named() {}, () => {})"],
+    ])("shows %s in a trace as Node's util.inspect does", async (_value, initial, change) => {
+      const result = await checkModel(
+        `const value = ${initial};\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  ${change};\n};\nexport const isUnchanged = () => count === 0;\n`,
+      );
+      expect([result.status, result.name]).toEqual(["invariant-violation", "isUnchanged"]);
+      const inspected = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module-typescript",
+          "--eval",
+          `import { inspect } from "node:util";\nconst value = ${initial};\n${change};\nprocess.stdout.write(inspect(value, { breakLength: Infinity }));`,
+        ],
+        { encoding: "utf8" },
+      ).stdout;
+      expect(result.trace?.at(-1)).toEqual({ value: JSON.stringify(inspected), count: "1" });
+    });
+
+    it("shows an object that holds itself in a trace, and the state's other variables as before", async () => {
+      const result = await checkModel(
+        "const node: { next?: unknown; size: number } = { size: 2 };\nlet sizes = new Set([3, 1]);\nlet count = 0;\nexport const step = () => {\n  if (count === 1) return;\n  count += 1;\n  node.next = { node };\n};\nexport const isUnchanged = () => count === 0 || sizes.size === 0;\n",
+      );
+      expect(result.trace).toEqual([
+        { node: "[size |-> 2]", sizes: "{1, 3}", count: "0" },
+        { node: '"{ size: 2, next: { node: [Circular] } }"', sizes: "{1, 3}", count: "1" },
+      ]);
+    });
+
+    it.each([
       [
         "a value made from Math.random",
         "class Marker {}\nlet key: string | undefined = undefined;\nexport const draw = () => {\n  key = Math.random().toString(36).slice(2);\n};\nexport const isUnset = () => key === undefined && Marker !== undefined;\n",
