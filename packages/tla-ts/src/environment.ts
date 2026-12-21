@@ -4360,7 +4360,7 @@ export const createEnvironment = (
     linkOrder.flatMap((linked) => linked.module.variables.map((variable) => variable.name)),
   );
   const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
-  const programCodeCacheKey = order.getPreparedModule("ProgramCode")?.layout?.cacheKey;
+  const layoutCacheKey = order.getPreparedModule("ProgramCode")?.layout?.cacheKey;
   let factsCacheKey: string | undefined;
   let loadedCachedFacts: ReturnType<typeof loadCachedFactsImage>;
   const isStandardProgramLink =
@@ -4374,9 +4374,12 @@ export const createEnvironment = (
         runtimeModules.has(linked.module.name) ||
         getStandardModule(linked.module.name) !== undefined,
     );
+  const programCodeCacheKey =
+    layoutCacheKey !== undefined && typeof options.source === "string" && isStandardProgramLink
+      ? hashString(`${layoutCacheKey}\0${options.source}`)
+      : undefined;
   if (
     programCodeCacheKey !== undefined &&
-    isStandardProgramLink &&
     options.localFacts === undefined &&
     options.onLocalFacts === undefined &&
     areModuleUnitsEnabled()

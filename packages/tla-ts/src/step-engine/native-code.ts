@@ -11028,7 +11028,10 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     }
   }
   if (lazyStored !== undefined && lazyStored.accepted !== undefined) {
-    const cacheKey = lazyStored.cacheKey;
+    const cacheKey =
+      lazyStored.cacheKey === undefined
+        ? undefined
+        : natives.program.context.environment.programCodeCacheKey;
     const cacheState = cacheKey !== undefined ? initFragmentCache(natives, cacheKey) : undefined;
     if (
       cacheState?.loadedRuns !== undefined &&
