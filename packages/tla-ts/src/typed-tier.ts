@@ -10906,8 +10906,8 @@ const getCodeInputs = (
 };
 
 // JavaScriptCore frees a dropped array only at its next collection, which a search that allocates little may not reach for gigabytes.
-const freeWords = (words: Int32Array) => {
-  if (words.buffer instanceof ArrayBuffer) words.buffer.transfer(0);
+const freeArray = (array: ArrayBufferView) => {
+  if (array.buffer instanceof ArrayBuffer) array.buffer.transfer(0);
 };
 
 const growTable = (table: StateTable) => {
@@ -10948,9 +10948,9 @@ const growTable = (table: StateTable) => {
       hashes[base + 1] = high;
       indices[slot] = oldIndices[position >> 1];
     }
-    freeWords(oldIndices);
+    freeArray(oldIndices);
   }
-  freeWords(oldHashes);
+  freeArray(oldHashes);
 };
 
 
@@ -11670,6 +11670,7 @@ const search = (
         }
         bucket.pages = [];
         innerVisit(run);
+        freeArray(run);
       }
     },
   });
