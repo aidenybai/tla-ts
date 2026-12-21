@@ -12,6 +12,8 @@ export const PREDICATE_TAGS = new Map([
   ["actionConstraint", "ACTION_CONSTRAINTS"],
 ]);
 
+export const PREVIOUS_STATE_TAGS = new Set(["always", "actionConstraint"]);
+
 export const VALUE_TAGS = new Set([
   ...TEMPORAL_TAGS.keys(),
   ...PREDICATE_TAGS.keys(),
