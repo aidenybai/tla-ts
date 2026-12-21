@@ -780,16 +780,7 @@ const getObjectParts = (row: ObjectRow): SharedParts => {
   else for (const key of rowKeys) items.push(getKeyTla(key));
   items.push(toTla(row.proto));
   if (typeof row.slots !== "number") items.push(row.slots);
-  else if (
-    Number.isInteger(row.slots) &&
-    row.slots >= -1 &&
-    row.slots <= 256 &&
-    !Object.is(row.slots, -0)
-  ) {
-    items.push(toTla(row.slots));
-  } else if (hasNoLimbs(row.slots)) {
-    items.push(emptyTuple);
-  }
+  else if (hasNoLimbs(row.slots)) items.push(emptyTuple);
   items.push(row.privs);
   return { keys, items };
 };
