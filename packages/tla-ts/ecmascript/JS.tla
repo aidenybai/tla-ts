@@ -6018,7 +6018,7 @@ SetPrototypeOf(s, v, proto) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxySetPrototypeOf(s, v, proto)
   ELSE IF SameValue(proto, o.proto) THEN Ok(s, True)
-  ELSE IF ~o.ext \/ o.class = "immutableProto" THEN Ok(s, False)
+  ELSE IF ~o.ext \/ o.class = "immutableProto" \/ (o.class = "exotic" /\ "isWindowProperties" \in DOMAIN o.slots) THEN Ok(s, False)
   ELSE IF PrototypeChainHas(s, proto, v) THEN Ok(s, False)
   ELSE Ok(SetO(s, v, [o EXCEPT !.proto = proto]), True)
 \* Whether setting v's prototype to proto would make a cycle (§10.1.2.1 step 8).

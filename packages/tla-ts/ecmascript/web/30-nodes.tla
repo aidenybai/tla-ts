@@ -63,6 +63,7 @@ WebInertDocument(s, doc) ==
      ELSE [s |-> SetSlots(SetSlots(made.s, made.v, [inert |-> made.v]), doc, [inert |-> made.v]), v |-> made.v]
 WebNewPlainElement(s, doc, ns, prefix, local) ==
   WebNewNode(IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
+             ELSE IF local \in WebStateful THEN SetWebState(s, [hasForms |-> TRUE])
              ELSE IF local = N("base") THEN SetWebState(s, [hasBase |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
              [ns |-> ns, prefix |-> prefix, local |-> local,
               name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local, attrs |-> <<>>])
@@ -137,7 +138,9 @@ WebDropLink(s, node) ==
       s2 == IF after = Null THEN SetSlots(s1, parent, [last |-> before]) ELSE SetSlots(s1, after, [prev |-> before])
   IN SetSlots(s2, node, [parent |-> Null, prev |-> Null, next |-> Null])
 
-WebRemove(s, node) == WebDropLink(s, node)
+WebRemove(s, node) ==
+  LET s1 == WebDropLink(s, node) IN
+  IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, O(s, node).slots.parent) ELSE s1
 WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -159,7 +162,8 @@ WebInsert(s, node, parent, child) ==
   LET isFragment == WebIs(s, node, "DocumentFragment")
       nodes == IF isFragment THEN WebChildren(s, node) ELSE <<node>>
       doc == O(s, parent).slots.doc
-      s1 == WebInsertEach(IF isFragment THEN WebRemoveEach(s, nodes) ELSE s, nodes, parent, child, doc)
+      s0 == WebInsertEach(IF isFragment THEN WebRemoveEach(s, nodes) ELSE s, nodes, parent, child, doc)
+      s1 == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
       s2 == WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
   IN IF nodes = <<>> \/ ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
@@ -306,7 +310,7 @@ WebCloneOne(s, node, doc) ==
   ELSE IF WebIs(s, node, "Element")
   THEN LET element == WebNewElement(s, doc, slots.ns, slots.prefix, slots.local)
            s1 == HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
-       IN [s |-> IF WebFlag(s, node, "isStarted") THEN SetSlots(s1, element.v, [isStarted |-> TRUE]) ELSE s1, v |-> element.v]
+       IN [s |-> WebCloneState(s1, node, element.v), v |-> element.v]
   ELSE WebNewNode(s, slots.iface, doc,
          CASE WebIs(s, node, "Attr") ->
                 [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name, value |-> WebAttrValue(s, node), element |-> Null]
@@ -315,7 +319,6 @@ WebCloneOne(s, node, doc) ==
            [] WebIs(s, node, "CharacterData") -> [data |-> slots.data]
            [] OTHER -> <<>>)
 WebClone(s, node, doc, isDeep, parent) ==
-  IF WebIsHtml(s, node, {N("input"), N("select"), N("textarea")}) THEN WebStopWhere("a form control's clone") ELSE
   LET copy == WebCloneOne(s, node, doc)
       started == IF ~isDeep \/ ~WebIsHtml(s, node, {N("template")}) THEN copy.s ELSE
                  LET content == O(copy.s, copy.v).slots.content

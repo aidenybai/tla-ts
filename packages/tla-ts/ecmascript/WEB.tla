@@ -836,6 +836,7 @@ RECURSIVE WebExoticDefine(_, _, _, _)
 RECURSIVE WebExoticSet(_, _, _, _, _)
 RECURSIVE WebExoticDelete(_, _, _)
 RECURSIVE WebExoticKeys(_, _)
+RECURSIVE WebWindowGetOwn(_, _, _)
 RECURSIVE WebExoticBuiltin(_, _, _, _, _, _)
 RECURSIVE WebItemOr(_, _, _)
 RECURSIVE WebSame(_, _, _, _, _)
@@ -1063,10 +1064,6 @@ RECURSIVE WebPutHandler(_, _, _, _)
 RECURSIVE WebRunHandler(_, _, _, _)
 RECURSIVE WebReport(_, _)
 RECURSIVE Window_reportError(_, _, _)
-RECURSIVE WebHasActivation(_, _)
-RECURSIVE WebPreActivate(_, _)
-RECURSIVE WebCanceledActivate(_, _)
-RECURSIVE WebActivate(_, _, _)
 RECURSIVE WebNewSignal(_)
 RECURSIVE WebIsAborted(_, _)
 RECURSIVE WebAddAbort(_, _, _)
@@ -1206,7 +1203,7 @@ RECURSIVE WebAttrOrAbsent(_, _, _)
 RECURSIVE WebAttrName(_, _, _)
 RECURSIVE WebAttrNamed(_, _, _)
 RECURSIVE WebAttr(_, _, _, _)
-RECURSIVE WebAttrChanged(_, _, _, _)
+RECURSIVE WebAttrChanged(_, _, _, _, _)
 RECURSIVE WebAppendAttr(_, _, _)
 RECURSIVE WebChangeAttr(_, _, _, _)
 RECURSIVE WebRemoveAttr(_, _, _)
@@ -1391,6 +1388,11 @@ RECURSIVE HTMLAnchorElement_get_text(_, _)
 RECURSIVE HTMLAnchorElement_set_text(_, _, _)
 RECURSIVE HTMLTitleElement_get_text(_, _)
 RECURSIVE HTMLTitleElement_set_text(_, _, _)
+RECURSIVE HTMLScriptElement_get_src(_, _)
+RECURSIVE HTMLScriptElement_set_src(_, _, _)
+RECURSIVE HTMLScriptElement_set_text(_, _, _)
+RECURSIVE HTMLScriptElement_get_textContent(_, _)
+RECURSIVE HTMLScriptElement_set_textContent(_, _, _)
 RECURSIVE HTMLScriptElement_get_text(_, _)
 RECURSIVE WebElementBefore(_, _)
 RECURSIVE WebElementChildren(_, _)
@@ -1483,10 +1485,83 @@ RECURSIVE DOMTokenList_replace(_, _, _)
 RECURSIVE DOMTokenList_supports(_, _, _)
 RECURSIVE DOMTokenList_get_value(_, _)
 RECURSIVE DOMTokenList_set_value(_, _, _)
+RECURSIVE CssAt(_, _)
+RECURSIVE CssIsNameStart(_)
+RECURSIVE CssIsName(_)
+RECURSIVE CssIsEscape(_, _)
+RECURSIVE CssStartsName(_, _)
+RECURSIVE CssStartsNumber(_, _)
+RECURSIVE CssSkipSpace(_, _)
+RECURSIVE CssHexEnd(_, _, _)
+RECURSIVE CssEscape(_, _)
+RECURSIVE CssNameEnd(_, _)
+RECURSIVE CssName(_, _, _)
+RECURSIVE CssString(_, _, _, _)
+RECURSIVE CssNumber(_, _)
+RECURSIVE CssInteger(_)
+RECURSIVE CssCommentEnd(_, _)
+RECURSIVE CssUrlEnd(_, _)
+RECURSIVE CssToken(_, _)
+RECURSIVE CssTokens(_, _, _, _)
+RECURSIVE CssPrepared(_)
+RECURSIVE WebReplaceCrLf(_, _, _)
+RECURSIVE CssIsChar(_, _, _)
+RECURSIVE CssIsType(_, _, _)
+RECURSIVE CssPast(_, _)
+RECURSIVE CssTrim(_)
+RECURSIVE CssSplit(_, _, _, _)
+RECURSIVE CssList(_, _)
+RECURSIVE CssForgivingList(_, _)
+RECURSIVE CssIsCombinator(_, _)
+RECURSIVE CssComplex(_, _)
+RECURSIVE CssCompounds(_, _, _, _, _)
+RECURSIVE CssIsNamePart(_, _)
+RECURSIVE CssNamePart(_, _)
+RECURSIVE CssQualified(_, _)
+RECURSIVE CssCompound(_, _, _, _)
+RECURSIVE CssAttribute(_)
+RECURSIVE CssPseudoElement(_)
+RECURSIVE CssMayFollow(_)
+RECURSIVE CssPseudo(_)
+RECURSIVE CssPseudoFunction(_, _)
+RECURSIVE CssIsWord(_, _, _)
+RECURSIVE CssNth(_, _, _, _)
+RECURSIVE CssAnB(_)
+RECURSIVE CssParse(_)
+RECURSIVE CssMatches(_, _, _, _)
+RECURSIVE CssMatchesFrom(_, _, _, _, _)
+RECURSIVE CssMatchesAbove(_, _, _, _, _)
+RECURSIVE CssMatchesBefore(_, _, _, _, _)
+RECURSIVE CssBefore(_, _)
+RECURSIVE CssMatchesSimple(_, _, _, _)
+RECURSIVE CssMatchesAttribute(_, _, _)
+RECURSIVE CssHas(_, _, _, _)
+RECURSIVE CssElementsAfter(_, _, _)
+RECURSIVE CssMatchesNth(_, _, _, _)
+RECURSIVE CssSide(_, _, _, _)
+RECURSIVE WebXmlLang(_, _)
+RECURSIVE WebLanguage(_, _)
+RECURSIVE WebSubtags(_, _, _, _)
+RECURSIVE CssMatchesLang(_, _)
+RECURSIVE CssIsInRange(_, _, _, _)
+RECURSIVE WebIsDisabled(_, _)
+RECURSIVE WebIsInDisabledFieldset(_, _, _)
+RECURSIVE WebTarget(_, _)
+RECURSIVE CssMatchesPseudo(_, _, _, _)
+RECURSIVE CssScope(_, _)
+RECURSIVE CssFirst(_, _, _, _, _)
+RECURSIVE ParentNode_querySelector(_, _, _)
+RECURSIVE ParentNode_querySelectorAll(_, _, _)
+RECURSIVE Element_matches(_, _, _)
+RECURSIVE Element_webkitMatchesSelector(_, _, _)
+RECURSIVE Element_closest(_, _, _)
+RECURSIVE CssClosest(_, _, _, _)
 RECURSIVE WebIsNamed(_, _, _)
 RECURSIVE WebNamedElements(_, _)
 RECURSIVE Document_names(_, _)
 RECURSIVE Document_named(_, _, _)
+RECURSIVE WebIsWindowNamed(_, _, _)
+RECURSIVE WebWindowNamed(_, _)
 RECURSIVE Document_getElementsByName(_, _, _)
 RECURSIVE WebIsLowerAlpha(_)
 RECURSIVE WebIsUpperAlpha(_)
@@ -1498,6 +1573,243 @@ RECURSIVE DOMStringMap_named(_, _, _)
 RECURSIVE DOMStringMap_setNamed(_, _, _, _)
 RECURSIVE DOMStringMap_deleteNamed(_, _, _)
 RECURSIVE HTMLOrSVGOrMathMLElement_get_dataset(_, _)
+RECURSIVE WebAncestor(_, _, _)
+RECURSIVE WebById(_, _, _)
+RECURSIVE WebFormOwner(_, _)
+RECURSIVE WebAssociate(_, _, _, _)
+RECURSIVE WebDissociate(_, _)
+RECURSIVE DropSlot(_, _, _)
+RECURSIVE WebInputType(_, _)
+RECURSIVE WebTypeOf(_)
+RECURSIVE WebValueMode(_)
+RECURSIVE WebDropNewlines(_)
+RECURSIVE WebStrip(_)
+RECURSIVE WebSplitAt(_, _, _, _, _)
+RECURSIVE WebJoinWith(_, _)
+RECURSIVE WebIsFloat(_)
+RECURSIVE WebDigitsAt(_, _, _)
+RECURSIVE WebNumberAt(_, _, _)
+RECURSIVE WebDaysInMonth(_, _)
+RECURSIVE WebYearSize(_)
+RECURSIVE WebIsYear(_)
+RECURSIVE WebIsMonth(_)
+RECURSIVE WebIsDate(_)
+RECURSIVE WebYearStart(_)
+RECURSIVE WebWeeksIn(_)
+RECURSIVE WebIsWeek(_)
+RECURSIVE WebIsTime(_)
+RECURSIVE WebShortTime(_)
+RECURSIVE WebLocalTime(_)
+RECURSIVE WebIsHexColor(_)
+RECURSIVE WebSanitizeRange(_, _, _)
+RECURSIVE WebSanitize(_, _, _, _)
+RECURSIVE WebControlValue(_, _)
+RECURSIVE WebSetControlValue(_, _, _)
+RECURSIVE WebIsRadio(_, _)
+RECURSIVE WebRadioGroup(_, _)
+RECURSIVE WebClearFlag(_, _, _)
+RECURSIVE WebSettleRadio(_, _)
+RECURSIVE WebSetChecked(_, _, _)
+RECURSIVE WebInputChanged(_, _, _, _, _)
+RECURSIVE WebHeld(_, _)
+RECURSIVE WebSelectOf(_, _)
+RECURSIVE WebSelectFrom(_, _, _)
+RECURSIVE WebOptions(_, _)
+RECURSIVE WebOptionsFrom(_, _, _, _)
+RECURSIVE WebIsGrouped(_, _, _)
+RECURSIVE WebIsMultiple(_, _)
+RECURSIVE WebDisplaySize(_, _)
+RECURSIVE WebSelected(_, _)
+RECURSIVE WebShowsSelected(_, _)
+RECURSIVE WebResetSelectedness(_, _)
+RECURSIVE WebSetSelected(_, _, _)
+RECURSIVE WebSelectChanged(_, _, _, _, _)
+RECURSIVE WebOptionChanged(_, _, _, _, _)
+RECURSIVE WebControlChanged(_, _, _, _, _)
+RECURSIVE WebControlsInserted(_, _)
+RECURSIVE WebControlsRemoved(_, _, _)
+RECURSIVE WebCloneState(_, _, _)
+RECURSIVE WebResetEach(_, _)
+RECURSIVE WebResetOptions(_, _)
+RECURSIVE WebResetForm(_, _)
+RECURSIVE HTMLFormElement_reset(_, _, _)
+RECURSIVE WebControls(_, _, _)
+RECURSIVE WebIsImageButton(_, _)
+RECURSIVE WebFormElements(_, _)
+RECURSIVE WebHasName(_, _, _)
+RECURSIVE WebPastNames(_, _)
+RECURSIVE HTMLFormElement_get_elements(_, _)
+RECURSIVE HTMLFormElement_get_length(_, _)
+RECURSIVE HTMLFormElement_count(_, _)
+RECURSIVE HTMLFormElement_at(_, _, _)
+RECURSIVE HTMLFormElement_names(_, _)
+RECURSIVE HTMLFormElement_named(_, _, _)
+RECURSIVE WebFormNodes(_, _, _)
+RECURSIVE HTMLFormControlsCollection_named(_, _, _)
+RECURSIVE HTMLFormControlsCollection_namedItem(_, _, _)
+RECURSIVE RadioNodeList_get_value(_, _)
+RECURSIVE RadioNodeList_set_value(_, _, _)
+RECURSIVE HTMLFieldSetElement_get_elements(_, _)
+RECURSIVE HTMLFieldSetElement_get_type(_, _)
+RECURSIVE WebOwnerOf(_, _)
+RECURSIVE HTMLButtonElement_get_form(_, _)
+RECURSIVE HTMLFieldSetElement_get_form(_, _)
+RECURSIVE HTMLInputElement_get_form(_, _)
+RECURSIVE HTMLObjectElement_get_form(_, _)
+RECURSIVE HTMLOutputElement_get_form(_, _)
+RECURSIVE HTMLSelectElement_get_form(_, _)
+RECURSIVE HTMLTextAreaElement_get_form(_, _)
+RECURSIVE HTMLOptionElement_get_form(_, _)
+RECURSIVE HTMLLegendElement_get_form(_, _)
+RECURSIVE HTMLInputElement_set_type(_, _, _)
+RECURSIVE HTMLInputElement_get_value(_, _)
+RECURSIVE HTMLInputElement_set_value(_, _, _)
+RECURSIVE HTMLInputElement_get_checked(_, _)
+RECURSIVE HTMLInputElement_set_checked(_, _, _)
+RECURSIVE HTMLInputElement_get_indeterminate(_, _)
+RECURSIVE HTMLInputElement_set_indeterminate(_, _, _)
+RECURSIVE HTMLInputElement_get_list(_, _)
+RECURSIVE HTMLDataListElement_get_options(_, _)
+RECURSIVE WebRawValue(_, _)
+RECURSIVE HTMLTextAreaElement_get_type(_, _)
+RECURSIVE HTMLTextAreaElement_get_value(_, _)
+RECURSIVE HTMLTextAreaElement_set_value(_, _, _)
+RECURSIVE HTMLTextAreaElement_get_textLength(_, _)
+RECURSIVE HTMLTextAreaElement_get_defaultValue(_, _)
+RECURSIVE HTMLTextAreaElement_set_defaultValue(_, _, _)
+RECURSIVE WebOptionText(_, _)
+RECURSIVE WebIsInScript(_, _, _)
+RECURSIVE WebOptionValue(_, _)
+RECURSIVE HTMLOptionElement_get_text(_, _)
+RECURSIVE HTMLOptionElement_set_text(_, _, _)
+RECURSIVE HTMLOptionElement_get_value(_, _)
+RECURSIVE HTMLOptionElement_get_label(_, _)
+RECURSIVE HTMLOptionElement_get_selected(_, _)
+RECURSIVE HTMLOptionElement_set_selected(_, _, _)
+RECURSIVE WebIndexIn(_, _)
+RECURSIVE HTMLOptionElement_get_index(_, _)
+RECURSIVE HTMLSelectElement_get_type(_, _)
+RECURSIVE HTMLSelectElement_get_options(_, _)
+RECURSIVE HTMLSelectElement_get_selectedOptions(_, _)
+RECURSIVE HTMLSelectElement_get_length(_, _)
+RECURSIVE HTMLSelectElement_count(_, _)
+RECURSIVE HTMLSelectElement_at(_, _, _)
+RECURSIVE HTMLSelectElement_item(_, _, _)
+RECURSIVE HTMLSelectElement_namedItem(_, _, _)
+RECURSIVE HTMLSelectElement_get_selectedIndex(_, _)
+RECURSIVE WebPick(_, _, _)
+RECURSIVE HTMLSelectElement_set_selectedIndex(_, _, _)
+RECURSIVE HTMLSelectElement_get_value(_, _)
+RECURSIVE HTMLSelectElement_set_value(_, _, _)
+RECURSIVE WebNewHtml(_, _, _)
+RECURSIVE WebAddOptions(_, _, _)
+RECURSIVE HTMLSelectElement_set_length(_, _, _)
+RECURSIVE HTMLSelectElement_setAt(_, _, _, _)
+RECURSIVE HTMLSelectElement_add(_, _, _)
+RECURSIVE HTMLSelectElement_remove(_, _, _)
+RECURSIVE WebSelectRoot(_, _)
+RECURSIVE HTMLOptionsCollection_get_length(_, _)
+RECURSIVE HTMLOptionsCollection_set_length(_, _, _)
+RECURSIVE HTMLOptionsCollection_setAt(_, _, _, _)
+RECURSIVE HTMLOptionsCollection_add(_, _, _)
+RECURSIVE HTMLOptionsCollection_remove(_, _, _)
+RECURSIVE HTMLOptionsCollection_get_selectedIndex(_, _)
+RECURSIVE HTMLOptionsCollection_set_selectedIndex(_, _, _)
+RECURSIVE WebIsLabelable(_, _)
+RECURSIVE WebLabeled(_, _)
+RECURSIVE HTMLLabelElement_get_control(_, _)
+RECURSIVE HTMLLabelElement_get_form(_, _)
+RECURSIVE WebLabels(_, _)
+RECURSIVE HTMLButtonElement_get_labels(_, _)
+RECURSIVE HTMLInputElement_get_labels(_, _)
+RECURSIVE HTMLMeterElement_get_labels(_, _)
+RECURSIVE HTMLOutputElement_get_labels(_, _)
+RECURSIVE HTMLProgressElement_get_labels(_, _)
+RECURSIVE HTMLSelectElement_get_labels(_, _)
+RECURSIVE HTMLTextAreaElement_get_labels(_, _)
+RECURSIVE WebDetailsChanged(_, _, _, _)
+RECURSIVE WebToggled(_, _)
+RECURSIVE WebHasActivation(_, _)
+RECURSIVE WebPreActivate(_, _)
+RECURSIVE WebCanceledActivate(_, _)
+RECURSIVE WebButtonType(_, _)
+RECURSIVE WebActivate(_, _, _)
+RECURSIVE WebFollow(_, _)
+RECURSIVE WebIsInteractive(_, _, _)
+RECURSIVE WebActivateLabel(_, _, _)
+RECURSIVE WebActivateSummary(_, _)
+RECURSIVE WebSubmit(_, _, _)
+RECURSIVE HTMLFormElement_requestSubmit(_, _, _)
+RECURSIVE WebClick(_, _)
+RECURSIVE HTMLElement_click(_, _, _)
+RECURSIVE WebIsBarred(_, _)
+RECURSIVE WebCustomError(_, _)
+RECURSIVE WebIsMissing(_, _)
+RECURSIVE WebIsUnchecked(_, _)
+RECURSIVE WebFlaws(_, _)
+RECURSIVE WebValidity(_, _)
+RECURSIVE WebHasFlaw(_, _, _)
+RECURSIVE ValidityState_get_valueMissing(_, _)
+RECURSIVE ValidityState_get_typeMismatch(_, _)
+RECURSIVE ValidityState_get_patternMismatch(_, _)
+RECURSIVE ValidityState_get_tooLong(_, _)
+RECURSIVE ValidityState_get_tooShort(_, _)
+RECURSIVE ValidityState_get_rangeUnderflow(_, _)
+RECURSIVE ValidityState_get_rangeOverflow(_, _)
+RECURSIVE ValidityState_get_stepMismatch(_, _)
+RECURSIVE ValidityState_get_badInput(_, _)
+RECURSIVE ValidityState_get_customError(_, _)
+RECURSIVE ValidityState_get_valid(_, _)
+RECURSIVE WebCheck(_, _)
+RECURSIVE WebCheckEach(_, _, _)
+RECURSIVE WebCheckForm(_, _)
+RECURSIVE HTMLFormElement_checkValidity(_, _, _)
+RECURSIVE HTMLFormElement_reportValidity(_, _, _)
+RECURSIVE WebWillValidate(_, _)
+RECURSIVE WebSetCustomError(_, _, _)
+RECURSIVE WebMessage(_, _)
+RECURSIVE HTMLButtonElement_get_willValidate(_, _)
+RECURSIVE HTMLButtonElement_get_validity(_, _)
+RECURSIVE HTMLButtonElement_get_validationMessage(_, _)
+RECURSIVE HTMLButtonElement_checkValidity(_, _, _)
+RECURSIVE HTMLButtonElement_reportValidity(_, _, _)
+RECURSIVE HTMLButtonElement_setCustomValidity(_, _, _)
+RECURSIVE HTMLFieldSetElement_get_willValidate(_, _)
+RECURSIVE HTMLFieldSetElement_get_validity(_, _)
+RECURSIVE HTMLFieldSetElement_get_validationMessage(_, _)
+RECURSIVE HTMLFieldSetElement_checkValidity(_, _, _)
+RECURSIVE HTMLFieldSetElement_reportValidity(_, _, _)
+RECURSIVE HTMLFieldSetElement_setCustomValidity(_, _, _)
+RECURSIVE HTMLInputElement_get_willValidate(_, _)
+RECURSIVE HTMLInputElement_get_validity(_, _)
+RECURSIVE HTMLInputElement_get_validationMessage(_, _)
+RECURSIVE HTMLInputElement_checkValidity(_, _, _)
+RECURSIVE HTMLInputElement_reportValidity(_, _, _)
+RECURSIVE HTMLInputElement_setCustomValidity(_, _, _)
+RECURSIVE HTMLObjectElement_get_willValidate(_, _)
+RECURSIVE HTMLObjectElement_get_validity(_, _)
+RECURSIVE HTMLObjectElement_get_validationMessage(_, _)
+RECURSIVE HTMLObjectElement_checkValidity(_, _, _)
+RECURSIVE HTMLObjectElement_reportValidity(_, _, _)
+RECURSIVE HTMLObjectElement_setCustomValidity(_, _, _)
+RECURSIVE HTMLOutputElement_get_willValidate(_, _)
+RECURSIVE HTMLOutputElement_get_validity(_, _)
+RECURSIVE HTMLOutputElement_get_validationMessage(_, _)
+RECURSIVE HTMLOutputElement_checkValidity(_, _, _)
+RECURSIVE HTMLOutputElement_reportValidity(_, _, _)
+RECURSIVE HTMLOutputElement_setCustomValidity(_, _, _)
+RECURSIVE HTMLSelectElement_get_willValidate(_, _)
+RECURSIVE HTMLSelectElement_get_validity(_, _)
+RECURSIVE HTMLSelectElement_get_validationMessage(_, _)
+RECURSIVE HTMLSelectElement_checkValidity(_, _, _)
+RECURSIVE HTMLSelectElement_reportValidity(_, _, _)
+RECURSIVE HTMLSelectElement_setCustomValidity(_, _, _)
+RECURSIVE HTMLTextAreaElement_get_willValidate(_, _)
+RECURSIVE HTMLTextAreaElement_get_validity(_, _)
+RECURSIVE HTMLTextAreaElement_get_validationMessage(_, _)
+RECURSIVE HTMLTextAreaElement_checkValidity(_, _, _)
+RECURSIVE HTMLTextAreaElement_reportValidity(_, _, _)
+RECURSIVE HTMLTextAreaElement_setCustomValidity(_, _, _)
 RECURSIVE Window_get_length(_, _)
 RECURSIVE Window_get_closed(_, _)
 RECURSIVE Window_get_frameElement(_, _)
@@ -2564,2250 +2876,2251 @@ WebInterfaces ==
 WebIntrinsicIndex ==
   [WebAgent |-> 1,
    WebIteratorPrototype |-> 2,
-   WebANGLE_instanced_arrays |-> 3,
-   WebANGLE_instanced_arraysPrototype |-> 4,
-   WebOwnANGLE_instanced_arrays |-> 5,
-   WebAbortController |-> 6,
-   WebAbortControllerPrototype |-> 7,
-   WebOwnAbortController |-> 8,
-   WebEventTarget |-> 9,
-   WebEventTargetPrototype |-> 10,
-   WebOwnEventTarget |-> 11,
-   WebAbortSignal |-> 12,
-   WebAbortSignalPrototype |-> 13,
-   WebOwnAbortSignal |-> 14,
-   WebAbstractRange |-> 15,
-   WebAbstractRangePrototype |-> 16,
-   WebOwnAbstractRange |-> 17,
-   WebAudioNode |-> 18,
-   WebAudioNodePrototype |-> 19,
-   WebOwnAudioNode |-> 20,
-   WebAnalyserNode |-> 21,
-   WebAnalyserNodePrototype |-> 22,
-   WebOwnAnalyserNode |-> 23,
-   WebAnimation |-> 24,
-   WebAnimationPrototype |-> 25,
-   WebOwnAnimation |-> 26,
-   WebAnimationEffect |-> 27,
-   WebAnimationEffectPrototype |-> 28,
-   WebOwnAnimationEffect |-> 29,
-   WebEvent |-> 30,
-   WebEventPrototype |-> 31,
-   WebOwnEvent |-> 32,
-   WebAnimationEvent |-> 33,
-   WebAnimationEventPrototype |-> 34,
-   WebOwnAnimationEvent |-> 35,
-   WebAnimationPlaybackEvent |-> 36,
-   WebAnimationPlaybackEventPrototype |-> 37,
-   WebOwnAnimationPlaybackEvent |-> 38,
-   WebAnimationTimeline |-> 39,
-   WebAnimationTimelinePrototype |-> 40,
-   WebOwnAnimationTimeline |-> 41,
-   WebNode |-> 42,
-   WebNodePrototype |-> 43,
-   WebOwnNode |-> 44,
-   WebAttr |-> 45,
-   WebAttrPrototype |-> 46,
-   WebOwnAttr |-> 47,
-   WebAudioBuffer |-> 48,
-   WebAudioBufferPrototype |-> 49,
-   WebOwnAudioBuffer |-> 50,
-   WebAudioScheduledSourceNode |-> 51,
-   WebAudioScheduledSourceNodePrototype |-> 52,
-   WebOwnAudioScheduledSourceNode |-> 53,
-   WebAudioBufferSourceNode |-> 54,
-   WebAudioBufferSourceNodePrototype |-> 55,
-   WebOwnAudioBufferSourceNode |-> 56,
-   WebBaseAudioContext |-> 57,
-   WebBaseAudioContextPrototype |-> 58,
-   WebOwnBaseAudioContext |-> 59,
-   WebAudioContext |-> 60,
-   WebAudioContextPrototype |-> 61,
-   WebOwnAudioContext |-> 62,
-   WebAudioData |-> 63,
-   WebAudioDataPrototype |-> 64,
-   WebOwnAudioData |-> 65,
-   WebAudioDecoder |-> 66,
-   WebAudioDecoderPrototype |-> 67,
-   WebOwnAudioDecoder |-> 68,
-   WebAudioDestinationNode |-> 69,
-   WebAudioDestinationNodePrototype |-> 70,
-   WebOwnAudioDestinationNode |-> 71,
-   WebAudioEncoder |-> 72,
-   WebAudioEncoderPrototype |-> 73,
-   WebOwnAudioEncoder |-> 74,
-   WebAudioListener |-> 75,
-   WebAudioListenerPrototype |-> 76,
-   WebOwnAudioListener |-> 77,
-   WebAudioParam |-> 78,
-   WebAudioParamPrototype |-> 79,
-   WebOwnAudioParam |-> 80,
-   WebAudioParamMap |-> 81,
-   WebAudioParamMapPrototype |-> 82,
-   WebOwnAudioParamMap |-> 83,
-   WebAudioProcessingEvent |-> 84,
-   WebAudioProcessingEventPrototype |-> 85,
-   WebOwnAudioProcessingEvent |-> 86,
-   WebAudioTrack |-> 87,
-   WebAudioTrackPrototype |-> 88,
-   WebOwnAudioTrack |-> 89,
-   WebAudioTrackList |-> 90,
-   WebAudioTrackListPrototype |-> 91,
-   WebOwnAudioTrackList |-> 92,
-   WebWorklet |-> 93,
-   WebWorkletPrototype |-> 94,
-   WebOwnWorklet |-> 95,
-   WebAudioWorklet |-> 96,
-   WebAudioWorkletPrototype |-> 97,
-   WebOwnAudioWorklet |-> 98,
-   WebAudioWorkletNode |-> 99,
-   WebAudioWorkletNodePrototype |-> 100,
-   WebOwnAudioWorkletNode |-> 101,
-   WebAuthenticatorResponse |-> 102,
-   WebAuthenticatorResponsePrototype |-> 103,
-   WebOwnAuthenticatorResponse |-> 104,
-   WebAuthenticatorAssertionResponse |-> 105,
-   WebAuthenticatorAssertionResponsePrototype |-> 106,
-   WebOwnAuthenticatorAssertionResponse |-> 107,
-   WebAuthenticatorAttestationResponse |-> 108,
-   WebAuthenticatorAttestationResponsePrototype |-> 109,
-   WebOwnAuthenticatorAttestationResponse |-> 110,
-   WebBarProp |-> 111,
-   WebBarPropPrototype |-> 112,
-   WebOwnBarProp |-> 113,
-   WebBeforeUnloadEvent |-> 114,
-   WebBeforeUnloadEventPrototype |-> 115,
-   WebOwnBeforeUnloadEvent |-> 116,
-   WebBiquadFilterNode |-> 117,
-   WebBiquadFilterNodePrototype |-> 118,
-   WebOwnBiquadFilterNode |-> 119,
-   WebBlob |-> 120,
-   WebBlobPrototype |-> 121,
-   WebOwnBlob |-> 122,
-   WebBlobEvent |-> 123,
-   WebBlobEventPrototype |-> 124,
-   WebOwnBlobEvent |-> 125,
-   WebBroadcastChannel |-> 126,
-   WebBroadcastChannelPrototype |-> 127,
-   WebOwnBroadcastChannel |-> 128,
-   WebByteLengthQueuingStrategy |-> 129,
-   WebByteLengthQueuingStrategyPrototype |-> 130,
-   WebOwnByteLengthQueuingStrategy |-> 131,
-   WebCharacterData |-> 132,
-   WebCharacterDataPrototype |-> 133,
-   WebOwnCharacterData |-> 134,
-   WebText |-> 135,
-   WebTextPrototype |-> 136,
-   WebOwnText |-> 137,
-   WebCDATASection |-> 138,
-   WebCDATASectionPrototype |-> 139,
-   WebOwnCDATASection |-> 140,
-   WebCSS |-> 141,
-   WebCSSPrototype |-> 142,
-   WebOwnCSS |-> 143,
-   WebCSSAnimation |-> 144,
-   WebCSSAnimationPrototype |-> 145,
-   WebOwnCSSAnimation |-> 146,
-   WebCSSRule |-> 147,
-   WebCSSRulePrototype |-> 148,
-   WebOwnCSSRule |-> 149,
-   WebCSSGroupingRule |-> 150,
-   WebCSSGroupingRulePrototype |-> 151,
-   WebOwnCSSGroupingRule |-> 152,
-   WebCSSConditionRule |-> 153,
-   WebCSSConditionRulePrototype |-> 154,
-   WebOwnCSSConditionRule |-> 155,
-   WebCSSContainerRule |-> 156,
-   WebCSSContainerRulePrototype |-> 157,
-   WebOwnCSSContainerRule |-> 158,
-   WebCSSCounterStyleRule |-> 159,
-   WebCSSCounterStyleRulePrototype |-> 160,
-   WebOwnCSSCounterStyleRule |-> 161,
-   WebCSSFontFaceRule |-> 162,
-   WebCSSFontFaceRulePrototype |-> 163,
-   WebOwnCSSFontFaceRule |-> 164,
-   WebCSSFontFeatureValuesRule |-> 165,
-   WebCSSFontFeatureValuesRulePrototype |-> 166,
-   WebOwnCSSFontFeatureValuesRule |-> 167,
-   WebCSSFontPaletteValuesRule |-> 168,
-   WebCSSFontPaletteValuesRulePrototype |-> 169,
-   WebOwnCSSFontPaletteValuesRule |-> 170,
-   WebCSSStyleValue |-> 171,
-   WebCSSStyleValuePrototype |-> 172,
-   WebOwnCSSStyleValue |-> 173,
-   WebCSSImageValue |-> 174,
-   WebCSSImageValuePrototype |-> 175,
-   WebOwnCSSImageValue |-> 176,
-   WebCSSImportRule |-> 177,
-   WebCSSImportRulePrototype |-> 178,
-   WebOwnCSSImportRule |-> 179,
-   WebCSSKeyframeRule |-> 180,
-   WebCSSKeyframeRulePrototype |-> 181,
-   WebOwnCSSKeyframeRule |-> 182,
-   WebCSSKeyframesRule |-> 183,
-   WebCSSKeyframesRulePrototype |-> 184,
-   WebOwnCSSKeyframesRule |-> 185,
-   WebCSSKeywordValue |-> 186,
-   WebCSSKeywordValuePrototype |-> 187,
-   WebOwnCSSKeywordValue |-> 188,
-   WebCSSLayerBlockRule |-> 189,
-   WebCSSLayerBlockRulePrototype |-> 190,
-   WebOwnCSSLayerBlockRule |-> 191,
-   WebCSSLayerStatementRule |-> 192,
-   WebCSSLayerStatementRulePrototype |-> 193,
-   WebOwnCSSLayerStatementRule |-> 194,
-   WebCSSMarginRule |-> 195,
-   WebCSSMarginRulePrototype |-> 196,
-   WebOwnCSSMarginRule |-> 197,
-   WebCSSNumericValue |-> 198,
-   WebCSSNumericValuePrototype |-> 199,
-   WebOwnCSSNumericValue |-> 200,
-   WebCSSMathValue |-> 201,
-   WebCSSMathValuePrototype |-> 202,
-   WebOwnCSSMathValue |-> 203,
-   WebCSSMathClamp |-> 204,
-   WebCSSMathClampPrototype |-> 205,
-   WebOwnCSSMathClamp |-> 206,
-   WebCSSMathInvert |-> 207,
-   WebCSSMathInvertPrototype |-> 208,
-   WebOwnCSSMathInvert |-> 209,
-   WebCSSMathMax |-> 210,
-   WebCSSMathMaxPrototype |-> 211,
-   WebOwnCSSMathMax |-> 212,
-   WebCSSMathMin |-> 213,
-   WebCSSMathMinPrototype |-> 214,
-   WebOwnCSSMathMin |-> 215,
-   WebCSSMathNegate |-> 216,
-   WebCSSMathNegatePrototype |-> 217,
-   WebOwnCSSMathNegate |-> 218,
-   WebCSSMathProduct |-> 219,
-   WebCSSMathProductPrototype |-> 220,
-   WebOwnCSSMathProduct |-> 221,
-   WebCSSMathSum |-> 222,
-   WebCSSMathSumPrototype |-> 223,
-   WebOwnCSSMathSum |-> 224,
-   WebCSSTransformComponent |-> 225,
-   WebCSSTransformComponentPrototype |-> 226,
-   WebOwnCSSTransformComponent |-> 227,
-   WebCSSMatrixComponent |-> 228,
-   WebCSSMatrixComponentPrototype |-> 229,
-   WebOwnCSSMatrixComponent |-> 230,
-   WebCSSMediaRule |-> 231,
-   WebCSSMediaRulePrototype |-> 232,
-   WebOwnCSSMediaRule |-> 233,
-   WebCSSNamespaceRule |-> 234,
-   WebCSSNamespaceRulePrototype |-> 235,
-   WebOwnCSSNamespaceRule |-> 236,
-   WebCSSNestedDeclarations |-> 237,
-   WebCSSNestedDeclarationsPrototype |-> 238,
-   WebOwnCSSNestedDeclarations |-> 239,
-   WebCSSNumericArray |-> 240,
-   WebCSSNumericArrayPrototype |-> 241,
-   WebOwnCSSNumericArray |-> 242,
-   WebCSSStyleDeclaration |-> 243,
-   WebCSSStyleDeclarationPrototype |-> 244,
-   WebOwnCSSStyleDeclaration |-> 245,
-   WebCSSPageDescriptors |-> 246,
-   WebCSSPageDescriptorsPrototype |-> 247,
-   WebOwnCSSPageDescriptors |-> 248,
-   WebCSSPageRule |-> 249,
-   WebCSSPageRulePrototype |-> 250,
-   WebOwnCSSPageRule |-> 251,
-   WebCSSPerspective |-> 252,
-   WebCSSPerspectivePrototype |-> 253,
-   WebOwnCSSPerspective |-> 254,
-   WebCSSPositionTryDescriptors |-> 255,
-   WebCSSPositionTryDescriptorsPrototype |-> 256,
-   WebOwnCSSPositionTryDescriptors |-> 257,
-   WebCSSPositionTryRule |-> 258,
-   WebCSSPositionTryRulePrototype |-> 259,
-   WebOwnCSSPositionTryRule |-> 260,
-   WebCSSPropertyRule |-> 261,
-   WebCSSPropertyRulePrototype |-> 262,
-   WebOwnCSSPropertyRule |-> 263,
-   WebCSSRotate |-> 264,
-   WebCSSRotatePrototype |-> 265,
-   WebOwnCSSRotate |-> 266,
-   WebCSSRuleList |-> 267,
-   WebCSSRuleListPrototype |-> 268,
-   WebOwnCSSRuleList |-> 269,
-   WebCSSScale |-> 270,
-   WebCSSScalePrototype |-> 271,
-   WebOwnCSSScale |-> 272,
-   WebCSSScopeRule |-> 273,
-   WebCSSScopeRulePrototype |-> 274,
-   WebOwnCSSScopeRule |-> 275,
-   WebCSSSkew |-> 276,
-   WebCSSSkewPrototype |-> 277,
-   WebOwnCSSSkew |-> 278,
-   WebCSSSkewX |-> 279,
-   WebCSSSkewXPrototype |-> 280,
-   WebOwnCSSSkewX |-> 281,
-   WebCSSSkewY |-> 282,
-   WebCSSSkewYPrototype |-> 283,
-   WebOwnCSSSkewY |-> 284,
-   WebCSSStartingStyleRule |-> 285,
-   WebCSSStartingStyleRulePrototype |-> 286,
-   WebOwnCSSStartingStyleRule |-> 287,
-   WebCSSStyleProperties |-> 288,
-   WebCSSStylePropertiesPrototype |-> 289,
-   WebOwnCSSStyleProperties |-> 290,
-   WebCSSStyleRule |-> 291,
-   WebCSSStyleRulePrototype |-> 292,
-   WebOwnCSSStyleRule |-> 293,
-   WebStyleSheet |-> 294,
-   WebStyleSheetPrototype |-> 295,
-   WebOwnStyleSheet |-> 296,
-   WebCSSStyleSheet |-> 297,
-   WebCSSStyleSheetPrototype |-> 298,
-   WebOwnCSSStyleSheet |-> 299,
-   WebCSSSupportsRule |-> 300,
-   WebCSSSupportsRulePrototype |-> 301,
-   WebOwnCSSSupportsRule |-> 302,
-   WebCSSTransformValue |-> 303,
-   WebCSSTransformValuePrototype |-> 304,
-   WebOwnCSSTransformValue |-> 305,
-   WebCSSTransition |-> 306,
-   WebCSSTransitionPrototype |-> 307,
-   WebOwnCSSTransition |-> 308,
-   WebCSSTranslate |-> 309,
-   WebCSSTranslatePrototype |-> 310,
-   WebOwnCSSTranslate |-> 311,
-   WebCSSUnitValue |-> 312,
-   WebCSSUnitValuePrototype |-> 313,
-   WebOwnCSSUnitValue |-> 314,
-   WebCSSUnparsedValue |-> 315,
-   WebCSSUnparsedValuePrototype |-> 316,
-   WebOwnCSSUnparsedValue |-> 317,
-   WebCSSVariableReferenceValue |-> 318,
-   WebCSSVariableReferenceValuePrototype |-> 319,
-   WebOwnCSSVariableReferenceValue |-> 320,
-   WebCSSViewTransitionRule |-> 321,
-   WebCSSViewTransitionRulePrototype |-> 322,
-   WebOwnCSSViewTransitionRule |-> 323,
-   WebCache |-> 324,
-   WebCachePrototype |-> 325,
-   WebOwnCache |-> 326,
-   WebCacheStorage |-> 327,
-   WebCacheStoragePrototype |-> 328,
-   WebOwnCacheStorage |-> 329,
-   WebMediaStreamTrack |-> 330,
-   WebMediaStreamTrackPrototype |-> 331,
-   WebOwnMediaStreamTrack |-> 332,
-   WebCanvasCaptureMediaStreamTrack |-> 333,
-   WebCanvasCaptureMediaStreamTrackPrototype |-> 334,
-   WebOwnCanvasCaptureMediaStreamTrack |-> 335,
-   WebCanvasGradient |-> 336,
-   WebCanvasGradientPrototype |-> 337,
-   WebOwnCanvasGradient |-> 338,
-   WebCanvasPattern |-> 339,
-   WebCanvasPatternPrototype |-> 340,
-   WebOwnCanvasPattern |-> 341,
-   WebCanvasRenderingContext2D |-> 342,
-   WebCanvasRenderingContext2DPrototype |-> 343,
-   WebOwnCanvasRenderingContext2D |-> 344,
-   WebCaretPosition |-> 345,
-   WebCaretPositionPrototype |-> 346,
-   WebOwnCaretPosition |-> 347,
-   WebChannelMergerNode |-> 348,
-   WebChannelMergerNodePrototype |-> 349,
-   WebOwnChannelMergerNode |-> 350,
-   WebChannelSplitterNode |-> 351,
-   WebChannelSplitterNodePrototype |-> 352,
-   WebOwnChannelSplitterNode |-> 353,
-   WebClipboard |-> 354,
-   WebClipboardPrototype |-> 355,
-   WebOwnClipboard |-> 356,
-   WebClipboardEvent |-> 357,
-   WebClipboardEventPrototype |-> 358,
-   WebOwnClipboardEvent |-> 359,
-   WebClipboardItem |-> 360,
-   WebClipboardItemPrototype |-> 361,
-   WebOwnClipboardItem |-> 362,
-   WebCloseEvent |-> 363,
-   WebCloseEventPrototype |-> 364,
-   WebOwnCloseEvent |-> 365,
-   WebCloseWatcher |-> 366,
-   WebCloseWatcherPrototype |-> 367,
-   WebOwnCloseWatcher |-> 368,
-   WebCommandEvent |-> 369,
-   WebCommandEventPrototype |-> 370,
-   WebOwnCommandEvent |-> 371,
-   WebComment |-> 372,
-   WebCommentPrototype |-> 373,
-   WebOwnComment |-> 374,
-   WebUIEvent |-> 375,
-   WebUIEventPrototype |-> 376,
-   WebOwnUIEvent |-> 377,
-   WebCompositionEvent |-> 378,
-   WebCompositionEventPrototype |-> 379,
-   WebOwnCompositionEvent |-> 380,
-   WebCompressionStream |-> 381,
-   WebCompressionStreamPrototype |-> 382,
-   WebOwnCompressionStream |-> 383,
-   WebConstantSourceNode |-> 384,
-   WebConstantSourceNodePrototype |-> 385,
-   WebOwnConstantSourceNode |-> 386,
-   WebContentVisibilityAutoStateChangeEvent |-> 387,
-   WebContentVisibilityAutoStateChangeEventPrototype |-> 388,
-   WebOwnContentVisibilityAutoStateChangeEvent |-> 389,
-   WebConvolverNode |-> 390,
-   WebConvolverNodePrototype |-> 391,
-   WebOwnConvolverNode |-> 392,
-   WebCookieChangeEvent |-> 393,
-   WebCookieChangeEventPrototype |-> 394,
-   WebOwnCookieChangeEvent |-> 395,
-   WebCookieStore |-> 396,
-   WebCookieStorePrototype |-> 397,
-   WebOwnCookieStore |-> 398,
-   WebCookieStoreManager |-> 399,
-   WebCookieStoreManagerPrototype |-> 400,
-   WebOwnCookieStoreManager |-> 401,
-   WebCountQueuingStrategy |-> 402,
-   WebCountQueuingStrategyPrototype |-> 403,
-   WebOwnCountQueuingStrategy |-> 404,
-   WebCredential |-> 405,
-   WebCredentialPrototype |-> 406,
-   WebOwnCredential |-> 407,
-   WebCredentialsContainer |-> 408,
-   WebCredentialsContainerPrototype |-> 409,
-   WebOwnCredentialsContainer |-> 410,
-   WebCrypto |-> 411,
-   WebCryptoPrototype |-> 412,
-   WebOwnCrypto |-> 413,
-   WebCryptoKey |-> 414,
-   WebCryptoKeyPrototype |-> 415,
-   WebOwnCryptoKey |-> 416,
-   WebCustomElementRegistry |-> 417,
-   WebCustomElementRegistryPrototype |-> 418,
-   WebOwnCustomElementRegistry |-> 419,
-   WebCustomEvent |-> 420,
-   WebCustomEventPrototype |-> 421,
-   WebOwnCustomEvent |-> 422,
-   WebCustomStateSet |-> 423,
-   WebCustomStateSetPrototype |-> 424,
-   WebOwnCustomStateSet |-> 425,
-   WebDOMException |-> 426,
-   WebDOMExceptionPrototype |-> 427,
-   WebOwnDOMException |-> 428,
-   WebDOMImplementation |-> 429,
-   WebDOMImplementationPrototype |-> 430,
-   WebOwnDOMImplementation |-> 431,
-   WebDOMMatrixReadOnly |-> 432,
-   WebDOMMatrixReadOnlyPrototype |-> 433,
-   WebOwnDOMMatrixReadOnly |-> 434,
-   WebDOMMatrix |-> 435,
-   WebDOMMatrixPrototype |-> 436,
-   WebOwnDOMMatrix |-> 437,
-   WebDOMParser |-> 438,
-   WebDOMParserPrototype |-> 439,
-   WebOwnDOMParser |-> 440,
-   WebDOMPointReadOnly |-> 441,
-   WebDOMPointReadOnlyPrototype |-> 442,
-   WebOwnDOMPointReadOnly |-> 443,
-   WebDOMPoint |-> 444,
-   WebDOMPointPrototype |-> 445,
-   WebOwnDOMPoint |-> 446,
-   WebDOMQuad |-> 447,
-   WebDOMQuadPrototype |-> 448,
-   WebOwnDOMQuad |-> 449,
-   WebDOMRectReadOnly |-> 450,
-   WebDOMRectReadOnlyPrototype |-> 451,
-   WebOwnDOMRectReadOnly |-> 452,
-   WebDOMRect |-> 453,
-   WebDOMRectPrototype |-> 454,
-   WebOwnDOMRect |-> 455,
-   WebDOMRectList |-> 456,
-   WebDOMRectListPrototype |-> 457,
-   WebOwnDOMRectList |-> 458,
-   WebDOMStringList |-> 459,
-   WebDOMStringListPrototype |-> 460,
-   WebOwnDOMStringList |-> 461,
-   WebDOMStringMap |-> 462,
-   WebDOMStringMapPrototype |-> 463,
-   WebOwnDOMStringMap |-> 464,
-   WebDOMTokenList |-> 465,
-   WebDOMTokenListPrototype |-> 466,
-   WebOwnDOMTokenList |-> 467,
-   WebDataTransfer |-> 468,
-   WebDataTransferPrototype |-> 469,
-   WebOwnDataTransfer |-> 470,
-   WebDataTransferItem |-> 471,
-   WebDataTransferItemPrototype |-> 472,
-   WebOwnDataTransferItem |-> 473,
-   WebDataTransferItemList |-> 474,
-   WebDataTransferItemListPrototype |-> 475,
-   WebOwnDataTransferItemList |-> 476,
-   WebDecompressionStream |-> 477,
-   WebDecompressionStreamPrototype |-> 478,
-   WebOwnDecompressionStream |-> 479,
-   WebDelayNode |-> 480,
-   WebDelayNodePrototype |-> 481,
-   WebOwnDelayNode |-> 482,
-   WebDeviceMotionEvent |-> 483,
-   WebDeviceMotionEventPrototype |-> 484,
-   WebOwnDeviceMotionEvent |-> 485,
-   WebDeviceMotionEventAcceleration |-> 486,
-   WebDeviceMotionEventAccelerationPrototype |-> 487,
-   WebOwnDeviceMotionEventAcceleration |-> 488,
-   WebDeviceMotionEventRotationRate |-> 489,
-   WebDeviceMotionEventRotationRatePrototype |-> 490,
-   WebOwnDeviceMotionEventRotationRate |-> 491,
-   WebDeviceOrientationEvent |-> 492,
-   WebDeviceOrientationEventPrototype |-> 493,
-   WebOwnDeviceOrientationEvent |-> 494,
-   WebDigitalCredential |-> 495,
-   WebDigitalCredentialPrototype |-> 496,
-   WebOwnDigitalCredential |-> 497,
-   WebDocument |-> 498,
-   WebDocumentPrototype |-> 499,
-   WebOwnDocument |-> 500,
-   WebDocumentFragment |-> 501,
-   WebDocumentFragmentPrototype |-> 502,
-   WebOwnDocumentFragment |-> 503,
-   WebDocumentTimeline |-> 504,
-   WebDocumentTimelinePrototype |-> 505,
-   WebOwnDocumentTimeline |-> 506,
-   WebDocumentType |-> 507,
-   WebDocumentTypePrototype |-> 508,
-   WebOwnDocumentType |-> 509,
-   WebMouseEvent |-> 510,
-   WebMouseEventPrototype |-> 511,
-   WebOwnMouseEvent |-> 512,
-   WebDragEvent |-> 513,
-   WebDragEventPrototype |-> 514,
-   WebOwnDragEvent |-> 515,
-   WebDynamicsCompressorNode |-> 516,
-   WebDynamicsCompressorNodePrototype |-> 517,
-   WebOwnDynamicsCompressorNode |-> 518,
-   WebEXT_blend_minmax |-> 519,
-   WebEXT_blend_minmaxPrototype |-> 520,
-   WebOwnEXT_blend_minmax |-> 521,
-   WebEXT_color_buffer_float |-> 522,
-   WebEXT_color_buffer_floatPrototype |-> 523,
-   WebOwnEXT_color_buffer_float |-> 524,
-   WebEXT_color_buffer_half_float |-> 525,
-   WebEXT_color_buffer_half_floatPrototype |-> 526,
-   WebOwnEXT_color_buffer_half_float |-> 527,
-   WebEXT_float_blend |-> 528,
-   WebEXT_float_blendPrototype |-> 529,
-   WebOwnEXT_float_blend |-> 530,
-   WebEXT_frag_depth |-> 531,
-   WebEXT_frag_depthPrototype |-> 532,
-   WebOwnEXT_frag_depth |-> 533,
-   WebEXT_sRGB |-> 534,
-   WebEXT_sRGBPrototype |-> 535,
-   WebOwnEXT_sRGB |-> 536,
-   WebEXT_shader_texture_lod |-> 537,
-   WebEXT_shader_texture_lodPrototype |-> 538,
-   WebOwnEXT_shader_texture_lod |-> 539,
-   WebEXT_texture_compression_bptc |-> 540,
-   WebEXT_texture_compression_bptcPrototype |-> 541,
-   WebOwnEXT_texture_compression_bptc |-> 542,
-   WebEXT_texture_compression_rgtc |-> 543,
-   WebEXT_texture_compression_rgtcPrototype |-> 544,
-   WebOwnEXT_texture_compression_rgtc |-> 545,
-   WebEXT_texture_filter_anisotropic |-> 546,
-   WebEXT_texture_filter_anisotropicPrototype |-> 547,
-   WebOwnEXT_texture_filter_anisotropic |-> 548,
-   WebEXT_texture_norm16 |-> 549,
-   WebEXT_texture_norm16Prototype |-> 550,
-   WebOwnEXT_texture_norm16 |-> 551,
-   WebElement |-> 552,
-   WebElementPrototype |-> 553,
-   WebOwnElement |-> 554,
-   WebElementInternals |-> 555,
-   WebElementInternalsPrototype |-> 556,
-   WebOwnElementInternals |-> 557,
-   WebEncodedAudioChunk |-> 558,
-   WebEncodedAudioChunkPrototype |-> 559,
-   WebOwnEncodedAudioChunk |-> 560,
-   WebEncodedVideoChunk |-> 561,
-   WebEncodedVideoChunkPrototype |-> 562,
-   WebOwnEncodedVideoChunk |-> 563,
-   WebErrorEvent |-> 564,
-   WebErrorEventPrototype |-> 565,
-   WebOwnErrorEvent |-> 566,
-   WebEventCounts |-> 567,
-   WebEventCountsPrototype |-> 568,
-   WebOwnEventCounts |-> 569,
-   WebEventSource |-> 570,
-   WebEventSourcePrototype |-> 571,
-   WebOwnEventSource |-> 572,
-   WebExternal |-> 573,
-   WebExternalPrototype |-> 574,
-   WebOwnExternal |-> 575,
-   WebFetchLaterResult |-> 576,
-   WebFetchLaterResultPrototype |-> 577,
-   WebOwnFetchLaterResult |-> 578,
-   WebFile |-> 579,
-   WebFilePrototype |-> 580,
-   WebOwnFile |-> 581,
-   WebFileList |-> 582,
-   WebFileListPrototype |-> 583,
-   WebOwnFileList |-> 584,
-   WebFileReader |-> 585,
-   WebFileReaderPrototype |-> 586,
-   WebOwnFileReader |-> 587,
-   WebFileSystem |-> 588,
-   WebFileSystemPrototype |-> 589,
-   WebOwnFileSystem |-> 590,
-   WebFileSystemEntry |-> 591,
-   WebFileSystemEntryPrototype |-> 592,
-   WebOwnFileSystemEntry |-> 593,
-   WebFileSystemDirectoryEntry |-> 594,
-   WebFileSystemDirectoryEntryPrototype |-> 595,
-   WebOwnFileSystemDirectoryEntry |-> 596,
-   WebFileSystemHandle |-> 597,
-   WebFileSystemHandlePrototype |-> 598,
-   WebOwnFileSystemHandle |-> 599,
-   WebFileSystemDirectoryHandle |-> 600,
-   WebFileSystemDirectoryHandlePrototype |-> 601,
-   WebOwnFileSystemDirectoryHandle |-> 602,
-   WebFileSystemDirectoryReader |-> 603,
-   WebFileSystemDirectoryReaderPrototype |-> 604,
-   WebOwnFileSystemDirectoryReader |-> 605,
-   WebFileSystemFileEntry |-> 606,
-   WebFileSystemFileEntryPrototype |-> 607,
-   WebOwnFileSystemFileEntry |-> 608,
-   WebFileSystemFileHandle |-> 609,
-   WebFileSystemFileHandlePrototype |-> 610,
-   WebOwnFileSystemFileHandle |-> 611,
-   WebWritableStream |-> 612,
-   WebWritableStreamPrototype |-> 613,
-   WebOwnWritableStream |-> 614,
-   WebFileSystemWritableFileStream |-> 615,
-   WebFileSystemWritableFileStreamPrototype |-> 616,
-   WebOwnFileSystemWritableFileStream |-> 617,
-   WebFocusEvent |-> 618,
-   WebFocusEventPrototype |-> 619,
-   WebOwnFocusEvent |-> 620,
-   WebFontFace |-> 621,
-   WebFontFacePrototype |-> 622,
-   WebOwnFontFace |-> 623,
-   WebFontFaceSet |-> 624,
-   WebFontFaceSetPrototype |-> 625,
-   WebOwnFontFaceSet |-> 626,
-   WebFontFaceSetLoadEvent |-> 627,
-   WebFontFaceSetLoadEventPrototype |-> 628,
-   WebOwnFontFaceSetLoadEvent |-> 629,
-   WebFormData |-> 630,
-   WebFormDataPrototype |-> 631,
-   WebOwnFormData |-> 632,
-   WebFormDataEvent |-> 633,
-   WebFormDataEventPrototype |-> 634,
-   WebOwnFormDataEvent |-> 635,
-   WebFragmentDirective |-> 636,
-   WebFragmentDirectivePrototype |-> 637,
-   WebOwnFragmentDirective |-> 638,
-   WebGPU |-> 639,
-   WebGPUPrototype |-> 640,
-   WebOwnGPU |-> 641,
-   WebGPUAdapter |-> 642,
-   WebGPUAdapterPrototype |-> 643,
-   WebOwnGPUAdapter |-> 644,
-   WebGPUAdapterInfo |-> 645,
-   WebGPUAdapterInfoPrototype |-> 646,
-   WebOwnGPUAdapterInfo |-> 647,
-   WebGPUBindGroup |-> 648,
-   WebGPUBindGroupPrototype |-> 649,
-   WebOwnGPUBindGroup |-> 650,
-   WebGPUBindGroupLayout |-> 651,
-   WebGPUBindGroupLayoutPrototype |-> 652,
-   WebOwnGPUBindGroupLayout |-> 653,
-   WebGPUBuffer |-> 654,
-   WebGPUBufferPrototype |-> 655,
-   WebOwnGPUBuffer |-> 656,
-   WebGPUCanvasContext |-> 657,
-   WebGPUCanvasContextPrototype |-> 658,
-   WebOwnGPUCanvasContext |-> 659,
-   WebGPUCommandBuffer |-> 660,
-   WebGPUCommandBufferPrototype |-> 661,
-   WebOwnGPUCommandBuffer |-> 662,
-   WebGPUCommandEncoder |-> 663,
-   WebGPUCommandEncoderPrototype |-> 664,
-   WebOwnGPUCommandEncoder |-> 665,
-   WebGPUCompilationInfo |-> 666,
-   WebGPUCompilationInfoPrototype |-> 667,
-   WebOwnGPUCompilationInfo |-> 668,
-   WebGPUCompilationMessage |-> 669,
-   WebGPUCompilationMessagePrototype |-> 670,
-   WebOwnGPUCompilationMessage |-> 671,
-   WebGPUComputePassEncoder |-> 672,
-   WebGPUComputePassEncoderPrototype |-> 673,
-   WebOwnGPUComputePassEncoder |-> 674,
-   WebGPUComputePipeline |-> 675,
-   WebGPUComputePipelinePrototype |-> 676,
-   WebOwnGPUComputePipeline |-> 677,
-   WebGPUDevice |-> 678,
-   WebGPUDevicePrototype |-> 679,
-   WebOwnGPUDevice |-> 680,
-   WebGPUDeviceLostInfo |-> 681,
-   WebGPUDeviceLostInfoPrototype |-> 682,
-   WebOwnGPUDeviceLostInfo |-> 683,
-   WebGPUError |-> 684,
-   WebGPUErrorPrototype |-> 685,
-   WebOwnGPUError |-> 686,
-   WebGPUExternalTexture |-> 687,
-   WebGPUExternalTexturePrototype |-> 688,
-   WebOwnGPUExternalTexture |-> 689,
-   WebGPUInternalError |-> 690,
-   WebGPUInternalErrorPrototype |-> 691,
-   WebOwnGPUInternalError |-> 692,
-   WebGPUOutOfMemoryError |-> 693,
-   WebGPUOutOfMemoryErrorPrototype |-> 694,
-   WebOwnGPUOutOfMemoryError |-> 695,
-   WebGPUPipelineError |-> 696,
-   WebGPUPipelineErrorPrototype |-> 697,
-   WebOwnGPUPipelineError |-> 698,
-   WebGPUPipelineLayout |-> 699,
-   WebGPUPipelineLayoutPrototype |-> 700,
-   WebOwnGPUPipelineLayout |-> 701,
-   WebGPUQuerySet |-> 702,
-   WebGPUQuerySetPrototype |-> 703,
-   WebOwnGPUQuerySet |-> 704,
-   WebGPUQueue |-> 705,
-   WebGPUQueuePrototype |-> 706,
-   WebOwnGPUQueue |-> 707,
-   WebGPURenderBundle |-> 708,
-   WebGPURenderBundlePrototype |-> 709,
-   WebOwnGPURenderBundle |-> 710,
-   WebGPURenderBundleEncoder |-> 711,
-   WebGPURenderBundleEncoderPrototype |-> 712,
-   WebOwnGPURenderBundleEncoder |-> 713,
-   WebGPURenderPassEncoder |-> 714,
-   WebGPURenderPassEncoderPrototype |-> 715,
-   WebOwnGPURenderPassEncoder |-> 716,
-   WebGPURenderPipeline |-> 717,
-   WebGPURenderPipelinePrototype |-> 718,
-   WebOwnGPURenderPipeline |-> 719,
-   WebGPUSampler |-> 720,
-   WebGPUSamplerPrototype |-> 721,
-   WebOwnGPUSampler |-> 722,
-   WebGPUShaderModule |-> 723,
-   WebGPUShaderModulePrototype |-> 724,
-   WebOwnGPUShaderModule |-> 725,
-   WebGPUSupportedFeatures |-> 726,
-   WebGPUSupportedFeaturesPrototype |-> 727,
-   WebOwnGPUSupportedFeatures |-> 728,
-   WebGPUSupportedLimits |-> 729,
-   WebGPUSupportedLimitsPrototype |-> 730,
-   WebOwnGPUSupportedLimits |-> 731,
-   WebGPUTexture |-> 732,
-   WebGPUTexturePrototype |-> 733,
-   WebOwnGPUTexture |-> 734,
-   WebGPUTextureView |-> 735,
-   WebGPUTextureViewPrototype |-> 736,
-   WebOwnGPUTextureView |-> 737,
-   WebGPUUncapturedErrorEvent |-> 738,
-   WebGPUUncapturedErrorEventPrototype |-> 739,
-   WebOwnGPUUncapturedErrorEvent |-> 740,
-   WebGPUValidationError |-> 741,
-   WebGPUValidationErrorPrototype |-> 742,
-   WebOwnGPUValidationError |-> 743,
-   WebGainNode |-> 744,
-   WebGainNodePrototype |-> 745,
-   WebOwnGainNode |-> 746,
-   WebGamepad |-> 747,
-   WebGamepadPrototype |-> 748,
-   WebOwnGamepad |-> 749,
-   WebGamepadButton |-> 750,
-   WebGamepadButtonPrototype |-> 751,
-   WebOwnGamepadButton |-> 752,
-   WebGamepadEvent |-> 753,
-   WebGamepadEventPrototype |-> 754,
-   WebOwnGamepadEvent |-> 755,
-   WebGamepadHapticActuator |-> 756,
-   WebGamepadHapticActuatorPrototype |-> 757,
-   WebOwnGamepadHapticActuator |-> 758,
-   WebGeolocation |-> 759,
-   WebGeolocationPrototype |-> 760,
-   WebOwnGeolocation |-> 761,
-   WebGeolocationCoordinates |-> 762,
-   WebGeolocationCoordinatesPrototype |-> 763,
-   WebOwnGeolocationCoordinates |-> 764,
-   WebGeolocationPosition |-> 765,
-   WebGeolocationPositionPrototype |-> 766,
-   WebOwnGeolocationPosition |-> 767,
-   WebGeolocationPositionError |-> 768,
-   WebGeolocationPositionErrorPrototype |-> 769,
-   WebOwnGeolocationPositionError |-> 770,
-   WebHTMLAllCollection |-> 771,
-   WebHTMLAllCollectionPrototype |-> 772,
-   WebOwnHTMLAllCollection |-> 773,
-   WebHTMLElement |-> 774,
-   WebHTMLElementPrototype |-> 775,
-   WebOwnHTMLElement |-> 776,
-   WebHTMLAnchorElement |-> 777,
-   WebHTMLAnchorElementPrototype |-> 778,
-   WebOwnHTMLAnchorElement |-> 779,
-   WebHTMLAreaElement |-> 780,
-   WebHTMLAreaElementPrototype |-> 781,
-   WebOwnHTMLAreaElement |-> 782,
-   WebHTMLMediaElement |-> 783,
-   WebHTMLMediaElementPrototype |-> 784,
-   WebOwnHTMLMediaElement |-> 785,
-   WebHTMLAudioElement |-> 786,
-   WebHTMLAudioElementPrototype |-> 787,
-   WebOwnHTMLAudioElement |-> 788,
-   WebHTMLBRElement |-> 789,
-   WebHTMLBRElementPrototype |-> 790,
-   WebOwnHTMLBRElement |-> 791,
-   WebHTMLBaseElement |-> 792,
-   WebHTMLBaseElementPrototype |-> 793,
-   WebOwnHTMLBaseElement |-> 794,
-   WebHTMLBodyElement |-> 795,
-   WebHTMLBodyElementPrototype |-> 796,
-   WebOwnHTMLBodyElement |-> 797,
-   WebHTMLButtonElement |-> 798,
-   WebHTMLButtonElementPrototype |-> 799,
-   WebOwnHTMLButtonElement |-> 800,
-   WebHTMLCanvasElement |-> 801,
-   WebHTMLCanvasElementPrototype |-> 802,
-   WebOwnHTMLCanvasElement |-> 803,
-   WebHTMLCollection |-> 804,
-   WebHTMLCollectionPrototype |-> 805,
-   WebOwnHTMLCollection |-> 806,
-   WebHTMLDListElement |-> 807,
-   WebHTMLDListElementPrototype |-> 808,
-   WebOwnHTMLDListElement |-> 809,
-   WebHTMLDataElement |-> 810,
-   WebHTMLDataElementPrototype |-> 811,
-   WebOwnHTMLDataElement |-> 812,
-   WebHTMLDataListElement |-> 813,
-   WebHTMLDataListElementPrototype |-> 814,
-   WebOwnHTMLDataListElement |-> 815,
-   WebHTMLDetailsElement |-> 816,
-   WebHTMLDetailsElementPrototype |-> 817,
-   WebOwnHTMLDetailsElement |-> 818,
-   WebHTMLDialogElement |-> 819,
-   WebHTMLDialogElementPrototype |-> 820,
-   WebOwnHTMLDialogElement |-> 821,
-   WebHTMLDirectoryElement |-> 822,
-   WebHTMLDirectoryElementPrototype |-> 823,
-   WebOwnHTMLDirectoryElement |-> 824,
-   WebHTMLDivElement |-> 825,
-   WebHTMLDivElementPrototype |-> 826,
-   WebOwnHTMLDivElement |-> 827,
-   WebHTMLEmbedElement |-> 828,
-   WebHTMLEmbedElementPrototype |-> 829,
-   WebOwnHTMLEmbedElement |-> 830,
-   WebHTMLFieldSetElement |-> 831,
-   WebHTMLFieldSetElementPrototype |-> 832,
-   WebOwnHTMLFieldSetElement |-> 833,
-   WebHTMLFontElement |-> 834,
-   WebHTMLFontElementPrototype |-> 835,
-   WebOwnHTMLFontElement |-> 836,
-   WebHTMLFormControlsCollection |-> 837,
-   WebHTMLFormControlsCollectionPrototype |-> 838,
-   WebOwnHTMLFormControlsCollection |-> 839,
-   WebHTMLFormElement |-> 840,
-   WebHTMLFormElementPrototype |-> 841,
-   WebOwnHTMLFormElement |-> 842,
-   WebHTMLFrameElement |-> 843,
-   WebHTMLFrameElementPrototype |-> 844,
-   WebOwnHTMLFrameElement |-> 845,
-   WebHTMLFrameSetElement |-> 846,
-   WebHTMLFrameSetElementPrototype |-> 847,
-   WebOwnHTMLFrameSetElement |-> 848,
-   WebHTMLHRElement |-> 849,
-   WebHTMLHRElementPrototype |-> 850,
-   WebOwnHTMLHRElement |-> 851,
-   WebHTMLHeadElement |-> 852,
-   WebHTMLHeadElementPrototype |-> 853,
-   WebOwnHTMLHeadElement |-> 854,
-   WebHTMLHeadingElement |-> 855,
-   WebHTMLHeadingElementPrototype |-> 856,
-   WebOwnHTMLHeadingElement |-> 857,
-   WebHTMLHtmlElement |-> 858,
-   WebHTMLHtmlElementPrototype |-> 859,
-   WebOwnHTMLHtmlElement |-> 860,
-   WebHTMLIFrameElement |-> 861,
-   WebHTMLIFrameElementPrototype |-> 862,
-   WebOwnHTMLIFrameElement |-> 863,
-   WebHTMLImageElement |-> 864,
-   WebHTMLImageElementPrototype |-> 865,
-   WebOwnHTMLImageElement |-> 866,
-   WebHTMLInputElement |-> 867,
-   WebHTMLInputElementPrototype |-> 868,
-   WebOwnHTMLInputElement |-> 869,
-   WebHTMLLIElement |-> 870,
-   WebHTMLLIElementPrototype |-> 871,
-   WebOwnHTMLLIElement |-> 872,
-   WebHTMLLabelElement |-> 873,
-   WebHTMLLabelElementPrototype |-> 874,
-   WebOwnHTMLLabelElement |-> 875,
-   WebHTMLLegendElement |-> 876,
-   WebHTMLLegendElementPrototype |-> 877,
-   WebOwnHTMLLegendElement |-> 878,
-   WebHTMLLinkElement |-> 879,
-   WebHTMLLinkElementPrototype |-> 880,
-   WebOwnHTMLLinkElement |-> 881,
-   WebHTMLMapElement |-> 882,
-   WebHTMLMapElementPrototype |-> 883,
-   WebOwnHTMLMapElement |-> 884,
-   WebHTMLMarqueeElement |-> 885,
-   WebHTMLMarqueeElementPrototype |-> 886,
-   WebOwnHTMLMarqueeElement |-> 887,
-   WebHTMLMenuElement |-> 888,
-   WebHTMLMenuElementPrototype |-> 889,
-   WebOwnHTMLMenuElement |-> 890,
-   WebHTMLMetaElement |-> 891,
-   WebHTMLMetaElementPrototype |-> 892,
-   WebOwnHTMLMetaElement |-> 893,
-   WebHTMLMeterElement |-> 894,
-   WebHTMLMeterElementPrototype |-> 895,
-   WebOwnHTMLMeterElement |-> 896,
-   WebHTMLModElement |-> 897,
-   WebHTMLModElementPrototype |-> 898,
-   WebOwnHTMLModElement |-> 899,
-   WebHTMLOListElement |-> 900,
-   WebHTMLOListElementPrototype |-> 901,
-   WebOwnHTMLOListElement |-> 902,
-   WebHTMLObjectElement |-> 903,
-   WebHTMLObjectElementPrototype |-> 904,
-   WebOwnHTMLObjectElement |-> 905,
-   WebHTMLOptGroupElement |-> 906,
-   WebHTMLOptGroupElementPrototype |-> 907,
-   WebOwnHTMLOptGroupElement |-> 908,
-   WebHTMLOptionElement |-> 909,
-   WebHTMLOptionElementPrototype |-> 910,
-   WebOwnHTMLOptionElement |-> 911,
-   WebHTMLOptionsCollection |-> 912,
-   WebHTMLOptionsCollectionPrototype |-> 913,
-   WebOwnHTMLOptionsCollection |-> 914,
-   WebHTMLOutputElement |-> 915,
-   WebHTMLOutputElementPrototype |-> 916,
-   WebOwnHTMLOutputElement |-> 917,
-   WebHTMLParagraphElement |-> 918,
-   WebHTMLParagraphElementPrototype |-> 919,
-   WebOwnHTMLParagraphElement |-> 920,
-   WebHTMLParamElement |-> 921,
-   WebHTMLParamElementPrototype |-> 922,
-   WebOwnHTMLParamElement |-> 923,
-   WebHTMLPictureElement |-> 924,
-   WebHTMLPictureElementPrototype |-> 925,
-   WebOwnHTMLPictureElement |-> 926,
-   WebHTMLPreElement |-> 927,
-   WebHTMLPreElementPrototype |-> 928,
-   WebOwnHTMLPreElement |-> 929,
-   WebHTMLProgressElement |-> 930,
-   WebHTMLProgressElementPrototype |-> 931,
-   WebOwnHTMLProgressElement |-> 932,
-   WebHTMLQuoteElement |-> 933,
-   WebHTMLQuoteElementPrototype |-> 934,
-   WebOwnHTMLQuoteElement |-> 935,
-   WebHTMLScriptElement |-> 936,
-   WebHTMLScriptElementPrototype |-> 937,
-   WebOwnHTMLScriptElement |-> 938,
-   WebHTMLSelectElement |-> 939,
-   WebHTMLSelectElementPrototype |-> 940,
-   WebOwnHTMLSelectElement |-> 941,
-   WebHTMLSelectedContentElement |-> 942,
-   WebHTMLSelectedContentElementPrototype |-> 943,
-   WebOwnHTMLSelectedContentElement |-> 944,
-   WebHTMLSlotElement |-> 945,
-   WebHTMLSlotElementPrototype |-> 946,
-   WebOwnHTMLSlotElement |-> 947,
-   WebHTMLSourceElement |-> 948,
-   WebHTMLSourceElementPrototype |-> 949,
-   WebOwnHTMLSourceElement |-> 950,
-   WebHTMLSpanElement |-> 951,
-   WebHTMLSpanElementPrototype |-> 952,
-   WebOwnHTMLSpanElement |-> 953,
-   WebHTMLStyleElement |-> 954,
-   WebHTMLStyleElementPrototype |-> 955,
-   WebOwnHTMLStyleElement |-> 956,
-   WebHTMLTableCaptionElement |-> 957,
-   WebHTMLTableCaptionElementPrototype |-> 958,
-   WebOwnHTMLTableCaptionElement |-> 959,
-   WebHTMLTableCellElement |-> 960,
-   WebHTMLTableCellElementPrototype |-> 961,
-   WebOwnHTMLTableCellElement |-> 962,
-   WebHTMLTableColElement |-> 963,
-   WebHTMLTableColElementPrototype |-> 964,
-   WebOwnHTMLTableColElement |-> 965,
-   WebHTMLTableElement |-> 966,
-   WebHTMLTableElementPrototype |-> 967,
-   WebOwnHTMLTableElement |-> 968,
-   WebHTMLTableRowElement |-> 969,
-   WebHTMLTableRowElementPrototype |-> 970,
-   WebOwnHTMLTableRowElement |-> 971,
-   WebHTMLTableSectionElement |-> 972,
-   WebHTMLTableSectionElementPrototype |-> 973,
-   WebOwnHTMLTableSectionElement |-> 974,
-   WebHTMLTemplateElement |-> 975,
-   WebHTMLTemplateElementPrototype |-> 976,
-   WebOwnHTMLTemplateElement |-> 977,
-   WebHTMLTextAreaElement |-> 978,
-   WebHTMLTextAreaElementPrototype |-> 979,
-   WebOwnHTMLTextAreaElement |-> 980,
-   WebHTMLTimeElement |-> 981,
-   WebHTMLTimeElementPrototype |-> 982,
-   WebOwnHTMLTimeElement |-> 983,
-   WebHTMLTitleElement |-> 984,
-   WebHTMLTitleElementPrototype |-> 985,
-   WebOwnHTMLTitleElement |-> 986,
-   WebHTMLTrackElement |-> 987,
-   WebHTMLTrackElementPrototype |-> 988,
-   WebOwnHTMLTrackElement |-> 989,
-   WebHTMLUListElement |-> 990,
-   WebHTMLUListElementPrototype |-> 991,
-   WebOwnHTMLUListElement |-> 992,
-   WebHTMLUnknownElement |-> 993,
-   WebHTMLUnknownElementPrototype |-> 994,
-   WebOwnHTMLUnknownElement |-> 995,
-   WebHTMLVideoElement |-> 996,
-   WebHTMLVideoElementPrototype |-> 997,
-   WebOwnHTMLVideoElement |-> 998,
-   WebHashChangeEvent |-> 999,
-   WebHashChangeEventPrototype |-> 1000,
-   WebOwnHashChangeEvent |-> 1001,
-   WebHeaders |-> 1002,
-   WebHeadersPrototype |-> 1003,
-   WebOwnHeaders |-> 1004,
-   WebHighlight |-> 1005,
-   WebHighlightPrototype |-> 1006,
-   WebOwnHighlight |-> 1007,
-   WebHighlightRegistry |-> 1008,
-   WebHighlightRegistryPrototype |-> 1009,
-   WebOwnHighlightRegistry |-> 1010,
-   WebHistory |-> 1011,
-   WebHistoryPrototype |-> 1012,
-   WebOwnHistory |-> 1013,
-   WebIDBCursor |-> 1014,
-   WebIDBCursorPrototype |-> 1015,
-   WebOwnIDBCursor |-> 1016,
-   WebIDBCursorWithValue |-> 1017,
-   WebIDBCursorWithValuePrototype |-> 1018,
-   WebOwnIDBCursorWithValue |-> 1019,
-   WebIDBDatabase |-> 1020,
-   WebIDBDatabasePrototype |-> 1021,
-   WebOwnIDBDatabase |-> 1022,
-   WebIDBFactory |-> 1023,
-   WebIDBFactoryPrototype |-> 1024,
-   WebOwnIDBFactory |-> 1025,
-   WebIDBIndex |-> 1026,
-   WebIDBIndexPrototype |-> 1027,
-   WebOwnIDBIndex |-> 1028,
-   WebIDBKeyRange |-> 1029,
-   WebIDBKeyRangePrototype |-> 1030,
-   WebOwnIDBKeyRange |-> 1031,
-   WebIDBObjectStore |-> 1032,
-   WebIDBObjectStorePrototype |-> 1033,
-   WebOwnIDBObjectStore |-> 1034,
-   WebIDBRequest |-> 1035,
-   WebIDBRequestPrototype |-> 1036,
-   WebOwnIDBRequest |-> 1037,
-   WebIDBOpenDBRequest |-> 1038,
-   WebIDBOpenDBRequestPrototype |-> 1039,
-   WebOwnIDBOpenDBRequest |-> 1040,
-   WebIDBTransaction |-> 1041,
-   WebIDBTransactionPrototype |-> 1042,
-   WebOwnIDBTransaction |-> 1043,
-   WebIDBVersionChangeEvent |-> 1044,
-   WebIDBVersionChangeEventPrototype |-> 1045,
-   WebOwnIDBVersionChangeEvent |-> 1046,
-   WebIIRFilterNode |-> 1047,
-   WebIIRFilterNodePrototype |-> 1048,
-   WebOwnIIRFilterNode |-> 1049,
-   WebIdleDeadline |-> 1050,
-   WebIdleDeadlinePrototype |-> 1051,
-   WebOwnIdleDeadline |-> 1052,
-   WebImageBitmap |-> 1053,
-   WebImageBitmapPrototype |-> 1054,
-   WebOwnImageBitmap |-> 1055,
-   WebImageBitmapRenderingContext |-> 1056,
-   WebImageBitmapRenderingContextPrototype |-> 1057,
-   WebOwnImageBitmapRenderingContext |-> 1058,
-   WebImageCapture |-> 1059,
-   WebImageCapturePrototype |-> 1060,
-   WebOwnImageCapture |-> 1061,
-   WebImageData |-> 1062,
-   WebImageDataPrototype |-> 1063,
-   WebOwnImageData |-> 1064,
-   WebImageDecoder |-> 1065,
-   WebImageDecoderPrototype |-> 1066,
-   WebOwnImageDecoder |-> 1067,
-   WebImageTrack |-> 1068,
-   WebImageTrackPrototype |-> 1069,
-   WebOwnImageTrack |-> 1070,
-   WebImageTrackList |-> 1071,
-   WebImageTrackListPrototype |-> 1072,
-   WebOwnImageTrackList |-> 1073,
-   WebMediaDeviceInfo |-> 1074,
-   WebMediaDeviceInfoPrototype |-> 1075,
-   WebOwnMediaDeviceInfo |-> 1076,
-   WebInputDeviceInfo |-> 1077,
-   WebInputDeviceInfoPrototype |-> 1078,
-   WebOwnInputDeviceInfo |-> 1079,
-   WebInputEvent |-> 1080,
-   WebInputEventPrototype |-> 1081,
-   WebOwnInputEvent |-> 1082,
-   WebIntersectionObserver |-> 1083,
-   WebIntersectionObserverPrototype |-> 1084,
-   WebOwnIntersectionObserver |-> 1085,
-   WebIntersectionObserverEntry |-> 1086,
-   WebIntersectionObserverEntryPrototype |-> 1087,
-   WebOwnIntersectionObserverEntry |-> 1088,
-   WebKHR_parallel_shader_compile |-> 1089,
-   WebKHR_parallel_shader_compilePrototype |-> 1090,
-   WebOwnKHR_parallel_shader_compile |-> 1091,
-   WebKeyboardEvent |-> 1092,
-   WebKeyboardEventPrototype |-> 1093,
-   WebOwnKeyboardEvent |-> 1094,
-   WebKeyframeEffect |-> 1095,
-   WebKeyframeEffectPrototype |-> 1096,
-   WebOwnKeyframeEffect |-> 1097,
-   WebPerformanceEntry |-> 1098,
-   WebPerformanceEntryPrototype |-> 1099,
-   WebOwnPerformanceEntry |-> 1100,
-   WebLargestContentfulPaint |-> 1101,
-   WebLargestContentfulPaintPrototype |-> 1102,
-   WebOwnLargestContentfulPaint |-> 1103,
-   WebLocation |-> 1104,
-   WebLocationPrototype |-> 1105,
-   WebOwnLocation |-> 1106,
-   WebLock |-> 1107,
-   WebLockPrototype |-> 1108,
-   WebOwnLock |-> 1109,
-   WebLockManager |-> 1110,
-   WebLockManagerPrototype |-> 1111,
-   WebOwnLockManager |-> 1112,
-   WebMIDIAccess |-> 1113,
-   WebMIDIAccessPrototype |-> 1114,
-   WebOwnMIDIAccess |-> 1115,
-   WebMIDIConnectionEvent |-> 1116,
-   WebMIDIConnectionEventPrototype |-> 1117,
-   WebOwnMIDIConnectionEvent |-> 1118,
-   WebMIDIPort |-> 1119,
-   WebMIDIPortPrototype |-> 1120,
-   WebOwnMIDIPort |-> 1121,
-   WebMIDIInput |-> 1122,
-   WebMIDIInputPrototype |-> 1123,
-   WebOwnMIDIInput |-> 1124,
-   WebMIDIInputMap |-> 1125,
-   WebMIDIInputMapPrototype |-> 1126,
-   WebOwnMIDIInputMap |-> 1127,
-   WebMIDIMessageEvent |-> 1128,
-   WebMIDIMessageEventPrototype |-> 1129,
-   WebOwnMIDIMessageEvent |-> 1130,
-   WebMIDIOutput |-> 1131,
-   WebMIDIOutputPrototype |-> 1132,
-   WebOwnMIDIOutput |-> 1133,
-   WebMIDIOutputMap |-> 1134,
-   WebMIDIOutputMapPrototype |-> 1135,
-   WebOwnMIDIOutputMap |-> 1136,
-   WebMathMLElement |-> 1137,
-   WebMathMLElementPrototype |-> 1138,
-   WebOwnMathMLElement |-> 1139,
-   WebMediaCapabilities |-> 1140,
-   WebMediaCapabilitiesPrototype |-> 1141,
-   WebOwnMediaCapabilities |-> 1142,
-   WebMediaDevices |-> 1143,
-   WebMediaDevicesPrototype |-> 1144,
-   WebOwnMediaDevices |-> 1145,
-   WebMediaElementAudioSourceNode |-> 1146,
-   WebMediaElementAudioSourceNodePrototype |-> 1147,
-   WebOwnMediaElementAudioSourceNode |-> 1148,
-   WebMediaEncryptedEvent |-> 1149,
-   WebMediaEncryptedEventPrototype |-> 1150,
-   WebOwnMediaEncryptedEvent |-> 1151,
-   WebMediaError |-> 1152,
-   WebMediaErrorPrototype |-> 1153,
-   WebOwnMediaError |-> 1154,
-   WebMediaKeyMessageEvent |-> 1155,
-   WebMediaKeyMessageEventPrototype |-> 1156,
-   WebOwnMediaKeyMessageEvent |-> 1157,
-   WebMediaKeySession |-> 1158,
-   WebMediaKeySessionPrototype |-> 1159,
-   WebOwnMediaKeySession |-> 1160,
-   WebMediaKeyStatusMap |-> 1161,
-   WebMediaKeyStatusMapPrototype |-> 1162,
-   WebOwnMediaKeyStatusMap |-> 1163,
-   WebMediaKeySystemAccess |-> 1164,
-   WebMediaKeySystemAccessPrototype |-> 1165,
-   WebOwnMediaKeySystemAccess |-> 1166,
-   WebMediaKeys |-> 1167,
-   WebMediaKeysPrototype |-> 1168,
-   WebOwnMediaKeys |-> 1169,
-   WebMediaList |-> 1170,
-   WebMediaListPrototype |-> 1171,
-   WebOwnMediaList |-> 1172,
-   WebMediaMetadata |-> 1173,
-   WebMediaMetadataPrototype |-> 1174,
-   WebOwnMediaMetadata |-> 1175,
-   WebMediaQueryList |-> 1176,
-   WebMediaQueryListPrototype |-> 1177,
-   WebOwnMediaQueryList |-> 1178,
-   WebMediaQueryListEvent |-> 1179,
-   WebMediaQueryListEventPrototype |-> 1180,
-   WebOwnMediaQueryListEvent |-> 1181,
-   WebMediaRecorder |-> 1182,
-   WebMediaRecorderPrototype |-> 1183,
-   WebOwnMediaRecorder |-> 1184,
-   WebMediaSession |-> 1185,
-   WebMediaSessionPrototype |-> 1186,
-   WebOwnMediaSession |-> 1187,
-   WebMediaSource |-> 1188,
-   WebMediaSourcePrototype |-> 1189,
-   WebOwnMediaSource |-> 1190,
-   WebMediaSourceHandle |-> 1191,
-   WebMediaSourceHandlePrototype |-> 1192,
-   WebOwnMediaSourceHandle |-> 1193,
-   WebMediaStream |-> 1194,
-   WebMediaStreamPrototype |-> 1195,
-   WebOwnMediaStream |-> 1196,
-   WebMediaStreamAudioDestinationNode |-> 1197,
-   WebMediaStreamAudioDestinationNodePrototype |-> 1198,
-   WebOwnMediaStreamAudioDestinationNode |-> 1199,
-   WebMediaStreamAudioSourceNode |-> 1200,
-   WebMediaStreamAudioSourceNodePrototype |-> 1201,
-   WebOwnMediaStreamAudioSourceNode |-> 1202,
-   WebMediaStreamTrackEvent |-> 1203,
-   WebMediaStreamTrackEventPrototype |-> 1204,
-   WebOwnMediaStreamTrackEvent |-> 1205,
-   WebMessageChannel |-> 1206,
-   WebMessageChannelPrototype |-> 1207,
-   WebOwnMessageChannel |-> 1208,
-   WebMessageEvent |-> 1209,
-   WebMessageEventPrototype |-> 1210,
-   WebOwnMessageEvent |-> 1211,
-   WebMessagePort |-> 1212,
-   WebMessagePortPrototype |-> 1213,
-   WebOwnMessagePort |-> 1214,
-   WebMimeType |-> 1215,
-   WebMimeTypePrototype |-> 1216,
-   WebOwnMimeType |-> 1217,
-   WebMimeTypeArray |-> 1218,
-   WebMimeTypeArrayPrototype |-> 1219,
-   WebOwnMimeTypeArray |-> 1220,
-   WebMutationObserver |-> 1221,
-   WebMutationObserverPrototype |-> 1222,
-   WebOwnMutationObserver |-> 1223,
-   WebMutationRecord |-> 1224,
-   WebMutationRecordPrototype |-> 1225,
-   WebOwnMutationRecord |-> 1226,
-   WebNamedNodeMap |-> 1227,
-   WebNamedNodeMapPrototype |-> 1228,
-   WebOwnNamedNodeMap |-> 1229,
-   WebNavigateEvent |-> 1230,
-   WebNavigateEventPrototype |-> 1231,
-   WebOwnNavigateEvent |-> 1232,
-   WebNavigation |-> 1233,
-   WebNavigationPrototype |-> 1234,
-   WebOwnNavigation |-> 1235,
-   WebNavigationActivation |-> 1236,
-   WebNavigationActivationPrototype |-> 1237,
-   WebOwnNavigationActivation |-> 1238,
-   WebNavigationCurrentEntryChangeEvent |-> 1239,
-   WebNavigationCurrentEntryChangeEventPrototype |-> 1240,
-   WebOwnNavigationCurrentEntryChangeEvent |-> 1241,
-   WebNavigationDestination |-> 1242,
-   WebNavigationDestinationPrototype |-> 1243,
-   WebOwnNavigationDestination |-> 1244,
-   WebNavigationHistoryEntry |-> 1245,
-   WebNavigationHistoryEntryPrototype |-> 1246,
-   WebOwnNavigationHistoryEntry |-> 1247,
-   WebNavigationPrecommitController |-> 1248,
-   WebNavigationPrecommitControllerPrototype |-> 1249,
-   WebOwnNavigationPrecommitController |-> 1250,
-   WebNavigationPreloadManager |-> 1251,
-   WebNavigationPreloadManagerPrototype |-> 1252,
-   WebOwnNavigationPreloadManager |-> 1253,
-   WebNavigationTransition |-> 1254,
-   WebNavigationTransitionPrototype |-> 1255,
-   WebOwnNavigationTransition |-> 1256,
-   WebNavigator |-> 1257,
-   WebNavigatorPrototype |-> 1258,
-   WebOwnNavigator |-> 1259,
-   WebNavigatorLogin |-> 1260,
-   WebNavigatorLoginPrototype |-> 1261,
-   WebOwnNavigatorLogin |-> 1262,
-   WebNodeFilter |-> 1263,
-   WebNodeFilterPrototype |-> 1264,
-   WebOwnNodeFilter |-> 1265,
-   WebNodeIterator |-> 1266,
-   WebNodeIteratorPrototype |-> 1267,
-   WebOwnNodeIterator |-> 1268,
-   WebNodeList |-> 1269,
-   WebNodeListPrototype |-> 1270,
-   WebOwnNodeList |-> 1271,
-   WebNodeRange |-> 1272,
-   WebNodeRangePrototype |-> 1273,
-   WebOwnNodeRange |-> 1274,
-   WebNotRestoredReasonDetails |-> 1275,
-   WebNotRestoredReasonDetailsPrototype |-> 1276,
-   WebOwnNotRestoredReasonDetails |-> 1277,
-   WebNotRestoredReasons |-> 1278,
-   WebNotRestoredReasonsPrototype |-> 1279,
-   WebOwnNotRestoredReasons |-> 1280,
-   WebNotification |-> 1281,
-   WebNotificationPrototype |-> 1282,
-   WebOwnNotification |-> 1283,
-   WebOES_draw_buffers_indexed |-> 1284,
-   WebOES_draw_buffers_indexedPrototype |-> 1285,
-   WebOwnOES_draw_buffers_indexed |-> 1286,
-   WebOES_element_index_uint |-> 1287,
-   WebOES_element_index_uintPrototype |-> 1288,
-   WebOwnOES_element_index_uint |-> 1289,
-   WebOES_fbo_render_mipmap |-> 1290,
-   WebOES_fbo_render_mipmapPrototype |-> 1291,
-   WebOwnOES_fbo_render_mipmap |-> 1292,
-   WebOES_standard_derivatives |-> 1293,
-   WebOES_standard_derivativesPrototype |-> 1294,
-   WebOwnOES_standard_derivatives |-> 1295,
-   WebOES_texture_float |-> 1296,
-   WebOES_texture_floatPrototype |-> 1297,
-   WebOwnOES_texture_float |-> 1298,
-   WebOES_texture_float_linear |-> 1299,
-   WebOES_texture_float_linearPrototype |-> 1300,
-   WebOwnOES_texture_float_linear |-> 1301,
-   WebOES_texture_half_float |-> 1302,
-   WebOES_texture_half_floatPrototype |-> 1303,
-   WebOwnOES_texture_half_float |-> 1304,
-   WebOES_texture_half_float_linear |-> 1305,
-   WebOES_texture_half_float_linearPrototype |-> 1306,
-   WebOwnOES_texture_half_float_linear |-> 1307,
-   WebOES_vertex_array_object |-> 1308,
-   WebOES_vertex_array_objectPrototype |-> 1309,
-   WebOwnOES_vertex_array_object |-> 1310,
-   WebOVR_multiview2 |-> 1311,
-   WebOVR_multiview2Prototype |-> 1312,
-   WebOwnOVR_multiview2 |-> 1313,
-   WebOfflineAudioCompletionEvent |-> 1314,
-   WebOfflineAudioCompletionEventPrototype |-> 1315,
-   WebOwnOfflineAudioCompletionEvent |-> 1316,
-   WebOfflineAudioContext |-> 1317,
-   WebOfflineAudioContextPrototype |-> 1318,
-   WebOwnOfflineAudioContext |-> 1319,
-   WebOffscreenCanvas |-> 1320,
-   WebOffscreenCanvasPrototype |-> 1321,
-   WebOwnOffscreenCanvas |-> 1322,
-   WebOffscreenCanvasRenderingContext2D |-> 1323,
-   WebOffscreenCanvasRenderingContext2DPrototype |-> 1324,
-   WebOwnOffscreenCanvasRenderingContext2D |-> 1325,
-   WebOrigin |-> 1326,
-   WebOriginPrototype |-> 1327,
-   WebOwnOrigin |-> 1328,
-   WebOscillatorNode |-> 1329,
-   WebOscillatorNodePrototype |-> 1330,
-   WebOwnOscillatorNode |-> 1331,
-   WebOverconstrainedError |-> 1332,
-   WebOverconstrainedErrorPrototype |-> 1333,
-   WebOwnOverconstrainedError |-> 1334,
-   WebPageRevealEvent |-> 1335,
-   WebPageRevealEventPrototype |-> 1336,
-   WebOwnPageRevealEvent |-> 1337,
-   WebPageSwapEvent |-> 1338,
-   WebPageSwapEventPrototype |-> 1339,
-   WebOwnPageSwapEvent |-> 1340,
-   WebPageTransitionEvent |-> 1341,
-   WebPageTransitionEventPrototype |-> 1342,
-   WebOwnPageTransitionEvent |-> 1343,
-   WebPannerNode |-> 1344,
-   WebPannerNodePrototype |-> 1345,
-   WebOwnPannerNode |-> 1346,
-   WebPath2D |-> 1347,
-   WebPath2DPrototype |-> 1348,
-   WebOwnPath2D |-> 1349,
-   WebPaymentRequestUpdateEvent |-> 1350,
-   WebPaymentRequestUpdateEventPrototype |-> 1351,
-   WebOwnPaymentRequestUpdateEvent |-> 1352,
-   WebPaymentMethodChangeEvent |-> 1353,
-   WebPaymentMethodChangeEventPrototype |-> 1354,
-   WebOwnPaymentMethodChangeEvent |-> 1355,
-   WebPaymentRequest |-> 1356,
-   WebPaymentRequestPrototype |-> 1357,
-   WebOwnPaymentRequest |-> 1358,
-   WebPaymentResponse |-> 1359,
-   WebPaymentResponsePrototype |-> 1360,
-   WebOwnPaymentResponse |-> 1361,
-   WebPerformance |-> 1362,
-   WebPerformancePrototype |-> 1363,
-   WebOwnPerformance |-> 1364,
-   WebPerformanceEventTiming |-> 1365,
-   WebPerformanceEventTimingPrototype |-> 1366,
-   WebOwnPerformanceEventTiming |-> 1367,
-   WebPerformanceMark |-> 1368,
-   WebPerformanceMarkPrototype |-> 1369,
-   WebOwnPerformanceMark |-> 1370,
-   WebPerformanceMeasure |-> 1371,
-   WebPerformanceMeasurePrototype |-> 1372,
-   WebOwnPerformanceMeasure |-> 1373,
-   WebPerformanceNavigation |-> 1374,
-   WebPerformanceNavigationPrototype |-> 1375,
-   WebOwnPerformanceNavigation |-> 1376,
-   WebPerformanceResourceTiming |-> 1377,
-   WebPerformanceResourceTimingPrototype |-> 1378,
-   WebOwnPerformanceResourceTiming |-> 1379,
-   WebPerformanceNavigationTiming |-> 1380,
-   WebPerformanceNavigationTimingPrototype |-> 1381,
-   WebOwnPerformanceNavigationTiming |-> 1382,
-   WebPerformanceObserver |-> 1383,
-   WebPerformanceObserverPrototype |-> 1384,
-   WebOwnPerformanceObserver |-> 1385,
-   WebPerformanceObserverEntryList |-> 1386,
-   WebPerformanceObserverEntryListPrototype |-> 1387,
-   WebOwnPerformanceObserverEntryList |-> 1388,
-   WebPerformancePaintTiming |-> 1389,
-   WebPerformancePaintTimingPrototype |-> 1390,
-   WebOwnPerformancePaintTiming |-> 1391,
-   WebPerformanceServerTiming |-> 1392,
-   WebPerformanceServerTimingPrototype |-> 1393,
-   WebOwnPerformanceServerTiming |-> 1394,
-   WebPerformanceTiming |-> 1395,
-   WebPerformanceTimingPrototype |-> 1396,
-   WebOwnPerformanceTiming |-> 1397,
-   WebPeriodicWave |-> 1398,
-   WebPeriodicWavePrototype |-> 1399,
-   WebOwnPeriodicWave |-> 1400,
-   WebPermissionStatus |-> 1401,
-   WebPermissionStatusPrototype |-> 1402,
-   WebOwnPermissionStatus |-> 1403,
-   WebPermissions |-> 1404,
-   WebPermissionsPrototype |-> 1405,
-   WebOwnPermissions |-> 1406,
-   WebPictureInPictureEvent |-> 1407,
-   WebPictureInPictureEventPrototype |-> 1408,
-   WebOwnPictureInPictureEvent |-> 1409,
-   WebPictureInPictureWindow |-> 1410,
-   WebPictureInPictureWindowPrototype |-> 1411,
-   WebOwnPictureInPictureWindow |-> 1412,
-   WebPlugin |-> 1413,
-   WebPluginPrototype |-> 1414,
-   WebOwnPlugin |-> 1415,
-   WebPluginArray |-> 1416,
-   WebPluginArrayPrototype |-> 1417,
-   WebOwnPluginArray |-> 1418,
-   WebPointerEvent |-> 1419,
-   WebPointerEventPrototype |-> 1420,
-   WebOwnPointerEvent |-> 1421,
-   WebPopStateEvent |-> 1422,
-   WebPopStateEventPrototype |-> 1423,
-   WebOwnPopStateEvent |-> 1424,
-   WebProcessingInstruction |-> 1425,
-   WebProcessingInstructionPrototype |-> 1426,
-   WebOwnProcessingInstruction |-> 1427,
-   WebProgressEvent |-> 1428,
-   WebProgressEventPrototype |-> 1429,
-   WebOwnProgressEvent |-> 1430,
-   WebPromiseRejectionEvent |-> 1431,
-   WebPromiseRejectionEventPrototype |-> 1432,
-   WebOwnPromiseRejectionEvent |-> 1433,
-   WebPublicKeyCredential |-> 1434,
-   WebPublicKeyCredentialPrototype |-> 1435,
-   WebOwnPublicKeyCredential |-> 1436,
-   WebPushManager |-> 1437,
-   WebPushManagerPrototype |-> 1438,
-   WebOwnPushManager |-> 1439,
-   WebPushSubscription |-> 1440,
-   WebPushSubscriptionPrototype |-> 1441,
-   WebOwnPushSubscription |-> 1442,
-   WebPushSubscriptionOptions |-> 1443,
-   WebPushSubscriptionOptionsPrototype |-> 1444,
-   WebOwnPushSubscriptionOptions |-> 1445,
-   WebQuotaExceededError |-> 1446,
-   WebQuotaExceededErrorPrototype |-> 1447,
-   WebOwnQuotaExceededError |-> 1448,
-   WebRTCCertificate |-> 1449,
-   WebRTCCertificatePrototype |-> 1450,
-   WebOwnRTCCertificate |-> 1451,
-   WebRTCDTMFSender |-> 1452,
-   WebRTCDTMFSenderPrototype |-> 1453,
-   WebOwnRTCDTMFSender |-> 1454,
-   WebRTCDTMFToneChangeEvent |-> 1455,
-   WebRTCDTMFToneChangeEventPrototype |-> 1456,
-   WebOwnRTCDTMFToneChangeEvent |-> 1457,
-   WebRTCDataChannel |-> 1458,
-   WebRTCDataChannelPrototype |-> 1459,
-   WebOwnRTCDataChannel |-> 1460,
-   WebRTCDataChannelEvent |-> 1461,
-   WebRTCDataChannelEventPrototype |-> 1462,
-   WebOwnRTCDataChannelEvent |-> 1463,
-   WebRTCDtlsTransport |-> 1464,
-   WebRTCDtlsTransportPrototype |-> 1465,
-   WebOwnRTCDtlsTransport |-> 1466,
-   WebRTCEncodedAudioFrame |-> 1467,
-   WebRTCEncodedAudioFramePrototype |-> 1468,
-   WebOwnRTCEncodedAudioFrame |-> 1469,
-   WebRTCEncodedVideoFrame |-> 1470,
-   WebRTCEncodedVideoFramePrototype |-> 1471,
-   WebOwnRTCEncodedVideoFrame |-> 1472,
-   WebRTCError |-> 1473,
-   WebRTCErrorPrototype |-> 1474,
-   WebOwnRTCError |-> 1475,
-   WebRTCErrorEvent |-> 1476,
-   WebRTCErrorEventPrototype |-> 1477,
-   WebOwnRTCErrorEvent |-> 1478,
-   WebRTCIceCandidate |-> 1479,
-   WebRTCIceCandidatePrototype |-> 1480,
-   WebOwnRTCIceCandidate |-> 1481,
-   WebRTCIceCandidatePair |-> 1482,
-   WebRTCIceCandidatePairPrototype |-> 1483,
-   WebOwnRTCIceCandidatePair |-> 1484,
-   WebRTCIceTransport |-> 1485,
-   WebRTCIceTransportPrototype |-> 1486,
-   WebOwnRTCIceTransport |-> 1487,
-   WebRTCPeerConnection |-> 1488,
-   WebRTCPeerConnectionPrototype |-> 1489,
-   WebOwnRTCPeerConnection |-> 1490,
-   WebRTCPeerConnectionIceErrorEvent |-> 1491,
-   WebRTCPeerConnectionIceErrorEventPrototype |-> 1492,
-   WebOwnRTCPeerConnectionIceErrorEvent |-> 1493,
-   WebRTCPeerConnectionIceEvent |-> 1494,
-   WebRTCPeerConnectionIceEventPrototype |-> 1495,
-   WebOwnRTCPeerConnectionIceEvent |-> 1496,
-   WebRTCRtpReceiver |-> 1497,
-   WebRTCRtpReceiverPrototype |-> 1498,
-   WebOwnRTCRtpReceiver |-> 1499,
-   WebRTCRtpScriptTransform |-> 1500,
-   WebRTCRtpScriptTransformPrototype |-> 1501,
-   WebOwnRTCRtpScriptTransform |-> 1502,
-   WebRTCRtpSender |-> 1503,
-   WebRTCRtpSenderPrototype |-> 1504,
-   WebOwnRTCRtpSender |-> 1505,
-   WebRTCRtpTransceiver |-> 1506,
-   WebRTCRtpTransceiverPrototype |-> 1507,
-   WebOwnRTCRtpTransceiver |-> 1508,
-   WebRTCSctpTransport |-> 1509,
-   WebRTCSctpTransportPrototype |-> 1510,
-   WebOwnRTCSctpTransport |-> 1511,
-   WebRTCSessionDescription |-> 1512,
-   WebRTCSessionDescriptionPrototype |-> 1513,
-   WebOwnRTCSessionDescription |-> 1514,
-   WebRTCStatsReport |-> 1515,
-   WebRTCStatsReportPrototype |-> 1516,
-   WebOwnRTCStatsReport |-> 1517,
-   WebRTCTrackEvent |-> 1518,
-   WebRTCTrackEventPrototype |-> 1519,
-   WebOwnRTCTrackEvent |-> 1520,
-   WebRadioNodeList |-> 1521,
-   WebRadioNodeListPrototype |-> 1522,
-   WebOwnRadioNodeList |-> 1523,
-   WebRange |-> 1524,
-   WebRangePrototype |-> 1525,
-   WebOwnRange |-> 1526,
-   WebReadableByteStreamController |-> 1527,
-   WebReadableByteStreamControllerPrototype |-> 1528,
-   WebOwnReadableByteStreamController |-> 1529,
-   WebReadableStream |-> 1530,
-   WebReadableStreamPrototype |-> 1531,
-   WebOwnReadableStream |-> 1532,
-   WebReadableStreamBYOBReader |-> 1533,
-   WebReadableStreamBYOBReaderPrototype |-> 1534,
-   WebOwnReadableStreamBYOBReader |-> 1535,
-   WebReadableStreamBYOBRequest |-> 1536,
-   WebReadableStreamBYOBRequestPrototype |-> 1537,
-   WebOwnReadableStreamBYOBRequest |-> 1538,
-   WebReadableStreamDefaultController |-> 1539,
-   WebReadableStreamDefaultControllerPrototype |-> 1540,
-   WebOwnReadableStreamDefaultController |-> 1541,
-   WebReadableStreamDefaultReader |-> 1542,
-   WebReadableStreamDefaultReaderPrototype |-> 1543,
-   WebOwnReadableStreamDefaultReader |-> 1544,
-   WebRemotePlayback |-> 1545,
-   WebRemotePlaybackPrototype |-> 1546,
-   WebOwnRemotePlayback |-> 1547,
-   WebReportingObserver |-> 1548,
-   WebReportingObserverPrototype |-> 1549,
-   WebOwnReportingObserver |-> 1550,
-   WebRequest |-> 1551,
-   WebRequestPrototype |-> 1552,
-   WebOwnRequest |-> 1553,
-   WebResizeObserver |-> 1554,
-   WebResizeObserverPrototype |-> 1555,
-   WebOwnResizeObserver |-> 1556,
-   WebResizeObserverEntry |-> 1557,
-   WebResizeObserverEntryPrototype |-> 1558,
-   WebOwnResizeObserverEntry |-> 1559,
-   WebResizeObserverSize |-> 1560,
-   WebResizeObserverSizePrototype |-> 1561,
-   WebOwnResizeObserverSize |-> 1562,
-   WebResponse |-> 1563,
-   WebResponsePrototype |-> 1564,
-   WebOwnResponse |-> 1565,
-   WebSVGElement |-> 1566,
-   WebSVGElementPrototype |-> 1567,
-   WebOwnSVGElement |-> 1568,
-   WebSVGGraphicsElement |-> 1569,
-   WebSVGGraphicsElementPrototype |-> 1570,
-   WebOwnSVGGraphicsElement |-> 1571,
-   WebSVGAElement |-> 1572,
-   WebSVGAElementPrototype |-> 1573,
-   WebOwnSVGAElement |-> 1574,
-   WebSVGAngle |-> 1575,
-   WebSVGAnglePrototype |-> 1576,
-   WebOwnSVGAngle |-> 1577,
-   WebSVGAnimationElement |-> 1578,
-   WebSVGAnimationElementPrototype |-> 1579,
-   WebOwnSVGAnimationElement |-> 1580,
-   WebSVGAnimateElement |-> 1581,
-   WebSVGAnimateElementPrototype |-> 1582,
-   WebOwnSVGAnimateElement |-> 1583,
-   WebSVGAnimateMotionElement |-> 1584,
-   WebSVGAnimateMotionElementPrototype |-> 1585,
-   WebOwnSVGAnimateMotionElement |-> 1586,
-   WebSVGAnimateTransformElement |-> 1587,
-   WebSVGAnimateTransformElementPrototype |-> 1588,
-   WebOwnSVGAnimateTransformElement |-> 1589,
-   WebSVGAnimatedAngle |-> 1590,
-   WebSVGAnimatedAnglePrototype |-> 1591,
-   WebOwnSVGAnimatedAngle |-> 1592,
-   WebSVGAnimatedBoolean |-> 1593,
-   WebSVGAnimatedBooleanPrototype |-> 1594,
-   WebOwnSVGAnimatedBoolean |-> 1595,
-   WebSVGAnimatedEnumeration |-> 1596,
-   WebSVGAnimatedEnumerationPrototype |-> 1597,
-   WebOwnSVGAnimatedEnumeration |-> 1598,
-   WebSVGAnimatedInteger |-> 1599,
-   WebSVGAnimatedIntegerPrototype |-> 1600,
-   WebOwnSVGAnimatedInteger |-> 1601,
-   WebSVGAnimatedLength |-> 1602,
-   WebSVGAnimatedLengthPrototype |-> 1603,
-   WebOwnSVGAnimatedLength |-> 1604,
-   WebSVGAnimatedLengthList |-> 1605,
-   WebSVGAnimatedLengthListPrototype |-> 1606,
-   WebOwnSVGAnimatedLengthList |-> 1607,
-   WebSVGAnimatedNumber |-> 1608,
-   WebSVGAnimatedNumberPrototype |-> 1609,
-   WebOwnSVGAnimatedNumber |-> 1610,
-   WebSVGAnimatedNumberList |-> 1611,
-   WebSVGAnimatedNumberListPrototype |-> 1612,
-   WebOwnSVGAnimatedNumberList |-> 1613,
-   WebSVGAnimatedPreserveAspectRatio |-> 1614,
-   WebSVGAnimatedPreserveAspectRatioPrototype |-> 1615,
-   WebOwnSVGAnimatedPreserveAspectRatio |-> 1616,
-   WebSVGAnimatedRect |-> 1617,
-   WebSVGAnimatedRectPrototype |-> 1618,
-   WebOwnSVGAnimatedRect |-> 1619,
-   WebSVGAnimatedString |-> 1620,
-   WebSVGAnimatedStringPrototype |-> 1621,
-   WebOwnSVGAnimatedString |-> 1622,
-   WebSVGAnimatedTransformList |-> 1623,
-   WebSVGAnimatedTransformListPrototype |-> 1624,
-   WebOwnSVGAnimatedTransformList |-> 1625,
-   WebSVGGeometryElement |-> 1626,
-   WebSVGGeometryElementPrototype |-> 1627,
-   WebOwnSVGGeometryElement |-> 1628,
-   WebSVGCircleElement |-> 1629,
-   WebSVGCircleElementPrototype |-> 1630,
-   WebOwnSVGCircleElement |-> 1631,
-   WebSVGClipPathElement |-> 1632,
-   WebSVGClipPathElementPrototype |-> 1633,
-   WebOwnSVGClipPathElement |-> 1634,
-   WebSVGComponentTransferFunctionElement |-> 1635,
-   WebSVGComponentTransferFunctionElementPrototype |-> 1636,
-   WebOwnSVGComponentTransferFunctionElement |-> 1637,
-   WebSVGDefsElement |-> 1638,
-   WebSVGDefsElementPrototype |-> 1639,
-   WebOwnSVGDefsElement |-> 1640,
-   WebSVGDescElement |-> 1641,
-   WebSVGDescElementPrototype |-> 1642,
-   WebOwnSVGDescElement |-> 1643,
-   WebSVGEllipseElement |-> 1644,
-   WebSVGEllipseElementPrototype |-> 1645,
-   WebOwnSVGEllipseElement |-> 1646,
-   WebSVGFEBlendElement |-> 1647,
-   WebSVGFEBlendElementPrototype |-> 1648,
-   WebOwnSVGFEBlendElement |-> 1649,
-   WebSVGFEColorMatrixElement |-> 1650,
-   WebSVGFEColorMatrixElementPrototype |-> 1651,
-   WebOwnSVGFEColorMatrixElement |-> 1652,
-   WebSVGFEComponentTransferElement |-> 1653,
-   WebSVGFEComponentTransferElementPrototype |-> 1654,
-   WebOwnSVGFEComponentTransferElement |-> 1655,
-   WebSVGFECompositeElement |-> 1656,
-   WebSVGFECompositeElementPrototype |-> 1657,
-   WebOwnSVGFECompositeElement |-> 1658,
-   WebSVGFEConvolveMatrixElement |-> 1659,
-   WebSVGFEConvolveMatrixElementPrototype |-> 1660,
-   WebOwnSVGFEConvolveMatrixElement |-> 1661,
-   WebSVGFEDiffuseLightingElement |-> 1662,
-   WebSVGFEDiffuseLightingElementPrototype |-> 1663,
-   WebOwnSVGFEDiffuseLightingElement |-> 1664,
-   WebSVGFEDisplacementMapElement |-> 1665,
-   WebSVGFEDisplacementMapElementPrototype |-> 1666,
-   WebOwnSVGFEDisplacementMapElement |-> 1667,
-   WebSVGFEDistantLightElement |-> 1668,
-   WebSVGFEDistantLightElementPrototype |-> 1669,
-   WebOwnSVGFEDistantLightElement |-> 1670,
-   WebSVGFEDropShadowElement |-> 1671,
-   WebSVGFEDropShadowElementPrototype |-> 1672,
-   WebOwnSVGFEDropShadowElement |-> 1673,
-   WebSVGFEFloodElement |-> 1674,
-   WebSVGFEFloodElementPrototype |-> 1675,
-   WebOwnSVGFEFloodElement |-> 1676,
-   WebSVGFEFuncAElement |-> 1677,
-   WebSVGFEFuncAElementPrototype |-> 1678,
-   WebOwnSVGFEFuncAElement |-> 1679,
-   WebSVGFEFuncBElement |-> 1680,
-   WebSVGFEFuncBElementPrototype |-> 1681,
-   WebOwnSVGFEFuncBElement |-> 1682,
-   WebSVGFEFuncGElement |-> 1683,
-   WebSVGFEFuncGElementPrototype |-> 1684,
-   WebOwnSVGFEFuncGElement |-> 1685,
-   WebSVGFEFuncRElement |-> 1686,
-   WebSVGFEFuncRElementPrototype |-> 1687,
-   WebOwnSVGFEFuncRElement |-> 1688,
-   WebSVGFEGaussianBlurElement |-> 1689,
-   WebSVGFEGaussianBlurElementPrototype |-> 1690,
-   WebOwnSVGFEGaussianBlurElement |-> 1691,
-   WebSVGFEImageElement |-> 1692,
-   WebSVGFEImageElementPrototype |-> 1693,
-   WebOwnSVGFEImageElement |-> 1694,
-   WebSVGFEMergeElement |-> 1695,
-   WebSVGFEMergeElementPrototype |-> 1696,
-   WebOwnSVGFEMergeElement |-> 1697,
-   WebSVGFEMergeNodeElement |-> 1698,
-   WebSVGFEMergeNodeElementPrototype |-> 1699,
-   WebOwnSVGFEMergeNodeElement |-> 1700,
-   WebSVGFEMorphologyElement |-> 1701,
-   WebSVGFEMorphologyElementPrototype |-> 1702,
-   WebOwnSVGFEMorphologyElement |-> 1703,
-   WebSVGFEOffsetElement |-> 1704,
-   WebSVGFEOffsetElementPrototype |-> 1705,
-   WebOwnSVGFEOffsetElement |-> 1706,
-   WebSVGFEPointLightElement |-> 1707,
-   WebSVGFEPointLightElementPrototype |-> 1708,
-   WebOwnSVGFEPointLightElement |-> 1709,
-   WebSVGFESpecularLightingElement |-> 1710,
-   WebSVGFESpecularLightingElementPrototype |-> 1711,
-   WebOwnSVGFESpecularLightingElement |-> 1712,
-   WebSVGFESpotLightElement |-> 1713,
-   WebSVGFESpotLightElementPrototype |-> 1714,
-   WebOwnSVGFESpotLightElement |-> 1715,
-   WebSVGFETileElement |-> 1716,
-   WebSVGFETileElementPrototype |-> 1717,
-   WebOwnSVGFETileElement |-> 1718,
-   WebSVGFETurbulenceElement |-> 1719,
-   WebSVGFETurbulenceElementPrototype |-> 1720,
-   WebOwnSVGFETurbulenceElement |-> 1721,
-   WebSVGFilterElement |-> 1722,
-   WebSVGFilterElementPrototype |-> 1723,
-   WebOwnSVGFilterElement |-> 1724,
-   WebSVGForeignObjectElement |-> 1725,
-   WebSVGForeignObjectElementPrototype |-> 1726,
-   WebOwnSVGForeignObjectElement |-> 1727,
-   WebSVGGElement |-> 1728,
-   WebSVGGElementPrototype |-> 1729,
-   WebOwnSVGGElement |-> 1730,
-   WebSVGGradientElement |-> 1731,
-   WebSVGGradientElementPrototype |-> 1732,
-   WebOwnSVGGradientElement |-> 1733,
-   WebSVGImageElement |-> 1734,
-   WebSVGImageElementPrototype |-> 1735,
-   WebOwnSVGImageElement |-> 1736,
-   WebSVGLength |-> 1737,
-   WebSVGLengthPrototype |-> 1738,
-   WebOwnSVGLength |-> 1739,
-   WebSVGLengthList |-> 1740,
-   WebSVGLengthListPrototype |-> 1741,
-   WebOwnSVGLengthList |-> 1742,
-   WebSVGLineElement |-> 1743,
-   WebSVGLineElementPrototype |-> 1744,
-   WebOwnSVGLineElement |-> 1745,
-   WebSVGLinearGradientElement |-> 1746,
-   WebSVGLinearGradientElementPrototype |-> 1747,
-   WebOwnSVGLinearGradientElement |-> 1748,
-   WebSVGMPathElement |-> 1749,
-   WebSVGMPathElementPrototype |-> 1750,
-   WebOwnSVGMPathElement |-> 1751,
-   WebSVGMarkerElement |-> 1752,
-   WebSVGMarkerElementPrototype |-> 1753,
-   WebOwnSVGMarkerElement |-> 1754,
-   WebSVGMaskElement |-> 1755,
-   WebSVGMaskElementPrototype |-> 1756,
-   WebOwnSVGMaskElement |-> 1757,
-   WebSVGMetadataElement |-> 1758,
-   WebSVGMetadataElementPrototype |-> 1759,
-   WebOwnSVGMetadataElement |-> 1760,
-   WebSVGNumber |-> 1761,
-   WebSVGNumberPrototype |-> 1762,
-   WebOwnSVGNumber |-> 1763,
-   WebSVGNumberList |-> 1764,
-   WebSVGNumberListPrototype |-> 1765,
-   WebOwnSVGNumberList |-> 1766,
-   WebSVGPathElement |-> 1767,
-   WebSVGPathElementPrototype |-> 1768,
-   WebOwnSVGPathElement |-> 1769,
-   WebSVGPatternElement |-> 1770,
-   WebSVGPatternElementPrototype |-> 1771,
-   WebOwnSVGPatternElement |-> 1772,
-   WebSVGPointList |-> 1773,
-   WebSVGPointListPrototype |-> 1774,
-   WebOwnSVGPointList |-> 1775,
-   WebSVGPolygonElement |-> 1776,
-   WebSVGPolygonElementPrototype |-> 1777,
-   WebOwnSVGPolygonElement |-> 1778,
-   WebSVGPolylineElement |-> 1779,
-   WebSVGPolylineElementPrototype |-> 1780,
-   WebOwnSVGPolylineElement |-> 1781,
-   WebSVGPreserveAspectRatio |-> 1782,
-   WebSVGPreserveAspectRatioPrototype |-> 1783,
-   WebOwnSVGPreserveAspectRatio |-> 1784,
-   WebSVGRadialGradientElement |-> 1785,
-   WebSVGRadialGradientElementPrototype |-> 1786,
-   WebOwnSVGRadialGradientElement |-> 1787,
-   WebSVGRectElement |-> 1788,
-   WebSVGRectElementPrototype |-> 1789,
-   WebOwnSVGRectElement |-> 1790,
-   WebSVGSVGElement |-> 1791,
-   WebSVGSVGElementPrototype |-> 1792,
-   WebOwnSVGSVGElement |-> 1793,
-   WebSVGScriptElement |-> 1794,
-   WebSVGScriptElementPrototype |-> 1795,
-   WebOwnSVGScriptElement |-> 1796,
-   WebSVGSetElement |-> 1797,
-   WebSVGSetElementPrototype |-> 1798,
-   WebOwnSVGSetElement |-> 1799,
-   WebSVGStopElement |-> 1800,
-   WebSVGStopElementPrototype |-> 1801,
-   WebOwnSVGStopElement |-> 1802,
-   WebSVGStringList |-> 1803,
-   WebSVGStringListPrototype |-> 1804,
-   WebOwnSVGStringList |-> 1805,
-   WebSVGStyleElement |-> 1806,
-   WebSVGStyleElementPrototype |-> 1807,
-   WebOwnSVGStyleElement |-> 1808,
-   WebSVGSwitchElement |-> 1809,
-   WebSVGSwitchElementPrototype |-> 1810,
-   WebOwnSVGSwitchElement |-> 1811,
-   WebSVGSymbolElement |-> 1812,
-   WebSVGSymbolElementPrototype |-> 1813,
-   WebOwnSVGSymbolElement |-> 1814,
-   WebSVGTextContentElement |-> 1815,
-   WebSVGTextContentElementPrototype |-> 1816,
-   WebOwnSVGTextContentElement |-> 1817,
-   WebSVGTextPositioningElement |-> 1818,
-   WebSVGTextPositioningElementPrototype |-> 1819,
-   WebOwnSVGTextPositioningElement |-> 1820,
-   WebSVGTSpanElement |-> 1821,
-   WebSVGTSpanElementPrototype |-> 1822,
-   WebOwnSVGTSpanElement |-> 1823,
-   WebSVGTextElement |-> 1824,
-   WebSVGTextElementPrototype |-> 1825,
-   WebOwnSVGTextElement |-> 1826,
-   WebSVGTextPathElement |-> 1827,
-   WebSVGTextPathElementPrototype |-> 1828,
-   WebOwnSVGTextPathElement |-> 1829,
-   WebSVGTitleElement |-> 1830,
-   WebSVGTitleElementPrototype |-> 1831,
-   WebOwnSVGTitleElement |-> 1832,
-   WebSVGTransform |-> 1833,
-   WebSVGTransformPrototype |-> 1834,
-   WebOwnSVGTransform |-> 1835,
-   WebSVGTransformList |-> 1836,
-   WebSVGTransformListPrototype |-> 1837,
-   WebOwnSVGTransformList |-> 1838,
-   WebSVGUnitTypes |-> 1839,
-   WebSVGUnitTypesPrototype |-> 1840,
-   WebOwnSVGUnitTypes |-> 1841,
-   WebSVGUseElement |-> 1842,
-   WebSVGUseElementPrototype |-> 1843,
-   WebOwnSVGUseElement |-> 1844,
-   WebSVGViewElement |-> 1845,
-   WebSVGViewElementPrototype |-> 1846,
-   WebOwnSVGViewElement |-> 1847,
-   WebSanitizer |-> 1848,
-   WebSanitizerPrototype |-> 1849,
-   WebOwnSanitizer |-> 1850,
-   WebScheduler |-> 1851,
-   WebSchedulerPrototype |-> 1852,
-   WebOwnScheduler |-> 1853,
-   WebScreen |-> 1854,
-   WebScreenPrototype |-> 1855,
-   WebOwnScreen |-> 1856,
-   WebScreenOrientation |-> 1857,
-   WebScreenOrientationPrototype |-> 1858,
-   WebOwnScreenOrientation |-> 1859,
-   WebScriptProcessorNode |-> 1860,
-   WebScriptProcessorNodePrototype |-> 1861,
-   WebOwnScriptProcessorNode |-> 1862,
-   WebScrollTimeline |-> 1863,
-   WebScrollTimelinePrototype |-> 1864,
-   WebOwnScrollTimeline |-> 1865,
-   WebSecurityPolicyViolationEvent |-> 1866,
-   WebSecurityPolicyViolationEventPrototype |-> 1867,
-   WebOwnSecurityPolicyViolationEvent |-> 1868,
-   WebSelection |-> 1869,
-   WebSelectionPrototype |-> 1870,
-   WebOwnSelection |-> 1871,
-   WebServiceWorker |-> 1872,
-   WebServiceWorkerPrototype |-> 1873,
-   WebOwnServiceWorker |-> 1874,
-   WebServiceWorkerContainer |-> 1875,
-   WebServiceWorkerContainerPrototype |-> 1876,
-   WebOwnServiceWorkerContainer |-> 1877,
-   WebServiceWorkerRegistration |-> 1878,
-   WebServiceWorkerRegistrationPrototype |-> 1879,
-   WebOwnServiceWorkerRegistration |-> 1880,
-   WebShadowRoot |-> 1881,
-   WebShadowRootPrototype |-> 1882,
-   WebOwnShadowRoot |-> 1883,
-   WebSharedWorker |-> 1884,
-   WebSharedWorkerPrototype |-> 1885,
-   WebOwnSharedWorker |-> 1886,
-   WebSourceBuffer |-> 1887,
-   WebSourceBufferPrototype |-> 1888,
-   WebOwnSourceBuffer |-> 1889,
-   WebSourceBufferList |-> 1890,
-   WebSourceBufferListPrototype |-> 1891,
-   WebOwnSourceBufferList |-> 1892,
-   WebSpeechRecognitionAlternative |-> 1893,
-   WebSpeechRecognitionAlternativePrototype |-> 1894,
-   WebOwnSpeechRecognitionAlternative |-> 1895,
-   WebSpeechRecognitionErrorEvent |-> 1896,
-   WebSpeechRecognitionErrorEventPrototype |-> 1897,
-   WebOwnSpeechRecognitionErrorEvent |-> 1898,
-   WebSpeechRecognitionEvent |-> 1899,
-   WebSpeechRecognitionEventPrototype |-> 1900,
-   WebOwnSpeechRecognitionEvent |-> 1901,
-   WebSpeechRecognitionResult |-> 1902,
-   WebSpeechRecognitionResultPrototype |-> 1903,
-   WebOwnSpeechRecognitionResult |-> 1904,
-   WebSpeechRecognitionResultList |-> 1905,
-   WebSpeechRecognitionResultListPrototype |-> 1906,
-   WebOwnSpeechRecognitionResultList |-> 1907,
-   WebSpeechSynthesis |-> 1908,
-   WebSpeechSynthesisPrototype |-> 1909,
-   WebOwnSpeechSynthesis |-> 1910,
-   WebSpeechSynthesisEvent |-> 1911,
-   WebSpeechSynthesisEventPrototype |-> 1912,
-   WebOwnSpeechSynthesisEvent |-> 1913,
-   WebSpeechSynthesisErrorEvent |-> 1914,
-   WebSpeechSynthesisErrorEventPrototype |-> 1915,
-   WebOwnSpeechSynthesisErrorEvent |-> 1916,
-   WebSpeechSynthesisUtterance |-> 1917,
-   WebSpeechSynthesisUtterancePrototype |-> 1918,
-   WebOwnSpeechSynthesisUtterance |-> 1919,
-   WebSpeechSynthesisVoice |-> 1920,
-   WebSpeechSynthesisVoicePrototype |-> 1921,
-   WebOwnSpeechSynthesisVoice |-> 1922,
-   WebStaticRange |-> 1923,
-   WebStaticRangePrototype |-> 1924,
-   WebOwnStaticRange |-> 1925,
-   WebStereoPannerNode |-> 1926,
-   WebStereoPannerNodePrototype |-> 1927,
-   WebOwnStereoPannerNode |-> 1928,
-   WebStorage |-> 1929,
-   WebStoragePrototype |-> 1930,
-   WebOwnStorage |-> 1931,
-   WebStorageEvent |-> 1932,
-   WebStorageEventPrototype |-> 1933,
-   WebOwnStorageEvent |-> 1934,
-   WebStorageManager |-> 1935,
-   WebStorageManagerPrototype |-> 1936,
-   WebOwnStorageManager |-> 1937,
-   WebStylePropertyMapReadOnly |-> 1938,
-   WebStylePropertyMapReadOnlyPrototype |-> 1939,
-   WebOwnStylePropertyMapReadOnly |-> 1940,
-   WebStylePropertyMap |-> 1941,
-   WebStylePropertyMapPrototype |-> 1942,
-   WebOwnStylePropertyMap |-> 1943,
-   WebStyleSheetList |-> 1944,
-   WebStyleSheetListPrototype |-> 1945,
-   WebOwnStyleSheetList |-> 1946,
-   WebSubmitEvent |-> 1947,
-   WebSubmitEventPrototype |-> 1948,
-   WebOwnSubmitEvent |-> 1949,
-   WebSubtleCrypto |-> 1950,
-   WebSubtleCryptoPrototype |-> 1951,
-   WebOwnSubtleCrypto |-> 1952,
-   WebTaskController |-> 1953,
-   WebTaskControllerPrototype |-> 1954,
-   WebOwnTaskController |-> 1955,
-   WebTaskPriorityChangeEvent |-> 1956,
-   WebTaskPriorityChangeEventPrototype |-> 1957,
-   WebOwnTaskPriorityChangeEvent |-> 1958,
-   WebTaskSignal |-> 1959,
-   WebTaskSignalPrototype |-> 1960,
-   WebOwnTaskSignal |-> 1961,
-   WebTextDecoder |-> 1962,
-   WebTextDecoderPrototype |-> 1963,
-   WebOwnTextDecoder |-> 1964,
-   WebTextDecoderStream |-> 1965,
-   WebTextDecoderStreamPrototype |-> 1966,
-   WebOwnTextDecoderStream |-> 1967,
-   WebTextEncoder |-> 1968,
-   WebTextEncoderPrototype |-> 1969,
-   WebOwnTextEncoder |-> 1970,
-   WebTextEncoderStream |-> 1971,
-   WebTextEncoderStreamPrototype |-> 1972,
-   WebOwnTextEncoderStream |-> 1973,
-   WebTextEvent |-> 1974,
-   WebTextEventPrototype |-> 1975,
-   WebOwnTextEvent |-> 1976,
-   WebTextMetrics |-> 1977,
-   WebTextMetricsPrototype |-> 1978,
-   WebOwnTextMetrics |-> 1979,
-   WebTextTrack |-> 1980,
-   WebTextTrackPrototype |-> 1981,
-   WebOwnTextTrack |-> 1982,
-   WebTextTrackCue |-> 1983,
-   WebTextTrackCuePrototype |-> 1984,
-   WebOwnTextTrackCue |-> 1985,
-   WebTextTrackCueList |-> 1986,
-   WebTextTrackCueListPrototype |-> 1987,
-   WebOwnTextTrackCueList |-> 1988,
-   WebTextTrackList |-> 1989,
-   WebTextTrackListPrototype |-> 1990,
-   WebOwnTextTrackList |-> 1991,
-   WebTimeRanges |-> 1992,
-   WebTimeRangesPrototype |-> 1993,
-   WebOwnTimeRanges |-> 1994,
-   WebToggleEvent |-> 1995,
-   WebToggleEventPrototype |-> 1996,
-   WebOwnToggleEvent |-> 1997,
-   WebTouch |-> 1998,
-   WebTouchPrototype |-> 1999,
-   WebOwnTouch |-> 2000,
-   WebTouchEvent |-> 2001,
-   WebTouchEventPrototype |-> 2002,
-   WebOwnTouchEvent |-> 2003,
-   WebTouchList |-> 2004,
-   WebTouchListPrototype |-> 2005,
-   WebOwnTouchList |-> 2006,
-   WebTrackEvent |-> 2007,
-   WebTrackEventPrototype |-> 2008,
-   WebOwnTrackEvent |-> 2009,
-   WebTransformStream |-> 2010,
-   WebTransformStreamPrototype |-> 2011,
-   WebOwnTransformStream |-> 2012,
-   WebTransformStreamDefaultController |-> 2013,
-   WebTransformStreamDefaultControllerPrototype |-> 2014,
-   WebOwnTransformStreamDefaultController |-> 2015,
-   WebTransitionEvent |-> 2016,
-   WebTransitionEventPrototype |-> 2017,
-   WebOwnTransitionEvent |-> 2018,
-   WebTreeWalker |-> 2019,
-   WebTreeWalkerPrototype |-> 2020,
-   WebOwnTreeWalker |-> 2021,
-   WebURL |-> 2022,
-   WebURLPrototype |-> 2023,
-   WebOwnURL |-> 2024,
-   WebURLPattern |-> 2025,
-   WebURLPatternPrototype |-> 2026,
-   WebOwnURLPattern |-> 2027,
-   WebURLSearchParams |-> 2028,
-   WebURLSearchParamsPrototype |-> 2029,
-   WebOwnURLSearchParams |-> 2030,
-   WebUserActivation |-> 2031,
-   WebUserActivationPrototype |-> 2032,
-   WebOwnUserActivation |-> 2033,
-   WebVTTCue |-> 2034,
-   WebVTTCuePrototype |-> 2035,
-   WebOwnVTTCue |-> 2036,
-   WebVTTRegion |-> 2037,
-   WebVTTRegionPrototype |-> 2038,
-   WebOwnVTTRegion |-> 2039,
-   WebValidityState |-> 2040,
-   WebValidityStatePrototype |-> 2041,
-   WebOwnValidityState |-> 2042,
-   WebVideoColorSpace |-> 2043,
-   WebVideoColorSpacePrototype |-> 2044,
-   WebOwnVideoColorSpace |-> 2045,
-   WebVideoDecoder |-> 2046,
-   WebVideoDecoderPrototype |-> 2047,
-   WebOwnVideoDecoder |-> 2048,
-   WebVideoEncoder |-> 2049,
-   WebVideoEncoderPrototype |-> 2050,
-   WebOwnVideoEncoder |-> 2051,
-   WebVideoFrame |-> 2052,
-   WebVideoFramePrototype |-> 2053,
-   WebOwnVideoFrame |-> 2054,
-   WebVideoPlaybackQuality |-> 2055,
-   WebVideoPlaybackQualityPrototype |-> 2056,
-   WebOwnVideoPlaybackQuality |-> 2057,
-   WebVideoTrack |-> 2058,
-   WebVideoTrackPrototype |-> 2059,
-   WebOwnVideoTrack |-> 2060,
-   WebVideoTrackList |-> 2061,
-   WebVideoTrackListPrototype |-> 2062,
-   WebOwnVideoTrackList |-> 2063,
-   WebViewTimeline |-> 2064,
-   WebViewTimelinePrototype |-> 2065,
-   WebOwnViewTimeline |-> 2066,
-   WebViewTransition |-> 2067,
-   WebViewTransitionPrototype |-> 2068,
-   WebOwnViewTransition |-> 2069,
-   WebViewTransitionTypeSet |-> 2070,
-   WebViewTransitionTypeSetPrototype |-> 2071,
-   WebOwnViewTransitionTypeSet |-> 2072,
-   WebVisibilityStateEntry |-> 2073,
-   WebVisibilityStateEntryPrototype |-> 2074,
-   WebOwnVisibilityStateEntry |-> 2075,
-   WebVisualViewport |-> 2076,
-   WebVisualViewportPrototype |-> 2077,
-   WebOwnVisualViewport |-> 2078,
-   WebWEBGL_color_buffer_float |-> 2079,
-   WebWEBGL_color_buffer_floatPrototype |-> 2080,
-   WebOwnWEBGL_color_buffer_float |-> 2081,
-   WebWEBGL_compressed_texture_astc |-> 2082,
-   WebWEBGL_compressed_texture_astcPrototype |-> 2083,
-   WebOwnWEBGL_compressed_texture_astc |-> 2084,
-   WebWEBGL_compressed_texture_etc |-> 2085,
-   WebWEBGL_compressed_texture_etcPrototype |-> 2086,
-   WebOwnWEBGL_compressed_texture_etc |-> 2087,
-   WebWEBGL_compressed_texture_etc1 |-> 2088,
-   WebWEBGL_compressed_texture_etc1Prototype |-> 2089,
-   WebOwnWEBGL_compressed_texture_etc1 |-> 2090,
-   WebWEBGL_compressed_texture_pvrtc |-> 2091,
-   WebWEBGL_compressed_texture_pvrtcPrototype |-> 2092,
-   WebOwnWEBGL_compressed_texture_pvrtc |-> 2093,
-   WebWEBGL_compressed_texture_s3tc |-> 2094,
-   WebWEBGL_compressed_texture_s3tcPrototype |-> 2095,
-   WebOwnWEBGL_compressed_texture_s3tc |-> 2096,
-   WebWEBGL_compressed_texture_s3tc_srgb |-> 2097,
-   WebWEBGL_compressed_texture_s3tc_srgbPrototype |-> 2098,
-   WebOwnWEBGL_compressed_texture_s3tc_srgb |-> 2099,
-   WebWEBGL_debug_renderer_info |-> 2100,
-   WebWEBGL_debug_renderer_infoPrototype |-> 2101,
-   WebOwnWEBGL_debug_renderer_info |-> 2102,
-   WebWEBGL_debug_shaders |-> 2103,
-   WebWEBGL_debug_shadersPrototype |-> 2104,
-   WebOwnWEBGL_debug_shaders |-> 2105,
-   WebWEBGL_depth_texture |-> 2106,
-   WebWEBGL_depth_texturePrototype |-> 2107,
-   WebOwnWEBGL_depth_texture |-> 2108,
-   WebWEBGL_draw_buffers |-> 2109,
-   WebWEBGL_draw_buffersPrototype |-> 2110,
-   WebOwnWEBGL_draw_buffers |-> 2111,
-   WebWEBGL_lose_context |-> 2112,
-   WebWEBGL_lose_contextPrototype |-> 2113,
-   WebOwnWEBGL_lose_context |-> 2114,
-   WebWEBGL_multi_draw |-> 2115,
-   WebWEBGL_multi_drawPrototype |-> 2116,
-   WebOwnWEBGL_multi_draw |-> 2117,
-   WebWGSLLanguageFeatures |-> 2118,
-   WebWGSLLanguageFeaturesPrototype |-> 2119,
-   WebOwnWGSLLanguageFeatures |-> 2120,
-   WebWakeLock |-> 2121,
-   WebWakeLockPrototype |-> 2122,
-   WebOwnWakeLock |-> 2123,
-   WebWakeLockSentinel |-> 2124,
-   WebWakeLockSentinelPrototype |-> 2125,
-   WebOwnWakeLockSentinel |-> 2126,
-   WebWaveShaperNode |-> 2127,
-   WebWaveShaperNodePrototype |-> 2128,
-   WebOwnWaveShaperNode |-> 2129,
-   WebWebGL2RenderingContext |-> 2130,
-   WebWebGL2RenderingContextPrototype |-> 2131,
-   WebOwnWebGL2RenderingContext |-> 2132,
-   WebWebGLActiveInfo |-> 2133,
-   WebWebGLActiveInfoPrototype |-> 2134,
-   WebOwnWebGLActiveInfo |-> 2135,
-   WebWebGLObject |-> 2136,
-   WebWebGLObjectPrototype |-> 2137,
-   WebOwnWebGLObject |-> 2138,
-   WebWebGLBuffer |-> 2139,
-   WebWebGLBufferPrototype |-> 2140,
-   WebOwnWebGLBuffer |-> 2141,
-   WebWebGLContextEvent |-> 2142,
-   WebWebGLContextEventPrototype |-> 2143,
-   WebOwnWebGLContextEvent |-> 2144,
-   WebWebGLFramebuffer |-> 2145,
-   WebWebGLFramebufferPrototype |-> 2146,
-   WebOwnWebGLFramebuffer |-> 2147,
-   WebWebGLProgram |-> 2148,
-   WebWebGLProgramPrototype |-> 2149,
-   WebOwnWebGLProgram |-> 2150,
-   WebWebGLQuery |-> 2151,
-   WebWebGLQueryPrototype |-> 2152,
-   WebOwnWebGLQuery |-> 2153,
-   WebWebGLRenderbuffer |-> 2154,
-   WebWebGLRenderbufferPrototype |-> 2155,
-   WebOwnWebGLRenderbuffer |-> 2156,
-   WebWebGLRenderingContext |-> 2157,
-   WebWebGLRenderingContextPrototype |-> 2158,
-   WebOwnWebGLRenderingContext |-> 2159,
-   WebWebGLSampler |-> 2160,
-   WebWebGLSamplerPrototype |-> 2161,
-   WebOwnWebGLSampler |-> 2162,
-   WebWebGLShader |-> 2163,
-   WebWebGLShaderPrototype |-> 2164,
-   WebOwnWebGLShader |-> 2165,
-   WebWebGLShaderPrecisionFormat |-> 2166,
-   WebWebGLShaderPrecisionFormatPrototype |-> 2167,
-   WebOwnWebGLShaderPrecisionFormat |-> 2168,
-   WebWebGLSync |-> 2169,
-   WebWebGLSyncPrototype |-> 2170,
-   WebOwnWebGLSync |-> 2171,
-   WebWebGLTexture |-> 2172,
-   WebWebGLTexturePrototype |-> 2173,
-   WebOwnWebGLTexture |-> 2174,
-   WebWebGLTransformFeedback |-> 2175,
-   WebWebGLTransformFeedbackPrototype |-> 2176,
-   WebOwnWebGLTransformFeedback |-> 2177,
-   WebWebGLUniformLocation |-> 2178,
-   WebWebGLUniformLocationPrototype |-> 2179,
-   WebOwnWebGLUniformLocation |-> 2180,
-   WebWebGLVertexArrayObject |-> 2181,
-   WebWebGLVertexArrayObjectPrototype |-> 2182,
-   WebOwnWebGLVertexArrayObject |-> 2183,
-   WebWebGLVertexArrayObjectOES |-> 2184,
-   WebWebGLVertexArrayObjectOESPrototype |-> 2185,
-   WebOwnWebGLVertexArrayObjectOES |-> 2186,
-   WebWebSocket |-> 2187,
-   WebWebSocketPrototype |-> 2188,
-   WebOwnWebSocket |-> 2189,
-   WebWebTransport |-> 2190,
-   WebWebTransportPrototype |-> 2191,
-   WebOwnWebTransport |-> 2192,
-   WebWebTransportBidirectionalStream |-> 2193,
-   WebWebTransportBidirectionalStreamPrototype |-> 2194,
-   WebOwnWebTransportBidirectionalStream |-> 2195,
-   WebWebTransportDatagramDuplexStream |-> 2196,
-   WebWebTransportDatagramDuplexStreamPrototype |-> 2197,
-   WebOwnWebTransportDatagramDuplexStream |-> 2198,
-   WebWebTransportError |-> 2199,
-   WebWebTransportErrorPrototype |-> 2200,
-   WebOwnWebTransportError |-> 2201,
-   WebWheelEvent |-> 2202,
-   WebWheelEventPrototype |-> 2203,
-   WebOwnWheelEvent |-> 2204,
-   WebWindow |-> 2205,
-   WebWindowPrototype |-> 2206,
-   WebOwnWindow |-> 2207,
-   WebWorker |-> 2208,
-   WebWorkerPrototype |-> 2209,
-   WebOwnWorker |-> 2210,
-   WebWritableStreamDefaultController |-> 2211,
-   WebWritableStreamDefaultControllerPrototype |-> 2212,
-   WebOwnWritableStreamDefaultController |-> 2213,
-   WebWritableStreamDefaultWriter |-> 2214,
-   WebWritableStreamDefaultWriterPrototype |-> 2215,
-   WebOwnWritableStreamDefaultWriter |-> 2216,
-   WebXMLDocument |-> 2217,
-   WebXMLDocumentPrototype |-> 2218,
-   WebOwnXMLDocument |-> 2219,
-   WebXMLHttpRequestEventTarget |-> 2220,
-   WebXMLHttpRequestEventTargetPrototype |-> 2221,
-   WebOwnXMLHttpRequestEventTarget |-> 2222,
-   WebXMLHttpRequest |-> 2223,
-   WebXMLHttpRequestPrototype |-> 2224,
-   WebOwnXMLHttpRequest |-> 2225,
-   WebXMLHttpRequestUpload |-> 2226,
-   WebXMLHttpRequestUploadPrototype |-> 2227,
-   WebOwnXMLHttpRequestUpload |-> 2228,
-   WebXMLSerializer |-> 2229,
-   WebXMLSerializerPrototype |-> 2230,
-   WebOwnXMLSerializer |-> 2231,
-   WebXPathEvaluator |-> 2232,
-   WebXPathEvaluatorPrototype |-> 2233,
-   WebOwnXPathEvaluator |-> 2234,
-   WebXPathExpression |-> 2235,
-   WebXPathExpressionPrototype |-> 2236,
-   WebOwnXPathExpression |-> 2237,
-   WebXPathResult |-> 2238,
-   WebXPathResultPrototype |-> 2239,
-   WebOwnXPathResult |-> 2240,
-   WebXSLTProcessor |-> 2241,
-   WebXSLTProcessorPrototype |-> 2242,
-   WebOwnXSLTProcessor |-> 2243,
-   Webconsole |-> 2244,
-   WebconsolePrototype |-> 2245,
-   WebOwnconsole |-> 2246]
+   WebWindowProperties |-> 3,
+   WebANGLE_instanced_arrays |-> 4,
+   WebANGLE_instanced_arraysPrototype |-> 5,
+   WebOwnANGLE_instanced_arrays |-> 6,
+   WebAbortController |-> 7,
+   WebAbortControllerPrototype |-> 8,
+   WebOwnAbortController |-> 9,
+   WebEventTarget |-> 10,
+   WebEventTargetPrototype |-> 11,
+   WebOwnEventTarget |-> 12,
+   WebAbortSignal |-> 13,
+   WebAbortSignalPrototype |-> 14,
+   WebOwnAbortSignal |-> 15,
+   WebAbstractRange |-> 16,
+   WebAbstractRangePrototype |-> 17,
+   WebOwnAbstractRange |-> 18,
+   WebAudioNode |-> 19,
+   WebAudioNodePrototype |-> 20,
+   WebOwnAudioNode |-> 21,
+   WebAnalyserNode |-> 22,
+   WebAnalyserNodePrototype |-> 23,
+   WebOwnAnalyserNode |-> 24,
+   WebAnimation |-> 25,
+   WebAnimationPrototype |-> 26,
+   WebOwnAnimation |-> 27,
+   WebAnimationEffect |-> 28,
+   WebAnimationEffectPrototype |-> 29,
+   WebOwnAnimationEffect |-> 30,
+   WebEvent |-> 31,
+   WebEventPrototype |-> 32,
+   WebOwnEvent |-> 33,
+   WebAnimationEvent |-> 34,
+   WebAnimationEventPrototype |-> 35,
+   WebOwnAnimationEvent |-> 36,
+   WebAnimationPlaybackEvent |-> 37,
+   WebAnimationPlaybackEventPrototype |-> 38,
+   WebOwnAnimationPlaybackEvent |-> 39,
+   WebAnimationTimeline |-> 40,
+   WebAnimationTimelinePrototype |-> 41,
+   WebOwnAnimationTimeline |-> 42,
+   WebNode |-> 43,
+   WebNodePrototype |-> 44,
+   WebOwnNode |-> 45,
+   WebAttr |-> 46,
+   WebAttrPrototype |-> 47,
+   WebOwnAttr |-> 48,
+   WebAudioBuffer |-> 49,
+   WebAudioBufferPrototype |-> 50,
+   WebOwnAudioBuffer |-> 51,
+   WebAudioScheduledSourceNode |-> 52,
+   WebAudioScheduledSourceNodePrototype |-> 53,
+   WebOwnAudioScheduledSourceNode |-> 54,
+   WebAudioBufferSourceNode |-> 55,
+   WebAudioBufferSourceNodePrototype |-> 56,
+   WebOwnAudioBufferSourceNode |-> 57,
+   WebBaseAudioContext |-> 58,
+   WebBaseAudioContextPrototype |-> 59,
+   WebOwnBaseAudioContext |-> 60,
+   WebAudioContext |-> 61,
+   WebAudioContextPrototype |-> 62,
+   WebOwnAudioContext |-> 63,
+   WebAudioData |-> 64,
+   WebAudioDataPrototype |-> 65,
+   WebOwnAudioData |-> 66,
+   WebAudioDecoder |-> 67,
+   WebAudioDecoderPrototype |-> 68,
+   WebOwnAudioDecoder |-> 69,
+   WebAudioDestinationNode |-> 70,
+   WebAudioDestinationNodePrototype |-> 71,
+   WebOwnAudioDestinationNode |-> 72,
+   WebAudioEncoder |-> 73,
+   WebAudioEncoderPrototype |-> 74,
+   WebOwnAudioEncoder |-> 75,
+   WebAudioListener |-> 76,
+   WebAudioListenerPrototype |-> 77,
+   WebOwnAudioListener |-> 78,
+   WebAudioParam |-> 79,
+   WebAudioParamPrototype |-> 80,
+   WebOwnAudioParam |-> 81,
+   WebAudioParamMap |-> 82,
+   WebAudioParamMapPrototype |-> 83,
+   WebOwnAudioParamMap |-> 84,
+   WebAudioProcessingEvent |-> 85,
+   WebAudioProcessingEventPrototype |-> 86,
+   WebOwnAudioProcessingEvent |-> 87,
+   WebAudioTrack |-> 88,
+   WebAudioTrackPrototype |-> 89,
+   WebOwnAudioTrack |-> 90,
+   WebAudioTrackList |-> 91,
+   WebAudioTrackListPrototype |-> 92,
+   WebOwnAudioTrackList |-> 93,
+   WebWorklet |-> 94,
+   WebWorkletPrototype |-> 95,
+   WebOwnWorklet |-> 96,
+   WebAudioWorklet |-> 97,
+   WebAudioWorkletPrototype |-> 98,
+   WebOwnAudioWorklet |-> 99,
+   WebAudioWorkletNode |-> 100,
+   WebAudioWorkletNodePrototype |-> 101,
+   WebOwnAudioWorkletNode |-> 102,
+   WebAuthenticatorResponse |-> 103,
+   WebAuthenticatorResponsePrototype |-> 104,
+   WebOwnAuthenticatorResponse |-> 105,
+   WebAuthenticatorAssertionResponse |-> 106,
+   WebAuthenticatorAssertionResponsePrototype |-> 107,
+   WebOwnAuthenticatorAssertionResponse |-> 108,
+   WebAuthenticatorAttestationResponse |-> 109,
+   WebAuthenticatorAttestationResponsePrototype |-> 110,
+   WebOwnAuthenticatorAttestationResponse |-> 111,
+   WebBarProp |-> 112,
+   WebBarPropPrototype |-> 113,
+   WebOwnBarProp |-> 114,
+   WebBeforeUnloadEvent |-> 115,
+   WebBeforeUnloadEventPrototype |-> 116,
+   WebOwnBeforeUnloadEvent |-> 117,
+   WebBiquadFilterNode |-> 118,
+   WebBiquadFilterNodePrototype |-> 119,
+   WebOwnBiquadFilterNode |-> 120,
+   WebBlob |-> 121,
+   WebBlobPrototype |-> 122,
+   WebOwnBlob |-> 123,
+   WebBlobEvent |-> 124,
+   WebBlobEventPrototype |-> 125,
+   WebOwnBlobEvent |-> 126,
+   WebBroadcastChannel |-> 127,
+   WebBroadcastChannelPrototype |-> 128,
+   WebOwnBroadcastChannel |-> 129,
+   WebByteLengthQueuingStrategy |-> 130,
+   WebByteLengthQueuingStrategyPrototype |-> 131,
+   WebOwnByteLengthQueuingStrategy |-> 132,
+   WebCharacterData |-> 133,
+   WebCharacterDataPrototype |-> 134,
+   WebOwnCharacterData |-> 135,
+   WebText |-> 136,
+   WebTextPrototype |-> 137,
+   WebOwnText |-> 138,
+   WebCDATASection |-> 139,
+   WebCDATASectionPrototype |-> 140,
+   WebOwnCDATASection |-> 141,
+   WebCSS |-> 142,
+   WebCSSPrototype |-> 143,
+   WebOwnCSS |-> 144,
+   WebCSSAnimation |-> 145,
+   WebCSSAnimationPrototype |-> 146,
+   WebOwnCSSAnimation |-> 147,
+   WebCSSRule |-> 148,
+   WebCSSRulePrototype |-> 149,
+   WebOwnCSSRule |-> 150,
+   WebCSSGroupingRule |-> 151,
+   WebCSSGroupingRulePrototype |-> 152,
+   WebOwnCSSGroupingRule |-> 153,
+   WebCSSConditionRule |-> 154,
+   WebCSSConditionRulePrototype |-> 155,
+   WebOwnCSSConditionRule |-> 156,
+   WebCSSContainerRule |-> 157,
+   WebCSSContainerRulePrototype |-> 158,
+   WebOwnCSSContainerRule |-> 159,
+   WebCSSCounterStyleRule |-> 160,
+   WebCSSCounterStyleRulePrototype |-> 161,
+   WebOwnCSSCounterStyleRule |-> 162,
+   WebCSSFontFaceRule |-> 163,
+   WebCSSFontFaceRulePrototype |-> 164,
+   WebOwnCSSFontFaceRule |-> 165,
+   WebCSSFontFeatureValuesRule |-> 166,
+   WebCSSFontFeatureValuesRulePrototype |-> 167,
+   WebOwnCSSFontFeatureValuesRule |-> 168,
+   WebCSSFontPaletteValuesRule |-> 169,
+   WebCSSFontPaletteValuesRulePrototype |-> 170,
+   WebOwnCSSFontPaletteValuesRule |-> 171,
+   WebCSSStyleValue |-> 172,
+   WebCSSStyleValuePrototype |-> 173,
+   WebOwnCSSStyleValue |-> 174,
+   WebCSSImageValue |-> 175,
+   WebCSSImageValuePrototype |-> 176,
+   WebOwnCSSImageValue |-> 177,
+   WebCSSImportRule |-> 178,
+   WebCSSImportRulePrototype |-> 179,
+   WebOwnCSSImportRule |-> 180,
+   WebCSSKeyframeRule |-> 181,
+   WebCSSKeyframeRulePrototype |-> 182,
+   WebOwnCSSKeyframeRule |-> 183,
+   WebCSSKeyframesRule |-> 184,
+   WebCSSKeyframesRulePrototype |-> 185,
+   WebOwnCSSKeyframesRule |-> 186,
+   WebCSSKeywordValue |-> 187,
+   WebCSSKeywordValuePrototype |-> 188,
+   WebOwnCSSKeywordValue |-> 189,
+   WebCSSLayerBlockRule |-> 190,
+   WebCSSLayerBlockRulePrototype |-> 191,
+   WebOwnCSSLayerBlockRule |-> 192,
+   WebCSSLayerStatementRule |-> 193,
+   WebCSSLayerStatementRulePrototype |-> 194,
+   WebOwnCSSLayerStatementRule |-> 195,
+   WebCSSMarginRule |-> 196,
+   WebCSSMarginRulePrototype |-> 197,
+   WebOwnCSSMarginRule |-> 198,
+   WebCSSNumericValue |-> 199,
+   WebCSSNumericValuePrototype |-> 200,
+   WebOwnCSSNumericValue |-> 201,
+   WebCSSMathValue |-> 202,
+   WebCSSMathValuePrototype |-> 203,
+   WebOwnCSSMathValue |-> 204,
+   WebCSSMathClamp |-> 205,
+   WebCSSMathClampPrototype |-> 206,
+   WebOwnCSSMathClamp |-> 207,
+   WebCSSMathInvert |-> 208,
+   WebCSSMathInvertPrototype |-> 209,
+   WebOwnCSSMathInvert |-> 210,
+   WebCSSMathMax |-> 211,
+   WebCSSMathMaxPrototype |-> 212,
+   WebOwnCSSMathMax |-> 213,
+   WebCSSMathMin |-> 214,
+   WebCSSMathMinPrototype |-> 215,
+   WebOwnCSSMathMin |-> 216,
+   WebCSSMathNegate |-> 217,
+   WebCSSMathNegatePrototype |-> 218,
+   WebOwnCSSMathNegate |-> 219,
+   WebCSSMathProduct |-> 220,
+   WebCSSMathProductPrototype |-> 221,
+   WebOwnCSSMathProduct |-> 222,
+   WebCSSMathSum |-> 223,
+   WebCSSMathSumPrototype |-> 224,
+   WebOwnCSSMathSum |-> 225,
+   WebCSSTransformComponent |-> 226,
+   WebCSSTransformComponentPrototype |-> 227,
+   WebOwnCSSTransformComponent |-> 228,
+   WebCSSMatrixComponent |-> 229,
+   WebCSSMatrixComponentPrototype |-> 230,
+   WebOwnCSSMatrixComponent |-> 231,
+   WebCSSMediaRule |-> 232,
+   WebCSSMediaRulePrototype |-> 233,
+   WebOwnCSSMediaRule |-> 234,
+   WebCSSNamespaceRule |-> 235,
+   WebCSSNamespaceRulePrototype |-> 236,
+   WebOwnCSSNamespaceRule |-> 237,
+   WebCSSNestedDeclarations |-> 238,
+   WebCSSNestedDeclarationsPrototype |-> 239,
+   WebOwnCSSNestedDeclarations |-> 240,
+   WebCSSNumericArray |-> 241,
+   WebCSSNumericArrayPrototype |-> 242,
+   WebOwnCSSNumericArray |-> 243,
+   WebCSSStyleDeclaration |-> 244,
+   WebCSSStyleDeclarationPrototype |-> 245,
+   WebOwnCSSStyleDeclaration |-> 246,
+   WebCSSPageDescriptors |-> 247,
+   WebCSSPageDescriptorsPrototype |-> 248,
+   WebOwnCSSPageDescriptors |-> 249,
+   WebCSSPageRule |-> 250,
+   WebCSSPageRulePrototype |-> 251,
+   WebOwnCSSPageRule |-> 252,
+   WebCSSPerspective |-> 253,
+   WebCSSPerspectivePrototype |-> 254,
+   WebOwnCSSPerspective |-> 255,
+   WebCSSPositionTryDescriptors |-> 256,
+   WebCSSPositionTryDescriptorsPrototype |-> 257,
+   WebOwnCSSPositionTryDescriptors |-> 258,
+   WebCSSPositionTryRule |-> 259,
+   WebCSSPositionTryRulePrototype |-> 260,
+   WebOwnCSSPositionTryRule |-> 261,
+   WebCSSPropertyRule |-> 262,
+   WebCSSPropertyRulePrototype |-> 263,
+   WebOwnCSSPropertyRule |-> 264,
+   WebCSSRotate |-> 265,
+   WebCSSRotatePrototype |-> 266,
+   WebOwnCSSRotate |-> 267,
+   WebCSSRuleList |-> 268,
+   WebCSSRuleListPrototype |-> 269,
+   WebOwnCSSRuleList |-> 270,
+   WebCSSScale |-> 271,
+   WebCSSScalePrototype |-> 272,
+   WebOwnCSSScale |-> 273,
+   WebCSSScopeRule |-> 274,
+   WebCSSScopeRulePrototype |-> 275,
+   WebOwnCSSScopeRule |-> 276,
+   WebCSSSkew |-> 277,
+   WebCSSSkewPrototype |-> 278,
+   WebOwnCSSSkew |-> 279,
+   WebCSSSkewX |-> 280,
+   WebCSSSkewXPrototype |-> 281,
+   WebOwnCSSSkewX |-> 282,
+   WebCSSSkewY |-> 283,
+   WebCSSSkewYPrototype |-> 284,
+   WebOwnCSSSkewY |-> 285,
+   WebCSSStartingStyleRule |-> 286,
+   WebCSSStartingStyleRulePrototype |-> 287,
+   WebOwnCSSStartingStyleRule |-> 288,
+   WebCSSStyleProperties |-> 289,
+   WebCSSStylePropertiesPrototype |-> 290,
+   WebOwnCSSStyleProperties |-> 291,
+   WebCSSStyleRule |-> 292,
+   WebCSSStyleRulePrototype |-> 293,
+   WebOwnCSSStyleRule |-> 294,
+   WebStyleSheet |-> 295,
+   WebStyleSheetPrototype |-> 296,
+   WebOwnStyleSheet |-> 297,
+   WebCSSStyleSheet |-> 298,
+   WebCSSStyleSheetPrototype |-> 299,
+   WebOwnCSSStyleSheet |-> 300,
+   WebCSSSupportsRule |-> 301,
+   WebCSSSupportsRulePrototype |-> 302,
+   WebOwnCSSSupportsRule |-> 303,
+   WebCSSTransformValue |-> 304,
+   WebCSSTransformValuePrototype |-> 305,
+   WebOwnCSSTransformValue |-> 306,
+   WebCSSTransition |-> 307,
+   WebCSSTransitionPrototype |-> 308,
+   WebOwnCSSTransition |-> 309,
+   WebCSSTranslate |-> 310,
+   WebCSSTranslatePrototype |-> 311,
+   WebOwnCSSTranslate |-> 312,
+   WebCSSUnitValue |-> 313,
+   WebCSSUnitValuePrototype |-> 314,
+   WebOwnCSSUnitValue |-> 315,
+   WebCSSUnparsedValue |-> 316,
+   WebCSSUnparsedValuePrototype |-> 317,
+   WebOwnCSSUnparsedValue |-> 318,
+   WebCSSVariableReferenceValue |-> 319,
+   WebCSSVariableReferenceValuePrototype |-> 320,
+   WebOwnCSSVariableReferenceValue |-> 321,
+   WebCSSViewTransitionRule |-> 322,
+   WebCSSViewTransitionRulePrototype |-> 323,
+   WebOwnCSSViewTransitionRule |-> 324,
+   WebCache |-> 325,
+   WebCachePrototype |-> 326,
+   WebOwnCache |-> 327,
+   WebCacheStorage |-> 328,
+   WebCacheStoragePrototype |-> 329,
+   WebOwnCacheStorage |-> 330,
+   WebMediaStreamTrack |-> 331,
+   WebMediaStreamTrackPrototype |-> 332,
+   WebOwnMediaStreamTrack |-> 333,
+   WebCanvasCaptureMediaStreamTrack |-> 334,
+   WebCanvasCaptureMediaStreamTrackPrototype |-> 335,
+   WebOwnCanvasCaptureMediaStreamTrack |-> 336,
+   WebCanvasGradient |-> 337,
+   WebCanvasGradientPrototype |-> 338,
+   WebOwnCanvasGradient |-> 339,
+   WebCanvasPattern |-> 340,
+   WebCanvasPatternPrototype |-> 341,
+   WebOwnCanvasPattern |-> 342,
+   WebCanvasRenderingContext2D |-> 343,
+   WebCanvasRenderingContext2DPrototype |-> 344,
+   WebOwnCanvasRenderingContext2D |-> 345,
+   WebCaretPosition |-> 346,
+   WebCaretPositionPrototype |-> 347,
+   WebOwnCaretPosition |-> 348,
+   WebChannelMergerNode |-> 349,
+   WebChannelMergerNodePrototype |-> 350,
+   WebOwnChannelMergerNode |-> 351,
+   WebChannelSplitterNode |-> 352,
+   WebChannelSplitterNodePrototype |-> 353,
+   WebOwnChannelSplitterNode |-> 354,
+   WebClipboard |-> 355,
+   WebClipboardPrototype |-> 356,
+   WebOwnClipboard |-> 357,
+   WebClipboardEvent |-> 358,
+   WebClipboardEventPrototype |-> 359,
+   WebOwnClipboardEvent |-> 360,
+   WebClipboardItem |-> 361,
+   WebClipboardItemPrototype |-> 362,
+   WebOwnClipboardItem |-> 363,
+   WebCloseEvent |-> 364,
+   WebCloseEventPrototype |-> 365,
+   WebOwnCloseEvent |-> 366,
+   WebCloseWatcher |-> 367,
+   WebCloseWatcherPrototype |-> 368,
+   WebOwnCloseWatcher |-> 369,
+   WebCommandEvent |-> 370,
+   WebCommandEventPrototype |-> 371,
+   WebOwnCommandEvent |-> 372,
+   WebComment |-> 373,
+   WebCommentPrototype |-> 374,
+   WebOwnComment |-> 375,
+   WebUIEvent |-> 376,
+   WebUIEventPrototype |-> 377,
+   WebOwnUIEvent |-> 378,
+   WebCompositionEvent |-> 379,
+   WebCompositionEventPrototype |-> 380,
+   WebOwnCompositionEvent |-> 381,
+   WebCompressionStream |-> 382,
+   WebCompressionStreamPrototype |-> 383,
+   WebOwnCompressionStream |-> 384,
+   WebConstantSourceNode |-> 385,
+   WebConstantSourceNodePrototype |-> 386,
+   WebOwnConstantSourceNode |-> 387,
+   WebContentVisibilityAutoStateChangeEvent |-> 388,
+   WebContentVisibilityAutoStateChangeEventPrototype |-> 389,
+   WebOwnContentVisibilityAutoStateChangeEvent |-> 390,
+   WebConvolverNode |-> 391,
+   WebConvolverNodePrototype |-> 392,
+   WebOwnConvolverNode |-> 393,
+   WebCookieChangeEvent |-> 394,
+   WebCookieChangeEventPrototype |-> 395,
+   WebOwnCookieChangeEvent |-> 396,
+   WebCookieStore |-> 397,
+   WebCookieStorePrototype |-> 398,
+   WebOwnCookieStore |-> 399,
+   WebCookieStoreManager |-> 400,
+   WebCookieStoreManagerPrototype |-> 401,
+   WebOwnCookieStoreManager |-> 402,
+   WebCountQueuingStrategy |-> 403,
+   WebCountQueuingStrategyPrototype |-> 404,
+   WebOwnCountQueuingStrategy |-> 405,
+   WebCredential |-> 406,
+   WebCredentialPrototype |-> 407,
+   WebOwnCredential |-> 408,
+   WebCredentialsContainer |-> 409,
+   WebCredentialsContainerPrototype |-> 410,
+   WebOwnCredentialsContainer |-> 411,
+   WebCrypto |-> 412,
+   WebCryptoPrototype |-> 413,
+   WebOwnCrypto |-> 414,
+   WebCryptoKey |-> 415,
+   WebCryptoKeyPrototype |-> 416,
+   WebOwnCryptoKey |-> 417,
+   WebCustomElementRegistry |-> 418,
+   WebCustomElementRegistryPrototype |-> 419,
+   WebOwnCustomElementRegistry |-> 420,
+   WebCustomEvent |-> 421,
+   WebCustomEventPrototype |-> 422,
+   WebOwnCustomEvent |-> 423,
+   WebCustomStateSet |-> 424,
+   WebCustomStateSetPrototype |-> 425,
+   WebOwnCustomStateSet |-> 426,
+   WebDOMException |-> 427,
+   WebDOMExceptionPrototype |-> 428,
+   WebOwnDOMException |-> 429,
+   WebDOMImplementation |-> 430,
+   WebDOMImplementationPrototype |-> 431,
+   WebOwnDOMImplementation |-> 432,
+   WebDOMMatrixReadOnly |-> 433,
+   WebDOMMatrixReadOnlyPrototype |-> 434,
+   WebOwnDOMMatrixReadOnly |-> 435,
+   WebDOMMatrix |-> 436,
+   WebDOMMatrixPrototype |-> 437,
+   WebOwnDOMMatrix |-> 438,
+   WebDOMParser |-> 439,
+   WebDOMParserPrototype |-> 440,
+   WebOwnDOMParser |-> 441,
+   WebDOMPointReadOnly |-> 442,
+   WebDOMPointReadOnlyPrototype |-> 443,
+   WebOwnDOMPointReadOnly |-> 444,
+   WebDOMPoint |-> 445,
+   WebDOMPointPrototype |-> 446,
+   WebOwnDOMPoint |-> 447,
+   WebDOMQuad |-> 448,
+   WebDOMQuadPrototype |-> 449,
+   WebOwnDOMQuad |-> 450,
+   WebDOMRectReadOnly |-> 451,
+   WebDOMRectReadOnlyPrototype |-> 452,
+   WebOwnDOMRectReadOnly |-> 453,
+   WebDOMRect |-> 454,
+   WebDOMRectPrototype |-> 455,
+   WebOwnDOMRect |-> 456,
+   WebDOMRectList |-> 457,
+   WebDOMRectListPrototype |-> 458,
+   WebOwnDOMRectList |-> 459,
+   WebDOMStringList |-> 460,
+   WebDOMStringListPrototype |-> 461,
+   WebOwnDOMStringList |-> 462,
+   WebDOMStringMap |-> 463,
+   WebDOMStringMapPrototype |-> 464,
+   WebOwnDOMStringMap |-> 465,
+   WebDOMTokenList |-> 466,
+   WebDOMTokenListPrototype |-> 467,
+   WebOwnDOMTokenList |-> 468,
+   WebDataTransfer |-> 469,
+   WebDataTransferPrototype |-> 470,
+   WebOwnDataTransfer |-> 471,
+   WebDataTransferItem |-> 472,
+   WebDataTransferItemPrototype |-> 473,
+   WebOwnDataTransferItem |-> 474,
+   WebDataTransferItemList |-> 475,
+   WebDataTransferItemListPrototype |-> 476,
+   WebOwnDataTransferItemList |-> 477,
+   WebDecompressionStream |-> 478,
+   WebDecompressionStreamPrototype |-> 479,
+   WebOwnDecompressionStream |-> 480,
+   WebDelayNode |-> 481,
+   WebDelayNodePrototype |-> 482,
+   WebOwnDelayNode |-> 483,
+   WebDeviceMotionEvent |-> 484,
+   WebDeviceMotionEventPrototype |-> 485,
+   WebOwnDeviceMotionEvent |-> 486,
+   WebDeviceMotionEventAcceleration |-> 487,
+   WebDeviceMotionEventAccelerationPrototype |-> 488,
+   WebOwnDeviceMotionEventAcceleration |-> 489,
+   WebDeviceMotionEventRotationRate |-> 490,
+   WebDeviceMotionEventRotationRatePrototype |-> 491,
+   WebOwnDeviceMotionEventRotationRate |-> 492,
+   WebDeviceOrientationEvent |-> 493,
+   WebDeviceOrientationEventPrototype |-> 494,
+   WebOwnDeviceOrientationEvent |-> 495,
+   WebDigitalCredential |-> 496,
+   WebDigitalCredentialPrototype |-> 497,
+   WebOwnDigitalCredential |-> 498,
+   WebDocument |-> 499,
+   WebDocumentPrototype |-> 500,
+   WebOwnDocument |-> 501,
+   WebDocumentFragment |-> 502,
+   WebDocumentFragmentPrototype |-> 503,
+   WebOwnDocumentFragment |-> 504,
+   WebDocumentTimeline |-> 505,
+   WebDocumentTimelinePrototype |-> 506,
+   WebOwnDocumentTimeline |-> 507,
+   WebDocumentType |-> 508,
+   WebDocumentTypePrototype |-> 509,
+   WebOwnDocumentType |-> 510,
+   WebMouseEvent |-> 511,
+   WebMouseEventPrototype |-> 512,
+   WebOwnMouseEvent |-> 513,
+   WebDragEvent |-> 514,
+   WebDragEventPrototype |-> 515,
+   WebOwnDragEvent |-> 516,
+   WebDynamicsCompressorNode |-> 517,
+   WebDynamicsCompressorNodePrototype |-> 518,
+   WebOwnDynamicsCompressorNode |-> 519,
+   WebEXT_blend_minmax |-> 520,
+   WebEXT_blend_minmaxPrototype |-> 521,
+   WebOwnEXT_blend_minmax |-> 522,
+   WebEXT_color_buffer_float |-> 523,
+   WebEXT_color_buffer_floatPrototype |-> 524,
+   WebOwnEXT_color_buffer_float |-> 525,
+   WebEXT_color_buffer_half_float |-> 526,
+   WebEXT_color_buffer_half_floatPrototype |-> 527,
+   WebOwnEXT_color_buffer_half_float |-> 528,
+   WebEXT_float_blend |-> 529,
+   WebEXT_float_blendPrototype |-> 530,
+   WebOwnEXT_float_blend |-> 531,
+   WebEXT_frag_depth |-> 532,
+   WebEXT_frag_depthPrototype |-> 533,
+   WebOwnEXT_frag_depth |-> 534,
+   WebEXT_sRGB |-> 535,
+   WebEXT_sRGBPrototype |-> 536,
+   WebOwnEXT_sRGB |-> 537,
+   WebEXT_shader_texture_lod |-> 538,
+   WebEXT_shader_texture_lodPrototype |-> 539,
+   WebOwnEXT_shader_texture_lod |-> 540,
+   WebEXT_texture_compression_bptc |-> 541,
+   WebEXT_texture_compression_bptcPrototype |-> 542,
+   WebOwnEXT_texture_compression_bptc |-> 543,
+   WebEXT_texture_compression_rgtc |-> 544,
+   WebEXT_texture_compression_rgtcPrototype |-> 545,
+   WebOwnEXT_texture_compression_rgtc |-> 546,
+   WebEXT_texture_filter_anisotropic |-> 547,
+   WebEXT_texture_filter_anisotropicPrototype |-> 548,
+   WebOwnEXT_texture_filter_anisotropic |-> 549,
+   WebEXT_texture_norm16 |-> 550,
+   WebEXT_texture_norm16Prototype |-> 551,
+   WebOwnEXT_texture_norm16 |-> 552,
+   WebElement |-> 553,
+   WebElementPrototype |-> 554,
+   WebOwnElement |-> 555,
+   WebElementInternals |-> 556,
+   WebElementInternalsPrototype |-> 557,
+   WebOwnElementInternals |-> 558,
+   WebEncodedAudioChunk |-> 559,
+   WebEncodedAudioChunkPrototype |-> 560,
+   WebOwnEncodedAudioChunk |-> 561,
+   WebEncodedVideoChunk |-> 562,
+   WebEncodedVideoChunkPrototype |-> 563,
+   WebOwnEncodedVideoChunk |-> 564,
+   WebErrorEvent |-> 565,
+   WebErrorEventPrototype |-> 566,
+   WebOwnErrorEvent |-> 567,
+   WebEventCounts |-> 568,
+   WebEventCountsPrototype |-> 569,
+   WebOwnEventCounts |-> 570,
+   WebEventSource |-> 571,
+   WebEventSourcePrototype |-> 572,
+   WebOwnEventSource |-> 573,
+   WebExternal |-> 574,
+   WebExternalPrototype |-> 575,
+   WebOwnExternal |-> 576,
+   WebFetchLaterResult |-> 577,
+   WebFetchLaterResultPrototype |-> 578,
+   WebOwnFetchLaterResult |-> 579,
+   WebFile |-> 580,
+   WebFilePrototype |-> 581,
+   WebOwnFile |-> 582,
+   WebFileList |-> 583,
+   WebFileListPrototype |-> 584,
+   WebOwnFileList |-> 585,
+   WebFileReader |-> 586,
+   WebFileReaderPrototype |-> 587,
+   WebOwnFileReader |-> 588,
+   WebFileSystem |-> 589,
+   WebFileSystemPrototype |-> 590,
+   WebOwnFileSystem |-> 591,
+   WebFileSystemEntry |-> 592,
+   WebFileSystemEntryPrototype |-> 593,
+   WebOwnFileSystemEntry |-> 594,
+   WebFileSystemDirectoryEntry |-> 595,
+   WebFileSystemDirectoryEntryPrototype |-> 596,
+   WebOwnFileSystemDirectoryEntry |-> 597,
+   WebFileSystemHandle |-> 598,
+   WebFileSystemHandlePrototype |-> 599,
+   WebOwnFileSystemHandle |-> 600,
+   WebFileSystemDirectoryHandle |-> 601,
+   WebFileSystemDirectoryHandlePrototype |-> 602,
+   WebOwnFileSystemDirectoryHandle |-> 603,
+   WebFileSystemDirectoryReader |-> 604,
+   WebFileSystemDirectoryReaderPrototype |-> 605,
+   WebOwnFileSystemDirectoryReader |-> 606,
+   WebFileSystemFileEntry |-> 607,
+   WebFileSystemFileEntryPrototype |-> 608,
+   WebOwnFileSystemFileEntry |-> 609,
+   WebFileSystemFileHandle |-> 610,
+   WebFileSystemFileHandlePrototype |-> 611,
+   WebOwnFileSystemFileHandle |-> 612,
+   WebWritableStream |-> 613,
+   WebWritableStreamPrototype |-> 614,
+   WebOwnWritableStream |-> 615,
+   WebFileSystemWritableFileStream |-> 616,
+   WebFileSystemWritableFileStreamPrototype |-> 617,
+   WebOwnFileSystemWritableFileStream |-> 618,
+   WebFocusEvent |-> 619,
+   WebFocusEventPrototype |-> 620,
+   WebOwnFocusEvent |-> 621,
+   WebFontFace |-> 622,
+   WebFontFacePrototype |-> 623,
+   WebOwnFontFace |-> 624,
+   WebFontFaceSet |-> 625,
+   WebFontFaceSetPrototype |-> 626,
+   WebOwnFontFaceSet |-> 627,
+   WebFontFaceSetLoadEvent |-> 628,
+   WebFontFaceSetLoadEventPrototype |-> 629,
+   WebOwnFontFaceSetLoadEvent |-> 630,
+   WebFormData |-> 631,
+   WebFormDataPrototype |-> 632,
+   WebOwnFormData |-> 633,
+   WebFormDataEvent |-> 634,
+   WebFormDataEventPrototype |-> 635,
+   WebOwnFormDataEvent |-> 636,
+   WebFragmentDirective |-> 637,
+   WebFragmentDirectivePrototype |-> 638,
+   WebOwnFragmentDirective |-> 639,
+   WebGPU |-> 640,
+   WebGPUPrototype |-> 641,
+   WebOwnGPU |-> 642,
+   WebGPUAdapter |-> 643,
+   WebGPUAdapterPrototype |-> 644,
+   WebOwnGPUAdapter |-> 645,
+   WebGPUAdapterInfo |-> 646,
+   WebGPUAdapterInfoPrototype |-> 647,
+   WebOwnGPUAdapterInfo |-> 648,
+   WebGPUBindGroup |-> 649,
+   WebGPUBindGroupPrototype |-> 650,
+   WebOwnGPUBindGroup |-> 651,
+   WebGPUBindGroupLayout |-> 652,
+   WebGPUBindGroupLayoutPrototype |-> 653,
+   WebOwnGPUBindGroupLayout |-> 654,
+   WebGPUBuffer |-> 655,
+   WebGPUBufferPrototype |-> 656,
+   WebOwnGPUBuffer |-> 657,
+   WebGPUCanvasContext |-> 658,
+   WebGPUCanvasContextPrototype |-> 659,
+   WebOwnGPUCanvasContext |-> 660,
+   WebGPUCommandBuffer |-> 661,
+   WebGPUCommandBufferPrototype |-> 662,
+   WebOwnGPUCommandBuffer |-> 663,
+   WebGPUCommandEncoder |-> 664,
+   WebGPUCommandEncoderPrototype |-> 665,
+   WebOwnGPUCommandEncoder |-> 666,
+   WebGPUCompilationInfo |-> 667,
+   WebGPUCompilationInfoPrototype |-> 668,
+   WebOwnGPUCompilationInfo |-> 669,
+   WebGPUCompilationMessage |-> 670,
+   WebGPUCompilationMessagePrototype |-> 671,
+   WebOwnGPUCompilationMessage |-> 672,
+   WebGPUComputePassEncoder |-> 673,
+   WebGPUComputePassEncoderPrototype |-> 674,
+   WebOwnGPUComputePassEncoder |-> 675,
+   WebGPUComputePipeline |-> 676,
+   WebGPUComputePipelinePrototype |-> 677,
+   WebOwnGPUComputePipeline |-> 678,
+   WebGPUDevice |-> 679,
+   WebGPUDevicePrototype |-> 680,
+   WebOwnGPUDevice |-> 681,
+   WebGPUDeviceLostInfo |-> 682,
+   WebGPUDeviceLostInfoPrototype |-> 683,
+   WebOwnGPUDeviceLostInfo |-> 684,
+   WebGPUError |-> 685,
+   WebGPUErrorPrototype |-> 686,
+   WebOwnGPUError |-> 687,
+   WebGPUExternalTexture |-> 688,
+   WebGPUExternalTexturePrototype |-> 689,
+   WebOwnGPUExternalTexture |-> 690,
+   WebGPUInternalError |-> 691,
+   WebGPUInternalErrorPrototype |-> 692,
+   WebOwnGPUInternalError |-> 693,
+   WebGPUOutOfMemoryError |-> 694,
+   WebGPUOutOfMemoryErrorPrototype |-> 695,
+   WebOwnGPUOutOfMemoryError |-> 696,
+   WebGPUPipelineError |-> 697,
+   WebGPUPipelineErrorPrototype |-> 698,
+   WebOwnGPUPipelineError |-> 699,
+   WebGPUPipelineLayout |-> 700,
+   WebGPUPipelineLayoutPrototype |-> 701,
+   WebOwnGPUPipelineLayout |-> 702,
+   WebGPUQuerySet |-> 703,
+   WebGPUQuerySetPrototype |-> 704,
+   WebOwnGPUQuerySet |-> 705,
+   WebGPUQueue |-> 706,
+   WebGPUQueuePrototype |-> 707,
+   WebOwnGPUQueue |-> 708,
+   WebGPURenderBundle |-> 709,
+   WebGPURenderBundlePrototype |-> 710,
+   WebOwnGPURenderBundle |-> 711,
+   WebGPURenderBundleEncoder |-> 712,
+   WebGPURenderBundleEncoderPrototype |-> 713,
+   WebOwnGPURenderBundleEncoder |-> 714,
+   WebGPURenderPassEncoder |-> 715,
+   WebGPURenderPassEncoderPrototype |-> 716,
+   WebOwnGPURenderPassEncoder |-> 717,
+   WebGPURenderPipeline |-> 718,
+   WebGPURenderPipelinePrototype |-> 719,
+   WebOwnGPURenderPipeline |-> 720,
+   WebGPUSampler |-> 721,
+   WebGPUSamplerPrototype |-> 722,
+   WebOwnGPUSampler |-> 723,
+   WebGPUShaderModule |-> 724,
+   WebGPUShaderModulePrototype |-> 725,
+   WebOwnGPUShaderModule |-> 726,
+   WebGPUSupportedFeatures |-> 727,
+   WebGPUSupportedFeaturesPrototype |-> 728,
+   WebOwnGPUSupportedFeatures |-> 729,
+   WebGPUSupportedLimits |-> 730,
+   WebGPUSupportedLimitsPrototype |-> 731,
+   WebOwnGPUSupportedLimits |-> 732,
+   WebGPUTexture |-> 733,
+   WebGPUTexturePrototype |-> 734,
+   WebOwnGPUTexture |-> 735,
+   WebGPUTextureView |-> 736,
+   WebGPUTextureViewPrototype |-> 737,
+   WebOwnGPUTextureView |-> 738,
+   WebGPUUncapturedErrorEvent |-> 739,
+   WebGPUUncapturedErrorEventPrototype |-> 740,
+   WebOwnGPUUncapturedErrorEvent |-> 741,
+   WebGPUValidationError |-> 742,
+   WebGPUValidationErrorPrototype |-> 743,
+   WebOwnGPUValidationError |-> 744,
+   WebGainNode |-> 745,
+   WebGainNodePrototype |-> 746,
+   WebOwnGainNode |-> 747,
+   WebGamepad |-> 748,
+   WebGamepadPrototype |-> 749,
+   WebOwnGamepad |-> 750,
+   WebGamepadButton |-> 751,
+   WebGamepadButtonPrototype |-> 752,
+   WebOwnGamepadButton |-> 753,
+   WebGamepadEvent |-> 754,
+   WebGamepadEventPrototype |-> 755,
+   WebOwnGamepadEvent |-> 756,
+   WebGamepadHapticActuator |-> 757,
+   WebGamepadHapticActuatorPrototype |-> 758,
+   WebOwnGamepadHapticActuator |-> 759,
+   WebGeolocation |-> 760,
+   WebGeolocationPrototype |-> 761,
+   WebOwnGeolocation |-> 762,
+   WebGeolocationCoordinates |-> 763,
+   WebGeolocationCoordinatesPrototype |-> 764,
+   WebOwnGeolocationCoordinates |-> 765,
+   WebGeolocationPosition |-> 766,
+   WebGeolocationPositionPrototype |-> 767,
+   WebOwnGeolocationPosition |-> 768,
+   WebGeolocationPositionError |-> 769,
+   WebGeolocationPositionErrorPrototype |-> 770,
+   WebOwnGeolocationPositionError |-> 771,
+   WebHTMLAllCollection |-> 772,
+   WebHTMLAllCollectionPrototype |-> 773,
+   WebOwnHTMLAllCollection |-> 774,
+   WebHTMLElement |-> 775,
+   WebHTMLElementPrototype |-> 776,
+   WebOwnHTMLElement |-> 777,
+   WebHTMLAnchorElement |-> 778,
+   WebHTMLAnchorElementPrototype |-> 779,
+   WebOwnHTMLAnchorElement |-> 780,
+   WebHTMLAreaElement |-> 781,
+   WebHTMLAreaElementPrototype |-> 782,
+   WebOwnHTMLAreaElement |-> 783,
+   WebHTMLMediaElement |-> 784,
+   WebHTMLMediaElementPrototype |-> 785,
+   WebOwnHTMLMediaElement |-> 786,
+   WebHTMLAudioElement |-> 787,
+   WebHTMLAudioElementPrototype |-> 788,
+   WebOwnHTMLAudioElement |-> 789,
+   WebHTMLBRElement |-> 790,
+   WebHTMLBRElementPrototype |-> 791,
+   WebOwnHTMLBRElement |-> 792,
+   WebHTMLBaseElement |-> 793,
+   WebHTMLBaseElementPrototype |-> 794,
+   WebOwnHTMLBaseElement |-> 795,
+   WebHTMLBodyElement |-> 796,
+   WebHTMLBodyElementPrototype |-> 797,
+   WebOwnHTMLBodyElement |-> 798,
+   WebHTMLButtonElement |-> 799,
+   WebHTMLButtonElementPrototype |-> 800,
+   WebOwnHTMLButtonElement |-> 801,
+   WebHTMLCanvasElement |-> 802,
+   WebHTMLCanvasElementPrototype |-> 803,
+   WebOwnHTMLCanvasElement |-> 804,
+   WebHTMLCollection |-> 805,
+   WebHTMLCollectionPrototype |-> 806,
+   WebOwnHTMLCollection |-> 807,
+   WebHTMLDListElement |-> 808,
+   WebHTMLDListElementPrototype |-> 809,
+   WebOwnHTMLDListElement |-> 810,
+   WebHTMLDataElement |-> 811,
+   WebHTMLDataElementPrototype |-> 812,
+   WebOwnHTMLDataElement |-> 813,
+   WebHTMLDataListElement |-> 814,
+   WebHTMLDataListElementPrototype |-> 815,
+   WebOwnHTMLDataListElement |-> 816,
+   WebHTMLDetailsElement |-> 817,
+   WebHTMLDetailsElementPrototype |-> 818,
+   WebOwnHTMLDetailsElement |-> 819,
+   WebHTMLDialogElement |-> 820,
+   WebHTMLDialogElementPrototype |-> 821,
+   WebOwnHTMLDialogElement |-> 822,
+   WebHTMLDirectoryElement |-> 823,
+   WebHTMLDirectoryElementPrototype |-> 824,
+   WebOwnHTMLDirectoryElement |-> 825,
+   WebHTMLDivElement |-> 826,
+   WebHTMLDivElementPrototype |-> 827,
+   WebOwnHTMLDivElement |-> 828,
+   WebHTMLEmbedElement |-> 829,
+   WebHTMLEmbedElementPrototype |-> 830,
+   WebOwnHTMLEmbedElement |-> 831,
+   WebHTMLFieldSetElement |-> 832,
+   WebHTMLFieldSetElementPrototype |-> 833,
+   WebOwnHTMLFieldSetElement |-> 834,
+   WebHTMLFontElement |-> 835,
+   WebHTMLFontElementPrototype |-> 836,
+   WebOwnHTMLFontElement |-> 837,
+   WebHTMLFormControlsCollection |-> 838,
+   WebHTMLFormControlsCollectionPrototype |-> 839,
+   WebOwnHTMLFormControlsCollection |-> 840,
+   WebHTMLFormElement |-> 841,
+   WebHTMLFormElementPrototype |-> 842,
+   WebOwnHTMLFormElement |-> 843,
+   WebHTMLFrameElement |-> 844,
+   WebHTMLFrameElementPrototype |-> 845,
+   WebOwnHTMLFrameElement |-> 846,
+   WebHTMLFrameSetElement |-> 847,
+   WebHTMLFrameSetElementPrototype |-> 848,
+   WebOwnHTMLFrameSetElement |-> 849,
+   WebHTMLHRElement |-> 850,
+   WebHTMLHRElementPrototype |-> 851,
+   WebOwnHTMLHRElement |-> 852,
+   WebHTMLHeadElement |-> 853,
+   WebHTMLHeadElementPrototype |-> 854,
+   WebOwnHTMLHeadElement |-> 855,
+   WebHTMLHeadingElement |-> 856,
+   WebHTMLHeadingElementPrototype |-> 857,
+   WebOwnHTMLHeadingElement |-> 858,
+   WebHTMLHtmlElement |-> 859,
+   WebHTMLHtmlElementPrototype |-> 860,
+   WebOwnHTMLHtmlElement |-> 861,
+   WebHTMLIFrameElement |-> 862,
+   WebHTMLIFrameElementPrototype |-> 863,
+   WebOwnHTMLIFrameElement |-> 864,
+   WebHTMLImageElement |-> 865,
+   WebHTMLImageElementPrototype |-> 866,
+   WebOwnHTMLImageElement |-> 867,
+   WebHTMLInputElement |-> 868,
+   WebHTMLInputElementPrototype |-> 869,
+   WebOwnHTMLInputElement |-> 870,
+   WebHTMLLIElement |-> 871,
+   WebHTMLLIElementPrototype |-> 872,
+   WebOwnHTMLLIElement |-> 873,
+   WebHTMLLabelElement |-> 874,
+   WebHTMLLabelElementPrototype |-> 875,
+   WebOwnHTMLLabelElement |-> 876,
+   WebHTMLLegendElement |-> 877,
+   WebHTMLLegendElementPrototype |-> 878,
+   WebOwnHTMLLegendElement |-> 879,
+   WebHTMLLinkElement |-> 880,
+   WebHTMLLinkElementPrototype |-> 881,
+   WebOwnHTMLLinkElement |-> 882,
+   WebHTMLMapElement |-> 883,
+   WebHTMLMapElementPrototype |-> 884,
+   WebOwnHTMLMapElement |-> 885,
+   WebHTMLMarqueeElement |-> 886,
+   WebHTMLMarqueeElementPrototype |-> 887,
+   WebOwnHTMLMarqueeElement |-> 888,
+   WebHTMLMenuElement |-> 889,
+   WebHTMLMenuElementPrototype |-> 890,
+   WebOwnHTMLMenuElement |-> 891,
+   WebHTMLMetaElement |-> 892,
+   WebHTMLMetaElementPrototype |-> 893,
+   WebOwnHTMLMetaElement |-> 894,
+   WebHTMLMeterElement |-> 895,
+   WebHTMLMeterElementPrototype |-> 896,
+   WebOwnHTMLMeterElement |-> 897,
+   WebHTMLModElement |-> 898,
+   WebHTMLModElementPrototype |-> 899,
+   WebOwnHTMLModElement |-> 900,
+   WebHTMLOListElement |-> 901,
+   WebHTMLOListElementPrototype |-> 902,
+   WebOwnHTMLOListElement |-> 903,
+   WebHTMLObjectElement |-> 904,
+   WebHTMLObjectElementPrototype |-> 905,
+   WebOwnHTMLObjectElement |-> 906,
+   WebHTMLOptGroupElement |-> 907,
+   WebHTMLOptGroupElementPrototype |-> 908,
+   WebOwnHTMLOptGroupElement |-> 909,
+   WebHTMLOptionElement |-> 910,
+   WebHTMLOptionElementPrototype |-> 911,
+   WebOwnHTMLOptionElement |-> 912,
+   WebHTMLOptionsCollection |-> 913,
+   WebHTMLOptionsCollectionPrototype |-> 914,
+   WebOwnHTMLOptionsCollection |-> 915,
+   WebHTMLOutputElement |-> 916,
+   WebHTMLOutputElementPrototype |-> 917,
+   WebOwnHTMLOutputElement |-> 918,
+   WebHTMLParagraphElement |-> 919,
+   WebHTMLParagraphElementPrototype |-> 920,
+   WebOwnHTMLParagraphElement |-> 921,
+   WebHTMLParamElement |-> 922,
+   WebHTMLParamElementPrototype |-> 923,
+   WebOwnHTMLParamElement |-> 924,
+   WebHTMLPictureElement |-> 925,
+   WebHTMLPictureElementPrototype |-> 926,
+   WebOwnHTMLPictureElement |-> 927,
+   WebHTMLPreElement |-> 928,
+   WebHTMLPreElementPrototype |-> 929,
+   WebOwnHTMLPreElement |-> 930,
+   WebHTMLProgressElement |-> 931,
+   WebHTMLProgressElementPrototype |-> 932,
+   WebOwnHTMLProgressElement |-> 933,
+   WebHTMLQuoteElement |-> 934,
+   WebHTMLQuoteElementPrototype |-> 935,
+   WebOwnHTMLQuoteElement |-> 936,
+   WebHTMLScriptElement |-> 937,
+   WebHTMLScriptElementPrototype |-> 938,
+   WebOwnHTMLScriptElement |-> 939,
+   WebHTMLSelectElement |-> 940,
+   WebHTMLSelectElementPrototype |-> 941,
+   WebOwnHTMLSelectElement |-> 942,
+   WebHTMLSelectedContentElement |-> 943,
+   WebHTMLSelectedContentElementPrototype |-> 944,
+   WebOwnHTMLSelectedContentElement |-> 945,
+   WebHTMLSlotElement |-> 946,
+   WebHTMLSlotElementPrototype |-> 947,
+   WebOwnHTMLSlotElement |-> 948,
+   WebHTMLSourceElement |-> 949,
+   WebHTMLSourceElementPrototype |-> 950,
+   WebOwnHTMLSourceElement |-> 951,
+   WebHTMLSpanElement |-> 952,
+   WebHTMLSpanElementPrototype |-> 953,
+   WebOwnHTMLSpanElement |-> 954,
+   WebHTMLStyleElement |-> 955,
+   WebHTMLStyleElementPrototype |-> 956,
+   WebOwnHTMLStyleElement |-> 957,
+   WebHTMLTableCaptionElement |-> 958,
+   WebHTMLTableCaptionElementPrototype |-> 959,
+   WebOwnHTMLTableCaptionElement |-> 960,
+   WebHTMLTableCellElement |-> 961,
+   WebHTMLTableCellElementPrototype |-> 962,
+   WebOwnHTMLTableCellElement |-> 963,
+   WebHTMLTableColElement |-> 964,
+   WebHTMLTableColElementPrototype |-> 965,
+   WebOwnHTMLTableColElement |-> 966,
+   WebHTMLTableElement |-> 967,
+   WebHTMLTableElementPrototype |-> 968,
+   WebOwnHTMLTableElement |-> 969,
+   WebHTMLTableRowElement |-> 970,
+   WebHTMLTableRowElementPrototype |-> 971,
+   WebOwnHTMLTableRowElement |-> 972,
+   WebHTMLTableSectionElement |-> 973,
+   WebHTMLTableSectionElementPrototype |-> 974,
+   WebOwnHTMLTableSectionElement |-> 975,
+   WebHTMLTemplateElement |-> 976,
+   WebHTMLTemplateElementPrototype |-> 977,
+   WebOwnHTMLTemplateElement |-> 978,
+   WebHTMLTextAreaElement |-> 979,
+   WebHTMLTextAreaElementPrototype |-> 980,
+   WebOwnHTMLTextAreaElement |-> 981,
+   WebHTMLTimeElement |-> 982,
+   WebHTMLTimeElementPrototype |-> 983,
+   WebOwnHTMLTimeElement |-> 984,
+   WebHTMLTitleElement |-> 985,
+   WebHTMLTitleElementPrototype |-> 986,
+   WebOwnHTMLTitleElement |-> 987,
+   WebHTMLTrackElement |-> 988,
+   WebHTMLTrackElementPrototype |-> 989,
+   WebOwnHTMLTrackElement |-> 990,
+   WebHTMLUListElement |-> 991,
+   WebHTMLUListElementPrototype |-> 992,
+   WebOwnHTMLUListElement |-> 993,
+   WebHTMLUnknownElement |-> 994,
+   WebHTMLUnknownElementPrototype |-> 995,
+   WebOwnHTMLUnknownElement |-> 996,
+   WebHTMLVideoElement |-> 997,
+   WebHTMLVideoElementPrototype |-> 998,
+   WebOwnHTMLVideoElement |-> 999,
+   WebHashChangeEvent |-> 1000,
+   WebHashChangeEventPrototype |-> 1001,
+   WebOwnHashChangeEvent |-> 1002,
+   WebHeaders |-> 1003,
+   WebHeadersPrototype |-> 1004,
+   WebOwnHeaders |-> 1005,
+   WebHighlight |-> 1006,
+   WebHighlightPrototype |-> 1007,
+   WebOwnHighlight |-> 1008,
+   WebHighlightRegistry |-> 1009,
+   WebHighlightRegistryPrototype |-> 1010,
+   WebOwnHighlightRegistry |-> 1011,
+   WebHistory |-> 1012,
+   WebHistoryPrototype |-> 1013,
+   WebOwnHistory |-> 1014,
+   WebIDBCursor |-> 1015,
+   WebIDBCursorPrototype |-> 1016,
+   WebOwnIDBCursor |-> 1017,
+   WebIDBCursorWithValue |-> 1018,
+   WebIDBCursorWithValuePrototype |-> 1019,
+   WebOwnIDBCursorWithValue |-> 1020,
+   WebIDBDatabase |-> 1021,
+   WebIDBDatabasePrototype |-> 1022,
+   WebOwnIDBDatabase |-> 1023,
+   WebIDBFactory |-> 1024,
+   WebIDBFactoryPrototype |-> 1025,
+   WebOwnIDBFactory |-> 1026,
+   WebIDBIndex |-> 1027,
+   WebIDBIndexPrototype |-> 1028,
+   WebOwnIDBIndex |-> 1029,
+   WebIDBKeyRange |-> 1030,
+   WebIDBKeyRangePrototype |-> 1031,
+   WebOwnIDBKeyRange |-> 1032,
+   WebIDBObjectStore |-> 1033,
+   WebIDBObjectStorePrototype |-> 1034,
+   WebOwnIDBObjectStore |-> 1035,
+   WebIDBRequest |-> 1036,
+   WebIDBRequestPrototype |-> 1037,
+   WebOwnIDBRequest |-> 1038,
+   WebIDBOpenDBRequest |-> 1039,
+   WebIDBOpenDBRequestPrototype |-> 1040,
+   WebOwnIDBOpenDBRequest |-> 1041,
+   WebIDBTransaction |-> 1042,
+   WebIDBTransactionPrototype |-> 1043,
+   WebOwnIDBTransaction |-> 1044,
+   WebIDBVersionChangeEvent |-> 1045,
+   WebIDBVersionChangeEventPrototype |-> 1046,
+   WebOwnIDBVersionChangeEvent |-> 1047,
+   WebIIRFilterNode |-> 1048,
+   WebIIRFilterNodePrototype |-> 1049,
+   WebOwnIIRFilterNode |-> 1050,
+   WebIdleDeadline |-> 1051,
+   WebIdleDeadlinePrototype |-> 1052,
+   WebOwnIdleDeadline |-> 1053,
+   WebImageBitmap |-> 1054,
+   WebImageBitmapPrototype |-> 1055,
+   WebOwnImageBitmap |-> 1056,
+   WebImageBitmapRenderingContext |-> 1057,
+   WebImageBitmapRenderingContextPrototype |-> 1058,
+   WebOwnImageBitmapRenderingContext |-> 1059,
+   WebImageCapture |-> 1060,
+   WebImageCapturePrototype |-> 1061,
+   WebOwnImageCapture |-> 1062,
+   WebImageData |-> 1063,
+   WebImageDataPrototype |-> 1064,
+   WebOwnImageData |-> 1065,
+   WebImageDecoder |-> 1066,
+   WebImageDecoderPrototype |-> 1067,
+   WebOwnImageDecoder |-> 1068,
+   WebImageTrack |-> 1069,
+   WebImageTrackPrototype |-> 1070,
+   WebOwnImageTrack |-> 1071,
+   WebImageTrackList |-> 1072,
+   WebImageTrackListPrototype |-> 1073,
+   WebOwnImageTrackList |-> 1074,
+   WebMediaDeviceInfo |-> 1075,
+   WebMediaDeviceInfoPrototype |-> 1076,
+   WebOwnMediaDeviceInfo |-> 1077,
+   WebInputDeviceInfo |-> 1078,
+   WebInputDeviceInfoPrototype |-> 1079,
+   WebOwnInputDeviceInfo |-> 1080,
+   WebInputEvent |-> 1081,
+   WebInputEventPrototype |-> 1082,
+   WebOwnInputEvent |-> 1083,
+   WebIntersectionObserver |-> 1084,
+   WebIntersectionObserverPrototype |-> 1085,
+   WebOwnIntersectionObserver |-> 1086,
+   WebIntersectionObserverEntry |-> 1087,
+   WebIntersectionObserverEntryPrototype |-> 1088,
+   WebOwnIntersectionObserverEntry |-> 1089,
+   WebKHR_parallel_shader_compile |-> 1090,
+   WebKHR_parallel_shader_compilePrototype |-> 1091,
+   WebOwnKHR_parallel_shader_compile |-> 1092,
+   WebKeyboardEvent |-> 1093,
+   WebKeyboardEventPrototype |-> 1094,
+   WebOwnKeyboardEvent |-> 1095,
+   WebKeyframeEffect |-> 1096,
+   WebKeyframeEffectPrototype |-> 1097,
+   WebOwnKeyframeEffect |-> 1098,
+   WebPerformanceEntry |-> 1099,
+   WebPerformanceEntryPrototype |-> 1100,
+   WebOwnPerformanceEntry |-> 1101,
+   WebLargestContentfulPaint |-> 1102,
+   WebLargestContentfulPaintPrototype |-> 1103,
+   WebOwnLargestContentfulPaint |-> 1104,
+   WebLocation |-> 1105,
+   WebLocationPrototype |-> 1106,
+   WebOwnLocation |-> 1107,
+   WebLock |-> 1108,
+   WebLockPrototype |-> 1109,
+   WebOwnLock |-> 1110,
+   WebLockManager |-> 1111,
+   WebLockManagerPrototype |-> 1112,
+   WebOwnLockManager |-> 1113,
+   WebMIDIAccess |-> 1114,
+   WebMIDIAccessPrototype |-> 1115,
+   WebOwnMIDIAccess |-> 1116,
+   WebMIDIConnectionEvent |-> 1117,
+   WebMIDIConnectionEventPrototype |-> 1118,
+   WebOwnMIDIConnectionEvent |-> 1119,
+   WebMIDIPort |-> 1120,
+   WebMIDIPortPrototype |-> 1121,
+   WebOwnMIDIPort |-> 1122,
+   WebMIDIInput |-> 1123,
+   WebMIDIInputPrototype |-> 1124,
+   WebOwnMIDIInput |-> 1125,
+   WebMIDIInputMap |-> 1126,
+   WebMIDIInputMapPrototype |-> 1127,
+   WebOwnMIDIInputMap |-> 1128,
+   WebMIDIMessageEvent |-> 1129,
+   WebMIDIMessageEventPrototype |-> 1130,
+   WebOwnMIDIMessageEvent |-> 1131,
+   WebMIDIOutput |-> 1132,
+   WebMIDIOutputPrototype |-> 1133,
+   WebOwnMIDIOutput |-> 1134,
+   WebMIDIOutputMap |-> 1135,
+   WebMIDIOutputMapPrototype |-> 1136,
+   WebOwnMIDIOutputMap |-> 1137,
+   WebMathMLElement |-> 1138,
+   WebMathMLElementPrototype |-> 1139,
+   WebOwnMathMLElement |-> 1140,
+   WebMediaCapabilities |-> 1141,
+   WebMediaCapabilitiesPrototype |-> 1142,
+   WebOwnMediaCapabilities |-> 1143,
+   WebMediaDevices |-> 1144,
+   WebMediaDevicesPrototype |-> 1145,
+   WebOwnMediaDevices |-> 1146,
+   WebMediaElementAudioSourceNode |-> 1147,
+   WebMediaElementAudioSourceNodePrototype |-> 1148,
+   WebOwnMediaElementAudioSourceNode |-> 1149,
+   WebMediaEncryptedEvent |-> 1150,
+   WebMediaEncryptedEventPrototype |-> 1151,
+   WebOwnMediaEncryptedEvent |-> 1152,
+   WebMediaError |-> 1153,
+   WebMediaErrorPrototype |-> 1154,
+   WebOwnMediaError |-> 1155,
+   WebMediaKeyMessageEvent |-> 1156,
+   WebMediaKeyMessageEventPrototype |-> 1157,
+   WebOwnMediaKeyMessageEvent |-> 1158,
+   WebMediaKeySession |-> 1159,
+   WebMediaKeySessionPrototype |-> 1160,
+   WebOwnMediaKeySession |-> 1161,
+   WebMediaKeyStatusMap |-> 1162,
+   WebMediaKeyStatusMapPrototype |-> 1163,
+   WebOwnMediaKeyStatusMap |-> 1164,
+   WebMediaKeySystemAccess |-> 1165,
+   WebMediaKeySystemAccessPrototype |-> 1166,
+   WebOwnMediaKeySystemAccess |-> 1167,
+   WebMediaKeys |-> 1168,
+   WebMediaKeysPrototype |-> 1169,
+   WebOwnMediaKeys |-> 1170,
+   WebMediaList |-> 1171,
+   WebMediaListPrototype |-> 1172,
+   WebOwnMediaList |-> 1173,
+   WebMediaMetadata |-> 1174,
+   WebMediaMetadataPrototype |-> 1175,
+   WebOwnMediaMetadata |-> 1176,
+   WebMediaQueryList |-> 1177,
+   WebMediaQueryListPrototype |-> 1178,
+   WebOwnMediaQueryList |-> 1179,
+   WebMediaQueryListEvent |-> 1180,
+   WebMediaQueryListEventPrototype |-> 1181,
+   WebOwnMediaQueryListEvent |-> 1182,
+   WebMediaRecorder |-> 1183,
+   WebMediaRecorderPrototype |-> 1184,
+   WebOwnMediaRecorder |-> 1185,
+   WebMediaSession |-> 1186,
+   WebMediaSessionPrototype |-> 1187,
+   WebOwnMediaSession |-> 1188,
+   WebMediaSource |-> 1189,
+   WebMediaSourcePrototype |-> 1190,
+   WebOwnMediaSource |-> 1191,
+   WebMediaSourceHandle |-> 1192,
+   WebMediaSourceHandlePrototype |-> 1193,
+   WebOwnMediaSourceHandle |-> 1194,
+   WebMediaStream |-> 1195,
+   WebMediaStreamPrototype |-> 1196,
+   WebOwnMediaStream |-> 1197,
+   WebMediaStreamAudioDestinationNode |-> 1198,
+   WebMediaStreamAudioDestinationNodePrototype |-> 1199,
+   WebOwnMediaStreamAudioDestinationNode |-> 1200,
+   WebMediaStreamAudioSourceNode |-> 1201,
+   WebMediaStreamAudioSourceNodePrototype |-> 1202,
+   WebOwnMediaStreamAudioSourceNode |-> 1203,
+   WebMediaStreamTrackEvent |-> 1204,
+   WebMediaStreamTrackEventPrototype |-> 1205,
+   WebOwnMediaStreamTrackEvent |-> 1206,
+   WebMessageChannel |-> 1207,
+   WebMessageChannelPrototype |-> 1208,
+   WebOwnMessageChannel |-> 1209,
+   WebMessageEvent |-> 1210,
+   WebMessageEventPrototype |-> 1211,
+   WebOwnMessageEvent |-> 1212,
+   WebMessagePort |-> 1213,
+   WebMessagePortPrototype |-> 1214,
+   WebOwnMessagePort |-> 1215,
+   WebMimeType |-> 1216,
+   WebMimeTypePrototype |-> 1217,
+   WebOwnMimeType |-> 1218,
+   WebMimeTypeArray |-> 1219,
+   WebMimeTypeArrayPrototype |-> 1220,
+   WebOwnMimeTypeArray |-> 1221,
+   WebMutationObserver |-> 1222,
+   WebMutationObserverPrototype |-> 1223,
+   WebOwnMutationObserver |-> 1224,
+   WebMutationRecord |-> 1225,
+   WebMutationRecordPrototype |-> 1226,
+   WebOwnMutationRecord |-> 1227,
+   WebNamedNodeMap |-> 1228,
+   WebNamedNodeMapPrototype |-> 1229,
+   WebOwnNamedNodeMap |-> 1230,
+   WebNavigateEvent |-> 1231,
+   WebNavigateEventPrototype |-> 1232,
+   WebOwnNavigateEvent |-> 1233,
+   WebNavigation |-> 1234,
+   WebNavigationPrototype |-> 1235,
+   WebOwnNavigation |-> 1236,
+   WebNavigationActivation |-> 1237,
+   WebNavigationActivationPrototype |-> 1238,
+   WebOwnNavigationActivation |-> 1239,
+   WebNavigationCurrentEntryChangeEvent |-> 1240,
+   WebNavigationCurrentEntryChangeEventPrototype |-> 1241,
+   WebOwnNavigationCurrentEntryChangeEvent |-> 1242,
+   WebNavigationDestination |-> 1243,
+   WebNavigationDestinationPrototype |-> 1244,
+   WebOwnNavigationDestination |-> 1245,
+   WebNavigationHistoryEntry |-> 1246,
+   WebNavigationHistoryEntryPrototype |-> 1247,
+   WebOwnNavigationHistoryEntry |-> 1248,
+   WebNavigationPrecommitController |-> 1249,
+   WebNavigationPrecommitControllerPrototype |-> 1250,
+   WebOwnNavigationPrecommitController |-> 1251,
+   WebNavigationPreloadManager |-> 1252,
+   WebNavigationPreloadManagerPrototype |-> 1253,
+   WebOwnNavigationPreloadManager |-> 1254,
+   WebNavigationTransition |-> 1255,
+   WebNavigationTransitionPrototype |-> 1256,
+   WebOwnNavigationTransition |-> 1257,
+   WebNavigator |-> 1258,
+   WebNavigatorPrototype |-> 1259,
+   WebOwnNavigator |-> 1260,
+   WebNavigatorLogin |-> 1261,
+   WebNavigatorLoginPrototype |-> 1262,
+   WebOwnNavigatorLogin |-> 1263,
+   WebNodeFilter |-> 1264,
+   WebNodeFilterPrototype |-> 1265,
+   WebOwnNodeFilter |-> 1266,
+   WebNodeIterator |-> 1267,
+   WebNodeIteratorPrototype |-> 1268,
+   WebOwnNodeIterator |-> 1269,
+   WebNodeList |-> 1270,
+   WebNodeListPrototype |-> 1271,
+   WebOwnNodeList |-> 1272,
+   WebNodeRange |-> 1273,
+   WebNodeRangePrototype |-> 1274,
+   WebOwnNodeRange |-> 1275,
+   WebNotRestoredReasonDetails |-> 1276,
+   WebNotRestoredReasonDetailsPrototype |-> 1277,
+   WebOwnNotRestoredReasonDetails |-> 1278,
+   WebNotRestoredReasons |-> 1279,
+   WebNotRestoredReasonsPrototype |-> 1280,
+   WebOwnNotRestoredReasons |-> 1281,
+   WebNotification |-> 1282,
+   WebNotificationPrototype |-> 1283,
+   WebOwnNotification |-> 1284,
+   WebOES_draw_buffers_indexed |-> 1285,
+   WebOES_draw_buffers_indexedPrototype |-> 1286,
+   WebOwnOES_draw_buffers_indexed |-> 1287,
+   WebOES_element_index_uint |-> 1288,
+   WebOES_element_index_uintPrototype |-> 1289,
+   WebOwnOES_element_index_uint |-> 1290,
+   WebOES_fbo_render_mipmap |-> 1291,
+   WebOES_fbo_render_mipmapPrototype |-> 1292,
+   WebOwnOES_fbo_render_mipmap |-> 1293,
+   WebOES_standard_derivatives |-> 1294,
+   WebOES_standard_derivativesPrototype |-> 1295,
+   WebOwnOES_standard_derivatives |-> 1296,
+   WebOES_texture_float |-> 1297,
+   WebOES_texture_floatPrototype |-> 1298,
+   WebOwnOES_texture_float |-> 1299,
+   WebOES_texture_float_linear |-> 1300,
+   WebOES_texture_float_linearPrototype |-> 1301,
+   WebOwnOES_texture_float_linear |-> 1302,
+   WebOES_texture_half_float |-> 1303,
+   WebOES_texture_half_floatPrototype |-> 1304,
+   WebOwnOES_texture_half_float |-> 1305,
+   WebOES_texture_half_float_linear |-> 1306,
+   WebOES_texture_half_float_linearPrototype |-> 1307,
+   WebOwnOES_texture_half_float_linear |-> 1308,
+   WebOES_vertex_array_object |-> 1309,
+   WebOES_vertex_array_objectPrototype |-> 1310,
+   WebOwnOES_vertex_array_object |-> 1311,
+   WebOVR_multiview2 |-> 1312,
+   WebOVR_multiview2Prototype |-> 1313,
+   WebOwnOVR_multiview2 |-> 1314,
+   WebOfflineAudioCompletionEvent |-> 1315,
+   WebOfflineAudioCompletionEventPrototype |-> 1316,
+   WebOwnOfflineAudioCompletionEvent |-> 1317,
+   WebOfflineAudioContext |-> 1318,
+   WebOfflineAudioContextPrototype |-> 1319,
+   WebOwnOfflineAudioContext |-> 1320,
+   WebOffscreenCanvas |-> 1321,
+   WebOffscreenCanvasPrototype |-> 1322,
+   WebOwnOffscreenCanvas |-> 1323,
+   WebOffscreenCanvasRenderingContext2D |-> 1324,
+   WebOffscreenCanvasRenderingContext2DPrototype |-> 1325,
+   WebOwnOffscreenCanvasRenderingContext2D |-> 1326,
+   WebOrigin |-> 1327,
+   WebOriginPrototype |-> 1328,
+   WebOwnOrigin |-> 1329,
+   WebOscillatorNode |-> 1330,
+   WebOscillatorNodePrototype |-> 1331,
+   WebOwnOscillatorNode |-> 1332,
+   WebOverconstrainedError |-> 1333,
+   WebOverconstrainedErrorPrototype |-> 1334,
+   WebOwnOverconstrainedError |-> 1335,
+   WebPageRevealEvent |-> 1336,
+   WebPageRevealEventPrototype |-> 1337,
+   WebOwnPageRevealEvent |-> 1338,
+   WebPageSwapEvent |-> 1339,
+   WebPageSwapEventPrototype |-> 1340,
+   WebOwnPageSwapEvent |-> 1341,
+   WebPageTransitionEvent |-> 1342,
+   WebPageTransitionEventPrototype |-> 1343,
+   WebOwnPageTransitionEvent |-> 1344,
+   WebPannerNode |-> 1345,
+   WebPannerNodePrototype |-> 1346,
+   WebOwnPannerNode |-> 1347,
+   WebPath2D |-> 1348,
+   WebPath2DPrototype |-> 1349,
+   WebOwnPath2D |-> 1350,
+   WebPaymentRequestUpdateEvent |-> 1351,
+   WebPaymentRequestUpdateEventPrototype |-> 1352,
+   WebOwnPaymentRequestUpdateEvent |-> 1353,
+   WebPaymentMethodChangeEvent |-> 1354,
+   WebPaymentMethodChangeEventPrototype |-> 1355,
+   WebOwnPaymentMethodChangeEvent |-> 1356,
+   WebPaymentRequest |-> 1357,
+   WebPaymentRequestPrototype |-> 1358,
+   WebOwnPaymentRequest |-> 1359,
+   WebPaymentResponse |-> 1360,
+   WebPaymentResponsePrototype |-> 1361,
+   WebOwnPaymentResponse |-> 1362,
+   WebPerformance |-> 1363,
+   WebPerformancePrototype |-> 1364,
+   WebOwnPerformance |-> 1365,
+   WebPerformanceEventTiming |-> 1366,
+   WebPerformanceEventTimingPrototype |-> 1367,
+   WebOwnPerformanceEventTiming |-> 1368,
+   WebPerformanceMark |-> 1369,
+   WebPerformanceMarkPrototype |-> 1370,
+   WebOwnPerformanceMark |-> 1371,
+   WebPerformanceMeasure |-> 1372,
+   WebPerformanceMeasurePrototype |-> 1373,
+   WebOwnPerformanceMeasure |-> 1374,
+   WebPerformanceNavigation |-> 1375,
+   WebPerformanceNavigationPrototype |-> 1376,
+   WebOwnPerformanceNavigation |-> 1377,
+   WebPerformanceResourceTiming |-> 1378,
+   WebPerformanceResourceTimingPrototype |-> 1379,
+   WebOwnPerformanceResourceTiming |-> 1380,
+   WebPerformanceNavigationTiming |-> 1381,
+   WebPerformanceNavigationTimingPrototype |-> 1382,
+   WebOwnPerformanceNavigationTiming |-> 1383,
+   WebPerformanceObserver |-> 1384,
+   WebPerformanceObserverPrototype |-> 1385,
+   WebOwnPerformanceObserver |-> 1386,
+   WebPerformanceObserverEntryList |-> 1387,
+   WebPerformanceObserverEntryListPrototype |-> 1388,
+   WebOwnPerformanceObserverEntryList |-> 1389,
+   WebPerformancePaintTiming |-> 1390,
+   WebPerformancePaintTimingPrototype |-> 1391,
+   WebOwnPerformancePaintTiming |-> 1392,
+   WebPerformanceServerTiming |-> 1393,
+   WebPerformanceServerTimingPrototype |-> 1394,
+   WebOwnPerformanceServerTiming |-> 1395,
+   WebPerformanceTiming |-> 1396,
+   WebPerformanceTimingPrototype |-> 1397,
+   WebOwnPerformanceTiming |-> 1398,
+   WebPeriodicWave |-> 1399,
+   WebPeriodicWavePrototype |-> 1400,
+   WebOwnPeriodicWave |-> 1401,
+   WebPermissionStatus |-> 1402,
+   WebPermissionStatusPrototype |-> 1403,
+   WebOwnPermissionStatus |-> 1404,
+   WebPermissions |-> 1405,
+   WebPermissionsPrototype |-> 1406,
+   WebOwnPermissions |-> 1407,
+   WebPictureInPictureEvent |-> 1408,
+   WebPictureInPictureEventPrototype |-> 1409,
+   WebOwnPictureInPictureEvent |-> 1410,
+   WebPictureInPictureWindow |-> 1411,
+   WebPictureInPictureWindowPrototype |-> 1412,
+   WebOwnPictureInPictureWindow |-> 1413,
+   WebPlugin |-> 1414,
+   WebPluginPrototype |-> 1415,
+   WebOwnPlugin |-> 1416,
+   WebPluginArray |-> 1417,
+   WebPluginArrayPrototype |-> 1418,
+   WebOwnPluginArray |-> 1419,
+   WebPointerEvent |-> 1420,
+   WebPointerEventPrototype |-> 1421,
+   WebOwnPointerEvent |-> 1422,
+   WebPopStateEvent |-> 1423,
+   WebPopStateEventPrototype |-> 1424,
+   WebOwnPopStateEvent |-> 1425,
+   WebProcessingInstruction |-> 1426,
+   WebProcessingInstructionPrototype |-> 1427,
+   WebOwnProcessingInstruction |-> 1428,
+   WebProgressEvent |-> 1429,
+   WebProgressEventPrototype |-> 1430,
+   WebOwnProgressEvent |-> 1431,
+   WebPromiseRejectionEvent |-> 1432,
+   WebPromiseRejectionEventPrototype |-> 1433,
+   WebOwnPromiseRejectionEvent |-> 1434,
+   WebPublicKeyCredential |-> 1435,
+   WebPublicKeyCredentialPrototype |-> 1436,
+   WebOwnPublicKeyCredential |-> 1437,
+   WebPushManager |-> 1438,
+   WebPushManagerPrototype |-> 1439,
+   WebOwnPushManager |-> 1440,
+   WebPushSubscription |-> 1441,
+   WebPushSubscriptionPrototype |-> 1442,
+   WebOwnPushSubscription |-> 1443,
+   WebPushSubscriptionOptions |-> 1444,
+   WebPushSubscriptionOptionsPrototype |-> 1445,
+   WebOwnPushSubscriptionOptions |-> 1446,
+   WebQuotaExceededError |-> 1447,
+   WebQuotaExceededErrorPrototype |-> 1448,
+   WebOwnQuotaExceededError |-> 1449,
+   WebRTCCertificate |-> 1450,
+   WebRTCCertificatePrototype |-> 1451,
+   WebOwnRTCCertificate |-> 1452,
+   WebRTCDTMFSender |-> 1453,
+   WebRTCDTMFSenderPrototype |-> 1454,
+   WebOwnRTCDTMFSender |-> 1455,
+   WebRTCDTMFToneChangeEvent |-> 1456,
+   WebRTCDTMFToneChangeEventPrototype |-> 1457,
+   WebOwnRTCDTMFToneChangeEvent |-> 1458,
+   WebRTCDataChannel |-> 1459,
+   WebRTCDataChannelPrototype |-> 1460,
+   WebOwnRTCDataChannel |-> 1461,
+   WebRTCDataChannelEvent |-> 1462,
+   WebRTCDataChannelEventPrototype |-> 1463,
+   WebOwnRTCDataChannelEvent |-> 1464,
+   WebRTCDtlsTransport |-> 1465,
+   WebRTCDtlsTransportPrototype |-> 1466,
+   WebOwnRTCDtlsTransport |-> 1467,
+   WebRTCEncodedAudioFrame |-> 1468,
+   WebRTCEncodedAudioFramePrototype |-> 1469,
+   WebOwnRTCEncodedAudioFrame |-> 1470,
+   WebRTCEncodedVideoFrame |-> 1471,
+   WebRTCEncodedVideoFramePrototype |-> 1472,
+   WebOwnRTCEncodedVideoFrame |-> 1473,
+   WebRTCError |-> 1474,
+   WebRTCErrorPrototype |-> 1475,
+   WebOwnRTCError |-> 1476,
+   WebRTCErrorEvent |-> 1477,
+   WebRTCErrorEventPrototype |-> 1478,
+   WebOwnRTCErrorEvent |-> 1479,
+   WebRTCIceCandidate |-> 1480,
+   WebRTCIceCandidatePrototype |-> 1481,
+   WebOwnRTCIceCandidate |-> 1482,
+   WebRTCIceCandidatePair |-> 1483,
+   WebRTCIceCandidatePairPrototype |-> 1484,
+   WebOwnRTCIceCandidatePair |-> 1485,
+   WebRTCIceTransport |-> 1486,
+   WebRTCIceTransportPrototype |-> 1487,
+   WebOwnRTCIceTransport |-> 1488,
+   WebRTCPeerConnection |-> 1489,
+   WebRTCPeerConnectionPrototype |-> 1490,
+   WebOwnRTCPeerConnection |-> 1491,
+   WebRTCPeerConnectionIceErrorEvent |-> 1492,
+   WebRTCPeerConnectionIceErrorEventPrototype |-> 1493,
+   WebOwnRTCPeerConnectionIceErrorEvent |-> 1494,
+   WebRTCPeerConnectionIceEvent |-> 1495,
+   WebRTCPeerConnectionIceEventPrototype |-> 1496,
+   WebOwnRTCPeerConnectionIceEvent |-> 1497,
+   WebRTCRtpReceiver |-> 1498,
+   WebRTCRtpReceiverPrototype |-> 1499,
+   WebOwnRTCRtpReceiver |-> 1500,
+   WebRTCRtpScriptTransform |-> 1501,
+   WebRTCRtpScriptTransformPrototype |-> 1502,
+   WebOwnRTCRtpScriptTransform |-> 1503,
+   WebRTCRtpSender |-> 1504,
+   WebRTCRtpSenderPrototype |-> 1505,
+   WebOwnRTCRtpSender |-> 1506,
+   WebRTCRtpTransceiver |-> 1507,
+   WebRTCRtpTransceiverPrototype |-> 1508,
+   WebOwnRTCRtpTransceiver |-> 1509,
+   WebRTCSctpTransport |-> 1510,
+   WebRTCSctpTransportPrototype |-> 1511,
+   WebOwnRTCSctpTransport |-> 1512,
+   WebRTCSessionDescription |-> 1513,
+   WebRTCSessionDescriptionPrototype |-> 1514,
+   WebOwnRTCSessionDescription |-> 1515,
+   WebRTCStatsReport |-> 1516,
+   WebRTCStatsReportPrototype |-> 1517,
+   WebOwnRTCStatsReport |-> 1518,
+   WebRTCTrackEvent |-> 1519,
+   WebRTCTrackEventPrototype |-> 1520,
+   WebOwnRTCTrackEvent |-> 1521,
+   WebRadioNodeList |-> 1522,
+   WebRadioNodeListPrototype |-> 1523,
+   WebOwnRadioNodeList |-> 1524,
+   WebRange |-> 1525,
+   WebRangePrototype |-> 1526,
+   WebOwnRange |-> 1527,
+   WebReadableByteStreamController |-> 1528,
+   WebReadableByteStreamControllerPrototype |-> 1529,
+   WebOwnReadableByteStreamController |-> 1530,
+   WebReadableStream |-> 1531,
+   WebReadableStreamPrototype |-> 1532,
+   WebOwnReadableStream |-> 1533,
+   WebReadableStreamBYOBReader |-> 1534,
+   WebReadableStreamBYOBReaderPrototype |-> 1535,
+   WebOwnReadableStreamBYOBReader |-> 1536,
+   WebReadableStreamBYOBRequest |-> 1537,
+   WebReadableStreamBYOBRequestPrototype |-> 1538,
+   WebOwnReadableStreamBYOBRequest |-> 1539,
+   WebReadableStreamDefaultController |-> 1540,
+   WebReadableStreamDefaultControllerPrototype |-> 1541,
+   WebOwnReadableStreamDefaultController |-> 1542,
+   WebReadableStreamDefaultReader |-> 1543,
+   WebReadableStreamDefaultReaderPrototype |-> 1544,
+   WebOwnReadableStreamDefaultReader |-> 1545,
+   WebRemotePlayback |-> 1546,
+   WebRemotePlaybackPrototype |-> 1547,
+   WebOwnRemotePlayback |-> 1548,
+   WebReportingObserver |-> 1549,
+   WebReportingObserverPrototype |-> 1550,
+   WebOwnReportingObserver |-> 1551,
+   WebRequest |-> 1552,
+   WebRequestPrototype |-> 1553,
+   WebOwnRequest |-> 1554,
+   WebResizeObserver |-> 1555,
+   WebResizeObserverPrototype |-> 1556,
+   WebOwnResizeObserver |-> 1557,
+   WebResizeObserverEntry |-> 1558,
+   WebResizeObserverEntryPrototype |-> 1559,
+   WebOwnResizeObserverEntry |-> 1560,
+   WebResizeObserverSize |-> 1561,
+   WebResizeObserverSizePrototype |-> 1562,
+   WebOwnResizeObserverSize |-> 1563,
+   WebResponse |-> 1564,
+   WebResponsePrototype |-> 1565,
+   WebOwnResponse |-> 1566,
+   WebSVGElement |-> 1567,
+   WebSVGElementPrototype |-> 1568,
+   WebOwnSVGElement |-> 1569,
+   WebSVGGraphicsElement |-> 1570,
+   WebSVGGraphicsElementPrototype |-> 1571,
+   WebOwnSVGGraphicsElement |-> 1572,
+   WebSVGAElement |-> 1573,
+   WebSVGAElementPrototype |-> 1574,
+   WebOwnSVGAElement |-> 1575,
+   WebSVGAngle |-> 1576,
+   WebSVGAnglePrototype |-> 1577,
+   WebOwnSVGAngle |-> 1578,
+   WebSVGAnimationElement |-> 1579,
+   WebSVGAnimationElementPrototype |-> 1580,
+   WebOwnSVGAnimationElement |-> 1581,
+   WebSVGAnimateElement |-> 1582,
+   WebSVGAnimateElementPrototype |-> 1583,
+   WebOwnSVGAnimateElement |-> 1584,
+   WebSVGAnimateMotionElement |-> 1585,
+   WebSVGAnimateMotionElementPrototype |-> 1586,
+   WebOwnSVGAnimateMotionElement |-> 1587,
+   WebSVGAnimateTransformElement |-> 1588,
+   WebSVGAnimateTransformElementPrototype |-> 1589,
+   WebOwnSVGAnimateTransformElement |-> 1590,
+   WebSVGAnimatedAngle |-> 1591,
+   WebSVGAnimatedAnglePrototype |-> 1592,
+   WebOwnSVGAnimatedAngle |-> 1593,
+   WebSVGAnimatedBoolean |-> 1594,
+   WebSVGAnimatedBooleanPrototype |-> 1595,
+   WebOwnSVGAnimatedBoolean |-> 1596,
+   WebSVGAnimatedEnumeration |-> 1597,
+   WebSVGAnimatedEnumerationPrototype |-> 1598,
+   WebOwnSVGAnimatedEnumeration |-> 1599,
+   WebSVGAnimatedInteger |-> 1600,
+   WebSVGAnimatedIntegerPrototype |-> 1601,
+   WebOwnSVGAnimatedInteger |-> 1602,
+   WebSVGAnimatedLength |-> 1603,
+   WebSVGAnimatedLengthPrototype |-> 1604,
+   WebOwnSVGAnimatedLength |-> 1605,
+   WebSVGAnimatedLengthList |-> 1606,
+   WebSVGAnimatedLengthListPrototype |-> 1607,
+   WebOwnSVGAnimatedLengthList |-> 1608,
+   WebSVGAnimatedNumber |-> 1609,
+   WebSVGAnimatedNumberPrototype |-> 1610,
+   WebOwnSVGAnimatedNumber |-> 1611,
+   WebSVGAnimatedNumberList |-> 1612,
+   WebSVGAnimatedNumberListPrototype |-> 1613,
+   WebOwnSVGAnimatedNumberList |-> 1614,
+   WebSVGAnimatedPreserveAspectRatio |-> 1615,
+   WebSVGAnimatedPreserveAspectRatioPrototype |-> 1616,
+   WebOwnSVGAnimatedPreserveAspectRatio |-> 1617,
+   WebSVGAnimatedRect |-> 1618,
+   WebSVGAnimatedRectPrototype |-> 1619,
+   WebOwnSVGAnimatedRect |-> 1620,
+   WebSVGAnimatedString |-> 1621,
+   WebSVGAnimatedStringPrototype |-> 1622,
+   WebOwnSVGAnimatedString |-> 1623,
+   WebSVGAnimatedTransformList |-> 1624,
+   WebSVGAnimatedTransformListPrototype |-> 1625,
+   WebOwnSVGAnimatedTransformList |-> 1626,
+   WebSVGGeometryElement |-> 1627,
+   WebSVGGeometryElementPrototype |-> 1628,
+   WebOwnSVGGeometryElement |-> 1629,
+   WebSVGCircleElement |-> 1630,
+   WebSVGCircleElementPrototype |-> 1631,
+   WebOwnSVGCircleElement |-> 1632,
+   WebSVGClipPathElement |-> 1633,
+   WebSVGClipPathElementPrototype |-> 1634,
+   WebOwnSVGClipPathElement |-> 1635,
+   WebSVGComponentTransferFunctionElement |-> 1636,
+   WebSVGComponentTransferFunctionElementPrototype |-> 1637,
+   WebOwnSVGComponentTransferFunctionElement |-> 1638,
+   WebSVGDefsElement |-> 1639,
+   WebSVGDefsElementPrototype |-> 1640,
+   WebOwnSVGDefsElement |-> 1641,
+   WebSVGDescElement |-> 1642,
+   WebSVGDescElementPrototype |-> 1643,
+   WebOwnSVGDescElement |-> 1644,
+   WebSVGEllipseElement |-> 1645,
+   WebSVGEllipseElementPrototype |-> 1646,
+   WebOwnSVGEllipseElement |-> 1647,
+   WebSVGFEBlendElement |-> 1648,
+   WebSVGFEBlendElementPrototype |-> 1649,
+   WebOwnSVGFEBlendElement |-> 1650,
+   WebSVGFEColorMatrixElement |-> 1651,
+   WebSVGFEColorMatrixElementPrototype |-> 1652,
+   WebOwnSVGFEColorMatrixElement |-> 1653,
+   WebSVGFEComponentTransferElement |-> 1654,
+   WebSVGFEComponentTransferElementPrototype |-> 1655,
+   WebOwnSVGFEComponentTransferElement |-> 1656,
+   WebSVGFECompositeElement |-> 1657,
+   WebSVGFECompositeElementPrototype |-> 1658,
+   WebOwnSVGFECompositeElement |-> 1659,
+   WebSVGFEConvolveMatrixElement |-> 1660,
+   WebSVGFEConvolveMatrixElementPrototype |-> 1661,
+   WebOwnSVGFEConvolveMatrixElement |-> 1662,
+   WebSVGFEDiffuseLightingElement |-> 1663,
+   WebSVGFEDiffuseLightingElementPrototype |-> 1664,
+   WebOwnSVGFEDiffuseLightingElement |-> 1665,
+   WebSVGFEDisplacementMapElement |-> 1666,
+   WebSVGFEDisplacementMapElementPrototype |-> 1667,
+   WebOwnSVGFEDisplacementMapElement |-> 1668,
+   WebSVGFEDistantLightElement |-> 1669,
+   WebSVGFEDistantLightElementPrototype |-> 1670,
+   WebOwnSVGFEDistantLightElement |-> 1671,
+   WebSVGFEDropShadowElement |-> 1672,
+   WebSVGFEDropShadowElementPrototype |-> 1673,
+   WebOwnSVGFEDropShadowElement |-> 1674,
+   WebSVGFEFloodElement |-> 1675,
+   WebSVGFEFloodElementPrototype |-> 1676,
+   WebOwnSVGFEFloodElement |-> 1677,
+   WebSVGFEFuncAElement |-> 1678,
+   WebSVGFEFuncAElementPrototype |-> 1679,
+   WebOwnSVGFEFuncAElement |-> 1680,
+   WebSVGFEFuncBElement |-> 1681,
+   WebSVGFEFuncBElementPrototype |-> 1682,
+   WebOwnSVGFEFuncBElement |-> 1683,
+   WebSVGFEFuncGElement |-> 1684,
+   WebSVGFEFuncGElementPrototype |-> 1685,
+   WebOwnSVGFEFuncGElement |-> 1686,
+   WebSVGFEFuncRElement |-> 1687,
+   WebSVGFEFuncRElementPrototype |-> 1688,
+   WebOwnSVGFEFuncRElement |-> 1689,
+   WebSVGFEGaussianBlurElement |-> 1690,
+   WebSVGFEGaussianBlurElementPrototype |-> 1691,
+   WebOwnSVGFEGaussianBlurElement |-> 1692,
+   WebSVGFEImageElement |-> 1693,
+   WebSVGFEImageElementPrototype |-> 1694,
+   WebOwnSVGFEImageElement |-> 1695,
+   WebSVGFEMergeElement |-> 1696,
+   WebSVGFEMergeElementPrototype |-> 1697,
+   WebOwnSVGFEMergeElement |-> 1698,
+   WebSVGFEMergeNodeElement |-> 1699,
+   WebSVGFEMergeNodeElementPrototype |-> 1700,
+   WebOwnSVGFEMergeNodeElement |-> 1701,
+   WebSVGFEMorphologyElement |-> 1702,
+   WebSVGFEMorphologyElementPrototype |-> 1703,
+   WebOwnSVGFEMorphologyElement |-> 1704,
+   WebSVGFEOffsetElement |-> 1705,
+   WebSVGFEOffsetElementPrototype |-> 1706,
+   WebOwnSVGFEOffsetElement |-> 1707,
+   WebSVGFEPointLightElement |-> 1708,
+   WebSVGFEPointLightElementPrototype |-> 1709,
+   WebOwnSVGFEPointLightElement |-> 1710,
+   WebSVGFESpecularLightingElement |-> 1711,
+   WebSVGFESpecularLightingElementPrototype |-> 1712,
+   WebOwnSVGFESpecularLightingElement |-> 1713,
+   WebSVGFESpotLightElement |-> 1714,
+   WebSVGFESpotLightElementPrototype |-> 1715,
+   WebOwnSVGFESpotLightElement |-> 1716,
+   WebSVGFETileElement |-> 1717,
+   WebSVGFETileElementPrototype |-> 1718,
+   WebOwnSVGFETileElement |-> 1719,
+   WebSVGFETurbulenceElement |-> 1720,
+   WebSVGFETurbulenceElementPrototype |-> 1721,
+   WebOwnSVGFETurbulenceElement |-> 1722,
+   WebSVGFilterElement |-> 1723,
+   WebSVGFilterElementPrototype |-> 1724,
+   WebOwnSVGFilterElement |-> 1725,
+   WebSVGForeignObjectElement |-> 1726,
+   WebSVGForeignObjectElementPrototype |-> 1727,
+   WebOwnSVGForeignObjectElement |-> 1728,
+   WebSVGGElement |-> 1729,
+   WebSVGGElementPrototype |-> 1730,
+   WebOwnSVGGElement |-> 1731,
+   WebSVGGradientElement |-> 1732,
+   WebSVGGradientElementPrototype |-> 1733,
+   WebOwnSVGGradientElement |-> 1734,
+   WebSVGImageElement |-> 1735,
+   WebSVGImageElementPrototype |-> 1736,
+   WebOwnSVGImageElement |-> 1737,
+   WebSVGLength |-> 1738,
+   WebSVGLengthPrototype |-> 1739,
+   WebOwnSVGLength |-> 1740,
+   WebSVGLengthList |-> 1741,
+   WebSVGLengthListPrototype |-> 1742,
+   WebOwnSVGLengthList |-> 1743,
+   WebSVGLineElement |-> 1744,
+   WebSVGLineElementPrototype |-> 1745,
+   WebOwnSVGLineElement |-> 1746,
+   WebSVGLinearGradientElement |-> 1747,
+   WebSVGLinearGradientElementPrototype |-> 1748,
+   WebOwnSVGLinearGradientElement |-> 1749,
+   WebSVGMPathElement |-> 1750,
+   WebSVGMPathElementPrototype |-> 1751,
+   WebOwnSVGMPathElement |-> 1752,
+   WebSVGMarkerElement |-> 1753,
+   WebSVGMarkerElementPrototype |-> 1754,
+   WebOwnSVGMarkerElement |-> 1755,
+   WebSVGMaskElement |-> 1756,
+   WebSVGMaskElementPrototype |-> 1757,
+   WebOwnSVGMaskElement |-> 1758,
+   WebSVGMetadataElement |-> 1759,
+   WebSVGMetadataElementPrototype |-> 1760,
+   WebOwnSVGMetadataElement |-> 1761,
+   WebSVGNumber |-> 1762,
+   WebSVGNumberPrototype |-> 1763,
+   WebOwnSVGNumber |-> 1764,
+   WebSVGNumberList |-> 1765,
+   WebSVGNumberListPrototype |-> 1766,
+   WebOwnSVGNumberList |-> 1767,
+   WebSVGPathElement |-> 1768,
+   WebSVGPathElementPrototype |-> 1769,
+   WebOwnSVGPathElement |-> 1770,
+   WebSVGPatternElement |-> 1771,
+   WebSVGPatternElementPrototype |-> 1772,
+   WebOwnSVGPatternElement |-> 1773,
+   WebSVGPointList |-> 1774,
+   WebSVGPointListPrototype |-> 1775,
+   WebOwnSVGPointList |-> 1776,
+   WebSVGPolygonElement |-> 1777,
+   WebSVGPolygonElementPrototype |-> 1778,
+   WebOwnSVGPolygonElement |-> 1779,
+   WebSVGPolylineElement |-> 1780,
+   WebSVGPolylineElementPrototype |-> 1781,
+   WebOwnSVGPolylineElement |-> 1782,
+   WebSVGPreserveAspectRatio |-> 1783,
+   WebSVGPreserveAspectRatioPrototype |-> 1784,
+   WebOwnSVGPreserveAspectRatio |-> 1785,
+   WebSVGRadialGradientElement |-> 1786,
+   WebSVGRadialGradientElementPrototype |-> 1787,
+   WebOwnSVGRadialGradientElement |-> 1788,
+   WebSVGRectElement |-> 1789,
+   WebSVGRectElementPrototype |-> 1790,
+   WebOwnSVGRectElement |-> 1791,
+   WebSVGSVGElement |-> 1792,
+   WebSVGSVGElementPrototype |-> 1793,
+   WebOwnSVGSVGElement |-> 1794,
+   WebSVGScriptElement |-> 1795,
+   WebSVGScriptElementPrototype |-> 1796,
+   WebOwnSVGScriptElement |-> 1797,
+   WebSVGSetElement |-> 1798,
+   WebSVGSetElementPrototype |-> 1799,
+   WebOwnSVGSetElement |-> 1800,
+   WebSVGStopElement |-> 1801,
+   WebSVGStopElementPrototype |-> 1802,
+   WebOwnSVGStopElement |-> 1803,
+   WebSVGStringList |-> 1804,
+   WebSVGStringListPrototype |-> 1805,
+   WebOwnSVGStringList |-> 1806,
+   WebSVGStyleElement |-> 1807,
+   WebSVGStyleElementPrototype |-> 1808,
+   WebOwnSVGStyleElement |-> 1809,
+   WebSVGSwitchElement |-> 1810,
+   WebSVGSwitchElementPrototype |-> 1811,
+   WebOwnSVGSwitchElement |-> 1812,
+   WebSVGSymbolElement |-> 1813,
+   WebSVGSymbolElementPrototype |-> 1814,
+   WebOwnSVGSymbolElement |-> 1815,
+   WebSVGTextContentElement |-> 1816,
+   WebSVGTextContentElementPrototype |-> 1817,
+   WebOwnSVGTextContentElement |-> 1818,
+   WebSVGTextPositioningElement |-> 1819,
+   WebSVGTextPositioningElementPrototype |-> 1820,
+   WebOwnSVGTextPositioningElement |-> 1821,
+   WebSVGTSpanElement |-> 1822,
+   WebSVGTSpanElementPrototype |-> 1823,
+   WebOwnSVGTSpanElement |-> 1824,
+   WebSVGTextElement |-> 1825,
+   WebSVGTextElementPrototype |-> 1826,
+   WebOwnSVGTextElement |-> 1827,
+   WebSVGTextPathElement |-> 1828,
+   WebSVGTextPathElementPrototype |-> 1829,
+   WebOwnSVGTextPathElement |-> 1830,
+   WebSVGTitleElement |-> 1831,
+   WebSVGTitleElementPrototype |-> 1832,
+   WebOwnSVGTitleElement |-> 1833,
+   WebSVGTransform |-> 1834,
+   WebSVGTransformPrototype |-> 1835,
+   WebOwnSVGTransform |-> 1836,
+   WebSVGTransformList |-> 1837,
+   WebSVGTransformListPrototype |-> 1838,
+   WebOwnSVGTransformList |-> 1839,
+   WebSVGUnitTypes |-> 1840,
+   WebSVGUnitTypesPrototype |-> 1841,
+   WebOwnSVGUnitTypes |-> 1842,
+   WebSVGUseElement |-> 1843,
+   WebSVGUseElementPrototype |-> 1844,
+   WebOwnSVGUseElement |-> 1845,
+   WebSVGViewElement |-> 1846,
+   WebSVGViewElementPrototype |-> 1847,
+   WebOwnSVGViewElement |-> 1848,
+   WebSanitizer |-> 1849,
+   WebSanitizerPrototype |-> 1850,
+   WebOwnSanitizer |-> 1851,
+   WebScheduler |-> 1852,
+   WebSchedulerPrototype |-> 1853,
+   WebOwnScheduler |-> 1854,
+   WebScreen |-> 1855,
+   WebScreenPrototype |-> 1856,
+   WebOwnScreen |-> 1857,
+   WebScreenOrientation |-> 1858,
+   WebScreenOrientationPrototype |-> 1859,
+   WebOwnScreenOrientation |-> 1860,
+   WebScriptProcessorNode |-> 1861,
+   WebScriptProcessorNodePrototype |-> 1862,
+   WebOwnScriptProcessorNode |-> 1863,
+   WebScrollTimeline |-> 1864,
+   WebScrollTimelinePrototype |-> 1865,
+   WebOwnScrollTimeline |-> 1866,
+   WebSecurityPolicyViolationEvent |-> 1867,
+   WebSecurityPolicyViolationEventPrototype |-> 1868,
+   WebOwnSecurityPolicyViolationEvent |-> 1869,
+   WebSelection |-> 1870,
+   WebSelectionPrototype |-> 1871,
+   WebOwnSelection |-> 1872,
+   WebServiceWorker |-> 1873,
+   WebServiceWorkerPrototype |-> 1874,
+   WebOwnServiceWorker |-> 1875,
+   WebServiceWorkerContainer |-> 1876,
+   WebServiceWorkerContainerPrototype |-> 1877,
+   WebOwnServiceWorkerContainer |-> 1878,
+   WebServiceWorkerRegistration |-> 1879,
+   WebServiceWorkerRegistrationPrototype |-> 1880,
+   WebOwnServiceWorkerRegistration |-> 1881,
+   WebShadowRoot |-> 1882,
+   WebShadowRootPrototype |-> 1883,
+   WebOwnShadowRoot |-> 1884,
+   WebSharedWorker |-> 1885,
+   WebSharedWorkerPrototype |-> 1886,
+   WebOwnSharedWorker |-> 1887,
+   WebSourceBuffer |-> 1888,
+   WebSourceBufferPrototype |-> 1889,
+   WebOwnSourceBuffer |-> 1890,
+   WebSourceBufferList |-> 1891,
+   WebSourceBufferListPrototype |-> 1892,
+   WebOwnSourceBufferList |-> 1893,
+   WebSpeechRecognitionAlternative |-> 1894,
+   WebSpeechRecognitionAlternativePrototype |-> 1895,
+   WebOwnSpeechRecognitionAlternative |-> 1896,
+   WebSpeechRecognitionErrorEvent |-> 1897,
+   WebSpeechRecognitionErrorEventPrototype |-> 1898,
+   WebOwnSpeechRecognitionErrorEvent |-> 1899,
+   WebSpeechRecognitionEvent |-> 1900,
+   WebSpeechRecognitionEventPrototype |-> 1901,
+   WebOwnSpeechRecognitionEvent |-> 1902,
+   WebSpeechRecognitionResult |-> 1903,
+   WebSpeechRecognitionResultPrototype |-> 1904,
+   WebOwnSpeechRecognitionResult |-> 1905,
+   WebSpeechRecognitionResultList |-> 1906,
+   WebSpeechRecognitionResultListPrototype |-> 1907,
+   WebOwnSpeechRecognitionResultList |-> 1908,
+   WebSpeechSynthesis |-> 1909,
+   WebSpeechSynthesisPrototype |-> 1910,
+   WebOwnSpeechSynthesis |-> 1911,
+   WebSpeechSynthesisEvent |-> 1912,
+   WebSpeechSynthesisEventPrototype |-> 1913,
+   WebOwnSpeechSynthesisEvent |-> 1914,
+   WebSpeechSynthesisErrorEvent |-> 1915,
+   WebSpeechSynthesisErrorEventPrototype |-> 1916,
+   WebOwnSpeechSynthesisErrorEvent |-> 1917,
+   WebSpeechSynthesisUtterance |-> 1918,
+   WebSpeechSynthesisUtterancePrototype |-> 1919,
+   WebOwnSpeechSynthesisUtterance |-> 1920,
+   WebSpeechSynthesisVoice |-> 1921,
+   WebSpeechSynthesisVoicePrototype |-> 1922,
+   WebOwnSpeechSynthesisVoice |-> 1923,
+   WebStaticRange |-> 1924,
+   WebStaticRangePrototype |-> 1925,
+   WebOwnStaticRange |-> 1926,
+   WebStereoPannerNode |-> 1927,
+   WebStereoPannerNodePrototype |-> 1928,
+   WebOwnStereoPannerNode |-> 1929,
+   WebStorage |-> 1930,
+   WebStoragePrototype |-> 1931,
+   WebOwnStorage |-> 1932,
+   WebStorageEvent |-> 1933,
+   WebStorageEventPrototype |-> 1934,
+   WebOwnStorageEvent |-> 1935,
+   WebStorageManager |-> 1936,
+   WebStorageManagerPrototype |-> 1937,
+   WebOwnStorageManager |-> 1938,
+   WebStylePropertyMapReadOnly |-> 1939,
+   WebStylePropertyMapReadOnlyPrototype |-> 1940,
+   WebOwnStylePropertyMapReadOnly |-> 1941,
+   WebStylePropertyMap |-> 1942,
+   WebStylePropertyMapPrototype |-> 1943,
+   WebOwnStylePropertyMap |-> 1944,
+   WebStyleSheetList |-> 1945,
+   WebStyleSheetListPrototype |-> 1946,
+   WebOwnStyleSheetList |-> 1947,
+   WebSubmitEvent |-> 1948,
+   WebSubmitEventPrototype |-> 1949,
+   WebOwnSubmitEvent |-> 1950,
+   WebSubtleCrypto |-> 1951,
+   WebSubtleCryptoPrototype |-> 1952,
+   WebOwnSubtleCrypto |-> 1953,
+   WebTaskController |-> 1954,
+   WebTaskControllerPrototype |-> 1955,
+   WebOwnTaskController |-> 1956,
+   WebTaskPriorityChangeEvent |-> 1957,
+   WebTaskPriorityChangeEventPrototype |-> 1958,
+   WebOwnTaskPriorityChangeEvent |-> 1959,
+   WebTaskSignal |-> 1960,
+   WebTaskSignalPrototype |-> 1961,
+   WebOwnTaskSignal |-> 1962,
+   WebTextDecoder |-> 1963,
+   WebTextDecoderPrototype |-> 1964,
+   WebOwnTextDecoder |-> 1965,
+   WebTextDecoderStream |-> 1966,
+   WebTextDecoderStreamPrototype |-> 1967,
+   WebOwnTextDecoderStream |-> 1968,
+   WebTextEncoder |-> 1969,
+   WebTextEncoderPrototype |-> 1970,
+   WebOwnTextEncoder |-> 1971,
+   WebTextEncoderStream |-> 1972,
+   WebTextEncoderStreamPrototype |-> 1973,
+   WebOwnTextEncoderStream |-> 1974,
+   WebTextEvent |-> 1975,
+   WebTextEventPrototype |-> 1976,
+   WebOwnTextEvent |-> 1977,
+   WebTextMetrics |-> 1978,
+   WebTextMetricsPrototype |-> 1979,
+   WebOwnTextMetrics |-> 1980,
+   WebTextTrack |-> 1981,
+   WebTextTrackPrototype |-> 1982,
+   WebOwnTextTrack |-> 1983,
+   WebTextTrackCue |-> 1984,
+   WebTextTrackCuePrototype |-> 1985,
+   WebOwnTextTrackCue |-> 1986,
+   WebTextTrackCueList |-> 1987,
+   WebTextTrackCueListPrototype |-> 1988,
+   WebOwnTextTrackCueList |-> 1989,
+   WebTextTrackList |-> 1990,
+   WebTextTrackListPrototype |-> 1991,
+   WebOwnTextTrackList |-> 1992,
+   WebTimeRanges |-> 1993,
+   WebTimeRangesPrototype |-> 1994,
+   WebOwnTimeRanges |-> 1995,
+   WebToggleEvent |-> 1996,
+   WebToggleEventPrototype |-> 1997,
+   WebOwnToggleEvent |-> 1998,
+   WebTouch |-> 1999,
+   WebTouchPrototype |-> 2000,
+   WebOwnTouch |-> 2001,
+   WebTouchEvent |-> 2002,
+   WebTouchEventPrototype |-> 2003,
+   WebOwnTouchEvent |-> 2004,
+   WebTouchList |-> 2005,
+   WebTouchListPrototype |-> 2006,
+   WebOwnTouchList |-> 2007,
+   WebTrackEvent |-> 2008,
+   WebTrackEventPrototype |-> 2009,
+   WebOwnTrackEvent |-> 2010,
+   WebTransformStream |-> 2011,
+   WebTransformStreamPrototype |-> 2012,
+   WebOwnTransformStream |-> 2013,
+   WebTransformStreamDefaultController |-> 2014,
+   WebTransformStreamDefaultControllerPrototype |-> 2015,
+   WebOwnTransformStreamDefaultController |-> 2016,
+   WebTransitionEvent |-> 2017,
+   WebTransitionEventPrototype |-> 2018,
+   WebOwnTransitionEvent |-> 2019,
+   WebTreeWalker |-> 2020,
+   WebTreeWalkerPrototype |-> 2021,
+   WebOwnTreeWalker |-> 2022,
+   WebURL |-> 2023,
+   WebURLPrototype |-> 2024,
+   WebOwnURL |-> 2025,
+   WebURLPattern |-> 2026,
+   WebURLPatternPrototype |-> 2027,
+   WebOwnURLPattern |-> 2028,
+   WebURLSearchParams |-> 2029,
+   WebURLSearchParamsPrototype |-> 2030,
+   WebOwnURLSearchParams |-> 2031,
+   WebUserActivation |-> 2032,
+   WebUserActivationPrototype |-> 2033,
+   WebOwnUserActivation |-> 2034,
+   WebVTTCue |-> 2035,
+   WebVTTCuePrototype |-> 2036,
+   WebOwnVTTCue |-> 2037,
+   WebVTTRegion |-> 2038,
+   WebVTTRegionPrototype |-> 2039,
+   WebOwnVTTRegion |-> 2040,
+   WebValidityState |-> 2041,
+   WebValidityStatePrototype |-> 2042,
+   WebOwnValidityState |-> 2043,
+   WebVideoColorSpace |-> 2044,
+   WebVideoColorSpacePrototype |-> 2045,
+   WebOwnVideoColorSpace |-> 2046,
+   WebVideoDecoder |-> 2047,
+   WebVideoDecoderPrototype |-> 2048,
+   WebOwnVideoDecoder |-> 2049,
+   WebVideoEncoder |-> 2050,
+   WebVideoEncoderPrototype |-> 2051,
+   WebOwnVideoEncoder |-> 2052,
+   WebVideoFrame |-> 2053,
+   WebVideoFramePrototype |-> 2054,
+   WebOwnVideoFrame |-> 2055,
+   WebVideoPlaybackQuality |-> 2056,
+   WebVideoPlaybackQualityPrototype |-> 2057,
+   WebOwnVideoPlaybackQuality |-> 2058,
+   WebVideoTrack |-> 2059,
+   WebVideoTrackPrototype |-> 2060,
+   WebOwnVideoTrack |-> 2061,
+   WebVideoTrackList |-> 2062,
+   WebVideoTrackListPrototype |-> 2063,
+   WebOwnVideoTrackList |-> 2064,
+   WebViewTimeline |-> 2065,
+   WebViewTimelinePrototype |-> 2066,
+   WebOwnViewTimeline |-> 2067,
+   WebViewTransition |-> 2068,
+   WebViewTransitionPrototype |-> 2069,
+   WebOwnViewTransition |-> 2070,
+   WebViewTransitionTypeSet |-> 2071,
+   WebViewTransitionTypeSetPrototype |-> 2072,
+   WebOwnViewTransitionTypeSet |-> 2073,
+   WebVisibilityStateEntry |-> 2074,
+   WebVisibilityStateEntryPrototype |-> 2075,
+   WebOwnVisibilityStateEntry |-> 2076,
+   WebVisualViewport |-> 2077,
+   WebVisualViewportPrototype |-> 2078,
+   WebOwnVisualViewport |-> 2079,
+   WebWEBGL_color_buffer_float |-> 2080,
+   WebWEBGL_color_buffer_floatPrototype |-> 2081,
+   WebOwnWEBGL_color_buffer_float |-> 2082,
+   WebWEBGL_compressed_texture_astc |-> 2083,
+   WebWEBGL_compressed_texture_astcPrototype |-> 2084,
+   WebOwnWEBGL_compressed_texture_astc |-> 2085,
+   WebWEBGL_compressed_texture_etc |-> 2086,
+   WebWEBGL_compressed_texture_etcPrototype |-> 2087,
+   WebOwnWEBGL_compressed_texture_etc |-> 2088,
+   WebWEBGL_compressed_texture_etc1 |-> 2089,
+   WebWEBGL_compressed_texture_etc1Prototype |-> 2090,
+   WebOwnWEBGL_compressed_texture_etc1 |-> 2091,
+   WebWEBGL_compressed_texture_pvrtc |-> 2092,
+   WebWEBGL_compressed_texture_pvrtcPrototype |-> 2093,
+   WebOwnWEBGL_compressed_texture_pvrtc |-> 2094,
+   WebWEBGL_compressed_texture_s3tc |-> 2095,
+   WebWEBGL_compressed_texture_s3tcPrototype |-> 2096,
+   WebOwnWEBGL_compressed_texture_s3tc |-> 2097,
+   WebWEBGL_compressed_texture_s3tc_srgb |-> 2098,
+   WebWEBGL_compressed_texture_s3tc_srgbPrototype |-> 2099,
+   WebOwnWEBGL_compressed_texture_s3tc_srgb |-> 2100,
+   WebWEBGL_debug_renderer_info |-> 2101,
+   WebWEBGL_debug_renderer_infoPrototype |-> 2102,
+   WebOwnWEBGL_debug_renderer_info |-> 2103,
+   WebWEBGL_debug_shaders |-> 2104,
+   WebWEBGL_debug_shadersPrototype |-> 2105,
+   WebOwnWEBGL_debug_shaders |-> 2106,
+   WebWEBGL_depth_texture |-> 2107,
+   WebWEBGL_depth_texturePrototype |-> 2108,
+   WebOwnWEBGL_depth_texture |-> 2109,
+   WebWEBGL_draw_buffers |-> 2110,
+   WebWEBGL_draw_buffersPrototype |-> 2111,
+   WebOwnWEBGL_draw_buffers |-> 2112,
+   WebWEBGL_lose_context |-> 2113,
+   WebWEBGL_lose_contextPrototype |-> 2114,
+   WebOwnWEBGL_lose_context |-> 2115,
+   WebWEBGL_multi_draw |-> 2116,
+   WebWEBGL_multi_drawPrototype |-> 2117,
+   WebOwnWEBGL_multi_draw |-> 2118,
+   WebWGSLLanguageFeatures |-> 2119,
+   WebWGSLLanguageFeaturesPrototype |-> 2120,
+   WebOwnWGSLLanguageFeatures |-> 2121,
+   WebWakeLock |-> 2122,
+   WebWakeLockPrototype |-> 2123,
+   WebOwnWakeLock |-> 2124,
+   WebWakeLockSentinel |-> 2125,
+   WebWakeLockSentinelPrototype |-> 2126,
+   WebOwnWakeLockSentinel |-> 2127,
+   WebWaveShaperNode |-> 2128,
+   WebWaveShaperNodePrototype |-> 2129,
+   WebOwnWaveShaperNode |-> 2130,
+   WebWebGL2RenderingContext |-> 2131,
+   WebWebGL2RenderingContextPrototype |-> 2132,
+   WebOwnWebGL2RenderingContext |-> 2133,
+   WebWebGLActiveInfo |-> 2134,
+   WebWebGLActiveInfoPrototype |-> 2135,
+   WebOwnWebGLActiveInfo |-> 2136,
+   WebWebGLObject |-> 2137,
+   WebWebGLObjectPrototype |-> 2138,
+   WebOwnWebGLObject |-> 2139,
+   WebWebGLBuffer |-> 2140,
+   WebWebGLBufferPrototype |-> 2141,
+   WebOwnWebGLBuffer |-> 2142,
+   WebWebGLContextEvent |-> 2143,
+   WebWebGLContextEventPrototype |-> 2144,
+   WebOwnWebGLContextEvent |-> 2145,
+   WebWebGLFramebuffer |-> 2146,
+   WebWebGLFramebufferPrototype |-> 2147,
+   WebOwnWebGLFramebuffer |-> 2148,
+   WebWebGLProgram |-> 2149,
+   WebWebGLProgramPrototype |-> 2150,
+   WebOwnWebGLProgram |-> 2151,
+   WebWebGLQuery |-> 2152,
+   WebWebGLQueryPrototype |-> 2153,
+   WebOwnWebGLQuery |-> 2154,
+   WebWebGLRenderbuffer |-> 2155,
+   WebWebGLRenderbufferPrototype |-> 2156,
+   WebOwnWebGLRenderbuffer |-> 2157,
+   WebWebGLRenderingContext |-> 2158,
+   WebWebGLRenderingContextPrototype |-> 2159,
+   WebOwnWebGLRenderingContext |-> 2160,
+   WebWebGLSampler |-> 2161,
+   WebWebGLSamplerPrototype |-> 2162,
+   WebOwnWebGLSampler |-> 2163,
+   WebWebGLShader |-> 2164,
+   WebWebGLShaderPrototype |-> 2165,
+   WebOwnWebGLShader |-> 2166,
+   WebWebGLShaderPrecisionFormat |-> 2167,
+   WebWebGLShaderPrecisionFormatPrototype |-> 2168,
+   WebOwnWebGLShaderPrecisionFormat |-> 2169,
+   WebWebGLSync |-> 2170,
+   WebWebGLSyncPrototype |-> 2171,
+   WebOwnWebGLSync |-> 2172,
+   WebWebGLTexture |-> 2173,
+   WebWebGLTexturePrototype |-> 2174,
+   WebOwnWebGLTexture |-> 2175,
+   WebWebGLTransformFeedback |-> 2176,
+   WebWebGLTransformFeedbackPrototype |-> 2177,
+   WebOwnWebGLTransformFeedback |-> 2178,
+   WebWebGLUniformLocation |-> 2179,
+   WebWebGLUniformLocationPrototype |-> 2180,
+   WebOwnWebGLUniformLocation |-> 2181,
+   WebWebGLVertexArrayObject |-> 2182,
+   WebWebGLVertexArrayObjectPrototype |-> 2183,
+   WebOwnWebGLVertexArrayObject |-> 2184,
+   WebWebGLVertexArrayObjectOES |-> 2185,
+   WebWebGLVertexArrayObjectOESPrototype |-> 2186,
+   WebOwnWebGLVertexArrayObjectOES |-> 2187,
+   WebWebSocket |-> 2188,
+   WebWebSocketPrototype |-> 2189,
+   WebOwnWebSocket |-> 2190,
+   WebWebTransport |-> 2191,
+   WebWebTransportPrototype |-> 2192,
+   WebOwnWebTransport |-> 2193,
+   WebWebTransportBidirectionalStream |-> 2194,
+   WebWebTransportBidirectionalStreamPrototype |-> 2195,
+   WebOwnWebTransportBidirectionalStream |-> 2196,
+   WebWebTransportDatagramDuplexStream |-> 2197,
+   WebWebTransportDatagramDuplexStreamPrototype |-> 2198,
+   WebOwnWebTransportDatagramDuplexStream |-> 2199,
+   WebWebTransportError |-> 2200,
+   WebWebTransportErrorPrototype |-> 2201,
+   WebOwnWebTransportError |-> 2202,
+   WebWheelEvent |-> 2203,
+   WebWheelEventPrototype |-> 2204,
+   WebOwnWheelEvent |-> 2205,
+   WebWindow |-> 2206,
+   WebWindowPrototype |-> 2207,
+   WebOwnWindow |-> 2208,
+   WebWorker |-> 2209,
+   WebWorkerPrototype |-> 2210,
+   WebOwnWorker |-> 2211,
+   WebWritableStreamDefaultController |-> 2212,
+   WebWritableStreamDefaultControllerPrototype |-> 2213,
+   WebOwnWritableStreamDefaultController |-> 2214,
+   WebWritableStreamDefaultWriter |-> 2215,
+   WebWritableStreamDefaultWriterPrototype |-> 2216,
+   WebOwnWritableStreamDefaultWriter |-> 2217,
+   WebXMLDocument |-> 2218,
+   WebXMLDocumentPrototype |-> 2219,
+   WebOwnXMLDocument |-> 2220,
+   WebXMLHttpRequestEventTarget |-> 2221,
+   WebXMLHttpRequestEventTargetPrototype |-> 2222,
+   WebOwnXMLHttpRequestEventTarget |-> 2223,
+   WebXMLHttpRequest |-> 2224,
+   WebXMLHttpRequestPrototype |-> 2225,
+   WebOwnXMLHttpRequest |-> 2226,
+   WebXMLHttpRequestUpload |-> 2227,
+   WebXMLHttpRequestUploadPrototype |-> 2228,
+   WebOwnXMLHttpRequestUpload |-> 2229,
+   WebXMLSerializer |-> 2230,
+   WebXMLSerializerPrototype |-> 2231,
+   WebOwnXMLSerializer |-> 2232,
+   WebXPathEvaluator |-> 2233,
+   WebXPathEvaluatorPrototype |-> 2234,
+   WebOwnXPathEvaluator |-> 2235,
+   WebXPathExpression |-> 2236,
+   WebXPathExpressionPrototype |-> 2237,
+   WebOwnXPathExpression |-> 2238,
+   WebXPathResult |-> 2239,
+   WebXPathResultPrototype |-> 2240,
+   WebOwnXPathResult |-> 2241,
+   WebXSLTProcessor |-> 2242,
+   WebXSLTProcessorPrototype |-> 2243,
+   WebOwnXSLTProcessor |-> 2244,
+   Webconsole |-> 2245,
+   WebconsolePrototype |-> 2246,
+   WebOwnconsole |-> 2247]
 WebRealmMembers ==
   << V("WebANGLE_instanced_arrays", SV("VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE"), IntV(35070), FALSE, TRUE, FALSE),
      V("WebANGLE_instanced_arraysPrototype", SV("VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE"), IntV(35070), FALSE, TRUE, FALSE),
@@ -14353,7 +14666,7 @@ WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 WebInitialState == WebStartDocument(WebRealm(InitialState))
 WebIdnaRuns ==
   <<
@@ -14718,8 +15031,6 @@ WebWindowHandlers ==
    N("hashchange"), N("languagechange"), N("message"), N("messageerror"), N("offline"), N("online"), N("pagehide"),
    N("pagereveal"), N("pageshow"), N("pageswap"), N("popstate"), N("rejectionhandled"), N("storage"),
    N("unhandledrejection"), N("unload")}
-WebActivated ==
-  {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")}
 WebSignalStart == [reason |-> Undefined, algorithms |-> <<>>, isDependent |-> FALSE, sources |-> <<>>, dependents |-> <<>>]
 WebXmlNamespace == SV("http://www.w3.org/XML/1998/namespace")
 WebXmlnsNamespace == SV("http://www.w3.org/2000/xmlns/")
@@ -14772,7 +15083,43 @@ WebInputTypes ==
               N("button")}, SV("text"))
 WebEditables == {N("true"), N("false"), N("plaintext-only")}
 WebMethods == {N("get"), N("post"), N("dialog")}
+CssNonAscii ==
+  {183, 8204, 8205, 8255, 8256} \cup (192..214) \cup (216..246) \cup (248..893) \cup (895..8191) \cup (8304..8591) \cup (11264..12271)
+  \cup (12289..57343) \cup (63744..64975) \cup (65008..65533)
+CssClosers == (40 :> 41) @@ (91 :> 93) @@ (123 :> 125)
+CssCombinators == {43, 62, 126}
+CssOldElements == {N("before"), N("after"), N("first-line"), N("first-letter")}
+CssElements ==
+  CssOldElements \cup
+  {N("backdrop"), N("cue"), N("details-content"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
+   N("spelling-error"), N("target-text"), N("view-transition")}
+CssElementFunctions ==
+  {N("cue"), N("highlight"), N("part"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
+   N("view-transition-old")}
+CssPseudos == HtmlTable(<<
+  <<N("active"), "active">>, <<N("any-link"), "any-link">>, <<N("checked"), "checked">>, <<N("defined"), "defined">>, <<N("disabled"), "disabled">>,
+  <<N("empty"), "empty">>, <<N("enabled"), "enabled">>, <<N("first-child"), "first-child">>, <<N("first-of-type"), "first-of-type">>,
+  <<N("focus"), "focus">>, <<N("focus-visible"), "focus-visible">>, <<N("focus-within"), "focus-within">>, <<N("host"), "host">>,
+  <<N("hover"), "hover">>, <<N("last-child"), "last-child">>, <<N("last-of-type"), "last-of-type">>, <<N("link"), "any-link">>,
+  <<N("only-child"), "only-child">>, <<N("only-of-type"), "only-of-type">>, <<N("optional"), "optional">>, <<N("required"), "required">>,
+  <<N("root"), "root">>, <<N("scope"), "scope">>, <<N("target"), "target">>, <<N("visited"), "visited">>,
+  <<N("autofill"), "autofill">>, <<N("default"), "default">>, <<N("fullscreen"), "fullscreen">>, <<N("in-range"), "in-range">>,
+  <<N("indeterminate"), "indeterminate">>, <<N("invalid"), "invalid">>, <<N("modal"), "modal">>, <<N("open"), "open">>,
+  <<N("out-of-range"), "out-of-range">>, <<N("paused"), "paused">>, <<N("picture-in-picture"), "picture-in-picture">>,
+  <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
+  <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
+  <<N("valid"), "valid">> >>, 1, 44)
+CssFoldedValues ==
+  {N("accept"), N("accept-charset"), N("align"), N("alink"), N("axis"), N("bgcolor"), N("charset"), N("checked"), N("clear"), N("codetype"),
+   N("color"), N("compact"), N("declare"), N("defer"), N("dir"), N("direction"), N("disabled"), N("enctype"), N("face"), N("frame"),
+   N("hreflang"), N("http-equiv"), N("lang"), N("language"), N("link"), N("media"), N("method"), N("multiple"), N("nohref"), N("noresize"),
+   N("noshade"), N("nowrap"), N("readonly"), N("rel"), N("rev"), N("rules"), N("scope"), N("scrolling"), N("selected"), N("shape"),
+   N("target"), N("text"), N("type"), N("valign"), N("valuetype"), N("vlink")}
+WebCanDisable == {N("button"), N("input"), N("select"), N("textarea"), N("optgroup"), N("option"), N("fieldset")}
 WebNamers == {N("embed"), N("form"), N("iframe"), N("img"), N("object")}
+WebListed == {N("button"), N("fieldset"), N("input"), N("object"), N("output"), N("select"), N("textarea")}
+WebStateful == {N("input"), N("option"), N("select")}
+WebActivated == {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")}
 WebNameStarts ==
   <<<<58, 58>>, <<65, 90>>, <<95, 95>>, <<97, 122>>, <<192, 214>>, <<216, 246>>, <<248, 767>>, <<880, 893>>, <<895, 8191>>, <<8204, 8205>>,
     <<8304, 8591>>, <<11264, 12271>>, <<12289, 55295>>, <<63744, 64975>>, <<65008, 65533>>>>
@@ -15831,27 +16178,36 @@ WebPairs(s, this, name) ==
   CASE name = "URLSearchParams" -> URLSearchParams_pairs(s, this)
     [] OTHER -> WebStopWhere("the pairs of " \o name)
 WebItemCount(s, this) ==
-  CASE WebIs(s, this, "NodeList") -> NodeList_count(s, this)
+  CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_count(s, this)
+    [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_count(s, this)
+    [] WebIs(s, this, "NodeList") -> NodeList_count(s, this)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_count(s, this)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_count(s, this)
     [] WebIs(s, this, "DOMTokenList") -> DOMTokenList_count(s, this)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "count">>)
 WebItemAt(s, this, i) ==
-  CASE WebIs(s, this, "NodeList") -> NodeList_at(s, this, i)
+  CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_at(s, this, i)
+    [] WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_at(s, this, i)
+    [] WebIs(s, this, "NodeList") -> NodeList_at(s, this, i)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_at(s, this, i)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_at(s, this, i)
     [] WebIs(s, this, "DOMTokenList") -> DOMTokenList_at(s, this, i)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "at">>)
 WebSetItemAt(s, this, i, v) ==
-  WebStop(<<O(s, this).slots.iface, "setAt">>)
+  CASE WebIs(s, this, "HTMLSelectElement") -> HTMLSelectElement_setAt(s, this, i, v)
+    [] WebIs(s, this, "HTMLOptionsCollection") -> HTMLOptionsCollection_setAt(s, this, i, v)
+    [] OTHER -> WebStop(<<O(s, this).slots.iface, "setAt">>)
 WebItemNames(s, this) ==
-  CASE WebIs(s, this, "Document") -> Document_names(s, this)
+  CASE WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_names(s, this)
+    [] WebIs(s, this, "Document") -> Document_names(s, this)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_names(s, this)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_names(s, this)
     [] WebIs(s, this, "DOMStringMap") -> DOMStringMap_names(s, this)
     [] OTHER -> WebStop(<<O(s, this).slots.iface, "names">>)
 WebItemNamed(s, this, name) ==
-  CASE WebIs(s, this, "Document") -> Document_named(s, this, name)
+  CASE WebIs(s, this, "HTMLFormElement") -> HTMLFormElement_named(s, this, name)
+    [] WebIs(s, this, "Document") -> Document_named(s, this, name)
+    [] WebIs(s, this, "HTMLFormControlsCollection") -> HTMLFormControlsCollection_named(s, this, name)
     [] WebIs(s, this, "NamedNodeMap") -> NamedNodeMap_named(s, this, name)
     [] WebIs(s, this, "HTMLCollection") -> HTMLCollection_named(s, this, name)
     [] WebIs(s, this, "DOMStringMap") -> DOMStringMap_named(s, this, name)
@@ -16750,6 +17106,8 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "append" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_append(r.s, Val(r).this, Val(r).args)
     [] m = "replaceChildren" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_replaceChildren(r.s, Val(r).this, Val(r).args)
     [] m = "moveBefore" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_moveBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "querySelector" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_querySelector(r.s, Val(r).this, Val(r).args)
+    [] m = "querySelectorAll" -> LET r == WebOperation(s, "Document", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_querySelectorAll(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"Document", m>>)
 WebDocumentFragmentBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> LET r == WebConstruct(s, f, "DocumentFragment", args, nt, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DocumentFragment_new(r.s, Val(r).this, Val(r).args)
@@ -16762,6 +17120,8 @@ WebDocumentFragmentBuiltin(s, f, m, this, args, nt) ==
     [] m = "append" -> LET r == WebOperation(s, "DocumentFragment", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_append(r.s, Val(r).this, Val(r).args)
     [] m = "replaceChildren" -> LET r == WebOperation(s, "DocumentFragment", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_replaceChildren(r.s, Val(r).this, Val(r).args)
     [] m = "moveBefore" -> LET r == WebOperation(s, "DocumentFragment", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_moveBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "querySelector" -> LET r == WebOperation(s, "DocumentFragment", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_querySelector(r.s, Val(r).this, Val(r).args)
+    [] m = "querySelectorAll" -> LET r == WebOperation(s, "DocumentFragment", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_querySelectorAll(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"DocumentFragment", m>>)
 WebDocumentTimelineBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"DocumentTimeline", m>>)
@@ -16980,6 +17340,9 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "setAttributeNode" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Attr"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_setAttributeNode(r.s, Val(r).this, Val(r).args)
     [] m = "setAttributeNodeNS" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Attr"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_setAttributeNodeNS(r.s, Val(r).this, Val(r).args)
     [] m = "removeAttributeNode" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Attr"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_removeAttributeNode(r.s, Val(r).this, Val(r).args)
+    [] m = "closest" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_closest(r.s, Val(r).this, Val(r).args)
+    [] m = "matches" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_matches(r.s, Val(r).this, Val(r).args)
+    [] m = "webkitMatchesSelector" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_webkitMatchesSelector(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByTagName" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getElementsByTagName(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByTagNameNS" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getElementsByTagNameNS(r.s, Val(r).this, Val(r).args)
     [] m = "getElementsByClassName" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Element_getElementsByClassName(r.s, Val(r).this, Val(r).args)
@@ -16988,6 +17351,8 @@ WebElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "append" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_append(r.s, Val(r).this, Val(r).args)
     [] m = "replaceChildren" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_replaceChildren(r.s, Val(r).this, Val(r).args)
     [] m = "moveBefore" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Node"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Node"]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_moveBefore(r.s, Val(r).this, Val(r).args)
+    [] m = "querySelector" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_querySelector(r.s, Val(r).this, Val(r).args)
+    [] m = "querySelectorAll" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ParentNode_querySelectorAll(r.s, Val(r).this, Val(r).args)
     [] m = "before" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ChildNode_before(r.s, Val(r).this, Val(r).args)
     [] m = "after" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ChildNode_after(r.s, Val(r).this, Val(r).args)
     [] m = "replaceWith" -> LET r == WebOperation(s, "Element", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Node"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> TRUE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE ChildNode_replaceWith(r.s, Val(r).this, Val(r).args)
@@ -17480,6 +17845,7 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set autofocus" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autofocus"), attribute |-> <<"HTMLElement", "autofocus">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get tabIndex" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE HTMLOrSVGOrMathMLElement_get_tabIndex(s, this)
     [] m = "set tabIndex" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("tabindex"), attribute |-> <<"HTMLElement", "tabIndex">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "click" -> LET r == WebOperation(s, "HTMLElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLElement_click(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLElement", m>>)
 WebHTMLAnchorElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get download" -> IF ~WebIs(s, this, "HTMLAnchorElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("download"), attribute |-> <<"HTMLAnchorElement", "download">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -17674,6 +18040,7 @@ WebHTMLButtonElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set commandForElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("commandfor"), attribute |-> <<"HTMLButtonElement", "commandForElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLButtonElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLButtonElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get form" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_form(s, this)
     [] m = "get formAction" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_formAction(s, this)
     [] m = "set formAction" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formaction"), attribute |-> <<"HTMLButtonElement", "formAction">>, mode |-> "ReflectSetter", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get formEnctype" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_formEnctype(s, this)
@@ -17689,10 +18056,17 @@ WebHTMLButtonElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set type" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLButtonElement", "type">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get value" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLButtonElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set value" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLButtonElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_willValidate(s, this)
+    [] m = "get validity" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_validity(s, this)
+    [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_validationMessage(s, this)
+    [] m = "get labels" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE HTMLButtonElement_get_labels(s, this)
     [] m = "get popoverTargetElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("popovertarget"), attribute |-> <<"HTMLButtonElement", "popoverTargetElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>])
     [] m = "set popoverTargetElement" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("popovertarget"), attribute |-> <<"HTMLButtonElement", "popoverTargetElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get popoverTargetAction" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE PopoverTargetAttributes_get_popoverTargetAction(s, this)
     [] m = "set popoverTargetAction" -> IF ~WebIs(s, this, "HTMLButtonElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PopoverTargetAttributes_set_popoverTargetAction(r.s, this, Val(r))
+    [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLButtonElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLButtonElement_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLButtonElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLButtonElement_reportValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLButtonElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLButtonElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLButtonElement", m>>)
 WebHTMLCanvasElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLCanvasElement", m>>)
@@ -17711,7 +18085,8 @@ WebHTMLDataElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set value" -> IF ~WebIs(s, this, "HTMLDataElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLDataElement", "value">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLDataElement", m>>)
 WebHTMLDataListElementBuiltin(s, f, m, this, args, nt) ==
-  WebStop(<<"HTMLDataListElement", m>>)
+  CASE m = "get options" -> IF ~WebIs(s, this, "HTMLDataListElement") THEN ThrowTypeError(s) ELSE HTMLDataListElement_get_options(s, this)
+    [] OTHER -> WebStop(<<"HTMLDataListElement", m>>)
 WebHTMLDetailsElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get name" -> IF ~WebIs(s, this, "HTMLDetailsElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLDetailsElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set name" -> IF ~WebIs(s, this, "HTMLDetailsElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLDetailsElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
@@ -17752,8 +18127,17 @@ WebHTMLEmbedElementBuiltin(s, f, m, this, args, nt) ==
 WebHTMLFieldSetElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get disabled" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLFieldSetElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLFieldSetElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get form" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE HTMLFieldSetElement_get_form(s, this)
     [] m = "get name" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLFieldSetElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set name" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLFieldSetElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE HTMLFieldSetElement_get_type(s, this)
+    [] m = "get elements" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE HTMLFieldSetElement_get_elements(s, this)
+    [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE HTMLFieldSetElement_get_willValidate(s, this)
+    [] m = "get validity" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE HTMLFieldSetElement_get_validity(s, this)
+    [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLFieldSetElement") THEN ThrowTypeError(s) ELSE HTMLFieldSetElement_get_validationMessage(s, this)
+    [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLFieldSetElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLFieldSetElement_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLFieldSetElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLFieldSetElement_reportValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLFieldSetElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLFieldSetElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLFieldSetElement", m>>)
 WebHTMLFontElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get color" -> IF ~WebIs(s, this, "HTMLFontElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("color"), attribute |-> <<"HTMLFontElement", "color">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
@@ -17765,6 +18149,7 @@ WebHTMLFontElementBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"HTMLFontElement", m>>)
 WebHTMLFormControlsCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "namedItem" -> LET r == WebOperation(s, "HTMLFormControlsCollection", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLFormControlsCollection_namedItem(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLFormControlsCollection", m>>)
 WebHTMLFormElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get acceptCharset" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("accept-charset"), attribute |-> <<"HTMLFormElement", "acceptCharset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -17789,6 +18174,12 @@ WebHTMLFormElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set rel" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rel"), attribute |-> <<"HTMLFormElement", "rel">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get relList" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("rel"), attribute |-> <<"HTMLFormElement", "relList">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
     [] m = "set relList" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("relList"), N("value"), args)
+    [] m = "get elements" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE HTMLFormElement_get_elements(s, this)
+    [] m = "get length" -> IF ~WebIs(s, this, "HTMLFormElement") THEN ThrowTypeError(s) ELSE HTMLFormElement_get_length(s, this)
+    [] m = "requestSubmit" -> LET r == WebOperation(s, "HTMLFormElement", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "HTMLElement"]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLFormElement_requestSubmit(r.s, Val(r).this, Val(r).args)
+    [] m = "reset" -> LET r == WebOperation(s, "HTMLFormElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLFormElement_reset(r.s, Val(r).this, Val(r).args)
+    [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLFormElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLFormElement_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLFormElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLFormElement_reportValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLFormElement", m>>)
 WebHTMLFrameElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get name" -> IF ~WebIs(s, this, "HTMLFrameElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLFrameElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -17960,12 +18351,15 @@ WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set autocomplete" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autocomplete"), attribute |-> <<"HTMLInputElement", "autocomplete">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get defaultChecked" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("checked"), attribute |-> <<"HTMLInputElement", "defaultChecked">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set defaultChecked" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("checked"), attribute |-> <<"HTMLInputElement", "defaultChecked">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get checked" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_checked(s, this)
+    [] m = "set checked" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_checked(r.s, this, Val(r))
     [] m = "get colorSpace" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_colorSpace(s, this)
     [] m = "set colorSpace" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_colorSpace(r.s, this, Val(r))
     [] m = "get dirName" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("dirname"), attribute |-> <<"HTMLInputElement", "dirName">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set dirName" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("dirname"), attribute |-> <<"HTMLInputElement", "dirName">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLInputElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLInputElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get form" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_form(s, this)
     [] m = "get formAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_formAction(s, this)
     [] m = "set formAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "USVString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formaction"), attribute |-> <<"HTMLInputElement", "formAction">>, mode |-> "ReflectSetter", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get formEnctype" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_formEnctype(s, this)
@@ -17977,6 +18371,9 @@ WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get formTarget" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("formtarget"), attribute |-> <<"HTMLInputElement", "formTarget">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set formTarget" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("formtarget"), attribute |-> <<"HTMLInputElement", "formTarget">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "set height" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLInputElement", "height">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get indeterminate" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_indeterminate(s, this)
+    [] m = "set indeterminate" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_indeterminate(r.s, this, Val(r))
+    [] m = "get list" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_list(s, this)
     [] m = "get max" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("max"), attribute |-> <<"HTMLInputElement", "max">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set max" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("max"), attribute |-> <<"HTMLInputElement", "max">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get maxLength" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("maxlength"), attribute |-> <<"HTMLInputElement", "maxLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
@@ -18006,9 +18403,16 @@ WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "get switch" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("switch"), attribute |-> <<"HTMLInputElement", "switch">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set switch" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("switch"), attribute |-> <<"HTMLInputElement", "switch">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get type" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_type(s, this)
+    [] m = "set type" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_type(r.s, this, Val(r))
     [] m = "get defaultValue" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLInputElement", "defaultValue">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set defaultValue" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLInputElement", "defaultValue">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLInputElement_set_value(r.s, this, Val(r))
     [] m = "set width" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLInputElement", "width">>, mode |-> "ReflectSetter", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_willValidate(s, this)
+    [] m = "get validity" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_validity(s, this)
+    [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_validationMessage(s, this)
+    [] m = "get labels" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE HTMLInputElement_get_labels(s, this)
     [] m = "get align" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLInputElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set align" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLInputElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get useMap" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("usemap"), attribute |-> <<"HTMLInputElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -18021,6 +18425,9 @@ WebHTMLInputElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set popoverTargetElement" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("popovertarget"), attribute |-> <<"HTMLInputElement", "popoverTargetElement">>, mode |-> "Reflect", t |-> [k |-> "nullable", t |-> [k |-> "interface", name |-> "Element"]], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get popoverTargetAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE PopoverTargetAttributes_get_popoverTargetAction(s, this)
     [] m = "set popoverTargetAction" -> IF ~WebIs(s, this, "HTMLInputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE PopoverTargetAttributes_set_popoverTargetAction(r.s, this, Val(r))
+    [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_reportValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLInputElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLInputElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLInputElement", m>>)
 WebHTMLLIElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get value" -> IF ~WebIs(s, this, "HTMLLIElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("value"), attribute |-> <<"HTMLLIElement", "value">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
@@ -18029,11 +18436,14 @@ WebHTMLLIElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set type" -> IF ~WebIs(s, this, "HTMLLIElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLLIElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLLIElement", m>>)
 WebHTMLLabelElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get htmlFor" -> IF ~WebIs(s, this, "HTMLLabelElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("for"), attribute |-> <<"HTMLLabelElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+  CASE m = "get form" -> IF ~WebIs(s, this, "HTMLLabelElement") THEN ThrowTypeError(s) ELSE HTMLLabelElement_get_form(s, this)
+    [] m = "get htmlFor" -> IF ~WebIs(s, this, "HTMLLabelElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("for"), attribute |-> <<"HTMLLabelElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set htmlFor" -> IF ~WebIs(s, this, "HTMLLabelElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("for"), attribute |-> <<"HTMLLabelElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get control" -> IF ~WebIs(s, this, "HTMLLabelElement") THEN ThrowTypeError(s) ELSE HTMLLabelElement_get_control(s, this)
     [] OTHER -> WebStop(<<"HTMLLabelElement", m>>)
 WebHTMLLegendElementBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "get align" -> IF ~WebIs(s, this, "HTMLLegendElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLLegendElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
+  CASE m = "get form" -> IF ~WebIs(s, this, "HTMLLegendElement") THEN ThrowTypeError(s) ELSE HTMLLegendElement_get_form(s, this)
+    [] m = "get align" -> IF ~WebIs(s, this, "HTMLLegendElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLLegendElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set align" -> IF ~WebIs(s, this, "HTMLLegendElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLLegendElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] OTHER -> WebStop(<<"HTMLLegendElement", m>>)
 WebHTMLLinkElementBuiltin(s, f, m, this, args, nt) ==
@@ -18125,6 +18535,7 @@ WebHTMLMeterElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set low" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("low"), attribute |-> <<"HTMLMeterElement", "low">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "set high" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("high"), attribute |-> <<"HTMLMeterElement", "high">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "set optimum" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("optimum"), attribute |-> <<"HTMLMeterElement", "optimum">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get labels" -> IF ~WebIs(s, this, "HTMLMeterElement") THEN ThrowTypeError(s) ELSE HTMLMeterElement_get_labels(s, this)
     [] OTHER -> WebStop(<<"HTMLMeterElement", m>>)
 WebHTMLModElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get cite" -> IF ~WebIs(s, this, "HTMLModElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cite"), attribute |-> <<"HTMLModElement", "cite">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -18149,10 +18560,14 @@ WebHTMLObjectElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set type" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLObjectElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get name" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLObjectElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set name" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLObjectElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get form" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE HTMLObjectElement_get_form(s, this)
     [] m = "get width" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLObjectElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set width" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("width"), attribute |-> <<"HTMLObjectElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get height" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("height"), attribute |-> <<"HTMLObjectElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set height" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("height"), attribute |-> <<"HTMLObjectElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE HTMLObjectElement_get_willValidate(s, this)
+    [] m = "get validity" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE HTMLObjectElement_get_validity(s, this)
+    [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE HTMLObjectElement_get_validationMessage(s, this)
     [] m = "get align" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLObjectElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set align" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("align"), attribute |-> <<"HTMLObjectElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get archive" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("archive"), attribute |-> <<"HTMLObjectElement", "archive">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -18175,6 +18590,9 @@ WebHTMLObjectElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set useMap" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("usemap"), attribute |-> <<"HTMLObjectElement", "useMap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get border" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("border"), attribute |-> <<"HTMLObjectElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>])
     [] m = "set border" -> IF ~WebIs(s, this, "HTMLObjectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("border"), attribute |-> <<"HTMLObjectElement", "border">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> TRUE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLObjectElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLObjectElement_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLObjectElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLObjectElement_reportValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLObjectElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLObjectElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLObjectElement", m>>)
 WebHTMLOptGroupElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get disabled" -> IF ~WebIs(s, this, "HTMLOptGroupElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLOptGroupElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
@@ -18185,19 +18603,41 @@ WebHTMLOptGroupElementBuiltin(s, f, m, this, args, nt) ==
 WebHTMLOptionElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get disabled" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLOptionElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLOptionElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get form" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE HTMLOptionElement_get_form(s, this)
+    [] m = "get label" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE HTMLOptionElement_get_label(s, this)
     [] m = "set label" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("label"), attribute |-> <<"HTMLOptionElement", "label">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get defaultSelected" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("selected"), attribute |-> <<"HTMLOptionElement", "defaultSelected">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set defaultSelected" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("selected"), attribute |-> <<"HTMLOptionElement", "defaultSelected">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get selected" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE HTMLOptionElement_get_selected(s, this)
+    [] m = "set selected" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLOptionElement_set_selected(r.s, this, Val(r))
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE HTMLOptionElement_get_value(s, this)
     [] m = "set value" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLOptionElement", "value">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get text" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE HTMLOptionElement_get_text(s, this)
+    [] m = "set text" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLOptionElement_set_text(r.s, this, Val(r))
+    [] m = "get index" -> IF ~WebIs(s, this, "HTMLOptionElement") THEN ThrowTypeError(s) ELSE HTMLOptionElement_get_index(s, this)
     [] OTHER -> WebStop(<<"HTMLOptionElement", m>>)
 WebHTMLOptionsCollectionBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get length" -> IF ~WebIs(s, this, "HTMLOptionsCollection") THEN ThrowTypeError(s) ELSE HTMLOptionsCollection_get_length(s, this)
+    [] m = "set length" -> IF ~WebIs(s, this, "HTMLOptionsCollection") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLOptionsCollection_set_length(r.s, this, Val(r))
+    [] m = "get selectedIndex" -> IF ~WebIs(s, this, "HTMLOptionsCollection") THEN ThrowTypeError(s) ELSE HTMLOptionsCollection_get_selectedIndex(s, this)
+    [] m = "set selectedIndex" -> IF ~WebIs(s, this, "HTMLOptionsCollection") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLOptionsCollection_set_selectedIndex(r.s, this, Val(r))
+    [] m = "add" -> LET r == WebOperation(s, "HTMLOptionsCollection", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLOptionElement"], [k |-> "interface", name |-> "HTMLOptGroupElement"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLElement"], [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOptionsCollection_add(r.s, Val(r).this, Val(r).args)
+    [] m = "remove" -> LET r == WebOperation(s, "HTMLOptionsCollection", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOptionsCollection_remove(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLOptionsCollection", m>>)
 WebHTMLOutputElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get htmlFor" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("for"), attribute |-> <<"HTMLOutputElement", "htmlFor">>, mode |-> "Reflect", t |-> [k |-> "interface", name |-> "DOMTokenList"], default |-> Absent, range |-> <<>>])
     [] m = "set htmlFor" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebPutForwards(s, this, N("htmlFor"), N("value"), args)
+    [] m = "get form" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_form(s, this)
     [] m = "get name" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLOutputElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set name" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("name"), attribute |-> <<"HTMLOutputElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_willValidate(s, this)
+    [] m = "get validity" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_validity(s, this)
+    [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_validationMessage(s, this)
+    [] m = "get labels" -> IF ~WebIs(s, this, "HTMLOutputElement") THEN ThrowTypeError(s) ELSE HTMLOutputElement_get_labels(s, this)
+    [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLOutputElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOutputElement_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLOutputElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOutputElement_reportValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLOutputElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLOutputElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLOutputElement", m>>)
 WebHTMLParagraphElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get align" -> IF ~WebIs(s, this, "HTMLParagraphElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("align"), attribute |-> <<"HTMLParagraphElement", "align">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -18223,6 +18663,7 @@ WebHTMLProgressElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set value" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("value"), attribute |-> <<"HTMLProgressElement", "value">>, mode |-> "ReflectSetter", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get max" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("max"), attribute |-> <<"HTMLProgressElement", "max">>, mode |-> "ReflectPositive", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> IntV(1), range |-> <<>>])
     [] m = "set max" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("max"), attribute |-> <<"HTMLProgressElement", "max">>, mode |-> "ReflectPositive", t |-> [k |-> "float", isSingle |-> FALSE, isUnrestricted |-> FALSE], default |-> IntV(1), range |-> <<>>], Val(r))
+    [] m = "get labels" -> IF ~WebIs(s, this, "HTMLProgressElement") THEN ThrowTypeError(s) ELSE HTMLProgressElement_get_labels(s, this)
     [] OTHER -> WebStop(<<"HTMLProgressElement", m>>)
 WebHTMLQuoteElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get cite" -> IF ~WebIs(s, this, "HTMLQuoteElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("cite"), attribute |-> <<"HTMLQuoteElement", "cite">>, mode |-> "ReflectURL", t |-> [k |-> "USVString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -18231,6 +18672,8 @@ WebHTMLQuoteElementBuiltin(s, f, m, this, args, nt) ==
 WebHTMLScriptElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get type" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("type"), attribute |-> <<"HTMLScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set type" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("type"), attribute |-> <<"HTMLScriptElement", "type">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get src" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_src(s, this)
+    [] m = "set src" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedScriptURL"], [k |-> "USVString", isNullEmpty |-> FALSE]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLScriptElement_set_src(r.s, this, Val(r))
     [] m = "get noModule" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("nomodule"), attribute |-> <<"HTMLScriptElement", "noModule">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set noModule" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("nomodule"), attribute |-> <<"HTMLScriptElement", "noModule">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get async" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_async(s, this)
@@ -18247,7 +18690,10 @@ WebHTMLScriptElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set integrity" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("integrity"), attribute |-> <<"HTMLScriptElement", "integrity">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get fetchPriority" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_fetchPriority(s, this)
     [] m = "set fetchPriority" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLScriptElement_set_fetchPriority(r.s, this, Val(r))
+    [] m = "get textContent" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_textContent(s, this)
+    [] m = "set textContent" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedScript"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLScriptElement_set_textContent(r.s, this, Val(r))
     [] m = "get text" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE HTMLScriptElement_get_text(s, this)
+    [] m = "set text" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "union", ts |-> <<[k |-> "interface", name |-> "TrustedScript"], [k |-> "DOMString", isNullEmpty |-> FALSE]>>]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLScriptElement_set_text(r.s, this, Val(r))
     [] m = "get charset" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("charset"), attribute |-> <<"HTMLScriptElement", "charset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set charset" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("charset"), attribute |-> <<"HTMLScriptElement", "charset">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get event" -> IF ~WebIs(s, this, "HTMLScriptElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("event"), attribute |-> <<"HTMLScriptElement", "event">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -18259,6 +18705,7 @@ WebHTMLSelectElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "set autocomplete" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("autocomplete"), attribute |-> <<"HTMLSelectElement", "autocomplete">>, mode |-> "ReflectSetter", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLSelectElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLSelectElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get form" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_form(s, this)
     [] m = "get multiple" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("multiple"), attribute |-> <<"HTMLSelectElement", "multiple">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set multiple" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("multiple"), attribute |-> <<"HTMLSelectElement", "multiple">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get name" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("name"), attribute |-> <<"HTMLSelectElement", "name">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -18267,6 +18714,26 @@ WebHTMLSelectElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set required" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("required"), attribute |-> <<"HTMLSelectElement", "required">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get size" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("size"), attribute |-> <<"HTMLSelectElement", "size">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(0), range |-> <<>>])
     [] m = "set size" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("size"), attribute |-> <<"HTMLSelectElement", "size">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(0), range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_type(s, this)
+    [] m = "get options" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_options(s, this)
+    [] m = "get length" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_length(s, this)
+    [] m = "set length" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLSelectElement_set_length(r.s, this, Val(r))
+    [] m = "get selectedOptions" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_selectedOptions(s, this)
+    [] m = "get selectedIndex" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_selectedIndex(s, this)
+    [] m = "set selectedIndex" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLSelectElement_set_selectedIndex(r.s, this, Val(r))
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLSelectElement_set_value(r.s, this, Val(r))
+    [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_willValidate(s, this)
+    [] m = "get validity" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_validity(s, this)
+    [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_validationMessage(s, this)
+    [] m = "get labels" -> IF ~WebIs(s, this, "HTMLSelectElement") THEN ThrowTypeError(s) ELSE HTMLSelectElement_get_labels(s, this)
+    [] m = "item" -> LET r == WebOperation(s, "HTMLSelectElement", FALSE, this, args, <<<<[t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLSelectElement_item(r.s, Val(r).this, Val(r).args)
+    [] m = "namedItem" -> LET r == WebOperation(s, "HTMLSelectElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLSelectElement_namedItem(r.s, Val(r).this, Val(r).args)
+    [] m = "add" -> LET r == WebOperation(s, "HTMLSelectElement", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLOptionElement"], [k |-> "interface", name |-> "HTMLOptGroupElement"]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "HTMLElement"], [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]>>]], opt |-> TRUE, rest |-> FALSE, default |-> Null]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLSelectElement_add(r.s, Val(r).this, Val(r).args)
+    [] m = "remove" -> LET r == WebOperation(s, "HTMLSelectElement", FALSE, this, args, <<<<>>, <<[t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLSelectElement_remove(r.s, Val(r).this, Val(r).args)
+    [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLSelectElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLSelectElement_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLSelectElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLSelectElement_reportValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLSelectElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLSelectElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLSelectElement", m>>)
 WebHTMLSelectedContentElementBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"HTMLSelectedContentElement", m>>)
@@ -18415,6 +18882,7 @@ WebHTMLTextAreaElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set dirName" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("dirname"), attribute |-> <<"HTMLTextAreaElement", "dirName">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get disabled" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("disabled"), attribute |-> <<"HTMLTextAreaElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>])
     [] m = "set disabled" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "boolean"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("disabled"), attribute |-> <<"HTMLTextAreaElement", "disabled">>, mode |-> "Reflect", t |-> [k |-> "boolean"], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get form" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_form(s, this)
     [] m = "get maxLength" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("maxlength"), attribute |-> <<"HTMLTextAreaElement", "maxLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
     [] m = "set maxLength" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("maxlength"), attribute |-> <<"HTMLTextAreaElement", "maxLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r))
     [] m = "get minLength" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("minlength"), attribute |-> <<"HTMLTextAreaElement", "minLength">>, mode |-> "ReflectNonNegative", t |-> [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
@@ -18431,6 +18899,19 @@ WebHTMLTextAreaElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set rows" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("rows"), attribute |-> <<"HTMLTextAreaElement", "rows">>, mode |-> "ReflectPositiveWithFallback", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(2), range |-> <<>>], Val(r))
     [] m = "get wrap" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("wrap"), attribute |-> <<"HTMLTextAreaElement", "wrap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set wrap" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReflectSet(r.s, this, [name |-> N("wrap"), attribute |-> <<"HTMLTextAreaElement", "wrap">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r))
+    [] m = "get type" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_type(s, this)
+    [] m = "get defaultValue" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_defaultValue(s, this)
+    [] m = "set defaultValue" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTextAreaElement_set_defaultValue(r.s, this, Val(r))
+    [] m = "get value" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> TRUE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE HTMLTextAreaElement_set_value(r.s, this, Val(r))
+    [] m = "get textLength" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_textLength(s, this)
+    [] m = "get willValidate" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_willValidate(s, this)
+    [] m = "get validity" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_validity(s, this)
+    [] m = "get validationMessage" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_validationMessage(s, this)
+    [] m = "get labels" -> IF ~WebIs(s, this, "HTMLTextAreaElement") THEN ThrowTypeError(s) ELSE HTMLTextAreaElement_get_labels(s, this)
+    [] m = "checkValidity" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_checkValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "reportValidity" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_reportValidity(r.s, Val(r).this, Val(r).args)
+    [] m = "setCustomValidity" -> LET r == WebOperation(s, "HTMLTextAreaElement", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLTextAreaElement_setCustomValidity(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLTextAreaElement", m>>)
 WebHTMLTimeElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "get dateTime" -> IF ~WebIs(s, this, "HTMLTimeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("datetime"), attribute |-> <<"HTMLTimeElement", "dateTime">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
@@ -19440,6 +19921,8 @@ WebRTCTrackEventBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"RTCTrackEvent", m>>)
 WebRadioNodeListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get value" -> IF ~WebIs(s, this, "RadioNodeList") THEN ThrowTypeError(s) ELSE RadioNodeList_get_value(s, this)
+    [] m = "set value" -> IF ~WebIs(s, this, "RadioNodeList") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE RadioNodeList_set_value(r.s, this, Val(r))
     [] OTHER -> WebStop(<<"RadioNodeList", m>>)
 WebRangeBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"Range", m>>)
@@ -20383,6 +20866,17 @@ WebVTTRegionBuiltin(s, f, m, this, args, nt) ==
   WebStop(<<"VTTRegion", m>>)
 WebValidityStateBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "get valueMissing" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_valueMissing(s, this)
+    [] m = "get typeMismatch" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_typeMismatch(s, this)
+    [] m = "get patternMismatch" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_patternMismatch(s, this)
+    [] m = "get tooLong" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_tooLong(s, this)
+    [] m = "get tooShort" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_tooShort(s, this)
+    [] m = "get rangeUnderflow" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_rangeUnderflow(s, this)
+    [] m = "get rangeOverflow" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_rangeOverflow(s, this)
+    [] m = "get stepMismatch" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_stepMismatch(s, this)
+    [] m = "get badInput" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_badInput(s, this)
+    [] m = "get customError" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_customError(s, this)
+    [] m = "get valid" -> IF ~WebIs(s, this, "ValidityState") THEN ThrowTypeError(s) ELSE ValidityState_get_valid(s, this)
     [] OTHER -> WebStop(<<"ValidityState", m>>)
 WebVideoColorSpaceBuiltin(s, f, m, this, args, nt) ==
   CASE m = "toJSON" -> IF ~WebIs(s, this, "VideoColorSpace") THEN ThrowTypeError(s) ELSE WebDefaultToJson(s, this, <<SV("primaries"), SV("transfer"), SV("matrix"), SV("fullRange")>>)
@@ -21246,6 +21740,7 @@ WebInterfaceObjects(s, realm, x) ==
   LET At(name) == Obj(realm[name])
       parent == CASE x.name = "DOMException" -> <<"FunctionPrototype", "ErrorPrototype">>
                   [] x.parent = "" -> <<"FunctionPrototype", "ObjectPrototype">>
+                  [] x.name = "Window" -> <<"WebEventTarget", "WebWindowProperties">>
                   [] OTHER -> <<"Web" \o x.parent, "Web" \o x.parent \o "Prototype">>
       prototype == PutProp(PutProp(MakeObject(At(parent[2]), "ordinary", [none |-> TRUE]), SV("constructor"),
                                    DataDesc(At("Web" \o x.name), TRUE, FALSE, TRUE)),
@@ -21314,7 +21809,9 @@ WebRealm(s) ==
       agent == MakeObject(Null, "cell", WebAgentStart)
       iterator == PutProp(MakeObject(Intrinsic(s, "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
                           DataDesc(SV("Iterator"), FALSE, FALSE, TRUE))
-      objects == <<agent, iterator>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
+      named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE]) EXCEPT !.class = "exotic"],
+                       SymToStringTag, DataDesc(SV("WindowProperties"), FALSE, FALSE, TRUE))
+      objects == <<agent, iterator, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "WebWindowPrototype"), !.class = "immutableProto",
@@ -21376,8 +21873,19 @@ WebExoticKeys(s, v) ==
       names == IF kind.isNamed THEN WebItemNames(s, v) ELSE <<>>
       visible == SelectSeq([i \in DOMAIN names |-> Str(names[i])], LAMBDA k : WebIsVisible(s, v, k))
   IN Ok(s, (IF kind.isIndexed THEN [i \in 1..WebItemCount(s, v) |-> Index(NumFromInt(i - 1))] ELSE <<>>) \o visible \o OwnKeysOf(O(s, v)))
+WebWindowGetOwn(s, v, k) ==
+  LET global == Intrinsic(s, "GlobalObject")
+      found == IF ~IsString(k) \/ HasProp(O(s, global), k) \/ WebIsOnChain(s, O(s, global).proto, k) THEN <<>> ELSE WebWindowNamed(s, k.value)
+      made == IF Len(found) = 1 THEN Ok(s, found[1]) ELSE WebCollection(s, "HTMLCollection", WebState(s).document, [kind |-> "window", name |-> k.value])
+  IN IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
 WebExoticBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "getOwn" -> WebExoticGetOwn(s, this, args[1], FALSE)
+  CASE "isWindowProperties" \in DOMAIN O(s, this).slots ->
+         CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
+           [] m = "keys" -> Ok(s, OwnKeysOf(O(s, this)))
+           [] m = "set" ->
+                LET own == WebWindowGetOwn(s, this, args[1]) IN OrdinarySetWithOwnDescriptor(own.s, this, args[1], args[2], args[3], Val(own))
+           [] OTHER -> Ok(s, False)
+    [] m = "getOwn" -> WebExoticGetOwn(s, this, args[1], FALSE)
     [] m = "define" -> WebExoticDefine(s, this, args[1], args[2])
     [] m = "set" -> WebExoticSet(s, this, args[1], args[2], args[3])
     [] m = "delete" -> WebExoticDelete(s, this, args[1])
@@ -22189,10 +22697,6 @@ WebReport(s, v) ==
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
      IN IF Val(fired) = True THEN Keep(s1) ELSE s1
 Window_reportError(s, this, a) == Ok(WebReport(s, a[1]), Undefined)
-WebHasActivation(s, target) == WebIsHtml(s, target, WebActivated)
-WebPreActivate(s, target) == IF WebIsHtml(s, target, {N("input")}) THEN WebStopWhere("a click on an input element") ELSE s
-WebCanceledActivate(s, target) == IF WebIsHtml(s, target, {N("input")}) THEN WebStopWhere("a click on an input element") ELSE s
-WebActivate(s, target, event) == WebStopWhere("a click's activation behavior")
 WebNewSignal(s) == WebAlloc(s, "AbortSignal", WebSignalStart)
 WebIsAborted(s, signal) == O(s, signal).slots.reason # Undefined
 WebAddAbort(s, signal, algorithm) ==
@@ -22299,6 +22803,8 @@ WebRunTask(s, timer) ==
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
+    [] task.kind = "toggle" -> WebToggled(s, task)
+    [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "script" -> WebRunQueuedScript(s, task)
     [] task.kind = "fire" -> SetWebState(WebFire(s, task.element, task.type).s, [delays |-> WebState(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)
@@ -22373,6 +22879,7 @@ WebInertDocument(s, doc) ==
      ELSE [s |-> SetSlots(SetSlots(made.s, made.v, [inert |-> made.v]), doc, [inert |-> made.v]), v |-> made.v]
 WebNewPlainElement(s, doc, ns, prefix, local) ==
   WebNewNode(IF ns # WebHtmlNamespace THEN s ELSE IF local \in WebNamers THEN SetWebState(s, [hasNamed |-> TRUE])
+             ELSE IF local \in WebStateful THEN SetWebState(s, [hasForms |-> TRUE])
              ELSE IF local = N("base") THEN SetWebState(s, [hasBase |-> TRUE]) ELSE s, WebElementInterface(ns, local), doc,
              [ns |-> ns, prefix |-> prefix, local |-> local,
               name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local, attrs |-> <<>>])
@@ -22438,7 +22945,9 @@ WebDropLink(s, node) ==
       s1 == IF before = Null THEN SetSlots(s, parent, [first |-> after]) ELSE SetSlots(s, before, [next |-> after])
       s2 == IF after = Null THEN SetSlots(s1, parent, [last |-> before]) ELSE SetSlots(s1, after, [prev |-> before])
   IN SetSlots(s2, node, [parent |-> Null, prev |-> Null, next |-> Null])
-WebRemove(s, node) == WebDropLink(s, node)
+WebRemove(s, node) ==
+  LET s1 == WebDropLink(s, node) IN
+  IF WebState(s).hasForms \/ WebState(s).hasParserForm THEN WebControlsRemoved(s1, node, O(s, node).slots.parent) ELSE s1
 WebRemoveEach(s, nodes) == IF nodes = <<>> THEN s ELSE WebRemoveEach(WebRemove(s, Head(nodes)), Tail(nodes))
 WebSetDocuments(s, nodes, doc) ==
   IF nodes = <<>> THEN s
@@ -22459,7 +22968,8 @@ WebInsert(s, node, parent, child) ==
   LET isFragment == WebIs(s, node, "DocumentFragment")
       nodes == IF isFragment THEN WebChildren(s, node) ELSE <<node>>
       doc == O(s, parent).slots.doc
-      s1 == WebInsertEach(IF isFragment THEN WebRemoveEach(s, nodes) ELSE s, nodes, parent, child, doc)
+      s0 == WebInsertEach(IF isFragment THEN WebRemoveEach(s, nodes) ELSE s, nodes, parent, child, doc)
+      s1 == IF WebState(s0).hasForms THEN WebControlsInserted(s0, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s0, x))) ELSE s0
       s2 == WebConnect(s1, ConcatMap(nodes, LAMBDA x : WebInclusiveDescendants(s1, x)))
   IN IF nodes = <<>> \/ ~WebIsConnected(s1, parent) THEN s1
      ELSE IF WebIsHtml(s1, parent, {N("script")}) THEN WebConnectScript(s2, parent) ELSE s2
@@ -22591,7 +23101,7 @@ WebCloneOne(s, node, doc) ==
   ELSE IF WebIs(s, node, "Element")
   THEN LET element == WebNewElement(s, doc, slots.ns, slots.prefix, slots.local)
            s1 == HtmlAddAttributes(element.s, element.v, [i \in DOMAIN slots.attrs |-> [slots.attrs[i] EXCEPT !.node = Null]], 1)
-       IN [s |-> IF WebFlag(s, node, "isStarted") THEN SetSlots(s1, element.v, [isStarted |-> TRUE]) ELSE s1, v |-> element.v]
+       IN [s |-> WebCloneState(s1, node, element.v), v |-> element.v]
   ELSE WebNewNode(s, slots.iface, doc,
          CASE WebIs(s, node, "Attr") ->
                 [ns |-> slots.ns, prefix |-> slots.prefix, local |-> slots.local, name |-> slots.name, value |-> WebAttrValue(s, node), element |-> Null]
@@ -22600,7 +23110,6 @@ WebCloneOne(s, node, doc) ==
            [] WebIs(s, node, "CharacterData") -> [data |-> slots.data]
            [] OTHER -> <<>>)
 WebClone(s, node, doc, isDeep, parent) ==
-  IF WebIsHtml(s, node, {N("input"), N("select"), N("textarea")}) THEN WebStopWhere("a form control's clone") ELSE
   LET copy == WebCloneOne(s, node, doc)
       started == IF ~isDeep \/ ~WebIsHtml(s, node, {N("template")}) THEN copy.s ELSE
                  LET content == O(copy.s, copy.v).slots.content
@@ -22740,8 +23249,8 @@ WebAttrNamed(s, element, name) ==
 WebAttr(ns, prefix, local, value) ==
   [ns |-> ns, prefix |-> prefix, local |-> local, name |-> IF prefix = Null THEN local ELSE prefix.value \o <<58>> \o local,
    value |-> value, node |-> Null]
-WebAttrChanged(s, element, attr, value) ==
-  LET s1 == IF attr.ns = Null THEN WebUnlink(s, element, attr.local) ELSE s IN
+WebAttrChanged(s, element, attr, old, value) ==
+  LET s1 == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
@@ -22752,16 +23261,16 @@ WebAttrChanged(s, element, attr, value) ==
   ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("async") /\ value # Null
   THEN SetSlots(s1, element, [isForcedAsync |-> FALSE]) ELSE s1
 WebAppendAttr(s, element, attr) ==
-  WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Str(attr.value))
+  WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Absent, Str(attr.value))
 WebChangeAttr(s, element, i, value) ==
   LET attrs == O(s, element).slots.attrs
-  IN WebAttrChanged(SetSlots(s, element, [attrs |-> [attrs EXCEPT ![i].value = value]]), element, attrs[i], Str(value))
+  IN WebAttrChanged(SetSlots(s, element, [attrs |-> [attrs EXCEPT ![i].value = value]]), element, attrs[i], attrs[i].value, Str(value))
 WebRemoveAttr(s, element, i) ==
   LET attrs == O(s, element).slots.attrs
       attr == attrs[i]
       s1 == SetSlots(s, element, [attrs |-> SubSeq(attrs, 1, i - 1) \o SubSeq(attrs, i + 1, Len(attrs))])
       s2 == IF attr.node = Null THEN s1 ELSE SetSlots(s1, attr.node, [element |-> Null, value |-> attr.value])
-  IN WebAttrChanged(s2, element, attr, Null)
+  IN WebAttrChanged(s2, element, attr, attr.value, Null)
 WebPutAttr(s, element, ns, prefix, local, value) ==
   LET i == WebAttrAt(s, element, ns, local) IN
   IF i = 0 THEN WebAppendAttr(s, element, WebAttr(ns, prefix, local, value)) ELSE WebChangeAttr(s, element, i, value)
@@ -23135,6 +23644,12 @@ HTMLAnchorElement_get_text(s, this) == Node_get_textContent(s, this)
 HTMLAnchorElement_set_text(s, this, v) == Node_set_textContent(s, this, v)
 HTMLTitleElement_get_text(s, this) == Ok(s, Str(WebChildText(s, this)))
 HTMLTitleElement_set_text(s, this, v) == Node_set_textContent(s, this, v)
+HTMLScriptElement_get_src(s, this) ==
+  LET text == WebAttrOrAbsent(s, this, N("src")) IN Ok(s, Str(WebReflectedUrl(s, this, IF text = Absent THEN <<>> ELSE text, text = Absent)))
+HTMLScriptElement_set_src(s, this, v) == WebSetText(s, this, N("src"), v.value)
+HTMLScriptElement_set_text(s, this, v) == Node_set_textContent(s, this, v)
+HTMLScriptElement_get_textContent(s, this) == Node_get_textContent(s, this)
+HTMLScriptElement_set_textContent(s, this, v) == Node_set_textContent(s, this, v)
 HTMLScriptElement_get_text(s, this) == Ok(s, Str(WebChildText(s, this)))
 WebElementBefore(s, node) ==
   IF node = Null \/ WebIs(s, node, "Element") THEN node ELSE WebElementBefore(s, WebLink(s, node, "prev"))
@@ -23214,6 +23729,7 @@ WebMatches(s, node, filter) ==
        [] filter.kind = "tag" -> slots.name = IF filter.isHtml /\ slots.ns = WebHtmlNamespace THEN WebLower(filter.name) ELSE filter.name
        [] filter.kind = "tagNS" -> (filter.ns = SV("*") \/ slots.ns = filter.ns) /\ (filter.local = N("*") \/ slots.local = filter.local)
        [] filter.kind = "named" -> WebIsNamed(s, node, filter.name)
+       [] filter.kind = "window" -> WebIsWindowNamed(s, node, filter.name)
        [] filter.kind = "name" -> slots.ns = WebHtmlNamespace /\ WebAttrAt(s, node, Null, N("name")) # 0 /\ WebAttrOf(s, node, N("name")) = filter.name
        [] filter.kind = "class" -> filter.classes # <<>> /\ WebHasClasses(s, node, filter.classes)
 WebDescendants(s, root) == Tail(WebInclusiveDescendants(s, root))
@@ -23222,6 +23738,7 @@ WebNodes(s, this) ==
       filter == slots.filter
   IN CASE filter.kind = "static" -> filter.nodes
        [] filter.kind = "children" -> WebChildren(s, slots.root)
+       [] filter.kind \in {"controls", "fieldset", "formNamed", "labels", "options", "selected"} -> WebFormNodes(s, slots.root, filter)
        [] filter.kind = "elements" -> WebElementChildren(s, slots.root)
        [] OTHER -> SelectSeq(WebDescendants(s, slots.root), LAMBDA node : WebMatches(s, node, filter))
 WebCollection(s, name, root, filter) == LET made == WebAlloc(s, name, [root |-> root, filter |-> filter]) IN Ok(made.s, made.v)
@@ -23294,7 +23811,7 @@ WebSetAttrNode(s, element, node) ==
                 attrs == O(old.s, element).slots.attrs
                 s1 == SetSlots(Own(old.s), element, [attrs |-> [attrs EXCEPT ![i] = attr]])
                 s2 == SetSlots(s1, Val(old), [element |-> Null, value |-> attrs[i].value])
-            IN Ok(WebAttrChanged(s2, element, attrs[i], Str(attr.value)), Val(old))
+            IN Ok(WebAttrChanged(s2, element, attrs[i], attrs[i].value, Str(attr.value)), Val(old))
 Element_setAttributeNode(s, this, a) == WebSetAttrNode(s, this, a[1])
 Element_setAttributeNodeNS(s, this, a) == WebSetAttrNode(s, this, a[1])
 WebTokens(units) == WebDistinct(WebSplit(units, 1, 1, <<>>), <<>>)
@@ -23344,6 +23861,375 @@ DOMTokenList_supports(s, this, a) == ThrowTypeError(s)
 DOMTokenList_get_value(s, this) == Ok(s, Str(WebListText(s, this)))
 DOMTokenList_set_value(s, this, v) ==
   LET slots == O(s, this).slots IN Ok(WebPutAttr(s, slots.element, Null, Null, slots.local, v.value), Undefined)
+CssAt(in, i) == IF i <= Len(in) THEN in[i] ELSE 0
+CssIsNameStart(c) == c \in 97..122 \/ c \in 65..90 \/ c = 95 \/ (c > 127 /\ c \in CssNonAscii)
+CssIsName(c) == CssIsNameStart(c) \/ c \in 48..57 \/ c = 45
+CssIsEscape(in, i) == CssAt(in, i) = 92 /\ CssAt(in, i + 1) # 10
+CssStartsName(in, i) ==
+  \/ CssIsNameStart(CssAt(in, i)) \/ CssIsEscape(in, i)
+  \/ CssAt(in, i) = 45 /\ (CssAt(in, i + 1) = 45 \/ CssIsNameStart(CssAt(in, i + 1)) \/ CssIsEscape(in, i + 1))
+CssStartsNumber(in, i) ==
+  LET j == IF CssAt(in, i) \in {43, 45} THEN i + 1 ELSE i IN CssAt(in, j) \in 48..57 \/ (CssAt(in, j) = 46 /\ CssAt(in, j + 1) \in 48..57)
+CssSkipSpace(in, i) == IF CssAt(in, i) \in {9, 10, 32} THEN CssSkipSpace(in, i + 1) ELSE i
+CssHexEnd(in, i, last) == IF i <= last /\ CssAt(in, i) \in WebHexDigits THEN CssHexEnd(in, i + 1, last) ELSE i
+CssEscape(in, i) ==
+  LET end == CssHexEnd(in, i, i + 5)
+      code == WebHexValue(SubSeq(in, i, end - 1), 1, 0)
+      isPair == in[i] \in 55296..56319 /\ CssAt(in, i + 1) \in 56320..57343
+  IN CASE i > Len(in) -> [i |-> i, v |-> <<65533>>]
+       [] end > i -> [i |-> IF CssAt(in, end) \in {9, 10, 32} THEN end + 1 ELSE end,
+                      v |-> IF code = 0 \/ code \in 55296..57343 \/ code > 1114111 THEN <<65533>> ELSE HtmlUnitsOf(code)]
+       [] isPair -> [i |-> i + 2, v |-> SubSeq(in, i, i + 1)]
+       [] OTHER -> [i |-> i + 1, v |-> <<in[i]>>]
+CssNameEnd(in, i) == IF CssIsName(CssAt(in, i)) THEN CssNameEnd(in, i + 1) ELSE i
+CssName(in, i, acc) ==
+  LET end == CssNameEnd(in, i)
+      units == acc \o SubSeq(in, i, end - 1)
+      escape == CssEscape(in, end + 1)
+  IN IF CssIsEscape(in, end) THEN CssName(in, escape.i, units \o escape.v) ELSE [i |-> end, v |-> units]
+CssString(in, i, quote, acc) ==
+  LET c == CssAt(in, i)
+      escape == CssEscape(in, i + 1)
+  IN CASE i > Len(in) -> [i |-> i, v |-> [t |-> "string", v |-> acc]]
+       [] c = quote -> [i |-> i + 1, v |-> [t |-> "string", v |-> acc]]
+       [] c = 10 -> [i |-> i, v |-> [t |-> "other"]]
+       [] c = 92 /\ i = Len(in) -> CssString(in, i + 1, quote, acc)
+       [] c = 92 /\ in[i + 1] = 10 -> CssString(in, i + 2, quote, acc)
+       [] c = 92 -> CssString(in, escape.i, quote, acc \o escape.v)
+       [] OTHER -> CssString(in, i + 1, quote, Append(acc, c))
+CssNumber(in, i) ==
+  LET isSigned == in[i] \in {43, 45}
+      whole == WebDigitsEnd(in, IF isSigned THEN i + 1 ELSE i)
+      fraction == IF CssAt(in, whole) = 46 /\ CssAt(in, whole + 1) \in 48..57 THEN WebDigitsEnd(in, whole + 1) ELSE whole
+      sign == IF CssAt(in, fraction + 1) \in {43, 45} THEN fraction + 2 ELSE fraction + 1
+      end == IF CssAt(in, fraction) \in {69, 101} /\ CssAt(in, sign) \in 48..57 THEN WebDigitsEnd(in, sign) ELSE fraction
+      size == CssInteger(SubSeq(in, IF isSigned THEN i + 1 ELSE i, whole - 1))
+      number == [t |-> "number", v |-> <<>>, isSigned |-> isSigned, value |-> IF end # whole THEN Absent ELSE IF in[i] = 45 THEN 0 - size ELSE size]
+      unit == CssName(in, end, <<>>)
+  IN CASE CssStartsName(in, end) -> [i |-> unit.i, v |-> [number EXCEPT !.t = "dimension", !.v = unit.v]]
+       [] CssAt(in, end) = 37 -> [i |-> end + 1, v |-> [t |-> "other"]]
+       [] OTHER -> [i |-> end, v |-> number]
+CssInteger(digits) == LET n == StrToNum(digits) IN IF n.k = "int" /\ n.i < 1000000000 THEN n.i ELSE 1000000000
+CssCommentEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 42 /\ CssAt(in, i + 1) = 47 THEN i + 2 ELSE CssCommentEnd(in, i + 1)
+CssUrlEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 41 THEN i + 1 ELSE CssUrlEnd(in, IF CssIsEscape(in, i) THEN i + 2 ELSE i + 1)
+CssToken(in, i) ==
+  LET c == in[i]
+      name == CssName(in, IF c \in {35, 64} THEN i + 1 ELSE i, <<>>)
+      isUrl == WebLower(name.v) = N("url") /\ CssAt(in, CssSkipSpace(in, name.i + 1)) \notin {34, 39}
+      args == CssTokens(in, name.i + 1, 41, <<>>)
+      block == CssTokens(in, i + 1, CssClosers[c], <<>>)
+      Char == [i |-> i + 1, v |-> [t |-> "char", v |-> c]]
+  IN CASE c = 47 /\ CssAt(in, i + 1) = 42 -> [i |-> CssCommentEnd(in, i + 2), v |-> Absent]
+       [] c \in {9, 10, 32} -> [i |-> CssSkipSpace(in, i), v |-> [t |-> "space"]]
+       [] c \in {34, 39} -> CssString(in, i + 1, c, <<>>)
+       [] c = 35 /\ (CssIsName(CssAt(in, i + 1)) \/ CssIsEscape(in, i + 1)) ->
+            [i |-> name.i, v |-> IF CssStartsName(in, i + 1) THEN [t |-> "hash", v |-> name.v] ELSE [t |-> "other"]]
+       [] c \in {40, 91, 123} -> [i |-> block.i, v |-> [t |-> "block", v |-> c, args |-> block.v]]
+       [] CssStartsNumber(in, i) -> CssNumber(in, i)
+       [] c = 45 /\ CssAt(in, i + 1) = 45 /\ CssAt(in, i + 2) = 62 -> [i |-> i + 3, v |-> [t |-> "other"]]
+       [] c = 64 /\ CssStartsName(in, i + 1) -> [i |-> name.i, v |-> [t |-> "other"]]
+       [] ~CssStartsName(in, i) -> Char
+       [] CssAt(in, name.i) # 40 -> [i |-> name.i, v |-> [t |-> "ident", v |-> name.v]]
+       [] isUrl -> [i |-> CssUrlEnd(in, name.i + 1), v |-> [t |-> "other"]]
+       [] OTHER -> [i |-> args.i, v |-> [t |-> "function", v |-> name.v, args |-> args.v]]
+CssTokens(in, i, end, acc) ==
+  IF i > Len(in) THEN [i |-> i, v |-> acc] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> acc]
+  ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE Append(acc, token.v))
+CssPrepared(units) ==
+  LET lines == WebReplaceCrLf(units, 1, <<>>) IN IF WebHasNone(units, {0, 12, 13}) THEN units ELSE lines
+WebReplaceCrLf(units, i, acc) ==
+  IF i > Len(units) THEN acc
+  ELSE IF units[i] = 13 /\ i < Len(units) /\ units[i + 1] = 10 THEN WebReplaceCrLf(units, i + 1, acc)
+  ELSE WebReplaceCrLf(units, i + 1, Append(acc, CASE units[i] = 0 -> 65533 [] units[i] \in {12, 13} -> 10 [] OTHER -> units[i]))
+CssIsChar(ts, i, c) == i <= Len(ts) /\ ts[i].t = "char" /\ ts[i].v = c
+CssIsType(ts, i, type) == i <= Len(ts) /\ ts[i].t = type
+CssPast(ts, i) == IF CssIsType(ts, i, "space") THEN i + 1 ELSE i
+CssTrim(ts) ==
+  LET first == CssPast(ts, 1)
+      last == IF ts # <<>> /\ ts[Len(ts)].t = "space" THEN Len(ts) - 1 ELSE Len(ts)
+  IN SubSeq(ts, first, last)
+CssSplit(ts, start, i, acc) ==
+  IF i > Len(ts) THEN Append(acc, CssTrim(SubSeq(ts, start, i - 1)))
+  ELSE IF CssIsChar(ts, i, 44) THEN CssSplit(ts, i + 1, i + 1, Append(acc, CssTrim(SubSeq(ts, start, i - 1)))) ELSE CssSplit(ts, start, i + 1, acc)
+CssList(ts, ctx) ==
+  LET items == CssSplit(ts, 1, 1, <<>>)
+      list == [i \in DOMAIN items |-> CssComplex(items[i], ctx)]
+  IN IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE list
+CssForgivingList(ts, ctx) ==
+  LET items == CssSplit(ts, 1, 1, <<>>) IN SelectSeq([i \in DOMAIN items |-> CssComplex(items[i], ctx)], LAMBDA x : x # Absent)
+CssIsCombinator(ts, i) == CssIsType(ts, i, "char") /\ ts[i].v \in CssCombinators
+CssComplex(ts, ctx) ==
+  LET hasFirst == ctx.isRelative /\ CssIsCombinator(ts, 1)
+  IN CssCompounds(ts, IF hasFirst THEN CssPast(ts, 2) ELSE 1, IF hasFirst THEN ts[1].v ELSE 32, <<>>, ctx)
+CssCompounds(ts, i, comb, acc, ctx) ==
+  LET read == CssCompound(ts, i, <<>>, ctx)
+      next == CssPast(ts, read.i)
+      parts == Append(acc, [comb |-> comb, simple |-> read.v])
+      isLast == \E j \in DOMAIN read.v : read.v[j].k = "element"
+  IN CASE read.v = Absent -> Absent
+       [] read.v = <<>> -> Absent
+       [] next > Len(ts) -> parts
+       [] isLast -> Absent
+       [] CssIsCombinator(ts, next) -> CssCompounds(ts, CssPast(ts, next + 1), ts[next].v, parts, ctx)
+       [] next > read.i -> CssCompounds(ts, next, 32, parts, ctx)
+       [] OTHER -> Absent
+CssIsNamePart(ts, i) == CssIsType(ts, i, "ident") \/ CssIsChar(ts, i, 42)
+CssNamePart(ts, i) == IF ts[i].t = "ident" THEN ts[i].v ELSE Absent
+CssQualified(ts, i) ==
+  CASE CssIsChar(ts, i, 124) /\ CssIsNamePart(ts, i + 1) -> [i |-> i + 2, ns |-> "none", v |-> CssNamePart(ts, i + 1)]
+    [] CssIsNamePart(ts, i) /\ CssIsChar(ts, i + 1, 124) /\ CssIsNamePart(ts, i + 2) ->
+         [i |-> i + 3, ns |-> IF ts[i].t = "ident" THEN "undeclared" ELSE "any", v |-> CssNamePart(ts, i + 2)]
+    [] CssIsNamePart(ts, i) -> [i |-> i + 1, ns |-> "default", v |-> CssNamePart(ts, i)]
+    [] OTHER -> [i |-> i, ns |-> "undeclared", v |-> <<>>]
+CssCompound(ts, i, acc, ctx) ==
+  LET type == CssQualified(ts, i)
+      Bad == [i |-> i, v |-> Absent]
+      Add(end, simple) ==
+        IF simple = Absent \/ (acc # <<>> /\ acc[Len(acc)].k = "element" /\ ~CssMayFollow(simple)) THEN Bad ELSE CssCompound(ts, end, Append(acc, simple), ctx)
+      isElement == CssIsChar(ts, i, 58) /\ CssIsChar(ts, i + 1, 58)
+  IN CASE acc = <<>> /\ (CssIsNamePart(ts, i) \/ CssIsChar(ts, i, 124)) ->
+            IF type.ns = "undeclared" THEN Bad
+            ELSE Add(type.i, [k |-> "type", ns |-> type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v)])
+       [] CssIsType(ts, i, "hash") -> Add(i + 1, [k |-> "id", name |-> ts[i].v])
+       [] CssIsChar(ts, i, 46) -> Add(i + 2, IF CssIsType(ts, i + 1, "ident") THEN [k |-> "class", names |-> <<ts[i + 1].v>>] ELSE Absent)
+       [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args)) ELSE Absent)
+       [] isElement /\ (CssIsType(ts, i + 2, "ident") \/ CssIsType(ts, i + 2, "function")) -> Add(i + 3, IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 2]))
+       [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") ->
+            Add(i + 2, IF WebLower(ts[i + 1].v) \notin CssOldElements THEN CssPseudo(ts[i + 1]) ELSE IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 1]))
+       [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], ctx))
+       [] CssIsChar(ts, i, 58) \/ CssIsType(ts, i, "other") -> Bad
+       [] OTHER -> [i |-> i, v |-> acc]
+CssAttribute(ts) ==
+  LET name == CssQualified(ts, 1)
+      i == CssPast(ts, name.i)
+      hasMark == CssIsType(ts, i, "char") /\ ts[i].v \in {36, 42, 94, 124, 126}
+      equals == IF hasMark THEN i + 1 ELSE i
+      value == CssPast(ts, equals + 1)
+      flag == CssPast(ts, value + 1)
+      case == IF CssIsType(ts, flag, "ident") THEN WebLower(ts[flag].v) ELSE <<>>
+      simple == [k |-> "attribute", ns |-> name.ns, name |-> name.v, lower |-> WebLower(name.v), op |-> 0, value |-> <<>>, case |-> <<>>]
+  IN CASE name.ns = "undeclared" \/ name.v = Absent -> Absent
+       [] i > Len(ts) -> simple
+       [] ~CssIsChar(ts, equals, 61) \/ ~(CssIsType(ts, value, "ident") \/ CssIsType(ts, value, "string")) -> Absent
+       [] flag > Len(ts) \/ (case \in {<<105>>, <<115>>} /\ CssPast(ts, flag + 1) > Len(ts)) ->
+            [simple EXCEPT !.op = IF hasMark THEN ts[i].v ELSE 61, !.value = ts[value].v, !.case = case]
+       [] OTHER -> Absent
+CssPseudoElement(token) ==
+  LET name == WebLower(token.v)
+      isKnown == IF token.t = "function" THEN name \in CssElementFunctions /\ CssTrim(token.args) # <<>>
+                 ELSE name \in CssElements \/ (Len(name) > 8 /\ SubSeq(name, 1, 8) = N("-webkit-"))
+      host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE])
+  IN IF ~isKnown \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
+     ELSE [k |-> "element"]
+CssMayFollow(simple) == simple.k = "element" \/ (simple.k = "pseudo" /\ simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"})
+CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name]] ELSE Absent
+CssPseudoFunction(token, ctx) ==
+  LET name == WebLower(token.v)
+      args == CssTrim(token.args)
+      real == [ctx EXCEPT !.isReal = TRUE, !.isRelative = FALSE]
+      Listed(kind, list) == IF list = Absent THEN Absent ELSE [k |-> kind, list |-> list]
+      words == CssSplit(args, 1, 1, <<>>)
+      host == CssCompound(args, 1, <<>>, real)
+  IN CASE name = N("not") -> Listed("not", CssList(args, real))
+       [] name \in {N("is"), N("where"), N("-webkit-any")} -> Listed("is", CssForgivingList(args, real))
+       [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE]))
+       [] name = N("nth-child") -> CssNth(args, FALSE, FALSE, real)
+       [] name = N("nth-last-child") -> CssNth(args, TRUE, FALSE, real)
+       [] name = N("nth-of-type") -> CssNth(args, FALSE, TRUE, real)
+       [] name = N("nth-last-of-type") -> CssNth(args, TRUE, TRUE, real)
+       [] name = N("lang") ->
+            IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t \notin {"ident", "string"} THEN Absent
+            ELSE [k |-> "lang", ranges |-> [i \in DOMAIN words |-> WebLower(words[i][1].v)]]
+       [] name \in {N("host"), N("host-context")} ->
+            IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> "host"]
+       [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state"]
+       [] OTHER -> Absent
+CssIsWord(ts, i, word) == CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) = word
+CssNth(args, isLast, isOfType, ctx) ==
+  LET ofs == {i \in DOMAIN args : CssIsWord(args, i, N("of"))}
+      of == CHOOSE i \in ofs : \A j \in ofs : i <= j
+      nth == CssAnB(CssTrim(IF ofs = {} THEN args ELSE SubSeq(args, 1, of - 1)))
+      list == IF ofs = {} THEN <<>> ELSE CssList(CssTrim(SubSeq(args, of + 1, Len(args))), ctx)
+  IN IF nth = Absent \/ list = Absent \/ (isOfType /\ ofs # {}) THEN Absent
+     ELSE [k |-> "nth", a |-> nth[1], b |-> nth[2], isLast |-> isLast, isOfType |-> isOfType, hasList |-> ofs # {}, list |-> list]
+CssAnB(tokens) ==
+  LET hasPlus == CssIsChar(tokens, 1, 43) /\ CssIsType(tokens, 2, "ident")
+      ts == IF hasPlus THEN Tail(tokens) ELSE tokens
+      rest == SelectSeq(Tail(ts), LAMBDA token : token.t # "space")
+      isMinus == ~hasPlus /\ ts[1].t = "ident" /\ ts[1].v[1] = 45
+      name == WebLower(IF isMinus THEN Tail(ts[1].v) ELSE ts[1].v)
+      a == IF ts[1].t = "dimension" THEN ts[1].value ELSE IF isMinus THEN -1 ELSE 1
+      digits == SubSeq(name, 3, Len(name))
+      IsInteger(i, isSigned) == CssIsType(rest, i, "number") /\ rest[i].value # Absent /\ rest[i].isSigned = isSigned
+  IN CASE ts = <<>> -> Absent
+       [] ~hasPlus /\ Len(ts) = 1 /\ CssIsWord(ts, 1, N("odd")) -> <<2, 1>>
+       [] ~hasPlus /\ Len(ts) = 1 /\ CssIsWord(ts, 1, N("even")) -> <<2, 0>>
+       [] ts[1].t = "number" -> IF Len(ts) = 1 /\ ts[1].value # Absent THEN <<0, ts[1].value>> ELSE Absent
+       [] ts[1].t \notin {"ident", "dimension"} -> Absent
+       [] ts[1].t = "dimension" /\ ts[1].value = Absent -> Absent
+       [] name = <<110>> /\ rest = <<>> -> <<a, 0>>
+       [] name = <<110>> /\ Len(rest) = 1 /\ IsInteger(1, TRUE) -> <<a, rest[1].value>>
+       [] name = <<110>> /\ Len(rest) = 2 /\ CssIsChar(rest, 1, 43) /\ IsInteger(2, FALSE) -> <<a, rest[2].value>>
+       [] name = <<110>> /\ Len(rest) = 2 /\ CssIsChar(rest, 1, 45) /\ IsInteger(2, FALSE) -> <<a, 0 - rest[2].value>>
+       [] name = <<110, 45>> /\ Len(rest) = 1 /\ IsInteger(1, FALSE) -> <<a, 0 - rest[1].value>>
+       [] Len(name) > 2 /\ SubSeq(name, 1, 2) = <<110, 45>> /\ rest = <<>> /\ Range(digits) \subseteq WebAsciiDigits -> <<a, 0 - CssInteger(digits)>>
+       [] OTHER -> Absent
+CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, <<>>).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
+CssMatches(s, list, node, scope) == \E i \in DOMAIN list : CssMatchesFrom(s, list[i], Len(list[i]), node, scope)
+CssMatchesFrom(s, parts, k, node, scope) ==
+  LET part == parts[k]
+      slots == O(s, node).slots
+  IN /\ \A i \in DOMAIN part.simple : CssMatchesSimple(s, part.simple[i], node, scope)
+     /\ \/ k = 1
+        \/ CASE part.comb = 32 -> CssMatchesAbove(s, parts, k - 1, slots.parent, scope)
+             [] part.comb = 62 -> slots.parent # Null /\ CssMatchesFrom(s, parts, k - 1, slots.parent, scope)
+             [] part.comb = 43 -> LET before == CssBefore(s, node) IN before # Null /\ CssMatchesFrom(s, parts, k - 1, before, scope)
+             [] part.comb = 126 -> CssMatchesBefore(s, parts, k - 1, CssBefore(s, node), scope)
+CssMatchesAbove(s, parts, k, node, scope) ==
+  node # Null /\ (CssMatchesFrom(s, parts, k, node, scope) \/ CssMatchesAbove(s, parts, k, O(s, node).slots.parent, scope))
+CssMatchesBefore(s, parts, k, node, scope) ==
+  node # Null /\ (CssMatchesFrom(s, parts, k, node, scope) \/ CssMatchesBefore(s, parts, k, CssBefore(s, node), scope))
+CssBefore(s, node) ==
+  LET prev == O(s, node).slots.prev IN IF prev = Null \/ WebIs(s, prev, "Element") THEN prev ELSE CssBefore(s, prev)
+CssMatchesSimple(s, x, node, scope) ==
+  LET slots == O(s, node).slots
+      isHtml == slots.ns = WebHtmlNamespace /\ WebIsHtmlDocument(s, slots.doc)
+      isQuirks == WebMode(s, slots.doc) = "quirks"
+      id == WebAttrOf(s, node, N("id"))
+  IN CASE x.k = "node" -> node = x.node
+       [] ~WebIs(s, node, "Element") -> x.k = "pseudo" /\ x.name = "scope" /\ node = scope
+       [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null)
+       [] x.k = "id" -> IF isQuirks THEN WebLower(id) = WebLower(x.name) ELSE id = x.name
+       [] x.k = "class" -> WebHasClasses(s, node, x.names)
+       [] x.k = "attribute" -> \E i \in DOMAIN slots.attrs : CssMatchesAttribute(x, slots.attrs[i], isHtml)
+       [] x.k = "element" -> FALSE
+       [] x.k = "is" -> CssMatches(s, x.list, node, scope)
+       [] x.k = "not" -> ~CssMatches(s, x.list, node, scope)
+       [] x.k = "has" -> \E i \in DOMAIN x.list : CssHas(s, x.list[i], node, scope)
+       [] x.k = "nth" -> CssMatchesNth(s, x, node, scope)
+       [] x.k = "lang" -> CssMatchesLang(x.ranges, WebLanguage(s, node))
+       [] x.k = "pseudo" -> CssMatchesPseudo(s, x.name, node, scope)
+CssMatchesAttribute(x, attr, isHtml) ==
+  LET isFolded == x.case = <<105>> \/ (x.case = <<>> /\ isHtml /\ attr.ns = Null /\ x.lower \in CssFoldedValues)
+      value == IF isFolded THEN WebLower(attr.value) ELSE attr.value
+      sought == IF isFolded THEN WebLower(x.value) ELSE x.value
+      size == Len(sought)
+      isPrefix == Len(value) >= size /\ SubSeq(value, 1, size) = sought
+  IN /\ x.ns = "any" \/ attr.ns = Null
+     /\ attr.local = (IF isHtml THEN x.lower ELSE x.name)
+     /\ CASE x.op = 0 -> TRUE
+          [] x.op = 61 -> value = sought
+          [] x.op = 126 -> sought \in Range(WebSplit(value, 1, 1, <<>>))
+          [] x.op = 124 -> isPrefix /\ (Len(value) = size \/ value[size + 1] = 45)
+          [] sought = <<>> -> FALSE
+          [] x.op = 94 -> isPrefix
+          [] x.op = 36 -> Len(value) >= size /\ SubSeq(value, Len(value) - size + 1, Len(value)) = sought
+          [] x.op = 42 -> \E i \in 0..(Len(value) - size) : SubSeq(value, i + 1, i + size) = sought
+CssHas(s, parts, node, scope) ==
+  LET anchored == <<[comb |-> 32, simple |-> <<[k |-> "node", node |-> node]>>]>> \o parts
+      roots == IF parts[1].comb \in {32, 62} THEN <<node>> ELSE CssElementsAfter(s, O(s, node).slots.next, <<>>)
+      nodes == ConcatMap(roots, LAMBDA root : WebInclusiveDescendants(s, root))
+  IN \E i \in DOMAIN nodes : nodes[i] # node /\ WebIs(s, nodes[i], "Element") /\ CssMatchesFrom(s, anchored, Len(anchored), nodes[i], scope)
+CssElementsAfter(s, node, acc) ==
+  IF node = Null THEN acc ELSE CssElementsAfter(s, O(s, node).slots.next, IF WebIs(s, node, "Element") THEN Append(acc, node) ELSE acc)
+CssMatchesNth(s, x, node, scope) ==
+  LET slots == O(s, node).slots
+      Counts(other) ==
+        LET its == O(s, other).slots IN
+        IF x.isOfType THEN its.local = slots.local /\ its.ns = slots.ns ELSE ~x.hasList \/ CssMatches(s, x.list, other, scope)
+      d == Len(SelectSeq(CssSide(s, node, IF x.isLast THEN "next" ELSE "prev", <<>>), Counts)) - x.b
+  IN Counts(node) /\ IF x.a = 0 THEN d = 0 ELSE IF x.a > 0 THEN d >= 0 /\ (d % x.a) = 0 ELSE d <= 0 /\ ((0 - d) % (0 - x.a)) = 0
+CssSide(s, node, side, acc) ==
+  IF node = Null THEN acc ELSE CssSide(s, O(s, node).slots[side], side, IF WebIs(s, node, "Element") THEN Append(acc, node) ELSE acc)
+WebXmlLang(s, node) == WebAttrAt(s, node, SV("http://www.w3.org/XML/1998/namespace"), N("lang"))
+WebLanguage(s, node) ==
+  IF node = Null \/ ~WebIs(s, node, "Element")
+  THEN IF node # Null /\ \E x \in Range(WebDescendants(s, node)) : WebIsHtml(s, x, {N("meta")}) /\ WebLower(WebAttrOf(s, x, N("http-equiv"))) = N("content-language")
+       THEN WebStopWhere("a page with a content language") ELSE <<>>
+  ELSE LET xml == WebXmlLang(s, node)
+           local == IF O(s, node).slots.ns = WebHtmlNamespace THEN WebAttrAt(s, node, Null, N("lang")) ELSE 0
+       IN IF xml # 0 THEN O(s, node).slots.attrs[xml].value ELSE IF local # 0 THEN O(s, node).slots.attrs[local].value
+          ELSE WebLanguage(s, O(s, node).slots.parent)
+WebSubtags(units, start, i, acc) ==
+  IF i > Len(units) THEN Append(acc, SubSeq(units, start, i - 1))
+  ELSE IF units[i] = 45 THEN WebSubtags(units, i + 1, i + 1, Append(acc, SubSeq(units, start, i - 1))) ELSE WebSubtags(units, start, i + 1, acc)
+CssMatchesLang(ranges, language) ==
+  LET tag == WebSubtags(WebLower(language), 1, 1, <<>>) IN
+  \E i \in DOMAIN ranges : LET range == WebSubtags(ranges[i], 1, 1, <<>>) IN
+    IF ranges[i] = <<>> \/ language = <<>> THEN ranges[i] = language ELSE (range[1] = <<42>> \/ range[1] = tag[1]) /\ CssIsInRange(range, tag, 2, 2)
+CssIsInRange(range, tag, i, j) ==
+  CASE i > Len(range) -> TRUE
+    [] range[i] = <<42>> -> CssIsInRange(range, tag, i + 1, j)
+    [] j > Len(tag) -> FALSE
+    [] range[i] = tag[j] -> CssIsInRange(range, tag, i + 1, j + 1)
+    [] OTHER -> Len(tag[j]) # 1 /\ CssIsInRange(range, tag, i, j + 1)
+WebIsDisabled(s, node) ==
+  LET parent == O(s, node).slots.parent IN
+  CASE ~WebIsHtml(s, node, WebCanDisable) -> FALSE
+    [] WebAttrAt(s, node, Null, N("disabled")) # 0 -> TRUE
+    [] WebIsHtml(s, node, {N("option")}) -> parent # Null /\ WebIsHtml(s, parent, {N("optgroup")}) /\ WebAttrAt(s, parent, Null, N("disabled")) # 0
+    [] WebIsHtml(s, node, {N("optgroup")}) -> FALSE
+    [] OTHER -> WebIsInDisabledFieldset(s, parent, node)
+WebIsInDisabledFieldset(s, node, child) ==
+  IF node = Null THEN FALSE ELSE
+  \/ /\ WebIsHtml(s, node, {N("fieldset")}) /\ WebAttrAt(s, node, Null, N("disabled")) # 0
+     /\ child # WebHtmlFrom(s, O(s, node).slots.first, {N("legend")})
+  \/ WebIsInDisabledFieldset(s, O(s, node).slots.parent, node)
+WebTarget(s, doc) ==
+  LET fragment == WebDocumentUrl(s, doc).fragment
+      nodes == WebDescendants(s, doc)
+      Find(id) == SelectSeq(nodes, LAMBDA x : WebIs(s, x, "Element") /\ WebAttrOf(s, x, N("id")) = id)
+      raw == Find(fragment)
+      isEscaped == ~WebHasNone(fragment, {37})
+  IN IF fragment \in {Empty, <<>>} THEN Null ELSE IF raw # <<>> THEN raw[1] ELSE IF isEscaped THEN WebStopWhere("a percent-encoded fragment") ELSE Null
+CssMatchesPseudo(s, name, node, scope) ==
+  LET slots == O(s, node).slots
+      Nth(isLast, isOfType) ==
+        CssMatchesNth(s, [k |-> "nth", a |-> 0, b |-> 1, isLast |-> isLast, isOfType |-> isOfType, hasList |-> FALSE, list |-> <<>>], node, scope)
+      canRequire == WebIsHtml(s, node, {N("input"), N("select"), N("textarea")})
+      isRequired == WebAttrAt(s, node, Null, N("required")) # 0
+  IN CASE name = "root" -> slots.parent # Null /\ WebIs(s, slots.parent, "Document")
+       [] name = "scope" -> node = scope
+       [] name = "empty" -> \A child \in Range(WebChildren(s, node)) : ~WebIs(s, child, "Element") /\ (WebIs(s, child, "Text") => O(s, child).slots.data = <<>>)
+       [] name = "first-child" -> CssBefore(s, node) = Null
+       [] name = "last-child" -> WebElementFrom(s, slots.next) = Null
+       [] name = "only-child" -> CssBefore(s, node) = Null /\ WebElementFrom(s, slots.next) = Null
+       [] name = "first-of-type" -> Nth(FALSE, TRUE)
+       [] name = "last-of-type" -> Nth(TRUE, TRUE)
+       [] name = "only-of-type" -> Nth(FALSE, TRUE) /\ Nth(TRUE, TRUE)
+       [] name = "any-link" -> WebIsHtml(s, node, {N("a"), N("area")}) /\ WebAttrAt(s, node, Null, N("href")) # 0
+       [] name = "enabled" -> WebIsHtml(s, node, WebCanDisable) /\ ~WebIsDisabled(s, node)
+       [] name = "disabled" -> WebIsDisabled(s, node)
+       [] name = "defined" -> slots.ns # WebHtmlNamespace \/ WebHasNone(slots.local, {45})
+       [] name = "target" -> slots.doc = WebState(s).document /\ node = WebTarget(s, slots.doc)
+       [] name = "required" -> canRequire /\ isRequired
+       [] name = "optional" -> canRequire /\ ~isRequired
+       [] name \in {"active", "focus", "focus-visible", "focus-within", "hover", "visited"} -> FALSE
+       [] name = "host" -> IF WebIsShadowRoot(s, WebRoot(s, node)) THEN WebStopWhere("the selector :host") ELSE FALSE
+       [] name = "checked" ->
+            \/ WebIsHtml(s, node, {N("option")}) /\ WebFlag(s, node, "isSelected")
+            \/ WebIsHtml(s, node, {N("input")}) /\ WebFlag(s, node, "isChecked") /\ WebInputType(s, node) \in {N("checkbox"), N("radio")}
+       [] OTHER -> WebStopWhere("the selector :" \o name)
+CssScope(s, node) == IF WebIs(s, node, "Document") THEN WebDocumentElement(s, node) ELSE node
+CssFirst(s, list, node, root, scope) ==
+  IF node = Null THEN Null
+  ELSE IF WebIs(s, node, "Element") /\ CssMatches(s, list, node, scope) THEN node ELSE CssFirst(s, list, WebFollowing(s, node, root), root, scope)
+ParentNode_querySelector(s, this, a) ==
+  LET list == CssParse(a[1].value) IN
+  IF list = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(s, CssFirst(s, list, WebFollowing(s, this, this), this, CssScope(s, this)))
+ParentNode_querySelectorAll(s, this, a) ==
+  LET list == CssParse(a[1].value)
+      scope == CssScope(s, this)
+      nodes == SelectSeq(WebDescendants(s, this), LAMBDA node : WebIs(s, node, "Element") /\ CssMatches(s, list, node, scope))
+  IN IF list = Absent THEN WebThrow(s, "SyntaxError") ELSE WebCollection(s, "NodeList", this, [kind |-> "static", nodes |-> nodes])
+Element_matches(s, this, a) ==
+  LET list == CssParse(a[1].value) IN IF list = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(s, Bool(CssMatches(s, list, this, this)))
+Element_webkitMatchesSelector(s, this, a) == Element_matches(s, this, a)
+Element_closest(s, this, a) ==
+  LET list == CssParse(a[1].value) IN IF list = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(s, CssClosest(s, list, this, this))
+CssClosest(s, list, node, scope) ==
+  IF node = Null \/ ~WebIs(s, node, "Element") THEN Null
+  ELSE IF CssMatches(s, list, node, scope) THEN node ELSE CssClosest(s, list, O(s, node).slots.parent, scope)
 WebIsNamed(s, element, name) ==
   LET byName == WebAttrOf(s, element, N("name"))
       byId == WebAttrOf(s, element, N("id"))
@@ -23360,6 +24246,14 @@ Document_named(s, this, name) ==
   LET found == SelectSeq(WebNamedElements(s, this), LAMBDA element : WebIsNamed(s, element, name)) IN
   IF Len(found) = 1 THEN IF WebIsHtml(s, found[1], {N("iframe")}) THEN WebStopWhere("an iframe") ELSE Ok(s, found[1])
   ELSE WebCollection(s, "HTMLCollection", this, [kind |-> "named", name |-> name])
+WebIsWindowNamed(s, element, name) ==
+  /\ WebIs(s, element, "Element")
+  /\ \/ WebAttrOf(s, element, N("id")) = name
+     \/ WebAttrOf(s, element, N("name")) = name /\ WebIsHtml(s, element, WebNamers)
+WebWindowNamed(s, name) ==
+  LET found == SelectSeq(WebDescendants(s, WebState(s).document), LAMBDA element : WebIsWindowNamed(s, element, name)) IN
+  IF name = <<>> THEN <<>>
+  ELSE IF \E element \in Range(found) : WebIsHtml(s, element, {N("iframe")}) /\ WebAttrOf(s, element, N("name")) = name THEN WebStopWhere("an iframe") ELSE found
 Document_getElementsByName(s, this, a) == WebCollection(s, "NodeList", this, [kind |-> "name", name |-> a[1].value])
 WebIsLowerAlpha(c) == c >= 97 /\ c <= 122
 WebIsUpperAlpha(c) == c >= 65 /\ c <= 90
@@ -23381,6 +24275,620 @@ DOMStringMap_setNamed(s, this, name, v) ==
     [] OTHER -> Ok(WebPutAttr(s, O(s, this).slots.element, Null, Null, local, v.value), Undefined)
 DOMStringMap_deleteNamed(s, this, name) == Element_removeAttribute(s, O(s, this).slots.element, <<Str(WebDataName(name))>>)
 HTMLOrSVGOrMathMLElement_get_dataset(s, this) == WebSame(s, this, "dataset", "DOMStringMap", [element |-> this])
+WebAncestor(s, node, names) ==
+  LET parent == O(s, node).slots.parent IN IF parent = Null \/ WebIsHtml(s, parent, names) THEN parent ELSE WebAncestor(s, parent, names)
+WebById(s, root, id) ==
+  LET found == SelectSeq(WebInclusiveDescendants(s, root), LAMBDA x : WebIs(s, x, "Element") /\ WebAttrOf(s, x, N("id")) = id)
+  IN IF id = <<>> \/ found = <<>> THEN Null ELSE found[1]
+WebFormOwner(s, node) ==
+  LET slots == O(s, node).slots
+      sought == WebById(s, WebRoot(s, node), WebAttrOf(s, node, N("form")))
+  IN IF "parserForm" \in DOMAIN slots THEN slots.parserForm
+     ELSE IF WebIsHtml(s, node, WebListed) /\ WebAttrAt(s, node, Null, N("form")) # 0 /\ WebIsConnected(s, node)
+     THEN IF sought # Null /\ WebIsHtml(s, sought, {N("form")}) THEN sought ELSE Null
+     ELSE WebAncestor(s, node, {N("form")})
+WebAssociate(s, node, form, parent) ==
+  IF /\ form # Null /\ WebIsHtml(s, node, WebListed \cup {N("img")})
+     /\ ~(WebIsHtml(s, node, WebListed) /\ WebAttrAt(s, node, Null, N("form")) # 0)
+     /\ WebRoot(s, form) = WebRoot(s, parent)
+  THEN SetWebState(SetSlots(s, node, [parserForm |-> form]), [hasParserForm |-> TRUE]) ELSE s
+WebDissociate(s, nodes) ==
+  IF nodes = <<>> THEN s ELSE
+  LET slots == O(s, Head(nodes)).slots IN
+  WebDissociate(IF "parserForm" \in DOMAIN slots /\ WebRoot(s, slots.parserForm) # WebRoot(s, Head(nodes)) THEN DropSlot(s, Head(nodes), "parserForm") ELSE s,
+                Tail(nodes))
+DropSlot(s, v, name) == LET o == O(s, v) IN SetO(s, v, [o EXCEPT !.slots = [key \in DOMAIN @ \ {name} |-> @[key]]])
+WebInputType(s, node) == HTMLInputElement_get_type(s, node).c.value.value
+WebTypeOf(text) == IF text = Absent \/ WebLower(text) \notin WebInputTypes.words THEN N("text") ELSE WebLower(text)
+WebValueMode(type) ==
+  CASE type \in {N("hidden"), N("submit"), N("image"), N("reset"), N("button")} -> "default"
+    [] type \in {N("checkbox"), N("radio")} -> "default/on"
+    [] type = N("file") -> "filename"
+    [] OTHER -> "value"
+WebDropNewlines(units) == SelectSeq(units, LAMBDA c : c \notin {10, 13})
+WebStrip(units) ==
+  LET used == {i \in DOMAIN units : units[i] \notin WebSpaces} IN
+  IF used = {} THEN <<>> ELSE SubSeq(units, CHOOSE i \in used : \A j \in used : i <= j, CHOOSE i \in used : \A j \in used : i >= j)
+WebSplitAt(units, c, start, i, acc) ==
+  IF i > Len(units) THEN Append(acc, SubSeq(units, start, i - 1))
+  ELSE IF units[i] = c THEN WebSplitAt(units, c, i + 1, i + 1, Append(acc, SubSeq(units, start, i - 1))) ELSE WebSplitAt(units, c, start, i + 1, acc)
+WebJoinWith(list, c) == IF list = <<>> THEN <<>> ELSE list[1] \o ConcatMap(Tail(list), LAMBDA x : <<c>> \o x)
+WebIsFloat(units) ==
+  LET start == IF units # <<>> /\ units[1] = 45 THEN 2 ELSE 1 IN
+  /\ units # <<>> /\ start <= Len(units) /\ units[start] \in WebAsciiDigits \cup {46}
+  /\ units[Len(units)] \in WebAsciiDigits
+  /\ WebHasNone(units, 0..42 \cup {44, 47} \cup 58..68 \cup 70..100 \cup 102..65535)
+  /\ NumIsFinite(StrToNum(units))
+WebDigitsAt(units, i, n) == i + n - 1 <= Len(units) /\ \A j \in i..(i + n - 1) : units[j] \in WebAsciiDigits
+WebNumberAt(units, i, n) == StrToNum(SubSeq(units, i, i + n - 1)).i
+WebDaysInMonth(y, m) ==
+  IF m = 2 THEN IF (y % 4) = 0 /\ ((y % 100) # 0 \/ (y % 400) = 0) THEN 29 ELSE 28 ELSE IF m \in {4, 6, 9, 11} THEN 30 ELSE 31
+WebYearSize(units) == WebDigitsEnd(units, 1) - 1
+WebIsYear(units) == WebYearSize(units) \in 4..6 /\ WebNumberAt(units, 1, WebYearSize(units)) \in 1..275760
+WebIsMonth(units) ==
+  LET n == WebYearSize(units) IN
+  WebIsYear(units) /\ Len(units) = n + 3 /\ units[n + 1] = 45 /\ WebDigitsAt(units, n + 2, 2) /\ WebNumberAt(units, n + 2, 2) \in 1..12
+WebIsDate(units) ==
+  LET n == WebYearSize(units) IN
+  /\ Len(units) = n + 6 /\ WebIsMonth(SubSeq(units, 1, n + 3)) /\ units[n + 4] = 45 /\ WebDigitsAt(units, n + 5, 2)
+  /\ WebNumberAt(units, n + 5, 2) \in 1..WebDaysInMonth(WebNumberAt(units, 1, n), WebNumberAt(units, n + 2, 2))
+WebYearStart(y) == (y + ((y - 1) \div 4) - ((y - 1) \div 100) + ((y - 1) \div 400)) % 7
+WebWeeksIn(y) == IF WebYearStart(y) = 4 \/ (WebYearStart(y) = 3 /\ WebDaysInMonth(y, 2) = 29) THEN 53 ELSE 52
+WebIsWeek(units) ==
+  LET n == WebYearSize(units) IN
+  /\ WebIsYear(units) /\ Len(units) = n + 4 /\ SubSeq(units, n + 1, n + 2) = <<45, 87>> /\ WebDigitsAt(units, n + 3, 2)
+  /\ WebNumberAt(units, n + 3, 2) \in 1..WebWeeksIn(WebNumberAt(units, 1, n))
+WebIsTime(units) ==
+  /\ Len(units) \in {5, 8, 10, 11, 12} /\ WebDigitsAt(units, 1, 2) /\ units[3] = 58 /\ WebDigitsAt(units, 4, 2)
+  /\ WebNumberAt(units, 1, 2) <= 23 /\ WebNumberAt(units, 4, 2) <= 59
+  /\ Len(units) > 5 => units[6] = 58 /\ WebDigitsAt(units, 7, 2) /\ WebNumberAt(units, 7, 2) <= 59
+  /\ Len(units) > 8 => units[9] = 46 /\ WebDigitsAt(units, 10, Len(units) - 9)
+WebShortTime(units) ==
+  LET zeros == Len(units) > 8 /\ \A i \in 10..Len(units) : units[i] = 48
+      Trim(text) == IF text[Len(text)] = 48 THEN SubSeq(text, 1, Len(text) - 1) ELSE text
+  IN IF Len(units) = 5 THEN units
+     ELSE IF Len(units) = 8 \/ zeros THEN IF SubSeq(units, 7, 8) = <<48, 48>> THEN SubSeq(units, 1, 5) ELSE SubSeq(units, 1, 8)
+     ELSE Trim(Trim(units))
+WebLocalTime(units) ==
+  LET at == {i \in DOMAIN units : units[i] \in {32, 84}}
+      i == CHOOSE i \in at : TRUE
+      time == SubSeq(units, i + 1, Len(units))
+  IN IF Cardinality(at) # 1 \/ ~WebIsDate(SubSeq(units, 1, i - 1)) \/ ~WebIsTime(time) THEN <<>> ELSE SubSeq(units, 1, i - 1) \o <<84>> \o WebShortTime(time)
+WebIsHexColor(units) == Len(units) = 7 /\ units[1] = 35 /\ \A i \in 2..7 : units[i] \in WebHexDigits
+WebSanitizeRange(s, node, units) ==
+  LET Attr(name, default) == LET n == WebParseFloat(WebAttrOf(s, node, name)) IN IF n = Absent THEN default ELSE n
+      low == Attr(N("min"), NumFromInt(0))
+      high == Attr(N("max"), NumFromInt(100))
+      step == WebAttrOf(s, node, N("step"))
+      size == Attr(N("step"), NumFromInt(1))
+      middle == IF NumLess(high, low) THEN low ELSE NumAdd(low, NumDivide(NumSubtract(high, low), NumFromInt(2)))
+      value == IF WebIsFloat(units) THEN StrToNum(units) ELSE middle
+      clamped == IF NumLess(value, low) THEN low ELSE IF NumLess(high, value) /\ ~NumLess(high, low) THEN high ELSE value
+      base == IF WebIsFloat(WebAttrOf(s, node, N("min"))) THEN low ELSE IF WebIsFloat(WebAttrOf(s, node, N("value"))) THEN StrToNum(WebAttrOf(s, node, N("value"))) ELSE NumFromInt(0)
+      used == IF NumLess(PosZero, size) THEN size ELSE NumFromInt(1)
+      steps == NumDivide(NumSubtract(clamped, base), used)
+      isWhole == MathFloor(steps) = steps
+  IN IF WebLower(step) = N("any") \/ isWhole \/ NumLess(high, low) THEN IF WebIsFloat(units) /\ clamped = value THEN units ELSE NumToString(clamped)
+     ELSE LET near == NumAdd(base, NumMultiply(MathFloor(NumAdd(steps, NumDivide(NumFromInt(1), NumFromInt(2)))), used))
+          IN NumToString(IF NumLess(high, near) THEN NumSubtract(near, used) ELSE near)
+WebSanitize(s, node, type, units) ==
+  LET OrEmpty(isValid) == IF isValid THEN units ELSE <<>> IN
+  CASE type \in {N("text"), N("search"), N("tel"), N("password")} -> WebDropNewlines(units)
+    [] type = N("url") \/ (type = N("email") /\ ~WebHasAttr(s, node, N("multiple"))) -> WebStrip(WebDropNewlines(units))
+    [] type = N("email") -> LET list == WebSplitAt(units, 44, 1, 1, <<>>) IN WebJoinWith([i \in DOMAIN list |-> WebStrip(list[i])], 44)
+    [] type = N("date") -> OrEmpty(WebIsDate(units))
+    [] type = N("month") -> OrEmpty(WebIsMonth(units))
+    [] type = N("week") -> OrEmpty(WebIsWeek(units))
+    [] type = N("time") -> OrEmpty(WebIsTime(units))
+    [] type = N("datetime-local") -> WebLocalTime(units)
+    [] type = N("number") -> OrEmpty(WebIsFloat(units))
+    [] type = N("range") -> WebSanitizeRange(s, node, units)
+    [] type = N("color") ->
+         CASE WebHasAttr(s, node, N("alpha")) \/ WebHasAttr(s, node, N("colorspace")) -> WebStopWhere("a color with an alpha or a color space")
+           [] WebIsHexColor(units) -> WebLower(units)
+           [] WebHasNone(units, 97..122 \cup 65..90 \cup {35}) -> N("#000000")
+           [] OTHER -> WebStopWhere("a color in the syntax of CSS")
+    [] OTHER -> units
+WebControlValue(s, node) == LET slots == O(s, node).slots IN IF "value" \in DOMAIN slots THEN slots.value ELSE WebSanitize(s, node, WebInputType(s, node), <<>>)
+WebSetControlValue(s, node, units) ==
+  LET value == WebSanitize(s, node, WebInputType(s, node), units)
+      isMoved == WebControlValue(s, node) # value
+  IN SetSlots(s, node, [value |-> value] @@ (IF isMoved THEN [selection |-> [start |-> Len(value), end |-> Len(value), direction |-> "none"]] ELSE <<>>))
+WebIsRadio(s, node) == WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) = N("radio")
+WebRadioGroup(s, node) ==
+  LET name == WebAttrOf(s, node, N("name"))
+      owner == WebFormOwner(s, node)
+  IN IF name = <<>> THEN <<>>
+     ELSE SelectSeq(WebInclusiveDescendants(s, WebRoot(s, node)), LAMBDA x : x # node /\ WebIsRadio(s, x) /\ WebAttrOf(s, x, N("name")) = name /\ WebFormOwner(s, x) = owner)
+WebClearFlag(s, nodes, name) == IF nodes = <<>> THEN s ELSE WebClearFlag(SetSlots(s, Head(nodes), name :> FALSE), Tail(nodes), name)
+WebSettleRadio(s, node) == IF WebIsRadio(s, node) /\ WebFlag(s, node, "isChecked") THEN WebClearFlag(s, WebRadioGroup(s, node), "isChecked") ELSE s
+WebSetChecked(s, node, isChecked) == WebSettleRadio(SetSlots(s, node, [isChecked |-> isChecked]), node)
+WebInputChanged(s, node, local, old, value) ==
+  CASE local = N("value") -> IF WebFlag(s, node, "isDirty") THEN s ELSE WebSetControlValue(s, node, IF value = Absent THEN <<>> ELSE value)
+    [] local = N("checked") -> IF WebFlag(s, node, "isCheckedDirty") \/ (old = Absent) = (value = Absent) THEN s ELSE WebSetChecked(s, node, value # Absent)
+    [] local = N("type") ->
+         LET before == WebTypeOf(old)
+             after == WebTypeOf(value)
+             from == WebValueMode(before)
+             to == WebValueMode(after)
+             held == LET slots == O(s, node).slots IN IF "value" \in DOMAIN slots THEN slots.value ELSE <<>>
+             s1 == CASE before = after -> s
+                     [] from = "value" /\ held # <<>> /\ to \in {"default", "default/on"} -> WebPutAttr(s, node, Null, Null, N("value"), held)
+                     [] from # "value" /\ to = "value" -> SetSlots(s, node, [isDirty |-> FALSE, value |-> WebAttrOf(s, node, N("value"))])
+                     [] from # "filename" /\ to = "filename" -> SetSlots(s, node, [value |-> <<>>])
+                     [] OTHER -> s
+         IN IF before = after THEN s ELSE WebSettleRadio(SetSlots(s1, node, [value |-> WebSanitize(s1, node, after, WebHeld(s1, node))]), node)
+    [] local = N("multiple") /\ WebInputType(s, node) = N("email") -> SetSlots(s, node, [value |-> WebSanitize(s, node, N("email"), WebHeld(s, node))])
+    [] local \in {N("name"), N("form")} -> WebSettleRadio(IF local = N("form") THEN DropSlot(s, node, "parserForm") ELSE s, node)
+    [] local \in {N("min"), N("max"), N("step")} /\ WebInputType(s, node) = N("range") -> SetSlots(s, node, [value |-> WebSanitizeRange(s, node, WebHeld(s, node))])
+    [] OTHER -> s
+WebHeld(s, node) == LET slots == O(s, node).slots IN IF "value" \in DOMAIN slots THEN slots.value ELSE <<>>
+WebSelectOf(s, option) == WebSelectFrom(s, O(s, option).slots.parent, FALSE)
+WebSelectFrom(s, node, isInGroup) ==
+  IF node = Null \/ WebIsHtml(s, node, {N("datalist"), N("hr"), N("option"), N("selectedcontent")}) THEN Null
+  ELSE IF WebIsHtml(s, node, {N("select")}) THEN node
+  ELSE LET isGroup == WebIsHtml(s, node, {N("optgroup")}) IN IF isGroup /\ isInGroup THEN Null ELSE WebSelectFrom(s, O(s, node).slots.parent, isInGroup \/ isGroup)
+WebOptions(s, select) == WebOptionsFrom(s, WebFollowing(s, select, select), select, <<>>)
+WebOptionsFrom(s, node, select, acc) ==
+  IF node = Null THEN acc ELSE
+  LET isOption == WebIsHtml(s, node, {N("option")})
+      isClosed == \/ isOption \/ WebIsHtml(s, node, {N("select"), N("hr"), N("datalist"), N("selectedcontent")})
+                  \/ WebIsHtml(s, node, {N("optgroup")}) /\ WebIsGrouped(s, O(s, node).slots.parent, select)
+  IN WebOptionsFrom(s, IF isClosed THEN WebAfter(s, node, select) ELSE WebFollowing(s, node, select), select, IF isOption THEN Append(acc, node) ELSE acc)
+WebIsGrouped(s, node, select) == node # select /\ (WebIsHtml(s, node, {N("optgroup")}) \/ WebIsGrouped(s, O(s, node).slots.parent, select))
+WebIsMultiple(s, select) == WebHasAttr(s, select, N("multiple"))
+WebDisplaySize(s, select) ==
+  LET size == WebParseInteger(WebAttrOf(s, select, N("size"))) IN
+  IF size # Absent /\ ~NumLess(size, PosZero) THEN size ELSE NumFromInt(IF WebIsMultiple(s, select) THEN 4 ELSE 1)
+WebSelected(s, select) == SelectSeq(WebOptions(s, select), LAMBDA x : WebFlag(s, x, "isSelected"))
+WebShowsSelected(s, select) == \E x \in Range(WebDescendants(s, select)) : WebIsHtml(s, x, {N("selectedcontent")})
+WebResetSelectedness(s, select) ==
+  LET selected == WebSelected(s, select)
+      enabled == SelectSeq(WebOptions(s, select), LAMBDA x : ~WebIsDisabled(s, x))
+  IN CASE select = Null -> s
+       [] WebShowsSelected(s, select) -> WebStopWhere("a selectedcontent element")
+       [] WebIsMultiple(s, select) -> s
+       [] Len(selected) > 1 -> WebClearFlag(s, SubSeq(selected, 1, Len(selected) - 1), "isSelected")
+       [] selected = <<>> /\ enabled # <<>> /\ WebDisplaySize(s, select) = NumFromInt(1) -> SetSlots(s, enabled[1], [isSelected |-> TRUE])
+       [] OTHER -> s
+WebSetSelected(s, option, isSelected) ==
+  LET select == WebSelectOf(s, option)
+      s1 == IF ~isSelected \/ select = Null \/ WebIsMultiple(s, select) THEN s ELSE WebClearFlag(s, WebSelected(s, select), "isSelected")
+  IN WebResetSelectedness(SetSlots(s1, option, [isSelected |-> isSelected]), select)
+WebSelectChanged(s, select, local, old, value) ==
+  LET selected == WebSelected(s, select) IN
+  CASE local = N("multiple") /\ value = Absent /\ selected # <<>> -> WebResetSelectedness(WebClearFlag(s, Tail(selected), "isSelected"), select)
+    [] local = N("size") \/ (local = N("multiple") /\ (old = Absent) # (value = Absent)) -> WebResetSelectedness(s, select)
+    [] OTHER -> s
+WebOptionChanged(s, option, local, old, value) ==
+  CASE (old = Absent) = (value = Absent) -> s
+    [] local = N("selected") -> IF WebFlag(s, option, "isSelectedDirty") THEN s ELSE WebSetSelected(s, option, value # Absent)
+    [] local = N("disabled") -> WebResetSelectedness(s, WebSelectOf(s, option))
+    [] OTHER -> s
+WebControlChanged(s, node, local, old, value) ==
+  CASE WebIsHtml(s, node, {N("input")}) -> WebInputChanged(s, node, local, old, value)
+    [] WebIsHtml(s, node, {N("option")}) -> WebOptionChanged(s, node, local, old, value)
+    [] WebIsHtml(s, node, {N("select")}) -> WebSelectChanged(s, node, local, old, value)
+    [] WebIsHtml(s, node, {N("details")}) -> IF local = N("open") THEN WebDetailsChanged(s, node, old, value) ELSE s
+    [] WebIsHtml(s, node, WebListed) /\ local = N("form") -> DropSlot(s, node, "parserForm")
+    [] OTHER -> s
+WebControlsInserted(s, nodes) ==
+  IF nodes = <<>> THEN s ELSE
+  LET node == Head(nodes)
+      s1 == CASE ~WebIsHtml(s, node, WebStateful) -> s
+              [] WebIsHtml(s, node, {N("option")}) ->
+                   IF WebFlag(s, node, "isSelected") THEN WebSetSelected(s, node, TRUE) ELSE WebResetSelectedness(s, WebSelectOf(s, node))
+              [] OTHER -> WebSettleRadio(s, node)
+  IN WebControlsInserted(s1, Tail(nodes))
+WebControlsRemoved(s, node, parent) ==
+  LET nodes == WebInclusiveDescendants(s, node)
+      s1 == IF WebState(s).hasParserForm THEN WebDissociate(s, nodes) ELSE s
+      select == IF WebIsHtml(s, parent, {N("select")}) THEN parent ELSE WebAncestor(s, parent, {N("select")})
+  IN IF select = Null \/ ~\E x \in Range(nodes) : WebIsHtml(s, x, {N("option")}) THEN s1 ELSE WebResetSelectedness(s1, select)
+WebCloneState(s, node, copy) ==
+  LET slots == O(s, node).slots
+      kept == DOMAIN slots \cap {"value", "isDirty", "isChecked", "isCheckedDirty", "isIndeterminate", "isStarted"}
+  IN IF kept = {} \/ ~WebIsHtml(s, node, {N("input"), N("textarea"), N("script")}) THEN s ELSE SetSlots(s, copy, [key \in kept |-> slots[key]])
+WebResetEach(s, nodes) ==
+  IF nodes = <<>> THEN s ELSE
+  LET node == Head(nodes)
+      options == IF WebIsHtml(s, node, {N("select")}) THEN WebOptions(s, node) ELSE <<>>
+      s1 == CASE WebIsHtml(s, node, {N("input")}) ->
+                   LET s2 == SetSlots(s, node, [isDirty |-> FALSE, isCheckedDirty |-> FALSE,
+                                                value |-> WebSanitize(s, node, WebInputType(s, node), WebAttrOf(s, node, N("value")))])
+                   IN WebSetChecked(s2, node, WebHasAttr(s, node, N("checked")))
+              [] WebIsHtml(s, node, {N("select")}) -> WebResetSelectedness(WebResetOptions(s, options), node)
+              [] WebIsHtml(s, node, {N("textarea")}) -> SetSlots(DropSlot(s, node, "value"), node, [isDirty |-> FALSE])
+              [] WebIsHtml(s, node, {N("output")}) -> WebStopWhere("the reset of an output element")
+              [] OTHER -> s
+  IN WebResetEach(s1, Tail(nodes))
+WebResetOptions(s, options) ==
+  IF options = <<>> THEN s
+  ELSE WebResetOptions(SetSlots(s, Head(options), [isSelectedDirty |-> FALSE, isSelected |-> WebHasAttr(s, Head(options), N("selected"))]), Tail(options))
+WebResetForm(s, form) ==
+  LET fired == WebFireWith(s, form, "Event", N("reset"), [bubbles |-> True, cancelable |-> True]) IN
+  IF Val(fired) = False THEN fired.s ELSE WebResetEach(fired.s, WebControls(fired.s, form, WebListed))
+HTMLFormElement_reset(s, this, a) ==
+  IF WebFlag(s, this, "isResetting") THEN Ok(s, Undefined)
+  ELSE Ok(SetSlots(WebResetForm(SetSlots(s, this, [isResetting |-> TRUE]), this), this, [isResetting |-> FALSE]), Undefined)
+WebControls(s, form, names) ==
+  SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : WebIsHtml(s, x, names) /\ WebFormOwner(s, x) = form)
+WebIsImageButton(s, node) == WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) = N("image")
+WebFormElements(s, form) == SelectSeq(WebControls(s, form, WebListed), LAMBDA x : ~WebIsImageButton(s, x))
+WebHasName(s, node, name) == name # <<>> /\ (WebAttrOf(s, node, N("id")) = name \/ WebAttrOf(s, node, N("name")) = name)
+WebPastNames(s, form) ==
+  LET slots == O(s, form).slots IN IF "past" \notin DOMAIN slots THEN <<>> ELSE SelectSeq(slots.past, LAMBDA x : WebFormOwner(s, x.node) = form)
+HTMLFormElement_get_elements(s, this) == WebSame(s, this, "elements", "HTMLFormControlsCollection", [root |-> this, filter |-> [kind |-> "controls"]])
+HTMLFormElement_get_length(s, this) == Ok(s, IntV(Len(WebFormElements(s, this))))
+HTMLFormElement_count(s, this) == Len(WebFormElements(s, this))
+HTMLFormElement_at(s, this, i) == Ok(s, WebFormElements(s, this)[i + 1])
+HTMLFormElement_names(s, this) ==
+  LET past == WebPastNames(s, this)
+      Named(x) == <<WebAttrOf(s, x, N("id")), WebAttrOf(s, x, N("name"))>> \o
+                  LET own == SelectSeq(past, LAMBDA entry : entry.node = x) IN [i \in DOMAIN own |-> own[i].name]
+      nodes == SelectSeq(WebControls(s, this, WebListed \cup {N("img")}), LAMBDA x : ~WebIsImageButton(s, x))
+  IN WebDistinct(SelectSeq(ConcatMap(nodes, Named), LAMBDA name : name # <<>>), <<>>)
+HTMLFormElement_named(s, this, name) ==
+  LET controls == SelectSeq(WebFormElements(s, this), LAMBDA x : WebHasName(s, x, name))
+      images == SelectSeq(WebControls(s, this, {N("img")}), LAMBDA x : WebHasName(s, x, name))
+      found == IF controls # <<>> THEN controls ELSE images
+      past == WebPastNames(s, this)
+  IN CASE found = <<>> -> Ok(s, SelectSeq(past, LAMBDA x : x.name = name)[1].node)
+       [] Len(found) > 1 -> WebCollection(s, "RadioNodeList", this, [kind |-> "formNamed", name |-> name, isImage |-> controls = <<>>])
+       [] OTHER -> Ok(SetSlots(s, this, [past |-> Append(SelectSeq(past, LAMBDA x : x.name # name), [name |-> name, node |-> found[1]])]), found[1])
+WebFormNodes(s, form, filter) ==
+  CASE filter.kind = "controls" -> WebFormElements(s, form)
+    [] filter.kind = "formNamed" ->
+         SelectSeq(IF filter.isImage THEN WebControls(s, form, {N("img")}) ELSE WebFormElements(s, form), LAMBDA x : WebHasName(s, x, filter.name))
+    [] filter.kind = "fieldset" -> SelectSeq(WebDescendants(s, form), LAMBDA x : WebIsHtml(s, x, WebListed) /\ (filter.name = <<>> \/ WebHasName(s, x, filter.name)))
+    [] filter.kind = "options" -> WebOptions(s, form)
+    [] filter.kind = "selected" -> WebSelected(s, form)
+    [] filter.kind = "labels" -> SelectSeq(WebInclusiveDescendants(s, WebRoot(s, form)), LAMBDA x : WebIsHtml(s, x, {N("label")}) /\ WebLabeled(s, x) = form)
+HTMLFormControlsCollection_named(s, this, name) ==
+  LET slots == O(s, this).slots
+      found == SelectSeq(WebNodes(s, this), LAMBDA x : WebHasName(s, x, name))
+  IN CASE found = <<>> -> Ok(s, Null)
+       [] Len(found) = 1 -> Ok(s, found[1])
+       [] OTHER -> WebCollection(s, "RadioNodeList", slots.root,
+                                 IF slots.filter.kind = "controls" THEN [kind |-> "formNamed", name |-> name, isImage |-> FALSE] ELSE [kind |-> "fieldset", name |-> name])
+HTMLFormControlsCollection_namedItem(s, this, a) == HTMLFormControlsCollection_named(s, this, a[1].value)
+RadioNodeList_get_value(s, this) ==
+  LET checked == SelectSeq(WebNodes(s, this), LAMBDA x : WebIsRadio(s, x) /\ WebFlag(s, x, "isChecked")) IN
+  IF checked = <<>> THEN Ok(s, EmptyStr) ELSE HTMLInputElement_get_value(s, checked[1])
+RadioNodeList_set_value(s, this, v) ==
+  LET found == SelectSeq(WebNodes(s, this), LAMBDA x : WebIsRadio(s, x) /\ Val(HTMLInputElement_get_value(s, x)) = v) IN
+  Ok(IF found = <<>> THEN s ELSE WebSetChecked(s, found[1], TRUE), Undefined)
+HTMLFieldSetElement_get_elements(s, this) == WebSame(s, this, "elements", "HTMLCollection", [root |-> this, filter |-> [kind |-> "fieldset", name |-> <<>>]])
+HTMLFieldSetElement_get_type(s, this) == Ok(s, SV("fieldset"))
+WebOwnerOf(s, this) == Ok(s, WebFormOwner(s, this))
+HTMLButtonElement_get_form(s, this) == WebOwnerOf(s, this)
+HTMLFieldSetElement_get_form(s, this) == WebOwnerOf(s, this)
+HTMLInputElement_get_form(s, this) == WebOwnerOf(s, this)
+HTMLObjectElement_get_form(s, this) == WebOwnerOf(s, this)
+HTMLOutputElement_get_form(s, this) == WebOwnerOf(s, this)
+HTMLSelectElement_get_form(s, this) == WebOwnerOf(s, this)
+HTMLTextAreaElement_get_form(s, this) == WebOwnerOf(s, this)
+HTMLOptionElement_get_form(s, this) == LET select == WebSelectOf(s, this) IN Ok(s, IF select = Null THEN Null ELSE WebFormOwner(s, select))
+HTMLLegendElement_get_form(s, this) ==
+  LET parent == O(s, this).slots.parent IN Ok(s, IF parent # Null /\ WebIsHtml(s, parent, {N("fieldset")}) THEN WebFormOwner(s, parent) ELSE Null)
+HTMLInputElement_set_type(s, this, v) == WebSetText(s, this, N("type"), v.value)
+HTMLInputElement_get_value(s, this) ==
+  LET mode == WebValueMode(WebInputType(s, this))
+      text == WebAttrOrAbsent(s, this, N("value"))
+  IN Ok(s, Str(CASE mode = "value" -> WebControlValue(s, this)
+                 [] mode = "filename" -> <<>>
+                 [] text # Absent -> text
+                 [] mode = "default" -> <<>>
+                 [] OTHER -> N("on")))
+HTMLInputElement_set_value(s, this, v) ==
+  LET mode == WebValueMode(WebInputType(s, this)) IN
+  CASE mode = "value" -> Ok(SetSlots(WebSetControlValue(s, this, v.value), this, [isDirty |-> TRUE]), Undefined)
+    [] mode = "filename" -> IF v = EmptyStr THEN Ok(s, Undefined) ELSE WebThrow(s, "InvalidStateError")
+    [] OTHER -> WebSetText(s, this, N("value"), v.value)
+HTMLInputElement_get_checked(s, this) == Ok(s, Bool(WebFlag(s, this, "isChecked")))
+HTMLInputElement_set_checked(s, this, v) == Ok(WebSetChecked(SetSlots(s, this, [isCheckedDirty |-> TRUE]), this, v = True), Undefined)
+HTMLInputElement_get_indeterminate(s, this) == Ok(s, Bool(WebFlag(s, this, "isIndeterminate")))
+HTMLInputElement_set_indeterminate(s, this, v) == Ok(SetSlots(s, this, [isIndeterminate |-> v = True]), Undefined)
+HTMLInputElement_get_list(s, this) ==
+  LET list == WebById(s, WebRoot(s, this), WebAttrOf(s, this, N("list")))
+      isApplied == WebInputType(s, this) \notin {N("hidden"), N("password"), N("checkbox"), N("radio"), N("file"), N("submit"), N("image"), N("reset"), N("button")}
+  IN Ok(s, IF isApplied /\ list # Null /\ WebIsHtml(s, list, {N("datalist")}) THEN list ELSE Null)
+HTMLDataListElement_get_options(s, this) ==
+  WebSame(s, this, "options", "HTMLCollection", [root |-> this, filter |-> [kind |-> "tagNS", ns |-> WebHtmlNamespace, local |-> N("option")]])
+WebRawValue(s, node) == LET slots == O(s, node).slots IN IF "value" \in DOMAIN slots THEN slots.value ELSE WebChildText(s, node)
+HTMLTextAreaElement_get_type(s, this) == Ok(s, SV("textarea"))
+HTMLTextAreaElement_get_value(s, this) == Ok(s, Str(HtmlInput(WebRawValue(s, this))))
+HTMLTextAreaElement_set_value(s, this, v) ==
+  LET size == Len(HtmlInput(v.value))
+      isMoved == HtmlInput(WebRawValue(s, this)) # HtmlInput(v.value)
+  IN Ok(SetSlots(s, this, [value |-> v.value, isDirty |-> TRUE] @@ (IF isMoved THEN [selection |-> [start |-> size, end |-> size, direction |-> "none"]] ELSE <<>>)), Undefined)
+HTMLTextAreaElement_get_textLength(s, this) == Ok(s, IntV(Len(HtmlInput(WebRawValue(s, this)))))
+HTMLTextAreaElement_get_defaultValue(s, this) == Ok(s, Str(WebChildText(s, this)))
+HTMLTextAreaElement_set_defaultValue(s, this, v) == Node_set_textContent(s, this, v)
+WebOptionText(s, node) ==
+  LET texts == SelectSeq(WebDescendants(s, node), LAMBDA x : WebIs(s, x, "Text") /\ ~WebIsInScript(s, O(s, x).slots.parent, node))
+  IN WebJoined(WebSplit(ConcatMap(texts, LAMBDA x : O(s, x).slots.data), 1, 1, <<>>))
+WebIsInScript(s, node, root) ==
+  node # root /\ (WebIsHtml(s, node, {N("script")}) \/ (O(s, node).slots.ns = HtmlNamespaces.svg /\ O(s, node).slots.local = N("script"))
+                  \/ WebIsInScript(s, O(s, node).slots.parent, root))
+WebOptionValue(s, node) == LET text == WebAttrOrAbsent(s, node, N("value")) IN IF text = Absent THEN WebOptionText(s, node) ELSE text
+HTMLOptionElement_get_text(s, this) == Ok(s, Str(WebOptionText(s, this)))
+HTMLOptionElement_set_text(s, this, v) == Node_set_textContent(s, this, v)
+HTMLOptionElement_get_value(s, this) == Ok(s, Str(WebOptionValue(s, this)))
+HTMLOptionElement_get_label(s, this) == LET text == WebAttrOrAbsent(s, this, N("label")) IN Ok(s, Str(IF text = Absent THEN WebOptionText(s, this) ELSE text))
+HTMLOptionElement_get_selected(s, this) == Ok(s, Bool(WebFlag(s, this, "isSelected")))
+HTMLOptionElement_set_selected(s, this, v) == Ok(WebSetSelected(SetSlots(s, this, [isSelectedDirty |-> TRUE]), this, v = True), Undefined)
+WebIndexIn(list, x) == LET at == {i \in DOMAIN list : list[i] = x} IN IF at = {} THEN 0 ELSE CHOOSE i \in at : TRUE
+HTMLOptionElement_get_index(s, this) ==
+  LET select == WebSelectOf(s, this) IN Ok(s, IntV(IF select = Null THEN 0 ELSE WebIndexIn(WebOptions(s, select), this) - 1))
+HTMLSelectElement_get_type(s, this) == Ok(s, IF WebIsMultiple(s, this) THEN SV("select-multiple") ELSE SV("select-one"))
+HTMLSelectElement_get_options(s, this) == WebSame(s, this, "options", "HTMLOptionsCollection", [root |-> this, filter |-> [kind |-> "options"]])
+HTMLSelectElement_get_selectedOptions(s, this) == WebSame(s, this, "selectedOptions", "HTMLCollection", [root |-> this, filter |-> [kind |-> "selected"]])
+HTMLSelectElement_get_length(s, this) == Ok(s, IntV(Len(WebOptions(s, this))))
+HTMLSelectElement_count(s, this) == Len(WebOptions(s, this))
+HTMLSelectElement_at(s, this, i) == Ok(s, WebOptions(s, this)[i + 1])
+HTMLSelectElement_item(s, this, a) == WebItemOr(s, this, a[1])
+HTMLSelectElement_namedItem(s, this, a) ==
+  LET found == SelectSeq(WebOptions(s, this), LAMBDA x : WebHasName(s, x, a[1].value)) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
+HTMLSelectElement_get_selectedIndex(s, this) ==
+  LET selected == WebSelected(s, this) IN Ok(s, IntV(IF selected = <<>> THEN -1 ELSE WebIndexIn(WebOptions(s, this), selected[1]) - 1))
+WebPick(s, select, found) ==
+  LET s1 == WebClearFlag(s, WebSelected(s, select), "isSelected") IN
+  IF WebShowsSelected(s, select) THEN WebStopWhere("a selectedcontent element")
+  ELSE Ok(IF found = <<>> THEN s1 ELSE SetSlots(s1, found[1], [isSelected |-> TRUE, isSelectedDirty |-> TRUE]), Undefined)
+HTMLSelectElement_set_selectedIndex(s, this, v) ==
+  LET options == WebOptions(s, this) IN WebPick(s, this, SelectSeq(options, LAMBDA x : IntV(WebIndexIn(options, x) - 1) = v))
+HTMLSelectElement_get_value(s, this) == LET selected == WebSelected(s, this) IN Ok(s, Str(IF selected = <<>> THEN <<>> ELSE WebOptionValue(s, selected[1])))
+HTMLSelectElement_set_value(s, this, v) == WebPick(s, this, SelectSeq(WebOptions(s, this), LAMBDA x : WebOptionValue(s, x) = v.value))
+WebNewHtml(s, doc, local) == WebNewElement(s, doc, WebHtmlNamespace, Null, local)
+WebAddOptions(s, select, n) ==
+  IF n = 0 THEN s ELSE LET option == WebNewHtml(s, O(s, select).slots.doc, N("option")) IN WebAddOptions(WebInsert(option.s, option.v, select, Null), select, n - 1)
+HTMLSelectElement_set_length(s, this, v) ==
+  LET options == WebOptions(s, this)
+      n == Len(options)
+  IN CASE v.value.k # "int" -> Ok(s, Undefined)
+       [] v.value.i > 100000 -> Ok(s, Undefined)
+       [] v.value.i < n -> Ok(WebRemoveEach(s, SubSeq(options, v.value.i + 1, n)), Undefined)
+       [] OTHER -> Ok(WebAddOptions(s, this, v.value.i - n), Undefined)
+HTMLSelectElement_setAt(s, this, i, v) ==
+  LET n == Len(WebOptions(s, this))
+      s1 == IF i > n THEN WebAddOptions(s, this, i - n) ELSE s
+      old == WebOptions(s1, this)[i + 1]
+  IN CASE v = Null -> HTMLSelectElement_remove(s, this, <<IntV(i)>>)
+       [] i >= n -> WebPreInsert(s1, v, this, Null)
+       [] OTHER -> Node_replaceChild(s, O(s, old).slots.parent, <<v, old>>)
+HTMLSelectElement_add(s, this, a) ==
+  LET options == WebOptions(s, this)
+      isNode == a[2] # Null /\ IsObject(a[2])
+      before == CASE a[2] = Null -> Null
+                  [] isNode -> a[2]
+                  [] a[2].value.k = "int" /\ a[2].value.i \in 0..(Len(options) - 1) -> options[a[2].value.i + 1]
+                  [] OTHER -> Null
+  IN CASE WebIsInclusiveAncestor(s, a[1], this) -> WebThrow(s, "HierarchyRequestError")
+       [] isNode /\ (before = this \/ ~WebIsInclusiveAncestor(s, this, before)) -> WebThrow(s, "NotFoundError")
+       [] a[1] = before -> Ok(s, Undefined)
+       [] OTHER -> LET r == WebPreInsert(s, a[1], IF before = Null THEN this ELSE O(s, before).slots.parent, before) IN IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+HTMLSelectElement_remove(s, this, a) ==
+  LET options == WebOptions(s, this) IN
+  CASE a = <<>> \/ a[1] = Absent -> Ok(IF O(s, this).slots.parent = Null THEN s ELSE WebRemove(s, this), Undefined)
+    [] a[1].value.k = "int" /\ a[1].value.i \in 0..(Len(options) - 1) -> Ok(WebRemove(s, options[a[1].value.i + 1]), Undefined)
+    [] OTHER -> Ok(s, Undefined)
+WebSelectRoot(s, this) == O(s, this).slots.root
+HTMLOptionsCollection_get_length(s, this) == HTMLSelectElement_get_length(s, WebSelectRoot(s, this))
+HTMLOptionsCollection_set_length(s, this, v) == HTMLSelectElement_set_length(s, WebSelectRoot(s, this), v)
+HTMLOptionsCollection_setAt(s, this, i, v) == HTMLSelectElement_setAt(s, WebSelectRoot(s, this), i, v)
+HTMLOptionsCollection_add(s, this, a) == HTMLSelectElement_add(s, WebSelectRoot(s, this), a)
+HTMLOptionsCollection_remove(s, this, a) == HTMLSelectElement_remove(s, WebSelectRoot(s, this), a)
+HTMLOptionsCollection_get_selectedIndex(s, this) == HTMLSelectElement_get_selectedIndex(s, WebSelectRoot(s, this))
+HTMLOptionsCollection_set_selectedIndex(s, this, v) == HTMLSelectElement_set_selectedIndex(s, WebSelectRoot(s, this), v)
+WebIsLabelable(s, node) ==
+  \/ WebIsHtml(s, node, {N("button"), N("meter"), N("output"), N("progress"), N("select"), N("textarea")})
+  \/ WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden")
+WebLabeled(s, label) ==
+  LET sought == WebById(s, WebRoot(s, label), WebAttrOf(s, label, N("for")))
+      inside == SelectSeq(WebDescendants(s, label), LAMBDA x : WebIsLabelable(s, x))
+  IN IF WebHasAttr(s, label, N("for")) THEN IF sought # Null /\ WebIsLabelable(s, sought) THEN sought ELSE Null ELSE IF inside = <<>> THEN Null ELSE inside[1]
+HTMLLabelElement_get_control(s, this) == Ok(s, WebLabeled(s, this))
+HTMLLabelElement_get_form(s, this) == LET control == WebLabeled(s, this) IN Ok(s, IF control = Null THEN Null ELSE WebFormOwner(s, control))
+WebLabels(s, this) == WebSame(s, this, "labels", "NodeList", [root |-> this, filter |-> [kind |-> "labels"]])
+HTMLButtonElement_get_labels(s, this) == WebLabels(s, this)
+HTMLInputElement_get_labels(s, this) == IF WebInputType(s, this) = N("hidden") THEN Ok(s, Null) ELSE WebLabels(s, this)
+HTMLMeterElement_get_labels(s, this) == WebLabels(s, this)
+HTMLOutputElement_get_labels(s, this) == WebLabels(s, this)
+HTMLProgressElement_get_labels(s, this) == WebLabels(s, this)
+HTMLSelectElement_get_labels(s, this) == WebLabels(s, this)
+HTMLTextAreaElement_get_labels(s, this) == WebLabels(s, this)
+WebDetailsChanged(s, node, old, value) ==
+  LET slots == O(s, node).slots
+      isOpen == value # Absent
+      state == IF isOpen THEN SV("closed") ELSE SV("open")
+      isQueued == "toggle" \in DOMAIN slots /\ slots.toggle # Absent
+      s1 == IF isQueued THEN s ELSE WebAddTimer(SetSlots(s, node, [toggle |-> state]), NumFromInt(0), [kind |-> "toggle", element |-> node]).s
+      name == WebAttrOf(s, node, N("name"))
+      others == SelectSeq(WebInclusiveDescendants(s, WebRoot(s, node)), LAMBDA x :
+                  x # node /\ WebIsHtml(s, x, {N("details")}) /\ WebAttrOf(s, x, N("name")) = name /\ WebHasAttr(s, x, N("open")))
+  IN IF (old = Absent) = (value = Absent) THEN s ELSE IF ~isOpen \/ name = <<>> \/ others = <<>> THEN s1 ELSE WebDropAttr(s1, others[1], N("open")).s
+WebToggled(s, task) ==
+  LET element == task.element
+      isOpen == WebHasAttr(s, element, N("open"))
+  IN WebFireWith(SetSlots(s, element, [toggle |-> Absent]), element, "ToggleEvent", N("toggle"),
+                 [oldState |-> O(s, element).slots.toggle, newState |-> IF isOpen THEN SV("open") ELSE SV("closed")]).s
+WebHasActivation(s, target) == WebIsHtml(s, target, WebActivated)
+WebPreActivate(s, target) ==
+  LET type == IF WebIsHtml(s, target, {N("input")}) THEN WebInputType(s, target) ELSE <<>>
+      group == SelectSeq(WebRadioGroup(s, target), LAMBDA x : WebFlag(s, x, "isChecked"))
+      was == [isChecked |-> WebFlag(s, target, "isChecked"), isIndeterminate |-> WebFlag(s, target, "isIndeterminate"),
+              radio |-> IF type # N("radio") \/ group = <<>> THEN Null ELSE group[1]]
+      s1 == SetSlots(s, target, [was |-> was])
+  IN CASE type = N("checkbox") -> SetSlots(s1, target, [isChecked |-> ~was.isChecked, isIndeterminate |-> FALSE])
+       [] type = N("radio") -> WebSetChecked(s1, target, TRUE)
+       [] OTHER -> s
+WebCanceledActivate(s, target) ==
+  LET type == IF WebIsHtml(s, target, {N("input")}) THEN WebInputType(s, target) ELSE <<>>
+      was == O(s, target).slots.was
+  IN CASE type = N("checkbox") -> SetSlots(s, target, [isChecked |-> was.isChecked, isIndeterminate |-> was.isIndeterminate])
+       [] type = N("radio") ->
+            IF was.radio # Null /\ was.radio \in Range(WebRadioGroup(s, target)) THEN WebSetChecked(s, was.radio, TRUE)
+            ELSE SetSlots(s, target, [isChecked |-> was.radio = Null /\ was.isChecked])
+       [] OTHER -> s
+WebButtonType(s, node) ==
+  LET type == WebLower(WebAttrOf(s, node, N("type"))) IN IF type \in {N("button"), N("reset")} THEN type ELSE N("submit")
+WebActivate(s, target, event) ==
+  LET isInput == WebIsHtml(s, target, {N("input")})
+      type == IF isInput THEN WebInputType(s, target) ELSE WebButtonType(s, target)
+      form == WebFormOwner(s, target)
+      isActive == O(s, target).slots.doc = WebState(s).document
+      changed == WebFireWith(s, target, "Event", N("input"), [bubbles |-> True, composed |-> True]).s
+  IN CASE WebIsHtml(s, target, {N("a"), N("area")}) ->
+            IF ~WebHasAttr(s, target, N("href")) \/ ~WebIsConnected(s, target) \/ ~isActive THEN s ELSE WebFollow(s, target)
+       [] WebIsHtml(s, target, {N("label")}) -> WebActivateLabel(s, target, event)
+       [] WebIsHtml(s, target, {N("summary")}) -> WebActivateSummary(s, target)
+       [] isInput /\ type \in {N("checkbox"), N("radio")} ->
+            IF WebIsConnected(s, target) THEN WebFireWith(changed, target, "Event", N("change"), [bubbles |-> True]).s ELSE s
+       [] WebIsDisabled(s, target) \/ ~isActive -> s
+       [] \E name \in {N("popovertarget"), N("commandfor"), N("command")} : WebHasAttr(s, target, name) -> WebStopWhere("a button with a command or a popover")
+       [] form = Null -> s
+       [] type \in {N("submit"), N("image")} -> WebSubmit(s, form, target)
+       [] type = N("reset") -> HTMLFormElement_reset(s, form, <<>>).s
+       [] OTHER -> s
+WebFollow(s, link) ==
+  LET url == WebEncodingParse(s, O(s, link).slots.doc, WebAttrOf(s, link, N("href"))) IN
+  IF ~url.ok THEN s ELSE IF url.url.fragment = Empty \/ WebHasAttr(s, link, N("target")) \/ WebHasAttr(s, link, N("download")) THEN WebStopWhere("a link to another document")
+  ELSE WebAddTimer(s, NumFromInt(0), [kind |-> "navigate", url |-> url.url]).s
+WebIsInteractive(s, node, label) ==
+  node # Null /\ node # label /\
+  (WebIsHtml(s, node, {N("button"), N("details"), N("embed"), N("iframe"), N("label"), N("select"), N("textarea")})
+   \/ (WebIsHtml(s, node, {N("a")}) /\ WebHasAttr(s, node, N("href"))) \/ (WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) # N("hidden"))
+   \/ (WebIs(s, node, "Element") /\ WebHasAttr(s, node, N("tabindex"))) \/ WebIsInteractive(s, O(s, node).slots.parent, label))
+WebActivateLabel(s, label, event) ==
+  LET control == WebLabeled(s, label)
+      target == O(s, event).slots.target
+  IN IF control = Null \/ (WebIsNode(s, target) /\ WebIsInteractive(s, target, label)) THEN s ELSE WebClick(s, control)
+WebActivateSummary(s, summary) ==
+  LET details == O(s, summary).slots.parent IN
+  IF \/ details = Null \/ ~WebIsHtml(s, details, {N("details")}) \/ WebHtmlFrom(s, O(s, details).slots.first, {N("summary")}) # summary THEN s
+  ELSE IF WebHasAttr(s, details, N("open")) THEN WebDropAttr(s, details, N("open")).s ELSE WebSetText(s, details, N("open"), <<>>).s
+WebSubmit(s, form, submitter) ==
+  LET isUnchecked == WebHasAttr(s, form, N("novalidate")) \/ (submitter # form /\ WebHasAttr(s, submitter, N("formnovalidate")))
+      checked == IF isUnchecked THEN Ok(s, True) ELSE WebCheckForm(s, form)
+      fired == WebFireWith(checked.s, form, "SubmitEvent", N("submit"),
+                           [bubbles |-> True, cancelable |-> True, submitter |-> IF submitter = form THEN Null ELSE submitter])
+  IN CASE ~WebIsConnected(s, form) \/ WebFlag(s, form, "isSubmitting") -> s
+       [] Val(checked) = False -> checked.s
+       [] Val(fired) = False -> fired.s
+       [] OTHER -> WebStopWhere("a form's submission")
+HTMLFormElement_requestSubmit(s, this, a) ==
+  LET submitter == a[1]
+      isButton == \/ WebIsHtml(s, submitter, {N("button")}) /\ WebButtonType(s, submitter) = N("submit")
+                  \/ WebIsHtml(s, submitter, {N("input")}) /\ WebInputType(s, submitter) \in {N("submit"), N("image")}
+  IN CASE submitter = Null -> Ok(WebSubmit(s, this, this), Undefined)
+       [] ~isButton -> ThrowTypeError(s)
+       [] WebFormOwner(s, submitter) # this -> WebThrow(s, "NotFoundError")
+       [] OTHER -> Ok(WebSubmit(s, this, submitter), Undefined)
+WebClick(s, element) ==
+  LET s1 == SetSlots(s, element, [isClicking |-> TRUE])
+      fired == WebFireWith(s1, element, "PointerEvent", N("click"), [bubbles |-> True, cancelable |-> True, composed |-> True, view |-> Intrinsic(s, "GlobalObject")])
+  IN IF WebFlag(s, element, "isClicking") THEN s ELSE SetSlots(fired.s, element, [isClicking |-> FALSE])
+HTMLElement_click(s, this, a) ==
+  Ok(IF WebIsHtml(s, this, WebCanDisable \ {N("optgroup"), N("option")}) /\ WebIsDisabled(s, this) THEN s ELSE WebClick(s, this), Undefined)
+WebIsBarred(s, node) ==
+  \/ ~WebIsHtml(s, node, {N("button"), N("input"), N("select"), N("textarea")}) \/ WebIsDisabled(s, node)
+  \/ WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) \in {N("hidden"), N("reset"), N("button")}
+  \/ WebIsHtml(s, node, {N("button")}) /\ WebButtonType(s, node) # N("submit")
+  \/ WebIsHtml(s, node, {N("input"), N("textarea")}) /\ WebHasAttr(s, node, N("readonly"))
+  \/ WebAncestor(s, node, {N("datalist")}) # Null
+WebCustomError(s, node) == LET slots == O(s, node).slots IN IF "customError" \in DOMAIN slots THEN slots.customError ELSE <<>>
+WebIsMissing(s, node) ==
+  LET type == WebInputType(s, node)
+      group == <<node>> \o WebRadioGroup(s, node)
+      selected == WebSelected(s, node)
+      isPlaceholder == WebOptions(s, node)[1] = selected[1] /\ WebOptionValue(s, selected[1]) = <<>> /\ O(s, selected[1]).slots.parent = node
+                       /\ ~WebIsMultiple(s, node) /\ WebDisplaySize(s, node) = NumFromInt(1)
+      isRequired == WebHasAttr(s, node, N("required"))
+      isMutable == ~WebIsDisabled(s, node) /\ ~WebHasAttr(s, node, N("readonly"))
+  IN CASE WebIsHtml(s, node, {N("select")}) -> isRequired /\ (selected = <<>> \/ (Len(selected) = 1 /\ isPlaceholder))
+       [] WebIsHtml(s, node, {N("textarea")}) -> isRequired /\ isMutable /\ WebRawValue(s, node) = <<>>
+       [] ~WebIsHtml(s, node, {N("input")}) -> FALSE
+       [] type = N("radio") -> (\E i \in DOMAIN group : WebHasAttr(s, group[i], N("required"))) /\ \A i \in DOMAIN group : ~WebFlag(s, group[i], "isChecked")
+       [] type = N("checkbox") -> isRequired /\ ~WebFlag(s, node, "isChecked")
+       [] type = N("file") -> isRequired
+       [] type \in {N("hidden"), N("range"), N("color"), N("submit"), N("image"), N("reset"), N("button")} -> FALSE
+       [] OTHER -> isRequired /\ isMutable /\ WebControlValue(s, node) = <<>>
+WebIsUnchecked(s, node) ==
+  WebIsHtml(s, node, {N("input")}) /\ WebControlValue(s, node) # <<>> /\
+  LET type == WebInputType(s, node) IN
+  \/ type \in {N("url"), N("email")} \/ (WebHasAttr(s, node, N("pattern")) /\ WebValueMode(type) = "value")
+  \/ type \in {N("number"), N("date"), N("month"), N("week"), N("time"), N("datetime-local")}
+WebFlaws(s, node) ==
+  IF WebIsUnchecked(s, node) THEN WebStopWhere("the constraints of an input element's value")
+  ELSE (IF WebCustomError(s, node) = <<>> THEN {} ELSE {"customError"}) \cup (IF WebIsMissing(s, node) THEN {"valueMissing"} ELSE {})
+WebValidity(s, this) == WebSame(s, this, "validity", "ValidityState", [element |-> this])
+WebHasFlaw(s, this, name) == Ok(s, Bool(name \in WebFlaws(s, O(s, this).slots.element)))
+ValidityState_get_valueMissing(s, this) == WebHasFlaw(s, this, "valueMissing")
+ValidityState_get_typeMismatch(s, this) == WebHasFlaw(s, this, "typeMismatch")
+ValidityState_get_patternMismatch(s, this) == WebHasFlaw(s, this, "patternMismatch")
+ValidityState_get_tooLong(s, this) == Ok(s, False)
+ValidityState_get_tooShort(s, this) == Ok(s, False)
+ValidityState_get_rangeUnderflow(s, this) == WebHasFlaw(s, this, "rangeUnderflow")
+ValidityState_get_rangeOverflow(s, this) == WebHasFlaw(s, this, "rangeOverflow")
+ValidityState_get_stepMismatch(s, this) == WebHasFlaw(s, this, "stepMismatch")
+ValidityState_get_badInput(s, this) == Ok(s, False)
+ValidityState_get_customError(s, this) == Ok(s, Bool(WebCustomError(s, O(s, this).slots.element) # <<>>))
+ValidityState_get_valid(s, this) == Ok(s, Bool(WebFlaws(s, O(s, this).slots.element) = {}))
+WebCheck(s, node) ==
+  IF WebIsBarred(s, node) \/ WebFlaws(s, node) = {} THEN Ok(s, True) ELSE Ok(WebFireWith(s, node, "Event", N("invalid"), [cancelable |-> True]).s, False)
+WebCheckEach(s, nodes, isValid) ==
+  IF nodes = <<>> THEN Ok(s, Bool(isValid)) ELSE LET r == WebCheck(s, Head(nodes)) IN WebCheckEach(r.s, Tail(nodes), isValid /\ Val(r) = True)
+WebCheckForm(s, form) == WebCheckEach(s, WebControls(s, form, WebListed), TRUE)
+HTMLFormElement_checkValidity(s, this, a) == WebCheckForm(s, this)
+HTMLFormElement_reportValidity(s, this, a) == WebCheckForm(s, this)
+WebWillValidate(s, this) == Ok(s, Bool(~WebIsBarred(s, this)))
+WebSetCustomError(s, this, a) == Ok(SetSlots(s, this, [customError |-> HtmlInput(a[1].value)]), Undefined)
+WebMessage(s, this) ==
+  IF WebIsBarred(s, this) \/ WebFlaws(s, this) = {} THEN Ok(s, EmptyStr)
+  ELSE IF WebFlaws(s, this) = {"customError"} THEN Ok(s, Str(WebCustomError(s, this))) ELSE WebStopWhere("a browser's validation message")
+HTMLButtonElement_get_willValidate(s, this) == WebWillValidate(s, this)
+HTMLButtonElement_get_validity(s, this) == WebValidity(s, this)
+HTMLButtonElement_get_validationMessage(s, this) == WebMessage(s, this)
+HTMLButtonElement_checkValidity(s, this, a) == WebCheck(s, this)
+HTMLButtonElement_reportValidity(s, this, a) == WebCheck(s, this)
+HTMLButtonElement_setCustomValidity(s, this, a) == WebSetCustomError(s, this, a)
+HTMLFieldSetElement_get_willValidate(s, this) == WebWillValidate(s, this)
+HTMLFieldSetElement_get_validity(s, this) == WebValidity(s, this)
+HTMLFieldSetElement_get_validationMessage(s, this) == WebMessage(s, this)
+HTMLFieldSetElement_checkValidity(s, this, a) == WebCheck(s, this)
+HTMLFieldSetElement_reportValidity(s, this, a) == WebCheck(s, this)
+HTMLFieldSetElement_setCustomValidity(s, this, a) == WebSetCustomError(s, this, a)
+HTMLInputElement_get_willValidate(s, this) == WebWillValidate(s, this)
+HTMLInputElement_get_validity(s, this) == WebValidity(s, this)
+HTMLInputElement_get_validationMessage(s, this) == WebMessage(s, this)
+HTMLInputElement_checkValidity(s, this, a) == WebCheck(s, this)
+HTMLInputElement_reportValidity(s, this, a) == WebCheck(s, this)
+HTMLInputElement_setCustomValidity(s, this, a) == WebSetCustomError(s, this, a)
+HTMLObjectElement_get_willValidate(s, this) == WebWillValidate(s, this)
+HTMLObjectElement_get_validity(s, this) == WebValidity(s, this)
+HTMLObjectElement_get_validationMessage(s, this) == WebMessage(s, this)
+HTMLObjectElement_checkValidity(s, this, a) == WebCheck(s, this)
+HTMLObjectElement_reportValidity(s, this, a) == WebCheck(s, this)
+HTMLObjectElement_setCustomValidity(s, this, a) == WebSetCustomError(s, this, a)
+HTMLOutputElement_get_willValidate(s, this) == WebWillValidate(s, this)
+HTMLOutputElement_get_validity(s, this) == WebValidity(s, this)
+HTMLOutputElement_get_validationMessage(s, this) == WebMessage(s, this)
+HTMLOutputElement_checkValidity(s, this, a) == WebCheck(s, this)
+HTMLOutputElement_reportValidity(s, this, a) == WebCheck(s, this)
+HTMLOutputElement_setCustomValidity(s, this, a) == WebSetCustomError(s, this, a)
+HTMLSelectElement_get_willValidate(s, this) == WebWillValidate(s, this)
+HTMLSelectElement_get_validity(s, this) == WebValidity(s, this)
+HTMLSelectElement_get_validationMessage(s, this) == WebMessage(s, this)
+HTMLSelectElement_checkValidity(s, this, a) == WebCheck(s, this)
+HTMLSelectElement_reportValidity(s, this, a) == WebCheck(s, this)
+HTMLSelectElement_setCustomValidity(s, this, a) == WebSetCustomError(s, this, a)
+HTMLTextAreaElement_get_willValidate(s, this) == WebWillValidate(s, this)
+HTMLTextAreaElement_get_validity(s, this) == WebValidity(s, this)
+HTMLTextAreaElement_get_validationMessage(s, this) == WebMessage(s, this)
+HTMLTextAreaElement_checkValidity(s, this, a) == WebCheck(s, this)
+HTMLTextAreaElement_reportValidity(s, this, a) == WebCheck(s, this)
+HTMLTextAreaElement_setCustomValidity(s, this, a) == WebSetCustomError(s, this, a)
 Window_get_length(s, this) == Ok(s, IntV(0))
 Window_get_closed(s, this) == Ok(s, False)
 Window_get_frameElement(s, this) == Ok(s, Null)
@@ -23912,7 +25420,8 @@ HtmlIsPoint(t, ns) ==
      /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("encoding") /\ WebLower(t.attrs[i].value) \in {N("text/html"), N("application/xhtml+xml")}
 HtmlAddAt(h, t, ns, at) ==
   LET made == HtmlCreate(h.s, t, ns, at.parent)
-  IN [h EXCEPT !.s = HtmlPut(made.s, made.v, at), !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
+      owned == IF h.form = Null \/ ns # "html" \/ HtmlHasTemplate(h) THEN made.s ELSE WebAssociate(made.s, made.v, h.form, at.parent)
+  IN [h EXCEPT !.s = HtmlPut(owned, made.v, at), !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
 HtmlAddForeign(from, t, ns) == LET h == HtmlFlush(from) IN HtmlAddAt(h, t, ns, HtmlLocation(h, HtmlCurrent(h)))
 HtmlAdd(h, t) == HtmlAddForeign(h, t, "html")
 HtmlAddVoid(h, t) == HtmlPop(HtmlAdd(h, t))

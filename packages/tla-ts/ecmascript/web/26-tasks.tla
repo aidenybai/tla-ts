@@ -59,6 +59,8 @@ WebRunTask(s, timer) ==
   CASE task.kind = "abort" -> LET e == WebException(s, "TimeoutError", N("signal timed out")) IN WebSignalAbort(e.s, task.signal, e.v)
     [] task.kind = "contentLoaded" -> WebContentLoaded(s)
     [] task.kind = "load" -> IF WebState(s).delays = {} THEN WebLoad(s) ELSE WebAddTimer(s, NumFromInt(0), task).s
+    [] task.kind = "toggle" -> WebToggled(s, task)
+    [] task.kind = "navigate" -> WebNavigate(s, task.url).s
     [] task.kind = "script" -> WebRunQueuedScript(s, task)
     [] task.kind = "fire" -> SetWebState(WebFire(s, task.element, task.type).s, [delays |-> WebState(s).delays \ {task.element}])
     [] task.kind = "hashChange" -> WebHashChange(s, task)

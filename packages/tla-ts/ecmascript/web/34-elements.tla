@@ -19,8 +19,8 @@ WebAttr(ns, prefix, local, value) ==
    value |-> value, node |-> Null]
 \* Handles an attribute's change, whose new value is Null where it was removed. An event handler
 \* content attribute sets the handler that its name gives (HTML §8.1.8.1).
-WebAttrChanged(s, element, attr, value) ==
-  LET s1 == IF attr.ns = Null THEN WebUnlink(s, element, attr.local) ELSE s IN
+WebAttrChanged(s, element, attr, old, value) ==
+  LET s1 == IF attr.ns = Null THEN WebControlChanged(WebUnlink(s, element, attr.local), element, attr.local, old, IF value = Null THEN Absent ELSE value.value) ELSE s IN
   IF attr.ns = Null /\ Len(attr.local) > 2 /\ SubSeq(attr.local, 1, 2) = N("on") /\ O(s, element).slots.ns = WebHtmlNamespace
   THEN WebHandlerSet(s1, element, SubSeq(attr.local, 3, Len(attr.local)), IF value = Null THEN Null ELSE [type |-> "raw", value |-> value.value]).s
   ELSE IF WebIsHtml(s, element, WebLoaders \cup {N("script")}) /\ attr.ns = Null /\ attr.local \in WebLoadAttributes
@@ -31,16 +31,16 @@ WebAttrChanged(s, element, attr, value) ==
   ELSE IF WebIsHtml(s, element, {N("script")}) /\ attr.ns = Null /\ attr.local = N("async") /\ value # Null
   THEN SetSlots(s1, element, [isForcedAsync |-> FALSE]) ELSE s1
 WebAppendAttr(s, element, attr) ==
-  WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Str(attr.value))
+  WebAttrChanged(SetSlots(s, element, [attrs |-> Append(O(s, element).slots.attrs, attr)]), element, attr, Absent, Str(attr.value))
 WebChangeAttr(s, element, i, value) ==
   LET attrs == O(s, element).slots.attrs
-  IN WebAttrChanged(SetSlots(s, element, [attrs |-> [attrs EXCEPT ![i].value = value]]), element, attrs[i], Str(value))
+  IN WebAttrChanged(SetSlots(s, element, [attrs |-> [attrs EXCEPT ![i].value = value]]), element, attrs[i], attrs[i].value, Str(value))
 WebRemoveAttr(s, element, i) ==
   LET attrs == O(s, element).slots.attrs
       attr == attrs[i]
       s1 == SetSlots(s, element, [attrs |-> SubSeq(attrs, 1, i - 1) \o SubSeq(attrs, i + 1, Len(attrs))])
       s2 == IF attr.node = Null THEN s1 ELSE SetSlots(s1, attr.node, [element |-> Null, value |-> attr.value])
-  IN WebAttrChanged(s2, element, attr, Null)
+  IN WebAttrChanged(s2, element, attr, attr.value, Null)
 WebPutAttr(s, element, ns, prefix, local, value) ==
   LET i == WebAttrAt(s, element, ns, local) IN
   IF i = 0 THEN WebAppendAttr(s, element, WebAttr(ns, prefix, local, value)) ELSE WebChangeAttr(s, element, i, value)

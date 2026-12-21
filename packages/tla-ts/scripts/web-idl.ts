@@ -439,7 +439,7 @@ const getExoticFlags = (
 export const writeWebTables = (idl: WebIdl, implemented: ImplementedOperators): WebTables => {
   const writeType = createTypeWriter(idl);
   const members: WebTables["members"] = [];
-  const intrinsicNames = ["WebAgent", "WebIteratorPrototype"];
+  const intrinsicNames = ["WebAgent", "WebIteratorPrototype", "WebWindowProperties"];
   const interfaceLines: string[] = [];
   const propertyLines: string[] = [];
   const builtins: string[] = [];

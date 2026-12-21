@@ -220,7 +220,8 @@ HtmlIsPoint(t, ns) ==
      /\ \E i \in DOMAIN t.attrs : t.attrs[i].name = N("encoding") /\ WebLower(t.attrs[i].value) \in {N("text/html"), N("application/xhtml+xml")}
 HtmlAddAt(h, t, ns, at) ==
   LET made == HtmlCreate(h.s, t, ns, at.parent)
-  IN [h EXCEPT !.s = HtmlPut(made.s, made.v, at), !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
+      owned == IF h.form = Null \/ ns # "html" \/ HtmlHasTemplate(h) THEN made.s ELSE WebAssociate(made.s, made.v, h.form, at.parent)
+  IN [h EXCEPT !.s = HtmlPut(owned, made.v, at), !.stack = Append(@, HtmlEntry(made.v, ns, t.name, HtmlIsPoint(t, ns)))]
 HtmlAddForeign(from, t, ns) == LET h == HtmlFlush(from) IN HtmlAddAt(h, t, ns, HtmlLocation(h, HtmlCurrent(h)))
 HtmlAdd(h, t) == HtmlAddForeign(h, t, "html")
 HtmlAddVoid(h, t) == HtmlPop(HtmlAdd(h, t))

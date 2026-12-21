@@ -9,6 +9,7 @@ WebInterfaceObjects(s, realm, x) ==
   LET At(name) == Obj(realm[name])
       parent == CASE x.name = "DOMException" -> <<"FunctionPrototype", "ErrorPrototype">>
                   [] x.parent = "" -> <<"FunctionPrototype", "ObjectPrototype">>
+                  [] x.name = "Window" -> <<"WebEventTarget", "WebWindowProperties">>
                   [] OTHER -> <<"Web" \o x.parent, "Web" \o x.parent \o "Prototype">>
       prototype == PutProp(PutProp(MakeObject(At(parent[2]), "ordinary", [none |-> TRUE]), SV("constructor"),
                                    DataDesc(At("Web" \o x.name), TRUE, FALSE, TRUE)),
@@ -23,7 +24,7 @@ WebInterfaceObjects(s, realm, x) ==
 
 WebAgentStart ==
   [tasks |-> <<>>, time |-> 1, nesting |-> 0, handles |-> <<>>, nextHandle |-> 1, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
-   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
+   currentEvent |-> Undefined, isReporting |-> FALSE, errors |-> <<>>, document |-> Null, hasNamed |-> FALSE, hasForms |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE, name |-> EmptyStr]
 
 AddWebProperty(s, p) ==
   LET owner == Intrinsic(s, p.o) IN
@@ -90,7 +91,9 @@ WebRealm(s) ==
       agent == MakeObject(Null, "cell", WebAgentStart)
       iterator == PutProp(MakeObject(Intrinsic(s, "IteratorPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
                           DataDesc(SV("Iterator"), FALSE, FALSE, TRUE))
-      objects == <<agent, iterator>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
+      named == PutProp([MakeObject(Obj(realm["WebEventTargetPrototype"]), "exotic", [isWindowProperties |-> TRUE]) EXCEPT !.class = "exotic"],
+                       SymToStringTag, DataDesc(SV("WindowProperties"), FALSE, FALSE, TRUE))
+      objects == <<agent, iterator, named>> \o ConcatMap(WebInterfaces, LAMBDA x : WebInterfaceObjects(s, realm, x))
       s0 == [s EXCEPT !.objs = HeapAppendFrom(@, objects, 1), !.realm = realm, !.realms[s.realmId].intrinsics = realm]
       global == Intrinsic(s0, "GlobalObject")
       s1 == SetO(s0, global, [O(s0, global) EXCEPT !.proto = Intrinsic(s0, "WebWindowPrototype"), !.class = "immutableProto",

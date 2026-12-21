@@ -296,11 +296,3 @@ WebReport(s, v) ==
          s1 == SetWebState(fired.s, [isReporting |-> FALSE])
      IN IF Val(fired) = True THEN Keep(s1) ELSE s1
 Window_reportError(s, this, a) == Ok(WebReport(s, a[1]), Undefined)
-
-\* Activation behavior, which HTML gives these elements.
-WebActivated ==
-  {N("a"), N("area"), N("button"), N("input"), N("label"), N("summary")}
-WebHasActivation(s, target) == WebIsHtml(s, target, WebActivated)
-WebPreActivate(s, target) == IF WebIsHtml(s, target, {N("input")}) THEN WebStopWhere("a click on an input element") ELSE s
-WebCanceledActivate(s, target) == IF WebIsHtml(s, target, {N("input")}) THEN WebStopWhere("a click on an input element") ELSE s
-WebActivate(s, target, event) == WebStopWhere("a click's activation behavior")

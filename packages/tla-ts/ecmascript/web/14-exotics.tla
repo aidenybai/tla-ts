@@ -55,8 +55,20 @@ WebExoticKeys(s, v) ==
       names == IF kind.isNamed THEN WebItemNames(s, v) ELSE <<>>
       visible == SelectSeq([i \in DOMAIN names |-> Str(names[i])], LAMBDA k : WebIsVisible(s, v, k))
   IN Ok(s, (IF kind.isIndexed THEN [i \in 1..WebItemCount(s, v) |-> Index(NumFromInt(i - 1))] ELSE <<>>) \o visible \o OwnKeysOf(O(s, v)))
+\* The named properties object of a Window (§3.7.4).
+WebWindowGetOwn(s, v, k) ==
+  LET global == Intrinsic(s, "GlobalObject")
+      found == IF ~IsString(k) \/ HasProp(O(s, global), k) \/ WebIsOnChain(s, O(s, global).proto, k) THEN <<>> ELSE WebWindowNamed(s, k.value)
+      made == IF Len(found) = 1 THEN Ok(s, found[1]) ELSE WebCollection(s, "HTMLCollection", WebState(s).document, [kind |-> "window", name |-> k.value])
+  IN IF found = <<>> THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE Ok(made.s, DataDesc(Val(made), TRUE, FALSE, TRUE))
 WebExoticBuiltin(s, f, m, this, args, nt) ==
-  CASE m = "getOwn" -> WebExoticGetOwn(s, this, args[1], FALSE)
+  CASE "isWindowProperties" \in DOMAIN O(s, this).slots ->
+         CASE m = "getOwn" -> WebWindowGetOwn(s, this, args[1])
+           [] m = "keys" -> Ok(s, OwnKeysOf(O(s, this)))
+           [] m = "set" ->
+                LET own == WebWindowGetOwn(s, this, args[1]) IN OrdinarySetWithOwnDescriptor(own.s, this, args[1], args[2], args[3], Val(own))
+           [] OTHER -> Ok(s, False)
+    [] m = "getOwn" -> WebExoticGetOwn(s, this, args[1], FALSE)
     [] m = "define" -> WebExoticDefine(s, this, args[1], args[2])
     [] m = "set" -> WebExoticSet(s, this, args[1], args[2], args[3])
     [] m = "delete" -> WebExoticDelete(s, this, args[1])

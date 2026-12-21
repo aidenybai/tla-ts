@@ -11,6 +11,7 @@ WebMatches(s, node, filter) ==
        [] filter.kind = "tag" -> slots.name = IF filter.isHtml /\ slots.ns = WebHtmlNamespace THEN WebLower(filter.name) ELSE filter.name
        [] filter.kind = "tagNS" -> (filter.ns = SV("*") \/ slots.ns = filter.ns) /\ (filter.local = N("*") \/ slots.local = filter.local)
        [] filter.kind = "named" -> WebIsNamed(s, node, filter.name)
+       [] filter.kind = "window" -> WebIsWindowNamed(s, node, filter.name)
        [] filter.kind = "name" -> slots.ns = WebHtmlNamespace /\ WebAttrAt(s, node, Null, N("name")) # 0 /\ WebAttrOf(s, node, N("name")) = filter.name
        [] filter.kind = "class" -> filter.classes # <<>> /\ WebHasClasses(s, node, filter.classes)
 WebDescendants(s, root) == Tail(WebInclusiveDescendants(s, root))
@@ -19,6 +20,7 @@ WebNodes(s, this) ==
       filter == slots.filter
   IN CASE filter.kind = "static" -> filter.nodes
        [] filter.kind = "children" -> WebChildren(s, slots.root)
+       [] filter.kind \in {"controls", "fieldset", "formNamed", "labels", "options", "selected"} -> WebFormNodes(s, slots.root, filter)
        [] filter.kind = "elements" -> WebElementChildren(s, slots.root)
        [] OTHER -> SelectSeq(WebDescendants(s, slots.root), LAMBDA node : WebMatches(s, node, filter))
 WebCollection(s, name, root, filter) == LET made == WebAlloc(s, name, [root |-> root, filter |-> filter]) IN Ok(made.s, made.v)
@@ -97,7 +99,7 @@ WebSetAttrNode(s, element, node) ==
                 attrs == O(old.s, element).slots.attrs
                 s1 == SetSlots(Own(old.s), element, [attrs |-> [attrs EXCEPT ![i] = attr]])
                 s2 == SetSlots(s1, Val(old), [element |-> Null, value |-> attrs[i].value])
-            IN Ok(WebAttrChanged(s2, element, attrs[i], Str(attr.value)), Val(old))
+            IN Ok(WebAttrChanged(s2, element, attrs[i], attrs[i].value, Str(attr.value)), Val(old))
 Element_setAttributeNode(s, this, a) == WebSetAttrNode(s, this, a[1])
 Element_setAttributeNodeNS(s, this, a) == WebSetAttrNode(s, this, a[1])
 

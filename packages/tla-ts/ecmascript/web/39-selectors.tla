@@ -1,0 +1,433 @@
+\* CSS tokens (CSS Syntax §4). A token is a record whose t is its type: "space", "ident", "string",
+\* "hash", "number", "dimension", "char", "function", "block" or "other", which no selector has. v is
+\* its value, unit or name as code units, and a function's or a block's args are the tokens in it.
+\* Each reader takes a position and returns the one after what it read, as i, and that, as v.
+CssAt(in, i) == IF i <= Len(in) THEN in[i] ELSE 0
+CssNonAscii ==
+  {183, 8204, 8205, 8255, 8256} \cup (192..214) \cup (216..246) \cup (248..893) \cup (895..8191) \cup (8304..8591) \cup (11264..12271)
+  \cup (12289..57343) \cup (63744..64975) \cup (65008..65533)
+CssIsNameStart(c) == c \in 97..122 \/ c \in 65..90 \/ c = 95 \/ (c > 127 /\ c \in CssNonAscii)
+CssIsName(c) == CssIsNameStart(c) \/ c \in 48..57 \/ c = 45
+CssIsEscape(in, i) == CssAt(in, i) = 92 /\ CssAt(in, i + 1) # 10
+CssStartsName(in, i) ==
+  \/ CssIsNameStart(CssAt(in, i)) \/ CssIsEscape(in, i)
+  \/ CssAt(in, i) = 45 /\ (CssAt(in, i + 1) = 45 \/ CssIsNameStart(CssAt(in, i + 1)) \/ CssIsEscape(in, i + 1))
+CssStartsNumber(in, i) ==
+  LET j == IF CssAt(in, i) \in {43, 45} THEN i + 1 ELSE i IN CssAt(in, j) \in 48..57 \/ (CssAt(in, j) = 46 /\ CssAt(in, j + 1) \in 48..57)
+CssSkipSpace(in, i) == IF CssAt(in, i) \in {9, 10, 32} THEN CssSkipSpace(in, i + 1) ELSE i
+CssHexEnd(in, i, last) == IF i <= last /\ CssAt(in, i) \in WebHexDigits THEN CssHexEnd(in, i + 1, last) ELSE i
+\* Reads an escape, whose reverse solidus is before i.
+CssEscape(in, i) ==
+  LET end == CssHexEnd(in, i, i + 5)
+      code == WebHexValue(SubSeq(in, i, end - 1), 1, 0)
+      isPair == in[i] \in 55296..56319 /\ CssAt(in, i + 1) \in 56320..57343
+  IN CASE i > Len(in) -> [i |-> i, v |-> <<65533>>]
+       [] end > i -> [i |-> IF CssAt(in, end) \in {9, 10, 32} THEN end + 1 ELSE end,
+                      v |-> IF code = 0 \/ code \in 55296..57343 \/ code > 1114111 THEN <<65533>> ELSE HtmlUnitsOf(code)]
+       [] isPair -> [i |-> i + 2, v |-> SubSeq(in, i, i + 1)]
+       [] OTHER -> [i |-> i + 1, v |-> <<in[i]>>]
+CssNameEnd(in, i) == IF CssIsName(CssAt(in, i)) THEN CssNameEnd(in, i + 1) ELSE i
+CssName(in, i, acc) ==
+  LET end == CssNameEnd(in, i)
+      units == acc \o SubSeq(in, i, end - 1)
+      escape == CssEscape(in, end + 1)
+  IN IF CssIsEscape(in, end) THEN CssName(in, escape.i, units \o escape.v) ELSE [i |-> end, v |-> units]
+CssString(in, i, quote, acc) ==
+  LET c == CssAt(in, i)
+      escape == CssEscape(in, i + 1)
+  IN CASE i > Len(in) -> [i |-> i, v |-> [t |-> "string", v |-> acc]]
+       [] c = quote -> [i |-> i + 1, v |-> [t |-> "string", v |-> acc]]
+       [] c = 10 -> [i |-> i, v |-> [t |-> "other"]]
+       [] c = 92 /\ i = Len(in) -> CssString(in, i + 1, quote, acc)
+       [] c = 92 /\ in[i + 1] = 10 -> CssString(in, i + 2, quote, acc)
+       [] c = 92 -> CssString(in, escape.i, quote, acc \o escape.v)
+       [] OTHER -> CssString(in, i + 1, quote, Append(acc, c))
+\* A number's v is its value where it is an integer, and else Absent. Selectors hold only integers,
+\* whose size this limits to a billion.
+CssNumber(in, i) ==
+  LET isSigned == in[i] \in {43, 45}
+      whole == WebDigitsEnd(in, IF isSigned THEN i + 1 ELSE i)
+      fraction == IF CssAt(in, whole) = 46 /\ CssAt(in, whole + 1) \in 48..57 THEN WebDigitsEnd(in, whole + 1) ELSE whole
+      sign == IF CssAt(in, fraction + 1) \in {43, 45} THEN fraction + 2 ELSE fraction + 1
+      end == IF CssAt(in, fraction) \in {69, 101} /\ CssAt(in, sign) \in 48..57 THEN WebDigitsEnd(in, sign) ELSE fraction
+      size == CssInteger(SubSeq(in, IF isSigned THEN i + 1 ELSE i, whole - 1))
+      number == [t |-> "number", v |-> <<>>, isSigned |-> isSigned, value |-> IF end # whole THEN Absent ELSE IF in[i] = 45 THEN 0 - size ELSE size]
+      unit == CssName(in, end, <<>>)
+  IN CASE CssStartsName(in, end) -> [i |-> unit.i, v |-> [number EXCEPT !.t = "dimension", !.v = unit.v]]
+       [] CssAt(in, end) = 37 -> [i |-> end + 1, v |-> [t |-> "other"]]
+       [] OTHER -> [i |-> end, v |-> number]
+CssInteger(digits) == LET n == StrToNum(digits) IN IF n.k = "int" /\ n.i < 1000000000 THEN n.i ELSE 1000000000
+CssCommentEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 42 /\ CssAt(in, i + 1) = 47 THEN i + 2 ELSE CssCommentEnd(in, i + 1)
+CssUrlEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 41 THEN i + 1 ELSE CssUrlEnd(in, IF CssIsEscape(in, i) THEN i + 2 ELSE i + 1)
+CssClosers == (40 :> 41) @@ (91 :> 93) @@ (123 :> 125)
+CssToken(in, i) ==
+  LET c == in[i]
+      name == CssName(in, IF c \in {35, 64} THEN i + 1 ELSE i, <<>>)
+      isUrl == WebLower(name.v) = N("url") /\ CssAt(in, CssSkipSpace(in, name.i + 1)) \notin {34, 39}
+      args == CssTokens(in, name.i + 1, 41, <<>>)
+      block == CssTokens(in, i + 1, CssClosers[c], <<>>)
+      Char == [i |-> i + 1, v |-> [t |-> "char", v |-> c]]
+  IN CASE c = 47 /\ CssAt(in, i + 1) = 42 -> [i |-> CssCommentEnd(in, i + 2), v |-> Absent]
+       [] c \in {9, 10, 32} -> [i |-> CssSkipSpace(in, i), v |-> [t |-> "space"]]
+       [] c \in {34, 39} -> CssString(in, i + 1, c, <<>>)
+       [] c = 35 /\ (CssIsName(CssAt(in, i + 1)) \/ CssIsEscape(in, i + 1)) ->
+            [i |-> name.i, v |-> IF CssStartsName(in, i + 1) THEN [t |-> "hash", v |-> name.v] ELSE [t |-> "other"]]
+       [] c \in {40, 91, 123} -> [i |-> block.i, v |-> [t |-> "block", v |-> c, args |-> block.v]]
+       [] CssStartsNumber(in, i) -> CssNumber(in, i)
+       [] c = 45 /\ CssAt(in, i + 1) = 45 /\ CssAt(in, i + 2) = 62 -> [i |-> i + 3, v |-> [t |-> "other"]]
+       [] c = 64 /\ CssStartsName(in, i + 1) -> [i |-> name.i, v |-> [t |-> "other"]]
+       [] ~CssStartsName(in, i) -> Char
+       [] CssAt(in, name.i) # 40 -> [i |-> name.i, v |-> [t |-> "ident", v |-> name.v]]
+       [] isUrl -> [i |-> CssUrlEnd(in, name.i + 1), v |-> [t |-> "other"]]
+       [] OTHER -> [i |-> args.i, v |-> [t |-> "function", v |-> name.v, args |-> args.v]]
+\* Reads tokens up to a closing character, or 0 for the end.
+CssTokens(in, i, end, acc) ==
+  IF i > Len(in) THEN [i |-> i, v |-> acc] ELSE IF in[i] = end THEN [i |-> i + 1, v |-> acc]
+  ELSE LET token == CssToken(in, i) IN CssTokens(in, token.i, end, IF token.v = Absent THEN acc ELSE Append(acc, token.v))
+CssPrepared(units) ==
+  LET lines == WebReplaceCrLf(units, 1, <<>>) IN IF WebHasNone(units, {0, 12, 13}) THEN units ELSE lines
+WebReplaceCrLf(units, i, acc) ==
+  IF i > Len(units) THEN acc
+  ELSE IF units[i] = 13 /\ i < Len(units) /\ units[i + 1] = 10 THEN WebReplaceCrLf(units, i + 1, acc)
+  ELSE WebReplaceCrLf(units, i + 1, Append(acc, CASE units[i] = 0 -> 65533 [] units[i] \in {12, 13} -> 10 [] OTHER -> units[i]))
+
+\* Selectors (Selectors §3 and §18). A parsed complex selector is a sequence of compound ones, each
+\* [comb, simple] with the combinator before it, a character. A simple selector has kind k. A parser's
+\* result is Absent for an invalid selector. Its context has isReal, where pseudo-elements are
+\* invalid, isInHas and isRelative.
+CssIsChar(ts, i, c) == i <= Len(ts) /\ ts[i].t = "char" /\ ts[i].v = c
+CssIsType(ts, i, type) == i <= Len(ts) /\ ts[i].t = type
+CssPast(ts, i) == IF CssIsType(ts, i, "space") THEN i + 1 ELSE i
+CssTrim(ts) ==
+  LET first == CssPast(ts, 1)
+      last == IF ts # <<>> /\ ts[Len(ts)].t = "space" THEN Len(ts) - 1 ELSE Len(ts)
+  IN SubSeq(ts, first, last)
+CssSplit(ts, start, i, acc) ==
+  IF i > Len(ts) THEN Append(acc, CssTrim(SubSeq(ts, start, i - 1)))
+  ELSE IF CssIsChar(ts, i, 44) THEN CssSplit(ts, i + 1, i + 1, Append(acc, CssTrim(SubSeq(ts, start, i - 1)))) ELSE CssSplit(ts, start, i + 1, acc)
+CssList(ts, ctx) ==
+  LET items == CssSplit(ts, 1, 1, <<>>)
+      list == [i \in DOMAIN items |-> CssComplex(items[i], ctx)]
+  IN IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE list
+CssForgivingList(ts, ctx) ==
+  LET items == CssSplit(ts, 1, 1, <<>>) IN SelectSeq([i \in DOMAIN items |-> CssComplex(items[i], ctx)], LAMBDA x : x # Absent)
+CssCombinators == {43, 62, 126}
+CssIsCombinator(ts, i) == CssIsType(ts, i, "char") /\ ts[i].v \in CssCombinators
+CssComplex(ts, ctx) ==
+  LET hasFirst == ctx.isRelative /\ CssIsCombinator(ts, 1)
+  IN CssCompounds(ts, IF hasFirst THEN CssPast(ts, 2) ELSE 1, IF hasFirst THEN ts[1].v ELSE 32, <<>>, ctx)
+CssCompounds(ts, i, comb, acc, ctx) ==
+  LET read == CssCompound(ts, i, <<>>, ctx)
+      next == CssPast(ts, read.i)
+      parts == Append(acc, [comb |-> comb, simple |-> read.v])
+      isLast == \E j \in DOMAIN read.v : read.v[j].k = "element"
+  IN CASE read.v = Absent -> Absent
+       [] read.v = <<>> -> Absent
+       [] next > Len(ts) -> parts
+       [] isLast -> Absent
+       [] CssIsCombinator(ts, next) -> CssCompounds(ts, CssPast(ts, next + 1), ts[next].v, parts, ctx)
+       [] next > read.i -> CssCompounds(ts, next, 32, parts, ctx)
+       [] OTHER -> Absent
+\* Reads a name with its namespace, which is "default" without a prefix, "any" or "none". A name that
+\* is Absent is an asterisk.
+CssIsNamePart(ts, i) == CssIsType(ts, i, "ident") \/ CssIsChar(ts, i, 42)
+CssNamePart(ts, i) == IF ts[i].t = "ident" THEN ts[i].v ELSE Absent
+CssQualified(ts, i) ==
+  CASE CssIsChar(ts, i, 124) /\ CssIsNamePart(ts, i + 1) -> [i |-> i + 2, ns |-> "none", v |-> CssNamePart(ts, i + 1)]
+    [] CssIsNamePart(ts, i) /\ CssIsChar(ts, i + 1, 124) /\ CssIsNamePart(ts, i + 2) ->
+         [i |-> i + 3, ns |-> IF ts[i].t = "ident" THEN "undeclared" ELSE "any", v |-> CssNamePart(ts, i + 2)]
+    [] CssIsNamePart(ts, i) -> [i |-> i + 1, ns |-> "default", v |-> CssNamePart(ts, i)]
+    [] OTHER -> [i |-> i, ns |-> "undeclared", v |-> <<>>]
+CssCompound(ts, i, acc, ctx) ==
+  LET type == CssQualified(ts, i)
+      Bad == [i |-> i, v |-> Absent]
+      Add(end, simple) ==
+        IF simple = Absent \/ (acc # <<>> /\ acc[Len(acc)].k = "element" /\ ~CssMayFollow(simple)) THEN Bad ELSE CssCompound(ts, end, Append(acc, simple), ctx)
+      isElement == CssIsChar(ts, i, 58) /\ CssIsChar(ts, i + 1, 58)
+  IN CASE acc = <<>> /\ (CssIsNamePart(ts, i) \/ CssIsChar(ts, i, 124)) ->
+            IF type.ns = "undeclared" THEN Bad
+            ELSE Add(type.i, [k |-> "type", ns |-> type.ns, name |-> type.v, lower |-> IF type.v = Absent THEN Absent ELSE WebLower(type.v)])
+       [] CssIsType(ts, i, "hash") -> Add(i + 1, [k |-> "id", name |-> ts[i].v])
+       [] CssIsChar(ts, i, 46) -> Add(i + 2, IF CssIsType(ts, i + 1, "ident") THEN [k |-> "class", names |-> <<ts[i + 1].v>>] ELSE Absent)
+       [] CssIsType(ts, i, "block") -> Add(i + 1, IF ts[i].v = 91 THEN CssAttribute(CssTrim(ts[i].args)) ELSE Absent)
+       [] isElement /\ (CssIsType(ts, i + 2, "ident") \/ CssIsType(ts, i + 2, "function")) -> Add(i + 3, IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 2]))
+       [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") ->
+            Add(i + 2, IF WebLower(ts[i + 1].v) \notin CssOldElements THEN CssPseudo(ts[i + 1]) ELSE IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 1]))
+       [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], ctx))
+       [] CssIsChar(ts, i, 58) \/ CssIsType(ts, i, "other") -> Bad
+       [] OTHER -> [i |-> i, v |-> acc]
+CssAttribute(ts) ==
+  LET name == CssQualified(ts, 1)
+      i == CssPast(ts, name.i)
+      hasMark == CssIsType(ts, i, "char") /\ ts[i].v \in {36, 42, 94, 124, 126}
+      equals == IF hasMark THEN i + 1 ELSE i
+      value == CssPast(ts, equals + 1)
+      flag == CssPast(ts, value + 1)
+      case == IF CssIsType(ts, flag, "ident") THEN WebLower(ts[flag].v) ELSE <<>>
+      simple == [k |-> "attribute", ns |-> name.ns, name |-> name.v, lower |-> WebLower(name.v), op |-> 0, value |-> <<>>, case |-> <<>>]
+  IN CASE name.ns = "undeclared" \/ name.v = Absent -> Absent
+       [] i > Len(ts) -> simple
+       [] ~CssIsChar(ts, equals, 61) \/ ~(CssIsType(ts, value, "ident") \/ CssIsType(ts, value, "string")) -> Absent
+       [] flag > Len(ts) \/ (case \in {<<105>>, <<115>>} /\ CssPast(ts, flag + 1) > Len(ts)) ->
+            [simple EXCEPT !.op = IF hasMark THEN ts[i].v ELSE 61, !.value = ts[value].v, !.case = case]
+       [] OTHER -> Absent
+
+\* Pseudo-elements, which no element matches.
+CssOldElements == {N("before"), N("after"), N("first-line"), N("first-letter")}
+CssElements ==
+  CssOldElements \cup
+  {N("backdrop"), N("cue"), N("details-content"), N("file-selector-button"), N("grammar-error"), N("marker"), N("placeholder"), N("selection"),
+   N("spelling-error"), N("target-text"), N("view-transition")}
+CssElementFunctions ==
+  {N("cue"), N("highlight"), N("part"), N("slotted"), N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"),
+   N("view-transition-old")}
+CssPseudoElement(token) ==
+  LET name == WebLower(token.v)
+      isKnown == IF token.t = "function" THEN name \in CssElementFunctions /\ CssTrim(token.args) # <<>>
+                 ELSE name \in CssElements \/ (Len(name) > 8 /\ SubSeq(name, 1, 8) = N("-webkit-"))
+      host == CssCompound(CssTrim(token.args), 1, <<>>, [isReal |-> TRUE, isInHas |-> FALSE, isRelative |-> FALSE])
+  IN IF ~isKnown \/ (token.t = "function" /\ name = N("slotted") /\ (host.v \in {Absent, <<>>} \/ host.i <= Len(CssTrim(token.args)))) THEN Absent
+     ELSE [k |-> "element"]
+CssMayFollow(simple) == simple.k = "element" \/ (simple.k = "pseudo" /\ simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"})
+
+\* Pseudo-classes by name. A selector with one of the second table stops the model where it matters.
+CssPseudos == HtmlTable(<<
+  <<N("active"), "active">>, <<N("any-link"), "any-link">>, <<N("checked"), "checked">>, <<N("defined"), "defined">>, <<N("disabled"), "disabled">>,
+  <<N("empty"), "empty">>, <<N("enabled"), "enabled">>, <<N("first-child"), "first-child">>, <<N("first-of-type"), "first-of-type">>,
+  <<N("focus"), "focus">>, <<N("focus-visible"), "focus-visible">>, <<N("focus-within"), "focus-within">>, <<N("host"), "host">>,
+  <<N("hover"), "hover">>, <<N("last-child"), "last-child">>, <<N("last-of-type"), "last-of-type">>, <<N("link"), "any-link">>,
+  <<N("only-child"), "only-child">>, <<N("only-of-type"), "only-of-type">>, <<N("optional"), "optional">>, <<N("required"), "required">>,
+  <<N("root"), "root">>, <<N("scope"), "scope">>, <<N("target"), "target">>, <<N("visited"), "visited">>,
+  <<N("autofill"), "autofill">>, <<N("default"), "default">>, <<N("fullscreen"), "fullscreen">>, <<N("in-range"), "in-range">>,
+  <<N("indeterminate"), "indeterminate">>, <<N("invalid"), "invalid">>, <<N("modal"), "modal">>, <<N("open"), "open">>,
+  <<N("out-of-range"), "out-of-range">>, <<N("paused"), "paused">>, <<N("picture-in-picture"), "picture-in-picture">>,
+  <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
+  <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
+  <<N("valid"), "valid">> >>, 1, 44)
+CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name]] ELSE Absent
+CssPseudoFunction(token, ctx) ==
+  LET name == WebLower(token.v)
+      args == CssTrim(token.args)
+      real == [ctx EXCEPT !.isReal = TRUE, !.isRelative = FALSE]
+      Listed(kind, list) == IF list = Absent THEN Absent ELSE [k |-> kind, list |-> list]
+      words == CssSplit(args, 1, 1, <<>>)
+      host == CssCompound(args, 1, <<>>, real)
+  IN CASE name = N("not") -> Listed("not", CssList(args, real))
+       [] name \in {N("is"), N("where"), N("-webkit-any")} -> Listed("is", CssForgivingList(args, real))
+       [] name = N("has") -> IF ctx.isInHas THEN Absent ELSE Listed("has", CssList(args, [isReal |-> TRUE, isInHas |-> TRUE, isRelative |-> TRUE]))
+       [] name = N("nth-child") -> CssNth(args, FALSE, FALSE, real)
+       [] name = N("nth-last-child") -> CssNth(args, TRUE, FALSE, real)
+       [] name = N("nth-of-type") -> CssNth(args, FALSE, TRUE, real)
+       [] name = N("nth-last-of-type") -> CssNth(args, TRUE, TRUE, real)
+       [] name = N("lang") ->
+            IF \E i \in DOMAIN words : Len(words[i]) # 1 \/ words[i][1].t \notin {"ident", "string"} THEN Absent
+            ELSE [k |-> "lang", ranges |-> [i \in DOMAIN words |-> WebLower(words[i][1].v)]]
+       [] name \in {N("host"), N("host-context")} ->
+            IF host.v \in {Absent, <<>>} \/ host.i <= Len(args) THEN Absent ELSE [k |-> "pseudo", name |-> "host"]
+       [] name \in {N("dir"), N("state")} -> IF Len(args) # 1 \/ args[1].t # "ident" THEN Absent ELSE [k |-> "pseudo", name |-> IF name = N("dir") THEN "dir" ELSE "state"]
+       [] OTHER -> Absent
+
+\* The An+B notation (CSS Syntax §6), as [a, b].
+CssIsWord(ts, i, word) == CssIsType(ts, i, "ident") /\ WebLower(ts[i].v) = word
+CssNth(args, isLast, isOfType, ctx) ==
+  LET ofs == {i \in DOMAIN args : CssIsWord(args, i, N("of"))}
+      of == CHOOSE i \in ofs : \A j \in ofs : i <= j
+      nth == CssAnB(CssTrim(IF ofs = {} THEN args ELSE SubSeq(args, 1, of - 1)))
+      list == IF ofs = {} THEN <<>> ELSE CssList(CssTrim(SubSeq(args, of + 1, Len(args))), ctx)
+  IN IF nth = Absent \/ list = Absent \/ (isOfType /\ ofs # {}) THEN Absent
+     ELSE [k |-> "nth", a |-> nth[1], b |-> nth[2], isLast |-> isLast, isOfType |-> isOfType, hasList |-> ofs # {}, list |-> list]
+CssAnB(tokens) ==
+  LET hasPlus == CssIsChar(tokens, 1, 43) /\ CssIsType(tokens, 2, "ident")
+      ts == IF hasPlus THEN Tail(tokens) ELSE tokens
+      rest == SelectSeq(Tail(ts), LAMBDA token : token.t # "space")
+      isMinus == ~hasPlus /\ ts[1].t = "ident" /\ ts[1].v[1] = 45
+      name == WebLower(IF isMinus THEN Tail(ts[1].v) ELSE ts[1].v)
+      a == IF ts[1].t = "dimension" THEN ts[1].value ELSE IF isMinus THEN -1 ELSE 1
+      digits == SubSeq(name, 3, Len(name))
+      IsInteger(i, isSigned) == CssIsType(rest, i, "number") /\ rest[i].value # Absent /\ rest[i].isSigned = isSigned
+  IN CASE ts = <<>> -> Absent
+       [] ~hasPlus /\ Len(ts) = 1 /\ CssIsWord(ts, 1, N("odd")) -> <<2, 1>>
+       [] ~hasPlus /\ Len(ts) = 1 /\ CssIsWord(ts, 1, N("even")) -> <<2, 0>>
+       [] ts[1].t = "number" -> IF Len(ts) = 1 /\ ts[1].value # Absent THEN <<0, ts[1].value>> ELSE Absent
+       [] ts[1].t \notin {"ident", "dimension"} -> Absent
+       [] ts[1].t = "dimension" /\ ts[1].value = Absent -> Absent
+       [] name = <<110>> /\ rest = <<>> -> <<a, 0>>
+       [] name = <<110>> /\ Len(rest) = 1 /\ IsInteger(1, TRUE) -> <<a, rest[1].value>>
+       [] name = <<110>> /\ Len(rest) = 2 /\ CssIsChar(rest, 1, 43) /\ IsInteger(2, FALSE) -> <<a, rest[2].value>>
+       [] name = <<110>> /\ Len(rest) = 2 /\ CssIsChar(rest, 1, 45) /\ IsInteger(2, FALSE) -> <<a, 0 - rest[2].value>>
+       [] name = <<110, 45>> /\ Len(rest) = 1 /\ IsInteger(1, FALSE) -> <<a, 0 - rest[1].value>>
+       [] Len(name) > 2 /\ SubSeq(name, 1, 2) = <<110, 45>> /\ rest = <<>> /\ Range(digits) \subseteq WebAsciiDigits -> <<a, 0 - CssInteger(digits)>>
+       [] OTHER -> Absent
+CssParse(units) == CssList(CssTokens(CssPrepared(units), 1, 0, <<>>).v, [isReal |-> FALSE, isInHas |-> FALSE, isRelative |-> FALSE])
+
+\* Matching. A selector's scope is an element, or a document fragment or a shadow root, which only
+\* :scope matches.
+CssMatches(s, list, node, scope) == \E i \in DOMAIN list : CssMatchesFrom(s, list[i], Len(list[i]), node, scope)
+CssMatchesFrom(s, parts, k, node, scope) ==
+  LET part == parts[k]
+      slots == O(s, node).slots
+  IN /\ \A i \in DOMAIN part.simple : CssMatchesSimple(s, part.simple[i], node, scope)
+     /\ \/ k = 1
+        \/ CASE part.comb = 32 -> CssMatchesAbove(s, parts, k - 1, slots.parent, scope)
+             [] part.comb = 62 -> slots.parent # Null /\ CssMatchesFrom(s, parts, k - 1, slots.parent, scope)
+             [] part.comb = 43 -> LET before == CssBefore(s, node) IN before # Null /\ CssMatchesFrom(s, parts, k - 1, before, scope)
+             [] part.comb = 126 -> CssMatchesBefore(s, parts, k - 1, CssBefore(s, node), scope)
+CssMatchesAbove(s, parts, k, node, scope) ==
+  node # Null /\ (CssMatchesFrom(s, parts, k, node, scope) \/ CssMatchesAbove(s, parts, k, O(s, node).slots.parent, scope))
+CssMatchesBefore(s, parts, k, node, scope) ==
+  node # Null /\ (CssMatchesFrom(s, parts, k, node, scope) \/ CssMatchesBefore(s, parts, k, CssBefore(s, node), scope))
+CssBefore(s, node) ==
+  LET prev == O(s, node).slots.prev IN IF prev = Null \/ WebIs(s, prev, "Element") THEN prev ELSE CssBefore(s, prev)
+CssMatchesSimple(s, x, node, scope) ==
+  LET slots == O(s, node).slots
+      isHtml == slots.ns = WebHtmlNamespace /\ WebIsHtmlDocument(s, slots.doc)
+      isQuirks == WebMode(s, slots.doc) = "quirks"
+      id == WebAttrOf(s, node, N("id"))
+  IN CASE x.k = "node" -> node = x.node
+       [] ~WebIs(s, node, "Element") -> x.k = "pseudo" /\ x.name = "scope" /\ node = scope
+       [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null)
+       [] x.k = "id" -> IF isQuirks THEN WebLower(id) = WebLower(x.name) ELSE id = x.name
+       [] x.k = "class" -> WebHasClasses(s, node, x.names)
+       [] x.k = "attribute" -> \E i \in DOMAIN slots.attrs : CssMatchesAttribute(x, slots.attrs[i], isHtml)
+       [] x.k = "element" -> FALSE
+       [] x.k = "is" -> CssMatches(s, x.list, node, scope)
+       [] x.k = "not" -> ~CssMatches(s, x.list, node, scope)
+       [] x.k = "has" -> \E i \in DOMAIN x.list : CssHas(s, x.list[i], node, scope)
+       [] x.k = "nth" -> CssMatchesNth(s, x, node, scope)
+       [] x.k = "lang" -> CssMatchesLang(x.ranges, WebLanguage(s, node))
+       [] x.k = "pseudo" -> CssMatchesPseudo(s, x.name, node, scope)
+CssFoldedValues ==
+  {N("accept"), N("accept-charset"), N("align"), N("alink"), N("axis"), N("bgcolor"), N("charset"), N("checked"), N("clear"), N("codetype"),
+   N("color"), N("compact"), N("declare"), N("defer"), N("dir"), N("direction"), N("disabled"), N("enctype"), N("face"), N("frame"),
+   N("hreflang"), N("http-equiv"), N("lang"), N("language"), N("link"), N("media"), N("method"), N("multiple"), N("nohref"), N("noresize"),
+   N("noshade"), N("nowrap"), N("readonly"), N("rel"), N("rev"), N("rules"), N("scope"), N("scrolling"), N("selected"), N("shape"),
+   N("target"), N("text"), N("type"), N("valign"), N("valuetype"), N("vlink")}
+CssMatchesAttribute(x, attr, isHtml) ==
+  LET isFolded == x.case = <<105>> \/ (x.case = <<>> /\ isHtml /\ attr.ns = Null /\ x.lower \in CssFoldedValues)
+      value == IF isFolded THEN WebLower(attr.value) ELSE attr.value
+      sought == IF isFolded THEN WebLower(x.value) ELSE x.value
+      size == Len(sought)
+      isPrefix == Len(value) >= size /\ SubSeq(value, 1, size) = sought
+  IN /\ x.ns = "any" \/ attr.ns = Null
+     /\ attr.local = (IF isHtml THEN x.lower ELSE x.name)
+     /\ CASE x.op = 0 -> TRUE
+          [] x.op = 61 -> value = sought
+          [] x.op = 126 -> sought \in Range(WebSplit(value, 1, 1, <<>>))
+          [] x.op = 124 -> isPrefix /\ (Len(value) = size \/ value[size + 1] = 45)
+          [] sought = <<>> -> FALSE
+          [] x.op = 94 -> isPrefix
+          [] x.op = 36 -> Len(value) >= size /\ SubSeq(value, Len(value) - size + 1, Len(value)) = sought
+          [] x.op = 42 -> \E i \in 0..(Len(value) - size) : SubSeq(value, i + 1, i + size) = sought
+CssHas(s, parts, node, scope) ==
+  LET anchored == <<[comb |-> 32, simple |-> <<[k |-> "node", node |-> node]>>]>> \o parts
+      roots == IF parts[1].comb \in {32, 62} THEN <<node>> ELSE CssElementsAfter(s, O(s, node).slots.next, <<>>)
+      nodes == ConcatMap(roots, LAMBDA root : WebInclusiveDescendants(s, root))
+  IN \E i \in DOMAIN nodes : nodes[i] # node /\ WebIs(s, nodes[i], "Element") /\ CssMatchesFrom(s, anchored, Len(anchored), nodes[i], scope)
+CssElementsAfter(s, node, acc) ==
+  IF node = Null THEN acc ELSE CssElementsAfter(s, O(s, node).slots.next, IF WebIs(s, node, "Element") THEN Append(acc, node) ELSE acc)
+CssMatchesNth(s, x, node, scope) ==
+  LET slots == O(s, node).slots
+      Counts(other) ==
+        LET its == O(s, other).slots IN
+        IF x.isOfType THEN its.local = slots.local /\ its.ns = slots.ns ELSE ~x.hasList \/ CssMatches(s, x.list, other, scope)
+      d == Len(SelectSeq(CssSide(s, node, IF x.isLast THEN "next" ELSE "prev", <<>>), Counts)) - x.b
+  IN Counts(node) /\ IF x.a = 0 THEN d = 0 ELSE IF x.a > 0 THEN d >= 0 /\ (d % x.a) = 0 ELSE d <= 0 /\ ((0 - d) % (0 - x.a)) = 0
+CssSide(s, node, side, acc) ==
+  IF node = Null THEN acc ELSE CssSide(s, O(s, node).slots[side], side, IF WebIs(s, node, "Element") THEN Append(acc, node) ELSE acc)
+
+\* An element's language (HTML §3.2.6.1), and extended filtering (RFC 4647 §3.3.2).
+WebXmlLang(s, node) == WebAttrAt(s, node, SV("http://www.w3.org/XML/1998/namespace"), N("lang"))
+WebLanguage(s, node) ==
+  IF node = Null \/ ~WebIs(s, node, "Element")
+  THEN IF node # Null /\ \E x \in Range(WebDescendants(s, node)) : WebIsHtml(s, x, {N("meta")}) /\ WebLower(WebAttrOf(s, x, N("http-equiv"))) = N("content-language")
+       THEN WebStopWhere("a page with a content language") ELSE <<>>
+  ELSE LET xml == WebXmlLang(s, node)
+           local == IF O(s, node).slots.ns = WebHtmlNamespace THEN WebAttrAt(s, node, Null, N("lang")) ELSE 0
+       IN IF xml # 0 THEN O(s, node).slots.attrs[xml].value ELSE IF local # 0 THEN O(s, node).slots.attrs[local].value
+          ELSE WebLanguage(s, O(s, node).slots.parent)
+WebSubtags(units, start, i, acc) ==
+  IF i > Len(units) THEN Append(acc, SubSeq(units, start, i - 1))
+  ELSE IF units[i] = 45 THEN WebSubtags(units, i + 1, i + 1, Append(acc, SubSeq(units, start, i - 1))) ELSE WebSubtags(units, start, i + 1, acc)
+CssMatchesLang(ranges, language) ==
+  LET tag == WebSubtags(WebLower(language), 1, 1, <<>>) IN
+  \E i \in DOMAIN ranges : LET range == WebSubtags(ranges[i], 1, 1, <<>>) IN
+    IF ranges[i] = <<>> \/ language = <<>> THEN ranges[i] = language ELSE (range[1] = <<42>> \/ range[1] = tag[1]) /\ CssIsInRange(range, tag, 2, 2)
+CssIsInRange(range, tag, i, j) ==
+  CASE i > Len(range) -> TRUE
+    [] range[i] = <<42>> -> CssIsInRange(range, tag, i + 1, j)
+    [] j > Len(tag) -> FALSE
+    [] range[i] = tag[j] -> CssIsInRange(range, tag, i + 1, j + 1)
+    [] OTHER -> Len(tag[j]) # 1 /\ CssIsInRange(range, tag, i, j + 1)
+
+WebCanDisable == {N("button"), N("input"), N("select"), N("textarea"), N("optgroup"), N("option"), N("fieldset")}
+\* Whether an element is actually disabled (HTML §4.10.19.5 and §4.15.2).
+WebIsDisabled(s, node) ==
+  LET parent == O(s, node).slots.parent IN
+  CASE ~WebIsHtml(s, node, WebCanDisable) -> FALSE
+    [] WebAttrAt(s, node, Null, N("disabled")) # 0 -> TRUE
+    [] WebIsHtml(s, node, {N("option")}) -> parent # Null /\ WebIsHtml(s, parent, {N("optgroup")}) /\ WebAttrAt(s, parent, Null, N("disabled")) # 0
+    [] WebIsHtml(s, node, {N("optgroup")}) -> FALSE
+    [] OTHER -> WebIsInDisabledFieldset(s, parent, node)
+WebIsInDisabledFieldset(s, node, child) ==
+  IF node = Null THEN FALSE ELSE
+  \/ /\ WebIsHtml(s, node, {N("fieldset")}) /\ WebAttrAt(s, node, Null, N("disabled")) # 0
+     /\ child # WebHtmlFrom(s, O(s, node).slots.first, {N("legend")})
+  \/ WebIsInDisabledFieldset(s, O(s, node).slots.parent, node)
+\* The target element (HTML §7.4.6.4).
+WebTarget(s, doc) ==
+  LET fragment == WebDocumentUrl(s, doc).fragment
+      nodes == WebDescendants(s, doc)
+      Find(id) == SelectSeq(nodes, LAMBDA x : WebIs(s, x, "Element") /\ WebAttrOf(s, x, N("id")) = id)
+      raw == Find(fragment)
+      isEscaped == ~WebHasNone(fragment, {37})
+  IN IF fragment \in {Empty, <<>>} THEN Null ELSE IF raw # <<>> THEN raw[1] ELSE IF isEscaped THEN WebStopWhere("a percent-encoded fragment") ELSE Null
+CssMatchesPseudo(s, name, node, scope) ==
+  LET slots == O(s, node).slots
+      Nth(isLast, isOfType) ==
+        CssMatchesNth(s, [k |-> "nth", a |-> 0, b |-> 1, isLast |-> isLast, isOfType |-> isOfType, hasList |-> FALSE, list |-> <<>>], node, scope)
+      canRequire == WebIsHtml(s, node, {N("input"), N("select"), N("textarea")})
+      isRequired == WebAttrAt(s, node, Null, N("required")) # 0
+  IN CASE name = "root" -> slots.parent # Null /\ WebIs(s, slots.parent, "Document")
+       [] name = "scope" -> node = scope
+       [] name = "empty" -> \A child \in Range(WebChildren(s, node)) : ~WebIs(s, child, "Element") /\ (WebIs(s, child, "Text") => O(s, child).slots.data = <<>>)
+       [] name = "first-child" -> CssBefore(s, node) = Null
+       [] name = "last-child" -> WebElementFrom(s, slots.next) = Null
+       [] name = "only-child" -> CssBefore(s, node) = Null /\ WebElementFrom(s, slots.next) = Null
+       [] name = "first-of-type" -> Nth(FALSE, TRUE)
+       [] name = "last-of-type" -> Nth(TRUE, TRUE)
+       [] name = "only-of-type" -> Nth(FALSE, TRUE) /\ Nth(TRUE, TRUE)
+       [] name = "any-link" -> WebIsHtml(s, node, {N("a"), N("area")}) /\ WebAttrAt(s, node, Null, N("href")) # 0
+       [] name = "enabled" -> WebIsHtml(s, node, WebCanDisable) /\ ~WebIsDisabled(s, node)
+       [] name = "disabled" -> WebIsDisabled(s, node)
+       [] name = "defined" -> slots.ns # WebHtmlNamespace \/ WebHasNone(slots.local, {45})
+       [] name = "target" -> slots.doc = WebState(s).document /\ node = WebTarget(s, slots.doc)
+       [] name = "required" -> canRequire /\ isRequired
+       [] name = "optional" -> canRequire /\ ~isRequired
+       [] name \in {"active", "focus", "focus-visible", "focus-within", "hover", "visited"} -> FALSE
+       [] name = "host" -> IF WebIsShadowRoot(s, WebRoot(s, node)) THEN WebStopWhere("the selector :host") ELSE FALSE
+       [] name = "checked" ->
+            \/ WebIsHtml(s, node, {N("option")}) /\ WebFlag(s, node, "isSelected")
+            \/ WebIsHtml(s, node, {N("input")}) /\ WebFlag(s, node, "isChecked") /\ WebInputType(s, node) \in {N("checkbox"), N("radio")}
+       [] OTHER -> WebStopWhere("the selector :" \o name)
+
+\* Finds elements (DOM §4.2.6 and §4.9).
+CssScope(s, node) == IF WebIs(s, node, "Document") THEN WebDocumentElement(s, node) ELSE node
+CssFirst(s, list, node, root, scope) ==
+  IF node = Null THEN Null
+  ELSE IF WebIs(s, node, "Element") /\ CssMatches(s, list, node, scope) THEN node ELSE CssFirst(s, list, WebFollowing(s, node, root), root, scope)
+ParentNode_querySelector(s, this, a) ==
+  LET list == CssParse(a[1].value) IN
+  IF list = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(s, CssFirst(s, list, WebFollowing(s, this, this), this, CssScope(s, this)))
+ParentNode_querySelectorAll(s, this, a) ==
+  LET list == CssParse(a[1].value)
+      scope == CssScope(s, this)
+      nodes == SelectSeq(WebDescendants(s, this), LAMBDA node : WebIs(s, node, "Element") /\ CssMatches(s, list, node, scope))
+  IN IF list = Absent THEN WebThrow(s, "SyntaxError") ELSE WebCollection(s, "NodeList", this, [kind |-> "static", nodes |-> nodes])
+Element_matches(s, this, a) ==
+  LET list == CssParse(a[1].value) IN IF list = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(s, Bool(CssMatches(s, list, this, this)))
+Element_webkitMatchesSelector(s, this, a) == Element_matches(s, this, a)
+Element_closest(s, this, a) ==
+  LET list == CssParse(a[1].value) IN IF list = Absent THEN WebThrow(s, "SyntaxError") ELSE Ok(s, CssClosest(s, list, this, this))
+CssClosest(s, list, node, scope) ==
+  IF node = Null \/ ~WebIs(s, node, "Element") THEN Null
+  ELSE IF CssMatches(s, list, node, scope) THEN node ELSE CssClosest(s, list, O(s, node).slots.parent, scope)
