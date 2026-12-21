@@ -297,6 +297,16 @@ const printAxiom = (name: string, expression: Expression) => {
     : undefined;
 };
 
+const printOperator = (definition: OperatorDefinition) => {
+  const text = printDefinition(definition);
+  const unit = parse(`---- MODULE JsOperator ----\n${text}\n====\n`, "tlc").units[0];
+  return unit?.kind === "Definition" &&
+    unit.definition.kind === "Operator" &&
+    getNormalForm(unit.definition.body) === getNormalForm(definition.body)
+    ? text
+    : undefined;
+};
+
 const getUniversal = (params: readonly string[], body: Expression): Expression =>
   params.length === 0
     ? body
@@ -308,7 +318,7 @@ const getUniversal = (params: readonly string[], body: Expression): Expression =
         location: LOCATION,
       };
 
-/** JsUnfold_F, that F equals its body where its recursion finishes, and JsEnter_F, where it does. */
+/** JsUnfold_F, that F equals JsBody_F where its recursion finishes, and JsEnter_F, that it finishes where JsPremise_F holds. */
 export const getRecursionAxioms = (
   name: string,
   cycle: ReadonlyMap<string, CycleMember>,
@@ -320,25 +330,51 @@ export const getRecursionAxioms = (
   const params = member.definition.params.map((param) => param.name);
   const args = getIdentifiers(params);
   const inDomain = apply(domain, args);
-  const call = apply(name, args);
+  const bodyName = getName(`JsBody_${name}`);
+  const body = printOperator({ ...member.definition, name: bodyName, isRecursive: false });
   const unfoldName = getName(`JsUnfold_${name}`);
   const unfold = printAxiom(
     unfoldName,
-    getUniversal(params, apply("=>", [inDomain, apply("=", [call, member.definition.body])])),
+    getUniversal(
+      params,
+      apply("=>", [inDomain, apply("=", [apply(name, args), apply(bodyName, args)])]),
+    ),
   );
-  if (unfold === undefined) return undefined;
+  if (body === undefined || unfold === undefined) return undefined;
   const condition = getDefinedness(
     member.definition.body,
     { bound: new Set(params), local: new Map() },
     { cycle, getName },
   );
-  const enterName = getName(`JsEnter_${name}`);
-  const enter = isConstant(condition, "FALSE")
-    ? undefined
-    : printAxiom(enterName, getUniversal(params, apply("=>", [condition, inDomain])));
-  return {
+  const unentered = {
+    body: bodyName,
     unfold: unfoldName,
-    enter: enter === undefined ? undefined : enterName,
-    units: enter === undefined ? [unfold] : [unfold, enter],
+    premise: undefined,
+    enter: undefined,
+    units: [body, unfold],
   };
+  if (isConstant(condition, "FALSE")) return unentered;
+  const premiseName = getName(`JsPremise_${name}`);
+  const premise = printOperator({
+    kind: "Operator",
+    name: premiseName,
+    params: member.definition.params,
+    body: condition,
+    isLocal: false,
+    isRecursive: false,
+    location: LOCATION,
+  });
+  const enterName = getName(`JsEnter_${name}`);
+  const enter = printAxiom(
+    enterName,
+    getUniversal(params, apply("=>", [apply(premiseName, args), inDomain])),
+  );
+  return premise === undefined || enter === undefined
+    ? unentered
+    : {
+        ...unentered,
+        premise: premiseName,
+        enter: enterName,
+        units: [body, unfold, premise, enter],
+      };
 };

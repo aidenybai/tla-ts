@@ -46,7 +46,11 @@ export interface Slice {
 
 export interface Unfolding {
   domain: string;
+  /** The operator that the recursive operator equals where its recursion finishes. */
+  body: string;
   unfold: string;
+  /** The operator whose truth shows that the recursion finishes, with the axiom that says so. */
+  premise: string | undefined;
   enter: string | undefined;
 }
 
@@ -471,7 +475,13 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
       const axioms = getRecursionAxioms(name, cycle, getName);
       if (axioms === undefined || member.domain === undefined) continue;
       units.push(...axioms.units);
-      unfoldings.set(name, { domain: member.domain, unfold: axioms.unfold, enter: axioms.enter });
+      unfoldings.set(name, {
+        domain: member.domain,
+        body: axioms.body,
+        unfold: axioms.unfold,
+        premise: axioms.premise,
+        enter: axioms.enter,
+      });
     }
   }
   return {
