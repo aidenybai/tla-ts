@@ -366,3 +366,19 @@ export const getFieldNames = (expression: Expression) => {
   });
   return found;
 };
+
+/** Whether expression compares an EXCEPT of a function with another value. */
+export const isComparingExcept = (expression: Expression) => {
+  let isFound = false;
+  mapExpression(expression, (inner) => {
+    if (
+      inner.kind === "Apply" &&
+      (inner.operator === "=" || inner.operator === "#") &&
+      inner.args.some((argument) => argument.kind === "Except")
+    ) {
+      isFound = true;
+    }
+    return inner;
+  });
+  return isFound;
+};

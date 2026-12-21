@@ -19,6 +19,7 @@ import {
   getTruth,
   startPath,
   type Decision,
+  type Interval,
   type Symbols,
 } from "./proof-symbols";
 
@@ -28,11 +29,15 @@ export interface TracedCall {
   args: readonly Value[];
   result: Value;
   calls: TracedCall[];
+  /** Whether a lemma gives the call's value, so its body wasn't evaluated. */
+  isSummarized: boolean;
 }
 
 /** One path of an evaluation: the conditions it decided, what it returned and the calls it made. */
 export interface TracedPath {
   decisions: Decision[];
+  /** The ranges of the variables once the path's decisions narrowed them. */
+  intervals: ReadonlyMap<string, Interval>;
   result: Value;
   calls: TracedCall[];
 }
@@ -42,6 +47,13 @@ export interface Tracer {
   environment: Environment;
   stack: TracedCall[][];
 }
+
+/** The value of a call that the proof takes from a lemma instead of its body, where it does. */
+export type Summarize = (
+  tracer: Tracer,
+  operator: string,
+  args: readonly Value[],
+) => Value | undefined;
 
 const SYMBOLIC_BUILTINS = new Set([
   "=",
@@ -79,7 +91,10 @@ const getSymbolicBuiltin = (builtin: Builtin, symbols: Symbols): Builtin => {
 };
 
 /** Builds the environment that check() gives a compiled spec, evaluating with symbols and recording calls. */
-export const createTracer = (spec: CompiledSource): Tracer => {
+export const createTracer = (
+  spec: CompiledSource,
+  summarize: Summarize = () => undefined,
+): Tracer => {
   const symbols = createSymbols();
   const stack: TracedCall[][] = [];
   const symbolic: SymbolicEvaluation = {
@@ -92,7 +107,12 @@ export const createTracer = (spec: CompiledSource): Tracer => {
     call: (operator, args, evaluateBody) => {
       const calls = stack.at(-1);
       if (calls === undefined) return evaluateBody();
-      const call: TracedCall = { operator, args, result: false, calls: [] };
+      const summary = summarize(tracer, operator, args);
+      if (summary !== undefined) {
+        calls.push({ operator, args, result: summary, calls: [], isSummarized: true });
+        return summary;
+      }
+      const call: TracedCall = { operator, args, result: false, calls: [], isSummarized: false };
       calls.push(call);
       stack.push(call.calls);
       call.result = evaluateBody();
@@ -111,7 +131,8 @@ export const createTracer = (spec: CompiledSource): Tracer => {
     () => {},
   ).specification;
   evaluateStartupDefinitions(specification.startupModules, specification.environment);
-  return { symbols, environment: specification.environment, stack };
+  const tracer: Tracer = { symbols, environment: specification.environment, stack };
+  return tracer;
 };
 
 /** Each path of operator on the arguments getArgs makes, over variables in the ranges intervals gives. */
@@ -161,7 +182,7 @@ export const tracePaths = (
     });
     tracer.stack.length = 0;
     const decisions = tracer.symbols.taken;
-    paths.push({ decisions, result, calls });
+    paths.push({ decisions, intervals: new Map(tracer.symbols.intervals), result, calls });
     for (let index = decisions.length - 1; index >= path.length; index--) {
       if (decisions[index].value) {
         pending.push([...decisions.slice(0, index).map((decision) => decision.value), false]);

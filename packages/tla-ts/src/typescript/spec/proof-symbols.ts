@@ -1,5 +1,13 @@
 import { TlaTypeScriptError } from "../../errors";
-import { createModelValue, valuesEqual, type Value } from "../../values";
+import {
+  createFunction,
+  createModelValue,
+  createSet,
+  createSortedFunction,
+  setFunctionClass,
+  valuesEqual,
+  type Value,
+} from "../../values";
 
 interface Affine {
   variable: string;
@@ -18,6 +26,7 @@ export interface SymbolicInteger {
   kind: "Integer";
   text: string;
   affine: Affine | undefined;
+  variables: readonly string[];
 }
 
 /** A symbolic boolean, a bound on one variable where that is known. */
@@ -25,11 +34,12 @@ export interface SymbolicBoolean {
   kind: "Boolean";
   text: string;
   bound: Bound | undefined;
+  variables: readonly string[];
 }
 
 export type Symbolic = SymbolicInteger | SymbolicBoolean;
 
-interface Interval {
+export interface Interval {
   low: number;
   high: number;
 }
@@ -85,8 +95,17 @@ export const getSymbolic = (symbols: Symbols, value: Value) =>
 
 export const createInteger = (symbols: Symbols, variable: string, offset = 0) => {
   const affine = { variable, offset };
-  return addSymbol(symbols, { kind: "Integer", text: getAffineText(affine), affine });
+  return addSymbol(symbols, {
+    kind: "Integer",
+    text: getAffineText(affine),
+    affine,
+    variables: [variable],
+  });
 };
+
+const getVariables = (symbols: Symbols, values: readonly Value[]) => [
+  ...new Set(values.flatMap((value) => getSymbolic(symbols, value)?.variables ?? [])),
+];
 
 const getIntegerText = (symbols: Symbols, value: Value) => {
   if (typeof value === "number") return String(value);
@@ -104,12 +123,17 @@ const getAffine = (symbols: Symbols, value: Value): Affine | number | undefined 
 
 const wrap = (text: string) => (/^[\w.]+$/.test(text) ? text : `(${text})`);
 
-const createBoolean = (symbols: Symbols, text: string, bound: Bound | undefined): Value => {
+const createBoolean = (
+  symbols: Symbols,
+  text: string,
+  bound: Bound | undefined,
+  variables: readonly string[],
+): Value => {
   if (bound !== undefined) {
     const decided = getBoundTruth(symbols, bound);
     if (decided !== undefined) return decided;
   }
-  return addSymbol(symbols, { kind: "Boolean", text, bound });
+  return addSymbol(symbols, { kind: "Boolean", text, bound, variables });
 };
 
 const getBoundTruth = (symbols: Symbols, bound: Bound) => {
@@ -170,19 +194,29 @@ const compare = (symbols: Symbols, operator: string, left: Value, right: Value):
   const isLeftSmaller = operator === "<" || operator === "<=";
   if (typeof leftAffine === "object" && typeof rightAffine === "number") {
     const limit = rightAffine - leftAffine.offset;
-    return createBoolean(symbols, text, {
-      variable: leftAffine.variable,
-      isLow: !isLeftSmaller,
-      value: isStrict ? (isLeftSmaller ? limit - 1 : limit + 1) : limit,
-    });
+    return createBoolean(
+      symbols,
+      text,
+      {
+        variable: leftAffine.variable,
+        isLow: !isLeftSmaller,
+        value: isStrict ? (isLeftSmaller ? limit - 1 : limit + 1) : limit,
+      },
+      [leftAffine.variable],
+    );
   }
   if (typeof leftAffine === "number" && typeof rightAffine === "object") {
     const limit = leftAffine - rightAffine.offset;
-    return createBoolean(symbols, text, {
-      variable: rightAffine.variable,
-      isLow: isLeftSmaller,
-      value: isStrict ? (isLeftSmaller ? limit + 1 : limit - 1) : limit,
-    });
+    return createBoolean(
+      symbols,
+      text,
+      {
+        variable: rightAffine.variable,
+        isLow: isLeftSmaller,
+        value: isStrict ? (isLeftSmaller ? limit + 1 : limit - 1) : limit,
+      },
+      [rightAffine.variable],
+    );
   }
   if (
     typeof leftAffine === "object" &&
@@ -198,18 +232,14 @@ const compare = (symbols: Symbols, operator: string, left: Value, right: Value):
         ? difference > 0
         : difference >= 0;
   }
-  return createBoolean(symbols, text, undefined);
+  return createBoolean(symbols, text, undefined, getVariables(symbols, [left, right]));
 };
 
 const add = (symbols: Symbols, left: Value, right: Value, sign: number): Value => {
   const leftAffine = getAffine(symbols, left);
   const rightAffine = getAffine(symbols, right);
   if (typeof leftAffine === "object" && typeof rightAffine === "number") {
-    const affine = {
-      variable: leftAffine.variable,
-      offset: leftAffine.offset + sign * rightAffine,
-    };
-    return addSymbol(symbols, { kind: "Integer", text: getAffineText(affine), affine });
+    return createInteger(symbols, leftAffine.variable, leftAffine.offset + sign * rightAffine);
   }
   if (typeof leftAffine === "number" && typeof rightAffine === "object" && sign > 0) {
     return add(symbols, right, left, 1);
@@ -226,6 +256,7 @@ const add = (symbols: Symbols, left: Value, right: Value, sign: number): Value =
     kind: "Integer",
     text: `${wrap(getIntegerText(symbols, left))} ${sign > 0 ? "+" : "-"} ${wrap(getIntegerText(symbols, right))}`,
     affine: undefined,
+    variables: getVariables(symbols, [left, right]),
   });
 };
 
@@ -246,6 +277,7 @@ const negate = (symbols: Symbols, value: Value): Value => {
     symbols,
     `~${wrap(symbolic.text)}`,
     symbolic.bound === undefined ? undefined : getNegatedBound(symbolic.bound),
+    symbolic.variables,
   );
 };
 
@@ -258,6 +290,7 @@ const conjoin = (symbols: Symbols, parts: readonly Value[]): Value => {
     symbols,
     open.map((part) => wrap(getBooleanText(symbols, part))).join(" /\\ "),
     undefined,
+    getVariables(symbols, open),
   );
 };
 
@@ -281,6 +314,7 @@ export const getEquality = (symbols: Symbols, left: Value, right: Value): Value 
       symbols,
       `${wrap(getBooleanText(symbols, left))} <=> ${wrap(getBooleanText(symbols, right))}`,
       undefined,
+      getVariables(symbols, [left, right]),
     );
   }
   if (
@@ -320,4 +354,150 @@ export const applySymbolic = (symbols: Symbols, name: string, values: readonly V
   if (name === "+" || name === "-")
     return add(symbols, values[0], values[1], name === "+" ? 1 : -1);
   return compare(symbols, name, values[0], values[1]);
+};
+
+const getBoundText = (bound: Bound) =>
+  `${bound.variable} ${bound.isLow ? ">=" : "<="} ${bound.value < 0 ? `(${bound.value})` : bound.value}`;
+
+/** value with each symbol in variable from moved to variable target, where target is from + delta. */
+export const shiftValue = (
+  symbols: Symbols,
+  value: Value,
+  from: string,
+  target: string,
+  delta: number,
+): Value => {
+  if (typeof value !== "object") return value;
+  if (value.kind === "ModelValue") {
+    const symbolic = getSymbolic(symbols, value);
+    if (symbolic === undefined || !symbolic.variables.includes(from)) return value;
+    if (symbolic.kind === "Integer" && symbolic.affine !== undefined) {
+      return createInteger(symbols, target, symbolic.affine.offset - delta);
+    }
+    if (symbolic.kind === "Boolean" && symbolic.bound !== undefined) {
+      const bound = {
+        variable: target,
+        isLow: symbolic.bound.isLow,
+        value: symbolic.bound.value + delta,
+      };
+      return createBoolean(symbols, getBoundText(bound), bound, [target]);
+    }
+    throw new TlaTypeScriptError(
+      `tla-ts can't write ${symbolic.text} over ${target}, since it isn't affine in ${from}`,
+    );
+  }
+  if (value.kind === "Set") {
+    const elements = value.elements.map((element) =>
+      shiftValue(symbols, element, from, target, delta),
+    );
+    return elements.every((element, index) => element === value.elements[index])
+      ? value
+      : createSet(elements);
+  }
+  if (value.kind !== "Function") return value;
+  const domain = value.domain.map((key) => shiftValue(symbols, key, from, target, delta));
+  const range = value.range.map((inner) => shiftValue(symbols, inner, from, target, delta));
+  if (
+    domain.every((key, index) => key === value.domain[index]) &&
+    range.every((inner, index) => inner === value.range[index])
+  ) {
+    return value;
+  }
+  const isDomainKept = domain.every((key, index) => key === value.domain[index]);
+  const shifted = setFunctionClass(
+    isDomainKept
+      ? createSortedFunction(domain, range)
+      : createFunction(domain.map((key, index) => [key, range[index]])),
+    value.functionClass,
+  );
+  shifted.shape = value.shape;
+  return shifted;
+};
+
+/** value with each symbol in variable replaced by its value where variable is number. */
+export const instantiateValue = (
+  symbols: Symbols,
+  value: Value,
+  variable: string,
+  number: number,
+): Value => {
+  if (typeof value !== "object") return value;
+  if (value.kind === "ModelValue") {
+    const symbolic = getSymbolic(symbols, value);
+    if (symbolic === undefined || !symbolic.variables.includes(variable)) return value;
+    if (symbolic.kind === "Integer" && symbolic.affine !== undefined) {
+      return number + symbolic.affine.offset;
+    }
+    if (symbolic.kind === "Boolean" && symbolic.bound !== undefined) {
+      return symbolic.bound.isLow ? number >= symbolic.bound.value : number <= symbolic.bound.value;
+    }
+    throw new TlaTypeScriptError(
+      `tla-ts can't evaluate ${symbolic.text}, since it isn't affine in ${variable}`,
+    );
+  }
+  if (value.kind === "Set") {
+    const elements = value.elements.map((element) =>
+      instantiateValue(symbols, element, variable, number),
+    );
+    return elements.every((element, index) => element === value.elements[index])
+      ? value
+      : createSet(elements);
+  }
+  if (value.kind !== "Function") return value;
+  const domain = value.domain.map((key) => instantiateValue(symbols, key, variable, number));
+  const range = value.range.map((inner) => instantiateValue(symbols, inner, variable, number));
+  if (
+    domain.every((key, index) => key === value.domain[index]) &&
+    range.every((inner, index) => inner === value.range[index])
+  ) {
+    return value;
+  }
+  const isDomainKept = domain.every((key, index) => key === value.domain[index]);
+  const instantiated = setFunctionClass(
+    isDomainKept
+      ? createSortedFunction(domain, range)
+      : createFunction(domain.map((key, index) => [key, range[index]])),
+    value.functionClass,
+  );
+  instantiated.shape = value.shape;
+  return instantiated;
+};
+
+/** Whether two values are the same, reading symbols by what they mean rather than their text. */
+export const isSameValue = (symbols: Symbols, left: Value, right: Value): boolean => {
+  if (left === right) return true;
+  const leftSymbolic = getSymbolic(symbols, left);
+  const rightSymbolic = getSymbolic(symbols, right);
+  if (leftSymbolic !== undefined || rightSymbolic !== undefined) {
+    if (leftSymbolic === undefined || rightSymbolic === undefined) return false;
+    if (leftSymbolic.kind === "Integer" && rightSymbolic.kind === "Integer") {
+      return leftSymbolic.affine !== undefined && rightSymbolic.affine !== undefined
+        ? leftSymbolic.affine.variable === rightSymbolic.affine.variable &&
+            leftSymbolic.affine.offset === rightSymbolic.affine.offset
+        : leftSymbolic.text === rightSymbolic.text;
+    }
+    if (leftSymbolic.kind === "Boolean" && rightSymbolic.kind === "Boolean") {
+      return leftSymbolic.bound !== undefined && rightSymbolic.bound !== undefined
+        ? leftSymbolic.bound.variable === rightSymbolic.bound.variable &&
+            leftSymbolic.bound.isLow === rightSymbolic.bound.isLow &&
+            leftSymbolic.bound.value === rightSymbolic.bound.value
+        : leftSymbolic.text === rightSymbolic.text;
+    }
+    return false;
+  }
+  if (typeof left !== "object" || typeof right !== "object") return valuesEqual(left, right);
+  if (left.kind === "Function" && right.kind === "Function") {
+    return (
+      left.domain.length === right.domain.length &&
+      left.domain.every((key, index) => isSameValue(symbols, key, right.domain[index])) &&
+      left.range.every((inner, index) => isSameValue(symbols, inner, right.range[index]))
+    );
+  }
+  if (left.kind === "Set" && right.kind === "Set") {
+    return (
+      left.elements.length === right.elements.length &&
+      left.elements.every((element, index) => isSameValue(symbols, element, right.elements[index]))
+    );
+  }
+  return valuesEqual(left, right);
 };

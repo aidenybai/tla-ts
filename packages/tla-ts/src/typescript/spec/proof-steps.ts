@@ -1,6 +1,6 @@
 import type { Definition } from "../../ast";
-import { applyFunction, valuesEqual, type Value } from "../../values";
-import { getExpressionReferences, getFieldNames } from "./proof-expressions";
+import { applyFunction, formatValue, valuesEqual, type Value } from "../../values";
+import { getExpressionReferences, getFieldNames, isComparingExcept } from "./proof-expressions";
 import type { Unfolding } from "./proof-slice";
 import {
   getHeapEntry,
@@ -11,6 +11,7 @@ import {
   getStateValue,
   getTerm,
   HEAP_FIELDS,
+  preparePlan,
   type NamedState,
   type Terms,
 } from "./proof-terms";
@@ -30,15 +31,31 @@ interface StatedCall {
   result: string;
 }
 
-interface StepContext {
+interface BaseFrame {
+  labels: string[];
+  /** The fields where the state may differ from the base state. */
+  differing: ReadonlySet<string>;
+}
+
+/** What the steps of a traced evaluation read: the slice, its values and the terms that write them. */
+export interface StepOptions {
   definitions: ReadonlyMap<string, Definition>;
   unfoldings: ReadonlyMap<string, Unfolding>;
   constants: ReadonlyMap<string, Value>;
   terms: Terms;
+  /** The level of the steps, such as 1 for <1>. */
+  level: number;
+  /** The lemma that gives the value of each call that the trace summarized, by the call's arguments. */
+  lemmas: ReadonlyMap<readonly Value[], string>;
+  /** The model values of the spec, which equal no other value. */
+  modelValues: ReadonlySet<string>;
+  /** Each fact that a step cites, by name, shared by every theorem of a module. */
+  facts: Map<string, string>;
+}
+
+interface StepContext extends StepOptions {
   steps: CallSteps;
   counter: number;
-  emittedStates: number;
-  emittedFunctions: number;
   statements: Map<string, string>;
   /** The call that each value step states, by label. */
   calls: Map<string, StatedCall>;
@@ -50,10 +67,13 @@ interface StepContext {
   heapFacts: Map<string, string[]>;
   /** The fields of the base state, which every named state shares. */
   stateFields: ReadonlySet<string>;
+  /** The step that states where each named state agrees with the base state, by term. */
+  baseFrames: Map<string, BaseFrame>;
 }
 
 const HEAP_LEMMAS = ["JsHeapSet", "JsHeapSetShape", "JsHeapAppend", "JsHeapTruncate"];
 const HEAP_OPERATORS = new Set(["HeapSet", "HeapAppend", "HeapTruncate"]);
+const LIBRARY_LEMMAS = new Map([["Cardinality", ["FS_EmptySet"]]]);
 const FUNCTION_NAME = /\bJsV\d+\b/g;
 
 const isInlined = (definition: Definition | undefined) =>
@@ -79,10 +99,20 @@ const getFactName = (fact: string, context: StepContext) => {
   return name;
 };
 
+const getModelValueFact = (name: string, context: StepContext) => {
+  const others = [...context.modelValues].filter((other) => other !== name);
+  return [
+    `${name} \\notin Int \\cup STRING \\cup BOOLEAN`,
+    ...(others.length === 0 ? [] : [`${name} \\notin {${others.join(", ")}}`]),
+    `\\A jsF : jsF = [jsKey \\in DOMAIN jsF |-> jsF[jsKey]] => jsF # ${name}`,
+  ].join(" /\\ ");
+};
+
 const getConstantFacts = (operator: string, context: StepContext) => {
   const definition = context.definitions.get(operator);
   if (definition?.kind !== "Operator") return [];
   return [...getExpressionReferences(definition.body)].flatMap((name) => {
+    if (context.modelValues.has(name)) return [getModelValueFact(name, context)];
     const value = context.constants.get(name);
     if (value === undefined) return [];
     const term = getTerm(value, context.terms);
@@ -95,17 +125,8 @@ const getBy = (cited: readonly string[], expanded: readonly string[]) =>
 
 const getFunctionNames = (text: string) => [...new Set(text.match(FUNCTION_NAME) ?? [])];
 
-const emitFunctions = (context: StepContext) => {
-  const functions = [...context.terms.functions];
-  for (const [literal, named] of functions.slice(context.emittedFunctions)) {
-    if (named.isClosed) continue;
-    context.steps.lines.push(
-      `<1> DEFINE ${named.name} == ${literal}`,
-      `<1> HIDE DEF ${named.name}`,
-    );
-  }
-  context.emittedFunctions = functions.length;
-};
+const getMention = (term: string) =>
+  new RegExp(`(?<![\\w])${term.replace(/[()+.*?^$|[\]{}\\]/g, "\\$&")}(?![\\w(])`);
 
 const pushStep = (
   context: StepContext,
@@ -113,8 +134,7 @@ const pushStep = (
   justification: string,
   proof: readonly string[] = [],
 ) => {
-  emitFunctions(context);
-  const label = `<1>${++context.counter}`;
+  const label = `<${context.level}>${++context.counter}`;
   context.statements.set(label, statement);
   context.steps.lines.push(
     `${label}. ${statement}`,
@@ -123,28 +143,16 @@ const pushStep = (
   return label;
 };
 
-const emitStates = (context: StepContext) => {
-  emitFunctions(context);
-  const states = context.terms.states;
-  while (context.emittedStates < states.length) {
-    const state = states[context.emittedStates++];
-    context.steps.lines.push(
-      `<1> DEFINE ${state.name} == ${state.definition}`,
-      `<1> HIDE DEF ${state.name}`,
-    );
-  }
-};
-
 const getDomainFacts = (state: NamedState | undefined, context: StepContext): string[] => {
   if (state === undefined) return [];
-  const known = context.domainFacts.get(state.name);
+  const known = context.domainFacts.get(state.term);
   if (known !== undefined) return known;
   const label = pushStep(
     context,
-    `DOMAIN ${state.name} = DOMAIN ${context.terms.baseTerm}`,
-    getBy(getDomainFacts(state.previous, context), [state.name]),
+    `DOMAIN ${state.term} = DOMAIN ${context.terms.baseTerm}`,
+    getBy(getDomainFacts(state.previous, context), [state.operator]),
   );
-  context.domainFacts.set(state.name, [label]);
+  context.domainFacts.set(state.term, [label]);
   return [label];
 };
 
@@ -177,7 +185,7 @@ const getFieldFacts = (
     const path = `${terms.baseTerm}.${field}`;
     return term === path ? [] : [getFactName(`${path} = ${term}`, context)];
   }
-  const key = `${state.name}.${field}`;
+  const key = `${state.term}.${field}`;
   const known = context.fieldFacts.get(key);
   if (known !== undefined) return known;
   const value = applyFunction(state.value, field);
@@ -200,11 +208,54 @@ const getFieldFacts = (
         ...previous,
         ...facts,
       ],
-      [state.name, ...getFunctionNames(statement)],
+      [state.operator, ...getFunctionNames(statement)],
     ),
   );
   context.fieldFacts.set(key, [label]);
   return [label];
+};
+
+const getBaseFrame = (state: NamedState | undefined, context: StepContext): BaseFrame => {
+  if (state === undefined) return { labels: [], differing: new Set() };
+  const known = context.baseFrames.get(state.term);
+  if (known !== undefined) return known;
+  const terms = context.terms;
+  const previous = getBaseFrame(state.previous, context);
+  const before = getStateValue(state.previous, terms);
+  const differing = new Set<string>();
+  const restored: string[] = [];
+  for (const [index, key] of state.value.domain.entries()) {
+    const field = String(key);
+    const inner = state.value.range[index];
+    const baseInner = terms.base.range[index];
+    if (inner !== baseInner && !valuesEqual(inner, baseInner)) {
+      differing.add(field);
+    } else if (
+      previous.differing.has(field) ||
+      (inner !== before.range[index] && !valuesEqual(inner, before.range[index]))
+    ) {
+      restored.push(field);
+    }
+  }
+  const fields = [...differing].map((field) => formatValue(field)).join(", ");
+  const label = pushStep(
+    context,
+    `\\A jsField \\in DOMAIN ${terms.baseTerm} \\ {${fields}} : ${state.term}[jsField] = ${terms.baseTerm}[jsField]`,
+    getBy(
+      [
+        ...getDomainFacts(state, context),
+        ...previous.labels,
+        ...restored.flatMap((field) => [
+          ...getFieldFacts(state, field, context),
+          ...getFieldFacts(undefined, field, context),
+        ]),
+      ],
+      [state.operator],
+    ),
+  );
+  const frame = { labels: [label], differing };
+  context.baseFrames.set(state.term, frame);
+  return frame;
 };
 
 const getHeapFacts = (heap: Value, context: StepContext): string[] => {
@@ -258,10 +309,10 @@ const emitHeapRead = (call: TracedCall, head: string, result: string, context: S
       ...getHeapFacts(before, context),
       ...HEAP_LEMMAS,
     ];
-    const label = `<2>${links.length + 1}`;
+    const label = `<${context.level + 1}>${links.length + 1}`;
     proof.push(
       `  ${label}. HeapGet(${currentTerm}, ${index}) = ${isWritten ? result : `HeapGet(${beforeTerm}, ${index})`}`,
-      `    ${getBy(cited, getFunctionNames(result))}`,
+      `    ${getBy(cited, [...getFunctionNames(result), ...getFunctionNames(owner.state.body)])}`,
     );
     links.push(label);
     if (isWritten) break;
@@ -269,7 +320,7 @@ const emitHeapRead = (call: TracedCall, head: string, result: string, context: S
   }
   const label = pushStep(context, `${head} = ${result}`, "", [
     ...proof,
-    `  <2> QED BY SMT, ${links.join(", ")}`,
+    `  <${context.level + 1}> QED BY SMT, ${links.join(", ")}`,
   ]);
   context.calls.set(label, { head, result });
   return [label];
@@ -289,12 +340,12 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   if (HEAP_OPERATORS.has(call.operator)) return children;
   const inlined = [...new Set(getInlined(call.calls, context))];
   terms.facts.clear();
+  preparePlan(call.result, terms);
   const args = call.args.map((value) => getTerm(value, terms));
   const head = args.length === 0 ? call.operator : `${call.operator}(${args.join(", ")})`;
   const result = getTerm(call.result, terms);
   const termFacts = [...terms.facts];
   terms.facts.clear();
-  emitStates(context);
   if (call.operator === "HeapGet") {
     const read = emitHeapRead(call, head, result, context);
     if (read !== undefined) return read;
@@ -307,12 +358,46 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   });
   const childHeads = childCalls.map((stated) => stated.head).join(" ");
   const childResults = childCalls.map((stated) => stated.result).join(" ");
-  const isIn = (state: NamedState, text: string) => new RegExp(`\\b${state.name}\\b`).test(text);
+  const isIn = (state: NamedState, text: string) => getMention(state.term).test(text);
   const mentioned = terms.states.filter((state) =>
     isIn(state, `${statement} ${childHeads} ${childResults}`),
   );
+  const isComparing = [call.operator, ...inlined].some((operator) => {
+    const definition = context.definitions.get(operator);
+    return definition?.kind === "Operator" && isComparingExcept(definition.body);
+  });
+  const baseTerm = terms.baseTerm;
+  const isBaseRead = [call.operator, ...inlined].some((operator) => {
+    const definition = context.definitions.get(operator);
+    return (
+      definition?.kind === "Operator" && getExpressionReferences(definition.body).has(baseTerm)
+    );
+  });
+  const baseFacts = [
+    ...(isBaseRead
+      ? [...fields].flatMap((field) =>
+          context.stateFields.has(field) ? getFieldFacts(undefined, field, context) : [],
+        )
+      : []),
+    ...(getMention(baseTerm).test(`${statement} ${childHeads} ${childResults}`) || isBaseRead
+      ? [
+          ...(isComparing
+            ? [
+                getFactName(
+                  `${baseTerm} = [jsKey \\in DOMAIN ${baseTerm} |-> ${baseTerm}[jsKey]]`,
+                  context,
+                ),
+              ]
+            : []),
+          ...HEAP_FIELDS.filter((field) => fields.has(field)).flatMap((field) =>
+            getHeapFacts(applyFunction(terms.base, field), context),
+          ),
+        ]
+      : []),
+  ];
   const stateFacts = mentioned.flatMap((state) => [
     ...getDomainFacts(state, context),
+    ...(isComparing ? getBaseFrame(state, context).labels : []),
     ...[...fields].flatMap((field) =>
       context.stateFields.has(field)
         ? [
@@ -330,28 +415,54 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
       !isIn(state, args.join(" ")) &&
       !isIn(state, childResults),
   );
+  const given = new Set(getFunctionNames(head));
   const functions = getFunctionNames(
     [
       statement,
       ...children.map((label) => context.statements.get(label) ?? ""),
-      ...introduced.map((state) => state.definition),
+      ...introduced.map((state) => state.body),
     ].join(" "),
-  );
+  ).filter((name) => !given.has(name));
   const facts = [
     ...termFacts,
     ...getConstantFacts(call.operator, context),
     ...inlined.flatMap((name) => getConstantFacts(name, context)),
   ].map((fact) => getFactName(fact, context));
-  const cited = [...children, ...stateFacts, ...facts];
+  const libraryLemmas = [call.operator, ...inlined].flatMap((operator) => {
+    const definition = context.definitions.get(operator);
+    return definition?.kind === "Operator"
+      ? [...getExpressionReferences(definition.body)].flatMap(
+          (reference) => LIBRARY_LEMMAS.get(reference) ?? [],
+        )
+      : [];
+  });
+  const cited = [
+    ...children,
+    ...baseFacts,
+    ...stateFacts,
+    ...facts,
+    ...libraryLemmas,
+    ...(introduced.length === 0 ? [] : ["JsHeapSetSet"]),
+  ];
   const unfolding = context.unfoldings.get(call.operator);
-  const expanded = [...inlined, ...introduced.map((state) => state.name), ...functions];
+  const expanded = [...inlined, ...introduced.map((state) => state.operator), ...functions];
+  const applied = (operator: string) =>
+    args.length === 0 ? operator : `${operator}(${args.join(", ")})`;
+  const lemma = call.isSummarized ? context.lemmas.get(call.args) : undefined;
+  if (lemma !== undefined) {
+    const domain =
+      unfolding === undefined
+        ? []
+        : [pushStep(context, applied(unfolding.domain), getBy([lemma, ...facts], []))];
+    const value = pushStep(context, statement, getBy([lemma, ...facts], []));
+    context.calls.set(value, { head, result });
+    return [...domain, value];
+  }
   if (unfolding === undefined) {
     const value = pushStep(context, statement, getBy(cited, [call.operator, ...expanded]));
     context.calls.set(value, { head, result });
     return [value];
   }
-  const applied = (operator: string) =>
-    args.length === 0 ? operator : `${operator}(${args.join(", ")})`;
   const premise =
     unfolding.premise === undefined
       ? []
@@ -382,23 +493,19 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
 };
 
 /** Steps that prove what each call in calls returns, naming the states the calls pass. */
-export const getCallSteps = (
-  calls: readonly TracedCall[],
-  options: Pick<StepContext, "definitions" | "unfoldings" | "constants" | "terms">,
-): CallSteps => {
-  const steps: CallSteps = { lines: [], roots: [], facts: new Map() };
+export const getCallSteps = (calls: readonly TracedCall[], options: StepOptions): CallSteps => {
+  const steps: CallSteps = { lines: [], roots: [], facts: options.facts };
   const context: StepContext = {
     ...options,
     steps,
     counter: 0,
-    emittedStates: 0,
-    emittedFunctions: 0,
     statements: new Map(),
     calls: new Map(),
     fieldFacts: new Map(),
     domainFacts: new Map(),
     heapFacts: new Map(),
     stateFields: new Set(options.terms.base.domain.map(String)),
+    baseFrames: new Map(),
   };
   for (const call of getCalls(calls, context)) {
     const labels = emitCall(call, context);

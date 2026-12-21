@@ -1,6 +1,7 @@
 import { TlaTypeScriptError } from "../../errors";
 import {
   applyFunction,
+  findSortedIndex,
   formatValue,
   getSequenceElements,
   valuesEqual,
@@ -18,19 +19,27 @@ interface HeapChange {
 
 /** A state that the proof names: its definition over the state before it, and what changed. */
 export interface NamedState {
-  name: string;
+  /** The term that refers to the state, such as JsS3 or JsLoopF1((x + 1)). */
+  term: string;
+  /** The operator whose definition gives the state. */
+  operator: string;
+  /** The definition's body, over the state before. */
+  body: string;
   value: FunctionValue;
   previous: NamedState | undefined;
-  definition: string;
   /** The changes to each heap field over the state before, in the order the definition applies them. */
   heaps: Map<string, HeapChange[]>;
 }
 
-/** A function that the proof names, so that each occurrence is the same term. */
-export interface NamedFunction {
-  name: string;
-  /** Whether the function holds no symbol, so a module can define it. */
-  isClosed: boolean;
+/** A family of states that a lemma states, which the terms name where they first write an instance of it. */
+export interface FamilyPlan {
+  operator: string;
+  parameter: string;
+  family: FunctionValue;
+  /** The term of the parameter at the instance that the plan is for. */
+  argument: string;
+  /** The other instances to write through the family once it is named. */
+  instances: { value: Value; family: Value; argument: string }[];
 }
 
 /** Where a proof reads the values of an evaluation: its symbols, the base state and the states it names. */
@@ -46,8 +55,20 @@ export interface Terms {
   heapOwners: Map<object, { state: NamedState | undefined; field: string }>;
   /** The facts about the base state that the terms written since the last clear rely on. */
   facts: Set<string>;
-  /** The name of each function that a term mentions, by its literal. */
-  functions: Map<string, NamedFunction>;
+  /** The term of each function that a term names, by its literal. */
+  functions: Map<string, string>;
+  /** The term of each value that is an instance of a family that a lemma states, by identity. */
+  instances: Map<object, string>;
+  /** The pattern of each variable that lemmas bind, which the states and functions that hold it take as a parameter. */
+  parameters: Map<string, RegExp>;
+  /** The definitions of the named states and functions, in the order the terms named them. */
+  definitions: string[];
+  /** The family to name where the terms first write each instance, by identity. */
+  plans: Map<object, FamilyPlan>;
+  /** The index in states of the first state that the current theorem named. */
+  scope: number;
+  /** The families of states, which every theorem may name states over. */
+  families: NamedState[];
 }
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
@@ -93,7 +114,18 @@ export const createTerms = (symbols: Symbols, base: Value, baseTerm: string): Te
     heapOwners,
     facts: new Set(),
     functions: new Map(),
+    instances: new Map(),
+    parameters: new Map(),
+    definitions: [],
+    plans: new Map(),
+    scope: 0,
+    families: [],
   };
+};
+
+/** Starts a theorem, whose new states the terms name only over its own states and the families. */
+export const startScope = (terms: Terms) => {
+  terms.scope = terms.states.length;
 };
 
 const isState = (value: Value, base: FunctionValue): value is FunctionValue =>
@@ -156,7 +188,7 @@ export const getHeapTerm = (term: string, changes: readonly HeapChange[], before
 };
 
 export const getStateTerm = (state: NamedState | undefined, terms: Terms) =>
-  state?.name ?? terms.baseTerm;
+  state?.term ?? terms.baseTerm;
 
 export const getStateValue = (state: NamedState | undefined, terms: Terms) =>
   state?.value ?? terms.base;
@@ -164,28 +196,24 @@ export const getStateValue = (state: NamedState | undefined, terms: Terms) =>
 const getSharedCount = (value: FunctionValue, other: FunctionValue) =>
   value.range.filter((inner, index) => inner === other.range[index]).length;
 
-const nameState = (value: FunctionValue, terms: Terms): NamedState => {
-  const previous = terms.states.reduce<NamedState | undefined>(
-    (best, state) =>
-      getSharedCount(value, state.value) >= getSharedCount(value, getStateValue(best, terms))
-        ? state
-        : best,
-    undefined,
-  );
-  const before = getStateValue(previous, terms);
-  const state: NamedState = {
-    name: `JsS${terms.states.length + 1}`,
-    value,
-    previous,
-    definition: "",
-    heaps: new Map(),
-  };
-  terms.byValue.set(value, state);
+const getParameters = (text: string, terms: Terms) =>
+  [...terms.parameters].flatMap((entry) => (entry[1].test(text) ? [entry[0]] : []));
+
+/** Lets lemmas bind parameter, so that the states and functions that hold it take it. */
+export const addParameter = (terms: Terms, parameter: string) => {
+  terms.parameters.set(parameter, new RegExp(`\\b${parameter}\\b`));
+};
+
+const getApplication = (operator: string, parameters: readonly string[]) =>
+  parameters.length === 0 ? operator : `${operator}(${parameters.join(", ")})`;
+
+const writeStateBody = (state: NamedState, terms: Terms) => {
+  const before = getStateValue(state.previous, terms);
   const pending = [...terms.facts];
   const updates: string[] = [];
-  for (const [index, key] of value.domain.entries()) {
+  for (const [index, key] of state.value.domain.entries()) {
     const field = String(key);
-    const inner = value.range[index];
+    const inner = state.value.range[index];
     const beforeInner = before.range[index];
     if (HEAP_FIELDS.includes(field) && typeof inner === "object") {
       if (!terms.heapOwners.has(inner)) terms.heapOwners.set(inner, { state, field });
@@ -198,26 +226,138 @@ const nameState = (value: FunctionValue, terms: Terms): NamedState => {
     if (inner === beforeInner || valuesEqual(inner, beforeInner)) continue;
     updates.push(`!.${field} = ${writeTerm(inner, terms, false)}`);
   }
-  const beforeTerm = getStateTerm(previous, terms);
-  state.definition =
-    updates.length === 0 ? beforeTerm : `[${beforeTerm} EXCEPT ${updates.join(", ")}]`;
   terms.facts.clear();
   for (const fact of pending) terms.facts.add(fact);
+  const beforeTerm = getStateTerm(state.previous, terms);
+  return updates.length === 0 ? beforeTerm : `[${beforeTerm} EXCEPT ${updates.join(", ")}]`;
+};
+
+const getPrevious = (value: FunctionValue, terms: Terms) =>
+  [...terms.families, ...terms.states.slice(terms.scope)].reduce<NamedState | undefined>(
+    (best, state) =>
+      getSharedCount(value, state.value) >= getSharedCount(value, getStateValue(best, terms))
+        ? state
+        : best,
+    undefined,
+  );
+
+const nameState = (value: FunctionValue, terms: Terms): NamedState => {
+  const previous = getPrevious(value, terms);
+  const operator = `JsS${terms.states.length + 1}`;
+  const state: NamedState = {
+    term: operator,
+    operator,
+    body: "",
+    value,
+    previous,
+    heaps: new Map(),
+  };
+  terms.byValue.set(value, state);
+  state.body = writeStateBody(state, terms);
+  state.term = getApplication(operator, getParameters(state.body, terms));
+  terms.definitions.push(`${state.term} == ${state.body}`);
   terms.states.push(state);
   return state;
 };
 
-const isClosed = (value: Value, terms: Terms): boolean => {
-  if (typeof value !== "object") return true;
-  if (value.kind === "ModelValue") return getSymbolic(terms.symbols, value) === undefined;
-  if (value.kind === "Function") {
-    return (
-      value.domain.every((key) => isClosed(key, terms)) &&
-      value.range.every((inner) => isClosed(inner, terms))
-    );
+const applyPlan = (value: FunctionValue, terms: Terms) => {
+  const plan = terms.plans.get(value);
+  if (plan === undefined) return terms.byValue.get(value);
+  terms.plans.delete(value);
+  nameFamily(terms, plan.family, getPrevious(value, terms), plan.operator, plan.parameter);
+  addInstance(terms, value, plan.family, plan.parameter, plan.argument);
+  for (const instance of plan.instances) {
+    addInstance(terms, instance.value, instance.family, plan.parameter, instance.argument);
   }
-  if (value.kind === "Set") return value.elements.every((element) => isClosed(element, terms));
-  return true;
+  return terms.byValue.get(value);
+};
+
+/** Names the family of value, or of its state where it is a completion, before a term writes a part of it. */
+export const preparePlan = (value: Value, terms: Terms) => {
+  const state =
+    isFunction(value) && findSortedIndex(value.domain, "s") >= 0
+      ? applyFunction(value, "s")
+      : value;
+  if (isFunction(state) && terms.plans.has(state)) applyPlan(state, terms);
+};
+
+/** Names value, whose symbols in parameter make it a family, as operator over previous. */
+export const nameFamily = (
+  terms: Terms,
+  value: FunctionValue,
+  previous: NamedState | undefined,
+  operator: string,
+  parameter: string,
+) => {
+  addParameter(terms, parameter);
+  const state: NamedState = {
+    term: `${operator}(${parameter})`,
+    operator,
+    body: "",
+    value,
+    previous,
+    heaps: new Map(),
+  };
+  terms.byValue.set(value, state);
+  state.body = writeStateBody(state, terms);
+  terms.definitions.push(`${state.term} == ${state.body}`);
+  terms.states.push(state);
+  terms.families.push(state);
+  return state;
+};
+
+/** Writes each part of instance that differs from family as the family's term where parameter is argument. */
+export const addInstance = (
+  terms: Terms,
+  instance: Value,
+  family: Value,
+  parameter: string,
+  argument: string,
+) => {
+  const pattern = new RegExp(`\\b${parameter}\\b`, "g");
+  const substitute = (text: string) => text.replace(pattern, `(${argument})`);
+  const visit = (inner: Value, familyInner: Value) => {
+    if (inner === familyInner || typeof inner !== "object" || typeof familyInner !== "object") {
+      return;
+    }
+    const familyState = terms.byValue.get(familyInner);
+    if (familyState === undefined || !isFunction(inner)) {
+      terms.instances.set(inner, substitute(writeTerm(familyInner, terms, false)));
+    } else {
+      const state: NamedState = {
+        term: substitute(familyState.term),
+        operator: familyState.operator,
+        body: substitute(familyState.body),
+        value: inner,
+        previous: familyState.previous,
+        heaps: new Map(
+          [...familyState.heaps].map((entry) => [
+            entry[0],
+            entry[1].map((change) => ({ index: change.index, entry: substitute(change.entry) })),
+          ]),
+        ),
+      };
+      terms.byValue.set(inner, state);
+      terms.states.push(state);
+      for (const [field, changes] of familyState.heaps) {
+        const heap = applyFunction(inner, field);
+        const familyHeap = applyFunction(familyInner, field);
+        if (typeof heap === "object") terms.heapOwners.set(heap, { state, field });
+        for (const change of changes) {
+          if (change.index !== undefined) {
+            visit(getHeapEntry(heap, change.index), getHeapEntry(familyHeap, change.index));
+          }
+        }
+      }
+    }
+    if (isFunction(inner) && isFunction(familyInner)) {
+      for (const [index, key] of inner.domain.entries()) {
+        if (familyState !== undefined && HEAP_FIELDS.includes(String(key))) continue;
+        visit(inner.range[index], familyInner.range[index]);
+      }
+    }
+  };
+  visit(instance, family);
 };
 
 const writeFunction = (
@@ -249,6 +389,8 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
   if (typeof value === "number") return value < 0 ? `(${value})` : String(value);
   if (typeof value === "string") return formatValue(value);
   if (!isLiteral) {
+    const instance = terms.instances.get(value);
+    if (instance !== undefined) return instance;
     const owner = terms.heapOwners.get(value);
     if (owner !== undefined) return `${getStateTerm(owner.state, terms)}.${owner.field}`;
     const known = terms.paths.get(value);
@@ -266,7 +408,11 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
   }
   if (value.kind === "Function") {
     if (!isLiteral && isState(value, terms.base)) {
-      return (terms.byValue.get(value) ?? nameState(value, terms)).name;
+      const known = terms.byValue.get(value);
+      if (known !== undefined) return known.term;
+      return terms.plans.has(value)
+        ? getStateTerm(applyPlan(value, terms), terms)
+        : nameState(value, terms).term;
     }
     const write = (inner: Value) => writeTerm(inner, terms, isLiteral);
     const isRecord = value.functionClass === "record";
@@ -278,12 +424,12 @@ const writeTerm = (value: Value, terms: Terms, isLiteral: boolean): string => {
       isSequence,
     );
     if (isRecord || isSequence) return literal;
-    const named = terms.functions.get(literal) ?? {
-      name: `JsV${terms.functions.size + 1}`,
-      isClosed: isClosed(value, terms),
-    };
-    terms.functions.set(literal, named);
-    return named.name;
+    const known = terms.functions.get(literal);
+    if (known !== undefined) return known;
+    const term = getApplication(`JsV${terms.functions.size + 1}`, getParameters(literal, terms));
+    terms.functions.set(literal, term);
+    terms.definitions.push(`${term} == ${literal}`);
+    return term;
   }
   if (value.kind === "Set") {
     return `{${value.elements.map((element) => writeTerm(element, terms, isLiteral)).join(", ")}}`;
