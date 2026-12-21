@@ -1380,11 +1380,7 @@ const createProductSetEnumerator = (
   return createProductEnumerator(coverage, set.cost.node, enumerators);
 };
 
-export const createFilterBaseEnumerator = (
-  coverage: Coverage,
-  set: Value,
-  isMaterialized: boolean,
-) => {
+export const createFilterBaseEnumerator = (coverage: Coverage, set: Value) => {
   if (typeof set === "object" && set.kind === "Subset" && set.cost?.charges !== undefined) {
     if (getKnownSize(set.base) !== undefined) chargeSubsetElements(coverage, set);
     return undefined;
@@ -1393,9 +1389,7 @@ export const createFilterBaseEnumerator = (
     typeof set === "object" &&
     (set.kind === "SetOperation" || set.kind === "Union" || set.kind === "Subset")
   ) {
-    const draws = getSetEnumerator(coverage, set);
-    if (isMaterialized) draws?.next();
-    return draws;
+    return getSetEnumerator(coverage, set);
   }
   if (isChargedUnenumerable(coverage, set)) return undefined;
   const node = getValueNode(coverage, set);
@@ -1411,7 +1405,6 @@ export const createFilterBaseEnumerator = (
       ? undefined
       : createProductSetEnumerator(coverage, set, undefined);
   }
-  if (isMaterialized) coverage.secondary[node]++;
   return createListEnumerator(coverage, node, getCardinality(set));
 };
 
