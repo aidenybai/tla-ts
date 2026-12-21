@@ -773,6 +773,7 @@ const describeNonTupleFilterElement = (pattern: TuplePattern, element: Value) =>
   `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of a set of ${pattern.names.length}-tuples.`;
 
 // Deviation from TLC: ContextEnumerator#nextElement rejects a function on 1..n bound to a tuple pattern, and Tool's {<<a, b>> \in S : P} and FcnLambdaValue#toFcnRcd fail to cast it to TupleValue.
+// Deviation from TLC: Tool's {<<a, b>> \in S : P} and FcnLambdaValue#toFcnRcd cast an element to TupleValue without checking its length, so TLC leaks a ClassCastException or an index error, or binds part of a longer tuple.
 const bindPattern = (
   scope: Scope | undefined,
   pattern: BoundPattern,
