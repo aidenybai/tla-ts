@@ -4314,7 +4314,7 @@ export const getIntervalElements = (value: IntervalValue): Value[] => {
 const isIntervalDomain = (domain: Value[]) => domain instanceof IntervalElements;
 
 export const getFunctionDomain = (set: Value, isBounded = true): Value[] => {
-  const elements = isBounded ? toFiniteSet(set).elements : getUnboundedElements(set);
+  const elements = isBounded ? convertArgumentSet(set).elements : getUnboundedElements(set);
   return isIntervalDomain(elements) && !(typeof set === "object" && set.kind === "Interval")
     ? [...elements]
     : elements;
@@ -4950,7 +4950,7 @@ const getUnboundedElements = (value: Value): Value[] => {
       value.kind !== "FilteredSet") ||
     value.enumerated
   ) {
-    return toFiniteSet(value).elements;
+    return convertArgumentSet(value).elements;
   }
   const isSorted = isConvertedSortedLikeTlc(value);
   // TLC's toSetEnum frames the set only as its elements() opens it.
@@ -6331,7 +6331,7 @@ const openCombinedStream = (value: SubsetValue | CartesianProduct) => {
       if (isOverriddenSet(domain)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "domain D", domain);
       }
-      if (typeof domain === "object" && isLazySet(domain)) toFiniteSet(domain);
+      if (typeof domain === "object" && isLazySet(domain)) convertArgumentSet(domain);
       const isEmpty = isEmptySet(domain);
       if ((!isEmpty || isVersion174) && isOverriddenSet(value.range)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);

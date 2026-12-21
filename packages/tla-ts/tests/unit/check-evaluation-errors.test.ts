@@ -7793,6 +7793,39 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "x' = [((SUBSET (1 .. 4)) \\cup {{9}}) -> {1}]",
+      ["line 5, col 14 to line 5, col 52 of module M"],
+    ],
+    [
+      "x' = [{1} -> ((SUBSET (1 .. 4)) \\cup {{9}})]",
+      ["line 5, col 14 to line 5, col 52 of module M"],
+    ],
+    [
+      "x' = [a : ((SUBSET (1 .. 4)) \\cap SUBSET (1 .. 5))]",
+      ["line 5, col 14 to line 5, col 59 of module M"],
+    ],
+    ["x' = ((SUBSET (1 .. 4)) \\ {{9}}) \\X {1}", ["line 5, col 14 to line 5, col 47 of module M"]],
+    [
+      "x' = [((SUBSET (1 .. 4)) \\cup {{9}}) -> {1}] \\cup {1}",
+      [
+        "line 5, col 14 to line 5, col 61 of module M",
+        "line 5, col 14 to line 5, col 52 of module M",
+      ],
+    ],
+    ["x' = {r.b : r \\in [a : ((SUBSET (1 .. 4)) \\cup {{9}}), b : {1}]}", undefined],
+  ])(
+    "adds no frame for a set operation inside a product that passes -maxSetSize, as TLC's toSetEnum doesn't catch the failure: %s",
+    async (next, sources) => {
+      const result = await checkSetBound(next, "TRUE");
+      expect(result.failure?.message).toContain(
+        "Attempted to construct a set with too many elements (>10).",
+      );
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
   const COMBINE_BOUND_FAILURE = `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>10).`;
 
   it.each([
