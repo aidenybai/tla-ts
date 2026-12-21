@@ -3,7 +3,7 @@ import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { BugMap } from "@/components/bug-map";
-import { BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
+import { BugMapFrame, BugName, FixLink, ProjectLogo, ProjectStats } from "@/components/found-bugs";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { BugCategory, BugListing } from "@/lib/site-data";
 import { createPartsContext } from "@/lib/utils";
@@ -105,7 +105,7 @@ const BugIndexMap = () => {
   const index = bugIndexContext.useParts();
   const [isRotating, setIsRotating] = useState(true);
   return (
-    <figure className="@container relative flex h-[max(364px,16rem)] flex-col overflow-hidden rounded-[18px] bg-card font-sans text-sm shadow-raised sm:h-[max(408px,16rem)]">
+    <BugMapFrame>
       {index.matches.length ? (
         <BugMap
           key={`${index.tab}:${index.query}`}
@@ -120,7 +120,7 @@ const BugIndexMap = () => {
             : `No bugs match “${index.query.trim()}”.`}
         </p>
       )}
-    </figure>
+    </BugMapFrame>
   );
 };
 

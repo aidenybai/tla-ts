@@ -18,12 +18,12 @@ import { useInView } from "@/hooks/use-in-view";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TitleText } from "@/components/ui/title-text";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
-import { ZOOM_STEP } from "@/hooks/use-statechart-state";
-import { drawBugMap, type BugMarker, type Rotation } from "@/lib/bug-map";
-import type { BugListing } from "@/lib/site-data";
+import { ZOOM_STEP } from "@/lib/utils";
+import { createBugScene, drawBugMap, type BugMarker, type Rotation } from "@/lib/bug-map";
+import type { BugPreview } from "@/lib/site-data";
 
 interface BugMapProps {
-  matches: BugListing[];
+  matches?: BugPreview[];
   isRotating: boolean;
   setIsRotating: (isRotating: boolean) => void;
 }
@@ -37,7 +37,7 @@ interface Drag extends Rotation {
 interface BugMapHeaderProps {
   count: number;
   isSelected: boolean;
-  hovered: BugListing | undefined;
+  hovered: BugPreview | undefined;
   onClear: () => void;
 }
 
@@ -75,29 +75,29 @@ const BugMapHeader = (props: BugMapHeaderProps) => (
 
 export const BugMap = (props: BugMapProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const labels = useRef(new Map<BugListing, HTMLButtonElement>());
+  const labels = useRef(new Map<BugPreview, HTMLButtonElement>());
   const drag = useRef<Drag | null>(null);
   const rotation = useRef<Rotation>({ yaw: 0, pitch: 0 });
   const visible = useRef<BugMarker[]>([]);
-  const [hovered, setHovered] = useState<BugListing>();
-  const [selected, setSelected] = useState<BugListing>();
+  const [hovered, setHovered] = useState<BugPreview>();
+  const [selected, setSelected] = useState<BugPreview>();
   const [zoom, setZoom] = useState(1);
   const isHydrated = useIsHydrated();
   const isInView = useInView(canvasRef, { amount: 0.25 });
   const isNarrow = useMediaQuery("(max-width: 639px)");
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const matches = useMemo(() => new Set(props.matches), [props.matches]);
+  const plot = useMemo(() => createBugScene(props.matches), [props.matches]);
   const projects = useMemo(
     () =>
       [
         ...Map.groupBy(
-          props.matches.filter((bug) => bug.logo),
+          plot.shown.map((point) => point.bug).filter((bug) => bug.logo),
           (bug) => bug.project,
         ).values(),
       ]
         .map((group) => group[0])
         .sort((first, second) => second.stars - first.stars),
-    [props.matches],
+    [plot],
   );
   const markers = selected ? [selected] : projects;
 
@@ -108,12 +108,12 @@ export const BugMap = (props: BugMapProps) => {
       canvas,
       rotation: rotation.current,
       zoom,
-      matches,
+      plot,
       hovered,
       selected,
       labels: labels.current,
     });
-  }, [matches, hovered, selected, zoom]);
+  }, [plot, hovered, selected, zoom]);
   const redraw = useEffectEvent(draw);
 
   useLayoutEffect(() => {
@@ -154,7 +154,7 @@ export const BugMap = (props: BugMapProps) => {
   const pick = (event: PointerEvent<HTMLCanvasElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     let distance = event.pointerType === "touch" ? 20 : 9;
-    let closest: BugListing | undefined;
+    let closest: BugPreview | undefined;
     for (const point of visible.current) {
       const gap = Math.hypot(
         event.clientX - bounds.left - point.left,
@@ -167,7 +167,7 @@ export const BugMap = (props: BugMapProps) => {
     return closest;
   };
 
-  const select = (bug: BugListing | undefined) => {
+  const select = (bug: BugPreview | undefined) => {
     props.setIsRotating(false);
     setHovered(undefined);
     setSelected(bug === selected ? undefined : bug);
@@ -193,7 +193,7 @@ export const BugMap = (props: BugMapProps) => {
   return (
     <>
       <BugMapHeader
-        count={props.matches.length}
+        count={plot.shown.length}
         isSelected={selected !== undefined}
         hovered={hovered}
         onClear={() => select(undefined)}
@@ -206,7 +206,7 @@ export const BugMap = (props: BugMapProps) => {
             </div>
           )}
           <canvas
-            aria-label="3D map of bugs. Use the arrow keys to rotate. The list below contains the same bugs."
+            aria-label="3D map of bugs. Use the arrow keys to rotate."
             tabIndex={0}
             ref={canvasRef}
             className="block size-full touch-pan-y focus:touch-none cursor-grab outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint active:cursor-grabbing"
@@ -223,6 +223,7 @@ export const BugMap = (props: BugMapProps) => {
               };
             }}
             onPointerMove={move}
+            onTouchEnd={(event) => event.preventDefault()}
             onPointerUp={(event) => {
               if (event.isPrimary && drag.current && !drag.current.didMove) select(pick(event));
             }}

@@ -15,8 +15,12 @@ declare module "virtual:docs" {
   export const chapters: Record<string, import("@/lib/site-data").Chapter>;
 }
 
-declare module "virtual:bugs" {
+declare module "virtual:bug-map" {
+  export const previews: import("@/lib/site-data").BugPreview[];
   export const bugPoints: import("../scripts/bug-embeddings").BugPoint[];
+}
+
+declare module "virtual:bugs" {
   export const listings: import("@/lib/site-data").BugListing[];
 }
 

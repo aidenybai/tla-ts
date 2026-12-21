@@ -17,6 +17,7 @@ import {
   type PlacedCell,
   type PlacedLink,
 } from "@/lib/statechart-layout";
+import { ZOOM_STEP } from "@/lib/utils";
 import { getSearchChart } from "@/lib/search-chart";
 import type { Search, SearchState } from "@/lib/search";
 
@@ -26,7 +27,6 @@ const LEAST_OPENING_ZOOM = 0.7;
 const SMOOTH_MS = 220;
 const FRAME_MS = 700;
 const FRAME_MARGIN_PX = 56;
-export const ZOOM_STEP = 1.25;
 export const DOUBLE_CLICK_ZOOM = 1.6;
 const KEY_ZOOM = 0.002;
 const PINCH_ZOOM = 0.01;
