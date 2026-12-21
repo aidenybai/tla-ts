@@ -679,7 +679,7 @@ export const getSpecProof = async (
   const definitions = [
     `---- MODULE ${definitionsModule} ----`,
     "EXTENDS Integers, Sequences, FiniteSets",
-    "CONSTANT Assert(_, _)",
+    "CONSTANTS Assert(_, _), ToString(_)",
     ...(slice.constants.length === 0 ? [] : [`CONSTANTS ${slice.constants.join(", ")}`]),
     ...(slice.variables.length === 0 ? [] : [`VARIABLES ${slice.variables.join(", ")}`]),
     ...(slice.cut.length === 0
