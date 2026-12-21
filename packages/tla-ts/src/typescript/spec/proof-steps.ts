@@ -4,7 +4,6 @@ import { getExpressionReferences, getFieldNames, isComparingExcept } from "./pro
 import type { Unfolding } from "./proof-slice";
 import {
   getHeapEntry,
-  deriveHeap,
   getHeapSize,
   getStateValue,
   getTerm,
@@ -12,7 +11,7 @@ import {
   isHeap,
   isClosedTerm,
   HEAP_FIELDS,
-  getRecordField,
+  nameHeapWrite,
   preparePlan,
   type NamedHeap,
   type NamedState,
@@ -85,6 +84,8 @@ interface StepContext extends StepOptions {
   baseEntries: Map<string, string[]>;
   /** The step or fact that states an entry of a heap, by its statement. */
   heapEntries: Map<string, string>;
+  /** The name of the heap that each call of a heap operator writes. */
+  heapWrites: Map<TracedCall, NamedHeap>;
   /** The step that states that two terms name the same function, by its statement. */
   aliases: Map<string, string>;
 }
@@ -229,15 +230,27 @@ const emitSameHeap = (
   const known = context.aliases.get(statement);
   if (known !== undefined) return [known];
   const count = Math.min(getKeptCount(left), getKeptCount(right));
-  const cited = [left, right].flatMap((named) => [
-    ...getShapeFacts(named, context),
-    ...getBaseEntries(named, count, context),
-  ]);
+  const level = `<${context.level + 1}>`;
+  const frames = [left, right].flatMap((named) => getBaseEntries(named, count, context));
+  const isSame = (range: string) =>
+    `\\A jsEntry \\in ${range} : HeapGet(${left.term}, jsEntry) = HeapGet(${right.term}, jsEntry)`;
+  const proof = [`  ${level}0. ${isSame(`1..${count}`)}`, `    ${getBy(frames, [])}`];
   for (let index = count + 1; index <= left.size; index++) {
     const result = getTerm(getHeapEntry(heap, index), context.terms);
-    for (const named of [left, right]) cited.push(emitEntry(named, index, result, context));
+    const entries = [left, right].map((named) => emitEntry(named, index, result, context));
+    proof.push(
+      `  ${level}${index}. HeapGet(${left.term}, ${index}) = HeapGet(${right.term}, ${index})`,
+      `    ${getBy(entries, [])}`,
+    );
   }
-  const label = pushStep(context, statement, getBy(["JsHeapSame", ...cited], []));
+  const labels = proof.flatMap((line) => line.match(/^ {2}(<\d+>\d+)\./)?.[1] ?? []);
+  const shapes = [left, right].flatMap((named) => getShapeFacts(named, context));
+  const label = pushStep(context, statement, "", [
+    ...proof,
+    `  ${level}${left.size + 1}. ${isSame(`1..${left.size}`)}`,
+    `    ${getBy(labels, [])}`,
+    `  ${level} QED ${getBy(["JsHeapSame", ...shapes, `${level}${left.size + 1}`], [])}`,
+  ]);
   context.aliases.set(statement, label);
   return [label];
 };
@@ -573,55 +586,20 @@ const getReadFields = (operators: readonly string[], context: StepContext) =>
     }),
   );
 
-const getStateHeaps = (state: Value) => HEAP_FIELDS.map((field) => applyFunction(state, field));
-
-/** The heaps that value is or holds, directly, in a state or in a completion's state. */
-const getHeaps = (value: Value, terms: Terms): Value[] => {
-  if (typeof value !== "object") return [];
-  if (isHeap(value)) return [value];
-  const state = getRecordField(value, "s") ?? value;
-  return state === terms.base || (typeof state === "object" && terms.byValue.has(state))
-    ? getStateHeaps(state)
-    : [];
-};
-
-/** The operators that define each heap call makes, and the steps that state that the result names it otherwise. */
-const emitResultHeaps = (
-  call: TracedCall,
-  introduced: readonly NamedState[],
-  context: StepContext,
-) => {
-  const terms = context.terms;
-  const stated = getCalls(call.calls, context).filter((child) => !HEAP_OPERATORS.has(child.operator));
-  const known = [...call.args, ...stated.map((child) => child.result)].flatMap((value) =>
-    getHeaps(value, terms),
-  );
-  const knownTerms = new Set(known.map((heap) => terms.heaps.get(heap)?.term));
-  const operators = new Set<string>();
+/** The operators that define each heap that a call's body writes, and the steps that state that its result is another's name. */
+const emitHeapWrites = (calls: readonly TracedCall[], context: StepContext) => {
+  const operators: string[] = [];
   const labels: string[] = [];
-  const made = [...getHeaps(call.result, terms), ...introduced.flatMap((state) => getStateHeaps(state.value))];
-  for (const heap of new Set(made)) {
-    const named = terms.heaps.get(heap);
-    if (named === undefined || knownTerms.has(named.term)) continue;
-    const field = named.field;
-    const derived = deriveHeap(
-      heap,
-      known.filter((candidate) => terms.heaps.get(candidate)?.field === field),
-      terms,
-    );
-    if (derived === undefined) continue;
-    for (
-      let current = derived.heap;
-      current !== derived.before && current.write !== undefined;
-      current = current.write.before
-    ) {
-      operators.add(current.write.operator);
-    }
-    if (derived.heap.term !== named.term) {
-      labels.push(...emitSameHeap(derived.heap, named, heap, context));
+  for (const call of calls) {
+    const written = context.heapWrites.get(call);
+    const named = context.terms.heaps.get(call.result);
+    if (written?.write === undefined || named === undefined) continue;
+    operators.push(written.write.operator);
+    if (written.term !== named.term) {
+      labels.push(...emitSameHeap(written, named, call.result, context));
     }
   }
-  return { operators: [...operators], labels };
+  return { operators, labels };
 };
 
 const emitCall = (call: TracedCall, context: StepContext): string[] => {
@@ -631,7 +609,10 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
   const realmSteps = call.operator === "ChangedRealmObjects" ? emitRealmKept(call, context) : undefined;
   if (realmSteps !== undefined) return realmSteps;
   const children = getCalls(call.calls, context).flatMap((child) => emitCall(child, context));
-  if (HEAP_OPERATORS.has(call.operator)) return children;
+  if (HEAP_OPERATORS.has(call.operator)) {
+    context.heapWrites.set(call, nameHeapWrite(call.operator, call.args, call.result, terms));
+    return children;
+  }
   const inlined = [...new Set(getInlined(call.calls, context))];
   terms.facts.clear();
   preparePlan(call.result, terms);
@@ -748,10 +729,10 @@ const emitCall = (call: TracedCall, context: StepContext): string[] => {
     context.calls.set(value, { head, result });
     return [...domain, value];
   }
-  const heaps = emitResultHeaps(call, introduced, context);
-  cited.push(...heaps.labels);
   const lifted = getLifted(call.operator, context);
   const calls = getCalls(call.calls, context);
+  const heaps = emitHeapWrites(calls, context);
+  cited.push(...heaps.labels);
   const replay = replayCall(call, calls, lifted, context);
   for (const entry of replay.computed) cited.push(emitComputed(entry, cited, context));
   cited.push(
@@ -837,6 +818,7 @@ export const getCallSteps = (path: TracedPath, options: StepOptions): CallSteps 
     baseFrames: new Map(),
     baseEntries: new Map(),
     heapEntries: new Map(),
+    heapWrites: new Map(),
     aliases: new Map(),
   };
   for (const call of getCalls(path.calls, context)) {

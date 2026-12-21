@@ -246,42 +246,56 @@ const changeHeap = (before: NamedHeap, change: HeapChange, terms: Terms): NamedH
   return heap;
 };
 
-/** The heap that writes heap as changes to the one of candidates that takes the fewest, where the terms name one. */
-export const deriveHeap = (heap: Value, candidates: Iterable<Value>, terms: Terms) => {
-  let best: Value | undefined;
+/** Names heap by the fewest changes to a heap that the terms name. */
+const nameHeap = (heap: Value, terms: Terms): NamedHeap => {
+  const known = terms.heaps.get(heap);
+  if (known !== undefined) return known;
+  const isClosed = !isSymbolic(heap, terms);
+  const size = getHeapSize(heap);
+  let best = applyFunction(terms.base, "objs");
   let bestCount = Infinity;
-  for (const candidate of candidates) {
-    if (!terms.heaps.has(candidate)) continue;
-    const kept = Math.min(getHeapSize(heap), getHeapSize(candidate));
+  for (const [candidate, named] of terms.heaps) {
+    if (terms.hiddenHeaps.has(candidate) || (isClosed && !named.isClosed)) continue;
+    const kept = Math.min(size, named.size);
     const count =
-      getDifferingEntries(heap, candidate, kept).length +
-      Math.abs(getHeapSize(heap) - getHeapSize(candidate));
+      getDifferingEntries(heap, candidate, kept).length + Math.abs(size - named.size);
     if (count > bestCount) continue;
     best = candidate;
     bestCount = count;
   }
-  const before = best === undefined ? undefined : terms.heaps.get(best);
-  if (best === undefined || before === undefined) return undefined;
-  return {
-    before,
-    heap: getHeapChanges(heap, best, terms).reduce(
-      (changed, change) => changeHeap(changed, change, terms),
-      before,
-    ),
-  };
+  const named = getHeapChanges(heap, best, terms).reduce(
+    (changed, change) => changeHeap(changed, change, terms),
+    nameHeap(best, terms),
+  );
+  terms.heaps.set(heap, named);
+  return named;
 };
 
-const nameHeap = (heap: Value, terms: Terms) => {
-  const known = terms.heaps.get(heap);
-  if (known !== undefined) return known;
-  const isClosed = !isSymbolic(heap, terms);
-  const candidates = [...terms.heaps].flatMap(([candidate, named]) =>
-    terms.hiddenHeaps.has(candidate) || (isClosed && !named.isClosed) ? [] : [candidate],
+/** Names the heap that a call of a JS.tla heap operator makes as that change to its argument, and gives that name. */
+export const nameHeapWrite = (
+  operator: string,
+  args: readonly Value[],
+  result: Value,
+  terms: Terms,
+): NamedHeap => {
+  const before = nameHeap(args[0], terms);
+  const entry = args[args.length - 1];
+  const written = changeHeap(
+    before,
+    {
+      index:
+        operator === "HeapTruncate"
+          ? undefined
+          : operator === "HeapAppend"
+            ? before.size + 1
+            : Number(args[1]),
+      entry: writeTerm(entry, terms, false),
+      isClosed: isClosedTerm(entry, terms),
+    },
+    terms,
   );
-  const derived = deriveHeap(heap, candidates, terms);
-  if (derived === undefined) throw new TlaTypeScriptError("tla-ts can't name a heap");
-  terms.heaps.set(heap, derived.heap);
-  return derived.heap;
+  if (!terms.heaps.has(result)) terms.heaps.set(result, written);
+  return written;
 };
 
 export const getStateTerm = (state: NamedState | undefined, terms: Terms) =>
