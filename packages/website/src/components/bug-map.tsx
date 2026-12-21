@@ -223,6 +223,7 @@ export const BugMap = (props: BugMapProps) => {
               };
             }}
             onPointerMove={move}
+            onTouchEnd={(event) => event.preventDefault()}
             onPointerUp={(event) => {
               if (event.isPrimary && drag.current && !drag.current.didMove) select(pick(event));
             }}
