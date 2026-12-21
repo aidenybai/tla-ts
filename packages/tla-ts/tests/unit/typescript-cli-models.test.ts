@@ -545,6 +545,44 @@ registerHooks({
     });
   });
 
+  it("builds an argument's options without an AbortSignal and still calls an AbortSignal parameter with both", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "task.ts"),
+      `/// <reference lib="dom" />
+export class Task {
+  readonly state: string;
+  constructor(options?: { readonly signal?: AbortSignal | undefined }) {
+    this.state = options?.signal?.aborted === true ? "aborted" : "live";
+  }
+  getState() {
+    return this.state;
+  }
+}
+`,
+    );
+    writeFileSync(
+      join(directory, "model.ts"),
+      `/// <reference lib="dom" />
+import { Task } from "./task.ts";
+export const run = (task: Task) => task.getState();
+export const check = (signal: AbortSignal) => {
+  if (signal.aborted) throw new Error(new Task({ signal }).getState());
+};
+`,
+    );
+    expect(getNodeThrows(directory, '[AbortSignal.any([]), AbortSignal.abort("aborted")]')).toBe(
+      '["aborted"]',
+    );
+    const result = runCli(directory, ["-strictThrows", "model.ts"]);
+    expect(result.stdout).toContain("tla-ts calls run with Task := new Task()\n");
+    expect(result.stdout).toContain(
+      'tla-ts calls check with AbortSignal := AbortSignal.any([]), AbortSignal.abort("aborted")\n',
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain("check throws: aborted");
+  });
+
   describe("lists a record's numbers from fewer values where the record has more than TLC lists", () => {
     const fields =
       "  a: number;\n  b: number;\n  c: number;\n  d: number;\n  e: number;\n  f: number;\n  g?: number;\n";
