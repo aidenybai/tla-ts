@@ -18764,6 +18764,40 @@ Next == /\\ x = 0
   );
 
   it.each([
+    ["[s \\in SUBSET x |-> 1]", "({} :> 1)"],
+    ["[f \\in [SUBSET x -> {1, 2}] |-> 0]", "(({} :> 1) :> 0 @@ ({} :> 2) :> 0)"],
+  ])(
+    "prints %s, a function on the SUBSET of an empty function, by its values as TLC does",
+    async (value, printed) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = <<>> /\\ PrintT(${value})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (line) => prints.push(line),
+      });
+      expect(prints).toEqual([printed]);
+    },
+  );
+
+  it("keeps the frames of the body TLC evaluates to print a function on the SUBSET of an empty function", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, Sequences\nVARIABLE x\nInit == x = <<>>\nNext == x' = x\nInv == Len([s \\in SUBSET x |-> x[s]]) = 0\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "The argument of Len should be a sequence, but instead it is:\n[s \\in {{}} |-> <expression line 6, col 32 to line 6, col 35 of module M>]",
+      [
+        "Line 4, column 9 to line 4, column 16 in M",
+        "Line 6, column 8 to line 6, column 41 in M",
+        "Line 6, column 8 to line 6, column 37 in M",
+        "Line 6, column 32 to line 6, column 35 in M",
+        "Line 4, column 13 to line 4, column 16 in M",
+      ],
+    ]);
+  });
+
+  it.each([
     [
       "x' \\in UNION {1, 2}",
       [

@@ -4140,6 +4140,7 @@ export const isEnumerable = (value: Value): boolean => {
     case "SequenceSet":
       return false;
     case "Subset":
+      return isEnumerable(value.base) || hasEmptyFunctionBase(value);
     case "FilteredSet":
       return isEnumerable(value.base);
     case "FunctionSet":
@@ -8459,15 +8460,14 @@ export const getValueHash = (value: Value): number => {
       : UNFINGERPRINTABLE_HASH;
   }
   if (value.kind === "Interval") return getIntervalHash(value);
-  if (!isEnumerable(value) && !hasEmptyFunctionBase(value)) return UNFINGERPRINTABLE_HASH;
+  if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
   return getValueHash(convertAndCacheSet(value));
 };
 
 // TLC's SubsetValue#elementsNormalized enumerates SUBSET f of an empty function without converting f to a set.
-const hasEmptyFunctionBase = (value: Value) => {
-  if (typeof value !== "object" || value.kind !== "Subset" || typeof value.base !== "object")
-    return false;
+const hasEmptyFunctionBase = (value: SubsetValue) => {
   const base = value.base;
+  if (typeof base !== "object") return false;
   if (base.kind === "Function") return base.domain.length === 0;
   return base.kind === "LazyFunction" && getEmptiness(base.domain) === true;
 };
