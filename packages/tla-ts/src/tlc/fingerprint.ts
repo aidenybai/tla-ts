@@ -175,7 +175,8 @@ let low = 0;
 let activePolynomialIndex = -1;
 const zeroPowerTables: (Int32Array | undefined)[] = [];
 
-const MIN_CACHED_BYTES = 24;
+const MIN_CACHED_BYTES = 80;
+const MIN_CACHED_RECORD_BYTES = 24;
 const MAX_CACHED_VALUES = 1 << 20;
 const PAGE_HASH_SIZE = 4096;
 const PAGE_HASH_MASK = PAGE_HASH_SIZE - 1;
@@ -1825,7 +1826,10 @@ const extendValue = (value: Value): number => {
       const subLow = low;
       const subHasModel = hasModelValue;
       hasModelValue = outerHasModel || subHasModel;
-      if (byteLen >= MIN_CACHED_BYTES) {
+      if (
+        byteLen >=
+        (functionValue.functionClass === "record" ? MIN_CACHED_RECORD_BYTES : MIN_CACHED_BYTES)
+      ) {
         storeCachedExtension(functionValue, byteLen, subHigh, subLow, subHasModel);
       }
       high = outerHigh;
