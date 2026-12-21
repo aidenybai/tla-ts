@@ -302,14 +302,16 @@ const isStateful = (
 export const getSlice = (modules: readonly SliceModule[], options: SliceOptions): Slice => {
   const pool = new Map<string, Pooled>();
   const constants = new Map<string, number>();
+  const replacedArities = new Map<string, number>();
   const variables: string[] = [];
   for (const source of modules) {
     const module = parse(source.text, "tlc");
     const texts = getUnitTexts(source.text, module);
     const isProgram = source.name === "ProgramCode";
     for (const declaration of module.constants) {
-      if (!options.replaced.has(declaration.name))
-        constants.set(declaration.name, declaration.arity);
+      if (options.replaced.has(declaration.name))
+        replacedArities.set(declaration.name, declaration.arity);
+      else constants.set(declaration.name, declaration.arity);
     }
     for (const declaration of module.variables) variables.push(declaration.name);
     for (const definition of module.definitions) {
@@ -336,17 +338,33 @@ export const getSlice = (modules: readonly SliceModule[], options: SliceOptions)
     }
   }
   for (const [name, replacement] of options.replaced) {
+    const target = pool.get(replacement)?.definition;
+    const arity = target?.kind === "Operator" ? target.params.length : replacedArities.get(name);
+    const params = Array.from({ length: arity ?? 0 }, (_value, index) => ({
+      name: `p${index + 1}`,
+      arity: 0,
+    }));
+    const location = { line: 0, column: 0 };
+    const head = params.length === 0 ? "" : `(${params.map((param) => param.name).join(", ")})`;
     pool.set(name, {
       definition: {
         kind: "Operator",
         name,
-        params: [],
-        body: { kind: "Identifier", name: replacement, location: { line: 0, column: 0 } },
+        params,
+        body:
+          params.length === 0
+            ? { kind: "Identifier", name: replacement, location }
+            : {
+                kind: "Apply",
+                operator: replacement,
+                args: params.map((param) => ({ kind: "Identifier", name: param.name, location })),
+                location,
+              },
         isLocal: false,
         isRecursive: false,
-        location: { line: 0, column: 0 },
+        location,
       },
-      text: `${name} == ${replacement}`,
+      text: `${name}${head} == ${replacement}${head}`,
       references: [replacement],
     });
   }
