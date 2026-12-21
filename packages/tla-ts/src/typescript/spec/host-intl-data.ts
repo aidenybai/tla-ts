@@ -200,25 +200,36 @@ export const getHostTimeZone = (
     const zone = TIME_ZONES[key];
     const data = TIME_ZONE_DATA[zone.data];
     const times = data.times;
-    const days: number[] = Array.from({ length: times.length });
-    const dayNodes: number[] = Array.from({ length: times.length });
-    const secondNodes: number[] = Array.from({ length: times.length });
-    for (let i = 0; i < times.length; i++) {
+    const tLen = times.length;
+    // eslint-disable-next-line unicorn/no-new-array
+    const dayNodes = new Array<number>(tLen);
+    // eslint-disable-next-line unicorn/no-new-array
+    const secondNodes = new Array<number>(tLen);
+    for (let i = 0; i < tLen; i++) {
       const t = times[i];
       const d = Math.floor(t / 86400);
-      days[i] = d;
       dayNodes[i] = numeral(d);
       secondNodes[i] = numeral(t - d * 86400);
     }
+    const offsets = data.offsets;
+    const oLen = offsets.length;
+    // eslint-disable-next-line unicorn/no-new-array
+    const offsetNodes = new Array<number>(oLen);
+    for (let i = 0; i < oLen; i++) offsetNodes[i] = numeral(offsets[i]);
+    const rule = data.rule;
+    const rLen = rule.length;
+    // eslint-disable-next-line unicorn/no-new-array
+    const ruleNodes = new Array<number>(rLen);
+    for (let i = 0; i < rLen; i++) ruleNodes[i] = numeral(rule[i]);
     return recordOf([
       ["found", string("zone")],
       ["id", codeUnits(zone.id)],
       ["primary", codeUnits(zone.primary)],
-      ["offsets", tuple(data.offsets.map(numeral))],
+      ["offsets", tuple(offsetNodes)],
       ["days", tuple(dayNodes)],
       ["seconds", tuple(secondNodes)],
       ["isFinal", data.isFinal ? "TRUE" : "FALSE"],
-      ["rule", tuple(data.rule.map(numeral))],
+      ["rule", tuple(ruleNodes)],
     ]);
   };
   const arms = [

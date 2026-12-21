@@ -1133,9 +1133,12 @@ export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | u
   while (cap < needed) cap <<= 1;
   const mask = cap - 1;
   const slots = new Int32Array(cap);
+  const hashes = new Int32Array(len);
   for (let i = 0; i < len; i++) {
     const text = texts[i];
-    let slot = hashUniqueString(text) & mask;
+    const h = hashUniqueString(text);
+    hashes[i] = h;
+    let slot = h & mask;
     for (;;) {
       const entry = slots[slot];
       if (entry === 0) {
@@ -1149,6 +1152,7 @@ export const buildUniqueStringIndex = (texts: readonly string[]): Int32Array | u
       slot = (slot + 1) & mask;
     }
   }
+  uniqueStringHashesCache.set(texts, { len, hashes });
   uniqueStringIndexCache.set(texts, { len, slots });
   return slots;
 };

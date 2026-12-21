@@ -2484,7 +2484,8 @@ const getDefinitionBlocks = (
       for (let b = 0; b < pBlocks; b++) {
         const snapBlock = snap.blocks[b];
         const refs = snapBlock.refs;
-        const sorted: CodeDefinition[] = Array.from({ length: refs.length });
+        // eslint-disable-next-line unicorn/no-new-array
+        const sorted = new Array<CodeDefinition>(refs.length);
         for (let i = 0; i < refs.length; i++) {
           const r = refs[i];
           sorted[i] =
@@ -2532,68 +2533,86 @@ const getDefinitionBlocks = (
     if (defName.length < minNameLength) minNameLength = defName.length;
   }
   const readStarts = new Int32Array(count + 1);
-  let reads = new Int32Array(Math.max(1024, count * 2));
+  let reads = new Int32Array(Math.max(1024, count * 4));
   let readLength = 0;
-  const pushRead = (value: number) => {
-    if (readLength === reads.length) {
-      const grown = new Int32Array(reads.length * 2);
-      grown.set(reads);
-      reads = grown;
-    }
-    reads[readLength++] = value;
+  let readsCap = reads.length;
+  const growReads = (needed: number) => {
+    let nextCap = readsCap;
+    while (nextCap < needed) nextCap *= 2;
+    const grown = new Int32Array(nextCap);
+    grown.set(reads);
+    reads = grown;
+    readsCap = nextCap;
   };
   const defIndexLength = defIndexByTextId.length;
+  const hasCompleteTextIds = textIds.size === store.texts.length;
   let unindexedCodeDefs: Map<string, number> | undefined;
-  let builtUnindexedCodeDefs = false;
+  let builtUnindexedCodeDefs = hasCompleteTextIds;
   for (let index = 0; index < count; index++) {
     const item = definitions[index];
     const readIdsBuf = item.readIdsBuf;
     if (readIdsBuf !== undefined) {
       const rStart = item.readStart ?? 0;
       const rEnd = item.readEnd ?? rStart;
+      if (readLength + (rEnd - rStart) > readsCap) growReads(readLength + (rEnd - rStart));
       for (let readIndex = rStart; readIndex < rEnd; readIndex++) {
         const textId = readIdsBuf[readIndex];
         if (textId < defIndexLength) {
           const read = defIndexByTextId[textId];
-          if (read >= 0) pushRead(read);
+          if (read >= 0) reads[readLength++] = read;
         }
       }
     } else if (item.readTextIds !== undefined) {
       const readTextIds = item.readTextIds;
-      for (let readIndex = 0; readIndex < readTextIds.length; readIndex++) {
+      const rtLen = readTextIds.length;
+      if (readLength + rtLen > readsCap) growReads(readLength + rtLen);
+      for (let readIndex = 0; readIndex < rtLen; readIndex++) {
         const textId = readTextIds[readIndex];
         if (textId < defIndexLength) {
           const read = defIndexByTextId[textId];
-          if (read >= 0) pushRead(read);
+          if (read >= 0) reads[readLength++] = read;
         }
       }
     }
     const defReads = item.reads;
     if (defReads.length > 0) {
+      if (readLength + defReads.length > readsCap) growReads(readLength + defReads.length);
       for (let readIndex = 0; readIndex < defReads.length; readIndex++) {
         const name = defReads[readIndex];
         if (name.length < minNameLength) continue;
         const textId = textIds.get(name);
         if (textId !== undefined && textId < defIndexLength) {
           const read = defIndexByTextId[textId];
-          if (read >= 0) pushRead(read);
+          if (read >= 0) reads[readLength++] = read;
         } else {
           const fallback = fallbackIndexes?.get(name);
           if (fallback !== undefined) {
-            pushRead(fallback);
-          } else {
+            reads[readLength++] = fallback;
+          } else if (!hasCompleteTextIds) {
             if (!builtUnindexedCodeDefs) {
               builtUnindexedCodeDefs = true;
-              for (let di = 0; di < count; di++) {
-                const def = definitions[di].definition;
-                if (def.code !== undefined && !textIds.has(def.name)) {
-                  unindexedCodeDefs ??= new Map();
-                  unindexedCodeDefs.set(def.name, di);
+              const needNames = new Set<string>();
+              for (let ri = index; ri < count; ri++) {
+                const rList = definitions[ri].reads;
+                for (let j = 0; j < rList.length; j++) {
+                  const rn = rList[j];
+                  if (rn.length >= minNameLength && !textIds.has(rn) && !fallbackIndexes?.has(rn)) {
+                    needNames.add(rn);
+                  }
+                }
+              }
+              if (needNames.size > 0) {
+                for (let di = 0; di < count; di++) {
+                  const def = definitions[di].definition;
+                  if (def.code !== undefined && needNames.has(def.name)) {
+                    unindexedCodeDefs ??= new Map();
+                    unindexedCodeDefs.set(def.name, di);
+                  }
                 }
               }
             }
             const unindexed = unindexedCodeDefs?.get(name);
-            if (unindexed !== undefined) pushRead(unindexed);
+            if (unindexed !== undefined) reads[readLength++] = unindexed;
           }
         }
       }
@@ -2657,9 +2676,9 @@ const getDefinitionBlocks = (
     if (bucketNeedsSort[blockIndex] === 0) continue;
     const start = bucketStarts[blockIndex];
     const end = bucketStarts[blockIndex + 1];
-    const slice = Array.from(roots.subarray(start, end));
-    slice.sort((left, right) => rankPositions[left] - rankPositions[right] || left - right);
-    for (let offset = 0; offset < slice.length; offset++) roots[start + offset] = slice[offset];
+    roots
+      .subarray(start, end)
+      .sort((left, right) => rankPositions[left] - rankPositions[right] || left - right);
   }
   const result = Array.from({ length: blockCount + 1 }, (): DefinitionBlock => ({
     sorted: [],

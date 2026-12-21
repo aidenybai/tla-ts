@@ -561,6 +561,9 @@ export const resolveAcceptedModule = (
         }
       }
       if (tailWide) isWide = true;
+      if (isSimpleKey) {
+        (stored as { simpleCheckFlags?: number }).simpleCheckFlags = tailWide ? 2 : 1;
+      }
       return true;
     }
     if (!isSimpleKey) ensureLazyOwn();
@@ -625,6 +628,7 @@ export const resolveAcceptedModule = (
     };
     if (!hasAnyBang && !hasAnyWide && !hasAnyDeserializer) {
       savePrefixSimple(false, false);
+      if (isSimpleKey) (stored as { simpleCheckFlags?: number }).simpleCheckFlags = 1;
       return true;
     }
     const kinds = code.kinds;
@@ -650,6 +654,7 @@ export const resolveAcceptedModule = (
         }
       }
       savePrefixSimple(false, prefixWideFound);
+      if (isSimpleKey) (stored as { simpleCheckFlags?: number }).simpleCheckFlags = isWide ? 2 : 1;
       return true;
     }
     for (let node = 0; node < size; node++) {
@@ -679,6 +684,7 @@ export const resolveAcceptedModule = (
       }
     }
     savePrefixSimple(false, prefixWideFound);
+    if (isSimpleKey) (stored as { simpleCheckFlags?: number }).simpleCheckFlags = isWide ? 2 : 1;
     return true;
   };
 
