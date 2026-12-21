@@ -169,6 +169,21 @@ const getConstantString = (node: ts.Expression): string | undefined => {
   return left === undefined || right === undefined ? undefined : left + right;
 };
 
+const getListedStrings = (sourceFile: ts.SourceFile): string[] => {
+  const listed: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isArrayLiteralExpression(node)) {
+      for (const element of node.elements) {
+        const text = getConstantString(element);
+        if (text !== undefined) listed.push(text);
+      }
+    }
+    forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return listed;
+};
+
 const FUNCTION_KINDS = new Map<string, FunctionKind>([
   ["Function", "normal"],
   ["GeneratorFunction", "generator"],
@@ -464,8 +479,10 @@ export const getEvalSources = (
   parseFunction: (key: FunctionKey) => FunctionParse,
   parseAgent: (source: string) => EvalParse,
   learned: readonly LearnedSource[],
+  isPage: boolean,
 ): EvalSources => {
   const sources = new Map<string, EvalSource>();
+  const dynamicKeys = new Map<string, EvalKey>();
   const functions = new Map<string, FunctionSource>();
   const agents = new Map<string, AgentSource>();
   const ancestors = new Set<ts.Node>();
@@ -512,7 +529,9 @@ export const getEvalSources = (
               callNode.arguments.length === 0
                 ? undefined
                 : getConstantString(callNode.arguments[0]);
-            if (source !== undefined) addSource(getEvalKey(callNode, source, outer));
+            const key = getEvalKey(callNode, source ?? "", outer);
+            if (source === undefined) dynamicKeys.set(getKeyText(key), key);
+            else addSource(key);
           } else {
             const name = getCalleeName(callNode.expression);
             if (
@@ -633,6 +652,17 @@ export const getEvalSources = (
     if (source.kind === "eval") addSource(source.key);
     if (source.kind === "function") addFunction(source.key);
     if (source.kind === "agent") addAgent(source.source);
+  }
+  // A page's tests often evaluate the strings of their own lists, each of which would otherwise restart the page.
+  if (isPage && dynamicKeys.size > 0) {
+    const listed = new Set(
+      [...agents.values()].flatMap((agent) =>
+        agent.kind === "parsed" ? getListedStrings(agent.sourceFile) : [],
+      ),
+    );
+    for (const key of [...dynamicKeys.values()]) {
+      for (const source of listed) addSource({ ...key, source });
+    }
   }
   return {
     sources: [...sources.values()],

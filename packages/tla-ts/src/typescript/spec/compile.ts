@@ -6188,13 +6188,20 @@ export const compileToJsTla = (
     const specialized = specialize(
       activeFiles,
       moduleKeys,
-      getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, [
-        ...learned,
-        ...(model.web === undefined ? [] : getPageScripts(model.web.page)).map((script) => ({
-          kind: "agent" as const,
-          source: script.source,
-        })),
-      ]),
+      getEvalSources(
+        activeFiles,
+        parseEvalSource,
+        parseFunctionSource,
+        parseAgentSource,
+        [
+          ...learned,
+          ...(model.web === undefined ? [] : getPageScripts(model.web.page)).map((script) => ({
+            kind: "agent" as const,
+            source: script.source,
+          })),
+        ],
+        model.web !== undefined,
+      ),
       new Set([...runtime.internalKeys, ...(model.web?.internalKeys ?? []), ...model.entries]),
       getTrackedEnv,
       new Set([
