@@ -3534,7 +3534,20 @@ const getDestructured = (source: string, from: string) =>
     (match) => match[0],
   );
 
-// Node's primordials: a global, an uncurried method of its prototype, or a static member, bound for Promise.
+const VARARGS_METHODS = new Set([
+  "ArrayOf",
+  "ArrayPrototypePush",
+  "ArrayPrototypeUnshift",
+  "MathHypot",
+  "MathMax",
+  "MathMin",
+  "StringFromCharCode",
+  "StringFromCodePoint",
+  "StringPrototypeConcat",
+  "TypedArrayOf",
+]);
+
+// Node's primordials: a global, a prototype, an uncurried method of a prototype, or a static member, bound for Promise.
 const getPrimordial = (name: string) => {
   if (name === "AsyncIteratorPrototype") {
     return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf(async function* () {}).prototype)`;
@@ -3544,16 +3557,19 @@ const getPrimordial = (name: string) => {
   if (iterated !== null) {
     return `${name}: uncurryThis(Reflect.getPrototypeOf(new ${iterated[1]}()[Symbol.iterator]()).next)`;
   }
+  const isApplied = name.endsWith("Apply") && VARARGS_METHODS.has(name.slice(0, -"Apply".length));
+  const base = isApplied ? name.slice(0, -"Apply".length) : name;
   const owner = PRIMORDIAL_OWNERS.reduce<string | undefined>(
     (longest, inner) =>
-      name.startsWith(inner) && inner.length > (longest?.length ?? 0) ? inner : longest,
+      base.startsWith(inner) && inner.length > (longest?.length ?? 0) ? inner : longest,
     undefined,
   );
   if (owner === undefined) return undefined;
   const expression = getPrimordialOwner(owner);
-  if (name === owner) return `${name}: ${expression}`;
-  const isPrototype = name.startsWith(`${owner}Prototype`);
-  const member = name.slice(owner.length + (isPrototype ? "Prototype".length : 0));
+  if (base === owner) return `${name}: ${expression}`;
+  if (base === `${owner}Prototype`) return `${name}: ${expression}.prototype`;
+  const isPrototype = base.startsWith(`${owner}Prototype`);
+  const member = base.slice(owner.length + (isPrototype ? "Prototype".length : 0));
   const key = /^[A-Z_]+$/.test(member) ? member : member.charAt(0).toLowerCase() + member.slice(1);
   const holder: unknown =
     owner === "TypedArray" ? Reflect.getPrototypeOf(Uint8Array) : Reflect.get(globalThis, owner);
@@ -3585,10 +3601,14 @@ const getPrimordial = (name: string) => {
     return `${name}: uncurryThis(Reflect.getOwnPropertyDescriptor(${expression}.prototype, ${typeof accessedSymbol === "symbol" ? `Symbol.${accessedKey}` : JSON.stringify(accessedKey)}).get)`;
   }
   const value: unknown = Reflect.get(Object(isPrototype ? prototype : holder), key);
-  if (isPrototype) {
+  const method = `${expression}${isPrototype ? ".prototype" : ""}.${key}`;
+  if (isApplied) {
     return typeof value === "function"
-      ? `${name}: uncurryThis(${expression}.prototype.${key})`
+      ? `${name}: Function.prototype.apply.bind(${method})`
       : undefined;
+  }
+  if (isPrototype) {
+    return typeof value === "function" ? `${name}: uncurryThis(${method})` : undefined;
   }
   if (typeof value === "function") {
     return owner === "Promise"
@@ -3761,19 +3781,8 @@ const EVENT_TARGET_REQUIRES = [
 
 const SAFE_CLASS = /^primordials\.(Safe\w+) = makeSafe\([\s\S]*?\n\);$/gm;
 
-const getEventTargetFacade = (system: ProgramSystem) => {
-  const source = getNodeSource("internal/event_target", system);
+const getSafeClasses = (names: readonly string[], system: ProgramSystem) => {
   const primordialsSource = getNodeSource("internal/per_context/primordials", system) ?? "";
-  if (
-    source === undefined ||
-    [...source.matchAll(/require\('([^']+)'\)/g)].some(
-      (match) => !EVENT_TARGET_REQUIRES.includes(match[1]),
-    ) ||
-    getEventsFacade(system) === undefined
-  ) {
-    return undefined;
-  }
-  const names = getDestructured(source, "primordials");
   const safe = [...primordialsSource.matchAll(SAFE_CLASS)].filter((match) =>
     names.includes(match[1]),
   );
@@ -3793,22 +3802,35 @@ const getEventTargetFacade = (system: ProgramSystem) => {
       ...(code.match(/\b(?:Map|Set)IteratorPrototypeNext\b/g) ?? []),
     ]),
   ].map(getPrimordial);
-  if (
-    safe.length !== names.filter((name) => name.startsWith("Safe")).length ||
+  return safe.length !== names.filter((name) => name.startsWith("Safe")).length ||
     makeSafe.some((part) => part === undefined) ||
     primordials.some((primordial) => primordial === undefined)
+    ? undefined
+    : { code, used, primordials };
+};
+
+const getEventTargetFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("internal/event_target", system);
+  if (
+    source === undefined ||
+    [...source.matchAll(/require\('([^']+)'\)/g)].some(
+      (match) => !EVENT_TARGET_REQUIRES.includes(match[1]),
+    ) ||
+    getEventsFacade(system) === undefined
   ) {
     return undefined;
   }
+  const safe = getSafeClasses(getDestructured(source, "primordials"), system);
+  if (safe === undefined) return undefined;
   return {
     kind: "commonjs" as const,
     text: `"use strict";
 const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 function stop() { process.getBuiltinModule("tla-ts:stop"); }
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
-const primordials = { ${primordials.join(", ")} };
-const { ${used.join(", ")} } = primordials;
-${code}const hostPerformance = performance;
+const primordials = { ${safe.primordials.join(", ")} };
+const { ${safe.used.join(", ")} } = primordials;
+${safe.code}const hostPerformance = performance;
 const hostNow = hostPerformance.now;
 const internal = {
   "internal/errors": {
@@ -3842,6 +3864,85 @@ return module.exports;
   nextTick: () => process.getBuiltinModule("tla-ts:listener"),
   emitWarning: () => process.getBuiltinModule("tla-ts:host:process.emitWarning"),
 });
+`,
+  };
+};
+
+const DIAGNOSTICS_CHANNEL_REQUIRES = [
+  "internal/errors",
+  "internal/validators",
+  "internal/util",
+  "internal/util/types",
+];
+
+// The channel map's registry registers nothing: Node's callback only drops a collected channel's entry, which no program can observe.
+const getDiagnosticsChannelFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("diagnostics_channel", system);
+  const weakReference = /\nclass WeakReference \{\n[\s\S]*?\n\}\n/.exec(
+    getNodeSource("internal/util", system) ?? "",
+  )?.[0];
+  if (
+    source === undefined ||
+    weakReference === undefined ||
+    [...source.matchAll(/require\('([^']+)'\)/g)].some(
+      (match) => !DIAGNOSTICS_CHANNEL_REQUIRES.includes(match[1]),
+    ) ||
+    [...source.matchAll(/internalBinding\('([^']+)'\)/g)].some(
+      (match) => match[1] !== "errors" && match[1] !== "diagnostics_channel",
+    )
+  ) {
+    return undefined;
+  }
+  const safe = getSafeClasses(
+    [
+      ...getDestructured(source, "primordials").filter(
+        (name) => name !== "SafeFinalizationRegistry",
+      ),
+      "SafeWeakRef",
+    ],
+    system,
+  );
+  if (safe === undefined) return undefined;
+  return {
+    kind: "commonjs" as const,
+    names: Object.keys(Object(process.getBuiltinModule("node:diagnostics_channel"))),
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
+const primordials = { ${safe.primordials.join(", ")} };
+const { ${safe.used.join(", ")} } = primordials;
+${safe.code}primordials.SafeFinalizationRegistry = class SafeFinalizationRegistry {
+  register() {}
+};
+const { SafeWeakRef } = primordials;
+${weakReference}const internal = {
+  "internal/errors": {
+    aggregateTwoErrors: function () { unmodeled("aggregateTwoErrors"); },
+    codes: { ERR_INVALID_ARG_TYPE: function () { unmodeled("ERR_INVALID_ARG_TYPE"); } },
+  },
+  "internal/validators": ${VALIDATORS},
+  "internal/util": { WeakReference, kEmptyObject: primordials.ObjectFreeze({ __proto__: null }) },
+  "internal/util/types": { isPromise: function () { unmodeled("util.types.isPromise"); } },
+};
+const bindings = {
+  errors: {
+    triggerUncaughtException: (error) => {
+      throw error;
+    },
+  },
+  diagnostics_channel: {
+    subscribers: [],
+    linkNativeChannel: () => {},
+    notifyChannelActive: () => {},
+    notifyChannelInactive: () => {},
+  },
+};
+module.exports = ((require, module, internalBinding) => {
+${source}
+return module.exports;
+})((name) => internal[name], { exports: {} }, (name) => bindings[name]);
 `,
   };
 };
@@ -4150,6 +4251,7 @@ const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
   ["node:events", getEventsFacade],
+  ["node:diagnostics_channel", getDiagnosticsChannelFacade],
   ...[
     "fs",
     "fs/promises",
