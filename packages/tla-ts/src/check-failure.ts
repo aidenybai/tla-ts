@@ -1,5 +1,5 @@
 import type { Expression } from "./ast";
-import type { OutputLine, TraceFailure } from "./check";
+import type { OutputLine, TraceFailure, Violation } from "./check";
 import { runUncounted, type Coverage } from "./coverage";
 import {
   FILE_NOT_FOUND_EXCEPTION,
@@ -42,6 +42,9 @@ export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[])
   ),
   output,
 });
+
+export const isStutteringLasso = (violation: Partial<Pick<Violation, "loopStart" | "loopLabel">>) =>
+  violation.loopStart !== undefined && violation.loopLabel === undefined;
 
 export const getUnexpectedPrefix = (error: TlaEvaluationError) =>
   isEvalException(error)

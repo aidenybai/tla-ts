@@ -21,7 +21,7 @@ import type {
   Violation,
 } from "../check";
 import type { DepthFirstOutput } from "../dfid";
-import { getTraceFailure } from "../check-failure";
+import { getTraceFailure, isStutteringLasso } from "../check-failure";
 import { getTracePrintFailure, isTraceStateFailure } from "../errors";
 import type { SimulationOutput } from "../simulate";
 import {
@@ -510,8 +510,8 @@ const printViolation = (status: CheckStatus, violation: Violation, printer: Mess
   printTraceOutput(printer, violation.traceOutput);
   if (isLasso) {
     const label = violation.loopLabel;
-    // Deviation from TLC: LiveWorker#printTrace prints a cycle that ends on its first state's fingerprint as stuttering, numbered after that first state.
-    if (loopStart === violation.trace.length - 1)
+    // TLC's LiveWorker#printTrace prints a cycle that ends on its first state's fingerprint as stuttering, numbered after that first state.
+    if (isStutteringLasso(violation))
       print(MESSAGE_CODE.statePrint3, MESSAGE_LEVEL.state, `${loopStart + 2}: Stuttering`);
     else if (printer.isTool)
       print(

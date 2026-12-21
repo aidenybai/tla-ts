@@ -73,6 +73,7 @@ describe("trace exploration spec", () => {
     ["Safety", "te_out"],
     ["Stuttering", "te"],
     ["Live", "te"],
+    ["ViewLasso", "te"],
   ])("writes the spec TLC writes for %s", async (name, module) => {
     const result = await checkFixture(name, module);
     expect(stripDate(result.traceSpec)).toBe(stripDate(readFixture(`${name}_TTrace.tla`)));

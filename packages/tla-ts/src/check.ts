@@ -49,6 +49,7 @@ import {
   getReplayFailure,
   getTraceFailure,
   getUncaughtFailure,
+  isStutteringLasso,
   traceFingerprintFailure,
   type FailureOptions,
 } from "./check-failure";
@@ -358,6 +359,7 @@ export interface Violation {
   /** What the postconditions print, which TLC checks after the lasso's step back. */
   postconditionOutput?: OutputLine[];
   loopStart: number | undefined;
+  /** The action that steps back to the lasso's first state, absent when the lasso ends by stuttering. */
   loopLabel?: string;
   message?: string;
   counts?: string;
@@ -711,11 +713,13 @@ const searchStates = (
     failure?: EvaluationFailure,
   ): CheckResult => {
     const trace = violation?.trace ?? failure?.trace ?? [];
+    const loopStart =
+      violation && isStutteringLasso(violation) ? trace.length - 1 : violation?.loopStart;
     const traceSpec = getTraceSpec?.(
       (trace.length > 0 ? trace : continuedTrace).map((step) =>
         formatTraceSpecState(getStepState(step)),
       ),
-      status === "property-violation" ? undefined : violation?.loopStart,
+      status === "property-violation" ? undefined : loopStart,
     );
     return {
       status,
@@ -2811,7 +2815,11 @@ const searchStates = (
         trace,
         traceOutput: loop.lines,
         loopStart,
-        loopLabel: loop.result && getActionLabel(loop.result, { version: options.version }),
+        loopLabel: isStuttering
+          ? undefined
+          : loop.result
+            ? getActionLabel(loop.result, { version: options.version })
+            : "",
         warning: isStuttering && lasso.isCycleConstrained ? getStutteringWarning() : undefined,
       },
       getStepState,
