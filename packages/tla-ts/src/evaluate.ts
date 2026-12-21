@@ -2207,6 +2207,9 @@ const forceThunk = (thunk: Thunk, context: Context) => {
     (thunk.isReleased || context.isPrimed !== true) &&
     (context.state === thunk.state || isStateWithin(context.state, thunk.state)) &&
     (context.next === thunk.next || isStateWithin(context.next, thunk.next)) &&
+    // TLC evaluates a LazyValue again under a state, so its CallStackTool replay sources a substitute's sets anew.
+    (context.environment.callStack === undefined ||
+      !context.environment.definitionThunks.has(thunk)) &&
     // TLC builds the function again at each reference, and outside KeepLazy evaluates each element.
     !(
       thunk.isRebuilt &&
