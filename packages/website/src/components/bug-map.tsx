@@ -1,11 +1,4 @@
-import {
-  IconArrowUpRight,
-  IconBug,
-  IconFullscreen,
-  IconMinus,
-  IconPlus,
-  IconX,
-} from "@pierre/icons";
+import { IconBug, IconFullscreen, IconMinus, IconPlus, IconX } from "@pierre/icons";
 import {
   type PointerEvent,
   useCallback,
@@ -19,6 +12,8 @@ import {
 import { cn } from "cn";
 import { BugName, ProjectLogo } from "@/components/found-bugs";
 import { PlayPauseIcon } from "@/components/play-pause-icon";
+import { Spinner } from "@/components/ui/spinner";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { useInView } from "@/hooks/use-in-view";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TitleText } from "@/components/ui/title-text";
@@ -47,7 +42,7 @@ interface BugMapHeaderProps {
 }
 
 const BugMapHeader = (props: BugMapHeaderProps) => (
-  <div className="flex h-11 items-center gap-3 px-4 text-xs text-faint">
+  <div className="flex h-11 shrink-0 items-center gap-3 px-[16px] text-xs text-faint">
     {props.isSelected ? (
       <button
         type="button"
@@ -66,11 +61,11 @@ const BugMapHeader = (props: BugMapHeaderProps) => (
       </span>
     ) : (
       <>
-        <div className="flex shrink-0 items-center gap-1.5 tabular-nums">
+        <div className="flex items-center gap-1.5 tabular-nums @max-[8rem]:[&_svg]:hidden">
           <IconBug className="size-3.5" />
           {props.count.toLocaleString("en-US")} {props.count === 1 ? "bug" : "bugs"}
         </div>
-        <span className="ml-auto -rotate-3 font-hand text-xl text-muted-foreground">
+        <span className="ml-auto w-[6.2em] @max-[16rem]:hidden -rotate-3 text-end font-hand text-xl whitespace-nowrap text-muted-foreground">
           Drag to rotate
         </span>
       </>
@@ -87,6 +82,7 @@ export const BugMap = (props: BugMapProps) => {
   const [hovered, setHovered] = useState<BugListing>();
   const [selected, setSelected] = useState<BugListing>();
   const [zoom, setZoom] = useState(1);
+  const isHydrated = useIsHydrated();
   const isInView = useInView(canvasRef, { amount: 0.25 });
   const isNarrow = useMediaQuery("(max-width: 639px)");
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -195,20 +191,25 @@ export const BugMap = (props: BugMapProps) => {
   };
 
   return (
-    <figure className="relative overflow-hidden rounded-[18px] bg-card font-sans text-sm shadow-raised">
+    <>
       <BugMapHeader
         count={props.matches.length}
         isSelected={selected !== undefined}
         hovered={hovered}
         onClear={() => select(undefined)}
       />
-      <div className="relative pb-3 max-sm:pb-16">
-        <div className="relative isolate sm:ml-14">
+      <div className="relative min-h-0 flex-1 pb-[12px] max-sm:pb-[64px]">
+        <div className="relative isolate h-full sm:ml-[56px]">
+          {!isHydrated && (
+            <div className="absolute inset-0 grid place-items-center text-faint starting:opacity-0 transition-opacity delay-400">
+              <Spinner className="size-5" />
+            </div>
+          )}
           <canvas
             aria-label="3D map of bugs. Use the arrow keys to rotate. The list below contains the same bugs."
             tabIndex={0}
             ref={canvasRef}
-            className="block h-64 w-full touch-pan-y focus:touch-none sm:h-88 cursor-grab outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint active:cursor-grabbing"
+            className="block size-full touch-pan-y focus:touch-none cursor-grab outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint active:cursor-grabbing"
             onPointerDown={(event) => {
               if (!event.isPrimary || event.button !== 0) return;
               props.setIsRotating(false);
@@ -252,22 +253,24 @@ export const BugMap = (props: BugMapProps) => {
                 else labels.current.delete(bug);
               }}
               aria-pressed={selected === bug}
+              aria-label={`${bug.project}. ${bug.title.replaceAll("`", "")}`}
+              onFocus={() => props.setIsRotating(false)}
               onClick={() => select(bug)}
               onPointerEnter={(event) => {
                 if (!selected && event.pointerType === "mouse") setHovered(bug);
               }}
               onPointerLeave={() => setHovered(undefined)}
-              className="absolute top-0 left-0 flex min-h-11 cursor-pointer items-center justify-center outline-none select-none focus-visible:z-10"
+              className="absolute top-0 left-0 flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center outline-none select-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-faint"
             >
               <span
                 className={cn(
-                  "flex max-w-32 items-center gap-1.5 rounded-md border bg-card px-2 py-1 font-mono text-xs whitespace-nowrap text-foreground hover:border-faint in-focus-visible:border-foreground",
-                  selected && "max-w-44",
+                  "flex max-w-[128px] items-center gap-1.5 rounded-md border bg-card px-[8px] py-[4px] font-mono text-xs whitespace-nowrap text-foreground hover:border-faint in-focus-visible:border-foreground",
+                  selected && "max-w-[176px]",
                   (selected === bug || hovered === bug) &&
-                    "border-destructive bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] text-destructive",
+                    "border-destructive bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]",
                 )}
               >
-                <ProjectLogo bug={bug} className="size-3.5" />
+                <ProjectLogo bug={bug} className="size-[14px]" />
                 <span className="truncate">{bug.project}</span>
               </span>
             </button>
@@ -276,10 +279,11 @@ export const BugMap = (props: BugMapProps) => {
         <ToolbarRoot
           label="Map controls"
           orientation={isNarrow ? "horizontal" : "vertical"}
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 sm:left-3 sm:translate-x-0"
+          className="absolute bottom-[12px] left-1/2 -translate-x-1/2 gap-[2px] p-[4px] sm:left-[12px] sm:translate-x-0 max-sm:data-[orientation=vertical]:flex-row [&_button]:size-[32px] pointer-coarse:[&_button]:size-[44px] [&_svg]:size-[16px]"
         >
           {!isReduced && (
             <ToolbarButton
+              className="motion-reduce:hidden"
               label={props.isRotating ? "Pause rotation" : "Start rotation"}
               onClick={() => props.setIsRotating(!props.isRotating)}
             >
@@ -306,16 +310,13 @@ export const BugMap = (props: BugMapProps) => {
         </ToolbarRoot>
       </div>
       {selected && (
-        <figcaption className="relative flex flex-col gap-1 border-t px-4 py-3 wrap-anywhere hover:bg-muted/50">
-          <div className="flex items-center gap-2">
-            <BugName bug={selected} />
-            <IconArrowUpRight className="ml-auto size-3.5 shrink-0 text-faint" />
-          </div>
-          <span>
+        <figcaption className="relative flex shrink-0 flex-col gap-1 border-t px-[16px] py-[12px] wrap-anywhere hover:bg-muted/50">
+          <BugName bug={selected} />
+          <span className="line-clamp-2">
             <TitleText text={selected.title} />
           </span>
         </figcaption>
       )}
-    </figure>
+    </>
   );
 };

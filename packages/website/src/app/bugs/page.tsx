@@ -48,7 +48,10 @@ const Page = (props: PageProps) => {
         ) : (
           <>
             <Docs.Title>
-              {bugsHead.title} <span className="text-faint tabular-nums">{listings.length}</span>
+              {bugsHead.title}{" "}
+              <span className="text-faint tabular-nums">
+                {listings.length.toLocaleString("en-US")}
+              </span>
             </Docs.Title>
             <Docs.Summary>
               <p>{bugsHead.summary}</p>
@@ -56,7 +59,7 @@ const Page = (props: PageProps) => {
             <Docs.Body>
               <BugIndex.Root bugs={listings}>
                 <BugIndex.Map />
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="@container flex flex-wrap items-center gap-3">
                   <BugIndex.Tabs />
                   <BugIndex.Search />
                 </div>

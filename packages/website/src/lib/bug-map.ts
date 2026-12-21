@@ -137,7 +137,7 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
     placed.push({ left, top });
     label.style.transform = `translate(${left}px, ${top}px) translate(-50%, -50%)`;
     const isDimmed = active && active !== bug;
-    label.style.opacity = isDimmed ? "0.4" : "1";
+    label.style.opacity = isDimmed ? "0.8" : "1";
     context.strokeStyle = active && !isDimmed ? accent : ink;
     context.globalAlpha = isDimmed ? 0.15 : 0.55;
     context.beginPath();
