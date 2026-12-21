@@ -1076,6 +1076,7 @@ interface IndexedStringBatch {
 interface PlainStringSegment {
   readonly baseRank: number;
   readonly texts: readonly string[];
+  readonly hashes?: readonly number[] | Int32Array;
 }
 
 interface StringOrder {
@@ -1084,6 +1085,7 @@ interface StringOrder {
   segments: (PlainStringSegment | IndexedStringBatch)[];
   tailBase: number;
   tailTexts: string[];
+  tailHashes: number[];
   totalCount: number;
   searchRank: number | undefined;
   unorderedString: string | undefined;
@@ -1105,6 +1107,10 @@ const uniqueStringHashesCache = new WeakMap<
   readonly string[],
   { readonly len: number; readonly hashes: Int32Array }
 >();
+
+export const registerUniqueStringHashes = (texts: readonly string[], hashes: Int32Array): void => {
+  uniqueStringHashesCache.set(texts, { len: texts.length, hashes });
+};
 
 const getUniqueStringHashes = (texts: readonly string[]): Int32Array => {
   const len = texts.length;
@@ -1208,6 +1214,7 @@ const createStringOrder = (): StringOrder => ({
   segments: [],
   tailBase: 0,
   tailTexts: [],
+  tailHashes: [],
   totalCount: 0,
   searchRank: undefined,
   unorderedString: undefined,
@@ -1278,11 +1285,13 @@ export const resetStringOrder = (): StringInterner => {
   const batches: IndexedStringBatch[] = [];
   const segments: (PlainStringSegment | IndexedStringBatch)[] = [];
   const tailTexts: string[] = [];
+  const tailHashes: number[] = [];
   stringOrder.ranks = ranks;
   stringOrder.batches = batches;
   stringOrder.segments = segments;
   stringOrder.tailBase = 0;
   stringOrder.tailTexts = tailTexts;
+  stringOrder.tailHashes = tailHashes;
   stringOrder.totalCount = 0;
   stringOrder.searchRank = undefined;
   stringOrder.unorderedString = undefined;
@@ -1293,6 +1302,7 @@ export const resetStringOrder = (): StringInterner => {
     if (!hasStringRank(text)) {
       ranks.set(text, stringOrder.totalCount++);
       stringOrder.tailTexts.push(text);
+      stringOrder.tailHashes.push(hashUniqueString(text));
     }
   };
   intern.internUniqueBatch = (
@@ -1312,8 +1322,16 @@ export const resetStringOrder = (): StringInterner => {
         : undefined;
     if (slots !== undefined) {
       if (stringOrder.tailTexts.length > 0) {
-        segments.push({ baseRank: stringOrder.tailBase, texts: stringOrder.tailTexts });
+        segments.push({
+          baseRank: stringOrder.tailBase,
+          texts: stringOrder.tailTexts,
+          hashes:
+            stringOrder.tailHashes.length === stringOrder.tailTexts.length
+              ? stringOrder.tailHashes
+              : undefined,
+        });
         stringOrder.tailTexts = [];
+        stringOrder.tailHashes = [];
       }
       const mask = slots.length - 1;
       const skippedList: number[] = [];
@@ -1325,7 +1343,7 @@ export const resetStringOrder = (): StringInterner => {
             const segTexts = seg.texts;
             const segLen = segLazy !== undefined ? segLazy.length : segTexts!.length;
             const segHashes =
-              segLazy === undefined && segLen >= 256 ? getUniqueStringHashes(segTexts!) : undefined;
+              segLazy === undefined && segLen >= 16 ? getUniqueStringHashes(segTexts!) : undefined;
             const segSkipped = seg.skipped;
             let skipPos = 0;
             const skipLen = segSkipped.length;
@@ -1344,7 +1362,8 @@ export const resetStringOrder = (): StringInterner => {
             }
           } else {
             const segTexts = seg.texts;
-            const segHashes = segTexts.length >= 256 ? getUniqueStringHashes(segTexts) : undefined;
+            const segHashes =
+              seg.hashes ?? (segTexts.length >= 16 ? getUniqueStringHashes(segTexts) : undefined);
             for (let i = 0; i < segTexts.length; i++) {
               const text = segTexts[i];
               const hash = segHashes !== undefined ? segHashes[i] : hashUniqueString(text);
@@ -1361,7 +1380,7 @@ export const resetStringOrder = (): StringInterner => {
         const batchCount = batches.length;
         const hasRanks = ranks.size > 0;
         const textHashes =
-          lazyTexts === undefined && len >= 256 ? getUniqueStringHashes(texts) : undefined;
+          lazyTexts === undefined && len >= 16 ? getUniqueStringHashes(texts) : undefined;
         if (batchCount === 1) {
           const batch0 = batches[0];
           const bLazy = batch0.lazyTexts;
@@ -1424,6 +1443,9 @@ export const resetStringOrder = (): StringInterner => {
       return;
     }
     const tail = stringOrder.tailTexts;
+    const tHashes = stringOrder.tailHashes;
+    const textHashes =
+      lazyTexts === undefined && len >= 16 ? getUniqueStringHashes(texts) : undefined;
     if (batches.length === 0 && len >= 256 && total <= 32768) {
       let rank = total;
       if (rank === 0) {
@@ -1431,6 +1453,7 @@ export const resetStringOrder = (): StringInterner => {
           const text = lazyTexts !== undefined ? lazyTexts.get(i) : texts[i];
           ranks.set(text, rank++);
           tail.push(text);
+          tHashes.push(textHashes !== undefined ? textHashes[i] : hashUniqueString(text));
         }
         stringOrder.totalCount = rank;
         return;
@@ -1440,13 +1463,12 @@ export const resetStringOrder = (): StringInterner => {
         if (ranks.has(text)) continue;
         ranks.set(text, rank++);
         tail.push(text);
+        tHashes.push(textHashes !== undefined ? textHashes[i] : hashUniqueString(text));
       }
       stringOrder.totalCount = rank;
       return;
     }
     const batchCount = batches.length;
-    const textHashes =
-      lazyTexts === undefined && len >= 256 ? getUniqueStringHashes(texts) : undefined;
     let rank = stringOrder.totalCount;
     for (let i = 0; i < len; i++) {
       const text = lazyTexts !== undefined ? lazyTexts.get(i) : texts[i];
@@ -1466,9 +1488,14 @@ export const resetStringOrder = (): StringInterner => {
           }
         }
         if (found) continue;
+        ranks.set(text, rank++);
+        tail.push(text);
+        tHashes.push(hash);
+        continue;
       }
       ranks.set(text, rank++);
       tail.push(text);
+      tHashes.push(textHashes !== undefined ? textHashes[i] : hashUniqueString(text));
     }
     stringOrder.totalCount = rank;
   };
@@ -2400,11 +2427,13 @@ export const isSameFingerprintValue = (left: Value, right: Value): boolean => {
     const leftShape = leftFn.shape;
     const rightShape = rightFn.shape;
     if (leftShape > 0 && rightShape > 0 && leftShape !== rightShape) return false;
-    if (
-      (leftFn instanceof LazyRangeFunction && leftFn.isDifferentFromBase?.(rightFn) === true) ||
-      (rightFn instanceof LazyRangeFunction && rightFn.isDifferentFromBase?.(leftFn) === true)
-    ) {
-      return false;
+    if (leftFn instanceof LazyRangeFunction && leftFn.isDifferentFromBase !== undefined) {
+      const diff = leftFn.isDifferentFromBase(rightFn);
+      if (diff !== undefined) return !diff;
+    }
+    if (rightFn instanceof LazyRangeFunction && rightFn.isDifferentFromBase !== undefined) {
+      const diff = rightFn.isDifferentFromBase(leftFn);
+      if (diff !== undefined) return !diff;
     }
     const leftRange = leftFn.range;
     const rightRange = rightFn.range;

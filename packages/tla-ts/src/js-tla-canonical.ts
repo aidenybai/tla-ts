@@ -1791,11 +1791,68 @@ const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
     positionRefs(bucket, pair.position, realm, refs, path, descriptorRefs);
 };
 
+let cachedObjRefWalkShape = -1;
+let cachedObjRefWalkProtoIdx = -1;
+let cachedObjRefWalkPropsIdx = -1;
+let cachedObjRefWalkKeysIdx = -1;
+let cachedObjRefWalkPrivsIdx = -1;
+
 const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
-  fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
-  const props = toFiniteFunction(get(object, FIELDS.props));
   const trackPath = path.located !== undefined;
-  if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+  let props: FunctionValue;
+  let keys: Value[];
+  let privsVal: Value | undefined;
+  let privsIdx = -1;
+  if (typeof object === "object" && object.kind === "Function") {
+    const shape = object.shape > 0 ? object.shape : getShape(object);
+    let protoIdx = -1;
+    let propsIdx = -1;
+    let keysIdx = -1;
+    if (shape > 0) {
+      if (shape === cachedObjRefWalkShape) {
+        protoIdx = cachedObjRefWalkProtoIdx;
+        propsIdx = cachedObjRefWalkPropsIdx;
+        keysIdx = cachedObjRefWalkKeysIdx;
+        privsIdx = cachedObjRefWalkPrivsIdx;
+      } else {
+        protoIdx = FIELDS.proto.slots[shape];
+        propsIdx = FIELDS.props.slots[shape];
+        keysIdx = FIELDS.keys.slots[shape];
+        privsIdx = FIELDS.privs.slots[shape];
+        if (protoIdx >= 0 && propsIdx >= 0 && keysIdx >= 0 && privsIdx >= 0) {
+          cachedObjRefWalkShape = shape;
+          cachedObjRefWalkProtoIdx = protoIdx;
+          cachedObjRefWalkPropsIdx = propsIdx;
+          cachedObjRefWalkKeysIdx = keysIdx;
+          cachedObjRefWalkPrivsIdx = privsIdx;
+        }
+      }
+    }
+    if (protoIdx >= 0 && propsIdx >= 0 && keysIdx >= 0 && privsIdx >= 0) {
+      const range = object.range;
+      if (trackPath) {
+        path.steps.push(protoIdx * 2);
+        maybeRef(range[protoIdx], realm, refs, path);
+        path.steps.pop();
+        path.steps.push(propsIdx * 2);
+      } else {
+        maybeRef(range[protoIdx], realm, refs, path);
+      }
+      props = toFiniteFunction(range[propsIdx]);
+      keys = getList(range[keysIdx]);
+      privsVal = range[privsIdx];
+    } else {
+      fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
+      props = toFiniteFunction(get(object, FIELDS.props));
+      if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+      keys = getList(get(object, FIELDS.keys));
+    }
+  } else {
+    fieldRefs(object, FIELDS.proto, realm, refs, path, maybeRef);
+    props = toFiniteFunction(get(object, FIELDS.props));
+    if (trackPath) path.steps.push(getFieldIndex(toFiniteFunction(object), FIELDS.props) * 2);
+    keys = getList(get(object, FIELDS.keys));
+  }
   let namedPosition = -1;
   let isAscending = true;
   let previousBucket = -Infinity;
@@ -1820,7 +1877,6 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
       .sort((left, right) => Number(left.bucket) - Number(right.bucket)))
       positionRefs(props, entry.position, realm, refs, path, bucketRefs);
   }
-  const keys = getList(get(object, FIELDS.keys));
   const keyCount = keys.length;
   if (keyCount > 0) {
     let named: FunctionValue | undefined;
@@ -1887,7 +1943,17 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
     if (named !== undefined && trackPath) path.steps.pop();
   }
   if (trackPath) path.steps.pop();
-  fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
+  if (privsVal !== undefined) {
+    if (trackPath) {
+      path.steps.push(privsIdx * 2);
+      elementListRefs(privsVal, realm, refs, path);
+      path.steps.pop();
+    } else {
+      elementListRefs(privsVal, realm, refs, path);
+    }
+  } else {
+    fieldRefs(object, FIELDS.privs, realm, refs, path, elementListRefs);
+  }
   slotRefs(object, realm, refs, path);
 };
 
@@ -2159,10 +2225,10 @@ const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: numb
     if (
       baseTarget !== undefined &&
       typeof baseTarget === "object" &&
-      baseTarget.kind === "Function" &&
-      record.isDifferentFromBase(baseTarget) === true
+      baseTarget.kind === "Function"
     ) {
-      return false;
+      const diff = record.isDifferentFromBase(baseTarget);
+      if (diff !== undefined) return !diff;
     }
   }
   if (

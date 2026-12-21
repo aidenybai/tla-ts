@@ -1306,6 +1306,8 @@ export interface LinkedModule {
   visible: Symbols;
   enclosing: Symbols;
   exported: Symbols;
+  ownExported?: Map<string, ModuleSymbol>;
+  allExtended?: ReadonlySet<LinkedModule>;
   modules: Map<string, LinkedModule>;
   extended: LinkedModule[];
   recursion: NestedRecursion;
@@ -3017,6 +3019,8 @@ export const createEnvironment = (
     };
     const modules = new Map<string, LinkedModule>();
     const extended: LinkedModule[] = [];
+    const mergedExtended = new Set<LinkedModule>();
+    let hasStandardExtends = false;
     const getKey = (item: { name: string }) => `${item.name}${KEY_SEPARATOR}${scope.id}`;
     const extendedConstants: KeyedDeclaration[] = [];
     // SANY's nested module doesn't declare a name its enclosing module already binds.
@@ -3031,6 +3035,7 @@ export const createEnvironment = (
       const nested = scope.modules.get(name);
       const standardSymbols = nested ? undefined : getStandardSymbols(name);
       if (standardSymbols) {
+        hasStandardExtends = true;
         mergeExtended(standardSymbols);
         continue;
       }
@@ -3058,7 +3063,19 @@ export const createEnvironment = (
         variables.push(variable);
         variableLocations.push(linked.variableLocations[index]);
       }
-      mergeExtended(linked.exported);
+      if (
+        linked.ownExported !== undefined &&
+        linked.extended.length > 0 &&
+        linked.extended.every((ext) => mergedExtended.has(ext))
+      ) {
+        mergeExtended(linked.ownExported);
+      } else {
+        mergeExtended(linked.exported);
+      }
+      mergedExtended.add(linked);
+      if (linked.allExtended !== undefined) {
+        for (const ext of linked.allExtended) mergedExtended.add(ext);
+      }
       for (const [moduleName, module] of linked.modules) modules.set(moduleName, module);
       extended.push(linked);
     }
@@ -3635,6 +3652,7 @@ export const createEnvironment = (
         ),
     ];
     const moduleDefinitions = module.definitions;
+    let ownExported: Map<string, ModuleSymbol> | undefined;
     const keySuffix = `${KEY_SEPARATOR}${scope.id}`;
     const isUniqueLinkedAsIs =
       isLinkedAsIs &&
@@ -3787,12 +3805,25 @@ export const createEnvironment = (
             definitions.set(preKeys[position], moduleDefinitions[position]);
           }
         }
+        const trackOwnExported =
+          !hasStandardExtends &&
+          parsed.constants.length === 0 &&
+          parsed.variables.length === 0 &&
+          parsed.instances.length === 0 &&
+          parsed.modules.length === 0 &&
+          resolved.boundRecursive.length === 0 &&
+          resolved.boundTheorems.length === 0 &&
+          moduleDefinitions.length <= 512;
+        if (trackOwnExported) ownExported = new Map();
         for (let position = 0; position < moduleDefinitions.length; position++) {
           if (preIsDef[position] === 0) continue;
           const defName = moduleDefinitions[position].name;
           const symbol = preSymbols[position]!;
           visible.set(defName, symbol);
-          if (preIsLocal[position] === 0) exported.set(defName, symbol);
+          if (preIsLocal[position] === 0) {
+            exported.set(defName, symbol);
+            if (ownExported !== undefined) ownExported.set(defName, symbol);
+          }
         }
       } else {
         const mutZeroDefs: Definition[] = [];
@@ -3969,6 +4000,8 @@ export const createEnvironment = (
       visible,
       enclosing: scope.symbols,
       exported,
+      ownExported,
+      allExtended: mergedExtended.size > 0 ? mergedExtended : undefined,
       modules,
       extended,
       recursion: resolved.recursion,

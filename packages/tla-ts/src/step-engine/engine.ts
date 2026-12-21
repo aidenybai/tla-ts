@@ -54,6 +54,8 @@ export interface Constants {
   makeArrayBufferSlots: Shape;
   makeDataViewSlots: Shape;
   makeDataBlock: Shape;
+  makeElementRecord: Shape;
+  makePrivateElement: Shape;
   makeSlots: Shape;
   numberSlotE: number;
   numberSlotI: number;
@@ -201,6 +203,19 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     makeArrayBufferSlots: createShape(["data", "detached", "immutable", "shared", "max"]),
     makeDataViewSlots: createShape(["buffer", "byteOffset", "byteLength"]),
     makeDataBlock: createShape(["size", "pages"]),
+    makeElementRecord: createShape([
+      "kind",
+      "key",
+      "value",
+      "get",
+      "set",
+      "storage",
+      "init",
+      "initializers",
+      "extra",
+      "decorators",
+    ]),
+    makePrivateElement: createShape(["key", "kind", "value", "get", "set"]),
     makeSlots: createShape([
       "realm",
       "kind",
