@@ -2067,7 +2067,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ).declarations?.[0];
     return declaration === undefined ? 0 : declaration.getStart();
   };
-  const getListed = (type: ts.Type) => {
+  const getSubstitutionEnd = (type: ts.Type) => {
     const seen = new Set<ts.Type>();
     let current = type;
     while (
@@ -2076,10 +2076,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ) {
       seen.add(current);
       const substituted = getSubstitution(current);
-      if (substituted === undefined) return getConstraint(current) ?? current;
+      if (substituted === undefined) return { type: current, isOpen: true };
       current = substituted;
     }
-    return current;
+    return { type: current, isOpen: false };
+  };
+  const getListed = (type: ts.Type) => {
+    const end = getSubstitutionEnd(type);
+    return end.isOpen ? (getConstraint(end.type) ?? end.type) : end.type;
   };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
     const returned = constructor.returned;
@@ -2109,7 +2113,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (instantiation === undefined) return undefined;
       const target = wanted[position];
       if (!constructor.typeParameters.includes(argument)) {
-        const targetListed = getListed(target);
+        const end = getSubstitutionEnd(target);
+        const targetListed = end.isOpen ? (getConstraint(end.type) ?? end.type) : target;
         return checker.isTypeAssignableTo(argument, targetListed) &&
           (!isIn(position) || checker.isTypeAssignableTo(targetListed, argument))
           ? instantiation
