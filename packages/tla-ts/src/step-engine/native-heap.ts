@@ -53,6 +53,7 @@ import {
   NCompletion,
   NObj,
   NSym,
+  Raw,
   toTla,
   type NativeValue,
   type NDesc,
@@ -91,6 +92,8 @@ export class NBinding {
   readonly init: boolean;
   readonly strict: boolean;
   readonly deletable: boolean;
+  readonly importMod: number = -1;
+  readonly importName: string | undefined = undefined;
   tla: Value | undefined = undefined;
 
   constructor(
@@ -105,6 +108,23 @@ export class NBinding {
     this.init = isInitialized;
     this.strict = isStrict;
     this.deletable = isDeletable;
+    if (
+      typeof value === "object" &&
+      value !== null &&
+      !(value instanceof NObj) &&
+      !(value instanceof NSym)
+    ) {
+      const raw = value instanceof Raw ? value.value : "kind" in value ? value : undefined;
+      if (raw !== undefined && getField(raw, FIELDS.type) === "import") {
+        const modVal = getField(raw, FIELDS.module);
+        const nameVal = getField(raw, FIELDS.name);
+        const nameStr = nameVal !== undefined ? unitsKeyToString(nameVal) : undefined;
+        if (typeof modVal === "number" && nameStr !== undefined) {
+          this.importMod = modVal;
+          this.importName = nameStr;
+        }
+      }
+    }
   }
 }
 
@@ -1244,14 +1264,18 @@ export class NativeHeap {
   private moduleEnvCache: Int32Array = new Int32Array(0);
 
   getModuleEnvId(m: number): number {
-    const mods = this.getField(FIELDS.modules);
-    if (mods !== this.modulesFieldSeen) {
-      this.modulesFieldSeen = mods;
-      if (this.moduleEnvCache.length > 0) this.moduleEnvCache.fill(-1);
-    }
     if (m >= 0 && m < this.moduleEnvCache.length) {
       const cached = this.moduleEnvCache[m];
       if (cached !== -1) return cached;
+    }
+    return this.getModuleEnvIdSlow(m);
+  }
+
+  private getModuleEnvIdSlow(m: number): number {
+    const mods = this.modulesFieldSeen ?? this.getField(FIELDS.modules);
+    if (mods !== this.modulesFieldSeen) {
+      this.modulesFieldSeen = mods;
+      if (this.moduleEnvCache.length > 0) this.moduleEnvCache.fill(-1);
     }
     const mod = lookup(mods, m);
     const env = mod === undefined ? 0 : getNumber(getField(mod, FIELDS.env));
@@ -1291,6 +1315,11 @@ export class NativeHeap {
     this.objectMark = getNumber(getField(mark, FIELDS.objects));
     this.environmentMark = getNumber(getField(mark, FIELDS.environments));
     this.realmId = getFieldOf(state, FIELDS.realmId);
+    const mods = getFieldOf(state, FIELDS.modules);
+    if (mods !== this.modulesFieldSeen) {
+      this.modulesFieldSeen = mods;
+      if (this.moduleEnvCache.length > 0) this.moduleEnvCache.fill(-1);
+    }
     if (this.fields.size > 0) this.fields.clear();
     if (prevObjPages === undefined) {
       this.hasPrevState = true;
@@ -1548,6 +1577,10 @@ export class NativeHeap {
 
   setField(name: string, value: Value) {
     this.fields.set(name, value);
+    if (name === "modules" && value !== this.modulesFieldSeen) {
+      this.modulesFieldSeen = value;
+      if (this.moduleEnvCache.length > 0) this.moduleEnvCache.fill(-1);
+    }
   }
 
   getFrame(): NativeValue[] {
@@ -2038,10 +2071,12 @@ export class NativeHeap {
       if (isNamed) {
         const written = namedBuckets[id] ?? completeNamedProps[id];
         if (written !== undefined) {
-          const descriptor = written.get(key);
-          if (descriptor !== undefined) {
-            if (this.resolvedObj !== undefined) this.resolvedObj = undefined;
-            return descriptor;
+          if (written.size !== 0) {
+            const descriptor = written.get(key);
+            if (descriptor !== undefined) {
+              if (this.resolvedObj !== undefined) this.resolvedObj = undefined;
+              return descriptor;
+            }
           }
           if (isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
         } else {
@@ -2197,7 +2232,7 @@ export class NativeHeap {
     }
     const complete = this.completeNamedProps[id];
     if (complete !== undefined) {
-      const copy = new Map(complete);
+      const copy = complete.size === 0 ? new Map<HeapKey, NDesc>() : new Map(complete);
       this.namedBuckets[id] = copy;
       this.keys[id] = this.keys[id]?.slice();
       return copy;
@@ -2413,7 +2448,7 @@ export class NativeHeap {
     this.propsTla[id] = emptyTuple;
     this.keysTla[id] = emptyTuple;
     this.namedBuckets[id] = undefined;
-    this.completeNamedProps[id] = undefined;
+    this.completeNamedProps[id] = EMPTY_COMPLETE_PROPS;
     this.sharedNamedBuckets[id] = undefined;
     this.buckets[id] = undefined;
     this.sharedBuckets[id] = undefined;
@@ -2441,6 +2476,7 @@ export class NativeHeap {
     this.privs[id] = getFieldOf(record, FIELDS.privs);
     this.propsTla[id] = getFieldOf(record, FIELDS.props);
     this.keysTla[id] = getFieldOf(record, FIELDS.keys);
+    this.completeNamedProps[id] = undefined;
     return id;
   }
 
@@ -2980,12 +3016,6 @@ export class NativeHeap {
         this.isObjectDirty[id] = false;
         this.objectPageSeen[(id - 1) >> PAGE_BITS] = undefined;
       }
-      if (this.objectEpoch === 0x7fffffff) {
-        this.objectValidEpoch.fill(0);
-        this.objectEpoch = 1;
-      } else {
-        this.objectEpoch++;
-      }
     }
     const dirtyEnvironments = this.dirtyEnvironments;
     if (dirtyEnvironments.length > 0) {
@@ -2993,12 +3023,6 @@ export class NativeHeap {
         const id = dirtyEnvironments[index];
         this.isEnvironmentDirty[id] = false;
         this.environmentPageSeen[(id - 1) >> PAGE_BITS] = undefined;
-      }
-      if (this.envEpoch === 0x7fffffff) {
-        this.envValidEpoch.fill(0);
-        this.envEpoch = 1;
-      } else {
-        this.envEpoch++;
       }
     }
     dirtyObjects.length = 0;

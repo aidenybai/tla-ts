@@ -1635,35 +1635,16 @@ export const createNativePorts = (program: Program): NativePorts => {
   );
 
   const isDeclarative = (id: number) => DECLARATIVE_KINDS.has(heap().getKind(id));
-  const importTargetCache = new WeakMap<object, { readonly mod: number; readonly name: string }>();
-  const getImported = (value: NativeValue): NativeValue | typeof NONE => {
+  const getImportedBinding = (binding: NBinding): NativeValue | typeof NONE => {
     const h = heap();
-    let cur: NativeValue = value;
+    let cur = binding;
     for (;;) {
-      const target =
-        typeof cur === "object" && cur !== null && "kind" in cur ? (cur as Value) : toTla(cur);
-      let parsed: { readonly mod: number; readonly name: string } | undefined;
-      if (typeof target === "object" && target !== null) {
-        parsed = importTargetCache.get(target);
-        if (parsed === undefined) {
-          parsed = {
-            mod: getNumber(getFieldOf(target, FIELDS.module)),
-            name: unitsToString(getFieldOf(target, FIELDS.name)),
-          };
-          importTargetCache.set(target, parsed);
-        }
-      } else {
-        parsed = {
-          mod: getNumber(getFieldOf(target, FIELDS.module)),
-          name: unitsToString(getFieldOf(target, FIELDS.name)),
-        };
-      }
-      const environment = h.getModuleEnvId(parsed.mod);
+      const environment = h.getModuleEnvId(cur.importMod);
       if (environment === 0 || h.getKind(environment) !== "module") return NONE;
-      const found = h.getBinding(environment, parsed.name);
+      const found = h.getBinding(environment, cur.importName!);
       if (found === undefined) return NONE;
-      if (getType(found.value) === "import") {
-        cur = found.value;
+      if (found.importMod >= 0) {
+        cur = found;
         continue;
       }
       return found.init ? found.value : NONE;
@@ -1713,7 +1694,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return NONE;
     const found = heap().getBinding(environment, localName);
     if (found === undefined) return NONE;
-    if (getType(found.value) === "import") return getImported(found.value);
+    if (found.importMod >= 0) return getImportedBinding(found);
     return found.init ? found.value : NONE;
   };
   const isSameNative = (left: NativeValue, right: NativeValue) =>
@@ -1787,7 +1768,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const readBinding = (binding: NBinding | NObj, kind: string, name: string) => {
     if (binding instanceof NObj) return getV(binding, name, binding);
-    if (kind === "module" && getType(binding.value) === "import") return getImported(binding.value);
+    if (kind === "module" && binding.importMod >= 0) return getImportedBinding(binding);
     return binding.init ? binding.value : NONE;
   };
   define(

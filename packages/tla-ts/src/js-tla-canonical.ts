@@ -673,6 +673,7 @@ const MAKE_OPEN_SOURCES: (FunctionValue | undefined)[] = [];
 const MAKE_OPEN_RANGES: (Value[] | undefined)[] = [];
 const MAKE_OPEN_STEPS: number[] = [];
 const MAKE_OPEN_KINDS: number[] = [];
+const MAKE_OPEN_DIRTY: number[] = [];
 
 export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const source = page.sources[slot];
@@ -681,15 +682,16 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const start = page.edges[EDGE_STARTS + slot];
   const root = toFiniteFunction(source);
   MAKE_OPEN_SOURCES[0] = root;
-  const rootRange = root.range.slice();
-  MAKE_OPEN_RANGES[0] = rootRange;
+  MAKE_OPEN_RANGES[0] = root.range;
   MAKE_OPEN_KINDS[0] = 0;
+  MAKE_OPEN_DIRTY[0] = 0;
   let open = 0;
   let maxOpen = 0;
   const closeLevel = (level: number) => {
+    if (MAKE_OPEN_DIRTY[level] === 0) return;
+    MAKE_OPEN_DIRTY[level] = 0;
     const inner = MAKE_OPEN_SOURCES[level] as FunctionValue;
     const range = MAKE_OPEN_RANGES[level] as Value[];
-    if (isEveryKept(range, inner.range)) return;
     (MAKE_OPEN_RANGES[level - 1] as Value[])[MAKE_OPEN_STEPS[level - 1] >> 1] =
       MAKE_OPEN_KINDS[level] === 1 ? createTuple(range) : createChangedFunction(inner, range);
   };
@@ -711,22 +713,36 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
       MAKE_OPEN_STEPS[open] = step;
       const next = open + 1;
       MAKE_OPEN_SOURCES[next] = inner;
-      MAKE_OPEN_RANGES[next] = inner.range.slice();
+      MAKE_OPEN_RANGES[next] = inner.range;
       MAKE_OPEN_KINDS[next] = located[offset + 3 + open] & 1;
+      MAKE_OPEN_DIRTY[next] = 0;
       if (next > maxOpen) maxOpen = next;
     }
     const range = MAKE_OPEN_RANGES[open] as Value[];
     const position = located[offset + 2 + depth] >> 1;
-    range[position] = target > 0 ? renameRef(range[position], target) : -target;
+    const curVal = range[position];
+    const nextVal = target > 0 ? renameRef(curVal, target) : -target;
+    if (nextVal !== curVal) {
+      if (MAKE_OPEN_DIRTY[open] === 0) {
+        for (let lv = 0; lv <= open; lv++) {
+          if (MAKE_OPEN_DIRTY[lv] === 0) {
+            MAKE_OPEN_RANGES[lv] = (MAKE_OPEN_SOURCES[lv] as FunctionValue).range.slice();
+            MAKE_OPEN_DIRTY[lv] = 1;
+          }
+        }
+      }
+      (MAKE_OPEN_RANGES[open] as Value[])[position] = nextVal;
+    }
   }
   for (; open > 0; open--) closeLevel(open);
+  const rootDirty = MAKE_OPEN_DIRTY[0] !== 0;
+  const finalRootRange = rootDirty ? (MAKE_OPEN_RANGES[0] as Value[]) : undefined;
+  MAKE_OPEN_DIRTY[0] = 0;
   for (let level = 0; level <= maxOpen; level++) {
     MAKE_OPEN_SOURCES[level] = undefined;
     MAKE_OPEN_RANGES[level] = undefined;
   }
-  return isEveryKept(rootRange, root.range)
-    ? source
-    : markCanonical(createChangedFunction(root, rootRange));
+  return !rootDirty ? source : markCanonical(createChangedFunction(root, finalRootRange!));
 };
 
 const getFingerprintOf = (value: Value, hash: number) =>

@@ -4705,6 +4705,10 @@ interface StoredCompilerState {
   readonly unitsById: Map<number, Value>;
   readonly contentKeys: Map<number, string | null>;
   readonly pureConstHashes: Map<number, readonly [number, number, number, boolean] | null>;
+  readonly textHash1: Int32Array;
+  readonly textHash2: Int32Array;
+  readonly textFlags: Uint8Array;
+  readonly baseFlags: Uint8Array;
   readonly localEpoch: Int32Array;
   readonly localSlot: Int32Array;
   readonly localRep: Uint8Array;
@@ -4739,6 +4743,12 @@ interface StoredCompilerState {
   nextEpoch: number;
 }
 
+const cachedDefIndexByStored = new WeakMap<LazyStoredCode, Int32Array>();
+const cachedTextHashesByCode = new WeakMap<
+  StoredCodeView,
+  { readonly h1: Int32Array; readonly h2: Int32Array; readonly flags: Uint8Array }
+>();
+
 const getStoredCompiler = (
   natives: NativePorts,
   stored: LazyStoredCode,
@@ -4755,31 +4765,57 @@ const getStoredCompiler = (
   }
   const initialUndo = 256;
   const portsByKey = getPortsByKey(natives);
-  const defIndexByTextId = new Int32Array(textCount);
-  defIndexByTextId.fill(-1);
+  let baseDefIndex = cachedDefIndexByStored.get(stored);
+  if (baseDefIndex === undefined) {
+    baseDefIndex = new Int32Array(textCount);
+    baseDefIndex.fill(-1);
+    const defNodes = stored.definitionNodes;
+    const codeNames = stored.code.names;
+    for (let i = 0; i < defNodes.length; i++) {
+      const textId = codeNames[defNodes[i]];
+      if (baseDefIndex[textId] === -1) baseDefIndex[textId] = i;
+    }
+    cachedDefIndexByStored.set(stored, baseDefIndex);
+  }
   const environment = natives.program.context.environment;
-  const excludedOwn = new Set<string>();
+  const excludedOwn: string[] = [];
   const addProgramSuffix = (key: string) => {
-    if (key.endsWith("@ProgramCode")) excludedOwn.add(key.slice(0, -12));
+    if (key.endsWith("@ProgramCode")) excludedOwn.push(key.slice(0, -12));
   };
   for (const key of portsByKey.keys()) addProgramSuffix(key);
   for (const key of environment.replacedDefinitions.keys()) addProgramSuffix(key);
   for (const key of environment.constants.keys()) addProgramSuffix(key);
-  const defNodes = stored.definitionNodes;
-  const codeNames = stored.code.names;
-  if (excludedOwn.size === 0) {
-    for (let i = 0; i < defNodes.length; i++) {
-      const textId = codeNames[defNodes[i]];
-      if (defIndexByTextId[textId] === -1) defIndexByTextId[textId] = i;
-    }
-  } else {
-    const codeTexts = stored.code.texts;
-    for (let i = 0; i < defNodes.length; i++) {
-      const textId = codeNames[defNodes[i]];
-      if (defIndexByTextId[textId] === -1 && !excludedOwn.has(codeTexts[textId])) {
-        defIndexByTextId[textId] = i;
+  let defIndexByTextId = baseDefIndex;
+  if (excludedOwn.length > 0) {
+    const textIds = stored.code.textIds;
+    if (textIds !== undefined) {
+      let cloned: Int32Array | undefined;
+      for (let i = 0; i < excludedOwn.length; i++) {
+        const tid = textIds.get(excludedOwn[i]);
+        if (tid !== undefined && tid < baseDefIndex.length && baseDefIndex[tid] !== -1) {
+          cloned ??= baseDefIndex.slice();
+          cloned[tid] = -1;
+        }
       }
+      if (cloned !== undefined) defIndexByTextId = cloned;
+    } else {
+      const excludedSet = new Set(excludedOwn);
+      const cloned = baseDefIndex.slice();
+      const codeTexts = stored.code.texts;
+      for (let i = 0; i < cloned.length; i++) {
+        if (cloned[i] !== -1 && excludedSet.has(codeTexts[i])) cloned[i] = -1;
+      }
+      defIndexByTextId = cloned;
     }
+  }
+  let textHashEntry = cachedTextHashesByCode.get(stored.code);
+  if (textHashEntry === undefined) {
+    textHashEntry = {
+      h1: new Int32Array(textCount),
+      h2: new Int32Array(textCount),
+      flags: new Uint8Array(textCount),
+    };
+    cachedTextHashesByCode.set(stored.code, textHashEntry);
   }
   const state: StoredCompilerState = {
     natives,
@@ -4798,6 +4834,10 @@ const getStoredCompiler = (
     unitsById: new Map(),
     contentKeys: new Map(),
     pureConstHashes: new Map(),
+    textHash1: textHashEntry.h1,
+    textHash2: textHashEntry.h2,
+    textFlags: textHashEntry.flags,
+    baseFlags: new Uint8Array(textCount),
     localEpoch: new Int32Array(textCount),
     localSlot: new Int32Array(textCount),
     localRep: new Uint8Array(textCount),
@@ -4936,11 +4976,113 @@ const getStoredUnits = (sc: StoredCompilerState, textId: number): Value => {
   return units;
 };
 
+const evalStoredPureConst = (
+  sc: StoredCompilerState,
+  node: number,
+  depth: number,
+): Value | undefined => {
+  if (depth > 16) return undefined;
+  const code = sc.code;
+  const kind = code.kinds[node];
+  switch (kind) {
+    case CODE_KINDS.Number: {
+      const n = Number(code.texts[code.names[node]]);
+      return (n | 0) === n ? n : undefined;
+    }
+    case CODE_KINDS.String:
+      return code.texts[code.names[node]];
+    case CODE_KINDS.Units:
+      return getStoredUnits(sc, code.names[node]);
+    case CODE_KINDS.Identifier: {
+      const id = code.names[node];
+      const name = code.texts[id];
+      if (name === "TRUE") return true;
+      if (name === "FALSE") return false;
+      const existing = sc.globalsById.get(id);
+      if (existing !== undefined || sc.globalsById.has(id)) return existing;
+      const subIdx = id < sc.defIndexByTextId.length ? sc.defIndexByTextId[id] : -1;
+      if (subIdx >= 0) {
+        if (code.counts[sc.stored.definitionNodes[subIdx]] !== 1) return undefined;
+        const replaced = sc.natives.program.context.environment.replacedDefinitions;
+        if (replaced.size > 0 && replaced.has(resolveStoredKey(sc, id))) return undefined;
+        const val = evalStoredPureConst(sc, sc.stored.bodyNodes[subIdx], depth + 1);
+        if (val !== undefined) {
+          sc.globalsById.set(id, val);
+          return val;
+        }
+        return undefined;
+      }
+      return getStoredGlobal(sc, id);
+    }
+    case CODE_KINDS.Tuple: {
+      const count = code.counts[node];
+      if (count === 0) return createTuple([]);
+      const first = code.firsts[node];
+      const operands = code.operands;
+      // eslint-disable-next-line unicorn/no-new-array
+      const items = new Array<Value>(count);
+      for (let i = 0; i < count; i++) {
+        const v = evalStoredPureConst(sc, operands[first + i], depth + 1);
+        if (v === undefined) return undefined;
+        items[i] = v;
+      }
+      return createTuple(items);
+    }
+    case CODE_KINDS.Record: {
+      const count = code.counts[node];
+      const first = code.firsts[node];
+      const operands = code.operands;
+      const firsts = code.firsts;
+      const names = code.names;
+      const texts = code.texts;
+      // eslint-disable-next-line unicorn/no-new-array
+      const entries = new Array<[string, Value]>(count);
+      for (let i = 0; i < count; i++) {
+        const fieldNode = operands[first + i];
+        const v = evalStoredPureConst(sc, operands[firsts[fieldNode]], depth + 1);
+        if (v === undefined) return undefined;
+        entries[i] = [texts[names[fieldNode]], v];
+      }
+      return createRecord(entries);
+    }
+    case CODE_KINDS.Apply: {
+      const id = code.names[node];
+      const name = code.texts[id];
+      const count = code.counts[node];
+      if (count === 2 && (name === "+" || name === "-")) {
+        if (getTlaDefinition(sc.natives.program, name) !== undefined) return undefined;
+        const first = code.firsts[node];
+        const left = evalStoredPureConst(sc, code.operands[first], depth + 1);
+        if (typeof left !== "number") return undefined;
+        const right = evalStoredPureConst(sc, code.operands[first + 1], depth + 1);
+        if (typeof right !== "number") return undefined;
+        const res = name === "+" ? left + right : left - right;
+        return (res | 0) === res ? res : undefined;
+      }
+      return undefined;
+    }
+    default:
+      return undefined;
+  }
+};
+
 const getStoredGlobal = (sc: StoredCompilerState, textId: number): Value => {
   const existing = sc.globalsById.get(textId);
   if (existing !== undefined || sc.globalsById.has(textId)) return existing!;
   const defIdx = sc.defIndexByTextId[textId];
+  const env = sc.natives.program.context.environment;
   if (defIdx >= 0) {
+    if (
+      sc.code.counts[sc.stored.definitionNodes[defIdx]] === 1 &&
+      (env.replacedDefinitions.size === 0 ||
+        !env.replacedDefinitions.has(resolveStoredKey(sc, textId)))
+    ) {
+      const fastVal = evalStoredPureConst(sc, sc.stored.bodyNodes[defIdx], 0);
+      if (fastVal !== undefined) {
+        sc.globalsById.set(textId, fastVal);
+        return fastVal;
+      }
+    }
     const def = sc.stored.definitions[defIdx];
     const value = getOperatorGlobalValue(sc.natives.program, def, () =>
       resolveStoredKey(sc, textId),
@@ -4949,6 +5091,18 @@ const getStoredGlobal = (sc: StoredCompilerState, textId: number): Value => {
     return value;
   }
   const key = resolveStoredKey(sc, textId);
+  if (env.substitutions.size === 0) {
+    const def = getTlaDefinition(sc.natives.program, key);
+    if (
+      def?.kind === "Operator" &&
+      def.params.length === 0 &&
+      def.body.kind === "Number" &&
+      (def.body.value | 0) === def.body.value
+    ) {
+      sc.globalsById.set(textId, def.body.value);
+      return def.body.value;
+    }
+  }
   const value = getGlobalValue(sc.natives.program, {
     kind: "Identifier",
     name: key,
@@ -8041,7 +8195,21 @@ const compileStoredExpression = (sc: StoredCompilerState, unit: Unit, node: numb
               };
             }
           }
+        } else if (defIdx < 0 && isStoredBaseNumber(sc, id)) {
+          return {
+            rep: "raw",
+            js: "",
+            sym: new SymConst("globalDef", resolveStoredKey(sc, id), 0),
+            symValue: getStoredGlobal(sc, id),
+          };
         }
+      } else if (isStoredBaseNumber(sc, id)) {
+        return {
+          rep: "raw",
+          js: "",
+          sym: new SymConst("globalDef", resolveStoredKey(sc, id), 0),
+          symValue: getStoredGlobal(sc, id),
+        };
       }
       return raw(unit, getStoredGlobal(sc, id));
     }
@@ -9201,6 +9369,37 @@ const hashStrMix = (s: string, h: number): number => {
   return h;
 };
 
+const ensureTextHash = (sc: StoredCompilerState, textId: number): void => {
+  const flags = sc.textFlags;
+  const f = flags[textId];
+  if ((f & 1) !== 0) return;
+  const s = sc.code.texts[textId];
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619);
+    h2 = Math.imul(h2 ^ (ch + i), 2246822519);
+  }
+  sc.textHash1[textId] = h1;
+  sc.textHash2[textId] = h2;
+  flags[textId] = f | 1 | (s.startsWith("Units") || s.includes("Base") ? 8 : 0);
+};
+
+const isStoredBaseNumber = (sc: StoredCompilerState, textId: number): boolean => {
+  const flags = sc.baseFlags;
+  const f = flags[textId];
+  if (f !== 0) return f === 2;
+  const rawName = sc.code.texts[textId];
+  let isBase = false;
+  if (rawName.includes("Base")) {
+    const def = getTlaDefinition(sc.natives.program, resolveStoredKey(sc, textId));
+    isBase = def?.kind === "Operator" && def.params.length === 0 && def.body.kind === "Number";
+  }
+  flags[textId] = isBase ? 2 : 1;
+  return isBase;
+};
+
 const computePureConstInfo = (
   sc: StoredCompilerState,
   refTree: number,
@@ -9217,6 +9416,9 @@ const computePureConstInfo = (
   const defIndexByTextId = sc.defIndexByTextId;
   const defNodes = sc.stored.definitionNodes;
   const bodyNodes = sc.stored.bodyNodes;
+  const textHash1 = sc.textHash1;
+  const textHash2 = sc.textHash2;
+  const textFlags = sc.textFlags;
   let ph1 = 0x811c9dc5;
   let ph2 = 0x9e3779b9;
   let ph3 = 0x85ebca6b;
@@ -9238,17 +9440,19 @@ const computePureConstInfo = (
     ph2 = Math.imul(ph2 ^ (pk * 37 + pc), 2246822519);
     ph3 = Math.imul(ph3 ^ (pureCount * 23 + pk), 3266489917);
     if (pk === CODE_KINDS.Units || pk === CODE_KINDS.Number || pk === CODE_KINDS.String) {
-      const pt = texts[pnameId];
-      ph1 = hashStrMix(pt, ph1 ^ (pk + 101));
-      ph2 = Math.imul(ph2 ^ pt.length ^ (pk << 11), 2246822519);
-      ph3 = hashStrMix(pt, ph3 ^ 0x5bd1e995);
+      if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+      const th1 = textHash1[pnameId];
+      const th2 = textHash2[pnameId];
+      ph1 = Math.imul(ph1 ^ th1 ^ (pk + 101), 16777619);
+      ph2 = Math.imul(ph2 ^ th2 ^ (pk << 11), 2246822519);
+      ph3 = Math.imul(ph3 ^ th1 ^ th2 ^ 0x5bd1e995, 3266489917);
     } else if (pk === CODE_KINDS.Tuple || pk === CODE_KINDS.Record) {
       const pf = firsts[pn];
       for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
     } else if (pk === CODE_KINDS.Field) {
-      const pt = texts[pnameId];
-      ph1 = hashStrMix(pt, ph1 ^ 59);
-      ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
+      if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+      ph1 = Math.imul(ph1 ^ textHash1[pnameId] ^ 59, 16777619);
+      ph2 = Math.imul(ph2 ^ textHash2[pnameId], 2246822519);
       const pf = firsts[pn];
       for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
     } else if (pk === CODE_KINDS.Identifier) {
@@ -9259,18 +9463,28 @@ const computePureConstInfo = (
           break;
         }
         const subBody = bodyNodes[subTree];
-        const subText = texts[pnameId];
-        if (kinds[subBody] === CODE_KINDS.Number && subText.includes("Base")) {
+        if (kinds[subBody] === CODE_KINDS.Number && texts[pnameId].includes("Base")) {
           hasBase = true;
-          ph1 = hashStrMix(subText, ph1 ^ 0x4f1bbcdc);
-          ph2 = Math.imul(ph2 ^ (subText.length + 313), 2246822519);
-          ph3 = hashStrMix(subText, ph3 ^ 0x7b4a9c13);
+          if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+          const th1 = textHash1[pnameId];
+          const th2 = textHash2[pnameId];
+          ph1 = Math.imul(ph1 ^ th1 ^ 0x4f1bbcdc, 16777619);
+          ph2 = Math.imul(ph2 ^ (th2 + 313), 2246822519);
+          ph3 = Math.imul(ph3 ^ th1 ^ th2 ^ 0x7b4a9c13, 3266489917);
         } else {
           pureConstStack[psp++] = subBody;
         }
       } else {
         const pt = texts[pnameId];
-        if (
+        if (isStoredBaseNumber(sc, pnameId)) {
+          hasBase = true;
+          if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+          const th1 = textHash1[pnameId];
+          const th2 = textHash2[pnameId];
+          ph1 = Math.imul(ph1 ^ th1 ^ 0x4f1bbcdc, 16777619);
+          ph2 = Math.imul(ph2 ^ (th2 + 313), 2246822519);
+          ph3 = Math.imul(ph3 ^ th1 ^ th2 ^ 0x7b4a9c13, 3266489917);
+        } else if (
           pt !== "TRUE" &&
           pt !== "FALSE" &&
           pt !== "Empty" &&
@@ -9280,9 +9494,11 @@ const computePureConstInfo = (
         ) {
           ok = false;
           break;
+        } else {
+          if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+          ph1 = Math.imul(ph1 ^ textHash1[pnameId] ^ 67, 16777619);
+          ph2 = Math.imul(ph2 ^ textHash2[pnameId], 2246822519);
         }
-        ph1 = hashStrMix(pt, ph1 ^ 67);
-        ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
       }
     } else if (pk === CODE_KINDS.Apply) {
       if (pnameId < defIndexByTextId.length && defIndexByTextId[pnameId] >= 0) {
@@ -9303,8 +9519,9 @@ const computePureConstInfo = (
         ok = false;
         break;
       }
-      ph1 = hashStrMix(pt, ph1 ^ 73);
-      ph2 = Math.imul(ph2 ^ pt.length, 2246822519);
+      if ((textFlags[pnameId] & 1) === 0) ensureTextHash(sc, pnameId);
+      ph1 = Math.imul(ph1 ^ textHash1[pnameId] ^ 73, 16777619);
+      ph2 = Math.imul(ph2 ^ textHash2[pnameId], 2246822519);
       const pf = firsts[pn];
       for (let pi = pc - 1; pi >= 0; pi--) pureConstStack[psp++] = operands[pf + pi];
     } else {
@@ -9340,6 +9557,9 @@ const computeStoredContentKey = (
   const defIndexByTextId = sc.defIndexByTextId;
   const defNodes = sc.stored.definitionNodes;
   const bodyNodes = sc.stored.bodyNodes;
+  const textHash1 = sc.textHash1;
+  const textHash2 = sc.textHash2;
+  const textFlags = sc.textFlags;
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
   let h3 = 0x85ebca6b;
@@ -9371,14 +9591,16 @@ const computeStoredContentKey = (
       if (refTree >= 0) {
         const refDefNode = defNodes[refTree];
         if (counts[refDefNode] === 1) {
-          const refText = texts[nameId];
-          const isPositionalConst = refText.startsWith("Units") || refText.includes("Base");
+          if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
+          const isPositionalConst = (textFlags[nameId] & 8) !== 0;
           const refBody = bodyNodes[refTree];
           const refKind = kinds[refBody];
-          if (refKind === CODE_KINDS.Number && refText.includes("Base")) {
-            h1 = hashStrMix(refText, h1 ^ 0x4f1bbcdc);
-            h2 = Math.imul(h2 ^ (refText.length + 313), 2246822519);
-            h3 = hashStrMix(refText, h3 ^ 0x7b4a9c13);
+          if (refKind === CODE_KINDS.Number && texts[nameId].includes("Base")) {
+            const th1 = textHash1[nameId];
+            const th2 = textHash2[nameId];
+            h1 = Math.imul(h1 ^ th1 ^ 0x4f1bbcdc, 16777619);
+            h2 = Math.imul(h2 ^ (th2 + 313), 2246822519);
+            h3 = Math.imul(h3 ^ th1 ^ th2 ^ 0x7b4a9c13, 3266489917);
             continue;
           }
           if (
@@ -9387,13 +9609,16 @@ const computeStoredContentKey = (
             refKind === CODE_KINDS.String
           ) {
             if (!isPositionalConst) {
-              h1 = hashStrMix(refText, h1 ^ 41);
-              h2 = Math.imul(h2 ^ refText.length, 2246822519);
+              h1 = Math.imul(h1 ^ textHash1[nameId] ^ 41, 16777619);
+              h2 = Math.imul(h2 ^ textHash2[nameId], 2246822519);
             }
-            const resolvedText = texts[names[refBody]];
-            h1 = hashStrMix(resolvedText, h1 ^ (refKind + 101));
-            h2 = Math.imul(h2 ^ resolvedText.length ^ (refKind << 11), 2246822519);
-            h3 = hashStrMix(resolvedText, h3 ^ 0x5bd1e995);
+            const resId = names[refBody];
+            if ((textFlags[resId] & 1) === 0) ensureTextHash(sc, resId);
+            const rh1 = textHash1[resId];
+            const rh2 = textHash2[resId];
+            h1 = Math.imul(h1 ^ rh1 ^ (refKind + 101), 16777619);
+            h2 = Math.imul(h2 ^ rh2 ^ (refKind << 11), 2246822519);
+            h3 = Math.imul(h3 ^ rh1 ^ rh2 ^ 0x5bd1e995, 3266489917);
             continue;
           }
           if (
@@ -9404,8 +9629,8 @@ const computeStoredContentKey = (
             const cachedPure = computePureConstInfo(sc, refTree);
             if (cachedPure !== null) {
               if (cachedPure[3]) {
-                h1 = hashStrMix(refText, h1 ^ 0x2c1b3c6d);
-                h2 = Math.imul(h2 ^ (refText.length + 521), 2246822519);
+                h1 = Math.imul(h1 ^ textHash1[nameId] ^ 0x2c1b3c6d, 16777619);
+                h2 = Math.imul(h2 ^ (textHash2[nameId] + 521), 2246822519);
               }
               h1 = Math.imul(h1 ^ cachedPure[0], 16777619);
               h2 = Math.imul(h2 ^ cachedPure[1], 2246822519);
@@ -9414,8 +9639,8 @@ const computeStoredContentKey = (
             }
             if (refKind === CODE_KINDS.Tuple) {
               if (!isPositionalConst) {
-                h1 = hashStrMix(refText, h1 ^ 43);
-                h2 = Math.imul(h2 ^ refText.length, 2246822519);
+                h1 = Math.imul(h1 ^ textHash1[nameId] ^ 43, 16777619);
+                h2 = Math.imul(h2 ^ textHash2[nameId], 2246822519);
               }
               const rFirst = firsts[refBody];
               const rCount = counts[refBody];
@@ -9430,15 +9655,19 @@ const computeStoredContentKey = (
           return undefined;
         }
       }
-      const text = texts[nameId];
-      h1 = hashStrMix(text, h1 ^ 31);
-      h2 = Math.imul(h2 ^ text.length, 2246822519);
-      h3 = hashStrMix(text, h3 ^ 0x27d4eb2d);
+      if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
+      const th1 = textHash1[nameId];
+      const th2 = textHash2[nameId];
+      h1 = Math.imul(h1 ^ th1 ^ 31, 16777619);
+      h2 = Math.imul(h2 ^ th2, 2246822519);
+      h3 = Math.imul(h3 ^ th1 ^ th2 ^ 0x27d4eb2d, 3266489917);
     } else if (nameId >= 0 && nameId < texts.length) {
-      const text = texts[nameId];
-      h1 = hashStrMix(text, h1 ^ 31);
-      h2 = Math.imul(h2 ^ text.length, 2246822519);
-      h3 = hashStrMix(text, h3 ^ 0x27d4eb2d);
+      if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
+      const th1 = textHash1[nameId];
+      const th2 = textHash2[nameId];
+      h1 = Math.imul(h1 ^ th1 ^ 31, 16777619);
+      h2 = Math.imul(h2 ^ th2, 2246822519);
+      h3 = Math.imul(h3 ^ th1 ^ th2 ^ 0x27d4eb2d, 3266489917);
     }
     if (count > 0) {
       const first = firsts[node];
@@ -9458,7 +9687,11 @@ interface MemCachedFragment {
   readonly isLoop: boolean | undefined;
   readonly run: DirectRun;
   readonly refs: readonly MemRefSlot[];
-  readonly inlinedDeps?: readonly { readonly key: string; readonly contentKey: string }[];
+  readonly inlinedDeps?: readonly {
+    readonly key: string;
+    readonly shortName?: string;
+    readonly contentKey: string;
+  }[];
 }
 
 const getMemoizedHelperContentKey = (
@@ -9859,8 +10092,31 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
             let depsMatch = true;
             const inlinedDeps = cachedContent.inlinedDeps;
             if (inlinedDeps !== undefined) {
+              const textIds = sc.code.textIds;
+              const defIndexByTextId = sc.defIndexByTextId;
+              const storedDefs = sc.stored.definitions;
+              const replaced = natives.program.context.environment.replacedDefinitions;
               for (let di = 0; di < inlinedDeps.length; di++) {
                 const dep = inlinedDeps[di];
+                const shortName = dep.shortName;
+                if (
+                  shortName !== undefined &&
+                  textIds !== undefined &&
+                  (replaced.size === 0 || !replaced.has(dep.key))
+                ) {
+                  const tid = textIds.get(shortName);
+                  const defIdx =
+                    tid !== undefined && tid < defIndexByTextId.length ? defIndexByTextId[tid] : -1;
+                  if (
+                    defIdx < 0 ||
+                    getMemoizedHelperContentKey(sc, dep.key, storedDefs[defIdx], defIdx) !==
+                      dep.contentKey
+                  ) {
+                    depsMatch = false;
+                    break;
+                  }
+                  continue;
+                }
                 const depDef = getTlaDefinition(natives.program, dep.key);
                 if (depDef?.kind !== "Operator") {
                   depsMatch = false;
@@ -10009,7 +10265,9 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
   if (memPrefixMap !== undefined || contentCacheKey !== undefined) {
     const encoded = encodeMemRefs(compiled.refs, natives, compiledRefOverrides);
     if (encoded !== undefined) {
-      let resolvedInlinedDeps: { readonly key: string; readonly contentKey: string }[] | undefined;
+      let resolvedInlinedDeps:
+        | { readonly key: string; readonly shortName?: string; readonly contentKey: string }[]
+        | undefined;
       let canSaveContent = contentCacheKey !== undefined && !compiledHasUnsymbolicBase;
       if (canSaveContent && compiledInlined > 0) {
         if (
@@ -10020,12 +10278,17 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
           canSaveContent = false;
         } else {
           const seenKeys = new Set<string>();
-          const deps: { readonly key: string; readonly contentKey: string }[] = [];
+          const deps: {
+            readonly key: string;
+            readonly shortName?: string;
+            readonly contentKey: string;
+          }[] = [];
+          const storedDefs = contentSc.stored.definitions;
           for (let di = 0; di < compiledInlinedDeps.length; di++) {
             const dep = compiledInlinedDeps[di];
             if (seenKeys.has(dep.key)) continue;
             seenKeys.add(dep.key);
-            const depDef = getTlaDefinition(natives.program, dep.key);
+            const depDef = storedDefs[dep.tree];
             if (depDef?.kind !== "Operator") {
               canSaveContent = false;
               break;
@@ -10035,7 +10298,11 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
               canSaveContent = false;
               break;
             }
-            deps.push({ key: dep.key, contentKey: depKeyHash });
+            deps.push({
+              key: dep.key,
+              shortName: dep.key.endsWith("@ProgramCode") ? dep.key.slice(0, -12) : undefined,
+              contentKey: depKeyHash,
+            });
           }
           if (canSaveContent) resolvedInlinedDeps = deps;
         }
