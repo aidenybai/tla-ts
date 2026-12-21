@@ -121,7 +121,7 @@ jobs:
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/build
-      - run: pnpm --filter @tla-ts/conformance conformance --reuse-expressions --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
+      - run: pnpm --filter @tla-ts/conformance conformance --reuse-workers --time-limit 300 --memory-limit 3072 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
         env:
           CONFORMANCE_FILTERS: ${{ needs.plan.outputs.conformance-filters }}
       - if: always()
