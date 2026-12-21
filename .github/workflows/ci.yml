@@ -49,34 +49,33 @@ jobs:
         run: node scripts/plan-ci.ts "$BASE"
 
   checks:
-    name: ${{ matrix.task }}
+    name: build, typecheck and lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - task: build
-            command: pnpm run publint
-          - task: check
-            command: pnpm run check
-          - task: typecheck
-            command: pnpm run typecheck:packages
-
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
       - uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
           cache: "pnpm"
-      - run: pnpm install --frozen-lockfile
-      - if: matrix.task != 'check'
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - id: build
         uses: ./.github/actions/build
         with:
-          save: ${{ matrix.task == 'build' }}
-      - run: ${{ matrix.command }}
+          save: "true"
+      - run: pnpm run publint
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm run typecheck:packages
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run check
 
   tests:
     name: ${{ matrix.task }}
