@@ -4495,38 +4495,49 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       definition.name,
     );
   };
-  const importNames = sourceFile.statements.flatMap((statement) => {
-    const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
-    const named = clause?.namedBindings;
-    return [
-      ...(clause?.name === undefined ? [] : [clause.name]),
-      ...(named !== undefined && isNamedImports(named)
-        ? named.elements.map((element) => element.name)
-        : []),
-    ].filter((name) => {
-      const symbol = getSymbol(name);
-      return (
-        symbol !== undefined &&
-        (symbol.flags & ts.SymbolFlags.Alias) !== 0 &&
-        isValueVariable(checker.getAliasedSymbol(symbol).valueDeclaration)
-      );
+  const previousStates = called.flatMap((definition) =>
+    PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "") && definition.node.parameters.length === 1
+      ? [{ definition, parameter: definition.node.parameters[0] }]
+      : [],
+  );
+  const getImportNames = () =>
+    sourceFile.statements.flatMap((statement) => {
+      const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
+      const named = clause?.namedBindings;
+      return [
+        ...(clause?.name === undefined ? [] : [clause.name]),
+        ...(named !== undefined && isNamedImports(named)
+          ? named.elements.map((element) => element.name)
+          : []),
+      ].flatMap((name) => {
+        const symbol = getSymbol(name);
+        return symbol !== undefined &&
+          (symbol.flags & ts.SymbolFlags.Alias) !== 0 &&
+          isValueVariable(checker.getAliasedSymbol(symbol).valueDeclaration)
+          ? [name.text]
+          : [];
+      });
     });
-  });
-  const unchangedNames = new Set([
-    ...helpers
-      .filter((declared) => isValueVariable(declared.declaration))
-      .map((declared) => declared.name),
-    ...importNames.map((name) => name.text),
-  ]);
-  const prevConstBindings = new Set<string>();
-  const addPreviousConstants = (definition: Exported, parameter: ts.ParameterDeclaration) => {
-    const type = getType(parameter);
-    const read =
-      type.flags & ts.TypeFlags.Any
-        ? (getReadProps(definition, parameter) ?? unchangedNames)
-        : type.getProperties().map((property) => property.name);
-    for (const name of read) if (unchangedNames.has(name)) prevConstBindings.add(name);
-  };
+  const unchangedNames = new Set(
+    previousStates.length === 0
+      ? []
+      : [
+          ...helpers
+            .filter((declared) => isValueVariable(declared.declaration))
+            .map((declared) => declared.name),
+          ...getImportNames(),
+        ],
+  );
+  const prevConstBindings = new Set(
+    previousStates
+      .flatMap((previous) => {
+        const type = getType(previous.parameter);
+        return type.flags & ts.TypeFlags.Any
+          ? [...(getReadProps(previous.definition, previous.parameter) ?? unchangedNames)]
+          : type.getProperties().map((property) => property.name);
+      })
+      .filter((name) => unchangedNames.has(name)),
+  );
   const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
@@ -4550,9 +4561,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         "Take the state before the step as one parameter",
         node.parameters[0],
       );
-    }
-    if (hasPreviousState && node.parameters.length === 1) {
-      addPreviousConstants(definition, node.parameters[0]);
     }
     const bounds = isQuantified
       ? declareParameters(definition).map(
