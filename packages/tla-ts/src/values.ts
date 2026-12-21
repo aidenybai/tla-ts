@@ -745,6 +745,32 @@ const compareFunctions = (
     if (isEquality) return 1;
     return leftText < rightText ? -1 : 1;
   }
+  if (
+    ((left.flags | right.flags) & VALUE_TEXT_UNITS) !== 0 &&
+    left.functionClass === "tuple" &&
+    right.functionClass === "tuple" &&
+    left.writtenKeys === undefined &&
+    right.writtenKeys === undefined
+  ) {
+    const leftIsText = (left.flags & VALUE_TEXT_UNITS) !== 0;
+    const leftLen = leftIsText
+      ? (left as TextUnits).length
+      : (left.flags & VALUE_PAGE) !== 0
+        ? (left as CanonicalPage).records.length
+        : left.domain.length;
+    const rightLen = !leftIsText
+      ? (right as TextUnits).length
+      : (right.flags & VALUE_PAGE) !== 0
+        ? (right as CanonicalPage).records.length
+        : right.domain.length;
+    if (
+      leftLen !== rightLen &&
+      leftLen <= MAXIMUM_ARRAY_LENGTH &&
+      rightLen <= MAXIMUM_ARRAY_LENGTH
+    ) {
+      return leftLen - rightLen;
+    }
+  }
   if ((sharedFlags & VALUE_PAGE) !== 0) {
     const leftPage = left as CanonicalPage;
     const rightPage = right as CanonicalPage;
@@ -2312,6 +2338,25 @@ export const isSameFingerprintValue = (left: Value, right: Value): boolean => {
     if ((sharedFlags & VALUE_TEXT_UNITS) !== 0) {
       return (leftFn as TextUnits).text === (rightFn as TextUnits).text;
     }
+    if (
+      ((leftFn.flags | rightFn.flags) & VALUE_TEXT_UNITS) !== 0 &&
+      leftFn.functionClass === "tuple" &&
+      rightFn.functionClass === "tuple"
+    ) {
+      const leftLen =
+        (leftFn.flags & VALUE_TEXT_UNITS) !== 0
+          ? (leftFn as TextUnits).length
+          : (leftFn.flags & VALUE_PAGE) !== 0
+            ? (leftFn as CanonicalPage).records.length
+            : leftFn.domain.length;
+      const rightLen =
+        (rightFn.flags & VALUE_TEXT_UNITS) !== 0
+          ? (rightFn as TextUnits).length
+          : (rightFn.flags & VALUE_PAGE) !== 0
+            ? (rightFn as CanonicalPage).records.length
+            : rightFn.domain.length;
+      if (leftLen !== rightLen) return false;
+    }
     if ((sharedFlags & VALUE_PAGE) !== 0) {
       const leftPage = leftFn as CanonicalPage;
       const rightPage = rightFn as CanonicalPage;
@@ -2655,6 +2700,25 @@ const createSameValueCheck = (isClassSensitive: boolean) => {
       const bothFlags = left.flags & right.flags;
       if ((bothFlags & VALUE_TEXT_UNITS) !== 0) {
         return (left as TextUnits).text === (right as TextUnits).text;
+      }
+      if (
+        ((left.flags | right.flags) & VALUE_TEXT_UNITS) !== 0 &&
+        left.functionClass === "tuple" &&
+        right.functionClass === "tuple"
+      ) {
+        const leftLen =
+          (left.flags & VALUE_TEXT_UNITS) !== 0
+            ? (left as TextUnits).length
+            : (left.flags & VALUE_PAGE) !== 0
+              ? (left as CanonicalPage).records.length
+              : left.domain.length;
+        const rightLen =
+          (right.flags & VALUE_TEXT_UNITS) !== 0
+            ? (right as TextUnits).length
+            : (right.flags & VALUE_PAGE) !== 0
+              ? (right as CanonicalPage).records.length
+              : right.domain.length;
+        if (leftLen !== rightLen) return false;
       }
       if (left.hash !== 0 && right.hash !== 0 && left.hash !== right.hash) return false;
       if (
@@ -8127,8 +8191,9 @@ const takeExcept = (value: Value, path: Value[], depth: number, newValue: Value)
 };
 
 const findExceptPosition = (finite: FunctionValue, key: Value) => {
-  if (typeof key === "string" && getShape(finite) > 0) {
-    return getFieldSlots(key)[finite.shape];
+  if (typeof key === "string") {
+    const shape = finite.shape > 0 ? finite.shape : getShape(finite);
+    if (shape > 0) return getFieldSlots(key)[shape];
   }
   const domain = finite.domain;
   if (
@@ -8233,6 +8298,25 @@ export const updateFunction = (
   depth: number,
   getNewValue: (previous: Value) => Value,
 ): Value => {
+  if (depth === path.length - 1) {
+    const key = path[depth];
+    if (typeof key !== "object") {
+      if (
+        typeof functionValue === "object" &&
+        functionValue.kind === "Function" &&
+        !(functionValue instanceof CanonicalPage)
+      ) {
+        const position = findExceptPosition(functionValue, key);
+        if (position === -1) return functionValue;
+        return setFunctionValue(
+          functionValue,
+          position,
+          getNewValue(functionValue.range[position]),
+        );
+      }
+      return updateFunctionAt(functionValue, path, depth, getNewValue, undefined);
+    }
+  }
   let isRecordKeyed = false;
   for (let index = depth; index < path.length && !isRecordKeyed; index++) {
     const segment = path[index];
@@ -8477,7 +8561,7 @@ const copyFunctionValue = (finite: FunctionValue, position: number, next: Value)
   if (finite.functionClass === "record" && isSortedRecord(finite)) {
     updated.flags |= VALUE_NORMALIZED;
   }
-  const shape = getShape(finite);
+  const shape = finite.shape > 0 ? finite.shape : getShape(finite);
   updated.shape = shape;
   const isInnerHashed = finite.hash !== 0 && finite.hash !== UNFINGERPRINTABLE_HASH;
   if (!isInnerHashed && finite.fingerprint === 0) return updated;

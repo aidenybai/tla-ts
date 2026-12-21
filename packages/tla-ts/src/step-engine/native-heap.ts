@@ -665,15 +665,19 @@ const getDomainKeyIndex = (domain: readonly Value[]): Map<string | number, numbe
   return map;
 };
 
-const envDomainIndexCache = new WeakMap<readonly Value[], Map<string, number>>();
+const envDomainIndexCache = new WeakMap<readonly Value[], Map<string, number> | null>();
 
-const getEnvDomainIndex = (domain: readonly Value[]): Map<string, number> => {
+const getEnvDomainIndex = (domain: readonly Value[]): Map<string, number> | null => {
   const cached = envDomainIndexCache.get(domain);
   if (cached !== undefined) return cached;
   const map = new Map<string, number>();
   for (let i = 0; i < domain.length; i++) {
-    const item = domain[i];
-    map.set(item instanceof TextUnits ? item.text : unitsToString(item), i);
+    const keyStr = unitsKeyToString(domain[i]);
+    if (keyStr === undefined) {
+      envDomainIndexCache.set(domain, null);
+      return null;
+    }
+    map.set(keyStr, i);
   }
   envDomainIndexCache.set(domain, map);
   return map;
@@ -708,16 +712,68 @@ const updatePropsWithBuckets = (row: ObjectRow): Value => {
   return props;
 };
 
+let cachedObjUpdateShape = -1;
+let cachedObjUpdateProto = -1;
+let cachedObjUpdateExt = -1;
+let cachedObjUpdateSlots = -1;
+let cachedObjUpdatePrivs = -1;
+let cachedObjUpdateClass = -1;
+let cachedObjUpdateKeys = -1;
+let cachedObjUpdateProps = -1;
+
+const mapKeysToTla = (keys: HeapKey[]): Value[] => {
+  const len = keys.length;
+  // eslint-disable-next-line unicorn/no-new-array
+  const out = new Array<Value>(len);
+  for (let i = 0; i < len; i++) out[i] = getKeyTla(keys[i]);
+  return out;
+};
+
 const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
-  const shape = base.writtenKeys === undefined ? getShape(base) : 0;
+  const shape = base.writtenKeys === undefined ? (base.shape > 0 ? base.shape : getShape(base)) : 0;
   if (shape > 0) {
-    const protoSlot = FIELDS.proto.slots[shape];
-    const extSlot = FIELDS.ext.slots[shape];
-    const slotsSlot = FIELDS.slots.slots[shape];
-    const privsSlot = FIELDS.privs.slots[shape];
-    const classSlot = FIELDS.class.slots[shape];
-    const keysSlot = FIELDS.keys.slots[shape];
-    const propsSlot = FIELDS.props.slots[shape];
+    let protoSlot: number;
+    let extSlot: number;
+    let slotsSlot: number;
+    let privsSlot: number;
+    let classSlot: number;
+    let keysSlot: number;
+    let propsSlot: number;
+    if (shape === cachedObjUpdateShape) {
+      protoSlot = cachedObjUpdateProto;
+      extSlot = cachedObjUpdateExt;
+      slotsSlot = cachedObjUpdateSlots;
+      privsSlot = cachedObjUpdatePrivs;
+      classSlot = cachedObjUpdateClass;
+      keysSlot = cachedObjUpdateKeys;
+      propsSlot = cachedObjUpdateProps;
+    } else {
+      protoSlot = FIELDS.proto.slots[shape];
+      extSlot = FIELDS.ext.slots[shape];
+      slotsSlot = FIELDS.slots.slots[shape];
+      privsSlot = FIELDS.privs.slots[shape];
+      classSlot = FIELDS.class.slots[shape];
+      keysSlot = FIELDS.keys.slots[shape];
+      propsSlot = FIELDS.props.slots[shape];
+      if (
+        protoSlot !== -1 &&
+        extSlot !== -1 &&
+        slotsSlot !== -1 &&
+        privsSlot !== -1 &&
+        classSlot !== -1 &&
+        keysSlot !== -1 &&
+        propsSlot !== -1
+      ) {
+        cachedObjUpdateShape = shape;
+        cachedObjUpdateProto = protoSlot;
+        cachedObjUpdateExt = extSlot;
+        cachedObjUpdateSlots = slotsSlot;
+        cachedObjUpdatePrivs = privsSlot;
+        cachedObjUpdateClass = classSlot;
+        cachedObjUpdateKeys = keysSlot;
+        cachedObjUpdateProps = propsSlot;
+      }
+    }
     if (
       protoSlot !== -1 &&
       extSlot !== -1 &&
@@ -730,7 +786,12 @@ const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
       const baseRange = base.range;
       let range: Value[] | undefined;
       const proto = row.proto;
-      if (proto !== fromTla(baseRange[protoSlot])) {
+      const baseProtoVal = baseRange[protoSlot];
+      if (
+        !(proto instanceof NObj && proto.tla === baseProtoVal) &&
+        !(proto === null && baseProtoVal === registers.constants.nullValue) &&
+        proto !== fromTla(baseProtoVal)
+      ) {
         range = baseRange.slice();
         range[protoSlot] = toTla(proto);
       }
@@ -756,7 +817,7 @@ const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
       const keys = row.keys;
       if (keys !== undefined && !isSameKeys(keys, getList(row.keysTla))) {
         range ??= baseRange.slice();
-        range[keysSlot] = createTuple(keys.map(getKeyTla));
+        range[keysSlot] = createTuple(mapKeysToTla(keys));
       }
       if (row.namedBucket !== undefined || row.buckets !== undefined) {
         const nextProps = updatePropsWithBuckets(row);
@@ -781,7 +842,7 @@ const updateObject = (row: ObjectRow, base: FunctionValue): Value => {
   if (row.objectClass !== getField(base, FIELDS.class)) set(["class"], row.objectClass);
   const keys = row.keys;
   if (keys !== undefined && !isSameKeys(keys, getList(row.keysTla))) {
-    set(["keys"], createTuple(keys.map(getKeyTla)));
+    set(["keys"], createTuple(mapKeysToTla(keys)));
   }
   if (row.namedBucket !== undefined || row.buckets !== undefined) {
     const nextProps = updatePropsWithBuckets(row);
@@ -829,7 +890,7 @@ const buildObject = (row: ObjectRow): Value => {
     toTla(row.proto),
     row.ext,
     props,
-    keys === undefined ? row.keysTla : createTuple(keys.map(getKeyTla)),
+    keys === undefined ? row.keysTla : createTuple(mapKeysToTla(keys)),
     row.objectClass,
     getSlotsTla(row.slots),
     row.privs,
@@ -1140,11 +1201,11 @@ const updateEnvironment = (row: EnvironmentRow, base: FunctionValue): Value => {
     const sourceRange = source.range;
     const added: [Value, Value][] = [];
     if (source.writtenKeys === undefined) {
-      const envIndex = sourceDomainLen >= 6 ? getEnvDomainIndex(source.domain) : undefined;
+      const envIndex = sourceDomainLen >= 6 ? getEnvDomainIndex(source.domain) : null;
       let nextRange: Value[] | undefined;
       forEachBinding(written, (binding, name) => {
         const value = bindingToTla(binding);
-        if (envIndex !== undefined) {
+        if (envIndex !== null) {
           const pos = envIndex.get(name);
           if (pos === undefined) {
             added.push([stringToUnits(name), value]);
@@ -1324,6 +1385,7 @@ class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
 
   constructor(heap: NativeHeap, id: number) {
     super();
+    const values = heap.getEnvironmentValues(id);
     const base = heap.environmentBase[id];
     const hasBindings = heap.hasBindings[id];
     const isUpdated = base !== undefined && hasBindingsField(base) === hasBindings;
@@ -1343,7 +1405,7 @@ class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
     this.environmentKind = getString(heap.kind[id]);
     this.outer = heap.outer[id];
     this.names = heap.environmentNames[id];
-    this.values = heap.getEnvironmentValues(id);
+    this.values = values;
     this.bindingsTla = heap.bindingsTla[id];
     this.bindings = heap.bindings[id];
     this.bindingReads = heap.bindingReads[id];
@@ -2317,7 +2379,7 @@ export class NativeHeap {
         bucket === NAMED &&
         !this.isRandomKeyed[id] &&
         (propsFn.domain.length <= 6 ||
-          (propsFn.domain.length <= 48 && propCache !== undefined && propCache.size >= 4) ||
+          (propsFn.domain.length <= 64 && propCache !== undefined && propCache.size >= 4) ||
           (propsFn.domain.length <= 256 && propCache !== undefined && propCache.size >= 8))
       ) {
         const complete = new Map<HeapKey, NDesc>();
@@ -2350,24 +2412,35 @@ export class NativeHeap {
       reads = new Map();
       this.reads[id] = reads;
     }
-    const constants = registers.constants;
-    const position =
-      typeof key === "string"
-        ? findUnitsPosition(
-            props,
-            key,
-            constants.makeTyped.shape,
-            constants.typedSlotType,
-            constants.typedSlotValue,
-          )
-        : Number.NaN;
-    const found = Number.isNaN(position)
-      ? lookup(props, keyToTla(key))
-      : position === -1
-        ? undefined
-        : propsFn !== undefined
-          ? propsFn.range[position]
-          : getFunction(props).range[position];
+    let found: Value | undefined;
+    const domainIdx =
+      propsFn !== undefined && propsFn.domain.length >= 16
+        ? getDomainKeyIndex(propsFn.domain)
+        : null;
+    if (domainIdx !== null && propsFn !== undefined) {
+      const lookupKey = typeof key === "string" ? key : key.id;
+      const pos = domainIdx.get(lookupKey);
+      found = pos === undefined ? undefined : propsFn.range[pos];
+    } else {
+      const constants = registers.constants;
+      const position =
+        typeof key === "string"
+          ? findUnitsPosition(
+              props,
+              key,
+              constants.makeTyped.shape,
+              constants.typedSlotType,
+              constants.typedSlotValue,
+            )
+          : Number.NaN;
+      found = Number.isNaN(position)
+        ? lookup(props, keyToTla(key))
+        : position === -1
+          ? undefined
+          : propsFn !== undefined
+            ? propsFn.range[position]
+            : getFunction(props).range[position];
+    }
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, bucket);
     const stored = descriptor ?? null;
@@ -2412,7 +2485,7 @@ export class NativeHeap {
       if (
         !this.isRandomKeyed[id] &&
         (propsFn.domain.length <= 6 ||
-          (propsFn.domain.length <= 48 && propCache !== undefined && propCache.size >= 4) ||
+          (propsFn.domain.length <= 64 && propCache !== undefined && propCache.size >= 4) ||
           (propsFn.domain.length <= 256 && propCache !== undefined && propCache.size >= 8))
       ) {
         const complete = new Map<HeapKey, NDesc>();
@@ -2434,24 +2507,35 @@ export class NativeHeap {
         }
       }
     }
-    const constants = registers.constants;
-    const position =
-      typeof key === "string"
-        ? findUnitsPosition(
-            props,
-            key,
-            constants.makeTyped.shape,
-            constants.typedSlotType,
-            constants.typedSlotValue,
-          )
-        : Number.NaN;
-    const found = Number.isNaN(position)
-      ? lookup(props, keyToTla(key))
-      : position === -1
-        ? undefined
-        : propsFn !== undefined
-          ? propsFn.range[position]
-          : getFunction(props).range[position];
+    let found: Value | undefined;
+    const domainIdx =
+      propsFn !== undefined && propsFn.domain.length >= 16
+        ? getDomainKeyIndex(propsFn.domain)
+        : null;
+    if (domainIdx !== null && propsFn !== undefined) {
+      const lookupKey = typeof key === "string" ? key : key.id;
+      const pos = domainIdx.get(lookupKey);
+      found = pos === undefined ? undefined : propsFn.range[pos];
+    } else {
+      const constants = registers.constants;
+      const position =
+        typeof key === "string"
+          ? findUnitsPosition(
+              props,
+              key,
+              constants.makeTyped.shape,
+              constants.typedSlotType,
+              constants.typedSlotValue,
+            )
+          : Number.NaN;
+      found = Number.isNaN(position)
+        ? lookup(props, keyToTla(key))
+        : position === -1
+          ? undefined
+          : propsFn !== undefined
+            ? propsFn.range[position]
+            : getFunction(props).range[position];
+    }
     const descriptor = found === undefined ? undefined : descriptorFromTla(found);
     if (descriptor === undefined && this.isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
     if (propsFn !== undefined) {
@@ -2495,10 +2579,7 @@ export class NativeHeap {
         if (written !== undefined) {
           if (written.size !== 0) {
             const descriptor = written.get(key);
-            if (descriptor !== undefined) {
-              if (this.resolvedObj !== undefined) this.resolvedObj = undefined;
-              return descriptor;
-            }
+            if (descriptor !== undefined) return descriptor;
           }
           if (isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
         } else {
@@ -2509,33 +2590,21 @@ export class NativeHeap {
             } else {
               const cached = namedCache.get(key);
               if (cached !== undefined) {
-                if (cached !== null) {
-                  if (this.resolvedObj !== undefined) this.resolvedObj = undefined;
-                  return cached;
-                }
+                if (cached !== null) return cached;
                 if (isRandomKeyed[id]) this.checkRandomKeys(id, key, NAMED);
               } else {
                 const descriptor = this.getOwnNamedMiss(id, key);
-                if (descriptor !== undefined) {
-                  if (this.resolvedObj !== undefined) this.resolvedObj = undefined;
-                  return descriptor;
-                }
+                if (descriptor !== undefined) return descriptor;
               }
             }
           } else {
             const descriptor = this.getOwnNamedMiss(id, key);
-            if (descriptor !== undefined) {
-              if (this.resolvedObj !== undefined) this.resolvedObj = undefined;
-              return descriptor;
-            }
+            if (descriptor !== undefined) return descriptor;
           }
         }
       } else {
         const descriptor = this.getOwnUnchecked(id, key);
-        if (descriptor !== undefined) {
-          if (this.resolvedObj !== undefined) this.resolvedObj = undefined;
-          return descriptor;
-        }
+        if (descriptor !== undefined) return descriptor;
       }
       const proto = protos[id];
       if (!(proto instanceof NObj)) {
@@ -3036,11 +3105,25 @@ export class NativeHeap {
     const mode = this.envLazyMode[id];
     if (mode === 0) return this.environmentValues[id];
     this.envLazyMode[id] = 0;
+    this.environmentSource[id] = undefined;
+    this.environmentPage[id] = undefined;
+    this.environmentBase[id] = undefined;
+    this.sharedBindings[id] = undefined;
+    this.bindingReads[id] = undefined;
+    this.completeBindings[id] = undefined;
+    this.hasBindings[id] = true;
+    this.isEnvironmentShared[id] = false;
+    const constants = registers.constants;
     let vals: Value[];
     if (mode === 3) {
+      const layout = constants.declarativeEnvironment;
+      this.environmentNames[id] = layout.names;
+      this.environmentShape[id] = layout.builtShape;
       vals = ["declarative", this.outer[id]];
     } else {
-      const constants = registers.constants;
+      const layout = constants.functionEnvironment;
+      this.environmentNames[id] = layout.names;
+      this.environmentShape[id] = layout.builtShape;
       const isStrict = mode === 1;
       const thisNative = this.envLazyThis[id];
       const thisTla = !isStrict
@@ -3134,12 +3217,19 @@ export class NativeHeap {
       }
       const read = reads.get(name);
       if (read !== undefined) return read ?? undefined;
-      const position = findUnitsPosition(source, name, 0);
-      const found = Number.isNaN(position)
-        ? lookup(source, stringToUnits(name))
-        : position === -1
-          ? undefined
-          : source.range[position];
+      const envIdx = len >= 16 ? getEnvDomainIndex(domain) : null;
+      let found: Value | undefined;
+      if (envIdx !== null) {
+        const pos = envIdx.get(name);
+        found = pos === undefined ? undefined : source.range[pos];
+      } else {
+        const position = findUnitsPosition(source, name, 0);
+        found = Number.isNaN(position)
+          ? lookup(source, stringToUnits(name))
+          : position === -1
+            ? undefined
+            : source.range[position];
+      }
       const binding = found === undefined ? undefined : bindingFromTla(found);
       reads.set(name, binding ?? null);
       return binding;
@@ -3182,7 +3272,9 @@ export class NativeHeap {
       if (envIsLexical[id] !== 0) {
         const store = bindingsArr[id];
         if (store !== undefined) {
-          const written = getBindingFromStore(store, name);
+          const written = Array.isArray(store)
+            ? store[hashBindingBucket(name)]?.get(name)
+            : store.get(name);
           if (written !== undefined) {
             this.resolvedEnvId = id;
             this.resolvedEnvKind = kinds[id]!;
@@ -3288,6 +3380,7 @@ export class NativeHeap {
 
   getEnvironmentField(id: number, name: string): Value {
     if (this.envValidEpoch[id] !== this.envEpoch) this.checkEnvironmentSlow(id);
+    if (this.envLazyMode[id] !== 0) this.getEnvironmentValues(id);
     const names = this.environmentNames[id];
     const len = names.length;
     for (let i = 0; i < len; i++) {
@@ -3323,7 +3416,8 @@ export class NativeHeap {
   setBinding(id: number, name: string, binding: NBinding) {
     this.checkEnvironment(id);
     let written = this.bindings[id];
-    const shared = this.sharedBindings[id];
+    const isLazy = this.envLazyMode[id] !== 0;
+    const shared = isLazy ? undefined : this.sharedBindings[id];
     if (written === undefined) {
       const source = this.bindingsTla[id];
       if (source !== 0 && !isFunctionValue(source)) {
@@ -3332,9 +3426,11 @@ export class NativeHeap {
       const map = new Map<string, NBinding>();
       map.set(name, binding);
       this.bindings[id] = map;
-      if (!this.hasBindings[id]) this.environmentShape[id] = undefined;
-      this.hasBindings[id] = true;
-      this.writeEnvironment(id);
+      if (!isLazy) {
+        if (!this.hasBindings[id]) this.environmentShape[id] = undefined;
+        this.hasBindings[id] = true;
+        this.writeEnvironment(id);
+      }
       return;
     }
     if (!Array.isArray(written)) {
@@ -3352,7 +3448,7 @@ export class NativeHeap {
       }
       if (!Array.isArray(written)) {
         written.set(name, binding);
-        this.writeEnvironment(id);
+        if (!isLazy) this.writeEnvironment(id);
         return;
       }
     }
@@ -3370,10 +3466,11 @@ export class NativeHeap {
       written[slot] = bucket;
     }
     bucket.set(name, binding);
-    this.writeEnvironment(id);
+    if (!isLazy) this.writeEnvironment(id);
   }
 
   writeEnvironment(id: number) {
+    if (this.envLazyMode[id] !== 0) return;
     this.checkEnvironment(id);
     this.environmentSource[id] = undefined;
     this.environmentPage[id] = undefined;
@@ -3386,26 +3483,16 @@ export class NativeHeap {
 
   allocFunctionEnvironment(
     outer: number,
-    layout: EnvironmentLayout,
+    _layout: EnvironmentLayout,
     isStrictThis: boolean,
     thisNative: NativeValue,
     func: NObj,
   ) {
     const id = ++this.environmentSize;
-    this.environmentSource[id] = undefined;
-    this.environmentPage[id] = undefined;
-    this.environmentBase[id] = undefined;
     this.kind[id] = "function";
     this.outer[id] = outer;
-    this.environmentNames[id] = layout.names;
-    this.environmentShape[id] = layout.builtShape;
     this.bindingsTla[id] = 0;
-    this.hasBindings[id] = true;
     this.bindings[id] = undefined;
-    this.sharedBindings[id] = undefined;
-    this.bindingReads[id] = undefined;
-    this.completeBindings[id] = undefined;
-    this.isEnvironmentShared[id] = false;
     this.isEnvironmentDirty[id] = true;
     if (id >= this.envValidEpoch.length) {
       this.ensureEnvEpochCapacity(id);
@@ -3421,22 +3508,12 @@ export class NativeHeap {
     return id;
   }
 
-  allocDeclarativeEnvironment(outer: number, layout: EnvironmentLayout) {
+  allocDeclarativeEnvironment(outer: number, _layout: EnvironmentLayout) {
     const id = ++this.environmentSize;
-    this.environmentSource[id] = undefined;
-    this.environmentPage[id] = undefined;
-    this.environmentBase[id] = undefined;
     this.kind[id] = "declarative";
     this.outer[id] = outer;
-    this.environmentNames[id] = layout.names;
-    this.environmentShape[id] = layout.builtShape;
     this.bindingsTla[id] = 0;
-    this.hasBindings[id] = true;
     this.bindings[id] = undefined;
-    this.sharedBindings[id] = undefined;
-    this.bindingReads[id] = undefined;
-    this.completeBindings[id] = undefined;
-    this.isEnvironmentShared[id] = false;
     this.isEnvironmentDirty[id] = true;
     if (id >= this.envValidEpoch.length) {
       this.ensureEnvEpochCapacity(id);
