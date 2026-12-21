@@ -268710,6 +268710,512 @@ const STUDIES_54: NpmStudy[] = [
   },
 ];
 
+const STUDIES_55: NpmStudy[] = [
+  {
+    name: "@arco-design/web-vue",
+    bundle: "browser",
+    version: "2.59.0",
+    slug: "arco-design-vue-korean-march-procession",
+    file: "packages/web-vue/components/locale/lang/ko-kr.ts",
+    line: 17,
+    project: "Arco Design Vue",
+    title: "Arco Design Vue translated March as a procession in Korean",
+    summary:
+      'The Korean locale\'s `ko.calendar.month.long.March` and `ko.datePicker.month.short.March` both returned `"행진"`. The third month is `"삼월"`.',
+    example:
+      "A student looking for the start of the spring term would find a procession between February and April. The [globalization guide](https://github.com/arco-design/arco-design-vue/blob/d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3/packages/arco-vue-docs/docs/i18n.en-US.md#L12-L49) lists Korean as supported. The [calendar locale interface](https://github.com/arco-design/arco-design-vue/blob/d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3/packages/web-vue/components/locale/interface.ts#L11-L39) defines both widths of each month, and the [year view](https://github.com/arco-design/arco-design-vue/blob/d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3/packages/web-vue/components/calendar/year.tsx#L125-L137) uses these keys as month headings. The National Institute of Korean Language defines [행진](https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=85800) as a march or procession and [삼월](https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=61884) as the third month of the year.",
+    cause:
+      'Both Korean entries use the movement sense of the English word "march". The [date picker shares the calendar\'s month table](https://github.com/arco-design/arco-design-vue/blob/d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3/packages/web-vue/components/locale/lang/ko-kr.ts#L105-L109). The patch changes the two March entries to 삼월, preserving the Hangul style of the other months.',
+    action: "marchHeading()",
+    observation: "result",
+    actual: "54665,51652",
+    expected: "49340,50900",
+    invariant: "monthNameMatches",
+    property:
+      "`marchHeading` reads the long calendar label, `marchPicker` reads the short date picker label and `aprilHeading` checks the next month as a control. `monthNameMatches` requires each public locale lookup to give the corresponding Korean month name. The model stores each label as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <marchHeading>\n/\\ tested = TRUE\n/\\ result = "54665,51652"\n/\\ expected = "49340,50900"',
+    states: 3,
+    model:
+      'import ko from "./module.js";\n\nconst units = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const marchHeading = () => {\n  tested = true;\n  result = units(ko.calendar.month.long.March);\n  expected = units("삼월");\n};\n\nexport const marchPicker = () => {\n  tested = true;\n  result = units(ko.datePicker.month.short.March);\n  expected = units("삼월");\n};\n\nexport const aprilHeading = () => {\n  tested = true;\n  result = units(ko.calendar.month.long.April);\n  expected = units("사월");\n};\n\nexport const monthNameMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/web-vue/components/locale/lang/ko-kr.ts b/packages/web-vue/components/locale/lang/ko-kr.ts\nindex 9b980f9..a5e5090 100644\n--- a/packages/web-vue/components/locale/lang/ko-kr.ts\n+++ b/packages/web-vue/components/locale/lang/ko-kr.ts\n@@ -14,7 +14,7 @@ const calendarLang: ArcoCalendarLang = {\n     long: {\n       January: '일월',\n       February: '이월',\n-      March: '행진',\n+      March: '삼월',\n       April: '사월',\n       May: '오월',\n       June: '유월',\n@@ -28,7 +28,7 @@ const calendarLang: ArcoCalendarLang = {\n     short: {\n       January: '일월',\n       February: '이월',\n-      March: '행진',\n+      March: '삼월',\n       April: '사월',\n       May: '오월',\n       June: '유월',\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-coincident-location-distance",
+    file: "src/globe.js",
+    line: 126,
+    project: "astronomia",
+    title: "The distance between observations at the same site was NaN",
+    summary:
+      "`Earth76.distance(new Coord(0.5, 1), new Coord(0.5, 1))` returned `NaN` instead of `0` kilometers.",
+    example:
+      "An observer recording a route can take two readings at the same site. The [surface distance method](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/globe.js#L105-L118) takes geographic coordinates and returns kilometers. Adding a stationary segment should leave the total unchanged. Instead the whole sum becomes `NaN`. The [library example](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/globe.test.js#L60-L75) uses the same Earth model for two different sites.",
+    cause:
+      "When latitude and longitude are unchanged, the squared sine term and the angular distance both vanish. Their ratio becomes 0 divided by 0, and the correction also divides by the squared sine term. The patch returns zero when that term is exactly zero, without imposing a minimum distance on nearby sites.",
+    action: "sameSite()",
+    observation: "result",
+    actual: "NaN",
+    expected: "0",
+    invariant: "surfaceDistance",
+    property:
+      "`sameSite` measures two separate coordinate objects for one site. `quarterEquator` measures a quarter of the equator using the [Earth76 radius](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/globe.js#L134-L135). `surfaceDistance` requires zero for the first and 10019 kilometers after rounding for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sameSite>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { Coord, Earth76 } from "./package/src/globe.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sameSite = () => {\n  tested = true;\n  result = String(Earth76.distance(new Coord(0.5, 1), new Coord(0.5, 1)));\n  expected = "0";\n};\n\nexport const quarterEquator = () => {\n  tested = true;\n  result = String(Math.round(Earth76.distance(new Coord(0, 0), new Coord(0, Math.PI / 2))));\n  expected = "10019";\n};\n\nexport const surfaceDistance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/globe.js b/src/globe.js\nindex b4fe7a3..1ec4981 100644\n--- a/src/globe.js\n+++ b/src/globe.js\n@@ -121,6 +121,7 @@ export class Ellipsoid {\n     const [s2g, c2g] = sincos2((c1.lat - c2.lat) / 2)\n     const [s2λ, c2λ] = sincos2((c1.lon - c2.lon) / 2)\n     const s = s2g * c2λ + c2f * s2λ\n+    if (s === 0) return 0\n     const c = c2g * c2λ + s2f * s2λ\n     const ω = Math.atan(Math.sqrt(s / c))\n     const r = Math.sqrt(s * c) / ω\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-decimal-degree-carry",
+    file: "src/sexagesimal.js",
+    line: 103,
+    project: "astronomia",
+    title: "Rounding a decimal angle left the degree count one short",
+    summary:
+      "`new Angle(false, 9, 59, 59).toDegString(2)` returned `9°1`. The rounded angle is 10.00°, so the whole degree count should be 10.",
+    example:
+      "A sky chart prints declinations to hundredths of a degree. At 9°59′59″, the distance to 10° is only 1/3600 of a degree. The [decimal degree formatter](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/sexagesimal.js#L95-L105) should print the same whole degree count as it does for exactly 10°. The [formatter tests](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/sexagesimal.test.js#L19-L40) show that the digits before the degree sign are the whole degrees. [PR 47](https://github.com/commenthol/astronomia/pull/47) fixed a related carry in minutes and seconds, leaving decimal degree formatting unchanged.",
+    cause:
+      "The formatter splits off the whole degrees before rounding. A fractional part that rounds to one gets printed after the degree sign. The patch adds that one to the whole degrees and clears the fraction, preserving the existing sign and zero formatting.",
+    action: "roundUp()",
+    observation: "result",
+    actual: "9",
+    expected: "10",
+    invariant: "tenDegrees",
+    property:
+      "`roundUp` and `wholeDegrees` read the digits before the degree sign in the formatted results for 9°59′59″ and 10°00′00″. `tenDegrees` requires both whole degree counts to be 10 without prescribing trailing zero formatting.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundUp>\n/\\ tested = TRUE\n/\\ result = "9"\n/\\ expected = "10"',
+    states: 2,
+    model:
+      'import { Angle } from "./package/src/sexagesimal.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundUp = () => {\n  tested = true;\n  result = new Angle(false, 9, 59, 59).toDegString(2).split("°")[0];\n  expected = "10";\n};\n\nexport const wholeDegrees = () => {\n  tested = true;\n  result = new Angle(false, 10, 0, 0).toDegString(2).split("°")[0];\n  expected = "10";\n};\n\nexport const tenDegrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/sexagesimal.js b/src/sexagesimal.js\nindex ee3e20d..5a46bdd 100644\n--- a/src/sexagesimal.js\n+++ b/src/sexagesimal.js\n@@ -100,7 +100,12 @@ export class Angle {\n   toDegString(precision) {\n     const degrees = this.deg()\n     let [i, s] = modf(Math.abs(degrees))\n-    s = round(s, precision).toString().replace(/^0\\./, '.')\n+    s = round(s, precision)\n+    if (s === 1) {\n+      i++\n+      s = 0\n+    }\n+    s = s.toString().replace(/^0\\./, '.')\n     const str = (degrees < 0 ? '-' : '') + (i + '°') + s\n     return str\n   }\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-linear-last-interval",
+    file: "src/interpolation.js",
+    line: 554,
+    project: "astronomia",
+    title: "Linear interpolation used the first interval's slope at the end of a table",
+    summary:
+      "`linear(2451547, 2451545, 2451547, [10, 12, 18])` returned `14` at the final Julian date, where the table gives `18`.",
+    example:
+      "Suppose a table lists angular offsets of 10, 12 and 18 arcminutes at consecutive Julian dates. [Linear interpolation](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/interpolation.js#L533-L541) should give 15 halfway between the last two observations and 18 at the last observation. The function gives 13 and 14. The [five-entry upstream example](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/interpolation.test.js#L210-L225) has the same slope in every interval, which hides the difference.",
+    cause:
+      "The function selects the correct pair of entries and starts from the left one. It then calculates the change from the first two entries of the entire table. The patch takes both terms of the difference from the selected pair.",
+    action: "lastSample()",
+    observation: "result",
+    actual: "14",
+    expected: "18",
+    invariant: "matchesTable",
+    property:
+      "`lastSample` asks for the value at the final Julian date. `firstInterval` asks for the midpoint of the first day. `matchesTable` requires 18 and 11 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastSample>\n/\\ tested = TRUE\n/\\ result = "14"\n/\\ expected = "18"',
+    states: 3,
+    model:
+      'import { linear } from "./package/src/interpolation.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastSample = () => {\n  tested = true;\n  result = String(linear(2451547, 2451545, 2451547, [10, 12, 18]));\n  expected = "18";\n};\n\nexport const firstInterval = () => {\n  tested = true;\n  result = String(linear(2451545.5, 2451545, 2451547, [10, 12, 18]));\n  expected = "11";\n};\n\nexport const matchesTable = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/interpolation.js b/src/interpolation.js\nindex c208735..359345c 100644\n--- a/src/interpolation.js\n+++ b/src/interpolation.js\n@@ -551,7 +551,7 @@ export function linear(x, x1, xN, y) {\n   }\n   const y2 = y.slice(nearestX, nearestX + 2)\n   const x01 = x1 + nearestX * interval\n-  return y2[0] + ((y[1] - y[0]) * (x - x01)) / interval\n+  return y2[0] + ((y2[1] - y2[0]) * (x - x01)) / interval\n }\n \n export default {\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-lunar-semidiameter-parallax",
+    file: "src/semidiameter.js",
+    line: 112,
+    project: "astronomia",
+    title: "Both lunar angular radius calculations threw a TypeError",
+    summary:
+      "`moonTopocentric2(0.00257, 0)` threw `TypeError: parallax.Horizontal is not a function`. At zero altitude, the formula gives `0.004520362552422959` radians.",
+    example:
+      "An observing chart needs the apparent radius of the Moon as it reaches the horizon. The [altitude method](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/semidiameter.js#L98-L112) takes the lunar distance in AU and altitude in radians. At zero altitude its sine correction vanishes, leaving the [standard angular radius divided by distance](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/semidiameter.js#L29-L42). Both this call and the [method using observer coordinates](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/semidiameter.js#L67-L95) throw before returning an angle.",
+    cause:
+      "Both methods call `parallax.Horizontal`. The parallax module exports `horizontal` with a lowercase h. The patch corrects both calls and leaves the two formulas intact.",
+    action: "atHorizon()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "0.004520362552422959",
+    invariant: "horizonRadius",
+    property:
+      "`atHorizon` records the angular radius at zero altitude or the exception name. `standardRadius` uses the public distance scaling method. `horizonRadius` requires both results to equal the same radius in radians.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <atHorizon>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "0.004520362552422959"',
+    states: 2,
+    model:
+      'import { Moon, semidiameter, moonTopocentric2 } from "./package/src/semidiameter.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const atHorizon = () => {\n  tested = true;\n  try {\n    result = String(moonTopocentric2(0.00257, 0));\n  } catch (error) {\n    result = error.name;\n  }\n  expected = "0.004520362552422959";\n};\n\nexport const standardRadius = () => {\n  tested = true;\n  result = String(semidiameter(Moon, 0.00257));\n  expected = "0.004520362552422959";\n};\n\nexport const horizonRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/semidiameter.js b/src/semidiameter.js\nindex b8cd49b..419c6b5 100644\n--- a/src/semidiameter.js\n+++ b/src/semidiameter.js\n@@ -84,7 +84,7 @@ export function saturnApparentPolar(Δ, B) {\n export function moonTopocentric(Δ, δ, H, ρsφʹ, ρcφʹ) {\n   // (Δ, δ, H, ρsφʹ, ρcφʹ float64)  float64\n   const k = 0.272481\n-  const sπ = Math.sin(parallax.Horizontal(Δ))\n+  const sπ = Math.sin(parallax.horizontal(Δ))\n   // q computed by (40.6, 40.7) p. 280, ch 40.0\n   const [sδ, cδ] = base.sincos(δ)\n   const [sH, cH] = base.sincos(H)\n@@ -109,7 +109,7 @@ export function moonTopocentric(Δ, δ, H, ρsφʹ, ρcφʹ) {\n  */\n export function moonTopocentric2(Δ, h) {\n   // (Δ, h float64)  float64\n-  return (Moon / Δ) * (1 + Math.sin(h) * Math.sin(parallax.Horizontal(Δ)))\n+  return (Moon / Δ) * (1 + Math.sin(h) * Math.sin(parallax.horizontal(Δ)))\n }\n \n /**\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-separation-across-zero",
+    file: "src/angle.js",
+    line: 43,
+    project: "astronomia",
+    title: "Nearby stars across zero right ascension appeared almost a full turn apart",
+    summary:
+      "`sep(new Coord(359.95 * Math.PI / 180, 0), new Coord(0.05 * Math.PI / 180, 0))` returned `6.281439977927591` radians, or 21,594 arcminutes rounded. The separation is 6 arcminutes.",
+    example:
+      "Two stars on the celestial equator lie 0.05° on either side of zero right ascension. A search for pairs within 10 arcminutes would miss them. The [angular separation API](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/angle.js#L25-L35) takes [coordinates in radians](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/angle.js#L10-L19). On the equator the shorter arc is exactly 0.1°. The documented instability near 180° separation does not apply to this pair.",
+    cause:
+      "The cosine test correctly selects the small separation formula. That formula subtracts the two right ascensions as linear positions, making a 0.1° gap look like 359.9°. The patch removes the nearest whole number of turns from the difference before applying the existing formula.",
+    action: "acrossZero()",
+    observation: "result",
+    actual: "21594",
+    expected: "6",
+    invariant: "sixArcminutes",
+    property:
+      "`acrossZero` measures the pair at 359.95° and 0.05°. `awayFromZero` measures a pair at 9.95° and 10.05°. `sixArcminutes` requires each separation to round to 6 arcminutes.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <acrossZero>\n/\\ tested = TRUE\n/\\ result = "21594"\n/\\ expected = "6"',
+    states: 2,
+    model:
+      'import { sep } from "./package/src/angle.js";\nimport { Coord } from "./package/src/base.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const acrossZero = () => {\n  tested = true;\n  result = String(Math.round(sep(new Coord(359.95 * Math.PI / 180, 0), new Coord(0.05 * Math.PI / 180, 0)) * 10800 / Math.PI));\n  expected = "6";\n};\n\nexport const awayFromZero = () => {\n  tested = true;\n  result = String(Math.round(sep(new Coord(9.95 * Math.PI / 180, 0), new Coord(10.05 * Math.PI / 180, 0)) * 10800 / Math.PI));\n  expected = "6";\n};\n\nexport const sixArcminutes = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/angle.js b/src/angle.js\nindex 5845a89..399c80a 100644\n--- a/src/angle.js\n+++ b/src/angle.js\n@@ -39,8 +39,10 @@ export function sep(c1, c2) {\n   if (cd < base.CosSmallAngle) {\n     return acos(cd)\n   } else {\n+    const diff = c2.ra - c1.ra\n+    const dra = diff - 2 * Math.PI * Math.round(diff / (2 * Math.PI))\n     const cosd = cos((c2.dec + c1.dec) / 2) // average dec of two bodies\n-    return hypot((c2.ra - c1.ra) * cosd, c2.dec - c1.dec) // (17.2) p. 109\n+    return hypot(dra * cosd, c2.dec - c1.dec) // (17.2) p. 109\n   }\n }\n \n",
+  },
+  {
+    name: "handsontable",
+    bundle: "browser",
+    version: "19.0.0",
+    slug: "handsontable-brazilian-less-than-or-equal",
+    file: "handsontable/src/i18n/languages/pt-BR.ts",
+    line: 83,
+    project: "Handsontable",
+    title: "The Brazilian Portuguese filter labeled less than or equal as greater than or equal",
+    summary:
+      "The default export from `handsontable/i18n/languages/pt-BR` returned `Maior ou igual a` for `Filters:conditions.lessThanOrEqualTo`. That is the label for `>=`. The label for `<=` is `Menor ou igual a`.",
+    example:
+      "To find products with at most four units left, a store selects `lte` with a limit of 4. The [filter menu contract](https://github.com/handsontable/handsontable/blob/6941cffd7848ac6d33d5e9583421e7cc49932e3c/docs/content/guides/columns/column-filter/column-filter.md#L662-L669) distinguishes this from `gte`. The [numeric tests](https://github.com/handsontable/handsontable/blob/6941cffd7848ac6d33d5e9583421e7cc49932e3c/handsontable/src/plugins/filters/__tests__/condition/lessThanOrEqual.unit.ts#L5-L24) include 3 and 4 and exclude 43. The [Brazilian Portuguese comparison table](https://support.microsoft.com/pt-br/excel/calculation-operators-and-precedence-in-excel) gives opposite meanings to the two labels. The [original translation discussion](https://github.com/handsontable/handsontable/issues/4736) covered the language as a whole.",
+    cause:
+      "The [lte registration](https://github.com/handsontable/handsontable/blob/6941cffd7848ac6d33d5e9583421e7cc49932e3c/handsontable/src/plugins/filters/condition/lessThanOrEqual.ts#L23-L37) uses the correct comparison and dictionary key. The Brazilian Portuguese dictionary repeats the greater-than-or-equal translation for that key. The patch changes only its first word from `Maior` to `Menor`.",
+    action: "upperLimit()",
+    observation: "result",
+    actual: "Maior ou igual a",
+    expected: "Menor ou igual a",
+    invariant: "matchesComparison",
+    property:
+      "`upperLimit` reads the label for at most and `lowerLimit` reads the label for at least from the exported dictionary. `matchesComparison` requires each to match its Portuguese comparison.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <upperLimit>\n/\\ tested = TRUE\n/\\ result = "Maior ou igual a"\n/\\ expected = "Menor ou igual a"',
+    states: 3,
+    model:
+      'import ptBR from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const upperLimit = () => {\n  tested = true;\n  result = ptBR["Filters:conditions.lessThanOrEqualTo"];\n  expected = "Menor ou igual a";\n};\n\nexport const lowerLimit = () => {\n  tested = true;\n  result = ptBR["Filters:conditions.greaterThanOrEqualTo"];\n  expected = "Maior ou igual a";\n};\n\nexport const matchesComparison = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/handsontable/src/i18n/languages/pt-BR.ts b/handsontable/src/i18n/languages/pt-BR.ts\nindex 8b4dfdc..97258e8 100644\n--- a/handsontable/src/i18n/languages/pt-BR.ts\n+++ b/handsontable/src/i18n/languages/pt-BR.ts\n@@ -80,7 +80,7 @@ const dictionary = {\n   [C.FILTERS_CONDITIONS_GREATER_THAN]: 'Maior que',\n   [C.FILTERS_CONDITIONS_GREATER_THAN_OR_EQUAL]: 'Maior ou igual a',\n   [C.FILTERS_CONDITIONS_LESS_THAN]: 'Menor que',\n-  [C.FILTERS_CONDITIONS_LESS_THAN_OR_EQUAL]: 'Maior ou igual a',\n+  [C.FILTERS_CONDITIONS_LESS_THAN_OR_EQUAL]: 'Menor ou igual a',\n   [C.FILTERS_CONDITIONS_BETWEEN]: 'Está entre',\n   [C.FILTERS_CONDITIONS_NOT_BETWEEN]: 'Não está entre',\n   [C.FILTERS_CONDITIONS_AFTER]: 'Depois',\n",
+  },
+  {
+    name: "igniteui-i18n-resources",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "igniteui-french-next-year-month",
+    file: "projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts",
+    line: 10,
+    project: "Ignite UI i18n",
+    title: "The French calendar called the next year a month",
+    summary:
+      "`CalendarResourceStringsFR.calendar_next_year` returned `Mois suivant`. The label for the next year should read `Année suivante`.",
+    example:
+      "For a booking in June 2026, moving a year reaches June 2027. Moving a month reaches July 2026. The [translated resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/README.md#L1-L46) should distinguish those choices, as the [English calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L3-L12) does. The [Académie française](https://dictionnaire-academie.fr/article/A9A1821) defines a calendar year as twelve months. Both French keys say next month. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested a translation for the next-year label. [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) brought the calendar translations into the shared package.",
+    cause:
+      "The French next-year entry duplicates the next-month entry. The patch changes just the year label to `Année suivante`, matching `Année précédente` for the previous year.",
+    action: "nextYear()",
+    observation: "result",
+    actual: "Mois suivant",
+    expected: "Année suivante",
+    invariant: "navigationUsesRequestedUnit",
+    property:
+      "The two actions read the public French calendar labels and store the requested unit as `year` or `month`. `navigationUsesRequestedUnit` checks the complete French label against the expected unit.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextYear>\n/\\ tested = TRUE\n/\\ result = "Mois suivant"\n/\\ expected = "year"',
+    states: 3,
+    model:
+      'import { CalendarResourceStringsFR } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nextYear = () => {\n  tested = true;\n  result = CalendarResourceStringsFR.calendar_next_year;\n  expected = "year";\n};\n\nexport const nextMonth = () => {\n  tested = true;\n  result = CalendarResourceStringsFR.calendar_next_month;\n  expected = "month";\n};\n\nexport const navigationUsesRequestedUnit = () => !tested || result === (expected === "year" ? "Année suivante" : "Mois suivant");\n',
+    patch:
+      "diff --git a/projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts b/projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts\nindex 264c2bb..6359cba 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts\n@@ -7,7 +7,7 @@ export const CalendarResourceStringsFR: ICalendarResourceStrings = {\n   calendar_previous_month: 'Mois précédent',\n   calendar_next_month: 'Mois suivant',\n   calendar_previous_year: 'Année précédente',\n-  calendar_next_year: 'Mois suivant',\n+  calendar_next_year: 'Année suivante',\n   calendar_previous_years: '{0} années précédentes',\n   calendar_next_years: '{0} années suivantes',\n   calendar_select_date: 'Sélectionner une date',\n",
+  },
+  {
+    name: "igniteui-i18n-resources",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "igniteui-italian-next-years-direction",
+    file: "projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts",
+    line: 12,
+    project: "Ignite UI i18n",
+    title: "The Italian calendar labeled the next group of years as previous",
+    summary:
+      "`CalendarResourceStringsIT.calendar_next_years` returned `Precedenti {0} anni`. The label for the following years should read `Successivi {0} anni`.",
+    example:
+      "When choosing a group of ten years, readers need to know whether the next group comes before or after the current one. The [translated resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/README.md#L1-L46) provide both labels. The [English calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L3-L12) assigns the same count placeholder to opposite directions. Both Italian templates say previous. [Treccani](https://www.treccani.it/vocabolario/successivo_%28Sinonimi-e-Contrari%29/) lists `precedente` and `successivo` as opposites in time. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested translations for these keys. [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) brought the calendar translations into the shared package.",
+    cause:
+      "The Italian next-years template uses the backward direction from the previous-years key. The patch replaces `Precedenti` with `Successivi` for the forward action and preserves the count placeholder.",
+    action: "nextYears()",
+    observation: "result",
+    actual: "Precedenti {0} anni",
+    expected: "Successivi {0} anni",
+    invariant: "yearGroupMatchesDirection",
+    property:
+      "The two actions read the public Italian calendar templates for the next and previous groups of years. `yearGroupMatchesDirection` checks both the direction word and the place reserved for the count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextYears>\n/\\ tested = TRUE\n/\\ result = "Precedenti {0} anni"\n/\\ expected = "Successivi {0} anni"',
+    states: 3,
+    model:
+      'import { CalendarResourceStringsIT } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nextYears = () => {\n  tested = true;\n  result = CalendarResourceStringsIT.calendar_next_years;\n  expected = "Successivi {0} anni";\n};\n\nexport const previousYears = () => {\n  tested = true;\n  result = CalendarResourceStringsIT.calendar_previous_years;\n  expected = "Precedenti {0} anni";\n};\n\nexport const yearGroupMatchesDirection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts b/projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts\nindex fdceefd..679e601 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts\n@@ -9,7 +9,7 @@ export const CalendarResourceStringsIT: ICalendarResourceStrings = {\n   calendar_previous_year: \"L'anno precedente\",\n   calendar_next_year: \"L'anno prossimo\",\n   calendar_previous_years: 'Precedenti {0} anni',\n-  calendar_next_years: 'Precedenti {0} anni',\n+  calendar_next_years: 'Successivi {0} anni',\n   calendar_select_date: 'Selezionare la data',\n   calendar_select_month: 'Selezionare il mese',\n   calendar_select_year: \"Selezionare l'anno\",\n",
+  },
+  {
+    name: "igniteui-i18n-resources",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "igniteui-romanian-pivot-minimum-maximum",
+    file: "projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts",
+    line: 167,
+    project: "Ignite UI i18n",
+    title: "Romanian pivot labels reversed minimum and maximum",
+    summary:
+      "`GridResourceStringsRO.grid_pivot_aggregate_min` returned `Maxim` and `GridResourceStringsRO.grid_pivot_aggregate_max` returned `Minim`. The correct labels are `Minim` and `Maxim`, respectively.",
+    example:
+      "For order sizes of 3 and 18, a report should label 3 as the minimum and 18 as the maximum. The [English pivot keys](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/grid-resources.ts#L160-L165) identify those operations. The [Romanian resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts#L167-L168) put the label for the largest value on the smallest and vice versa. The Romanian dictionary entries for [minim](https://dexonline.ro/definitie/minim) and [maxim](https://dexonline.ro/definitie/maxim) confirm which is which.",
+    cause:
+      "The two Romanian entries for pivot extrema have their strings swapped. The patch exchanges those two values and leaves the calculations and other labels alone.",
+    action: "minimum()",
+    observation: "result",
+    actual: "Maxim",
+    expected: "Minim",
+    invariant: "labelMatchesExtremum",
+    property:
+      "`minimum` and `maximum` read the two public Romanian pivot labels. `labelMatchesExtremum` requires each one to name the operation requested.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <minimum>\n/\\ tested = TRUE\n/\\ result = "Maxim"\n/\\ expected = "Minim"',
+    states: 3,
+    model:
+      'import { GridResourceStringsRO } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const minimum = () => {\n  tested = true;\n  result = GridResourceStringsRO.grid_pivot_aggregate_min;\n  expected = "Minim";\n};\n\nexport const maximum = () => {\n  tested = true;\n  result = GridResourceStringsRO.grid_pivot_aggregate_max;\n  expected = "Maxim";\n};\n\nexport const labelMatchesExtremum = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts b/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\nindex 69a985a..1faa764 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\n@@ -164,8 +164,8 @@ export const GridResourceStringsRO: IGridResourceStrings = extendResources(\n     grid_actions_jumpDown_label: 'Sari jos',\n     grid_pivot_date_dimension_total: 'Toate Perioadele',\n     grid_pivot_aggregate_count: 'Numără',\n-    grid_pivot_aggregate_min: 'Maxim',\n-    grid_pivot_aggregate_max: 'Minim',\n+    grid_pivot_aggregate_min: 'Minim',\n+    grid_pivot_aggregate_max: 'Maxim',\n     grid_pivot_aggregate_sum: 'Sumă',\n     grid_pivot_aggregate_avg: 'Toate Perioadele',\n     grid_pivot_aggregate_date_latest: 'Ultima dată',\n",
+  },
+  {
+    name: "igniteui-i18n-resources",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "igniteui-romanian-range-start-end",
+    file: "projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts",
+    line: 18,
+    project: "Ignite UI i18n",
+    title: "The Romanian calendar labeled both ends of a range as the end",
+    summary:
+      "`CalendarResourceStringsRO.calendar_range_label_start` returned `Sfârșit` (end). The start label should be `Început`.",
+    example:
+      "For a stay from May 3 to May 8, the short label on May 3 should identify the start. The [calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L16-L20) provides separate start and end labels. The [Romanian resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts#L16-L19) use the same word for both. The Romanian dictionary distinguishes [început](https://dexonline.ro/definitie/%C3%AEnceput), the starting point, from [sfârșit](https://dexonline.ro/definitie/sf%C3%A2r%C8%99it), the end. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested translations of the range labels and [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) added the shared calendar resources.",
+    cause:
+      "The Romanian short label for the start duplicates the end label, even though the longer description correctly reads `Începutul intervalului`. The patch changes only the short start label to `Început`.",
+    action: "rangeStart()",
+    observation: "result",
+    actual: "83.102.226.114.537.105.116",
+    expected: "206.110.99.101.112.117.116",
+    invariant: "labelMatchesEndpoint",
+    property:
+      "`rangeStart` and `rangeEnd` read the public Romanian labels for both endpoints. The model records each complete string as decimal UTF-16 code units separated by dots to preserve the accents in an ASCII trace. `labelMatchesEndpoint` compares those units with the expected word.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rangeStart>\n/\\ tested = TRUE\n/\\ result = "83.102.226.114.537.105.116"\n/\\ expected = "206.110.99.101.112.117.116"',
+    states: 3,
+    model:
+      'import { CalendarResourceStringsRO } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction units(text: string) {\n  let value = "";\n  for (let i = 0; i < text.length; ++i) {\n    value += (i === 0 ? "" : ".") + String(text.charCodeAt(i));\n  }\n  return value;\n}\n\nexport const rangeStart = () => {\n  tested = true;\n  result = units(CalendarResourceStringsRO.calendar_range_label_start);\n  expected = units("Început");\n};\n\nexport const rangeEnd = () => {\n  tested = true;\n  result = units(CalendarResourceStringsRO.calendar_range_label_end);\n  expected = units("Sfârșit");\n};\n\nexport const labelMatchesEndpoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts b/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts\nindex 359ebae..8f811f2 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts\n@@ -15,7 +15,7 @@ export const CalendarResourceStringsRO: ICalendarResourceStrings = {\n   calendar_select_year: 'Selectați Anul',\n   calendar_range_start: 'Începutul intervalului',\n   calendar_range_end: 'Sfârșitul intervalului',\n-  calendar_range_label_start: 'Sfârșit',\n+  calendar_range_label_start: 'Început',\n   calendar_range_label_end: 'Sfârșit',\n   calendar_range_placeholder: 'Selectați intervalul',\n   calendar_selected_month_is: 'Luna selectată este ',\n",
+  },
+  {
+    name: "lunar-typescript",
+    bundle: "browser",
+    version: "1.8.8",
+    slug: "lunar-typescript-national-day-separated-workday",
+    file: "src/lib/HolidayUtil.ts",
+    line: 90,
+    project: "lunar-typescript",
+    title: "The National Day schedule dropped a September makeup workday",
+    summary:
+      "`HolidayUtil.getHolidaysByTarget('2026-10-01').length` returned `8`. The nine scheduled dates include a makeup workday on September 20.",
+    example:
+      "A staffing calendar needs both makeup workdays. The [State Council schedule](https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html) assigns September 20 and October 10 to the October 1–7 break. The [package test](https://github.com/6tail/lunar-typescript/blob/8eb4c1b660cbf1c1b16013a01cc8cacd922996c8/src/test/HolidayTest.ts#L64-L71) expects a target lookup to include associated days even across a year boundary. Here `HolidayUtil.getHoliday('2026-09-20')?.getTarget()` gives `'2026-10-01'`, yet the reverse lookup starts on October 1.",
+    cause:
+      "The reverse lookup walks backward from the last matching record until the target changes. The Mid-Autumn Festival separates September 20 from the October records, so the walk stops early. The patch checks the target field of every 18-character record in storage order and uses the existing forward decoder.",
+    action: "nationalDay()",
+    observation: "result",
+    actual: "8",
+    expected: "9",
+    invariant: "completeSchedule",
+    property:
+      "nationalDay counts dates attached to October 1, 2026. newYear counts the three dates attached to January 1, 2024 in the upstream test. completeSchedule requires each count to match its schedule.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nationalDay>\n/\\ tested = TRUE\n/\\ result = "8"\n/\\ expected = "9"',
+    states: 3,
+    model:
+      'import { HolidayUtil } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nationalDay = () => {\n  tested = true;\n  result = String(HolidayUtil.getHolidaysByTarget(\'2026-10-01\').length);\n  expected = "9";\n};\n\nexport const newYear = () => {\n  tested = true;\n  result = String(HolidayUtil.getHolidaysByTarget(\'2024-01-01\').length);\n  expected = "3";\n};\n\nexport const completeSchedule = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lib/HolidayUtil.ts b/src/lib/HolidayUtil.ts\nindex 244cae9..f9e1e06 100644\n--- a/src/lib/HolidayUtil.ts\n+++ b/src/lib/HolidayUtil.ts\n@@ -29,26 +29,6 @@ export class HolidayUtil {\n         return right;\n     }\n \n-    private static _findBackward(key: string): string | null {\n-        const start = HolidayUtil._DATA_IN_USE.lastIndexOf(key);\n-        if (start < 0) {\n-            return null;\n-        }\n-        const keySize = key.length;\n-        let left = HolidayUtil._DATA_IN_USE.substring(0, start + keySize);\n-        let size = left.length;\n-        const n = size % HolidayUtil._SIZE;\n-        if (n > 0) {\n-            left = left.substring(0, size - n);\n-        }\n-        size = left.length;\n-        while ((size - keySize !== left.lastIndexOf(key)) && size >= HolidayUtil._SIZE) {\n-            left = left.substring(0, size - HolidayUtil._SIZE);\n-            size = left.length;\n-        }\n-        return left;\n-    }\n-\n     private static _buildHolidayForward(s: string): Holiday {\n         const day = s.substring(0, 8);\n         const name = HolidayUtil._NAMES_IN_USE[s.charCodeAt(8) - HolidayUtil._ZERO];\n@@ -57,15 +37,6 @@ export class HolidayUtil {\n         return new Holiday(day, name, work, target);\n     }\n \n-    private static _buildHolidayBackward(s: string): Holiday {\n-        const size = s.length;\n-        const day = s.substring(size - 18, size - 10);\n-        const name = HolidayUtil._NAMES_IN_USE[s.charCodeAt(size - 10) - HolidayUtil._ZERO];\n-        const work = s.charCodeAt(size - 9) === HolidayUtil._ZERO;\n-        const target = s.substring(size - 8);\n-        return new Holiday(day, name, work, target);\n-    }\n-\n     private static _findHolidaysForward(key: string): Holiday[] {\n         const l: Holiday[] = [];\n         let s = HolidayUtil._findForward(key);\n@@ -79,20 +50,16 @@ export class HolidayUtil {\n         return l;\n     }\n \n-    private static _findHolidaysBackward(key: string): Holiday[] {\n+    private static _findByTarget(key: string): Holiday[] {\n         const l: Holiday[] = [];\n-        let s = HolidayUtil._findBackward(key);\n-        if (null == s) {\n-            return l;\n-        }\n-        let size = s.length;\n-        const keySize = key.length;\n-        while (size - keySize === s.lastIndexOf(key)) {\n-            l.push(HolidayUtil._buildHolidayBackward(s));\n-            s = s.substring(0, size - HolidayUtil._SIZE);\n-            size = s.length;\n+        const data = HolidayUtil._DATA_IN_USE;\n+        const size = HolidayUtil._SIZE;\n+        const target = size - 8;\n+        for (let i = target; i < data.length; i += size) {\n+            if (data.startsWith(key, i)) {\n+                l.push(HolidayUtil._buildHolidayForward(data.substring(i - target, i + 8)));\n+            }\n         }\n-        l.reverse();\n         return l;\n     }\n \n@@ -110,9 +77,9 @@ export class HolidayUtil {\n \n     static getHolidaysByTarget(yearOrYmd: number|string, month: number = 0): Holiday[] {\n         if (month == 0) {\n-            return HolidayUtil._findHolidaysBackward((yearOrYmd + '').replace(/-/g, ''));\n+            return HolidayUtil._findByTarget((yearOrYmd + '').replace(/-/g, ''));\n         }\n-        return HolidayUtil._findHolidaysBackward(yearOrYmd + HolidayUtil._padding(month));\n+        return HolidayUtil._findByTarget(yearOrYmd + HolidayUtil._padding(month));\n     }\n \n     private static _fixNames(names: string[]) {\n",
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-danish-duration-seconds",
+    file: "src/da.json",
+    line: 5177,
+    project: "Syncfusion EJ2 Locale",
+    title: "The Danish duration template lost the number of seconds",
+    summary: '`da.aiassistview["unit.seconds"]` returned `"{værdi} s"` instead of `"{value} s"`.',
+    example:
+      'The [unit format contract](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/format.ts#L91-L100) names the numeric argument `value`. For [a duration of 4,160 ms](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/format.ts#L192-L211), the [message formatter](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/i18n.ts#L137-L144) leaves the unknown `{værdi}` in place. The expected text is "4,16 s" with the [Danish symbol for seconds](https://www.retsinformation.dk/api/pdf/222733#page=5). For the [da locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L13), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the text that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.',
+    cause:
+      "The Danish translation changes the argument name inside the braces. The patch restores `{value}` while preserving the space and unit symbol.",
+    action: "seconds()",
+    observation: "result",
+    actual: "123,118,230,114,100,105,125,32,115",
+    expected: "123,118,97,108,117,101,125,32,115",
+    invariant: "durationCarriesValue",
+    property:
+      "`seconds` and `milliseconds` read the public Danish templates. `durationCarriesValue` requires each to keep the named numeric argument followed by its unit. The model saves the full strings as comma-separated UTF-16 code units so that the trace is readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <seconds>\n/\\ tested = TRUE\n/\\ result = "123,118,230,114,100,105,125,32,115"\n/\\ expected = "123,118,97,108,117,101,125,32,115"',
+    states: 3,
+    model:
+      'import { da } from "./module.js";\n\nconst units = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const seconds = () => {\n  tested = true;\n  result = units(da.aiassistview["unit.seconds"]);\n  expected = units("{value} s");\n};\n\nexport const milliseconds = () => {\n  tested = true;\n  result = units(da.aiassistview["unit.milliseconds"]);\n  expected = units("{value} ms");\n};\n\nexport const durationCarriesValue = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/da.json b/src/da.json\nindex 883dd4c..5b75cce 100644\n--- a/src/da.json\n+++ b/src/da.json\n@@ -5174,7 +5174,7 @@\n       "unit.thousands": "{værdi}k",\n       "unit.millions": "{value}M",\n       "unit.milliseconds": "{value} ms",\n-      "unit.seconds": "{værdi} s",\n+      "unit.seconds": "{value} s",\n       "unit.cost": "{valuta}{værdi}",\n       "context.conversationTokens": "Samtale tokens",\n       "context.conversationCost": "Samtale omkostninger",\n',
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-french-comment-minutes",
+    file: "src/fr.json",
+    line: 6255,
+    project: "Syncfusion EJ2 Locale",
+    title: "The French comment timestamp labeled minutes as months",
+    summary:
+      '`fr["richtexteditor-ui"].commentMinutesAgo` returned `"il y a {0} mois"` instead of `"il y a {0} min"`.',
+    example:
+      'The [comment timestamp formatter](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/richtexteditorui/src/extensions/comments/ui/comment-card.ts#L81-L91) fills this template with elapsed minutes. With 5 it says "il y a 5 mois," five months ago. The Académie française defines [mois](https://www.dictionnaire-academie.fr/article/A9M2508) as a calendar month and gives [min](https://dictionnaire-academie.fr/article/A9M2283-A) as the symbol for a minute. For the [fr locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L21), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the text that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.',
+    cause:
+      'The French minutes template specifies months. Replacing "mois" with "min" preserves the numeric placeholder and nonbreaking space and works for both one and several minutes.',
+    action: "minutesAgo()",
+    observation: "result",
+    actual: "105,108,32,121,32,97,32,123,48,125,160,109,111,105,115",
+    expected: "105,108,32,121,32,97,32,123,48,125,160,109,105,110",
+    invariant: "timeUnitMatches",
+    property:
+      "`minutesAgo` and `hoursAgo` read the two French templates from the public JSON export. `timeUnitMatches` requires the minute symbol in the first and the existing hours label in the second. The model saves the full strings as comma-separated UTF-16 code units so that the trace is readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <minutesAgo>\n/\\ tested = TRUE\n/\\ result = "105,108,32,121,32,97,32,123,48,125,160,109,111,105,115"\n/\\ expected = "105,108,32,121,32,97,32,123,48,125,160,109,105,110"',
+    states: 3,
+    model:
+      'import { fr } from "./module.js";\n\nconst units = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const minutesAgo = () => {\n  tested = true;\n  result = units(fr["richtexteditor-ui"].commentMinutesAgo);\n  expected = units("il y a {0} min");\n};\n\nexport const hoursAgo = () => {\n  tested = true;\n  result = units(fr["richtexteditor-ui"].commentHoursAgo);\n  expected = units("il y a {0} heures");\n};\n\nexport const timeUnitMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/fr.json b/src/fr.json\nindex 2abba4d..f188608 100644\n--- a/src/fr.json\n+++ b/src/fr.json\n@@ -6252,7 +6252,7 @@\n       "commentNoComments": "Pas de commentaires",\n       "commentLoadError": "Les commentaires n\'ont pas pu être chargés.",\n       "commentJustNow": "Juste maintenant",\n-      "commentMinutesAgo": "il y a {0} mois",\n+      "commentMinutesAgo": "il y a {0} min",\n       "commentHoursAgo": "il y a {0} heures",\n       "commentDaysAgo": "il y a {0} jours",\n       "commentResolvedLabel": "Résolu",\n',
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-korean-monthly-frequency",
+    file: "src/ko.json",
+    line: 1704,
+    project: "Syncfusion EJ2 Locale",
+    title: "The Korean monthly repeat option named a publication",
+    summary: '`ko.recurrenceeditor.monthly` returned `"월간 간행물"` instead of `"매월"`.',
+    example:
+      "A team meeting repeats once a month. Syncfusion lists [monthly among the recurrence frequencies](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/schedule/src/recurrence-editor/recurrence-editor.ts#L143-L149) and [looks up each frequency by name](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/schedule/src/recurrence-editor/recurrence-editor.ts#L763-L772). The National Institute of Korean Language defines [간행물](https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=15127) as a publication and [매월](https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=55711) as every month, with a recurring meeting as an example. For the [ko locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L30), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the text that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.",
+    cause:
+      'The Korean entry translates "monthly" as the noun "monthly publication." The patch gives the repeat interval as "매월" alongside "매년" for yearly.',
+    action: "monthlyRepeat()",
+    observation: "result",
+    actual: "50900,44036,32,44036,54665,47932",
+    expected: "47588,50900",
+    invariant: "frequencyMatches",
+    property:
+      '`monthlyRepeat` and `yearlyRepeat` read the public Korean frequency labels. `frequencyMatches` checks them against "매월" and "매년" respectively. The model saves the full strings as comma-separated UTF-16 code units so that the trace is readable in ASCII.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monthlyRepeat>\n/\\ tested = TRUE\n/\\ result = "50900,44036,32,44036,54665,47932"\n/\\ expected = "47588,50900"',
+    states: 3,
+    model:
+      'import { ko } from "./module.js";\n\nconst units = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monthlyRepeat = () => {\n  tested = true;\n  result = units(ko.recurrenceeditor.monthly);\n  expected = units("매월");\n};\n\nexport const yearlyRepeat = () => {\n  tested = true;\n  result = units(ko.recurrenceeditor.yearly);\n  expected = units("매년");\n};\n\nexport const frequencyMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/ko.json b/src/ko.json\nindex 6f4d3de..f50761c 100644\n--- a/src/ko.json\n+++ b/src/ko.json\n@@ -1701,7 +1701,7 @@\n       "none": "없음",\n       "daily": "매일",\n       "weekly": "주간",\n-      "monthly": "월간 간행물",\n+      "monthly": "매월",\n       "month": "달",\n       "yearly": "매년",\n       "never": "안함",\n',
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-norwegian-second-weekday",
+    file: "src/nb.json",
+    line: 1368,
+    project: "Syncfusion EJ2 Locale",
+    title: "The Norwegian recurrence editor labeled the second position with a unit of time",
+    summary: '`nb.recurrenceeditor.second` returned `"Sekund"` instead of `"Andre"`.',
+    example:
+      "For a meeting on the second Tuesday of every month, the [recurrence editor](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/schedule/src/recurrence-editor/recurrence-editor.ts#L773-L788) requests `second` for position 2. Bokmålsordboka gives [andre](https://ordbokene.no/eng/bm/107465) for the ordinal. [Sekund](https://ordbokene.no/nob/bm/sekund) can mean one sixtieth of a minute. For the [nb locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L32), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the text that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.",
+    cause:
+      'The Bokmål table uses the time sense of the English word "second" in a list of ordinals. The patch changes only that position to "Andre" and leaves the spreadsheet time unit "sekund" intact.',
+    action: "secondWeekday()",
+    observation: "result",
+    actual: "Sekund",
+    expected: "Andre",
+    invariant: "weekdayPositionMatches",
+    property:
+      '`secondWeekday` and `thirdWeekday` read the two position labels from the public JSON export. `weekdayPositionMatches` requires "Andre" and "Tredje" respectively.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <secondWeekday>\n/\\ tested = TRUE\n/\\ result = "Sekund"\n/\\ expected = "Andre"',
+    states: 3,
+    model:
+      'import { nb } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const secondWeekday = () => {\n  tested = true;\n  result = nb.recurrenceeditor.second;\n  expected = "Andre";\n};\n\nexport const thirdWeekday = () => {\n  tested = true;\n  result = nb.recurrenceeditor.third;\n  expected = "Tredje";\n};\n\nexport const weekdayPositionMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/nb.json b/src/nb.json\nindex c29c388..b17f811 100644\n--- a/src/nb.json\n+++ b/src/nb.json\n@@ -1365,7 +1365,7 @@\n       "until": "Før",\n       "count": "Telle",\n       "first": "Først",\n-      "second": "Sekund",\n+      "second": "Andre",\n       "third": "Tredje",\n       "fourth": "Fjerde",\n       "last": "Siste",\n',
+  },
+  {
+    name: "@visactor/vscale",
+    dependencies: ["@visactor/vutils@1.0.29"],
+    bundle: "browser",
+    version: "1.0.29",
+    slug: "visactor-identity-clone-lost-scale",
+    file: "packages/vscale/src/identity-scale.ts",
+    line: 32,
+    project: "@visactor/vscale",
+    title: "Cloning an identity scale returned a plain object without a scale method",
+    summary:
+      "`typeof new IdentityScale().domain(['A', 'B', 'C']).clone().scale` returned `\"undefined\"`. The copy must expose a `\"function\"`.",
+    example:
+      "A chart copies a scale to reuse its category labels. [IdentityScale.clone](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/src/identity-scale.ts#L30-L33) promises an [IBaseScale](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/src/interface.ts#L63-L70), which requires a callable `scale` method. With a [domain of three categories](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/__tests__/identity-scale.test.ts#L12-L22) and no label overrides, the copy is an empty object. It cannot map even the first category.",
+    cause:
+      "The clone chained calls to `domain` and `specified`. For an unset field the corresponding method acts as a getter. With no overrides, `specified` returned an empty map in place of the scale. The patch sets only configured fields and returns the new instance directly.",
+    action: "plainLabels()",
+    observation: "result",
+    actual: "undefined",
+    expected: "function",
+    invariant: "hasScaleMethod",
+    property:
+      "`plainLabels` clones a scale with three categories. `customLabel` also assigns a display name to one category. `hasScaleMethod` checks the type of the resulting scale method in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <plainLabels>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "function"',
+    states: 2,
+    model:
+      'import { IdentityScale } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const plainLabels = () => {\n  tested = true;\n  const scale = new IdentityScale().domain(["A", "B", "C"]);\n  result = typeof scale.clone().scale;\n  expected = "function";\n};\n\nexport const customLabel = () => {\n  tested = true;\n  const scale = new IdentityScale().domain(["A", "B", "C"]).specified({ A: "Alpha" });\n  result = typeof scale.clone().scale;\n  expected = "function";\n};\n\nexport const hasScaleMethod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vscale/src/identity-scale.ts b/packages/vscale/src/identity-scale.ts\nindex d205889..65067e8 100644\n--- a/packages/vscale/src/identity-scale.ts\n+++ b/packages/vscale/src/identity-scale.ts\n@@ -29,7 +29,14 @@ export class IdentityScale implements IBaseScale {\n \n   // TODO checkPoint\n   clone(): IBaseScale {\n-    return new IdentityScale().unknown(this._unknown).domain(this._domain).specified(this._specified);\n+    const copy = new IdentityScale().unknown(this._unknown);\n+    if (this._domain) {\n+      copy.domain(this._domain);\n+    }\n+    if (this._specified) {\n+      copy.specified(this._specified);\n+    }\n+    return copy;\n   }\n \n   scale(d: any): any {\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -268765,6 +269271,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_52,
   ...STUDIES_53,
   ...STUDIES_54,
+  ...STUDIES_55,
   {
     name: "iconv-lite",
     version: "0.7.3",
