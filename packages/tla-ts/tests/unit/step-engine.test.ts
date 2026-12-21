@@ -496,6 +496,23 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
     expect(getCrossed(native, ["DefineOwnProperty"])).toEqual([["DefineOwnProperty@ESRuntime", 2]]);
   });
 
+  it("hands JS.tla a push past 2^27, where the stop is", async () => {
+    const source = `
+      const called = [];
+      called.length = 2 ** 27;
+      called.push(1);
+      const applied = [];
+      applied.length = 2 ** 27;
+      Array.prototype.push.call(applied, 1, 2);
+      const result = [called.length, applied.length].join();
+      if (result !== "134217729,134217730") throw new Error(result);
+    `;
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["DefineOwnProperty"])).toEqual([["DefineOwnProperty@ESRuntime", 3]]);
+  });
+
   const getSparseSource = (expected: string) => `
     const keyless = [];
     keyless.length = 2 ** 27 + 1;

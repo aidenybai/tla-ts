@@ -4159,7 +4159,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                   } else {
                     const itemCount = hasSinglePushItem ? 1 : argList!.length;
                     const newLength = len + itemCount;
-                    if (h.isExtensible(targetId) && newLength <= 0xfffffffe) {
+                    if (h.isExtensible(targetId) && newLength <= MAXIMUM_ARRAY_LENGTH) {
                       if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
                       const arrProtoId = h.getArrayPrototypeId();
                       const targetProto = h.getProto(targetId);
@@ -6139,7 +6139,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       !h.isRandomKeyed[id] &&
       length.writable === true &&
       h.isExtensible(id) &&
-      newLength <= 0xfffffffe
+      newLength <= MAXIMUM_ARRAY_LENGTH
     ) {
       const arrProtoId = h.getArrayPrototypeId();
       const objProtoId = h.getObjectPrototypeId();
