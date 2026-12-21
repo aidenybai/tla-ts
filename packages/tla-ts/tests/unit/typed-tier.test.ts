@@ -512,6 +512,16 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("hashes every variable of a state of three packed functions into both halves of its key, so two such states stay distinct as in TLC", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y, z\nF(s) == [i \\in 1..7 |-> s[i]]\nInit == x = F(<<0, 1, 1, 0, 0, 2, 1>>) /\\ y = F(<<0, 0, 0, 0, 0, 0, 0>>) /\\ z = F(<<2, 2, 1, 0, 0, 0, 0>>)\nNext == x = F(<<0, 1, 1, 0, 0, 2, 1>>) /\\ x' = F(<<0, 1, 1, 0, 0, 1, 0>>) /\\ z' = F(<<0, 0, 0, 1, 0, 0, 0>>) /\\ UNCHANGED y\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [2, 2, 2] });
+  });
+
   it.each([
     [
       "{Ka2, Ku1}",
