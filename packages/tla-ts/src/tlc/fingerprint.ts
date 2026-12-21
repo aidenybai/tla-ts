@@ -247,7 +247,7 @@ let activePolynomialIndex = -1;
 const zeroPowerTables: (Int32Array | undefined)[] = [];
 const zeroRadix4Tables: (Int32Array | undefined)[] = [];
 const smallRemTables: (Int32Array | undefined)[] = Array.from({ length: 8 });
-const HOT_SHIFT_SLOTS = 64;
+const HOT_SHIFT_SLOTS = 256;
 const hotShiftLens = new Int32Array(HOT_SHIFT_SLOTS);
 const hotShiftHits = new Uint8Array(HOT_SHIFT_SLOTS);
 const hotShiftTables: (Int32Array | undefined)[] = Array.from({ length: HOT_SHIFT_SLOTS });
@@ -580,24 +580,49 @@ const shiftHighLowByBytes = (length: number) => {
   let l = low;
   if (h === 0 && l === 0) return;
   if (length >= 8) {
-    const slot = Math.imul(length, 2654435761) >>> 26;
+    const slot = Math.imul(length, 2654435761) >>> 24;
     if (hotShiftLens[slot] === length) {
       let tbl = hotShiftTables[slot];
+      if (tbl === undefined) {
+        const hits = hotShiftHits[slot] + 1;
+        hotShiftHits[slot] = hits;
+        if (hits >= 4) {
+          tbl = buildExactShiftTable(length);
+          hotShiftTables[slot] = tbl;
+        }
+      } else if (hotShiftHits[slot] < 255) {
+        hotShiftHits[slot]++;
+      }
       if (tbl !== undefined) {
-        shiftByInterleavedTable(tbl);
+        const i0 = (l & 255) << 1;
+        const i1 = 512 | (((l >>> 8) & 255) << 1);
+        const i2 = 1024 | (((l >>> 16) & 255) << 1);
+        const i3 = 1536 | ((l >>> 24) << 1);
+        const i4 = 2048 | ((h & 255) << 1);
+        const i5 = 2560 | (((h >>> 8) & 255) << 1);
+        const i6 = 3072 | (((h >>> 16) & 255) << 1);
+        const i7 = 3584 | ((h >>> 24) << 1);
+        low = tbl[i0] ^ tbl[i1] ^ tbl[i2] ^ tbl[i3] ^ tbl[i4] ^ tbl[i5] ^ tbl[i6] ^ tbl[i7];
+        high =
+          tbl[i0 | 1] ^
+          tbl[i1 | 1] ^
+          tbl[i2 | 1] ^
+          tbl[i3 | 1] ^
+          tbl[i4 | 1] ^
+          tbl[i5 | 1] ^
+          tbl[i6 | 1] ^
+          tbl[i7 | 1];
         return;
       }
-      const hits = hotShiftHits[slot] + 1;
-      hotShiftHits[slot] = hits;
-      if (hits >= 4) {
-        tbl = buildExactShiftTable(length);
-        hotShiftTables[slot] = tbl;
-        shiftByInterleavedTable(tbl);
-        return;
+    } else {
+      const remHits = hotShiftHits[slot];
+      if (remHits <= 1) {
+        hotShiftLens[slot] = length;
+        hotShiftHits[slot] = 1;
+        hotShiftTables[slot] = undefined;
+      } else {
+        hotShiftHits[slot] = remHits - 1;
       }
-    } else if (hotShiftTables[slot] === undefined) {
-      hotShiftLens[slot] = length;
-      hotShiftHits[slot] = 1;
     }
   }
   let remaining = length & 7;

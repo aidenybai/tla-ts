@@ -383,12 +383,14 @@ export class LayeredDefinitions implements Map<string, Definition> {
       }
       return this.own.get(key);
     }
-    const found = this.own.get(key);
-    if (found !== undefined) return found;
     const layerCache = this.layerCache;
     if (layerCache.size > 0) {
       const cached = layerCache.get(key);
       if (cached !== undefined) return cached;
+    }
+    if (this.own.size > 0) {
+      const found = this.own.get(key);
+      if (found !== undefined) return found;
     }
     for (let i = 0; i < layerCount; i++) {
       const layer = layers[i];
@@ -449,8 +451,8 @@ export class LayeredDefinitions implements Map<string, Definition> {
       }
       return this.own.has(key);
     }
-    if (this.own.has(key)) return true;
     if (this.layerCache.size > 0 && this.layerCache.has(key)) return true;
+    if (this.own.size > 0 && this.own.has(key)) return true;
     for (let i = 0; i < layerCount; i++) {
       const layer = layers[i];
       if (last === layer.lastChar && keyLen > layer.suffixLen && key.endsWith(layer.suffix)) {
@@ -756,8 +758,11 @@ class LazyReplacedDefinitions implements Map<string, Definition> {
   }
 
   get(key: string): Definition | undefined {
-    const found = this.own.get(key);
-    if (found !== undefined) return found;
+    if (this.own.size > 0) {
+      const found = this.own.get(key);
+      if (found !== undefined) return found;
+    }
+    if (this.lazy.size === 0) return undefined;
     const entry = this.lazy.get(key);
     if (entry === undefined) return undefined;
     const def = entry.definitions[entry.index];

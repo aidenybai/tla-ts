@@ -2067,6 +2067,7 @@ export class NativeHeap {
       this.keysTla[id] = range[this.commonObjKeysSlot];
       let completeProps: Map<HeapKey, NDesc> | undefined;
       let completeBucket0: Map<HeapKey, NDesc> | undefined;
+      let propCache: Map<NKey, NDesc | null> | undefined;
       if (typeof propsTla === "object" && propsTla.kind === "Function") {
         const pd = propsTla.domain;
         const pLen = pd.length;
@@ -2077,6 +2078,9 @@ export class NativeHeap {
           const namedProps = propsTla.range[0];
           if (typeof namedProps === "object" && namedProps.kind === "Function") {
             completeProps = this.immutableCompletePropsCache.get(namedProps);
+            if (completeProps === undefined) {
+              propCache = this.immutablePropsCache.get(namedProps);
+            }
           }
           if (pLen > 1 && pd[1] === 0) {
             const b0Props = propsTla.range[1];
@@ -2105,7 +2109,7 @@ export class NativeHeap {
       this.buckets[id] = undefined;
       this.sharedBuckets[id] = undefined;
       this.reads[id] = undefined;
-      this.namedPropCache[id] = undefined;
+      this.namedPropCache[id] = propCache;
       this.keys[id] = undefined;
       return;
     }
@@ -2623,6 +2627,27 @@ export class NativeHeap {
   findOrdinaryProperty(start: NObj, key: NKey): NDesc | undefined {
     const c0 = typeof key === "string" ? key.charCodeAt(0) : -1;
     const isNamed = !(c0 >= 48 && c0 <= 57);
+    let current: NObj = start;
+    if (isNamed) {
+      const id0 = start.id;
+      if (this.objectValidEpoch[id0] === this.objectEpoch && this.objectIsExotic[id0] === 0) {
+        const w0 = this.namedBuckets[id0] ?? this.completeNamedProps[id0];
+        if (w0 !== undefined) {
+          if (w0.size !== 0) {
+            const d0 = w0.get(key);
+            if (d0 !== undefined) return d0;
+          }
+          if (!this.isRandomKeyed[id0]) {
+            const p0 = this.proto[id0];
+            if (!(p0 instanceof NObj)) {
+              if (this.resolvedObj !== undefined) this.resolvedObj = undefined;
+              return undefined;
+            }
+            current = p0;
+          }
+        }
+      }
+    }
     const isBucket0 =
       !isNamed &&
       typeof key === "string" &&
@@ -2639,7 +2664,6 @@ export class NativeHeap {
     const epoch = this.objectEpoch;
     let validEpoch = this.objectValidEpoch;
     let exotic = this.objectIsExotic;
-    let current: NObj = start;
     for (;;) {
       const id = current.id;
       if (validEpoch[id] !== epoch) {
@@ -3174,13 +3198,20 @@ export class NativeHeap {
     this.hasBindings[id] = bindings !== 0;
     this.bindings[id] = undefined;
     this.sharedBindings[id] = undefined;
-    this.bindingReads[id] = undefined;
-    this.completeBindings[id] =
-      bindings !== 0 && isFunctionValue(bindings)
-        ? bindings.domain.length === 0
-          ? EMPTY_COMPLETE_BINDINGS
-          : this.immutableCompleteBindingsCache.get(bindings)
-        : undefined;
+    let completeEnv: Map<string, NBinding> | undefined;
+    let readsEnv: Map<string, NBinding | null> | undefined;
+    if (bindings !== 0 && isFunctionValue(bindings)) {
+      if (bindings.domain.length === 0) {
+        completeEnv = EMPTY_COMPLETE_BINDINGS;
+      } else {
+        completeEnv = this.immutableCompleteBindingsCache.get(bindings);
+        if (completeEnv === undefined) {
+          readsEnv = this.immutableBindingsCache.get(bindings);
+        }
+      }
+    }
+    this.bindingReads[id] = readsEnv;
+    this.completeBindings[id] = completeEnv;
     this.isEnvironmentShared[id] = false;
   }
 
@@ -3312,7 +3343,7 @@ export class NativeHeap {
         }
         this.bindingReads[id] = reads;
       }
-      if (len <= 6 || (len <= 64 && reads.size >= 4) || (len <= 512 && reads.size >= 8)) {
+      if (len <= 6 || (len <= 64 && reads.size >= 4) || (len <= 2048 && reads.size >= 8)) {
         const range = source.range;
         const decoded = new Map<string, NBinding>();
         let ok = true;
@@ -3368,6 +3399,21 @@ export class NativeHeap {
   }
 
   findBinding(start: number, name: string): NBinding | undefined {
+    if (
+      start !== 0 &&
+      this.envValidEpoch[start] === this.envEpoch &&
+      this.envIsLexical[start] !== 0
+    ) {
+      const store0 = this.bindings[start];
+      if (store0 !== undefined && !Array.isArray(store0)) {
+        const hit = store0.get(name);
+        if (hit !== undefined) {
+          this.resolvedEnvId = start;
+          this.resolvedEnvKind = this.kind[start]!;
+          return hit;
+        }
+      }
+    }
     const kinds = this.kind;
     const outers = this.outer;
     const bindingsArr = this.bindings;
@@ -3522,9 +3568,24 @@ export class NativeHeap {
   }
 
   getBinding(id: number, name: string): NBinding | undefined {
-    this.checkEnvironment(id);
-    const written = getBindingFromStore(this.bindings[id], name);
-    if (written !== undefined || this.bindingsTla[id] === 0) return written;
+    if (this.envValidEpoch[id] !== this.envEpoch) this.checkEnvironmentSlow(id);
+    const store = this.bindings[id];
+    if (store !== undefined) {
+      const written = Array.isArray(store)
+        ? store[hashBindingBucket(name)]?.get(name)
+        : store.get(name);
+      if (written !== undefined) return written;
+    }
+    if (this.bindingsTla[id] === 0) return undefined;
+    const complete = this.completeBindings[id];
+    if (complete !== undefined) {
+      return complete === EMPTY_COMPLETE_BINDINGS ? undefined : complete.get(name);
+    }
+    const reads = this.bindingReads[id];
+    if (reads !== undefined) {
+      const cached = reads.get(name);
+      if (cached !== undefined) return cached ?? undefined;
+    }
     return this.readTlaBinding(id, name);
   }
 
@@ -3677,7 +3738,28 @@ export class NativeHeap {
   }
 
   truncateEnvironments(size: number) {
-    for (let id = size + 1; id <= this.environmentSize; id++) {
+    const curSize = this.environmentSize;
+    if (curSize === size + 1) {
+      this.kind[curSize] = undefined;
+      this.isEnvironmentDirty[curSize] = false;
+      if (curSize < this.envValidEpoch.length) {
+        this.envValidEpoch[curSize] = 0;
+        if (this.envLazyMode[curSize] !== 0) {
+          this.envLazyMode[curSize] = 0;
+          this.envLazyThis[curSize] = undefined;
+          this.envLazyFunc[curSize] = undefined;
+        }
+      }
+      const dirty = this.dirtyEnvironments;
+      const dLen = dirty.length;
+      if (dLen > 0 && dirty[dLen - 1] === curSize) dirty.pop();
+      else {
+        while (dirty.length > 0 && dirty[dirty.length - 1] > size) dirty.pop();
+      }
+      this.environmentSize = size;
+      return;
+    }
+    for (let id = size + 1; id <= curSize; id++) {
       this.kind[id] = undefined;
       this.isEnvironmentDirty[id] = false;
       if (id < this.envValidEpoch.length) {
