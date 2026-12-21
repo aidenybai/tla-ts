@@ -2058,7 +2058,7 @@ const createRootsProgram = (
       ? fileName.startsWith(`${libraryHost.getDefaultLibLocation?.()}/`)
       : libraries.has(fileName);
   const host: ts.CompilerHost = system.isHost
-    ? libraryHost
+    ? { ...libraryHost, realpath: system.realpath }
     : {
         ...libraryHost,
         getSourceFile: (fileName, languageVersion) => {
