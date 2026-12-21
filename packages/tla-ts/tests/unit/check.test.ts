@@ -165,6 +165,61 @@ describe("check matches TLC", () => {
 
   it.each([
     [
+      "UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION ({r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} \\cup {{9}})",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION ({r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} \\cap SUBSET (1 .. 3))",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION ({r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} \\ {{9}})",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION {s \\in {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} : TRUE}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION {{1}, UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}}}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "SUBSET UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "(UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}}) \\X {7}",
+      ["{}", "{1}", "{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "{s \\in UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} : s > 1}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "[s \\in UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} |-> s]",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+  ])(
+    "runs a filter inside UNION once as it fingerprints a state, as TLC does: %s",
+    async (value, printed) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (text) => prints.push(text),
+      });
+      expect(result.failure).toBeUndefined();
+      expect(prints).toEqual(printed);
+    },
+  );
+
+  it.each([
+    [
       "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT(({} \\X S) = {})",
       "success",
       ["TRUE"],
