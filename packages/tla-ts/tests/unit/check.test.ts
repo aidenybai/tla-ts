@@ -1724,6 +1724,20 @@ Next == x' = x
     },
   );
 
+  it("enumerates an interval past 2^31 - 1 elements for an initial \\in under coverage, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 0..2147483647\nNext == x' = x\nInv == x < 3\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect([
+      result.failure?.message,
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+    ]).toEqual([undefined, "Inv", [3]]);
+  });
+
   it("stops at the first witness of ENABLED before binding a malformed tuple under coverage", async () => {
     const prints: string[] = [];
     const result = await check({
