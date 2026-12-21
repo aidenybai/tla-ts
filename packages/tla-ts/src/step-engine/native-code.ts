@@ -4879,6 +4879,7 @@ interface StoredCompilerState {
   readonly defIndexByTextId: Int32Array;
   readonly defIndexByName: Map<string, number> | undefined;
   readonly hasProgramCodeReplacements: boolean;
+  readonly hasProgramCodeSubstitutions: boolean;
   readonly opKind: Uint8Array;
   readonly portsById: Map<number, Port>;
   readonly defsById: Map<number, Definition & { kind: "Operator" }>;
@@ -5061,9 +5062,16 @@ const getStoredCompiler = (
     cachedTextHashesByCode.set(stored.code, textHashEntry);
   }
   let hasProgramCodeReplacements = false;
-  for (const rKey of natives.program.context.environment.replacedDefinitions.keys()) {
+  for (const rKey of environment.replacedDefinitions.keys()) {
     if (rKey.endsWith("@ProgramCode")) {
       hasProgramCodeReplacements = true;
+      break;
+    }
+  }
+  let hasProgramCodeSubstitutions = false;
+  for (const sKey of environment.substitutions.keys()) {
+    if (sKey.endsWith("@ProgramCode")) {
+      hasProgramCodeSubstitutions = true;
       break;
     }
   }
@@ -5078,6 +5086,7 @@ const getStoredCompiler = (
     defIndexByTextId,
     defIndexByName,
     hasProgramCodeReplacements,
+    hasProgramCodeSubstitutions,
     opKind: new Uint8Array(textCount),
     portsById: new Map(),
     defsById: new Map(),
@@ -9963,6 +9972,7 @@ type MemRefSlot =
   | { readonly kind: "program" }
   | { readonly kind: "port"; readonly portKey: string; readonly portId: number }
   | { readonly kind: "fragment"; readonly key: string; readonly rep?: Fragment["rep"] }
+  | { readonly kind: "selfFragment"; readonly rep?: Fragment["rep"] }
   | { readonly kind: "posFragment"; readonly posIdx: number; readonly rep?: Fragment["rep"] }
   | { readonly kind: "lazySlot"; readonly key: string; readonly reps: readonly Rep[] }
   | { readonly kind: "posLazySlot"; readonly posIdx: number; readonly reps: readonly Rep[] }
@@ -10235,48 +10245,53 @@ const computeStoredContentKey = (
       posCalleeTextIds !== undefined &&
       nameId < defIndexByTextId.length &&
       defIndexByTextId[nameId] >= 0 &&
-      defIndexByTextId[nameId] !== tree &&
       !shadowedIds!.includes(nameId)
     ) {
       const refTree = defIndexByTextId[nameId];
-      const refDefNode = defNodes[refTree];
-      const refArity = counts[refDefNode] - 1;
-      const calleeText = texts[nameId];
-      if (refArity > 0 && !calleeText.startsWith("Program")) {
-        let posIdx = posCalleeTextIds.indexOf(nameId);
-        if (posIdx === -1) {
-          posIdx = posCalleeTextIds.length;
-          posCalleeTextIds.push(nameId);
-          posCalleeTrees!.push(refTree);
-        }
-        const isFirstS = texts[names[operands[firsts[refDefNode]]]] === "s" ? 1 : 0;
-        const isRecCallee = isStoredTreeRecursive(sc, refTree) ? 2 : 0;
-        const isResultCallee =
-          isFirstS !== 0 && isStoredResultNode(code, bodyNodes[refTree], 0) ? 4 : 0;
-        const isSmallCallee =
-          isLoop &&
-          isFirstS !== 0 &&
-          isRecCallee === 0 &&
-          countStoredNodes(code, bodyNodes[refTree], SMALL_INLINE_NODES) <= SMALL_INLINE_NODES
-            ? 8
-            : 0;
-        const sig =
-          (posIdx << 12) ^
-          (refArity << 4) ^
-          isFirstS ^
-          isRecCallee ^
-          isResultCallee ^
-          isSmallCallee;
-        h1 = Math.imul(h1 ^ sig ^ 0x517cc1b7, 16777619);
-        h2 = Math.imul(h2 ^ (sig + 997), 2246822519);
-        h3 = Math.imul(h3 ^ (sig ^ 0x9e3779b9), 3266489917);
+      if (refTree === tree) {
+        h1 = Math.imul(h1 ^ 0x7f4a7c15, 16777619);
+        h2 = Math.imul(h2 ^ 0x517cc1b7, 2246822519);
+        h3 = Math.imul(h3 ^ 0x9e3779b9, 3266489917);
       } else {
-        if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
-        const th1 = textHash1[nameId];
-        const th2 = textHash2[nameId];
-        h1 = Math.imul(h1 ^ th1 ^ 31, 16777619);
-        h2 = Math.imul(h2 ^ th2, 2246822519);
-        h3 = Math.imul(h3 ^ th1 ^ th2 ^ 0x27d4eb2d, 3266489917);
+        const refDefNode = defNodes[refTree];
+        const refArity = counts[refDefNode] - 1;
+        const calleeText = texts[nameId];
+        if (refArity > 0 && !calleeText.startsWith("Program")) {
+          let posIdx = posCalleeTextIds.indexOf(nameId);
+          if (posIdx === -1) {
+            posIdx = posCalleeTextIds.length;
+            posCalleeTextIds.push(nameId);
+            posCalleeTrees!.push(refTree);
+          }
+          const isFirstS = texts[names[operands[firsts[refDefNode]]]] === "s" ? 1 : 0;
+          const isRecCallee = isStoredTreeRecursive(sc, refTree) ? 2 : 0;
+          const isResultCallee =
+            isFirstS !== 0 && isStoredResultNode(code, bodyNodes[refTree], 0) ? 4 : 0;
+          const isSmallCallee =
+            isLoop &&
+            isFirstS !== 0 &&
+            isRecCallee === 0 &&
+            countStoredNodes(code, bodyNodes[refTree], SMALL_INLINE_NODES) <= SMALL_INLINE_NODES
+              ? 8
+              : 0;
+          const sig =
+            (posIdx << 12) ^
+            (refArity << 4) ^
+            isFirstS ^
+            isRecCallee ^
+            isResultCallee ^
+            isSmallCallee;
+          h1 = Math.imul(h1 ^ sig ^ 0x517cc1b7, 16777619);
+          h2 = Math.imul(h2 ^ (sig + 997), 2246822519);
+          h3 = Math.imul(h3 ^ (sig ^ 0x9e3779b9), 3266489917);
+        } else {
+          if ((textFlags[nameId] & 1) === 0) ensureTextHash(sc, nameId);
+          const th1 = textHash1[nameId];
+          const th2 = textHash2[nameId];
+          h1 = Math.imul(h1 ^ th1 ^ 31, 16777619);
+          h2 = Math.imul(h2 ^ th2, 2246822519);
+          h3 = Math.imul(h3 ^ th1 ^ th2 ^ 0x27d4eb2d, 3266489917);
+        }
       }
     } else if (kind === CODE_KINDS.Identifier && nameId < defIndexByTextId.length) {
       const refTree = defIndexByTextId[nameId];
@@ -10411,7 +10426,7 @@ const computeStoredContentKey = (
       }
     }
   }
-  return `${isRecursive ? `${key}\0` : ""}${isLoop ? 1 : 0}${isRecursive ? 1 : 0}${rep}\0${nodeCount}:${h1 >>> 0}:${h2 >>> 0}:${h3 >>> 0}`;
+  return `${isRecursive && posCalleeTextIds === undefined ? `${key}\0` : ""}${isLoop ? 1 : 0}${isRecursive ? 1 : 0}${rep}\0${nodeCount}:${h1 >>> 0}:${h2 >>> 0}:${h3 >>> 0}`;
 };
 
 interface MemCachedFragment {
@@ -10800,6 +10815,7 @@ const hydrateMemFragment = (
   sc?: StoredCompilerState,
   posCalleeTextIds?: readonly number[],
   posSymTextIds?: readonly number[],
+  selfPlaceholder?: Fragment,
 ): Fragment | undefined => {
   const len = entry.refs.length;
   // eslint-disable-next-line unicorn/no-new-array
@@ -10826,6 +10842,11 @@ const hydrateMemFragment = (
         if (target === null || (slot.rep !== undefined && target.rep !== slot.rep))
           return undefined;
         refs[i] = target;
+        break;
+      }
+      case "selfFragment": {
+        if (selfPlaceholder === undefined) return undefined;
+        refs[i] = selfPlaceholder;
         break;
       }
       case "posFragment": {
@@ -11051,7 +11072,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       if (natives.program.context.environment.isCodeGenerationAllowed) {
         const sc = getStoredCompiler(natives, lazyStored, lazyStored.accepted);
         contentSc = sc;
-        if (natives.program.context.environment.substitutions.size === 0) {
+        if (!sc.hasProgramCodeSubstitutions) {
           posCalleeTextIds = [];
           posCalleeTrees = [];
           posSymTextIds = [];
@@ -11164,6 +11185,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
                   sc,
                   posCalleeTextIds,
                   posSymTextIds,
+                  placeholder,
                 );
                 if (hydrated !== undefined) {
                   if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE - 1024) {
@@ -11421,17 +11443,27 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       if (memPrefixMap !== undefined) memPrefixMap.set(key, literalEntry);
       if (canSaveContent && contentCacheKey !== undefined) {
         let contentEntry: MemCachedFragment | undefined = literalEntry;
-        if (posKeyToIdx !== undefined || posSymKeyToIdx !== undefined) {
+        if (
+          posKeyToIdx !== undefined ||
+          posSymKeyToIdx !== undefined ||
+          (isRecursive && posCalleeTextIds !== undefined)
+        ) {
           let hasPosRefs = false;
           let posRefs: MemRefSlot[] | undefined;
           for (let ri = 0; ri < encoded.length; ri++) {
             const slot = encoded[ri];
-            if (slot.kind === "fragment" && posKeyToIdx !== undefined) {
-              const pIdx = posKeyToIdx.get(slot.key);
-              if (pIdx !== undefined) {
+            if (slot.kind === "fragment") {
+              if (isRecursive && posCalleeTextIds !== undefined && slot.key === key) {
                 posRefs ??= encoded.slice();
-                posRefs[ri] = { kind: "posFragment", posIdx: pIdx, rep: slot.rep };
+                posRefs[ri] = { kind: "selfFragment", rep: slot.rep };
                 hasPosRefs = true;
+              } else if (posKeyToIdx !== undefined) {
+                const pIdx = posKeyToIdx.get(slot.key);
+                if (pIdx !== undefined) {
+                  posRefs ??= encoded.slice();
+                  posRefs[ri] = { kind: "posFragment", posIdx: pIdx, rep: slot.rep };
+                  hasPosRefs = true;
+                }
               }
             } else if (slot.kind === "lazySlot" && posKeyToIdx !== undefined) {
               const pIdx = posKeyToIdx.get(slot.key);
@@ -11450,7 +11482,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
             } else if (
               slot.kind === "const" &&
               typeof slot.value === "string" &&
-              ((posKeyToIdx !== undefined && posKeyToIdx.has(slot.value)) ||
+              ((isRecursive && posCalleeTextIds !== undefined && slot.value === key) ||
+                (posKeyToIdx !== undefined && posKeyToIdx.has(slot.value)) ||
                 (posSymKeyToIdx !== undefined && posSymKeyToIdx.has(slot.value)))
             ) {
               contentEntry = undefined;

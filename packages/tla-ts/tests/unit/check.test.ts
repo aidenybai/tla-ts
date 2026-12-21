@@ -165,6 +165,61 @@ describe("check matches TLC", () => {
 
   it.each([
     [
+      "UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION ({r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} \\cup {{9}})",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION ({r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} \\cap SUBSET (1 .. 3))",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION ({r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} \\ {{9}})",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION {s \\in {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} : TRUE}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "UNION {{1}, UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}}}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "SUBSET UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "(UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}}) \\X {7}",
+      ["{}", "{1}", "{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "{s \\in UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} : s > 1}",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+    [
+      "[s \\in UNION {r \\in SUBSET {1, 2} : PrintT(r) /\\ r # {2}} |-> s]",
+      ["{}", "{1}", "{2}", "{1, 2}", "{}", "{1}", "{2}", "{1, 2}"],
+    ],
+  ])(
+    "runs a filter inside UNION once as it fingerprints a state, as TLC does: %s",
+    async (value, printed) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (text) => prints.push(text),
+      });
+      expect(result.failure).toBeUndefined();
+      expect(prints).toEqual(printed);
+    },
+  );
+
+  it.each([
+    [
       "x' = x /\\ LET S == UNION {s \\in SUBSET (1..2) : 1 \\div (2-Cardinality(s)) >= 0} IN PrintT(({} \\X S) = {})",
       "success",
       ["TRUE"],
@@ -18874,6 +18929,41 @@ Next == /\\ x = 0
       ],
     ]);
   });
+
+  it.each([
+    [
+      "{r \\in SUBSET {1, k + 1} : r # {1, 2} \\/ 1 \\div 0 = 1}",
+      [
+        "line 6, col 25 to line 6, col 83 of module M: 2",
+        "|line 6, col 30 to line 6, col 83 of module M: 3:12",
+        "||line 6, col 57 to line 6, col 82 of module M: 12",
+        "|||line 6, col 57 to line 6, col 66 of module M: 12",
+        "|||line 6, col 71 to line 6, col 82 of module M: 3",
+        "||line 6, col 37 to line 6, col 53 of module M: 3",
+      ],
+    ],
+    [
+      "{r \\in [a : {1, 2}, b : {k}] : 3 \\div (2 - r.a) > 0}",
+      [
+        "line 6, col 25 to line 6, col 81 of module M: 2",
+        "|line 6, col 30 to line 6, col 81 of module M: 3:6",
+        "||line 6, col 61 to line 6, col 80 of module M: 6",
+        "||line 6, col 37 to line 6, col 57 of module M: 3:12",
+        "|||line 6, col 38 to line 6, col 47 of module M: 3:9",
+        "|||line 6, col 54 to line 6, col 56 of module M: 3:15",
+        "||||line 6, col 55 to line 6, col 55 of module M: 3",
+      ],
+    ],
+  ])(
+    "charges a filter its size only once its enumeration ends under coverage, as TLC's toSetEnum does for %s",
+    async (filter, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nS == {}\nInit == x = {}\nNext == \\E k \\in 1..2 : x' = ${filter}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
 
   it.each([
     [

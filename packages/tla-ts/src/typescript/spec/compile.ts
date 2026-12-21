@@ -6019,6 +6019,28 @@ const computeProgramImageKey = (
   return hashString(parts.join("\0"));
 };
 
+const runtimeAllGlobalsCache = new WeakMap<JsTlaRuntime, Set<string>>();
+const prefixFileByTextIdCache = new Map<
+  string,
+  {
+    readonly prefixDefCount: number;
+    readonly prefixTextCount: number;
+    readonly fileByTextId: Int32Array;
+    readonly fallback: Map<string, number> | undefined;
+  }
+>();
+
+const getRuntimeAllGlobals = (runtime: JsTlaRuntime): Set<string> => {
+  let cached = runtimeAllGlobalsCache.get(runtime);
+  if (cached === undefined) {
+    cached = new Set(runtime.globals);
+    for (const global of runtime.realm.scriptGlobals) cached.add(global.name);
+    for (const global of runtime.realm.moduleGlobals) cached.add(global.name);
+    runtimeAllGlobalsCache.set(runtime, cached);
+  }
+  return cached;
+};
+
 export const compileToJsTla = (
   source: string,
   fileName: string,
@@ -6172,17 +6194,15 @@ export const compileToJsTla = (
         }
       }
     }
+    const internalKeys = new Set(runtime.internalKeys);
+    for (let i = 0; i < model.entries.length; i++) internalKeys.add(model.entries[i]);
     const specialized = specialize(
       activeFiles,
       moduleKeys,
       getEvalSources(activeFiles, parseEvalSource, parseFunctionSource, parseAgentSource, learned),
-      new Set([...runtime.internalKeys, ...model.entries]),
+      internalKeys,
       getTrackedEnv,
-      new Set([
-        ...runtime.globals,
-        ...runtime.realm.scriptGlobals.map((global) => global.name),
-        ...runtime.realm.moduleGlobals.map((global) => global.name),
-      ]),
+      getRuntimeAllGlobals(runtime),
       { hasFrameLocals: !isRunningAgents, getNativePath: system.getNativePath },
     );
     const timerValue =
@@ -6264,7 +6284,20 @@ export const compileToJsTla = (
   const files = compiled.files;
   const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
-  const words = new Set([...program.words, ...model.entries]);
+  let hasMissingEntry = false;
+  for (let i = 0; i < model.entries.length; i++) {
+    if (!program.words.has(model.entries[i])) {
+      hasMissingEntry = true;
+      break;
+    }
+  }
+  const words: ReadonlySet<string> = hasMissingEntry
+    ? (() => {
+        const next = new Set(program.words);
+        for (let i = 0; i < model.entries.length; i++) next.add(model.entries[i]);
+        return next;
+      })()
+    : program.words;
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find(
@@ -6300,24 +6333,46 @@ export const compileToJsTla = (
               global.name === "process" && global.record !== undefined ? [global.record] : [],
             )),
       ];
-  const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
-    ((isModule || files.length > 1 || hostProperties.length > 0) &&
-      MODULE_GROUPS.has(gate.group)) ||
-    (isQueuing && gate.group === "86-promise.tla") ||
-    (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
-    (gate.group === "87-eval.tla" && program.evals !== undefined) ||
-    (isRunningAgents && gate.triggers.includes("createRealm")) ||
-    (isModule && gate.group === "84" && words.has("TextEncoder")) ||
-    [...gate.triggers].some((word) => words.has(word));
-  const included = runtime.gates.filter(isIncluded);
-  const kept = new Set(included.flatMap((gate) => gate.reached));
-  const leaves = runtime.gates
-    .filter((gate) => !isIncluded(gate))
-    .flatMap((gate) => gate.stubs)
-    .filter((stub) => !kept.has(stub.name));
-  const leftOut = new Set(
-    runtime.gates.filter((gate) => !isIncluded(gate)).map((gate) => gate.group),
-  );
+  const hasJsonFile = files.some((file) => file.kind === "json");
+  const isModuleGateEnabled = isModule || files.length > 1 || hostProperties.length > 0;
+  const hasTextEncoder = isModule && words.has("TextEncoder");
+  const isIncluded = (gate: JsTlaRuntime["gates"][number]) => {
+    if (
+      (isModuleGateEnabled && MODULE_GROUPS.has(gate.group)) ||
+      (isQueuing && gate.group === "86-promise.tla") ||
+      (gate.group === "77-json.tla" && hasJsonFile) ||
+      (gate.group === "87-eval.tla" && program.evals !== undefined) ||
+      (isRunningAgents && gate.triggers.includes("createRealm")) ||
+      (gate.group === "84" && hasTextEncoder)
+    ) {
+      return true;
+    }
+    const triggers = gate.triggers;
+    for (let i = 0; i < triggers.length; i++) {
+      if (words.has(triggers[i])) return true;
+    }
+    return false;
+  };
+  const kept = new Set<string>();
+  const excludedGates: JsTlaRuntime["gates"][number][] = [];
+  const leftOut = new Set<string>();
+  for (let i = 0; i < runtime.gates.length; i++) {
+    const gate = runtime.gates[i];
+    if (isIncluded(gate)) {
+      const reached = gate.reached;
+      for (let j = 0; j < reached.length; j++) kept.add(reached[j]);
+    } else {
+      excludedGates.push(gate);
+      leftOut.add(gate.group);
+    }
+  }
+  const leaves: JsTlaRuntime["gates"][number]["stubs"][number][] = [];
+  for (let i = 0; i < excludedGates.length; i++) {
+    const gateStubs = excludedGates[i].stubs;
+    for (let j = 0; j < gateStubs.length; j++) {
+      if (!kept.has(gateStubs[j].name)) leaves.push(gateStubs[j]);
+    }
+  }
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
   const defineHost = files.reduce((text, file, index) => {
@@ -6685,12 +6740,78 @@ export const compileToJsTla = (
   {
     const programDefs = program.definitions;
     const programDefFiles = program.definitionFiles;
-    for (let index = 0; index < programDefs.length; index++) {
+    const pKey = program.prefixKey;
+    const pDefCount = program.prefixDefCount;
+    const pTextCount = program.prefixTextCount;
+    const pMask = program.prefixFileMask;
+    let startIndex = 0;
+    if (
+      pKey !== undefined &&
+      pDefCount !== undefined &&
+      pTextCount !== undefined &&
+      pMask !== undefined &&
+      pDefCount > 100 &&
+      pDefCount <= programDefs.length &&
+      pTextCount <= fileByTextId.length
+    ) {
+      let sig = pKey;
+      const mKeys = compiled.moduleKeys;
+      for (let fi = 0; fi < pMask.length; fi++) {
+        if (pMask[fi] === 1) sig += `\0${fi}:${mKeys[fi]}`;
+      }
+      const cached = prefixFileByTextIdCache.get(sig);
+      if (
+        cached !== undefined &&
+        cached.prefixDefCount === pDefCount &&
+        cached.prefixTextCount === pTextCount
+      ) {
+        fileByTextId.set(cached.fileByTextId, 0);
+        if (cached.fallback !== undefined) fallbackFileNumbers = new Map(cached.fallback);
+        startIndex = pDefCount;
+      } else {
+        const prefixBuf = new Int32Array(pTextCount);
+        let prefixFallback: Map<string, number> | undefined;
+        let ok = true;
+        for (let index = 0; index < pDefCount; index++) {
+          const definition = programDefs[index];
+          const file = programDefFiles[index];
+          if (definition.code !== undefined) {
+            const id = store.names[definition.code];
+            if (store.texts[id] === definition.name) {
+              fileByTextId[id] = file;
+              if (id < pTextCount) prefixBuf[id] = file;
+              else ok = false;
+            }
+          } else {
+            prefixFallback ??= new Map();
+            prefixFallback.set(definition.name, file);
+            fallbackFileNumbers ??= new Map();
+            fallbackFileNumbers.set(definition.name, file);
+          }
+        }
+        if (ok) {
+          if (prefixFileByTextIdCache.size >= 8) {
+            const oldest = prefixFileByTextIdCache.keys().next().value;
+            if (oldest !== undefined) prefixFileByTextIdCache.delete(oldest);
+          }
+          prefixFileByTextIdCache.set(sig, {
+            prefixDefCount: pDefCount,
+            prefixTextCount: pTextCount,
+            fileByTextId: prefixBuf,
+            fallback: prefixFallback,
+          });
+        }
+        startIndex = pDefCount;
+      }
+    }
+    const storeNames = store.names;
+    const storeTexts = store.texts;
+    for (let index = startIndex; index < programDefs.length; index++) {
       const definition = programDefs[index];
       const file = programDefFiles[index];
       if (definition.code !== undefined) {
-        const id = store.names[definition.code];
-        if (store.texts[id] === definition.name) fileByTextId[id] = file;
+        const id = storeNames[definition.code];
+        if (storeTexts[id] === definition.name) fileByTextId[id] = file;
       } else {
         fallbackFileNumbers ??= new Map();
         fallbackFileNumbers.set(definition.name, file);
@@ -6780,16 +6901,20 @@ export const compileToJsTla = (
   }
   const textCount = store.texts.length;
   const seenDefBits = new Uint32Array((textCount + 31) >>> 5);
-  const runtimeNameBits = new Uint32Array((textCount + 31) >>> 5);
-  {
+  let runtimeNameBits: Uint32Array | undefined;
+  const ensureRuntimeNameBits = (): Uint32Array => {
+    if (runtimeNameBits !== undefined) return runtimeNameBits;
+    const bits = new Uint32Array((textCount + 31) >>> 5);
     const textIds = store.textIds;
     for (const rn of runtime.names) {
       const id = textIds.get(rn);
       if (id !== undefined && id < textCount) {
-        runtimeNameBits[id >>> 5] |= 1 << (id & 31);
+        bits[id >>> 5] |= 1 << (id & 31);
       }
     }
-  }
+    runtimeNameBits = bits;
+    return bits;
+  };
   const seenDefFallback = new Set<string>();
   let twice: string | undefined;
   const dupSnap = collectedNames?.prefixSnap;
@@ -6842,11 +6967,12 @@ export const compileToJsTla = (
         rtConflict = null;
         const kp = dupSnap.keptPrefix;
         const runtimeNames = runtime.names;
+        const rtBits = ensureRuntimeNameBits();
         for (let i = 0; i < kp.length; i++) {
           const def = kp[i].definition;
           if (def.code !== undefined) {
             const id = store.names[def.code];
-            if ((runtimeNameBits[id >>> 5] & (1 << (id & 31))) !== 0) {
+            if ((rtBits[id >>> 5] & (1 << (id & 31))) !== 0) {
               rtConflict = def.name;
               break;
             }
@@ -6863,6 +6989,9 @@ export const compileToJsTla = (
         const runtimeNames = runtime.names;
         const storeNames = store.names;
         const storeTextIds = store.textIds;
+        const tailCount = named.length - dupKeptPrefix;
+        const rtBits =
+          runtimeNameBits !== undefined || tailCount > 512 ? ensureRuntimeNameBits() : undefined;
         seenDefBits.set(dupSnap.keptPrefixSeenBits, 0);
         const pFallback = dupSnap.keptPrefixSeenFallback!;
         for (let i = 0; i < pFallback.length; i++) seenDefFallback.add(pFallback[i]);
@@ -6872,7 +7001,11 @@ export const compileToJsTla = (
             const id = storeNames[definition.code];
             const word = id >>> 5;
             const bit = 1 << (id & 31);
-            if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+            if (
+              rtBits !== undefined
+                ? ((seenDefBits[word] | rtBits[word]) & bit) !== 0
+                : (seenDefBits[word] & bit) !== 0 || runtimeNames.has(definition.name)
+            ) {
               twice = definition.name;
               break;
             }
@@ -6883,7 +7016,11 @@ export const compileToJsTla = (
             if (id !== undefined) {
               const word = id >>> 5;
               const bit = 1 << (id & 31);
-              if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+              if (
+                rtBits !== undefined
+                  ? ((seenDefBits[word] | rtBits[word]) & bit) !== 0
+                  : (seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)
+              ) {
                 twice = name;
                 break;
               }
@@ -6904,7 +7041,11 @@ export const compileToJsTla = (
               const id = storeNames[definition.code];
               const word = id >>> 5;
               const bit = 1 << (id & 31);
-              if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+              if (
+                rtBits !== undefined
+                  ? ((seenDefBits[word] | rtBits[word]) & bit) !== 0
+                  : (seenDefBits[word] & bit) !== 0 || runtimeNames.has(definition.name)
+              ) {
                 twice = definition.name;
                 break;
               }
@@ -6915,7 +7056,11 @@ export const compileToJsTla = (
               if (id !== undefined) {
                 const word = id >>> 5;
                 const bit = 1 << (id & 31);
-                if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+                if (
+                  rtBits !== undefined
+                    ? ((seenDefBits[word] | rtBits[word]) & bit) !== 0
+                    : (seenDefBits[word] & bit) !== 0 || runtimeNames.has(name)
+                ) {
                   twice = name;
                   break;
                 }
@@ -6936,13 +7081,14 @@ export const compileToJsTla = (
     const runtimeNames = runtime.names;
     const storeNames = store.names;
     const storeTextIds = store.textIds;
+    const rtBits = ensureRuntimeNameBits();
     for (let index = 0; index < named.length; index++) {
       const definition = named[index].definition;
       if (definition.code !== undefined) {
         const id = storeNames[definition.code];
         const word = id >>> 5;
         const bit = 1 << (id & 31);
-        if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+        if (((seenDefBits[word] | rtBits[word]) & bit) !== 0) {
           twice = definition.name;
           break;
         }
@@ -6953,7 +7099,7 @@ export const compileToJsTla = (
         if (id !== undefined) {
           const word = id >>> 5;
           const bit = 1 << (id & 31);
-          if (((seenDefBits[word] | runtimeNameBits[word]) & bit) !== 0) {
+          if (((seenDefBits[word] | rtBits[word]) & bit) !== 0) {
             twice = name;
             break;
           }
@@ -7051,8 +7197,23 @@ export const compileToJsTla = (
     viewNames,
     leaves.map((leaf) => leaf.name),
   );
-  const viewed = new Set(view.module.definitions.map((definition) => definition.name));
-  const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
+  let stubs: typeof leaves;
+  if (leaves.length === 0) {
+    stubs = [];
+  } else {
+    const leafNames = new Set<string>();
+    for (let i = 0; i < leaves.length; i++) leafNames.add(leaves[i].name);
+    const viewedLeafNames = new Set<string>();
+    const viewDefs = view.module.definitions;
+    for (let i = 0; i < viewDefs.length; i++) {
+      const name = viewDefs[i].name;
+      if (leafNames.has(name)) {
+        viewedLeafNames.add(name);
+        if (viewedLeafNames.size === leafNames.size) break;
+      }
+    }
+    stubs = leaves.filter((leaf) => viewedLeafNames.has(leaf.name));
+  }
   const moduleBlocks = getModuleBlocks(files, compiled.moduleKeys, program.prefixFileMask);
   const fileCount = files.length;
   const glueBlock = moduleBlocks.length;
@@ -7104,7 +7265,7 @@ export const compileToJsTla = (
   const codeArgs = model.extensions?.includes("ESCanonical") ? suspension.codeArgs : undefined;
   const getParts = <Tree>(
     blocks: readonly DefinitionBlock[],
-    getTree: (definition: CodeDefinition) => Tree | undefined,
+    getTree: ((definition: CodeDefinition) => Tree | undefined) | undefined,
   ) => {
     const assumptions = model.assumptions ?? [];
     let total =
@@ -7142,9 +7303,16 @@ export const compileToJsTla = (
           }
         }
       }
-      for (let i = 0; i < sorted.length; i++) {
-        const definition = sorted[i];
-        out[cursor++] = getTree(definition) ?? definition.text ?? "";
+      if (getTree === undefined) {
+        for (let i = 0; i < sorted.length; i++) {
+          const definition = sorted[i];
+          out[cursor++] = (definition.code as Tree | undefined) ?? definition.text ?? "";
+        }
+      } else {
+        for (let i = 0; i < sorted.length; i++) {
+          const definition = sorted[i];
+          out[cursor++] = getTree(definition) ?? definition.text ?? "";
+        }
       }
     }
     for (let i = 0; i < stubs.length; i++) {
@@ -7204,7 +7372,7 @@ export const compileToJsTla = (
     fillStoredRanks,
     defBlocksHint,
   );
-  const parts = getParts(definitionBlocks, (definition) => definition.code);
+  const parts = getParts<CodeNode>(definitionBlocks, undefined);
   let layoutPrefixHint:
     | {
         key: string;
