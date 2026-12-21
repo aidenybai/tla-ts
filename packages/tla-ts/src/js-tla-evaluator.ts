@@ -159,6 +159,7 @@ const isNativeEnvironment = (environment: Environment) =>
   environment.coverage === undefined;
 
 const isRuntimeOperator = (closure: Closure, environment: Environment) =>
+  environment.symbolic === undefined &&
   closure.scope === undefined &&
   closure.site === undefined &&
   closure.params.every((param) => param.arity === 0) &&
