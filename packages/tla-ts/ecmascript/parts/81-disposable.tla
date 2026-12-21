@@ -192,7 +192,8 @@ AsyncDisposableBuiltin(s, f, m, this, args, nt) ==
                CASE ~isStack -> Call(error.s, Val(cap).reject, Undefined, <<error.c.value>>)
                  [] O(cap.s, this).slots.state = "disposed" -> Call(cap.s, Val(cap).resolve, Undefined, <<Undefined>>)
                  [] OTHER ->
-                      AsyncFunctionStep(Val(cap), DisposeResources(O(cap.s, this).slots.stack,
-                                                    Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
+                      AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> Empty, this |-> Empty],
+                                        DisposeResources(O(cap.s, this).slots.stack,
+                                                         Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
          IN Ok(settled.s, Val(cap).promise)
     [] OTHER -> StackMethod(s, m, "AsyncDisposableStack", "asyncDisposableStack", "async-dispose", this, args)
