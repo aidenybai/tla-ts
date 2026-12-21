@@ -231,6 +231,46 @@ if (self[key] === 1) throw new Error("observed");
     });
   });
 
+  describe("makes errors in a module that runs after an awaiting dependency, in a job with no promise", () => {
+    const getFiles = (expected: string) => ({
+      "main.js": getMain(
+        `import { log } from "./log.js";
+        import "./slow.js";
+        const made = new Error("made");
+        let parsed = "";
+        try { JSON.parse("{"); } catch (error) { parsed = error.name; }
+        let read = "";
+        try { null.x; } catch (error) { read = error.message; }
+        log.push(made.message, parsed, read);`,
+        expected,
+      ),
+      "log.js": "export const log = [];",
+      "slow.js": `import { log } from "./log.js";
+        log.push("slow");
+        await null;`,
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (
+          await checkModules(
+            getFiles("slow,made,SyntaxError,Cannot read properties of null (reading 'x')"),
+          )
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (
+          await checkModules(
+            getFiles("slow,made,SyntaxError,Cannot read properties of null (reading 'y')"),
+          )
+        ).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("resolves star exports and leaves out an ambiguous name", () => {
     const getFiles = (expected: string) => ({
       "main.js": getMain(
@@ -1391,6 +1431,53 @@ if (log.join() !== "true,1,10,20,y") throw new Error(log.join());
   });
 });
 
+describe("runs Node's diagnostics_channel as Node does, as lru-cache publishes its metrics", () => {
+  const getFiles = (expected: string) => ({
+    "main.js": getMain(
+      `import { channel, hasSubscribers, subscribe, unsubscribe, tracingChannel, Channel } from "node:diagnostics_channel";
+      const log = [];
+      const metrics = channel("cache:metrics");
+      log.push(metrics === channel("cache:metrics"), metrics instanceof Channel, metrics.name, metrics.hasSubscribers, hasSubscribers("cache:metrics"));
+      metrics.publish("dropped");
+      const onMessage = (message, name) => log.push("got:" + message + ":" + name);
+      metrics.subscribe(onMessage);
+      log.push(metrics.hasSubscribers, hasSubscribers("cache:metrics"), metrics instanceof Channel);
+      metrics.publish("set");
+      subscribe("cache:metrics", (message) => log.push("second:" + message));
+      metrics.publish("get");
+      log.push(metrics.unsubscribe(onMessage), metrics.unsubscribe(onMessage), unsubscribe("cache:other", onMessage));
+      metrics.publish("delete");
+      const tracing = tracingChannel("cache");
+      log.push(tracing.hasSubscribers, tracing.traceSync((a, b) => a + b, {}, undefined, 1, 2));
+      tracing.subscribe({
+        start: (context) => log.push("start:" + context.key),
+        end: (context) => log.push("end:" + context.result),
+        error: (context) => log.push("error:" + context.error.message),
+      });
+      log.push(tracing.hasSubscribers, tracing.traceSync(function () { return this.base * 2; }, { key: "k" }, { base: 21 }));
+      try {
+        tracing.traceSync(() => { throw new Error("boom"); }, { key: "e" });
+      } catch (error) {
+        log.push("caught:" + error.message);
+      }
+      log.push(tracing.start === channel("tracing:cache:start"), channel("tracing:cache:start").hasSubscribers);`,
+      expected,
+    ),
+  });
+  const LOG =
+    "true,true,cache:metrics,false,false,true,true,true,got:set:cache:metrics,got:get:cache:metrics,second:get,true,false,false,second:delete,false,3,start:k,end:42,true,42,start:e,error:boom,end:undefined,caught:boom,true,true";
+
+  it("agrees with Node", async () => {
+    expect((await checkModules(getFiles(LOG))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      (await checkModules(getFiles(LOG.replace("second:get", "second:get,second:get")))).message,
+    ).toContain(THREW);
+  });
+});
+
 describe("gives a module Node's global, the global object that tslib exports its helpers onto", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
@@ -1907,10 +1994,54 @@ describe("gives a module a Timeout of setTimeout, which stops where its code use
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
     });
 
-    it.each(["2", "1.5", "-1", "NaN", '"0"'])("stops at a delay of %s", async (delay) => {
+    it.each(["-1", "NaN", '"0"', "2147483648"])("stops at a delay of %s", async (delay) => {
       expect(
         (await checkModules({ "main.js": `setTimeout(() => {}, ${delay});` })).message,
       ).toContain("tla-ts can't run a timer of a delay, which Node's clock times");
+    });
+  });
+
+  describe("fires a timer of a delay when no other task is ready", () => {
+    const getDelayFiles = (expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `const log = [];
+        clearTimeout(setTimeout(() => log.push("a"), 0));
+        clearTimeout(setTimeout(() => log.push("b"), 5));
+        clearTimeout(undefined);
+        const first = setTimeout((x) => {
+          log.push(x);
+          clearTimeout(first);
+          setTimeout(() => {
+            log.push("d");
+            if (log.join() !== "${expected}") throw new Error(log.join());
+          }, 1.5);
+        }, 20, "c");`,
+    });
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(getDelayFiles("c,d"), "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkEntry(getDelayFiles("a,c,d"), "main.js");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+
+    it.each([
+      "setTimeout(() => {}, 10); setTimeout(() => {}, 20);",
+      "setTimeout(() => {}, 10); setTimeout(() => {});",
+      "setTimeout(() => {}, 10); setImmediate(() => {});",
+    ])("stops where the clock orders it among other tasks: %s", async (source) => {
+      expect((await checkModules({ "main.js": source })).message).toContain(
+        "tla-ts can't tell when Node fires a timer of a delay among other tasks, which its clock decides",
+      );
+    });
+
+    it("stops at clearTimeout of a value that isn't a Timeout", async () => {
+      expect((await checkModules({ "main.js": "clearTimeout(1);" })).message).toContain(
+        "tla-ts can't run the host's clearTimeout",
+      );
     });
   });
 
@@ -2303,23 +2434,267 @@ describe("runs Node's Headers, which keeps a sorted list of fields", () => {
   });
 
   it.each([
-    ['new Headers([["a", "b"]])', "tla-ts can't run the host's Headers"],
-    ["new Headers(new Proxy({}, {}))", "tla-ts can't run the host's Headers"],
-    ['new Headers({ [Symbol()]: "v" })', "tla-ts can't run the host's Headers"],
     [
-      'new Headers({ ["__proto__"]: "v" })',
-      "tla-ts can't run Node's Headers on a header named __proto__",
+      'new Headers()[Symbol.for("nodejs.util.inspect.custom")](2, {})',
+      "tla-ts can't run the host's Headers",
     ],
-    ["Headers.prototype", "tla-ts can't run the host's Headers"],
-    ["new Headers().constructor", "tla-ts can't run the host's Headers"],
-    ["Headers()", "tla-ts can't run the host's Headers"],
-    ['new Headers().get.call({}, "a")', "tla-ts can't run the host's Headers"],
+    [
+      "Function.prototype.toString.call(Headers)",
+      "tla-ts can't give the source text of the host's function",
+    ],
+    [
+      "new Headers({ [Symbol.iterator]() { return { next: () => 1 }; } })",
+      "tla-ts can't run Node's Headers on an iterator whose next gives a primitive",
+    ],
+    [
+      "const entries = function* () {}; entries.bind = () => 1; new Headers({ [Symbol.iterator]: entries })",
+      "tla-ts can't run Node's Headers on an iterator whose bind gives no function",
+    ],
     [
       'Array.prototype.sort = () => []; const many = new Headers(); for (let index = 0; index < 33; index++) many.set(`h${index}`, "v"); [...many]',
       "tla-ts can't sort Node's Headers with a replaced Array.prototype.sort",
     ],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("runs Node's Headers as undici defines its class", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      const attempt = (f) => {
+        try { log.push(f()); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}:\${error.code}\`); }
+      };
+      const flags = (o) => Reflect.ownKeys(o).map((key) => {
+        const d = Object.getOwnPropertyDescriptor(o, key);
+        return \`\${String(key)}:\${"value" in d ? typeof d.value : "accessor"}:\${+!!d.writable}\${+d.enumerable}\${+d.configurable}\`;
+      }).join();
+      const show = (h) => [...h].map((pair) => pair.join("=")).join("&");
+      const P = Headers.prototype;
+      log.push(flags(Headers), flags(P), Object.getPrototypeOf(Headers) === Function.prototype, P.constructor === Headers);
+      for (const key of Reflect.ownKeys(P)) {
+        const value = P[key];
+        if (typeof value === "function") log.push(\`\${value.name}/\${value.length}/\${flags(value)}/\${value.prototype ? flags(value.prototype) : "-"}\`);
+      }
+      log.push(P[Symbol.iterator] === P.entries, Object.prototype.toString.call(P), Headers[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance]);
+      const h = new Headers({ b: "2", A: "1" });
+      log.push(h instanceof Headers, ({}) instanceof Headers, Object.create(P) instanceof Headers, Reflect.ownKeys(h).length, Object.getPrototypeOf(h) === P);
+      attempt(() => Headers());
+      attempt(() => Headers.call(h));
+      class Sub extends Headers {
+        constructor(init) { super(init); this.extra = 1; }
+        get(name) { return \`sub:\${super.get(name)}\`; }
+      }
+      const sub = new Sub([["X", "y"]]);
+      log.push(sub.get("x"), sub instanceof Headers, sub instanceof Sub, Object.prototype.toString.call(sub), show(sub), Object.keys(sub).join());
+      function Plain() {}
+      const made = Reflect.construct(Headers, [{ a: "1" }], Plain);
+      log.push(Object.getPrototypeOf(made) === Plain.prototype, P.get.call(made, "a"));
+      Plain.prototype = 1;
+      log.push(Object.getPrototypeOf(Reflect.construct(Headers, [], Plain)) === Object.prototype);
+      const seen = [];
+      const target = new Proxy(function () {}, { get(t, key) { seen.push(String(key)); return Reflect.get(t, key); } });
+      Reflect.construct(Headers, [], target);
+      log.push(seen.join());
+      for (const f of [
+        () => P.append.call({}, "a", "b"),
+        () => P.get.call(Object.create(P), "a"),
+        () => P.has.call(new Proxy(h, {}), "a"),
+        () => P.keys.call(1),
+        () => P.getSetCookie.call(undefined),
+        () => P.forEach.call(null, () => {}),
+        () => new P.keys(),
+        () => new P.forEach(),
+        () => new P.append(),
+        () => new P[Symbol.iterator](),
+      ]) attempt(f);
+      const it = h.keys();
+      const IP = Object.getPrototypeOf(it);
+      log.push(flags(IP), Object.getPrototypeOf(IP) === Iterator.prototype, IP.next.name, IP.next.length, Reflect.ownKeys(it).length);
+      log.push(Object.prototype.toString.call(it), it.map((key) => key.toUpperCase()).toArray().join(), it.next().done);
+      attempt(() => IP.next.call({}));
+      attempt(() => IP.next.call(h));
+      attempt(() => h.entries().next.call(h.values()).value);
+      log.push(show(new Headers([["B", "1"], ["a", " 2 "], ["set-cookie", "x"], ["Set-Cookie", "y"]])));
+      log.push(show(new Headers(new Map([["m", "1"], ["n", "2"]]))));
+      log.push(show(new Headers((function* () { yield ["g", "1"]; yield new Set(["h", "2"]); })())));
+      log.push(show(new Headers({ [Symbol.iterator]: function* () { yield [this.k, "v"]; }, k: "self" })));
+      const own = new Headers({ a: "1" });
+      own[Symbol.iterator] = function* () { yield ["own", "1"]; };
+      log.push(show(new Headers(own)));
+      const cookies = new Headers([["X-A", "1"], ["set-cookie", "a"], ["set-cookie", "b"]]);
+      log.push(show(new Headers(cookies)), new Headers(cookies).getSetCookie().join());
+      const fake = { [Symbol.iterator]: P.entries };
+      attempt(() => new Headers(fake));
+      const order = [];
+      const proxy = new Proxy({ b: "2", 1: "one", hidden: "h" }, {
+        ownKeys(t) { order.push("ownKeys"); return ["b", "1", "hidden"]; },
+        getOwnPropertyDescriptor(t, key) { order.push(\`desc:\${key}\`); const d = Reflect.getOwnPropertyDescriptor(t, key); if (key === "hidden") d.enumerable = false; return d; },
+        get(t, key) { order.push(\`get:\${String(key)}\`); return Reflect.get(t, key); },
+      });
+      Object.defineProperty(proxy, "hidden", { enumerable: false });
+      log.push(show(new Headers(proxy)), order.join());
+      log.push(show(new Headers(JSON.parse('{"__proto__":"x","a":"1"}'))), show(new Headers({ ["__proto__"]: "v", b: "2" })));
+      const hidden = { a: "1" };
+      Object.defineProperty(hidden, "h", { value: "2", enumerable: false });
+      log.push(show(new Headers(hidden)));
+      let steps = 0;
+      const closing = { [Symbol.iterator]() { return { next() { steps++; return steps === 1 ? { value: ["a", "1"], done: false } : { value: 1, done: false }; }, return() { log.push("closed"); return {}; } }; } };
+      for (const f of [
+        () => new Headers([["a"]]),
+        () => new Headers([["a", "b", "c"]]),
+        () => new Headers([1]),
+        () => new Headers(["ab"]),
+        () => new Headers([Symbol("s")]),
+        () => new Headers([Symbol()]),
+        () => new Headers([10n]),
+        () => new Headers([undefined]),
+        () => new Headers([[Symbol("v"), "x"]]),
+        () => new Headers([["a", "b"], ["a b", "c"]]),
+        () => new Headers([["a b", "c"], [1]]),
+        () => new Headers({ [Symbol("s")]: "v" }),
+        () => new Headers(new Proxy({ [Symbol("p")]: "v" }, {})),
+        () => new Headers({ [Symbol.iterator]: 1 }),
+        () => new Headers({ [Symbol.iterator]() { return undefined; } }),
+        () => new Headers({ [Symbol.iterator]() { return {}; } }),
+        () => new Headers([{ [Symbol.iterator]: 1 }]),
+        () => new Headers([{ [Symbol.iterator]: null }]),
+        () => new Headers(closing),
+        () => new Headers((function* () { throw new RangeError("gen"); })()),
+        () => new Headers(1),
+        () => new Headers(() => {}),
+      ]) attempt(f);
+      log.push(steps);
+      const response = new Response("x", { headers: [["a", "1"]] });
+      log.push(response.headers instanceof Headers, Object.getPrototypeOf(response.headers) === P, show(response.headers));
+      const values = [new Headers(), {}, null, 1, new Map(), Object.create(P)];
+      log.push(typeof Headers === "undefined", values.map((value) => value instanceof Headers).join());
+      log.push(typeof Response === "undefined", [...values, response].map((value) => value instanceof Response).join(), Object.getPrototypeOf(response) === Response.prototype);
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const LOG = [
+    "length:number:001,name:string:001,prototype:object:000",
+    "constructor:function:101,append:function:111,delete:function:111,get:function:111,has:function:111,set:function:111,getSetCookie:function:111,keys:function:111,values:function:111,entries:function:111,forEach:function:111,Symbol(nodejs.util.inspect.custom):function:101,Symbol(Symbol.iterator):function:101,Symbol(Symbol.toStringTag):string:001",
+    true,
+    true,
+    "Headers/0/length:number:001,name:string:001,prototype:object:000/constructor:function:101,append:function:111,delete:function:111,get:function:111,has:function:111,set:function:111,getSetCookie:function:111,keys:function:111,values:function:111,entries:function:111,forEach:function:111,Symbol(nodejs.util.inspect.custom):function:101,Symbol(Symbol.iterator):function:101,Symbol(Symbol.toStringTag):string:001",
+    "append/2/length:number:001,name:string:001/-",
+    "delete/1/length:number:001,name:string:001/-",
+    "get/1/length:number:001,name:string:001/-",
+    "has/1/length:number:001,name:string:001/-",
+    "set/2/length:number:001,name:string:001/-",
+    "getSetCookie/0/length:number:001,name:string:001/-",
+    "keys/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "values/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "entries/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "forEach/1/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    "[nodejs.util.inspect.custom]/2/length:number:001,name:string:001/-",
+    "entries/0/length:number:001,name:string:001,prototype:object:100/constructor:function:101",
+    true,
+    "[object Headers]",
+    true,
+    true,
+    false,
+    true,
+    0,
+    true,
+    "TypeError:Class constructor Headers cannot be invoked without 'new':undefined",
+    "TypeError:Class constructor Headers cannot be invoked without 'new':undefined",
+    "sub:y",
+    true,
+    true,
+    "[object Headers]",
+    "x=y",
+    "extra",
+    true,
+    "1",
+    true,
+    "prototype",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "TypeError:P.append is not a constructor:undefined",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "next:function:111,Symbol(Symbol.toStringTag):string:001",
+    true,
+    "next",
+    0,
+    0,
+    "[object Headers Iterator]",
+    "A,B",
+    true,
+    "TypeError:'next' called on an object that does not implement interface Headers Iterator.:undefined",
+    "TypeError:'next' called on an object that does not implement interface Headers Iterator.:undefined",
+    "1",
+    "a=2&b=1&set-cookie=x&set-cookie=y",
+    "m=1&n=2",
+    "g=1&h=2",
+    "self=v",
+    "own=1",
+    "set-cookie=a&set-cookie=b&x-a=1",
+    "a,b",
+    "TypeError:Illegal invocation:ERR_INVALID_THIS",
+    "1=one&b=2",
+    "get:Symbol(Symbol.iterator),ownKeys,desc:b,get:b,desc:1,get:1,desc:hidden",
+    "a=1",
+    "b=2",
+    "a=1&h=2",
+    "TypeError:Headers constructor: expected name/value pair to be length 2, found 1.:undefined",
+    "TypeError:Headers constructor: expected name/value pair to be length 2, found 3.:undefined",
+    "TypeError:Headers constructor: init[0] (1) is not iterable.:undefined",
+    'TypeError:Headers constructor: init[0] ("ab") is not iterable.:undefined',
+    "TypeError:Headers constructor: init[0] (Symbol(s)) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (Symbol(undefined)) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (10n) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0] (undefined) is not iterable.:undefined",
+    "TypeError:Headers constructor: init[0][0] is a symbol, which cannot be converted to a ByteString.:undefined",
+    'TypeError:Headers.append: "a b" is an invalid header name.:undefined',
+    'TypeError:Headers.append: "a b" is an invalid header name.:undefined',
+    "TypeError:Headers constructor: Key Symbol(s) in init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: Key Symbol(Symbol.iterator) in init is a symbol, which cannot be converted to a ByteString.:undefined",
+    "TypeError:Headers constructor: init is not iterable.:undefined",
+    "TypeError:Headers constructor: init is not iterable.:undefined",
+    "TypeError:V?.[Symbol.iterator] is not a function:undefined",
+    "TypeError:Headers constructor: init[0] is not iterable.:undefined",
+    "TypeError:Headers constructor: init[1] (1) is not iterable.:undefined",
+    "RangeError:gen:undefined",
+    "TypeError:Headers constructor: Argument 1 could not be converted to one of: sequence<sequence<ByteString>>, record<ByteString, ByteString>.:undefined",
+    {},
+    2,
+    true,
+    true,
+    "a=1&content-type=text/plain;charset=UTF-8",
+    false,
+    "true,false,false,false,false,true",
+    false,
+    "false,false,false,false,false,false,true",
+    true,
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(
+        LOG.map((value) =>
+          value === "TypeError:Illegal invocation:ERR_INVALID_THIS"
+            ? "TypeError:Illegal invocation:undefined"
+            : value,
+        ),
+      ),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 });
 
@@ -2504,15 +2879,6 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
   it.each([
     ["new Response(new Uint8Array(1))", "tla-ts can't run the host's Response"],
     ['new Response("x", 5)', "tla-ts can't run the host's Response"],
-    [
-      'new Response("x", { status: "201" })',
-      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
-    ],
-    [
-      'new Response("x", { status: 200.5 })',
-      "tla-ts can't convert a Response status other than an integer from 0 to 65535",
-    ],
-    ['new Response("x", { headers: [["a", "b"]] })', "tla-ts can't run the host's Headers"],
     ["Response()", "tla-ts can't run the host's Response"],
     ["Response.json({})", "tla-ts can't run the host's Response"],
     ['new Response("x").body', "tla-ts can't run the host's Response"],
@@ -2525,6 +2891,57 @@ describe("runs Node's Response with a string body, as Hono's c.text and c.json b
     ],
   ])("stops at %s", async (use, message) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(message);
+  });
+});
+
+describe("converts a Response status as Node's unsigned short, as Hono's HTTPException passes it", () => {
+  const getFiles = (expected: unknown[]) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+      for (const status of [-1, 65736, -65336, 4294967496, "201", 200.5, NaN, -0, 100, 70000, true, null,
+        { valueOf() { log.push("v"); return 202; } }, { valueOf() { throw new RangeError("inner"); } }, Symbol(), 1n]) {
+        try { log.push(new Response("x", { status }).status); } catch (error) { log.push(\`\${error.constructor.name}:\${error.message}\`); }
+      }
+      const init = { get status() { log.push("s"); return { valueOf() { log.push("v"); return 203; } }; }, get statusText() { log.push("t"); return ""; } };
+      log.push(new Response("x", init).status);
+      if (JSON.stringify(log) !== ${JSON.stringify(JSON.stringify(expected))}) throw new Error(JSON.stringify(log));`,
+  });
+  const RANGE = 'RangeError:init["status"] must be in the range of 200 to 599, inclusive.';
+  const LOG = [
+    RANGE,
+    200,
+    RANGE,
+    200,
+    201,
+    200,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    RANGE,
+    "v",
+    202,
+    "RangeError:inner",
+    "TypeError:Cannot convert a Symbol value to a number",
+    RANGE,
+    "s",
+    "v",
+    "t",
+    203,
+  ];
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(
+      getFiles(LOG.map((value, index) => (index === 1 ? RANGE : value))),
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 });
 
@@ -2660,18 +3077,178 @@ describe("encodes a binary string in base64 with node:buffer's Buffer, as @lit-l
     const result = await checkEntry(getFiles(LOG.replace("rP9hYg==", "rP9hYw==")), "main.js");
     expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
+});
+
+describe("runs Node's buffer module on a port of its C++ binding", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const log = [];
+const text = Buffer.from("h\u00e9llo w\u00f6rld", "utf8");
+log.push(text.length, text.toString("hex"), text.toString("base64"), text.toString("latin1"), Buffer.byteLength("h\u00e9llo"));
+log.push(Buffer.concat([text, Buffer.from([1, 2, 3])]).toString("base64url"), Buffer.alloc(4, "ab").toString());
+log.push(Buffer.compare(Buffer.from("a"), Buffer.from("b")), text.indexOf("w\u00f6r"), text.subarray(1, 4).toString("hex"));
+log.push(text.readUInt16BE(0), text.equals(Buffer.from("h\u00e9llo w\u00f6rld")), Buffer.isBuffer(text), JSON.stringify(Buffer.from([1, 2])));
+log.push(Buffer.allocUnsafe(8).fill(0)[0], Buffer.from("aGk", "base64").toString(), Buffer.from("zz", "hex").length);`,
+      expected,
+    ),
+  });
+  const LOG =
+    '13,68c3a96c6c6f2077c3b6726c64,aMOpbGxvIHfDtnJsZA==,h\u00c3\u00a9llo w\u00c3\u00b6rld,6,aMOpbGxvIHfDtnJsZAECAw,abab,-1,7,c3a96c,26819,true,true,{\\"type\\":\\"Buffer\\",\\"data\\":[1,2]},0,hi,0';
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("26819", "26818")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it("stops at a byte of Buffer.allocUnsafe that nothing wrote", async () => {
+    expect((await checkModules({ "main.js": "Buffer.allocUnsafe(8)[0];" })).message).toContain(
+      "tla-ts can't read a byte of uninitialized Buffer memory, which holds what the host left there",
+    );
+  });
 
   it.each([
-    'Buffer.from("a")',
-    'Buffer.from("a", "hex")',
-    "Buffer.alloc(1)",
-    'Buffer.from("a", "binary").toString("hex")',
-    'Buffer.from("a", "binary").length',
-    'Buffer.from("a", "binary").toString.call({}, "base64")',
-  ])("stops at %s", async (use) => {
+    'Buffer.from("ab").byteOffset',
+    "Buffer.allocUnsafe(8).buffer",
+    "new DataView(Buffer.allocUnsafeSlow(8, 64).buffer)",
+  ])("stops at %s, whose offset depends on what the host allocated", async (use) => {
     expect((await checkModules({ "main.js": `${use};` })).message).toContain(
-      "tla-ts can't run the host's Buffer",
+      "tla-ts can't tell where a Buffer from Node's pool or an aligned allocation starts in its ArrayBuffer, which depends on what the host allocated before it",
     );
+  });
+});
+
+describe("defines the global Buffer as an accessor, as Node's bootstrap does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer");
+const log = [typeof descriptor.get, descriptor.get.name, descriptor.set.name, descriptor.get.length, descriptor.set.length];
+log.push(descriptor.enumerable, descriptor.configurable, "value" in descriptor);
+const original = Buffer;
+Buffer = 1;
+log.push(Buffer, globalThis.Buffer);
+Buffer = original;
+log.push(Buffer.from("a").length, Buffer === descriptor.get());`,
+      expected,
+    ),
+  });
+  const LOG = "function,get,set,0,1,false,true,false,1,1,1,true";
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("get,set", "get,get")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+});
+
+describe("passes Node's test-buffer-tostring, test-buffer-badhex and test-buffer-equals", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const results = [];
+const check = (actual, expected) => results.push(actual === expected);
+for (const encoding of ["utf8", "utf-8", "ucs2", "ucs-2", "ascii", "latin1", "binary", "utf16le", "utf-16le"].flatMap((name) => [name, name.toUpperCase()])) {
+  check(Buffer.from("foo", encoding).toString(encoding), "foo");
+}
+for (const size of [514, 516]) check(Buffer.alloc(size, 0x61).toString("utf16le", 1), "\\u6161".repeat((size - 1) >>> 1));
+for (const encoding of ["base64", "BASE64"]) check(Buffer.from("Zm9v", encoding).toString(encoding), "Zm9v");
+for (const encoding of ["hex", "HEX"]) check(Buffer.from("666f6f", encoding).toString(encoding), "666f6f");
+for (let count = 1; count < 10; count++) check(Buffer.isEncoding(String(count).repeat(count)), false);
+{
+  const buf = Buffer.alloc(4);
+  check(buf.equals(Buffer.from([0, 0, 0, 0])), true);
+  check(buf.write("abcdxx", 0, "hex"), 2);
+  check(buf.toString("hex"), "abcd0000");
+  check(buf.write("abcdef01", 0, "hex"), 4);
+  check(buf.toString("hex"), "abcdef01");
+  check(Buffer.from(buf.toString("hex"), "hex").toString("hex"), buf.toString("hex"));
+}
+{
+  const buf = Buffer.alloc(5);
+  check(buf.write("abcdxx", 1, "hex"), 2);
+  check(buf.toString("hex"), "00abcd0000");
+}
+{
+  const buf = Buffer.alloc(4);
+  check(buf.write("xxabcd", 0, "hex"), 0);
+  check(buf.write("xxab", 1, "hex"), 0);
+  check(buf.write("cdxxab", 0, "hex"), 1);
+  check(buf.equals(Buffer.from([0xcd, 0, 0, 0])), true);
+}
+{
+  const buf = Buffer.alloc(256);
+  for (let index = 0; index < 256; index++) buf[index] = index;
+  const hex = buf.toString("hex");
+  check(Buffer.from(hex, "hex").equals(buf), true);
+  check(Buffer.from(\`\${hex.slice(0, 256)}xx\${hex.slice(256, 510)}\`, "hex").equals(buf.slice(0, 128)), true);
+}
+{
+  const b = Buffer.from("abcdf");
+  const c = Buffer.from("abcdf");
+  const d = Buffer.from("abcde");
+  const e = Buffer.from("abcdef");
+  check(b.equals(c), true);
+  check(c.equals(d), false);
+  check(d.equals(e), false);
+  check(d.equals(d), true);
+  check(d.equals(new Uint8Array([0x61, 0x62, 0x63, 0x64, 0x65])), true);
+}
+const log = [results.length, results.every(Boolean)];`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles("52,true"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles("52,false"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+});
+
+describe("encodes and compares a token's parts with Buffer, as jws does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const log = [];
+const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64").replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+const token = [encode({ alg: "HS256", typ: "JWT" }), encode({ sub: "alice" })].join(".");
+const parts = token.split(".");
+const payload = JSON.parse(Buffer.from(parts[1], "base64").toString("utf8"));
+const isEqual = (left, right) => {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index];
+  return difference === 0;
+};
+log.push(token, payload.sub, isEqual(Buffer.from(parts[0]), Buffer.from(parts[0])), isEqual(Buffer.from("a"), Buffer.from("b")));
+log.push(Buffer.alloc(4).byteOffset, Buffer.allocUnsafeSlow(100).byteOffset, Buffer.allocUnsafeSlow(8, 8).byteOffset);`,
+      expected,
+    ),
+  });
+  const LOG = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSJ9,alice,true,false,0,0,0";
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles(LOG), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(LOG.replace("alice,true", "alice,false")), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 });
 

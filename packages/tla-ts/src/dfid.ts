@@ -5,6 +5,7 @@ import {
   getErrorExitCode,
   getUnexpectedException,
   isStackOverflow,
+  isTraceStateFailure,
   isVirtualMachineError,
   TlaEvaluationError,
   TlaHeadedError,
@@ -261,7 +262,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     checker.stopCode = "error";
     return true;
   };
-  const toRecord = search.getTraceRecord;
+  const toRecord = search.toRecord;
   const printSummary = () => {
     const report = nextActions.length > 0 ? prepared.getCoverage() : undefined;
     if (report) output({ kind: "coverage", coverage: report });
@@ -302,15 +303,13 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
 
   const initialEntries: StateEntry[] = [];
   let errorState: Value[] | undefined;
+  let incompleteState: (Value | undefined)[] | undefined;
   const computeInitialStates = (): number => {
     const generated = collectInitialStates(search.spec, environment, covered?.inits);
     generatedCount = generated.length;
     for (const state of generated) {
       if (!isComplete(state)) {
-        message(
-          MESSAGE_CODE.initialStateIncomplete,
-          `State is not completely specified by the initial predicate:\n${formatInitialState(toRecord(state))}`,
-        );
+        incompleteState = state;
         return MESSAGE_CODE.initialStateIncomplete;
       }
       errorState = state;
@@ -459,20 +458,26 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     const records = states.map(toRecord);
     const isInvariant =
       options.version !== "1.7.4" && code === MESSAGE_CODE.invariantViolatedBehavior;
-    output({
-      kind: "behavior",
-      states: records.map((record, index) =>
-        isInvariant
-          ? formatFingerprintedState(
-              record,
-              options.isDiffTrace ? records[index - 1] : undefined,
-              Object.values(record),
-              index + 1,
-            )
-          : formatState(record, undefined, index + 1),
-      ),
-      isInvariant,
-    });
+    const printed: string[] = [];
+    try {
+      for (let index = 0; index < records.length; index++) {
+        const record = records[index];
+        printed.push(
+          isInvariant
+            ? formatFingerprintedState(
+                record,
+                options.isDiffTrace ? records[index - 1] : undefined,
+                Object.values(record),
+                index + 1,
+              )
+            : formatState(record, undefined, index + 1),
+        );
+      }
+    } catch (error) {
+      // TLC's DFIDWorker drops an exception it raises printing a trace, since its error state is already set.
+      if (!isTraceStateFailure(error)) throw error;
+    }
+    output({ kind: "behavior", states: printed, isInvariant });
     const traceSpec = isInvariant
       ? prepared.getTraceSpec?.(records.map(formatTraceSpecState), undefined)
       : undefined;
@@ -745,6 +750,12 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     return closeDump(isReplayFailed ? EXIT_STATUS.specEvaluationFailure : getErrorExitCode(inner));
   }
   if (initialFailure.code !== NO_ERROR) {
+    if (incompleteState) {
+      message(
+        MESSAGE_CODE.initialStateIncomplete,
+        `State is not completely specified by the initial predicate:\n${formatErrorState(toRecord(incompleteState))}`,
+      );
+    }
     return closeDump(getMessageExitStatus(initialFailure.code));
   }
   message(

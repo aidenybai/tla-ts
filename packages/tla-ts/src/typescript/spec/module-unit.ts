@@ -1,3 +1,4 @@
+import type { Module } from "../../ast";
 import type { CachedFactsImage } from "../../dependencies";
 import { TlaError } from "../../errors";
 import {
@@ -14,7 +15,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 15;
+export const UNIT_FORMAT_VERSION = 19;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -45,6 +46,9 @@ export interface ParsedFileMeta {
   readonly cjsExports: readonly string[];
   readonly cjsReexports: readonly string[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
+  readonly intlLiteralsJson?: string;
+  readonly strippedCode?: string;
+  readonly isRespelled?: boolean;
 }
 
 export interface CompiledFileUnit {
@@ -699,6 +703,8 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     meta.cjsReexports,
     envNames,
     envValues,
+    meta.intlLiteralsJson !== undefined ? [meta.intlLiteralsJson] : [],
+    meta.strippedCode !== undefined ? [meta.strippedCode] : [],
   ]);
   const headerBytes = 10 * 4;
   let totalBytes = headerBytes;
@@ -721,7 +727,8 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     (meta.hasCjsAnalysis ? 128 : 0) |
     (meta.resolvedKind === "module" ? 256 : 0) |
     (meta.hasModuleSyntax ? 512 : 0) |
-    (meta.isPruned ? 1024 : 0);
+    (meta.isPruned ? 1024 : 0) |
+    (meta.isRespelled === true ? 2048 : 0);
   header[0] = META_MAGIC;
   header[1] = UNIT_FORMAT_VERSION;
   header[2] = flags;
@@ -782,9 +789,17 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     blobByteLength,
     (flags & 64) !== 0,
   );
-  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 6) return undefined;
-  const [specTexts, builtinModuleIds, cjsExports, cjsReexports, envNames, envValues] =
-    decoded.groups;
+  if (decoded.nextOffset !== buf.byteLength || decoded.groups.length !== 8) return undefined;
+  const [
+    specTexts,
+    builtinModuleIds,
+    cjsExports,
+    cjsReexports,
+    envNames,
+    envValues,
+    intlLitGroup,
+    strippedGroup,
+  ] = decoded.groups;
   if (envNames.length !== envLen || envValues.length !== envLen) return undefined;
   const specifiers: ParsedFileSpecifier[] = new Array(specLen);
   for (let i = 0; i < specLen; i++) {
@@ -811,6 +826,9 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     cjsExports,
     cjsReexports,
     envReads,
+    intlLiteralsJson: intlLitGroup.length > 0 ? intlLitGroup[0] : undefined,
+    strippedCode: strippedGroup.length > 0 ? strippedGroup[0] : undefined,
+    isRespelled: (flags & 2048) !== 0 ? true : undefined,
   };
 };
 
@@ -966,6 +984,7 @@ export interface CompiledProgramImage {
   readonly regions: readonly ProgramRegion[];
   readonly envReads: readonly (readonly [string, string | undefined])[];
   readonly stringModuleBytes?: Uint8Array;
+  readonly stringModule?: Module;
   readonly treeNameIndex?: TreeNameIndex;
   readonly extraDefLines?: Int32Array;
   readonly extraUnitLines?: Int32Array;
@@ -2698,6 +2717,159 @@ export const saveStartupValuesImage = (key: string, image: StartupValuesImage): 
   }
 };
 
+export interface SerializedFileShake {
+  readonly stmtCount: number;
+  readonly hasBailout: boolean;
+  readonly mutatesBuiltins: boolean;
+  readonly hasGlobalPropWrites: boolean;
+  readonly globalPropWriteKeyNames?: readonly string[];
+  readonly safeConstExports?: readonly string[];
+  readonly hasTopLevelAwait: boolean;
+  readonly imports: readonly (readonly [string, string, string, number])[];
+  readonly importDecls: readonly {
+    readonly stmtIdx: number;
+    readonly specifier: string;
+    readonly isBare: boolean;
+    readonly defaultLocal?: string;
+    readonly nsLocal?: string;
+    readonly named: readonly (readonly [string, string])[];
+  }[];
+  readonly exportDecls: readonly {
+    readonly stmtIdx: number;
+    readonly specifier?: string;
+    readonly isStar: boolean;
+    readonly nsExportName?: string;
+    readonly named: readonly (readonly [string, string])[];
+  }[];
+  readonly localExports: readonly (readonly [string, number, string | null])[];
+  readonly reExports: readonly (readonly [string, string, string, number])[];
+  readonly starExports: readonly (readonly [string, number])[];
+  readonly declToStmts: readonly (readonly [string, readonly number[]])[];
+  readonly stmtDeclNames: readonly (readonly string[])[];
+  readonly stmtOwnerAttach: readonly (string | null)[];
+  readonly stmtRefs: readonly (readonly string[])[];
+  readonly stmtNsProps: readonly (readonly (readonly [string, string])[])[];
+  readonly stmtNsEscaped: readonly (readonly string[])[];
+  readonly allStaticSpecifiers: readonly string[];
+}
+
+export interface SerializedSccPurity {
+  readonly stmtIsPure: readonly (readonly number[])[];
+  readonly hasOwnImpure: readonly number[];
+}
+
+const MAX_MEMORY_SHAKE_FILES = 512;
+const MAX_MEMORY_SHAKE_SCCS = 2048;
+const memoryShakeFiles = new Map<string, SerializedFileShake>();
+const memoryShakeSccs = new Map<string, SerializedSccPurity>();
+let shakeDiskLoaded = false;
+let shakeDiskDirty = false;
+
+const loadShakeDiskOnce = (): void => {
+  if (shakeDiskLoaded) return;
+  shakeDiskLoaded = true;
+  if (!isDiskUnitCacheEnabled()) return;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return;
+  try {
+    const filePath = builtins.path.join(getUnitDir(builtins), "shake-cache-v2.json");
+    const raw = builtins.fs.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw) as {
+      files?: Record<string, SerializedFileShake>;
+      sccs?: Record<string, SerializedSccPurity>;
+    };
+    if (typeof parsed !== "object" || parsed === null) return;
+    if (parsed.files !== undefined && typeof parsed.files === "object" && parsed.files !== null) {
+      for (const [k, v] of Object.entries(parsed.files)) {
+        if (memoryShakeFiles.size >= MAX_MEMORY_SHAKE_FILES) break;
+        memoryShakeFiles.set(k, v);
+      }
+    }
+    if (parsed.sccs !== undefined && typeof parsed.sccs === "object" && parsed.sccs !== null) {
+      for (const [k, v] of Object.entries(parsed.sccs)) {
+        if (memoryShakeSccs.size >= MAX_MEMORY_SHAKE_SCCS) break;
+        memoryShakeSccs.set(k, v);
+      }
+    }
+  } catch {
+    // Best-effort cache load.
+  }
+};
+
+export const loadCachedFileShake = (rawHash: string): SerializedFileShake | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  loadShakeDiskOnce();
+  const hit = memoryShakeFiles.get(rawHash);
+  if (hit !== undefined) {
+    memoryShakeFiles.delete(rawHash);
+    memoryShakeFiles.set(rawHash, hit);
+  }
+  return hit;
+};
+
+export const saveCachedFileShake = (rawHash: string, data: SerializedFileShake): void => {
+  if (!areModuleUnitsEnabled()) return;
+  loadShakeDiskOnce();
+  if (memoryShakeFiles.has(rawHash)) {
+    memoryShakeFiles.delete(rawHash);
+    memoryShakeFiles.set(rawHash, data);
+    return;
+  }
+  if (memoryShakeFiles.size >= MAX_MEMORY_SHAKE_FILES) {
+    const oldest = memoryShakeFiles.keys().next().value;
+    if (oldest !== undefined) memoryShakeFiles.delete(oldest);
+  }
+  memoryShakeFiles.set(rawHash, data);
+  shakeDiskDirty = true;
+};
+
+export const loadCachedSccPurity = (coneKey: string): SerializedSccPurity | undefined => {
+  if (!areModuleUnitsEnabled()) return undefined;
+  loadShakeDiskOnce();
+  const hit = memoryShakeSccs.get(coneKey);
+  if (hit !== undefined) {
+    memoryShakeSccs.delete(coneKey);
+    memoryShakeSccs.set(coneKey, hit);
+  }
+  return hit;
+};
+
+export const saveCachedSccPurity = (coneKey: string, data: SerializedSccPurity): void => {
+  if (!areModuleUnitsEnabled()) return;
+  loadShakeDiskOnce();
+  if (memoryShakeSccs.has(coneKey)) {
+    memoryShakeSccs.delete(coneKey);
+    memoryShakeSccs.set(coneKey, data);
+    return;
+  }
+  if (memoryShakeSccs.size >= MAX_MEMORY_SHAKE_SCCS) {
+    const oldest = memoryShakeSccs.keys().next().value;
+    if (oldest !== undefined) memoryShakeSccs.delete(oldest);
+  }
+  memoryShakeSccs.set(coneKey, data);
+  shakeDiskDirty = true;
+};
+
+export const flushShakeDiskCache = (): void => {
+  if (!shakeDiskDirty) return;
+  shakeDiskDirty = false;
+  if (!isDiskUnitCacheEnabled()) return;
+  const builtins = getDiskBuiltins();
+  if (builtins === undefined) return;
+  try {
+    const dir = getUnitDir(builtins);
+    if (!ensureDir(builtins, dir)) return;
+    const filesObj: Record<string, SerializedFileShake> = {};
+    for (const [k, v] of memoryShakeFiles) filesObj[k] = v;
+    const sccsObj: Record<string, SerializedSccPurity> = {};
+    for (const [k, v] of memoryShakeSccs) sccsObj[k] = v;
+    const bytes = new TextEncoder().encode(JSON.stringify({ files: filesObj, sccs: sccsObj }));
+    writeAtomic(builtins, builtins.path.join(dir, "shake-cache-v2.json"), bytes);
+  } catch {
+    // Best-effort cache write.
+  }
+};
+
 export const clearMemoryModuleUnits = (): void => {
   memoryUnits.clear();
   memoryMeta.clear();
@@ -2706,4 +2878,8 @@ export const clearMemoryModuleUnits = (): void => {
   lastMemoryProgram = undefined;
   memoryFacts.clear();
   memoryDom.clear();
+  memoryShakeFiles.clear();
+  memoryShakeSccs.clear();
+  shakeDiskLoaded = false;
+  shakeDiskDirty = false;
 };

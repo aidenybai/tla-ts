@@ -81,12 +81,12 @@ const MODELED_GLOBALS = new Set([
   "queueMicrotask",
   "setImmediate",
   "clearImmediate",
+  "clearTimeout",
   "MessageChannel",
   "atob",
   "btoa",
   "Headers",
   "Response",
-  "Buffer",
 ]);
 
 const QUIET_CONSTRUCTORS = new Set([
@@ -201,18 +201,37 @@ export const getRealmQuery = (library: Library): RealmQuery => ({
   ],
 });
 
+const rejectedZoneCache = new WeakMap<object, Map<string, boolean>>();
+const MAX_REJECTED_ZONE_CACHE = 4096;
+
+export const hasHostTemporalZonedDateTime = (scriptGlobal: object): boolean => {
+  const temporal: unknown = Reflect.get(scriptGlobal, "Temporal");
+  if (typeof temporal !== "object" || temporal === null) return false;
+  return typeof Reflect.get(temporal, "ZonedDateTime") === "function";
+};
+
 export const isRejectedZone = (scriptGlobal: object, name: string) => {
+  let cache = rejectedZoneCache.get(scriptGlobal);
+  const cached = cache?.get(name);
+  if (cached !== undefined) return cached;
   const temporal: unknown = Reflect.get(scriptGlobal, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return false;
   const zoned: unknown = Reflect.get(temporal, "ZonedDateTime");
   if (typeof zoned !== "function") return false;
+  let result: boolean;
   try {
     Reflect.construct(zoned, [0n, name]);
-    return false;
+    result = false;
   } catch (error) {
     if (Reflect.get(Object(error), "name") !== "RangeError") throw error;
-    return true;
+    result = true;
   }
+  if (cache === undefined) {
+    cache = new Map();
+    rejectedZoneCache.set(scriptGlobal, cache);
+  }
+  if (cache.size < MAX_REJECTED_ZONE_CACHE) cache.set(name, result);
+  return result;
 };
 
 export const recordHostRealm = (query: RealmQuery): HostRealm => {
@@ -388,7 +407,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       return cachedZoneName;
     },
     parseDate: (text) => Date.parse(text),
-    isRejectedZone: (name) => isRejectedZone(scriptGlobal, name),
+    isRejectedZone: hasHostTemporalZonedDateTime(scriptGlobal)
+      ? (name) => isRejectedZone(scriptGlobal, name)
+      : undefined,
     getLocale,
     get recordedLocales() {
       recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));

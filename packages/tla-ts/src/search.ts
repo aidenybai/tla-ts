@@ -8,6 +8,7 @@ import {
   type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
+import { getKindString } from "./builtins";
 import type { PlainRecord } from "./plain-module";
 import { getKeyName } from "./resolve";
 import type {
@@ -588,7 +589,7 @@ export const reportStartup = (
       const encoder = createStateEncoder({ allowObservedEnumerated: true });
       const kept = encoder.encodeEach(candidateValues);
       if (kept.length > 0) {
-        let keptStartup: [number, string, string][] = [];
+        const keptStartup: [number, string, string][] = [];
         let keptInitValues = 0;
         for (let i = 0; i < kept.length; i++) {
           const idx = kept[i];
@@ -1199,8 +1200,7 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
 
 export interface Search {
   properties: Properties;
-  toRecord: (state: Value[]) => Record<string, Value>;
-  getTraceRecord: (state: State) => Record<string, Value>;
+  toRecord: (state: State) => Record<string, Value>;
   evaluateAlias: (alias: string, state: State, next: State | undefined) => Record<string, Value>;
   getGraphState: (state: Value[], fingerprint: bigint, level: number) => GraphState;
   spec: Specification;
@@ -1331,7 +1331,13 @@ const ignorePossible = () => {};
 const trackPossible = (items: NamedExpression[], runtime: CheckerRuntime, context: Context) => {
   for (const item of items) {
     const count = runtime.possibleCounts.get(item.name) ?? 0;
-    const isWitnessed = holds(item.expression, context, `_POSSIBLE ${item.name}`);
+    const isWitnessed = evaluate(item.expression, context);
+    // TLC's _Track tests each _POSSIBLE as the condition of an IF in the _Possible module.
+    if (typeof isWitnessed !== "boolean") {
+      throw new TlaEvaluationError(
+        `A non-boolean expression (${getKindString(isWitnessed)}) was used as the condition of an IF.\nline 12, col 9 to line 17, col 31 of module _Possible`,
+      );
+    }
     runtime.possibleCounts.set(item.name, isWitnessed ? count + 1 : count);
   }
 };
@@ -1893,7 +1899,7 @@ export const createSearch = (
       .sort((left, right) => getTlcPosition(left) - getTlcPosition(right));
     return tlcOrder;
   };
-  const getViewValue = (expression: Expression, state: Value[], viewEnvironment = environment) =>
+  const getViewValue = (expression: Expression, state: State, viewEnvironment = environment) =>
     evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
     const representative =
@@ -1997,11 +2003,7 @@ export const createSearch = (
     viewDefinition?.body.kind === "Tuple" &&
     viewNames.length === viewElements.length &&
     new Set(viewNames).size === viewNames.length;
-  const getPrintedViewValue = (
-    expression: Expression,
-    state: Value[],
-    level: number | undefined,
-  ) => {
+  const getPrintedViewValue = (expression: Expression, state: State, level: number | undefined) => {
     if (level === undefined) return getViewValue(expression, state);
     const searchLevel = runtime.getLevel;
     runtime.getLevel = () => level;
@@ -2011,26 +2013,32 @@ export const createSearch = (
       runtime.getLevel = searchLevel;
     }
   };
-  const getViewText = (expression: Expression, state: Value[], level: number | undefined) =>
-    isStateView
-      ? getTlcOrder()
-          .filter((index) => viewNames.includes(environment.variables[index]))
+  const getViewText = (expression: Expression, state: State, level: number | undefined) => {
+    const indexes = getTlcOrder().filter((index) =>
+      viewNames.includes(environment.variables[index]),
+    );
+    const values = indexes.map((index) => state[index]);
+    return isStateView && values.every((value) => value !== undefined)
+      ? values
           .map(
-            (index) =>
-              `/\\ ${environment.variables[index]} = ${prettyPrint(formatValue(state[index]))}\n`,
+            (value, position) =>
+              `/\\ ${environment.variables[indexes[position]]} = ${prettyPrint(formatValue(value))}\n`,
           )
           .join("")
       : prettyPrint(formatValue(getPrintedViewValue(expression, state, level)));
-  const toRecord = (state: Value[]): Record<string, Value> => {
+  };
+  const toRecord = (state: State): Record<string, Value> => {
     const record = Object.fromEntries(
-      getTlcOrder().map((index) => [environment.variables[index], state[index]]),
+      getTlcOrder().map((index) => [
+        environment.variables[index],
+        state[index] ?? createModelValue("null"),
+      ]),
     );
     return view === undefined
       ? record
       : setViewText(record, (level) => getViewText(view.expression, state, level));
   };
   runtime.toRecord = toRecord;
-  const getTraceRecord = (state: State) => toRecord(getTraceState(state));
   const getAliasRecord = (
     alias: string,
     state: State,
@@ -2047,14 +2055,14 @@ export const createSearch = (
     } catch (error) {
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
       return {
-        ...getTraceRecord(state),
+        ...toRecord(state),
         [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
       };
     }
   };
   const evaluateAlias: Search["evaluateAlias"] = (alias, state, next) => {
     const record = getAliasRecord(alias, state, next);
-    return record ? setAliasedState(record, () => getTraceRecord(state)) : getTraceRecord(state);
+    return record ? setAliasedState(record, () => toRecord(state)) : toRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
   const isStartupValueReplayed = hasReplayedStartupValue(environment);
@@ -2062,7 +2070,6 @@ export const createSearch = (
     properties,
     spec,
     toRecord,
-    getTraceRecord,
     evaluateAlias,
     getGraphState: (state, fingerprint, level) => ({
       fingerprint: BigInt.asIntN(64, fingerprint),

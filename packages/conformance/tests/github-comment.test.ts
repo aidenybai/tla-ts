@@ -17,7 +17,7 @@ describe("the tla-ts action's comment", () => {
   const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-github-comment-"));
   afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
 
-  const getComment = (base: string[], head: string[]) => {
+  const getComment = (base: string[], head: string[], headStatus: number) => {
     const directory = fileSystem.mkdtempSync(join(root, "run-"));
     fileSystem.writeFileSync(join(directory, "base.txt"), ["Starting...", ...base, ""].join("\n"));
     fileSystem.writeFileSync(join(directory, "head.txt"), ["Starting...", ...head, ""].join("\n"));
@@ -27,13 +27,14 @@ describe("the tla-ts action's comment", () => {
         join(import.meta.dirname, "../../../scripts/github-comment.ts"),
         join(directory, "base.txt"),
         join(directory, "head.txt"),
+        String(headStatus),
       ],
       { encoding: "utf8" },
     );
   };
 
   it("sorts the head's failures into new and still failing, and lists what the head fixes", () => {
-    expect(getComment([STALE, PICK], [INITIALS, PICK])).toBe(
+    expect(getComment([STALE, PICK], [INITIALS, PICK], 10)).toBe(
       `<!-- tla-ts -->
 
 ### tla-ts
@@ -71,13 +72,19 @@ describe("the tla-ts action's comment", () => {
   });
 
   it("says everything passes where the head passes", () => {
-    expect(getComment([STALE], [])).toBe(
+    expect(getComment([STALE], [], 0)).toBe(
       "<!-- tla-ts -->\n\n### tla-ts\n\nEverything passes on this pull request's head.\n\n#### Fixed\n\n- `stale` at `lib/stale.ts:3`\n\n  ```text\n  stale returns undefined, outside its return type string\n  Arguments: <<<<>>>>\n  ```\n",
     );
   });
 
+  it("reports an incomplete check when the head fails without annotations", () => {
+    expect(getComment([STALE], ["Error: Missing input TLA+ module."], 1)).toBe(
+      "<!-- tla-ts -->\n\n### tla-ts\n\nThe check on this pull request's head stopped with exit status 1. See the job log for details.\n",
+    );
+  });
+
   it("lists nothing as fixed where a spec stops on the head", () => {
-    expect(getComment([STALE], [BROKEN])).toBe(
+    expect(getComment([STALE], [BROKEN], 255)).toBe(
       "<!-- tla-ts -->\n\n### tla-ts\n\n1 check fails on this pull request's head.\n\n#### New failures\n\n- `broken.ts`\n\n  ```text\n  tla-ts stops with exit status 255. The job log has its output.\n  ```\n",
     );
   });

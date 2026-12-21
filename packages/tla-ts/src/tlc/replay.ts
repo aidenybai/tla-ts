@@ -48,6 +48,7 @@ import {
   getBoundScopes,
   getChargedBounds,
   getLazyFunction,
+  getEnteredFunctionBody,
   hasLookupValue,
   getMissingArgumentDescriber,
   getElementAt,
@@ -56,13 +57,16 @@ import {
   getSubstituteClosure,
   getUncachedDefinitions,
   getUnchangedVariables,
+  getZeroArityBody,
   hasCachedValue,
+  hasStartupValue,
   mapBoundSets,
   NULL_STATE,
   toKeepLazyContext,
   lookupScope,
   resolveApplyOperator,
   resolveGlobalOperator,
+  setSource,
   type BoundScopes,
   type CallStack,
   type Context,
@@ -822,10 +826,17 @@ const visitDefined = (
     ) {
       return visit(replay, operator.body, items, operator.scope, partial, node);
     }
+    const functionBody = getEnteredFunctionBody(definition, replay.environment);
+    if (functionBody) return visit(replay, functionBody, items, undefined, partial, node);
     const variableIndex = binding
       ? undefined
       : replay.environment.variableIndex.get(expression.name);
-    if (replay.isInit && variableIndex !== undefined && partial[variableIndex] === undefined) {
+    const lookupState = replay.isInit ? partial : replay.isEnabled ? replay.current : undefined;
+    if (
+      variableIndex !== undefined &&
+      lookupState !== undefined &&
+      lookupState[variableIndex] === undefined
+    ) {
       throw createUnassignedConjunctError(replay, expression, variableIndex);
     }
     return visitValue(
@@ -964,7 +975,11 @@ const visitAssignment = (
     }
   }
   const enumerator = coverage ? createChargedEnumerator(coverage, set, elements, false) : undefined;
-  const count = getElementCount(elements);
+  // TLC's \in enumerates an interval without sizing it, which fails past 2^31 - 1 elements.
+  const count =
+    !Array.isArray(elements) && elements.kind === "Interval"
+      ? Math.max(0, elements.high - elements.low + 1)
+      : getElementCount(elements);
   for (let position = 0; position < count; position++) {
     enumerator?.next();
     proceedWith(getElementAt(elements, position));
@@ -1226,13 +1241,16 @@ const visitApplication = (
       }
       const isTuple = expression.args.length > 1;
       if (replay.coverage && isTuple) countArgumentTuple(replay.coverage, node, expression);
-      const argument = runAt(replay, node, () =>
-        replay.callStack && isTuple
-          ? withFrame(replay, getArgumentTuple(expression), () =>
-              evaluateArgument(expression, context),
-            )
-          : evaluateArgument(expression, context),
-      );
+      const callStack = replay.callStack;
+      const argument = runAt(replay, node, () => {
+        if (!callStack || !isTuple) return evaluateArgument(expression, context);
+        const tuple = getArgumentTuple(expression);
+        return withFrame(replay, tuple, () => {
+          const tupleValue = evaluateArgument(expression, context);
+          setSource(callStack, tupleValue, tuple);
+          return tupleValue;
+        });
+      });
       const isMember = replay.coverage ? replay.coverage.isMember : isElementOf;
       if (lambda === undefined) {
         const sets = setTrace.sets;
@@ -1367,12 +1385,17 @@ const visitUnchanged = (
         : replay.current?.[index];
       if (value === undefined) return false;
       const assigned = partial[index];
-      if (
-        assigned !== undefined &&
-        !(replay.isEnabled ? isEqualLikeTlc(assigned, value) : isEqualLikeTlc(value, assigned))
-      ) {
-        warnChangedUnchanged(replay.environment, index, expression);
-        return false;
+      if (assigned !== undefined) {
+        const sets = replay.isEnabled ? setTrace.sets : undefined;
+        sets?.push(assigned);
+        const isSame = replay.isEnabled
+          ? isEqualLikeTlc(assigned, value)
+          : isEqualLikeTlc(value, assigned);
+        sets?.pop();
+        if (!isSame) {
+          warnChangedUnchanged(replay.environment, index, expression);
+          return false;
+        }
       }
       return proceedWithValue(replay, items, partial, index, value, node);
     }
@@ -1397,8 +1420,15 @@ const visitUnchanged = (
           ? binding.operator
           : undefined
         : resolveGlobalOperator(expression.name, replay.environment);
+      const definition = binding
+        ? undefined
+        : getZeroArityBody(expression.name, replay.environment);
       // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
-      if (operator?.kind === "Closure" && operator.params.length === 0) {
+      if (
+        operator?.kind === "Closure" &&
+        operator.params.length === 0 &&
+        !(definition && hasStartupValue(definition, replay.environment))
+      ) {
         return visitUnchanged(replay, operator.body, items, operator.scope, partial, node);
       }
     }

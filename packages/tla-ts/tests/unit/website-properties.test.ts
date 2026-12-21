@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { getBugTrace } from "../../../website/scripts/bug-trace";
 import { NPM_BUGS } from "../../../website/scripts/npm-bugs";
 import { getGraphRows } from "../../../website/src/lib/graph-rows";
+import { getInlineParts } from "../../../website/src/lib/inline-parts";
 import { getLineMarks } from "../../../website/src/lib/line-marks";
 import { fillRoot } from "../../../website/src/lib/page-html";
 import {
@@ -172,6 +173,19 @@ it("preserves the end of a regular expression in a prerendered diff", () => {
   expect(fillRoot(shell, diff)).toBe(`<body><div id="root">${diff}</div></body>`);
 });
 
+it("keeps inline code inside a source link and leaves a quoted link literal", () => {
+  const label = "`люты` for a heading";
+  const [link, space, literal] = getInlineParts("[`люты` for a heading](/month) `[day](/day)`");
+  expect(link).toMatchObject({ text: label, href: "/month" });
+  expect(getInlineParts(link.text)).toMatchObject([
+    { text: "люты", code: true },
+    { text: " for a heading" },
+  ]);
+  expect(space.text).toBe(" ");
+  expect(literal).toMatchObject({ text: "[day](/day)", code: true });
+  expect(literal.href).toBeUndefined();
+});
+
 describe("property: section ids", () => {
   testProperty(
     "makes an id of lower-case letters, digits and hyphens, and keeps one it made",
@@ -234,6 +248,17 @@ describe("the website reads TLC state graphs", () => {
       new URL(`../fixtures/state-graph/${name}.dot`, import.meta.url),
       "utf8",
     );
+
+  it("distinguishes a newline inside a string from the next state variable", () => {
+    const graph = String.raw`1 [label="/\\ tested = TRUE\n/\\ text = \"\\ntitle: Home\""]`;
+    const state = String.raw`tested = TRUE, text = "\ntitle: Home"`;
+    const parsedGraph = getSearch(graph, state, () => undefined);
+    expect(parsedGraph.checkedStates[0].isFailing).toBe(true);
+    expect(parsedGraph.checkedStates[0].variables).toEqual([
+      { name: "tested", value: "TRUE" },
+      { name: "text", value: String.raw`"\ntitle: Home"` },
+    ]);
+  });
 
   it("keeps only the first occurrence of each call on a repeated edge", () => {
     const graph = getSearch(readGraph("FailedInvariant"), "x = 3", () => undefined);

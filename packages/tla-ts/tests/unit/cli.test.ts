@@ -194,6 +194,64 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "NonBooleanLasso",
+    13,
+    [
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 2 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Progress(3) at _: 4 states generated, 3 distinct states found, 0 states left on queue.",
+      "Checking 2 branches of temporal properties for the complete state space with 6 total distinct states at (_)",
+      "Error: A state predicate was evaluated to a non-boolean value.",
+      "Error: Temporal properties Reach and Settle were violated.",
+      "",
+      "Error: The following behavior constitutes a counter-example:",
+      "",
+      "State 1: <Initial predicate>",
+      "x = 0",
+      "",
+      "State 2: <Next line 5, col 9 to line 5, col 24 of module NonBooleanLasso>",
+      "x = 1",
+      "",
+      "State 3: <Next line 5, col 9 to line 5, col 24 of module NonBooleanLasso>",
+      "x = 2",
+      "",
+      "Back to state 1: <Next line 5, col 9 to line 5, col 24 of module NonBooleanLasso>",
+      "",
+      "Finished checking temporal properties in _ at _",
+      "4 states generated, 3 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 3.",
+      "Finished in _ at (_)",
+      "Trace exploration spec path: ./NonBooleanLasso_TTrace__.tla",
+    ],
+  ],
+  [
+    "NonBooleanSafety",
+    12,
+    [
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 2 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: A state predicate was evaluated to a non-boolean value.",
+      "Error: Temporal properties Bounded and Settle were violated.",
+      "",
+      "Error: The following behavior constitutes a counter-example:",
+      "",
+      "State 1: <Initial predicate>",
+      "x = 0",
+      "",
+      "State 2: <Next line 5, col 9 to line 5, col 27 of module NonBooleanSafety>",
+      "x = 1",
+      "",
+      "3 states generated, 3 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 3.",
+      "Finished in _ at (_)",
+      "Trace exploration spec path: ./NonBooleanSafety_TTrace__.tla",
+    ],
+  ],
+  [
     "SafetyProperty",
     12,
     [
@@ -642,6 +700,103 @@ const TLC_REPORTS = [
       'Attempted to compare string "a" with non-string:',
       "0",
       "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnfingerprintedLazyArgument",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ": Attempted to compare the function <<1, 1>> with the value:",
+      "2",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "x = 0",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0. Line 5, column 9 to line 5, column 22 in UnfingerprintedLazyArgument",
+      "1. Line 5, column 9 to line 5, column 12 in UnfingerprintedLazyArgument",
+      "2. Line 3, column 20 to line 3, column 26 in UnfingerprintedLazyArgument",
+      "3. Line 3, column 20 to line 3, column 26 in UnfingerprintedLazyArgument",
+      "",
+      "",
+      "Reason:",
+      "Attempted to compare the function <<1, 1>> with the value:",
+      "2",
+      "1 states generated, 1 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnfingerprintedEnabledUnchanged",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: Attempted to check equality of the set {} with the value:",
+      "0",
+      "While working on the initial state:",
+      "x = 0",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0. Line 3, column 9 to line 3, column 13 in UnfingerprintedEnabledUnchanged",
+      "1. Line 6, column 8 to line 6, column 17 in UnfingerprintedEnabledUnchanged",
+      "2. Line 6, column 9 to line 6, column 17 in UnfingerprintedEnabledUnchanged",
+      "3. Line 6, column 17 to line 6, column 17 in UnfingerprintedEnabledUnchanged",
+      "4. Line 4, column 6 to line 4, column 27 in UnfingerprintedEnabledUnchanged",
+      "5. Line 4, column 6 to line 4, column 12 in UnfingerprintedEnabledUnchanged",
+      "6. Line 4, column 17 to line 4, column 27 in UnfingerprintedEnabledUnchanged",
+      "7. Line 4, column 27 to line 4, column 27 in UnfingerprintedEnabledUnchanged",
+      "8. Line 4, column 11 to line 4, column 12 in UnfingerprintedEnabledUnchanged",
+      "",
+      "",
+      "Reason:",
+      "Attempted to check equality of the set {} with the value:",
+      "0",
+      "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnfingerprintedFairUnchanged",
+    75,
+    [
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 1 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ": Attempted to check equality of integer 0 with non-integer:",
+      "{}",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "x = 0",
+      "",
+      "Error: The error occurred when TLC was evaluating the nested",
+      "expressions at the following positions:",
+      "0. Line 4, column 9 to line 4, column 30 in UnfingerprintedFairUnchanged",
+      "1. Line 4, column 9 to line 4, column 15 in UnfingerprintedFairUnchanged",
+      "2. Line 4, column 20 to line 4, column 30 in UnfingerprintedFairUnchanged",
+      "",
+      "",
+      "1 states generated, 1 distinct states found, 0 states left on queue.",
       "The depth of the complete state graph search is 1.",
       "Finished in _ at (_)",
     ],
@@ -2186,6 +2341,8 @@ describe("the CLI takes several specs and globs", () => {
       "Checking Lassos.tla with Lassos.cfg",
       "Checking LivenessError.tla with LivenessError.cfg",
       "Checking NoNext.tla with NoNext.cfg",
+      "Checking NonBooleanLasso.tla with NonBooleanLasso.cfg",
+      "Checking NonBooleanSafety.tla with NonBooleanSafety.cfg",
       "Checking PrefixProduct.tla with PrefixProduct.cfg",
       "Checking RebuildFailure.tla with RebuildFailure.cfg",
       "Checking RecursiveSectionLevel.tla with RecursiveSectionLevel.cfg",
@@ -2198,9 +2355,12 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedDifference.tla with UnfingerprintedDifference.cfg",
       "Checking UnfingerprintedDifferenceStep.tla with UnfingerprintedDifferenceStep.cfg",
       "Checking UnfingerprintedEnabled.tla with UnfingerprintedEnabled.cfg",
+      "Checking UnfingerprintedEnabledUnchanged.tla with UnfingerprintedEnabledUnchanged.cfg",
       "Checking UnfingerprintedEquality.tla with UnfingerprintedEquality.cfg",
+      "Checking UnfingerprintedFairUnchanged.tla with UnfingerprintedFairUnchanged.cfg",
       "Checking UnfingerprintedFairness.tla with UnfingerprintedFairness.cfg",
       "Checking UnfingerprintedImpliedAction.tla with UnfingerprintedImpliedAction.cfg",
+      "Checking UnfingerprintedLazyArgument.tla with UnfingerprintedLazyArgument.cfg",
       "Checking UnfingerprintedLiveAction.tla with UnfingerprintedLiveAction.cfg",
       "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
@@ -2825,6 +2985,17 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
       150,
       "Cannot find source file for module B imported in module M.",
     ],
+    [
+      "an inner module that extends a missing module its parent instantiates",
+      {
+        "M.tla":
+          "---- MODULE M ----\n---- MODULE Inner ----\nEXTENDS Zq\n====\nI == INSTANCE Zq\n====",
+        "M.cfg": "",
+      },
+      [],
+      150,
+      "Cannot find source file for module Zq imported in module Inner.",
+    ],
   ])("%s", (_name, files, args, status, line) => {
     const directory = mkdtempSync(join(tmpdir(), "monolith-"));
     for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
@@ -2853,6 +3024,82 @@ describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC
     expect(result.status).toBe(255);
   });
 });
+
+it.each([[[]], [["-dfid", "3"]]])(
+  "prints the filtered elements as the set a fingerprinted filter draws from with -terse %j, as TLC's SetPredValue#convertAndCache replaces inVal",
+  (args) => {
+    const directory = mkdtempSync(join(tmpdir(), "terse-filter-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLE x\nInit == x = {r \\in [a : {1, 2, 3}, b : {1, 2}] : r.a = 3}\nNext == UNION x\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\n");
+    const output = cli.runCliWith(directory, [
+      "-terse",
+      "-noGenerateSpecTE",
+      ...args,
+      "M.tla",
+    ]).stdout;
+    const filter =
+      "{r \\in {[a |-> 3, b |-> 1], [a |-> 3, b |-> 2]} : <expression line 3, col 50 to line 3, col 56 of module M> }";
+    expect([
+      output.includes(`but instead found UNION(${filter}).`),
+      output.includes(`x = ${filter}`),
+    ]).toEqual([true, true]);
+  },
+);
+
+it.each([
+  [
+    [],
+    "State 1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n\nError: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\n2 states generated, 1 distinct states found, 0 states left on queue.\n",
+    75,
+  ],
+  [
+    ["-simulate", "num=1"],
+    "State 1: <Init line 4, col 9 to line 4, col 22 of module M>\n/\\ x = 0\n/\\ y = 0\n\nError: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\nFinished in ",
+    151,
+  ],
+  [
+    ["-dfid", "2"],
+    "State 1:\n/\\ x = 0\n/\\ y = 0\n\n2 states generated, 1 distinct states found.\n",
+    75,
+  ],
+])(
+  "evaluates the VIEW -view %j prints on the successor that leaves x unassigned, as TLC fails to look x up",
+  (args, printed, status) => {
+    const directory = mkdtempSync(join(tmpdir(), "view-unassigned-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLES x, y\nview == <<x, y>>\nInit == x = 0 /\\ y = 0\nNext == y' = 1\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nVIEW view\n");
+    const result = cli.runCliWith(directory, ["-view", "-noGenerateSpecTE", ...args, "M.tla"]);
+    expect([result.stdout.includes(printed), result.status]).toEqual([true, status]);
+  },
+);
+
+it.each([[[]], [["-simulate", "num=1"]], [["-dfid", "2"]]])(
+  "evaluates the VIEW -view %j prints on the initial state that leaves x unassigned, as TLC fails to look x up",
+  (args) => {
+    const directory = mkdtempSync(join(tmpdir(), "view-unassigned-init-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nVARIABLES x, y\nview == <<x, y>>\nInit == y = 0\nNext == UNCHANGED <<x, y>>\n====\n",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nVIEW view\n");
+    const result = cli.runCliWith(directory, ["-view", "-noGenerateSpecTE", ...args, "M.tla"]);
+    expect([result.status, result.stdout]).toEqual([
+      151,
+      expect.stringContaining(
+        "\nError: In evaluation, the identifier x is either undefined or not an operator.\nline 3, col 11 to line 3, col 11 of module M\nFinished in ",
+      ),
+    ]);
+  },
+);
 
 describe("the CLI reruns a failed Init for TLC's positions without keeping each conjunct's value", () => {
   const CONJUNCTS = 80;
@@ -3374,6 +3621,30 @@ describe("the CLI reports a stack overflow while it prints a trace and keeps the
     expect(result.stdout).toContain("\nError: This was a Java StackOverflowError.");
     expect(result.stdout).toContain(
       "\n31 states generated, 31 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 31.\n",
+    );
+  });
+});
+
+describe("the CLI reports a trace state longer than V8's strings and keeps the verdict", () => {
+  it("prints the states before it and exits 12", () => {
+    const directory = mkdtempSync(join(tmpdir(), "long-trace-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      '---- MODULE M ----\nEXTENDS Naturals, Sequences\nVARIABLE x\nRECURSIVE Text(_)\nText(n) == IF n = 0 THEN "a" ELSE LET t == Text(n - 1) IN t \\o t\nInit == x = 0\nNext == x\' = x + 1\nInv == x < 1\nAlias == [x |-> x, text |-> IF x = 0 THEN <<>> ELSE <<Text(28), Text(28)>>]\n====\n',
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias\n");
+    const result = spawnSync(
+      process.execPath,
+      [DIST_CLI, "M.tla", "-noGenerateSpecTE", "-metadir", join(directory, "states")],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stderr]).toEqual([12, ""]);
+    expect(result.stdout).toContain(
+      "State 1: <Initial predicate>\n/\\ x = 0\n/\\ text = <<>>\n\nError: tla-ts can't print the rest of the trace: the text of its next state passes V8's maximum string length of 2^29 - 24 characters\n",
+    );
+    expect(result.stdout).toContain(
+      "\n2 states generated, 2 distinct states found, 0 states left on queue.\n",
     );
   });
 });

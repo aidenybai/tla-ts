@@ -14,11 +14,17 @@ import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
 import { INFIX_OPERATORS, parenthesizedRanges, parse } from "../../parser";
 import { formatString } from "../../printer";
-import { TokenLocation, TokenRange } from "../../source-location";
+import {
+  DeferredPositionTable,
+  TokenLocation,
+  TokenRange,
+  type PositionTable,
+} from "../../source-location";
 import {
   createLazyArrayProxy,
   createLazyStoredShell,
   EMPTY_LAZY_PARAMS,
+  hashDefName,
   markPureConstantLazyDefinition,
   registerLazyDefinitionList,
   type LazyBodies,
@@ -26,6 +32,7 @@ import {
   type TreeNameIndex,
 } from "../../lazy-body";
 import { getParsedTexts } from "../../tlc/order";
+import { hashUniqueString, registerUniqueStringHashes } from "../../values";
 import {
   CODE_KINDS,
   type CodeNode,
@@ -451,6 +458,11 @@ class Layout {
   column = 1;
   length = 0;
   cursor = -1;
+  prefixCount = 0;
+  prefixLineOffset = 0;
+  prefixLines: Int32Array | undefined = undefined;
+  prefixColumns: Int32Array | undefined = undefined;
+  prefixEndColumns: Int32Array | undefined = undefined;
 
   constructor(
     module: string,
@@ -476,10 +488,82 @@ class Layout {
     this.uniqueTexts = hasUniqueTexts ? [] : undefined;
   }
 
+  attachPrefix(
+    prefixLineOffset: number,
+    lines: Int32Array,
+    columns: Int32Array,
+    endColumns: Int32Array,
+  ) {
+    this.prefixCount = lines.length;
+    this.prefixLineOffset = prefixLineOffset;
+    this.prefixLines = lines;
+    this.prefixColumns = columns;
+    this.prefixEndColumns = endColumns;
+    this.tokenCount = lines.length;
+  }
+
+  getLine(index: number): number {
+    const pCount = this.prefixCount;
+    return index < pCount
+      ? this.prefixLines![index] + this.prefixLineOffset
+      : this.positions.lines[index - pCount];
+  }
+
+  getColumn(index: number): number {
+    const pCount = this.prefixCount;
+    return index < pCount ? this.prefixColumns![index] : this.positions.columns[index - pCount];
+  }
+
+  getEndColumn(index: number): number {
+    const pCount = this.prefixCount;
+    return index < pCount
+      ? this.prefixEndColumns![index]
+      : this.positions.endColumns[index - pCount];
+  }
+
+  toPositionTable(): PositionTable {
+    const pCount = this.prefixCount;
+    const tailLen = this.tokenCount - pCount;
+    if (pCount > 0) {
+      return new DeferredPositionTable(
+        this.positions.module,
+        this.prefixLineOffset,
+        this.prefixLines!,
+        this.prefixColumns!,
+        this.prefixEndColumns!,
+        this.positions.lines.subarray(0, tailLen),
+        this.positions.columns.subarray(0, tailLen),
+        this.positions.endColumns.subarray(0, tailLen),
+      );
+    }
+    return {
+      module: this.positions.module,
+      lines: this.positions.lines.subarray(0, tailLen),
+      columns: this.positions.columns.subarray(0, tailLen),
+      endColumns: this.positions.endColumns.subarray(0, tailLen),
+    };
+  }
+
   replayFrom(token: number) {
     this.cursor = token;
     this.line = this.positions.lines[token - 1];
     this.column = this.positions.endColumns[token - 1] + 1;
+  }
+
+  ensurePositionCapacity(needed: number) {
+    const positions = this.positions;
+    if (needed <= positions.lines.length) return;
+    let nextCap = positions.lines.length;
+    while (nextCap < needed) nextCap *= 2;
+    const growTo = (arr: Int32Array) => {
+      const next = new Int32Array(nextCap);
+      next.set(arr);
+      return next;
+    };
+    positions.lines = growTo(positions.lines);
+    positions.columns = growTo(positions.columns);
+    positions.endColumns = growTo(positions.endColumns);
+    if (this.placements.length > 0) this.placements = growTo(this.placements);
   }
 
   private growPositions() {
@@ -499,8 +583,9 @@ class Layout {
       return replayed;
     }
     const index = this.tokenCount;
+    const phys = index - this.prefixCount;
     const positions = this.positions;
-    if (index === positions.lines.length) this.growPositions();
+    if (phys === positions.lines.length) this.growPositions();
     const textLength = text.length;
     let column = this.column;
     if (gap === SPACE) {
@@ -513,9 +598,9 @@ class Layout {
     } else {
       this.length += textLength;
     }
-    positions.lines[index] = this.line;
-    positions.columns[index] = column;
-    positions.endColumns[index] = column + textLength - 1;
+    positions.lines[phys] = this.line;
+    positions.columns[phys] = column;
+    positions.endColumns[phys] = column + textLength - 1;
     this.tokenCount = index + 1;
     if (!this.isSkippingTexts) {
       if (this.uniqueTexts !== undefined) this.uniqueTexts.push(text);
@@ -2457,6 +2542,10 @@ const FIXED_TOKEN_TEXTS = [
   "\\in",
 ] as const;
 
+const FIXED_TEXT_TO_INDEX = new Map<string, number>(
+  FIXED_TOKEN_TEXTS.map((tokenText, index) => [tokenText, index]),
+);
+
 interface StoredTextTracker {
   seenBits: Uint32Array;
   fixedTokIds: Int32Array;
@@ -2508,6 +2597,7 @@ const createStoredLayouter = (
   const seenRecordFields = new Uint32Array((textCount + 31) >>> 5);
   const recordFields = layout.recordFields;
   let tokenCount = layout.tokenCount;
+  let posBase = layout.prefixCount;
   let line = layout.line;
   let column = layout.column;
   let length = layout.length;
@@ -2559,7 +2649,8 @@ const createStoredLayouter = (
 
   const writeHeadFixed = (text: string, textLength: number, gap: number, tokenIndex: number) => {
     const index = tokenCount;
-    if (index === capacity) growTo(index + 1);
+    const phys = index - posBase;
+    if (phys === capacity) growTo(phys + 1);
     let currentColumn = column;
     if (gap === SPACE) {
       currentColumn += 1;
@@ -2571,9 +2662,9 @@ const createStoredLayouter = (
     } else {
       length += textLength;
     }
-    lines[index] = line;
-    columns[index] = currentColumn;
-    endColumns[index] = currentColumn + textLength - 1;
+    lines[phys] = line;
+    columns[phys] = currentColumn;
+    endColumns[phys] = currentColumn + textLength - 1;
     tokenCount = index + 1;
     column = currentColumn + textLength;
     const tokenBit = 1 << tokenIndex;
@@ -2583,7 +2674,8 @@ const createStoredLayouter = (
 
   const writeHeadStoreId = (nameId: number, gap: number) => {
     const index = tokenCount;
-    if (index === capacity) growTo(index + 1);
+    const phys = index - posBase;
+    if (phys === capacity) growTo(phys + 1);
     const textLength = textLengths[nameId];
     let currentColumn = column;
     if (gap === SPACE) {
@@ -2596,9 +2688,9 @@ const createStoredLayouter = (
     } else {
       length += textLength;
     }
-    lines[index] = line;
-    columns[index] = currentColumn;
-    endColumns[index] = currentColumn + textLength - 1;
+    lines[phys] = line;
+    columns[phys] = currentColumn;
+    endColumns[phys] = currentColumn + textLength - 1;
     tokenCount = index + 1;
     column = currentColumn + textLength;
     const bitId = TOK_STORE_BASE + nameId;
@@ -2664,7 +2756,13 @@ const createStoredLayouter = (
       const formatted = formatString(value);
       textLength = formatted.length;
       stringFormattedLengths[nameId] = textLength;
-      if (!emittedExtra.has(formatted)) {
+      const storeId = textIds.get(formatted);
+      if (storeId !== undefined) {
+        const bitId = TOK_STORE_BASE + storeId;
+        const word = bitId >>> 5;
+        const bit = 1 << (bitId & 31);
+        if ((seenBits[word] & bit) === 0) markStoreIdSlow(storeId, word, bit);
+      } else if (!emittedExtra.has(formatted)) {
         emittedExtra.add(formatted);
         parsedTexts.push(formatted);
       }
@@ -3029,9 +3127,32 @@ const createStoredLayouter = (
     }
   };
 
+  let syncedRecordFieldCount = layout.recordFields.length;
+
   return (node: CodeNode) => {
     line = layout.line;
     column = layout.column;
+    if (tokenCount !== layout.tokenCount) {
+      tokenCount = layout.tokenCount;
+      posBase = layout.prefixCount;
+      length = layout.length;
+      seenFixedMask = tracker.seenFixedMask;
+      if (positions.lines !== lines) {
+        lines = positions.lines;
+        columns = positions.columns;
+        endColumns = positions.endColumns;
+        capacity = lines.length;
+      }
+      if (layout.recordFields.length > syncedRecordFieldCount) {
+        for (let fi = syncedRecordFieldCount; fi < layout.recordFields.length; fi++) {
+          const fid = textIds.get(layout.recordFields[fi]);
+          if (fid !== undefined && fid < textCount) {
+            seenRecordFields[fid >>> 5] |= 1 << (fid & 31);
+          }
+        }
+        syncedRecordFieldCount = layout.recordFields.length;
+      }
+    }
     const placement = placements[node];
     const first = firsts[node];
     const params = counts[node] - 1;
@@ -3059,7 +3180,11 @@ const createStoredLayouter = (
         else writeHeadFixed(",", 1, NO_GAP, TOK_COMMA);
         const paramId = names[operands[first + position]];
         const token = writeHeadStoreId(paramId, position === 0 ? NO_GAP : SPACE);
-        const paramLocation = new TokenLocation(lines[token], columns[token], positions);
+        const paramLocation = new TokenLocation(
+          lines[token - posBase],
+          columns[token - posBase],
+          positions,
+        );
         paramLocation.setRange(token, token);
         paramList[position] = {
           name: texts[paramId],
@@ -3076,26 +3201,29 @@ const createStoredLayouter = (
     writeExpr(bodyNode, SPACE);
     const bodyStart = tokenCount;
     const bodyEndColumn = column - 1;
+    const bodyPhys = tokenCount - posBase;
     if (bodyStartLine === line) {
-      if (tokenCount === capacity) growTo(tokenCount + 1);
-      lines[tokenCount] = bodyStartLine;
-      columns[tokenCount] = bodyStartColumn;
-      endColumns[tokenCount] = bodyEndColumn;
+      if (bodyPhys === capacity) growTo(bodyPhys + 1);
+      lines[bodyPhys] = bodyStartLine;
+      columns[bodyPhys] = bodyStartColumn;
+      endColumns[bodyPhys] = bodyEndColumn;
       tokenCount++;
     } else {
-      if (tokenCount + 2 > capacity) growTo(tokenCount + 2);
-      lines[tokenCount] = bodyStartLine;
-      columns[tokenCount] = bodyStartColumn;
-      endColumns[tokenCount] = bodyStartEndColumn;
-      lines[tokenCount + 1] = line;
-      columns[tokenCount + 1] = bodyEndColumn;
-      endColumns[tokenCount + 1] = bodyEndColumn;
+      if (bodyPhys + 2 > capacity) growTo(bodyPhys + 2);
+      lines[bodyPhys] = bodyStartLine;
+      columns[bodyPhys] = bodyStartColumn;
+      endColumns[bodyPhys] = bodyStartEndColumn;
+      lines[bodyPhys + 1] = line;
+      columns[bodyPhys + 1] = bodyEndColumn;
+      endColumns[bodyPhys + 1] = bodyEndColumn;
       tokenCount += 2;
     }
     layout.tokenCount = tokenCount;
     layout.line = line;
     layout.column = column;
     layout.length = length;
+    tracker.seenFixedMask = seenFixedMask;
+    syncedRecordFieldCount = layout.recordFields.length;
     return {
       definitionName,
       params: paramList,
@@ -3131,19 +3259,292 @@ interface LazyIntlPartMeta {
 
 const LAZY_INTL_PART_RE = /^(Intl(?:Table|Shared|Learned)\d+) ==(?:\n| )/;
 const WIDE_INTL_CHAR_RE = /[\u0100-\uffff]/;
-const MAX_LAZY_INTL_CACHE = 512;
+
+const scanLazyIntlPartFast = (part: string): LazyIntlPartMeta | undefined => {
+  const len = part.length;
+  let pos = 0;
+  let line = 0;
+  let col = 1;
+  const parsedTexts: string[] = [];
+  const seenText = new Set<string>();
+  const addText = (t: string) => {
+    if (!seenText.has(t)) {
+      seenText.add(t);
+      parsedTexts.push(t);
+    }
+  };
+  const parsedStrings: string[] = [];
+  const seenStr = new Set<string>();
+  const recordFields: string[] = [];
+  const seenField = new Set<string>();
+
+  // Parse header: <Name> ==
+  while (pos < len) {
+    const ch = part.charCodeAt(pos);
+    if ((ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || (ch >= 48 && ch <= 57) || ch === 95) {
+      pos++;
+    } else break;
+  }
+  const name = part.slice(0, pos);
+  if (
+    name.length === 0 ||
+    pos + 3 > len ||
+    part.charCodeAt(pos) !== 32 ||
+    part.charCodeAt(pos + 1) !== 61 ||
+    part.charCodeAt(pos + 2) !== 61
+  ) {
+    return undefined;
+  }
+  const headEndColumn = pos;
+  addText(name);
+  addText("==");
+  pos += 3;
+  col = pos + 1;
+
+  let bodyStartLineOffset = -1;
+  let bodyStartColumn = -1;
+  let endLineOffset = 0;
+  let endColumn = col;
+  let prevIdent: string | undefined;
+
+  while (pos < len) {
+    const ch = part.charCodeAt(pos);
+    if (ch === 32 || ch === 9 || ch === 13) {
+      pos++;
+      col++;
+      continue;
+    }
+    if (ch === 10) {
+      pos++;
+      line++;
+      col = 1;
+      continue;
+    }
+    if (bodyStartLineOffset === -1) {
+      bodyStartLineOffset = line;
+      bodyStartColumn = col;
+    }
+    // Identifier
+    if ((ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || ch === 95) {
+      const start = pos;
+      pos++;
+      while (pos < len) {
+        const c = part.charCodeAt(pos);
+        if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c === 95) {
+          pos++;
+        } else break;
+      }
+      const word = part.slice(start, pos);
+      if (word === "INSTANCE" || word === "RECURSIVE") return undefined;
+      addText(word);
+      prevIdent = word;
+      col += pos - start;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    // Number
+    if (ch >= 48 && ch <= 57) {
+      const start = pos;
+      pos++;
+      while (pos < len) {
+        const c = part.charCodeAt(pos);
+        if (c >= 48 && c <= 57) pos++;
+        else break;
+      }
+      if (pos < len && part.charCodeAt(pos) === 46) return undefined; // decimal
+      const numText = part.slice(start, pos);
+      if (numText.length > 9) {
+        const n = Number(numText);
+        if (!Number.isSafeInteger(n) || n > 2147483647) return undefined;
+      }
+      addText(numText);
+      prevIdent = undefined;
+      col += pos - start;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    // String literal (no escapes/newlines)
+    if (ch === 34) {
+      const start = pos;
+      pos++;
+      while (pos < len) {
+        const c = part.charCodeAt(pos);
+        if (c === 34) {
+          pos++;
+          break;
+        }
+        if (c === 92 || c === 10 || c === 13 || c === 9 || c === 12) return undefined;
+        pos++;
+      }
+      const raw = part.slice(start, pos);
+      const inner = part.slice(start + 1, pos - 1);
+      addText(raw);
+      if (!seenStr.has(inner)) {
+        seenStr.add(inner);
+        parsedStrings.push(inner);
+      }
+      prevIdent = undefined;
+      col += pos - start;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    // Punctuation & multi-char operators emitted by intl.ts
+    if (
+      ch === 124 &&
+      pos + 2 < len &&
+      part.charCodeAt(pos + 1) === 45 &&
+      part.charCodeAt(pos + 2) === 62
+    ) {
+      // |->
+      if (prevIdent !== undefined && !seenField.has(prevIdent)) {
+        seenField.add(prevIdent);
+        recordFields.push(prevIdent);
+      }
+      addText("|->");
+      prevIdent = undefined;
+      pos += 3;
+      col += 3;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    if (ch === 60 && pos + 1 < len && part.charCodeAt(pos + 1) === 60) {
+      addText("<<");
+      prevIdent = undefined;
+      pos += 2;
+      col += 2;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    if (ch === 62 && pos + 1 < len && part.charCodeAt(pos + 1) === 62) {
+      addText(">>");
+      prevIdent = undefined;
+      pos += 2;
+      col += 2;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    if (ch === 58 && pos + 1 < len && part.charCodeAt(pos + 1) === 62) {
+      addText(":>");
+      prevIdent = undefined;
+      pos += 2;
+      col += 2;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    if (ch === 64 && pos + 1 < len && part.charCodeAt(pos + 1) === 64) {
+      addText("@@");
+      prevIdent = undefined;
+      pos += 2;
+      col += 2;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    // Single-char punctuation: ( ) [ ] { } , -
+    if (
+      ch === 40 ||
+      ch === 41 ||
+      ch === 91 ||
+      ch === 93 ||
+      ch === 123 ||
+      ch === 125 ||
+      ch === 44 ||
+      ch === 45
+    ) {
+      addText(part[pos]);
+      prevIdent = undefined;
+      pos++;
+      col++;
+      endLineOffset = line;
+      endColumn = col - 1;
+      continue;
+    }
+    return undefined;
+  }
+  if (bodyStartLineOffset === -1) return undefined;
+  return {
+    name,
+    parsedTexts,
+    parsedStrings,
+    recordFields,
+    lineCount: line + 1,
+    headEndColumn,
+    bodyStartLineOffset,
+    bodyStartColumn,
+    endLineOffset,
+    endColumn,
+  };
+};
+
+const MAX_LAZY_INTL_PART_CACHE = 4096;
 const lazyIntlPartCache = new Map<string, LazyIntlPartMeta | null>();
+const lazyIntlPartExactCache = new Map<string, LazyIntlPartMeta | null>();
 
 const getLazyIntlPartMeta = (part: string): LazyIntlPartMeta | undefined => {
-  if (part.length < 64 || !LAZY_INTL_PART_RE.test(part)) return undefined;
-  const cached = lazyIntlPartCache.get(part);
+  const c0 = part.charCodeAt(0);
+  if (c0 !== 73 && c0 !== 72) return undefined;
+  const exact = lazyIntlPartExactCache.get(part);
+  if (exact !== undefined) return exact === null ? undefined : exact;
+  if (!LAZY_INTL_PART_RE.test(part)) return undefined;
+  const eqPos = part.indexOf(" ==");
+  const defName = eqPos > 0 ? part.slice(0, eqPos) : "";
+  const bodyKey = eqPos > 0 ? part.slice(eqPos) : part;
+  const cached = lazyIntlPartCache.get(bodyKey);
   if (cached !== undefined) {
-    lazyIntlPartCache.delete(part);
-    lazyIntlPartCache.set(part, cached);
-    return cached ?? undefined;
+    if (cached === null) return undefined;
+    let res: LazyIntlPartMeta;
+    if (cached.name === defName) {
+      res = cached;
+    } else {
+      const delta = defName.length - cached.name.length;
+      const nextParsed = cached.parsedTexts.slice();
+      nextParsed[0] = defName;
+      res = {
+        name: defName,
+        parsedTexts: nextParsed,
+        parsedStrings: cached.parsedStrings,
+        recordFields: cached.recordFields,
+        lineCount: cached.lineCount,
+        headEndColumn: defName.length,
+        bodyStartLineOffset: cached.bodyStartLineOffset,
+        bodyStartColumn:
+          cached.bodyStartLineOffset === 0
+            ? cached.bodyStartColumn + delta
+            : cached.bodyStartColumn,
+        endLineOffset: cached.endLineOffset,
+        endColumn: cached.endLineOffset === 0 ? cached.endColumn + delta : cached.endColumn,
+      };
+    }
+    if (lazyIntlPartExactCache.size >= MAX_LAZY_INTL_PART_CACHE) {
+      const oldest = lazyIntlPartExactCache.keys().next().value;
+      if (oldest !== undefined) lazyIntlPartExactCache.delete(oldest);
+    }
+    lazyIntlPartExactCache.set(part, res);
+    return res;
   }
-  let meta: LazyIntlPartMeta | null = null;
-  if (!WIDE_INTL_CHAR_RE.test(part) && !/\b(?:INSTANCE|RECURSIVE)\b/.test(part)) {
+  if (WIDE_INTL_CHAR_RE.test(part)) return undefined;
+  const fast = scanLazyIntlPartFast(part);
+  if (fast !== undefined) {
+    if (lazyIntlPartCache.size >= MAX_LAZY_INTL_PART_CACHE) {
+      const oldest = lazyIntlPartCache.keys().next().value;
+      if (oldest !== undefined) lazyIntlPartCache.delete(oldest);
+    }
+    lazyIntlPartCache.set(bodyKey, fast);
+    if (lazyIntlPartExactCache.size >= MAX_LAZY_INTL_PART_CACHE) {
+      const oldest = lazyIntlPartExactCache.keys().next().value;
+      if (oldest !== undefined) lazyIntlPartExactCache.delete(oldest);
+    }
+    lazyIntlPartExactCache.set(part, fast);
+    return fast;
+  }
+  if (!/\b(?:INSTANCE|RECURSIVE)\b/.test(part)) {
     const rawTokens = tokenize(`---- MODULE _ ----\n${part}`);
     rawTokens.pop();
     const chunkTokens = rawTokens.slice(4);
@@ -3175,7 +3576,19 @@ const getLazyIntlPartMeta = (part: string): LazyIntlPartMeta | undefined => {
         }
       }
       const endTok = chunkTokens[chunkTokens.length - 1];
-      meta = {
+      let hasNonTlcNumber = false;
+      for (let i = 0; i < chunkTokens.length; i++) {
+        const token = chunkTokens[i];
+        if (token.kind === "Number" && token.text.length > 9) {
+          const n = Number(token.text);
+          if (!Number.isSafeInteger(n) || n > 2147483647) {
+            hasNonTlcNumber = true;
+            break;
+          }
+        }
+      }
+      if (hasNonTlcNumber) return undefined;
+      const meta: LazyIntlPartMeta = {
         name: chunkTokens[0].text,
         parsedTexts,
         parsedStrings,
@@ -3187,42 +3600,145 @@ const getLazyIntlPartMeta = (part: string): LazyIntlPartMeta | undefined => {
         endLineOffset: endTok.line - 2,
         endColumn: endTok.endColumn,
       };
+      if (lazyIntlPartCache.size >= MAX_LAZY_INTL_PART_CACHE) {
+        const oldest = lazyIntlPartCache.keys().next().value;
+        if (oldest !== undefined) lazyIntlPartCache.delete(oldest);
+      }
+      lazyIntlPartCache.set(bodyKey, meta);
+      return meta;
     }
   }
-  if (lazyIntlPartCache.size >= MAX_LAZY_INTL_CACHE) {
-    const oldest = lazyIntlPartCache.keys().next().value;
-    if (oldest !== undefined) lazyIntlPartCache.delete(oldest);
-  }
-  lazyIntlPartCache.set(part, meta);
-  return meta ?? undefined;
+  return undefined;
 };
+
+export interface LayoutPrefixHint {
+  readonly key: string;
+  readonly startPart: number;
+  readonly endPart: number;
+  readonly textCount: number;
+  readonly unitsBaseTextId: number;
+  readonly storeSize?: number;
+}
+
+interface LayoutPrefixSnapshot {
+  readonly partCount: number;
+  readonly treeCount: number;
+  readonly tokenCount: number;
+  readonly lineSpan: number;
+  readonly lengthDelta: number;
+  readonly chunkCount: number;
+  readonly lines: Int32Array;
+  readonly columns: Int32Array;
+  readonly endColumns: Int32Array;
+  readonly bodyStarts: Int32Array;
+  readonly shippedTrees: Int32Array;
+  readonly stringParts: readonly (readonly [number, string])[];
+  readonly extraTokens: readonly { readonly token: Token; readonly relLine: number }[];
+  readonly recordFields: readonly string[];
+  readonly parsedTexts: readonly string[];
+  readonly parsedTextStoreIds: Int32Array;
+  readonly parsedTextUnitsBase: number;
+  readonly parsedTextFixedMask: number;
+  readonly parsedStrings: readonly string[];
+  readonly stringPartUnindexed: readonly string[];
+  readonly parsedHeaderTexts: readonly string[];
+  readonly parsedPrefixCount: number;
+  readonly parsedIndexPrefix: Int32Array | undefined;
+  readonly parsedHashesPrefix: Int32Array | undefined;
+  readonly treeNameSlots: Int32Array | undefined;
+  readonly treeUniqueCount: number;
+  readonly treeHasNonIdent: boolean;
+  readonly treeHasBang: boolean;
+  readonly treeCPrefixNames: readonly string[];
+  readonly treeModuleNodeNames: readonly string[];
+  readonly prefixSeenBitsBase: Uint32Array;
+  readonly prefixSpecialIds: Int32Array;
+  readonly prefixSpecialTexts: readonly string[];
+  readonly prefixParsedTextsWithHeader: readonly string[];
+  readonly hasInstance: boolean;
+}
+
+const MAX_LAYOUT_PREFIX_CACHE = 12;
+const layoutPrefixCache = new Map<string, LayoutPrefixSnapshot>();
+
+const getLayoutPrefixSnapshot = (key: string): LayoutPrefixSnapshot | undefined => {
+  const hit = layoutPrefixCache.get(key);
+  if (hit !== undefined) {
+    layoutPrefixCache.delete(key);
+    layoutPrefixCache.set(key, hit);
+  }
+  return hit;
+};
+
+const saveLayoutPrefixSnapshot = (key: string, snapshot: LayoutPrefixSnapshot) => {
+  if (layoutPrefixCache.size >= MAX_LAYOUT_PREFIX_CACHE) {
+    const oldest = layoutPrefixCache.keys().next().value;
+    if (oldest !== undefined) layoutPrefixCache.delete(oldest);
+  }
+  layoutPrefixCache.set(key, snapshot);
+};
+
+const EMPTY_RECURSIVE_NAMES: ReadonlySet<string> = new Set();
+
+interface CachedStringChunk {
+  readonly tokens: Token[];
+  readonly endToken: Token | undefined;
+  readonly parsedTexts: string[];
+  readonly lineCount: number;
+}
+
+const MAX_STRING_CHUNK_CACHE = 128;
+const stringChunkTokenCache = new Map<string, CachedStringChunk>();
 
 export const layOutStoredModule = (
   name: string,
   parts: readonly (string | CodeNode)[],
   onBuilt: LazyBodies["onBuilt"] = NO_OP_BUILT,
   cacheKey?: string,
+  prefixHint?: LayoutPrefixHint,
+  allowLazyIntlParts = cacheKey === undefined,
 ) => {
   const store = getCodeStore();
   let treeCount = 0;
   let stringPartsLength = 0;
+  const pStart = prefixHint !== undefined ? prefixHint.startPart : -1;
+  const pEnd = prefixHint !== undefined ? prefixHint.endPart : -1;
+  let hasTreeBeforePrefix = false;
+  let prefixStrCount = 0;
+  let prefixPartTrees = 0;
+  let nonPrefixHasInstance = false;
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];
-    if (typeof part === "string") stringPartsLength += part.length;
-    else treeCount++;
+    if (typeof part === "string") {
+      stringPartsLength += part.length;
+      if (index >= pStart && index < pEnd) {
+        prefixStrCount++;
+      } else if (
+        !nonPrefixHasInstance &&
+        part.indexOf("INSTANCE") !== -1 &&
+        /\bINSTANCE\b/.test(part)
+      ) {
+        nonPrefixHasInstance = true;
+      }
+    } else {
+      treeCount++;
+      if (index < pStart) hasTreeBeforePrefix = true;
+      else if (index < pEnd) prefixPartTrees++;
+    }
   }
   const asciiBase = TOK_STORE_BASE + store.texts.length;
   const fixedTokIds = new Int32Array(FIXED_TOKEN_TEXTS.length);
-  const fixedTextToIndex = new Map<string, number>();
+  const fixedTextToIndex = FIXED_TEXT_TO_INDEX;
   for (let index = 0; index < FIXED_TOKEN_TEXTS.length; index++) {
     const tokenText = FIXED_TOKEN_TEXTS[index];
     const storeId = store.textIds.get(tokenText);
     fixedTokIds[index] = storeId !== undefined ? TOK_STORE_BASE + storeId : index;
-    fixedTextToIndex.set(tokenText, index);
   }
   const asciiTokIds = new Int32Array(256);
+  const smallNumIds = store.smallNumIds;
   for (let code = 0; code < 256; code++) {
-    const storeId = store.textIds.get(ASCII_STRINGS[code]);
+    const cachedSmall = smallNumIds[code];
+    const storeId = cachedSmall !== -1 ? cachedSmall : store.textIds.get(ASCII_STRINGS[code]);
     asciiTokIds[code] = storeId !== undefined ? TOK_STORE_BASE + storeId : asciiBase + code;
   }
   const lookupBitId = (text: string): number => {
@@ -3237,30 +3753,99 @@ export const layOutStoredModule = (
     }
     return -1;
   };
-  const allowLazyIntlParts = cacheKey === undefined;
+  const isLazyShells = treeCount > 256;
+  const useLayoutPrefix =
+    isLazyShells &&
+    prefixHint !== undefined &&
+    prefixHint.endPart > prefixHint.startPart + 100 &&
+    prefixHint.endPart <= parts.length;
+  let preMatchedPrefix: LayoutPrefixSnapshot | undefined;
+  if (useLayoutPrefix && prefixHint !== undefined && !hasTreeBeforePrefix) {
+    const candidate = getLayoutPrefixSnapshot(prefixHint.key);
+    if (
+      candidate !== undefined &&
+      candidate.partCount === prefixHint.endPart - prefixHint.startPart &&
+      prefixStrCount === candidate.stringParts.length &&
+      prefixPartTrees === candidate.treeCount
+    ) {
+      let allMatch = true;
+      for (let si = 0; si < candidate.stringParts.length; si++) {
+        const [offset, expectedText] = candidate.stringParts[si];
+        if (parts[prefixHint.startPart + offset] !== expectedText) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) preMatchedPrefix = candidate;
+    }
+  }
   const lazyIntlPartMetas: (LazyIntlPartMeta | undefined)[] | undefined = allowLazyIntlParts
     ? new Array(parts.length)
     : undefined;
+  const skipStringPartUnindexed = store.textIds.size === store.texts.length;
   const stringChunks: StringChunkInfo[] = [];
   const stringPartUnindexed = new Set<string>();
+  const prefixUnindexed: string[] = [];
   {
     let pending: string[] = [];
     let isFirstChunk = true;
-    const collectChunk = () => {
+    const collectChunk = (inPrefix: boolean) => {
       if (pending.length === 0) return;
       const chunk = pending.length === 1 ? pending[0] : pending.join("\n");
-      let chunkLineCount = 0;
-      for (let index = 0; index < pending.length; index++) {
-        chunkLineCount += countLines(pending[index]);
+      let chunkTokens: Token[];
+      let endToken: Token | undefined;
+      let chunkParsed: string[];
+      let chunkLineCount: number;
+      if (chunk.length >= 64) {
+        const cacheKey = `${isFirstChunk ? "1" : "0"}\0${chunk}`;
+        let cached = stringChunkTokenCache.get(cacheKey);
+        if (cached !== undefined) {
+          stringChunkTokenCache.delete(cacheKey);
+          stringChunkTokenCache.set(cacheKey, cached);
+        } else {
+          let lines = 0;
+          for (let index = 0; index < pending.length; index++) {
+            lines += countLines(pending[index]);
+          }
+          const rawTokens = tokenize(isFirstChunk ? chunk : `---- MODULE _ ----\n${chunk}`);
+          const rawEnd = rawTokens.pop();
+          const startIndex = isFirstChunk ? 0 : 4;
+          const toks = startIndex === 0 ? rawTokens : rawTokens.slice(startIndex);
+          cached = {
+            tokens: toks,
+            endToken: rawEnd,
+            parsedTexts: getParsedTexts(toks),
+            lineCount: lines,
+          };
+          if (stringChunkTokenCache.size >= MAX_STRING_CHUNK_CACHE) {
+            const oldest = stringChunkTokenCache.keys().next().value;
+            if (oldest !== undefined) stringChunkTokenCache.delete(oldest);
+          }
+          stringChunkTokenCache.set(cacheKey, cached);
+        }
+        chunkTokens = cached.tokens;
+        endToken = cached.endToken;
+        chunkParsed = cached.parsedTexts;
+        chunkLineCount = cached.lineCount;
+      } else {
+        chunkLineCount = 0;
+        for (let index = 0; index < pending.length; index++) {
+          chunkLineCount += countLines(pending[index]);
+        }
+        const rawTokens = tokenize(isFirstChunk ? chunk : `---- MODULE _ ----\n${chunk}`);
+        endToken = rawTokens.pop();
+        const startIndex = isFirstChunk ? 0 : 4;
+        chunkTokens = startIndex === 0 ? rawTokens : rawTokens.slice(startIndex);
+        chunkParsed = getParsedTexts(chunkTokens);
       }
-      const rawTokens = tokenize(isFirstChunk ? chunk : `---- MODULE _ ----\n${chunk}`);
-      const endToken = rawTokens.pop();
-      const startIndex = isFirstChunk ? 0 : 4;
-      const chunkTokens = startIndex === 0 ? rawTokens : rawTokens.slice(startIndex);
-      const chunkParsed = getParsedTexts(chunkTokens);
-      for (let index = 0; index < chunkParsed.length; index++) {
-        const parsedText = chunkParsed[index];
-        if (lookupBitId(parsedText) === -1) stringPartUnindexed.add(parsedText);
+      if (!skipStringPartUnindexed) {
+        for (let index = 0; index < chunkParsed.length; index++) {
+          const parsedText = chunkParsed[index];
+          if (lookupBitId(parsedText) === -1) {
+            if (inPrefix && !stringPartUnindexed.has(parsedText)) prefixUnindexed.push(parsedText);
+            stringPartUnindexed.add(parsedText);
+          }
+        }
       }
       stringChunks.push({
         tokens: chunkTokens,
@@ -3273,26 +3858,55 @@ export const layOutStoredModule = (
       pending = [];
     };
     for (let index = 0; index < parts.length; index++) {
+      if (
+        preMatchedPrefix !== undefined &&
+        prefixHint !== undefined &&
+        index === prefixHint.startPart
+      ) {
+        collectChunk(false);
+        if (!skipStringPartUnindexed) {
+          for (let ui = 0; ui < preMatchedPrefix.stringPartUnindexed.length; ui++) {
+            const text = preMatchedPrefix.stringPartUnindexed[ui];
+            if (lookupBitId(text) === -1) stringPartUnindexed.add(text);
+          }
+        }
+        index = prefixHint.endPart - 1;
+        continue;
+      }
+      const inPrefix =
+        useLayoutPrefix &&
+        prefixHint !== undefined &&
+        index >= prefixHint.startPart &&
+        index < prefixHint.endPart;
+      if (
+        useLayoutPrefix &&
+        prefixHint !== undefined &&
+        (index === prefixHint.startPart || index === prefixHint.endPart)
+      ) {
+        collectChunk(index === prefixHint.endPart);
+      }
       const part = parts[index];
       if (typeof part === "string") {
         if (allowLazyIntlParts && !isFirstChunk) {
           const meta = getLazyIntlPartMeta(part);
           if (meta !== undefined) {
-            collectChunk();
+            collectChunk(inPrefix);
             lazyIntlPartMetas![index] = meta;
-            for (let pIndex = 0; pIndex < meta.parsedTexts.length; pIndex++) {
-              const parsedText = meta.parsedTexts[pIndex];
-              if (lookupBitId(parsedText) === -1) stringPartUnindexed.add(parsedText);
+            if (!skipStringPartUnindexed) {
+              for (let pIndex = 0; pIndex < meta.parsedTexts.length; pIndex++) {
+                const parsedText = meta.parsedTexts[pIndex];
+                if (lookupBitId(parsedText) === -1) stringPartUnindexed.add(parsedText);
+              }
             }
             continue;
           }
         }
         pending.push(part);
       } else {
-        collectChunk();
+        collectChunk(inPrefix);
       }
     }
-    collectChunk();
+    collectChunk(false);
   }
   const tracker: StoredTextTracker = {
     seenBits: new Uint32Array((asciiBase + 256 + 31) >>> 5),
@@ -3314,21 +3928,26 @@ export const layOutStoredModule = (
       if ((tracker.seenBits[word] & bit) === 0) {
         tracker.seenBits[word] |= bit;
         tracker.parsedTexts.push(text);
+        if (text.length <= 7) {
+          const fixedIndex = fixedTextToIndex.get(text);
+          if (fixedIndex !== undefined) tracker.seenFixedMask |= 1 << fixedIndex;
+        }
       }
-      const fixedIndex = fixedTextToIndex.get(text);
-      if (fixedIndex !== undefined) tracker.seenFixedMask |= 1 << fixedIndex;
     } else if (!tracker.emittedExtra.has(text)) {
       tracker.emittedExtra.add(text);
       tracker.parsedTexts.push(text);
     }
   };
   const operatorFlags = buildOperatorFlags(store);
-  const layout = new Layout(name, true, undefined, true, Math.max(1024, treeCount * 6));
+  const initialPosCapacity =
+    preMatchedPrefix !== undefined && isLazyShells
+      ? Math.max(1024, (treeCount - preMatchedPrefix.treeCount) * 8)
+      : Math.max(1024, treeCount * 6);
+  const layout = new Layout(name, true, undefined, true, initialPosCapacity);
   const bodyStarts = new Int32Array(treeCount);
   const definitionNodes = new Int32Array(treeCount);
   const bodyNodes = new Int32Array(treeCount);
   const shippedTrees = new Int32Array(treeCount * 3);
-  const isLazyShells = treeCount > 256;
   const storedDefinitions: OperatorDefinition[] = [];
   if (!isLazyShells) storedDefinitions.length = treeCount;
   let lazyBodies!: LazyBodies;
@@ -3336,10 +3955,9 @@ export const layOutStoredModule = (
     lazyBodies = {
       build: (tree) => {
         const eqToken = bodyStarts[tree] - 1;
-        const positions = layout.positions;
         const replay = new Layout(name, true, undefined, false, 64, true);
-        replay.line = positions.lines[eqToken];
-        replay.column = positions.endColumns[eqToken] + 1;
+        replay.line = layout.getLine(eqToken);
+        replay.column = layout.getEndColumn(eqToken) + 1;
         return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
       },
       onBuilt,
@@ -3374,8 +3992,18 @@ export const layOutStoredModule = (
     const shift = chunkInfo.isFirst ? startLine - 1 : startLine - 2;
     const chunkTokens = chunkInfo.tokens;
     for (let index = 0; index < chunkTokens.length; index++) {
-      const token = chunkTokens[index];
-      if (shift !== 0) token.line += shift;
+      const raw = chunkTokens[index];
+      const token =
+        shift === 0
+          ? raw
+          : {
+              kind: raw.kind,
+              text: raw.text,
+              spelling: raw.spelling,
+              line: raw.line + shift,
+              column: raw.column,
+              endColumn: raw.endColumn,
+            };
       tokens.push(token);
       if (token.kind === "String" && !tracker.seenStrings.has(token.text)) {
         tracker.seenStrings.add(token.text);
@@ -3387,8 +4015,17 @@ export const layOutStoredModule = (
       addStringPartText(chunkParsed[index]);
     }
     const endToken = chunkInfo.endToken;
-    if (endToken !== undefined && shift !== 0) endToken.line += shift;
-    lastEnd = endToken;
+    lastEnd =
+      endToken !== undefined && shift !== 0
+        ? {
+            kind: endToken.kind,
+            text: endToken.text,
+            spelling: endToken.spelling,
+            line: endToken.line + shift,
+            column: endToken.column,
+            endColumn: endToken.endColumn,
+          }
+        : endToken;
     lineCount += chunkInfo.lineCount;
   };
   const lazyIntlTexts: string[] = [];
@@ -3416,8 +4053,400 @@ export const layOutStoredModule = (
     onBuilt,
     moduleName: name,
   };
+  let prefixTreeCount = 0;
+  let baseParsedIndex: Int32Array | undefined;
+  let baseParsedHashes: Int32Array | undefined;
+  let baseParsedCount = 0;
+  let baseTreeNameSnap:
+    | {
+        readonly slots: Int32Array;
+        readonly uniqueCount: number;
+        readonly hasNonIdent: boolean;
+        readonly hasBang: boolean;
+        readonly cPrefixNames: readonly string[];
+        readonly moduleNodeNames: readonly string[];
+      }
+    | undefined;
+  let recordingPrefix = false;
+  let recStartLine = 0;
+  let recStartToken = 0;
+  let recStartTree = 0;
+  let recStartLength = 0;
+  let recStartChunk = 0;
+  let recStartTokensLen = 0;
+  let recStartRecordFields = 0;
+  let recStartParsedTexts = 0;
+  let recStartParsedStrings = 0;
+  const recStringParts: (readonly [number, string])[] = [];
   for (let index = 0; index < parts.length; index++) {
+    if (useLayoutPrefix && prefixHint !== undefined && index === prefixHint.startPart) {
+      flushNextChunk();
+      lastEnd = undefined;
+      const prefixStartLine = lineCount + 1;
+      const cached = preMatchedPrefix;
+      if (cached !== undefined && nextTree === 0) {
+        const startToken = layout.tokenCount;
+        const tokCount = cached.tokenCount;
+        if (startToken === 0 && isLazyShells) {
+          layout.attachPrefix(prefixStartLine, cached.lines, cached.columns, cached.endColumns);
+        } else {
+          layout.ensurePositionCapacity(startToken + tokCount);
+          const dstLines = layout.positions.lines;
+          const srcLines = cached.lines;
+          for (let ti = 0; ti < tokCount; ti++) {
+            dstLines[startToken + ti] = srcLines[ti] + prefixStartLine;
+          }
+          layout.positions.columns.set(cached.columns, startToken);
+          layout.positions.endColumns.set(cached.endColumns, startToken);
+          layout.tokenCount = startToken + tokCount;
+        }
+        layout.length += cached.lengthDelta;
+        const tCount = cached.treeCount;
+        if (startToken === 0) {
+          bodyStarts.set(cached.bodyStarts, 0);
+        } else {
+          for (let ti = 0; ti < tCount; ti++) {
+            bodyStarts[ti] = cached.bodyStarts[ti] + startToken;
+          }
+        }
+        const storeFirsts = store.firsts;
+        const storeCounts = store.counts;
+        const storeOperands = store.operands;
+        let treeIdx = 0;
+        for (let pi = prefixHint.startPart; pi < prefixHint.endPart; pi++) {
+          const p = parts[pi];
+          if (typeof p !== "string") {
+            definitionNodes[treeIdx] = p;
+            bodyNodes[treeIdx] = storeOperands[storeFirsts[p] + storeCounts[p] - 1];
+            treeIdx++;
+          }
+        }
+        const srcShipped = cached.shippedTrees;
+        if (startToken === 0) {
+          shippedTrees.set(srcShipped, 0);
+          const shippedEnd = tCount * 3;
+          for (let base = 2; base < shippedEnd; base += 3) {
+            shippedTrees[base] += prefixStartLine;
+          }
+        } else {
+          for (let ti = 0; ti < tCount; ti++) {
+            const base = ti * 3;
+            shippedTrees[base] = srcShipped[base] + startToken;
+            shippedTrees[base + 1] = srcShipped[base + 1] + startToken;
+            shippedTrees[base + 2] = srcShipped[base + 2] + prefixStartLine;
+          }
+        }
+        nextTree = tCount;
+        prefixTreeCount = tCount;
+        for (let ti = 0; ti < cached.extraTokens.length; ti++) {
+          const entry = cached.extraTokens[ti];
+          tokens.push({ ...entry.token, line: entry.relLine + prefixStartLine });
+        }
+        for (let fi = 0; fi < cached.recordFields.length; fi++) {
+          layout.recordFields.push(cached.recordFields[fi]);
+        }
+        const seenBits = tracker.seenBits;
+        const parsedTexts = cached.parsedTexts;
+        const parsedIds = cached.parsedTextStoreIds;
+        const pCount = parsedTexts.length;
+        const pTextsOut = tracker.parsedTexts;
+        const headerOk =
+          cached.parsedIndexPrefix !== undefined &&
+          pTextsOut.length === cached.parsedHeaderTexts.length &&
+          cached.parsedHeaderTexts.every((t, hi) => pTextsOut[hi] === t);
+        const bitLimit = seenBits.length << 5;
+        const unitsDelta = prefixHint.unitsBaseTextId - cached.parsedTextUnitsBase;
+        const unitsThreshold = TOK_STORE_BASE + cached.parsedTextUnitsBase;
+        if (headerOk && cached.prefixSeenBitsBase.length <= seenBits.length) {
+          const baseBits = cached.prefixSeenBitsBase;
+          const baseLen = baseBits.length;
+          for (let w = 0; w < baseLen; w++) seenBits[w] |= baseBits[w];
+          const specIds = cached.prefixSpecialIds;
+          const specTexts = cached.prefixSpecialTexts;
+          for (let si = 0; si < specIds.length; si++) {
+            let bitId = specIds[si];
+            if (bitId >= unitsThreshold) bitId += unitsDelta;
+            if (bitId >= 0 && bitId < bitLimit) {
+              seenBits[bitId >>> 5] |= 1 << (bitId & 31);
+            } else {
+              const bId = lookupBitId(specTexts[si]);
+              if (bId >= 0 && bId < bitLimit) seenBits[bId >>> 5] |= 1 << (bId & 31);
+              else tracker.emittedExtra.add(specTexts[si]);
+            }
+          }
+          tracker.parsedTexts = cached.prefixParsedTextsWithHeader.slice();
+          baseParsedIndex = cached.parsedIndexPrefix;
+          baseParsedHashes = cached.parsedHashesPrefix;
+          baseParsedCount = cached.parsedPrefixCount;
+        } else {
+          for (let pi = 0; pi < pCount; pi++) {
+            let bitId = parsedIds[pi];
+            if (bitId >= unitsThreshold) bitId += unitsDelta;
+            if (bitId >= 0 && bitId < bitLimit) {
+              const word = bitId >>> 5;
+              const bit = 1 << (bitId & 31);
+              if ((seenBits[word] & bit) === 0) {
+                seenBits[word] = seenBits[word] | bit;
+                pTextsOut.push(parsedTexts[pi]);
+              }
+            } else {
+              addStringPartText(parsedTexts[pi]);
+            }
+          }
+          if (headerOk && pTextsOut.length === cached.parsedPrefixCount) {
+            baseParsedIndex = cached.parsedIndexPrefix;
+            baseParsedHashes = cached.parsedHashesPrefix;
+            baseParsedCount = cached.parsedPrefixCount;
+          }
+        }
+        if (cached.treeNameSlots !== undefined) {
+          baseTreeNameSnap = {
+            slots: cached.treeNameSlots,
+            uniqueCount: cached.treeUniqueCount,
+            hasNonIdent: cached.treeHasNonIdent,
+            hasBang: cached.treeHasBang,
+            cPrefixNames: cached.treeCPrefixNames,
+            moduleNodeNames: cached.treeModuleNodeNames,
+          };
+        }
+        tracker.seenFixedMask |= cached.parsedTextFixedMask;
+        for (let pi = 0; pi < cached.parsedStrings.length; pi++) {
+          const s = cached.parsedStrings[pi];
+          if (!tracker.seenStrings.has(s)) {
+            tracker.seenStrings.add(s);
+            tracker.parsedStrings.push(s);
+          }
+        }
+        lineCount = prefixStartLine + cached.lineSpan - 1;
+        layout.line = lineCount;
+        index = prefixHint.endPart - 1;
+        continue;
+      }
+      if (nextTree === 0) {
+        recordingPrefix = true;
+        recStartLine = prefixStartLine;
+        recStartToken = layout.tokenCount;
+        recStartTree = nextTree;
+        recStartLength = layout.length;
+        recStartChunk = nextChunk;
+        recStartTokensLen = tokens.length;
+        recStartRecordFields = layout.recordFields.length;
+        recStartParsedTexts = tracker.parsedTexts.length;
+        recStartParsedStrings = tracker.parsedStrings.length;
+      }
+    }
+    if (recordingPrefix && prefixHint !== undefined && index === prefixHint.endPart) {
+      flushNextChunk();
+      const tokCount = layout.tokenCount - recStartToken;
+      const tCount = nextTree - recStartTree;
+      const relLines = new Int32Array(tokCount);
+      const srcLines = layout.positions.lines;
+      for (let ti = 0; ti < tokCount; ti++) {
+        relLines[ti] = srcLines[recStartToken + ti] - recStartLine;
+      }
+      const relBodyStarts = new Int32Array(tCount);
+      for (let ti = 0; ti < tCount; ti++) {
+        relBodyStarts[ti] = bodyStarts[recStartTree + ti] - recStartToken;
+      }
+      const relShipped = new Int32Array(tCount * 3);
+      for (let ti = 0; ti < tCount; ti++) {
+        const srcBase = (recStartTree + ti) * 3;
+        const dstBase = ti * 3;
+        relShipped[dstBase] = shippedTrees[srcBase] - recStartToken;
+        relShipped[dstBase + 1] = shippedTrees[srcBase + 1] - recStartToken;
+        relShipped[dstBase + 2] = shippedTrees[srcBase + 2] - recStartLine;
+      }
+      const extraTokens: { readonly token: Token; readonly relLine: number }[] = [];
+      for (let ti = recStartTokensLen; ti < tokens.length; ti++) {
+        extraTokens.push({ token: { ...tokens[ti] }, relLine: tokens[ti].line - recStartLine });
+      }
+      const recTexts = tracker.parsedTexts.slice(recStartParsedTexts);
+      const recIds = new Int32Array(recTexts.length);
+      let recFixedMask = 0;
+      const pTextCount = prefixHint.textCount;
+      const pUnitsBase = prefixHint.unitsBaseTextId;
+      const prefixSeenBitsBase = new Uint32Array((TOK_STORE_BASE + pTextCount + 31) >>> 5);
+      const specIdsList: number[] = [];
+      const specTextsList: string[] = [];
+      for (let pi = 0; pi < recTexts.length; pi++) {
+        const text = recTexts[pi];
+        const fixedIndex = fixedTextToIndex.get(text);
+        if (fixedIndex !== undefined) recFixedMask |= 1 << fixedIndex;
+        const storeId = store.textIds.get(text);
+        if (storeId !== undefined && storeId < pTextCount) {
+          const bitId = TOK_STORE_BASE + storeId;
+          recIds[pi] = bitId;
+          prefixSeenBitsBase[bitId >>> 5] |= 1 << (bitId & 31);
+        } else if (storeId !== undefined && storeId >= pUnitsBase) {
+          const bitId = TOK_STORE_BASE + storeId;
+          recIds[pi] = bitId;
+          specIdsList.push(bitId);
+          specTextsList.push(text);
+        } else if (fixedIndex !== undefined) {
+          const bitId = fixedTokIds[fixedIndex];
+          recIds[pi] = bitId;
+          specIdsList.push(-1);
+          specTextsList.push(text);
+        } else {
+          recIds[pi] = -1;
+          specIdsList.push(-1);
+          specTextsList.push(text);
+        }
+      }
+      let recHasInstance = false;
+      for (let si = 0; si < recStringParts.length; si++) {
+        const sp = recStringParts[si][1];
+        if (sp.indexOf("INSTANCE") !== -1 && /\bINSTANCE\b/.test(sp)) {
+          recHasInstance = true;
+          break;
+        }
+      }
+      const allPrefixParsed = tracker.parsedTexts;
+      let prefixParsedCount = allPrefixParsed.length;
+      let parsedIndexPrefix: Int32Array | undefined;
+      let parsedHashesPrefix: Int32Array | undefined;
+      if (prefixParsedCount >= 4096) {
+        let cap = 16;
+        const needed = prefixParsedCount * 3;
+        while (cap < needed) cap <<= 1;
+        const mask = cap - 1;
+        const slots = new Int32Array(cap);
+        const hashes = new Int32Array(prefixParsedCount);
+        let write = 0;
+        for (let pi = 0; pi < prefixParsedCount; pi++) {
+          const text = allPrefixParsed[pi];
+          const h = hashUniqueString(text);
+          let slot = h & mask;
+          let dup = false;
+          for (;;) {
+            const entry = slots[slot];
+            if (entry === 0) {
+              if (write !== pi) allPrefixParsed[write] = text;
+              hashes[write] = h;
+              slots[slot] = write + 1;
+              write++;
+              break;
+            }
+            if (allPrefixParsed[entry - 1] === text) {
+              dup = true;
+              break;
+            }
+            slot = (slot + 1) & mask;
+          }
+          if (dup) continue;
+        }
+        allPrefixParsed.length = write;
+        prefixParsedCount = write;
+        parsedIndexPrefix = slots;
+        parsedHashesPrefix = write === hashes.length ? hashes : hashes.subarray(0, write);
+        baseParsedIndex = slots;
+        baseParsedHashes = parsedHashesPrefix;
+        baseParsedCount = prefixParsedCount;
+      }
+      let treeNameSlots: Int32Array | undefined;
+      let treeUniqueCount = 0;
+      let treeHasNonIdent = false;
+      let treeHasBang = false;
+      const treeCPrefixNames: string[] = [];
+      const treeModuleNodeNames: string[] = [];
+      if (tCount >= 256) {
+        let tCap = 16;
+        const tNeeded = tCount * 2 + 4096;
+        while (tCap < tNeeded) tCap <<= 1;
+        const tMask = tCap - 1;
+        const tSlots = new Int32Array(tCap);
+        const sNames = store.names;
+        const sTexts = store.texts;
+        for (let ti = 0; ti < tCount; ti++) {
+          const name = sTexts[sNames[definitionNodes[ti]]];
+          if (name.length === 0) {
+            treeHasNonIdent = true;
+          } else {
+            const first = name.charCodeAt(0);
+            if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) {
+              treeHasNonIdent = true;
+            }
+            if (!treeHasBang && name.indexOf("!") !== -1) treeHasBang = true;
+            if (first === 67 && (name.startsWith("Convert") || name.startsWith("Check"))) {
+              treeCPrefixNames.push(name);
+            } else if (first === 77 && name.startsWith("ModuleNode")) {
+              treeModuleNodeNames.push(name);
+            }
+          }
+          let slot = hashDefName(name) & tMask;
+          for (;;) {
+            const entry = tSlots[slot];
+            if (entry === 0) {
+              tSlots[slot] = ti + 1;
+              treeUniqueCount++;
+              break;
+            }
+            if (sTexts[sNames[definitionNodes[entry - 1]]] === name) {
+              tSlots[slot] = ti + 1;
+              break;
+            }
+            slot = (slot + 1) & tMask;
+          }
+        }
+        treeNameSlots = tSlots;
+        baseTreeNameSnap = {
+          slots: tSlots,
+          uniqueCount: treeUniqueCount,
+          hasNonIdent: treeHasNonIdent,
+          hasBang: treeHasBang,
+          cPrefixNames: treeCPrefixNames,
+          moduleNodeNames: treeModuleNodeNames,
+        };
+      }
+      saveLayoutPrefixSnapshot(prefixHint.key, {
+        partCount: prefixHint.endPart - prefixHint.startPart,
+        treeCount: tCount,
+        tokenCount: tokCount,
+        lineSpan: lineCount - recStartLine + 1,
+        lengthDelta: layout.length - recStartLength,
+        chunkCount: nextChunk - recStartChunk,
+        lines: relLines,
+        columns: layout.positions.columns.slice(recStartToken, layout.tokenCount),
+        endColumns: layout.positions.endColumns.slice(recStartToken, layout.tokenCount),
+        bodyStarts: relBodyStarts,
+        shippedTrees: relShipped,
+        stringParts: recStringParts.slice(),
+        extraTokens,
+        recordFields: layout.recordFields.slice(recStartRecordFields),
+        parsedTexts: allPrefixParsed.slice(recStartParsedTexts),
+        parsedTextStoreIds:
+          recIds.length === prefixParsedCount - recStartParsedTexts ? recIds : new Int32Array(0),
+        parsedTextUnitsBase: pUnitsBase,
+        parsedTextFixedMask: recFixedMask,
+        parsedStrings: tracker.parsedStrings.slice(recStartParsedStrings),
+        stringPartUnindexed: prefixUnindexed.slice(),
+        parsedHeaderTexts: allPrefixParsed.slice(0, recStartParsedTexts),
+        parsedPrefixCount: prefixParsedCount,
+        parsedIndexPrefix,
+        parsedHashesPrefix,
+        treeNameSlots,
+        treeUniqueCount,
+        treeHasNonIdent,
+        treeHasBang,
+        treeCPrefixNames,
+        treeModuleNodeNames,
+        prefixSeenBitsBase,
+        prefixSpecialIds: Int32Array.from(specIdsList),
+        prefixSpecialTexts: specTextsList,
+        prefixParsedTextsWithHeader: allPrefixParsed.slice(),
+        hasInstance: recHasInstance,
+      });
+      prefixTreeCount = tCount;
+      recordingPrefix = false;
+    }
     const part = parts[index];
+    if (recordingPrefix && prefixHint !== undefined && typeof part === "string") {
+      if (lazyIntlPartMetas?.[index] !== undefined) {
+        recordingPrefix = false;
+      } else {
+        recStringParts.push([index - prefixHint.startPart, part]);
+      }
+    }
     if (typeof part === "string") {
       const intlMeta = lazyIntlPartMetas?.[index];
       if (intlMeta !== undefined) {
@@ -3522,9 +4551,6 @@ export const layOutStoredModule = (
   const module = parse("", "tlc", tokens);
   const recursiveNames = getRecursiveNames(module);
   const recursiveSet = recursiveNames.length > 0 ? new Set(recursiveNames) : undefined;
-  const shippedLines = layout.positions.lines.subarray(0, layout.tokenCount);
-  const shippedColumns = layout.positions.columns.subarray(0, layout.tokenCount);
-  const shippedEndColumns = layout.positions.endColumns.subarray(0, layout.tokenCount);
   const recordFields = [
     ...new Set([...module.recordFields, ...layout.recordFields, ...lazyIntlRecordFields]),
   ].sort();
@@ -3532,13 +4558,20 @@ export const layOutStoredModule = (
     lazyIntlDefs.length > 0 ? mergeDefinitions(module, lazyIntlDefs, recordFields) : module;
   let mergedModule: Module;
   let treesOut: OperatorDefinition[];
+  const finalPositions = layout.toPositionTable();
   if (isLazyShells) {
-    const positions: GrowingPositions = {
-      module: name,
-      lines: shippedLines,
-      columns: shippedColumns,
-      endColumns: shippedEndColumns,
-    };
+    const isDeferredPos = finalPositions.getLine !== undefined;
+    const shippedLines = isDeferredPos ? undefined : finalPositions.lines;
+    const shippedColumns = isDeferredPos ? undefined : finalPositions.columns;
+    const readLine = isDeferredPos
+      ? (t: number) => finalPositions.getLine!(t)
+      : (t: number) => shippedLines![t];
+    const readColumn = isDeferredPos
+      ? (t: number) => finalPositions.getColumn!(t)
+      : (t: number) => shippedColumns![t];
+    const readEndColumn = isDeferredPos
+      ? (t: number) => finalPositions.getEndColumn!(t)
+      : (t: number) => finalPositions.endColumns[t];
     const storeFirsts = store.firsts;
     const storeCounts = store.counts;
     const storeTexts = store.texts;
@@ -3562,7 +4595,7 @@ export const layOutStoredModule = (
           {
             name: storeTexts[storeNames[storeOperands[first]]],
             arity: 0,
-            location: new TokenLocation(shippedLines[t0], shippedColumns[t0], positions, t0, t0),
+            location: new TokenLocation(readLine(t0), readColumn(t0), finalPositions, t0, t0),
           },
         ];
       } else if (paramCount === 2) {
@@ -3572,12 +4605,12 @@ export const layOutStoredModule = (
           {
             name: storeTexts[storeNames[storeOperands[first]]],
             arity: 0,
-            location: new TokenLocation(shippedLines[t0], shippedColumns[t0], positions, t0, t0),
+            location: new TokenLocation(readLine(t0), readColumn(t0), finalPositions, t0, t0),
           },
           {
             name: storeTexts[storeNames[storeOperands[first + 1]]],
             arity: 0,
-            location: new TokenLocation(shippedLines[t1], shippedColumns[t1], positions, t1, t1),
+            location: new TokenLocation(readLine(t1), readColumn(t1), finalPositions, t1, t1),
           },
         ];
       } else {
@@ -3589,9 +4622,9 @@ export const layOutStoredModule = (
             name: storeTexts[storeNames[storeOperands[first + position]]],
             arity: 0,
             location: new TokenLocation(
-              shippedLines[token],
-              shippedColumns[token],
-              positions,
+              readLine(token),
+              readColumn(token),
+              finalPositions,
               token,
               token,
             ),
@@ -3602,9 +4635,9 @@ export const layOutStoredModule = (
       const shell = createLazyStoredShell(
         defName,
         params,
-        new TokenRange(name, positions, start, headToken),
-        new TokenRange(name, positions, bodyStart, end - 1),
-        new TokenLocation(shippedLines[start], shippedColumns[start], positions, start, end - 1),
+        new TokenRange(name, finalPositions, start, headToken),
+        new TokenRange(name, finalPositions, bodyStart, end - 1),
+        new TokenLocation(readLine(start), readColumn(start), finalPositions, start, end - 1),
         lazyBodies,
         tree,
       );
@@ -3616,8 +4649,8 @@ export const layOutStoredModule = (
       build: (tree) => {
         const eqToken = bodyStarts[tree] - 1;
         const replay = new Layout(name, true, undefined, false, 64, true);
-        replay.line = positions.lines[eqToken];
-        replay.column = positions.endColumns[eqToken] + 1;
+        replay.line = readLine(eqToken);
+        replay.column = readEndColumn(eqToken) + 1;
         return writeStoredExpression(store, bodyNodes[tree], SPACE, replay);
       },
       onBuilt,
@@ -3628,8 +4661,69 @@ export const layOutStoredModule = (
         bodyNodes,
         definitions: lazyDefs,
         cacheKey,
+        prefixKey: prefixTreeCount > 0 ? prefixHint?.key : undefined,
+        prefixTreeCount: prefixTreeCount > 0 ? prefixTreeCount : undefined,
+        prefixStoreSize: prefixTreeCount > 0 ? prefixHint?.storeSize : undefined,
+        prefixTextCount: prefixTreeCount > 0 ? prefixHint?.textCount : undefined,
+        recursiveNames: recursiveSet ?? EMPTY_RECURSIVE_NAMES,
       },
     };
+    let builtTreeNameIndex: TreeNameIndex | undefined;
+    if (
+      baseTreeNameSnap !== undefined &&
+      prefixTreeCount > 0 &&
+      treeCount + (treeCount >>> 1) + 1 <= baseTreeNameSnap.slots.length
+    ) {
+      const tSlots = baseTreeNameSnap.slots.slice();
+      const tMask = tSlots.length - 1;
+      let uniqueCount = baseTreeNameSnap.uniqueCount;
+      let hasNonIdentifierName = baseTreeNameSnap.hasNonIdent;
+      let hasBang = baseTreeNameSnap.hasBang;
+      const cPrefixNames = baseTreeNameSnap.cPrefixNames.slice();
+      const moduleNodeNames = baseTreeNameSnap.moduleNodeNames.slice();
+      for (let ti = prefixTreeCount; ti < treeCount; ti++) {
+        const name = storeTexts[storeNames[definitionNodes[ti]]];
+        if (name.length === 0) {
+          hasNonIdentifierName = true;
+        } else {
+          const first = name.charCodeAt(0);
+          if (!((first >= 65 && first <= 90) || (first >= 97 && first <= 122) || first === 95)) {
+            hasNonIdentifierName = true;
+          }
+          if (!hasBang && name.indexOf("!") !== -1) hasBang = true;
+          if (first === 67 && (name.startsWith("Convert") || name.startsWith("Check"))) {
+            cPrefixNames.push(name);
+          } else if (first === 77 && name.startsWith("ModuleNode")) {
+            moduleNodeNames.push(name);
+          }
+        }
+        let slot = hashDefName(name) & tMask;
+        for (;;) {
+          const entry = tSlots[slot];
+          if (entry === 0) {
+            tSlots[slot] = ti + 1;
+            uniqueCount++;
+            break;
+          }
+          if (storeTexts[storeNames[definitionNodes[entry - 1]]] === name) {
+            tSlots[slot] = ti + 1;
+            break;
+          }
+          slot = (slot + 1) & tMask;
+        }
+      }
+      builtTreeNameIndex = {
+        slots: tSlots,
+        uniqueCount,
+        hasNonIdentifierName,
+        hasBang,
+        cPrefixNames,
+        moduleNodeNames,
+      };
+      if (lazyBodies.stored !== undefined) {
+        (lazyBodies.stored as { treeNameIndex?: TreeNameIndex }).treeNameIndex = builtTreeNameIndex;
+      }
+    }
     mergedModule = mergeLazyDefinitions(
       baseModule,
       lazyDefs,
@@ -3639,6 +4733,7 @@ export const layOutStoredModule = (
       lazyBodies,
       store,
       definitionNodes,
+      builtTreeNameIndex,
     );
     treesOut = lazyDefs;
   } else {
@@ -3651,19 +4746,86 @@ export const layOutStoredModule = (
     mergedModule = mergeDefinitions(baseModule, storedDefinitions, recordFields, shippedTrees);
     treesOut = storedDefinitions;
   }
+  let parsedIndex: Int32Array | undefined;
+  const finalParsedTexts = tracker.parsedTexts;
+  if (
+    baseParsedIndex !== undefined &&
+    finalParsedTexts.length * 2 <= baseParsedIndex.length &&
+    baseParsedCount <= finalParsedTexts.length
+  ) {
+    const slots = baseParsedIndex.slice();
+    const mask = slots.length - 1;
+    const hashes =
+      baseParsedHashes !== undefined && baseParsedHashes.length === baseParsedCount
+        ? new Int32Array(finalParsedTexts.length)
+        : undefined;
+    if (hashes !== undefined) hashes.set(baseParsedHashes!, 0);
+    let write = baseParsedCount;
+    for (let pi = baseParsedCount; pi < finalParsedTexts.length; pi++) {
+      const text = finalParsedTexts[pi];
+      const h = hashUniqueString(text);
+      let slot = h & mask;
+      for (;;) {
+        const entry = slots[slot];
+        if (entry === 0) {
+          if (write !== pi) finalParsedTexts[write] = text;
+          if (hashes !== undefined) hashes[write] = h;
+          slots[slot] = write + 1;
+          write++;
+          break;
+        }
+        if (finalParsedTexts[entry - 1] === text) {
+          break;
+        }
+        slot = (slot + 1) & mask;
+      }
+    }
+    finalParsedTexts.length = write;
+    if (hashes !== undefined) {
+      registerUniqueStringHashes(
+        finalParsedTexts,
+        write === hashes.length ? hashes : hashes.subarray(0, write),
+      );
+    }
+    parsedIndex = slots;
+  }
   return {
     module: mergedModule,
     stringModule: module,
-    texts: { parsed: tracker.parsedTexts, strings: tracker.parsedStrings },
+    texts: { parsed: finalParsedTexts, strings: tracker.parsedStrings, parsedIndex },
     trees: treesOut,
     shipped: {
-      lines: shippedLines,
-      columns: shippedColumns,
-      endColumns: shippedEndColumns,
+      get lines() {
+        return finalPositions.lines;
+      },
+      get columns() {
+        return finalPositions.columns;
+      },
+      get endColumns() {
+        return finalPositions.endColumns;
+      },
       trees: shippedTrees,
       recordFields,
     },
     length: stringPartsLength + layout.length + parts.length - 1,
+    hasLetInstances:
+      preMatchedPrefix !== undefined
+        ? nonPrefixHasInstance || preMatchedPrefix.hasInstance
+        : nonPrefixHasInstance ||
+          (() => {
+            if (pStart < 0) return false;
+            for (let index = pStart; index < pEnd && index < parts.length; index++) {
+              const part = parts[index];
+              if (
+                typeof part === "string" &&
+                part.indexOf("INSTANCE") !== -1 &&
+                /\bINSTANCE\b/.test(part)
+              ) {
+                return true;
+              }
+            }
+            return false;
+          })(),
     getText: () => printStoredModule(name, store, parts),
   };
 };
@@ -3974,6 +5136,7 @@ export const layOutLazyModuleFromHeader = (
     definitions,
     cacheKey,
     treeNameIndex,
+    recursiveNames: recursiveSet ?? EMPTY_RECURSIVE_NAMES,
     simpleCheckFlags: header.simpleCheckFlags,
   };
   lazyBodies = {
@@ -4290,6 +5453,7 @@ export const layOutLazyModule = (
         bodyNodes,
         definitions: eagerDefs,
         cacheKey,
+        recursiveNames: recursiveSet ?? EMPTY_RECURSIVE_NAMES,
       },
     };
     for (let tree = 0; tree < treeCount; tree++) eagerDefs[tree] = makeShell(tree);
@@ -4316,6 +5480,7 @@ export const layOutLazyModule = (
       definitions,
       cacheKey,
       treeNameIndex,
+      recursiveNames: recursiveSet ?? EMPTY_RECURSIVE_NAMES,
     },
   };
   return {

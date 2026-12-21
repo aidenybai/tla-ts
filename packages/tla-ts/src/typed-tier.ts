@@ -5790,6 +5790,59 @@ const getFieldName = (type: Type, args: Expression[]) => {
     : undefined;
 };
 
+const getRecordFieldNames = (record: RecType) =>
+  [...new Set(record.shapes.flat())].filter((name) => name !== NULL_FIELD);
+
+const compileRecordKey = (recordType: Type, keyType: Type) => {
+  const record = expectRecord(recordType);
+  if (resolveType(keyType).kind === "Var") unify(keyType, createStr());
+  const range = createVar();
+  for (const name of getRecordFieldNames(record)) unify(range, getFieldType(record, name));
+  return range;
+};
+
+const getRecordKeyCode = (
+  program: Program,
+  types: { record: Type; key: Type; range: Type },
+  key: string,
+  getFieldCode: (name: string) => string,
+  missing: string,
+) => {
+  const record = expectRecord(types.record);
+  if (resolveType(types.key).kind !== "Str") throw UNSUPPORTED;
+  const names = getRecordFieldNames(record);
+  const range = resolveType(types.range);
+  if (names.some((name) => resolveType(getFieldType(record, name)) !== range)) throw UNSUPPORTED;
+  return names.reduceRight(
+    (rest, name) => `${key} === ${getAtom(program.plains, name)} ? ${getFieldCode(name)} : ${rest}`,
+    missing,
+  );
+};
+
+const compileRecordApplication = (
+  program: Program,
+  recordCode: Compiled,
+  argument: Compiled,
+): Compiled => {
+  const range = compileRecordKey(recordCode.type, argument.type);
+  return {
+    type: range,
+    emit: () => {
+      const record = getBinding(program, "r", recordCode.emit());
+      const key = getBinding(program, "k", argument.emit());
+      const bound = { type: recordCode.type, emit: () => record.name };
+      const code = getRecordKeyCode(
+        program,
+        { record: recordCode.type, key: argument.type, range },
+        key.name,
+        (name) => compileField(program, bound, name).emit(),
+        "H.deopt()",
+      );
+      return record.wrap(key.wrap(code));
+    },
+  };
+};
+
 const guessFunction = (program: Program, type: Type) => {
   if (!program.isGuessing) throw UNKNOWN;
   unify(type, createMap());
@@ -5876,6 +5929,7 @@ const compileApplication = (
       },
     };
   }
+  if (type.kind === "Rec") return compileRecordApplication(program, functionCode, argument);
   const map = expectMap(type);
   if (map) {
     unify(argument.type, map.keys.element);
@@ -6040,6 +6094,21 @@ const compileExcept = (
       if (step.kind === "Field") throw UNSUPPORTED;
       if (resolved.kind === "Var") guessFunction(program, type);
       const argument = compileValue(program, getArgument(step.args, expression.location), frame);
+      if (resolved.kind === "Rec") {
+        const range = compileRecordKey(type, argument.type);
+        steps.push((container) => {
+          const key = getBinding(program, "k", argument.emit());
+          const code = getRecordKeyCode(
+            program,
+            { record: type, key: argument.type, range },
+            key.name,
+            (name) => getFieldIndexCode(program, type, name, container),
+            "-1",
+          );
+          return { index: key.wrap(code), isSparse: false, pack: undefined };
+        });
+        return range;
+      }
       const known = resolveType(type);
       if (known.kind === "Fn" || known.kind === "Map") {
         unify(argument.type, known.kind === "Fn" ? known.key : known.keys.element);

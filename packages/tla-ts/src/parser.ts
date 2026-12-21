@@ -985,14 +985,7 @@ export const parse = (
     const next = peek(2);
     if (token.kind === "Identifier" && next.text === "==") return true;
     if (token.line === operator.line) return false;
-    if (token.text === "-.") return true;
-    return (
-      token.kind === "Identifier" &&
-      (next.text === "(" ||
-        next.text === "[" ||
-        (next.kind === "Operator" &&
-          isAt("==", DEFINABLE_POSTFIX_OPERATORS.has(next.text) ? 3 : 4)))
-    );
+    return token.text === "-." || isDefinitionStart(1);
   };
 
   const isStandalone = (operator: Token) => {
@@ -2248,15 +2241,17 @@ export const parse = (
     return declarations;
   };
 
-  const isDefinitionStart = () => {
-    const token = peek();
+  const isDefinitionStart = (start: number) => {
+    const token = peek(start);
     if (token.kind !== "Identifier") {
-      return isDefinablePrefix(token) && peek(1).kind === "Identifier" && isAt("==", 2);
+      return (
+        isDefinablePrefix(token) && peek(start + 1).kind === "Identifier" && isAt("==", start + 2)
+      );
     }
-    const next = peek(1);
+    const next = peek(start + 1);
     // Deviation from SANY: TLAplusParser#belchDEF marks the definition at the first == it meets, so SANY rejects F[x \in LET y == 1 IN {y}] == x.
-    if (isAt("(", 1) || isAt("[", 1)) {
-      let offset = 2;
+    if (isAt("(", start + 1) || isAt("[", start + 1)) {
+      let offset = start + 2;
       let depth = 1;
       while (depth > 0) {
         if (peek(offset).kind === "End") return false;
@@ -2266,11 +2261,11 @@ export const parse = (
       return isAt("==", offset);
     }
     if (next.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(next.text))
-      return isAt("==", 2);
+      return isAt("==", start + 2);
     if (next.kind === "Operator" && INFIX_OPERATORS.has(next.text)) {
-      return peek(2).kind === "Identifier" && isAt("==", 3);
+      return peek(start + 2).kind === "Identifier" && isAt("==", start + 3);
     }
-    return isAt("==", 1);
+    return isAt("==", start + 1);
   };
 
   const proofLevels: number[] = [];
@@ -2330,7 +2325,7 @@ export const parse = (
     if (token.kind === "End" || token.kind === "ModuleEnd" || token.kind === "Separator") {
       return false;
     }
-    return !isDefinitionStart();
+    return !isDefinitionStart(0);
   };
 
   const parseFact = (): Fact => {
@@ -2551,7 +2546,7 @@ export const parse = (
     accept("DEFINE");
     recursiveScopes.push(new Set());
     const definitions = [parseDefinition(false)];
-    while (isDefinitionStart()) definitions.push(parseDefinition(false));
+    while (isDefinitionStart(0)) definitions.push(parseDefinition(false));
     recursiveScopes.pop();
     const define: DefineStep = { kind: "Define", definitions, location: getLocation(token) };
     return withRange(define, start);
@@ -2588,7 +2583,7 @@ export const parse = (
       const start = cursor;
       return withRange(parseInstance(undefined, [], false, getLocation(token)), start);
     }
-    if (isAt("DEFINE") || isDefinitionStart()) {
+    if (isAt("DEFINE") || isDefinitionStart(0)) {
       if (!isTlapm) return parseDefineStep();
       const definition = attempt(() => withRestorePoint(parseDefineStep));
       if (definition) return definition;

@@ -38,6 +38,7 @@ import {
   getMissingArgumentDescriber,
   getQuantifierElements,
   getReevaluatedDefinitions,
+  getEnteredFunctionBody,
   hasStartupValue,
   getStaticVariableIndex,
   getSubstituteClosure,
@@ -154,6 +155,10 @@ const assign = (partial: State, index: number, value: Value) => {
 
 const holds = (run: Run, expression: Expression, context: Context) =>
   holdsValue(run, expression, evaluate(expression, context));
+
+// TLC's enabledUnchanged compares the next value with the current one, where processUnchanged compares the current value with the next.
+const isUnchangedLikeTlc = (run: Run, value: Value, assigned: Value) =>
+  run.isEnabled ? isEqualLikeTlc(assigned, value) : isEqualLikeTlc(value, assigned);
 
 const holdsUnchanged = (run: Run, unchanged: Expression, context: Context) => {
   try {
@@ -677,7 +682,7 @@ const compileConjunction = (
           if (assigned === undefined) {
             unchanged ??= current.slice();
             unchanged[variable.index] = value;
-          } else if (!isEqualLikeTlc(value, assigned)) {
+          } else if (!isUnchangedLikeTlc(run, value, assigned)) {
             warnChangedUnchanged(run.environment, variable.index, variable.expression);
             return;
           }
@@ -934,7 +939,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
         onComplete(assign(partial, index, value), action);
         return;
       }
-      if (!isEqualLikeTlc(value, assigned)) {
+      if (!isUnchangedLikeTlc(run, value, assigned)) {
         warnChangedUnchanged(run.environment, index, expression);
         return;
       }
@@ -1087,13 +1092,20 @@ const compileIdentifier = (
   const called = definition && getCalledBody(expression, definition.body, environment);
   const hasLiteralBody =
     definition !== undefined && getBodyLiteral(definition.body, environment) !== undefined;
-  const variableIndex =
-    isInit && !isLocallyResolved(expression)
-      ? environment.variableIndex.get(expression.name)
-      : undefined;
+  // TLC's lookup gives a name the configuration substitutes the substitute's OpDefNode, not its value.
+  const isSubstituted =
+    !isLocallyResolved(expression) && environment.substitutions.has(expression.name);
+  const variableIndex = isLocallyResolved(expression)
+    ? undefined
+    : environment.variableIndex.get(expression.name);
   const isDefinitionReference = expression.resolution?.isDefinition === true;
+  const functionDefinition =
+    isLocallyResolved(expression) || isSubstituted
+      ? undefined
+      : environment.definitions.get(expression.name);
   let bodyRunner: Runner | undefined;
   let calledRunner: Runner | undefined;
+  let functionRunner: Runner | undefined;
   return (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
     // TLC's getNextStates takes a LET definition's literal body and an argument's LazyValue#getCachedValue as a value, where enabled enters both.
@@ -1144,12 +1156,28 @@ const compileIdentifier = (
     if (boundValue !== undefined && typeof boundValue !== "boolean") {
       throw createBoundValueError(run, expression, boundValue);
     }
+    const functionBody = binding
+      ? undefined
+      : getEnteredFunctionBody(functionDefinition, environment);
+    if (functionBody) {
+      functionRunner ??= getRunner(functionBody, environment, isInit);
+      functionRunner(run, undefined, partial, action, isFixed, onComplete);
+      return;
+    }
     if (
       binding ||
       !definition ||
-      (expression.location.range && (hasLiteralBody || hasStartupValue(definition, environment)))
+      (expression.location.range &&
+        !isSubstituted &&
+        (hasLiteralBody || hasStartupValue(definition, environment)))
     ) {
-      if (!binding && variableIndex !== undefined && partial[variableIndex] === undefined) {
+      const lookupState = isInit ? partial : run.isEnabled ? run.current : undefined;
+      if (
+        !binding &&
+        variableIndex !== undefined &&
+        lookupState !== undefined &&
+        lookupState[variableIndex] === undefined
+      ) {
         throw createUnassignedConjunctError(run, expression, variableIndex);
       }
       guard(run, scope, partial, action, isFixed, onComplete);

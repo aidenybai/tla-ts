@@ -48,6 +48,7 @@ import {
   getFailureExitCode,
   getReplayFailure,
   getTraceFailure,
+  getUncaughtFailure,
   traceFingerprintFailure,
   type FailureOptions,
 } from "./check-failure";
@@ -268,6 +269,10 @@ interface EvaluationWarning {
   text: string;
 }
 
+interface UncaughtException extends FailureMessage {
+  kind: "exception";
+}
+
 interface ViolationProgress {
   kind: "violation";
   status: CheckStatus;
@@ -284,6 +289,7 @@ export type OutputLine =
   | InitialStatesProgress
   | InitialStateViolation
   | EvaluationWarning
+  | UncaughtException
   | ViolationProgress;
 
 export type CheckProgress =
@@ -733,13 +739,23 @@ const searchStates = (
   const getFailureOutDegrees = () => (is174 ? [...outDegrees] : getPartialOutDegrees());
   // Deviation from TLC: LiveWorker#printTrace rebuilds the lasso without ids, so Trace in Liveness#findViolatedProperties starts from the thread's current state and fails after stuttering or past depth 2.
   const getViolatedProperties = (checker: LivenessChecker, path: Value[][], cycleStart: number) => {
-    if (is174) return [];
+    if (is174) return { result: [], lines: [] };
     const searchLevel = runtime.getLevel;
     const searchBehavior = runtime.getBehavior;
     runtime.getLevel = (state) => path.findIndex((step) => step === state) + 1;
     runtime.getBehavior = (state) => path.slice(0, path.indexOf(state) + 1);
     try {
-      return checker.getViolatedProperties(path, cycleStart);
+      return captureOutput(() =>
+        checker.getViolatedProperties(path, cycleStart, (error) => {
+          const failure = getUncaughtFailure(error);
+          output.getCapturedLines()?.push({
+            kind: "exception",
+            code: failure.code,
+            message: failure.message,
+            toolMessage: failure.toolMessage,
+          });
+        }),
+      );
     } finally {
       runtime.getLevel = searchLevel;
       runtime.getBehavior = searchBehavior;
@@ -1271,7 +1287,7 @@ const searchStates = (
     ? (state: Value[]) => state
     : shouldDeferCanonicalize
       ? (state: Value[]) => {
-          if (states.length < 64) return state;
+          if (states.length < 512) return state;
           deferredCanonicalizer ??= createCanonicalizer(search.isViewed, kept);
           return deferredCanonicalizer(state);
         }
@@ -2249,7 +2265,7 @@ const searchStates = (
         const illegal = createFailureResult(
           error,
           { trace: [], traceOutput: checked.lines },
-          { initialState: state },
+          { initialState: error.state },
         );
         return {
           ...illegal,
@@ -2520,16 +2536,19 @@ const searchStates = (
     if (!liveness || !accepted) return undefined;
     // Deviation from TLC: LiveCheck#printErrorTrace sets printedLivenessErrorStack before it rebuilds the behavior, so Worker#doNextCheckLiveness drops a failure to rebuild it and TLC reports no error.
     const steps = traces.getPathSteps(accepted);
-    const properties = getViolatedProperties(
+    const attributed = getViolatedProperties(
       liveness,
       steps.map((step) => step.state),
       steps.length - 1,
     );
+    const properties = attributed.result;
+    const traced = traces.toTrace(steps, accepted, { known: 0 });
+    traced.trace[0].output = [...(traced.trace[0].output ?? []), ...attributed.lines];
     // Deviation from TLC: under -continue, TLC's LiveCheck throws an InvariantViolatedException after it reports the property, which its Worker reports as unexpected.
     return reportViolation("property-violation", {
       name: properties[0],
       properties,
-      ...traces.toTrace(steps, accepted, { known: 0 }),
+      ...traced,
     });
   };
   const reportLiveFailure = (error: unknown, index: number, liveSuccessors: LiveSuccessor[]) => {
@@ -2725,12 +2744,10 @@ const searchStates = (
     const loopStart = lasso.prefix.length;
     const steps = getLassoSteps(path);
     const trace = traces.toTrace(steps, path, { loopStart, known: 0 }).trace;
-    const attributed = captureOutput(() =>
-      getViolatedProperties(
-        checker,
-        steps.map((step) => step.state),
-        loopStart,
-      ),
+    const attributed = getViolatedProperties(
+      checker,
+      steps.map((step) => step.state),
+      loopStart,
     );
     const properties = attributed.result;
     trace[0].output = [...(trace[0].output ?? []), ...attributed.lines];

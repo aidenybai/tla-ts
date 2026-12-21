@@ -124,15 +124,18 @@ export interface Logo {
   path: string;
 }
 
-export interface BugListing {
+export interface BugPreview {
   slug: string;
   project: string;
-  category: BugCategory;
-  downloads: number;
   stars: number;
   title: string;
+  logo?: Logo;
+}
+
+export interface BugListing extends BugPreview {
+  category: BugCategory;
+  downloads: number;
   summary: string;
   additions: number;
   deletions: number;
-  logo?: Logo;
 }

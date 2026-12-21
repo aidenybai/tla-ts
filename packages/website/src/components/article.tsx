@@ -27,7 +27,7 @@ interface PartProps {
 }
 
 const ArticleRoot = (props: PartProps) => (
-  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
+  <main className="mx-auto max-w-[644px] px-[24px] py-16 wrap-anywhere text-prose sm:py-28">
     <ScrollFade />
     {props.children}
   </main>

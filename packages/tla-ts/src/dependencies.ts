@@ -19,6 +19,7 @@ import {
   getBuiltBody,
   getDeferredBodyGroup,
   getDefinitionNameTable,
+  getLazyArrayGetter,
   getLazyBodiesGroup,
   getLazyBodiesTree,
   getLazyDefinitionList,
@@ -819,11 +820,12 @@ export const createDefinitionReferenceScanner = (environment: Environment) => {
   };
 };
 
-const WIDE_CHARACTER = /[\u0100-\uffff]/;
-
 const DESERIALIZERS = new Set(["JsonDeserialize", "ndJsonDeserialize"]);
 
-export const isWideString = (text: string) => WIDE_CHARACTER.test(text);
+// eslint-disable-next-line no-control-regex
+const WIDE_CHAR_RE = /[^\u0000-\u00ff]/;
+
+export const isWideString = (text: string) => WIDE_CHAR_RE.test(text);
 
 export const isDeserializer = (name: string) => DESERIALIZERS.has(name);
 
@@ -1130,16 +1132,32 @@ interface SccOrder {
   componentCount: number;
 }
 
+let sccScratchIndex = new Int32Array(0);
+let sccScratchLowLink = new Int32Array(0);
+let sccScratchStack = new Int32Array(0);
+let sccScratchFrameNodes = new Int32Array(0);
+let sccScratchFramePositions = new Int32Array(0);
+
 const computeSccOrder = (edges: EdgeLists): SccOrder => {
   const count = edges.starts.length - 1;
   const starts = edges.starts;
   const targets = edges.targets;
-  const index = new Int32Array(count).fill(-1);
-  const lowLink = new Int32Array(count);
+  if (count > sccScratchIndex.length) {
+    let cap = Math.max(4096, sccScratchIndex.length);
+    while (cap < count) cap *= 2;
+    sccScratchIndex = new Int32Array(cap);
+    sccScratchLowLink = new Int32Array(cap);
+    sccScratchStack = new Int32Array(cap);
+    sccScratchFrameNodes = new Int32Array(cap);
+    sccScratchFramePositions = new Int32Array(cap);
+  }
+  const index = sccScratchIndex;
+  index.fill(-1, 0, count);
+  const lowLink = sccScratchLowLink;
   const component = new Int32Array(count).fill(-1);
-  const stack = new Int32Array(count);
-  const frameNodes = new Int32Array(count);
-  const framePositions = new Int32Array(count);
+  const stack = sccScratchStack;
+  const frameNodes = sccScratchFrameNodes;
+  const framePositions = sccScratchFramePositions;
   const nodes = new Int32Array(count);
   const componentStarts = new Int32Array(count + 1);
   let stackTop = 0;
@@ -1419,11 +1437,13 @@ class DefinitionIdMap implements ReadonlyMap<Definition, number> {
     const base = this.#lazyBase;
     const end = base + this.#lazyLen;
     const idToPos = this.#lazyIdToPos;
+    const getLazyDef = getLazyArrayGetter(lazyDefs);
     this.#definitionsView = createLazyArrayProxy(this.#totalLen, (index) => {
       if (index < base) return prefix[index];
       if (index < end) {
         const offset = index - base;
-        return lazyDefs[idToPos !== undefined ? idToPos[offset] : offset];
+        const pos = idToPos !== undefined ? idToPos[offset] : offset;
+        return getLazyDef !== undefined ? getLazyDef(pos) : lazyDefs[pos];
       }
       return suffix[index - end];
     });
@@ -1640,6 +1660,202 @@ class DefinitionIdMap implements ReadonlyMap<Definition, number> {
   }
 }
 
+interface FactsPrefixFinalState {
+  readonly rows: Uint32Array;
+  readonly effects: Uint32Array;
+  readonly closedShown: Uint32Array;
+  readonly letEffects: Uint32Array;
+  readonly letOffsets: Int32Array;
+  readonly extRows: Uint32Array;
+  readonly extEffects: Uint32Array;
+  readonly extClosedShown: Uint32Array;
+  readonly extZeroArity: Uint8Array;
+  readonly nzLevels: Int32Array;
+  readonly nzStartup: Int32Array;
+  readonly nzClosedShown: Int32Array;
+  readonly nzEffects: Int32Array;
+  readonly nzPurity: Int32Array;
+  readonly nzReads: Int32Array;
+  shownExcept: Uint8Array | null;
+  extShownExcept: Uint8Array | null;
+  nzShownExcept: Int32Array | null;
+}
+
+interface FactsPrefixSnapshot {
+  readonly prefixTreeCount: number;
+  readonly words: number;
+  readonly allExceptReady: boolean;
+  readonly local: Uint32Array;
+  readonly localImpurity: Uint32Array;
+  readonly edgeCounts: Int32Array;
+  readonly letCounts: Int32Array;
+  readonly letStartOffsets: Int32Array;
+  readonly callees: Int32Array;
+  readonly edgeFlags: Uint8Array;
+  readonly owners: Int32Array;
+  readonly letParents: Int32Array;
+  readonly letEffects: Uint32Array;
+  readonly extNames: readonly string[];
+  readonly extIsProgramCode: Uint8Array;
+  readonly relExtraCallerTrees: Int32Array;
+  readonly extraTargetSlots: Int32Array;
+  readonly extraTargetNames: readonly string[];
+  finalState?: FactsPrefixFinalState;
+}
+
+const MAX_FACTS_PREFIX_CACHE = 16;
+const factsPrefixCache = new Map<string, FactsPrefixSnapshot>();
+
+interface PackStaticMeta {
+  readonly allQualified: boolean;
+  readonly calleeNameSet: ReadonlySet<string>;
+  readonly suffixes: readonly string[];
+}
+
+const packStaticMetaCache = new WeakMap<PackedPreparedFacts, PackStaticMeta>();
+
+const getPackStaticMeta = (pack: PackedPreparedFacts): PackStaticMeta => {
+  const existing = packStaticMetaCache.get(pack);
+  if (existing !== undefined) return existing;
+  const calleeNameSet = new Set<string>();
+  const suffixSet = new Set<string>();
+  let allQualified = true;
+  const names = pack.calleeNames;
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    calleeNameSet.add(name);
+    const at = name.lastIndexOf("@");
+    if (at <= 0) {
+      allQualified = false;
+    } else {
+      suffixSet.add(name.slice(at));
+    }
+  }
+  const meta: PackStaticMeta = {
+    allQualified,
+    calleeNameSet,
+    suffixes: [...suffixSet],
+  };
+  packStaticMetaCache.set(pack, meta);
+  return meta;
+};
+
+interface PackClusterRangeSpec {
+  readonly offset: number;
+  readonly length: number;
+}
+
+interface PackClusterSnapshot {
+  readonly packs: readonly PackedPreparedFacts[];
+  readonly words: number;
+  readonly clusterDefs: readonly Definition[];
+  readonly rangeSpecs: readonly PackClusterRangeSpec[];
+  readonly clusterLocal: Uint32Array;
+  readonly clusterLocalImpurity: Uint32Array;
+  readonly allExceptReady: boolean;
+  readonly extNames: readonly string[];
+  readonly extZeroArity: Uint8Array;
+  readonly extHasSubstEdge: Uint8Array;
+  readonly extExtraNames: readonly string[];
+  readonly hookMaskWords: number;
+  readonly hookMaskPlain: Uint32Array;
+  readonly hookMaskLevels: Uint32Array;
+  readonly hookMaskStartup: Uint32Array;
+  readonly hookMaskPurity: Uint32Array;
+  readonly hookMaskShownWords: number;
+  readonly hookMaskShown: Uint32Array;
+  readonly intRows: Uint32Array;
+  readonly intEffects: Uint32Array;
+  readonly intClosedShown: Uint32Array;
+  readonly intNzReads: Int32Array;
+  readonly intNzLevels: Int32Array;
+  readonly intNzStartup: Int32Array;
+  readonly intNzClosedShown: Int32Array;
+  readonly intNzEffects: Int32Array;
+  readonly intNzPurity: Int32Array;
+  readonly finalRows: Uint32Array;
+  readonly finalEffects: Uint32Array;
+  readonly finalClosedShown: Uint32Array;
+  readonly finalLetEffects: Uint32Array;
+  readonly finalLetOffsets: Int32Array;
+  readonly finalExtRows: Uint32Array;
+  readonly finalExtEffects: Uint32Array;
+  readonly finalExtClosedShown: Uint32Array;
+  readonly nzReads: Int32Array;
+  readonly nzLevels: Int32Array;
+  readonly nzStartup: Int32Array;
+  readonly nzClosedShown: Int32Array;
+  readonly nzEffects: Int32Array;
+  readonly nzPurity: Int32Array;
+  intShownExcept: Uint8Array | null;
+  intNzShownExcept: Int32Array | null;
+  finalShownExcept: Uint8Array | null;
+  finalExtShownExcept: Uint8Array | null;
+  finalExtExtraShownExcept: Uint8Array | null;
+  nzShownExcept: Int32Array | null;
+}
+
+const MAX_PACK_CLUSTER_PER_PACK = 16;
+const packClusterCache = new WeakMap<PackedPreparedFacts, Map<string, PackClusterSnapshot>>();
+
+const getPackClusterSnapshot = (
+  firstPack: PackedPreparedFacts,
+  key: string,
+): PackClusterSnapshot | undefined => {
+  const map = packClusterCache.get(firstPack);
+  if (map === undefined) return undefined;
+  const hit = map.get(key);
+  if (hit !== undefined) {
+    map.delete(key);
+    map.set(key, hit);
+  }
+  return hit;
+};
+
+const savePackClusterSnapshot = (
+  firstPack: PackedPreparedFacts,
+  key: string,
+  snap: PackClusterSnapshot,
+) => {
+  let map = packClusterCache.get(firstPack);
+  if (map === undefined) {
+    map = new Map();
+    packClusterCache.set(firstPack, map);
+  }
+  if (map.size >= MAX_PACK_CLUSTER_PER_PACK) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, snap);
+};
+
+const getFactsPrefixSnapshot = (key: string): FactsPrefixSnapshot | undefined => {
+  const hit = factsPrefixCache.get(key);
+  if (hit !== undefined) {
+    factsPrefixCache.delete(key);
+    factsPrefixCache.set(key, hit);
+  }
+  return hit;
+};
+
+const saveFactsPrefixSnapshot = (key: string, snapshot: FactsPrefixSnapshot) => {
+  if (factsPrefixCache.size >= MAX_FACTS_PREFIX_CACHE) {
+    const oldest = factsPrefixCache.keys().next().value;
+    if (oldest !== undefined) factsPrefixCache.delete(oldest);
+  }
+  factsPrefixCache.set(key, snapshot);
+};
+
+const packTableStaticCache = new WeakMap<
+  PreparedFactsTable,
+  {
+    readonly words: number;
+    readonly eligible: boolean;
+    readonly allSuffixes: Set<string>;
+    readonly allCalleeNames: Set<string>;
+  }
+>();
+
 export const createDefinitionFacts = (
   environment: DefinitionNames,
   assumptions: Expression[],
@@ -1652,6 +1868,12 @@ export const createDefinitionFacts = (
 ): DefinitionFacts => {
   const ids = new DefinitionIdMap();
   const envDefs = environment.definitions as Map<string, Definition> & {
+    readonly own?: ReadonlyMap<string, Definition>;
+    readonly layers?: readonly {
+      readonly suffix: string;
+      readonly definitions: readonly Definition[];
+      readonly deleted: ReadonlySet<string> | undefined;
+    }[];
     forEachValue?: (visit: (definition: Definition) => void) => void;
     forEachOwnAndLayers?: (
       visitDef: (definition: Definition) => void,
@@ -1697,6 +1919,7 @@ export const createDefinitionFacts = (
     }
   }
   const definitions = ids.getDefinitions();
+  const getDef = getLazyArrayGetter(definitions) ?? ((index: number) => definitions[index]);
   const getLazyIdAtPos = (group: LazyBodies, pos: number) => ids.getLazyIdAtPos(group, pos);
   const lazyGroupRef = ids.getLazyGroup();
   const lazyBaseRef = ids.getLazyBase();
@@ -1811,7 +2034,200 @@ export const createDefinitionFacts = (
   const preparedTable = prepared !== undefined && "packs" in prepared ? prepared : undefined;
   const preparedMap = prepared !== undefined && !("packs" in prepared) ? prepared : undefined;
   const resolvedPacks: ResolvedPack[] = [];
-  if (shared === undefined && preparedTable !== undefined && preparedTable.packs.length > 0) {
+  let packClusterKey: string | undefined;
+  let packClusterSnap: PackClusterSnapshot | undefined;
+  let packClusterIds: Int32Array | undefined;
+  let packClusterExtIds: Int32Array | undefined;
+  let packClusterExtExtraIds: Int32Array | undefined;
+  let packClusterRanges: {
+    readonly start: number;
+    readonly end: number;
+    readonly offset: number;
+  }[] = [];
+  let packFastFpActive = false;
+  let packFastFpSkippedLets = false;
+  let recordingPackCluster = false;
+  let savedPackClusterSnap: PackClusterSnapshot | undefined;
+  let savedPackClusterIds: Int32Array | undefined;
+  let savedPackClusterExtIds: Int32Array | undefined;
+  let savedPackClusterExtExtraIds: Int32Array | undefined;
+  if (
+    shared === undefined &&
+    preparedTable !== undefined &&
+    preparedTable.packs.length > 0 &&
+    onLocalFacts === undefined &&
+    onCachedFacts === undefined &&
+    envDefs.own !== undefined &&
+    envDefs.layers !== undefined
+  ) {
+    const packs = preparedTable.packs;
+    let cachedStatic = packTableStaticCache.get(preparedTable);
+    if (cachedStatic === undefined || cachedStatic.words !== words) {
+      let ok = true;
+      const suffixes = new Set<string>();
+      const calleeNames = new Set<string>();
+      for (let pi = 0; pi < packs.length; pi++) {
+        const pk = packs[pi];
+        if (pk.words !== words) {
+          ok = false;
+          break;
+        }
+        const meta = getPackStaticMeta(pk);
+        if (!meta.allQualified) {
+          ok = false;
+          break;
+        }
+        for (let si = 0; si < meta.suffixes.length; si++) suffixes.add(meta.suffixes[si]);
+        for (const cn of meta.calleeNameSet) calleeNames.add(cn);
+      }
+      cachedStatic = {
+        words,
+        eligible: ok,
+        allSuffixes: suffixes,
+        allCalleeNames: calleeNames,
+      };
+      packTableStaticCache.set(preparedTable, cachedStatic);
+    }
+    let eligible = cachedStatic.eligible;
+    const allSuffixes = cachedStatic.allSuffixes;
+    const allCalleeNames = cachedStatic.allCalleeNames;
+    if (eligible) {
+      const entriesMap = preparedTable.entries;
+      for (const [k, v] of envDefs.own) {
+        if (entriesMap.has(v)) continue;
+        const at = k.lastIndexOf("@");
+        if (at > 0 && allSuffixes.has(k.slice(at))) {
+          eligible = false;
+          break;
+        }
+      }
+    }
+    if (eligible) {
+      const layers = envDefs.layers;
+      for (let li = 0; li < layers.length; li++) {
+        const layer = layers[li];
+        if (
+          allSuffixes.has(layer.suffix) &&
+          layer.deleted !== undefined &&
+          layer.deleted.size > 0
+        ) {
+          eligible = false;
+          break;
+        }
+      }
+    }
+    if (eligible) {
+      const subParts: string[] = [];
+      for (const [k, v] of environment.substitutions) {
+        if (allCalleeNames.has(k)) {
+          const isConst = environment.constants.has(k) ? 1 : 0;
+          subParts.push(`S:${k}\x01${v}\x01${isConst}`);
+        }
+      }
+      for (const k of environment.constants.keys()) {
+        if (allCalleeNames.has(k) && !environment.substitutions.has(k)) {
+          subParts.push(`C:${k}`);
+        }
+      }
+      for (const rk of environment.replacedDefinitions.keys()) {
+        if (allCalleeNames.has(rk)) {
+          const isAnalyzed = environment.builtins.get(rk)?.isReplacedBodyAnalyzed === true ? 1 : 0;
+          subParts.push(`R:${rk}\x01${isAnalyzed}`);
+        }
+      }
+      subParts.sort();
+      packClusterKey = `${packs.length}\0${words}\0${environment.variables.join(",")}\0${environment.substitutions.size > 0 ? 1 : 0}\0${subParts.join("\x02")}`;
+      const cand = getPackClusterSnapshot(packs[0], packClusterKey);
+      if (
+        cand !== undefined &&
+        cand.packs.length === packs.length &&
+        cand.words === words &&
+        cand.packs.every((pk, idx) => pk === packs[idx]) &&
+        cand.finalShownExcept !== null &&
+        cand.finalExtShownExcept !== null &&
+        cand.finalExtExtraShownExcept !== null
+      ) {
+        const cDefs = cand.clusterDefs;
+        const specs = cand.rangeSpecs;
+        const ranges: { readonly start: number; readonly end: number; readonly offset: number }[] =
+          [];
+        let matched = true;
+        for (let ri = 0; ri < specs.length; ri++) {
+          const spec = specs[ri];
+          const firstDef = cDefs[spec.offset];
+          const startId = ids.get(firstDef);
+          if (startId === undefined || startId + spec.length > definitions.length) {
+            matched = false;
+            break;
+          }
+          for (let j = 0; j < spec.length; j++) {
+            if (getDef(startId + j) !== cDefs[spec.offset + j]) {
+              matched = false;
+              break;
+            }
+          }
+          if (!matched) break;
+          ranges.push({ start: startId, end: startId + spec.length, offset: spec.offset });
+        }
+        if (matched) {
+          ranges.sort((a, b) => a.start - b.start);
+          const extCount = cand.extNames.length;
+          const resolvedExt = new Int32Array(extCount);
+          const hasSubs = environment.substitutions.size > 0;
+          for (let ei = 0; ei < extCount; ei++) {
+            const name = cand.extNames[ei];
+            const target = hasSubs ? (environment.substitutions.get(name) ?? name) : name;
+            const callee = getAnalyzedDefinition(environment, target);
+            const targetId = callee === undefined ? undefined : ids.get(callee);
+            if (callee === undefined || targetId === undefined) {
+              matched = false;
+              break;
+            }
+            const isZero = callee.kind === "Operator" && callee.params.length === 0 ? 1 : 0;
+            if (isZero !== cand.extZeroArity[ei]) {
+              matched = false;
+              break;
+            }
+            resolvedExt[ei] = targetId;
+          }
+          const extExtraCount = cand.extExtraNames.length;
+          const resolvedExtExtra = new Int32Array(extExtraCount);
+          if (matched && extExtraCount > 0) {
+            for (let ei = 0; ei < extExtraCount; ei++) {
+              const name = cand.extExtraNames[ei];
+              const target = hasSubs ? (environment.substitutions.get(name) ?? name) : name;
+              const replaced = environment.replacedDefinitions.get(target);
+              const extraId = replaced === undefined ? undefined : extraIds.get(replaced);
+              if (extraId === undefined) {
+                matched = false;
+                break;
+              }
+              resolvedExtExtra[ei] = extraId;
+            }
+          }
+          if (matched) {
+            const cIds = new Int32Array(cDefs.length);
+            for (let ri = 0; ri < ranges.length; ri++) {
+              const r = ranges[ri];
+              const len = r.end - r.start;
+              for (let j = 0; j < len; j++) cIds[r.offset + j] = r.start + j;
+            }
+            packClusterSnap = cand;
+            packClusterIds = cIds;
+            packClusterExtIds = resolvedExt;
+            packClusterExtExtraIds = resolvedExtExtra;
+            packClusterRanges = ranges;
+            packFastFpActive = true;
+          }
+        }
+      }
+      if (!packFastFpActive) {
+        recordingPackCluster = true;
+      }
+    }
+  }
+  const ensureResolvedPacks = () => {
+    if (resolvedPacks.length > 0 || shared !== undefined || preparedTable === undefined) return;
     const hasExtraReplaced = extraReplaced.length > 0;
     for (let packIndex = 0; packIndex < preparedTable.packs.length; packIndex++) {
       resolvedPacks.push(
@@ -1824,9 +2240,30 @@ export const createDefinitionFacts = (
         ),
       );
     }
+  };
+  if (
+    !packFastFpActive &&
+    shared === undefined &&
+    preparedTable !== undefined &&
+    preparedTable.packs.length > 0
+  ) {
+    ensureResolvedPacks();
   }
   let getStoredTableForExtra: ((stored: LazyStoredCode) => StoredTextTable) | undefined;
-  const collectLocalEdges = () => {
+  let savedFactsSnap: FactsPrefixSnapshot | undefined;
+  let savedFactsTreeIds: Int32Array | undefined;
+  let savedFactsExtIds: Int32Array | undefined;
+  let fastFixedPointSnap: FactsPrefixSnapshot | undefined;
+  let fastFixedPointTreeIds: Int32Array | undefined;
+  let fastFixedPointResolvedExt: Int32Array | undefined;
+  let fastFixedPointActive = false;
+  let fastFixedPointSkippedLets = false;
+  let fastFixedPointRanges: {
+    readonly start: number;
+    readonly end: number;
+    readonly offset: number;
+  }[] = [];
+  const collectLocalEdges = (forceFullReplay = false) => {
     const letFirsts = new Int32Array(definitions.length);
     const edgeStarts = new Int32Array(definitions.length + 1);
     let edgeCapacity = Math.max(256, definitions.length * 4);
@@ -2107,7 +2544,7 @@ export const createDefinitionFacts = (
               const def = ownDefs[tree];
               const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
               const calleeId =
-                seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
+                seqId >= 0 && seqId < defTotal && getDef(seqId) === def ? seqId : ids.get(def);
               if (calleeId === undefined) continue;
               textMeta[textId] |= 1;
               calleeIds[textId] = calleeId;
@@ -2179,7 +2616,7 @@ export const createDefinitionFacts = (
               if (specialNames.has(def.name)) continue;
               const seqId = baseDefId >= 0 ? baseDefId + tree : -1;
               const calleeId =
-                seqId >= 0 && seqId < defTotal && definitions[seqId] === def ? seqId : ids.get(def);
+                seqId >= 0 && seqId < defTotal && getDef(seqId) === def ? seqId : ids.get(def);
               if (calleeId === undefined) continue;
               textMeta[textId] |= 1;
               calleeIds[textId] = calleeId;
@@ -2785,19 +3222,428 @@ export const createDefinitionFacts = (
       directLazyGroup?.stored?.accepted !== undefined ? directLazyGroup.stored : undefined;
     const directLazyBase = directLazyStored !== undefined ? ids.getLazyBase() : -1;
     const directLazyEnd = directLazyBase >= 0 ? directLazyBase + ids.getLazyLen() : -1;
+    const prefixKey = directLazyStored?.prefixKey;
+    const prefixTreeCount = directLazyStored?.prefixTreeCount ?? 0;
+    const directTreeToIdForPrefix = ids.getLazyTreeToId();
+    const canUseFactsPrefix =
+      directLazyStored !== undefined &&
+      directLazyBase >= 0 &&
+      prefixKey !== undefined &&
+      prefixTreeCount > 100 &&
+      prefixTreeCount <= ids.getLazyLen();
+    const factsPrefixCacheKey = canUseFactsPrefix
+      ? (() => {
+          const prefixTextCount = directLazyStored.prefixTextCount ?? 0;
+          const prefixTextIds = directLazyStored.code.textIds;
+          const isTailActionKey = (k: string): boolean => {
+            if (
+              !/^(?:Check\d+(?:(?:CheckStepOf|FaultStepOf|SettledStepOf)Convert\d+)?|Convert\d+)(?:@ProgramCode)?$/.test(
+                k,
+              )
+            ) {
+              return false;
+            }
+            if (prefixTextCount > 0 && prefixTextIds !== undefined) {
+              const shortName = k.endsWith("@ProgramCode") ? k.slice(0, -12) : k;
+              const tid = prefixTextIds.get(shortName);
+              if (tid !== undefined && tid < prefixTextCount) return false;
+            }
+            return true;
+          };
+          let nonActionBuiltins = 0;
+          for (const k of environment.builtins.keys()) {
+            if (!isTailActionKey(k)) nonActionBuiltins++;
+          }
+          let nonActionReplaced = 0;
+          for (const k of environment.replacedDefinitions.keys()) {
+            if (!isTailActionKey(k)) nonActionReplaced++;
+          }
+          let nonSpecialConstants = 0;
+          const prefixHasCodeArgs = directLazyStored.code.textIds?.has("CodeArgs") === true;
+          for (const k of environment.constants.keys()) {
+            if (k !== "CodeArgs" || prefixHasCodeArgs) nonSpecialConstants++;
+          }
+          let substKey = "";
+          if (environment.substitutions.size > 0) {
+            for (const [sk, sv] of environment.substitutions) substKey += `${sk}=${sv},`;
+          }
+          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${nonActionBuiltins}\0${nonSpecialConstants}\0${substKey}\0${nonActionReplaced}`;
+        })()
+      : undefined;
+    let activeFactsSnap: FactsPrefixSnapshot | undefined;
+    let activeResolvedExt: Int32Array | undefined;
+    let activeResolvedExtraTargets: Int32Array | undefined;
+    let activePrefixTreeIds: Int32Array | undefined;
+    let activeEdgeCursor = 0;
+    let activeLetCursor = 0;
+    let activeExtraCursor = 0;
+    // Recording state when factsPrefixCache misses:
+    let recordingFactsPrefix = false;
+    let recLocal: Uint32Array | undefined;
+    let recLocalImpurity: Uint32Array | undefined;
+    let recEdgeCounts: Int32Array | undefined;
+    let recLetCounts: Int32Array | undefined;
+    let recLetStartOffsets: Int32Array | undefined;
+    let recCalleesBuf: Int32Array | undefined;
+    let recEdgeFlagsBuf: Uint8Array | undefined;
+    let recOwnersBuf: Int32Array | undefined;
+    let recEdgeLen = 0;
+    let recLetParentsBuf: Int32Array | undefined;
+    let recLetEffectsBuf: Uint32Array | undefined;
+    let recLetLen = 0;
+    let recExtraCallerTrees: number[] | undefined;
+    let recExtraTargetsRaw: number[] | undefined;
+    let recTreesCollected = 0;
+    let recIdToTree: Int32Array | undefined;
+    if (canUseFactsPrefix && factsPrefixCacheKey !== undefined && directLazyStored !== undefined) {
+      const pTreeIds = new Int32Array(prefixTreeCount);
+      if (directTreeToIdForPrefix !== undefined) {
+        for (let t = 0; t < prefixTreeCount; t++) pTreeIds[t] = directTreeToIdForPrefix[t];
+      } else {
+        for (let t = 0; t < prefixTreeCount; t++) pTreeIds[t] = directLazyBase + t;
+      }
+      activePrefixTreeIds = pTreeIds;
+      const snap = getFactsPrefixSnapshot(factsPrefixCacheKey);
+      if (snap !== undefined) {
+        const extCount = snap.extNames.length;
+        const resolvedExt = new Int32Array(extCount);
+        let allResolved = true;
+        let tailNameToId: Map<string, number> | undefined;
+        const ensureTailMap = () => {
+          if (tailNameToId !== undefined) return tailNameToId;
+          tailNameToId = new Map<string, number>();
+          const sCode = directLazyStored.code;
+          const sDefs = directLazyStored.definitionNodes;
+          const sNames = sCode.names;
+          const sTexts = sCode.texts;
+          const lazyLen = ids.getLazyLen();
+          for (let t = prefixTreeCount; t < lazyLen; t++) {
+            const tid =
+              directTreeToIdForPrefix !== undefined
+                ? directTreeToIdForPrefix[t]
+                : directLazyBase + t;
+            if (tid >= 0) tailNameToId.set(sTexts[sNames[sDefs[t]]], tid);
+          }
+          return tailNameToId;
+        };
+        for (let ei = 0; ei < extCount; ei++) {
+          const extName = snap.extNames[ei];
+          if (snap.extIsProgramCode[ei] === 1) {
+            const tid = ensureTailMap().get(extName);
+            if (tid !== undefined) {
+              resolvedExt[ei] = tid;
+              continue;
+            }
+          }
+          const targetName =
+            hasSubstitutions && environment.substitutions.has(extName)
+              ? (environment.substitutions.get(extName) ?? extName)
+              : extName;
+          const targetDef =
+            environment.definitions.get(targetName) ??
+            (directLazyStored.accepted !== undefined
+              ? environment.definitions.get(directLazyStored.accepted.getKey(targetName))
+              : undefined);
+          const targetId = targetDef === undefined ? undefined : ids.get(targetDef);
+          if (targetId === undefined) {
+            allResolved = false;
+            break;
+          }
+          resolvedExt[ei] = targetId;
+        }
+        const resolvedExtraTargets = new Int32Array(snap.extraTargetNames.length);
+        if (allResolved && snap.extraTargetNames.length > 0) {
+          const replacedByName = new Map<string, number>();
+          for (let ri = 0; ri < extraReplaced.length; ri++) {
+            replacedByName.set(extraReplaced[ri].name, definitions.length + ri);
+          }
+          for (let ei = 0; ei < snap.extraTargetNames.length; ei++) {
+            const targetId = replacedByName.get(snap.extraTargetNames[ei]);
+            if (targetId === undefined) {
+              allResolved = false;
+              break;
+            }
+            resolvedExtraTargets[ei] = targetId;
+          }
+        }
+        if (allResolved) {
+          activeFactsSnap = snap;
+          activeResolvedExt = resolvedExt;
+          activeResolvedExtraTargets = resolvedExtraTargets;
+          const canFastFp =
+            !forceFullReplay &&
+            snap.finalState !== undefined &&
+            snap.finalState.shownExcept !== null &&
+            snap.finalState.extShownExcept !== null &&
+            onLocalFacts === undefined;
+          if (canFastFp) {
+            fastFixedPointSnap = snap;
+            fastFixedPointTreeIds = pTreeIds;
+            fastFixedPointResolvedExt = resolvedExt;
+            fastFixedPointActive = true;
+            if (prefixTreeCount > 0 && onCachedFacts === undefined) {
+              const runs: {
+                readonly start: number;
+                readonly end: number;
+                readonly offset: number;
+              }[] = [];
+              let allValid = pTreeIds[0] >= 0;
+              if (allValid) {
+                let runStartTree = 0;
+                let runStartId = pTreeIds[0];
+                let prevId = runStartId;
+                for (let t = 1; t < prefixTreeCount; t++) {
+                  const curId = pTreeIds[t];
+                  if (curId < 0) {
+                    allValid = false;
+                    break;
+                  }
+                  if (curId !== prevId + 1) {
+                    runs.push({ start: runStartId, end: prevId + 1, offset: runStartTree });
+                    runStartTree = t;
+                    runStartId = curId;
+                  }
+                  prevId = curId;
+                }
+                if (allValid) {
+                  runs.push({ start: runStartId, end: prevId + 1, offset: runStartTree });
+                  if (runs.length > 1) {
+                    runs.sort((a, b) => a.start - b.start);
+                    for (let ri = 1; ri < runs.length; ri++) {
+                      if (runs[ri].start < runs[ri - 1].end) {
+                        allValid = false;
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+              fastFixedPointRanges = allValid && runs.length <= 64 ? runs : [];
+            } else {
+              fastFixedPointRanges = [];
+            }
+          } else {
+            fastFixedPointActive = false;
+            fastFixedPointRanges = [];
+            const neededEdges = snap.callees.length + 16384;
+            if (edgeCapacity < neededEdges) {
+              while (edgeCapacity < neededEdges) edgeCapacity *= 2;
+              calleesBuf = new Int32Array(edgeCapacity);
+              edgeFlagsBuf = new Uint8Array(edgeCapacity);
+              ownersBuf = new Int32Array(edgeCapacity);
+            }
+          }
+        }
+      }
+      if (activeFactsSnap === undefined) {
+        recordingFactsPrefix = true;
+        recLocal = new Uint32Array(prefixTreeCount * words);
+        recLocalImpurity = new Uint32Array(prefixTreeCount);
+        recEdgeCounts = new Int32Array(prefixTreeCount);
+        recLetCounts = new Int32Array(prefixTreeCount);
+        recLetStartOffsets = new Int32Array(prefixTreeCount);
+        recCalleesBuf = new Int32Array(Math.max(1024, prefixTreeCount * 4));
+        recEdgeFlagsBuf = new Uint8Array(recCalleesBuf.length);
+        recOwnersBuf = new Int32Array(recCalleesBuf.length);
+        recLetParentsBuf = new Int32Array(Math.max(1024, prefixTreeCount));
+        recLetEffectsBuf = new Uint32Array(recLetParentsBuf.length);
+        recExtraCallerTrees = [];
+        recExtraTargetsRaw = [];
+        recIdToTree = new Int32Array(definitions.length).fill(-1);
+        for (let t = 0; t < prefixTreeCount; t++) {
+          const tid = pTreeIds[t];
+          if (tid >= 0 && tid < definitions.length) recIdToTree[tid] = t;
+        }
+      }
+    }
     const directLazyTable =
       directLazyStored !== undefined ? getStoredTextTable(directLazyStored) : undefined;
+    const usePackSkipInCollect =
+      packFastFpActive && !forceFullReplay && packClusterSnap !== undefined;
+    const packRangeCountInCollect = usePackSkipInCollect ? packClusterRanges.length : 0;
+    let packRangeCursorInCollect = 0;
+    const useFpSkipInCollect =
+      fastFixedPointActive &&
+      activeFactsSnap !== undefined &&
+      directLazyTable !== undefined &&
+      onCachedFacts === undefined &&
+      fastFixedPointRanges.length > 0;
+    const fpRangeCountInCollect = useFpSkipInCollect ? fastFixedPointRanges.length : 0;
+    let fpRangeCursorInCollect = 0;
     for (let id = 0; id < definitions.length; id++) {
+      if (
+        packRangeCursorInCollect < packRangeCountInCollect &&
+        id === packClusterRanges[packRangeCursorInCollect].start
+      ) {
+        const pr = packClusterRanges[packRangeCursorInCollect++];
+        const len = pr.end - pr.start;
+        const cSnap = packClusterSnap!;
+        edgeStarts.fill(edgeCount, pr.start, pr.end);
+        local.set(
+          cSnap.clusterLocal.subarray(pr.offset * words, (pr.offset + len) * words),
+          pr.start * words,
+        );
+        localImpurity.set(
+          cSnap.clusterLocalImpurity.subarray(pr.offset, pr.offset + len),
+          pr.start,
+        );
+        packFastFpSkippedLets = true;
+        letFirsts.fill(lets.parents.length, pr.start, pr.end);
+        id = pr.end - 1;
+        continue;
+      }
+      if (fpRangeCursorInCollect < fpRangeCountInCollect) {
+        while (
+          fpRangeCursorInCollect < fpRangeCountInCollect &&
+          fastFixedPointRanges[fpRangeCursorInCollect].end <= id
+        ) {
+          fpRangeCursorInCollect++;
+        }
+        if (
+          fpRangeCursorInCollect < fpRangeCountInCollect &&
+          id === fastFixedPointRanges[fpRangeCursorInCollect].start
+        ) {
+          const fr = fastFixedPointRanges[fpRangeCursorInCollect++];
+          const len = fr.end - fr.start;
+          const snap = activeFactsSnap!;
+          edgeStarts.fill(edgeCount, fr.start, fr.end);
+          local.set(
+            snap.local.subarray(fr.offset * words, (fr.offset + len) * words),
+            fr.start * words,
+          );
+          localImpurity.set(snap.localImpurity.subarray(fr.offset, fr.offset + len), fr.start);
+          fastFixedPointSkippedLets = true;
+          letFirsts.fill(lets.parents.length, fr.start, fr.end);
+          id = fr.end - 1;
+          continue;
+        }
+      }
       edgeStarts[id] = edgeCount;
       letFirsts[id] = lets.parents.length;
       if (directLazyTable !== undefined && id >= directLazyBase && id < directLazyEnd) {
         const tree = ids.getLazyTreeAtId(id);
         if (tree >= 0) {
+          if (
+            activeFactsSnap !== undefined &&
+            activeResolvedExt !== undefined &&
+            activeResolvedExtraTargets !== undefined &&
+            activePrefixTreeIds !== undefined &&
+            tree < prefixTreeCount
+          ) {
+            const snap = activeFactsSnap;
+            const dstLocal = id * words;
+            const srcLocal = tree * words;
+            for (let wi = 0; wi < words; wi++) local[dstLocal + wi] = snap.local[srcLocal + wi];
+            localImpurity[id] = snap.localImpurity[tree];
+            const baseLet = lets.parents.length;
+            letStarts[id] = baseLet + snap.letStartOffsets[tree];
+            const lCount = snap.letCounts[tree];
+            const snapLetParents = snap.letParents;
+            const snapLetEffects =
+              fastFixedPointActive && snap.finalState !== undefined
+                ? snap.finalState.letEffects
+                : snap.letEffects;
+            for (let li = 0; li < lCount; li++) {
+              const p = snapLetParents[activeLetCursor + li];
+              lets.parents.push(p === -1 ? -1 : baseLet + p);
+              lets.effects.push(snapLetEffects[activeLetCursor + li]);
+            }
+            activeLetCursor += lCount;
+            if (!fastFixedPointActive) {
+              const eCount = snap.edgeCounts[tree];
+              if (eCount > 0) {
+                while (edgeCount + eCount > edgeCapacity) growEdges();
+                const snapCallees = snap.callees;
+                const snapFlags = snap.edgeFlags;
+                const snapOwners = snap.owners;
+                for (let ei = 0; ei < eCount; ei++) {
+                  const raw = snapCallees[activeEdgeCursor + ei];
+                  calleesBuf[edgeCount + ei] =
+                    raw >= 0 ? activePrefixTreeIds[raw] : activeResolvedExt[-raw - 2];
+                  edgeFlagsBuf[edgeCount + ei] = snapFlags[activeEdgeCursor + ei];
+                  const own = snapOwners[activeEdgeCursor + ei];
+                  ownersBuf[edgeCount + ei] = own === -1 ? -1 : baseLet + own;
+                }
+                edgeCount += eCount;
+                activeEdgeCursor += eCount;
+              }
+              const relExtraTrees = snap.relExtraCallerTrees;
+              const relExtraSlots = snap.extraTargetSlots;
+              while (
+                activeExtraCursor < relExtraTrees.length &&
+                relExtraTrees[activeExtraCursor] === tree
+              ) {
+                extraCallers.push(id);
+                extraTargets.push(activeResolvedExtraTargets[relExtraSlots[activeExtraCursor]]);
+                activeExtraCursor++;
+              }
+            }
+            continue;
+          }
+          const eStart = edgeCount;
+          const lStart = lets.parents.length;
+          const xStart = extraCallers.length;
           directLazyTable.collect(id, tree);
+          if (recordingFactsPrefix && tree < prefixTreeCount && recTreesCollected === tree) {
+            recTreesCollected++;
+            const dstLocal = tree * words;
+            const srcLocal = id * words;
+            for (let wi = 0; wi < words; wi++) recLocal![dstLocal + wi] = local[srcLocal + wi];
+            recLocalImpurity![tree] = localImpurity[id];
+            const eCount = edgeCount - eStart;
+            const lCount = lets.parents.length - lStart;
+            recEdgeCounts![tree] = eCount;
+            recLetCounts![tree] = lCount;
+            recLetStartOffsets![tree] = letStarts[id] - lStart;
+            if (eCount > 0) {
+              if (recEdgeLen + eCount > recCalleesBuf!.length) {
+                let nextCap = recCalleesBuf!.length * 2;
+                while (nextCap < recEdgeLen + eCount) nextCap *= 2;
+                const nc = new Int32Array(nextCap);
+                nc.set(recCalleesBuf!);
+                recCalleesBuf = nc;
+                const nf = new Uint8Array(nextCap);
+                nf.set(recEdgeFlagsBuf!);
+                recEdgeFlagsBuf = nf;
+                const no = new Int32Array(nextCap);
+                no.set(recOwnersBuf!);
+                recOwnersBuf = no;
+              }
+              for (let ei = 0; ei < eCount; ei++) {
+                recCalleesBuf![recEdgeLen + ei] = calleesBuf[eStart + ei];
+                recEdgeFlagsBuf![recEdgeLen + ei] = edgeFlagsBuf[eStart + ei];
+                const rawOwn = ownersBuf[eStart + ei];
+                recOwnersBuf![recEdgeLen + ei] = rawOwn === -1 ? -1 : rawOwn - lStart;
+              }
+              recEdgeLen += eCount;
+            }
+            if (lCount > 0) {
+              if (recLetLen + lCount > recLetParentsBuf!.length) {
+                let nextCap = recLetParentsBuf!.length * 2;
+                while (nextCap < recLetLen + lCount) nextCap *= 2;
+                const np = new Int32Array(nextCap);
+                np.set(recLetParentsBuf!);
+                recLetParentsBuf = np;
+                const ne = new Uint32Array(nextCap);
+                ne.set(recLetEffectsBuf!);
+                recLetEffectsBuf = ne;
+              }
+              for (let li = 0; li < lCount; li++) {
+                const rawP = lets.parents[lStart + li];
+                recLetParentsBuf![recLetLen + li] = rawP === -1 ? -1 : rawP - lStart;
+                recLetEffectsBuf![recLetLen + li] = lets.effects[lStart + li];
+              }
+              recLetLen += lCount;
+            }
+            for (let xi = xStart; xi < extraCallers.length; xi++) {
+              recExtraCallerTrees!.push(tree);
+              recExtraTargetsRaw!.push(extraTargets[xi]);
+            }
+          }
           continue;
         }
       }
-      const definition = definitions[id];
+      const definition = getDef(id);
 
       if (definition.kind === "Operator") {
         if (isPureConstantLazyDefinition(definition)) {
@@ -2893,6 +3739,16 @@ export const createDefinitionFacts = (
         localImpurity[id] = mapped.row[0] & PURITY_MASK;
         continue;
       }
+      if (
+        definition.kind === "Operator" &&
+        definition.params.length === 0 &&
+        !(hasVariables && !substitutionFrames.isEmpty) &&
+        (definition.body.kind === "Number" || definition.body.kind === "String")
+      ) {
+        local[id * words] = HAS_EXCEPT_READY;
+        localImpurity[id] = 0;
+        continue;
+      }
       const addReplacedEdge = !hasExtraReplaced
         ? undefined
         : (callee: Definition) => {
@@ -2905,6 +3761,190 @@ export const createDefinitionFacts = (
       const row = collectEdges(definition, environment, words, lets, addEdge, addReplacedEdge);
       local.set(row, id * words);
       localImpurity[id] = row[0] & PURITY_MASK;
+    }
+    if (
+      recordingFactsPrefix &&
+      recTreesCollected === prefixTreeCount &&
+      factsPrefixCacheKey !== undefined &&
+      directLazyStored !== undefined &&
+      recIdToTree !== undefined
+    ) {
+      const addedExtra = recExtraCallerTrees!.length;
+      const relExtraCallerTrees = new Int32Array(addedExtra);
+      const extraTargetSlots = new Int32Array(addedExtra);
+      const extraTargetNames: string[] = [];
+      const extraTargetToSlot = new Map<number, number>();
+      let extraOk = true;
+      for (let xi = 0; xi < addedExtra; xi++) {
+        const rawTarget = recExtraTargetsRaw![xi];
+        const extraIdx = rawTarget - definitions.length;
+        if (extraIdx < 0 || extraIdx >= extraReplaced.length) {
+          extraOk = false;
+          break;
+        }
+        relExtraCallerTrees[xi] = recExtraCallerTrees![xi];
+        let slot = extraTargetToSlot.get(rawTarget);
+        if (slot === undefined) {
+          slot = extraTargetNames.length;
+          extraTargetToSlot.set(rawTarget, slot);
+          extraTargetNames.push(extraReplaced[extraIdx].name);
+        }
+        extraTargetSlots[xi] = slot;
+      }
+      if (extraOk) {
+        const isDeadPrefixTarget = new Uint8Array(prefixTreeCount);
+        for (let t = 0; t < prefixTreeCount; t++) {
+          if (recEdgeCounts![t] !== 0 || recLocalImpurity![t] !== 0) continue;
+          const base = t * words;
+          if ((recLocal![base] & ~(HAS_EXCEPT_READY | NO_BODY_CONSTRUCT)) !== 0) continue;
+          let clean = true;
+          for (let wi = 1; wi < words; wi++) {
+            if (recLocal![base + wi] !== 0) {
+              clean = false;
+              break;
+            }
+          }
+          if (clean) isDeadPrefixTarget[t] = 1;
+        }
+        for (let xi = 0; xi < relExtraCallerTrees.length; xi++) {
+          const ct = relExtraCallerTrees[xi];
+          if (ct >= 0 && ct < prefixTreeCount) isDeadPrefixTarget[ct] = 0;
+        }
+        const outEdgeCounts = new Int32Array(prefixTreeCount);
+        const snapCalleesTmp = new Int32Array(recEdgeLen);
+        const snapFlagsTmp = new Uint8Array(recEdgeLen);
+        const snapOwnersTmp = new Int32Array(recEdgeLen);
+        let outEdgeLen = 0;
+        const extIdToSlot = new Map<number, number>();
+        const extNames: string[] = [];
+        const extIsProg: number[] = [];
+        const extRawIds: number[] = [];
+        let nonLazyDefToKey: Map<Definition, string> | undefined;
+        const getNonLazyKey = (def: Definition): string => {
+          if (nonLazyDefToKey === undefined) {
+            nonLazyDefToKey = new Map();
+            const mapDefs = environment.definitions as Map<string, Definition> & {
+              own?: ReadonlyMap<string, Definition>;
+              layers?: readonly {
+                readonly definitions: readonly Definition[];
+                readonly suffix: string;
+                readonly deleted: ReadonlySet<string> | undefined;
+              }[];
+            };
+            if (mapDefs.own !== undefined && mapDefs.layers !== undefined) {
+              for (const [k, d] of mapDefs.own) nonLazyDefToKey.set(d, k);
+              for (let li = 0; li < mapDefs.layers.length; li++) {
+                const layer = mapDefs.layers[li];
+                if (getLazyDefinitionList(layer.definitions) !== undefined) continue;
+                const lDefs = layer.definitions;
+                const lSuffix = layer.suffix;
+                const lDel = layer.deleted;
+                for (let di = 0; di < lDefs.length; di++) {
+                  const d = lDefs[di];
+                  if (lDel !== undefined && lDel.has(d.name)) continue;
+                  const k = lSuffix.length === 0 ? d.name : `${d.name}${lSuffix}`;
+                  if (!nonLazyDefToKey.has(d)) nonLazyDefToKey.set(d, k);
+                }
+              }
+            } else {
+              for (const [k, d] of environment.definitions) nonLazyDefToKey.set(d, k);
+            }
+          }
+          return nonLazyDefToKey.get(def) ?? def.name;
+        };
+        const sCode = directLazyStored.code;
+        const sDefs = directLazyStored.definitionNodes;
+        const sNames = sCode.names;
+        const sTexts = sCode.texts;
+        let readCursor = 0;
+        for (let t = 0; t < prefixTreeCount; t++) {
+          const c = recEdgeCounts![t];
+          const treeOutStart = outEdgeLen;
+          for (let k = 0; k < c; k++) {
+            const ei = readCursor + k;
+            const rawCallee = recCalleesBuf![ei];
+            const pTree =
+              rawCallee >= 0 && rawCallee < recIdToTree.length ? recIdToTree[rawCallee] : -1;
+            let encodedCallee: number;
+            if (pTree >= 0) {
+              if (isDeadPrefixTarget[pTree] === 1) continue;
+              encodedCallee = pTree;
+            } else {
+              let slot = extIdToSlot.get(rawCallee);
+              if (slot === undefined) {
+                slot = extNames.length;
+                extIdToSlot.set(rawCallee, slot);
+                const lazyTree =
+                  rawCallee >= directLazyBase && rawCallee < directLazyEnd
+                    ? ids.getLazyTreeAtId(rawCallee)
+                    : -1;
+                if (lazyTree >= 0) {
+                  extNames.push(sTexts[sNames[sDefs[lazyTree]]]);
+                  extIsProg.push(1);
+                } else {
+                  extNames.push(getNonLazyKey(definitions[rawCallee]));
+                  extIsProg.push(0);
+                }
+                extRawIds.push(rawCallee);
+              }
+              encodedCallee = -(slot + 2);
+            }
+            const fl = recEdgeFlagsBuf![ei];
+            const own = recOwnersBuf![ei];
+            if (own !== -1) {
+              let dup = false;
+              for (let j = treeOutStart; j < outEdgeLen; j++) {
+                if (
+                  snapCalleesTmp[j] === encodedCallee &&
+                  snapFlagsTmp[j] === fl &&
+                  snapOwnersTmp[j] === own
+                ) {
+                  dup = true;
+                  break;
+                }
+              }
+              if (dup) continue;
+            }
+            snapCalleesTmp[outEdgeLen] = encodedCallee;
+            snapFlagsTmp[outEdgeLen] = fl;
+            snapOwnersTmp[outEdgeLen] = own;
+            outEdgeLen++;
+          }
+          readCursor += c;
+          outEdgeCounts[t] = outEdgeLen - treeOutStart;
+        }
+        let allExceptReady = true;
+        for (let t = 0; t < prefixTreeCount; t++) {
+          if ((recLocal![t * words] & HAS_EXCEPT_READY) === 0) {
+            allExceptReady = false;
+            break;
+          }
+        }
+        const newSnap: FactsPrefixSnapshot = {
+          prefixTreeCount,
+          words,
+          allExceptReady,
+          local: recLocal!,
+          localImpurity: recLocalImpurity!,
+          edgeCounts: outEdgeCounts,
+          letCounts: recLetCounts!,
+          letStartOffsets: recLetStartOffsets!,
+          callees: snapCalleesTmp.slice(0, outEdgeLen),
+          edgeFlags: snapFlagsTmp.slice(0, outEdgeLen),
+          owners: snapOwnersTmp.slice(0, outEdgeLen),
+          letParents: recLetParentsBuf!.slice(0, recLetLen),
+          letEffects: recLetEffectsBuf!.slice(0, recLetLen),
+          extNames,
+          extIsProgramCode: new Uint8Array(extIsProg),
+          relExtraCallerTrees,
+          extraTargetSlots,
+          extraTargetNames,
+        };
+        saveFactsPrefixSnapshot(factsPrefixCacheKey, newSnap);
+        savedFactsSnap = newSnap;
+        savedFactsTreeIds = activePrefixTreeIds;
+        savedFactsExtIds = Int32Array.from(extRawIds);
+      }
     }
     edgeStarts[definitions.length] = edgeCount;
     const callees = calleesBuf.subarray(0, edgeCount);
@@ -2931,13 +3971,8 @@ export const createDefinitionFacts = (
     }
     return read;
   };
-  const localEdges = shared === undefined ? collectLocalEdges() : readLocalEdges(shared);
-  const edgeStarts = localEdges.edgeStarts;
-  const callees = localEdges.callees;
-  const edgeFlags = localEdges.edgeFlags;
-  const owners = localEdges.owners;
+  let localEdges = shared === undefined ? collectLocalEdges() : readLocalEdges(shared);
   const definitionCount = definitions.length;
-  const edgeCount = callees.length;
   const zeroArityBits = new Uint32Array((definitionCount + 31) >>> 5);
   const lazyStoredForArity = lazyGroupRef?.stored;
   const lazyDefNodesForArity = lazyStoredForArity?.definitionNodes;
@@ -2957,283 +3992,1265 @@ export const createDefinitionFacts = (
         continue;
       }
     }
-    const def = definitions[id];
+    const def = getDef(id);
     if (def.kind === "Operator" && def.params.length === 0) {
       zeroArityBits[id >>> 5] |= 1 << (id & 31);
-    }
-  }
-  const reverseCounts = new Int32Array(definitionCount);
-  const seenStamp = new Int32Array(definitionCount);
-  seenStamp.fill(-1);
-  const keepEdgeBits = new Uint32Array((edgeCount + 31) >>> 5);
-  for (let caller = 0; caller < definitionCount; caller++) {
-    const end = edgeStarts[caller + 1];
-    const callerKey = caller << 4;
-    for (let edge = edgeStarts[caller]; edge < end; edge++) {
-      const target = callees[edge];
-      if (target < 0) continue;
-      const stamped = callerKey | edgeFlags[edge];
-      if (seenStamp[target] === stamped) continue;
-      seenStamp[target] = stamped;
-      keepEdgeBits[edge >>> 5] |= 1 << (edge & 31);
-      reverseCounts[target]++;
-    }
-  }
-  const reverseStarts = new Int32Array(definitionCount + 1);
-  for (let id = 0; id < definitionCount; id++) {
-    reverseStarts[id + 1] = reverseStarts[id] + reverseCounts[id];
-    reverseCounts[id] = reverseStarts[id];
-  }
-  const reverseTotal = reverseStarts[definitionCount];
-  const reverseCallers = new Int32Array(reverseTotal);
-  const reverseFlags = new Uint8Array(reverseTotal);
-  for (let caller = 0; caller < definitionCount; caller++) {
-    const end = edgeStarts[caller + 1];
-    for (let edge = edgeStarts[caller]; edge < end; edge++) {
-      if ((keepEdgeBits[edge >>> 5] & (1 << (edge & 31))) === 0) continue;
-      const target = callees[edge];
-      const position = reverseCounts[target]++;
-      reverseCallers[position] = caller;
-      reverseFlags[position] = edgeFlags[edge];
     }
   }
   const queueCapacity = definitionCount + 1;
   const workQueue = new Int32Array(queueCapacity);
   const inQueueBits = new Uint32Array((definitionCount + 31) >>> 5);
-  const closeSingleWordReverse = (
-    source: Uint32Array,
-    stride: number,
-    mask: number,
-    requiredFlags: number,
-    forbiddenFlags: number,
-  ) => {
-    const closed = new Uint32Array(definitionCount);
-    let head = 0;
-    let tail = 0;
-    for (let id = 0; id < definitionCount; id++) {
-      const bits = source[id * stride] & mask;
-      if (bits !== 0) {
-        closed[id] = bits;
-        inQueueBits[id >>> 5] |= 1 << (id & 31);
-        workQueue[tail++] = id;
+  const solveGraph = (curLocalEdges: typeof localEdges, useFastFp: boolean, usePackFp: boolean) => {
+    const edgeStarts = curLocalEdges.edgeStarts;
+    const callees = curLocalEdges.callees;
+    const edgeFlags = curLocalEdges.edgeFlags;
+    const owners = curLocalEdges.owners;
+    const edgeCount = callees.length;
+    const reverseCounts = new Int32Array(definitionCount);
+    const seenStamp = new Int32Array(definitionCount);
+    seenStamp.fill(-1);
+    const keepEdgeBits = new Uint32Array((edgeCount + 31) >>> 5);
+    const fpRangeCount = useFastFp ? fastFixedPointRanges.length : 0;
+    const pkRangeCount = usePackFp ? packClusterRanges.length : 0;
+    let fpCur = 0;
+    let pkCur = 0;
+    for (let caller = 0; caller < definitionCount; caller++) {
+      if (fpCur < fpRangeCount) {
+        while (fpCur < fpRangeCount && fastFixedPointRanges[fpCur].end <= caller) fpCur++;
+        if (fpCur < fpRangeCount && caller === fastFixedPointRanges[fpCur].start) {
+          caller = fastFixedPointRanges[fpCur].end - 1;
+          fpCur++;
+          continue;
+        }
+      }
+      while (pkCur < pkRangeCount && packClusterRanges[pkCur].end <= caller) pkCur++;
+      if (pkCur < pkRangeCount && caller === packClusterRanges[pkCur].start) {
+        caller = packClusterRanges[pkCur].end - 1;
+        pkCur++;
+        continue;
+      }
+      const start = edgeStarts[caller];
+      const end = edgeStarts[caller + 1];
+      if (start === end) continue;
+      const callerKey = caller << 4;
+      for (let edge = start; edge < end; edge++) {
+        const target = callees[edge];
+        if (target < 0) continue;
+        const stamped = callerKey | edgeFlags[edge];
+        if (seenStamp[target] === stamped) continue;
+        seenStamp[target] = stamped;
+        keepEdgeBits[edge >>> 5] |= 1 << (edge & 31);
+        reverseCounts[target]++;
       }
     }
-    while (head !== tail) {
-      const callee = workQueue[head++];
-      if (head === queueCapacity) head = 0;
-      inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
-      const bits = closed[callee];
-      const start = reverseStarts[callee];
-      const end = reverseStarts[callee + 1];
-      for (let edge = start; edge < end; edge++) {
-        const flags = reverseFlags[edge];
-        if ((flags & forbiddenFlags) !== 0 || (flags & requiredFlags) !== requiredFlags) continue;
-        const caller = reverseCallers[edge];
-        const previous = closed[caller];
-        const next = previous | bits;
-        if (next !== previous) {
-          closed[caller] = next;
-          const wordIndex = caller >>> 5;
-          const bit = 1 << (caller & 31);
-          if ((inQueueBits[wordIndex] & bit) === 0) {
-            inQueueBits[wordIndex] |= bit;
-            workQueue[tail++] = caller;
-            if (tail === queueCapacity) tail = 0;
+    const reverseStarts = new Int32Array(definitionCount + 1);
+    const activePrefixIds: number[] = [];
+    fpCur = 0;
+    for (let id = 0; id < definitionCount; id++) {
+      const cnt = reverseCounts[id];
+      if (cnt !== 0 && fpRangeCount > 0) {
+        while (fpCur < fpRangeCount && fastFixedPointRanges[fpCur].end <= id) fpCur++;
+        if (fpCur < fpRangeCount && id >= fastFixedPointRanges[fpCur].start) {
+          activePrefixIds.push(id);
+        }
+      }
+      reverseStarts[id + 1] = reverseStarts[id] + cnt;
+      reverseCounts[id] = reverseStarts[id];
+    }
+    const fpFinal = useFastFp ? fastFixedPointSnap?.finalState : undefined;
+    const fpTreeIds = useFastFp ? fastFixedPointTreeIds : undefined;
+    const fpExtIds = useFastFp ? fastFixedPointResolvedExt : undefined;
+    const pkSnap = usePackFp ? packClusterSnap : undefined;
+    const pkIds = usePackFp ? packClusterIds : undefined;
+    const pkExtIds = usePackFp ? packClusterExtIds : undefined;
+    const activeClusterCs: number[] = [];
+    if (usePackFp && pkIds !== undefined) {
+      const activeCSeen = new Uint8Array(pkIds.length);
+      for (let c = 0; c < pkIds.length; c++) {
+        const id = pkIds[c];
+        if (reverseStarts[id] !== reverseStarts[id + 1]) {
+          activeCSeen[c] = 1;
+          activeClusterCs.push(c);
+        }
+      }
+      if (pkExtIds !== undefined) {
+        for (let ei = 0; ei < pkExtIds.length; ei++) {
+          const extId = pkExtIds[ei];
+          for (let ri = 0; ri < pkRangeCount; ri++) {
+            const r = packClusterRanges[ri];
+            if (extId >= r.start && extId < r.end) {
+              const c = r.offset + (extId - r.start);
+              if (activeCSeen[c] === 0) {
+                activeCSeen[c] = 1;
+                activeClusterCs.push(c);
+              }
+              break;
+            }
+          }
+        }
+      }
+      if (useFastFp && fpExtIds !== undefined) {
+        for (let ei = 0; ei < fpExtIds.length; ei++) {
+          const extId = fpExtIds[ei];
+          for (let ri = 0; ri < pkRangeCount; ri++) {
+            const r = packClusterRanges[ri];
+            if (extId >= r.start && extId < r.end) {
+              const c = r.offset + (extId - r.start);
+              if (activeCSeen[c] === 0) {
+                activeCSeen[c] = 1;
+                activeClusterCs.push(c);
+              }
+              break;
+            }
           }
         }
       }
     }
-    return closed;
-  };
-  let reads = local.slice();
-  {
-    let head = 0;
-    let tail = 0;
-    if (words === 2) {
-      for (let id = 0; id < definitionCount; id++) {
-        const base = id * 2;
-        if ((reads[base] & READ_MASK) !== 0 || reads[base + 1] !== 0) {
-          inQueueBits[id >>> 5] |= 1 << (id & 31);
-          workQueue[tail++] = id;
+    const reverseTotal = reverseStarts[definitionCount];
+    const reverseCallers = new Int32Array(reverseTotal);
+    const reverseFlags = new Uint8Array(reverseTotal);
+    fpCur = 0;
+    pkCur = 0;
+    for (let caller = 0; caller < definitionCount; caller++) {
+      if (fpCur < fpRangeCount) {
+        while (fpCur < fpRangeCount && fastFixedPointRanges[fpCur].end <= caller) fpCur++;
+        if (fpCur < fpRangeCount && caller === fastFixedPointRanges[fpCur].start) {
+          caller = fastFixedPointRanges[fpCur].end - 1;
+          fpCur++;
+          continue;
         }
       }
-    } else {
-      for (let id = 0; id < definitionCount; id++) {
-        const base = id * words;
-        let isSeed = (reads[base] & READ_MASK) !== 0;
-        for (let word = 1; !isSeed && word < words; word++) {
-          if (reads[base + word] !== 0) isSeed = true;
-        }
-        if (isSeed) {
-          inQueueBits[id >>> 5] |= 1 << (id & 31);
-          workQueue[tail++] = id;
+      while (pkCur < pkRangeCount && packClusterRanges[pkCur].end <= caller) pkCur++;
+      if (pkCur < pkRangeCount && caller === packClusterRanges[pkCur].start) {
+        caller = packClusterRanges[pkCur].end - 1;
+        pkCur++;
+        continue;
+      }
+      const start = edgeStarts[caller];
+      const end = edgeStarts[caller + 1];
+      if (start === end) continue;
+      for (let edge = start; edge < end; edge++) {
+        if ((keepEdgeBits[edge >>> 5] & (1 << (edge & 31))) === 0) continue;
+        const target = callees[edge];
+        const position = reverseCounts[target]++;
+        reverseCallers[position] = caller;
+        reverseFlags[position] = edgeFlags[edge];
+      }
+    }
+    const useAnySkip = useFastFp || usePackFp;
+    let fpOk =
+      (!useFastFp ||
+        (fpFinal !== undefined && fpTreeIds !== undefined && fpExtIds !== undefined)) &&
+      (!usePackFp || (pkSnap !== undefined && pkIds !== undefined && pkExtIds !== undefined));
+    if (fpOk && useFastFp && fpFinal !== undefined && fpExtIds !== undefined) {
+      for (let ei = 0; ei < fpExtIds.length; ei++) {
+        const extId = fpExtIds[ei];
+        const extZero = (zeroArityBits[extId >>> 5] & (1 << (extId & 31))) !== 0 ? 1 : 0;
+        if (extZero !== fpFinal.extZeroArity[ei]) {
+          fpOk = false;
+          break;
         }
       }
     }
-    const popBudget = definitionCount * 4 + 1024;
-    let pops = 0;
-    let isBudgetExceeded = false;
-    while (head !== tail) {
-      if (++pops > popBudget) {
-        isBudgetExceeded = true;
-        inQueueBits.fill(0);
-        break;
+    if (fpOk && usePackFp && pkSnap !== undefined && pkExtIds !== undefined) {
+      for (let ei = 0; ei < pkExtIds.length; ei++) {
+        const extId = pkExtIds[ei];
+        const extZero = (zeroArityBits[extId >>> 5] & (1 << (extId & 31))) !== 0 ? 1 : 0;
+        if (extZero !== pkSnap.extZeroArity[ei]) {
+          fpOk = false;
+          break;
+        }
       }
-      const callee = workQueue[head++];
-      if (head === queueCapacity) head = 0;
-      inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
-      const calleeBase = callee * words;
-      const calleeBits0 = reads[calleeBase] & READ_MASK;
-      const start = reverseStarts[callee];
-      const end = reverseStarts[callee + 1];
+    }
+    const closeSingleWordReverse = (
+      source: Uint32Array,
+      stride: number,
+      mask: number,
+      requiredFlags: number,
+      forbiddenFlags: number,
+      fpSeed: Uint32Array | undefined,
+      fpSeedStride: number,
+      fpExtExpected: Uint32Array | undefined,
+      fpExtStride: number,
+      fpNonZeroTrees: Int32Array | undefined,
+      pkIntSeed: Uint32Array | undefined,
+      pkIntNz: Int32Array | undefined,
+      pkFinalSeed: Uint32Array | undefined,
+      pkFinalNz: Int32Array | undefined,
+      pkExtExpected: Uint32Array | undefined,
+      pkStride: number,
+      pkHookMask: Uint32Array | undefined,
+    ) => {
+      const closed = new Uint32Array(definitionCount);
+      const drainQueue = (headInit: number, tailInit: number) => {
+        let head = headInit;
+        let tail = tailInit;
+        while (head !== tail) {
+          const callee = workQueue[head++];
+          if (head === queueCapacity) head = 0;
+          inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
+          const bits = closed[callee];
+          const start = reverseStarts[callee];
+          const end = reverseStarts[callee + 1];
+          for (let edge = start; edge < end; edge++) {
+            const flags = reverseFlags[edge];
+            if ((flags & forbiddenFlags) !== 0 || (flags & requiredFlags) !== requiredFlags)
+              continue;
+            const caller = reverseCallers[edge];
+            const previous = closed[caller];
+            const next = previous | bits;
+            if (next !== previous) {
+              closed[caller] = next;
+              if (reverseStarts[caller] !== reverseStarts[caller + 1]) {
+                const wordIndex = caller >>> 5;
+                const bit = 1 << (caller & 31);
+                if ((inQueueBits[wordIndex] & bit) === 0) {
+                  inQueueBits[wordIndex] |= bit;
+                  workQueue[tail++] = caller;
+                  if (tail === queueCapacity) tail = 0;
+                }
+              }
+            }
+          }
+        }
+      };
+      let tail = 0;
+      const useRangeSkip = fpOk && useFastFp && fpSeed !== undefined && fpRangeCount > 0;
+      const usePkSkip = fpOk && usePackFp && pkFinalSeed !== undefined && pkRangeCount > 0;
+      let fpi = 0;
+      let pki = 0;
+      for (let id = 0; id < definitionCount; id++) {
+        if (useRangeSkip) {
+          while (fpi < fpRangeCount && fastFixedPointRanges[fpi].end <= id) fpi++;
+          if (fpi < fpRangeCount && id === fastFixedPointRanges[fpi].start) {
+            id = fastFixedPointRanges[fpi].end - 1;
+            fpi++;
+            continue;
+          }
+        }
+        if (usePkSkip) {
+          while (pki < pkRangeCount && packClusterRanges[pki].end <= id) pki++;
+          if (pki < pkRangeCount && id === packClusterRanges[pki].start) {
+            id = packClusterRanges[pki].end - 1;
+            pki++;
+            continue;
+          }
+        }
+        const bits = source[id * stride] & mask;
+        if (bits !== 0) {
+          closed[id] = bits;
+          if (reverseStarts[id] !== reverseStarts[id + 1]) {
+            inQueueBits[id >>> 5] |= 1 << (id & 31);
+            workQueue[tail++] = id;
+          }
+        }
+      }
+      if (useRangeSkip) {
+        for (let ai = 0; ai < activePrefixIds.length; ai++) {
+          const id = activePrefixIds[ai];
+          const bits = source[id * stride] & mask;
+          if (bits !== 0) {
+            closed[id] = bits;
+            inQueueBits[id >>> 5] |= 1 << (id & 31);
+            workQueue[tail++] = id;
+          }
+        }
+      }
+      if (usePkSkip && pkIds !== undefined && pkIntSeed !== undefined && pkIntNz !== undefined) {
+        for (let ni = 0; ni < pkIntNz.length; ni++) {
+          const c = pkIntNz[ni];
+          const id = pkIds[c];
+          const bits = pkIntSeed[c * pkStride] & mask;
+          if (bits !== 0) {
+            closed[id] |= bits;
+            if (reverseStarts[id] !== reverseStarts[id + 1]) {
+              const wordIndex = id >>> 5;
+              const bit = 1 << (id & 31);
+              if ((inQueueBits[wordIndex] & bit) === 0) {
+                inQueueBits[wordIndex] |= bit;
+                workQueue[tail++] = id;
+              }
+            }
+          }
+        }
+      }
+      drainQueue(0, tail);
+      if (
+        fpOk &&
+        usePackFp &&
+        pkSnap !== undefined &&
+        pkIds !== undefined &&
+        pkExtIds !== undefined &&
+        pkHookMask !== undefined &&
+        activeClusterCs.length > 0
+      ) {
+        const mw = pkSnap.hookMaskWords;
+        const eCount = pkExtIds.length;
+        const prevHookBits = new Uint32Array(eCount);
+        const changedMask = new Uint32Array(mw);
+        for (let pass = 0; pass < 4; pass++) {
+          changedMask.fill(0);
+          let anyChanged = false;
+          for (let ei = 0; ei < eCount; ei++) {
+            const hb = closed[pkExtIds[ei]];
+            if (hb !== prevHookBits[ei]) {
+              prevHookBits[ei] = hb;
+              changedMask[ei >>> 5] |= 1 << (ei & 31);
+              anyChanged = true;
+            }
+          }
+          if (!anyChanged) break;
+          let propTail = 0;
+          for (let ai = 0; ai < activeClusterCs.length; ai++) {
+            const c = activeClusterCs[ai];
+            const id = pkIds[c];
+            let addBits = 0;
+            const mBase = c * mw;
+            for (let w = 0; w < mw; w++) {
+              let m = pkHookMask[mBase + w] & changedMask[w];
+              while (m !== 0) {
+                const lsb = m & -m;
+                const ei = (w << 5) + (31 - Math.clz32(lsb));
+                addBits |= prevHookBits[ei];
+                m ^= lsb;
+              }
+            }
+            if (addBits !== 0) {
+              const prev = closed[id];
+              const next = prev | addBits;
+              if (next !== prev) {
+                closed[id] = next;
+                if (reverseStarts[id] !== reverseStarts[id + 1]) {
+                  const wordIndex = id >>> 5;
+                  const bit = 1 << (id & 31);
+                  if ((inQueueBits[wordIndex] & bit) === 0) {
+                    inQueueBits[wordIndex] |= bit;
+                    workQueue[propTail++] = id;
+                  }
+                }
+              }
+            }
+          }
+          if (propTail === 0) break;
+          drainQueue(0, propTail);
+        }
+      }
+      if (fpOk && useAnySkip) {
+        const checkExt = (extIds: Int32Array, expected: Uint32Array, extStride: number) => {
+          for (let ei = 0; ei < extIds.length; ei++) {
+            if (closed[extIds[ei]] !== (expected[ei * extStride] & mask)) return false;
+          }
+          return true;
+        };
+        const seedAndDrain = (
+          nodeIds: Int32Array,
+          seedArr: Uint32Array,
+          seedStride: number,
+          nzArr: Int32Array | undefined,
+        ) => {
+          let seedTail = 0;
+          if (nzArr !== undefined) {
+            for (let ni = 0; ni < nzArr.length; ni++) {
+              const t = nzArr[ni];
+              const id = nodeIds[t];
+              const bits = seedArr[t * seedStride] & mask;
+              if ((closed[id] & bits) !== bits) {
+                closed[id] |= bits;
+                if (reverseStarts[id] !== reverseStarts[id + 1]) {
+                  inQueueBits[id >>> 5] |= 1 << (id & 31);
+                  workQueue[seedTail++] = id;
+                }
+              }
+            }
+          } else {
+            for (let t = 0; t < nodeIds.length; t++) {
+              const id = nodeIds[t];
+              const bits = seedArr[t * seedStride] & mask;
+              if (bits !== 0 && (closed[id] & bits) !== bits) {
+                closed[id] |= bits;
+                if (reverseStarts[id] !== reverseStarts[id + 1]) {
+                  inQueueBits[id >>> 5] |= 1 << (id & 31);
+                  workQueue[seedTail++] = id;
+                }
+              }
+            }
+          }
+          if (seedTail > 0) drainQueue(0, seedTail);
+        };
+        const hasFp =
+          useFastFp &&
+          fpSeed !== undefined &&
+          fpTreeIds !== undefined &&
+          fpExtIds !== undefined &&
+          fpExtExpected !== undefined;
+        const hasPk =
+          usePackFp &&
+          pkFinalSeed !== undefined &&
+          pkIds !== undefined &&
+          pkExtIds !== undefined &&
+          pkExtExpected !== undefined;
+        if (hasPk && hasFp) {
+          if (checkExt(pkExtIds, pkExtExpected, pkStride)) {
+            seedAndDrain(pkIds, pkFinalSeed, pkStride, pkFinalNz);
+            if (!checkExt(fpExtIds, fpExtExpected, fpExtStride)) {
+              fpOk = false;
+              return closed;
+            }
+            seedAndDrain(fpTreeIds, fpSeed, fpSeedStride, fpNonZeroTrees);
+          } else if (checkExt(fpExtIds, fpExtExpected, fpExtStride)) {
+            seedAndDrain(fpTreeIds, fpSeed, fpSeedStride, fpNonZeroTrees);
+            if (!checkExt(pkExtIds, pkExtExpected, pkStride)) {
+              fpOk = false;
+              return closed;
+            }
+            seedAndDrain(pkIds, pkFinalSeed, pkStride, pkFinalNz);
+          } else {
+            fpOk = false;
+            return closed;
+          }
+          if (
+            !checkExt(pkExtIds, pkExtExpected, pkStride) ||
+            !checkExt(fpExtIds, fpExtExpected, fpExtStride)
+          ) {
+            fpOk = false;
+            return closed;
+          }
+        } else if (hasPk) {
+          if (!checkExt(pkExtIds, pkExtExpected, pkStride)) {
+            fpOk = false;
+            return closed;
+          }
+          seedAndDrain(pkIds, pkFinalSeed, pkStride, pkFinalNz);
+          if (!checkExt(pkExtIds, pkExtExpected, pkStride)) {
+            fpOk = false;
+            return closed;
+          }
+        } else if (hasFp) {
+          if (!checkExt(fpExtIds, fpExtExpected, fpExtStride)) {
+            fpOk = false;
+            return closed;
+          }
+          seedAndDrain(fpTreeIds, fpSeed, fpSeedStride, fpNonZeroTrees);
+          if (!checkExt(fpExtIds, fpExtExpected, fpExtStride)) {
+            fpOk = false;
+            return closed;
+          }
+        }
+      }
+      return closed;
+    };
+    let reads = local.slice();
+    const runReadsBfs = (headInit: number, tailInit: number) => {
+      let head = headInit;
+      let tail = tailInit;
+      const popBudget = definitionCount * 4 + 1024;
+      let pops = 0;
+      let isBudgetExceeded = false;
+      while (head !== tail) {
+        if (++pops > popBudget) {
+          isBudgetExceeded = true;
+          inQueueBits.fill(0);
+          break;
+        }
+        const callee = workQueue[head++];
+        if (head === queueCapacity) head = 0;
+        inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
+        const calleeBase = callee * words;
+        const calleeBits0 = reads[calleeBase] & READ_MASK;
+        const start = reverseStarts[callee];
+        const end = reverseStarts[callee + 1];
+        if (words === 2) {
+          const calleeBits1 = reads[calleeBase + 1];
+          for (let edge = start; edge < end; edge++) {
+            if ((reverseFlags[edge] & OVERRIDDEN_EDGE) !== 0) continue;
+            const caller = reverseCallers[edge];
+            const callerBase = caller * 2;
+            const prev0 = reads[callerBase];
+            const next0 = prev0 | calleeBits0;
+            const prev1 = reads[callerBase + 1];
+            const next1 = prev1 | calleeBits1;
+            if (next0 !== prev0 || next1 !== prev1) {
+              reads[callerBase] = next0;
+              reads[callerBase + 1] = next1;
+              if (reverseStarts[caller] !== reverseStarts[caller + 1]) {
+                const wordIndex = caller >>> 5;
+                const bit = 1 << (caller & 31);
+                if ((inQueueBits[wordIndex] & bit) === 0) {
+                  inQueueBits[wordIndex] |= bit;
+                  workQueue[tail++] = caller;
+                  if (tail === queueCapacity) tail = 0;
+                }
+              }
+            }
+          }
+        } else {
+          for (let edge = start; edge < end; edge++) {
+            if ((reverseFlags[edge] & OVERRIDDEN_EDGE) !== 0) continue;
+            const caller = reverseCallers[edge];
+            const callerBase = caller * words;
+            const prev0 = reads[callerBase];
+            const next0 = prev0 | calleeBits0;
+            let hasChanged = next0 !== prev0;
+            if (hasChanged) reads[callerBase] = next0;
+            for (let word = 1; word < words; word++) {
+              const prevWord = reads[callerBase + word];
+              const nextWord = prevWord | reads[calleeBase + word];
+              if (nextWord !== prevWord) {
+                reads[callerBase + word] = nextWord;
+                hasChanged = true;
+              }
+            }
+            if (hasChanged && reverseStarts[caller] !== reverseStarts[caller + 1]) {
+              const wordIndex = caller >>> 5;
+              const bit = 1 << (caller & 31);
+              if ((inQueueBits[wordIndex] & bit) === 0) {
+                inQueueBits[wordIndex] |= bit;
+                workQueue[tail++] = caller;
+                if (tail === queueCapacity) tail = 0;
+              }
+            }
+          }
+        }
+      }
+      return isBudgetExceeded;
+    };
+    if (!useAnySkip || fpOk) {
+      let tail = 0;
+      const useReadsSkip = fpOk && useFastFp && fpRangeCount > 0;
+      const useReadsPkSkip = fpOk && usePackFp && pkRangeCount > 0;
+      let fpi = 0;
+      let pki = 0;
       if (words === 2) {
-        const calleeBits1 = reads[calleeBase + 1];
-        for (let edge = start; edge < end; edge++) {
-          if ((reverseFlags[edge] & OVERRIDDEN_EDGE) !== 0) continue;
-          const caller = reverseCallers[edge];
-          const callerBase = caller * 2;
-          const prev0 = reads[callerBase];
-          const next0 = prev0 | calleeBits0;
-          const prev1 = reads[callerBase + 1];
-          const next1 = prev1 | calleeBits1;
-          if (next0 !== prev0 || next1 !== prev1) {
-            reads[callerBase] = next0;
-            reads[callerBase + 1] = next1;
-            const wordIndex = caller >>> 5;
-            const bit = 1 << (caller & 31);
-            if ((inQueueBits[wordIndex] & bit) === 0) {
-              inQueueBits[wordIndex] |= bit;
-              workQueue[tail++] = caller;
-              if (tail === queueCapacity) tail = 0;
+        for (let id = 0; id < definitionCount; id++) {
+          if (useReadsSkip) {
+            while (fpi < fpRangeCount && fastFixedPointRanges[fpi].end <= id) fpi++;
+            if (fpi < fpRangeCount && id === fastFixedPointRanges[fpi].start) {
+              id = fastFixedPointRanges[fpi].end - 1;
+              fpi++;
+              continue;
+            }
+          }
+          if (useReadsPkSkip) {
+            while (pki < pkRangeCount && packClusterRanges[pki].end <= id) pki++;
+            if (pki < pkRangeCount && id === packClusterRanges[pki].start) {
+              id = packClusterRanges[pki].end - 1;
+              pki++;
+              continue;
+            }
+          }
+          if (reverseStarts[id] === reverseStarts[id + 1]) continue;
+          const base = id * 2;
+          if ((reads[base] & READ_MASK) !== 0 || reads[base + 1] !== 0) {
+            inQueueBits[id >>> 5] |= 1 << (id & 31);
+            workQueue[tail++] = id;
+          }
+        }
+        if (useReadsSkip) {
+          for (let ai = 0; ai < activePrefixIds.length; ai++) {
+            const id = activePrefixIds[ai];
+            const base = id * 2;
+            if ((reads[base] & READ_MASK) !== 0 || reads[base + 1] !== 0) {
+              inQueueBits[id >>> 5] |= 1 << (id & 31);
+              workQueue[tail++] = id;
             }
           }
         }
       } else {
-        for (let edge = start; edge < end; edge++) {
-          if ((reverseFlags[edge] & OVERRIDDEN_EDGE) !== 0) continue;
-          const caller = reverseCallers[edge];
-          const callerBase = caller * words;
-          const prev0 = reads[callerBase];
-          const next0 = prev0 | calleeBits0;
-          let hasChanged = next0 !== prev0;
-          if (hasChanged) reads[callerBase] = next0;
-          for (let word = 1; word < words; word++) {
-            const prevWord = reads[callerBase + word];
-            const nextWord = prevWord | reads[calleeBase + word];
-            if (nextWord !== prevWord) {
-              reads[callerBase + word] = nextWord;
-              hasChanged = true;
+        for (let id = 0; id < definitionCount; id++) {
+          if (useReadsSkip) {
+            while (fpi < fpRangeCount && fastFixedPointRanges[fpi].end <= id) fpi++;
+            if (fpi < fpRangeCount && id === fastFixedPointRanges[fpi].start) {
+              id = fastFixedPointRanges[fpi].end - 1;
+              fpi++;
+              continue;
             }
           }
-          if (hasChanged) {
-            const wordIndex = caller >>> 5;
-            const bit = 1 << (caller & 31);
+          if (useReadsPkSkip) {
+            while (pki < pkRangeCount && packClusterRanges[pki].end <= id) pki++;
+            if (pki < pkRangeCount && id === packClusterRanges[pki].start) {
+              id = packClusterRanges[pki].end - 1;
+              pki++;
+              continue;
+            }
+          }
+          if (reverseStarts[id] === reverseStarts[id + 1]) continue;
+          const base = id * words;
+          let isSeed = (reads[base] & READ_MASK) !== 0;
+          for (let word = 1; !isSeed && word < words; word++) {
+            if (reads[base + word] !== 0) isSeed = true;
+          }
+          if (isSeed) {
+            inQueueBits[id >>> 5] |= 1 << (id & 31);
+            workQueue[tail++] = id;
+          }
+        }
+        if (useReadsSkip) {
+          for (let ai = 0; ai < activePrefixIds.length; ai++) {
+            const id = activePrefixIds[ai];
+            const base = id * words;
+            let isSeed = (reads[base] & READ_MASK) !== 0;
+            for (let word = 1; !isSeed && word < words; word++) {
+              if (reads[base + word] !== 0) isSeed = true;
+            }
+            if (isSeed) {
+              inQueueBits[id >>> 5] |= 1 << (id & 31);
+              workQueue[tail++] = id;
+            }
+          }
+        }
+      }
+      if (useReadsPkSkip && pkSnap !== undefined && pkIds !== undefined) {
+        const pkIntRows = pkSnap.intRows;
+        const pkIntNz = pkSnap.intNzReads;
+        for (let ni = 0; ni < pkIntNz.length; ni++) {
+          const c = pkIntNz[ni];
+          const id = pkIds[c];
+          const dst = id * words;
+          const src = c * words;
+          reads[dst] |= pkIntRows[src] & READ_MASK;
+          for (let wi = 1; wi < words; wi++) reads[dst + wi] |= pkIntRows[src + wi];
+          if (reverseStarts[id] !== reverseStarts[id + 1]) {
+            const wordIndex = id >>> 5;
+            const bit = 1 << (id & 31);
             if ((inQueueBits[wordIndex] & bit) === 0) {
               inQueueBits[wordIndex] |= bit;
-              workQueue[tail++] = caller;
-              if (tail === queueCapacity) tail = 0;
+              workQueue[tail++] = id;
             }
           }
         }
       }
-    }
-    if (isBudgetExceeded) {
-      const readStarts = new Int32Array(definitionCount + 1);
-      const readTargets = new Int32Array(edgeCount);
-      let readOut = 0;
-      for (let id = 0; id < definitionCount; id++) {
-        readStarts[id] = readOut;
-        const end = edgeStarts[id + 1];
-        for (let edge = edgeStarts[id]; edge < end; edge++) {
-          if ((edgeFlags[edge] & OVERRIDDEN_EDGE) === 0) {
-            readTargets[readOut++] = callees[edge];
+      let isBudgetExceeded = runReadsBfs(0, tail);
+      if (
+        !isBudgetExceeded &&
+        fpOk &&
+        usePackFp &&
+        pkSnap !== undefined &&
+        pkIds !== undefined &&
+        pkExtIds !== undefined &&
+        activeClusterCs.length > 0
+      ) {
+        const mw = pkSnap.hookMaskWords;
+        const eCount = pkExtIds.length;
+        const pkHookMask = pkSnap.hookMaskPlain;
+        const prevHookRows = new Uint32Array(eCount * words);
+        const changedMask = new Uint32Array(mw);
+        for (let pass = 0; pass < 4 && !isBudgetExceeded; pass++) {
+          changedMask.fill(0);
+          let anyChanged = false;
+          for (let ei = 0; ei < eCount; ei++) {
+            const hBase = pkExtIds[ei] * words;
+            const pBase = ei * words;
+            const h0 = reads[hBase] & READ_MASK;
+            let diff = h0 !== prevHookRows[pBase];
+            if (diff) prevHookRows[pBase] = h0;
+            for (let wi = 1; wi < words; wi++) {
+              const hw = reads[hBase + wi];
+              if (hw !== prevHookRows[pBase + wi]) {
+                prevHookRows[pBase + wi] = hw;
+                diff = true;
+              }
+            }
+            if (diff) {
+              changedMask[ei >>> 5] |= 1 << (ei & 31);
+              anyChanged = true;
+            }
+          }
+          if (!anyChanged) break;
+          let propTail = 0;
+          for (let ai = 0; ai < activeClusterCs.length; ai++) {
+            const c = activeClusterCs[ai];
+            const id = pkIds[c];
+            const dst = id * words;
+            const mBase = c * mw;
+            let ch = false;
+            for (let w = 0; w < mw; w++) {
+              let m = pkHookMask[mBase + w] & changedMask[w];
+              while (m !== 0) {
+                const lsb = m & -m;
+                const ei = (w << 5) + (31 - Math.clz32(lsb));
+                const pBase = ei * words;
+                const prev0 = reads[dst];
+                const next0 = prev0 | prevHookRows[pBase];
+                if (next0 !== prev0) {
+                  reads[dst] = next0;
+                  ch = true;
+                }
+                for (let wi = 1; wi < words; wi++) {
+                  const pw = reads[dst + wi];
+                  const nw = pw | prevHookRows[pBase + wi];
+                  if (nw !== pw) {
+                    reads[dst + wi] = nw;
+                    ch = true;
+                  }
+                }
+                m ^= lsb;
+              }
+            }
+            if (ch && reverseStarts[id] !== reverseStarts[id + 1]) {
+              const wordIndex = id >>> 5;
+              const bit = 1 << (id & 31);
+              if ((inQueueBits[wordIndex] & bit) === 0) {
+                inQueueBits[wordIndex] |= bit;
+                workQueue[propTail++] = id;
+              }
+            }
+          }
+          if (propTail === 0) break;
+          isBudgetExceeded = runReadsBfs(0, propTail);
+        }
+      }
+      if (isBudgetExceeded) {
+        if (useAnySkip) {
+          fpOk = false;
+        } else {
+          const readStarts = new Int32Array(definitionCount + 1);
+          const readTargets = new Int32Array(edgeCount);
+          let readOut = 0;
+          for (let id = 0; id < definitionCount; id++) {
+            readStarts[id] = readOut;
+            const end = edgeStarts[id + 1];
+            for (let edge = edgeStarts[id]; edge < end; edge++) {
+              if ((edgeFlags[edge] & OVERRIDDEN_EDGE) === 0) {
+                readTargets[readOut++] = callees[edge];
+              }
+            }
+          }
+          readStarts[definitionCount] = readOut;
+          const readEdges: EdgeLists = {
+            starts: readStarts,
+            targets: readTargets.subarray(0, readOut),
+          };
+          reads = closeMultiWord(local, words, readEdges, computeSccOrder(readEdges), READ_MASK);
+        }
+      } else if (fpOk && useAnySkip) {
+        const checkReadsExt = (extIds: Int32Array, expectedRows: Uint32Array) => {
+          for (let ei = 0; ei < extIds.length; ei++) {
+            const dst = extIds[ei] * words;
+            const src = ei * words;
+            if ((reads[dst] & READ_MASK) !== (expectedRows[src] & READ_MASK)) return false;
+            for (let wi = 1; wi < words; wi++) {
+              if (reads[dst + wi] !== expectedRows[src + wi]) return false;
+            }
+          }
+          return true;
+        };
+        const seedReadsAndDrain = (
+          nodeIds: Int32Array,
+          seedRows: Uint32Array,
+          nzArr: Int32Array,
+        ) => {
+          let seedTail = 0;
+          for (let ni = 0; ni < nzArr.length; ni++) {
+            const t = nzArr[ni];
+            const id = nodeIds[t];
+            const dst = id * words;
+            const src = t * words;
+            const prev0 = reads[dst];
+            const next0 = prev0 | (seedRows[src] & READ_MASK);
+            let changed = next0 !== prev0;
+            if (changed) reads[dst] = next0;
+            for (let wi = 1; wi < words; wi++) {
+              const prevW = reads[dst + wi];
+              const nextW = prevW | seedRows[src + wi];
+              if (nextW !== prevW) {
+                reads[dst + wi] = nextW;
+                changed = true;
+              }
+            }
+            if (changed && reverseStarts[id] !== reverseStarts[id + 1]) {
+              inQueueBits[id >>> 5] |= 1 << (id & 31);
+              workQueue[seedTail++] = id;
+            }
+          }
+          if (seedTail > 0 && runReadsBfs(0, seedTail)) return false;
+          return true;
+        };
+        const hasFp =
+          useFastFp && fpFinal !== undefined && fpTreeIds !== undefined && fpExtIds !== undefined;
+        const hasPk =
+          usePackFp && pkSnap !== undefined && pkIds !== undefined && pkExtIds !== undefined;
+        if (hasPk && hasFp) {
+          if (checkReadsExt(pkExtIds, pkSnap.finalExtRows)) {
+            if (
+              !seedReadsAndDrain(pkIds, pkSnap.finalRows, pkSnap.nzReads) ||
+              !checkReadsExt(fpExtIds, fpFinal.extRows) ||
+              !seedReadsAndDrain(fpTreeIds, fpFinal.rows, fpFinal.nzReads)
+            ) {
+              fpOk = false;
+            }
+          } else if (checkReadsExt(fpExtIds, fpFinal.extRows)) {
+            if (
+              !seedReadsAndDrain(fpTreeIds, fpFinal.rows, fpFinal.nzReads) ||
+              !checkReadsExt(pkExtIds, pkSnap.finalExtRows) ||
+              !seedReadsAndDrain(pkIds, pkSnap.finalRows, pkSnap.nzReads)
+            ) {
+              fpOk = false;
+            }
+          } else {
+            fpOk = false;
+          }
+          if (
+            fpOk &&
+            (!checkReadsExt(pkExtIds, pkSnap.finalExtRows) ||
+              !checkReadsExt(fpExtIds, fpFinal.extRows))
+          ) {
+            fpOk = false;
+          }
+        } else if (hasPk) {
+          if (
+            !checkReadsExt(pkExtIds, pkSnap.finalExtRows) ||
+            !seedReadsAndDrain(pkIds, pkSnap.finalRows, pkSnap.nzReads) ||
+            !checkReadsExt(pkExtIds, pkSnap.finalExtRows)
+          ) {
+            fpOk = false;
+          }
+        } else if (hasFp) {
+          if (
+            !checkReadsExt(fpExtIds, fpFinal.extRows) ||
+            !seedReadsAndDrain(fpTreeIds, fpFinal.rows, fpFinal.nzReads) ||
+            !checkReadsExt(fpExtIds, fpFinal.extRows)
+          ) {
+            fpOk = false;
           }
         }
       }
-      readStarts[definitionCount] = readOut;
-      const readEdges: EdgeLists = {
-        starts: readStarts,
-        targets: readTargets.subarray(0, readOut),
+    }
+    if (useAnySkip && !fpOk) {
+      return {
+        fpValid: false,
+        rows: reads,
+        effects: new Uint32Array(0),
+        closedShown: localImpurity,
+        hasTlcEval: false,
+        hasEffectful: false,
+        reverseStarts,
+        reverseCallers,
+        callees,
+        edgeFlags,
+        owners,
       };
-      reads = closeMultiWord(local, words, readEdges, computeSccOrder(readEdges), READ_MASK);
     }
-  }
-  const levels = closeSingleWordReverse(
-    local,
-    words,
-    TEMPORAL_LEVEL_FLAGS,
-    LEVEL_EDGE,
-    OVERRIDDEN_EDGE,
-  );
-  const startup = closeSingleWordReverse(
-    local,
-    words,
-    ABOVE_CONSTANT_BOUND,
-    BOUND_EDGE,
-    OVERRIDDEN_EDGE,
-  );
-  const closedShown =
-    environment.substitutions.size > 0
-      ? closeSingleWordReverse(localImpurity, 1, SHOWN_MASK, 0, OVERRIDDEN_EDGE)
-      : localImpurity;
-  const purity = new Uint32Array(definitionCount);
-  {
-    let head = 0;
-    let tail = 0;
-    for (let id = 0; id < definitionCount; id++) {
-      const bits = localImpurity[id] & PURITY_MASK;
-      if (bits !== 0) {
-        purity[id] = bits;
-        inQueueBits[id >>> 5] |= 1 << (id & 31);
-        workQueue[tail++] = id;
+    const levels = closeSingleWordReverse(
+      local,
+      words,
+      TEMPORAL_LEVEL_FLAGS,
+      LEVEL_EDGE,
+      OVERRIDDEN_EDGE,
+      fpFinal?.rows,
+      words,
+      fpFinal?.extRows,
+      words,
+      fpFinal?.nzLevels,
+      pkSnap?.intRows,
+      pkSnap?.intNzLevels,
+      pkSnap?.finalRows,
+      pkSnap?.nzLevels,
+      pkSnap?.finalExtRows,
+      words,
+      pkSnap?.hookMaskLevels,
+    );
+    const startup =
+      useAnySkip && !fpOk
+        ? new Uint32Array(0)
+        : closeSingleWordReverse(
+            local,
+            words,
+            ABOVE_CONSTANT_BOUND,
+            BOUND_EDGE,
+            OVERRIDDEN_EDGE,
+            fpFinal?.rows,
+            words,
+            fpFinal?.extRows,
+            words,
+            fpFinal?.nzStartup,
+            pkSnap?.intRows,
+            pkSnap?.intNzStartup,
+            pkSnap?.finalRows,
+            pkSnap?.nzStartup,
+            pkSnap?.finalExtRows,
+            words,
+            pkSnap?.hookMaskStartup,
+          );
+    const closedShown =
+      useAnySkip && !fpOk
+        ? localImpurity
+        : environment.substitutions.size > 0
+          ? closeSingleWordReverse(
+              localImpurity,
+              1,
+              SHOWN_MASK,
+              0,
+              OVERRIDDEN_EDGE,
+              fpFinal?.closedShown,
+              1,
+              fpFinal?.extClosedShown,
+              1,
+              fpFinal?.nzClosedShown,
+              pkSnap?.intClosedShown,
+              pkSnap?.intNzClosedShown,
+              pkSnap?.finalClosedShown,
+              pkSnap?.nzClosedShown,
+              pkSnap?.finalExtClosedShown,
+              1,
+              pkSnap?.hookMaskPlain,
+            )
+          : localImpurity;
+    const effects =
+      useAnySkip && !fpOk
+        ? new Uint32Array(0)
+        : closeSingleWordReverse(
+            localImpurity,
+            1,
+            EFFECT_MASK,
+            0,
+            OVERRIDDEN_EDGE,
+            fpFinal?.effects,
+            1,
+            fpFinal?.extEffects,
+            1,
+            fpFinal?.nzEffects,
+            pkSnap?.intEffects,
+            pkSnap?.intNzEffects,
+            pkSnap?.finalEffects,
+            pkSnap?.nzEffects,
+            pkSnap?.finalExtEffects,
+            1,
+            pkSnap?.hookMaskPlain,
+          );
+    if (useAnySkip && !fpOk) {
+      return {
+        fpValid: false,
+        rows: reads,
+        effects,
+        closedShown,
+        hasTlcEval: false,
+        hasEffectful: false,
+        reverseStarts,
+        reverseCallers,
+        callees,
+        edgeFlags,
+        owners,
+      };
+    }
+    const purity = new Uint32Array(definitionCount);
+    {
+      const drainPurity = (tailInit: number) => {
+        let head = 0;
+        let tail = tailInit;
+        while (head !== tail) {
+          const callee = workQueue[head++];
+          if (head === queueCapacity) head = 0;
+          inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
+          const calleeFlags = reads[callee * words] | startup[callee];
+          const isOnce =
+            (calleeFlags & STARTUP_MASK) === 0 &&
+            (zeroArityBits[callee >>> 5] & (1 << (callee & 31))) !== 0;
+          const isShownSubst = isOnce && (closedShown[callee] & SHOWN_MASK) !== 0;
+          if (isOnce && !isShownSubst) continue;
+          const bits = purity[callee];
+          const start = reverseStarts[callee];
+          const end = reverseStarts[callee + 1];
+          for (let edge = start; edge < end; edge++) {
+            if (isOnce && (reverseFlags[edge] & SUBSTITUTE_EDGE) === 0) continue;
+            const caller = reverseCallers[edge];
+            const previous = purity[caller];
+            const next = previous | bits;
+            if (next !== previous) {
+              purity[caller] = next;
+              if (reverseStarts[caller] !== reverseStarts[caller + 1]) {
+                const wordIndex = caller >>> 5;
+                const bit = 1 << (caller & 31);
+                if ((inQueueBits[wordIndex] & bit) === 0) {
+                  inQueueBits[wordIndex] |= bit;
+                  workQueue[tail++] = caller;
+                  if (tail === queueCapacity) tail = 0;
+                }
+              }
+            }
+          }
+        }
+      };
+      let tail = 0;
+      const usePuritySkip = fpOk && useFastFp && fpFinal !== undefined && fpRangeCount > 0;
+      const usePurityPkSkip = fpOk && usePackFp && pkSnap !== undefined && pkRangeCount > 0;
+      let fpi = 0;
+      let pki = 0;
+      for (let id = 0; id < definitionCount; id++) {
+        if (usePuritySkip) {
+          while (fpi < fpRangeCount && fastFixedPointRanges[fpi].end <= id) fpi++;
+          if (fpi < fpRangeCount && id === fastFixedPointRanges[fpi].start) {
+            id = fastFixedPointRanges[fpi].end - 1;
+            fpi++;
+            continue;
+          }
+        }
+        if (usePurityPkSkip) {
+          while (pki < pkRangeCount && packClusterRanges[pki].end <= id) pki++;
+          if (pki < pkRangeCount && id === packClusterRanges[pki].start) {
+            id = packClusterRanges[pki].end - 1;
+            pki++;
+            continue;
+          }
+        }
+        const bits = localImpurity[id] & PURITY_MASK;
+        if (bits !== 0) {
+          purity[id] = bits;
+          if (reverseStarts[id] !== reverseStarts[id + 1]) {
+            inQueueBits[id >>> 5] |= 1 << (id & 31);
+            workQueue[tail++] = id;
+          }
+        }
       }
-    }
-    while (head !== tail) {
-      const callee = workQueue[head++];
-      if (head === queueCapacity) head = 0;
-      inQueueBits[callee >>> 5] &= ~(1 << (callee & 31));
-      const calleeFlags = reads[callee * words] | startup[callee];
-      const isOnce =
-        (calleeFlags & STARTUP_MASK) === 0 &&
-        (zeroArityBits[callee >>> 5] & (1 << (callee & 31))) !== 0;
-      const isShownSubst = isOnce && (closedShown[callee] & SHOWN_MASK) !== 0;
-      if (isOnce && !isShownSubst) continue;
-      const bits = purity[callee];
-      const start = reverseStarts[callee];
-      const end = reverseStarts[callee + 1];
-      for (let edge = start; edge < end; edge++) {
-        if (isOnce && (reverseFlags[edge] & SUBSTITUTE_EDGE) === 0) continue;
-        const caller = reverseCallers[edge];
-        const previous = purity[caller];
-        const next = previous | bits;
-        if (next !== previous) {
-          purity[caller] = next;
-          const wordIndex = caller >>> 5;
-          const bit = 1 << (caller & 31);
-          if ((inQueueBits[wordIndex] & bit) === 0) {
-            inQueueBits[wordIndex] |= bit;
-            workQueue[tail++] = caller;
-            if (tail === queueCapacity) tail = 0;
+      if (usePuritySkip) {
+        for (let ai = 0; ai < activePrefixIds.length; ai++) {
+          const id = activePrefixIds[ai];
+          const bits = localImpurity[id] & PURITY_MASK;
+          if (bits !== 0) {
+            purity[id] = bits;
+            inQueueBits[id >>> 5] |= 1 << (id & 31);
+            workQueue[tail++] = id;
+          }
+        }
+      }
+      if (usePurityPkSkip && pkSnap !== undefined && pkIds !== undefined) {
+        const pkIntRows = pkSnap.intRows;
+        const pkIntNz = pkSnap.intNzPurity;
+        for (let ni = 0; ni < pkIntNz.length; ni++) {
+          const c = pkIntNz[ni];
+          const id = pkIds[c];
+          const bits = pkIntRows[c * words] & PURITY_MASK;
+          if (bits !== 0) {
+            purity[id] |= bits;
+            if (reverseStarts[id] !== reverseStarts[id + 1]) {
+              const wordIndex = id >>> 5;
+              const bit = 1 << (id & 31);
+              if ((inQueueBits[wordIndex] & bit) === 0) {
+                inQueueBits[wordIndex] |= bit;
+                workQueue[tail++] = id;
+              }
+            }
+          }
+        }
+      }
+      drainPurity(tail);
+      if (
+        fpOk &&
+        usePackFp &&
+        pkSnap !== undefined &&
+        pkIds !== undefined &&
+        pkExtIds !== undefined &&
+        activeClusterCs.length > 0
+      ) {
+        const mw = pkSnap.hookMaskWords;
+        const eCount = pkExtIds.length;
+        const pkHookMask = pkSnap.hookMaskPurity;
+        const extSubst = pkSnap.extHasSubstEdge;
+        const prevHookBits = new Uint32Array(eCount);
+        const changedMask = new Uint32Array(mw);
+        for (let pass = 0; pass < 4; pass++) {
+          changedMask.fill(0);
+          let anyChanged = false;
+          for (let ei = 0; ei < eCount; ei++) {
+            const hId = pkExtIds[ei];
+            const hb = purity[hId];
+            if (hb === prevHookBits[ei]) continue;
+            const hFlags = reads[hId * words] | startup[hId];
+            const isOnce =
+              (hFlags & STARTUP_MASK) === 0 && (zeroArityBits[hId >>> 5] & (1 << (hId & 31))) !== 0;
+            if (isOnce && ((closedShown[hId] & SHOWN_MASK) === 0 || extSubst[ei] === 0)) continue;
+            prevHookBits[ei] = hb;
+            changedMask[ei >>> 5] |= 1 << (ei & 31);
+            anyChanged = true;
+          }
+          if (!anyChanged) break;
+          let propTail = 0;
+          for (let ai = 0; ai < activeClusterCs.length; ai++) {
+            const c = activeClusterCs[ai];
+            const id = pkIds[c];
+            let addBits = 0;
+            const mBase = c * mw;
+            for (let w = 0; w < mw; w++) {
+              let m = pkHookMask[mBase + w] & changedMask[w];
+              while (m !== 0) {
+                const lsb = m & -m;
+                const ei = (w << 5) + (31 - Math.clz32(lsb));
+                addBits |= prevHookBits[ei];
+                m ^= lsb;
+              }
+            }
+            if (addBits !== 0) {
+              const prev = purity[id];
+              const next = prev | addBits;
+              if (next !== prev) {
+                purity[id] = next;
+                if (reverseStarts[id] !== reverseStarts[id + 1]) {
+                  const wordIndex = id >>> 5;
+                  const bit = 1 << (id & 31);
+                  if ((inQueueBits[wordIndex] & bit) === 0) {
+                    inQueueBits[wordIndex] |= bit;
+                    workQueue[propTail++] = id;
+                  }
+                }
+              }
+            }
+          }
+          if (propTail === 0) break;
+          drainPurity(propTail);
+        }
+      }
+      if (fpOk && useAnySkip) {
+        const checkPurityExt = (extIds: Int32Array, expectedRows: Uint32Array) => {
+          for (let ei = 0; ei < extIds.length; ei++) {
+            if (purity[extIds[ei]] !== (expectedRows[ei * words] & PURITY_MASK)) return false;
+          }
+          return true;
+        };
+        const seedPurityAndDrain = (
+          nodeIds: Int32Array,
+          seedRows: Uint32Array,
+          nzArr: Int32Array,
+        ) => {
+          let seedTail = 0;
+          for (let ni = 0; ni < nzArr.length; ni++) {
+            const t = nzArr[ni];
+            const id = nodeIds[t];
+            const bits = seedRows[t * words] & PURITY_MASK;
+            if ((purity[id] & bits) !== bits) {
+              purity[id] |= bits;
+              if (reverseStarts[id] !== reverseStarts[id + 1]) {
+                inQueueBits[id >>> 5] |= 1 << (id & 31);
+                workQueue[seedTail++] = id;
+              }
+            }
+          }
+          if (seedTail > 0) drainPurity(seedTail);
+        };
+        const hasFp =
+          useFastFp && fpFinal !== undefined && fpTreeIds !== undefined && fpExtIds !== undefined;
+        const hasPk =
+          usePackFp && pkSnap !== undefined && pkIds !== undefined && pkExtIds !== undefined;
+        if (hasPk && hasFp) {
+          if (checkPurityExt(pkExtIds, pkSnap.finalExtRows)) {
+            seedPurityAndDrain(pkIds, pkSnap.finalRows, pkSnap.nzPurity);
+            if (!checkPurityExt(fpExtIds, fpFinal.extRows)) {
+              fpOk = false;
+            } else {
+              seedPurityAndDrain(fpTreeIds, fpFinal.rows, fpFinal.nzPurity);
+            }
+          } else if (checkPurityExt(fpExtIds, fpFinal.extRows)) {
+            seedPurityAndDrain(fpTreeIds, fpFinal.rows, fpFinal.nzPurity);
+            if (!checkPurityExt(pkExtIds, pkSnap.finalExtRows)) {
+              fpOk = false;
+            } else {
+              seedPurityAndDrain(pkIds, pkSnap.finalRows, pkSnap.nzPurity);
+            }
+          } else {
+            fpOk = false;
+          }
+          if (
+            fpOk &&
+            (!checkPurityExt(pkExtIds, pkSnap.finalExtRows) ||
+              !checkPurityExt(fpExtIds, fpFinal.extRows))
+          ) {
+            fpOk = false;
+          }
+        } else if (hasPk) {
+          if (!checkPurityExt(pkExtIds, pkSnap.finalExtRows)) {
+            fpOk = false;
+          } else {
+            seedPurityAndDrain(pkIds, pkSnap.finalRows, pkSnap.nzPurity);
+            if (!checkPurityExt(pkExtIds, pkSnap.finalExtRows)) fpOk = false;
+          }
+        } else if (hasFp) {
+          if (!checkPurityExt(fpExtIds, fpFinal.extRows)) {
+            fpOk = false;
+          } else {
+            seedPurityAndDrain(fpTreeIds, fpFinal.rows, fpFinal.nzPurity);
+            if (!checkPurityExt(fpExtIds, fpFinal.extRows)) fpOk = false;
           }
         }
       }
     }
+    if (useAnySkip && !fpOk) {
+      return {
+        fpValid: false,
+        rows: reads,
+        effects,
+        closedShown,
+        hasTlcEval: false,
+        hasEffectful: false,
+        reverseStarts,
+        reverseCallers,
+        callees,
+        edgeFlags,
+        owners,
+      };
+    }
+    const rows = reads;
+    let hasTlcEval = false;
+    let hasEffectful = false;
+    for (let id = 0; id < definitionCount; id++) {
+      const position = id * words;
+      const combined =
+        (reads[position] & READ_MASK) |
+        (startup[id] & ABOVE_CONSTANT_BOUND) |
+        (levels[id] & TEMPORAL_LEVEL_FLAGS) |
+        (purity[id] & PURITY_MASK) |
+        ((closedShown[id] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN);
+      rows[position] = combined;
+      if ((combined & TLC_EVAL) !== 0) hasTlcEval = true;
+      if ((combined & EFFECT_MASK) !== 0) hasEffectful = true;
+    }
+    return {
+      fpValid: true,
+      rows,
+      effects,
+      closedShown,
+      hasTlcEval,
+      hasEffectful,
+      reverseStarts,
+      reverseCallers,
+      callees,
+      edgeFlags,
+      owners,
+    };
+  };
+  let solved = solveGraph(localEdges, fastFixedPointActive, packFastFpActive);
+  if (fastFixedPointActive || packFastFpActive) {
+    if (!solved.fpValid) {
+      if (packFastFpActive) {
+        ensureResolvedPacks();
+        recordingPackCluster = true;
+      }
+      fastFixedPointActive = false;
+      fastFixedPointSkippedLets = false;
+      fastFixedPointRanges = [];
+      packFastFpActive = false;
+      packFastFpSkippedLets = false;
+      local.fill(0);
+      localImpurity.fill(0);
+      lets.parents.length = 0;
+      lets.effects.length = 0;
+      lets.numbers.clear();
+      letStarts.fill(-1);
+      extraCallers.length = 0;
+      extraTargets.length = 0;
+      localEdges = collectLocalEdges(true);
+      solved = solveGraph(localEdges, false, false);
+    }
   }
-  const rows = reads;
-  let hasTlcEval = false;
-  let hasEffectful = false;
-  for (let id = 0; id < definitionCount; id++) {
-    const position = id * words;
-    const combined =
-      (reads[position] & READ_MASK) |
-      (startup[id] & ABOVE_CONSTANT_BOUND) |
-      (levels[id] & TEMPORAL_LEVEL_FLAGS) |
-      (purity[id] & PURITY_MASK) |
-      ((closedShown[id] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN);
-    rows[position] = combined;
-    if ((combined & TLC_EVAL) !== 0) hasTlcEval = true;
-    if ((combined & EFFECT_MASK) !== 0) hasEffectful = true;
-  }
+  const {
+    rows,
+    effects,
+    closedShown,
+    hasTlcEval,
+    hasEffectful,
+    reverseStarts,
+    reverseCallers,
+    callees,
+    edgeFlags,
+    owners,
+  } = solved;
   for (let edge = 0; edge < callees.length; edge++) {
     const edgeOwner = owners[edge];
     if (edgeOwner === -1) continue;
@@ -3252,6 +5269,718 @@ export const createDefinitionFacts = (
     const parent = lets.parents[number];
     if (parent !== -1) lets.effects[parent] |= lets.effects[number];
   }
+  if (
+    savedFactsSnap !== undefined &&
+    savedFactsTreeIds !== undefined &&
+    savedFactsExtIds !== undefined &&
+    onLocalFacts === undefined
+  ) {
+    const pCount = savedFactsTreeIds.length;
+    const finalRows = new Uint32Array(pCount * words);
+    const finalEffects = new Uint32Array(pCount);
+    const finalClosedShown = new Uint32Array(pCount);
+    const nzLevelsList: number[] = [];
+    const nzStartupList: number[] = [];
+    const nzClosedShownList: number[] = [];
+    const nzEffectsList: number[] = [];
+    const nzPurityList: number[] = [];
+    const nzReadsList: number[] = [];
+    for (let t = 0; t < pCount; t++) {
+      const id = savedFactsTreeIds[t];
+      const eff = effects[id];
+      const cShown = closedShown[id] & SHOWN_MASK;
+      finalEffects[t] = eff;
+      finalClosedShown[t] = cShown;
+      if ((eff & EFFECT_MASK) !== 0) nzEffectsList.push(t);
+      if (cShown !== 0) nzClosedShownList.push(t);
+      const src = id * words;
+      const dst = t * words;
+      const r0 = rows[src];
+      finalRows[dst] = r0;
+      if ((r0 & TEMPORAL_LEVEL_FLAGS) !== 0) nzLevelsList.push(t);
+      if ((r0 & ABOVE_CONSTANT_BOUND) !== 0) nzStartupList.push(t);
+      if ((r0 & PURITY_MASK) !== 0) nzPurityList.push(t);
+      let hasRead = (r0 & READ_MASK) !== 0;
+      for (let wi = 1; wi < words; wi++) {
+        const rw = rows[src + wi];
+        finalRows[dst + wi] = rw;
+        if (rw !== 0) hasRead = true;
+      }
+      if (hasRead) nzReadsList.push(t);
+    }
+    const finalLetEffects = new Uint32Array(savedFactsSnap.letParents.length);
+    const finalLetOffsets = new Int32Array(pCount).fill(-1);
+    let letCursor = 0;
+    for (let t = 0; t < pCount; t++) {
+      const id = savedFactsTreeIds[t];
+      const lCount = savedFactsSnap.letCounts[t];
+      if (lCount > 0) {
+        const startOff = savedFactsSnap.letStartOffsets[t];
+        finalLetOffsets[t] = letCursor + startOff;
+        const base = letStarts[id] - startOff;
+        for (let li = 0; li < lCount; li++) {
+          finalLetEffects[letCursor + li] = lets.effects[base + li];
+        }
+        letCursor += lCount;
+      }
+    }
+    const eCount = savedFactsExtIds.length;
+    const finalExtRows = new Uint32Array(eCount * words);
+    const finalExtEffects = new Uint32Array(eCount);
+    const finalExtClosedShown = new Uint32Array(eCount);
+    const finalExtZeroArity = new Uint8Array(eCount);
+    for (let ei = 0; ei < eCount; ei++) {
+      const extId = savedFactsExtIds[ei];
+      finalExtEffects[ei] = effects[extId];
+      finalExtClosedShown[ei] = closedShown[extId] & SHOWN_MASK;
+      finalExtZeroArity[ei] = (zeroArityBits[extId >>> 5] & (1 << (extId & 31))) !== 0 ? 1 : 0;
+      const src = extId * words;
+      const dst = ei * words;
+      for (let wi = 0; wi < words; wi++) finalExtRows[dst + wi] = rows[src + wi];
+    }
+    savedFactsSnap.finalState = {
+      rows: finalRows,
+      effects: finalEffects,
+      closedShown: finalClosedShown,
+      letEffects: finalLetEffects,
+      letOffsets: finalLetOffsets,
+      extRows: finalExtRows,
+      extEffects: finalExtEffects,
+      extClosedShown: finalExtClosedShown,
+      extZeroArity: finalExtZeroArity,
+      nzLevels: Int32Array.from(nzLevelsList),
+      nzStartup: Int32Array.from(nzStartupList),
+      nzClosedShown: Int32Array.from(nzClosedShownList),
+      nzEffects: Int32Array.from(nzEffectsList),
+      nzPurity: Int32Array.from(nzPurityList),
+      nzReads: Int32Array.from(nzReadsList),
+      shownExcept: null,
+      extShownExcept: null,
+      nzShownExcept: null,
+    };
+  }
+  if (
+    recordingPackCluster &&
+    !packFastFpActive &&
+    packClusterKey !== undefined &&
+    preparedTable !== undefined &&
+    resolvedPacks.length === preparedTable.packs.length &&
+    onLocalFacts === undefined &&
+    onCachedFacts === undefined
+  ) {
+    const entriesMap = preparedTable.entries;
+    const packs = preparedTable.packs;
+    const cDefList: Definition[] = [];
+    const cIdList: number[] = [];
+    const cPackIdxList: number[] = [];
+    const cSlotList: number[] = [];
+    const rangeSpecs: PackClusterRangeSpec[] = [];
+    let curStart = -1;
+    let curOff = 0;
+    let curLen = 0;
+    const skipLazyAcceptedRange =
+      lazyGroupRef?.stored?.accepted !== undefined && lazyBaseRef >= 0 && lazyEndRef > lazyBaseRef;
+    for (let id = 0; id < definitionCount; id++) {
+      if (
+        skipLazyAcceptedRange &&
+        id >= lazyBaseRef &&
+        id < lazyEndRef &&
+        ids.getLazyTreeAtId(id) >= 0
+      ) {
+        continue;
+      }
+      const def = getDef(id);
+      const ent = entriesMap.get(def);
+      if (ent === undefined) continue;
+      if (
+        def.kind === "Operator" &&
+        (isPureConstantLazyDefinition(def) || getLazyStoredBody(def)?.stored.accepted !== undefined)
+      ) {
+        continue;
+      }
+      const pkIdx = ent >>> PACK_SLOT_BITS;
+      const pk = packs[pkIdx];
+      if (pk === undefined || pk.words !== words) continue;
+      if (curStart !== -1 && id === curStart + curLen) {
+        curLen++;
+      } else {
+        if (curStart !== -1) rangeSpecs.push({ offset: curOff, length: curLen });
+        curStart = id;
+        curOff = cDefList.length;
+        curLen = 1;
+      }
+      cDefList.push(def);
+      cIdList.push(id);
+      cPackIdxList.push(pkIdx);
+      cSlotList.push(ent & PACK_SLOT_MASK);
+    }
+    if (curStart !== -1) rangeSpecs.push({ offset: curOff, length: curLen });
+    const cCount = cDefList.length;
+    if (cCount >= 64) {
+      const idToC = new Int32Array(definitionCount).fill(-1);
+      for (let c = 0; c < cCount; c++) idToC[cIdList[c]] = c;
+      const extNameToSlot = new Map<string, number>();
+      const extNames: string[] = [];
+      const extIdsList: number[] = [];
+      const extExtraNameToSlot = new Map<string, number>();
+      const extExtraNames: string[] = [];
+      const extExtraIdsList: number[] = [];
+      let intEdgeTotal = 0;
+      for (let c = 0; c < cCount; c++) {
+        const pkIdx = cPackIdxList[c];
+        const slot = cSlotList[c];
+        const pk = packs[pkIdx];
+        const resolved = resolvedPacks[pkIdx];
+        const resolvedIds = resolved.calleeIds;
+        const resolvedFlags = resolved.extraFlags;
+        const eStart = pk.edgeStarts[slot];
+        const eEnd = pk.edgeStarts[slot + 1];
+        for (let ei = eStart; ei < eEnd; ei++) {
+          const nameId = pk.edgeNameIds[ei];
+          const targetId = resolvedIds[nameId];
+          if (targetId <= -2) {
+            const name = pk.calleeNames[nameId];
+            if (!extExtraNameToSlot.has(name)) {
+              extExtraNameToSlot.set(name, extExtraNames.length);
+              extExtraNames.push(name);
+              extExtraIdsList.push(-targetId - 2);
+            }
+            continue;
+          }
+          if (targetId < 0) continue;
+          const targetC = idToC[targetId];
+          if (targetC >= 0 && resolvedFlags[nameId] === 0) {
+            intEdgeTotal++;
+          } else {
+            const name = pk.calleeNames[nameId];
+            if (!extNameToSlot.has(name)) {
+              extNameToSlot.set(name, extNames.length);
+              extNames.push(name);
+              extIdsList.push(targetId);
+            }
+          }
+        }
+      }
+      {
+        const cLocal = new Uint32Array(cCount * words);
+        const cLocalImp = new Uint32Array(cCount);
+        const cZeroArity = new Uint8Array(cCount);
+        let allReady = true;
+        for (let c = 0; c < cCount; c++) {
+          const id = cIdList[c];
+          const src = id * words;
+          const dst = c * words;
+          const l0 = local[src];
+          if ((l0 & HAS_EXCEPT_READY) === 0) allReady = false;
+          cLocal[dst] = l0;
+          for (let wi = 1; wi < words; wi++) cLocal[dst + wi] = local[src + wi];
+          cLocalImp[c] = localImpurity[id];
+          cZeroArity[c] = (zeroArityBits[id >>> 5] & (1 << (id & 31))) !== 0 ? 1 : 0;
+        }
+        // Build tiny internal-only reverse graph over [0..cCount) to compute guaranteed lower bound B_int
+        const intRevCounts = new Int32Array(cCount);
+        const intEdgeSrc = new Int32Array(intEdgeTotal);
+        const intEdgeDst = new Int32Array(intEdgeTotal);
+        const intEdgeFlg = new Uint8Array(intEdgeTotal);
+        let ieOut = 0;
+        for (let c = 0; c < cCount; c++) {
+          const pkIdx = cPackIdxList[c];
+          const slot = cSlotList[c];
+          const pk = packs[pkIdx];
+          const resolved = resolvedPacks[pkIdx];
+          const resolvedIds = resolved.calleeIds;
+          const resolvedFlags = resolved.extraFlags;
+          const eStart = pk.edgeStarts[slot];
+          const eEnd = pk.edgeStarts[slot + 1];
+          for (let ei = eStart; ei < eEnd; ei++) {
+            const nameId = pk.edgeNameIds[ei];
+            const targetId = resolvedIds[nameId];
+            if (targetId < 0 || resolvedFlags[nameId] !== 0) continue;
+            const targetC = idToC[targetId];
+            if (targetC >= 0) {
+              intEdgeSrc[ieOut] = c;
+              intEdgeDst[ieOut] = targetC;
+              intEdgeFlg[ieOut] = pk.edgeFlags[ei];
+              intRevCounts[targetC]++;
+              ieOut++;
+            }
+          }
+        }
+        const intRevStarts = new Int32Array(cCount + 1);
+        for (let c = 0; c < cCount; c++) {
+          intRevStarts[c + 1] = intRevStarts[c] + intRevCounts[c];
+          intRevCounts[c] = intRevStarts[c];
+        }
+        const intRevCallers = new Int32Array(intEdgeTotal);
+        const intRevFlags = new Uint8Array(intEdgeTotal);
+        for (let i = 0; i < ieOut; i++) {
+          const pos = intRevCounts[intEdgeDst[i]]++;
+          intRevCallers[pos] = intEdgeSrc[i];
+          intRevFlags[pos] = intEdgeFlg[i];
+        }
+        const iQ = new Int32Array(cCount + 1);
+        const iInQ = new Uint8Array(cCount);
+        const runIntSingle = (
+          src: Uint32Array,
+          stride: number,
+          mask: number,
+          reqFlags: number,
+          forbFlags: number,
+        ) => {
+          const out = new Uint32Array(cCount);
+          let head = 0;
+          let tail = 0;
+          for (let c = 0; c < cCount; c++) {
+            const bits = src[c * stride] & mask;
+            if (bits !== 0) {
+              out[c] = bits;
+              if (intRevStarts[c] !== intRevStarts[c + 1]) {
+                iInQ[c] = 1;
+                iQ[tail++] = c;
+              }
+            }
+          }
+          while (head !== tail) {
+            const callee = iQ[head++];
+            if (head === cCount + 1) head = 0;
+            iInQ[callee] = 0;
+            const bits = out[callee];
+            const s = intRevStarts[callee];
+            const e = intRevStarts[callee + 1];
+            for (let ei = s; ei < e; ei++) {
+              const flg = intRevFlags[ei];
+              if ((flg & forbFlags) !== 0 || (flg & reqFlags) !== reqFlags) continue;
+              const caller = intRevCallers[ei];
+              const prev = out[caller];
+              const next = prev | bits;
+              if (next !== prev) {
+                out[caller] = next;
+                if (intRevStarts[caller] !== intRevStarts[caller + 1] && iInQ[caller] === 0) {
+                  iInQ[caller] = 1;
+                  iQ[tail++] = caller;
+                  if (tail === cCount + 1) tail = 0;
+                }
+              }
+            }
+          }
+          return out;
+        };
+        const intReads = cLocal.slice();
+        {
+          let head = 0;
+          let tail = 0;
+          for (let c = 0; c < cCount; c++) {
+            if (intRevStarts[c] === intRevStarts[c + 1]) continue;
+            const base = c * words;
+            let has = (intReads[base] & READ_MASK) !== 0;
+            for (let wi = 1; !has && wi < words; wi++) if (intReads[base + wi] !== 0) has = true;
+            if (has) {
+              iInQ[c] = 1;
+              iQ[tail++] = c;
+            }
+          }
+          while (head !== tail) {
+            const callee = iQ[head++];
+            if (head === cCount + 1) head = 0;
+            iInQ[callee] = 0;
+            const cBase = callee * words;
+            const c0 = intReads[cBase] & READ_MASK;
+            const s = intRevStarts[callee];
+            const e = intRevStarts[callee + 1];
+            for (let ei = s; ei < e; ei++) {
+              if ((intRevFlags[ei] & OVERRIDDEN_EDGE) !== 0) continue;
+              const caller = intRevCallers[ei];
+              const pBase = caller * words;
+              const prev0 = intReads[pBase];
+              const next0 = prev0 | c0;
+              let ch = next0 !== prev0;
+              if (ch) intReads[pBase] = next0;
+              for (let wi = 1; wi < words; wi++) {
+                const pw = intReads[pBase + wi];
+                const nw = pw | intReads[cBase + wi];
+                if (nw !== pw) {
+                  intReads[pBase + wi] = nw;
+                  ch = true;
+                }
+              }
+              if (ch && intRevStarts[caller] !== intRevStarts[caller + 1] && iInQ[caller] === 0) {
+                iInQ[caller] = 1;
+                iQ[tail++] = caller;
+                if (tail === cCount + 1) tail = 0;
+              }
+            }
+          }
+        }
+        const intLevels = runIntSingle(
+          cLocal,
+          words,
+          TEMPORAL_LEVEL_FLAGS,
+          LEVEL_EDGE,
+          OVERRIDDEN_EDGE,
+        );
+        const intStartup = runIntSingle(
+          cLocal,
+          words,
+          ABOVE_CONSTANT_BOUND,
+          BOUND_EDGE,
+          OVERRIDDEN_EDGE,
+        );
+        const intClosedShown =
+          environment.substitutions.size > 0
+            ? runIntSingle(cLocalImp, 1, SHOWN_MASK, 0, OVERRIDDEN_EDGE)
+            : cLocalImp.slice();
+        const intEffects = runIntSingle(cLocalImp, 1, EFFECT_MASK, 0, OVERRIDDEN_EDGE);
+        const intPurity = new Uint32Array(cCount);
+        {
+          let head = 0;
+          let tail = 0;
+          for (let c = 0; c < cCount; c++) {
+            const bits = cLocalImp[c] & PURITY_MASK;
+            if (bits !== 0) {
+              intPurity[c] = bits;
+              if (intRevStarts[c] !== intRevStarts[c + 1]) {
+                iInQ[c] = 1;
+                iQ[tail++] = c;
+              }
+            }
+          }
+          while (head !== tail) {
+            const callee = iQ[head++];
+            if (head === cCount + 1) head = 0;
+            iInQ[callee] = 0;
+            const cFlags = intReads[callee * words] | intStartup[callee];
+            const isOnce = (cFlags & STARTUP_MASK) === 0 && cZeroArity[callee] !== 0;
+            const isShownSubst = isOnce && (intClosedShown[callee] & SHOWN_MASK) !== 0;
+            if (isOnce && !isShownSubst) continue;
+            const bits = intPurity[callee];
+            const s = intRevStarts[callee];
+            const e = intRevStarts[callee + 1];
+            for (let ei = s; ei < e; ei++) {
+              if (isOnce && (intRevFlags[ei] & SUBSTITUTE_EDGE) === 0) continue;
+              const caller = intRevCallers[ei];
+              const prev = intPurity[caller];
+              const next = prev | bits;
+              if (next !== prev) {
+                intPurity[caller] = next;
+                if (intRevStarts[caller] !== intRevStarts[caller + 1] && iInQ[caller] === 0) {
+                  iInQ[caller] = 1;
+                  iQ[tail++] = caller;
+                  if (tail === cCount + 1) tail = 0;
+                }
+              }
+            }
+          }
+        }
+        const intShownEx = new Uint8Array(cCount);
+        const intNzShownExList: number[] = [];
+        {
+          let head = 0;
+          let tail = 0;
+          for (let c = 0; c < cCount; c++) {
+            if ((cLocal[c * words] & SHOWN_EXCEPT_MASK) !== 0) {
+              intShownEx[c] = 1;
+              iQ[tail++] = c;
+            }
+          }
+          while (head < tail) {
+            const target = iQ[head++];
+            const s = intRevStarts[target];
+            const e = intRevStarts[target + 1];
+            for (let ei = s; ei < e; ei++) {
+              const caller = intRevCallers[ei];
+              if (intShownEx[caller] === 0) {
+                intShownEx[caller] = 1;
+                iQ[tail++] = caller;
+              }
+            }
+          }
+          for (let c = 0; c < cCount; c++) if (intShownEx[c] === 1) intNzShownExList.push(c);
+        }
+        const intNzReadsL: number[] = [];
+        const intNzLevelsL: number[] = [];
+        const intNzStartupL: number[] = [];
+        const intNzClosedShownL: number[] = [];
+        const intNzEffectsL: number[] = [];
+        const intNzPurityL: number[] = [];
+        for (let c = 0; c < cCount; c++) {
+          const pos = c * words;
+          const r0 =
+            (intReads[pos] & READ_MASK) |
+            (intStartup[c] & ABOVE_CONSTANT_BOUND) |
+            (intLevels[c] & TEMPORAL_LEVEL_FLAGS) |
+            (intPurity[c] & PURITY_MASK) |
+            ((intClosedShown[c] & SHOWN_MASK) === 0 ? 0 : REEVALUATION_SHOWN);
+          intReads[pos] = r0;
+          if ((r0 & TEMPORAL_LEVEL_FLAGS) !== 0) intNzLevelsL.push(c);
+          if ((r0 & ABOVE_CONSTANT_BOUND) !== 0) intNzStartupL.push(c);
+          if ((intClosedShown[c] & SHOWN_MASK) !== 0) intNzClosedShownL.push(c);
+          if ((intEffects[c] & EFFECT_MASK) !== 0) intNzEffectsL.push(c);
+          if ((r0 & PURITY_MASK) !== 0) intNzPurityL.push(c);
+          let hasRead = (r0 & READ_MASK) !== 0;
+          for (let wi = 1; !hasRead && wi < words; wi++)
+            if (intReads[pos + wi] !== 0) hasRead = true;
+          if (hasRead) intNzReadsL.push(c);
+        }
+        const finalRows = new Uint32Array(cCount * words);
+        const finalEffects = new Uint32Array(cCount);
+        const finalClosedShown = new Uint32Array(cCount);
+        const nzReadsL: number[] = [];
+        const nzLevelsL: number[] = [];
+        const nzStartupL: number[] = [];
+        const nzClosedShownL: number[] = [];
+        const nzEffectsL: number[] = [];
+        const nzPurityL: number[] = [];
+        let totalPackLets = 0;
+        for (let c = 0; c < cCount; c++) {
+          const pk = packs[cPackIdxList[c]];
+          const slot = cSlotList[c];
+          totalPackLets += pk.letStarts[slot + 1] - pk.letStarts[slot];
+        }
+        const finalLetEffects = new Uint32Array(totalPackLets);
+        const finalLetOffsets = new Int32Array(cCount).fill(-1);
+        let letCursor = 0;
+        for (let c = 0; c < cCount; c++) {
+          const id = cIdList[c];
+          const eff = effects[id];
+          const cShown = closedShown[id] & SHOWN_MASK;
+          finalEffects[c] = eff;
+          finalClosedShown[c] = cShown;
+          if ((eff & EFFECT_MASK) !== 0) nzEffectsL.push(c);
+          if (cShown !== 0) nzClosedShownL.push(c);
+          const src = id * words;
+          const dst = c * words;
+          const r0 = rows[src];
+          finalRows[dst] = r0;
+          if ((r0 & TEMPORAL_LEVEL_FLAGS) !== 0) nzLevelsL.push(c);
+          if ((r0 & ABOVE_CONSTANT_BOUND) !== 0) nzStartupL.push(c);
+          if ((r0 & PURITY_MASK) !== 0) nzPurityL.push(c);
+          let hasRead = (r0 & READ_MASK) !== 0;
+          for (let wi = 1; wi < words; wi++) {
+            const rw = rows[src + wi];
+            finalRows[dst + wi] = rw;
+            if (rw !== 0) hasRead = true;
+          }
+          if (hasRead) nzReadsL.push(c);
+          const pk = packs[cPackIdxList[c]];
+          const slot = cSlotList[c];
+          const lCount = pk.letStarts[slot + 1] - pk.letStarts[slot];
+          if (lCount > 0) {
+            finalLetOffsets[c] = letCursor;
+            const base = letStarts[id];
+            for (let li = 0; li < lCount; li++) {
+              finalLetEffects[letCursor + li] = lets.effects[base + li];
+            }
+            letCursor += lCount;
+          }
+        }
+        const eCount = extIdsList.length;
+        const extExtraCount = extExtraNames.length;
+        const shownHookCount = eCount + extExtraCount;
+        const extIdsArr = Int32Array.from(extIdsList);
+        const extZeroArr = new Uint8Array(eCount);
+        const extHasSubstArr = new Uint8Array(eCount);
+        const hookSeedsPlain: number[][] = Array.from({ length: eCount }, () => []);
+        const hookSeedsLevels: number[][] = Array.from({ length: eCount }, () => []);
+        const hookSeedsStartup: number[][] = Array.from({ length: eCount }, () => []);
+        const hookSeedsPurity: number[][] = Array.from({ length: eCount }, () => []);
+        const hookSeedsShown: number[][] = Array.from({ length: shownHookCount }, () => []);
+        for (let c = 0; c < cCount; c++) {
+          const pkIdx = cPackIdxList[c];
+          const slot = cSlotList[c];
+          const pk = packs[pkIdx];
+          const resolved = resolvedPacks[pkIdx];
+          const resolvedIds = resolved.calleeIds;
+          const resolvedFlags = resolved.extraFlags;
+          const eStart = pk.edgeStarts[slot];
+          const eEnd = pk.edgeStarts[slot + 1];
+          for (let ei = eStart; ei < eEnd; ei++) {
+            const nameId = pk.edgeNameIds[ei];
+            const targetId = resolvedIds[nameId];
+            if (targetId <= -2) {
+              const xIdx = extExtraNameToSlot.get(pk.calleeNames[nameId]);
+              if (xIdx !== undefined) hookSeedsShown[eCount + xIdx].push(c);
+              continue;
+            }
+            if (targetId < 0) continue;
+            const targetC = idToC[targetId];
+            if (targetC >= 0 && resolvedFlags[nameId] === 0) continue;
+            const hIdx = extNameToSlot.get(pk.calleeNames[nameId]);
+            if (hIdx === undefined) continue;
+            const flg = pk.edgeFlags[ei] | resolvedFlags[nameId];
+            if ((flg & OVERRIDDEN_EDGE) === 0) {
+              hookSeedsPlain[hIdx].push(c);
+              if ((flg & LEVEL_EDGE) !== 0) hookSeedsLevels[hIdx].push(c);
+              if ((flg & BOUND_EDGE) !== 0) hookSeedsStartup[hIdx].push(c);
+            }
+            hookSeedsPurity[hIdx].push(c);
+            hookSeedsShown[hIdx].push(c);
+            if ((flg & SUBSTITUTE_EDGE) !== 0) extHasSubstArr[hIdx] = 1;
+          }
+        }
+        const hookMaskWords = (eCount + 31) >>> 5;
+        const hookMaskShownWords = (shownHookCount + 31) >>> 5;
+        const computeHookMask = (
+          seedsByHook: number[][],
+          hookCount: number,
+          maskWords: number,
+          reqFlags: number,
+          forbFlags: number,
+          usePurityRule: boolean,
+        ): Uint32Array => {
+          const out = new Uint32Array(cCount * maskWords);
+          const seen = new Int32Array(cCount).fill(-1);
+          for (let hi = 0; hi < hookCount; hi++) {
+            const seeds = seedsByHook[hi];
+            let head = 0;
+            let tail = 0;
+            for (let si = 0; si < seeds.length; si++) {
+              const c = seeds[si];
+              if (seen[c] !== hi) {
+                seen[c] = hi;
+                iQ[tail++] = c;
+              }
+            }
+            while (head < tail) {
+              const callee = iQ[head++];
+              if (usePurityRule) {
+                const cFlags = intReads[callee * words] | intStartup[callee];
+                const isOnce = (cFlags & STARTUP_MASK) === 0 && cZeroArity[callee] !== 0;
+                const isShownSubst = isOnce && (intClosedShown[callee] & SHOWN_MASK) !== 0;
+                if (isOnce && !isShownSubst) continue;
+                const s = intRevStarts[callee];
+                const e = intRevStarts[callee + 1];
+                for (let ei = s; ei < e; ei++) {
+                  if (isOnce && (intRevFlags[ei] & SUBSTITUTE_EDGE) === 0) continue;
+                  const caller = intRevCallers[ei];
+                  if (seen[caller] !== hi) {
+                    seen[caller] = hi;
+                    iQ[tail++] = caller;
+                  }
+                }
+              } else {
+                const s = intRevStarts[callee];
+                const e = intRevStarts[callee + 1];
+                for (let ei = s; ei < e; ei++) {
+                  const flg = intRevFlags[ei];
+                  if ((flg & forbFlags) !== 0 || (flg & reqFlags) !== reqFlags) continue;
+                  const caller = intRevCallers[ei];
+                  if (seen[caller] !== hi) {
+                    seen[caller] = hi;
+                    iQ[tail++] = caller;
+                  }
+                }
+              }
+            }
+            const wordOff = hi >>> 5;
+            const bit = 1 << (hi & 31);
+            for (let ti = 0; ti < tail; ti++) {
+              out[iQ[ti] * maskWords + wordOff] |= bit;
+            }
+          }
+          return out;
+        };
+        const hookMaskPlain = computeHookMask(
+          hookSeedsPlain,
+          eCount,
+          hookMaskWords,
+          0,
+          OVERRIDDEN_EDGE,
+          false,
+        );
+        const hookMaskLevels = computeHookMask(
+          hookSeedsLevels,
+          eCount,
+          hookMaskWords,
+          LEVEL_EDGE,
+          OVERRIDDEN_EDGE,
+          false,
+        );
+        const hookMaskStartup = computeHookMask(
+          hookSeedsStartup,
+          eCount,
+          hookMaskWords,
+          BOUND_EDGE,
+          OVERRIDDEN_EDGE,
+          false,
+        );
+        const hookMaskPurity = computeHookMask(hookSeedsPurity, eCount, hookMaskWords, 0, 0, true);
+        const hookMaskShown = computeHookMask(
+          hookSeedsShown,
+          shownHookCount,
+          hookMaskShownWords,
+          0,
+          0,
+          false,
+        );
+        const finalExtRows = new Uint32Array(eCount * words);
+        const finalExtEffects = new Uint32Array(eCount);
+        const finalExtClosedShown = new Uint32Array(eCount);
+        for (let ei = 0; ei < eCount; ei++) {
+          const extId = extIdsArr[ei];
+          finalExtEffects[ei] = effects[extId];
+          finalExtClosedShown[ei] = closedShown[extId] & SHOWN_MASK;
+          extZeroArr[ei] = (zeroArityBits[extId >>> 5] & (1 << (extId & 31))) !== 0 ? 1 : 0;
+          const src = extId * words;
+          const dst = ei * words;
+          for (let wi = 0; wi < words; wi++) finalExtRows[dst + wi] = rows[src + wi];
+        }
+        const snap: PackClusterSnapshot = {
+          packs: packs.slice(),
+          words,
+          clusterDefs: cDefList,
+          rangeSpecs,
+          clusterLocal: cLocal,
+          clusterLocalImpurity: cLocalImp,
+          allExceptReady: allReady,
+          extNames,
+          extZeroArity: extZeroArr,
+          extHasSubstEdge: extHasSubstArr,
+          extExtraNames,
+          hookMaskWords,
+          hookMaskPlain,
+          hookMaskLevels,
+          hookMaskStartup,
+          hookMaskPurity,
+          hookMaskShownWords,
+          hookMaskShown,
+          intRows: intReads,
+          intEffects,
+          intClosedShown,
+          intNzReads: Int32Array.from(intNzReadsL),
+          intNzLevels: Int32Array.from(intNzLevelsL),
+          intNzStartup: Int32Array.from(intNzStartupL),
+          intNzClosedShown: Int32Array.from(intNzClosedShownL),
+          intNzEffects: Int32Array.from(intNzEffectsL),
+          intNzPurity: Int32Array.from(intNzPurityL),
+          finalRows,
+          finalEffects,
+          finalClosedShown,
+          finalLetEffects,
+          finalLetOffsets,
+          finalExtRows,
+          finalExtEffects,
+          finalExtClosedShown,
+          nzReads: Int32Array.from(nzReadsL),
+          nzLevels: Int32Array.from(nzLevelsL),
+          nzStartup: Int32Array.from(nzStartupL),
+          nzClosedShown: Int32Array.from(nzClosedShownL),
+          nzEffects: Int32Array.from(nzEffectsL),
+          nzPurity: Int32Array.from(nzPurityL),
+          intShownExcept: intShownEx,
+          intNzShownExcept: Int32Array.from(intNzShownExList),
+          finalShownExcept: null,
+          finalExtShownExcept: null,
+          finalExtExtraShownExcept: null,
+          nzShownExcept: null,
+        };
+        savePackClusterSnapshot(packs[0], packClusterKey, snap);
+        savedPackClusterSnap = snap;
+        savedPackClusterIds = Int32Array.from(cIdList);
+        savedPackClusterExtIds = extIdsArr;
+        savedPackClusterExtExtraIds = Int32Array.from(extExtraIdsList);
+      }
+    }
+  }
   const preparedLets: ((Definition | undefined)[] | undefined)[] = [];
   const getPreparedLetNumber = (definition: Definition) => {
     const owner = letOwners.find((noted) => noted.has(definition))?.get(definition);
@@ -3267,11 +5996,98 @@ export const createDefinitionFacts = (
   const getLetEffects = (definition: Definition) => {
     if (ids.has(definition)) return undefined;
     const number = lets.numbers.get(definition) ?? getPreparedLetNumber(definition);
-    return number === undefined ? undefined : lets.effects[number];
+    if (number !== undefined) return lets.effects[number];
+    if (fastFixedPointSkippedLets && fastFixedPointSnap?.finalState !== undefined) {
+      const owner = letOwners.find((noted) => noted.has(definition))?.get(definition);
+      const id = owner === undefined ? undefined : ids.get(owner);
+      if (owner !== undefined && id !== undefined) {
+        for (let ri = 0; ri < fastFixedPointRanges.length; ri++) {
+          const r = fastFixedPointRanges[ri];
+          if (id >= r.start && id < r.end) {
+            const tree = r.offset + (id - r.start);
+            const startOff = fastFixedPointSnap.finalState.letOffsets[tree];
+            if (startOff >= 0) {
+              const position = (preparedLets[id] ??= collectLetDefinitions(
+                owner,
+                environment,
+                words,
+              )).indexOf(definition);
+              if (position !== -1) {
+                return fastFixedPointSnap.finalState.letEffects[startOff + position];
+              }
+            }
+            break;
+          }
+        }
+      }
+    }
+    if (packFastFpSkippedLets && packClusterSnap !== undefined) {
+      const owner = letOwners.find((noted) => noted.has(definition))?.get(definition);
+      const id = owner === undefined ? undefined : ids.get(owner);
+      if (owner !== undefined && id !== undefined) {
+        for (let ri = 0; ri < packClusterRanges.length; ri++) {
+          const r = packClusterRanges[ri];
+          if (id >= r.start && id < r.end) {
+            const cIdx = r.offset + (id - r.start);
+            const startOff = packClusterSnap.finalLetOffsets[cIdx];
+            if (startOff >= 0) {
+              const position = (preparedLets[id] ??= collectLetDefinitions(
+                owner,
+                environment,
+                words,
+              )).indexOf(definition);
+              if (position !== -1) return packClusterSnap.finalLetEffects[startOff + position];
+            }
+            break;
+          }
+        }
+      }
+    }
+    return undefined;
   };
   let shownExcept: Uint8Array | null | undefined;
   const initShownExcept = (): Uint8Array | null => {
+    const canSkipReadyPrefix =
+      fastFixedPointActive &&
+      fastFixedPointSnap?.allExceptReady === true &&
+      fastFixedPointRanges.length > 0;
+    const canSkipReadyPack =
+      packFastFpActive && packClusterSnap?.allExceptReady === true && packClusterRanges.length > 0;
+    let fpReadyIdx = 0;
+    let pkReadyIdx = 0;
     for (let index = 0; index < definitionCount; index++) {
+      if (canSkipReadyPrefix) {
+        while (
+          fpReadyIdx < fastFixedPointRanges.length &&
+          fastFixedPointRanges[fpReadyIdx].end <= index
+        ) {
+          fpReadyIdx++;
+        }
+        if (
+          fpReadyIdx < fastFixedPointRanges.length &&
+          index === fastFixedPointRanges[fpReadyIdx].start
+        ) {
+          index = fastFixedPointRanges[fpReadyIdx].end - 1;
+          fpReadyIdx++;
+          continue;
+        }
+      }
+      if (canSkipReadyPack) {
+        while (
+          pkReadyIdx < packClusterRanges.length &&
+          packClusterRanges[pkReadyIdx].end <= index
+        ) {
+          pkReadyIdx++;
+        }
+        if (
+          pkReadyIdx < packClusterRanges.length &&
+          index === packClusterRanges[pkReadyIdx].start
+        ) {
+          index = packClusterRanges[pkReadyIdx].end - 1;
+          pkReadyIdx++;
+          continue;
+        }
+      }
       if ((local[index * words] & HAS_EXCEPT_READY) === 0) return null;
     }
     const extraCount = extraReplaced.length;
@@ -3280,14 +6096,73 @@ export const createDefinitionFacts = (
     const queue = totalCount <= queueCapacity ? workQueue : new Int32Array(totalCount);
     let head = 0;
     let tail = 0;
+    const canSkipShownPrefix =
+      fastFixedPointActive &&
+      fastFixedPointRanges.length > 0 &&
+      fastFixedPointSnap?.finalState?.shownExcept !== null &&
+      fastFixedPointSnap?.finalState?.shownExcept !== undefined &&
+      fastFixedPointSnap?.finalState?.extShownExcept !== null &&
+      fastFixedPointSnap?.finalState?.extShownExcept !== undefined;
+    const canSkipShownPack =
+      packFastFpActive &&
+      packClusterRanges.length > 0 &&
+      packClusterSnap?.finalShownExcept !== null &&
+      packClusterSnap?.finalShownExcept !== undefined &&
+      packClusterSnap?.finalExtShownExcept !== null &&
+      packClusterSnap?.finalExtShownExcept !== undefined;
+    let fpShownIdx = 0;
+    let pkShownIdx = 0;
     for (let id = 0; id < definitionCount; id++) {
-      if ((local[id * words] & SHOWN_EXCEPT_MASK) !== 0) {
+      if (canSkipShownPrefix) {
+        while (
+          fpShownIdx < fastFixedPointRanges.length &&
+          fastFixedPointRanges[fpShownIdx].end <= id
+        ) {
+          fpShownIdx++;
+        }
+        if (
+          fpShownIdx < fastFixedPointRanges.length &&
+          id === fastFixedPointRanges[fpShownIdx].start
+        ) {
+          id = fastFixedPointRanges[fpShownIdx].end - 1;
+          fpShownIdx++;
+          continue;
+        }
+      }
+      if (canSkipShownPack) {
+        while (pkShownIdx < packClusterRanges.length && packClusterRanges[pkShownIdx].end <= id) {
+          pkShownIdx++;
+        }
+        if (pkShownIdx < packClusterRanges.length && id === packClusterRanges[pkShownIdx].start) {
+          id = packClusterRanges[pkShownIdx].end - 1;
+          pkShownIdx++;
+          continue;
+        }
+      }
+      if ((local[id * words] & SHOWN_EXCEPT_MASK) !== 0 && reached[id] === 0) {
         reached[id] = 1;
         queue[tail++] = id;
       }
     }
+    if (
+      canSkipShownPack &&
+      packClusterSnap?.intNzShownExcept !== null &&
+      packClusterSnap?.intNzShownExcept !== undefined &&
+      packClusterIds !== undefined
+    ) {
+      const intNz = packClusterSnap.intNzShownExcept;
+      for (let ni = 0; ni < intNz.length; ni++) {
+        const id = packClusterIds[intNz[ni]];
+        if (reached[id] === 0) {
+          reached[id] = 1;
+          queue[tail++] = id;
+        }
+      }
+    }
     let reverseExtra: Map<number, number[]> | undefined;
-    if (extraCallers.length > 0 && extraCount > 0) {
+    const hasPackExtras =
+      canSkipShownPack && packClusterExtExtraIds !== undefined && packClusterExtExtraIds.length > 0;
+    if ((extraCallers.length > 0 || hasPackExtras) && extraCount > 0) {
       const extraRows = new Uint32Array(extraCount);
       const extraReady = new Uint8Array(extraCount);
       const extraEdges = new Map<number, number[]>();
@@ -3299,6 +6174,7 @@ export const createDefinitionFacts = (
       for (let index = 0; index < extraCallers.length; index++) {
         addExtraEdge(extraCallers[index], extraTargets[index]);
       }
+      const hasSubstitutionsForExtra = environment.substitutions.size > 0;
       for (let index = 0; index < extraCount; index++) {
         const replaced = extraReplaced[index];
         const entry = preparedTable?.entries.get(replaced);
@@ -3311,14 +6187,34 @@ export const createDefinitionFacts = (
           if ((rowFlags & HAS_EXCEPT_READY) === 0) return null;
           extraRows[index] = rowFlags;
           extraReady[index] = 1;
-          const resolvedIds = resolvedPacks[packIndex].calleeIds;
+          const resolvedPack = resolvedPacks[packIndex];
           const edgeStart = pack.edgeStarts[slot];
           const edgeEnd = pack.edgeStarts[slot + 1];
           const packEdgeNameIds = pack.edgeNameIds;
-          for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
-            const resolved = resolvedIds[packEdgeNameIds[edgeIndex]];
-            const targetId = resolved >= 0 ? resolved : resolved <= -2 ? -resolved - 2 : -1;
-            if (targetId !== -1) addExtraEdge(callerId, targetId);
+          if (resolvedPack !== undefined) {
+            const resolvedIds = resolvedPack.calleeIds;
+            for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
+              const resolved = resolvedIds[packEdgeNameIds[edgeIndex]];
+              const targetId = resolved >= 0 ? resolved : resolved <= -2 ? -resolved - 2 : -1;
+              if (targetId !== -1) addExtraEdge(callerId, targetId);
+            }
+          } else {
+            const names = pack.calleeNames;
+            for (let edgeIndex = edgeStart; edgeIndex < edgeEnd; edgeIndex++) {
+              const name = names[packEdgeNameIds[edgeIndex]];
+              const target = hasSubstitutionsForExtra
+                ? (environment.substitutions.get(name) ?? name)
+                : name;
+              const callee = getAnalyzedDefinition(environment, target);
+              let targetId = -1;
+              if (callee !== undefined) {
+                targetId = ids.get(callee) ?? -1;
+              } else {
+                const repl = environment.replacedDefinitions.get(target);
+                if (repl !== undefined) targetId = extraIds.get(repl) ?? -1;
+              }
+              if (targetId !== -1) addExtraEdge(callerId, targetId);
+            }
           }
         }
       }
@@ -3374,6 +6270,18 @@ export const createDefinitionFacts = (
           }
         }
       }
+      if (hasPackExtras && packClusterExtExtraIds !== undefined) {
+        for (let index = 0; index < packClusterExtExtraIds.length; index++) {
+          const target = packClusterExtExtraIds[index];
+          if (target >= definitionCount) {
+            const extraIndex = target - definitionCount;
+            if (seenExtra[extraIndex] === 0) {
+              seenExtra[extraIndex] = 1;
+              pendingExtras.push(extraIndex);
+            }
+          }
+        }
+      }
       for (let cursor = 0; cursor < pendingExtras.length; cursor++) {
         const extraIndex = pendingExtras[cursor];
         ensureExtra(extraIndex);
@@ -3408,31 +6316,491 @@ export const createDefinitionFacts = (
         }
       }
     }
-    while (head < tail) {
-      const target = queue[head++];
-      if (target < definitionCount) {
-        const start = reverseStarts[target];
-        const end = reverseStarts[target + 1];
-        for (let edge = start; edge < end; edge++) {
-          const caller = reverseCallers[edge];
-          if (reached[caller] === 0) {
-            reached[caller] = 1;
-            queue[tail++] = caller;
-          }
-        }
-      }
-      if (reverseExtra !== undefined) {
-        const callers = reverseExtra.get(target);
-        if (callers !== undefined) {
-          for (let index = 0; index < callers.length; index++) {
-            const caller = callers[index];
+    const drainReached = () => {
+      while (head < tail) {
+        const target = queue[head++];
+        if (target < definitionCount) {
+          const start = reverseStarts[target];
+          const end = reverseStarts[target + 1];
+          for (let edge = start; edge < end; edge++) {
+            const caller = reverseCallers[edge];
             if (reached[caller] === 0) {
               reached[caller] = 1;
               queue[tail++] = caller;
             }
           }
         }
+        if (reverseExtra !== undefined) {
+          const callers = reverseExtra.get(target);
+          if (callers !== undefined) {
+            for (let index = 0; index < callers.length; index++) {
+              const caller = callers[index];
+              if (reached[caller] === 0) {
+                reached[caller] = 1;
+                queue[tail++] = caller;
+              }
+            }
+          }
+        }
       }
+    };
+    drainReached();
+    if (
+      canSkipShownPack &&
+      packClusterSnap !== undefined &&
+      packClusterIds !== undefined &&
+      packClusterExtIds !== undefined &&
+      packClusterExtExtraIds !== undefined
+    ) {
+      const mw = packClusterSnap.hookMaskShownWords;
+      const eCount = packClusterExtIds.length;
+      const xCount = packClusterExtExtraIds.length;
+      const totalHooks = eCount + xCount;
+      const pkHookMask = packClusterSnap.hookMaskShown;
+      const prevHookReached = new Uint8Array(totalHooks);
+      const changedMask = new Uint32Array(mw);
+      const activeShownCs: number[] = [];
+      const activeShownSeen = new Uint8Array(packClusterIds.length);
+      for (let c = 0; c < packClusterIds.length; c++) {
+        const id = packClusterIds[c];
+        if (reverseStarts[id] !== reverseStarts[id + 1] || reverseExtra?.has(id)) {
+          activeShownSeen[c] = 1;
+          activeShownCs.push(c);
+        }
+      }
+      for (let ei = 0; ei < eCount; ei++) {
+        const extId = packClusterExtIds[ei];
+        for (let ri = 0; ri < packClusterRanges.length; ri++) {
+          const r = packClusterRanges[ri];
+          if (extId >= r.start && extId < r.end) {
+            const c = r.offset + (extId - r.start);
+            if (activeShownSeen[c] === 0) {
+              activeShownSeen[c] = 1;
+              activeShownCs.push(c);
+            }
+            break;
+          }
+        }
+      }
+      if (fastFixedPointActive && fastFixedPointResolvedExt !== undefined) {
+        for (let ei = 0; ei < fastFixedPointResolvedExt.length; ei++) {
+          const extId = fastFixedPointResolvedExt[ei];
+          for (let ri = 0; ri < packClusterRanges.length; ri++) {
+            const r = packClusterRanges[ri];
+            if (extId >= r.start && extId < r.end) {
+              const c = r.offset + (extId - r.start);
+              if (activeShownSeen[c] === 0) {
+                activeShownSeen[c] = 1;
+                activeShownCs.push(c);
+              }
+              break;
+            }
+          }
+        }
+      }
+      for (let pass = 0; pass < 4; pass++) {
+        changedMask.fill(0);
+        let anyChanged = false;
+        for (let ei = 0; ei < eCount; ei++) {
+          if (reached[packClusterExtIds[ei]] !== 0 && prevHookReached[ei] === 0) {
+            prevHookReached[ei] = 1;
+            changedMask[ei >>> 5] |= 1 << (ei & 31);
+            anyChanged = true;
+          }
+        }
+        for (let xi = 0; xi < xCount; xi++) {
+          const hi = eCount + xi;
+          if (reached[packClusterExtExtraIds[xi]] !== 0 && prevHookReached[hi] === 0) {
+            prevHookReached[hi] = 1;
+            changedMask[hi >>> 5] |= 1 << (hi & 31);
+            anyChanged = true;
+          }
+        }
+        if (!anyChanged) break;
+        head = 0;
+        tail = 0;
+        for (let ai = 0; ai < activeShownCs.length; ai++) {
+          const c = activeShownCs[ai];
+          const id = packClusterIds[c];
+          if (reached[id] !== 0) continue;
+          const mBase = c * mw;
+          let hit = false;
+          for (let w = 0; w < mw; w++) {
+            if ((pkHookMask[mBase + w] & changedMask[w]) !== 0) {
+              hit = true;
+              break;
+            }
+          }
+          if (hit) {
+            reached[id] = 1;
+            queue[tail++] = id;
+          }
+        }
+        if (tail === 0) break;
+        drainReached();
+      }
+    }
+    const hasFpShown =
+      fastFixedPointActive &&
+      fastFixedPointSnap?.finalState?.shownExcept !== null &&
+      fastFixedPointSnap?.finalState?.shownExcept !== undefined &&
+      fastFixedPointSnap?.finalState?.extShownExcept !== null &&
+      fastFixedPointSnap?.finalState?.extShownExcept !== undefined &&
+      fastFixedPointTreeIds !== undefined &&
+      fastFixedPointResolvedExt !== undefined;
+    const hasPkShown =
+      packFastFpActive &&
+      packClusterSnap?.finalShownExcept !== null &&
+      packClusterSnap?.finalShownExcept !== undefined &&
+      packClusterSnap?.finalExtShownExcept !== null &&
+      packClusterSnap?.finalExtShownExcept !== undefined &&
+      packClusterSnap?.finalExtExtraShownExcept !== null &&
+      packClusterSnap?.finalExtExtraShownExcept !== undefined &&
+      packClusterIds !== undefined &&
+      packClusterExtIds !== undefined &&
+      packClusterExtExtraIds !== undefined;
+    if (hasFpShown || hasPkShown) {
+      const checkShownExt = (extIds: Int32Array, expected: Uint8Array) => {
+        for (let ei = 0; ei < extIds.length; ei++) {
+          if (reached[extIds[ei]] !== expected[ei]) return false;
+        }
+        return true;
+      };
+      const checkPkShownExt = () =>
+        checkShownExt(packClusterExtIds!, packClusterSnap!.finalExtShownExcept!) &&
+        checkShownExt(packClusterExtExtraIds!, packClusterSnap!.finalExtExtraShownExcept!);
+      const seedShownAndDrain = (
+        nodeIds: Int32Array,
+        shownArr: Uint8Array,
+        nzArr: Int32Array | null,
+      ) => {
+        head = 0;
+        tail = 0;
+        if (nzArr !== null) {
+          for (let ni = 0; ni < nzArr.length; ni++) {
+            const id = nodeIds[nzArr[ni]];
+            if (reached[id] === 0) {
+              reached[id] = 1;
+              if (reverseStarts[id] !== reverseStarts[id + 1] || reverseExtra?.has(id)) {
+                queue[tail++] = id;
+              }
+            }
+          }
+        } else {
+          for (let t = 0; t < nodeIds.length; t++) {
+            if (shownArr[t] === 1) {
+              const id = nodeIds[t];
+              if (reached[id] === 0) {
+                reached[id] = 1;
+                if (reverseStarts[id] !== reverseStarts[id + 1] || reverseExtra?.has(id)) {
+                  queue[tail++] = id;
+                }
+              }
+            }
+          }
+        }
+        if (tail > 0) drainReached();
+      };
+      const replayShownExceptFallback = (): Uint8Array | null => {
+        const fullReached = new Uint8Array(totalCount);
+        const fullQueue = totalCount <= queueCapacity ? workQueue : new Int32Array(totalCount);
+        let fHead = 0;
+        let fTail = 0;
+        for (let id = 0; id < definitionCount; id++) {
+          if ((local[id * words] & SHOWN_EXCEPT_MASK) !== 0) {
+            fullReached[id] = 1;
+            fullQueue[fTail++] = id;
+          }
+        }
+        const extraRev = new Map<number, number[]>();
+        const addRev = (target: number, caller: number) => {
+          const list = extraRev.get(target);
+          if (list === undefined) extraRev.set(target, [caller]);
+          else list.push(caller);
+        };
+        if (reverseExtra !== undefined) {
+          for (const [target, callers] of reverseExtra) {
+            extraRev.set(target, callers.slice());
+          }
+        }
+        const pendingExtraList: number[] = [];
+        const seenExtraSet = new Uint8Array(extraCount);
+        const noteExtraTarget = (target: number, caller: number) => {
+          addRev(target, caller);
+          if (target >= definitionCount) {
+            const xi = target - definitionCount;
+            if (seenExtraSet[xi] === 0) {
+              seenExtraSet[xi] = 1;
+              pendingExtraList.push(xi);
+            }
+          }
+        };
+        if (
+          fastFixedPointActive &&
+          fastFixedPointSnap !== undefined &&
+          fastFixedPointTreeIds !== undefined &&
+          fastFixedPointResolvedExt !== undefined
+        ) {
+          const snap = fastFixedPointSnap;
+          const eCounts = snap.edgeCounts;
+          const sCallees = snap.callees;
+          let cursor = 0;
+          for (let t = 0; t < snap.prefixTreeCount; t++) {
+            const caller = fastFixedPointTreeIds[t];
+            const ec = eCounts[t];
+            for (let ei = 0; ei < ec; ei++) {
+              const raw = sCallees[cursor + ei];
+              const target =
+                raw >= 0 ? fastFixedPointTreeIds[raw] : fastFixedPointResolvedExt[-raw - 2];
+              if (target >= 0) addRev(target, caller);
+            }
+            cursor += ec;
+          }
+          if (snap.relExtraCallerTrees.length > 0 && extraCount > 0) {
+            const replacedByName = new Map<string, number>();
+            for (let ri = 0; ri < extraCount; ri++)
+              replacedByName.set(extraReplaced[ri].name, definitionCount + ri);
+            for (let xi = 0; xi < snap.relExtraCallerTrees.length; xi++) {
+              const caller = fastFixedPointTreeIds[snap.relExtraCallerTrees[xi]];
+              const target = replacedByName.get(snap.extraTargetNames[snap.extraTargetSlots[xi]]);
+              if (target !== undefined) noteExtraTarget(target, caller);
+            }
+          }
+        }
+        if (packFastFpActive && preparedTable !== undefined && packClusterIds !== undefined) {
+          ensureResolvedPacks();
+          const entriesMap = preparedTable.entries;
+          const packs = preparedTable.packs;
+          for (let c = 0; c < packClusterIds.length; c++) {
+            const caller = packClusterIds[c];
+            const ent = entriesMap.get(getDef(caller));
+            if (ent === undefined) continue;
+            const pkIdx = ent >>> PACK_SLOT_BITS;
+            const slot = ent & PACK_SLOT_MASK;
+            const pk = packs[pkIdx];
+            const resolvedIds = resolvedPacks[pkIdx].calleeIds;
+            const eStart = pk.edgeStarts[slot];
+            const eEnd = pk.edgeStarts[slot + 1];
+            const nameIds = pk.edgeNameIds;
+            for (let ei = eStart; ei < eEnd; ei++) {
+              const target = resolvedIds[nameIds[ei]];
+              if (target >= 0) addRev(target, caller);
+              else if (target <= -2) noteExtraTarget(-target - 2, caller);
+            }
+          }
+        }
+        for (let xi = 0; xi < extraCount; xi++) {
+          if (reached[definitionCount + xi] !== 0 && fullReached[definitionCount + xi] === 0) {
+            fullReached[definitionCount + xi] = 1;
+            fullQueue[fTail++] = definitionCount + xi;
+          }
+        }
+        if (pendingExtraList.length > 0 && extraCount > 0) {
+          const hasSubs = environment.substitutions.size > 0;
+          for (let ci = 0; ci < pendingExtraList.length; ci++) {
+            const xi = pendingExtraList[ci];
+            const nodeId = definitionCount + xi;
+            const replaced = extraReplaced[xi];
+            const ent = preparedTable?.entries.get(replaced);
+            if (ent !== undefined && preparedTable !== undefined) {
+              const pkIdx = ent >>> PACK_SLOT_BITS;
+              const slot = ent & PACK_SLOT_MASK;
+              const pk = preparedTable.packs[pkIdx];
+              const rowFlags = pk.rows[slot * pk.words];
+              if ((rowFlags & HAS_EXCEPT_READY) === 0) return null;
+              if ((rowFlags & SHOWN_EXCEPT_MASK) !== 0 && fullReached[nodeId] === 0) {
+                fullReached[nodeId] = 1;
+                fullQueue[fTail++] = nodeId;
+              }
+              const rIds = resolvedPacks[pkIdx]?.calleeIds;
+              for (let ei = pk.edgeStarts[slot]; ei < pk.edgeStarts[slot + 1]; ei++) {
+                const res = rIds !== undefined ? rIds[pk.edgeNameIds[ei]] : -1;
+                const tgt = res >= 0 ? res : res <= -2 ? -res - 2 : -1;
+                if (tgt !== -1) noteExtraTarget(tgt, nodeId);
+              }
+            } else {
+              let row0 = 0;
+              if (replaced.kind === "Operator" && isPureConstantLazyDefinition(replaced)) {
+                row0 = 0;
+              } else if (replaced.kind === "Operator" && getStoredTableForExtra !== undefined) {
+                const lazyStored = getLazyStoredBody(replaced);
+                if (lazyStored !== undefined && lazyStored.stored.accepted !== undefined) {
+                  row0 = getStoredTableForExtra(lazyStored.stored).collectExtra(
+                    lazyStored.tree,
+                    (tgt) => noteExtraTarget(tgt, nodeId),
+                  );
+                } else {
+                  const collected = collectLocalFacts(
+                    getFactExpressions(replaced, environment),
+                    environment,
+                    words,
+                  );
+                  row0 = collected.row[0];
+                  for (const callee of collected.callees) {
+                    const tid = ids.get(callee);
+                    if (tid !== undefined) noteExtraTarget(tid, nodeId);
+                  }
+                  for (const ref of collected.replacedReferences) {
+                    const tgtName = hasSubs
+                      ? (environment.substitutions.get(ref.name) ?? ref.name)
+                      : ref.name;
+                    const callee = environment.replacedDefinitions.get(tgtName);
+                    const tid = callee === undefined ? undefined : extraIds.get(callee);
+                    if (tid !== undefined) noteExtraTarget(tid, nodeId);
+                  }
+                }
+              } else {
+                const collected = collectLocalFacts(
+                  getFactExpressions(replaced, environment),
+                  environment,
+                  words,
+                );
+                row0 = collected.row[0];
+                for (const callee of collected.callees) {
+                  const tid = ids.get(callee);
+                  if (tid !== undefined) noteExtraTarget(tid, nodeId);
+                }
+                for (const ref of collected.replacedReferences) {
+                  const tgtName = hasSubs
+                    ? (environment.substitutions.get(ref.name) ?? ref.name)
+                    : ref.name;
+                  const callee = environment.replacedDefinitions.get(tgtName);
+                  const tid = callee === undefined ? undefined : extraIds.get(callee);
+                  if (tid !== undefined) noteExtraTarget(tid, nodeId);
+                }
+              }
+              if ((row0 & SHOWN_EXCEPT_MASK) !== 0 && fullReached[nodeId] === 0) {
+                fullReached[nodeId] = 1;
+                fullQueue[fTail++] = nodeId;
+              }
+            }
+          }
+        }
+        while (fHead < fTail) {
+          const target = fullQueue[fHead++];
+          if (target < definitionCount) {
+            const s = reverseStarts[target];
+            const e = reverseStarts[target + 1];
+            for (let edge = s; edge < e; edge++) {
+              const caller = reverseCallers[edge];
+              if (fullReached[caller] === 0) {
+                fullReached[caller] = 1;
+                fullQueue[fTail++] = caller;
+              }
+            }
+          }
+          const callers = extraRev.get(target);
+          if (callers !== undefined) {
+            for (let i = 0; i < callers.length; i++) {
+              const caller = callers[i];
+              if (fullReached[caller] === 0) {
+                fullReached[caller] = 1;
+                fullQueue[fTail++] = caller;
+              }
+            }
+          }
+        }
+        return fullReached;
+      };
+      if (hasPkShown && hasFpShown) {
+        const fpExt = fastFixedPointResolvedExt!;
+        const fpExp = fastFixedPointSnap!.finalState!.extShownExcept!;
+        if (checkPkShownExt()) {
+          seedShownAndDrain(
+            packClusterIds!,
+            packClusterSnap!.finalShownExcept!,
+            packClusterSnap!.nzShownExcept,
+          );
+          if (!checkShownExt(fpExt, fpExp)) return replayShownExceptFallback();
+          seedShownAndDrain(
+            fastFixedPointTreeIds!,
+            fastFixedPointSnap!.finalState!.shownExcept!,
+            fastFixedPointSnap!.finalState!.nzShownExcept,
+          );
+        } else if (checkShownExt(fpExt, fpExp)) {
+          seedShownAndDrain(
+            fastFixedPointTreeIds!,
+            fastFixedPointSnap!.finalState!.shownExcept!,
+            fastFixedPointSnap!.finalState!.nzShownExcept,
+          );
+          if (!checkPkShownExt()) return replayShownExceptFallback();
+          seedShownAndDrain(
+            packClusterIds!,
+            packClusterSnap!.finalShownExcept!,
+            packClusterSnap!.nzShownExcept,
+          );
+        } else {
+          return replayShownExceptFallback();
+        }
+        if (!checkPkShownExt() || !checkShownExt(fpExt, fpExp)) return replayShownExceptFallback();
+      } else if (hasPkShown) {
+        if (!checkPkShownExt()) return replayShownExceptFallback();
+        seedShownAndDrain(
+          packClusterIds!,
+          packClusterSnap!.finalShownExcept!,
+          packClusterSnap!.nzShownExcept,
+        );
+        if (!checkPkShownExt()) return replayShownExceptFallback();
+      } else if (hasFpShown) {
+        const fpExt = fastFixedPointResolvedExt!;
+        const fpExp = fastFixedPointSnap!.finalState!.extShownExcept!;
+        if (!checkShownExt(fpExt, fpExp)) return replayShownExceptFallback();
+        seedShownAndDrain(
+          fastFixedPointTreeIds!,
+          fastFixedPointSnap!.finalState!.shownExcept!,
+          fastFixedPointSnap!.finalState!.nzShownExcept,
+        );
+        if (!checkShownExt(fpExt, fpExp)) return replayShownExceptFallback();
+      }
+    }
+    if (
+      !hasFpShown &&
+      savedFactsSnap?.finalState !== undefined &&
+      savedFactsSnap.finalState.shownExcept === null &&
+      savedFactsTreeIds !== undefined &&
+      savedFactsExtIds !== undefined
+    ) {
+      const fpShown = new Uint8Array(savedFactsTreeIds.length);
+      const nzShownList: number[] = [];
+      for (let t = 0; t < savedFactsTreeIds.length; t++) {
+        const v = reached[savedFactsTreeIds[t]];
+        fpShown[t] = v;
+        if (v === 1) nzShownList.push(t);
+      }
+      const fpExtShown = new Uint8Array(savedFactsExtIds.length);
+      for (let ei = 0; ei < savedFactsExtIds.length; ei++)
+        fpExtShown[ei] = reached[savedFactsExtIds[ei]];
+      savedFactsSnap.finalState.shownExcept = fpShown;
+      savedFactsSnap.finalState.extShownExcept = fpExtShown;
+      savedFactsSnap.finalState.nzShownExcept = Int32Array.from(nzShownList);
+    }
+    if (
+      !hasPkShown &&
+      savedPackClusterSnap !== undefined &&
+      savedPackClusterSnap.finalShownExcept === null &&
+      savedPackClusterIds !== undefined &&
+      savedPackClusterExtIds !== undefined &&
+      savedPackClusterExtExtraIds !== undefined
+    ) {
+      const pkShown = new Uint8Array(savedPackClusterIds.length);
+      const pkNzShownList: number[] = [];
+      for (let c = 0; c < savedPackClusterIds.length; c++) {
+        const v = reached[savedPackClusterIds[c]];
+        pkShown[c] = v;
+        if (v === 1) pkNzShownList.push(c);
+      }
+      const pkExtShown = new Uint8Array(savedPackClusterExtIds.length);
+      for (let ei = 0; ei < savedPackClusterExtIds.length; ei++) {
+        pkExtShown[ei] = reached[savedPackClusterExtIds[ei]];
+      }
+      const pkExtExtraShown = new Uint8Array(savedPackClusterExtExtraIds.length);
+      for (let ei = 0; ei < savedPackClusterExtExtraIds.length; ei++) {
+        pkExtExtraShown[ei] = reached[savedPackClusterExtExtraIds[ei]];
+      }
+      savedPackClusterSnap.finalShownExcept = pkShown;
+      savedPackClusterSnap.finalExtShownExcept = pkExtShown;
+      savedPackClusterSnap.finalExtExtraShownExcept = pkExtExtraShown;
+      savedPackClusterSnap.nzShownExcept = Int32Array.from(pkNzShownList);
     }
     return reached;
   };
@@ -3455,7 +6823,6 @@ export const createDefinitionFacts = (
     return getShownExceptById(id) === false ? 1 : 2;
   };
   const isFastDeferrableStartup = (id: number): boolean => getFastStartupStatus(id) !== 2;
-  const effects = closeSingleWordReverse(localImpurity, 1, EFFECT_MASK, 0, OVERRIDDEN_EDGE);
   if (onCachedFacts !== undefined && shared === undefined) {
     if (shownExcept === undefined) shownExcept = initShownExcept();
     onCachedFacts({
@@ -4171,9 +7538,10 @@ const collectReachedBodies = (
       }
     }
   };
+  const getReachedDef = getLazyArrayGetter(definitions) ?? ((index: number) => definitions[index]);
   for (let id = 0; id < definitions.length; id++) {
     if (isEffectfulDefinition(id)) {
-      visitBody(definitions[id], true, isStreamedDefinition(id));
+      visitBody(getReachedDef(id), true, isStreamedDefinition(id));
     }
   }
   for (const assumption of assumptions) {
@@ -4210,7 +7578,7 @@ const collectReachedBodies = (
       if ((effectRows.local[id * words] & NO_BODY_CONSTRUCT) !== 0 && !isStreamed) {
         return;
       }
-      const definition = definitions[id];
+      const definition = getReachedDef(id);
       if (getBuiltBody(definition) === undefined) {
         const lazyBodies = getDeferredBodyGroup(definition);
         if (lazyBodies !== undefined) {

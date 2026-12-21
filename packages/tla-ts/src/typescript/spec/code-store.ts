@@ -38,6 +38,23 @@ export interface CodeRows {
   simpleCheckFlags?: number;
 }
 
+export interface CodeStorePrefixSnapshot {
+  readonly kinds: Uint8Array;
+  readonly placements: Uint16Array;
+  readonly names: Int32Array;
+  readonly firsts: Int32Array;
+  readonly counts: Int32Array;
+  readonly operands: Int32Array;
+  readonly size: number;
+  readonly operandSize: number;
+  readonly hasNonTlcNumber: boolean;
+  readonly simpleCheckFlags: number;
+  readonly texts: readonly string[];
+  readonly textIds: ReadonlyMap<string, number>;
+  readonly smallNumIds: Int32Array;
+  readonly ascii1Ids: Int32Array;
+}
+
 export const shareCodeRows = (rows: CodeRows): CodeRows => ({
   kinds: shareNumbers(Uint8Array, rows.kinds),
   placements: shareNumbers(Uint16Array, rows.placements),
@@ -170,12 +187,13 @@ export class CodeStore {
   hasNonTlcNumber = false;
   simpleCheckFlags = 0;
   texts: string[] = [];
-  readonly textIds = new Map<string, number>();
+  textIds = new Map<string, number>();
   readonly smallNumIds = new Int32Array(4096).fill(-1);
   readonly ascii1Ids = new Int32Array(128).fill(-1);
   readonly isPreinterned: boolean;
+  private deferredPrefix: CodeStorePrefixSnapshot | undefined;
 
-  constructor(shouldPreintern = true, initialCapacity = 1 << 16) {
+  constructor(shouldPreintern = true, initialCapacity = 4096) {
     this.kinds = new Uint8Array(initialCapacity);
     this.placements = new Uint16Array(initialCapacity);
     this.names = new Int32Array(initialCapacity);
@@ -366,7 +384,114 @@ export class CodeStore {
     this.operands = this.operands.slice(0, this.operandSize);
   }
 
+  ensureCapacity(nodeCount: number, operandCount: number) {
+    if (nodeCount > this.kinds.length) this.growNodes(nodeCount - 1);
+    if (operandCount > this.operands.length) {
+      this.operands = grow(this.operands, operandCount, createInts);
+    }
+  }
+
+  materializeDeferredPrefix() {
+    const snapshot = this.deferredPrefix;
+    if (snapshot === undefined) return;
+    this.deferredPrefix = undefined;
+    this.kinds.set(snapshot.kinds, 0);
+    this.placements.set(snapshot.placements, 0);
+    this.names.set(snapshot.names, 0);
+    this.firsts.set(snapshot.firsts, 0);
+    this.counts.set(snapshot.counts, 0);
+    this.operands.set(snapshot.operands, 0);
+  }
+
+  clearDeferredPrefix() {
+    this.deferredPrefix = undefined;
+  }
+
+  snapshotPrefix(): CodeStorePrefixSnapshot {
+    this.materializeDeferredPrefix();
+    return {
+      kinds: this.kinds.slice(0, this.size),
+      placements: this.placements.slice(0, this.size),
+      names: this.names.slice(0, this.size),
+      firsts: this.firsts.slice(0, this.size),
+      counts: this.counts.slice(0, this.size),
+      operands: this.operands.slice(0, this.operandSize),
+      size: this.size,
+      operandSize: this.operandSize,
+      hasNonTlcNumber: this.hasNonTlcNumber,
+      simpleCheckFlags: this.simpleCheckFlags,
+      texts: this.texts.slice(),
+      textIds: new Map(this.textIds),
+      smallNumIds: this.smallNumIds.slice(),
+      ascii1Ids: this.ascii1Ids.slice(),
+    };
+  }
+
+  restorePrefix(snapshot: CodeStorePrefixSnapshot) {
+    this.deferredPrefix = undefined;
+    const nodeCap = snapshot.size + 65536;
+    const opCap = snapshot.operandSize + 131072;
+    if (nodeCap > this.kinds.length) {
+      this.kinds = new Uint8Array(nodeCap);
+      this.placements = new Uint16Array(nodeCap);
+      this.names = new Int32Array(nodeCap);
+      this.firsts = new Int32Array(nodeCap);
+      this.counts = new Int32Array(nodeCap);
+    }
+    if (opCap > this.operands.length) {
+      this.operands = new Int32Array(opCap);
+    }
+    this.kinds.set(snapshot.kinds, 0);
+    this.placements.set(snapshot.placements, 0);
+    this.names.set(snapshot.names, 0);
+    this.firsts.set(snapshot.firsts, 0);
+    this.counts.set(snapshot.counts, 0);
+    this.operands.set(snapshot.operands, 0);
+    this.size = snapshot.size;
+    this.operandSize = snapshot.operandSize;
+    this.hasNonTlcNumber = snapshot.hasNonTlcNumber;
+    this.simpleCheckFlags = snapshot.simpleCheckFlags;
+    this.texts = snapshot.texts.slice();
+    this.textIds = new Map(snapshot.textIds);
+    this.smallNumIds.set(snapshot.smallNumIds);
+    this.ascii1Ids.set(snapshot.ascii1Ids);
+  }
+
+  restorePrefixDeferred(snapshot: CodeStorePrefixSnapshot, defNodes: readonly number[]) {
+    const nodeCap = snapshot.size + 65536;
+    const opCap = snapshot.operandSize + 131072;
+    if (nodeCap > this.kinds.length) {
+      this.kinds = new Uint8Array(nodeCap);
+      this.placements = new Uint16Array(nodeCap);
+      this.names = new Int32Array(nodeCap);
+      this.firsts = new Int32Array(nodeCap);
+      this.counts = new Int32Array(nodeCap);
+    }
+    if (opCap > this.operands.length) {
+      this.operands = new Int32Array(opCap);
+    }
+    const snapNames = snapshot.names;
+    const snapCounts = snapshot.counts;
+    const dstNames = this.names;
+    const dstCounts = this.counts;
+    for (let i = 0; i < defNodes.length; i++) {
+      const node = defNodes[i];
+      dstNames[node] = snapNames[node];
+      dstCounts[node] = snapCounts[node];
+    }
+    this.size = snapshot.size;
+    this.operandSize = snapshot.operandSize;
+    this.hasNonTlcNumber = snapshot.hasNonTlcNumber;
+    this.simpleCheckFlags = snapshot.simpleCheckFlags;
+    this.texts = snapshot.texts.slice();
+    this.textIds = new Map(snapshot.textIds);
+    this.smallNumIds.set(snapshot.smallNumIds);
+    this.ascii1Ids.set(snapshot.ascii1Ids);
+    this.deferredPrefix = snapshot;
+  }
+
   getRows(): CodeRows {
+    this.materializeDeferredPrefix();
     return {
       kinds: this.kinds.slice(0, this.size),
       placements: this.placements.slice(0, this.size),
@@ -380,6 +505,7 @@ export class CodeStore {
   }
 
   getRowsView(): CodeRows {
+    this.materializeDeferredPrefix();
     return {
       kinds: this.kinds.subarray(0, this.size),
       placements: this.placements.subarray(0, this.size),
@@ -729,8 +855,18 @@ export const apply = (operator: string, args: readonly Operand[]) => {
 };
 
 export const isCodeUnitText = (text: string) => {
-  const value = Number(text);
-  return Number.isInteger(value) && value >= 0 && value <= 0xffff && String(value) === text;
+  const len = text.length;
+  if (len === 0 || len > 5) return false;
+  const c0 = text.charCodeAt(0);
+  if (c0 === 48) return len === 1;
+  if (c0 < 49 || c0 > 57) return false;
+  let value = c0 - 48;
+  for (let i = 1; i < len; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 48 || c > 57) return false;
+    value = value * 10 + (c - 48);
+  }
+  return value <= 0xffff;
 };
 
 const isCodeUnit = (node: CodeNode) =>
@@ -1103,17 +1239,17 @@ export const withInnerLines = (node: CodeNode, indent: number) =>
 
 const CAPITALIZED = /\b[A-Z]\w*\b/g;
 
+const ASCII_WORD_CHAR = new Uint8Array(128);
+for (let c = 48; c <= 57; c++) ASCII_WORD_CHAR[c] = 1;
+for (let c = 65; c <= 90; c++) ASCII_WORD_CHAR[c] = 1;
+for (let c = 97; c <= 122; c++) ASCII_WORD_CHAR[c] = 1;
+ASCII_WORD_CHAR[95] = 1;
+
 const isWordName = (text: string): boolean => {
-  for (let index = 1; index < text.length; index++) {
+  const len = text.length;
+  for (let index = 1; index < len; index++) {
     const code = text.charCodeAt(index);
-    if (!(
-      (code >= 65 && code <= 90) ||
-      (code >= 97 && code <= 122) ||
-      (code >= 48 && code <= 57) ||
-      code === 95
-    )) {
-      return false;
-    }
+    if (code >= 128 || ASCII_WORD_CHAR[code] === 0) return false;
   }
   return true;
 };
@@ -1314,12 +1450,9 @@ const extractCapitalizedWords = (text: string): readonly string[] => {
     const code = text.charCodeAt(i);
     if (code >= 65 && code <= 90) hasUpper = true;
     else if (
-      code === 34 ||
-      code === 92 ||
-      code === 10 ||
-      code === 13 ||
-      code === 9 ||
-      code === 12
+      code <= 34
+        ? code === 34 || code === 10 || code === 13 || code === 9 || code === 12
+        : code === 92
     ) {
       hasEscape = true;
     }
@@ -1338,16 +1471,8 @@ const extractCapitalizedWords = (text: string): readonly string[] => {
         i++;
         while (i < srcLen) {
           const ch = source.charCodeAt(i);
-          if (
-            (ch >= 65 && ch <= 90) ||
-            (ch >= 97 && ch <= 122) ||
-            (ch >= 48 && ch <= 57) ||
-            ch === 95
-          ) {
-            i++;
-          } else {
-            break;
-          }
+          if (ch < 128 && ASCII_WORD_CHAR[ch] === 1) i++;
+          else break;
         }
         matches ??= [];
         matches.push(source.slice(start, i));
@@ -1356,7 +1481,7 @@ const extractCapitalizedWords = (text: string): readonly string[] => {
       }
       prevWord = true;
     } else {
-      prevWord = (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 95;
+      prevWord = code < 128 && ASCII_WORD_CHAR[code] === 1;
     }
     i++;
   }

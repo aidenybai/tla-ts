@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import type { CompileOptions } from "../compile";
 import {
   getLiveHostNavigator,
   getLiveHostProcess,
@@ -116,37 +117,81 @@ interface EntryFile {
   source: string;
 }
 
+const resolveFromRoot = (path: string) => {
+  const len = path.length;
+  if (len === 0) return "/";
+  const first = path.charCodeAt(0);
+  if (first === 47) {
+    if (len === 1) return "/";
+    if (path.charCodeAt(len - 1) !== 47 && path.indexOf("//") === -1 && path.indexOf("/.") === -1) {
+      return path;
+    }
+    return joinPath("/", path);
+  }
+  if (
+    first !== 46 &&
+    path.charCodeAt(len - 1) !== 47 &&
+    path.indexOf("//") === -1 &&
+    path.indexOf("/.") === -1
+  ) {
+    return `/${path}`;
+  }
+  return joinPath("/", path);
+};
+
 export const createMemorySystem = (
   files: ReadonlyMap<string, string>,
   entry: EntryFile,
 ): ProgramSystem => {
-  const texts = new Map(
-    [...files, [entry.fileName, entry.source] as const].map((file) => [
-      joinPath("/", file[0]),
-      file[1],
-    ]),
-  );
-  const entries = new Map([["/", { files: new Set<string>(), directories: new Set<string>() }]]);
-  for (const path of texts.keys()) {
-    const segments = path.split("/").slice(1);
-    for (let index = 0; index < segments.length; index++) {
-      const segment = segments[index];
-
-      const directory = `/${segments.slice(0, index).join("/")}`;
-      const parent = entries.get(directory) ?? { files: new Set(), directories: new Set() };
-      entries.set(directory, parent);
-      (index === segments.length - 1 ? parent.files : parent.directories).add(segment);
-    }
+  const texts = new Map<string, string>();
+  for (const [rawPath, source] of files) {
+    texts.set(resolveFromRoot(rawPath), source);
   }
-  const resolveFromRoot = (path: string) => joinPath("/", path);
+  texts.set(resolveFromRoot(entry.fileName), entry.source);
+  let entries: Map<string, { files: Set<string>; directories: Set<string> }> | undefined;
+  const getEntries = () => {
+    if (entries !== undefined) return entries;
+    const map = new Map<string, { files: Set<string>; directories: Set<string> }>([
+      ["/", { files: new Set<string>(), directories: new Set<string>() }],
+    ]);
+    for (const path of texts.keys()) {
+      const lastSlash = path.lastIndexOf("/");
+      if (lastSlash < 0) continue;
+      const baseName = path.slice(lastSlash + 1);
+      const dir = lastSlash === 0 ? "/" : path.slice(0, lastSlash);
+      let dirEntry = map.get(dir);
+      if (dirEntry !== undefined) {
+        dirEntry.files.add(baseName);
+        continue;
+      }
+      dirEntry = { files: new Set([baseName]), directories: new Set() };
+      map.set(dir, dirEntry);
+      let childDir = dir;
+      while (childDir.length > 1) {
+        const slash = childDir.lastIndexOf("/");
+        const segment = childDir.slice(slash + 1);
+        const parentDir = slash === 0 ? "/" : childDir.slice(0, slash);
+        const parentEntry = map.get(parentDir);
+        if (parentEntry !== undefined) {
+          parentEntry.directories.add(segment);
+          break;
+        }
+        map.set(parentDir, { files: new Set(), directories: new Set([segment]) });
+        childDir = parentDir;
+      }
+    }
+    entries = map;
+    return map;
+  };
   return {
     isHost: false,
     useCaseSensitiveFileNames: true,
     fileExists: (path) => texts.has(resolveFromRoot(path)),
-    directoryExists: (path) => entries.has(resolveFromRoot(path)),
-    getDirectories: (path) => [...(entries.get(resolveFromRoot(path))?.directories ?? [])],
-    readDirectory: (path, extensions, excludes, includes, depth) =>
-      matchFiles(
+    directoryExists: (path) => getEntries().has(resolveFromRoot(path)),
+    getDirectories: (path) => [...(getEntries().get(resolveFromRoot(path))?.directories ?? [])],
+    readDirectory: (path, extensions, excludes, includes, depth) => {
+      const map = getEntries();
+      return matchFiles(
         path,
         extensions,
         excludes,
@@ -155,11 +200,12 @@ export const createMemorySystem = (
         "/",
         depth,
         (directory) => {
-          const found = entries.get(resolveFromRoot(directory));
+          const found = map.get(resolveFromRoot(directory));
           return { files: [...(found?.files ?? [])], directories: [...(found?.directories ?? [])] };
         },
         resolveFromRoot,
-      ),
+      );
+    },
     readFile: (path) => texts.get(resolveFromRoot(path)),
     realpath: resolveFromRoot,
     resolvePath: resolveFromRoot,
@@ -170,3 +216,8 @@ export const createMemorySystem = (
     projects: new Map(),
   };
 };
+
+export const getProgramSystem = (options: CompileOptions, fileName: string): ProgramSystem =>
+  options.files === undefined && ts.sys !== undefined
+    ? getHostSystem()
+    : createMemorySystem(options.files ?? new Map(), { fileName, source: options.source });

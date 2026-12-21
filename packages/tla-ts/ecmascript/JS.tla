@@ -456,7 +456,7 @@ RECURSIVE IterationEvaluation(_, _, _, _)
 RECURSIVE Iterate(_, _, _)
 RECURSIVE LoopIteration(_, _, _, _)
 RECURSIVE LoopRun(_, _, _, _, _)
-RECURSIVE LoopRunThen(_, _, _)
+RECURSIVE LoopRunNext(_, _, _)
 RECURSIVE LoopFrom(_, _, _, _, _)
 RECURSIVE LoopFromThen(_, _, _)
 RECURSIVE DoWhileLoop(_, _, _, _, _)
@@ -8274,7 +8274,8 @@ IterationEvaluation(s, ctx, n, labels) ==
 \* A loop runs one iteration at a time, and an iteration that goes on ends with an "iterate"
 \* completion that carries the context and value of the next. LoopRun runs at most 2^k iterations
 \* nested k deep, and LoopFrom runs 2^k more after each 2^k, so a loop of n iterations nests
-\* about log n deep rather than n, and holds as few states.
+\* about log n deep rather than n, and holds as few states. A loop that suspends keeps only a
+\* LoopFromThen frame with k = 0, so the frames it suspends with don't count its iterations.
 Iterate(s, ctx, v) == [s |-> s, c |-> Completion("iterate", v, Empty), ctx |-> ctx]
 LoopIteration(s, ctx, loop, v) ==
   CASE loop.kind = "while" -> WhileLoop(s, ctx, loop.n, loop.labels, v)
@@ -8282,14 +8283,13 @@ LoopIteration(s, ctx, loop, v) ==
     [] loop.kind = "for" -> ForBodyLoop(s, ctx, loop, v)
     [] OTHER -> ForInOfBody(s, ctx, loop, loop.it, v)
 LoopRun(s, ctx, loop, v, k) ==
-  IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunThen(loop, k, LoopRun(s, ctx, loop, v, k - 1))
-LoopRunThen(loop, k, r) ==
-  IF IsSuspended(r) THEN Pass(r, "LoopRunThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
+  IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunNext(loop, k, LoopRun(s, ctx, loop, v, k - 1))
+LoopRunNext(loop, k, r) == IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
 \* Deviation from Node: a loop whose 2^k iterations, from the 2^10th on, end in the state they began in stops, where Node runs it forever.
 LoopFrom(s, ctx, loop, v, k) ==
   LET r == LoopRun(s, ctx, loop, v, k) IN
   IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN Assert(FALSE, LoopRepeatText)
-  ELSE LoopFromThen(loop, k, r)
+  ELSE LoopFromThen(loop, IF IsSuspended(r) THEN 0 ELSE k, r)
 LoopFromThen(loop, k, r) ==
   IF IsSuspended(r) THEN Pass(r, "LoopFromThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopFrom(r.s, r.ctx, loop, Val(r), k + 1) ELSE r
 \* The do-while statement (§14.7.2.2).
@@ -12763,7 +12763,7 @@ EvaluateDisposing(s, ctx, list) ==
   IF HasUsing(list) THEN DisposeThen(ctx.lex, EvaluateStatementList(s, ctx, list)) ELSE EvaluateStatementList(s, ctx, list)
 \* Disposes the resources of environment e once its code completes with r.
 DisposeThen(e, r) ==
-  IF IsSuspended(r) THEN Pass(r, "DisposeThen", <<e>>) ELSE DisposeResources(EnvDisposables(r.s, e), r)
+  IF IsSuspended(r) THEN Pass(r, "DisposeThen", <<e>>) ELSE DisposeResources(EnvDisposables(r.s, e), [r EXCEPT !.s.disposables = [k \in DOMAIN @ \ {e} |-> @[k]]])
 \* DisposeResources (§9.1.4.6): disposes the resources of stack, last first, into the completion of
 \* r. A sync-dispose resource after an async-dispose one with no method awaits first, once.
 DisposeResources(stack, r) == DisposeFrom(r.s, stack, Len(stack), FALSE, FALSE, r.c)
@@ -12861,8 +12861,9 @@ AsyncDisposableBuiltin(s, f, m, this, args, nt) ==
                CASE ~isStack -> Call(error.s, Val(cap).reject, Undefined, <<error.c.value>>)
                  [] O(cap.s, this).slots.state = "disposed" -> Call(cap.s, Val(cap).resolve, Undefined, <<Undefined>>)
                  [] OTHER ->
-                      AsyncFunctionStep(Val(cap), DisposeResources(O(cap.s, this).slots.stack,
-                                                    Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
+                      AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> Empty, this |-> Empty],
+                                        DisposeResources(O(cap.s, this).slots.stack,
+                                                         Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
          IN Ok(settled.s, Val(cap).promise)
     [] OTHER -> StackMethod(s, m, "AsyncDisposableStack", "asyncDisposableStack", "async-dispose", this, args)
 \* The Iterator constructor and Iterator.prototype's helpers (§27.1.3, §27.1.4), %IteratorHelperPrototype%
@@ -16527,9 +16528,10 @@ GeneratorBuiltin(s, f, m, this, args, nt) ==
     [] m = "asyncIterator" -> Ok(s, this)
     [] m \in {"generator", "asyncGenerator", "async"} -> CreateDynamicFunction(s, f, nt, m, args)
 \* The driver of an async function or async generator body that suspended or completed with r,
-\* for owner [kind |-> "async", capability] or [kind |-> "asyncGenerator", generator].
+\* for owner [kind |-> "async", capability, f, this] or [kind |-> "asyncGenerator", generator]. f is
+\* the async function, or Empty for a module or disposeAsync, and this its receiver, or Empty.
 ActivationStep(owner, r) ==
-  IF owner.kind = "async" THEN AsyncFunctionStep(owner.capability, r) ELSE AsyncGeneratorStep(owner.generator, r)
+  IF owner.kind = "async" THEN AsyncFunctionStep(owner, r) ELSE AsyncGeneratorStep(owner.generator, r)
 \* The rest of Await (§6.2.3.1) once the body suspends: resumes it when the promise for v settles.
 PerformAwait(s, owner, frames, v) ==
   LET p == PromiseResolve(s, Intrinsic(s, "Promise"), v) IN
@@ -16552,15 +16554,16 @@ EvaluateAsyncFunctionBody(s, f, ctx, args) ==
       body == O(s, f).slots.body
       started ==
         IF IsAbrupt(i) THEN Call(i.s, Val(cap).reject, Undefined, <<i.c.value>>)
-        ELSE AsyncFunctionStep(Val(cap), IF body.type = "AsyncBody" THEN EvaluateDisposing(i.s, Val(i), body.FunctionStatementList)
-                                          ELSE ReturnValueThen(EvaluateValue(i.s, Val(i), ConciseExpression(body))))
+        ELSE AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> f, this |-> Empty],
+                               IF body.type = "AsyncBody" THEN EvaluateDisposing(i.s, Val(i), body.FunctionStatementList)
+                               ELSE ReturnValueThen(EvaluateValue(i.s, Val(i), ConciseExpression(body))))
   IN Abrupt(started.s, Completion("return", Val(cap).promise, Empty))
 \* AsyncBlockStart (§27.7.5.2) from where the body stopped.
-AsyncFunctionStep(cap, r) ==
-  IF IsSuspended(r) THEN PerformAwait(r.s, [kind |-> "async", capability |-> cap], r.c.frames, r.c.value)
-  ELSE LET settled == CASE r.c.type = "normal" -> Call(r.s, cap.resolve, Undefined, <<Undefined>>)
-                        [] r.c.type = "return" -> Call(r.s, cap.resolve, Undefined, <<r.c.value>>)
-                        [] OTHER -> Call(r.s, cap.reject, Undefined, <<r.c.value>>)
+AsyncFunctionStep(owner, r) ==
+  IF IsSuspended(r) THEN PerformAwait(r.s, owner, r.c.frames, r.c.value)
+  ELSE LET settled == CASE r.c.type = "normal" -> Call(r.s, owner.capability.resolve, Undefined, <<Undefined>>)
+                        [] r.c.type = "return" -> Call(r.s, owner.capability.resolve, Undefined, <<r.c.value>>)
+                        [] OTHER -> Call(r.s, owner.capability.reject, Undefined, <<r.c.value>>)
        IN Ok(settled.s, Undefined)
 \* EvaluateAsyncGeneratorBody (§15.6.2) with AsyncGeneratorStart (§27.6.3.3).
 EvaluateAsyncGeneratorBody(s, f, ctx, args) ==
@@ -17637,7 +17640,8 @@ ExecuteAsyncModule(s, m) ==
       onFulfilled == CreateBuiltinFunction(cap.s, <<"Module", "asyncFulfilled">>, 0, <<>>, m)
       onRejected == CreateBuiltinFunction(onFulfilled.s, <<"Module", "asyncRejected">>, 0, <<>>, m)
       then == AddPromiseReactions(onRejected.s, Val(cap).promise, Val(onFulfilled), Val(onRejected), Empty)
-  IN AsyncFunctionStep(Val(cap), EvaluateDisposing(then.s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node))).s
+  IN AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> Empty, this |-> Empty],
+                       EvaluateDisposing(then.s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node))).s
 \* AsyncModuleExecutionFulfilled (§16.2.1.6.1.3.4), returning the state.
 AsyncModuleExecutionFulfilled(s, m) ==
   IF ModuleAt(s, m).status = "evaluated" THEN s ELSE
@@ -21784,7 +21788,6 @@ ResumeFrame(frame, r) ==
     [] frame.step = "InitializeThen" -> InitializeThen(frame.args[1], frame.args[2], r)
     [] frame.step = "LabelThen" -> LabelThen(frame.args[1], r)
     [] frame.step = "BreakTargetThen" -> BreakTargetThen(r)
-    [] frame.step = "LoopRunThen" -> LoopRunThen(frame.args[1], frame.args[2], r)
     [] frame.step = "LoopFromThen" -> LoopFromThen(frame.args[1], frame.args[2], r)
     [] frame.step = "DoWhileBodyThen" -> DoWhileBodyThen(frame.args[1], frame.args[2], frame.args[3], frame.args[4], r)
     [] frame.step = "DoWhileTestThen" -> DoWhileTestThen(frame.args[1], frame.args[2], frame.args[3], frame.args[4], r)

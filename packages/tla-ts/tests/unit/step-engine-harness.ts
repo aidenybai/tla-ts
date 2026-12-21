@@ -1,0 +1,152 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
+import { afterAll } from "vite-plus/test";
+
+export interface EngineResult {
+  status: string;
+  distinct: number;
+  generated: number;
+  message: string | undefined;
+  entries: [string, number][];
+  fallbacks: [string, number][];
+  crossings: [string, number][];
+  pureCrossingSites: [string, number][];
+  isHeapKept: boolean;
+  rankedCount: number;
+  unorderedString: string | undefined;
+}
+
+export type Mode = "default" | "off" | "on" | "differential" | "differential-nested";
+
+interface StepEngineHarness {
+  checkModel: (
+    source: string,
+    mode: Mode,
+    fileName?: string,
+    change?: [string, string],
+  ) => Promise<EngineResult>;
+  checkTest262Script: (source: string, mode: Mode) => Promise<EngineResult>;
+}
+
+const createWorker = (mode: Mode) => {
+  const worker = new Worker(
+    `const { register } = require("node:module");
+  const { parentPort, workerData } = require("node:worker_threads");
+  // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
+  register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
+    next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context).catch(() => next(specifier + "/index.ts", context)) : Promise.reject(error)));\`));
+  const loading = Promise.all([
+    import(workerData.source + "/parallel.ts"),
+    import(workerData.source + "/typescript/spec/model.ts"),
+    import(workerData.source + "/typescript/spec/prepare.ts"),
+    import(workerData.source + "/step-engine/engine.ts"),
+    import(workerData.source + "/values.ts"),
+    import(workerData.source + "/typescript/spec/compile.ts"),
+  ]).then(([parallel, model, prepare, engine, values, compile]) => ({
+    check: parallel.check,
+    compileModelToJsTla: model.compileModelToJsTla,
+    compileToJsTla: compile.compileToJsTla,
+    steps: prepare.SCRIPT_STEPS,
+    runtime: prepare.prepareRuntime(workerData.directory),
+    counts: engine.counts,
+    registers: engine.registers,
+    getRankedCount: values.getRankedCount,
+    getUnorderedString: values.getUnorderedString,
+  }));
+  parentPort.on("message", async (spec) => {
+    const loaded = await loading;
+    const counts = loaded.counts;
+    counts.entries.clear();
+    counts.fallbacks.clear();
+    counts.crossings.clear();
+    counts.pureCrossingSites.clear();
+    try {
+      const compiled = spec.isTest262Host
+        ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
+        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true });
+      const code = compiled.loadModule("ProgramCode");
+      const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
+      if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
+      const result = await loaded.check({
+        ...compiled,
+        preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
+        loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
+        workers: 1,
+        onPrint: () => {},
+      });
+      parentPort.postMessage({
+        id: spec.id,
+        status: result.status,
+        distinct: result.distinctStates,
+        generated: result.generatedStates,
+        message: result.failure?.message ?? result.violation?.message,
+        entries: [...counts.entries],
+        fallbacks: [...counts.fallbacks],
+        crossings: [...counts.crossings],
+        pureCrossingSites: [...counts.pureCrossingSites],
+        isHeapKept: loaded.registers.nativeHeap !== undefined,
+        rankedCount: loaded.getRankedCount(),
+        unorderedString: loaded.getUnorderedString(),
+      });
+    } catch (error) {
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
+    }
+  });`,
+    {
+      eval: true,
+      env: {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter((entry) => entry[0] !== "TLA_TS_STEP_ENGINE"),
+        ),
+        ...(mode === "default" ? {} : { TLA_TS_STEP_ENGINE: mode }),
+      },
+      workerData: {
+        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+        directory: join(import.meta.dirname, "../../ecmascript"),
+      },
+      resourceLimits: { stackSizeMb: 256 },
+    },
+  );
+  worker.unref();
+  const pending: ((result: EngineResult) => void)[] = [];
+  worker.on("message", (result: EngineResult & { id: number }) => pending[result.id](result));
+  return {
+    worker,
+    check: (
+      source: string,
+      fileName: string,
+      change: [string, string] | undefined,
+      isTest262Host: boolean,
+    ) =>
+      new Promise<EngineResult>((resolve) => {
+        worker.postMessage({ id: pending.length, source, fileName, change, isTest262Host });
+        pending.push(resolve);
+      }),
+  };
+};
+
+export const createStepEngineHarness = (): StepEngineHarness => {
+  const workers = new Map<Mode, ReturnType<typeof createWorker>>();
+  afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
+
+  const getWorker = (mode: Mode) => {
+    const worker = workers.get(mode) ?? createWorker(mode);
+    workers.set(mode, worker);
+    return worker;
+  };
+
+  return {
+    checkModel: (source, mode, fileName = "spec.ts", change) =>
+      getWorker(mode).check(source, fileName, change, false),
+    checkTest262Script: (source, mode) =>
+      getWorker(mode).check(`"use strict";\n${source}`, "spec.ts", undefined, true),
+  };
+};
+
+export const getCounts = (result: EngineResult): (number | string | undefined)[] => [
+  result.status,
+  result.distinct,
+  result.generated,
+  result.message,
+];

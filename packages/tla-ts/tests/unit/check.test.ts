@@ -1724,6 +1724,32 @@ Next == x' = x
     },
   );
 
+  it("enumerates an interval past 2^31 - 1 elements for an initial \\in under coverage, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in 0..2147483647\nNext == x' = x\nInv == x < 3\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+    });
+    expect([
+      result.failure?.message,
+      result.violation?.name,
+      result.violation?.trace.map((step) => step.state.x),
+    ]).toEqual([undefined, "Inv", [3]]);
+  });
+
+  it("checks an operator that is both a constraint and an action constraint under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nAlways == 1 .. 1 = 2\n====",
+      config: "INIT Init\nNEXT Next\nCONSTRAINT Always\nACTION_CONSTRAINT Always",
+      coverage: 1,
+    });
+    expect(result.failure?.message).toBe(
+      "Attempted to check equality of the set {1} with the value:\n2",
+    );
+  });
+
   it("stops at the first witness of ENABLED before binding a malformed tuple under coverage", async () => {
     const prints: string[] = [];
     const result = await check({
@@ -13312,6 +13338,42 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(result.failure?.fingerprint?.sources.map((source) => source.kind)).toEqual(["Apply"]);
   });
 
+  it("fails to fingerprint a set an INSTANCE substitutes for a variable at the substitution, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = <<0, 0>>\nNext == x' = x\nA == INSTANCE Inner WITH t <- x[1] \\ x[2]\nP == A!Init\n====",
+      config: "INIT Init\nNEXT Next\nPROPERTY P",
+      loadModule: (name) =>
+        name === "Inner"
+          ? "---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLE t\nInit == t = 0\nSpec == Init /\\ [][t' = t]_t\n===="
+          : undefined,
+    });
+    expect([result.failure?.fingerprint?.reason, formatCallStackLines(result)]).toEqual([
+      "Attempted to enumerate S \\ T when S:\n0\nis not enumerable.",
+      [
+        "Line 4, column 9 to line 4, column 20 in M",
+        "Line 6, column 1 to line 6, column 41 in M",
+        "Line 4, column 9 to line 4, column 13 in Inner",
+        "Line 6, column 31 to line 6, column 41 in M",
+      ],
+    ]);
+  });
+
+  it("lists each set of a union once in the fingerprint trace after charging the union under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == \\E s \\in UNION {1 \\X n : n \\in {1, 2}} : x' = s\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual([
+      "Line 5, column 9 to line 5, column 55 in M",
+      "Line 5, column 18 to line 5, column 46 in M",
+      "Line 5, column 24 to line 5, column 46 in M",
+      "Line 5, column 25 to line 5, column 30 in M",
+    ]);
+  });
+
   it.each([
     [
       "x' = x /\\ PrintT(ToString(LET S == {g \\in SUBSET {x} : g # {x}} IN [j \\in S \\cap S |-> j]))",
@@ -17425,6 +17487,39 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ).toEqual(rows);
   });
 
+  it("counts the function set in a shared tuple that a union compares with itself", async () => {
+    const relations = await getCoverageLines(
+      `---- MODULE M ----
+EXTENDS Integers, FiniteSets, Sequences, TLC
+VARIABLE x
+Init == x = 0
+Next == /\\ x = 0
+        /\\ \\E shared \\in {<<[{x,1} -> {x+1,x+2}]>>} :
+           /\\ PrintT(Cardinality(UNION {{<<shared, i % 2>>} : i \\in 1..4}))
+           /\\ x' = x + 1
+====`,
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(relations?.at(-1)).toEqual([
+      "line 5, col 12 to line 5, col 16 of module M: 3",
+      "|line 5, col 12 to line 5, col 12 of module M: 2",
+      "line 7, col 15 to line 7, col 75 of module M: 1",
+      "|line 7, col 22 to line 7, col 74 of module M: 1",
+      "||line 7, col 34 to line 7, col 73 of module M: 1",
+      "|||line 7, col 40 to line 7, col 73 of module M: 1",
+      "||||line 7, col 41 to line 7, col 59 of module M: 4",
+      "||||line 7, col 69 to line 7, col 72 of module M: 1",
+      "line 8, col 15 to line 8, col 24 of module M: 1",
+      "line 6, col 26 to line 6, col 51 of module M: 1:2",
+      "|line 6, col 27 to line 6, col 50 of module M: 1",
+      "||line 6, col 29 to line 6, col 48 of module M: 1:12",
+      "|||line 6, col 30 to line 6, col 34 of module M: 1",
+      "|||line 6, col 39 to line 6, col 47 of module M: 1:10",
+      "||||line 6, col 40 to line 6, col 42 of module M: 1",
+      "||||line 6, col 44 to line 6, col 46 of module M: 1",
+    ]);
+  });
+
   it("keeps no set of a function set compared with itself in a spec with a union", async () => {
     const relations = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0 /\\ (SUBSET {1}) \\cup (SUBSET {2}) # {}\nNext == x' = 0 /\\ LET G == [{u \\in (0..1) \\X {1} : u[1] > 5} -> {u \\in (0..1) \\X {1} : u[1] < 5}] IN G = G /\\ \\A e \\in G : e = e\nInv == TRUE\n====",
@@ -18431,6 +18526,18 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("charges the element IsFiniteSet(UNION {1, 2}) draws before it fails, as TLC's UnionValue#isFinite does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nS == {1, 2, 3}\nT == 1..2\nInit == x = IsFiniteSet(UNION {1, 2})\nNext == UNCHANGED x\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.[0]).toEqual([
+      "line 6, col 13 to line 6, col 37 of module M: 2",
+      "|line 6, col 25 to line 6, col 36 of module M: 2",
+      "||line 6, col 31 to line 6, col 36 of module M: 2:2",
+    ]);
+  });
+
   it.each([
     [
       "x \\cup ({2} \\X {1})",
@@ -18543,6 +18650,51 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
 
   it.each([
     [
+      "{1} \\cap UNION {<<1>>}",
+      [
+        "line 5, col 9 to line 5, col 35 of module M: 0",
+        "|line 5, col 14 to line 5, col 35 of module M: 2",
+        "||line 5, col 14 to line 5, col 16 of module M: 2",
+        "||line 5, col 23 to line 5, col 35 of module M: 2",
+        "|||line 5, col 29 to line 5, col 35 of module M: 2:2",
+        "||||line 5, col 30 to line 5, col 34 of module M: 2",
+      ],
+    ],
+    [
+      "{1} \\ UNION {<<1>>}",
+      [
+        "line 5, col 9 to line 5, col 32 of module M: 0",
+        "|line 5, col 14 to line 5, col 32 of module M: 2",
+        "||line 5, col 14 to line 5, col 16 of module M: 2",
+        "||line 5, col 20 to line 5, col 32 of module M: 2",
+        "|||line 5, col 26 to line 5, col 32 of module M: 2:2",
+        "||||line 5, col 27 to line 5, col 31 of module M: 2",
+      ],
+    ],
+    [
+      "{{1}, {2}} \\cap SUBSET x",
+      [
+        "line 5, col 9 to line 5, col 37 of module M: 2",
+        "|line 5, col 14 to line 5, col 37 of module M: 4",
+        "||line 5, col 14 to line 5, col 23 of module M: 4",
+        "|||line 5, col 15 to line 5, col 17 of module M: 4:6",
+        "|||line 5, col 20 to line 5, col 22 of module M: 4:2",
+        "||line 5, col 30 to line 5, col 37 of module M: 4",
+      ],
+    ],
+  ])(
+    "charges the elements that the membership tests of %s draw, as TLC's SetEnumValue#cap and #diff do",
+    async (operation, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = {1}\nNext == x' = ${operation}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [
       "\\cup",
       "Ap2(\\cup, {y * 2 : y \\in 1..x}, {1, 2}) # {}",
       [
@@ -18645,6 +18797,115 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
           );
         }),
       ]).toEqual([message, fingerprinted === undefined ? undefined : [fingerprinted]]);
+    },
+  );
+
+  it.each([
+    [
+      "SUBSET <<>>",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 44 of module M: 4",
+        "|line 5, col 34 to line 5, col 44 of module M: 4:4",
+        "||line 5, col 41 to line 5, col 44 of module M: 4",
+      ],
+    ],
+    [
+      "SUBSET [i \\in {} |-> 1]",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 56 of module M: 4",
+        "|line 5, col 34 to line 5, col 56 of module M: 4:4",
+        "||line 5, col 41 to line 5, col 56 of module M: 4",
+        "|||line 5, col 48 to line 5, col 49 of module M: 4:4",
+      ],
+    ],
+    [
+      "{SUBSET <<>>}",
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 4",
+        "line 5, col 29 to line 5, col 46 of module M: 4",
+        "|line 5, col 34 to line 5, col 46 of module M: 4",
+        "||line 5, col 35 to line 5, col 45 of module M: 4:4",
+        "|||line 5, col 42 to line 5, col 45 of module M: 4",
+      ],
+    ],
+  ])(
+    "fingerprints %s, the SUBSET of an empty function, without charging it again under coverage as TLC does",
+    async (value, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES r, n\nInit == r = {} /\\ n = 0\nNext == n' = (n + 1) % 3 /\\ r' = ${value}\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.at(-1)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["[s \\in SUBSET x |-> 1]", "({} :> 1)"],
+    ["[f \\in [SUBSET x -> {1, 2}] |-> 0]", "(({} :> 1) :> 0 @@ ({} :> 2) :> 0)"],
+  ])(
+    "prints %s, a function on the SUBSET of an empty function, by its values as TLC does",
+    async (value, printed) => {
+      const prints: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = <<>> /\\ PrintT(${value})\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        onPrint: (line) => prints.push(line),
+      });
+      expect(prints).toEqual([printed]);
+    },
+  );
+
+  it("keeps the frames of the body TLC evaluates to print a function on the SUBSET of an empty function", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, Sequences\nVARIABLE x\nInit == x = <<>>\nNext == x' = x\nInv == Len([s \\in SUBSET x |-> x[s]]) = 0\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "The argument of Len should be a sequence, but instead it is:\n[s \\in {{}} |-> <expression line 6, col 32 to line 6, col 35 of module M>]",
+      [
+        "Line 4, column 9 to line 4, column 16 in M",
+        "Line 6, column 8 to line 6, column 41 in M",
+        "Line 6, column 8 to line 6, column 37 in M",
+        "Line 6, column 32 to line 6, column 35 in M",
+        "Line 4, column 13 to line 4, column 16 in M",
+      ],
+    ]);
+  });
+
+  it.each([
+    [
+      "x' \\in UNION {1, 2}",
+      [
+        "line 5, col 9 to line 5, col 27 of module M: 0",
+        "|line 5, col 16 to line 5, col 27 of module M: 2",
+        "||line 5, col 22 to line 5, col 27 of module M: 2:2",
+      ],
+    ],
+    [
+      "x' = 1 /\\ \\E y \\in UNION {1, 2} : y = 1",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 47 of module M: 2",
+        "|line 5, col 28 to line 5, col 39 of module M: 2",
+        "||line 5, col 34 to line 5, col 39 of module M: 2:2",
+      ],
+    ],
+    [
+      "x' = Cardinality(UNION {1, 2})",
+      [
+        "line 5, col 9 to line 5, col 38 of module M: 0",
+        "|line 5, col 14 to line 5, col 38 of module M: 2",
+        "||line 5, col 26 to line 5, col 37 of module M: 2",
+        "|||line 5, col 32 to line 5, col 37 of module M: 2:2",
+      ],
+    ],
+  ])(
+    "charges the draw from the base of a UNION of a non-set under coverage before it fails, as TLC does, for %s",
+    async (next, expected) => {
+      expect(await getNextCoverageLines(next)).toEqual(expected);
     },
   );
 
@@ -20961,6 +21222,22 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         ["7:9-7:13", ...positions],
       ];
       expect([await getFailure(undefined), await getFailure(1)]).toEqual([expected, expected]);
+    },
+  );
+
+  it.each([
+    ["a bound identifier", "\\E p \\in {1} : B(p) \\/ A(p)", "line 8, col 34 to line 8, col 34"],
+    ["a constant", "B(1) \\/ A(K)", "line 8, col 19 to line 8, col 19"],
+  ])(
+    "reports a non-boolean argument of ENABLED in a successor's invariant at %s the call passes, as TLC's Tool#enabled enters a LazyValue",
+    async (_name, next, node) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\nA(p) == x = 1 /\\ x' = {ENABLED p}\nB(p) == x = 0 /\\ x' = 1\nInit == x = 0\nNext == ${next}\nInv == ENABLED Next\n====`,
+        config: "CONSTANT K = 1\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect(result.failure?.message).toBe(
+        `Evaluating invariant Inv failed.\nIn computing ENABLED, TLC expected a boolean expression,\nbut instead found 1.\n${node} of module M`,
+      );
     },
   );
 

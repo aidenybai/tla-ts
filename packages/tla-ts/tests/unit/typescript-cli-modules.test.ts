@@ -471,6 +471,34 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("stops when Node redirects a .ts import away from the file TypeScript checks", () => {
+    const directory = writeBundlerProject({
+      "tsconfig.json":
+        '{ "compilerOptions": { "module": "nodenext", "allowImportingTsExtensions": true, "noEmit": true } }\n',
+      "main.ts":
+        'import { read } from "./use.ts";\nexport const check = () => read() === "node";\nif (!check()) throw new Error();\n',
+      "use.ts": 'import { value } from "./value.ts";\nexport const read = () => value;\n',
+      "value.ts": 'export const value: string = "checker";\n',
+      "node.ts": 'export const value: string = "node";\n',
+      "loader.mjs": `import { registerHooks } from "node:module";
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(specifier === "./value.ts" ? "./node.ts" : specifier, context),
+});
+`,
+    });
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ["--import", "./loader.mjs", ...args], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+    expect(getExit(run("main.ts"))).toEqual([0, ""]);
+    expect(getExit(run(DIST_CLI, "main.ts"))).toEqual([
+      255,
+      `TlaTypeScriptError: ${join(realpathSync(directory), "use.ts")}:1:23 tla-ts can't read the types of a module that Node loads from another file than TypeScript reads\n`,
+    ]);
+  });
+
   describe("loads a specifier that a bundler project's tsconfig paths map, as Vite's build with those paths runs it", () => {
     const getRun = (two: string) => {
       const directory = join(copyFixtures("passing"), "app");
@@ -727,341 +755,6 @@ describe("the CLI with TypeScript files", () => {
       const [node, cli] = getRun(file, 2);
       expect(node[0]).toBe(1);
       expect(cli).toEqual(node);
-    });
-  });
-
-  describe("reports the syntax that Node's stripping rejects as Node does", () => {
-    const getRun = (files: Record<string, string>) => {
-      const directory = copyFixtures("passing");
-      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
-      return [getExit(runNode(directory, "a.ts")), getExit(runCli(directory, ["a.ts"]))];
-    };
-
-    it.each([
-      [
-        "a parameter property",
-        "export class Counter {\n  constructor(private readonly start: number) {}\n}\nnew Counter(1);\n",
-      ],
-      ["an exported enum", "export enum Color { Red, Green }\nexport const red = Color.Red;\n"],
-      ["an angle-bracket type assertion", "const a = <number>1;\nconsole.log(a);\n"],
-      ["an exported const enum", "export const enum Color { Red }\n"],
-      ["a namespace", "export namespace N { export const a = 1; }\n"],
-      ["a module keyword", "module M { export type T = 1; }\nconsole.log(1);\n"],
-      ["an import equals declaration", 'import fs = require("fs");\nfs.existsSync(".");\n'],
-      ["an export assignment", "const a = 1;\nexport = a;\n"],
-      ["a regrouping assertion", "declare const a: number;\nexport const b = a + 1 as any * 2;\n"],
-      [
-        "a parameter property outside a constructor implementation",
-        "class C { constructor(public a: number); constructor(a: number) {} }\n",
-      ],
-      [
-        "a parameter property outside a constructor before an enum",
-        "enum E { A }\nfunction f(public a: number) {}\n",
-      ],
-      ["an enum over lines", "export {};\nenum E {\n  A,\n}\nconst x = 1;\n"],
-      ["an enum after tabs", "x\t;\n\tenum E { A }\n\t\ty;\n"],
-      ["a with statement after an enum", "enum E { A }\nwith (Math) {}\n"],
-      ["a function as a loop body", "while (Math.random() > 2) function f() {}\n"],
-      [
-        "a parameter property before a with statement",
-        "class K { m(public a: number) {} }\nwith (Math) {}\n",
-      ],
-      [
-        "a parameter property in a declared class",
-        "declare class C { constructor(public a: number); }\n",
-      ],
-      [
-        "a parameter property in a declared namespace",
-        "declare namespace N { class C { constructor(public a: number); } }\n",
-      ],
-      [
-        "a parameter property in a declared module",
-        'declare module "m" { class C { constructor(private a: number); } }\n',
-      ],
-      [
-        "a parameter property in a global declaration",
-        "export {};\ndeclare global { class C { constructor(public a: number); } }\n",
-      ],
-      [
-        "a parameter property in a function overload",
-        "function f(public a: number): void;\nfunction f(a: number) {}\n",
-      ],
-      [
-        "a parameter property in a method overload",
-        "class C {\n  m(public a: number): void;\n  m(a: number) {}\n}\n",
-      ],
-      [
-        "a parameter property in a declared function",
-        "declare function f(public a: number): void;\n",
-      ],
-      [
-        "a parameter property in an abstract method",
-        "abstract class C { abstract m(public a: number): void; }\n",
-      ],
-      ["a parameter property in a function type", "let x: (public a: number) => void;\n"],
-      [
-        "a parameter property in a constructor type",
-        "type F = new (public a: number) => object;\n",
-      ],
-      ["a parameter property in an interface", "interface I { m(public a: number): void; }\n"],
-      ["a parameter property in a type literal", "type T = { m(public a: number): void };\n"],
-      [
-        "a parameter property in an exported default interface",
-        "export default interface I { m(public a: number): void }\n",
-      ],
-      [
-        "a parameter property in an exported declared function",
-        "export declare function f(public a: number): void;\n",
-      ],
-      [
-        "an enum before a parameter property that Node's parser ignores",
-        "enum E { A }\nexport const f = <T,>(public a: T) => a;\n",
-      ],
-      [
-        "a with statement after one that Node's parser ignores",
-        "export const f = <T,>(a: T) => { with (Math) {} };\nwith (Math) {}\n",
-      ],
-      [
-        "a parameter property in the parameters of an arrow with a return type",
-        "export const f = (a: (public b: number) => void): number => 1;\n",
-      ],
-      [
-        "a with statement in the body of an arrow with a return type",
-        "export const f = (a: number): number => {\n  with (Math) {}\n  return a;\n};\n",
-      ],
-      [
-        "an enum before a with statement that Node's parser ignores in a conditional expression",
-        "enum E { A }\nexport const x = Math.random() > 2 ? (a: number): number => {\n  with (Math) {}\n  return a;\n} : 0;\n",
-      ],
-      [
-        "a with statement in a conditional expression's condition after an enum",
-        "enum E { A }\nexport const x = ((a: number): number => {\n  with (Math) {}\n  return a;\n}) ? 1 : 0;\n",
-      ],
-    ])("reports %s", (_title, source) => {
-      const [node, cli] = getRun({ "a.ts": source });
-      expect(node[0]).toBe(1);
-      expect(cli).toEqual(node);
-    });
-
-    it("reports an enum in an ES module", () => {
-      const [node, cli] = getRun({
-        "package.json": '{ "type": "module" }\n',
-        "a.ts": "export enum Color { Red }\n",
-      });
-      expect(node[1]).not.toContain("triggerUncaughtException");
-      expect(cli).toEqual(node);
-    });
-
-    it.each([
-      ["a declared enum", "declare enum E { A }\nconsole.log(1);\n"],
-      ["a namespace of types", "namespace N { export type T = 1; }\nconsole.log(1);\n"],
-      [
-        "a type-only import equals declaration",
-        'import type fs = require("fs");\nconsole.log(1);\n',
-      ],
-      [
-        "a file with CRLF line endings",
-        "const a: number = 1;\r\nexport const b = (): number => a;\r\n",
-      ],
-      [
-        "a file with a wide character",
-        'const a: string = "中";\nexport const b = (): string => a;\n',
-      ],
-      [
-        "readonly and accessibility modifiers outside parameters",
-        'type T = { readonly a: string; readonly b: readonly number[] };\nclass C {\n  private readonly x = 1;\n  public get y(): number { return this.x; }\n}\nexport const t: T = { a: "", b: [] };\nexport const getY = (): number => new C().y;\n',
-      ],
-      [
-        "generic arrows",
-        'export const id = <T,>(a: T): T => a;\nexport const pair = <A, B>(a: A, b: B): [A, B] => [a, b];\nid(pair(1, "x"));\n',
-      ],
-      [
-        "a parameter property in an arrow's return type",
-        "export const f = (a: number): ((public b: number) => void) => () => {};\n",
-      ],
-      [
-        "a parameter property in a call's type arguments",
-        "const f = <T,>(a?: T) => a;\nf<(public a: number) => void>();\n",
-      ],
-      [
-        "a parameter property in a new expression's type arguments",
-        "class C<T> {}\nnew C<(public a: number) => void>();\n",
-      ],
-      [
-        "a parameter property in a tagged template's type arguments",
-        "const t = (s: TemplateStringsArray) => s;\nt<(public a: number) => void>`x`;\n",
-      ],
-      [
-        "a parameter property in an instantiation expression",
-        "const f = <T,>(a?: T) => a;\nconst g = f<(public a: number) => void>;\nexport const run = () => g();\n",
-      ],
-      [
-        "a parameter property in an extends clause's type arguments",
-        "class B<T> {}\nclass C extends B<(public a: number) => void> {}\n",
-      ],
-      [
-        "a parameter property in an implements clause's type arguments",
-        "interface I<T> {}\nclass C implements I<(public a: number) => void> {}\n",
-      ],
-      [
-        "a parameter property in an infer constraint",
-        "type T<X> = X extends [infer U extends (public a: number) => void] ? U : 1;\n",
-      ],
-      [
-        "a parameter property in an exported interface",
-        "export interface I { m(public a: number): void }\nexport const run = (): number => 1;\n",
-      ],
-      [
-        "a parameter property in an exported type",
-        "export type F = (public a: number) => void;\nexport const run = (): number => 1;\n",
-      ],
-      [
-        "a parameter property in an exported abstract class's abstract method",
-        "export abstract class C { abstract m(public a: number): void; }\nexport const run = (): number => 1;\n",
-      ],
-      [
-        "a parameter property in a type in a conditional expression's arrow",
-        "const g = [].length > 0 ? (a: number): number => {\n  let f: (public b: number) => void;\n  return a;\n} : 0;\nexport const run = (): number => 1;\n",
-      ],
-    ])("runs %s, which Node strips", (_title, source) => {
-      const [node, cli] = getRun({ "a.ts": source });
-      expect(node).toEqual([0, ""]);
-      expect(cli).toEqual(node);
-    });
-
-    it("checks an entry whose exports and typed exit condition it rewrites", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(
-        join(directory, "a.ts"),
-        "export const stop = () => process.exit();\nlet count!: 0 | 1 | 2;\nif ((count as number) === 2) process.exit();\nexport const bump = (by: 0 | 1): number => {\n  if (count >= 2) return (undefined as unknown as { n: number }).n;\n  count = (count + by) as 0 | 1 | 2;\n  return count satisfies number;\n};\n",
-      );
-      const result = runCli(directory, ["a.ts"]);
-      expect(result.status).toBe(14);
-      expect(result.stdout).toContain(
-        "\"TypeError: Cannot read properties of undefined (reading 'n')\"\nError: The behavior up to this point is:\nState 1: <Initial predicate>\ncount = 1\n\nState 2: <bump(1) ",
-      );
-    });
-
-    it.each([
-      [
-        "a wide character on the line before the span",
-        'const a = "中";\nenum E { A }\n',
-        'const a = "中";\nenum E { A }\n^^^^^^^^^^^^',
-      ],
-      [
-        "a wide character on the line after the span",
-        'enum E { A }\nconst a = "中";\n',
-        'enum E { A }\n^^^^^^^^^^^^\nconst a = "中";',
-      ],
-      [
-        "a wide character after the span on its line",
-        'enum E { A }; const a = "中";\n',
-        'enum E { A }; const a = "中";\n^^^^^^^^^^^^',
-      ],
-      [
-        "wide characters on the lines of a span over lines",
-        'const a = "中"; enum E {\n  A = "中".length,\n  B }\n',
-        '  > const a = "中"; enum E {\n      A = "中".length,\n  >   B }',
-      ],
-      ["CRLF line endings", "x;\r\nenum E { A }\r\ny;\r\n", "x;\nenum E { A }\n^^^^^^^^^^^^\ny;\r"],
-      [
-        "CRLF line endings and a span over lines",
-        "x;\r\nenum E {\r\n  A }\r\ny;\r\n",
-        "    x;\n  > enum E {\n  >   A }\n    y;\r",
-      ],
-    ])("prints Node's frame for an error in a file with %s", (_title, source, frame) => {
-      const [node, cli] = getRun({ "a.ts": source });
-      expect(node[1]).toContain(`\n${frame}\n\nSyntaxError`);
-      expect(cli).toEqual(node);
-    });
-
-    it.each([
-      ["a wide character before the span on its line", 'const a = "中"; enum E { A }\n'],
-      ["a lone CR before the span's line", "x;\ry;\nenum E { A }\n"],
-      ["a line separator before the span's line", "x;\u2028y;\nenum E { A }\n"],
-    ])("says it can't print Node's frame for an error in a file with %s", (_title, source) => {
-      const [node, cli] = getRun({ "a.ts": source });
-      expect(node[0]).toBe(1);
-      expect(cli[1]).toContain("tla-ts can't print Node's code frame");
-    });
-
-    it.each([
-      ["a parameter property", "a generic arrow", "export const f = <T,>(public a: T) => a;\n"],
-      [
-        "a `with` statement",
-        "a generic arrow",
-        "export const f = <T,>(a: T) => { with (Math) {} };\n",
-      ],
-      [
-        "a declaration as a statement body",
-        "a generic arrow",
-        "export const f = <T,>(a: T) => { if (a) function g() {} };\n",
-      ],
-      [
-        "a `with` statement",
-        "a generic arrow",
-        "export const f = async <T,>(a: T) => { with (Math) {} };\n",
-      ],
-      [
-        "a parameter property",
-        "an exported TypeScript declaration",
-        "export abstract class C { m(public a: number) {} }\n",
-      ],
-      [
-        "a `with` statement",
-        "an arrow with a return type in a conditional expression",
-        "export const x = Math.random() > 2 ? (a: number): number => {\n  with (Math) {}\n  return a;\n} : 0;\n",
-      ],
-    ])("says it can't tell how Node treats %s inside %s", (syntax, region, source) => {
-      const [node, cli] = getRun({ "a.ts": source });
-      expect(node[1]).not.toContain("ERR_INVALID_TYPESCRIPT_SYNTAX");
-      expect(cli[1]).toContain(`tla-ts can't tell how Node treats ${syntax} inside ${region}`);
-    });
-  });
-
-  describe("reports a stripping error that Node prints in another format without crashing", () => {
-    const write = (entry: string, imported: string) => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, "a.ts"), entry);
-      writeFileSync(join(directory, "b.ts"), imported);
-      return directory;
-    };
-    const entry = `import { Color } from "./b.ts"; // ${"x".repeat(62)}\nexport const getColor = () => Color.Red;\n`;
-    const message = "TypeScript enum is not supported in strip-only mode";
-
-    it("reports an imported file's error as Node does", () => {
-      const directory = write(
-        entry,
-        `// ${"padding ".repeat(9)}\nexport enum Color { Red, Green }\n`,
-      );
-      const node = runNode(directory, "a.ts");
-      expect(node.status).toBe(1);
-      expect(node.stderr).toContain(message);
-      const result = runCli(directory, ["a.ts"]);
-      expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain(message);
-      expect(result.stderr).not.toContain("RangeError");
-    });
-
-    it("agrees with Node where the imported file strips", () => {
-      const directory = write(
-        entry,
-        `// ${"padding ".repeat(9)}\nexport const Color = { Red: 0 };\n`,
-      );
-      const node = getExit(runNode(directory, "a.ts"));
-      expect(node).toEqual([0, ""]);
-      expect(getExit(runCli(directory, ["a.ts"]))).toEqual(node);
-    });
-
-    it("reports an entry's error that spans lines as Node does", () => {
-      const directory = write("const pad = 1;\nif (pad) {\n        enum Color {\nRed }\n}\n", "");
-      const node = runNode(directory, "a.ts");
-      expect(node.status).toBe(1);
-      expect(node.stderr).toContain(message);
-      const result = runCli(directory, ["a.ts"]);
-      expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain(message);
-      expect(result.stderr).not.toContain("RangeError");
     });
   });
 
@@ -1324,6 +1017,39 @@ describe("the CLI with TypeScript files", () => {
     expect(isViolatedInNode(directory, "overdraft.ts", 1, result.stdout)).toBe("false");
     expect(isViolatedInNode(directory, "overdraft.ts", 2, result.stdout)).toBe("true");
   });
+
+  it.each([
+    [
+      "an alias",
+      "const ref = state;\n  if (ref.n >= 4) return ref.n;\n  ref.n += by;\n  return ref.n;",
+    ],
+    [
+      "a destructured alias",
+      "const { box } = state;\n  if (box.n >= 4) return box.n;\n  box.n += by;\n  return box.n;",
+    ],
+  ])(
+    "frames a function that writes state through %s and returns a value as an action",
+    (_kind, body) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "bump.ts"),
+        `let state = { n: 0, box: { n: 0 } };\nexport const bump = (by: 1 | 2): number => {\n  ${body}\n};\nexport const belowFour = () => state.n + state.box.n < 4;\n`,
+      );
+      writeFileSync(
+        join(directory, "run.ts"),
+        'import { belowFour, bump } from "./bump.ts";\nconsole.log(belowFour(), bump(2), belowFour(), bump(2), belowFour());\n',
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe("true 2 true 4 false\n");
+      const result = runCli(directory, ["-frame", "bump.ts"]);
+      expect(getFrame(result.stdout)).toEqual({
+        step: "bump",
+        values: [[null, null]],
+        check: "belowFour",
+      });
+      expect(result.stdout).toContain("Error: Invariant belowFour is violated.");
+      expect(result.status).toBe(12);
+    },
+  );
 
   it("checks TypeScript and TLA+ files together", () => {
     const directory = copyFixtures("failing");
@@ -2106,6 +1832,43 @@ describe("the CLI with TypeScript files", () => {
       expect(result.node).toBe(`[["dec",-1,0,1],["${name}",1,2,"two"]]`);
       expect(result.cli.stdout).toContain(`"${name} throws: two"`);
       expect(result.cli.status).toBe(10);
+    });
+  });
+
+  describe("names a function the file exports under another name by that name, as Node imports it", () => {
+    it.each([
+      [
+        "export",
+        'const inc = (n: 0 | 1 | 2) => {\n  if (n === 2) throw new Error("two");\n  return n + 1;\n};\nexport { inc as plusOne };\n',
+      ],
+      [
+        "module.exports",
+        'const inc = (n: 0 | 1 | 2) => {\n  if (n === 2) throw new Error("two");\n  return n + 1;\n};\nmodule.exports = { plusOne: inc };\n',
+      ],
+    ])("in what a stateless %s throws", (_kind, source) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "renamed.ts"), source);
+      writeFileSync(
+        join(directory, "node.cjs"),
+        'const renamed = require("./renamed.ts");\nconsole.log(JSON.stringify(Object.keys(renamed)));\n',
+      );
+      expect(runNode(directory, "node.cjs").stdout.trim()).toBe('["plusOne"]');
+      const result = runCli(directory, ["-strictThrows", "renamed.ts"]);
+      expect(result.stdout).toContain('"plusOne throws: two"');
+      expect(result.status).toBe(10);
+    });
+
+    it("in the trace of an action and the invariant it violates", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "renamed.ts"),
+        "let n = 0;\nconst step = (by: 1 | 2) => {\n  if (n < 3) n += by;\n};\nconst small = () => n < 3;\nexport { step as deposit, small as tiny };\n",
+      );
+      const result = runCli(directory, ["renamed.ts"]);
+      expect(result.stdout).toContain("Error: Invariant tiny is violated.");
+      expect(result.stdout).toMatch(/State 2: <deposit\([12]\) /);
+      expect(result.stdout).not.toContain("<step(");
+      expect(result.status).toBe(12);
     });
   });
 

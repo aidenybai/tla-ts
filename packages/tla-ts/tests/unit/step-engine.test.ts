@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { constants, createContext, runInContext, runInNewContext } from "node:vm";
-import { Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it, onTestFinished } from "vite-plus/test";
 import { createRuntime } from "../../src/runtime";
 import { getStandardOperators } from "../../src/standard-modules";
@@ -32,139 +31,12 @@ import {
   type Value,
 } from "../../src/values";
 import { DIST_CLI } from "./cli-harness";
+import { createStepEngineHarness, getCounts } from "./step-engine-harness";
+import type { EngineResult, Mode } from "./step-engine-harness";
 
-interface EngineResult {
-  status: string;
-  distinct: number;
-  generated: number;
-  message: string | undefined;
-  entries: [string, number][];
-  fallbacks: [string, number][];
-  crossings: [string, number][];
-  pureCrossingSites: [string, number][];
-  isHeapKept: boolean;
-  rankedCount: number;
-  unorderedString: string | undefined;
-}
-
-type Mode = "default" | "off" | "on" | "differential" | "differential-nested";
-
-const createWorker = (mode: Mode) => {
-  const worker = new Worker(
-    `const { register } = require("node:module");
-  const { parentPort, workerData } = require("node:worker_threads");
-  // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
-  register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
-    next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context).catch(() => next(specifier + "/index.ts", context)) : Promise.reject(error)));\`));
-  const loading = Promise.all([
-    import(workerData.source + "/parallel.ts"),
-    import(workerData.source + "/typescript/spec/model.ts"),
-    import(workerData.source + "/typescript/spec/prepare.ts"),
-    import(workerData.source + "/step-engine/engine.ts"),
-    import(workerData.source + "/values.ts"),
-    import(workerData.source + "/typescript/spec/compile.ts"),
-  ]).then(([parallel, model, prepare, engine, values, compile]) => ({
-    check: parallel.check,
-    compileModelToJsTla: model.compileModelToJsTla,
-    compileToJsTla: compile.compileToJsTla,
-    steps: prepare.SCRIPT_STEPS,
-    runtime: prepare.prepareRuntime(workerData.directory),
-    counts: engine.counts,
-    registers: engine.registers,
-    getRankedCount: values.getRankedCount,
-    getUnorderedString: values.getUnorderedString,
-  }));
-  parentPort.on("message", async (spec) => {
-    const loaded = await loading;
-    const counts = loaded.counts;
-    counts.entries.clear();
-    counts.fallbacks.clear();
-    counts.crossings.clear();
-    counts.pureCrossingSites.clear();
-    try {
-      const compiled = spec.isTest262Host
-        ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
-        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true });
-      const code = compiled.loadModule("ProgramCode");
-      const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
-      if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
-      const result = await loaded.check({
-        ...compiled,
-        preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
-        loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
-        workers: 1,
-        onPrint: () => {},
-      });
-      parentPort.postMessage({
-        id: spec.id,
-        status: result.status,
-        distinct: result.distinctStates,
-        generated: result.generatedStates,
-        message: result.failure?.message ?? result.violation?.message,
-        entries: [...counts.entries],
-        fallbacks: [...counts.fallbacks],
-        crossings: [...counts.crossings],
-        pureCrossingSites: [...counts.pureCrossingSites],
-        isHeapKept: loaded.registers.nativeHeap !== undefined,
-        rankedCount: loaded.getRankedCount(),
-        unorderedString: loaded.getUnorderedString(),
-      });
-    } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
-    }
-  });`,
-    {
-      eval: true,
-      env: {
-        ...Object.fromEntries(
-          Object.entries(process.env).filter((entry) => entry[0] !== "TLA_TS_STEP_ENGINE"),
-        ),
-        ...(mode === "default" ? {} : { TLA_TS_STEP_ENGINE: mode }),
-      },
-      workerData: {
-        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
-        directory: join(import.meta.dirname, "../../ecmascript"),
-      },
-      resourceLimits: { stackSizeMb: 256 },
-    },
-  );
-  worker.unref();
-  const pending: ((result: EngineResult) => void)[] = [];
-  worker.on("message", (result: EngineResult & { id: number }) => pending[result.id](result));
-  return {
-    worker,
-    check: (
-      source: string,
-      fileName: string,
-      change: [string, string] | undefined,
-      isTest262Host: boolean,
-    ) =>
-      new Promise<EngineResult>((resolve) => {
-        worker.postMessage({ id: pending.length, source, fileName, change, isTest262Host });
-        pending.push(resolve);
-      }),
-  };
-};
-
-const workers = new Map<Mode, ReturnType<typeof createWorker>>();
-afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
-
-const checkModel = (
-  source: string,
-  mode: Mode,
-  fileName = "spec.ts",
-  change?: [string, string],
-) => {
-  const found = workers.get(mode) ?? createWorker(mode);
-  workers.set(mode, found);
-  return found.check(source, fileName, change, false);
-};
-
-const checkTest262Script = (source: string, mode: Mode) => {
-  const found = workers.get(mode) ?? createWorker(mode);
-  workers.set(mode, found);
-  return found.check(`"use strict";\n${source}`, "spec.ts", undefined, true);
-};
+const harness = createStepEngineHarness();
+const checkModel = harness.checkModel;
+const checkTest262Script = harness.checkTest262Script;
 
 const getEntries = (result: EngineResult, hook: string) =>
   result.entries.find((entry) => entry[0] === hook)?.[1] ?? 0;
@@ -176,13 +48,6 @@ const getCallEntries = (result: EngineResult) =>
 
 const getNativeFallbacks = (result: EngineResult) =>
   result.fallbacks.filter((entry) => entry[0].startsWith("native: "));
-
-const getCounts = (result: EngineResult) => [
-  result.status,
-  result.distinct,
-  result.generated,
-  result.message,
-];
 
 describe("runs a model's calls of program code natively", () => {
   const getSource = (most: number) =>
@@ -819,6 +684,45 @@ describe("runs a script's typed array operations on the native heap", () => {
       if (numbers.length !== 8 || numbers.join() !== "255,2,0") throw new Error("order");
     `;
     await checkScript(source);
+  });
+});
+
+describe("converts a native index and argument list as the spec does", () => {
+  const getSource = (expected: string) => `
+    function count() {
+      return 1;
+    }
+    const empty = new ArrayBuffer(-0);
+    const view = new DataView(new ArrayBuffer(4), -0, -0);
+    const thrown = [undefined, null, 1].map((list) => {
+      try {
+        return String(Reflect.apply(count, null, list));
+      } catch (error) {
+        return error.constructor.name;
+      }
+    });
+    const seen = [Object.is(empty.byteLength, 0), Object.is(view.byteOffset, 0),
+      Object.is(view.byteLength, 0), ...thrown].join();
+    if (seen !== ${JSON.stringify(expected)}) throw new Error("seen " + seen);
+  `;
+
+  it("turns -0 into +0 and rejects a list that isn't an object", async () => {
+    const source = getSource("true,true,true,TypeError,TypeError,TypeError");
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("stops where the script expects -0 and calls with no list", async () => {
+    const source = getSource("false,false,false,1,1,TypeError");
+    expect(() => runInNewContext(source)).toThrow(
+      "seen true,true,true,TypeError,TypeError,TypeError",
+    );
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("error");
+    expect(native.message).toBe((await checkTest262Script(source, "off")).message);
   });
 });
 
@@ -1855,7 +1759,7 @@ export const step = (n: 0 | 1) => {
       const coverage = join(directory, `coverage-${length}`);
       writeFileSync(
         join(directory, "spec.js"),
-        `const text = "x".repeat(${length});
+        `const text = "x".repeat(${length}).normalize();
 let hash = 0;
 for (let index = 0; index < text.length; index++) hash = (hash + text.charCodeAt(index)) | 0;
 if (hash !== ${length * 120}) throw new Error("hash " + hash);
@@ -3126,7 +3030,7 @@ export const click = (n: 0 | 1) => {
 describe("replays a failure in JS.tla", () => {
   const source = `"use strict";
 function make() {
-  return setTimeout(function () {}, 5);
+  return setTimeout(function () {}, 2147483648);
 }
 var count = 0;
 /** @param {0 | 1} n */
@@ -4256,6 +4160,38 @@ export const add = (first: Box, second: Box) => first.value + second.value;
   });
 });
 
+describe("captures record fields in a type predicate's converter", () => {
+  const source = `export const check = (isOne: (value: 1 | 2) => value is 1) => {
+  if (!isOne(1) || isOne(2)) throw new Error("wrong predicate");
+  return 1;
+};
+`;
+
+  it("reads the converted keys and the current state natively", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(native.fallbacks.filter((entry) => entry[0].startsWith("native: Convert"))).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("falls back when the guard reads an older state", async () => {
+    const change: [string, string] = [
+      String.raw`va == NewArray(ka.s, [i \in DOMAIN keyOrder |-> Bool(IsOfType`,
+      String.raw`later == NewArray(ka.s, <<>>)
+      va == NewArray(later.s, [i \in DOMAIN keyOrder |-> Bool(ka.s.objs.size < later.s.objs.size /\ IsOfType`,
+    ];
+    const native = await checkModel(source, "on", "spec.ts", change);
+    const tla = await checkModel(source, "off", "spec.ts", change);
+    expect(tla.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(tla));
+    expect(getNativeFallbacks(native)).toContainEqual([
+      expect.stringMatching(/^native: Convert\d+@ProgramCode: a stale state$/),
+      1,
+    ]);
+  });
+});
+
 describe("reuses a conversion within one expansion", () => {
   const getSource = (most: number) =>
     `class Box {
@@ -4453,9 +4389,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 801, col 19 to line 801, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 826, col 19 to line 826, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 797, column 3 to line 800, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 822, column 3 to line 825, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
@@ -4600,65 +4536,6 @@ describe("transfers a long string's code units as a tuple", () => {
     );
     expect(getValueFingerprint(tuple)).toBe(getValueFingerprint(copy));
     expect(getValueHash(tuple)).toBe(getValueHash(copy));
-  });
-});
-
-describe("round-trips strings with lone surrogates, NUL and over 8,192 code units natively", () => {
-  const body = `let long = "y";
-for (let index = 0; index < 13; index++) long = long + long;
-const texts = ["", "\\u0000", "a\\u0000b", "\\uD800", "\\uDC00x", "\\u{1F600}", "\\uD83D", long + "z\\uDBFF"];
-const store: Record<string, string> = {};
-let previous = "";
-const describe = (text: string) => {
-  let total = 0;
-  for (let index = 0; index < text.length; index++) total += text.charCodeAt(index) * (index + 1);
-  return text.length + "/" + total;
-};
-const summarize = () => {
-  const read = Object.keys(store).map((key) => describe(key) + "=" + describe(store[key])).join(",");
-  const sorted = [...texts].sort().map(describe).join(",");
-  const order = texts.map((text) => (text < texts[3] ? "<" : text > texts[3] ? ">" : "=")).join("");
-  const methods = [
-    texts[5].codePointAt(0),
-    texts[5].charCodeAt(1),
-    texts[7].slice(-2).charCodeAt(1),
-    texts[2].indexOf("\\u0000"),
-    texts[4].startsWith("\\uDC00"),
-    \`\${texts[6]}\${texts[4]}\` === "\\u{1F600}".slice(0, 1) + "\\uDC00x",
-  ].join(" ");
-  return read + "|" + describe(previous) + "|" + sorted + "|" + order + "|" + methods;
-};
-`;
-  const getSource = (expected: string) =>
-    `${body}export const step = (n: 0 | 1) => {
-  if (Object.keys(store).length > 0 && summarize() !== ${JSON.stringify(expected)}) throw new Error("wrong: " + summarize());
-  for (let index = 0; index < texts.length; index++) store[\`\${texts[index]}\${index}\`] = texts[index] + texts[(index + 1) % texts.length];
-  previous = texts[3] + texts[7] + texts[1] + n;
-  previous = previous.slice(0, -1);
-  return texts[n].length;
-};
-`;
-  const node = spawnSync(
-    process.execPath,
-    ["--input-type=module-typescript", "-e", `${getSource("")}step(0);\nconsole.log(summarize());`],
-    { encoding: "utf8" },
-  ).stdout.trim();
-  const SUMMARY =
-    "1/48=1/0,2/98=4/586,4/591=4/221575,2/55398=3/168296,3/56716=4/449959,3/169180=3/335092,2/55465=8195/4524162350,8195/4523510045=8194/4523059320|8196/4524162289|0/0,1/0,3/391,8194/4523059320,1/55296,1/55357,2/169021,2/56560|<<<=>>><|128512 56832 56319 1 true true";
-
-  it("agrees with Node and JS.tla without falling back", async () => {
-    expect(node).toBe(SUMMARY);
-    const native = await checkModel(getSource(SUMMARY), "differential");
-    expect(native.status).toBe("success");
-    expect(native.fallbacks).toEqual([]);
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(SUMMARY), "off")));
-  });
-
-  it("stops where JS.tla stops on another result", async () => {
-    const native = await checkModel(getSource(`${SUMMARY}!`), "differential");
-    expect(native.message).toContain(`wrong: ${SUMMARY}`);
-    expect(native.fallbacks).toEqual([]);
-    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(`${SUMMARY}!`), "off")));
   });
 });
 

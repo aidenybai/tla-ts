@@ -223,6 +223,13 @@ export class TlaHeapBudgetError extends TlaError {
   }
 }
 
+export class TlaSequenceLimitError extends TlaError {
+  constructor(length: number, most: number) {
+    super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
+    this.name = "TlaSequenceLimitError";
+  }
+}
+
 export class TlaStoreLimitError extends TlaError {
   constructor(limit: number, states: number) {
     super(
@@ -365,9 +372,15 @@ export class TlaMissingCheckpointError extends TlaEvaluationError {
 
 export class TlaAliasFormatError extends TlaEvaluationError {}
 
+export const isTraceStateFailure = (error: unknown): error is TlaEvaluationError =>
+  error instanceof TlaEvaluationError && !(error instanceof TlaAliasFormatError);
+
 export const getTracePrintFailure = (error: unknown) => {
   // Deviation from TLC: it reports an overflow while it prints a trace as "TLC threw an unexpected exception" with a Java stack trace.
   if (isStackOverflow(error)) return STACK_OVERFLOW_MESSAGE;
+  if (error instanceof RangeError && error.message === "Invalid string length") {
+    return "tla-ts can't print the rest of the trace: the text of its next state passes V8's maximum string length of 2^29 - 24 characters";
+  }
   if (!(error instanceof TlaAliasFormatError)) throw error;
   return error.message;
 };

@@ -95,8 +95,8 @@ const withCheckerExitCode = (checker: LivenessChecker): LivenessChecker => ({
   storeState: checker.storeState,
   getStateCounts: checker.getStateCounts,
   findViolation: () => withErrorExitCode(() => checker.findViolation()),
-  getViolatedProperties: (path, cycleStart) =>
-    withErrorExitCode(() => checker.getViolatedProperties(path, cycleStart)),
+  getViolatedProperties: (path, cycleStart, onFailure) =>
+    withErrorExitCode(() => checker.getViolatedProperties(path, cycleStart, onFailure)),
 });
 
 export const withLivenessExitCode = (
