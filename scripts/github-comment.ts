@@ -44,8 +44,10 @@ const getSection = (heading: string, failures: Failure[]) =>
 
 const base = getFailures(process.argv[2]);
 const head = getFailures(process.argv[3]);
+const headStatus = process.argv[4];
 const failures = [...head.entries()];
-const isFinished = failures.every((entry) => entry[1].name !== undefined);
+const isFinished =
+  head.size === 0 ? headStatus === "0" : failures.every((entry) => entry[1].name !== undefined);
 const sections = [
   ...getSection(
     "New failures",
@@ -64,6 +66,8 @@ const sections = [
 ];
 const verdict =
   head.size === 0
-    ? "Everything passes on this pull request's head."
+    ? isFinished
+      ? "Everything passes on this pull request's head."
+      : `The check on this pull request's head stopped with exit status ${headStatus}. See the job log for details.`
     : `${head.size} check${head.size === 1 ? "" : "s"} fail${head.size === 1 ? "s" : ""} on this pull request's head.`;
 console.log(["<!-- tla-ts -->", "### tla-ts", verdict, ...sections].join("\n\n"));
