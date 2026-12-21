@@ -6,7 +6,7 @@ export type BugPoint = [x: number, y: number, z: number, nearest: number];
 
 const NEIGHBORS = 15;
 
-export const getBugPoints = (bugs: BugListing[]): BugPoint[] => {
+export const getBugPoints = (bugs: Pick<BugListing, "title" | "summary">[]): BugPoint[] => {
   const frequencies = new Map<string, number>();
   const documents = bugs.map((bug) => {
     const counts = new Map<string, number>();

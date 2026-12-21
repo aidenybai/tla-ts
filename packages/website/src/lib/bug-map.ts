@@ -1,6 +1,6 @@
-import { bugPoints, listings } from "virtual:bugs";
+import { bugPoints, previews } from "virtual:bug-map";
 import { clamp } from "./sandbox-figure";
-import type { BugListing } from "./site-data";
+import type { BugPreview } from "./site-data";
 
 export interface Rotation {
   yaw: number;
@@ -8,7 +8,7 @@ export interface Rotation {
 }
 
 export interface BugMarker {
-  bug: BugListing;
+  bug: BugPreview;
   left: number;
   top: number;
   depth: number;
@@ -16,16 +16,30 @@ export interface BugMarker {
 
 const RADIUS = Math.max(...bugPoints.map((point) => Math.hypot(point[0], point[1], point[2])));
 const ROLL = Math.PI / 6;
-const positions = bugPoints.map((point, index) => {
+const positions = bugPoints.map((point) => {
   const horizontal = (point[2] * Math.cos(ROLL) - point[1] * Math.sin(ROLL)) / RADIUS;
   const vertical = (point[1] * Math.cos(ROLL) + point[2] * Math.sin(ROLL)) / RADIUS;
   return {
-    bug: listings[index],
     horizontal,
     vertical,
     depth: -point[0] / RADIUS,
   };
 });
+
+export const createBugScene = (matches: BugPreview[] = previews) => {
+  const slugs = new Set(matches.map((bug) => bug.slug));
+  const points = previews.map((bug) => ({ bug, left: 0, top: 0, depth: 0 }));
+  const shown = points.filter((point) => slugs.has(point.bug.slug));
+  const markers = new Map(shown.map((point) => [point.bug, point]));
+  const edges: [BugMarker, BugMarker][] = [];
+  for (let index = 0; index < bugPoints.length; index++) {
+    const nearest = bugPoints[index][3];
+    if (nearest < index && bugPoints[nearest][3] === index) continue;
+    if (markers.has(points[index].bug) && markers.has(points[nearest].bug))
+      edges.push([points[index], points[nearest]]);
+  }
+  return { points, shown, markers, edges };
+};
 
 const projectBugs = (scene: Scene, width: number, height: number) => {
   const view = scene.rotation;
@@ -35,7 +49,9 @@ const projectBugs = (scene: Scene, width: number, height: number) => {
   const level = Math.cos(view.pitch);
   let span = 0.8;
   let rise = 0.56;
-  const points = positions.map((position) => {
+  const points = scene.plot.points;
+  for (let index = 0; index < positions.length; index++) {
+    const position = positions[index];
     const distance = position.depth * cosine - position.horizontal * sine;
     const depth = position.vertical * tilt + distance * level;
     const perspective = 1 / (1 - depth * 0.38);
@@ -43,10 +59,13 @@ const projectBugs = (scene: Scene, width: number, height: number) => {
     const top = (position.vertical * level - distance * tilt) * perspective;
     span = Math.max(span, Math.abs(left));
     rise = Math.max(rise, Math.abs(top));
-    return { bug: position.bug, left, top, depth };
-  });
+    const point = points[index];
+    point.left = left;
+    point.top = top;
+    point.depth = depth;
+  }
   const scale = Math.min((width / 2 - 22) / span, (height / 2 - 46) / rise);
-  const focus = points.find((point) => point.bug === scene.selected);
+  const focus = scene.selected && scene.plot.markers.get(scene.selected);
   const shift = Math.max(0, scene.zoom - 1) * scale;
   const centerX = width / 2 - (focus?.left ?? 0) * shift;
   const centerY = height / 2 - (focus?.top ?? 0) * shift;
@@ -54,7 +73,6 @@ const projectBugs = (scene: Scene, width: number, height: number) => {
     point.left = centerX + point.left * scale * scene.zoom;
     point.top = centerY + point.top * scale * scene.zoom;
   }
-  return points;
 };
 
 const drawMarker = (context: CanvasRenderingContext2D, point: BugMarker, size: number) => {
@@ -65,10 +83,10 @@ interface Scene {
   canvas: HTMLCanvasElement;
   rotation: Rotation;
   zoom: number;
-  matches: Set<BugListing>;
-  selected: BugListing | undefined;
-  hovered: BugListing | undefined;
-  labels: Map<BugListing, HTMLButtonElement>;
+  plot: ReturnType<typeof createBugScene>;
+  selected: BugPreview | undefined;
+  hovered: BugPreview | undefined;
+  labels: Map<BugPreview, HTMLButtonElement>;
 }
 
 export const drawBugMap = (scene: Scene): BugMarker[] => {
@@ -86,18 +104,13 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
   const ink = style.getPropertyValue("--foreground");
   const accent = style.getPropertyValue("--destructive");
   const paper = style.getPropertyValue("--card");
-  const points = projectBugs(scene, width, height);
-  const shown = points.filter((point) => scene.matches.has(point.bug));
+  projectBugs(scene, width, height);
+  const shown = scene.plot.shown;
   const active = scene.selected ?? scene.hovered;
-  const focus = points.find((point) => point.bug === active);
+  const focus = active && scene.plot.markers.get(active);
   context.strokeStyle = ink;
   context.lineWidth = 1;
-  for (let index = 0; index < points.length; index++) {
-    const point = points[index];
-    const nearest = bugPoints[index][3];
-    const other = points[nearest];
-    if (!scene.matches.has(point.bug) || !scene.matches.has(other.bug)) continue;
-    if (nearest < index && bugPoints[nearest][3] === index) continue;
+  for (const [point, other] of scene.plot.edges) {
     const length = Math.hypot(point.left - other.left, point.top - other.top);
     context.globalAlpha = (active ? 0.055 : 0.19) / (1 + length / 80);
     context.beginPath();
@@ -122,7 +135,8 @@ export const drawBugMap = (scene: Scene): BugMarker[] => {
 
   const placed: { left: number; top: number }[] = [];
   for (const [bug, label] of scene.labels) {
-    const point = points[listings.indexOf(bug)];
+    const point = scene.plot.markers.get(bug);
+    if (!point) continue;
     const inset = scene.selected ? 96 : 70;
     const left = clamp(point.left + (point.left - width / 2) * 0.28, inset, width - inset);
     const top = point.top < height / 2 ? 22 : height - 22;
