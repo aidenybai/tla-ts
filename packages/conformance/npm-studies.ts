@@ -271226,6 +271226,464 @@ const STUDIES_58: NpmStudy[] = [
   },
 ];
 
+const STUDIES_59: NpmStudy[] = [
+  {
+    name: "ant-design-vue",
+    bundle: "browser",
+    version: "4.2.6",
+    slug: "ant-design-vue-dutch-invert-selection",
+    file: "components/locale/nl_NL.ts",
+    line: 29,
+    project: "Ant Design Vue",
+    title: "The Dutch table menu described inverting a selection as reversing row order",
+    summary:
+      'Reading `nl.Table.selectInvert` from `ant-design-vue/lib/locale/nl_NL` returned `"Keer volgorde om"` (reverse order). The command should say `"Keer selectie om"` (invert selection).',
+    example:
+      "Select the first of four rows. The [Dutch menu label](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/components/locale/nl_NL.ts#L28-L31) suggests the last row will move to the top. The [table command](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/components/table/hooks/useSelection.tsx#L271-L300) leaves the order intact. It clears the first checkbox and checks the other three, as the [row selection test](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/components/table/__tests__/Table.rowSelection.test.js#L239-L262) illustrates. Dutch distinguishes [volgorde for order](https://github.com/GNOME/gimp/blob/087270b31bef2743754fe1ec6b1390bbe09e8f5e/po/nl.po#L26214-L26215) from [selectie for selection](https://github.com/GNOME/gimp/blob/087270b31bef2743754fe1ec6b1390bbe09e8f5e/po/nl.po#L15310-L15313).",
+    cause:
+      "Both [Dutch locales](https://github.com/vueComponent/ant-design-vue/blob/4a37016f4e3f829838b2e2b3cd128af220d67be8/site/src/vueDocs/i18n.en-US.md#L84-L85) use `volgorde` for the selection command. The patch changes that noun to `selectie` in both table menus. The adjacent command for clearing the selection already uses this noun.",
+    action: "invertSelection()",
+    observation: "result",
+    actual: "Keer volgorde om",
+    expected: "Keer selectie om",
+    invariant: "selectionLabel",
+    property:
+      "`invertSelection` reads the Dutch table label for toggling the selected rows. `clearSelection` reads the label for clearing them. `selectionLabel` checks each result against the wording for that action.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <invertSelection>\n/\\ tested = TRUE\n/\\ result = "Keer volgorde om"\n/\\ expected = "Keer selectie om"',
+    states: 3,
+    model:
+      'import nl from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const invertSelection = () => {\n  tested = true;\n  result = nl.Table.selectInvert;\n  expected = "Keer selectie om";\n};\n\nexport const clearSelection = () => {\n  tested = true;\n  result = nl.Table.selectNone;\n  expected = "Maak selectie leeg";\n};\n\nexport const selectionLabel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/components/locale/nl_BE.ts b/components/locale/nl_BE.ts\nindex 0172a9a..af2bd5b 100644\n--- a/components/locale/nl_BE.ts\n+++ b/components/locale/nl_BE.ts\n@@ -26,7 +26,7 @@ const localeValues: Locale = {\n     filterReset: 'Reset',\n     filterTitle: 'Filteren',\n     selectAll: 'Selecteer huidige pagina',\n-    selectInvert: 'Keer volgorde om',\n+    selectInvert: 'Keer selectie om',\n     selectNone: 'Maak selectie leeg',\n     selectionAll: 'Selecteer alle data',\n     sortTitle: 'Sorteren',\ndiff --git a/components/locale/nl_NL.ts b/components/locale/nl_NL.ts\nindex 64d261b..909ca45 100644\n--- a/components/locale/nl_NL.ts\n+++ b/components/locale/nl_NL.ts\n@@ -26,7 +26,7 @@ const localeValues: Locale = {\n     filterReset: 'Reset',\n     filterTitle: 'Filteren',\n     selectAll: 'Selecteer huidige pagina',\n-    selectInvert: 'Keer volgorde om',\n+    selectInvert: 'Keer selectie om',\n     selectNone: 'Maak selectie leeg',\n     selectionAll: 'Selecteer alle data',\n     sortTitle: 'Sorteren',\n",
+  },
+  {
+    name: "@patrady/chord-js",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.3.0",
+    slug: "chord-js-high-c-major-lost-tonic",
+    file: "src/keySignatures/baseKeySignature.ts",
+    line: 48,
+    project: "Chord JS",
+    title: "Chord JS lost the tonic two octaves above middle C",
+    summary:
+      '`new KeySignatureOfC().getDegree(Chord.for("C6 E6 G6"))` returned `undefined`. The C major chord is still the `"tonic"` in C major.',
+    example:
+      "A pianist plays the same C major triad in successive octaves. The [degree tests](https://github.com/patrady/chord-js/blob/614cf9308403aad5c048a577e94ef43c009ca35e/src/__tests__/keySignature.test.ts#L37-L46) identify both C4 and C5 triads as the tonic. At C6, Chord JS still recognizes C major but loses its scale degree.",
+    cause:
+      "`getDegree` compares the interval from the key root to a fixed list of semitone counts. It recognizes 0 and 12 as tonic but misses 24. The patch reduces the distance modulo 12, including for roots below the key root.",
+    action: "highTriad()",
+    observation: "result",
+    actual: "undefined",
+    expected: "tonic",
+    invariant: "keepsTonic",
+    property:
+      '`highTriad` and `lowerTriad` find the degree of C major with roots C6 and C5. `keepsTonic` requires both calls to return `"tonic"`.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <highTriad>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "tonic"',
+    states: 2,
+    model:
+      'import { Chord, KeySignatureOfC } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const highTriad = () => {\n  tested = true;\n  result = String(new KeySignatureOfC().getDegree(Chord.for("C6 E6 G6")));\n  expected = "tonic";\n};\n\nexport const lowerTriad = () => {\n  tested = true;\n  result = String(new KeySignatureOfC().getDegree(Chord.for("C5 E5 G5")));\n  expected = "tonic";\n};\n\nexport const keepsTonic = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/keySignatures/baseKeySignature.ts b/src/keySignatures/baseKeySignature.ts\nindex 08577e1..087eba1 100644\n--- a/src/keySignatures/baseKeySignature.ts\n+++ b/src/keySignatures/baseKeySignature.ts\n@@ -45,9 +45,8 @@ export abstract class BaseKeySignature {\n \n     const semitones = Interval.between(this.root(), chord.root()).getSemitones();\n \n-    switch (semitones) {\n+    switch (((semitones % 12) + 12) % 12) {\n       case Interval.isNone():\n-      case Interval.octave():\n         return 'tonic';\n       case Interval.major2nd():\n         return 'supertonic';\n",
+  },
+  {
+    name: "dhtmlx-gantt",
+    version: "10.1.2",
+    slug: "dhtmlx-gantt-finnish-june-july-labels",
+    file: "src/locale/locale_fi.ts",
+    line: 5,
+    project: "DHTMLX Gantt",
+    title: "The Finnish date picker showed an HTML entity in the names of June and July",
+    summary:
+      '`gantt.i18n.getLocale("fi").date.month_full[5]` returned `"Kes&auml;kuu"` instead of `"Kesäkuu"`.',
+    example:
+      "Choose [Finnish in the localization example](https://github.com/DHTMLX/gantt/blob/3bbbd27fa14b614fe026d2b23120da40a3f61021/samples/01_initialization/12_localization.html#L30-L57) and open the date picker for June. The [locale API](https://github.com/DHTMLX/gantt/blob/3bbbd27fa14b614fe026d2b23120da40a3f61021/src/types/gantt_types.ts#L2540-L2544) supplies [twelve full month names](https://github.com/DHTMLX/gantt/blob/3bbbd27fa14b614fe026d2b23120da40a3f61021/src/types/gantt_types.ts#L2263-L2271). The [date picker title](https://github.com/DHTMLX/gantt/blob/3bbbd27fa14b614fe026d2b23120da40a3f61021/src/core/ui/controls/datepicker.ts#L819-L832) uses each name as plain text. The June button reads `Kes&auml;kuu` and the July button reads `Hein&auml;kuu`. The [Finnish month names in Unicode CLDR](https://github.com/unicode-org/cldr/blob/acd6d88ae493633240e19a87a721076a8a75c310/common/main/fi.xml#L2317-L2329) both contain the letter ä.",
+    cause:
+      "The Finnish dictionary represents ä with the six characters `&auml;` in two full month names. The date picker copies these characters into `textContent`. The patch uses the letter ä in both names.",
+    action: "june()",
+    observation: "result",
+    actual: "75,101,115,38,97,117,109,108,59,107,117,117",
+    expected: "75,101,115,228,107,117,117",
+    invariant: "finnishMonthName",
+    property:
+      "The model reads the [Finnish dictionary](https://github.com/DHTMLX/gantt/blob/3bbbd27fa14b614fe026d2b23120da40a3f61021/src/locale/index.ts#L68-L77) returned by [gantt.i18n.getLocale](https://github.com/DHTMLX/gantt/blob/3bbbd27fa14b614fe026d2b23120da40a3f61021/src/factory/make_instance_common.ts#L187-L194). Actions `june`, `july` and `august` read Finnish month names at indices 5, 6 and 7. `finnishMonthName` requires `Kesäkuu`, `Heinäkuu` and `Elokuu`, respectively. The model stores each complete label as UTF-16 code units. August checks an unchanged label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <june>\n/\\ tested = TRUE\n/\\ result = "75,101,115,38,97,117,109,108,59,107,117,117"\n/\\ expected = "75,101,115,228,107,117,117"',
+    states: 4,
+    model:
+      'import fi from "./package/src/locale/locale_fi.ts";\n\nfunction codes(text: string) {\n  let units = "";\n  for (let index = 0; index < text.length; index++) {\n    if (index > 0) units += ",";\n    units += String(text.charCodeAt(index));\n  }\n  return units;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const june = () => {\n  tested = true;\n  result = codes(fi.date.month_full[5]);\n  expected = codes("Kesäkuu");\n};\n\nexport const july = () => {\n  tested = true;\n  result = codes(fi.date.month_full[6]);\n  expected = codes("Heinäkuu");\n};\n\nexport const august = () => {\n  tested = true;\n  result = codes(fi.date.month_full[7]);\n  expected = codes("Elokuu");\n};\n\nexport const finnishMonthName = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/locale/locale_fi.ts b/src/locale/locale_fi.ts\nindex b590f79..2831195 100644\n--- a/src/locale/locale_fi.ts\n+++ b/src/locale/locale_fi.ts\n@@ -2,7 +2,7 @@ import type { IGanttLocale } from "../types.d.ts";\n \n const locale: IGanttLocale = {\n \tdate: {\n-\t\tmonth_full: ["Tammikuu", "Helmikuu", "Maaliskuu", "Huhtikuu", "Toukokuu", "Kes&auml;kuu", "Hein&auml;kuu", "Elokuu", "Syyskuu", "Lokakuu", "Marraskuu", "Joulukuu"],\n+\t\tmonth_full: ["Tammikuu", "Helmikuu", "Maaliskuu", "Huhtikuu", "Toukokuu", "Kesäkuu", "Heinäkuu", "Elokuu", "Syyskuu", "Lokakuu", "Marraskuu", "Joulukuu"],\n \t\tmonth_short: ["Tam", "Hel", "Maa", "Huh", "Tou", "Kes", "Hei", "Elo", "Syy", "Lok", "Mar", "Jou"],\n \t\tday_full: ["Sunnuntai", "Maanantai", "Tiistai", "Keskiviikko", "Torstai", "Perjantai", "Lauantai"],\n \t\tday_short: ["Su", "Ma", "Ti", "Ke", "To", "Pe", "La"]\n',
+  },
+  {
+    name: "js-chess-engine",
+    bundle: "browser",
+    version: "2.4.6",
+    slug: "js-chess-engine-history-after-resuming",
+    file: "src/index.ts",
+    line: 149,
+    project: "js-chess-engine",
+    title: "Move history omitted Black's reply in a resumed game",
+    summary:
+      'When Black resumed after 1. e4 and played `game.move("e7", "e5")`, `game.getHistory()` returned `[]` instead of one entry with `move: { E7: "E5" }`.',
+    example:
+      "Load the [documented starting position for Black](https://github.com/josefjadrny/js-chess-engine/blob/25c8a1f077b81999faa78d504c74ec42639903b1/README.md#L89-L100) and play 1... e5. The [history API](https://github.com/josefjadrny/js-chess-engine/blob/25c8a1f077b81999faa78d504c74ec42639903b1/README.md#L262-L274) promises every played move with its resulting board. A scoresheet built from history loses Black's reply.",
+    cause:
+      "The constructor converts each input to a board object. The string test in `getHistory` therefore always fails. Replay starts with White to move on the standard board and skips Black's move. The patch saves a copy of the resulting board with each move. Reading the history now uses those positions directly. This uses more memory because the game keeps a board for each move.",
+    action: "blackReply()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "oneMoveInHistory",
+    property:
+      "`blackReply` resumes after 1. e4 and plays 1... e5. `whiteOpening` starts a new game and plays 1. e4. `oneMoveInHistory` requires exactly one entry in either case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <blackReply>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 3,
+    model:
+      'import { Game } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const blackReply = () => {\n  if (tested) return;\n  const game = new Game("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");\n  game.move("e7", "e5");\n  tested = true;\n  result = String(game.getHistory().length);\n  expected = "1";\n};\n\nexport const whiteOpening = () => {\n  if (tested) return;\n  const game = new Game();\n  game.move("e2", "e4");\n  tested = true;\n  result = String(game.getHistory().length);\n  expected = "1";\n};\n\nexport const oneMoveInHistory = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/index.ts b/src/index.ts\nindex 3ddd399..0ba10d4 100644\n--- a/src/index.ts\n+++ b/src/index.ts\n@@ -38,7 +38,7 @@ export * from './types';\n  */\n export class Game {\n     private board: InternalBoard;\n-    private history: HistoryEntry[] = [];\n+    private history: { move: HistoryEntry; board: InternalBoard }[] = [];\n     private aiEngine: AIEngine;\n \n     /**\n@@ -86,10 +86,10 @@ export class Game {\n \n         // Record move in history\n         const historyEntry: HistoryEntry = { [fromNorm]: toNorm };\n-        this.history.push(historyEntry);\n \n         // Apply the move\n         applyMoveComplete(this.board, move);\n+        this.history.push({ move: historyEntry, board: copyBoard(this.board) });\n \n         return boardToConfig(this.board);\n     }\n@@ -143,31 +143,7 @@ export class Game {\n      * @returns Array of history entries with board state after each move\n      */\n     getHistory(): Array<BoardConfig & { move: HistoryEntry }> {\n-        const result: Array<BoardConfig & { move: HistoryEntry }> = [];\n-\n-        // Replay all moves from the beginning\n-        const startingBoard = typeof this.board === 'string'\n-            ? parseFEN(this.board)\n-            : createStartingBoard();\n-\n-        const tempBoard = copyBoard(startingBoard);\n-\n-        for (const move of this.history) {\n-            const [from, to] = Object.entries(move)[0];\n-            const fromIndex = squareToIndex(from);\n-            const toIndex = squareToIndex(to);\n-\n-            const legalMoves = generateLegalMoves(tempBoard);\n-            const matchingMove = legalMoves.find(m => m.from === fromIndex && m.to === toIndex);\n-\n-            if (matchingMove) {\n-                applyMoveComplete(tempBoard, matchingMove);\n-                const config = boardToConfig(tempBoard);\n-                result.push({ ...config, move });\n-            }\n-        }\n-\n-        return result;\n+        return this.history.map(({ move, board }) => ({ ...boardToConfig(board), move: { ...move } }));\n     }\n \n     /**\n@@ -242,10 +218,10 @@ export class Game {\n         const fromSquare = indexToSquare(bestMove.from);\n         const toSquare = indexToSquare(bestMove.to);\n         const historyEntry: HistoryEntry = { [fromSquare]: toSquare };\n-        this.history.push(historyEntry);\n \n         // Apply the move\n         applyMoveComplete(this.board, bestMove);\n+        this.history.push({ move: historyEntry, board: copyBoard(this.board) });\n \n         return historyEntry;\n     }\n@@ -348,8 +324,8 @@ export class Game {\n         }\n \n         // Record move in history and apply it\n-        this.history.push(historyEntry);\n         applyMoveComplete(this.board, bestMove);\n+        this.history.push({ move: historyEntry, board: copyBoard(this.board) });\n \n         const cfg = boardToConfig(this.board);\n         this.updateConfigStatusFromBoard(this.board, cfg);\n",
+  },
+  {
+    name: "layercake",
+    dependencies: ["d3-array@3.2.5"],
+    bundle: "browser",
+    version: "11.0.0",
+    slug: "layercake-histogram-column-zero",
+    file: "src/lib/lib/bin.js",
+    line: 62,
+    project: "Layer Cake",
+    title: "A histogram dropped every row when the values were in column zero",
+    summary:
+      "`bin([[25, 1], [75, 2]], 0, { domain: [0, 100], thresholds: [50] }).map(b => b.length)` returned `[0, 0]`. Each bin should contain one row, giving `[1, 1]`.",
+    example:
+      'A dashboard groups projects by completion percentage. Each row holds the percentage followed by the project ID. The [public histogram helper](https://github.com/mhkeller/layercake/blob/b366de8ebcdf44a36a1d2a0a8ab437ed812fd00c/src/lib/index.js#L38-L45) accepts [a numeric key to select a column](https://github.com/mhkeller/layercake/blob/b366de8ebcdf44a36a1d2a0a8ab437ed812fd00c/src/lib/lib/bin.js#L43-L49). With a cutoff at 50%, project 1 belongs in the lower bar and project 2 in the upper bar. Both bars are empty when the chart reads column `0`. Using the string key `"0"` counts both projects.',
+    cause:
+      "Layer Cake decides whether to select a column by testing the key's truth value. Zero selects the default identity function, so D3 compares each entire row with the numeric limits. Neither row falls within the domain. The patch uses the default only for an omitted, undefined or null key.",
+    action: "numericColumn()",
+    observation: "result",
+    actual: "0,0",
+    expected: "1,1",
+    invariant: "oneProjectPerBar",
+    property:
+      "`numericColumn` and `stringColumn` select the first column by number and by name. Each action records the two bin counts. `oneProjectPerBar` requires the counts to be 1 and 1 in that order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <numericColumn>\n/\\ tested = TRUE\n/\\ result = "0,0"\n/\\ expected = "1,1"',
+    states: 2,
+    model:
+      'import bin from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const numericColumn = () => {\n  tested = true;\n  result = bin([[25, 1], [75, 2]], 0, { domain: [0, 100], thresholds: [50] }).map(b => b.length).join(",");\n  expected = "1,1";\n};\n\nexport const stringColumn = () => {\n  tested = true;\n  result = bin([[25, 1], [75, 2]], "0", { domain: [0, 100], thresholds: [50] }).map(b => b.length).join(",");\n  expected = "1,1";\n};\n\nexport const oneProjectPerBar = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lib/lib/bin.js b/src/lib/lib/bin.js\nindex 8e2c2d3..c751c14 100644\n--- a/src/lib/lib/bin.js\n+++ b/src/lib/lib/bin.js\n@@ -59,7 +59,7 @@ export default function bin(data, value, { domain, thresholds } = {}) {\n \t/** @type {any} */\n \tlet hist = d3Bin();\n \n-\tif (value) {\n+\tif (value != null) {\n \t\t/** @type {(d: T) => number} */\n \t\tconst acc =\n \t\t\ttypeof value === 'function'\n",
+  },
+  {
+    name: "@leafer/math",
+    dependencies: ["@leafer/data@2.3.5"],
+    bundle: "browser",
+    version: "2.3.5",
+    slug: "leafer-matrix-zero-vertical-scale",
+    file: "packages/math/src/Matrix.ts",
+    line: 63,
+    project: "@leafer/math",
+    title: "Leafer reported a vertical scale of two after flattening a shape",
+    summary:
+      "After `const m = new Matrix()` and `m.withScale()`, `m.scaleWith(2, 0).scaleY` returned `2`. The matrix scaled the height to zero.",
+    example:
+      "Flatten a rectangle to a horizontal line while doubling its width. The [Matrix interface](https://github.com/leaferjs/leafer/blob/e000918f907c43ca46749209f8939f160cc54851/packages/interface/src/math/IMath.ts#L213-L225) specifies that `scaleWith` updates both stored scale factors. The [scaling operation](https://github.com/leaferjs/leafer/blob/e000918f907c43ca46749209f8939f160cc54851/packages/math/src/MatrixHelper.ts#L56-L61) applies zero to the vertical axis. An inspector reading `scaleY` would show 200% height for a line.",
+    cause:
+      "The matrix uses the horizontal factor as a default only when the vertical factor is missing. The stored value uses `y || x`, which replaces zero too. The patch uses `y ?? x` to preserve an explicit zero.",
+    action: "flatten()",
+    observation: "result",
+    actual: 2,
+    expected: 0,
+    invariant: "verticalScaleMatches",
+    property:
+      "`flatten` passes a vertical factor of zero. `doubleBoth` leaves it out. Both start with an identity matrix and initialize its scale fields. `verticalScaleMatches` checks for 0 and 2 respectively.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <flatten>\n/\\ tested = TRUE\n/\\ result = 2\n/\\ expected = 0",
+    states: 3,
+    model:
+      'import { Matrix } from "./module.js";\n\nlet tested = false;\nlet result = 0;\nlet expected = 0;\n\nexport const flatten = () => {\n  const m = new Matrix();\n  m.withScale();\n  tested = true;\n  result = m.scaleWith(2, 0).scaleY;\n  expected = 0;\n};\n\nexport const doubleBoth = () => {\n  const m = new Matrix();\n  m.withScale();\n  tested = true;\n  result = m.scaleWith(2).scaleY;\n  expected = 2;\n};\n\nexport const verticalScaleMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/math/src/Matrix.ts b/packages/math/src/Matrix.ts\nindex a0e3319..9e51cbe 100644\n--- a/packages/math/src/Matrix.ts\n+++ b/packages/math/src/Matrix.ts\n@@ -60,7 +60,7 @@ export class Matrix implements IMatrix {\n     public scaleWith(x: number, y?: number): IMatrix {\n         M.scale(this, x, y)\n         this.scaleX *= x\n-        this.scaleY *= y || x\n+        this.scaleY *= y ?? x\n         return this\n     }\n \n",
+  },
+  {
+    name: "markdown-calc",
+    bundle: "browser",
+    entry: "packages/core/src/index.ts",
+    version: "0.1.0",
+    slug: "markdown-calc-negated-comparison-stayed-logical",
+    file: "packages/core/src/calc.ts",
+    line: 727,
+    project: "markdown-calc",
+    title: "Negating a comparison wrote TRUE in a numeric cell",
+    summary:
+      "With 3 in A2, `processMarkdown` wrote `TRUE` in B2 for `B2 = -(A2>0)`. The penalty should be `-1`.",
+    example:
+      "A teacher deducts one point for any late submission. A2 holds the number of days late. The [rules for logical values](https://github.com/markdown-calc/markdown-calc/blob/21163eecd175d6af38057dbbb24b86f32cd3c050/SPEC.md#L454-L458) assign 1 to a true comparison and require arithmetic to give a number. The [negation operator](https://github.com/markdown-calc/markdown-calc/blob/21163eecd175d6af38057dbbb24b86f32cd3c050/SPEC.md#L432-L434) should turn that 1 into -1. Subtracting the same comparison from zero writes the correct penalty.",
+    cause:
+      "The numeric conversion keeps the flag that tells the writer to display a logical value. Unary minus copies the flag when it changes 1 to -1. The writer treats that nonzero value as true. The patch converts logical operands to ordinary numbers during arithmetic, so direct comparisons still display as logical values.",
+    action: "negateComparison()",
+    observation: "result",
+    actual: "TRUE",
+    expected: "-1",
+    invariant: "penaltyIsNumeric",
+    property:
+      "`negateComparison` and `subtractComparison` run `processMarkdown` on a table with a submission three days late. Each action reads B2 from the returned Markdown. `penaltyIsNumeric` requires the text `-1` for both formulas.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <negateComparison>\n/\\ tested = TRUE\n/\\ result = "TRUE"\n/\\ expected = "-1"',
+    states: 2,
+    model:
+      'import { processMarkdown } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const negateComparison = () => {\n  tested = true;\n  result = processMarkdown("| Late | Penalty |\\n|---|---|\\n| 3 | |\\n<!-- calc: B2 = -(A2>0) -->").output.split("\\n")[2].split("|")[2].trim();\n  expected = "-1";\n};\n\nexport const subtractComparison = () => {\n  tested = true;\n  result = processMarkdown("| Late | Penalty |\\n|---|---|\\n| 3 | |\\n<!-- calc: B2 = 0-(A2>0) -->").output.split("\\n")[2].split("|")[2].trim();\n  expected = "-1";\n};\n\nexport const penaltyIsNumeric = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/calc.ts b/packages/core/src/calc.ts\nindex 75d4438..6123d72 100644\n--- a/packages/core/src/calc.ts\n+++ b/packages/core/src/calc.ts\n@@ -724,7 +724,7 @@ export function prepareTable(\n   };\n \n   const toNum = (v: Val): Extract<Val, { k: 'num' }> | ErrCode => {\n-    if (v.k === 'num') return v;\n+    if (v.k === 'num') return v.logical ? { k: 'num', v: v.v, dec: v.dec } : v;\n     if (v.k === 'empty') return { k: 'num', v: 0, dec: 0 };\n     if (v.k === 'err') return v.code;\n     return '#VALUE!';\n",
+  },
+  {
+    name: "musictheoryjs",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "3.2.3",
+    slug: "musictheoryjs-roman-six-nine-lost-secondary",
+    file: "src/key/roman.ts",
+    line: 268,
+    project: "MusicTheoryJS",
+    title: "MusicTheoryJS could not read its own ii6/9/V chord symbol",
+    summary:
+      '`formatRomanNumeral(parseRomanNumeral("ii69/V"))` produced `"ii6/9/V"`. Reading it back with `tryParseRomanNumeral("ii6/9/V")` returned `null`.',
+    example:
+      "A chart editor saves a minor six-nine chord on the second degree of the dominant key. MusicTheoryJS [promises to read its canonical spelling back](https://github.com/Zachacious/MusicTheoryJS/blob/e90debb07c3150444631d07cc735b08ca535d829/src/key/roman.ts#L2-L13). Its [tests for chord suffixes](https://github.com/Zachacious/MusicTheoryJS/blob/e90debb07c3150444631d07cc735b08ca535d829/src/key/roman.test.ts#L26-L40) cover `ii6/9`, and [the secondary function tests](https://github.com/Zachacious/MusicTheoryJS/blob/e90debb07c3150444631d07cc735b08ca535d829/src/key/roman.test.ts#L61-L68) cover `/V`. Putting them together loses the chord on reload. The [release notes](https://github.com/Zachacious/MusicTheoryJS/pull/48) describe support for both features.",
+    cause:
+      "After trying the whole symbol, `parseOne` splits at the first slash. It tries to read `9/V` as the target. The patch skips slashes followed by a digit, keeping `6/9` together and leaving `V` as the target.",
+    action: "readSavedChord()",
+    observation: "result",
+    actual: "null",
+    expected: "ii6/9/V",
+    invariant: "keepsChordSymbol",
+    property:
+      "`readSavedChord` parses `ii69/V`, formats it and reads the canonical spelling. `readAlias` reads the original spelling directly. `keepsChordSymbol` requires both readings to have the symbol `ii6/9/V`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readSavedChord>\n/\\ tested = TRUE\n/\\ result = "null"\n/\\ expected = "ii6/9/V"',
+    states: 3,
+    model:
+      'import { parseRomanNumeral, formatRomanNumeral, tryParseRomanNumeral } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readSavedChord = () => {\n  tested = true;\n  result = String(tryParseRomanNumeral(formatRomanNumeral(parseRomanNumeral("ii69/V")))?.symbol ?? null);\n  expected = "ii6/9/V";\n};\n\nexport const readAlias = () => {\n  tested = true;\n  result = String(tryParseRomanNumeral("ii69/V")?.symbol ?? null);\n  expected = "ii6/9/V";\n};\n\nexport const keepsChordSymbol = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/key/roman.ts b/src/key/roman.ts\nindex e3bc53c..e1fc437 100644\n--- a/src/key/roman.ts\n+++ b/src/key/roman.ts\n@@ -265,7 +265,8 @@ function parseOne(input: string, context: string): RomanNumeral {\n   // only then treat "/" as a secondary function ("V7/V").\n   const whole = tryParseHead(input, null);\n   if (whole !== null) return whole;\n-  const slash = input.indexOf("/");\n+  // A slash before a digit belongs to the quality, as in ii6/9/V.\n+  const slash = input.search(/\\/(?!\\d)/);\n   if (slash !== -1) {\n     const secondary = parseOne(input.slice(slash + 1), context);\n     const head = tryParseHead(input.slice(0, slash), secondary);\n',
+  },
+  {
+    name: "pts",
+    bundle: "browser",
+    version: "1.0.3",
+    slug: "pts-enclosing-triangle",
+    file: "src/Op.ts",
+    line: 957,
+    project: "Pts",
+    title: "Pts drew the enclosing triangle inside the circle",
+    summary:
+      "`Circle.toTriangle(Circle.fromCenter([20, 20], 10), false)[1][1]` returned `25`. The triangle's base should reach `30`, the bottom of the circle.",
+    example:
+      "You need a triangular frame around a round badge. The [within option](https://github.com/williamngan/pts/blob/6f666fa8be304e0b730f1ef518c7235c0486682f/src/Op.ts#L940-L945) promises that `false` puts the circle inside the triangle. The badge extends down to y = 30. Both lower corners of the frame stop at y = 25, leaving five pixels of the badge outside.",
+    cause:
+      "The enclosing branch passes the circle's radius to [Triangle.fromCenter](https://github.com/williamngan/pts/blob/6f666fa8be304e0b730f1ef518c7235c0486682f/src/Op.ts#L989-L996) as the distance to a vertex. In an equilateral triangle the sides are half that far from the center. The patch doubles the distance to the vertices so each side touches the circle.",
+    action: "enclose()",
+    observation: "result",
+    actual: 25,
+    expected: 30,
+    invariant: "baseMatchesChoice",
+    property:
+      "`enclose` requests a frame around the circle. `inscribe` requests a triangle inside it. `baseMatchesChoice` checks the second vertex's y coordinate against 30 and 25 respectively.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <enclose>\n/\\ tested = TRUE\n/\\ result = 25\n/\\ expected = 30",
+    states: 3,
+    model:
+      'import { Circle } from "./module.js";\n\nlet tested = false;\nlet result = 0;\nlet expected = 0;\n\nexport const enclose = () => {\n  tested = true;\n  result = Circle.toTriangle(Circle.fromCenter([20, 20], 10), false)[1][1];\n  expected = 30;\n};\n\nexport const inscribe = () => {\n  tested = true;\n  result = Circle.toTriangle(Circle.fromCenter([20, 20], 10), true)[1][1];\n  expected = 25;\n};\n\nexport const baseMatchesChoice = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/Op.ts b/src/Op.ts\nindex b771a7f..3122e1f 100644\n--- a/src/Op.ts\n+++ b/src/Op.ts\n@@ -954,7 +954,7 @@ export class Circle {\n       }\n       return g;\n     } else {\n-      return Triangle.fromCenter(_pts[0], _pts[1][0]);\n+      return Triangle.fromCenter(_pts[0], 2 * _pts[1][0]);\n     }\n   }\n }\n",
+  },
+  {
+    name: "@qtsurfer/indicators",
+    dependencies: ["@qtsurfer/core@0.22.0"],
+    bundle: "browser",
+    version: "0.22.0",
+    slug: "qtsurfer-moving-average-kept-cleared-scores",
+    file: "packages/indicators/src/statistics/MovingAverage.ts",
+    line: 20,
+    project: "QTSurfer",
+    title: "Clearing a moving average left old scores in the sum",
+    summary:
+      "After `update(80)`, `clear()`, `update(90)` and `update(100)` on `new MovingAverage(2)`, `average` returned `135`. The two scores in the window average `95`.",
+    example:
+      "A teacher tracks the last two quiz scores with a [rolling average](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/indicators/src/statistics/MovingAverage.ts#L3-L8). The teacher calls [the clear method](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/core/src/WindowSeries.ts#L5-L14) between terms. The [window store](https://github.com/QTSurfer/engine-ts/blob/f83457022454fe00f682110dc5509ad094616843/packages/core/src/WindowSeriesStore.ts#L49-L53) removes the old score of 80. The window now holds only 90 and 100, but the reported average exceeds both scores.",
+    cause:
+      "The inherited `clear()` empties the buffer and resets the count. Only `reset()` clears the running sum, so the next average divides 270 by 2. The patch moves the sum reset into a `clear()` override that also clears the buffer. Both methods then start a fresh window.",
+    action: "clearWindow()",
+    observation: "result",
+    actual: "135",
+    expected: "95",
+    invariant: "averageUsesCurrentWindow",
+    property:
+      "`clearWindow` calls `clear()` and `resetWindow` calls `reset()` between the two terms. Both actions read `average` after the same two new scores. `averageUsesCurrentWindow` requires 95 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <clearWindow>\n/\\ tested = TRUE\n/\\ result = "135"\n/\\ expected = "95"',
+    states: 2,
+    model:
+      'import { MovingAverage } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const clearWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.clear();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const resetWindow = () => {\n  const scores = new MovingAverage(2);\n  scores.update(80);\n  scores.reset();\n  scores.update(90);\n  scores.update(100);\n  tested = true;\n  result = String(scores.average);\n  expected = "95";\n};\n\nexport const averageUsesCurrentWindow = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/indicators/src/statistics/MovingAverage.ts b/packages/indicators/src/statistics/MovingAverage.ts\nindex 060325d..4605098 100644\n--- a/packages/indicators/src/statistics/MovingAverage.ts\n+++ b/packages/indicators/src/statistics/MovingAverage.ts\n@@ -18,6 +18,10 @@ export class MovingAverage extends WindowSeriesStore {\n \n   reset(): void {\n     this.clear();\n+  }\n+\n+  override clear(): void {\n+    super.clear();\n     this.sum = 0;\n   }\n \n",
+  },
+  {
+    name: "@rc-component/pagination",
+    bundle: "browser",
+    version: "1.8.0",
+    slug: "rc-pagination-portuguese-page-size",
+    file: "src/locale/pt_PT.ts",
+    line: 17,
+    project: "@rc-component/pagination",
+    title: "The Portuguese page size selector had a Romanian accessibility label",
+    summary:
+      'Reading `ptPT.page_size` from `@rc-component/pagination/locale/pt_PT` returned `"mărimea paginii"` instead of `"tamanho da página"`.',
+    example:
+      "When you select the [Portuguese locale for Portugal](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/src/locale/pt_PT.ts#L3-L17) for a table, the page field says `Página`. The [size selector](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/src/Options.tsx#L122-L135) receives a Romanian label through `aria-label`. The [locale API](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/README.md#L18-L24) exposes these strings directly. [The first Portuguese translation](https://github.com/react-component/pagination/pull/111) introduced the label.",
+    cause:
+      "The `pt_PT` file assigns Romanian text to `page_size`. The patch reuses the [Portuguese wording in pt_BR](https://github.com/react-component/pagination/blob/a428d413dd7e735a8b2ea56aa299b2583d31778f/src/locale/pt_BR.ts#L15-L18) for this field.",
+    action: "pageSize()",
+    observation: "result",
+    actual: "109,259,114,105,109,101,97,32,112,97,103,105,110,105,105",
+    expected: "116,97,109,97,110,104,111,32,100,97,32,112,225,103,105,110,97",
+    invariant: "portugueseLabel",
+    property:
+      "`pageSize` reads the selector label and `pageNumber` reads the page field label. `portugueseLabel` checks each value against its Portuguese text. The model records each UTF-16 code unit in decimal to preserve accented letters in the trace.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pageSize>\n/\\ tested = TRUE\n/\\ result = "109,259,114,105,109,101,97,32,112,97,103,105,110,105,105"\n/\\ expected = "116,97,109,97,110,104,111,32,100,97,32,112,225,103,105,110,97"',
+    states: 3,
+    model:
+      'import ptPT from "./module.js";\n\nfunction labelCodes(text: string) {\n  let result = "";\n  for (let index = 0; index < text.length; index++) {\n    if (index > 0) result += ",";\n    result += String(text.charCodeAt(index));\n  }\n  return result;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pageSize = () => {\n  tested = true;\n  result = labelCodes(ptPT.page_size);\n  expected = labelCodes("tamanho da página");\n};\n\nexport const pageNumber = () => {\n  tested = true;\n  result = labelCodes(ptPT.page);\n  expected = labelCodes("Página");\n};\n\nexport const portugueseLabel = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/locale/pt_PT.ts b/src/locale/pt_PT.ts\nindex d82c190..c28b8d3 100644\n--- a/src/locale/pt_PT.ts\n+++ b/src/locale/pt_PT.ts\n@@ -14,7 +14,7 @@ const locale: PaginationLocale = {\n   next_5: 'Avançar 5 Páginas',\n   prev_3: 'Recuar 3 Páginas',\n   next_3: 'Avançar 3 Páginas',\n-  page_size: 'mărimea paginii',\n+  page_size: 'tamanho da página',\n };\n \n export default locale;\n",
+  },
+  {
+    name: "@rumenx/chess",
+    bundle: "browser",
+    version: "1.1.1",
+    slug: "rumenx-chess-knight-promotion-notation",
+    file: "src/engine/game.ts",
+    line: 749,
+    project: "@rumenx/chess",
+    title: "Knight promotions used the king symbol in move notation",
+    summary:
+      'In the position `7k/1P6/8/8/8/8/8/4K3 w - - 0 45`, `game.move({ from: "b7", to: "b8", promotion: "knight" }).san` returned `"b8=K"` instead of `"b8=N"`.',
+    example:
+      "White promotes a pawn to a knight in the [library's promotion example](https://github.com/RumenDamyanov/npm-chess/blob/96daa8aff51ddc46e0e061cb86cc424e64883026/tests/integration/fen-pgn-integration.test.ts#L317-L328). The board shows a knight on b8. The [move record](https://github.com/RumenDamyanov/npm-chess/blob/96daa8aff51ddc46e0e061cb86cc424e64883026/README.md#L668-L685) promises Standard Algebraic Notation, where `K` means king. The [notation test](https://github.com/RumenDamyanov/npm-chess/blob/96daa8aff51ddc46e0e061cb86cc424e64883026/tests/unit/engine/pgn-edge-cases.test.ts#L626-L632) uses `=N` for a knight.",
+    cause:
+      "The promotion formatter capitalizes the first letter of the piece name. That gives `K` for `knight`. The patch uses `N` for a knight and keeps the initial for a queen, rook or bishop.",
+    action: "promoteKnight()",
+    observation: "result",
+    actual: "b8=K",
+    expected: "b8=N",
+    invariant: "notationMatchesPromotion",
+    property:
+      "`promoteKnight` and `promoteQueen` advance the same pawn to b8. Only the queen gives check along the eighth rank. `notationMatchesPromotion` requires `b8=N` for the knight and `b8=Q+` for the queen.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <promoteKnight>\n/\\ tested = TRUE\n/\\ result = "b8=K"\n/\\ expected = "b8=N"',
+    states: 3,
+    model:
+      'import { Game } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const promoteKnight = () => {\n  const game = new Game();\n  game.loadFen("7k/1P6/8/8/8/8/8/4K3 w - - 0 45");\n  tested = true;\n  result = game.move({ from: "b7", to: "b8", promotion: "knight" }).san;\n  expected = "b8=N";\n};\n\nexport const promoteQueen = () => {\n  const game = new Game();\n  game.loadFen("7k/1P6/8/8/8/8/8/4K3 w - - 0 45");\n  tested = true;\n  result = game.move({ from: "b7", to: "b8", promotion: "queen" }).san;\n  expected = "b8=Q+";\n};\n\nexport const notationMatchesPromotion = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/engine/game.ts b/src/engine/game.ts\nindex b68e5d5..9c2dce6 100644\n--- a/src/engine/game.ts\n+++ b/src/engine/game.ts\n@@ -746,7 +746,7 @@ export class Game {\n \n     // Promotion\n     if (move.promotion) {\n-      san += '=' + move.promotion[0]?.toUpperCase();\n+      san += '=' + (move.promotion === 'knight' ? 'N' : move.promotion[0]?.toUpperCase());\n     }\n \n     // Check/checkmate indicators will be added after the move is executed\n",
+  },
+  {
+    name: "run-pace",
+    bundle: "browser",
+    version: "2.2.1",
+    slug: "run-pace-uppercase-miles-speed",
+    file: "lib/run-pace.js",
+    line: 15,
+    project: "run-pace",
+    title: "run-pace showed kilometers per hour when the distance ended in MI",
+    summary:
+      '`calculatePace({ time: "6:00", length: "1MI", speed: true })` returned `16.1 km/h`. A six-minute mile should display as `10 mph`.',
+    example:
+      "A runner logs a six-minute mile as `1MI`. The [distance rules](https://github.com/Daghall/run-pace/blob/25e462fee854f1ce5c6d4488cb930068eacd222c/README.md#L172-L196) treat units as case-insensitive. The [speed options](https://github.com/Daghall/run-pace/blob/25e462fee854f1ce5c6d4488cb930068eacd222c/README.md#L218-L228) specify imperial output for miles unless you request metric units. The [one-mile test](https://github.com/Daghall/run-pace/blob/25e462fee854f1ce5c6d4488cb930068eacd222c/test/run-pace-test.js#L212-L225) expects `10 mph` for `1mi` and `16.1 km/h` with the metric option. Capitalizing the unit alone produced the metric display.",
+    cause:
+      "The distance conversion lowercases the unit. The separate check that selects the output unit only recognizes a lowercase `mi` suffix. The patch makes that suffix check case-insensitive and preserves the metric override.",
+    action: "uppercaseMiles()",
+    observation: "result",
+    actual: "16.1 km/h",
+    expected: "10 mph",
+    invariant: "speedUsesMiles",
+    property:
+      "`uppercaseMiles` and `lowercaseMiles` request speed for a mile in six minutes. `speedUsesMiles` requires both spellings to produce `10 mph`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <uppercaseMiles>\n/\\ tested = TRUE\n/\\ result = "16.1 km/h"\n/\\ expected = "10 mph"',
+    states: 2,
+    model:
+      'import runPace from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const uppercaseMiles = () => {\n  tested = true;\n  result = runPace.calculatePace({ time: "6:00", length: "1MI", speed: true });\n  expected = "10 mph";\n};\n\nexport const lowercaseMiles = () => {\n  tested = true;\n  result = runPace.calculatePace({ time: "6:00", length: "1mi", speed: true });\n  expected = "10 mph";\n};\n\nexport const speedUsesMiles = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/lib/run-pace.js b/lib/run-pace.js\nindex 38c665d..763fa07 100644\n--- a/lib/run-pace.js\n+++ b/lib/run-pace.js\n@@ -12,7 +12,7 @@ module.exports = {\n function calculatePace({ time, length, imperial = false, metric = false, speed = false }) {\n   if (!time || !length) throw new Error("Missing parameters: {time, length} must be specified");\n \n-  imperial = (imperial || length.endsWith("mi")) && !metric;\n+  imperial = (imperial || /mi$/i.test(length)) && !metric;\n   const lengthFactor = imperial ? 1609.3 : 1000;\n   const lengthLabel = imperial ? "mi" : "km";\n \n',
+  },
+  {
+    name: "sh-ordinal-numbers",
+    dependencies: ["@angular/core@13.4.0", "rxjs@7.8.2", "zone.js@0.11.8", "tslib@2.8.1"],
+    bundle: "browser",
+    version: "4.1.0",
+    slug: "sh-ordinal-numbers-english-111th",
+    file: "projects/sh-ordinal-numbers/src/lib/ordinal-numbers/pipe/ordinal.pipe.ts",
+    line: 23,
+    project: "sh-ordinal-numbers",
+    title: "OrdinalPipe gave 111 the suffix for first place",
+    summary:
+      '`new OrdinalPipe().transform(111)` returned `"111st"`. The English ordinal is `"111th"`.',
+    example:
+      "A race results page lists a runner in 111th place. The [English suffix examples](https://github.com/HakimeSheikhalishahi/sh-ordinal-numbers/blob/05daa012a0dbd310b44a4dd33e37cfc50bf65335/README.md#L1-L16) use `11th`. The same ending applies to 111. Replacing 16 with 111 in the [component example](https://github.com/HakimeSheikhalishahi/sh-ordinal-numbers/blob/05daa012a0dbd310b44a4dd33e37cfc50bf65335/README.md#L60-L66) returns `111st`.",
+    cause:
+      "The pipe handles 10 through 19 separately, then chooses the suffix from the last digit alone. The patch applies that exception to the last two digits, so it also covers 111, 112 and 113.",
+    action: "place111()",
+    observation: "result",
+    actual: "111st",
+    expected: "111th",
+    invariant: "rankMatchesOrdinal",
+    property:
+      "`place111` and `place101` call the pipe with two ranks ending in 1. `rankMatchesOrdinal` requires `111th` and `101st` respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <place111>\n/\\ tested = TRUE\n/\\ result = "111st"\n/\\ expected = "111th"',
+    states: 3,
+    model:
+      'import { OrdinalPipe } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const place111 = () => {\n  tested = true;\n  result = new OrdinalPipe().transform(111);\n  expected = "111th";\n};\n\nexport const place101 = () => {\n  tested = true;\n  result = new OrdinalPipe().transform(101);\n  expected = "101st";\n};\n\nexport const rankMatchesOrdinal = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/projects/sh-ordinal-numbers/src/lib/ordinal-numbers/pipe/ordinal.pipe.ts b/projects/sh-ordinal-numbers/src/lib/ordinal-numbers/pipe/ordinal.pipe.ts\nindex 8523ed2..a27e72a 100644\n--- a/projects/sh-ordinal-numbers/src/lib/ordinal-numbers/pipe/ordinal.pipe.ts\n+++ b/projects/sh-ordinal-numbers/src/lib/ordinal-numbers/pipe/ordinal.pipe.ts\n@@ -20,7 +20,8 @@ export class OrdinalPipe implements PipeTransform {\n     if (!value) {\n       return '';\n     }\n-    if (value > 9 && value < 20) {\n+    const lastTwo = value % 100;\n+    if (lastTwo > 9 && lastTwo < 20) {\n       return value + this.ordinalVal[0];\n     }\n     const num: number = +String(value).slice(-1);\n",
+  },
+  {
+    name: "vue-hotel-datepicker",
+    version: "5.1.4",
+    slug: "vue-hotel-datepicker-french-check-in-check-out",
+    file: "src/assets/i18n/fr.js",
+    line: 8,
+    project: "Vue Hotel Datepicker",
+    title: "The French hotel date picker reversed arrival and departure",
+    summary:
+      'The bundled French locale returned `"Départ"` for `fr["check-in"]` and `"Arrivée"` for `fr["check-out"]`. The first field asks for the arrival date.',
+    example:
+      "A guest booking two nights sees `Départ` in the first empty field. They may enter the departure date as the start of their stay. The [translation guide](https://github.com/ZestfulNation/vue-hotel-datepicker/blob/824a6999bb2d5374bc80dd19da4a8a716e323a5e/src/App.vue#L308-L329) lists French and imports its dictionary. The [component](https://github.com/ZestfulNation/vue-hotel-datepicker/blob/824a6999bb2d5374bc80dd19da4a8a716e323a5e/src/DatePicker/HotelDatePicker.vue#L16-L34) puts check-in first. The [placeholder test](https://github.com/ZestfulNation/vue-hotel-datepicker/blob/824a6999bb2d5374bc80dd19da4a8a716e323a5e/tests/unit/datepicker.spec.js#L366-L374) pairs it with arrival and check-out with departure. [A custom French dictionary](https://github.com/ZestfulNation/vue-hotel-datepicker/issues/322) uses the same pairing.",
+    cause:
+      "The French dictionary assigns the departure label to check-in and the arrival label to check-out. The [empty field](https://github.com/ZestfulNation/vue-hotel-datepicker/blob/824a6999bb2d5374bc80dd19da4a8a716e323a5e/src/DatePicker/components/DateInput.vue#L1-L11) displays the dictionary value for its key. The patch swaps these two labels.",
+    action: "checkIn()",
+    observation: "result",
+    actual: "68,233,112,97,114,116",
+    expected: "65,114,114,105,118,233,101",
+    invariant: "labelMatchesBooking",
+    property:
+      "The `checkIn` and `checkOut` actions read the bundled French labels. The `night` action checks an unchanged label. The model stores the entire strings as UTF-16 code units. `labelMatchesBooking` requires `Arrivée`, `Départ` and `Nuit`, respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <checkIn>\n/\\ tested = TRUE\n/\\ result = "68,233,112,97,114,116"\n/\\ expected = "65,114,114,105,118,233,101"',
+    states: 4,
+    model:
+      'import fr from "./package/src/assets/i18n/fr.js";\n\nfunction codes(text: string) {\n  let units = "";\n  for (let index = 0; index < text.length; index++) {\n    if (index > 0) units += ",";\n    units += String(text.charCodeAt(index));\n  }\n  return units;\n}\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const checkIn = () => {\n  tested = true;\n  result = codes(fr["check-in"]);\n  expected = codes("Arrivée");\n};\n\nexport const checkOut = () => {\n  tested = true;\n  result = codes(fr["check-out"]);\n  expected = codes("Départ");\n};\n\nexport const night = () => {\n  tested = true;\n  result = codes(fr.night);\n  expected = codes("Nuit");\n};\n\nexport const labelMatchesBooking = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/assets/i18n/fr.js b/src/assets/i18n/fr.js\nindex 91e764e..1c7354c 100644\n--- a/src/assets/i18n/fr.js\n+++ b/src/assets/i18n/fr.js\n@@ -5,8 +5,8 @@ export default {\n   nights: 'Nuits',\n   week: 'Semaine',\n   weeks: 'Semaines',\n-  'check-in': 'Départ',\n-  'check-out': 'Arrivée',\n+  'check-in': 'Arrivée',\n+  'check-out': 'Départ',\n   'day-names': ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'],\n   ordinal: ['er', 'me', 'me', 'me', 'me', 'me', 'me', 'me', 'me'],\n   'month-names': [\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -271285,6 +271743,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_56,
   ...STUDIES_57,
   ...STUDIES_58,
+  ...STUDIES_59,
   {
     name: "iconv-lite",
     version: "0.7.3",

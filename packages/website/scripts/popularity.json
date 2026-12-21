@@ -2966,5 +2966,65 @@
   "react-native-paper-dates": {
     "downloads": 404745,
     "stars": 763
+  },
+  "markdown-calc": {
+    "downloads": 709,
+    "stars": 0
+  },
+  "run-pace": {
+    "downloads": 1667,
+    "stars": 2
+  },
+  "js-chess-engine": {
+    "downloads": 35768,
+    "stars": 169
+  },
+  "@leafer/math": {
+    "downloads": 78847,
+    "stars": 348
+  },
+  "@rc-component/pagination": {
+    "downloads": 8484174,
+    "stars": 674
+  },
+  "ant-design-vue": {
+    "downloads": 1079565,
+    "stars": 21759
+  },
+  "dhtmlx-gantt": {
+    "downloads": 204229,
+    "stars": 1875
+  },
+  "vue-hotel-datepicker": {
+    "downloads": 5651,
+    "stars": 836
+  },
+  "musictheoryjs": {
+    "downloads": 813,
+    "stars": 22
+  },
+  "@rumenx/chess": {
+    "downloads": 600,
+    "stars": 3
+  },
+  "sh-ordinal-numbers": {
+    "downloads": 538,
+    "stars": 1
+  },
+  "@patrady/chord-js": {
+    "downloads": 767,
+    "stars": 15
+  },
+  "pts": {
+    "downloads": 33729,
+    "stars": 5389
+  },
+  "layercake": {
+    "downloads": 219142,
+    "stars": 1801
+  },
+  "@qtsurfer/indicators": {
+    "downloads": 2081,
+    "stars": 0
   }
 }
