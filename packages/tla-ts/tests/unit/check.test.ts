@@ -18978,6 +18978,55 @@ Next == /\\ x = 0
     },
   );
 
+  it.each([
+    [
+      "SUBSET (1..4)",
+      "S \\cup {{k + 9}}",
+      [
+        "line 6, col 25 to line 6, col 45 of module M: 2",
+        "|line 6, col 30 to line 6, col 45 of module M: 3",
+        "||line 6, col 30 to line 6, col 30 of module M: 3",
+        "||line 6, col 37 to line 6, col 45 of module M: 3:78",
+        "|||line 6, col 38 to line 6, col 44 of module M: 3",
+      ],
+    ],
+    [
+      "SUBSET (1..4)",
+      "<<k, S \\cup {{k + 9}}>>",
+      [
+        "line 6, col 25 to line 6, col 52 of module M: 2",
+        "|line 6, col 30 to line 6, col 52 of module M: 3",
+        "||line 6, col 32 to line 6, col 32 of module M: 3",
+        "||line 6, col 35 to line 6, col 50 of module M: 3",
+        "|||line 6, col 35 to line 6, col 35 of module M: 3",
+        "|||line 6, col 42 to line 6, col 50 of module M: 3:78",
+        "||||line 6, col 43 to line 6, col 49 of module M: 3",
+      ],
+    ],
+    [
+      "SUBSET (1..4)",
+      "S \\X {k}",
+      [
+        "line 6, col 25 to line 6, col 37 of module M: 2",
+        "|line 6, col 30 to line 6, col 37 of module M: 3:104",
+        "||line 6, col 30 to line 6, col 30 of module M: 3",
+        "||line 6, col 35 to line 6, col 37 of module M: 3:108",
+        "|||line 6, col 36 to line 6, col 36 of module M: 3",
+      ],
+    ],
+  ])(
+    "charges a value the trace can't fingerprint once per comparison under coverage, as TLC does for S == %s and %s",
+    async (definition, next, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nS == ${definition}\nInit == x = {}\nNext == \\E k \\in 1..2 : x' = ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+        maxSetSize: 12,
+      });
+      expect(formatCoverage(result)?.at(-1)).toEqual(expected);
+    },
+  );
+
   it("charges SUBSET passed as an operator argument under coverage as TLC does inline", async () => {
     const invariant = "Ap1(SUBSET, {x}) # {}";
     const lines = await getCoverageLines(
