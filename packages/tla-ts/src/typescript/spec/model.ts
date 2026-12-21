@@ -270,9 +270,40 @@ ReturnedText(s, v) ==
     [] v.type = "bigint" -> "a BigInt"
     [] O(s, v).class = "array" -> "an array"
     [] OTHER -> IF IsCallable(s, v) THEN "a function" ELSE "an object"
-\* ReturnedText of what a call r returns outside the return type whose term is returns, or of what an async function's promise holds once fulfilled, or "".
+\* The path at to a part of a value, "" for the value itself, with the property k of that part.
+PathWith(at, k) ==
+  LET name == UnitsToString(k.value) IN
+  IF IsArrayIndex(k) THEN at \o "[" \o name \o "]"
+  ELSE IF k.value # <<>> /\ k.value[1] \notin 48..57 /\ \A i \in DOMAIN k.value : IsAsciiIdentifierUnit(k.value[i])
+  THEN IF at = "" THEN name ELSE at \o "." \o name
+  ELSE at \o "[\"" \o name \o "\"]"
+\* The first part inside v, itself at the path at of a returned value, that keeps v outside the type
+\* t, or "" where that is the whole value. A union leads to a part only where one of its types has
+\* the literals that v has.
+RECURSIVE StrayText(_, _, _, _)
+StrayText(s, v, t, at) ==
+  LET isStray(k, u) == LET c == ChainValue(s, v, k) IN c # <<>> /\ ~IsOfType(s, c[1], u)
+      Within(k, u) == StrayText(s, ChainValue(s, v, k)[1], u, PathWith(at, k))
+      key(i) == Str(NumToString(NumFromInt(i)))
+      isNear(u) ==
+        /\ u.kind \in {"all", "array", "tuple", "object"}
+        /\ u.kind = "object" => ~\E i \in DOMAIN u.keys : u.types[i].kind = "literal" /\ isStray(u.keys[i], u.types[i])
+      near == {i \in DOMAIN t.types : isNear(t.types[i])}
+      length == NumToInt(ChainValue(s, v, SV("length"))[1].value)
+      whole == IF at = "" THEN "" ELSE " whose " \o at \o " is " \o ReturnedText(s, v)
+  IN CASE t.kind = "all" -> StrayText(s, v, t.types[CHOOSE i \in DOMAIN t.types : ~IsOfType(s, v, t.types[i])], at)
+       [] ~IsObject(v) -> whole
+       [] t.kind = "union" -> IF Cardinality(near) = 1 THEN StrayText(s, v, t.types[CHOOSE i \in near : TRUE], at) ELSE whole
+       [] t.kind = "object" -> LET i == CHOOSE i \in DOMAIN t.keys : isStray(t.keys[i], t.types[i]) IN Within(t.keys[i], t.types[i])
+       [] O(s, v).class # "array" -> whole
+       [] t.kind = "array" -> Within(key(CHOOSE i \in 0..(length - 1) : isStray(key(i), t.element)), t.element)
+       [] t.kind = "tuple" /\ length = Len(t.types) -> LET i == CHOOSE i \in DOMAIN t.types : isStray(key(i - 1), t.types[i]) IN Within(key(i - 1), t.types[i])
+       [] OTHER -> whole
+\* ReturnedText and StrayText of what a call r returns outside the return type whose term is returns, or of what an async function's promise holds once fulfilled, or "".
 ReturnedOf(r, returns) ==
-  IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>> IN IF v = <<>> \/ IsOfType(r.s, v[1], IF returns.kind = "awaited" THEN returns.type ELSE returns) THEN "" ELSE ReturnedText(r.s, v[1])
+  IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>>
+      t == IF returns.kind = "awaited" THEN returns.type ELSE returns
+  IN IF v = <<>> \/ IsOfType(r.s, v[1], t) THEN "" ELSE ReturnedText(r.s, v[1]) \o StrayText(r.s, v[1], t, "")
 \* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
 \* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
 \* returns and changes what existed, and ReturnedOf it.
