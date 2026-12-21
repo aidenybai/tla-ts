@@ -67,7 +67,9 @@ for (let i = 0; i < REJECTED_TIME_ZONES.length; i++) {
 const zoneTextCache = new Map<string, CachedZoneText>();
 const MAX_ZONE_TEXT_CACHE = 1024;
 const rejectedZoneCache = new WeakMap<(zone: string) => boolean, Map<string, boolean>>();
+const rejectedFileCache = new WeakMap<(zone: string) => boolean, Map<string, readonly string[]>>();
 const MAX_REJECTED_ZONE_CACHE = 16384;
+const MAX_REJECTED_FILE_CACHE = 1024;
 let cachedSupportedTimeZones: readonly string[] | undefined;
 
 const extractZoneText = (text: string): CachedZoneText => {
@@ -112,10 +114,24 @@ export const getHostTimeZone = (
   const isRejectedZone = realm.isRejectedZone;
   const entrySet = new Set<string>();
   const rejectedPrefixSet = new Set<string>();
+  let rejectedSet: Set<string> | undefined;
   let otherUnique: Set<string> | undefined;
-  if (isRejectedZone !== undefined) otherUnique = new Set<string>();
+  let zoneRejectMap: Map<string, boolean> | undefined;
+  let fileRejectMap: Map<string, readonly string[]> | undefined;
+  if (isRejectedZone !== undefined) {
+    zoneRejectMap = rejectedZoneCache.get(isRejectedZone);
+    if (zoneRejectMap === undefined) {
+      zoneRejectMap = new Map<string, boolean>();
+      rejectedZoneCache.set(isRejectedZone, zoneRejectMap);
+    }
+    fileRejectMap = rejectedFileCache.get(isRejectedZone);
+    if (fileRejectMap === undefined) {
+      fileRejectMap = new Map<string, readonly string[]>();
+      rejectedFileCache.set(isRejectedZone, fileRejectMap);
+    }
+  }
   let hasSupportedValuesOf = false;
-  const ingest = (extracted: CachedZoneText) => {
+  const ingest = (extracted: CachedZoneText, cacheKey?: string) => {
     if (extracted.hasSupportedValuesOf) hasSupportedValuesOf = true;
     const zKeys = extracted.zoneKeys;
     for (let j = 0; j < zKeys.length; j++) entrySet.add(zKeys[j]);
@@ -128,9 +144,38 @@ export const getHostTimeZone = (
     }
     const rPrefixes = extracted.rejectedPrefixes;
     for (let j = 0; j < rPrefixes.length; j++) rejectedPrefixSet.add(rPrefixes[j]);
-    if (otherUnique !== undefined) {
-      const others = extracted.otherNames;
-      for (let j = 0; j < others.length; j++) otherUnique.add(others[j]);
+    if (isRejectedZone !== undefined) {
+      if (cacheKey !== undefined && fileRejectMap !== undefined) {
+        let fileRej = fileRejectMap.get(cacheKey);
+        if (fileRej === undefined) {
+          const others = extracted.otherNames;
+          const found: string[] = [];
+          for (let j = 0; j < others.length; j++) {
+            const key = others[j];
+            let isRej = zoneRejectMap!.get(key);
+            if (isRej === undefined) {
+              isRej = isRejectedZone(key) === true;
+              if (zoneRejectMap!.size >= MAX_REJECTED_ZONE_CACHE) zoneRejectMap!.clear();
+              zoneRejectMap!.set(key, isRej);
+            }
+            if (isRej) found.push(key);
+          }
+          fileRej = found;
+          if (fileRejectMap.size >= MAX_REJECTED_FILE_CACHE) {
+            const oldest = fileRejectMap.keys().next().value;
+            if (oldest !== undefined) fileRejectMap.delete(oldest);
+          }
+          fileRejectMap.set(cacheKey, fileRej);
+        }
+        if (fileRej.length > 0) {
+          rejectedSet ??= new Set<string>();
+          for (let j = 0; j < fileRej.length; j++) rejectedSet.add(fileRej[j]);
+        }
+      } else {
+        otherUnique ??= new Set<string>();
+        const others = extracted.otherNames;
+        for (let j = 0; j < others.length; j++) otherUnique.add(others[j]);
+      }
     }
   };
   if (typeof text === "string") {
@@ -154,7 +199,7 @@ export const getHostTimeZone = (
       } else {
         extracted = extractZoneText(item.getText());
       }
-      ingest(extracted);
+      ingest(extracted, item.cacheKey);
     }
   }
   if (hasSupportedValuesOf && realm.getLocale !== undefined) {
@@ -167,21 +212,16 @@ export const getHostTimeZone = (
     }
   }
   const entries = entrySet.size === 0 ? [] : [...entrySet].sort();
-  const rejected: string[] = [];
+  const rejected: string[] = rejectedSet === undefined ? [] : [...rejectedSet];
   if (isRejectedZone !== undefined && otherUnique !== undefined && otherUnique.size > 0) {
-    let zoneRejectMap = rejectedZoneCache.get(isRejectedZone);
-    if (zoneRejectMap === undefined) {
-      zoneRejectMap = new Map<string, boolean>();
-      rejectedZoneCache.set(isRejectedZone, zoneRejectMap);
-    }
     for (const key of otherUnique) {
-      let isRej = zoneRejectMap.get(key);
+      let isRej = zoneRejectMap!.get(key);
       if (isRej === undefined) {
         isRej = isRejectedZone(key) === true;
-        if (zoneRejectMap.size >= MAX_REJECTED_ZONE_CACHE) zoneRejectMap.clear();
-        zoneRejectMap.set(key, isRej);
+        if (zoneRejectMap!.size >= MAX_REJECTED_ZONE_CACHE) zoneRejectMap!.clear();
+        zoneRejectMap!.set(key, isRej);
       }
-      if (isRej) rejected.push(key);
+      if (isRej && (rejectedSet === undefined || !rejectedSet.has(key))) rejected.push(key);
     }
   }
   if (rejectedPrefixSet.size > 0) {

@@ -3677,6 +3677,16 @@ const saveLayoutPrefixSnapshot = (key: string, snapshot: LayoutPrefixSnapshot) =
   layoutPrefixCache.set(key, snapshot);
 };
 
+interface CachedStringChunk {
+  readonly tokens: Token[];
+  readonly endToken: Token | undefined;
+  readonly parsedTexts: string[];
+  readonly lineCount: number;
+}
+
+const MAX_STRING_CHUNK_CACHE = 128;
+const stringChunkTokenCache = new Map<string, CachedStringChunk>();
+
 export const layOutStoredModule = (
   name: string,
   parts: readonly (string | CodeNode)[],
@@ -3779,15 +3789,52 @@ export const layOutStoredModule = (
     const collectChunk = (inPrefix: boolean) => {
       if (pending.length === 0) return;
       const chunk = pending.length === 1 ? pending[0] : pending.join("\n");
-      let chunkLineCount = 0;
-      for (let index = 0; index < pending.length; index++) {
-        chunkLineCount += countLines(pending[index]);
+      let chunkTokens: Token[];
+      let endToken: Token | undefined;
+      let chunkParsed: string[];
+      let chunkLineCount: number;
+      if (chunk.length >= 64) {
+        const cacheKey = `${isFirstChunk ? "1" : "0"}\0${chunk}`;
+        let cached = stringChunkTokenCache.get(cacheKey);
+        if (cached !== undefined) {
+          stringChunkTokenCache.delete(cacheKey);
+          stringChunkTokenCache.set(cacheKey, cached);
+        } else {
+          let lines = 0;
+          for (let index = 0; index < pending.length; index++) {
+            lines += countLines(pending[index]);
+          }
+          const rawTokens = tokenize(isFirstChunk ? chunk : `---- MODULE _ ----\n${chunk}`);
+          const rawEnd = rawTokens.pop();
+          const startIndex = isFirstChunk ? 0 : 4;
+          const toks = startIndex === 0 ? rawTokens : rawTokens.slice(startIndex);
+          cached = {
+            tokens: toks,
+            endToken: rawEnd,
+            parsedTexts: getParsedTexts(toks),
+            lineCount: lines,
+          };
+          if (stringChunkTokenCache.size >= MAX_STRING_CHUNK_CACHE) {
+            const oldest = stringChunkTokenCache.keys().next().value;
+            if (oldest !== undefined) stringChunkTokenCache.delete(oldest);
+          }
+          stringChunkTokenCache.set(cacheKey, cached);
+        }
+        chunkTokens = cached.tokens;
+        endToken = cached.endToken;
+        chunkParsed = cached.parsedTexts;
+        chunkLineCount = cached.lineCount;
+      } else {
+        chunkLineCount = 0;
+        for (let index = 0; index < pending.length; index++) {
+          chunkLineCount += countLines(pending[index]);
+        }
+        const rawTokens = tokenize(isFirstChunk ? chunk : `---- MODULE _ ----\n${chunk}`);
+        endToken = rawTokens.pop();
+        const startIndex = isFirstChunk ? 0 : 4;
+        chunkTokens = startIndex === 0 ? rawTokens : rawTokens.slice(startIndex);
+        chunkParsed = getParsedTexts(chunkTokens);
       }
-      const rawTokens = tokenize(isFirstChunk ? chunk : `---- MODULE _ ----\n${chunk}`);
-      const endToken = rawTokens.pop();
-      const startIndex = isFirstChunk ? 0 : 4;
-      const chunkTokens = startIndex === 0 ? rawTokens : rawTokens.slice(startIndex);
-      const chunkParsed = getParsedTexts(chunkTokens);
       if (!skipStringPartUnindexed) {
         for (let index = 0; index < chunkParsed.length; index++) {
           const parsedText = chunkParsed[index];
@@ -3942,8 +3989,18 @@ export const layOutStoredModule = (
     const shift = chunkInfo.isFirst ? startLine - 1 : startLine - 2;
     const chunkTokens = chunkInfo.tokens;
     for (let index = 0; index < chunkTokens.length; index++) {
-      const token = chunkTokens[index];
-      if (shift !== 0) token.line += shift;
+      const raw = chunkTokens[index];
+      const token =
+        shift === 0
+          ? raw
+          : {
+              kind: raw.kind,
+              text: raw.text,
+              spelling: raw.spelling,
+              line: raw.line + shift,
+              column: raw.column,
+              endColumn: raw.endColumn,
+            };
       tokens.push(token);
       if (token.kind === "String" && !tracker.seenStrings.has(token.text)) {
         tracker.seenStrings.add(token.text);
@@ -3955,8 +4012,17 @@ export const layOutStoredModule = (
       addStringPartText(chunkParsed[index]);
     }
     const endToken = chunkInfo.endToken;
-    if (endToken !== undefined && shift !== 0) endToken.line += shift;
-    lastEnd = endToken;
+    lastEnd =
+      endToken !== undefined && shift !== 0
+        ? {
+            kind: endToken.kind,
+            text: endToken.text,
+            spelling: endToken.spelling,
+            line: endToken.line + shift,
+            column: endToken.column,
+            endColumn: endToken.endColumn,
+          }
+        : endToken;
     lineCount += chunkInfo.lineCount;
   };
   const lazyIntlTexts: string[] = [];

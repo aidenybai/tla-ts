@@ -169,6 +169,24 @@ const SLICE_LOW_0 = new Int32Array(256);
 const SLICE_LOW_1 = new Int32Array(256);
 const SLICE_LOW_2 = new Int32Array(256);
 const SLICE_LOW_3 = new Int32Array(256);
+const OBJ_REF_B0_HI = new Int32Array(256);
+const OBJ_REF_B0_LO = new Int32Array(256);
+const OBJ_REF_B1_HI = new Int32Array(256);
+const OBJ_REF_B1_LO = new Int32Array(256);
+let objRefZeroHi = 0;
+let objRefZeroLo = 0;
+let typeUndefinedHi = 0;
+let typeUndefinedLo = 0;
+let typeNullHi = 0;
+let typeNullLo = 0;
+let boolTrueHi = 0;
+let boolTrueLo = 0;
+let boolFalseHi = 0;
+let boolFalseLo = 0;
+let precomputedRecordFpPoly = -1;
+let cachedObjRefFpShape = 0;
+let cachedTypeOnlyFpShape = 0;
+let cachedTypedFpShape = 0;
 const POLYNOMIAL_BYTE = 0x80;
 let high = 0;
 let low = 0;
@@ -541,6 +559,7 @@ export const setFingerprintPolynomial = (index: number) => {
   for (let zeros = 1; zeros < 4; zeros++) {
     extendSlice(lows[zeros - 1], highs[zeros - 1], lows[zeros], highs[zeros]);
   }
+  precomputedRecordFpPoly = -1;
 };
 
 setFingerprintPolynomial(0);
@@ -1929,7 +1948,82 @@ const extendValue = (value: Value): number => {
         }
       }
       const range = functionValue.range;
-      const isRecordShape = functionValue.shape > 0;
+      const shape = functionValue.shape;
+      const isRecordShape = shape > 0;
+      if (isRecordShape) {
+        if (shape === cachedObjRefFpShape) {
+          const id = range[0];
+          if (range[1] === "object" && typeof id === "number" && (id & 0xffff) === id) {
+            shiftHighLowByBytes(37);
+            high ^= objRefZeroHi ^ OBJ_REF_B0_HI[id & 255] ^ OBJ_REF_B1_HI[id >>> 8];
+            low ^= objRefZeroLo ^ OBJ_REF_B0_LO[id & 255] ^ OBJ_REF_B1_LO[id >>> 8];
+            return 37;
+          }
+        } else if (shape === cachedTypeOnlyFpShape) {
+          const t = range[0];
+          if (t === "undefined") {
+            shiftHighLowByBytes(28);
+            high ^= typeUndefinedHi;
+            low ^= typeUndefinedLo;
+            return 28;
+          }
+          if (t === "null") {
+            shiftHighLowByBytes(23);
+            high ^= typeNullHi;
+            low ^= typeNullLo;
+            return 23;
+          }
+        } else if (shape === cachedTypedFpShape) {
+          if (range[0] === "boolean" && typeof range[1] === "boolean") {
+            shiftHighLowByBytes(38);
+            if (range[1]) {
+              high ^= boolTrueHi;
+              low ^= boolTrueLo;
+            } else {
+              high ^= boolFalseHi;
+              low ^= boolFalseLo;
+            }
+            return 38;
+          }
+        } else if (count === 2 && domain[0] === "id" && domain[1] === "type") {
+          cachedObjRefFpShape = shape;
+          const id = range[0];
+          if (range[1] === "object" && typeof id === "number" && (id & 0xffff) === id) {
+            shiftHighLowByBytes(37);
+            high ^= objRefZeroHi ^ OBJ_REF_B0_HI[id & 255] ^ OBJ_REF_B1_HI[id >>> 8];
+            low ^= objRefZeroLo ^ OBJ_REF_B0_LO[id & 255] ^ OBJ_REF_B1_LO[id >>> 8];
+            return 37;
+          }
+        } else if (count === 1 && domain[0] === "type") {
+          cachedTypeOnlyFpShape = shape;
+          const t = range[0];
+          if (t === "undefined") {
+            shiftHighLowByBytes(28);
+            high ^= typeUndefinedHi;
+            low ^= typeUndefinedLo;
+            return 28;
+          }
+          if (t === "null") {
+            shiftHighLowByBytes(23);
+            high ^= typeNullHi;
+            low ^= typeNullLo;
+            return 23;
+          }
+        } else if (count === 2 && domain[0] === "type" && domain[1] === "value") {
+          cachedTypedFpShape = shape;
+          if (range[0] === "boolean" && typeof range[1] === "boolean") {
+            shiftHighLowByBytes(38);
+            if (range[1]) {
+              high ^= boolTrueHi;
+              low ^= boolTrueLo;
+            } else {
+              high ^= boolFalseHi;
+              low ^= boolFalseLo;
+            }
+            return 38;
+          }
+        }
+      }
       const isTupleClass = !isRecordShape && functionValue.functionClass === "tuple";
       if (count <= 6) {
         let hasComplex = false;
@@ -2102,8 +2196,73 @@ const extendValue = (value: Value): number => {
   return byteLen;
 };
 
+const ensurePrecomputedRecordFps = () => {
+  if (precomputedRecordFpPoly === activePolynomialIndex) return;
+  precomputedRecordFpPoly = activePolynomialIndex;
+  const savedH = high;
+  const savedL = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("id");
+  extendIntScalar(0);
+  extendStringScalar("type");
+  extendStringScalar("object");
+  objRefZeroHi = high;
+  objRefZeroLo = low;
+  for (let b = 0; b < 256; b++) {
+    high = SLICE_HIGH_3[b];
+    low = SLICE_LOW_3[b];
+    shiftHighLowByBytes(20);
+    OBJ_REF_B0_HI[b] = high;
+    OBJ_REF_B0_LO[b] = low;
+    high = SLICE_HIGH_2[b];
+    low = SLICE_LOW_2[b];
+    shiftHighLowByBytes(20);
+    OBJ_REF_B1_HI[b] = high;
+    OBJ_REF_B1_LO[b] = low;
+  }
+  high = 0;
+  low = 0;
+  extendFunction(1);
+  extendStringScalar("type");
+  extendStringScalar("undefined");
+  typeUndefinedHi = high;
+  typeUndefinedLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(1);
+  extendStringScalar("type");
+  extendStringScalar("null");
+  typeNullHi = high;
+  typeNullLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("boolean");
+  extendStringScalar("value");
+  extendByte(BOOL_VALUE);
+  extendByte(1);
+  boolTrueHi = high;
+  boolTrueLo = low;
+  high = 0;
+  low = 0;
+  extendFunction(2);
+  extendStringScalar("type");
+  extendStringScalar("boolean");
+  extendStringScalar("value");
+  extendByte(BOOL_VALUE);
+  extendByte(0);
+  boolFalseHi = high;
+  boolFalseLo = low;
+  high = savedH;
+  low = savedL;
+};
+
 export const getTlcFingerprint = (state: Value[]) => {
   syncFingerprintCache();
+  ensurePrecomputedRecordFps();
   const outerHigh = high;
   const outerLow = low;
   high = SLICE_HIGH_0[POLYNOMIAL_BYTE];
@@ -2117,6 +2276,7 @@ export const getTlcFingerprint = (state: Value[]) => {
 
 const getExtendedFingerprints = (count: number, extend: (position: number) => void) => {
   syncFingerprintCache();
+  ensurePrecomputedRecordFps();
   const fingerprints = new BigInt64Array(count);
   const words = new Int32Array(fingerprints.buffer);
   const outerHigh = high;

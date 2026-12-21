@@ -3978,6 +3978,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     return info;
   };
   const framePool: NFrame[] = [];
+  const ctxPool: NCtx[] = [];
   const callObjectAt = (
     func: NObj,
     thisValue: NativeValue,
@@ -3986,7 +3987,8 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result => {
     const h = heap();
     const funcId = func.id;
-    const objectClass = h.getClass(funcId);
+    const objectClass =
+      h.objectValidEpoch[funcId] === h.objectEpoch ? h.objectClass[funcId]! : h.getClass(funcId);
     if (objectClass === "function") {
       const callers = h.getCallers();
       const frame =
@@ -4014,6 +4016,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         const closure = info.closure;
         const priv = info.priv;
         let context: NCtx;
+        let pooledCtx: NCtx | undefined;
         if (info.isBare) {
           const cachedCtx = info.bareCtx;
           if (cachedCtx !== undefined && cachedCtx.func === func) {
@@ -4035,7 +4038,11 @@ export const createNativePorts = (program: Program): NativePorts => {
             isStrictThis ? thisValue : undefined,
             func,
           );
-          context = new NCtx(environment, environment, priv, func, null);
+          context =
+            ctxPool.length > 0
+              ? ctxPool.pop()!.reset(environment, environment, priv, func, null)
+              : new NCtx(environment, environment, priv, func, null);
+          pooledCtx = context;
         }
         const callArgs = Array.isArray(args) ? args : toList(args);
         const bodyId = info.bodyId;
@@ -4061,6 +4068,15 @@ export const createNativePorts = (program: Program): NativePorts => {
         } else {
           const completion = registers.nativeHeap.completion;
           result = completion.type === "return" ? completion.value : ABRUPT;
+        }
+        if (
+          pooledCtx !== undefined &&
+          result !== ABRUPT &&
+          registers.nativeHeap.envsHeld <= envSize &&
+          ctxPool.length < 128
+        ) {
+          pooledCtx.clear();
+          ctxPool.push(pooledCtx);
         }
       }
       const afterHeap = registers.nativeHeap;
@@ -4132,40 +4148,60 @@ export const createNativePorts = (program: Program): NativePorts => {
                   } else {
                     const itemCount = args.length;
                     const newLength = len + itemCount;
-                    if (h.ext[targetId] === true && newLength <= 0xffffffff) {
+                    if (h.isExtensible(targetId) && newLength <= 0xfffffffe) {
                       if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
-                      const arrProto = intrinsic("ArrayPrototype");
-                      if (h.proto[targetId] === arrProto && arrProto instanceof NObj) {
-                        const objProto = intrinsic("ObjectPrototype");
+                      const arrProtoId = h.getArrayPrototypeId();
+                      const targetProto = h.getProto(targetId);
+                      if (
+                        arrProtoId >= 0 &&
+                        targetProto instanceof NObj &&
+                        targetProto.id === arrProtoId
+                      ) {
+                        const objProtoId = h.getObjectPrototypeId();
+                        const arrProtoProto = h.getProto(arrProtoId);
                         if (
-                          h.proto[arrProto.id] === objProto &&
-                          objProto instanceof NObj &&
-                          h.proto[objProto.id] === null &&
-                          h.getClass(arrProto.id) === "array" &&
-                          h.getClass(objProto.id) === "ordinary"
+                          objProtoId >= 0 &&
+                          arrProtoProto instanceof NObj &&
+                          arrProtoProto.id === objProtoId &&
+                          h.getProto(objProtoId) === null &&
+                          h.getClass(arrProtoId) === "array" &&
+                          h.getClass(objProtoId) === "ordinary"
                         ) {
-                          let canDirect = true;
-                          for (let i = 0; i < itemCount; i++) {
-                            const k = String(len + i);
+                          if (itemCount === 1) {
+                            const k = String(len);
                             if (
-                              h.getOwn(arrProto.id, k) !== undefined ||
-                              h.getOwn(objProto.id, k) !== undefined
+                              h.getOwn(arrProtoId, k) === undefined &&
+                              h.getOwn(objProtoId, k) === undefined
                             ) {
-                              canDirect = false;
-                              break;
+                              h.putOwn(targetId, k, dataDesc(args[0], true, true, true));
+                              h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
+                              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                              return newLength;
                             }
-                          }
-                          if (canDirect) {
+                          } else {
+                            let canDirect = true;
                             for (let i = 0; i < itemCount; i++) {
-                              h.putOwn(
-                                targetId,
-                                String(len + i),
-                                dataDesc(args[i], true, true, true),
-                              );
+                              const k = String(len + i);
+                              if (
+                                h.getOwn(arrProtoId, k) !== undefined ||
+                                h.getOwn(objProtoId, k) !== undefined
+                              ) {
+                                canDirect = false;
+                                break;
+                              }
                             }
-                            h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
-                            if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
-                            return newLength;
+                            if (canDirect) {
+                              for (let i = 0; i < itemCount; i++) {
+                                h.putOwn(
+                                  targetId,
+                                  String(len + i),
+                                  dataDesc(args[i], true, true, true),
+                                );
+                              }
+                              h.putOwn(targetId, "length", dataDesc(newLength, true, false, false));
+                              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+                              return newLength;
+                            }
                           }
                         }
                       }
@@ -4330,6 +4366,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     "HostEntryFrames@ESRuntime";
   const decodeStoredUnitsNode = (code: StoredCodeView, node: number): string | null | undefined => {
     const k = code.kinds[node];
+    if (k === CODE_KINDS.Units) return code.texts[code.names[node]];
     if (k === CODE_KINDS.Identifier && code.texts[code.names[node]] === "Empty") return null;
     if (k === CODE_KINDS.Tuple) {
       const f = code.firsts[node];

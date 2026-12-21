@@ -2258,8 +2258,11 @@ export const createDefinitionFacts = (
   let fastFixedPointResolvedExt: Int32Array | undefined;
   let fastFixedPointActive = false;
   let fastFixedPointSkippedLets = false;
-  let fastFixedPointRangeStart = -1;
-  let fastFixedPointRangeEnd = -1;
+  let fastFixedPointRanges: {
+    readonly start: number;
+    readonly end: number;
+    readonly offset: number;
+  }[] = [];
   const collectLocalEdges = (forceFullReplay = false) => {
     const letFirsts = new Int32Array(definitions.length);
     const edgeStarts = new Int32Array(definitions.length + 1);
@@ -3369,21 +3372,50 @@ export const createDefinitionFacts = (
             fastFixedPointTreeIds = pTreeIds;
             fastFixedPointResolvedExt = resolvedExt;
             fastFixedPointActive = true;
-            if (
-              directTreeToIdForPrefix === undefined &&
-              directLazyBase >= 0 &&
-              prefixTreeCount > 0
-            ) {
-              fastFixedPointRangeStart = directLazyBase;
-              fastFixedPointRangeEnd = directLazyBase + prefixTreeCount;
+            if (prefixTreeCount > 0 && onCachedFacts === undefined) {
+              const runs: {
+                readonly start: number;
+                readonly end: number;
+                readonly offset: number;
+              }[] = [];
+              let allValid = pTreeIds[0] >= 0;
+              if (allValid) {
+                let runStartTree = 0;
+                let runStartId = pTreeIds[0];
+                let prevId = runStartId;
+                for (let t = 1; t < prefixTreeCount; t++) {
+                  const curId = pTreeIds[t];
+                  if (curId < 0) {
+                    allValid = false;
+                    break;
+                  }
+                  if (curId !== prevId + 1) {
+                    runs.push({ start: runStartId, end: prevId + 1, offset: runStartTree });
+                    runStartTree = t;
+                    runStartId = curId;
+                  }
+                  prevId = curId;
+                }
+                if (allValid) {
+                  runs.push({ start: runStartId, end: prevId + 1, offset: runStartTree });
+                  if (runs.length > 1) {
+                    runs.sort((a, b) => a.start - b.start);
+                    for (let ri = 1; ri < runs.length; ri++) {
+                      if (runs[ri].start < runs[ri - 1].end) {
+                        allValid = false;
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+              fastFixedPointRanges = allValid && runs.length <= 64 ? runs : [];
             } else {
-              fastFixedPointRangeStart = -1;
-              fastFixedPointRangeEnd = -1;
+              fastFixedPointRanges = [];
             }
           } else {
             fastFixedPointActive = false;
-            fastFixedPointRangeStart = -1;
-            fastFixedPointRangeEnd = -1;
+            fastFixedPointRanges = [];
             const neededEdges = snap.callees.length + 16384;
             if (edgeCapacity < neededEdges) {
               while (edgeCapacity < neededEdges) edgeCapacity *= 2;
@@ -3421,6 +3453,14 @@ export const createDefinitionFacts = (
       packFastFpActive && !forceFullReplay && packClusterSnap !== undefined;
     const packRangeCountInCollect = usePackSkipInCollect ? packClusterRanges.length : 0;
     let packRangeCursorInCollect = 0;
+    const useFpSkipInCollect =
+      fastFixedPointActive &&
+      activeFactsSnap !== undefined &&
+      directLazyTable !== undefined &&
+      onCachedFacts === undefined &&
+      fastFixedPointRanges.length > 0;
+    const fpRangeCountInCollect = useFpSkipInCollect ? fastFixedPointRanges.length : 0;
+    let fpRangeCursorInCollect = 0;
     for (let id = 0; id < definitions.length; id++) {
       if (
         packRangeCursorInCollect < packRangeCountInCollect &&
@@ -3443,57 +3483,31 @@ export const createDefinitionFacts = (
         id = pr.end - 1;
         continue;
       }
-      if (
-        fastFixedPointActive &&
-        activeFactsSnap !== undefined &&
-        directLazyTable !== undefined &&
-        directTreeToIdForPrefix === undefined &&
-        id === directLazyBase &&
-        prefixTreeCount > 0 &&
-        directLazyBase + prefixTreeCount <= directLazyEnd
-      ) {
-        const snap = activeFactsSnap;
-        edgeStarts.fill(edgeCount, directLazyBase, directLazyBase + prefixTreeCount);
-        local.set(snap.local, directLazyBase * words);
-        localImpurity.set(snap.localImpurity, directLazyBase);
-        if (onCachedFacts === undefined && snap.finalState !== undefined) {
-          fastFixedPointSkippedLets = true;
-          letFirsts.fill(lets.parents.length, directLazyBase, directLazyBase + prefixTreeCount);
-          activeLetCursor += snap.letParents.length;
-        } else {
-          const snapLetCounts = snap.letCounts;
-          const snapLetStartOffsets = snap.letStartOffsets;
-          const snapLetParents = snap.letParents;
-          const snapLetEffects =
-            snap.finalState !== undefined ? snap.finalState.letEffects : snap.letEffects;
-          const totalLets = snapLetParents.length;
-          const baseLetsOut = lets.parents.length;
-          if (totalLets > 0) {
-            lets.parents.length = baseLetsOut + totalLets;
-            lets.effects.length = baseLetsOut + totalLets;
-          }
-          let letOut = baseLetsOut;
-          let letIn = activeLetCursor;
-          for (let t = 0; t < prefixTreeCount; t++) {
-            const curId = directLazyBase + t;
-            letFirsts[curId] = letOut;
-            letStarts[curId] = letOut + snapLetStartOffsets[t];
-            const lCount = snapLetCounts[t];
-            if (lCount > 0) {
-              const treeBase = letOut;
-              for (let li = 0; li < lCount; li++) {
-                const p = snapLetParents[letIn + li];
-                lets.parents[letOut] = p === -1 ? -1 : treeBase + p;
-                lets.effects[letOut] = snapLetEffects[letIn + li];
-                letOut++;
-              }
-              letIn += lCount;
-            }
-          }
-          activeLetCursor = letIn;
+      if (fpRangeCursorInCollect < fpRangeCountInCollect) {
+        while (
+          fpRangeCursorInCollect < fpRangeCountInCollect &&
+          fastFixedPointRanges[fpRangeCursorInCollect].end <= id
+        ) {
+          fpRangeCursorInCollect++;
         }
-        id = directLazyBase + prefixTreeCount - 1;
-        continue;
+        if (
+          fpRangeCursorInCollect < fpRangeCountInCollect &&
+          id === fastFixedPointRanges[fpRangeCursorInCollect].start
+        ) {
+          const fr = fastFixedPointRanges[fpRangeCursorInCollect++];
+          const len = fr.end - fr.start;
+          const snap = activeFactsSnap!;
+          edgeStarts.fill(edgeCount, fr.start, fr.end);
+          local.set(
+            snap.local.subarray(fr.offset * words, (fr.offset + len) * words),
+            fr.start * words,
+          );
+          localImpurity.set(snap.localImpurity.subarray(fr.offset, fr.offset + len), fr.start);
+          fastFixedPointSkippedLets = true;
+          letFirsts.fill(lets.parents.length, fr.start, fr.end);
+          id = fr.end - 1;
+          continue;
+        }
       }
       edgeStarts[id] = edgeCount;
       letFirsts[id] = lets.parents.length;
@@ -3714,6 +3728,16 @@ export const createDefinitionFacts = (
         }
         local.set(mapped.row, id * words);
         localImpurity[id] = mapped.row[0] & PURITY_MASK;
+        continue;
+      }
+      if (
+        definition.kind === "Operator" &&
+        definition.params.length === 0 &&
+        !(hasVariables && !substitutionFrames.isEmpty) &&
+        (definition.body.kind === "Number" || definition.body.kind === "String")
+      ) {
+        local[id * words] = HAS_EXCEPT_READY;
+        localImpurity[id] = 0;
         continue;
       }
       const addReplacedEdge = !hasExtraReplaced
@@ -3977,14 +4001,18 @@ export const createDefinitionFacts = (
     const seenStamp = new Int32Array(definitionCount);
     seenStamp.fill(-1);
     const keepEdgeBits = new Uint32Array((edgeCount + 31) >>> 5);
-    const skipPrefixStart = useFastFp ? fastFixedPointRangeStart : -1;
-    const skipPrefixEnd = useFastFp ? fastFixedPointRangeEnd : -1;
+    const fpRangeCount = useFastFp ? fastFixedPointRanges.length : 0;
     const pkRangeCount = usePackFp ? packClusterRanges.length : 0;
+    let fpCur = 0;
     let pkCur = 0;
     for (let caller = 0; caller < definitionCount; caller++) {
-      if (caller === skipPrefixStart) {
-        caller = skipPrefixEnd - 1;
-        continue;
+      if (fpCur < fpRangeCount) {
+        while (fpCur < fpRangeCount && fastFixedPointRanges[fpCur].end <= caller) fpCur++;
+        if (fpCur < fpRangeCount && caller === fastFixedPointRanges[fpCur].start) {
+          caller = fastFixedPointRanges[fpCur].end - 1;
+          fpCur++;
+          continue;
+        }
       }
       while (pkCur < pkRangeCount && packClusterRanges[pkCur].end <= caller) pkCur++;
       if (pkCur < pkRangeCount && caller === packClusterRanges[pkCur].start) {
@@ -4008,10 +4036,14 @@ export const createDefinitionFacts = (
     }
     const reverseStarts = new Int32Array(definitionCount + 1);
     const activePrefixIds: number[] = [];
+    fpCur = 0;
     for (let id = 0; id < definitionCount; id++) {
       const cnt = reverseCounts[id];
-      if (cnt !== 0 && id >= skipPrefixStart && id < skipPrefixEnd) {
-        activePrefixIds.push(id);
+      if (cnt !== 0 && fpRangeCount > 0) {
+        while (fpCur < fpRangeCount && fastFixedPointRanges[fpCur].end <= id) fpCur++;
+        if (fpCur < fpRangeCount && id >= fastFixedPointRanges[fpCur].start) {
+          activePrefixIds.push(id);
+        }
       }
       reverseStarts[id + 1] = reverseStarts[id] + cnt;
       reverseCounts[id] = reverseStarts[id];
@@ -4068,11 +4100,16 @@ export const createDefinitionFacts = (
     const reverseTotal = reverseStarts[definitionCount];
     const reverseCallers = new Int32Array(reverseTotal);
     const reverseFlags = new Uint8Array(reverseTotal);
+    fpCur = 0;
     pkCur = 0;
     for (let caller = 0; caller < definitionCount; caller++) {
-      if (caller === skipPrefixStart) {
-        caller = skipPrefixEnd - 1;
-        continue;
+      if (fpCur < fpRangeCount) {
+        while (fpCur < fpRangeCount && fastFixedPointRanges[fpCur].end <= caller) fpCur++;
+        if (fpCur < fpRangeCount && caller === fastFixedPointRanges[fpCur].start) {
+          caller = fastFixedPointRanges[fpCur].end - 1;
+          fpCur++;
+          continue;
+        }
       }
       while (pkCur < pkRangeCount && packClusterRanges[pkCur].end <= caller) pkCur++;
       if (pkCur < pkRangeCount && caller === packClusterRanges[pkCur].start) {
@@ -4169,13 +4206,18 @@ export const createDefinitionFacts = (
         }
       };
       let tail = 0;
-      const useRangeSkip = fpOk && useFastFp && fpSeed !== undefined && skipPrefixStart >= 0;
+      const useRangeSkip = fpOk && useFastFp && fpSeed !== undefined && fpRangeCount > 0;
       const usePkSkip = fpOk && usePackFp && pkFinalSeed !== undefined && pkRangeCount > 0;
+      let fpi = 0;
       let pki = 0;
       for (let id = 0; id < definitionCount; id++) {
-        if (useRangeSkip && id === skipPrefixStart) {
-          id = skipPrefixEnd - 1;
-          continue;
+        if (useRangeSkip) {
+          while (fpi < fpRangeCount && fastFixedPointRanges[fpi].end <= id) fpi++;
+          if (fpi < fpRangeCount && id === fastFixedPointRanges[fpi].start) {
+            id = fastFixedPointRanges[fpi].end - 1;
+            fpi++;
+            continue;
+          }
         }
         if (usePkSkip) {
           while (pki < pkRangeCount && packClusterRanges[pki].end <= id) pki++;
@@ -4465,14 +4507,19 @@ export const createDefinitionFacts = (
     };
     if (!useAnySkip || fpOk) {
       let tail = 0;
-      const useReadsSkip = fpOk && useFastFp && skipPrefixStart >= 0;
+      const useReadsSkip = fpOk && useFastFp && fpRangeCount > 0;
       const useReadsPkSkip = fpOk && usePackFp && pkRangeCount > 0;
+      let fpi = 0;
       let pki = 0;
       if (words === 2) {
         for (let id = 0; id < definitionCount; id++) {
-          if (useReadsSkip && id === skipPrefixStart) {
-            id = skipPrefixEnd - 1;
-            continue;
+          if (useReadsSkip) {
+            while (fpi < fpRangeCount && fastFixedPointRanges[fpi].end <= id) fpi++;
+            if (fpi < fpRangeCount && id === fastFixedPointRanges[fpi].start) {
+              id = fastFixedPointRanges[fpi].end - 1;
+              fpi++;
+              continue;
+            }
           }
           if (useReadsPkSkip) {
             while (pki < pkRangeCount && packClusterRanges[pki].end <= id) pki++;
@@ -4501,9 +4548,13 @@ export const createDefinitionFacts = (
         }
       } else {
         for (let id = 0; id < definitionCount; id++) {
-          if (useReadsSkip && id === skipPrefixStart) {
-            id = skipPrefixEnd - 1;
-            continue;
+          if (useReadsSkip) {
+            while (fpi < fpRangeCount && fastFixedPointRanges[fpi].end <= id) fpi++;
+            if (fpi < fpRangeCount && id === fastFixedPointRanges[fpi].start) {
+              id = fastFixedPointRanges[fpi].end - 1;
+              fpi++;
+              continue;
+            }
           }
           if (useReadsPkSkip) {
             while (pki < pkRangeCount && packClusterRanges[pki].end <= id) pki++;
@@ -4911,13 +4962,18 @@ export const createDefinitionFacts = (
         }
       };
       let tail = 0;
-      const usePuritySkip = fpOk && useFastFp && fpFinal !== undefined && skipPrefixStart >= 0;
+      const usePuritySkip = fpOk && useFastFp && fpFinal !== undefined && fpRangeCount > 0;
       const usePurityPkSkip = fpOk && usePackFp && pkSnap !== undefined && pkRangeCount > 0;
+      let fpi = 0;
       let pki = 0;
       for (let id = 0; id < definitionCount; id++) {
-        if (usePuritySkip && id === skipPrefixStart) {
-          id = skipPrefixEnd - 1;
-          continue;
+        if (usePuritySkip) {
+          while (fpi < fpRangeCount && fastFixedPointRanges[fpi].end <= id) fpi++;
+          if (fpi < fpRangeCount && id === fastFixedPointRanges[fpi].start) {
+            id = fastFixedPointRanges[fpi].end - 1;
+            fpi++;
+            continue;
+          }
         }
         if (usePurityPkSkip) {
           while (pki < pkRangeCount && packClusterRanges[pki].end <= id) pki++;
@@ -5159,6 +5215,7 @@ export const createDefinitionFacts = (
       }
       fastFixedPointActive = false;
       fastFixedPointSkippedLets = false;
+      fastFixedPointRanges = [];
       packFastFpActive = false;
       packFastFpSkippedLets = false;
       local.fill(0);
@@ -5934,21 +5991,24 @@ export const createDefinitionFacts = (
     if (fastFixedPointSkippedLets && fastFixedPointSnap?.finalState !== undefined) {
       const owner = letOwners.find((noted) => noted.has(definition))?.get(definition);
       const id = owner === undefined ? undefined : ids.get(owner);
-      if (
-        owner !== undefined &&
-        id !== undefined &&
-        id >= fastFixedPointRangeStart &&
-        id < fastFixedPointRangeEnd
-      ) {
-        const tree = id - fastFixedPointRangeStart;
-        const startOff = fastFixedPointSnap.finalState.letOffsets[tree];
-        if (startOff >= 0) {
-          const position = (preparedLets[id] ??= collectLetDefinitions(
-            owner,
-            environment,
-            words,
-          )).indexOf(definition);
-          if (position !== -1) return fastFixedPointSnap.finalState.letEffects[startOff + position];
+      if (owner !== undefined && id !== undefined) {
+        for (let ri = 0; ri < fastFixedPointRanges.length; ri++) {
+          const r = fastFixedPointRanges[ri];
+          if (id >= r.start && id < r.end) {
+            const tree = r.offset + (id - r.start);
+            const startOff = fastFixedPointSnap.finalState.letOffsets[tree];
+            if (startOff >= 0) {
+              const position = (preparedLets[id] ??= collectLetDefinitions(
+                owner,
+                environment,
+                words,
+              )).indexOf(definition);
+              if (position !== -1) {
+                return fastFixedPointSnap.finalState.letEffects[startOff + position];
+              }
+            }
+            break;
+          }
         }
       }
     }
@@ -5981,14 +6041,27 @@ export const createDefinitionFacts = (
     const canSkipReadyPrefix =
       fastFixedPointActive &&
       fastFixedPointSnap?.allExceptReady === true &&
-      fastFixedPointRangeStart >= 0;
+      fastFixedPointRanges.length > 0;
     const canSkipReadyPack =
       packFastFpActive && packClusterSnap?.allExceptReady === true && packClusterRanges.length > 0;
+    let fpReadyIdx = 0;
     let pkReadyIdx = 0;
     for (let index = 0; index < definitionCount; index++) {
-      if (canSkipReadyPrefix && index === fastFixedPointRangeStart) {
-        index = fastFixedPointRangeEnd - 1;
-        continue;
+      if (canSkipReadyPrefix) {
+        while (
+          fpReadyIdx < fastFixedPointRanges.length &&
+          fastFixedPointRanges[fpReadyIdx].end <= index
+        ) {
+          fpReadyIdx++;
+        }
+        if (
+          fpReadyIdx < fastFixedPointRanges.length &&
+          index === fastFixedPointRanges[fpReadyIdx].start
+        ) {
+          index = fastFixedPointRanges[fpReadyIdx].end - 1;
+          fpReadyIdx++;
+          continue;
+        }
       }
       if (canSkipReadyPack) {
         while (
@@ -6016,7 +6089,7 @@ export const createDefinitionFacts = (
     let tail = 0;
     const canSkipShownPrefix =
       fastFixedPointActive &&
-      fastFixedPointRangeStart >= 0 &&
+      fastFixedPointRanges.length > 0 &&
       fastFixedPointSnap?.finalState?.shownExcept !== null &&
       fastFixedPointSnap?.finalState?.shownExcept !== undefined &&
       fastFixedPointSnap?.finalState?.extShownExcept !== null &&
@@ -6028,11 +6101,24 @@ export const createDefinitionFacts = (
       packClusterSnap?.finalShownExcept !== undefined &&
       packClusterSnap?.finalExtShownExcept !== null &&
       packClusterSnap?.finalExtShownExcept !== undefined;
+    let fpShownIdx = 0;
     let pkShownIdx = 0;
     for (let id = 0; id < definitionCount; id++) {
-      if (canSkipShownPrefix && id === fastFixedPointRangeStart) {
-        id = fastFixedPointRangeEnd - 1;
-        continue;
+      if (canSkipShownPrefix) {
+        while (
+          fpShownIdx < fastFixedPointRanges.length &&
+          fastFixedPointRanges[fpShownIdx].end <= id
+        ) {
+          fpShownIdx++;
+        }
+        if (
+          fpShownIdx < fastFixedPointRanges.length &&
+          id === fastFixedPointRanges[fpShownIdx].start
+        ) {
+          id = fastFixedPointRanges[fpShownIdx].end - 1;
+          fpShownIdx++;
+          continue;
+        }
       }
       if (canSkipShownPack) {
         while (pkShownIdx < packClusterRanges.length && packClusterRanges[pkShownIdx].end <= id) {

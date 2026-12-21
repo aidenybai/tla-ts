@@ -2388,12 +2388,20 @@ export const isSameFingerprintValue = (left: Value, right: Value): boolean => {
     ) {
       return false;
     }
+    const leftShape = leftFn.shape;
+    const rightShape = rightFn.shape;
+    if (leftShape > 0 && rightShape > 0 && leftShape !== rightShape) return false;
+    if (
+      (leftFn instanceof LazyRangeFunction && leftFn.isDifferentFromBase?.(rightFn) === true) ||
+      (rightFn instanceof LazyRangeFunction && rightFn.isDifferentFromBase?.(leftFn) === true)
+    ) {
+      return false;
+    }
     const leftRange = leftFn.range;
     const rightRange = rightFn.range;
     const len = leftRange.length;
     if (len !== rightRange.length) return false;
-    const leftShape = leftFn.shape;
-    if (!(leftShape > 0 && leftShape === rightFn.shape)) {
+    if (!(leftShape > 0 && leftShape === rightShape)) {
       const isBothTuples = leftFn.functionClass === "tuple" && rightFn.functionClass === "tuple";
       if (!isBothTuples && leftFn.domain !== rightFn.domain) {
         const leftDomain = leftFn.domain;

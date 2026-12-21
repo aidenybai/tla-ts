@@ -79,11 +79,11 @@ export class NRef {
 }
 
 export class NCtx {
-  readonly lex: number;
-  readonly var: number;
-  readonly priv: Value;
-  readonly func: NativeValue;
-  readonly gen: NativeValue;
+  lex: number;
+  var: number;
+  priv: Value;
+  func: NativeValue;
+  gen: NativeValue;
 
   constructor(lex: number, varEnv: number, priv: Value, func: NativeValue, gen: NativeValue) {
     this.lex = lex;
@@ -91,6 +91,21 @@ export class NCtx {
     this.priv = priv;
     this.func = func;
     this.gen = gen;
+  }
+
+  reset(lex: number, varEnv: number, priv: Value, func: NativeValue, gen: NativeValue): this {
+    this.lex = lex;
+    this.var = varEnv;
+    this.priv = priv;
+    this.func = func;
+    this.gen = gen;
+    return this;
+  }
+
+  clear(): void {
+    this.priv = 0;
+    this.func = undefined;
+    this.gen = undefined;
   }
 }
 
