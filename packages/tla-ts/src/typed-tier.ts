@@ -10221,7 +10221,9 @@ const compileSpec = (
         : `${allInlineScalars
             .map((scalar) => {
               const word = getName(program, "w");
-              return `{ const ${word} = ${scalar}; t = Math.imul(${word}, 0xcc9e2d51); a ^= Math.imul((t << 15) | (t >>> 17), 0x1b873593); a = (Math.imul((a << 13) | (a >>> 19), 5) + 0xe6546b64) | 0; t = Math.imul(${word}, 0x85ebca77); b ^= Math.imul((t << 13) | (t >>> 19), 0xc2b2ae3d); b = (Math.imul((b << 17) | (b >>> 15), 9) + 0x27d4eb2f) | 0; }`;
+              const first = getName(program, "h");
+              const second = getName(program, "k");
+              return `{ const ${word} = ${scalar}; const ${first} = Math.imul(${word}, 0xcc9e2d51); a ^= Math.imul((${first} << 15) | (${first} >>> 17), 0x1b873593); a = (Math.imul((a << 13) | (a >>> 19), 5) + 0xe6546b64) | 0; const ${second} = Math.imul(${word}, 0x85ebca77); b ^= Math.imul((${second} << 13) | (${second} >>> 19), 0xc2b2ae3d); b = (Math.imul((b << 17) | (b >>> 15), 9) + 0x27d4eb2f) | 0; }`;
             })
             .join(
               " ",
