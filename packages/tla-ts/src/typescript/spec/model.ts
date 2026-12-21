@@ -25,6 +25,7 @@ import {
   ANY_TERM,
   frameModel,
   getDomainKey,
+  isModuleWritten,
   type ExportCounts,
   type JsTlaScript,
   SKIPPED_EXPORT,
@@ -3204,13 +3205,14 @@ const planModel = (
         ]
       : []),
   ];
+  const directory = fileName.slice(0, fileName.lastIndexOf("/") + 1);
+  const shownIds = getModuleKeys(today.moduleVariables, system).map(getModuleId);
   const moduleFields = getModuleLabels(
     today.moduleVariables.map((module) => module.path),
-    fileName.slice(0, fileName.lastIndexOf("/") + 1),
+    directory,
   ).flatMap((label, index) => {
-    const module = today.moduleVariables[index];
-    const id = getModuleId(getModuleKeys([module], system)[0]);
-    return module.names.map(
+    const id = shownIds[index];
+    return today.moduleVariables[index].names.map(
       (name) =>
         ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)})`,
     );
@@ -3422,6 +3424,19 @@ const planModel = (
       : []),
   ];
   const finish = (compiled: JsTlaSpec): JsTlaModel => {
+    const shown = new Set(shownIds);
+    const unshown = compiled.serviceFiles.flatMap((file) =>
+      file.path.startsWith("/") &&
+      (file.kind === "module" || file.kind === "commonjs") &&
+      !shown.has(getModuleId(getModuleKeys([file], system)[0])) &&
+      isModuleWritten(file.ensureSourceFile?.() ?? file.sourceFile)
+        ? [
+            file.path.includes("/node_modules/")
+              ? file.path.slice(file.path.lastIndexOf("/node_modules/") + 1)
+              : getRelativePath(directory, file.path),
+          ]
+        : [],
+    );
     const configLines = [
       ...getModelConstants(compiled.config),
       config.specification === undefined
@@ -3477,7 +3492,13 @@ const planModel = (
       isScript: false,
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
-      notes,
+      notes:
+        unshown.length === 0
+          ? notes
+          : [
+              ...notes,
+              `tla-ts doesn't show the variables of these modules in a trace: ${unshown.join(", ")}`,
+            ],
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
       exportTables,

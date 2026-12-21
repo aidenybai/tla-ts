@@ -626,6 +626,39 @@ const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
   return [getRoot(target)];
 };
 
+/** Whether a function of a parsed file writes a variable that its module holds, going by the variable's name. */
+export const isModuleWritten = (file: ts.SourceFile) => {
+  const first = file.statements[0];
+  const wrapper =
+    first !== undefined &&
+    isExpressionStatement(first) &&
+    isParenthesizedExpression(first.expression) &&
+    isFunctionExpression(first.expression.expression)
+      ? first.expression.expression
+      : undefined;
+  const statements = wrapper?.body.statements ?? file.statements;
+  const held = new Set([
+    ...(wrapper === undefined ? [] : ["exports", "module"]),
+    ...statements.flatMap((statement) =>
+      isVariableStatement(statement)
+        ? statement.declarationList.declarations.flatMap((declaration) =>
+            getBoundNames(declaration.name).map((name) => name.text),
+          )
+        : [],
+    ),
+  ]);
+  const isWriting = (node: ts.Node, isCalled: boolean): boolean => {
+    const written = isCalled ? getWritten(node) : undefined;
+    return (
+      (written !== undefined &&
+        getWrittenRoots(written).some((root) => isIdentifier(root) && held.has(root.text))) ||
+      (ts.forEachChild(node, (child) => isWriting(child, isCalled || isFunctionLike(node))) ??
+        false)
+    );
+  };
+  return statements.some((statement) => isWriting(statement, false));
+};
+
 const isBareReturn = (statement: ts.Statement): boolean =>
   isReturnStatement(statement)
     ? statement.expression === undefined

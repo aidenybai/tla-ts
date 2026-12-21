@@ -199,6 +199,8 @@ export interface JsTlaSpec {
   preparedModules: PreparedModule[];
   codeLength: number;
   typelessModules: readonly TypelessModule[];
+  /** The files that a service loads, each parsed once it's read. */
+  serviceFiles: readonly ProgramFile[];
   learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
   answerHost: ((key: Value) => string | undefined) | undefined;
   entryCache?: JsTlaEntryCacheInfo;
@@ -6062,6 +6064,7 @@ export const compileToJsTla = (
     ? V[] | undefined
     : undefined;
   let precomputedSteps: string | undefined;
+  let serviceFiles: readonly ProgramFile[] = [];
   const compiled = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(
@@ -6080,6 +6083,7 @@ export const compileToJsTla = (
         ? pruned.value.files
         : load(false).files;
     options.releaseParsedFiles?.();
+    if (model.isService === true) serviceFiles = loaded;
     const linking = getLinking(loaded, system, runtime.realm);
     const typeless = getTypelessModules(linking, isLinkedSyncEntry(fileName, system));
     const failure = linking.failure;
@@ -6234,6 +6238,7 @@ export const compileToJsTla = (
       codeLength: cachedImage.codeLength,
       preparedModules: [...runtime.modules, view, code.programCode],
       typelessModules: cachedTypelessModules ?? [],
+      serviceFiles,
       learnKeys: (keys) =>
         compileToJsTla(source, fileName, runtime, {
           isModule,
@@ -7374,6 +7379,7 @@ export const compileToJsTla = (
     codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
     typelessModules: compiled.typelessModules,
+    serviceFiles,
     learnKeys: (keys) =>
       compileToJsTla(source, fileName, runtime, {
         isModule,

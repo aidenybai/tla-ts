@@ -2603,6 +2603,32 @@ runs.cancel("a") returns undefined
 3654 states generated, 735 distinct states found, 0 states left on queue.`);
     });
 
+    it.each([
+      [
+        "changes",
+        "calls += 1;",
+        "tla-ts doesn't show the variables of these modules in a trace: ../count.cjs\n",
+      ],
+      ["reads", "void calls;", ""],
+    ])(
+      "names a CommonJS module that a trace leaves out only where its function changes its variable: it %s it",
+      (_value, body, note) => {
+        const directory = copyFixtures("service");
+        writeFileSync(
+          join(directory, "count.cjs"),
+          `let calls = 0;\nexports.count = () => {\n  ${body}\n};\n`,
+        );
+        mkdirSync(join(directory, "counted"));
+        writeFileSync(
+          join(directory, "counted", "api.ts"),
+          'import { request } from "tla-ts:io";\nimport { count } from "../count.cjs";\nlet isCalled = false;\nexport const call = async () => {\n  if (isCalled) return;\n  isCalled = true;\n  await request("count", () => count());\n};\n',
+        );
+        const result = runCli(directory, ["counted"]);
+        expect(result.status).toBe(0);
+        expect(result.stdout.split("TLC2 Version")[0]).toBe(note);
+      },
+    );
+
     it("reports a service's own invariant before the calls' order", () => {
       const directory = copyFixtures("service");
       const runs = join(directory, "src", "runs.ts");
