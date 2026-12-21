@@ -130,6 +130,16 @@ export const proxiedList = (flag: boolean): number[] => new Proxy(flag ? [1] : [
     expect(getEntries(native, "ReturnedOf")).toBeGreaterThanOrEqual(9);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(MISSED, "off")));
   });
+
+  it("agrees with JS.tla on what an async function's promise holds, without falling back", async () => {
+    const source = `export const held = async (flag: boolean): Promise<number> => (flag ? 1 : 2);
+export const missed = async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any));
+`;
+    const native = await checkModel(source, "differential");
+    expect(getEntries(native, "ReturnedOf")).toBeGreaterThan(0);
+    expect(native.fallbacks).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
 });
 
 describe("runs a TypeScript check's program code natively by default", () => {
