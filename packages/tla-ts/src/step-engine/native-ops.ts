@@ -3766,6 +3766,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     readonly method: string;
     readonly isMutator: boolean;
     readonly isLegacyRegExp: boolean;
+    /** 0 = normal, 1 = Map non-throwing (get/has/delete/set), 2 = Set non-throwing (has/add/delete), 3 = always non-throwing */
+    readonly fastLeafKind: number;
   }
   const builtinCallInfoCache = new WeakMap<object, CachedBuiltinCallInfo>();
   const getBuiltinCallInfo = (slots: Value): CachedBuiltinCallInfo => {
@@ -3787,6 +3789,22 @@ export const createNativePorts = (program: Program): NativePorts => {
     const pair = getList(id);
     const builtin = getString(pair[0]);
     const method = getString(pair[1]);
+    let fastLeafKind = 0;
+    if (
+      builtin === "Map" &&
+      (method === "get" || method === "has" || method === "delete" || method === "set")
+    ) {
+      fastLeafKind = 1;
+    } else if (builtin === "Set" && (method === "has" || method === "add" || method === "delete")) {
+      fastLeafKind = 2;
+    } else if (
+      (builtin === "Array" && method === "isArray") ||
+      (builtin === "Object" && method === "is") ||
+      (builtin === "Number" &&
+        (method === "isNaN" || method === "isInteger" || method === "isFinite"))
+    ) {
+      fastLeafKind = 3;
+    }
     const info: CachedBuiltinCallInfo = {
       realmId: funcRealmId,
       id,
@@ -3794,6 +3812,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       method,
       isMutator: MUTATORS.get(builtin)?.has(method) === true,
       isLegacyRegExp: builtin === "RegExp" && method.startsWith("legacy"),
+      fastLeafKind,
     };
     if (typeof slots === "object" && slots !== null) builtinCallInfoCache.set(slots, info);
     return info;
@@ -3902,16 +3921,54 @@ export const createNativePorts = (program: Program): NativePorts => {
       return result;
     }
     if (objectClass === "builtin") {
-      const callers = h.getCallers();
-      const frame = new NFrame(func, args, thisValue, site, callers);
-      h.setCallers(frame);
-      const prevRealmId = h.realmId;
       let bInfo = h.funcCallInfo[funcId] as CachedBuiltinCallInfo | undefined;
       if (bInfo === undefined) {
         bInfo = getBuiltinCallInfo(h.slots[funcId] as Value);
         h.funcCallInfo[funcId] = bInfo;
       }
+      const prevRealmId = h.realmId;
       const funcRealmId = bInfo.realmId;
+      const fastLeafKind = bInfo.fastLeafKind;
+      if (
+        fastLeafKind !== 0 &&
+        isProgramCallBuiltin &&
+        Array.isArray(args) &&
+        !isHostValue(thisValue)
+      ) {
+        const canSkipFrame =
+          fastLeafKind === 3 ||
+          (thisValue instanceof NObj &&
+            h.getClass(thisValue.id) === (fastLeafKind === 1 ? "map" : "set"));
+        if (canSkipFrame) {
+          let hasHostArg = false;
+          for (let i = 0; i < args.length; i++) {
+            if (isHostValue(args[i])) {
+              hasHostArg = true;
+              break;
+            }
+          }
+          if (!hasHostArg) {
+            if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
+            if (
+              isModelCallBuiltin &&
+              bInfo.isMutator &&
+              thisValue instanceof NObj &&
+              thisValue.id <= h.objectMark
+            ) {
+              h.isWritten = true;
+            }
+            const fastRes = runBuiltin(bInfo.builtin, bInfo.method, thisValue, args, undefined);
+            if (fastRes !== NONE) {
+              if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+              return fastRes;
+            }
+            if (funcRealmId !== prevRealmId) enterRealm(prevRealmId);
+          }
+        }
+      }
+      const callers = h.getCallers();
+      const frame = new NFrame(func, args, thisValue, site, callers);
+      h.setCallers(frame);
       if (funcRealmId !== prevRealmId) enterRealm(funcRealmId);
       const result = callBuiltinWithInfo(frame, bInfo);
       const afterHeap = heap();

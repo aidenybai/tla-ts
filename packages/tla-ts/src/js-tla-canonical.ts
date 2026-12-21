@@ -46,6 +46,7 @@ import {
   isSetValue,
   isUnfingerprintableHash,
   isWrittenSlot,
+  LazyRangeFunction,
   markCanonical,
   PAGE_BITS,
   PAGE_SIZE,
@@ -2071,6 +2072,18 @@ const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: numb
     record === page.sources[slot]
   ) {
     return true;
+  }
+  if (record instanceof LazyRangeFunction && record.isDifferentFromBase !== undefined) {
+    const baseTarget =
+      existing ?? (page.locations[slot] === undefined ? page.sources[slot] : undefined);
+    if (
+      baseTarget !== undefined &&
+      typeof baseTarget === "object" &&
+      baseTarget.kind === "Function" &&
+      record.isDifferentFromBase(baseTarget) === true
+    ) {
+      return false;
+    }
   }
   if (
     typeof record === "object" &&

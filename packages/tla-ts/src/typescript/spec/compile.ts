@@ -5523,6 +5523,9 @@ const extractParseDateStrings = (text: string): string[] => {
   return [...out];
 };
 
+const parsedDateResultsCache = new WeakMap<(value: string) => number, Map<string, number>>();
+const MAX_PARSED_DATE_RESULTS = 16384;
+
 const getHostParseDate = (
   inputs: readonly { cacheKey?: string; getText: () => string }[],
   words: ReadonlySet<string>,
@@ -5551,29 +5554,32 @@ const getHostParseDate = (
       for (let j = 0; j < extracted.length; j++) strings.add(extracted[j]);
     }
   }
+  let resultCache = parsedDateResultsCache.get(parseDate);
+  if (resultCache === undefined) {
+    resultCache = new Map<string, number>();
+    parsedDateResultsCache.set(parseDate, resultCache);
+  }
+  const arms: (readonly [CodeNode, CodeNode])[] = [];
+  for (const innerString of strings) {
+    let time = resultCache.get(innerString);
+    if (time === undefined) {
+      time = parseDate(innerString);
+      if (resultCache.size >= MAX_PARSED_DATE_RESULTS) resultCache.clear();
+      resultCache.set(innerString, time);
+    }
+    arms.push([
+      apply("=", ["u", codeUnits(innerString)]),
+      recordOf([
+        ["found", "TRUE"],
+        ["time", getNumber(time)],
+      ]),
+    ] as const);
+  }
   return {
     code: defineOperator(
       "HostParseDate",
       ["u"],
-      onLine(
-        withInnerLines(
-          caseOf(
-            [...strings].map(
-              (innerString) =>
-                [
-                  apply("=", ["u", codeUnits(innerString)]),
-                  recordOf([
-                    ["found", "TRUE"],
-                    ["time", getNumber(parseDate(innerString))],
-                  ]),
-                ] as const,
-            ),
-            recordOf([["found", "FALSE"]]),
-          ),
-          4,
-        ),
-        2,
-      ),
+      onLine(withInnerLines(caseOf(arms, recordOf([["found", "FALSE"]])), 4), 2),
     ),
   };
 };
