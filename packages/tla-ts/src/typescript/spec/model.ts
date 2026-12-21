@@ -348,7 +348,53 @@ Shown(s, v, depth) ==
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]
     [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol or a BigInt yet")
-ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE Shown(v.s, Val(v), 0)
+RECURSIVE EscapedText(_)
+EscapedText(units) ==
+  IF units = <<>> THEN "" ELSE
+  LET unit == Head(units) IN
+  (IF unit \notin DOMAIN CharacterOf
+   THEN "\\u" \o UnitsToString(<<HexDigit(unit \div 4096), HexDigit((unit \div 256) % 16), HexDigit((unit \div 16) % 16), HexDigit(unit % 16)>>)
+   ELSE (IF unit \in {39, 92} THEN "\\" ELSE "") \o CharacterOf[unit]) \o EscapedText(Tail(units))
+RECURSIVE ListedText(_)
+ListedText(parts) == Head(parts) \o (IF Len(parts) = 1 THEN "" ELSE ", " \o ListedText(Tail(parts)))
+\* A value that Shown can't show, in the form that Node's util.inspect gives it, where path holds the objects around it.
+RECURSIVE InspectedText(_, _, _)
+InspectedText(s, v, path) ==
+  CASE IsRandomValue(v) ->
+         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] IsClock(v) -> ClockStop
+    [] v.type \in {"undefined", "null"} -> v.type
+    [] v.type = "boolean" -> IF v.value THEN "true" ELSE "false"
+    [] v.type = "number" -> UnitsToString(NumToString(v.value))
+    [] v.type = "bigint" -> UnitsToString(BigIntToString(v.value, 10)) \o "n"
+    [] v.type = "string" -> "'" \o EscapedText(v.value) \o "'"
+    [] v.type = "symbol" -> EscapedText(SymbolDescriptiveString(s, v).value)
+    [] v.type = "object" ->
+         LET o == O(s, v)
+             inner(value) == InspectedText(s, value, path \cup {v.id})
+             data(k) == IF HasProp(o, k) THEN o.props[PropBucket(k)][k].value ELSE Undefined
+             part(k) == IF data(k) = Absent THEN "[Getter]" ELSE inner(data(k))
+             count(n) == "(" \o UnitsToString(IntUnits(n)) \o ") {"
+             listed(open, parts, close) == IF parts = <<>> THEN open \o close ELSE open \o " " \o ListedText(parts) \o " " \o close
+         IN CASE v.id \in path -> "[Circular]"
+              [] o.class = "array" ->
+                   listed("[", [i \in 1..NumToInt(data(SV("length")).value) |-> part(Str(NumToString(NumFromInt(i - 1))))], "]")
+              [] o.class = "set" ->
+                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty)
+                   IN listed("Set" \o count(Len(elements)), [i \in DOMAIN elements |-> inner(elements[i])], "}")
+              [] o.class = "map" ->
+                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+                   IN listed("Map" \o count(Len(entries)), [i \in DOMAIN entries |-> inner(entries[i].key) \o " => " \o inner(entries[i].value)], "}")
+              [] o.class \in {"function", "builtin", "bound"} ->
+                   LET name == data(SV("name"))
+                   IN IF name = Absent \/ ~IsString(name) \/ name.value = <<>> THEN "[Function (anonymous)]" ELSE "[Function: " \o EscapedText(name.value) \o "]"
+              [] "randomKeys" \in DOMAIN o ->
+                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
+              [] OTHER ->
+                   LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
+                   IN listed("{", [i \in DOMAIN keys |-> EscapedText(keys[i].value) \o ": " \o part(keys[i])], "}")
+ShownValue(s, v) == ShownOr(Shown(s, v, 0), InspectedText(s, v, {}))
+ShownBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN TsUndefined ELSE ShownValue(v.s, Val(v))
 \* The elements of the Set that a call returns, which a guard chooses a parameter from, where the
 \* call changes nothing, as a call that the guard leaves out would change it.
 GuardElements(s, name, args) ==

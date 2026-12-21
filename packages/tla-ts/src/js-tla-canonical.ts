@@ -5535,6 +5535,16 @@ const evalRefinementValue = (tag: Value, state: Value, compute: () => Value): Va
 };
 
 export const JS_TLA_CANONICAL_OPERATORS = [
+  defineLazyOperator("ShownOr", 2, (args) => {
+    try {
+      const shown = getThunk(args, 0, "ShownOr")();
+      formatValue(shown);
+      return shown;
+    } catch (error) {
+      if (!(error instanceof TlaEvaluationError)) throw error;
+      return getThunk(args, 1, "ShownOr")();
+    }
+  }),
   defineContextOperator("ClockHolders", 2, (args, context) =>
     getClockHolders(getValue(args, 0, "ClockHolders"), getValue(args, 1, "ClockHolders"), context),
   ),
