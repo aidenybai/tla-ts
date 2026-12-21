@@ -828,7 +828,7 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     envReads,
     intlLiteralsJson: intlLitGroup.length > 0 ? intlLitGroup[0] : undefined,
     strippedCode: strippedGroup.length > 0 ? strippedGroup[0] : undefined,
-    isRespelled: (flags & 2048) !== 0,
+    isRespelled: (flags & 2048) !== 0 ? true : undefined,
   };
 };
 
