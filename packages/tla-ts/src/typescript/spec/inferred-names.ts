@@ -40,7 +40,7 @@ interface StackName {
 }
 
 type UnitRoot =
-  | { kind: "script" | "module"; sourceFile: ts.SourceFile }
+  | { kind: "script" | "module"; sourceFile: ts.SourceFile; statements?: readonly ts.Statement[] }
   | { kind: "wrapper"; node: ts.FunctionExpression }
   | { kind: "function"; node: UnitFunction; sharedName: string };
 
@@ -849,7 +849,7 @@ const parseUnit = (root: UnitRoot) => {
   } else if (root.kind === "wrapper") parseStatements(root.node.body.statements);
   else {
     isScriptScope = root.kind === "script";
-    parseStatements(root.sourceFile.statements);
+    parseStatements(root.statements ?? root.sourceFile.statements);
   }
   return { rootRecord, isUnknown };
 };
@@ -871,11 +871,19 @@ export const getInferredNames = (
   const inferredNames = new Map<ts.Node, string>();
   for (const file of files) {
     if (file.kind === "json" || file.isRejected === true) continue;
+    if (file.ensureSourceFile !== undefined) {
+      file.sourceFile = file.ensureSourceFile();
+      file.ensureSourceFile = undefined;
+    }
     const wrapper = file.kind === "commonjs" ? getWrapper(file.sourceFile) : undefined;
     const units: UnitRoot[] = [
       wrapper !== undefined
         ? { kind: "wrapper", node: wrapper }
-        : { kind: file.kind === "script" ? "script" : "module", sourceFile: file.sourceFile },
+        : {
+            kind: file.kind === "script" ? "script" : "module",
+            sourceFile: file.sourceFile,
+            statements: file.prunedStatements,
+          },
     ];
     const fileNames = new Map<ts.Node, string>();
     let isUnknown = false;

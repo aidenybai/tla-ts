@@ -632,7 +632,7 @@ index e521bfa..554546c 100644
     expected: -1,
     invariant: "ordersNumbers",
     property:
-      "`compareNext` appends 2 and 3 to the same decimal prefix. It tries a short prefix and one that exceeds the safe integer range. `ordersNumbers` checks that the smaller prerelease sorts first.",
+      "`compareNext` appends `2` and `3` separately to each prefix, `1` and `900719925474099`. Both prefixes are safe integers. The longer prefix produces two identifiers above `Number.MAX_SAFE_INTEGER`. `ordersNumbers` checks that the smaller prerelease sorts first.",
     trace: String.raw`State 1: <Initial predicate>
 order = -1
 
@@ -1736,7 +1736,7 @@ index 32d3fe4..135447c 100644
     project: "yaml",
     title: "A YAML round trip lost the first character of a string",
     summary:
-      "When a string began with `U+FEFF`, the serializer put that character at the start of the document. The parser consumed it as a byte order mark.",
+      "When a root string or the first mapping key began with `U+FEFF`, the serializer wrote that character at the start of the YAML stream. The parser consumed it as a byte order mark.",
     example:
       "A program saves the text of a file as a YAML string. The text begins with a byte order mark followed by `name`. After saving and reading the document, only `name` remains. The same thing happens to the first key in a mapping.",
     cause:
@@ -1747,7 +1747,7 @@ index 32d3fe4..135447c 100644
     expected: "double-quoted-scalar",
     invariant: "keepsText",
     property:
-      "`save` asks the package's `createScalarToken` to write a string as a value or as a mapping key, with or without a leading byte order mark. `keepsText` requires a string that starts with the mark to be written as a quoted scalar, because a YAML reader drops a mark that starts a plain scalar.",
+      "`save` calls `createScalarToken` for `name` with or without a leading `U+FEFF`, as a value or an implicit mapping key. For text starting with `U+FEFF`, `keepsText` requires a token type other than `scalar` (plain text). The model checks the token type because the parser consumes `U+FEFF` as a byte order mark at the start of the stream.",
     trace:
       'State 1: <Initial predicate>\n/\\ style = "scalar"\n/\\ hasByteOrderMark = FALSE\n\nState 2: <save(TRUE,FALSE)>\n/\\ style = "scalar"\n/\\ hasByteOrderMark = TRUE',
     states: 2,
@@ -2106,14 +2106,14 @@ index dd9b4f6..fcf6261 100644
     example:
       "An editor keeps a reference to the first item in a list. Setting `list.length = 0` clears the list and notifies subscribers. Editing the old item then triggers another notification, even though the list is still empty.",
     cause:
-      "JavaScript drops the extra elements when it sets an array's length. This skips the proxy's delete handler, which usually detaches each child listener. The patch detaches the listeners for the indices that disappeared.",
+      "JavaScript removes elements when it shortens an array. This skips the proxy's delete handler, which usually detaches each child listener. The patch checks each removed index and detaches its listener if present. This loop also checks empty slots in sparse arrays.",
     action: "edit(0, 0)",
     observation: "calls",
     actual: 1,
     expected: 0,
     invariant: "onlyCurrentItems",
     property:
-      "`edit` subscribes to a Valtio list of two items, resizes it to zero, one or two items, then edits one of the original items and counts the notifications. `onlyCurrentItems` requires a notification only when the edited item remains in the list.",
+      "`edit` subscribes synchronously to a Valtio list of two items and sets its length to zero, one or two. It records the callback count, edits one of the original items and counts only the additional calls. `onlyCurrentItems` requires exactly one additional call if the item remains in the list and zero otherwise.",
     trace:
       "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ calls = 0\n/\\ isPresent = FALSE\n\nState 2: <edit(0,0)>\n/\\ tested = TRUE\n/\\ calls = 1\n/\\ isPresent = FALSE",
     states: 4,
@@ -7592,7 +7592,7 @@ index 8835801..d999fc0 100644
     expected: 1,
     invariant: "keepsYear",
     property:
-      "The model round-trips timestamps for years 1, 99, 2001 and 10000 through the date-fns JSON parser. Each UTC timestamp must survive unchanged.",
+      "The model passes four fixed UTC timestamp strings to `parseJSON` with years `0001`, `0099`, `2001` and `+010000`. It checks that `getUTCFullYear()` equals the numeric year in each string.",
     trace: String.raw`State 1: <Initial predicate>
 /\ year = 0
 /\ expected = 0
@@ -12801,7 +12801,8 @@ console.log(
     summary: "`parse` rejected `xuño`, the Galician name for June.",
     example:
       "The Galician parse pattern for June was `^xun`, but the locale writes `xuño`, with `ñ` as the third letter. June could not be parsed from its full Galician name, while the surrounding months worked.",
-    cause: "The fix spells the pattern `^xuñ`.",
+    cause:
+      "The fix uses `^xu[nñ]` to recognize both the abbreviation `xun` and the full name `xuño`.",
     action: "checkGalicianMonth()",
     observation: "parsedValue",
     actual: -1,
@@ -12825,12 +12826,13 @@ console.log(
     file: "pkgs/core/src/locale/ckb/_lib/match/index.ts",
     line: 78,
     project: "date-fns",
-    title: "parse could not read the Kurdish day names",
-    summary: "`parse` rejected every Central Kurdish day name, such as `پێنج شەمە` for Thursday.",
+    title: "parse could not read wide Central Kurdish weekday names",
+    summary:
+      "`parse` rejected all seven wide Central Kurdish weekday names (`EEEE`), including `پێنج شەمە` for Thursday.",
     example:
-      "The day parse table held English prefixes (`su`, `m`, `tu`, `w`, `th`, `f`, `sa`) while the match table is written in the Kurdish script, so no day name could resolve and every Kurdish weekday was invalid.",
+      "The matcher recognized the wide names in Kurdish script. The parser then looked for English prefixes (`su`, `m`, `tu`, `w`, `th`, `f`, `sa`), so it couldn't assign a weekday.",
     cause:
-      "The fix uses the Kurdish letters the locale writes (`ی`, `د`, `س`, `چ`, `پ`, `ه`, `ش`).",
+      "The fix uses Kurdish initials (`ی`, `د`, `س`, `چ`, `پ`, `ه`, `ش`) to identify all seven wide names (`EEEE`). Some abbreviated, short and narrow names still fail to parse.",
     action: "checkKurdishWeekday()",
     observation: "parsedValue",
     actual: -1,
@@ -14477,14 +14479,15 @@ console.log(JSON.stringify({ valid }));`,
     version: "4.4.0",
     slug: "date-fns-indonesian-period-parse",
     file: "pkgs/core/src/locale/id/_lib/match/index.ts",
-    line: 75,
+    line: 76,
     project: "date-fns",
     title: "parse could not read the Indonesian morning period",
     summary:
       '`parse("pagi", "B", reference, { locale: id })` failed, though the Indonesian formatter writes it for the morning.',
     example:
       "The match pattern required a `di` or `di waktu` prefix, while the formatter writes the bare `pagi`, `siang`, `sore` and `malam`. None of the four periods parsed.",
-    cause: "The fix makes the prefix optional.",
+    cause:
+      "The fix makes the prefix optional for abbreviated (`B`, `BB`, `BBB`) and wide (`BBBB`) forms. The narrow pattern (`BBBBB`) still fails on the bare names.",
     action: "checkIndonesianPeriod()",
     observation: "parsedText",
     actual: "invalid",
@@ -14671,7 +14674,7 @@ console.log(
     summary:
       '`parse("I k.", "QQQ", reference, { locale: lt })` failed, though the Lithuanian formatter writes it.',
     example:
-      "The abbreviated quarters are written `I k.` to `IV k.`, but the match pattern required `ketv` after the numeral, so no abbreviated quarter matched. The parse patterns for the first and second quarter were anchored to the end of the word (`/I$/`, `/II$/`), so a matched I or II claimed no quarter (III and IV parsed).",
+      "The formatter writes `I k.` through `IV k.` for `QQQ`. The matcher required `ket` or `ketv` after the numeral, optionally followed by a period. None of the four `QQQ` forms matched. The patterns `/I$/` and `/II$/` also required the numeral to end the matched text. This broke the full names and standalone abbreviations for the first two quarters, while `III` and `IV` parsed.",
     cause:
       "The fix adds the `k.` abbreviation beside `ket.` and `ketv.` in the match pattern, and reads the roman numeral from the start of the text without letting a shorter numeral claim a longer one.",
     action: "checkLithuanianQuarter()",
@@ -15072,12 +15075,12 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-hungarian-quarter-parse",
     file: "pkgs/core/src/locale/hu/_lib/match/index.ts",
-    line: 17,
+    line: 22,
     project: "date-fns",
     title: "parse could not read the Hungarian abbreviated quarter",
     summary: "`parse` failed on `I. n.év`, the Hungarian abbreviation for the first quarter.",
     example:
-      "The abbreviated match pattern only allowed a digit before `n.év`, so the roman numeral the formatter writes never matched. The parse patterns for the first and second quarter were also anchored to the end of the text, which `negyedév` never satisfies, so `I. negyedév` and `II. negyedév` failed while III and IV parsed.",
+      "The abbreviated pattern allowed an optional digit before `n.év`. It accepted the standalone `1. n.év` (`qqq`) and rejected the Roman numeral in `I. n.év` (`QQQ`). The parse patterns on line 26 required `I` and `II` to end the matched text. As a result, `I. negyedév` and `II. negyedév` failed while the third and fourth quarters parsed.",
     cause:
       "The fix accepts the roman numerals in the abbreviation and matches them at the start, with lookaheads so `I` cannot claim `IV`.",
     action: "checkHungarianQuarter()",
@@ -16173,13 +16176,14 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-polish-era-parse",
     file: "pkgs/core/src/locale/pl/_lib/match/index.ts",
-    line: 9,
+    line: 11,
     project: "date-fns",
     title: "parse could not read the Polish era followed by a year",
     summary: "`parse` failed on `n.e. 2023`, the Polish way to write 2023 in the current era.",
     example:
-      "The era pattern ended with `s*`, so it swallowed the space that the format's separator needed, and the year after it could not be read. The era alone parsed, but `G y` did not.",
-    cause: "The fix stops the era pattern at the last letter of the abbreviation.",
+      "The abbreviated era pattern ended with `\\s*`, which consumed the space after `n.e.`. The era alone parsed. With `G y`, the parser still expected a space before the year, so it rejected `n.e. 2023`.",
+    cause:
+      "The fix keeps the optional final period in the era abbreviation and leaves the following space for the separator.",
     action: "checkPolishEra()",
     observation: "parsedYear",
     actual: -9999,
@@ -18338,12 +18342,12 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-frisian-weekday-parse",
     file: "pkgs/core/src/locale/fy/_lib/match/index.ts",
-    line: 9,
+    line: 73,
     project: "date-fns",
     title: "parse read the Frisian Saturday as Sunday",
     summary: "`parse` returned Sunday for `sneon`, the Frisian name of Saturday.",
     example:
-      "Sunday and Saturday both begin `sn`, and the parse table matched `sn` for Sunday first. Every Saturday took Sunday's day, and the two-letter short `so` was not matched at all.",
+      "Both `snein` and `sneon` begin with `sn`. The parser checked Sunday first, so it read Saturday as Sunday. The short pattern matched `so`, but the parser couldn't assign it a weekday.",
     cause: "The fix tells `snein`/`si` from `sneon`/`so`.",
     action: "checkFrisianWeekday()",
     observation: "parsedDay",
@@ -18439,12 +18443,12 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-turkish-weekday-parse",
     file: "pkgs/core/src/locale/tr/_lib/match/index.ts",
-    line: 9,
+    line: 78,
     project: "date-fns",
     title: "parse read the Turkish Monday as Sunday",
     summary: "`parse` returned Sunday for `Pzt`, the Turkish abbreviation for Monday.",
     example:
-      "Sunday's parse pattern was `pz`, a prefix of both `paz` and `pzt`, so `Pzt` matched Sunday first. Sunday's own `Paz` did not start with `pz` and was not matched at all.",
+      "Sunday's case-insensitive pattern `^pz` matched the start of Monday's `Pzt`, so the parser returned Sunday. Sunday's own abbreviation `Paz` starts with `Pa`, so the pattern missed it.",
     cause: "The fix anchors Sunday's `paz`/`pz` and leaves `pzt`/`pt` for Monday.",
     action: "checkTurkishWeekday()",
     observation: "parsedDay",
@@ -18467,7 +18471,7 @@ console.log(
     version: "4.4.0",
     slug: "date-fns-slovak-weekday-parse",
     file: "pkgs/core/src/locale/sk/_lib/match/index.ts",
-    line: 9,
+    line: 67,
     project: "date-fns",
     title: "parse could not read the Slovak wide Saturday",
     summary: "`parse` failed on `sobota`, the Slovak name of Saturday.",
@@ -19770,7 +19774,7 @@ console.log(
     summary:
       "`parse` threw a `RangeError` on `torstaina 15. kesäkuuta 2023`, the text that the Finnish full date format writes.",
     example:
-      "The Finnish full date pattern is `eeee d. MMMM y`. The parser refuses a format that contains both the local-day token `e` and the day-of-month token `d`, so the locale's own long date could be written but never read.",
+      "The Finnish full date pattern is `eeee d. MMMM y`. The parser rejects formats that combine the local weekday token `e` with the day-of-month token `d`. As a result, `parse` couldn't read the locale's own full date.",
     cause:
       "The fix uses `EEEE`, which prints the identical Finnish text and is allowed beside the day.",
     action: "checkFinnishFullDate()",
@@ -19826,9 +19830,10 @@ console.log(
     line: 211,
     project: "semver",
     title: "subset said a range with an upper bound was not inside `*`",
-    summary: '`subset("<2.0.0", "*")` returned false, though `*` matches every version.',
+    summary:
+      '`subset("<2.0.0", "*")` returned `false`. By default, `*` matches every stable release, including every version that `<2.0.0` admits.',
     example:
-      "The wildcard super range matches every version, so any subrange is a subset of it. The code replaced `*` with the synthetic `>=0.0.0` comparator and then applied its one-sided-range rule. That rule treats a lower bound in the super range as an escape when the subrange has no lower bound of its own. So it reported a subrange with only an upper bound, such as `<2.0.0` or `<=1.2.3`, as not contained.",
+      "By default, `*` excludes prereleases. Both `<2.0.0` and `<=1.2.3` also exclude prereleases, so each is a subset of `*`. The code replaces `*` with `>=0.0.0`. It then rejects each range because it has only an upper bound and the replacement has a lower bound.",
     cause:
       "The fix remembers that the super range was the wildcard and skips the one-sided check for it.",
     action: "checkWildcardSuperset()",
@@ -19837,7 +19842,7 @@ console.log(
     expected: true,
     invariant: "allowsEverySubset",
     property:
-      "`checkWildcardSuperset` calls `subset` to ask whether `<2.0.0` and `<=1.2.3` are inside `*`. `checkBoundedRange` asks the same for `>=1.0.0 <2.0.0`, which works. `allowsEverySubset` requires every answer to be true.",
+      '`checkWildcardSuperset` combines two checks with `&&`. It calls `subset("<=1.2.3", "*")` only if `subset("<2.0.0", "*")` returns `true`. The failing trace stops after the first call. `checkBoundedRange` checks `>=1.0.0 <2.0.0` against `*`. `allowsEverySubset` requires `isSubset` to be `true` after either action.',
     trace:
       "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ isSubset = FALSE\n\nState 2: <checkWildcardSuperset>\n/\\ tested = TRUE\n/\\ isSubset = FALSE",
     states: 11,
@@ -28438,7 +28443,7 @@ console.log(
     example:
       "A numeric mask was parsed as a bit count, so 4294967040 failed the `0-32` check. The README lists the numeric mask `'216.240.32.0', 0xffffff00` as a supported form alongside the dotted and slash forms (https://github.com/rs/node-netmask/blob/3bd8b11b8dd8ca44e33319a502f63bc529869c95/README.md?plain=1#L59).",
     cause:
-      "The constructor read every numeric mask as a bit count. The fix reads an integer mask above 32 and at most 0xffffffff as the mask value itself and finds its bit count the way the dotted form does. A fraction above 32, a value above 0xffffffff or a mask with gaps still throws.",
+      "The constructor read the numeric mask `0xffffff00` as a bit count. The fix treats it as the mask value and derives the same 24-bit prefix as for `255.255.255.0`.",
     action: "checkNumericMask()",
     observation: "mask",
     actual: "THROW",
@@ -37933,7 +37938,7 @@ console.log(JSON.stringify({ isEqual, error }));`,
     title: "Day.js parsed the Japanese afternoon marker as morning",
     summary: "`customParseFormat` rejected the localized afternoon text that `format` produced.",
     example:
-      "Formatting 15:30 in Japanese gave `3 午後`. Parsing that text back strictly failed, and the lenient parse returned 03:00.",
+      "Formatting 15:30 on 1 January 2023 in Japanese with `YYYY-MM-DD h A` gave `2023-01-01 3 午後`. Parsing that text back strictly failed, and the lenient parse returned 03:00.",
     cause:
       "The parser scanned hours 1 through 24. It marked a meridiem as afternoon only when the first match came after hour 12. So a form that first appears at hour 12 (`午後`, `오후`) was read as morning. The fix treats hour 12 as afternoon.",
     action: "checkMeridiem()",
@@ -37942,7 +37947,7 @@ console.log(JSON.stringify({ isEqual, error }));`,
     expected: true,
     invariant: "keepsMeridiem",
     property:
-      "The first action formats 15:30 on 1 January 2023 in Japanese with the pattern YYYY-MM-DD h A and parses the text back in strict mode. The second does the same for 9:30. The pattern carries the date so the parser does not read the clock. The invariant requires the parse to succeed.",
+      "`checkMeridiem` formats 15:30 on 1 January 2023 in Japanese with `YYYY-MM-DD h A` and parses the text in strict mode. `checkMorning` does the same for 9:30. The pattern supplies the full date, so the result is independent of today's date. `keepsMeridiem` requires the parse to succeed.",
     trace:
       "State 1: <Initial predicate>\n/\\ hour = 0\n/\\ isParsed = TRUE\n\nState 2: <checkMeridiem>\n/\\ hour = 15\n/\\ isParsed = FALSE",
     states: 3,
@@ -238375,7 +238380,7 @@ const STUDIES_12: NpmStudy[] = [
     example:
       "`P1M1Y` puts the units in the wrong order, so it is not an ISO 8601 duration. `parse` returned one month and ignored the rest of the string. The README says `parse` throws `InvalidDurationError` if an invalid duration string is supplied (https://github.com/MelleB/tinyduration/blob/7662842254abd0bed44d74f3f5189b156a671e22/README.md?plain=1#L84). Upstream issue: https://github.com/MelleB/tinyduration/issues/202.",
     cause:
-      "The duration regex had no start or end anchor, so `exec` accepted any string that contained a valid duration somewhere. The patch anchors the regex at both ends. It still accepts a leading plus sign and white space around the duration, because `+P1D`, ` P1D` and a duration followed by a newline parse to the right value today.",
+      "The duration regex had no start or end anchor, so `exec` could match only part of the input. It matched `P1M` in `P1M1Y` and `P1D` in `P1Dfoo`. The patch anchors the regex at both ends. It preserves support for a leading plus sign and surrounding whitespace, so `+P1D`, ` P1D` and a duration followed by a newline still parse.",
     action: "checkInvalid()",
     observation: "order",
     actual: '{"months":1}',
@@ -240535,9 +240540,9 @@ const STUDIES_12: NpmStudy[] = [
     summary:
       '`parseCronExpression("3/37 * * * *")` returned a cron that runs at minute 3 only, and `parseCronExpression("5x * * * *")` returned minute 5, instead of throwing.',
     example:
-      "A caller writes `3/37 * * * *` and expects minutes 3 and 40, as other cron libraries give for a start value with a step. The parser returns a schedule for minute 3 alone and reports no error. The inputs `5x * * * *` and `1.5 * * * *` also parse, as minutes 5 and 1. The parser's own tests require an error for malformed elements such as `2-abc` and `**`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/test/cron-parser.test.ts#L458-L466. The parser documents the forms it supports for a step as `start-end/step` and `*/step`: https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/src/cron-parser.ts#L113-L116. Upstream pull request https://github.com/P4sca1/cron-schedule/pull/390 (opened 2026-12-12, open) fixes the same fault.",
+      "A caller writes `3/37 * * * *` expecting minutes 3 and 40. The parser schedules minute 3 alone and reports no error. The inputs `5x * * * *` and `1.5 * * * *` also parse as minutes 5 and 1. The [parser tests](https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/test/cron-parser.test.ts#L458-L466) require errors for malformed elements such as `2-abc` and `**`. The [range parser](https://github.com/P4sca1/cron-schedule/blob/4108e21bc50e75368a5a89f4256160bed8130e85/src/cron-parser.ts#L116-L121) supports steps in `start-end/step` and `*/step`. [Upstream pull request #390](https://github.com/P4sca1/cron-schedule/pull/390) addresses the same parsing error.",
     cause:
-      "`parseSingleElement` converts the element with `Number.parseInt`, which reads leading digits and ignores the rest of the string. Any element that starts with a number parses as that number. The patch treats an element as a number only when it is all digits, so the existing `NaN` error fires for the rest.",
+      "`3/37` falls through the range check to `parseSingleElement`. After resolving aliases, this function calls `Number.parseInt`, which ignores trailing characters. If the numeric prefix is in range, the function accepts it. The patch requires digits with an optional leading minus sign, so `3/37` triggers the existing `NaN` error. This also rejects `+3`, which the original parser accepts.",
     action: "checkParse()",
     observation: "minutes",
     actual: "3",
@@ -240885,13 +240890,13 @@ const STUDIES_13: NpmStudy[] = [
     line: 214,
     project: "asn1",
     title:
-      "asn1 readOID and writeOID mishandled an OID that starts with 2 and has a second arc of 40 or more",
+      "For OIDs starting with 2, readOID fails for second arcs of 40 or more and writeOID for 48 or more",
     summary:
       '`readOID` returned `4.20.3` for the bytes 06 03 81 34 03, which encode `2.100.3`, and `writeOID("2.100.3.1")` wrote the contents B4 03 01 instead of 81 34 03 01.',
     example:
       'X.690 section 8.19.5 uses `{2 100 3}` as its worked example. Its encoding is 06 03 81 34 03. `readOID` returns `4.20.3`, and no OID starts with 4. In the other direction `writeOID("2.100.3.1")` writes B4 03 01, which a conforming reader decodes as `2.6579.1`. OIDs of this shape are in use: GS1 owns `2.51`, and `2.999` is the arc reserved for examples. OIDs that start with 0 or 1, and OIDs under 2 with a second arc below 40, are not affected.',
     cause:
-      "The first two arcs share one subidentifier with the value X*40 + Y. The reader always splits it with `% 40` and `/ 40`, which is right only when X is 0 or 1. The writer pushes the combined value as one byte, which is wrong once it reaches 128. The fix reads a value of 80 or more as X = 2 and Y = value - 80, and writes the combined value with the same base-128 routine as every other arc.",
+      "The first two arcs share [one subidentifier under X.690 §8.19.4](https://www.itu.int/rec/dologin_pub.asp?id=T-REC-X.690-200811-S%21%21PDF-E&lang=e&type=items#page=22) with the value `X * 40 + Y`. The reader uses the integer quotient and remainder after division by 40. This works for valid OIDs with `Y < 40`, including those with `X = 2`. For `X = 2` and `Y >= 40`, the quotient is at least 3. The writer uses one byte even when the combined value reaches 128, which happens at `Y = 48` for `X = 2`. The patch decodes values of 80 or more as `X = 2` and `Y = value - 80`. It writes the combined value with the same base-128 routine as the remaining arcs.",
     action: "checkFirstArc()",
     observation: "oid",
     actual: "4.20.3",
@@ -241860,7 +241865,7 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       "For `new DataView(buffer, 1, 2)` over the bytes 10, 20, 30, 40, `deserialize(serialize(view))` returned a view with `byteLength` 4 whose `getUint8(0)` was 10. The original view has `byteLength` 2 and reads 20.",
     example:
-      "A DataView that starts at offset 1 and spans 2 bytes of a 4-byte buffer reads 20 and 30. Its copy starts at offset 0 and spans all 4 bytes, so every read through the copy returns a different byte and the copy exposes bytes the original view did not cover. Typed arrays over part of a buffer keep their window. The fault needs the polyfill path: the exported `serialize` and `deserialize`, the `json` and `lossy` options, or a runtime without native structuredClone. The README names the HTML serializer as its algorithm, and that algorithm keeps the byte offset and byte length of the view: https://github.com/ungap/structured-clone/blob/df3b152a58afe238e6220548439d3fdf50003ad5/README.md#L11. Open upstream report: https://github.com/ungap/structured-clone/issues/28",
+      "A `DataView` at offset 1 over 2 bytes of the 4-byte buffer reads 20 and 30. Its copy starts at offset 0 and spans all 4 bytes, so its first two bytes are 10 and 20. A `Uint8Array` over the same two bytes keeps the elements 20 and 30, but its copy also starts at offset 0. The problem occurs on the polyfill path. You can reach it through the exported `serialize` and `deserialize` functions, the `json` or `lossy` option, or a runtime without native `structuredClone`. The [README](https://github.com/ungap/structured-clone/blob/df3b152a58afe238e6220548439d3fdf50003ad5/README.md#L11) points to the HTML serializer, which preserves a view's byte offset and byte length. See [upstream issue 28](https://github.com/ungap/structured-clone/issues/28).",
     cause:
       "The serializer stores a DataView as the bytes of its whole buffer and drops `byteOffset` and `byteLength`. The deserializer wraps a new DataView around all of those bytes. The fix stores the offset and length beside the buffer when the view does not cover the whole buffer, and the deserializer applies them. Views of a whole buffer keep the old record shape. The patch edits the esm sources, and the cjs folder is generated from them.",
     action: "clonePartialView()",
@@ -243100,7 +243105,7 @@ const STUDIES_16: NpmStudy[] = [
     summary:
       "`interpolatePath('M0,0L10,0L10,10z', 'M0,0L20,0L20,20z')(0.5)` returned `M0,0L15,0L15,15` without the closepath. With `Z` it returns `M0,0L15,0L15,15Z`.",
     example:
-      "Both paths end with `z`, yet every frame between them is the open path `M0,0L15,0L15,15`. A stroked shape loses its closing edge until the transition ends, when the interpolator returns the closed target string. The same paths written with `Z` stay closed. The README says the function [interpolates between two path `d` strings](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/README.md?plain=1#L76), and the source [gives each lowercase command the same parameter list as its uppercase form](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/src/interpolatePath.js#L20-L23).",
+      "Both paths end with `z`, yet every intermediate path is open. At `t = 0.5`, the result is `M0,0L15,0L15,15`. A stroked shape loses its closing edge until the transition ends, when the interpolator returns the closed target string. The same paths written with `Z` stay closed. The README says the function [interpolates between two path `d` strings](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/README.md?plain=1#L76), and the source [gives each lowercase command the same parameter list as its uppercase form](https://github.com/pbeshai/d3-interpolate-path/blob/60fe2359243d4fa0f27d30b269270947cc3d5398/src/interpolatePath.js#L20-L23).",
     cause:
       "The expression that splits the string into commands lists every command letter in both cases except `z`, so a lowercase closepath was skipped as if it were a separator. The patch adds `z` and stores it as `Z`, the form the rest of the code checks for.",
     action: "interpolateLowercaseClose()",
@@ -243431,7 +243436,7 @@ const STUDIES_16: NpmStudy[] = [
     project: "indefinite",
     title: "indefinite returned an for the past tense of use",
     summary:
-      "`indefinite('used car')` returned `an used car`. The listed irregular word `use` takes `a`, and the package documents that a past tense form follows its present tense, as `indefinite('honored guest')` does.",
+      "`indefinite('used car')` returned `an used car`. The listed irregular word `use` takes `a`. The package attempts to recognize past tense forms of listed words, as its test for `an honored` shows.",
     example:
       'Text built with the package reads `an used car`. The README says the package checks the irregular list "with various forms of the words (checking for singular, plural, and even past tense, since past tense verbs can be used as adjectives, as in \\"an honored man\\")" (https://github.com/tandrewnichols/indefinite/blob/679a9229b0db4e7c291171fdeff08c7084e8a663/README.md#L17). The upstream test words the rule as "should be prefixed based on the present tense".',
     cause:
@@ -243857,9 +243862,9 @@ const STUDIES_16: NpmStudy[] = [
     summary:
       "`FixedStack.from(new Set([1, 2, 3]), Array)` threw `TypeError: iterables.forEach is not a function`. The typings accept any iterable, and the expected stack holds 3, 2, 1. `FixedDeque.from` and `CircularBuffer.from` threw the same error.",
     example:
-      "A user builds a fixed stack, deque or circular buffer from a Set, a Map iterator or a generator and gets a TypeError. Only arrays and typed arrays work. The typings declare `static from<I>(iterable: Iterable<I> | {[key: string]: I}, ArrayClass, capacity?)` for all three classes (https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-stack.d.ts#L31-L35). No upstream issue reports it.",
+      "All three `from` methods infer a capacity of 3 from `new Set([1, 2, 3])`, then throw a `TypeError`. A Map iterator or generator reaches the same error if you supply a positive capacity large enough for its elements. Without that argument, the methods fail earlier because they can't infer the length. Arrays and typed arrays use a separate path. The [type declarations](https://github.com/yomguithereal/mnemonist/blob/aa77755152c2b885f716dc0c923ca54ecfd1675b/fixed-stack.d.ts#L31-L35) specify `static from<I>(iterable: Iterable<I> | {[key: string]: I}, ArrayClass, capacity?)` for all three classes.",
     cause:
-      "The three `from` functions handle arrays themselves and pass every other iterable to `iterables.forEach`. `utils/iterables.js` imports obliterator's `forEach` but never exports it, so the call fails. The patch exports it.",
+      "Once they have a capacity, the three `from` methods copy arrays and typed arrays directly. They pass other iterables to `iterables.forEach`. `utils/iterables.js` imports obliterator's `forEach` but never exports it, so the call fails. The patch exports it.",
     action: "buildFromSet()",
     observation: "stack",
     actual: "iterables.forEach is not a function",
@@ -244583,7 +244588,7 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`createParser()('.\\\\1F600 ')` returned a class whose name is the one character U+F600. The escape `\\1F600` names U+1F600, the character `😀`.",
     example:
-      'Tools that write ASCII-only CSS turn `.😀` into `.\\1F600`. The parser reads that selector as a class named U+F600, a private-use character, so it no longer equals the class the unescaped selector gives. The same happens in strings and pseudo-class arguments, for example `[data-icon="\\1F600"]`. Escapes up to U+FFFF, such as `\\e9`, decode correctly. CSS Syntax says an escape returns the code point with that value.',
+      'Tools that write ASCII-only CSS turn `.😀` into `.\\1F600`. The parser reads the escaped class name as U+F600, a private-use character. The same error affects strings such as the attribute value in `[data-icon="\\1F600"]` and pseudo-class arguments. The parser decodes nonzero escapes up to U+FFFF outside the surrogate range correctly, including `\\e9`. [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point) requires `\\1F600` to decode to U+1F600.',
     cause:
       "`parseHex` reads up to six hex digits and converts the number with `String.fromCharCode`, which keeps only the low 16 bits. The patch uses `String.fromCodePoint`, and returns U+FFFD for a number above U+10FFFF as CSS Syntax requires. `render` throws on any name that holds a character above U+FFFF, which is a separate fault in `escapeIdentifier`. The patch also carries that one-character fix, so that a selector which parsed and rendered before still renders.",
     action: "checkAstralEscape()",
@@ -244615,7 +244620,7 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`render(ast.selector({rules: [ast.rule({items: [ast.className({name: '😀'})]})]}))` threw `Error: UCS-2(decode): illegal sequence`. It should return `.\\1f600`.",
     example:
-      "`createParser()('.😀')` returns a class named `😀`, and passing that AST to `render` throws. The same happens for an id, tag, attribute or pseudo-class argument that holds an emoji or another character above U+FFFF, such as `𝒳`. A class named `é` renders as `.\\e9`. The README promises two-way conversion between selectors and AST.",
+      "`createParser()('.😀')` returns a class named `😀`, and passing that AST to `render` throws. The same happens when an ID, tag name, attribute name or string argument to a pseudo-class contains a character above U+FFFF, such as `𝒳`. A class named `é` renders as `.\\e9`. The README promises two-way conversion between selectors and AST.",
     cause:
       "`escapeIdentifier` writes non-ASCII characters as hex escapes. For a high surrogate it reads the second half of the pair with `s.charCodeAt(i++)`, which reads the high surrogate again and only then moves on. The check for a low surrogate fails, so every valid pair throws. The patch reads `s.charCodeAt(++i)`.",
     action: "checkAstralClass()",
@@ -244647,7 +244652,7 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`render(parse('.café a'))` returned `.caf\\e9 a`. CSS reads that string as one class named `caféa`, so the descendant `a` is gone. `render(parse('.cafe a'))` returns `.cafe a`.",
     example:
-      "`render` writes a non-ASCII character as a hex escape, and a space right after a hex escape ends the escape instead of acting as a descendant combinator. Parsing the output of `render(parse('.café a'))` gives one rule with the class `caféa` and no nested rule. The same happens for `#日本 a` and `é b`, and for any id, class, tag or pseudo-element name that ends in an escaped character. With `>`, `+` or `~` between the two the output is right. The README promises two-way conversion between selectors and AST.",
+      "The space after a [hex escape](https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point) ends the escape, so it can't also separate a descendant selector. Parsing the output of `render(parse('.café a'))` gives one rule with the class `caféa` and no nested rule. The same happens for `#日本 a` and `é b`. An ID, class, tag or pseudo-element name can trigger the error when its rendered form ends in a hex escape. Explicit combinators such as `>`, `+` and `~` survive. The README promises two-way conversion between selectors and AST.",
     cause:
       "`escapeIdentifier` ends each hex escape with a space and trims the last one. `render` then joins a nested rule that has no combinator with a single space, which the escape consumes. The patch adds a second space in `render` when the text before a descendant rule ends in a hex escape.",
     action: "checkNonAsciiAncestor()",
@@ -244775,7 +244780,7 @@ const STUDIES_17: NpmStudy[] = [
     example:
       "Converting TopoJSON to GeoJSON leaves vertices at both 180 and -180 on rings that touch the antimeridian. A line along the equator from 179°E to 179°W with vertices at 180 and -180 gets the bounds `[[-179, 0], [180, 0]]`, a box 359° wide. With 179.5 and -179.5 in place of 180 and -180 the result is `[[179, 0], [-179, 0]]`. The ring `[[180,-17],[179,-17],[179,-16],[-180,-16],[-179,-16],[-179,-17],[-180,-17],[180,-17]]` gets longitudes -180 to 180. One of Fiji's islands in world-atlas countries-50m has this shape, so code that frames or centres a map from its `geoBounds` gets every longitude. The docs say geoBounds returns the bounding box with the minimum and maximum longitude (https://github.com/d3/d3/blob/04628441044a8259892ea722146872eb7c58a41e/docs/d3-geo/math.md?plain=1#L11). Reported in https://github.com/d3/d3-geo/issues/243 and fixed in the open PR https://github.com/d3/d3-geo/pull/297.",
     cause:
-      "When a line steps between longitude 180 and -180, the range tracker sees a jump of 360° and widens the range to the whole circle. The fix extends the range along the shorter arc with distances taken modulo 360, so both spellings of the antimeridian are the same endpoint. The patch is the source part of upstream PR 297. Its second commit also replaces the merge of ranges across parts, because the narrower ranges would otherwise expose a separate merge fault on multi-part features.",
+      "At -180°, the tracker records -180° as the previous longitude but keeps the range `[179, 180]`. The next step to -179° lowers the minimum to -179°, widening the range to 359°. The fix extends the range along the shorter arc with distances taken modulo 360, so both spellings of the antimeridian are the same endpoint. The patch is the source part of upstream PR 297. Its second commit also replaces the merge of ranges across parts, because the narrower ranges would otherwise expose a separate merge fault on multi-part features.",
     action: "boundTrack(true)",
     observation: "box",
     actual: "-179,0 180,0",
@@ -245311,11 +245316,11 @@ const STUDIES_17: NpmStudy[] = [
     file: "packages/jsondiffpatch/src/filters/arrays.ts",
     line: 481,
     project: "jsondiffpatch",
-    title: "unpatch put an edited array item at the wrong index and added a null",
+    title: "unpatch applied the array edit at the wrong index and appended `undefined`",
     summary:
-      "With the default options, `unpatch([4, 0, 4, { n: 0 }], diff([2, 1, 3, { n: 2 }], [4, 0, 4, { n: 0 }]))` returned `[2, 1, 3, { n: 0 }, null]` and not `[2, 1, 3, { n: 2 }]`.",
+      "With the default options, `unpatch([4, 0, 4, { n: 0 }], diff([2, 1, 3, { n: 2 }], [4, 0, 4, { n: 0 }]))` returned `[2, 1, 3, { n: 0 }, undefined]`. The original array was `[2, 1, 3, { n: 2 }]`.",
     example:
-      "A caller keeps deltas as an undo history. One edit replaces three numbers in an array and changes a field of the object after them. Undoing it with unpatch leaves the field at its new value and appends a null. With an objectHash and a moved item, unpatch restores the field on the wrong item. The README says the right value can return to the original with unpatch: https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/README.md#L85. The upstream test requires it for every example: https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/packages/jsondiffpatch/test/index.spec.ts#L100-L106. Open upstream issues: https://github.com/benjamine/jsondiffpatch/issues/295 and https://github.com/benjamine/jsondiffpatch/issues/275",
+      "A caller keeps deltas as an undo history. One edit replaces three numbers in an array and changes a field of the object after them. On undo, `unpatch` targets index 4, leaving `n` at `0` in the object at index 3. The extra element is `undefined`. The model calls `JSON.stringify`, which writes that element as `null`. The [README](https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/README.md#L85) describes how `unpatch` restores the original value. The [upstream test](https://github.com/benjamine/jsondiffpatch/blob/ce76b39942891bbbeb60bf6a2ab3b7cbdb758923/packages/jsondiffpatch/test/index.spec.ts#L100-L106) checks that the result equals the original. See also [issue #295](https://github.com/benjamine/jsondiffpatch/issues/295) and [issue #275](https://github.com/benjamine/jsondiffpatch/issues/275).",
     cause:
       "`reverseArrayDeltaIndex` turns the index of an edited item in the new array into its index in the old array. It walks the delta once and compares each removal, insert and move against a running index that earlier entries have already shifted. The numeric insert keys come first in the walk, so later removals are compared against the wrong position. The fix counts the inserts and move targets before the item, then skips the removed and moved old indexes in ascending order.",
     action: "unpatchReplacedItems()",
@@ -245324,7 +245329,7 @@ const STUDIES_17: NpmStudy[] = [
     expected: '[2,1,3,{"n":2}]',
     invariant: "unpatchRestoresLeft",
     property:
-      "`unpatchReplacedItems` diffs two arrays where three numbers are replaced and one object is edited, then unpatches the right array. `unpatchOneItem` does the same with one replaced number. `unpatchRestoresLeft` requires the unpatched array to equal the left array.",
+      "`unpatchReplacedItems` diffs two arrays where three numbers are replaced and one object is edited, then unpatches the right array. `unpatchOneItem` does the same with one replaced number. `unpatchRestoresLeft` requires `JSON.stringify` to produce the same text for the unpatched array and the original array.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ left = ""\n/\\ restored = ""\n\nState 2: <unpatchReplacedItems>\n/\\ tested = TRUE\n/\\ left = "[2,1,3,{\\"n\\":2}]"\n/\\ restored = "[2,1,3,{\\"n\\":0},null]"',
     states: 3,
@@ -245347,7 +245352,7 @@ const STUDIES_17: NpmStudy[] = [
     example:
       "A cheque or invoice that spells out 2 GBP in Brazilian Portuguese reads `dois libras`. 1 GBP reads `um libra` and 202 GBP reads `duzentos e dois libras`. The project's [currency notes](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/docs/currency-vocab.md#L251-L275) say the cardinal builder of a gender-sensitive language must know the gender of the currency noun to pick the right form of one and two. A collaborator reported this case in the open issue [#477](https://github.com/forzagreen/n2words/issues/477).",
     cause:
-      "The pt-BR module has only masculine number words, and its vocabulary does not record that `libra` is feminine. `toCurrency` spells the amount the same way for every currency. The patch adds the feminine forms of one, two and the hundreds, marks each pt-BR currency noun with its gender, and makes `toCurrency` use the feminine forms for a feminine noun. The count in front of `milhão` and larger scale words stays masculine.",
+      "The pt-BR module has only masculine number words, and its vocabulary does not record that `libra` is feminine. `toCurrency` spells the amount the same way for every currency. The patch records the gender of each pt-BR major currency unit. For feminine units, `toCurrency` uses feminine forms of one, two and the hundreds. Numerals for minor units and counts before `milhão` and larger scale words stay masculine.",
     action: "spellTwoPounds()",
     observation: "words",
     actual: "dois libras",
@@ -245613,9 +245618,9 @@ const STUDIES_17: NpmStudy[] = [
     summary:
       "`wcmatch('**/**/*.js')('src/index.js')` returned `false`. `wcmatch('**/*.js')('src/index.js')` returns `true`.",
     example:
-      "A pattern that starts with `**/**` only matches samples that start with a separator. `wcmatch('**/**')('foo')` returns `false` and `wcmatch('**')('foo')` returns `true`. `wcmatch('**/**/*.js')('/src/index.js')` returns `true`. The README says `**` matches any number of segments when used as a whole segment, and the tests assert that a leading `**` can match zero segments.",
+      "For `**/**` and `**/**/*.js`, a nonempty path must start with a separator to match. The pattern `**/**` also matches the empty string. `wcmatch('**/**')('foo')` returns `false` and `wcmatch('**')('foo')` returns `true`. `wcmatch('**/**/*.js')('/src/index.js')` returns `true`. The README says `**` matches any number of segments when used as a whole segment, and the tests assert that a leading `**` can match zero segments.",
     cause:
-      "`transform` emits no pattern for a `**` segment that is followed by another `**`, and makes the next `**` start with a required separator unless it is segment 0. The second `**` of a leading pair is segment 1, so the compiled expression begins with a required separator. The patch tracks whether only `**` segments came before, and leaves the separator out in that case.",
+      "`transform` emits nothing for a `**` segment followed by another `**`. It sees the second `**` at index 1 and requires a separator before it in `**/**/*.js`. When the second `**` ends the pattern, the expression also allows the end of the input. The patch omits the separator when all preceding segments are `**`.",
     action: "checkDoubleGlobstar()",
     observation: "matched",
     actual: "false",
@@ -253418,7 +253423,7 @@ const STUDIES_28: NpmStudy[] = [
       "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%BE%D1%9E",
     invariant: "selectedRowsAgree",
     property:
-      "`select112`, `select12` and `select22` call the published locale API with String as the number formatter. `selectedRowsAgree` checks the complete label against the many form for 112 and 12 and the few form for 22. Both labels are percent-encoded to preserve the complete Cyrillic text in an ASCII trace.",
+      "`select112`, `select12` and `select22` call the published locale API with `String` as the number formatter. `selectedRowsAgree` checks the complete label against the `many` form for 112 and 12. For 22, it checks only that the `few` branch still returns `22 абраных радка`. The [Belarusian agreement rule](https://pedskarbonka.by/belarusian/10/29) calls for `22 абраныя радкі`. The model percent-encodes the actual and expected labels to preserve the complete Cyrillic text in an ASCII trace.",
     trace:
       'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <select112>\n/\\ tested = TRUE\n/\\ result = "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%B0"\n/\\ expected = "112%20%D0%B0%D0%B1%D1%80%D0%B0%D0%BD%D1%8B%D1%85%20%D1%80%D0%B0%D0%B4%D0%BA%D0%BE%D1%9E"',
     states: 4,
@@ -265509,6 +265514,3708 @@ const STUDIES_51: NpmStudy[] = [
   },
 ];
 
+const STUDIES_52: NpmStudy[] = [
+  {
+    name: "@antv/x6",
+    bundle: "browser",
+    entry: "src/geometry/path/normalize.ts",
+    version: "3.1.8",
+    slug: "antv-x6-smooth-cubic-zero-coordinate",
+    file: "src/geometry/path/normalize.ts",
+    line: 470,
+    project: "@antv/x6",
+    title: "X6 flattened the start of a smooth cubic at a zero control coordinate",
+    summary:
+      '`normalizePathData("M 10 10 C 10 0 20 0 20 10 S 30 20 30 10")` returned `M 10 10 C 10 0 20 0 20 10 C 20 10 30 20 30 10`. The second cubic should start with control point `20 20`.',
+    example:
+      "A wave icon joins two curves at (20, 10). The [normalization test](https://github.com/antvis/x6/blob/b14ca27540693c610257e7687c663f122deb0006/__tests__/geometry/path/normalize.test.ts#L5-L12) expands a smooth SVG curve by [reflecting the previous control point](https://github.com/antvis/x6/blob/b14ca27540693c610257e7687c663f122deb0006/src/geometry/path/normalize.ts#L363-L373). Reflecting (20, 0) across the join gives (20, 20). X6 instead placed the control point at the join itself, changing the shape. [Upstream pull request #5132](https://github.com/antvis/x6/pull/5132) also reports this behavior.",
+    cause:
+      "The normalizer used a truthiness fallback when saving the last control point. A zero coordinate became the endpoint coordinate. The patch stores both numeric coordinates directly when the normalized segment is cubic.",
+    action: "smoothCurve()",
+    observation: "result",
+    actual: "M 10 10 C 10 0 20 0 20 10 C 20 10 30 20 30 10",
+    expected: "M 10 10 C 10 0 20 0 20 10 C 20 20 30 20 30 10",
+    invariant: "controlsMatchReflection",
+    property:
+      "`smoothCurve` normalizes the SVG shorthand and `explicitCurve` normalizes the equivalent pair of explicit cubics. `controlsMatchReflection` requires both paths to contain the reflected control point in the same normalized output.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <smoothCurve>\n/\\ tested = TRUE\n/\\ result = "M 10 10 C 10 0 20 0 20 10 C 20 10 30 20 30 10"\n/\\ expected = "M 10 10 C 10 0 20 0 20 10 C 20 20 30 20 30 10"',
+    states: 3,
+    model:
+      'import { normalizePathData } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const smoothCurve = () => {\n  tested = true;\n  result = normalizePathData("M 10 10 C 10 0 20 0 20 10 S 30 20 30 10");\n  expected = "M 10 10 C 10 0 20 0 20 10 C 20 20 30 20 30 10";\n};\n\nexport const explicitCurve = () => {\n  tested = true;\n  result = normalizePathData("M 10 10 C 10 0 20 0 20 10 C 20 20 30 20 30 10");\n  expected = "M 10 10 C 10 0 20 0 20 10 C 20 20 30 20 30 10";\n};\n\nexport const controlsMatchReflection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/geometry/path/normalize.ts b/src/geometry/path/normalize.ts\nindex 04dd2e0..4ca5ae2 100644\n--- a/src/geometry/path/normalize.ts\n+++ b/src/geometry/path/normalize.ts\n@@ -466,8 +466,10 @@ function normalize(path: string) {\n     attrs.x = seg[seglen - 2]\n     attrs.y = seg[seglen - 1]\n \n-    attrs.bx = parseFloat(seg[seglen - 4]) || attrs.x\n-    attrs.by = parseFloat(seg[seglen - 3]) || attrs.y\n+    if (seg[0] === 'C') {\n+      attrs.bx = seg[3]\n+      attrs.by = seg[4]\n+    }\n   }\n \n   // make sure normalized path data string starts with an M segment\n",
+  },
+  {
+    name: "@antv/x6",
+    bundle: "browser",
+    entry: "src/registry/connector/rounded.ts",
+    version: "3.1.8",
+    slug: "antv-x6-zero-radius-rounded-connector",
+    file: "src/registry/connector/rounded.ts",
+    line: 20,
+    project: "@antv/x6",
+    title: "X6 rounded a square corner despite an explicit zero radius",
+    summary:
+      "`rounded({x:0,y:0}, {x:30,y:30}, [{x:30,y:0}], {radius:0,raw:true}).segments[1].end.x` returned `20` instead of `30`. The first line stopped ten pixels before the bend.",
+    example:
+      "A diagram draws a horizontal line to (30, 0) and then turns straight down. The [connector documentation](https://github.com/antvis/x6/blob/b14ca27540693c610257e7687c663f122deb0006/site/docs/api/registry/connector.en.md#L118-L127) specifies a configurable fillet radius, and the [zero radius test](https://github.com/antvis/x6/blob/b14ca27540693c610257e7687c663f122deb0006/__tests__/registry/connector/rounded.spec.ts#L75-L81) explicitly supplies zero. With no rounding the line must reach the waypoint. X6 cut the corner with its default ten-pixel fillet.",
+    cause:
+      "The default radius expression treated zero as missing. The patch defaults only a missing radius to ten and connects zero-radius waypoints directly with line segments. This preserves fractional waypoints to X6's usual two decimal places and avoids inserting empty curves.",
+    action: "squareCorner()",
+    observation: "result",
+    actual: "20",
+    expected: "30",
+    invariant: "lineReachesBend",
+    property:
+      "`squareCorner` requests a zero radius and `smallFillet` requests five pixels. `lineReachesBend` checks that the first straight segment ends at x = 30 and x = 25 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <squareCorner>\n/\\ tested = TRUE\n/\\ result = "20"\n/\\ expected = "30"',
+    states: 3,
+    model:
+      'import { rounded } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const squareCorner = () => {\n  tested = true;\n  result = String(rounded({ x: 0, y: 0 }, { x: 30, y: 30 }, [{ x: 30, y: 0 }], { radius: 0, raw: true }).segments[1].end.x);\n  expected = "30";\n};\n\nexport const smallFillet = () => {\n  tested = true;\n  result = String(rounded({ x: 0, y: 0 }, { x: 30, y: 30 }, [{ x: 30, y: 0 }], { radius: 5, raw: true }).segments[1].end.x);\n  expected = "25";\n};\n\nexport const lineReachesBend = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/registry/connector/rounded.ts b/src/registry/connector/rounded.ts\nindex 9e094fb..1a5724e 100644\n--- a/src/registry/connector/rounded.ts\n+++ b/src/registry/connector/rounded.ts\n@@ -17,12 +17,17 @@ export const rounded: ConnectorDefinition<RoundedConnectorOptions> = (\n \n   const f13 = 1 / 3\n   const f23 = 2 / 3\n-  const radius = options.radius || 10\n+  const radius = options.radius ?? 10\n \n   let prevDistance\n   let nextDistance\n   for (let i = 0, ii = routePoints.length; i < ii; i += 1) {\n     const curr = Point.create(routePoints[i])\n+    if (radius === 0) {\n+      path.appendSegment(Path.createSegment('L', curr))\n+      continue\n+    }\n+\n     const prev = routePoints[i - 1] || sourcePoint\n     const next = routePoints[i + 1] || targetPoint\n \n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-biconnected-split-parallel-edges",
+    file: "src/collection/algorithms/hopcroft-tarjan-biconnected.mjs",
+    line: 61,
+    project: "Cytoscape.js",
+    title: "Biconnected components split two edges joining the same nodes",
+    summary:
+      'For nodes a, b, c, d and edges ab, bc, cb, cd, `cy.elements().hopcroftTarjanBiconnected().components.find(c => c.has("#bc")).edges().length` returned `1`. The middle component should contain both bc and cb.',
+    example:
+      "A trail map has two paths between junctions b and c, with one trail leading out from each junction. Highlighting the middle block leaves one path out and puts it in the block with ab. The [algorithm](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L3330-L3335) treats the edges as undirected. Its [component results](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/md/collection/hopcroftTarjanBiconnected.md#L3-L11) include the edges, as the [parallel edge fixture](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/test/collection-hopcroft-tarjan-biconnected.mjs#L45-L51) and [assertions](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/test/collection-hopcroft-tarjan-biconnected.mjs#L102-L113) illustrate. [PR 2622](https://github.com/cytoscape/cytoscape.js/pull/2622) previously addressed missing component edges.",
+    cause:
+      "The search skipped all edges back to the parent, including the second connection. The parent could push that connection after the block had already closed. The patch remembers additional edges to the parent and marks them visited when completing the block for that tree edge.",
+    action: "twoTrails()",
+    observation: "result",
+    actual: "1",
+    expected: "2",
+    invariant: "middleBlockHasAllTrails",
+    property:
+      "`twoTrails` and `oneTrail` run the undirected search with two or one connections between b and c. `middleBlockHasAllTrails` checks the edge count in the block containing bc.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoTrails>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'const output = console;\nObject.defineProperty(globalThis, "console", {\n  value: { log: output.log, warn: output.warn, error: output.error },\n  writable: true,\n  configurable: true\n});\nconst cytoscape = (await import("./module.js")).default;\nglobalThis.console = output;\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst measure = (both) => {\n  const cy = cytoscape({ headless: true, elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "d" } },\n    { data: { id: "ab", source: "a", target: "b" } },\n    { data: { id: "bc", source: "b", target: "c" } },\n    { data: { id: "cb", source: "c", target: "b" } },\n    { data: { id: "cd", source: "c", target: "d" } }\n  ] });\n  const routes = both ? cy.elements() : cy.elements().not("#cb");\n  const blocks = routes.hopcroftTarjanBiconnected().components;\n  tested = true;\n  result = String(blocks.find(c => c.has("#bc")).edges().length);\n  expected = both ? "2" : "1";\n};\n\nexport const twoTrails = () => measure(true);\nexport const oneTrail = () => measure(false);\n\nexport const middleBlockHasAllTrails = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/collection/algorithms/hopcroft-tarjan-biconnected.mjs b/src/collection/algorithms/hopcroft-tarjan-biconnected.mjs\nindex 52c43db..55eaf8b 100644\n--- a/src/collection/algorithms/hopcroft-tarjan-biconnected.mjs\n+++ b/src/collection/algorithms/hopcroft-tarjan-biconnected.mjs\n@@ -34,6 +34,14 @@ let hopcroftTarjanBiconnected = function() {\n         }\n       });\n     });\n+    // Edges parallel to the tree edge belong to this block. Claim them\n+    // before the parent resumes its search and pushes them again.\n+    if (nodes[y].parallel) {\n+      nodes[y].parallel.forEach(edge => {\n+        visitedEdges[edge.id()] = true;\n+        component.merge(edge);\n+      });\n+    }\n     components.push(component);\n   };\n \n@@ -83,6 +91,10 @@ let hopcroftTarjanBiconnected = function() {\n             nodes[currentNode].low = Math.min(nodes[currentNode].low,\n                                               nodes[otherNodeId].id);\n           }\n+        } else if (!visitedEdges[edge.id()]) {\n+          const node = nodes[currentNode];\n+          if (!node.parallel) node.parallel = [];\n+          node.parallel.push(edge);\n         }\n       });\n     }\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-components-of-mixed-roots-ignored-edges",
+    file: "src/collection/traversing.mjs",
+    line: 377,
+    project: "Cytoscape.js",
+    title: "componentsOf ignored selected edges when a node was also selected",
+    summary:
+      'With isolated a and an edge bc joining b to c, `cy.elements().componentsOf(cy.$("#a, #bc")).length` returned `1`. The selected elements belong to two separate components.',
+    example:
+      "A diagram editor highlights each component touched by a selection. Selecting a standalone node and a line elsewhere highlights only the standalone node. The [componentsOf documentation](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L2927-L2931) calls for the components containing the passed elements. Selecting the line's source along with the standalone node returns both components.",
+    cause:
+      "The search started from the selected nodes. It used edge sources only when there were no selected nodes. The patch also adds one endpoint for each selected edge whose endpoints and edge belong to the calling collection. The existing traversal visits each connected group once.",
+    action: "selectNodeAndEdge()",
+    observation: "result",
+    actual: "1",
+    expected: "2",
+    invariant: "bothComponentsFound",
+    property:
+      "`selectNodeAndEdge` selects a and bc. `selectTwoNodes` selects a and b. `bothComponentsFound` requires two components for both selections.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <selectNodeAndEdge>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'const output = console;\nObject.defineProperty(globalThis, "console", {\n  value: { log: output.log, warn: output.warn, error: output.error },\n  writable: true,\n  configurable: true\n});\nconst cytoscape = (await import("./module.js")).default;\nglobalThis.console = output;\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst measure = (selector) => {\n  const cy = cytoscape({ headless: true, elements: [\n    { data: { id: "a" } },\n    { data: { id: "b" } },\n    { data: { id: "c" } },\n    { data: { id: "bc", source: "b", target: "c" } }\n  ] });\n  tested = true;\n  result = String(cy.elements().componentsOf(cy.$(selector)).length);\n  expected = "2";\n};\n\nexport const selectNodeAndEdge = () => measure("#a, #bc");\nexport const selectTwoNodes = () => measure("#a, #b");\n\nexport const bothComponentsFound = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/collection/traversing.mjs b/src/collection/traversing.mjs\nindex 5926702..0a7e331 100644\n--- a/src/collection/traversing.mjs\n+++ b/src/collection/traversing.mjs\n@@ -374,8 +374,14 @@ util.extend( elesfn, {\n     let unvisited = root == null ? self.nodes() : root.nodes();\n     let components = [];\n \n-    if( root != null && unvisited.empty() ){ // root may contain only edges\n-      unvisited = root.sources(); // doesn't matter which node to use (undirected), so just use the source sides\n+    if( root != null && unvisited.length < root.length ){\n+      // One endpoint per root edge suffices, even when nodes are also selected.\n+      root.forEach( edge => {\n+        if( edge.isEdge() && self.hasElementWithId( edge.id() ) &&\n+            self.hasElementWithId( edge.source().id() ) && self.hasElementWithId( edge.target().id() ) ){\n+          unvisited.merge( edge.source() );\n+        }\n+      } );\n     }\n \n     let visitInComponent = ( node, component ) => {\n",
+  },
+  {
+    name: "cytoscape",
+    dependencies: ["gl-matrix@3.4.3", "heap@0.2.7", "lodash@4.17.21"],
+    bundle: "node",
+    entry: "src/index.mjs",
+    version: "3.35.1",
+    slug: "cytoscape-dendrogram-dropped-only-node",
+    file: "src/collection/algorithms/hierarchical-clustering.mjs",
+    line: 187,
+    project: "Cytoscape.js",
+    title: "Hierarchical clustering dropped the only node at depth zero",
+    summary:
+      'With one node, `nodes.hierarchicalClustering({ mode: "dendrogram", dendrogramDepth: 0, attributes: [n => n.data("score")] })[0].length` returned `0`. The single cluster should contain the node and have length `1`.',
+    example:
+      "A chart groups products by score. Filtering to a single product makes it disappear from the cluster. The [depth option](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/documentation/docmaker.json#L3598-L3601) merges everything into one cluster at depth zero. The [complete dendrogram test](https://github.com/cytoscape/cytoscape.js/blob/d954c71a97d9104a04145a0060fbe36d85d24a78/test/collection-hierarchical.mjs#L87-L96) checks that this cluster contains the input nodes. [PR 3472](https://github.com/cytoscape/cytoscape.js/pull/3472) covered an empty selection and left the one-node case unchanged.",
+    cause:
+      "The depth-zero branch collected leaves starting at the two children. A one-node tree has no children because its root is the leaf. The patch starts the same traversal at the root, preserving the left-to-right order of larger trees.",
+    action: "uncutTree()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "onlyNodeRetained",
+    property:
+      "`uncutTree` and `firstSplit` cluster one product at depths zero and one. `onlyNodeRetained` checks that the first cluster contains one node at either depth.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <uncutTree>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'const output = console;\nObject.defineProperty(globalThis, "console", {\n  value: { log: output.log, warn: output.warn, error: output.error },\n  writable: true,\n  configurable: true\n});\nconst cytoscape = (await import("./module.js")).default;\nglobalThis.console = output;\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst measure = (depth) => {\n  const cy = cytoscape({ headless: true, elements: [{ data: { id: "p", score: 8 } }] });\n  const clusters = cy.nodes().hierarchicalClustering({\n    mode: "dendrogram",\n    dendrogramDepth: depth,\n    attributes: [n => n.data("score")]\n  });\n  tested = true;\n  result = String(clusters[0].length);\n  expected = "1";\n};\n\nexport const uncutTree = () => measure(0);\nexport const firstSplit = () => measure(1);\n\nexport const onlyNodeRetained = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/collection/algorithms/hierarchical-clustering.mjs b/src/collection/algorithms/hierarchical-clustering.mjs\nindex 5a98ec9..fd10a1f 100644\n--- a/src/collection/algorithms/hierarchical-clustering.mjs\n+++ b/src/collection/algorithms/hierarchical-clustering.mjs\n@@ -184,12 +184,7 @@ let buildClustersFromTree = function( root, k, cy ) {\n   let left = [], right = [], leaves = [];\n \n   if ( k === 0 ) { // don't cut tree, simply return all nodes as 1 single cluster\n-    if ( root.left )\n-      getAllChildren( root.left, left, cy );\n-    if ( root.right )\n-      getAllChildren( root.right, right, cy );\n-\n-    leaves = left.concat(right);\n+    getAllChildren( root, leaves, cy );\n     return [ cy.collection(leaves) ];\n   }\n   else if ( k === 1 ) { // cut at root\n",
+  },
+  {
+    name: "date-fns",
+    dependencies: ["date-fns@4.4.0"],
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/zh-CN/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-chinese-bce-prefix",
+    file: "pkgs/core/src/locale/zh-CN/_lib/match/index.ts",
+    line: 15,
+    project: "date-fns",
+    title: "A Simplified Chinese date moved from 44 BC to AD 44",
+    summary:
+      'Parsing `公元前 44` with `parse("公元前 44", "GGGG y", 0, { locale: zhCN })` gave year `44`. In JavaScript, 44 BC is year `-43`.',
+    example:
+      "A museum imports a chronology in Simplified Chinese. The [era tokens](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/parse/index.ts#L94-L97) let it read the full era name before the year. Both the date-fns [localizer](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/zh-CN/_lib/localize/index.ts#L5-L9) and [Unicode CLDR](https://unicode.org/cldr/charts/43/by_type/date_%26_time.gregorian.html) use 公元前 for BC. The [44 BC test](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/parse/test.ts#L39-L47) gives the expected year. The importer instead places the event 87 years later. [Upstream PR #4316](https://github.com/date-fns/date-fns/pull/4316) also reports this for Chinese locales.",
+    cause:
+      "The wide matcher consumes all of 公元前, but the first selector checks only for a leading 前. The AD selector then accepts the prefix 公元. The patch recognizes both 公元前 and the short 前 before testing that prefix. It leaves the separate abbreviated and narrow AD matchers unchanged.",
+    action: "readAncientDate()",
+    observation: "result",
+    actual: "44",
+    expected: "-43",
+    invariant: "keepsEraYear",
+    property:
+      "`readAncientDate` formats 44 BC with `GGGG y` and parses the result. `readModernDate` repeats this for AD 2024. `keepsEraYear` checks the returned full year against the input year. The model passes the source locale to the published date-fns 4.4.0 functions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readAncientDate>\n/\\ tested = TRUE\n/\\ result = "44"\n/\\ expected = "-43"',
+    states: 3,
+    model:
+      'import { format } from "date-fns/format";\nimport { parse } from "date-fns/parse";\nimport { zhCN } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readAncientDate = () => {\n  tested = true;\n  const date = new Date(-43, 0, 1);\n  const text = format(date, "GGGG y", { locale: zhCN });\n  result = String(parse(text, "GGGG y", 0, { locale: zhCN }).getFullYear());\n  expected = String(date.getFullYear());\n};\n\nexport const readModernDate = () => {\n  tested = true;\n  const date = new Date(2024, 0, 1);\n  const text = format(date, "GGGG y", { locale: zhCN });\n  result = String(parse(text, "GGGG y", 0, { locale: zhCN }).getFullYear());\n  expected = String(date.getFullYear());\n};\n\nexport const keepsEraYear = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/pkgs/core/src/locale/zh-CN/_lib/match/index.ts b/pkgs/core/src/locale/zh-CN/_lib/match/index.ts\nindex 5db19f1..2353da8 100644\n--- a/pkgs/core/src/locale/zh-CN/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/zh-CN/_lib/match/index.ts\n@@ -12,7 +12,7 @@ const matchEraPatterns = {\n   wide: /^(公元前|公元)/i,\n };\n const parseEraPatterns = {\n-  any: [/^(前)/i, /^(公元)/i] as const,\n+  any: [/^(公元)?前/i, /^公元/i] as const,\n };\n \n const matchQuarterPatterns = {\n",
+  },
+  {
+    name: "date-fns",
+    dependencies: ["date-fns@4.4.0"],
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/ja-Hira/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-hiragana-bc-script",
+    file: "pkgs/core/src/locale/ja-Hira/_lib/match/index.ts",
+    line: 12,
+    project: "date-fns",
+    title: "The Japanese hiragana parser rejected its own label for 44 BC",
+    summary:
+      'With `jaHira`, `parse("きげんぜん 44", "GGGG y", 0, { locale: jaHira })` returned `Invalid Date`. Its full year was `NaN` instead of `-43`.',
+    example:
+      "A history quiz stores dates in hiragana for early readers. The [localizer](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/ja-Hira/_lib/localize/index.ts#L5-L9) writes きげんぜん for BC, the reading in [Shogakukan's dictionary](https://kotobank.jp/word/%E7%B4%80%E5%85%83%E5%89%8D-473163). The [locale guide](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/docs/i18nContributionGuide.md#L924-L929) requires matching functions to mirror the localized words. The [era tokens](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/parse/index.ts#L94-L97) and the [44 BC test](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/parse/test.ts#L39-L47) establish the date the quiz should recover.",
+    cause:
+      "The abbreviated and wide matchers require a kanji character after きげん. The formatter writes ぜん in hiragana, so the text never reaches the selector that already handles きげんぜん. Adding ぜん to both matchers preserves the previous mixed-script alternatives.",
+    action: "readAncientDate()",
+    observation: "result",
+    actual: "NaN",
+    expected: "-43",
+    invariant: "keepsEraYear",
+    property:
+      "`readAncientDate` formats 44 BC with `GGGG y` and parses the result. `readModernDate` repeats this for AD 2024. `keepsEraYear` checks the returned full year against the input year. The model passes the source locale to the published date-fns 4.4.0 functions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readAncientDate>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "-43"',
+    states: 3,
+    model:
+      'import { format } from "date-fns/format";\nimport { parse } from "date-fns/parse";\nimport { jaHira } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readAncientDate = () => {\n  tested = true;\n  const date = new Date(-43, 0, 1);\n  const text = format(date, "GGGG y", { locale: jaHira });\n  result = String(parse(text, "GGGG y", 0, { locale: jaHira }).getFullYear());\n  expected = String(date.getFullYear());\n};\n\nexport const readModernDate = () => {\n  tested = true;\n  const date = new Date(2024, 0, 1);\n  const text = format(date, "GGGG y", { locale: jaHira });\n  result = String(parse(text, "GGGG y", 0, { locale: jaHira }).getFullYear());\n  expected = String(date.getFullYear());\n};\n\nexport const keepsEraYear = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/pkgs/core/src/locale/ja-Hira/_lib/match/index.ts b/pkgs/core/src/locale/ja-Hira/_lib/match/index.ts\nindex 808274e..8ba82e6 100644\n--- a/pkgs/core/src/locale/ja-Hira/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/ja-Hira/_lib/match/index.ts\n@@ -9,8 +9,8 @@ const parseOrdinalNumberPattern = /\\d+/i;\n \n const matchEraPatterns = {\n   narrow: /^(B\\.?C\\.?|A\\.?D\\.?)/i,\n-  abbreviated: /^(きげん[前後]|せいれき)/i,\n-  wide: /^(きげん[前後]|せいれき)/i,\n+  abbreviated: /^(きげん(ぜん|[前後])|せいれき)/i,\n+  wide: /^(きげん(ぜん|[前後])|せいれき)/i,\n };\n const parseEraPatterns = {\n   narrow: [/^B/i, /^A/i] as const,\n",
+  },
+  {
+    name: "date-fns",
+    dependencies: ["date-fns@4.4.0"],
+    bundle: "browser",
+    entry: "pkgs/core/src/locale/uz-Cyrl/index.ts",
+    version: "4.4.0",
+    slug: "date-fns-uzbek-cyrillic-short-wednesday",
+    file: "pkgs/core/src/locale/uz-Cyrl/_lib/match/index.ts",
+    line: 71,
+    project: "date-fns",
+    title: "The Uzbek Cyrillic parser rejected the two-letter label for Wednesday",
+    summary:
+      'With `uzCyrl`, `parse("чо", "EEEEEE", new Date(2024, 0, 1), { locale: uzCyrl })` returned `Invalid Date`. Its weekday was `NaN` instead of Wednesday (`3`).',
+    example:
+      "A schedule uses the [short weekday token](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/parse/index.ts#L157-L160) to save space. Both [date-fns](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/locale/uz-Cyrl/_lib/localize/index.ts#L48-L56) and [Unicode CLDR](https://unicode.org/cldr/charts/41/summary/uz_Cyrl.html) give чо for Wednesday. With January 1, 2024 as the reference Monday, reading that label should select January 3. The [upstream test](https://github.com/date-fns/date-fns/blob/a9739fb3e5384a810e90d7376446f6d84ecc5029/pkgs/core/src/parse/test.ts#L899-L902) checks this behavior for a short English weekday. [PR #4631](https://github.com/date-fns/date-fns/pull/4631) also reports the three failing Uzbek Cyrillic days.",
+    cause:
+      "The short matcher takes two letters. The next step checks three letters for Wednesday, Thursday and Saturday. The patch identifies each by its unique first two letters, which also start its abbreviated and full names. The one-letter selectors stay unchanged.",
+    action: "readWednesday()",
+    observation: "result",
+    actual: "NaN",
+    expected: "3",
+    invariant: "keepsWeekday",
+    property:
+      "`readWednesday` and `readMonday` format January 3 and January 1, 2024 with `EEEEEE` and parse them relative to January 1. `keepsWeekday` requires the parsed weekday number to equal the original. The model passes the source locale to the published date-fns 4.4.0 functions.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <readWednesday>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "3"',
+    states: 3,
+    model:
+      'import { format } from "date-fns/format";\nimport { parse } from "date-fns/parse";\nimport { uzCyrl } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const readWednesday = () => {\n  tested = true;\n  const date = new Date(2024, 0, 3);\n  const text = format(date, "EEEEEE", { locale: uzCyrl });\n  result = String(parse(text, "EEEEEE", new Date(2024, 0, 1), { locale: uzCyrl }).getDay());\n  expected = String(date.getDay());\n};\n\nexport const readMonday = () => {\n  tested = true;\n  const date = new Date(2024, 0, 1);\n  const text = format(date, "EEEEEE", { locale: uzCyrl });\n  result = String(parse(text, "EEEEEE", new Date(2024, 0, 1), { locale: uzCyrl }).getDay());\n  expected = String(date.getDay());\n};\n\nexport const keepsWeekday = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/pkgs/core/src/locale/uz-Cyrl/_lib/match/index.ts b/pkgs/core/src/locale/uz-Cyrl/_lib/match/index.ts\nindex b3e9aed..9f11559 100644\n--- a/pkgs/core/src/locale/uz-Cyrl/_lib/match/index.ts\n+++ b/pkgs/core/src/locale/uz-Cyrl/_lib/match/index.ts\n@@ -68,7 +68,7 @@ const matchDayPatterns = {\n };\n const parseDayPatterns = {\n   narrow: [/^я/i, /^д/i, /^с/i, /^ч/i, /^п/i, /^ж/i, /^ш/i] as const,\n-  any: [/^як/i, /^ду/i, /^се/i, /^чор/i, /^пай/i, /^жу/i, /^шан/i] as const,\n+  any: [/^як/i, /^ду/i, /^се/i, /^чо/i, /^па/i, /^жу/i, /^ша/i] as const,\n };\n \n const matchDayPeriodPatterns = {\n",
+  },
+  {
+    name: "hyperformula",
+    bundle: "browser",
+    version: "4.0.0",
+    slug: "hyperformula-december-31-became-january-zero",
+    file: "hyperformula/src/DateTimeHelper.ts",
+    line: 144,
+    project: "HyperFormula",
+    title: "HyperFormula converted December 31, 2036 to January 0, 2037",
+    summary:
+      "`numberToDate(50040)` returned `{year: 2037, month: 1, day: 0}` instead of `{year: 2036, month: 12, day: 31}` with `leapYear1900: true` and `nullDate: {year: 1899, month: 12, day: 31}`.",
+    example:
+      "A year-end report converts spreadsheet serials to calendar dates. [numberToDate](https://github.com/handsontable/hyperformula/blob/00c0830186fbf8627ccda6506d077bba6f41ca2c/hyperformula/src/HyperFormula.ts#L5058-L5084) counts days from the [configured origin](https://github.com/handsontable/hyperformula/blob/00c0830186fbf8627ccda6506d077bba6f41ca2c/hyperformula/src/ConfigParams.ts#L233-L242). With [Excel leap-year compatibility](https://github.com/handsontable/hyperformula/blob/00c0830186fbf8627ccda6506d077bba6f41ca2c/hyperformula/src/ConfigParams.ts#L167-L176), serial 50039 is December 30 and 50041 is January 1. The date between them must be December 31. [Issue #1793](https://github.com/handsontable/hyperformula/issues/1793) and [PR #1873](https://github.com/handsontable/hyperformula/pull/1873) describe this error.",
+    cause:
+      "The helper estimates the year using an average year length. When that estimate is one year too high, it tests the date against January 1 of the preceding year. December 31 clears that test and becomes day zero of January. The patch compares the date with January 1 of the estimated year so the helper can step back.",
+    action: "yearEnd()",
+    observation: "result",
+    actual: "0",
+    expected: "31",
+    invariant: "dayMatchesCalendar",
+    property:
+      "`yearEnd` and `newYear` call the same `DateTimeHelper.numberToSimpleDate` method used by `numberToDate`. `dayMatchesCalendar` requires the day of the month to be 31 for serial 50040 and 1 for 50041.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <yearEnd>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "31"',
+    states: 3,
+    model:
+      'import { DateTimeHelper } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst dayOfMonth = (serial) => {\n  const dates = new DateTimeHelper({\n    nullDate: { year: 1899, month: 12, day: 31 },\n    leapYear1900: true\n  });\n  return String(dates.numberToSimpleDate(serial).day);\n};\n\nexport const yearEnd = () => {\n  tested = true;\n  result = dayOfMonth(50040);\n  expected = "31";\n};\n\nexport const newYear = () => {\n  tested = true;\n  result = dayOfMonth(50041);\n  expected = "1";\n};\n\nexport const dayMatchesCalendar = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/hyperformula/src/DateTimeHelper.ts b/hyperformula/src/DateTimeHelper.ts\nindex 3f73169..f65f81c 100644\n--- a/hyperformula/src/DateTimeHelper.ts\n+++ b/hyperformula/src/DateTimeHelper.ts\n@@ -141,7 +141,7 @@ export class DateTimeHelper {\n     let year = Math.floor(dateNumber / 365.2425)\n     if (this.dateToNumberFromZero({year: year + 1, month: 1, day: 1}) <= dateNumber) {\n       year++\n-    } else if (this.dateToNumberFromZero({year: year - 1, month: 1, day: 1}) > dateNumber) {\n+    } else if (this.dateToNumberFromZero({year, month: 1, day: 1}) > dateNumber) {\n       year--\n     }\n \n",
+  },
+  {
+    name: "@stdlib/math-base-tools-continued-fraction",
+    dependencies: [
+      "@stdlib/assert-has-generator-support@0.2.3",
+      "@stdlib/constants-float32-smallest-normal@0.2.3",
+      "@stdlib/constants-float64-eps@0.2.3",
+      "@stdlib/math-base-special-abs@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-continued-fraction-extra-callback",
+    file: "lib/generators.js",
+    line: 146,
+    project: "@stdlib/math-base-tools-continued-fraction",
+    title: "continuedFraction used a second term after reaching its one-call limit",
+    summary:
+      "`continuedFraction(() => [2, 2], { keep: true, maxIter: 1 })` returned `3`. The first call supplies the leading 2, so the result with one call should be `2`.",
+    example:
+      "A calculator previews the first term of a running approximation before showing more terms. The [maxIter option](https://github.com/stdlib-js/math-base-tools-continued-fraction/blob/05a7475fe33a57add816f184236f59670b30ba8b/README.md#L102-L125) caps how many times it may call the term supplier. With [the leading term enabled](https://github.com/stdlib-js/math-base-tools-continued-fraction/blob/05a7475fe33a57add816f184236f59670b30ba8b/README.md#L127-L151), the first pair gives 2. The function also reads a second pair and shows 2 + 2/2, advancing the supplier past the requested preview.",
+    cause:
+      "Both evaluation modes fetch one pair to initialize the calculation. They then enter a loop with the full call allowance left. On runtimes with generator support, the patch counts that first fetch and returns the first value immediately when it exhausts the allowance. The legacy fallback still makes the extra call.",
+    action: "oneCall()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "previewMatches",
+    property:
+      "`oneCall` supplies pairs of twos with a one-call limit. `earlyStop` supplies pairs of zero and two, so the next term adds zero and the result settles before a three-call limit. `previewMatches` requires both returned values to be 2.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneCall>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import continuedFraction from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneCall = () => {\n  tested = true;\n  result = String(continuedFraction(() => [2, 2], { keep: true, maxIter: 1 }));\n  expected = "2";\n};\n\nexport const earlyStop = () => {\n  tested = true;\n  result = String(continuedFraction(() => [0, 2], { keep: true, maxIter: 3 }));\n  expected = "2";\n};\n\nexport const previewMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/generators.js b/lib/generators.js\nindex e9f42c8..031b573 100644\n--- a/lib/generators.js\n+++ b/lib/generators.js\n@@ -64,6 +64,10 @@ function continuedFractionA( gen, factor, maxIter ) {\n \tv = ( isgenerator ) ? gen.next().value : gen();\n \tf = v[ 1 ];\n \ta0 = v[ 0 ];\n+\tmaxIter -= 1;\n+\tif ( maxIter === 0 ) {\n+\t\treturn a0 / f;\n+\t}\n \tif ( f === 0.0 ) {\n \t\tf = FLOAT32_SMALLEST_NORMAL;\n \t}\n@@ -137,6 +141,10 @@ function continuedFractionB( gen, factor, maxIter ) {\n \tisgenerator = typeof gen.next === 'function';\n \tv = ( isgenerator ) ? gen.next().value : gen();\n \tf = v[ 1 ];\n+\tmaxIter -= 1;\n+\tif ( maxIter === 0 ) {\n+\t\treturn f;\n+\t}\n \tif ( f === 0.0 ) {\n \t\tf = FLOAT32_SMALLEST_NORMAL;\n \t}\n",
+  },
+  {
+    name: "@stdlib/stats-padjust",
+    dependencies: [
+      "@stdlib/array-float64@0.2.3",
+      "@stdlib/array-int32@0.2.3",
+      "@stdlib/assert-is-integer@0.2.3",
+      "@stdlib/assert-is-probability-array@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/math-base-special-max@0.3.1",
+      "@stdlib/math-base-special-min@0.2.4",
+      "@stdlib/stats-base-cumax@0.3.1",
+      "@stdlib/stats-base-cumin@0.3.1",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-hommel-skipped-full-family",
+    file: "lib/hommel.js",
+    line: 100,
+    project: "@stdlib/stats-padjust",
+    title: "Hommel adjustment left the smaller of two p-values unchanged",
+    summary:
+      '`padjust([0.75, 0.03125], "hommel")` returned `[0.75, 0.03125]` instead of `[0.75, 0.0625]`.',
+    example:
+      "Suppose two independent tests produce p-values of 0.75 and 0.03125. The [package documents Hommel adjustment](https://github.com/stdlib-js/stats-padjust/blob/3cb924c81f73e4acfc75b303196177712cc6bb9c/README.md#L66-L81) and [generates its expected results with R](https://github.com/stdlib-js/stats-padjust/blob/3cb924c81f73e4acfc75b303196177712cc6bb9c/test/fixtures/r/runner.R#L124-L137). For two tests, [R's implementation](https://github.com/wch/r-source/blob/3df2954f7bc2c1119451bcd27923e340880d6d81/src/library/stats/R/p.adjust.R#L36-L68) takes the smaller of twice the low p-value and the high p-value. Here that gives 0.0625, enough to change the decision at a 0.05 threshold.",
+    cause:
+      "The function calculated a minimum for the full family using input positions as ranks, then discarded it. Its remaining loop started at one fewer comparison and skipped both tests in a pair. The patch uses sorted ranks to calculate the minimum and includes it in the maximum for each returned value.",
+    action: "unequalValues()",
+    observation: "result",
+    actual: "0.75,0.03125",
+    expected: "0.75,0.0625",
+    invariant: "adjustedPair",
+    property:
+      "`unequalValues` checks that the smaller p-value doubles. `tiedValues` checks that two equal p-values stay at 0.75. `adjustedPair` compares both returned entries in their original order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <unequalValues>\n/\\ tested = TRUE\n/\\ result = "0.75,0.03125"\n/\\ expected = "0.75,0.0625"',
+    states: 3,
+    model:
+      'import padjust from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const unequalValues = () => {\n  tested = true;\n  result = padjust([0.75, 0.03125], "hommel").join(",");\n  expected = "0.75,0.0625";\n};\n\nexport const tiedValues = () => {\n  tested = true;\n  result = padjust([0.75, 0.75], "hommel").join(",");\n  expected = "0.75,0.75";\n};\n\nexport const adjustedPair = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/hommel.js b/lib/hommel.js\nindex cd0b814..1827e51 100644\n--- a/lib/hommel.js\n+++ b/lib/hommel.js\n@@ -69,7 +69,7 @@ function hommel( pvalues, comparisons ) {\n \tindices = order( pvalues );\n \tm = PINF;\n \tfor ( i = 0; i < comparisons; i++ ) {\n-\t\tv = comparisons * pvalues[ i ] / ( i+1 );\n+\t\tv = comparisons * pvalues[ indices[ i ] ] / ( i+1 );\n \t\tif ( v < m ) {\n \t\t\tm = v;\n \t\t}\n@@ -97,7 +97,7 @@ function hommel( pvalues, comparisons ) {\n \tout = new Array( len );\n \tfor ( i = 0; i < len; i++ ) {\n \t\tidx = indices[ i ];\n-\t\tv = max( adj[ i ], pvalues[ idx ] );\n+\t\tv = max( max( adj[ i ], m ), pvalues[ idx ] );\n \t\tout[ idx ] = v;\n \t}\n \treturn out;\n",
+  },
+  {
+    name: "@stdlib/math-iter-sequences-continued-fraction",
+    dependencies: [
+      "@stdlib/assert-has-own-property@0.2.3",
+      "@stdlib/assert-is-finite@0.2.3",
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-plain-object@0.2.3",
+      "@stdlib/constants-float64-eps@0.2.3",
+      "@stdlib/dstructs-fifo@0.1.1",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/math-base-special-abs@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-continued-fraction-reciprocal-convergents",
+    file: "lib/main.js",
+    line: 249,
+    project: "@stdlib/math-iter-sequences-continued-fraction",
+    title: "The continued fraction iterator inverted the third approximation of five eighths",
+    summary:
+      'The third value from `iterContinuedFractionSeq(0.625, { returns: "convergents" })` was `2` instead of `0.5`.',
+    example:
+      "A drawing program approximates a length of 5/8 inch using the first three continued fraction terms. The [convergents option](https://github.com/stdlib-js/math-iter-sequences-continued-fraction/blob/2254628a35985c5567001db32b1518e444a236db/README.md#L155-L164) promises a sequence of approximations, one per prefix. The first three terms are `[0, 1, 1]`, so the [documented formula](https://github.com/stdlib-js/math-iter-sequences-continued-fraction/blob/2254628a35985c5567001db32b1518e444a236db/README.md#L72-L87) gives `0 + 1/(1 + 1/1) = 0.5` inches. The [upstream test](https://github.com/stdlib-js/math-iter-sequences-continued-fraction/blob/2254628a35985c5567001db32b1518e444a236db/test/test.js#L231-L263) evaluates each prefix in the same way for π.",
+    cause:
+      "For nonzero magnitudes below one, the iterator queues a leading zero and generates subsequent terms from the reciprocal of the magnitude. It converts the first reciprocal approximation back to the original scale, then queues later approximations on the reciprocal scale. The patch inverts those later approximations before queuing them and leaves the internal recurrence and terms alone.",
+    action: "fiveEighths()",
+    observation: "result",
+    actual: "2",
+    expected: "0.5",
+    invariant: "matchesThirdConvergent",
+    property:
+      "`fiveEighths` and `oneAndFiveEighths` each read three convergents. Their prefixes differ only in the integer term. The invariant `matchesThirdConvergent` requires the third value to be 0.5 or 1.5 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fiveEighths>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "0.5"',
+    states: 3,
+    model:
+      'import iterContinuedFractionSeq from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fiveEighths = () => {\n  const it = iterContinuedFractionSeq(0.625, { returns: "convergents" });\n  it.next();\n  it.next();\n  result = String(it.next().value);\n  expected = "0.5";\n  tested = true;\n};\n\nexport const oneAndFiveEighths = () => {\n  const it = iterContinuedFractionSeq(1.625, { returns: "convergents" });\n  it.next();\n  it.next();\n  result = String(it.next().value);\n  expected = "1.5";\n  tested = true;\n};\n\nexport const matchesThirdConvergent = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex ee4dc9f..cb8b15e 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -246,7 +246,7 @@ function iterContinuedFractionSeq( x, options ) {\n \t\t\t\treturn [ -1, fi ];\n \t\t\t}\n \t\t}\n-\t\treturn [ bi, fi ];\n+\t\treturn [ bi, ( abs( orig ) < 1.0 ) ? 1.0 / fi : fi ];\n \t}\n \n \t/**\n",
+  },
+  {
+    name: "@stdlib/iter-pipeline",
+    dependencies: [
+      "@stdlib/assert-is-array-like-object@0.2.3",
+      "@stdlib/assert-is-function@0.2.3",
+      "@stdlib/assert-is-iterator-like@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/string-format@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-pipeline-nested-stage",
+    file: "lib/main.js",
+    line: 98,
+    project: "@stdlib/iter-pipeline",
+    title: "A nested iterator pipeline call skipped the next outer stage",
+    summary:
+      "`iterPipeline(subtotal, handling, read)([1, [2, 3]].values())` returned `7` instead of `8` when subtotal used the same pipeline for the inner box.",
+    example:
+      "Each box costs one dollar to handle. Its contents are loose items or smaller boxes. The [pipeline contract](https://github.com/stdlib-js/iter-pipeline/blob/15ecd1d1f44a898c2e83fc1a1dd37931946cb1f1/README.md#L138-L143) passes each stage's iterator to the next stage in order. The subtotal stage prices a nested box by running the same pipeline on its contents. The inner box costs $2 + $3 + $1 = $6. Packing it with a $1 item should bring the order to $8 after the outer handling charge. The pipeline skips that charge.",
+    cause:
+      "The pipeline loop uses a counter from the enclosing constructor. A nested call advances that same counter to the end, so the outer call jumps from subtotal to the final read. Declaring a local counter inside the returned pipeline gives each call its own position.",
+    action: "nestedBoxes()",
+    observation: "result",
+    actual: "7",
+    expected: "8",
+    invariant: "chargesEveryBox",
+    property:
+      "`nestedBoxes` and `singleBox` run the same three stages over items worth six dollars. The invariant `chargesEveryBox` expects eight dollars for two boxes and seven for one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nestedBoxes>\n/\\ tested = TRUE\n/\\ result = "7"\n/\\ expected = "8"',
+    states: 3,
+    model:
+      'import iterPipeline from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction cost(items) {\n  function subtotal(it) {\n    let amount = 0;\n    for (const item of it) {\n      amount += Array.isArray(item) ? total(item.values()) : item;\n    }\n    return [amount].values();\n  }\n  const handling = it => [it.next().value + 1].values();\n  const read = it => it.next().value;\n  const total = iterPipeline(subtotal, handling, read);\n  return total(items.values());\n}\n\nexport const nestedBoxes = () => {\n  tested = true;\n  result = String(cost([1, [2, 3]]));\n  expected = "8";\n};\n\nexport const singleBox = () => {\n  tested = true;\n  result = String(cost([1, 2, 3]));\n  expected = "7";\n};\n\nexport const chargesEveryBox = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 0288a9e..b3c1211 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -91,6 +91,7 @@ function iterPipeline() {\n \t*/\n \tfunction pipeline( iterator ) {\n \t\tvar iter;\n+\t\tvar i;\n \t\tif ( !isIteratorLike( iterator ) ) {\n \t\t\tthrow new TypeError( format( 'invalid argument. Must provide an iterator. Value: `%s`.', iterator ) );\n \t\t}\n",
+  },
+  {
+    name: "@stdlib/iter-step",
+    dependencies: [
+      "@stdlib/assert-is-nonnegative-integer@0.2.3",
+      "@stdlib/assert-is-number@0.2.3",
+      "@stdlib/error-tools-fmtprodmsg@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/symbol-iterator@0.2.3",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-iter-step-negative-zero-start",
+    file: "lib/main.js",
+    line: 110,
+    project: "@stdlib/iter-step",
+    title: "iterStep lost the sign of its starting zero",
+    summary: "`iterStep(-0, 1, 3).next().value` returned `+0` instead of the supplied `-0`.",
+    example:
+      "A temperature series starts with a reading rounded to zero from below. The [iterator notes](https://github.com/stdlib-js/iter-step/blob/3b32406b323f315380b85347b10da1b2cffe18db/README.md#L128-L136) guarantee that the first value is the supplied start, even when subsequent steps involve rounding. Collecting three readings with a step of one produces `[+0, 1, 2]`. The lost sign is observable with `Object.is`.",
+    cause:
+      "The iterator adds the product of its zero-based index and the increment to the start even on the first call. With a positive step this adds positive zero to negative zero and yields positive zero. The patch returns the supplied start directly at index zero.",
+    action: "rising()",
+    observation: "result",
+    actual: "0",
+    expected: "-0",
+    invariant: "preservesStart",
+    property:
+      "`rising` and `falling` take the first value of three-step sequences with increments of 1 and -1. Each action records the sign of the returned zero with `Object.is`. The invariant `preservesStart` requires the original negative zero in either direction.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rising>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "-0"',
+    states: 2,
+    model:
+      'import iterStep from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rising = () => {\n  tested = true;\n  result = Object.is(iterStep(-0, 1, 3).next().value, -0) ? "-0" : "0";\n  expected = "-0";\n};\n\nexport const falling = () => {\n  tested = true;\n  result = Object.is(iterStep(-0, -1, 3).next().value, -0) ? "-0" : "0";\n  expected = "-0";\n};\n\nexport const preservesStart = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 3bcc54b..515e4cd 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -107,7 +107,7 @@ function iterStep( start, increment, N ) {\n \t\t\t};\n \t\t}\n \t\treturn {\n-\t\t\t'value': start + (i*increment),\n+\t\t\t'value': ( i === 0 ) ? start : start + (i*increment),\n \t\t\t'done': false\n \t\t};\n \t}\n",
+  },
+  {
+    name: "@stdlib/stats-wilcoxon",
+    dependencies: [
+      "@stdlib/array-base-assert-contains@0.2.3",
+      "@stdlib/array-float64@0.2.3",
+      "@stdlib/assert-has-own-property@0.2.3",
+      "@stdlib/assert-is-boolean@0.2.3",
+      "@stdlib/assert-is-nan@0.2.3",
+      "@stdlib/assert-is-number@0.2.3",
+      "@stdlib/assert-is-number-array@0.2.3",
+      "@stdlib/assert-is-plain-object@0.2.3",
+      "@stdlib/assert-is-positive-integer@0.2.3",
+      "@stdlib/assert-is-string@0.2.3",
+      "@stdlib/assert-is-typed-array-like@0.2.3",
+      "@stdlib/math-base-special-abs@0.2.3",
+      "@stdlib/math-base-special-roundn@0.2.3",
+      "@stdlib/math-base-special-signum@0.2.3",
+      "@stdlib/math-base-special-sqrt@0.2.3",
+      "@stdlib/stats-base-dists-normal-cdf@0.3.1",
+      "@stdlib/stats-base-dists-signrank-cdf@0.2.3",
+      "@stdlib/stats-ranks@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/utils-define-read-only-property@0.2.3",
+      "@stdlib/utils-tabulate@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-wilcoxon-balanced-signs",
+    file: "lib/main.js",
+    line: 289,
+    project: "@stdlib/stats-wilcoxon",
+    title: "The exact Wilcoxon test returned a p-value above one for balanced ranks",
+    summary:
+      "`wilcoxon([-1, 2, 3, -4]).pValue` returned `1.125`. The exact two-sided p-value is `1`.",
+    example:
+      "Four delivery times differ from their targets by −1, 2, 3 and −4 minutes. The positive ranks sum to 5, exactly half the total of 10. All 16 sign assignments are at least as far from the center as this observation, so the two-sided probability is 16 out of 16. The [package test](https://github.com/stdlib-js/stats-wilcoxon/blob/c42c1ccfc70a564f09491ff88d9b1b8b6bfcafb0/test/test.js#L273-L295) checks this class of exact p-values against R. [Issue 16663](https://github.com/stdlib-js/stdlib/issues/16663) reports the same error for three observations. [Pull request 16730](https://github.com/stdlib-js/stdlib/pull/16730) also addresses it.",
+    cause:
+      "At the midpoint the cumulative probability includes both sign assignments with rank sum 5. Doubling that inclusive lower tail counts those assignments twice. The patch caps the doubled exact probability at one before the function uses it to make the test decision.",
+    action: "balancedRanks()",
+    observation: "result",
+    actual: "1.125",
+    expected: "1",
+    invariant: "exactProbability",
+    property:
+      "`balancedRanks` uses a positive rank sum of 5. `unequalRanks` uses a sum of 4, for which 14 of the 16 sign assignments are at least as far from the center. `exactProbability` requires p-values of 1 and 0.875 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <balancedRanks>\n/\\ tested = TRUE\n/\\ result = "1.125"\n/\\ expected = "1"',
+    states: 4,
+    model:
+      'import wilcoxon from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const balancedRanks = () => {\n  tested = true;\n  result = String(wilcoxon([-1, 2, 3, -4]).pValue);\n  expected = "1";\n};\n\nexport const unequalRanks = () => {\n  tested = true;\n  result = String(wilcoxon([1, -2, 3, -4]).pValue);\n  expected = "0.875";\n};\n\nexport const exactProbability = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 7e019d8..cafeba4 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -288,6 +288,7 @@ function wilcoxon() {\n \t\t\t} else {\n \t\t\t\tpval = 2.0 * signrankCDF( stat, len );\n \t\t\t}\n+\t\t\tpval = Math.min( pval, 1.0 );\n \t\t} else if ( alt === 'greater' ) {\n \t\t\tpval = 1.0 - signrankCDF( stat - 1, len );\n \t\t} else {\n",
+  },
+  {
+    name: "@stdlib/math-base-special-wrap",
+    dependencies: [
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-assert-is-negative-zero@0.2.3",
+      "@stdlib/math-base-napi-ternary@0.3.2",
+      "@stdlib/math-base-special-fmod@0.1.1",
+      "@stdlib/math-base-special-trunc@0.2.3",
+      "@stdlib/utils-library-manifest@0.2.4",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.4",
+    slug: "stdlib-wrap-complete-period-upper-endpoint",
+    file: "lib/main.js",
+    line: 94,
+    project: "@stdlib/math-base-special-wrap",
+    title: "wrap returned the excluded endpoint after five full periods",
+    summary:
+      "`wrap(2.3, 0.3, 0.7)` returned `0.7`. The interval excludes 0.7 and five full periods should return to `0.3`.",
+    example:
+      "An audio loop plays from 0.3 seconds up to 0.7 seconds. A seek to 2.3 seconds lands at its start after five periods. Even as stored doubles, 2.3 minus 0.7 equals exactly four times the interval width. The [half-open interval contract](https://github.com/stdlib-js/math-base-special-wrap/blob/2b6b0d4c383e17c01ffa6bf84d27135582a35ee3/README.md#L76-L88) maps complete periods to the start.",
+    cause:
+      "Subtracting the lower endpoint rounds the elapsed time down before the remainder operation. Adding the lower endpoint back rounds the result to the excluded upper endpoint. In that case the patch checks for an exact cycle measured from the upper endpoint. It checks that subtracting the endpoints is reversible before accepting a zero remainder, to avoid treating nearby positions as complete cycles.",
+    action: "fivePeriods()",
+    observation: "result",
+    actual: "0.7",
+    expected: "0.3",
+    invariant: "returnsToStart",
+    property:
+      "`fivePeriods` and `onePeriod` call wrap with 2.3 and 0.7 over the same interval. `returnsToStart` requires both positions to map to 0.3.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fivePeriods>\n/\\ tested = TRUE\n/\\ result = "0.7"\n/\\ expected = "0.3"',
+    states: 2,
+    model:
+      'import wrap from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const fivePeriods = () => {\n  tested = true;\n  result = String(wrap(2.3, 0.3, 0.7));\n  expected = "0.3";\n};\n\nexport const onePeriod = () => {\n  tested = true;\n  result = String(wrap(0.7, 0.3, 0.7));\n  expected = "0.3";\n};\n\nexport const returnsToStart = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 987acd1..f19ca29 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -64,6 +64,7 @@ var trunc = require( '@stdlib/math-base-special-trunc' );\n */\n function wrap( v, min, max ) {\n \tvar delta;\n+\tvar r;\n \tif (\n \t\tisnan( v ) ||\n \t\tisnan( min ) ||\n@@ -91,7 +92,18 @@ function wrap( v, min, max ) {\n \tif ( v < min ) {\n \t\tv += delta * ( trunc( (min-v)/delta ) + 1.0 );\n \t}\n-\treturn min + ( (v-min) % delta );\n+\tr = min + ( (v-min) % delta );\n+\t// The sum may round to the excluded endpoint. Check for a complete cycle from that endpoint.\n+\tif (\n+\t\tr === max &&\n+\t\tv >= max &&\n+\t\tmax - delta === min &&\n+\t\tv - ( v - max ) === max &&\n+\t\t(v-max) % delta === 0.0\n+\t) {\n+\t\treturn min;\n+\t}\n+\treturn r;\n }\n \n \n",
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-malay-pivot-seconds",
+    file: "src/ms.json",
+    line: 2106,
+    project: "Syncfusion EJ2 Locale",
+    title: "The Malay pivot table labeled seconds as minutes",
+    summary:
+      "The Malay locale returned `Minit` for both `ms.pivotview.Seconds` and `ms.pivotview.Minutes`. The seconds option should say `Saat`.",
+    example:
+      "An analyst grouping timestamped sales by second needs to distinguish seconds from minutes. The [locale package supports Malay](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L29-L32) and [publishes the translation objects as JSON](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70). The [date grouping type](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/pivotview/src/base/types.ts#L351-L362) defines the two intervals separately, and the [grouping menu](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/pivotview/src/common/popups/grouping.ts#L450-L457) looks up the two labels separately. [Unicode's Malay duration data](https://www.unicode.org/cldr/charts/49/summary/ms.html) gives saat for seconds and minit for minutes.",
+    cause:
+      "Two Malay entries copy the minutes label into the seconds slot. The patch gives the seconds keys in [PivotView](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/src/en-US.json#L2490-L2496) and the [pivot field list](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/src/en-US.json#L2817-L2823) their own unit name while preserving both minutes labels.",
+    action: "pivotSeconds()",
+    observation: "result",
+    actual: "Minit",
+    expected: "Saat",
+    invariant: "groupingUnitMatches",
+    property:
+      "`pivotSeconds` and `fieldListSeconds` read the two public seconds entries. `pivotMinutes` checks the minutes label as a control. `groupingUnitMatches` requires the name for the requested unit.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <pivotSeconds>\n/\\ tested = TRUE\n/\\ result = "Minit"\n/\\ expected = "Saat"',
+    states: 3,
+    model:
+      'import { ms } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const pivotSeconds = () => {\n  tested = true;\n  result = ms.pivotview.Seconds;\n  expected = "Saat";\n};\n\nexport const fieldListSeconds = () => {\n  tested = true;\n  result = ms.pivotfieldlist.Seconds;\n  expected = "Saat";\n};\n\nexport const pivotMinutes = () => {\n  tested = true;\n  result = ms.pivotview.Minutes;\n  expected = "Minit";\n};\n\nexport const groupingUnitMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/ms.json b/src/ms.json\nindex a13ded7..93e3ae3 100644\n--- a/src/ms.json\n+++ b/src/ms.json\n@@ -2103,7 +2103,7 @@\n       "Days": "Hari",\n       "Hours": "Jam",\n       "Minutes": "Minit",\n-      "Seconds": "Minit",\n+      "Seconds": "Saat",\n       "save": "Simpan laporan",\n       "new": "Buat laporan baru",\n       "load": "Muatkan",\n@@ -2430,7 +2430,7 @@\n       "Days": "Hari",\n       "Hours": "Jam",\n       "Minutes": "Minit",\n-      "Seconds": "Minit",\n+      "Seconds": "Saat",\n       "apply": "Sapukan",\n       "valueFieldSettings": "Tetapan medan nilai",\n       "sourceName": "Nama medan:",\n',
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-persian-page-total",
+    file: "src/fa.json",
+    line: 142,
+    project: "Syncfusion EJ2 Locale",
+    title: "The Persian pager lost the total page count",
+    summary:
+      'The Persian locale returned `{0} از 1 {صفحه` for `fa.pager.currentPageInfo`. The total page placeholder `{1}` was missing, so `fa.pager.currentPageInfo.includes("{1}")` returned `false`.',
+    example:
+      "On page two of a twelve-page grid, a reader needs both numbers. The [locale package documents JSON imports](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) and [supports Persian](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L16-L20). Its [reference message](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/src/en-US.json#L141-L144) gives the page number and total separate fields. The [pager passes the current page first and the total second](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/grids/src/pager/pager-message.ts#L49-L54), then [replaces the numbered placeholders](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/grids/src/pager/pager-message.ts#L109-L120). There is no place to insert 12 in the published Persian message.",
+    cause:
+      "The total field has a bare digit and a misplaced brace. The patch restores the complete `{1}` field before the existing Persian word for page and leaves all wording unchanged.",
+    action: "totalPages()",
+    observation: "result",
+    actual: false,
+    expected: true,
+    invariant: "hasPageField",
+    property:
+      "`totalPages` checks the published locale string for the pager's second field. `currentPage` checks the first field as a control. `hasPageField` requires both lookups to find the requested placeholder.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ token = ""\n/\\ result = FALSE\n/\\ expected = FALSE\n\nState 2: <totalPages>\n/\\ token = "{1}"\n/\\ result = FALSE\n/\\ expected = TRUE',
+    states: 3,
+    model:
+      'import { fa } from "./module.js";\n\nlet token = "";\nlet result = false;\nlet expected = false;\n\nexport const totalPages = () => {\n  token = "{1}";\n  result = fa.pager.currentPageInfo.includes(token);\n  expected = true;\n};\n\nexport const currentPage = () => {\n  token = "{0}";\n  result = fa.pager.currentPageInfo.includes(token);\n  expected = true;\n};\n\nexport const hasPageField = () => result === expected;\n',
+    patch:
+      'diff --git a/src/fa.json b/src/fa.json\nindex 0687291..7281f59 100644\n--- a/src/fa.json\n+++ b/src/fa.json\n@@ -139,7 +139,7 @@\n       "NoneText": "هیچ"\n     },\n     "pager": {\n-      "currentPageInfo": "{0} از 1 {صفحه",\n+      "currentPageInfo": "{0} از {1} صفحه",\n       "totalItemsInfo": "({0} مورد)",\n       "firstPageTooltip": "به صفحه اول بروید",\n       "lastPageTooltip": "به صفحه آخر بروید",\n',
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/index.ts",
+    version: "8.3.41",
+    slug: "thi-ng-clip-convex-invisible-open-path",
+    file: "packages/geom/src/clip-convex.ts",
+    line: 149,
+    project: "@thi.ng/geom",
+    title: "Clipping away an open path returned an empty array",
+    summary:
+      '`clipConvex(pathFromSvg("M5 1H7"), rect(4))` returned `[]`. The documented result for a fully clipped shape is `undefined`.',
+    example:
+      "A drawing tool keeps a stroke when its clipped result is truthy. The entire horizontal stroke from (5, 1) to (7, 1) lies to the right of the viewport, whose x coordinates range from 0 to 4. The [clipConvex contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/clip-convex.ts#L50-L80) specifies `undefined` when no vertices remain. An empty array is truthy, so the tool keeps an invisible stroke.",
+    cause:
+      "The open path handler collects the surviving polyline pieces into an array and returns it unconditionally. The patch returns `undefined` when that array is empty and keeps the pieces otherwise.",
+    action: "outsidePath()",
+    observation: "result",
+    actual: "[]",
+    expected: "undefined",
+    invariant: "noVisibleStroke",
+    property:
+      "`outsidePath` and `outsideLine` clip the same stroke as an open path and a line. `noVisibleStroke` compares the stringified return value against `undefined` in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <outsidePath>\n/\\ tested = TRUE\n/\\ result = "[]"\n/\\ expected = "undefined"',
+    states: 3,
+    model:
+      'import { clipConvex, line, pathFromSvg, rect } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const outsidePath = () => {\n  tested = true;\n  result = String(JSON.stringify(clipConvex(pathFromSvg("M5 1H7"), rect(4))));\n  expected = "undefined";\n};\n\nexport const outsideLine = () => {\n  tested = true;\n  result = String(JSON.stringify(clipConvex(line([5, 1], [7, 1]), rect(4))));\n  expected = "undefined";\n};\n\nexport const noVisibleStroke = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom/src/clip-convex.ts b/packages/geom/src/clip-convex.ts\nindex 342384c..fb3f14a 100644\n--- a/packages/geom/src/clip-convex.ts\n+++ b/packages/geom/src/clip-convex.ts\n@@ -146,12 +146,13 @@ export const clipConvex = <ClipConvexFn>(\n \t\t\tpath: ($: Path, boundary) => {\n \t\t\t\tboundary = ensureVertices(boundary);\n \t\t\t\tif (!$.closed) {\n-\t\t\t\t\treturn [\n+\t\t\t\t\tconst parts = [\n \t\t\t\t\t\t...mapcat(\n \t\t\t\t\t\t\t(poly) => clipConvex(poly, boundary),\n \t\t\t\t\t\t\tasPolyline($)\n \t\t\t\t\t\t),\n \t\t\t\t\t];\n+\t\t\t\t\treturn parts.length ? parts : undefined;\n \t\t\t\t}\n \t\t\t\tlet clipped = __clipVertices($, boundary);\n \t\t\t\tif (!clipped) return undefined;\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/index.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-packed-gradient-buffer-stride",
+    file: "packages/color/src/gradients.ts",
+    line: 96,
+    project: "@thi.ng/color",
+    title: "A packed gradient overwrote interleaved values",
+    summary:
+      '`multiColorGradientBuffer({ num: 3, stops: [[0, argb32(0xff000000)], [1, argb32(0xff0000fe)]] }, new Uint32Array([0, 1, 0, 2, 0, 3]), 0, 1, 2).join(",")` returned `4278190080,0,4278190207,0,4278190334,0`. The three intervening slots should have retained `1, 2, 3`.',
+    example:
+      "A chart stores a packed ARGB color and a category number in each pair of buffer slots. The [gradient writer](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/gradients.ts#L74-L99) accepts an element stride and the [packed color type](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/int/int.ts#L27-L59) has length one. With stride two, the three colors in this black-to-blue gradient belong at indices 0, 2 and 4. All three colors were correct, but their category numbers were erased.",
+    cause:
+      "The writer copied four components for every swatch. A packed color stores just one word, so the extra writes put zeros into the neighboring Uint32Array slots. The patch writes one word for packed colors and keeps the four-channel copy for ordinary vectors.",
+    action: "interleaved()",
+    observation: "result",
+    actual: "4278190080,0,4278190207,0,4278190334,0",
+    expected: "4278190080,1,4278190207,2,4278190334,3",
+    invariant: "layoutPreserved",
+    property:
+      "The interleaved and dense actions write the same three packed colors into two buffer layouts. The layoutPreserved invariant compares the complete returned buffer with the expected color words and any intervening category numbers.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <interleaved>\n/\\ tested = TRUE\n/\\ result = "4278190080,0,4278190207,0,4278190334,0"\n/\\ expected = "4278190080,1,4278190207,2,4278190334,3"',
+    states: 3,
+    model:
+      'import { argb32, multiColorGradientBuffer } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const interleaved = () => {\n  tested = true;\n  result = String(multiColorGradientBuffer({ num: 3, stops: [[0, argb32(0xff000000)], [1, argb32(0xff0000fe)]] }, new Uint32Array([0, 1, 0, 2, 0, 3]), 0, 1, 2).join(","));\n  expected = "4278190080,1,4278190207,2,4278190334,3";\n};\n\nexport const dense = () => {\n  tested = true;\n  result = String(multiColorGradientBuffer({ num: 3, stops: [[0, argb32(0xff000000)], [1, argb32(0xff0000fe)]] }, new Uint32Array(3), 0, 1, 1).join(","));\n  expected = "4278190080,4278190207,4278190334";\n};\n\nexport const layoutPreserved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/gradients.ts b/packages/color/src/gradients.ts\nindex 0c77948..3bac40b 100644\n--- a/packages/color/src/gradients.ts\n+++ b/packages/color/src/gradients.ts\n@@ -93,7 +93,8 @@ export const multiColorGradientBuffer = <T extends TypedColor<any>>(\n \testride = 4\n ) => {\n \tfor (const col of __gradient(opts)) {\n-\t\tsetS4(buffer, col, offset, 0, cstride);\n+\t\tif (col.length === 1) buffer[offset] = col[0];\n+\t\telse setS4(buffer, col, offset, 0, cstride);\n \t\toffset += estride;\n \t}\n \treturn buffer;\n",
+  },
+  {
+    name: "@thi.ng/color",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/binary@3.7.1",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/color/src/rgb/rgb.ts",
+    version: "5.8.36",
+    slug: "thi-ng-color-randomize-opaque-alpha",
+    file: "packages/color/src/defcolor.ts",
+    line: 139,
+    project: "@thi.ng/color",
+    title: "Randomizing a translucent swatch made it opaque",
+    summary: "`rgb(0, 0, 1, 0.25).randomize(new XsAdd(123)).alpha` returned `1` instead of `0.25`.",
+    example:
+      "An overlay designer wants a new hue while keeping the chart beneath it visible. The [typed color contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/src/api.ts#L228-L235) says that randomizing an existing color leaves its alpha untouched. A swatch at 25% opacity instead covered the chart completely. The [factory examples](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/color/test/main.test.ts#L106-L117) separately expect new colors to start opaque.",
+    cause:
+      "The method filled all four channels using the factory ranges, which set both alpha bounds to one. The patch saves and restores the mapped alpha value while keeping the same four draws. The factory still fills all four channels directly.",
+    action: "translucent()",
+    observation: "result",
+    actual: "1",
+    expected: "0.25",
+    invariant: "alphaPreserved",
+    property:
+      "The translucent and opaque actions recolor a blue swatch using a fixed seed. The alphaPreserved invariant compares the returned alpha with the original opacity.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <translucent>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0.25"',
+    states: 3,
+    model:
+      'import { rgb } from "./module.js";\nimport { XsAdd } from "./node_modules/@thi.ng/random/xsadd.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const translucent = () => {\n  tested = true;\n  result = String(rgb(0, 0, 1, 0.25).randomize(new XsAdd(123)).alpha);\n  expected = "0.25";\n};\n\nexport const opaque = () => {\n  tested = true;\n  result = String(rgb(0, 0, 1, 1).randomize(new XsAdd(123)).alpha);\n  expected = "1";\n};\n\nexport const alphaPreserved = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/color/src/defcolor.ts b/packages/color/src/defcolor.ts\nindex e8510db..222993f 100644\n--- a/packages/color/src/defcolor.ts\n+++ b/packages/color/src/defcolor.ts\n@@ -136,7 +136,11 @@ export const defColor = <M extends ColorMode, K extends string>(\n \t\t}\n \n \t\trandomize(rnd?: IRandom): this {\n-\t\t\treturn <any>randMinMax(this, minR, maxR, rnd);\n+\t\t\tconst i = this.offset + 3 * this.stride;\n+\t\t\tconst alpha = this.buf[i];\n+\t\t\trandMinMax(this, minR, maxR, rnd);\n+\t\t\tthis.buf[i] = alpha;\n+\t\t\treturn this;\n \t\t}\n \n \t\ttoJSON() {\n@@ -199,7 +203,7 @@ export const defColor = <M extends ColorMode, K extends string>(\n \t\tbuf?: NumericArray,\n \t\tidx?: number,\n \t\tstride?: number\n-\t) => <any>new $Color(buf, idx, stride).randomize(rnd);\n+\t) => <any>randMinMax(new $Color(buf, idx, stride), minR, maxR, rnd);\n \n \tfactory.mapBuffer = (\n \t\tbuf: NumericArray,\n",
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/index.ts",
+    version: "8.3.41",
+    slug: "thi-ng-edges-rect-diagonal",
+    file: "packages/geom/src/edges.ts",
+    line: 121,
+    project: "@thi.ng/geom",
+    title: "A rectangle returned diagonal edges after sampling",
+    summary:
+      "`[...edges(rect([6, 2], { __samples: 4 }))][1]` returned `[[4,0],[6,2]]`. The right edge is `[[6,0],[6,2]]`.",
+    example:
+      "A drawing tool uses four samples for previews and extracts the edges of a 6 by 2 panel for cutting. The [edge extraction contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/edges.ts#L24-L66) lists rectangles among the shapes that do not support sampling options. Setting the [sampling attribute](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/api.ts#L28-L32) made the second cut run diagonally through the panel.",
+    cause:
+      "The rectangle handler calls `vertices`, which spaces four points evenly around the perimeter. The second point lands four units along the six-unit side. The patch builds the four corners from the rectangle's minimum and maximum coordinates before pairing neighbors.",
+    action: "preview()",
+    observation: "result",
+    actual: "[[4,0],[6,2]]",
+    expected: "[[6,0],[6,2]]",
+    invariant: "rightEdge",
+    property:
+      "`preview` sets four samples and `plain` uses the same rectangle without attributes. Each action records the second edge. `rightEdge` requires both endpoints to lie on the right side at its two corners.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <preview>\n/\\ tested = TRUE\n/\\ result = "[[4,0],[6,2]]"\n/\\ expected = "[[6,0],[6,2]]"',
+    states: 2,
+    model:
+      'import { edges, rect } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const preview = () => {\n  tested = true;\n  result = JSON.stringify([...edges(rect([6, 2], { __samples: 4 }))][1]);\n  expected = "[[6,0],[6,2]]";\n};\n\nexport const plain = () => {\n  tested = true;\n  result = JSON.stringify([...edges(rect([6, 2]))][1]);\n  expected = "[[6,0],[6,2]]";\n};\n\nexport const rightEdge = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom/src/edges.ts b/packages/geom/src/edges.ts\nindex 8072ace..4281643 100644\n--- a/packages/geom/src/edges.ts\n+++ b/packages/geom/src/edges.ts\n@@ -118,6 +118,10 @@ export const edges: MultiFn1O<\n \n \t\tpolyline: ($: Polyline) => __edges($.points),\n \n-\t\trect: ($: Rect) => __edges(vertices($), true),\n+\t\trect: ($: Rect) => {\n+\t\t\tconst p = $.min();\n+\t\t\tconst q = $.max();\n+\t\t\treturn __edges([p, [q[0], p[1]], q, [p[0], q[1]]], true);\n+\t\t},\n \t}\n );\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-group-binary-collapsed-31-bit-ids",
+    file: "packages/transducers/src/group-binary.ts",
+    line: 114,
+    project: "@thi.ng/transducers",
+    title: "groupBinary put distinct 31-bit IDs in the same leaf",
+    summary:
+      "`reduce(groupBinary(31, x => x), [0, 1073741824])` returned `{l: [0, 1073741824]}`. The two IDs differ in their highest bit and belong on opposite sides of the root.",
+    example:
+      "A catalog indexes records by unsigned 31-bit ID. The [groupBinary contract and example](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/group-binary.ts#L14-L45) place each record at the requested depth according to the bits of its ID. Both IDs are below 2³¹. The first starts with a zero bit and the second starts with a one, so the root should have both `l` and `r` branches.",
+    cause:
+      "The loop uses a signed left shift for its upper bound. Shifting 1 by 31 gives a negative bound, skipping every level beyond the low bit. The patch uses powers of two and multiplication for the loop and reads bits beyond the 32-bit range by division.",
+    action: "wideIds()",
+    observation: "result",
+    actual: "l",
+    expected: "lr",
+    invariant: "bothBranches",
+    property:
+      "`wideIds` uses 31-bit keys and `shortIds` uses two-bit keys. Each pair differs only in its highest bit. `bothBranches` requires the sorted root keys to spell `lr` in either case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wideIds>\n/\\ tested = TRUE\n/\\ result = "l"\n/\\ expected = "lr"',
+    states: 2,
+    model:
+      'import { groupBinary, reduce } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wideIds = () => {\n  tested = true;\n  const tree = reduce(groupBinary(31, x => x), [0, 1073741824]);\n  result = Object.keys(tree).sort().join("");\n  expected = "lr";\n};\n\nexport const shortIds = () => {\n  tested = true;\n  const tree = reduce(groupBinary(2, x => x), [0, 2]);\n  result = Object.keys(tree).sort().join("");\n  expected = "lr";\n};\n\nexport const bothBranches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/group-binary.ts b/packages/transducers/src/group-binary.ts\nindex f99867b..56bd10c 100644\n--- a/packages/transducers/src/group-binary.ts\n+++ b/packages/transducers/src/group-binary.ts\n@@ -7,8 +7,9 @@ import { push } from "./push.js";\n /** @internal */\n const __branchPred =\n \t<T>(key: Fn<T, number>, b: number, l: PropertyKey, r: PropertyKey) =>\n-\t(x: T) =>\n-\t\tkey(x) & b ? r : l;\n+\tb <= 0x80000000\n+\t\t? (x: T) => (key(x) & b ? r : l)\n+\t\t: (x: T) => (Math.floor(key(x) / b) % 2 ? r : l);\n \n /**\n  * Creates a bottom-up, unbalanced binary tree of desired depth and choice of\n@@ -111,7 +112,7 @@ export const groupBinary = <T>(\n \t\tkey: __branchPred(key, 1, left, right),\n \t\tgroup: leaf || push(),\n \t});\n-\tfor (let i = 2, maxIndex = 1 << bits; i < maxIndex; i <<= 1) {\n+\tfor (let i = 2, maxIndex = 2 ** bits; i < maxIndex; i *= 2) {\n \t\trfn = groupByObj({\n \t\t\tkey: __branchPred(key, i, left, right),\n \t\t\tgroup: [init, rfn[1], rfn[2]],\n',
+  },
+  {
+    name: "@thi.ng/geom-splines",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom-splines/src/index.ts",
+    version: "2.3.98",
+    slug: "thi-ng-hobby-single-chord-nan",
+    file: "packages/geom-splines/src/cubic-hobby.ts",
+    line: 62,
+    project: "@thi.ng/geom-splines",
+    title: "A two-point Hobby spline had two unusable control points",
+    summary:
+      "`cubicHobby2([[0, 0], [3, 0]])` returned `[[[0,0],[NaN,NaN],[NaN,NaN],[3,0]]]`. Both inner control points need finite coordinates.",
+    example:
+      "A drawing tool converts each stroke to a smooth curve. A straight stroke from `asPolyline(line([0,0], [3,0]))[0]` has exactly two vertices. The [polyline conversion API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/as-cubic.ts#L95-L105) supports [Hobby interpolation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/api.ts#L208-L220), which delegates to [cubicHobby2](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-splines/src/cubic-hobby.ts#L17-L38). With a single span the returned curve cannot even be evaluated at its midpoint.",
+    cause:
+      "The first equation reads `gamma[1]`, the turn between the first and second chords. An open path through two distinct points has only one chord. The missing angle yields NaN, and the default tension also makes the two endpoint equations dependent. The patch handles this open span with the package's [straight cubic conversion](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-splines/src/cubic-line.ts#L7-L19), placing the inner controls at one third and two thirds.",
+    action: "singleSpan()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "finiteControls",
+    property:
+      "`singleSpan` fits two distinct points and `twoSpans` adds a third. `finiteControls` requires all returned coordinates to be finite in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <singleSpan>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { cubicHobby2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const singleSpan = () => {\n  tested = true;\n  result = String(cubicHobby2([[0, 0], [3, 0]]).flat(2).every(Number.isFinite));\n  expected = "true";\n};\n\nexport const twoSpans = () => {\n  tested = true;\n  result = String(cubicHobby2([[0, 0], [3, 0], [3, 2]]).flat(2).every(Number.isFinite));\n  expected = "true";\n};\n\nexport const finiteControls = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/geom-splines/src/cubic-hobby.ts b/packages/geom-splines/src/cubic-hobby.ts\nindex 08ec475..9dfa771 100644\n--- a/packages/geom-splines/src/cubic-hobby.ts\n+++ b/packages/geom-splines/src/cubic-hobby.ts\n@@ -13,6 +13,7 @@ import { normalize2 } from "@thi.ng/vectors/normalize";\n import { rotate } from "@thi.ng/vectors/rotate";\n import { sub2 } from "@thi.ng/vectors/sub";\n import { set2 } from "@thi.ng/vectors/set";\n+import { cubicFromLine } from "./cubic-line.js";\n \n /**\n  * Fits a cubic bezier spline to the given array of `points` and tension param\n@@ -37,6 +38,9 @@ export const cubicHobby2 = (\n \tomega = 1\n ) => {\n \tconst nump = points.length;\n+\tif (!closed && nump === 2) {\n+\t\treturn [cubicFromLine(set2([], points[0]), set2([], points[1]))];\n+\t}\n \tif (closed) {\n \t\t// repeat 3 points on either side to obtain symmetric handles for first\n \t\t// vertex of the closed shape\n',
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-line-fell-below-final-value",
+    file: "packages/transducers/src/line.ts",
+    line: 37,
+    project: "@thi.ng/transducers",
+    title: "line ended below the requested interval",
+    summary:
+      "`[...line(10, 0.01, 2)]` returned `[10, 5.005, 0.009999999999999787]`. The final sample fell below the lower bound of `0.01`.",
+    example:
+      "A chart shows a sequence of zoom levels down to 0.01. If the chart keeps only values of at least 0.01, the last frame disappears. The [line documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/line.ts#L6-L29) specifies a closed interval and shows both endpoints. A [related pull request](https://github.com/thi-ng/umbrella/pull/570) discussed rounding in the separate math package's easing functions.",
+    cause:
+      "line computes every sample from the rounded difference between the endpoints. At the last step, adding that difference back to the start can give a value outside the interval. The patch returns the supplied endpoint directly when the normalized step reaches 1.",
+    action: "decimalEnd()",
+    observation: "result",
+    actual: "0.009999999999999787",
+    expected: "0.01",
+    invariant: "lastSampleMatchesEnd",
+    property:
+      "`decimalEnd` and `quarterEnd` sample two descending lines from 10. `lastSampleMatchesEnd` requires the last sample to equal the supplied endpoint, 0.01 or 0.25 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <decimalEnd>\n/\\ tested = TRUE\n/\\ result = "0.009999999999999787"\n/\\ expected = "0.01"',
+    states: 3,
+    model:
+      'import { line } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const decimalEnd = () => {\n  tested = true;\n  result = String([...line(10, 0.01, 2)][2]);\n  expected = "0.01";\n};\n\nexport const quarterEnd = () => {\n  tested = true;\n  result = String([...line(10, 0.25, 2)][2]);\n  expected = "0.25";\n};\n\nexport const lastSampleMatchesEnd = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/line.ts b/packages/transducers/src/line.ts\nindex 1ae5a6c..2dddc85 100644\n--- a/packages/transducers/src/line.ts\n+++ b/packages/transducers/src/line.ts\n@@ -34,5 +34,5 @@ import { normRange } from "./norm-range.js";\n  */\n export const line = (start: number, end: number, steps = 10) => {\n \tconst delta = end - start;\n-\treturn map((t) => start + delta * t, normRange(steps));\n+\treturn map((t) => (t === 1 ? end : start + delta * t), normRange(steps));\n };\n',
+  },
+  {
+    name: "@thi.ng/geom",
+    dependencies: [
+      "@thi.ng/adjacency@3.0.95",
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/defmulti@3.0.107",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-arc@2.1.231",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/geom-clip-poly@2.1.230",
+      "@thi.ng/geom-closest-point@2.1.226",
+      "@thi.ng/geom-hull@2.1.226",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/geom-splines@2.3.98",
+      "@thi.ng/geom-subdiv-curve@3.0.109",
+      "@thi.ng/geom-tessellate@3.0.109",
+      "@thi.ng/hiccup@5.4.16",
+      "@thi.ng/hiccup-svg@5.6.26",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/matrices@3.0.57",
+      "@thi.ng/object-utils@1.3.23",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom/src/index.ts",
+    version: "8.3.41",
+    slug: "thi-ng-path-from-svg-implicit-lines",
+    file: "packages/geom/src/path-from-svg.ts",
+    line: 39,
+    project: "@thi.ng/geom",
+    title: "An SVG move dropped the lines after its first coordinate pair",
+    summary:
+      '`pathFromSvg("M0 0 4 0 4 3").segments.map(s => s.type).join("")` returned `m`. The expected segment types are `mll`.',
+    example:
+      "A plotter imports a right-angle stroke written as `M0 0 4 0 4 3`. The [pathFromSvg documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom/src/path-from-svg.ts#L13-L24) promises to parse SVG paths, preserving subpaths. Under the [SVG moveto rule](https://www.w3.org/TR/SVG2/paths.html#PathDataMovetoCommands), each coordinate pair after the first draws a line. The import created two extra subpaths and drew neither line.",
+    cause:
+      "After reading a move the loop retains the move command for the next pair. The patch sets the implicit next command to `L` after `M` and to `l` after `m`. An explicit next command still replaces it.",
+    action: "compact()",
+    observation: "result",
+    actual: "m",
+    expected: "mll",
+    invariant: "strokeSegments",
+    property:
+      "`compact` and `explicit` import the same stroke with and without an explicit line command. `strokeSegments` requires a move followed by two lines in the main path.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <compact>\n/\\ tested = TRUE\n/\\ result = "m"\n/\\ expected = "mll"',
+    states: 3,
+    model:
+      'import { pathFromSvg } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const compact = () => {\n  tested = true;\n  result = pathFromSvg("M0 0 4 0 4 3").segments.map(s => s.type).join("");\n  expected = "mll";\n};\n\nexport const explicit = () => {\n  tested = true;\n  result = pathFromSvg("M0 0L4 0 4 3").segments.map(s => s.type).join("");\n  expected = "mll";\n};\n\nexport const strokeSegments = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/geom/src/path-from-svg.ts b/packages/geom/src/path-from-svg.ts\nindex 9e64024..2d411f6 100644\n--- a/packages/geom/src/path-from-svg.ts\n+++ b/packages/geom/src/path-from-svg.ts\n@@ -37,6 +37,7 @@ export const pathFromSvg = (svg: string, attribs?: Attribs) => {\n \t\t\t\tcase "m":\n \t\t\t\t\t[p, i] = __readPoint(svg, i);\n \t\t\t\t\tb.moveTo(p, cmd === "m");\n+\t\t\t\t\tcmd = cmd === "m" ? "l" : "L";\n \t\t\t\t\tbreak;\n \t\t\t\tcase "l":\n \t\t\t\t\t[p, i] = __readPoint(svg, i);\n',
+  },
+  {
+    name: "@thi.ng/transducers-stats",
+    dependencies: ["@thi.ng/transducers@9.7.2", "@thi.ng/buffers@1.0.49", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "2.2.76",
+    slug: "thi-ng-stats-stochastic-flat-intro",
+    file: "packages/transducers-stats/src/stochastic.ts",
+    line: 52,
+    project: "@thi.ng/transducers-stats",
+    title: "A flat opening left both moving averages undefined after the signal rose",
+    summary:
+      "`[...stochastic(2, 2, 2, [0, 0, 0.25, 0.5, 1])][1].d2` returned `NaN`. The last two first-stage averages should both be 1, so their average should also be 1.",
+    example:
+      "An amplitude envelope starts with two silent samples and then rises. The [oscillator formulas](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers-stats/src/stochastic.ts#L15-L39) define `d1` as a moving average of the relative position `k` and `d2` as a moving average of `d1`. The first pair has no range. Each of the next three pairs ends at its high, giving three consecutive values of 1. By the final sample, neither average needs the undefined opening ratio.",
+    cause:
+      "The opening ratio is 0 divided by 0. Feeding it into a running sum leaves that sum at `NaN` even after the ratio expires. The patch counts consecutive windows with a nonzero range and uses zero internally for flat windows. It emits `NaN` for an average while any contributing window is flat.",
+    action: "quietIntro()",
+    observation: "result",
+    actual: "NaN",
+    expected: "1",
+    invariant: "averageRecovers",
+    property:
+      "`quietIntro` starts with two zeroes. `risingOnly` uses just the rising part, starting at the second zero. Both read the final `d2`. `averageRecovers` requires the same value of 1 for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <quietIntro>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { stochastic } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const quietIntro = () => {\n  tested = true;\n  result = String([...stochastic(2, 2, 2, [0, 0, 0.25, 0.5, 1])][1].d2);\n  expected = "1";\n};\n\nexport const risingOnly = () => {\n  tested = true;\n  result = String([...stochastic(2, 2, 2, [0, 0.25, 0.5, 1])][0].d2);\n  expected = "1";\n};\n\nexport const averageRecovers = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers-stats/src/stochastic.ts b/packages/transducers-stats/src/stochastic.ts\nindex 9101bf0..c292107 100644\n--- a/packages/transducers-stats/src/stochastic.ts\n+++ b/packages/transducers-stats/src/stochastic.ts\n@@ -43,17 +43,26 @@ export function stochastic(...args: any[]): any {\n \t\t((rfn: Reducer<Stochastic, any>) => {\n \t\t\tconst reduce = rfn[2];\n \t\t\tconst xfD = step(donchian(args[0] || 5));\n-\t\t\tconst ma1 = step(sma(args[1] || 3));\n-\t\t\tconst ma2 = step(sma(args[2] || 3));\n+\t\t\tconst n1 = (args[1] || 3) | 0;\n+\t\t\tconst n2 = (args[2] || 3) | 0;\n+\t\t\tconst ma1 = step(sma(n1));\n+\t\t\tconst ma2 = step(sma(n2));\n+\t\t\tlet run = 0;\n \t\t\treturn compR(rfn, (acc, x: number) => {\n \t\t\t\tconst b = <number[]>xfD(x);\n \t\t\t\tif (b == null) return acc;\n \t\t\t\tconst k = (x - b[0]) / (b[1] - b[0]);\n-\t\t\t\tconst d1 = <number>ma1(k);\n+\t\t\t\t// Only report averages whose entire window has a defined ratio.\n+\t\t\t\trun = b[1] === b[0] ? 0 : run + 1;\n+\t\t\t\tconst d1 = <number>ma1(run ? k : 0);\n \t\t\t\tif (d1 == null) return acc;\n \t\t\t\tconst d2 = <number>ma2(d1);\n \t\t\t\tif (d2 == null) return acc;\n-\t\t\t\treturn reduce(acc, { k, d1, d2 });\n+\t\t\t\treturn reduce(acc, {\n+\t\t\t\t\tk,\n+\t\t\t\t\td1: run >= n1 ? d1 : NaN,\n+\t\t\t\t\td2: run >= n1 + n2 - 1 ? d2 : NaN,\n+\t\t\t\t});\n \t\t\t});\n \t\t})\n \t);\n",
+  },
+  {
+    name: "@thi.ng/transducers-stats",
+    dependencies: ["@thi.ng/transducers@9.7.2", "@thi.ng/buffers@1.0.49", "@thi.ng/errors@2.6.19"],
+    bundle: "browser",
+    version: "2.2.76",
+    slug: "thi-ng-stats-zero-deviation-scale",
+    file: "packages/transducers-stats/src/sd.ts",
+    line: 37,
+    project: "@thi.ng/transducers-stats",
+    title: "A zero scale left the moving standard deviation at full strength",
+    summary:
+      "`[...sd(2, 0, [0, 1])]` returned `[0.5]`. Multiplying the deviation by the requested scale of zero gives `[0]`.",
+    example:
+      "An audio meter multiplies the rolling deviation by a sensitivity setting. With sensitivity turned down to zero, a jump from silence to full amplitude still produces a reading of 0.5. The [public numeric scale parameter and calculation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers-stats/src/sd.ts#L21-L45) multiply the deviation by the supplied scale. The [original function signature](https://github.com/thi-ng/umbrella/blob/ab662d8ad51ce149d1ac0ede4fe492561a4cd977/packages/transducers-stats/src/sd.ts#L22-L28) defaulted an omitted scale to 1 and preserved an explicit zero.",
+    cause:
+      "When iterable overloads were added, the code switched from a default parameter to `args[1] || 1`. Zero selects 1 in that expression. Using `??` keeps a zero multiplier and preserves the default when the scale is omitted.",
+    action: "zeroScale()",
+    observation: "result",
+    actual: "0.5",
+    expected: "0",
+    invariant: "deviationUsesScale",
+    property:
+      "`zeroScale` and `halfScale` apply different scale factors to the same pair of samples. `deviationUsesScale` requires the outputs to equal 0 and 0.25 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zeroScale>\n/\\ tested = TRUE\n/\\ result = "0.5"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { sd } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zeroScale = () => {\n  tested = true;\n  result = String([...sd(2, 0, [0, 1])][0]);\n  expected = "0";\n};\n\nexport const halfScale = () => {\n  tested = true;\n  result = String([...sd(2, 0.5, [0, 1])][0]);\n  expected = "0.25";\n};\n\nexport const deviationUsesScale = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/transducers-stats/src/sd.ts b/packages/transducers-stats/src/sd.ts\nindex 4294940..d9ff897 100644\n--- a/packages/transducers-stats/src/sd.ts\n+++ b/packages/transducers-stats/src/sd.ts\n@@ -34,7 +34,7 @@ export function sd(...args: any[]): any {\n \t\treturn iter;\n \t}\n \tconst period: number = args[0] || 20;\n-\tconst scale: number = args[1] || 1;\n+\tconst scale: number = args[1] ?? 1;\n \treturn comp(\n \t\tmultiplex(partition(period, 1), sma(period)),\n \t\tdrop(period - 1),\n",
+  },
+  {
+    name: "@thi.ng/transducers",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/compose@3.0.67",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/timestamp@1.1.48",
+    ],
+    bundle: "browser",
+    entry: "packages/transducers/src/index.ts",
+    version: "9.7.2",
+    slug: "thi-ng-step-dropped-buffered-result",
+    file: "packages/transducers/src/step.ts",
+    line: 97,
+    project: "@thi.ng/transducers",
+    title: "step dropped the last result when two limits finished together",
+    summary:
+      "With `f = step(comp(take(3), takeLast(2), take(1)))`, calling `f(4)`, `f(7)` and `f(8)` returned `undefined` each time. The third call should return `7`.",
+    example:
+      "A meter reports three readings. To get the penultimate one, [compose the operations in order](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/comp.ts#L6-L12), keep the [last two readings](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/take-last.ts#L7-L19) and take the first of those. The [step contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/transducers/src/step.ts#L16-L25) returns a single output directly. The third reading closes the sample and yields 7, just as it does with `iterator` on the same pipeline.",
+    cause:
+      "The first limit ends input, so step completes the pipeline. While the buffer drains, the second limit wraps the output array in another Reduced value. Reading length on that wrapper hides the result. The patch unwraps the completion result before counting outputs, as iterator already does.",
+    action: "penultimate()",
+    observation: "result",
+    actual: "undefined",
+    expected: "7",
+    invariant: "readingMatchesTail",
+    property:
+      "`penultimate` and `last` feed three readings into step. `readingMatchesTail` requires the third call to yield 7 when selecting the first of the last two or 8 when retaining just the last one.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <penultimate>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "7"',
+    states: 3,
+    model:
+      'import { step, comp, take, takeLast } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const penultimate = () => {\n  tested = true;\n  const f = step(comp(take(3), takeLast(2), take(1)));\n  f(4);\n  f(7);\n  result = String(f(8));\n  expected = "7";\n};\n\nexport const last = () => {\n  tested = true;\n  const f = step(comp(take(3), takeLast(1), take(2)));\n  f(4);\n  f(7);\n  result = String(f(8));\n  expected = "8";\n};\n\nexport const readingMatchesTail = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/transducers/src/step.ts b/packages/transducers/src/step.ts\nindex 4d13a32..ce49538 100644\n--- a/packages/transducers/src/step.ts\n+++ b/packages/transducers/src/step.ts\n@@ -3,7 +3,7 @@ import type { Fn, IDeref, Maybe } from "@thi.ng/api";\n import type { TxLike } from "./api.js";\n import { ensureTransducer } from "./ensure.js";\n import { push } from "./push.js";\n-import { isReduced } from "./reduced.js";\n+import { isReduced, unreduced } from "./reduced.js";\n \n /**\n  * Type of the function produced by {@link step}. Unless disabled, by default\n@@ -94,7 +94,7 @@ export const step = <A, B>(\n \t\t\tlet acc = reduce([], x);\n \t\t\tdone = isReduced(acc);\n \t\t\tif (done) {\n-\t\t\t\tacc = complete(acc.deref());\n+\t\t\t\tacc = unreduced(complete(acc.deref()));\n \t\t\t}\n \t\t\tconst res =\n \t\t\t\tacc.length === 1 && unwrap\n',
+  },
+  {
+    name: "@thi.ng/text-canvas",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-clip-line@2.3.188",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/text-format@2.2.69",
+      "@thi.ng/transducers@9.7.2",
+    ],
+    bundle: "browser",
+    entry: "packages/text-canvas/src/index.ts",
+    version: "3.0.132",
+    slug: "thi-ng-text-canvas-copy-default-format",
+    file: "packages/text-canvas/src/canvas.ts",
+    line: 73,
+    project: "@thi.ng/text-canvas",
+    title: "A canvas copy kept the temporary text color after a reset",
+    summary:
+      'After `const c = canvas(3, 1, 5)` and `setFormat(c, 2)`, calling `clear(c.copy(), true, ".")` filled the copy with format `2`. Resetting the original used format `5`.',
+    example:
+      "A dashboard normally prints in [blue, format 5](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-format/src/api.ts#L14-L18). It switches to red for a warning and copies the canvas to prepare the next frame. [Canvas implements ICopy](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/canvas.ts#L22-L35), which promises [a copy of the instance](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/api/src/copy.ts#L5-L10). The [reset option](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-canvas/src/rect.ts#L9-L28) restores the default format. Even a shallow copy should retain that numeric value so the next frame starts in blue.",
+    cause:
+      "The constructor sets both format fields from a single argument. `copy()` passes the active color and leaves it in both fields. The patch also copies `defaultFormat` from the source so that the active and reset colors remain distinct.",
+    action: "resetCopy()",
+    observation: "result",
+    actual: "2",
+    expected: "5",
+    invariant: "resetRestoresBlue",
+    property:
+      "`resetCopy` and `resetOriginal` switch from blue to red, then reset and fill the copy or the original. `resetRestoresBlue` checks that the first drawn cell has format 5 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <resetCopy>\n/\\ tested = TRUE\n/\\ result = "2"\n/\\ expected = "5"',
+    states: 2,
+    model:
+      'import { canvas, clear, getAt, setFormat } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const resetCopy = () => {\n  tested = true;\n  const c = canvas(3, 1, 5);\n  setFormat(c, 2);\n  const frame = c.copy();\n  clear(frame, true, ".");\n  result = String(getAt(frame, 0, 0) >>> 16);\n  expected = "5";\n};\n\nexport const resetOriginal = () => {\n  tested = true;\n  const c = canvas(3, 1, 5);\n  setFormat(c, 2);\n  const frame = c;\n  clear(frame, true, ".");\n  result = String(getAt(frame, 0, 0) >>> 16);\n  expected = "5";\n};\n\nexport const resetRestoresBlue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/text-canvas/src/canvas.ts b/packages/text-canvas/src/canvas.ts\nindex 8a0fbc6..e7dd5e4 100644\n--- a/packages/text-canvas/src/canvas.ts\n+++ b/packages/text-canvas/src/canvas.ts\n@@ -71,6 +71,7 @@ export class Canvas\n \n \tcopy() {\n \t\tconst res = new Canvas(this.width, this.height, this.format);\n+\t\tres.defaultFormat = this.defaultFormat;\n \t\tres.data.set(this.data);\n \t\tres.stride = <[number, number]>this.stride.slice();\n \t\tres.styles = this.styles.slice();\n",
+  },
+  {
+    name: "@thi.ng/text-format",
+    dependencies: ["@thi.ng/hex@2.4.21", "@thi.ng/memoize@4.0.53"],
+    bundle: "browser",
+    entry: "packages/text-format/src/index.ts",
+    version: "2.2.69",
+    slug: "thi-ng-text-format-background-undefined-color",
+    file: "packages/text-format/src/html.ts",
+    line: 27,
+    project: "@thi.ng/text-format",
+    title: "A red background added an undefined text color",
+    summary:
+      '`defFormat(FMT_HTML_INLINE_CSS, BG_RED)("Due")` returned `<span style="color:undefined;background:#a00;">Due</span>`. Only the background was requested, so the result should be `<span style="background:#a00;">Due</span>`.',
+    example:
+      "A billing page highlights overdue labels in red while leaving the text color to the surrounding page. The [format IDs](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-format/README.md#L65-L104) include independent foreground and background colors and support the inline CSS formatter. Its [public contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/text-format/src/api.ts#L96-L103) calls for the formatting corresponding to the supplied code. A background alone produced an invalid `color:undefined` declaration.",
+    cause:
+      "The HTML formatter always looked up a foreground color. With no foreground selected, the palette index was −1. The patch emits a foreground declaration only when that field is present, matching the existing background logic.",
+    action: "backgroundOnly()",
+    observation: "result",
+    actual: '<span style="color:undefined;background:#a00;">Due</span>',
+    expected: '<span style="background:#a00;">Due</span>',
+    invariant: "stylesMatchCode",
+    property:
+      "`backgroundOnly` selects red for the background. `bothColors` also requests black text. `stylesMatchCode` checks the entire returned span for each combination.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <backgroundOnly>\n/\\ tested = TRUE\n/\\ result = "<span style=\\"color:undefined;background:#a00;\\">Due</span>"\n/\\ expected = "<span style=\\"background:#a00;\\">Due</span>"',
+    states: 5,
+    model:
+      'import { defFormat, FMT_HTML_INLINE_CSS, BG_RED, FG_BLACK } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const backgroundOnly = () => {\n  tested = true;\n  result = defFormat(FMT_HTML_INLINE_CSS, BG_RED)("Due");\n  expected = "<span style=\\"background:#a00;\\">Due</span>";\n};\n\nexport const bothColors = () => {\n  tested = true;\n  result = defFormat(FMT_HTML_INLINE_CSS, FG_BLACK | BG_RED)("Due");\n  expected = "<span style=\\"color:#000;background:#a00;\\">Due</span>";\n};\n\nexport const stylesMatchCode = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/text-format/src/html.ts b/packages/text-format/src/html.ts\nindex fce7d13..327f9cb 100644\n--- a/packages/text-format/src/html.ts\n+++ b/packages/text-format/src/html.ts\n@@ -24,9 +24,8 @@ export const formatHtml = ({\n }: HtmlFormatOpts): StringFormat => {\n \tconst start = memoizeO((x: number) => {\n \t\tlet y = x & 0xf;\n-\t\tlet res = `<span ${attrib}="${fg}${\n-\t\t\tcolors[(y - 1) | ((x >> 1) & 0x8)]\n-\t\t}${delim}`;\n+\t\tlet res = `<span ${attrib}="`;\n+\t\ty && (res += `${fg}${colors[(y - 1) | ((x >> 1) & 0x8)]}${delim}`);\n \t\ty = (x >> 5) & 0x0f;\n \t\ty && (res += `${bg}${colors[(y - 1) | ((x >> 6) & 0x8)]}${delim}`);\n \t\tx & 0x400 && (res += bold + delim);\n',
+  },
+  {
+    name: "@tonaljs/chord-detect",
+    dependencies: [
+      "@tonaljs/chord-type@5.5.0",
+      "@tonaljs/pitch-distance@5.1.4",
+      "@tonaljs/pitch-interval@6.4.2",
+      "@tonaljs/pitch-note@6.2.2",
+      "@tonaljs/pcset@4.10.9",
+    ],
+    bundle: "browser",
+    entry: "packages/chord-detect/index.ts",
+    version: "4.12.1",
+    slug: "tonal-detect-restored-excluded-seventh",
+    file: "packages/chord-detect/index.ts",
+    line: 387,
+    project: "Tonal",
+    title: "Tonal returned an excluded chord when the fifth was missing",
+    summary:
+      '`detect(["C", "E", "Bb"], { exclude: ["7no5"] })` returned `["C7no5"]`. Excluding the only match should give `[]`.',
+    example:
+      "A guitarist asks the chord finder to skip dominant seventh shapes that omit the fifth. The [exclude option](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/chord-detect/README.md#L108-L112) accepts aliases, and [7no5 is a listed alias](https://github.com/tonaljs/tonal/blob/10bd06803dc6e66f261687bc42757360f2bbf83f/packages/chord-type/data.ts#L122-L125) for a root, major third and minor seventh. The [original exclusion request](https://github.com/tonaljs/tonal/issues/503) led to filtering by type. With [missing fifth detection](https://github.com/tonaljs/tonal/pull/578) enabled by default, the excluded C7no5 reappears.",
+    cause:
+      "The first lookup excludes 7no5. With no matches left, a second lookup adds G to the notes, finds the allowed C7 type and appends `no5` to its alias. The patch checks the resulting alias against the exclusions before emitting a root position or inversion name.",
+    action: "inferFifth()",
+    observation: "result",
+    actual: "C7no5",
+    expected: "",
+    invariant: "excludedTypeStaysOut",
+    property:
+      "`inferFifth` excludes 7no5 with the default options. `listedOnly` also disables missing fifth inference. `excludedTypeStaysOut` requires both result lists to join to the empty string.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <inferFifth>\n/\\ tested = TRUE\n/\\ result = "C7no5"\n/\\ expected = ""',
+    states: 2,
+    model:
+      'import { detect } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const inferFifth = () => {\n  tested = true;\n  result = detect(["C", "E", "Bb"], { exclude: ["7no5"] }).join(",");\n  expected = "";\n};\n\nexport const listedOnly = () => {\n  tested = true;\n  result = detect(["C", "E", "Bb"], { exclude: ["7no5"], missingFifth: false }).join(",");\n  expected = "";\n};\n\nexport const excludedTypeStaysOut = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/chord-detect/index.ts b/packages/chord-detect/index.ts\nindex f692560..87971b2 100644\n--- a/packages/chord-detect/index.ts\n+++ b/packages/chord-detect/index.ts\n@@ -385,6 +385,8 @@ function findMatches(\n \n     chordTypes.forEach((chordType) => {\n       const chordName = chordType.aliases[0] + suffix;\n+      // A generated name like 7no5 may itself be an excluded chord type.\n+      if (suffix && exclude.includes(chordName)) return;\n       const isInversion = index !== tonicChroma;\n       if (isInversion) {\n         found.push({\n",
+  },
+  {
+    name: "@turf/ellipse",
+    dependencies: [
+      "@turf/destination@7.5.1",
+      "@turf/distance@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/transform-rotate@7.5.1",
+    ],
+    bundle: "browser",
+    entry: "packages/turf-ellipse/index.ts",
+    version: "7.5.1",
+    slug: "turf-ellipse-nearly-equal-axes",
+    file: "packages/turf-ellipse/index.ts",
+    line: 106,
+    project: "Turf",
+    title: "Turf ellipse reduced a 64-step outline to four sides for nearly equal axes",
+    summary:
+      "`ellipse([0,0], 0.1 + 0.2, 0.3, {steps: 64})` returned a polygon with `4` sides instead of `64`. Using 0.3 for both radii gave 64 sides.",
+    example:
+      "A mapper adds a 100 m margin to a 200 m radius and enters the other radius as 300 m. In kilometers, those values differ by one floating-point step. The [ellipse API](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-ellipse/index.ts#L15-L27) specifies the number of steps for the polygon. The tiny difference turned the outline into a diamond. [Issue #2908](https://github.com/Turfjs/turf/issues/2908) covers equal and nearly equal radii, including 10 and 9.999.",
+    cause:
+      "Turf solves a quadratic for the spacing of vertices in each quadrant. When the axes nearly match, subtracting two nearly equal numbers rounds the step to zero. Only the four axis endpoints survive. The patch uses the algebraically equivalent root obtained by multiplying by the conjugate, with an addition in the denominator.",
+    action: "computedRadius()",
+    observation: "result",
+    actual: "4",
+    expected: "64",
+    invariant: "requestedSides",
+    property:
+      "`computedRadius` and `literalRadius` request 64 steps with the first radius computed or entered directly. `requestedSides` checks the ring length minus the closing coordinate.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <computedRadius>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "64"',
+    states: 2,
+    model:
+      'import { ellipse } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const computedRadius = () => {\n  tested = true;\n  result = String(ellipse([0,0], 0.1 + 0.2, 0.3, {steps: 64}).geometry.coordinates[0].length - 1);\n  expected = "64";\n};\n\nexport const literalRadius = () => {\n  tested = true;\n  result = String(ellipse([0,0], 0.3, 0.3, {steps: 64}).geometry.coordinates[0].length - 1);\n  expected = "64";\n};\n\nexport const requestedSides = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-ellipse/index.ts b/packages/turf-ellipse/index.ts\nindex 22d678d..0b9a6a7 100644\n--- a/packages/turf-ellipse/index.ts\n+++ b/packages/turf-ellipse/index.ts\n@@ -101,11 +101,11 @@ function ellipse(\n       w = A / k / c;\n     } else {\n       // Otherwise, use full (v*m)*w^2 + (m*x+c)*w - A/k == 0\n-      // Solve as quadratic ax^2 + bx + c = 0\n+      // Rationalize the root to avoid subtracting nearly equal values.\n+      const bTerm = m * x + c;\n       w =\n-        (-(m * x + c) +\n-          Math.sqrt(Math.pow(m * x + c, 2) - 4 * (v * m) * -(A / k))) /\n-        (2 * (v * m));\n+        (2 * (A / k)) /\n+        (bTerm + Math.sqrt(bTerm * bTerm + 4 * (v * m) * (A / k)));\n     }\n     if (x != 0) {\n       // easier to add it later to avoid having twice the same point\n",
+  },
+  {
+    name: "@univerjs/core",
+    bundle: "browser",
+    version: "1.6.3",
+    slug: "univer-binary-search-missed-last-index",
+    file: "packages/core/src/shared/array-search.ts",
+    line: 90,
+    project: "Univer",
+    title: "Univer binarySearchArray returned −1 at the largest value",
+    summary:
+      "`binarySearchArray([0, 1, 2, 3, 4, 4, 4, 5, 5, 5], 5)` returned `-1`. The documented last index is `9`.",
+    example:
+      "A worksheet groups quantities using ascending thresholds. A quantity at or beyond the last threshold belongs in the final group. The [binarySearchArray examples](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/array-search.ts#L62-L71) use this exact array and specify its last index for both 5 and 8. The [shared API](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/index.ts#L17-L19) exports the function.",
+    cause:
+      "The loop returns the first entry strictly above the target. If no entry qualifies, the search ends with a fixed -1. The patch returns the last index on exhaustion, which is still -1 for an empty array.",
+    action: "maximumTarget()",
+    observation: "result",
+    actual: "-1",
+    expected: "9",
+    invariant: "indexMatchesExample",
+    property:
+      "`maximumTarget` and `interiorTarget` call `binarySearchArray` with the documented array. `indexMatchesExample` requires index 9 for a target of 5 and index 2 for a target of 1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <maximumTarget>\n/\\ tested = TRUE\n/\\ result = "-1"\n/\\ expected = "9"',
+    states: 3,
+    model:
+      'import { binarySearchArray } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const maximumTarget = () => {\n  tested = true;\n  result = String(binarySearchArray([0, 1, 2, 3, 4, 4, 4, 5, 5, 5], 5));\n  expected = "9";\n};\n\nexport const interiorTarget = () => {\n  tested = true;\n  result = String(binarySearchArray([0, 1, 2, 3, 4, 4, 4, 5, 5, 5], 1));\n  expected = "2";\n};\n\nexport const indexMatchesExample = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/shared/array-search.ts b/packages/core/src/shared/array-search.ts\nindex 847e0a0..c3921c7 100644\n--- a/packages/core/src/shared/array-search.ts\n+++ b/packages/core/src/shared/array-search.ts\n@@ -87,7 +87,7 @@ export function binarySearchArray(arr: number[], pos: number) {\n         }\n     }\n \n-    return -1;\n+    return arr.length - 1;\n }\n \n /**\n",
+  },
+  {
+    name: "@univerjs/core",
+    bundle: "browser",
+    version: "1.6.3",
+    slug: "univer-intervals-lost-first-range-end",
+    file: "packages/core/src/shared/intervals.ts",
+    line: 27,
+    project: "Univer",
+    title: "Univer reduced a three-row interval to its first row",
+    summary: "`generateIntervalsByPoints([[4, 6]])` returned `[[4, 4]]` instead of `[[4, 6]]`.",
+    example:
+      "A worksheet groups rows with indices 4, 5 and 6. The [worksheet API](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/sheets/src/facade/f-worksheet.ts#L771-L784) identifies [4, 6] as this inclusive range. The [interval tests](https://github.com/dream-num/univer/blob/fbd23961232b6704a14c4ff91ab567f20d89023e/packages/core/src/shared/__tests__/intervals.spec.ts#L20-L27) show that the helper merges points and ranges. Listing the three rows separately gives the right interval. [PR #8248](https://github.com/dream-num/univer/pull/8248) describes the missing endpoint.",
+    cause:
+      "After sorting by start index, the helper sets both ends of the first interval to its start. The merge loop only reads entries after the first. The patch takes the first range's end from its second element and still uses the point itself for a single row.",
+    action: "rowRange()",
+    observation: "result",
+    actual: "4",
+    expected: "6",
+    invariant: "sameRows",
+    property:
+      "`rowRange` and `individualRows` call `generateIntervalsByPoints` for the same three indices. `sameRows` requires the first interval to end at 6 in either representation.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rowRange>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "6"',
+    states: 2,
+    model:
+      'import { generateIntervalsByPoints } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rowRange = () => {\n  tested = true;\n  result = String(generateIntervalsByPoints([[4, 6]])[0][1]);\n  expected = "6";\n};\n\nexport const individualRows = () => {\n  tested = true;\n  result = String(generateIntervalsByPoints([4, 5, 6])[0][1]);\n  expected = "6";\n};\n\nexport const sameRows = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/shared/intervals.ts b/packages/core/src/shared/intervals.ts\nindex f86f477..b9ee7d6 100644\n--- a/packages/core/src/shared/intervals.ts\n+++ b/packages/core/src/shared/intervals.ts\n@@ -24,7 +24,7 @@ export function generateIntervalsByPoints(points: Array<number | [number, number\n \n     const intervals: [number, number][] = [];\n     let currentStart = Array.isArray(sortedPoints[0]) ? sortedPoints[0][0] : sortedPoints[0];\n-    let currentEnd = currentStart;\n+    let currentEnd = Array.isArray(sortedPoints[0]) ? sortedPoints[0][1] : currentStart;\n \n     for (let i = 1; i < sortedPoints.length; i++) {\n         const point = sortedPoints[i];\n",
+  },
+  {
+    name: "vxe-pc-ui",
+    bundle: "browser",
+    version: "4.21.31",
+    slug: "vxe-pc-ui-italian-countdown-units",
+    file: "packages/language/it-IT.ts",
+    line: 599,
+    project: "vxe-pc-ui",
+    title: "The Italian countdown labeled days as sky and minutes as points",
+    summary:
+      "In `it.vxe.countdown.formats`, the month, day and minute keys `MM`, `dd` and `mm` returned `luna`, `cielo` and `punto`. Italian names for these units are `mese`, `giorno` and `minuto`.",
+    example:
+      "A countdown to a booking deadline with one minute left needs a minute label. The [countdown selects the minute and second keys](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/packages/countdown/src/countdown.ts#L47-L65) and [pairs each number with its locale unit](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/packages/countdown/src/countdown.ts#L173-L197) when the optional [format prop](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/types/components/countdown.d.ts#L38-L44) is omitted. The [reference language pack](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/packages/language/en-US.ts#L596-L604) identifies the units. The published `vxe-pc-ui/lib/language/it-IT` pack calls a minute a point, a day the sky and a month the moon. [Unicode's Italian duration data](https://www.unicode.org/cldr/charts/49/summary/it.html) lists the corresponding time units.",
+    cause:
+      "The Italian countdown table assigns unrelated nouns to three duration keys. The patch changes those three entries to the singular time units used for the labels, leaving the other keys and custom formats alone.",
+    action: "monthDayMinute()",
+    observation: "result",
+    actual: "luna / cielo / punto",
+    expected: "mese / giorno / minuto",
+    invariant: "labelsMatchUnits",
+    property:
+      "`monthDayMinute` reads the three affected units from the public Italian pack. `yearHourSecond` reads the other three units as a control. `labelsMatchUnits` requires both groups to match the expected Italian names.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monthDayMinute>\n/\\ tested = TRUE\n/\\ result = "luna / cielo / punto"\n/\\ expected = "mese / giorno / minuto"',
+    states: 3,
+    model:
+      'import it from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monthDayMinute = () => {\n  tested = true;\n  result = it.vxe.countdown.formats.MM + " / " + it.vxe.countdown.formats.dd + " / " + it.vxe.countdown.formats.mm;\n  expected = "mese / giorno / minuto";\n};\n\nexport const yearHourSecond = () => {\n  tested = true;\n  result = it.vxe.countdown.formats.yyyy + " / " + it.vxe.countdown.formats.HH + " / " + it.vxe.countdown.formats.ss;\n  expected = "Anno / ora / Secondo";\n};\n\nexport const labelsMatchUnits = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/language/it-IT.ts b/packages/language/it-IT.ts\nindex a4de395..6e0ca7c 100644\n--- a/packages/language/it-IT.ts\n+++ b/packages/language/it-IT.ts\n@@ -596,10 +596,10 @@ export default {\n     countdown: {\n       formats: {\n         yyyy: 'Anno',\n-        MM: 'luna',\n-        dd: 'cielo',\n+        MM: 'mese',\n+        dd: 'giorno',\n         HH: 'ora',\n-        mm: 'punto',\n+        mm: 'minuto',\n         ss: 'Secondo'\n       }\n     },\n",
+  },
+  {
+    name: "vxe-pc-ui",
+    bundle: "browser",
+    version: "4.21.31",
+    slug: "vxe-pc-ui-portuguese-march-may",
+    file: "packages/language/pt-BR.ts",
+    line: 327,
+    project: "vxe-pc-ui",
+    title: "The Brazilian Portuguese date panel used verbs for March and May",
+    summary:
+      "In the Brazilian Portuguese language pack, `pt.vxe.input.date.months.m2` returned `Marchar` and `pt.vxe.input.date.months.m4` returned `Poderia`. The months are `Março` and `Maio`.",
+    example:
+      "A Brazilian customer choosing a delivery month needs to recognize March and May. The [date panel supports month selection](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/types/components/date-panel.d.ts#L26-L32). It [indexes cells by the JavaScript month](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/packages/date-panel/src/date-panel.ts#L389-L401) and [reads the corresponding month name](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/packages/date-panel/src/date-panel.ts#L1661-L1667). The [English pack](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/packages/language/en-US.ts#L359-L365) identifies these slots as March and May. [Unicode's Portuguese calendar data](https://www.unicode.org/cldr/charts/49/summary/pt.html) gives março and maio. The published `vxe-pc-ui/lib/language/pt-BR` pack instead supplies words meaning to march and could.",
+    cause:
+      "The Portuguese pack stores the same two verbs in both the zero-based month grid and the [one-based headings](https://github.com/x-extends/vxe-pc-ui/blob/1a4dfeffad113830463ac68270caa2f484d4648d/packages/date-panel/src/date-panel.ts#L279-L290). The patch replaces the four entries with the corresponding month names and preserves their capitalization.",
+    action: "mayCell()",
+    observation: "result",
+    actual: "Poderia",
+    expected: "Maio",
+    invariant: "monthNamesMatch",
+    property:
+      "`mayCell` and `mayHeading` check the May name at the two month indices. `marchCell` checks the companion March correction and `juneCell` supplies an unchanged control. `monthNamesMatch` checks each lookup against its expected name.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <mayCell>\n/\\ tested = TRUE\n/\\ result = "Poderia"\n/\\ expected = "Maio"',
+    states: 4,
+    model:
+      'import pt from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const mayCell = () => {\n  tested = true;\n  result = pt.vxe.input.date.months.m4;\n  expected = "Maio";\n};\n\nexport const mayHeading = () => {\n  tested = true;\n  result = pt.vxe.input.date.m5;\n  expected = "Maio";\n};\n\nexport const marchCell = () => {\n  tested = true;\n  result = pt.vxe.input.date.months.m2;\n  expected = "Março";\n};\n\nexport const juneCell = () => {\n  tested = true;\n  result = pt.vxe.input.date.months.m5;\n  expected = "Junho";\n};\n\nexport const monthNamesMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/language/pt-BR.ts b/packages/language/pt-BR.ts\nindex 775342d..9ef581b 100644\n--- a/packages/language/pt-BR.ts\n+++ b/packages/language/pt-BR.ts\n@@ -324,9 +324,9 @@ export default {\n       date: {\n         m1: 'Janeiro',\n         m2: 'Fevereiro',\n-        m3: 'Marchar',\n+        m3: 'Março',\n         m4: 'abril',\n-        m5: 'Poderia',\n+        m5: 'Maio',\n         m6: 'Junho',\n         m7: 'Julho',\n         m8: 'Agosto',\n@@ -359,9 +359,9 @@ export default {\n         months: {\n           m0: 'Janeiro',\n           m1: 'Fevereiro',\n-          m2: 'Marchar',\n+          m2: 'Março',\n           m3: 'abril',\n-          m4: 'Poderia',\n+          m4: 'Maio',\n           m5: 'Junho',\n           m6: 'Julho',\n           m7: 'Agosto',\n",
+  },
+];
+
+const STUDIES_53: NpmStudy[] = [
+  {
+    name: "d3-geo-projection",
+    dependencies: ["d3-geo@3.1.2", "d3-array@3.2.4"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "4.0.1",
+    slug: "d3-geo-projection-hammer-retroazimuthal-center",
+    file: "src/hammerRetroazimuthal.js",
+    line: 28,
+    project: "d3-geo-projection",
+    title: "The Hammer retroazimuthal inverse put the center of the map on the equator",
+    summary:
+      "With `p = geoHammerRetroazimuthal()`, `p([0, 45])` returned `[480, 250]`. Calling `p.invert([480, 250])` returned `[-0, 6.3611093629270335e-15]`, nearly 45° south of the marker.",
+    example:
+      "An intersection of the prime meridian and the [default 45° parallel](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/README.md#L409-L418) falls exactly at the center of the map. Clicking that pixel gives a latitude near zero. The package includes [Hammer retroazimuthal](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L47) in its [test of projection and inverse symmetry](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L103-L111).",
+    cause:
+      "The inverse multiplies both arguments of each angular calculation by quantities that vanish at zero radius. The resulting angles depend on signed zeros. At the exact origin the raw inverse should be [0, 0] in the rotated frame. Returning this point lets the outer inverse rotation recover the reference parallel.",
+    action: "mapCenter()",
+    observation: "result",
+    actual: "0",
+    expected: "45",
+    invariant: "keepsLatitude",
+    property:
+      "`mapCenter` and `nearbyMarker` project markers at 45°N and 44°N on the prime meridian. `keepsLatitude` requires the inverse latitude to round to the original degree in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <mapCenter>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "45"',
+    states: 3,
+    model:
+      'import { geoHammerRetroazimuthal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const mapCenter = () => {\n  tested = true;\n  const p = geoHammerRetroazimuthal();\n  const point = p([0, 45]);\n  const location = p.invert(point);\n  result = String(Math.round(location[1]));\n  expected = "45";\n};\n\nexport const nearbyMarker = () => {\n  tested = true;\n  const p = geoHammerRetroazimuthal();\n  const point = p([0, 44]);\n  const location = p.invert(point);\n  result = String(Math.round(location[1]));\n  expected = "44";\n};\n\nexport const keepsLatitude = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/hammerRetroazimuthal.js b/src/hammerRetroazimuthal.js\nindex 5836243..03a27f3 100644\n--- a/src/hammerRetroazimuthal.js\n+++ b/src/hammerRetroazimuthal.js\n@@ -25,6 +25,7 @@ export function hammerRetroazimuthalRaw(phi0) {\n   }\n \n   forward.invert = function(x, y) {\n+    if (x === 0 && y === 0) return [0, 0];\n     var rho = sqrt(x * x + y * y),\n         sinz = -sin(rho),\n         cosz = cos(rho),\n",
+  },
+  {
+    name: "d3-geo-projection",
+    dependencies: ["d3-geo@3.1.2", "d3-array@3.2.4"],
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "4.0.1",
+    slug: "d3-geo-projection-hill-maurer-longitude",
+    file: "src/hill.js",
+    line: 46,
+    project: "d3-geo-projection",
+    title: "The Hill inverse reported a marker's longitude almost 59° too far west on a Maurer map",
+    summary:
+      "With `p = geoHill().ratio(0).scale(100)`, `p.invert(p([150, 60]))` returned `[90.97055697851329, 60.00000000000005]`. The longitude should be 150°E.",
+    example:
+      "A weather station at 150°E, 60°N appears at pixel coordinates (534.64, 88.87) on a [Maurer No. 73 map](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/README.md#L431-L440). A readout at its exact position gives 90.97°E. The [Hill projection](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L49) is included in the [round-trip tests](https://github.com/d3/d3-geo-projection/blob/868c4b17178b9c00998a06528da953b9324e8d1f/test/invert-test.js#L103-L111), and the [original Hill pull request](https://github.com/d3/d3-geo-projection/pull/60) specifically mentions testing this variant.",
+    cause:
+      "The forward projection places the marker at an angle greater than 90° from the central meridian. Taking only the arcsine of the horizontal component divided by the distance gives the supplementary angle. Using `atan2` with the horizontal and signed vertical offsets preserves the quadrant.",
+    action: "maurer()",
+    observation: "result",
+    actual: "90.971",
+    expected: "150",
+    invariant: "keepsLongitude",
+    property:
+      "`maurer` and `defaultHill` project the same station and invert its pixel coordinates. `keepsLongitude` requires the recovered longitude, rounded to a thousandth of a degree, to equal 150 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <maurer>\n/\\ tested = TRUE\n/\\ result = "90.971"\n/\\ expected = "150"',
+    states: 2,
+    model:
+      'import { geoHill } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const maurer = () => {\n  tested = true;\n  const p = geoHill().ratio(0).scale(100);\n  const point = p([150, 60]);\n  const location = p.invert(point);\n  result = String(Math.round(location[0] * 1000) / 1000);\n  expected = "150";\n};\n\nexport const defaultHill = () => {\n  tested = true;\n  const p = geoHill().scale(100);\n  const point = p([150, 60]);\n  const location = p.invert(point);\n  result = String(Math.round(location[0] * 1000) / 1000);\n  expected = "150";\n};\n\nexport const keepsLongitude = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/hill.js b/src/hill.js\nindex dd68754..1b72ddf 100644\n--- a/src/hill.js\n+++ b/src/hill.js\n@@ -43,7 +43,7 @@ export function hillRaw(K) {\n         sinTheta = sin(theta),\n         Bt_Bt1 = Bt + atan2(sinTheta, L - cosTheta);\n     return [\n-      asin(x / sqrt(rho2)) * pi / Bt_Bt1,\n+      atan2(x, -y) * pi / Bt_Bt1,\n       asin(1 - 2 * (theta - K2 * Bt - L * sinTheta + (1 + L2 - 2 * L * cosTheta) * Bt_Bt1) / B)\n     ];\n   };\n",
+  },
+  {
+    name: "@fxts/core",
+    bundle: "browser",
+    entry: "src/index.ts",
+    version: "2.1.0",
+    slug: "fxts-every-null-label",
+    file: "src/every.ts",
+    line: 68,
+    project: "FxTS",
+    title: "every returned true for a list with a missing name",
+    summary:
+      '`every(name => name, ["Ada", null])` returned `true`. The second name failed the truth test, so the result should have been `false`.',
+    example:
+      "A seating chart has a name for one guest and a blank spot for the other. [FxTS every](https://github.com/marpple/FxTS/blob/08be69be55617a023524c5ed561aaf9aa2c0b89f/src/every.ts#L12-L38) accepts a callback that can return a string or null and requires every value to pass its truth test. The [empty list rule](https://github.com/marpple/FxTS/pull/57) gives true when there are no guests. A guest with a null name still counts as a guest.",
+    cause:
+      "The reduction starts with true and stops at the first falsy result. The following fallback replaces null or undefined with true. Removing that fallback on both paths lets Boolean convert the failed result to false. The initial true still handles empty input.",
+    action: "missingName()",
+    observation: "result",
+    actual: "true",
+    expected: "false",
+    invariant: "namesMatch",
+    property:
+      "`missingName` and `bothNamed` call every with the same identity callback. `namesMatch` requires false for a null entry and true for two nonempty names.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <missingName>\n/\\ tested = TRUE\n/\\ result = "true"\n/\\ expected = "false"',
+    states: 3,
+    model:
+      'import { every } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const missingName = () => {\n  tested = true;\n  result = String(every(name => name, ["Ada", null]));\n  expected = "false";\n};\n\nexport const bothNamed = () => {\n  tested = true;\n  result = String(every(name => name, ["Ada", "Ben"]));\n  expected = "true";\n};\n\nexport const namesMatch = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/every.ts b/src/every.ts\nindex 3b71ee8..af0aa9b 100644\n--- a/src/every.ts\n+++ b/src/every.ts\n@@ -65,7 +65,6 @@ function every<\n           true,\n           acc as Iterable<boolean>,\n         ),\n-      (a) => a ?? true,\n       Boolean,\n     );\n   }\n@@ -80,7 +79,6 @@ function every<\n           true,\n           acc as AsyncIterable<boolean>,\n         ),\n-      (a) => a ?? true,\n       Boolean,\n     );\n   }\n",
+  },
+  {
+    name: "@internationalized/date",
+    bundle: "browser",
+    entry: "packages/@internationalized/date/src/index.ts",
+    version: "3.12.4",
+    slug: "internationalized-date-hebrew-adar-year-addition",
+    file: "packages/@internationalized/date/src/calendars/HebrewCalendar.ts",
+    line: 208,
+    project: "@internationalized/date",
+    title: "Adding a Hebrew year moved an Adar anniversary into the extra month",
+    summary:
+      "`new CalendarDate(new HebrewCalendar(), 5783, 6, 14).add({years: 1}).month` returned `6`. The extra month in 5784 moved the original sixth month to position `7`.",
+    example:
+      "An annual reminder on 14 Adar in 5783 moved to February 23, 2024 instead of March 24. The [Hebrew calendar documentation](https://github.com/adobe/react-spectrum/blob/0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e/packages/@internationalized/date/src/calendars/HebrewCalendar.ts#L125-L130) places the extra month at position 6. The [month length calculation](https://github.com/adobe/react-spectrum/blob/0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e/packages/@internationalized/date/src/calendars/HebrewCalendar.ts#L94-L102) maps a common year's month 6 to position 7 on the leap year scale. The [year adjustment](https://github.com/adobe/react-spectrum/blob/0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e/packages/@internationalized/date/src/calendars/HebrewCalendar.ts#L200-L212) explicitly aims to preserve the same month, as illustrated by the [year cycling tests](https://github.com/adobe/react-spectrum/blob/0a2a7e68e4d896b3ac46c3647fe48fac9ea3ae2e/packages/@internationalized/date/tests/manipulation.test.js#L758-L762). The reminder landed in the 30-day inserted month instead of the usual 29-day month.",
+    cause:
+      "Both directions used `previousDate.month > 6`. When entering a leap year, the insertion shifts the original sixth month too. The patch changes only that direction to `>= 6`, leaving the rule for dates that start in a leap year unchanged.",
+    action: "sixthMonth()",
+    observation: "result",
+    actual: 6,
+    expected: 7,
+    invariant: "sameHebrewMonth",
+    property:
+      "`sixthMonth` and `seventhMonth` add one year to dates in consecutive months of 5783. The `sameHebrewMonth` invariant checks for month 7 and month 8 respectively in 5784.",
+    trace:
+      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = 0\n/\\ expected = 0\n\nState 2: <sixthMonth>\n/\\ tested = TRUE\n/\\ result = 6\n/\\ expected = 7",
+    states: 3,
+    model:
+      'import { CalendarDate, HebrewCalendar } from "./module.js";\n\nlet tested = false;\nlet result = 0;\nlet expected = 0;\n\nexport const sixthMonth = () => {\n  const date = new CalendarDate(new HebrewCalendar(), 5783, 6, 14);\n  result = date.add({years: 1}).month;\n  expected = 7;\n  tested = true;\n};\n\nexport const seventhMonth = () => {\n  const date = new CalendarDate(new HebrewCalendar(), 5783, 7, 14);\n  result = date.add({years: 1}).month;\n  expected = 8;\n  tested = true;\n};\n\nexport const sameHebrewMonth = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/@internationalized/date/src/calendars/HebrewCalendar.ts b/packages/@internationalized/date/src/calendars/HebrewCalendar.ts\nindex 407b76f..cc15193 100644\n--- a/packages/@internationalized/date/src/calendars/HebrewCalendar.ts\n+++ b/packages/@internationalized/date/src/calendars/HebrewCalendar.ts\n@@ -205,7 +205,7 @@ export class HebrewCalendar implements Calendar {\n       } else if (\n         !isLeapYear(previousDate.year) &&\n         isLeapYear(date.year) &&\n-        previousDate.month > 6\n+        previousDate.month >= 6\n       ) {\n         date.month++;\n       }\n",
+  },
+  {
+    name: "@js-joda/core",
+    bundle: "browser",
+    entry: "packages/core/src/js-joda.js",
+    version: "6.3.2",
+    slug: "js-joda-core-zone-offset-from-prefixed-zone",
+    file: "packages/core/src/ZoneIdFactory.js",
+    line: 196,
+    project: "js-joda",
+    title: "ZoneOffset.from returned a zone ID for a meeting in GMT−7",
+    summary:
+      'For a meeting in `ZoneId.ofOffset("GMT", ZoneOffset.ofHours(-7))`, `ZoneOffset.from(meeting).id()` returned `"GMT-07:00"`. The offset query returned `"-07:00"`.',
+    example:
+      "A scheduler needs the time and UTC offset of a 9:30 a.m. appointment. The [offset query contract](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/src/temporal/TemporalQueries.js#L169-L190) says that `ZoneOffset.from` must return the same result as the offset query when the date has an offset. The [factory tests](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/test/reference/ZoneOffsetTest.js#L367-L373) cover an appointment with a plain offset. Wrapping the offset in a [GMT zone](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/src/ZoneIdFactory.js#L129-L153) causes the factory to return a `ZoneRegion`. As a result, [`OffsetTime.from(meeting)`](https://github.com/js-joda/js-joda/blob/2364adefa7985123ce6d17d4181bf93d0e179351/packages/core/src/OffsetTime.js#L31-L44) throws a `DateTimeException` instead of producing `09:30-07:00`.",
+    cause:
+      "Initialization assigns the same factory to `ZoneId.from` and `ZoneOffset.from`. That factory queries the zone, which prefers the region ID whenever one is available. The patch gives `ZoneOffset.from` its own offset query and preserves the exception for an absent offset.",
+    action: "prefixedZone()",
+    observation: "result",
+    actual: "GMT-07:00",
+    expected: "-07:00",
+    invariant: "sameOffset",
+    property:
+      "`prefixedZone` and `plainOffset` create the same local appointment with a GMT zone or a bare offset. The `sameOffset` invariant compares the ID returned by `ZoneOffset.from` with the ID from the appointment's offset query.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <prefixedZone>\n/\\ tested = TRUE\n/\\ result = "GMT-07:00"\n/\\ expected = "-07:00"',
+    states: 2,
+    model:
+      'import { LocalDateTime, TemporalQueries, ZoneId, ZoneOffset } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const prefixedZone = () => {\n  const zone = ZoneId.ofOffset("GMT", ZoneOffset.ofHours(-7));\n  const meeting = LocalDateTime.of(2026, 6, 1, 9, 30).atZone(zone);\n  result = ZoneOffset.from(meeting).id();\n  expected = meeting.query(TemporalQueries.offset()).id();\n  tested = true;\n};\n\nexport const plainOffset = () => {\n  const meeting = LocalDateTime.of(2026, 6, 1, 9, 30).atZone(ZoneOffset.ofHours(-7));\n  result = ZoneOffset.from(meeting).id();\n  expected = meeting.query(TemporalQueries.offset()).id();\n  tested = true;\n};\n\nexport const sameOffset = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/core/src/ZoneIdFactory.js b/packages/core/src/ZoneIdFactory.js\nindex 96df5c4..58460a3 100644\n--- a/packages/core/src/ZoneIdFactory.js\n+++ b/packages/core/src/ZoneIdFactory.js\n@@ -193,7 +193,14 @@ export function _init(){\n     ZoneId.of = ZoneIdFactory.of;\n     ZoneId.ofOffset = ZoneIdFactory.ofOffset;\n     ZoneId.from = ZoneIdFactory.from;\n-    ZoneOffset.from = ZoneIdFactory.from;\n+    ZoneOffset.from = (temporal) => {\n+        requireNonNull(temporal, 'temporal');\n+        const offset = temporal.query(TemporalQueries.offset());\n+        if (offset == null) {\n+            throw new DateTimeException(`Unable to obtain ZoneOffset from TemporalAccessor: ${temporal}`);\n+        }\n+        return offset;\n+    };\n \n     // short cut\n     ZoneId.SYSTEM = SYSTEM_DEFAULT_ZONE_ID_INSTANCE;\n",
+  },
+  {
+    name: "@progress/kendo-intl",
+    bundle: "browser",
+    entry: "src/dates/split-date-format.js",
+    version: "3.2.1",
+    slug: "kendo-intl-narrow-month-became-day",
+    file: "src/dates/date-pattern.js",
+    line: 7,
+    project: "Kendo UI Internationalization",
+    title: "Kendo returned a day field for a narrow month",
+    summary:
+      '`splitDateFormat({ month: "narrow" })[0].type` returned `"day"` instead of `"month"`. Formatting February 10 with the same options produced `10` instead of `F`.',
+    example:
+      "A compact calendar needs one letter for each month heading. Kendo [accepts a narrow month](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/src/dates.d.ts#L47-L50), [documents five letters for narrow month names](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/docs/date-formatting/index.md#L142-L158) and [lets applications inspect the fields](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/docs/date-formatting/index.md#L344-L360). Asking for the month alone produced the day of the month. This also affected narrow weekday requests.",
+    cause:
+      "The pattern matcher indexes a width table by the number of repeated letters. A narrow field uses five, but the last index was four. The missing score turned valid candidates into NaN, so an unrelated pattern could win. The patch supplies the missing narrow rank between numeric and abbreviated forms while leaving the existing ranks in place.",
+    action: "monthHeading()",
+    observation: "result",
+    actual: "day",
+    expected: "month",
+    invariant: "partMatchesField",
+    property:
+      "`monthHeading` and `weekdayHeading` request narrow fields. `dayNumber` requests a numeric day as a control. `partMatchesField` requires the returned part type to identify the requested field.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monthHeading>\n/\\ tested = TRUE\n/\\ result = "day"\n/\\ expected = "month"',
+    states: 12,
+    model:
+      'import splitDateFormat from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monthHeading = () => {\n  tested = true;\n  result = splitDateFormat({ month: "narrow" })[0].type;\n  expected = "month";\n};\n\nexport const weekdayHeading = () => {\n  tested = true;\n  result = splitDateFormat({ weekday: "narrow" })[0].type;\n  expected = "weekday";\n};\n\nexport const dayNumber = () => {\n  tested = true;\n  result = splitDateFormat({ day: "numeric" })[0].type;\n  expected = "day";\n};\n\nexport const partMatchesField = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/dates/date-pattern.js b/src/dates/date-pattern.js\nindex 6cb91db..a7f3b13 100644\n--- a/src/dates/date-pattern.js\n+++ b/src/dates/date-pattern.js\n@@ -4,7 +4,7 @@ import { EMPTY } from '../common/constants';\n \n const REMOVAL_PENALTY = 120;\n const ADDITION_PENALTY = 20;\n-const LENGHT_DELTA = [ 2, 1, 5, 3, 4 ];\n+const LENGHT_DELTA = [ 2, 1, 5, 3, 4, 2 ];\n const LONG_LESS_PENALTY_DELTA = -2;\n const SHORT_LESS_PENALTY_DELTA = -1;\n const SHORT_MORE_PENALTY_DELTA = 1;\n",
+  },
+  {
+    name: "@progress/kendo-intl",
+    bundle: "browser",
+    entry: "src/dates/split-date-format.js",
+    version: "3.2.1",
+    slug: "kendo-intl-padded-hour-cycle",
+    file: "src/dates/split-date-format.js",
+    line: 85,
+    project: "Kendo UI Internationalization",
+    title: "Kendo marked padded 12-hour fields as 24-hour fields",
+    summary:
+      '`splitDateFormat("hh:mm a")[0].hour12` returned `false`. The same field without padding returned `true`.',
+    example:
+      "A time editor can use [the hour12 flag](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/src/dates.d.ts#L135-L148) to choose an hour range. Kendo documents [hh as a padded hour from 1 to 12](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/docs/date-formatting/index.md#L206-L208) and [KK as a padded hour from 0 to 11](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/docs/date-formatting/index.md#L238-L240). Both use a 12-hour clock. [PR #31](https://github.com/telerik/kendo-intl/pull/31) added this information and the [existing test](https://github.com/telerik/kendo-intl/blob/440beab53ff2a9c5397b5f2d9be221b875dea0e1/test/dates.test.js#L1434-L1453) checks single-letter fields.",
+    cause:
+      "The hour-cycle helper compares its argument to `h` and `K`. The caller passes the whole pattern, so neither comparison matches a doubled symbol. The patch passes the first symbol already used to identify the hour field and preserves the original pattern.",
+    action: "paddedTwelve()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "hourCycleMatchesSymbol",
+    property:
+      "`paddedTwelve` and `paddedTwentyFour` inspect the first part of two time patterns. `hourCycleMatchesSymbol` checks the recorded flag against the clock specified by the hour symbol.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <paddedTwelve>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 3,
+    model:
+      'import splitDateFormat from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const paddedTwelve = () => {\n  tested = true;\n  result = String(splitDateFormat("hh:mm a")[0].hour12);\n  expected = "true";\n};\n\nexport const paddedTwentyFour = () => {\n  tested = true;\n  result = String(splitDateFormat("HH:mm")[0].hour12);\n  expected = "false";\n};\n\nexport const hourCycleMatchesSymbol = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/dates/split-date-format.js b/src/dates/split-date-format.js\nindex 3a1183e..29e319a 100644\n--- a/src/dates/split-date-format.js\n+++ b/src/dates/split-date-format.js\n@@ -82,7 +82,7 @@ export default function splitDateFormat(format, locale = DEFAULT_LOCALE) {\n             };\n \n             if (type === 'hour') {\n-                part.hour12 = isHour12(value);\n+                part.hour12 = isHour12(specifier);\n             }\n \n             const names = NAME_TYPES[type];\n",
+  },
+  {
+    name: "maplibre-gl",
+    dependencies: ["@mapbox/point-geometry@1.1.0", "@mapbox/unitbezier@1.0.0", "gl-matrix@3.4.4"],
+    bundle: "browser",
+    version: "6.23.0",
+    slug: "maplibre-extend-object-corners",
+    file: "src/geo/lng_lat_bounds.ts",
+    line: 125,
+    project: "MapLibre GL JS",
+    title: "MapLibre LngLatBounds.extend threw when both corners were coordinate objects",
+    summary:
+      "`new LngLatBounds().extend([{lng: -75, lat: 38}, {lng: -73, lat: 40}])` threw `Error: Invalid LngLat object: (NaN, NaN)`. Calling `toArray()` on the extended bounds should give `[[-75,38],[-73,40]]`.",
+    example:
+      "A map fits a survey area using two stored corner objects. [The extend method](https://github.com/maplibre/maplibre-gl-js/blob/09dcd1c147916f91a2c83849f4e41623a99df579/src/geo/lng_lat_bounds.ts#L103-L108) accepts [a pair of LngLatLike corners](https://github.com/maplibre/maplibre-gl-js/blob/09dcd1c147916f91a2c83849f4e41623a99df579/src/geo/lng_lat_bounds.ts#L6-L32), and [each corner may be an object](https://github.com/maplibre/maplibre-gl-js/blob/09dcd1c147916f91a2c83849f4e41623a99df579/src/geo/lng_lat.ts#L10-L29). [Issue #2424](https://github.com/maplibre/maplibre-gl-js/issues/2424) and [its fix](https://github.com/maplibre/maplibre-gl-js/pull/2425) covered a single object. Supplying both corners together still fails.",
+    cause:
+      "The array branch recognizes four numbers or a pair of arrays as bounds. It treats a pair of objects as one coordinate and converts each object to a number, producing two NaNs. The patch sends two-element arrays whose first item is an object through the bounds conversion. This includes coordinate arrays and mixed pairs.",
+    action: "objectCorners()",
+    observation: "result",
+    actual: "Error",
+    expected: "[[-75,38],[-73,40]]",
+    invariant: "includesCorners",
+    property:
+      "`objectCorners` and `arrayCorners` extend empty bounds with the same southwest and northeast corners. `includesCorners` checks the resulting coordinate arrays in southwest, northeast order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <objectCorners>\n/\\ tested = TRUE\n/\\ result = "Error"\n/\\ expected = "[[-75,38],[-73,40]]"',
+    states: 2,
+    model:
+      'import { LngLatBounds } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction extend(corners: any) {\n  try {\n    return JSON.stringify(new LngLatBounds().extend(corners).toArray());\n  } catch (error) {\n    return error.name;\n  }\n}\n\nexport const objectCorners = () => {\n  tested = true;\n  result = extend([{ lng: -75, lat: 38 }, { lng: -73, lat: 40 }]);\n  expected = "[[-75,38],[-73,40]]";\n};\n\nexport const arrayCorners = () => {\n  tested = true;\n  result = extend([[-75, 38], [-73, 40]]);\n  expected = "[[-75,38],[-73,40]]";\n};\n\nexport const includesCorners = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/geo/lng_lat_bounds.ts b/src/geo/lng_lat_bounds.ts\nindex 28eb7a0..d2e6f65 100644\n--- a/src/geo/lng_lat_bounds.ts\n+++ b/src/geo/lng_lat_bounds.ts\n@@ -122,7 +122,7 @@ export class LngLatBounds {\n \n         } else {\n             if (Array.isArray(obj)) {\n-                if (obj.length === 4 || (obj as any[]).every(Array.isArray)) {\n+                if (obj.length === 4 || (obj.length === 2 && typeof obj[0] === 'object')) {\n                     const lngLatBoundsObj = (obj as any as LngLatBoundsLike);\n                     return this.extend(LngLatBounds.convert(lngLatBoundsObj));\n                 } else {\n",
+  },
+  {
+    name: "@mui/x-data-grid",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-chinese-inclusive-date-filters",
+    file: "packages/x-data-grid/src/locales/zhCN.ts",
+    line: 159,
+    project: "MUI X",
+    title: "The Simplified Chinese date filters omitted the boundary date from their labels",
+    summary:
+      '`zhCN.components.MuiDataGrid.defaultProps.localeText.filterOperatorOnOrAfter` returned `正在后面` ("right behind"). The corresponding header label `在当前或后面` explicitly includes the selected date.',
+    example:
+      'A user looking for orders on or after July 1 needs to know that July 1 qualifies. The [public locale API](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/docs/data/data-grid/localization/localization.md#L71-L78) provides labels for the [inclusive date operators](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/colDef/gridDateOperators.ts#L83-L112). The [default text](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/constants/localeTextConstants.ts#L158-L164) distinguishes "after" from "on or after". [Microsoft\'s Simplified Chinese reference](https://learn.microsoft.com/zh-cn/power-apps/developer/data-platform/fetchxml/reference/operators) explicitly includes the specified date in both inclusive operators. [MUI X PR #9999](https://github.com/mui/mui-x/pull/9999) added inclusive wording to the header filters. The panel labels still say "right behind" and "right in front".',
+    cause:
+      "The two panel messages add 正 to the strict comparisons instead of including the selected date. The patch uses the corresponding [header translations](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-data-grid/src/locales/zhCN.ts#L181-L184) from the same locale.",
+    action: "onOrAfter()",
+    observation: "result",
+    actual: "27491,22312,21518,38754",
+    expected: "22312,24403,21069,25110,21518,38754",
+    invariant: "dateLabelMatchesBoundary",
+    property:
+      "`onOrAfter` and `onOrBefore` read the inclusive date labels. `strictAfter` reads the strict label as a control. `dateLabelMatchesBoundary` requires each label to match the wording for that comparison in the same locale's header filters. The state stores all UTF-16 code units of each label as a comma-separated string.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <onOrAfter>\n/\\ tested = TRUE\n/\\ result = "27491,22312,21518,38754"\n/\\ expected = "22312,24403,21069,25110,21518,38754"',
+    states: 4,
+    model:
+      'import { zhCN } from "./module.js";\n\nconst units = (text: string) => text.split("").map(character => character.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const onOrAfter = () => {\n  tested = true;\n  result = units(zhCN.components.MuiDataGrid.defaultProps.localeText.filterOperatorOnOrAfter);\n  expected = units("在当前或后面");\n};\n\nexport const onOrBefore = () => {\n  tested = true;\n  result = units(zhCN.components.MuiDataGrid.defaultProps.localeText.filterOperatorOnOrBefore);\n  expected = units("在当前或前面");\n};\n\nexport const strictAfter = () => {\n  tested = true;\n  result = units(zhCN.components.MuiDataGrid.defaultProps.localeText.filterOperatorAfter);\n  expected = units("在后面");\n};\n\nexport const dateLabelMatchesBoundary = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-data-grid/src/locales/zhCN.ts b/packages/x-data-grid/src/locales/zhCN.ts\nindex fef7300..abff8fc 100644\n--- a/packages/x-data-grid/src/locales/zhCN.ts\n+++ b/packages/x-data-grid/src/locales/zhCN.ts\n@@ -156,9 +156,9 @@ const zhCNGrid: Partial<GridLocaleText> = {\n   filterOperatorIs: '是',\n   filterOperatorNot: '不是',\n   filterOperatorAfter: '在后面',\n-  filterOperatorOnOrAfter: '正在后面',\n+  filterOperatorOnOrAfter: '在当前或后面',\n   filterOperatorBefore: '在前面',\n-  filterOperatorOnOrBefore: '正在前面',\n+  filterOperatorOnOrBefore: '在当前或前面',\n   filterOperatorIsEmpty: '为空',\n   filterOperatorIsNotEmpty: '不为空',\n   filterOperatorIsAnyOf: '属于',\n",
+  },
+  {
+    name: "@mui/x-date-pickers",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-czech-clock-afternoon",
+    file: "packages/x-date-pickers/src/locales/csCZ.ts",
+    line: 10,
+    project: "MUI X",
+    title: "The Czech AM/PM selector asked users to choose the afternoon",
+    summary:
+      'In the Czech locale, `selectViewText("meridiem")` returned `Vyberte Odpoledne` ("Select afternoon") for the column that offers both AM and PM.',
+    example:
+      "In 12-hour mode (`ampm={true}`), the [digital clock](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/MultiSectionDigitalClock/MultiSectionDigitalClock.tsx#L367-L387) offers AM and PM in one column. Its [accessible name](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/MultiSectionDigitalClock/MultiSectionDigitalClock.tsx#L453-L464) comes from the [locale export](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/docs/data/date-pickers/localization/localization.md#L76-L88). The [clock test](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/MultiSectionDigitalClock/tests/MultiSectionDigitalClock.test.tsx#L27-L34) expects both options. [Unicode's Czech day periods](https://www.unicode.org/cldr/charts/48/summary/cs.html#b9caf149629f00a) distinguish afternoon (`odpoledne`) from the AM/PM pair (`dop.` and `odp.`).",
+    cause:
+      "The Czech view map names a single part of the day. The prompt inserts that name after `Vyberte`. The patch uses both abbreviations in the map and the matching standalone view name.",
+    action: "choosePeriod()",
+    observation: "result",
+    actual: "Vyberte Odpoledne",
+    expected: "Vyberte dop./odp.",
+    invariant: "promptMatchesView",
+    property:
+      "`choosePeriod` calls the Czech prompt for the AM/PM column and `chooseHours` calls it for hours. `promptMatchesView` checks each returned prompt against the corresponding Czech label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <choosePeriod>\n/\\ tested = TRUE\n/\\ result = "Vyberte Odpoledne"\n/\\ expected = "Vyberte dop./odp."',
+    states: 3,
+    model:
+      'import { csCZ } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const choosePeriod = () => {\n  tested = true;\n  result = csCZ.components.MuiLocalizationProvider.defaultProps.localeText.selectViewText("meridiem");\n  expected = "Vyberte dop./odp.";\n};\n\nexport const chooseHours = () => {\n  tested = true;\n  result = csCZ.components.MuiLocalizationProvider.defaultProps.localeText.selectViewText("hours");\n  expected = "Vyberte Hodiny";\n};\n\nexport const promptMatchesView = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-date-pickers/src/locales/csCZ.ts b/packages/x-date-pickers/src/locales/csCZ.ts\nindex 4cb62b9..5fc45c7 100644\n--- a/packages/x-date-pickers/src/locales/csCZ.ts\n+++ b/packages/x-date-pickers/src/locales/csCZ.ts\n@@ -7,7 +7,7 @@ const timeViews: Record<TimeViewWithMeridiem, string> = {\n   hours: 'Hodiny',\n   minutes: 'Minuty',\n   seconds: 'Sekundy',\n-  meridiem: 'Odpoledne',\n+  meridiem: 'dop./odp.',\n };\n \n // Czech has 3 count-based forms: 1, 2-4, and 0 or 5+\n@@ -106,7 +106,7 @@ const csCZPickers: Partial<PickersLocaleText> = {\n   hours: 'Hodiny',\n   minutes: 'Minuty',\n   seconds: 'Sekundy',\n-  meridiem: 'Odpoledne',\n+  meridiem: 'dop./odp.',\n \n   // Common\n   empty: 'Prázdný',\n",
+  },
+  {
+    name: "@mui/x-date-pickers",
+    bundle: "browser",
+    version: "9.20.0",
+    slug: "mui-x-hungarian-weekend-field",
+    file: "packages/x-date-pickers/src/locales/huHU.ts",
+    line: 92,
+    project: "MUI X",
+    title: "The Hungarian date field used a workday label for a seven-day selector",
+    summary:
+      'The Hungarian picker\'s `localeText.weekDay` returned `Hétköznap` ("weekday" in the Monday-to-Friday sense) even for a section that includes Saturdays and Sundays.',
+    example:
+      "The [date field tests](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/DateField/tests/editingKeyboard.DateField.test.tsx#L377-L393) set the day-of-week section to Sunday and Saturday. Its [accessible label](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/internals/hooks/useField/useFieldSectionContentProps.ts#L176-L185) comes from the [locale export](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/docs/data/date-pickers/localization/localization.md#L76-L88). In Hungarian, [hétköznap](https://en.wiktionary.org/wiki/h%C3%A9tk%C3%B6znap#Hungarian) excludes Sunday. [Unicode's Hungarian date fields](https://www.unicode.org/cldr/charts/48/summary/hu.html#468e254c57c628ca) use `hét napja` for a day of the week.",
+    cause:
+      'The translation uses the narrower sense of "weekday" for the whole seven-day selector. The patch changes only the name of this section to `Hét napja`.',
+    action: "dayOfWeek()",
+    observation: "result",
+    actual: "72,233,116,107,246,122,110,97,112",
+    expected: "72,233,116,32,110,97,112,106,97",
+    invariant: "labelMatchesSection",
+    property:
+      "`dayOfWeek` reads the Hungarian name of the seven-day section. `dayOfMonth` reads the separate day number label. The model stores both labels as comma-separated character codes to preserve accented letters. `labelMatchesSection` checks that the first names a day of the week and the second remains `Nap`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <dayOfWeek>\n/\\ tested = TRUE\n/\\ result = "72,233,116,107,246,122,110,97,112"\n/\\ expected = "72,233,116,32,110,97,112,106,97"',
+    states: 3,
+    model:
+      'import { huHU } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const dayOfWeek = () => {\n  tested = true;\n  result = huHU.components.MuiLocalizationProvider.defaultProps.localeText["weekDay"].split("").map((character) => character.charCodeAt(0)).join(",");\n  expected = "72,233,116,32,110,97,112,106,97";\n};\n\nexport const dayOfMonth = () => {\n  tested = true;\n  result = huHU.components.MuiLocalizationProvider.defaultProps.localeText["day"].split("").map((character) => character.charCodeAt(0)).join(",");\n  expected = "78,97,112";\n};\n\nexport const labelMatchesSection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/x-date-pickers/src/locales/huHU.ts b/packages/x-date-pickers/src/locales/huHU.ts\nindex ae4d434..e6dd52c 100644\n--- a/packages/x-date-pickers/src/locales/huHU.ts\n+++ b/packages/x-date-pickers/src/locales/huHU.ts\n@@ -89,7 +89,7 @@ const huHUPickers: Partial<PickersLocaleText> = {\n   year: 'Év',\n   month: 'Hónap',\n   day: 'Nap',\n-  weekDay: 'Hétköznap',\n+  weekDay: 'Hét napja',\n   hours: timeViews.hours,\n   minutes: timeViews.minutes,\n   seconds: timeViews.seconds,\n",
+  },
+  {
+    name: "@schedule-x/translations",
+    bundle: "browser",
+    entry: "packages/translations/src/locales/sl-SI/index.ts",
+    version: "4.9.2",
+    slug: "schedule-x-slovenian-date-order",
+    file: "packages/translations/src/locales/sl-SI/date-picker.ts",
+    line: 5,
+    project: "Schedule-X",
+    title: "The Slovenian date prompt reversed the month and day",
+    summary:
+      '`slSI["MM/DD/YYYY"]` returned `MM.DD.YYYY`. Entering March 7 as `03.07.2026` following that prompt gave July 3 under Schedule-X\'s Slovenian input rule.',
+    example:
+      "The [placeholder tests](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/date-picker/src/components/__test__/app-input/display.spec.tsx#L38-L49) check that the date picker shows the localized format. The [Slovenian export](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/translations/src/index.ts#L187-L195) puts month first, but [the Slovenian input rule](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/shared/src/utils/stateless/time/format-conversion/date-format/date-format-localized-rules.ts#L60-L66) and [the parser](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/shared/src/utils/stateless/time/format-conversion/date-format/to-date-string.ts#L50-L54) read day first. [Unicode's Slovenian short date](https://www.unicode.org/cldr/charts/48/summary/sl.html#57dac0d1b36c1261) also puts day first. The [translation](https://github.com/schedule-x/schedule-x/pull/886) and [input rules](https://github.com/schedule-x/schedule-x/pull/984) arrived separately.",
+    cause:
+      "The Slovenian placeholder changes the separators in the source key while retaining US field order. The patch switches the first two fields so March 7 is entered as `07.03.2026`.",
+    action: "datePattern()",
+    observation: "result",
+    actual: "MM.DD.YYYY",
+    expected: "DD.MM.YYYY",
+    invariant: "promptMatchesInput",
+    property:
+      "`datePattern` reads the exported Slovenian placeholder and `nextMonth` reads a neighboring navigation label. `promptMatchesInput` requires the dotted day-first pattern and the unchanged next-month label.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <datePattern>\n/\\ tested = TRUE\n/\\ result = "MM.DD.YYYY"\n/\\ expected = "DD.MM.YYYY"',
+    states: 3,
+    model:
+      'import { slSI } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const datePattern = () => {\n  tested = true;\n  result = slSI["MM/DD/YYYY"];\n  expected = "DD.MM.YYYY";\n};\n\nexport const nextMonth = () => {\n  tested = true;\n  result = slSI["Next month"];\n  expected = "Naslednji mesec";\n};\n\nexport const promptMatchesInput = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/translations/src/locales/sl-SI/date-picker.ts b/packages/translations/src/locales/sl-SI/date-picker.ts\nindex 6c9553b..6e2c527 100644\n--- a/packages/translations/src/locales/sl-SI/date-picker.ts\n+++ b/packages/translations/src/locales/sl-SI/date-picker.ts\n@@ -2,7 +2,7 @@ import { DatePickerTranslations } from '@schedule-x/shared/src/types/translation\n \n export const datePickerSlSI: DatePickerTranslations = {\n   Date: 'Datum',\n-  'MM/DD/YYYY': 'MM.DD.YYYY',\n+  'MM/DD/YYYY': 'DD.MM.YYYY',\n   'Next month': 'Naslednji mesec',\n   'Previous month': 'Prejšnji mesec',\n   'Choose Date': 'Izberi datum',\n",
+  },
+  {
+    name: "@schedule-x/translations",
+    bundle: "browser",
+    entry: "packages/translations/src/locales/sl-SI/index.ts",
+    version: "4.9.2",
+    slug: "schedule-x-slovenian-event-navigation",
+    file: "packages/translations/src/locales/sl-SI/calendar.ts",
+    line: 14,
+    project: "Schedule-X",
+    title: "The Slovenian calendar labeled period navigation as event navigation",
+    summary:
+      '`slSI["Next period"]` returned `Naslednji dogodek` ("Next event"). The calendar advances one period even when the next event is several weeks away.',
+    example:
+      "In week view, [the navigation tests](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/calendar/src/components/header/__test__/forward-backward-navigation/forward-backward-navigation.spec.tsx#L58-L86) expect [the two controls](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/calendar/src/components/header/__test__/forward-backward-navigation/utils.tsx#L14-L20) to move to adjacent weeks. The [calendar header](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/calendar/src/components/header/forward-backward-navigation.tsx#L98-L115) uses the Slovenian [translation export](https://github.com/schedule-x/schedule-x/blob/e21b2c2fc0463a565b0a0ac3ff7602cb39b5172b/packages/translations/src/index.ts#L187-L195) for those labels when configured for Slovenian. The Slovenian dictionary distinguishes an [event](https://fran.si/iskanje?All=dogodek&FilteredDictionaryIds=133&Query=dogodek&View=1) from a [period of time](https://www.fran.si/133/sskj2-slovar-slovenskega-knjiznega-jezika-2/4502623/obdobje?AllNoHeadword=disciplina&Citation=True&FilteredDictionaryIds=133&FullContent=True&Query=disciplina&View=2).",
+    cause:
+      "Both direction labels use `dogodek`, the same noun as the one-event count. The patch uses `obdobje` with the matching adjective for each direction and keeps the count label intact.",
+    action: "nextPeriod()",
+    observation: "result",
+    actual: "Naslednji dogodek",
+    expected: "Naslednje obdobje",
+    invariant: "labelMatchesDestination",
+    property:
+      "`nextPeriod` and `previousPeriod` read the two navigation prompts. `oneEvent` reads a count label. `labelMatchesDestination` requires period names in the first two prompts and an event in the count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextPeriod>\n/\\ tested = TRUE\n/\\ result = "Naslednji dogodek"\n/\\ expected = "Naslednje obdobje"',
+    states: 4,
+    model:
+      'import { slSI } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nextPeriod = () => {\n  tested = true;\n  result = slSI["Next period"];\n  expected = "Naslednje obdobje";\n};\n\nexport const previousPeriod = () => {\n  tested = true;\n  result = slSI["Previous period"];\n  expected = "Prejšnje obdobje";\n};\n\nexport const oneEvent = () => {\n  tested = true;\n  result = slSI["+ 1 event"];\n  expected = "+ 1 dogodek";\n};\n\nexport const labelMatchesDestination = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/translations/src/locales/sl-SI/calendar.ts b/packages/translations/src/locales/sl-SI/calendar.ts\nindex e8972b7..d88ead6 100644\n--- a/packages/translations/src/locales/sl-SI/calendar.ts\n+++ b/packages/translations/src/locales/sl-SI/calendar.ts\n@@ -11,8 +11,8 @@ export const calendarSlSI: CalendarTranslations = {\n   '+ {{n}} events': '+ {{n}} dogodki',\n   '+ 1 event': '+ 1 dogodek',\n   'No events': 'Ni dogodkov',\n-  'Next period': 'Naslednji dogodek',\n-  'Previous period': 'Prejšnji dogodek',\n+  'Next period': 'Naslednje obdobje',\n+  'Previous period': 'Prejšnje obdobje',\n   to: 'do', // as in 2/1/2020 to 2/2/2020\n   'Full day- and multiple day events': 'Celodnevni in večdnevni dogodki',\n   'Link to {{n}} more events on {{date}}':\n",
+  },
+  {
+    name: "@sifxt/math-utils",
+    bundle: "browser",
+    entry: "index.ts",
+    version: "2.0.2",
+    slug: "sifxt-math-whole-unit-division",
+    file: "math.utils.ts",
+    line: 1119,
+    project: "@sifxt/math-utils",
+    title: "preciseDivide displayed a whole share of 25 as 0.25",
+    summary:
+      '`preciseDivide("100", "4", 0)` returned `"0.25"`. Dividing 100 by four gives `"25"` with zero decimal places.',
+    example:
+      "Four identical items cost 100 units together. Each costs exactly 25, so a whole-unit display needs no rounding. The [preciseDivide API](https://github.com/sifXt/math-utils/blob/75e6a25a8861779cb05760985831bae8a16a0884/math.utils.ts#L1067-L1087) defines the third argument as the number of decimal places to calculate. Asking for two places produced the right price, but asking for zero moved the decimal point two places left.",
+    cause:
+      "The division produced the correct integer digits. The formatter split them with `slice(0, -precision)` and `slice(-precision)`. At zero precision the first slice is empty and the second contains the entire quotient. The patch returns the signed integer digits directly when there is no fractional part to extract.",
+    action: "wholeUnits()",
+    observation: "result",
+    actual: "0.25",
+    expected: "25",
+    invariant: "shareEqualsQuarter",
+    property:
+      "`wholeUnits` and `withCents` divide 100 by four with zero and two decimal places. `shareEqualsQuarter` checks for the same exact string 25 in both cases, since the function strips trailing fractional zeros.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <wholeUnits>\n/\\ tested = TRUE\n/\\ result = "0.25"\n/\\ expected = "25"',
+    states: 3,
+    model:
+      'import { preciseDivide } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const wholeUnits = () => {\n  tested = true;\n  result = preciseDivide("100", "4", 0);\n  expected = "25";\n};\n\nexport const withCents = () => {\n  tested = true;\n  result = preciseDivide("100", "4", 2);\n  expected = "25";\n};\n\nexport const shareEqualsQuarter = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/math.utils.ts b/math.utils.ts\nindex acdfd83..9e99448 100644\n--- a/math.utils.ts\n+++ b/math.utils.ts\n@@ -1114,6 +1114,9 @@ export function preciseDivide(\n \n     const result = dividend / divisor;\n     const resultStr = result.toString();\n+    if (precision === 0) {\n+        return (isNegative ? '-' : '') + resultStr;\n+    }\n     const paddedResult = resultStr.padStart(precision + 1, '0');\n \n     const integerPart = paddedResult.slice(0, -precision) || '0';\n",
+  },
+  {
+    name: "slate",
+    bundle: "browser",
+    entry: "packages/slate/src/index.ts",
+    version: "0.148.0",
+    slug: "slate-after-fixed-label-skipped-answer",
+    file: "packages/slate/src/editor/after.ts",
+    line: 15,
+    project: "Slate",
+    title: "Looking past a non-selectable label skipped the only answer position",
+    summary:
+      "In a document with a non-selectable label followed by an empty paragraph, `Editor.after(editor, [0])` returned `undefined`. The next point was `{ path: [1, 0], offset: 0 }`.",
+    example:
+      'A form editor uses a fixed "Name" label and an empty paragraph for the answer. It asks for the [point after the label](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/docs/api/nodes/editor.md#L85-L91) to place the caret. Slate [skips points inside non-selectable elements](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/docs/api/nodes/editor.md#L201-L205), so the first available point is the start of the answer. [A previous traversal fix](https://github.com/ianstormtaylor/slate/pull/6320) covers crossing such elements from a selectable origin. Here the caller supplies the label\'s own path.',
+    cause:
+      "The distance counter assumes the iterator starts with the origin. When the origin is non-selectable, the iterator already starts at the first later point, so Slate discards that point. The patch counts the first point as step one when it is strictly after the origin.",
+    action: "fixedLabel()",
+    observation: "result",
+    actual: "undefined",
+    expected: "1.0/0",
+    invariant: "reachesAnswer",
+    property:
+      "`fixedLabel` and `editableLabel` query `Editor.after` with the same path and different label selectability. `reachesAnswer` requires both results to identify the empty answer paragraph at offset zero, encoded as `1.0/0`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <fixedLabel>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "1.0/0"',
+    states: 2,
+    model:
+      'import { createEditor, Editor } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (skipLabel: boolean) => {\n  const editor = createEditor();\n  editor.children = [\n    { type: "label", children: [{ text: "Name" }] },\n    { children: [{ text: "" }] }\n  ];\n  editor.isSelectable = node => !skipLabel || node.type !== "label";\n  const point = Editor.after(editor, [0]);\n  tested = true;\n  result = point ? point.path.join(".") + "/" + String(point.offset) : "undefined";\n  expected = "1.0/0";\n};\n\nexport const fixedLabel = () => {\n  check(true);\n};\n\nexport const editableLabel = () => {\n  check(false);\n};\n\nexport const reachesAnswer = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/slate/src/editor/after.ts b/packages/slate/src/editor/after.ts\nindex 85ed641..3cbbdd5 100644\n--- a/packages/slate/src/editor/after.ts\n+++ b/packages/slate/src/editor/after.ts\n@@ -1,4 +1,5 @@\n import { Editor, EditorInterface } from '../interfaces/editor'\n+import { Point } from '../interfaces/point'\n \n export const after: EditorInterface['after'] = (editor, at, options = {}) => {\n   const anchor = Editor.point(editor, at, { edge: 'end' })\n@@ -12,6 +13,11 @@ export const after: EditorInterface['after'] = (editor, at, options = {}) => {\n     ...options,\n     at: range,\n   })) {\n+    // A non-selectable origin is omitted from the iterator.\n+    if (d === 0 && Point.isAfter(p, anchor)) {\n+      d++\n+    }\n+\n     if (d > distance) {\n       break\n     }\n",
+  },
+  {
+    name: "slate",
+    bundle: "browser",
+    entry: "packages/slate/src/index.ts",
+    version: "0.148.0",
+    slug: "slate-unhang-before-link-lost-mention",
+    file: "packages/slate/src/editor/unhang-range.ts",
+    line: 29,
+    project: "Slate",
+    title: "Unhanging a selection within one paragraph dropped a mention",
+    summary:
+      'For a range from the start of "Ask " to the start of the link after a mention, `Range.includes(Editor.unhangRange(editor, range), [0, 1])` returned `false`. The original range included the mention at `[0, 1]`.',
+    example:
+      'A user selects "Ask @Sam" in a paragraph where the next words are a link. The selection ends at the start of the link, inside the same paragraph. [Slate\'s documentation](https://github.com/ianstormtaylor/slate/blob/b976c400dfadf9f8308e853d09262590974813d9/docs/api/nodes/editor.md#L358-L367) says unhanging only adjusts a range if the start block is fully selected. The link and the period after it are still outside this selection. [An earlier fix for excessive adjustment](https://github.com/ianstormtaylor/slate/pull/5193) covered ranges ending at later siblings, but the first text leaf of a link has no previous sibling of its own.',
+    cause:
+      "Slate treated offset zero in the first child of the link as a possible block boundary. Walking backward skipped the empty separator and the void mention, moving the end to the plain text before the mention. The patch returns the original range when the block containing its end also contains its start.",
+    action: "beforeLink()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "mentionsStaySelected",
+    property:
+      "`beforeLink` ends the selection inside the paragraph. `nextParagraph` creates a hanging range by extending it to the next paragraph. Both call `Editor.unhangRange`, then `mentionsStaySelected` requires `Range.includes` to find the mention in the resulting range.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <beforeLink>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { createEditor, Editor, Range } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nconst check = (path: number[]) => {\n  const editor = createEditor();\n  editor.isInline = node => node.type === "link" || node.type === "mention";\n  editor.isVoid = node => node.type === "mention";\n  editor.children = [\n    { children: [\n      { text: "Ask " },\n      { type: "mention", children: [{ text: "" }] },\n      { text: "" },\n      { type: "link", children: [{ text: "about it" }] },\n      { text: "." }\n    ] },\n    { children: [{ text: "Next" }] }\n  ];\n  const range = Editor.unhangRange(editor, {\n    anchor: { path: [0, 0], offset: 0 },\n    focus: { path, offset: 0 }\n  });\n  tested = true;\n  result = String(Range.includes(range, [0, 1]));\n  expected = "true";\n};\n\nexport const beforeLink = () => {\n  check([0, 3, 0]);\n};\n\nexport const nextParagraph = () => {\n  check([1, 0]);\n};\n\nexport const mentionsStaySelected = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/slate/src/editor/unhang-range.ts b/packages/slate/src/editor/unhang-range.ts\nindex 3fe996e..43f692d 100644\n--- a/packages/slate/src/editor/unhang-range.ts\n+++ b/packages/slate/src/editor/unhang-range.ts\n@@ -27,6 +27,10 @@ export const unhangRange: EditorInterface['unhangRange'] = (\n     voids,\n   })\n   const blockPath = endBlock ? endBlock[1] : []\n+  if (endBlock && Path.isAncestor(blockPath, start.path)) {\n+    return range\n+  }\n+\n   const first = Editor.start(editor, start)\n   const before = { anchor: first, focus: end }\n   let skip = true\n",
+  },
+  {
+    name: "@stdlib/string-base-last-code-point",
+    dependencies: ["@stdlib/regexp-utf16-surrogate-pair@0.2.3"],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.1.2",
+    slug: "stdlib-last-code-point-single-letter",
+    file: "lib/main.js",
+    line: 71,
+    project: "@stdlib/string-base-last-code-point",
+    title: "lastCodePoint lost the only letter of a short label",
+    summary: '`lastCodePoint("A", 1)` returned `undefined` instead of `"A"`.',
+    example:
+      'A list of rooms displays the final letter of each label. Both "Room A" and "A" end in A. The [public API](https://github.com/stdlib-js/string-base-last-code-point/blob/ccec91b9ca7790e7b914f2ad8e95876dddd08f6a/README.md#L66-L82) promises the last requested Unicode code points. Its [tests for one-symbol inputs](https://github.com/stdlib-js/string-base-last-code-point/blob/ccec91b9ca7790e7b914f2ad8e95876dddd08f6a/test/test.js#L104-L108) also expect the whole symbol when it occupies two UTF-16 code units.',
+    cause:
+      "The one-code-point path takes the final two UTF-16 code units and returns the pair if they encode one symbol. Otherwise it reads index one, which is past the end of a one-unit label. The patch reads the final index of the actual substring.",
+    action: "shortLabel()",
+    observation: "result",
+    actual: "undefined",
+    expected: "A",
+    invariant: "lastLetterIsA",
+    property:
+      "`shortLabel` and `longLabel` each request the last code point. `lastLetterIsA` checks that both return A after converting the result to a string for observation.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shortLabel>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "A"',
+    states: 2,
+    model:
+      'import lastCodePoint from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shortLabel = () => {\n  tested = true;\n  result = String(lastCodePoint("A", 1));\n  expected = "A";\n};\n\nexport const longLabel = () => {\n  tested = true;\n  result = String(lastCodePoint("Room A", 1));\n  expected = "A";\n};\n\nexport const lastLetterIsA = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 53e7cc1..666724d 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -68,7 +68,7 @@ function last( str, n ) {\n \t\tif ( RE_UTF16_SURROGATE_PAIR.test( str ) ) {\n \t\t\treturn str;\n \t\t}\n-\t\treturn str[1];\n+\t\treturn str[ str.length-1 ];\n \t}\n \n \t// Process the string backwards one Unicode code unit at a time and count UTF-16 surrogate pairs as a single Unicode code point...\n",
+  },
+  {
+    name: "@stdlib/string-num2words",
+    dependencies: [
+      "@stdlib/assert-has-own-property@0.2.3",
+      "@stdlib/assert-is-integer@0.2.3",
+      "@stdlib/assert-is-number@0.2.3",
+      "@stdlib/assert-is-plain-object@0.2.3",
+      "@stdlib/math-base-assert-is-finite@0.2.3",
+      "@stdlib/math-base-special-floor@0.2.4",
+      "@stdlib/string-base-ends-with@0.2.3",
+      "@stdlib/string-format@0.2.3",
+      "@stdlib/utils-index-of@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.3",
+    slug: "stdlib-num2words-negative-fraction",
+    file: "lib/main.js",
+    line: 93,
+    project: "@stdlib/string-num2words",
+    title: "num2words read a negative fraction as undefined",
+    summary:
+      '`num2words(-0.53)` returned `"undefined point five three"`. The expected wording was `"minus zero point five three"`.',
+    example:
+      'A temperature display reads out a drop below zero. The [number conversion examples](https://github.com/stdlib-js/string-num2words/blob/c957f120117f7534c6bb87e3f70e5ba7ddad15f6/README.md#L73-L104) give exactly `"zero point five three"` for 0.53 in English. The [English number formatter](https://github.com/stdlib-js/string-num2words/blob/c957f120117f7534c6bb87e3f70e5ba7ddad15f6/lib/int2words_en.js#L60-L81) marks negative readings with `"minus "`. Changing 0.53 to −0.53 replaced the zero with `undefined` and lost the sign.',
+    cause:
+      'The decimal path splits the string at the point. The integer part `"-0"` fails the numeric less-than-zero check, then names a missing entry in the digit table. The patch preserves the minus prefix and uses the ordinary zero entry for that part in both supported languages.',
+    action: "belowZero()",
+    observation: "result",
+    actual: "undefined point five three",
+    expected: "minus zero point five three",
+    invariant: "readingMatchesSign",
+    property:
+      "`belowZero` and `aboveZero` convert the same magnitude in English. `readingMatchesSign` requires the documented wording with a minus prefix only for the negative reading.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <belowZero>\n/\\ tested = TRUE\n/\\ result = "undefined point five three"\n/\\ expected = "minus zero point five three"',
+    states: 3,
+    model:
+      'import num2words from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const belowZero = () => {\n  tested = true;\n  result = num2words(-0.53);\n  expected = "minus zero point five three";\n};\n\nexport const aboveZero = () => {\n  tested = true;\n  result = num2words(0.53);\n  expected = "zero point five three";\n};\n\nexport const readingMatchesSign = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/main.js b/lib/main.js\nindex 1deb5cf..842d5b4 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -58,6 +58,7 @@ var decimals = require( './decimals.js' );\n * // returns 'one hundred thousand three hundred eighty-one'\n */\n function num2words( num, options ) {\n+\tvar prefix;\n \tvar parts;\n \tvar opts;\n \tvar err;\n@@ -91,12 +92,17 @@ function num2words( num, options ) {\n \t\t}\n \t}\n \tparts = num.toString().split( '.' );\n+\tprefix = '';\n+\tif ( parts[ 0 ] === '-0' ) {\n+\t\tprefix = 'minus ';\n+\t\tparts[ 0 ] = '0';\n+\t}\n \tswitch ( opts.lang ) {\n \tcase 'de':\n-\t\treturn int2wordsDE( parts[ 0 ], '' ) + ' Komma ' + decimals( parts[ 1 ], int2wordsDE );\n+\t\treturn prefix + int2wordsDE( parts[ 0 ], '' ) + ' Komma ' + decimals( parts[ 1 ], int2wordsDE );\n \tcase 'en':\n \tdefault:\n-\t\treturn int2wordsEN( parts[ 0 ], '' ) + ' point ' + decimals( parts[ 1 ], int2wordsEN );\n+\t\treturn prefix + int2wordsEN( parts[ 0 ], '' ) + ' point ' + decimals( parts[ 1 ], int2wordsEN );\n \t}\n }\n \n",
+  },
+  {
+    name: "@thi.ng/adjacency",
+    dependencies: ["@thi.ng/bitfield@2.4.47"],
+    bundle: "browser",
+    entry: "packages/adjacency/src/binary.ts",
+    version: "3.0.95",
+    slug: "thi-ng-adjacency-bitmatrix-missing-loop",
+    file: "packages/adjacency/src/binary.ts",
+    line: 28,
+    project: "@thi.ng/adjacency",
+    title: "AdjacencyBitMatrix.edges omitted undirected self-loops",
+    summary:
+      "`[...defAdjBitMatrix(2, [[0, 1], [1, 1]], true).edges()]` returned `[[0, 1]]`. The graph contained two edges, including `[1, 1]`.",
+    example:
+      "A bike rental service records pairs of stations that have exchanged bikes. A round trip starting and ending at station 1 adds the edge `[1, 1]`. The [graph interface](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/api.ts#L13-L28) promises to emit every undirected edge once. The [bit matrix](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/binary.ts#L53-L60) accepts the round trip, `hasEdge(1, 1)` is true and `numEdges()` is 2. Exporting the edges drops that trip.",
+    cause:
+      "An undirected connection appears in two rows when the stations differ. The iterator keeps only neighbors with a larger ID to avoid duplicates. A loop occupies one diagonal cell and fails that test. Allowing equality includes the diagonal once while still skipping reverse copies.",
+    action: "roundTrip()",
+    observation: "result",
+    actual: "0-1",
+    expected: "0-1,1-1",
+    invariant: "eachConnectionOnce",
+    property:
+      "`roundTrip` and `oneWay` enumerate the same connections in undirected and directed bit matrices. `eachConnectionOnce` checks that the sorted list includes the route between stations and the loop exactly once each.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundTrip>\n/\\ tested = TRUE\n/\\ result = "0-1"\n/\\ expected = "0-1,1-1"',
+    states: 2,
+    model:
+      'import { defAdjBitMatrix } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundTrip = () => {\n  tested = true;\n  const graph = defAdjBitMatrix(2, [[0, 1], [1, 1]], true);\n  result = [...graph.edges()].map(e => e.join("-")).sort().join(",");\n  expected = "0-1,1-1";\n};\n\nexport const oneWay = () => {\n  tested = true;\n  const graph = defAdjBitMatrix(2, [[0, 1], [1, 1]], false);\n  result = [...graph.edges()].map(e => e.join("-")).sort().join(",");\n  expected = "0-1,1-1";\n};\n\nexport const eachConnectionOnce = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/adjacency/src/binary.ts b/packages/adjacency/src/binary.ts\nindex d552907..d9af5fd 100644\n--- a/packages/adjacency/src/binary.ts\n+++ b/packages/adjacency/src/binary.ts\n@@ -25,7 +25,7 @@ export class AdjacencyBitMatrix implements IGraph<number> {\n \t\tconst directed = !this.undirected;\n \t\tfor (let i = this.mat.m; i-- > 0; ) {\n \t\t\tfor (const n of this.neighbors(i)) {\n-\t\t\t\tif (directed || n > i) {\n+\t\t\t\tif (directed || n >= i) {\n \t\t\t\t\tyield <Edge>[i, n];\n \t\t\t\t}\n \t\t\t}\n",
+  },
+  {
+    name: "@thi.ng/adjacency",
+    dependencies: [
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/bitfield@2.4.47",
+      "@thi.ng/dcons@3.2.205",
+      "@thi.ng/disjoint-set@1.1.55",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/sparse@1.1.52",
+    ],
+    bundle: "browser",
+    entry: "packages/adjacency/src/index.ts",
+    version: "3.0.95",
+    slug: "thi-ng-bfs-free-transfer-lost-origin",
+    file: "packages/adjacency/src/bfs.ts",
+    line: 64,
+    project: "@thi.ng/adjacency",
+    title: "bfs dropped the origin when the first leg cost zero",
+    summary:
+      "For `g = defAdjList([[0, 1], [1, 2]])`, `[...bfs(g, 0, 2, from => from === 0 ? 0 : 2)]` returned `[1, 2]`. The only path from 0 to 2 is `[0, 1, 2]`.",
+    example:
+      "A free shuttle takes a passenger from the terminal to a train station. The train costs two dollars. The [bfs documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/bfs.ts#L72-L96) promises a path from source to destination with an optional [numeric cost function](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/api.ts#L77-L79). Charging a dollar for the shuttle shows both legs. Making it free removes the shuttle from the itinerary even though the passenger must still take it.",
+    cause:
+      "Path reconstruction followed predecessors only while the distance was positive. A free first leg left the station at distance zero, so reconstruction stopped there. The patch saves the actual source ID and follows stored predecessors to that ID. It keeps traversal within the predecessor array.",
+    action: "freeShuttle()",
+    observation: "result",
+    actual: "1,2",
+    expected: "0,1,2",
+    invariant: "itineraryIncludesOrigin",
+    property:
+      "`freeShuttle` and `paidShuttle` vary the cost of the first edge on a three-stop line. `itineraryIncludesOrigin` requires both results to visit 0, 1 and 2 in order.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <freeShuttle>\n/\\ tested = TRUE\n/\\ result = "1,2"\n/\\ expected = "0,1,2"',
+    states: 2,
+    model:
+      'import { bfs, defAdjList } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const freeShuttle = () => {\n  tested = true;\n  const g = defAdjList([[0, 1], [1, 2]]);\n  result = [...bfs(g, 0, 2, from => from === 0 ? 0 : 2)].join(",");\n  expected = "0,1,2";\n};\n\nexport const paidShuttle = () => {\n  tested = true;\n  const g = defAdjList([[0, 1], [1, 2]]);\n  result = [...bfs(g, 0, 2, from => from === 0 ? 1 : 2)].join(",");\n  expected = "0,1,2";\n};\n\nexport const itineraryIncludesOrigin = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/adjacency/src/bfs.ts b/packages/adjacency/src/bfs.ts\nindex 8162a7e..3d40aae 100644\n--- a/packages/adjacency/src/bfs.ts\n+++ b/packages/adjacency/src/bfs.ts\n@@ -19,12 +19,14 @@ import type { CostFn, IGraph } from "./api.js";\n  */\n export class BFS {\n \tgraph: IGraph;\n+\tprotected src: number;\n \tmarked: BitField;\n \tedges: Uint32Array;\n \tdist: Float32Array;\n \n \tconstructor(graph: IGraph, src: number, cost: CostFn = () => 1) {\n \t\tthis.graph = graph;\n+\t\tthis.src = src;\n \t\tconst numV = graph.numVertices();\n \t\tthis.edges = new Uint32Array(numV);\n \t\tthis.dist = new Float32Array(numV);\n@@ -59,9 +61,9 @@ export class BFS {\n \n \tpathTo(id: number): Maybe<Iterable<number>> {\n \t\tif (!this.marked.at(id)) return;\n-\t\tconst { dist, edges } = this;\n+\t\tconst { src, edges } = this;\n \t\tconst path = new DCons<number>();\n-\t\tfor (; dist[id] > 0; id = edges[id]) {\n+\t\tfor (; id !== src && id < edges.length; id = edges[id]) {\n \t\t\tpath.prepend(id);\n \t\t}\n \t\tpath.prepend(id);\n',
+  },
+  {
+    name: "@thi.ng/adjacency",
+    dependencies: [
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/bitfield@2.4.47",
+      "@thi.ng/dcons@3.2.205",
+      "@thi.ng/disjoint-set@1.1.55",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/sparse@1.1.52",
+    ],
+    bundle: "browser",
+    entry: "packages/adjacency/src/index.ts",
+    version: "3.0.95",
+    slug: "thi-ng-floyd-warshall-unreachable-distance",
+    file: "packages/adjacency/src/floyd-warshall.ts",
+    line: 79,
+    project: "@thi.ng/adjacency",
+    title: "FloydWarshall.distance returned Infinity for an unreachable destination",
+    summary:
+      "`floydWarshall(defAdjList([[0, 1], [1, 2]])).distance(2, 0)` returned `Infinity`. The documented result for a missing route is `undefined`.",
+    example:
+      "A shuttle runs from stop 0 to 1 and then to 2. There is no return service. The [distance method](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/floyd-warshall.ts#L69-L79) promises `undefined` when no path connects the stops. A timetable that checks for `undefined` before offering a return trip would offer a route that does not exist. The outbound trip correctly takes two hops.",
+    cause:
+      "The constructor fills the distance table with infinity and the next hop table with -1. The distance lookup returned the raw table value for every pair. The patch checks the same missing hop marker as `path` and returns `undefined` for those pairs.",
+    action: "returnTrip()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "undefined",
+    invariant: "distanceMatchesRoute",
+    property:
+      '`returnTrip` and `outboundTrip` call `distance` on the same one-way service. `distanceMatchesRoute` compares the stringified answer with `"undefined"` for the return and `"2"` for the outbound trip.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <returnTrip>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "undefined"',
+    states: 3,
+    model:
+      'import { floydWarshall, defAdjList } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const returnTrip = () => {\n  tested = true;\n  const routes = floydWarshall(defAdjList([[0, 1], [1, 2]]));\n  result = String(routes.distance(2, 0));\n  expected = "undefined";\n};\n\nexport const outboundTrip = () => {\n  tested = true;\n  const routes = floydWarshall(defAdjList([[0, 1], [1, 2]]));\n  result = String(routes.distance(0, 2));\n  expected = "2";\n};\n\nexport const distanceMatchesRoute = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/adjacency/src/floyd-warshall.ts b/packages/adjacency/src/floyd-warshall.ts\nindex 7476b10..5db6c9c 100644\n--- a/packages/adjacency/src/floyd-warshall.ts\n+++ b/packages/adjacency/src/floyd-warshall.ts\n@@ -76,7 +76,8 @@ export class FloydWarshall {\n \t */\n \tdistance(a: number, b: number): Maybe<number> {\n \t\tthis.ensurePair(a, b);\n-\t\treturn this.dist[a * this.numV + b];\n+\t\tconst idx = a * this.numV + b;\n+\t\treturn this.next[idx] === -1 ? undefined : this.dist[idx];\n \t}\n \n \t/**\n",
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    entry: "packages/math/src/libc.ts",
+    version: "5.15.18",
+    slug: "thi-ng-math-copysign-lost-offset",
+    file: "packages/math/src/libc.ts",
+    line: 10,
+    project: "@thi.ng/math",
+    title: "copysign erased the magnitude when the sign came from zero",
+    summary: "`copysign(6, 0)` returned `0` instead of `6`, losing the requested magnitude.",
+    example:
+      "A drawing tool uses the vertical component of a stroke to choose the sign of a six-pixel label offset. For a horizontal stroke, that component is positive zero. The [copysign documentation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/libc.ts#L4-L10) promises the magnitude of the first argument and the sign of the second. The [package describes the libc math functions](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/README.md#L47-L55). The offset should still measure six pixels when the stroke is level.",
+    cause:
+      "`Math.sign(0)` is zero. Multiplying by that value drops the entire offset. The patch uses a multiplier of one for positive zero and minus one for negative zero, retaining the existing sign calculation for other inputs.",
+    action: "levelStroke()",
+    observation: "result",
+    actual: "0",
+    expected: "6",
+    invariant: "labelKeepsOffset",
+    property:
+      "`levelStroke` and `descendingStroke` copy the sign from two vertical displacements. `labelKeepsOffset` requires signed offsets of 6 and -6 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <levelStroke>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "6"',
+    states: 3,
+    model:
+      'import { copysign } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const levelStroke = () => {\n  tested = true;\n  result = String(copysign(6, 0));\n  expected = "6";\n};\n\nexport const descendingStroke = () => {\n  tested = true;\n  result = String(copysign(6, -3));\n  expected = "-6";\n};\n\nexport const labelKeepsOffset = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/math/src/libc.ts b/packages/math/src/libc.ts\nindex 27843b3..7b938b4 100644\n--- a/packages/math/src/libc.ts\n+++ b/packages/math/src/libc.ts\n@@ -7,7 +7,8 @@ import type { FnN, FnN2, FnN3, FnU2 } from "@thi.ng/api";\n  * @param x -\n  * @param y -\n  */\n-export const copysign: FnN2 = (x, y) => Math.sign(y) * Math.abs(x);\n+export const copysign: FnN2 = (x, y) =>\n+\t(y === 0 ? (Object.is(y, -0) ? -1 : 1) : Math.sign(y)) * Math.abs(x);\n \n /**\n  * Returns `2^x`.\n',
+  },
+  {
+    name: "@thi.ng/math",
+    bundle: "browser",
+    entry: "packages/math/src/crossing.ts",
+    version: "5.15.18",
+    slug: "thi-ng-math-rising-segments-flat",
+    file: "packages/math/src/crossing.ts",
+    line: 67,
+    project: "@thi.ng/math",
+    title: "classifyCrossing called two rising segments flat",
+    summary:
+      '`classifyCrossing(0, 0.375, -0.125, 0.25, 0.25)` returned `"flat"`. Both segments rise by 0.375, beyond the 0.25 tolerance. Swapping their order returned `"equal"`.',
+    example:
+      "A drawing tool compares two parallel strokes to a quarter of a pixel. Their heights differ by only 0.125 pixels at both ends. The [classifier](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/crossing.ts#L44-L65) uses the supplied tolerance to decide equality and flatness. The [Crossing type](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/math/src/api.ts#L29-L37) reserves `flat` for all heights being the same. Each stroke rises more than the tolerance, so the pair meets the equality test but fails the flatness test.",
+    cause:
+      "After comparing corresponding endpoints, the classifier tests just the start of A against the end of B. That diagonal spans 0.25 pixels here, while the opposite one spans 0.5. The patch checks the full range of the four heights against the tolerance before returning `flat`.",
+    action: "upperFirst()",
+    observation: "result",
+    actual: "flat",
+    expected: "equal",
+    invariant: "risingPairIsEqual",
+    property:
+      "`upperFirst` and `lowerFirst` present the same two strokes in opposite orders. `risingPairIsEqual` requires `equal` in both orders.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <upperFirst>\n/\\ tested = TRUE\n/\\ result = "flat"\n/\\ expected = "equal"',
+    states: 2,
+    model:
+      'import { classifyCrossing } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const upperFirst = () => {\n  tested = true;\n  result = String(classifyCrossing(0, 0.375, -0.125, 0.25, 0.25));\n  expected = "equal";\n};\n\nexport const lowerFirst = () => {\n  tested = true;\n  result = String(classifyCrossing(-0.125, 0.25, 0, 0.375, 0.25));\n  expected = "equal";\n};\n\nexport const risingPairIsEqual = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/math/src/crossing.ts b/packages/math/src/crossing.ts\nindex 0cf32dd..39575df 100644\n--- a/packages/math/src/crossing.ts\n+++ b/packages/math/src/crossing.ts\n@@ -64,7 +64,7 @@ export const classifyCrossing = (\n \teps = EPS\n ): Crossing =>\n \teqDelta(a1, b1, eps) && eqDelta(a2, b2, eps)\n-\t\t? eqDelta(a1, b2, eps)\n+\t\t? Math.max(a1, a2, b1, b2) - Math.min(a1, a2, b1, b2) <= eps\n \t\t\t? "flat"\n \t\t\t: "equal"\n \t\t: isCrossOver(a1, a2, b1, b2)\n',
+  },
+  {
+    name: "@thi.ng/pixel-analysis",
+    dependencies: [
+      "@thi.ng/color@5.8.36",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/metrics@0.2.41",
+      "@thi.ng/pixel-dominant-colors@2.0.53",
+      "@thi.ng/pixel@7.7.1",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+      "@thi.ng/arrays@2.14.28",
+    ],
+    bundle: "browser",
+    version: "2.0.51",
+    slug: "thi-ng-pixel-analysis-default-areas",
+    file: "packages/pixel-analysis/src/analyze-colors.ts",
+    line: 87,
+    project: "@thi.ng/pixel-analysis",
+    title: "Default color areas added up to more than one",
+    summary:
+      "`deriveColorResults([[1, 0, 0], [0, 1, 0]]).areas` returned `[1, 1]` instead of `[0.5, 0.5]`.",
+    example:
+      "A red and green palette with equal shares should give each color half the total area. The [result type](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel-analysis/src/api.ts#L79-L82) promises normalized areas, and the [weighted metric](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/metrics/src/metrics.ts#L34-L45) requires weights that sum to one. Giving each color a full share also doubles the [area-weighted average saturation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel-analysis/README.md#L45-L47).",
+    cause:
+      "The optional areas argument defaults to an array of ones. The function returns those values directly and uses them as weights. The patch divides one equally among the colors when the caller omits the areas.",
+    action: "defaultAreas()",
+    observation: "result",
+    actual: "1,1",
+    expected: "0.5,0.5",
+    invariant: "paletteShares",
+    property:
+      "`defaultAreas` omits the weights and `explicitAreas` supplies a quarter and three quarters. `paletteShares` checks the returned proportions for both palettes.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <defaultAreas>\n/\\ tested = TRUE\n/\\ result = "1,1"\n/\\ expected = "0.5,0.5"',
+    states: 3,
+    model:
+      'import { deriveColorResults } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const defaultAreas = () => {\n  tested = true;\n  result = deriveColorResults([[1, 0, 0], [0, 1, 0]]).areas.join(",");\n  expected = "0.5,0.5";\n};\n\nexport const explicitAreas = () => {\n  tested = true;\n  result = deriveColorResults([[1, 0, 0], [0, 1, 0]], [0.25, 0.75]).areas.join(",");\n  expected = "0.25,0.75";\n};\n\nexport const paletteShares = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/pixel-analysis/src/analyze-colors.ts b/packages/pixel-analysis/src/analyze-colors.ts\nindex 7f694b4..500dacb 100644\n--- a/packages/pixel-analysis/src/analyze-colors.ts\n+++ b/packages/pixel-analysis/src/analyze-colors.ts\n@@ -28,7 +28,6 @@ import { max } from "@thi.ng/transducers/max";\n import { permutations } from "@thi.ng/transducers/permutations";\n import { transduce } from "@thi.ng/transducers/transduce";\n import { roundN } from "@thi.ng/vectors/roundn";\n-import { ones } from "@thi.ng/vectors/setn";\n import type {\n \tAggregatedColorAnalysisResult,\n \tBaseColorAnalysisResult,\n@@ -84,7 +83,7 @@ export const analyzeColors = (\n  */\n export const deriveColorResults = (\n \tcolors: number[][],\n-\tareas = <number[]>ones(colors.length),\n+\tareas = Array<number>(colors.length).fill(1 / colors.length),\n \tminSat?: number,\n \ttempCoeffs?: typeof DEFAULT_TEMPERATURE_COEFFS\n ): BaseColorAnalysisResult => {\n',
+  },
+  {
+    name: "@thi.ng/pixel-analysis",
+    dependencies: [
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/compare@2.5.17",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/metrics@0.2.41",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "2.0.51",
+    slug: "thi-ng-pixel-analysis-rare-hue",
+    file: "packages/pixel-analysis/src/hues.ts",
+    line: 238,
+    project: "@thi.ng/pixel-analysis",
+    title: "The mean hue ignored a small color accent",
+    summary:
+      "With 25 red, 25 cyan and one violet HSV pixel, `temperature(colors).meanHue` returned `0.25` instead of `0.75`.",
+    example:
+      "A small palette contains equal amounts of red and cyan, plus a violet accent. The [algorithm](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel-analysis/src/hues.ts#L202-L211) computes a circular mean using the [histogram weights](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel-analysis/src/api.ts#L155-L164). Red and cyan are opposite on the hue circle, so their contributions cancel. The violet pixel at 270 degrees determines the mean. The reported angle is 90 degrees, reversing the temperature sign.",
+    cause:
+      "The function scales each bin frequency by 50 to build a list of angles. Frequencies below 2% receive no entries. The patch sums the sine and cosine of each bin angle with its actual weight, then recovers the direction of the sum.",
+    action: "smallAccent()",
+    observation: "result",
+    actual: "0.25",
+    expected: "0.75",
+    invariant: "meanFollowsAccent",
+    property:
+      "`smallAccent` uses one violet pixel out of 51. `largerShare` uses one out of 49. In both palettes `meanFollowsAccent` requires the mean hue to equal the violet hue.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <smallAccent>\n/\\ tested = TRUE\n/\\ result = "0.25"\n/\\ expected = "0.75"',
+    states: 2,
+    model:
+      'import { temperature } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const smallAccent = () => {\n  const colors = [...Array(25).fill([0, 1, 1]), ...Array(25).fill([0.5, 1, 1]), [0.75, 1, 1]];\n  tested = true;\n  result = String(temperature(colors).meanHue);\n  expected = "0.75";\n};\n\nexport const largerShare = () => {\n  const colors = [...Array(24).fill([0, 1, 1]), ...Array(24).fill([0.5, 1, 1]), [0.75, 1, 1]];\n  tested = true;\n  result = String(temperature(colors).meanHue);\n  expected = "0.75";\n};\n\nexport const meanFollowsAccent = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/pixel-analysis/src/hues.ts b/packages/pixel-analysis/src/hues.ts\nindex e24277a..f259e5b 100644\n--- a/packages/pixel-analysis/src/hues.ts\n+++ b/packages/pixel-analysis/src/hues.ts\n@@ -1,16 +1,16 @@\n // SPDX-License-Identifier: Apache-2.0\n import { ensureArray } from "@thi.ng/arrays/ensure-array";\n import { compareByKey } from "@thi.ng/compare";\n+import { atan2Abs } from "@thi.ng/math/angle";\n import { TAU } from "@thi.ng/math/api";\n import { roundTo } from "@thi.ng/math/prec";\n import { smoothStep } from "@thi.ng/math/step";\n import { circularRange } from "@thi.ng/metrics/metrics";\n-import { normFrequenciesAuto, repeat, transduce } from "@thi.ng/transducers";\n+import { normFrequenciesAuto, transduce } from "@thi.ng/transducers";\n import { map } from "@thi.ng/transducers/map";\n import { mapcat } from "@thi.ng/transducers/mapcat";\n import { mean } from "@thi.ng/transducers/mean";\n import type { ReadonlyVec } from "@thi.ng/vectors";\n-import { circularMean } from "@thi.ng/vectors/circular";\n import type { TemperatureResult } from "./api.js";\n \n /**\n@@ -233,16 +233,17 @@ export const temperature = (\n \t\t\tfiltered\n \t\t),\n \t].sort(compareByKey(0));\n-\tconst angles = [\n-\t\t...mapcat(([hue, num]) => {\n-\t\t\tnum *= 50;\n-\t\t\treturn num >= 1 ? repeat(hue * TAU, num) : null;\n-\t\t}, hues),\n-\t];\n-\tif (!angles.length) {\n+\tif (!hues.length) {\n \t\treturn { hues, meanHue: 0, temp: 0, areaTemp: 0, area: 0 };\n \t}\n-\tconst meanHue = circularMean(angles) / TAU;\n+\tlet x = 0;\n+\tlet y = 0;\n+\tfor (const [hue, weight] of hues) {\n+\t\tconst angle = hue * TAU;\n+\t\tx += weight * Math.cos(angle);\n+\t\ty += weight * Math.sin(angle);\n+\t}\n+\tconst meanHue = atan2Abs(y, x) / TAU;\n \tconst temp = hueTemperature(meanHue, coeffs);\n \tconst areaTemp = temp * area;\n \treturn { hues, meanHue, temp, areaTemp, area };\n',
+  },
+  {
+    name: "@thi.ng/pixel-dither",
+    dependencies: ["@thi.ng/checks@3.11.3", "@thi.ng/math@5.15.18", "@thi.ng/pixel@7.7.1"],
+    bundle: "browser",
+    version: "1.1.209",
+    slug: "thi-ng-pixel-dither-opaque-alpha",
+    file: "packages/pixel-dither/src/ordered.ts",
+    line: 112,
+    project: "@thi.ng/pixel-dither",
+    title: "Posterization turned opaque pixels transparent",
+    summary:
+      "`orderedDither(img, 1, 2)` changed an ARGB1555 row from `[32767, 65535]` to `[32767, 32767]`. The opaque white pixel became transparent. The other pixel was already transparent.",
+    example:
+      "A sprite has one transparent white pixel and one opaque white pixel. [ARGB1555](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel/src/format/argb1555.ts#L5-L15) already stores exactly two alpha levels. The [posterization API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/pixel-dither/src/ordered.ts#L74-L96) allows requesting that full level count, independently of the RGB channels. Only one alpha level survives even when both were present.",
+    cause:
+      "The quantizer subtracts half a step at the first Bayer position. With two source and two target levels, the opaque bit becomes 0.5 and truncates to zero. The patch leaves channels at their original depth untouched when all their levels are requested.",
+    action: "twoLevels()",
+    observation: "result",
+    actual: "32767,32767",
+    expected: "32767,65535",
+    invariant: "keepsBothLevels",
+    property:
+      "`twoLevels` requests two levels on all channels. `skipAlpha` requests them on RGB only. `keepsBothLevels` requires the two endpoint pixels to retain their distinct alpha values in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoLevels>\n/\\ tested = TRUE\n/\\ result = "32767,32767"\n/\\ expected = "32767,65535"',
+    states: 2,
+    model:
+      'import { orderedDither } from "./module.js";\nimport { intBuffer } from "@thi.ng/pixel/int";\nimport { ARGB1555 } from "@thi.ng/pixel/format/argb1555";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoLevels = () => {\n  const img = intBuffer(2, 1, ARGB1555, new Uint16Array([32767, 65535]));\n  orderedDither(img, 1, 2);\n  tested = true;\n  result = img.data.join(",");\n  expected = "32767,65535";\n};\n\nexport const skipAlpha = () => {\n  const img = intBuffer(2, 1, ARGB1555, new Uint16Array([32767, 65535]));\n  orderedDither(img, 1, [0, 2, 2, 2]);\n  tested = true;\n  result = img.data.join(",");\n  expected = "32767,65535";\n};\n\nexport const keepsBothLevels = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/pixel-dither/src/ordered.ts b/packages/pixel-dither/src/ordered.ts\nindex ed1ff5a..8bda589 100644\n--- a/packages/pixel-dither/src/ordered.ts\n+++ b/packages/pixel-dither/src/ordered.ts\n@@ -110,6 +110,7 @@ export const orderedDither = (\n \t\t\tconst num = ch.num;\n \t\t\tconst cs = steps[j];\n \t\t\tcs > 0 &&\n+\t\t\t\tcs !== num &&\n \t\t\t\t(col = ch.setInt(\n \t\t\t\t\tcol,\n \t\t\t\t\t__orderedDither1(mat, cs, num, num, x, y, ch.int(col))\n",
+  },
+  {
+    name: "@thi.ng/rasterize",
+    dependencies: ["@thi.ng/checks@3.11.3", "@thi.ng/pixel@7.7.1"],
+    bundle: "browser",
+    version: "1.0.203",
+    slug: "thi-ng-rasterize-notch-intersections",
+    file: "packages/rasterize/src/poly.ts",
+    line: 65,
+    project: "@thi.ng/rasterize",
+    title: "Polygon fill shaded a notch twice",
+    summary:
+      "`fillPoly(img, [[0,0],[1,0],[2,2],[3,0],[4,0],[4,3],[0,3]], increment)` produced `[1,1,2,1,1]` on row 2 of a blank 5 by 4 grid. Every value should be 1.",
+    example:
+      "A coverage shader adds one to every pixel in a [filled polygon](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/rasterize/src/poly.ts#L6-L18). At the tip of a V-shaped notch two horizontal runs share an endpoint. The pixel at (2, 2) receives two increments in one draw, although the [shader contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/rasterize/README.md#L88-L95) limits each pixel to one visit per call.",
+    cause:
+      "Sorted scanline intersections form pairs, and the fill loop includes both endpoints of every pair. When two intersections coincide the next run starts on the preceding run's last pixel. The patch advances the next available column after each run and resets it for each row.",
+    action: "notched()",
+    observation: "result",
+    actual: "1,1,2,1,1",
+    expected: "1,1,1,1,1",
+    invariant: "oneVisit",
+    property:
+      "`notched` fills a polygon with an indentation and `rectangle` fills its bounding rectangle. `oneVisit` requires an incrementing shader to leave a row of five ones in both grids.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <notched>\n/\\ tested = TRUE\n/\\ result = "1,1,2,1,1"\n/\\ expected = "1,1,1,1,1"',
+    states: 2,
+    model:
+      'import { fillPoly } from "./module.js";\nimport { intBuffer } from "@thi.ng/pixel/int";\nimport { GRAY8 } from "@thi.ng/pixel/format/gray8";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const notched = () => {\n  const img = intBuffer(5, 4, GRAY8);\n  fillPoly(img, [[0,0],[1,0],[2,2],[3,0],[4,0],[4,3],[0,3]], (g, x, y) => g.getAtUnsafe(x, y) + 1);\n  tested = true;\n  result = img.data.slice(10, 15).join(",");\n  expected = "1,1,1,1,1";\n};\n\nexport const rectangle = () => {\n  const img = intBuffer(5, 4, GRAY8);\n  fillPoly(img, [[0,0],[4,0],[4,3],[0,3]], (g, x, y) => g.getAtUnsafe(x, y) + 1);\n  tested = true;\n  result = img.data.slice(10, 15).join(",");\n  expected = "1,1,1,1,1";\n};\n\nexport const oneVisit = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/rasterize/src/poly.ts b/packages/rasterize/src/poly.ts\nindex 97ea2f4..b335e35 100644\n--- a/packages/rasterize/src/poly.ts\n+++ b/packages/rasterize/src/poly.ts\n@@ -57,13 +57,15 @@ export const fillPoly = <T extends any[] | TypedArray, P>(\n \t\t\t}\n \t\t}\n \t\tisec.sort((a, b) => a - b);\n+\t\tlet nextX = minX;\n \t\tfor (i = 0; i < k; i += 2) {\n \t\t\tlet x1 = isec[i];\n \t\t\tif (x1 > maxX) break;\n \t\t\tlet x2 = isec[i + 1];\n \t\t\tif (x2 > minX) {\n-\t\t\t\tx1 < minX && (x1 = minX);\n+\t\t\t\tx1 < nextX && (x1 = nextX);\n \t\t\t\tx2 > maxX && (x2 = maxX);\n+\t\t\t\tnextX = x2 + 1;\n \t\t\t\tfor (let x = x1; x <= x2; x++) {\n \t\t\t\t\tgrid.setAtUnsafe(x, y, shader(grid, x, y));\n \t\t\t\t}\n",
+  },
+  {
+    name: "@thi.ng/adjacency",
+    dependencies: ["@thi.ng/errors@2.6.19", "@thi.ng/sparse@1.1.52"],
+    bundle: "browser",
+    entry: "packages/adjacency/src/sparse.ts",
+    version: "3.0.95",
+    slug: "thi-ng-undirected-degree-matrix-counted-edges-twice",
+    file: "packages/adjacency/src/sparse.ts",
+    line: 102,
+    project: "@thi.ng/adjacency",
+    title: "degreeMat counted each undirected edge twice in inout mode",
+    summary:
+      '`defAdjMatrix(3, [[0, 1], [1, 2]], true).degreeMat("inout").at(1, 1)` returned `4`. Only two edges touch vertex 1 and `degree(1, "inout")` returned `2`.',
+    example:
+      "Three towns lie on a road with two stretches that allow travel in both directions. The middle town touches two stretches. The [degree matrix](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/sparse.ts#L89-L102) should give the number of edges attached to each town on its diagonal. The [graph interface](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/adjacency/src/api.ts#L51-L60) says the direction option has no effect for undirected graphs. Here the default gives 2 at the middle town and asking for both directions gives 4.",
+    cause:
+      "The matrix stores each undirected connection in two symmetric cells. The `inout` branch added the row and column counts, counting both cells for the same connection. The patch uses the row count for all undirected degree matrices, as the individual degree lookup does.",
+    action: "bothDirections()",
+    observation: "result",
+    actual: "4",
+    expected: "2",
+    invariant: "twoRoadsMeet",
+    property:
+      "`bothDirections` and `defaultDegree` query the middle diagonal entry with an explicit `inout` option and the default option. `twoRoadsMeet` requires 2 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <bothDirections>\n/\\ tested = TRUE\n/\\ result = "4"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { defAdjMatrix } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const bothDirections = () => {\n  tested = true;\n  const g = defAdjMatrix(3, [[0, 1], [1, 2]], true);\n  result = String(g.degreeMat("inout").at(1, 1));\n  expected = "2";\n};\n\nexport const defaultDegree = () => {\n  tested = true;\n  const g = defAdjMatrix(3, [[0, 1], [1, 2]], true);\n  result = String(g.degreeMat().at(1, 1));\n  expected = "2";\n};\n\nexport const twoRoadsMeet = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/adjacency/src/sparse.ts b/packages/adjacency/src/sparse.ts\nindex efb0e40..0d05b1b 100644\n--- a/packages/adjacency/src/sparse.ts\n+++ b/packages/adjacency/src/sparse.ts\n@@ -99,7 +99,7 @@ export class AdjacencyMatrix extends CSR implements IGraph<number> {\n \t */\n \tdegreeMat(deg: DegreeType = "out") {\n \t\tconst res = CSR.empty(this.m);\n-\t\tswitch (deg) {\n+\t\tswitch (this.undirected ? "out" : deg) {\n \t\t\tcase "out":\n \t\t\tdefault:\n \t\t\t\tfor (let i = this.m; i-- > 0; ) {\n',
+  },
+  {
+    name: "@tsdotnet/linq",
+    dependencies: ["@tsdotnet/exceptions@1.3.1"],
+    bundle: "browser",
+    entry: "src/resolutions/aggregate.ts",
+    version: "1.6.2",
+    slug: "tsdotnet-linq-aggregate-explicit-undefined-seed",
+    file: "src/resolutions/aggregate.ts",
+    line: 55,
+    project: "@tsdotnet/linq",
+    title: "aggregate skipped the first conversion when the supplied seed was undefined",
+    summary:
+      '`resolutions.aggregate((sum, text) => (sum ?? 0) + Number(text), undefined)(["4", "6"])` returned the string `"46"` instead of the number `10`.',
+    example:
+      "An invoice importer adds quantities stored as text. It starts with an optional numeric subtotal, which is undefined for the first batch. The [two-argument overload](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/src/resolutions/aggregate.ts#L22-L39) takes the specified seed as the initial accumulator. With `T = string` and `U = number | undefined`, the reducer should receive both strings and the result must be a number or undefined. The [upstream tests](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/tests/resolutions.test.ts#L405-L426) distinguish calls with and without a seed.",
+    cause:
+      'The implementation compares the seed with undefined to decide whether to take the first input as the starting value. That puts the string "4" in the accumulator and turns the next addition into concatenation. The patch checks the argument count when creating the transform so the one-argument call still starts from the first entry.',
+    action: "firstBatch()",
+    observation: "result",
+    actual: "string 46",
+    expected: "number 10",
+    invariant: "numericTotal",
+    property:
+      "`firstBatch` supplies undefined as the initial subtotal. `zeroSubtotal` supplies zero. Both actions store the result type and value, and `numericTotal` requires a number equal to ten.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstBatch>\n/\\ tested = TRUE\n/\\ result = "string 46"\n/\\ expected = "number 10"',
+    states: 2,
+    model:
+      'import aggregate from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction total(seed) {\n  const sum = aggregate((n, text) => (n ?? 0) + Number(text), seed)(["4", "6"]);\n  return typeof sum + " " + String(sum);\n}\n\nexport const firstBatch = () => {\n  tested = true;\n  result = total(undefined);\n  expected = "number 10";\n};\n\nexport const zeroSubtotal = () => {\n  tested = true;\n  result = total(0);\n  expected = "number 10";\n};\n\nexport const numericTotal = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/resolutions/aggregate.ts b/src/resolutions/aggregate.ts\nindex d66e8eb..13ea387 100644\n--- a/src/resolutions/aggregate.ts\n+++ b/src/resolutions/aggregate.ts\n@@ -49,10 +49,11 @@ export default function aggregate<T, U> (\n \t\tindex: number) => U,\n \tinitialValue?: U\n ): IterableTransform<T, U | undefined> {\n+\tconst hasSeed = arguments.length > 1;\n \treturn function(sequence: Iterable<T>): U | undefined {\n \t\tif(!sequence) throw new ArgumentNullException('sequence');\n \t\tlet i = 0;\n-\t\tif(initialValue===undefined)\n+\t\tif(!hasSeed)\n \t\t{\n \t\t\tconst iterator = sequence[Symbol.iterator]();\n \t\t\tlet n = iterator.next();\n",
+  },
+  {
+    name: "@tsdotnet/linq",
+    bundle: "browser",
+    entry: "src/transforms/groupBy.ts",
+    version: "1.6.2",
+    slug: "tsdotnet-linq-groupby-inline-counts",
+    file: "src/transforms/groupBy.ts",
+    line: 53,
+    project: "@tsdotnet/linq",
+    title: "groupBy lost the second group when the first was counted immediately",
+    summary:
+      '`Array.from(transforms.groupBy(x => x)(["A", "B", "A"]), g => g.key + Array.from(g).length).join(",")` returned `"A2"` instead of `"A2,B1"`.',
+    example:
+      "Three orders go to two depots. A report that counts each depot as soon as it appears omits depot B. The [groupBy documentation](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/src/transforms/groupBy.ts#L9-L16) promises an iterable for each group, and the [group count test](https://github.com/tsdotnet/linq/blob/7a109fc5c8b25afbfebfbf263da25f61b18d1674/tests/linq.test.ts#L172-L186) requires one group per distinct key. Collecting all groups before counting the orders gives both depots.",
+    cause:
+      "Reading group A to completion advances the shared source iterator through the first occurrence of B. The outer iterator then looks for another new key and misses B. The patch records each group when its key first appears and yields pending groups before advancing the source again.",
+    action: "countImmediately()",
+    observation: "result",
+    actual: "A2",
+    expected: "A2,B1",
+    invariant: "everyDepotCounted",
+    property:
+      "`countImmediately` reads the orders inside the mapping callback. `collectFirst` waits until all groups are available. `everyDepotCounted` requires both reports to include two orders for A and one for B.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <countImmediately>\n/\\ tested = TRUE\n/\\ result = "A2"\n/\\ expected = "A2,B1"',
+    states: 2,
+    model:
+      'import groupBy from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const countImmediately = () => {\n  tested = true;\n  const groups = groupBy(x => x)(["A", "B", "A"]);\n  result = Array.from(groups, g => g.key + Array.from(g).length).join(",");\n  expected = "A2,B1";\n};\n\nexport const collectFirst = () => {\n  tested = true;\n  const groups = groupBy(x => x)(["A", "B", "A"]);\n  result = Array.from(groups).map(g => g.key + Array.from(g).length).join(",");\n  expected = "A2,B1";\n};\n\nexport const everyDepotCounted = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/transforms/groupBy.ts b/src/transforms/groupBy.ts\nindex 34df168..064ba7c 100644\n--- a/src/transforms/groupBy.ts\n+++ b/src/transforms/groupBy.ts\n@@ -23,26 +23,31 @@ export default function groupBy<TKey, TElement> (\n \t\t\t\t\titerator = sequence[Symbol.iterator]();\n \n \t\t\t\tlet i = 0;\n+\t\t\t\tconst groups: {key: TKey, elements: TElement[]}[] = [];\n \n \t\t\t\t/* eslint-disable */\n \t\t\t\tfunction mapNext ()\n \t\t\t\t{\n \t\t\t\t\tconst next = iterator.next();\n-\t\t\t\t\tif(next.done) return null;\n+\t\t\t\t\tif(next.done) return false;\n \t\t\t\t\tconst e = next.value;\n \t\t\t\t\tconst key = keySelector(e, i++);\n \t\t\t\t\tlet elements = map.get(key);\n-\t\t\t\t\tconst isFirstOf = !elements;\n \t\t\t\t\tif(!elements)\n+\t\t\t\t\t{\n \t\t\t\t\t\tmap.set(key, elements = []);\n+\t\t\t\t\t\tgroups.push({key, elements});\n+\t\t\t\t\t}\n \t\t\t\t\telements.push(e);\n-\t\t\t\t\treturn {key, elements, isFirstOf};\n+\t\t\t\t\treturn true;\n \t\t\t\t}\n \n-\t\t\t\tlet next = mapNext();\n-\t\t\t\twhile(next)\n+\t\t\t\tlet next = true;\n+\t\t\t\tfor(let group = 0; ; group++)\n \t\t\t\t{\n-\t\t\t\t\tconst {key, elements} = next;\n+\t\t\t\t\twhile(group===groups.length && next) next = mapNext();\n+\t\t\t\t\tif(group===groups.length) break;\n+\t\t\t\t\tconst {key, elements} = groups[group]!;\n \t\t\t\t\tyield new GroupingResult(key, {\n \t\t\t\t\t\t* [Symbol.iterator] (): Iterator<TElement>\n \t\t\t\t\t\t{\n@@ -54,15 +59,11 @@ export default function groupBy<TKey, TElement> (\n \t\t\t\t\t\t\t}\n \t\t\t\t\t\t}\n \t\t\t\t\t});\n-\n-\t\t\t\t\t// Keep mapping next until a new key is discovered.\n-\t\t\t\t\tdo\n-\t\t\t\t\t{ next = mapNext(); }\n-\t\t\t\t\twhile(next && !next.isFirstOf);\n \t\t\t\t}\n \n \t\t\t\t// If we made it all the way here, then all the results have been distributed.\n \t\t\t\tmap.clear();\n+\t\t\t\tgroups.length = 0;\n \t\t\t}\n \t\t};\n \t};\n",
+  },
+  {
+    name: "@turf/clusters-kmeans",
+    dependencies: [
+      "@turf/clone@7.5.1",
+      "@turf/helpers@7.5.1",
+      "@turf/invariant@7.5.1",
+      "@turf/meta@7.5.1",
+      "skmeans@0.9.7",
+    ],
+    bundle: "browser",
+    version: "7.5.1",
+    slug: "turf-clusters-kmeans-null-properties",
+    file: "packages/turf-clusters-kmeans/index.ts",
+    line: 72,
+    project: "Turf",
+    title: "Turf clustersKmeans threw on points with null properties in mutation mode",
+    summary:
+      "`clustersKmeans(points, {numberOfClusters: 1, mutate: true})` threw a `TypeError` on points [0, 0] and [2, 0] with `properties: null`. Both points belong to cluster 0 with centroid [1, 0].",
+    example:
+      "A survey exports two observation locations without labels. [GeoJSON permits null feature properties](https://www.rfc-editor.org/rfc/rfc7946#section-3.2). [Turf accepts a point collection](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-clusters-kmeans/index.ts#L11-L38) and promises to add a cluster and centroid to each feature. Turning on in-place processing should give the same centroid as the default copy.",
+    cause:
+      "Copying a feature [turns null properties into an empty object](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-clone/index.ts#L76-L81). In mutation mode Turf skips the copy and tries to assign `cluster` to null. The patch initializes the properties object when needed before writing both fields.",
+    action: "inPlace()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "[0,[1,0]]",
+    invariant: "hasCentroid",
+    property:
+      "`inPlace` and `copyPoints` each ask for one cluster. `hasCentroid` checks that the first point reports cluster 0 and the mean position [1, 0] in both modes.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <inPlace>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "[0,[1,0]]"',
+    states: 2,
+    model:
+      'import { clustersKmeans } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction measure(mutate: boolean) {\n  const points = {\n    type: "FeatureCollection",\n    features: [\n      { type: "Feature", properties: null, geometry: { type: "Point", coordinates: [0, 0] } },\n      { type: "Feature", properties: null, geometry: { type: "Point", coordinates: [2, 0] } }\n    ]\n  };\n  try {\n    const output = clustersKmeans(points, { numberOfClusters: 1, mutate });\n    const props = output.features[0].properties;\n    return JSON.stringify([props.cluster, props.centroid]);\n  } catch (error) {\n    return error.name;\n  }\n}\n\nexport const inPlace = () => {\n  tested = true;\n  result = measure(true);\n  expected = "[0,[1,0]]";\n};\n\nexport const copyPoints = () => {\n  tested = true;\n  result = measure(false);\n  expected = "[0,[1,0]]";\n};\n\nexport const hasCentroid = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/turf-clusters-kmeans/index.ts b/packages/turf-clusters-kmeans/index.ts\nindex df7e441..ccaeb47 100644\n--- a/packages/turf-clusters-kmeans/index.ts\n+++ b/packages/turf-clusters-kmeans/index.ts\n@@ -69,8 +69,9 @@ function clustersKmeans(\n   // add associated cluster number\n   featureEach(points, function (point, index) {\n     var clusterId = skmeansResult.idxs[index];\n-    point.properties!.cluster = clusterId;\n-    point.properties!.centroid = centroids[clusterId];\n+    point.properties ??= {};\n+    point.properties.cluster = clusterId;\n+    point.properties.centroid = centroids[clusterId];\n   });\n \n   return points as FeatureCollection<Point, KmeansProps>;\n",
+  },
+  {
+    name: "vuetify",
+    bundle: "browser",
+    version: "4.4.1",
+    slug: "vuetify-traditional-chinese-sort-ascending",
+    file: "packages/vuetify/src/locale/zh-Hant.ts",
+    line: 22,
+    project: "Vuetify",
+    title: "Vuetify labeled ascending sort as removing the sort in Traditional Chinese",
+    summary:
+      "`zhHant.dataTable.ariaLabel.activateAscending` returned `點擊以移除排序方式。`, the instruction to remove sorting. The ascending instruction is `點擊以升序排列。`.",
+    example:
+      "A custom table can use [Vuetify's locale exports](https://github.com/vuetifyjs/vuetify/blob/905bc56df2d5a39a4d1604df2a28ac1ab6e1da02/packages/docs/src/pages/en/features/internationalization.md#L26-L38) to label a button that sorts amounts from low to high. The [English messages](https://github.com/vuetifyjs/vuetify/blob/905bc56df2d5a39a4d1604df2a28ac1ab6e1da02/packages/vuetify/src/locale/en.ts#L16-L22) distinguish that action from clearing the sort. The [Traditional Chinese messages](https://github.com/vuetifyjs/vuetify/blob/905bc56df2d5a39a4d1604df2a28ac1ab6e1da02/packages/vuetify/src/locale/zh-Hant.ts#L16-L22) already use 升序 for ascending, consistent with [Microsoft's Traditional Chinese sorting terminology](https://learn.microsoft.com/zh-tw/dotnet/csharp/language-reference/keywords/orderby-clause). [Issue #23429](https://github.com/vuetifyjs/vuetify/issues/23429) notes that custom code can use these keys even though the built-in table does not. This check reads the public locale export.",
+    cause:
+      "The ascending entry duplicates `activateNone`. The patch reuses the exact instruction already present in the same locale's `sortNone` message.",
+    action: "sortAscending()",
+    observation: "result",
+    actual: "40670,25802,20197,31227,38500,25490,24207,26041,24335,12290",
+    expected: "40670,25802,20197,21319,24207,25490,21015,12290",
+    invariant: "labelMatchesAction",
+    property:
+      "`sortAscending` and `removeSort` read the two exported action labels. `labelMatchesAction` requires each instruction to describe its own action. The state stores all UTF-16 code units of each label as a comma-separated string.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sortAscending>\n/\\ tested = TRUE\n/\\ result = "40670,25802,20197,31227,38500,25490,24207,26041,24335,12290"\n/\\ expected = "40670,25802,20197,21319,24207,25490,21015,12290"',
+    states: 3,
+    model:
+      'import zhHant from "./module.js";\n\nconst units = (text: string) => text.split("").map(character => character.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sortAscending = () => {\n  tested = true;\n  result = units(zhHant.dataTable.ariaLabel.activateAscending);\n  expected = units("點擊以升序排列。");\n};\n\nexport const removeSort = () => {\n  tested = true;\n  result = units(zhHant.dataTable.ariaLabel.activateNone);\n  expected = units("點擊以移除排序方式。");\n};\n\nexport const labelMatchesAction = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vuetify/src/locale/zh-Hant.ts b/packages/vuetify/src/locale/zh-Hant.ts\nindex 5be2204..19ea298 100644\n--- a/packages/vuetify/src/locale/zh-Hant.ts\n+++ b/packages/vuetify/src/locale/zh-Hant.ts\n@@ -19,7 +19,7 @@ export default {\n       sortNone: '無排序方式。點擊以升序排列。',\n       activateNone: '點擊以移除排序方式。',\n       activateDescending: '點擊以降序排列。',\n-      activateAscending: '點擊以移除排序方式。',\n+      activateAscending: '點擊以升序排列。',\n       selectRow: '選擇行',\n       selectAll: '選擇全部',\n       selectGroup: '選擇分組',\n",
+  },
+];
+
+const STUDIES_54: NpmStudy[] = [
+  {
+    name: "astronomia",
+    bundle: "browser",
+    version: "4.3.1",
+    slug: "astronomia-leap-decimal-year-midpoint",
+    file: "src/julian.js",
+    line: 139,
+    project: "astronomia",
+    title: "The middle of a leap year fell on July 3",
+    summary:
+      "`new Calendar().fromYear(2000.5).getDate()` returned `{ year: 2000, month: 7, day: 3 }`. Exactly half of the 366 days had elapsed at the start of July 2.",
+    example:
+      "A lunar calendar uses [decimal years for phase calculations](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/moonphase.test.js#L7-L21). The [calendar tests](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/julian.test.js#L435-L438) explicitly convert July 2, 2000 to 2000.5. Converting it back with [fromYear](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/julian.js#L128-L145) moves the date one day ahead. The [existing round trip](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/julian.test.js#L320-L325) uses a common year.",
+    cause:
+      "The method scales the fraction by 366 in a leap year but looks up month boundaries in a 365-day table. The patch uses leap-year offsets starting in March for both the month search and the day calculation.",
+    action: "leapMidpoint()",
+    observation: "result",
+    actual: "2000-07-03",
+    expected: "2000-07-02",
+    invariant: "midpointDate",
+    property:
+      "`leapMidpoint` and `commonMidpoint` read the UTC calendar date from the decimal year using the public API. `midpointDate` requires July 2 in each year.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <leapMidpoint>\n/\\ tested = TRUE\n/\\ result = "2000-07-03"\n/\\ expected = "2000-07-02"',
+    states: 3,
+    model:
+      'import { Calendar } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const leapMidpoint = () => {\n  tested = true;\n  result = new Calendar().fromYear(2000.5).toISOString().slice(0, 10);\n  expected = "2000-07-02";\n};\n\nexport const commonMidpoint = () => {\n  tested = true;\n  result = new Calendar().fromYear(2001.5).toISOString().slice(0, 10);\n  expected = "2001-07-02";\n};\n\nexport const midpointDate = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/julian.js b/src/julian.js\nindex 6313cf6..38e6432 100644\n--- a/src/julian.js\n+++ b/src/julian.js\n@@ -18,6 +18,7 @@ const int = Math.trunc\n export const GREGORIAN0JD = 2299160.5\n \n const DAYS_OF_YEAR = [0, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]\n+const LEAP_DAYS_OF_YEAR = DAYS_OF_YEAR.map((n, m) => m > 2 ? n + 1 : n)\n const SECS_OF_DAY = 86400 // 24 * 60 * 60\n \n /** @typedef {{year: number, month: number, day: number}} CalendarDateParts */\n@@ -135,12 +136,13 @@ export class Calendar {\n     this.year = y\n     const days = this.isLeapYear() ? 366 : 365\n     const dayOfYear = base.round(f * days, 5)\n+    const starts = days === 366 ? LEAP_DAYS_OF_YEAR : DAYS_OF_YEAR\n     let m = 12\n-    while (m > 0 && DAYS_OF_YEAR[m] > dayOfYear) {\n+    while (m > 0 && starts[m] > dayOfYear) {\n       m--\n     }\n     this.month = m\n-    this.day = 1 + dayOfYear - DAYS_OF_YEAR[this.month]\n+    this.day = 1 + dayOfYear - starts[this.month]\n     return this\n   }\n \n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-new-moon-fully-illuminated",
+    file: "src/moonillum.js",
+    line: 55,
+    project: "astronomia",
+    title: "An exactly aligned new moon appeared fully illuminated",
+    summary:
+      "`illuminated(phaseAngleEcliptic(new Coord(0, 0, 384400), new Coord(0, 0, 149600000)))` returned `1` instead of `0` when the Moon lay directly between Earth and the Sun.",
+    example:
+      "A phase diagram places the Moon and Sun at the same ecliptic longitude and zero latitude, with distances in kilometers. The Moon's sunlit side faces away from Earth. The [phase angle function](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/moonillum.js#L77-L88) returns negative zero radians and the [illuminated fraction](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/base.js#L153-L164) becomes 100%. Even the [simplified angle function](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/moonillum.js#L99-L112) gives π radians and 0% for that alignment. This is the ideal alignment in a geometric model, independent of ephemeris accuracy.",
+    cause:
+      "The shared angle calculation adds π when the arctangent is negative. At exact conjunction the numerator vanishes and the denominator is negative. The arctangent gives negative zero, which compares equal to zero. Testing the denominator's sign instead selects the correct quadrant even then.",
+    action: "newMoon()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "visibleFraction",
+    property:
+      "`newMoon` and `fullMoon` place the Moon in the same and opposite directions as the Sun. `visibleFraction` requires the ideal geometric illuminated fractions 0 and 1 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <newMoon>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { phaseAngleEcliptic } from "./package/src/moonillum.js";\nimport { Coord, illuminated } from "./package/src/base.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const newMoon = () => {\n  tested = true;\n  const moon = new Coord(0, 0, 384400);\n  const sun = new Coord(0, 0, 149600000);\n  result = String(illuminated(phaseAngleEcliptic(moon, sun)));\n  expected = "0";\n};\n\nexport const fullMoon = () => {\n  tested = true;\n  const moon = new Coord(Math.PI, 0, 384400);\n  const sun = new Coord(0, 0, 149600000);\n  result = String(illuminated(phaseAngleEcliptic(moon, sun)));\n  expected = "1";\n};\n\nexport const visibleFraction = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/moonillum.js b/src/moonillum.js\nindex 7c74bc4..1b4dd56 100644\n--- a/src/moonillum.js\n+++ b/src/moonillum.js\n@@ -52,7 +52,7 @@ function cosEq(α, δ, α0, δ0) {\n function pa(Δ, R, cψ) {\n   const sψ = Math.sin(Math.acos(cψ))\n   let i = Math.atan((R * sψ) / (Δ - R * cψ))\n-  if (i < 0) {\n+  if (Δ < R * cψ) { // at conjunction i is negative zero\n     i += Math.PI\n   }\n   return i\n",
+  },
+  {
+    name: "color-space",
+    version: "3.6.0",
+    slug: "color-space-cmyk-lost-red-weight",
+    file: "hub.js",
+    line: 65,
+    project: "color-space",
+    title: "Scalar CMYK conversion dropped the red luma weight",
+    summary:
+      "`space.cmyk.ycbcr(0, 100, 100, 0, 0.114, 0.299)[0]` returned `62.559400000000004`. The same red pixel in a batch gave `81.481`.",
+    example:
+      "A red print swatch destined for standard-definition video needs the [BT.601 coefficients](https://github.com/colorjs/color-space/blob/29c29478e897235d5ebbd1fe06cfce870d714533/spaces/ycbcr.js#L22-L25). The [conversion API](https://github.com/colorjs/color-space/blob/29c29478e897235d5ebbd1fe06cfce870d714533/hub.js#L1-L21) passes both weights to the target conversion and the [tests](https://github.com/colorjs/color-space/blob/29c29478e897235d5ebbd1fe06cfce870d714533/test/index.js#L108-L116) require scalar and batch agreement. Red should have luma 16 + 219 × 0.299, giving byte 81. Processing just one pixel as separate arguments gave byte 63.",
+    cause:
+      "The scalar wrapper forwarded only five values. Four ink percentages plus the blue weight filled every slot, so the target conversion silently used its default red weight. The patch forwards a sixth argument. The batch path already keeps both weights.",
+    action: "scalarRed()",
+    observation: "result",
+    actual: "63",
+    expected: "81",
+    invariant: "usesRedWeight",
+    property:
+      "`scalarRed` and `batchRed` use the public createHub function with CMYK, RGB and YCbCr. Each converts the same red pixel with the two BT.601 weights. `usesRedWeight` requires the rounded luma to equal 81.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scalarRed>\n/\\ tested = TRUE\n/\\ result = "63"\n/\\ expected = "81"',
+    states: 2,
+    model:
+      'import { createHub } from "./package/hub.js";\nimport cmyk from "./package/spaces/cmyk.js";\nimport rgb from "./package/spaces/rgb.js";\nimport ycbcr from "./package/spaces/ycbcr.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scalarRed = () => {\n  tested = true;\n  result = String(Math.round(createHub([rgb, cmyk, ycbcr]).cmyk.ycbcr(0, 100, 100, 0, 0.114, 0.299)[0]));\n  expected = "81";\n};\n\nexport const batchRed = () => {\n  tested = true;\n  result = String(Math.round(createHub([rgb, cmyk, ycbcr]).cmyk.ycbcr([0, 100, 100, 0], 0.114, 0.299)[0]));\n  expected = "81";\n};\n\nexport const usesRedWeight = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/hub.js b/hub.js\nindex 1becea9..fdb21ea 100644\n--- a/hub.js\n+++ b/hub.js\n@@ -58,11 +58,11 @@ const callP = (fn, n) =>\n // allocation-free (fixed arity — ≤4 channels + ≤2 trailing params covers every space)\n const batched = (scalar, from, to) => {\n \tconst si = from.range.length\n-\tconst fn = (a, b, c, d, e) => {\n+\tconst fn = (a, b, c, d, e, f) => {\n \t\tif (typeof a === 'object' && a !== null) return batch(scalar, from, to, a, b, c)\n \t\tif ((si === 3 ? c : si === 4 ? d : si === 2 ? b : a) === undefined)\n \t\t\tthrow Error(`color-space: ${from.name}→${to.name} expects ${si} channel values`)\n-\t\treturn scalar(a, b, c, d, e)\n+\t\treturn scalar(a, b, c, d, e, f)\n \t}\n \tfn.scalar = scalar\n \treturn fn\n",
+  },
+  {
+    name: "culori",
+    version: "4.0.2",
+    slug: "culori-closed-basis-negative-cycle",
+    file: "src/interpolate/splineBasis.js",
+    line: 22,
+    project: "Culori",
+    title: "A closed basis spline returned NaN one cycle before a valid sample",
+    summary:
+      "`interpolatorSplineBasisClosed([0, 48, 0])(-1.25)` returned `NaN`. The same phase at `0.25` returned `23`.",
+    example:
+      "Consider a repeating lightness curve with three control values. The [closed basis interpolator](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/docs/api.md#L716-L722) treats them as periodic, and the [extrapolation test](https://github.com/Evercoder/culori/blob/5e5bddb37b1dafeb88e4531bd19afeb1cc24ad29/test/interpolatorSplineBasis.test.js#L41-L50) samples outside the unit interval. Three control values span two intervals per unit, so moving back three intervals from 0.25 to -1.25 should repeat the same lightness. [Issue 91](https://github.com/Evercoder/culori/issues/91) discusses such sampling and [PR 141](https://github.com/Evercoder/culori/pull/141) added extrapolation tests.",
+    cause:
+      "The index helper adds one array length before taking the remainder. Earlier samples can still have a negative index, so one of the four spline terms uses an undefined value. The patch reduces the segment index by whole cycles before looking up neighbors and keeps the original segment for computing the fractional position.",
+    action: "earlierCycle()",
+    observation: "result",
+    actual: "NaN",
+    expected: "23",
+    invariant: "lightnessRepeats",
+    property:
+      "`earlierCycle` and `currentCycle` sample the same closed lightness curve at -1.25 and 0.25. At this halfway point the only nonzero control has weight 23/48. `lightnessRepeats` requires both samples to equal 23.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <earlierCycle>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "23"',
+    states: 2,
+    model:
+      'import { interpolatorSplineBasisClosed } from "./package/src/index.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const earlierCycle = () => {\n  tested = true;\n  result = String(interpolatorSplineBasisClosed([0, 48, 0])(-1.25));\n  expected = "23";\n};\n\nexport const currentCycle = () => {\n  tested = true;\n  result = String(interpolatorSplineBasisClosed([0, 48, 0])(0.25));\n  expected = "23";\n};\n\nexport const lightnessRepeats = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/interpolate/splineBasis.js b/src/interpolate/splineBasis.js\nindex fc887c8..3313716 100644\n--- a/src/interpolate/splineBasis.js\n+++ b/src/interpolate/splineBasis.js\n@@ -48,11 +48,12 @@ export const interpolatorSplineBasis = arr => t => {\n export const interpolatorSplineBasisClosed = arr => t => {\n \tconst classes = arr.length - 1;\n \tconst i = Math.floor(t * classes);\n+\tconst j = i < -classes ? i % arr.length : i;\n \treturn bspline(\n-\t\tarr[mod(i - 1, arr.length)],\n-\t\tarr[mod(i, arr.length)],\n-\t\tarr[mod(i + 1, arr.length)],\n-\t\tarr[mod(i + 2, arr.length)],\n+\t\tarr[mod(j - 1, arr.length)],\n+\t\tarr[mod(j, arr.length)],\n+\t\tarr[mod(j + 1, arr.length)],\n+\t\tarr[mod(j + 2, arr.length)],\n \t\t(t - i / classes) * classes\n \t);\n };\n",
+  },
+  {
+    name: "flo-poly",
+    bundle: "browser",
+    version: "9.0.2",
+    slug: "flo-poly-horner-constant-derivative",
+    file: "src/evaluate/double/horner-with-running-error.ts",
+    line: 28,
+    project: "FloPoly",
+    title: "FloPoly returned an undefined slope for a constant function",
+    summary:
+      "`hornerWithRunningError([], 2)` returned `[undefined, NaN]` for the derivative of a constant. The slope and rounding error are both zero.",
+    example:
+      "For a horizontal line at height 5, `differentiate([5])` produces `[]`. FloPoly's [derivative tests](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/__tests__/calculus/double/differentiate.spec.ts#L10-L15) use that representation for the derivative of a constant and its [evaluation tests](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/__tests__/evaluate/double/comp-horner-k.spec.ts#L7-L11) evaluate it to zero. The [running error API](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/src/evaluate/double/horner-with-running-error.ts#L7-L19) promises a pair containing the value and its error bound. A graphing tool requesting the slope at x = 2 gets neither number.",
+    cause:
+      "The evaluator initializes its accumulator with the first coefficient. The zero polynomial has no coefficients, so the accumulator starts undefined and its absolute value is NaN. The patch returns the exact pair `[0, 0]` for the zero polynomial before starting Horner's method.",
+    action: "constantDerivative()",
+    observation: "result",
+    actual: "undefined,NaN",
+    expected: "0,0",
+    invariant: "slopeMatchesDerivative",
+    property:
+      "`constantDerivative` evaluates the derivative of 5 and `linearDerivative` evaluates the derivative of 3x + 5. Both use x = 2. `slopeMatchesDerivative` checks the returned slope and error bound against the exact pair for each derivative.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <constantDerivative>\n/\\ tested = TRUE\n/\\ result = "undefined,NaN"\n/\\ expected = "0,0"',
+    states: 3,
+    model:
+      'import { hornerWithRunningError } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const constantDerivative = () => {\n  tested = true;\n  result = String(hornerWithRunningError([], 2)[0]) + "," + String(hornerWithRunningError([], 2)[1]);\n  expected = "0,0";\n};\n\nexport const linearDerivative = () => {\n  tested = true;\n  result = String(hornerWithRunningError([3], 2)[0]) + "," + String(hornerWithRunningError([3], 2)[1]);\n  expected = "3,0";\n};\n\nexport const slopeMatchesDerivative = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/evaluate/double/horner-with-running-error.ts b/src/evaluate/double/horner-with-running-error.ts\nindex c5a900b..998307e 100644\n--- a/src/evaluate/double/horner-with-running-error.ts\n+++ b/src/evaluate/double/horner-with-running-error.ts\n@@ -24,6 +24,8 @@ function hornerWithRunningError(\n         p: number[], \r\n         x: number): number[] {\r\n \r\n+    if (p.length === 0) { return [0, 0]; }\r\n+\r\n     const _x = abs(x);\r\n     let r̂ = p[0]; \r\n     let e = abs(r̂) * 0.5;\r\n",
+  },
+  {
+    name: "flo-poly",
+    bundle: "browser",
+    version: "9.0.2",
+    slug: "flo-poly-scaled-quadratic-phantom-root",
+    file: "src/roots/naive/quadratic-roots.ts",
+    line: 29,
+    project: "FloPoly",
+    title: "FloPoly reported a real root for a strictly positive quadratic",
+    summary:
+      "`quadraticRoots([1e-180, 0, 1e-180])` returned `[-0]` instead of `[]`. The polynomial is positive at every real x.",
+    example:
+      "Scaling the graph of x² + 1 vertically by a positive factor cannot add an x-intercept. FloPoly's [quadratic solver](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/src/roots/naive/quadratic-roots.ts#L6-L17) takes three double coefficients with a nonzero leading coefficient. The [solver tests](https://github.com/FlorisSteenkamp/FloPoly/blob/8ff2c7eb7d94dd32d74cd59530820ec7fdcfa515/__tests__/roots/naive/quadratic-roots.spec.ts#L10-L15) expect an empty array when there are no real roots. Both nonzero coefficients are equal, finite, normal doubles. The intermediate product falls below the range of a double.",
+    cause:
+      "The solver computes b² − 4ac directly. Both terms round to zero, so it takes the repeated-root branch. When both terms vanish despite a nonzero b or c, the patch factors out x if c is zero. Otherwise it multiplies all three coefficients by the same power of two and retries. In this branch a and c are nonzero with product too small to represent, so neither can be large enough for this scaling to overflow.",
+    action: "scaledCurve()",
+    observation: "result",
+    actual: "1",
+    expected: "0",
+    invariant: "noRealRoots",
+    property:
+      "`scaledCurve` and `unitCurve` call the solver on positive multiples of x² + 1. `noRealRoots` requires the result of each call to have length zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <scaledCurve>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { quadraticRoots } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const scaledCurve = () => {\n  tested = true;\n  result = String(quadraticRoots([1e-180, 0, 1e-180]).length);\n  expected = "0";\n};\n\nexport const unitCurve = () => {\n  tested = true;\n  result = String(quadraticRoots([1, 0, 1]).length);\n  expected = "0";\n};\n\nexport const noRealRoots = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/roots/naive/quadratic-roots.ts b/src/roots/naive/quadratic-roots.ts\nindex c5f9538..691b850 100644\n--- a/src/roots/naive/quadratic-roots.ts\n+++ b/src/roots/naive/quadratic-roots.ts\n@@ -34,6 +34,16 @@ function quadraticRoots(p: number[]): number[] {\n     }\r\n     \r\n     if (_D === 0) {\r\n+        if (b*b === 0 && (b !== 0 || c !== 0)) {\r\n+            if (c === 0) {\r\n+                const r = -b / a;\r\n+                return r < 0 ? [r, 0] : [0, r];\r\n+            }\r\n+            // Both discriminant terms rounded to zero. Scale by a power of\r\n+            // two so even the smallest nonzero coefficients give a normal product.\r\n+            const k = 2**600;\r\n+            return quadraticRoots([a*k, b*k, c*k]);\r\n+        }\r\n         return [-b / (2*a)];\r\n     }\r\n     \r\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/lv-LV.js",
+    version: "6.4.0",
+    slug: "n2words-latvian-zettabyte-count",
+    file: "src/lv-LV.js",
+    line: 72,
+    project: "n2words",
+    title: "Latvian used the wrong vowel in every form of sekstiljons",
+    summary:
+      'In `n2words/lv-LV`, `toCardinal("1000000000000000000000")` returned `sikstiljons` for 10²¹. The Latvian name is `sekstiljons`.',
+    example:
+      "A storage chart spells out the byte count in a zettabyte. The [Dictionary of Contemporary Latvian](https://mlvv.tezaurs.lv/sekstiljons) explicitly defines `sekstiljons` as a one followed by 21 zeros. The [Latvian API](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/lv-LV.js#L361-L377) accepts exact decimal strings and the [supported range](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L155) extends to 10³⁰ − 1. The previous unit, an exabyte, already matches the [project's example](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/test/fixtures/lv-LV.js#L74).",
+    cause:
+      "The Latvian table uses the stem `sikstiljon-` in all three entries for the seventh group of thousands. The patch changes it to `sekstiljon-` and preserves the endings and the rule that selects them.",
+    action: "zettabyte()",
+    observation: "result",
+    actual: "sikstiljons",
+    expected: "sekstiljons",
+    invariant: "latvianByteCount",
+    property:
+      "The actions spell the exact byte counts in one zettabyte and one exabyte. The invariant compares the returned strings with the Latvian names of those counts.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <zettabyte>\n/\\ tested = TRUE\n/\\ result = "sikstiljons"\n/\\ expected = "sekstiljons"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const zettabyte = () => {\n  tested = true;\n  result = toCardinal("1000000000000000000000");\n  expected = "sekstiljons";\n};\n\nexport const exabyte = () => {\n  tested = true;\n  result = toCardinal("1000000000000000000");\n  expected = "kvintiljons";\n};\n\nexport const latvianByteCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lv-LV.js b/src/lv-LV.js\nindex 9507672..30a2a93 100644\n--- a/src/lv-LV.js\n+++ b/src/lv-LV.js\n@@ -69,7 +69,7 @@ const SCALE_FORMS = [\n   ['triljons', 'triljoni', 'triljonu'],\n   ['kvadriljons', 'kvadriljoni', 'kvadriljonu'],\n   ['kvintiljons', 'kvintiljoni', 'kvintiljonu'],\n-  ['sikstiljons', 'sikstiljoni', 'sikstiljonu'],\n+  ['sekstiljons', 'sekstiljoni', 'sekstiljonu'],\n   ['septiljons', 'septiljoni', 'septiljonu'],\n   ['oktiljons', 'oktiljoni', 'oktiljonu'],\n ]\n",
+  },
+  {
+    name: "n2words",
+    bundle: "browser",
+    entry: "src/pl-PL.js",
+    version: "6.4.0",
+    slug: "n2words-polish-ronna-prefix",
+    file: "src/pl-PL.js",
+    line: 47,
+    project: "n2words",
+    title: "Polish dropped a letter from the name of 10²⁷",
+    summary:
+      'In `n2words/pl-PL`, `toCardinal("1000000000000000000000000000")` returned `kwaryliard`. The Polish word is `kwadryliard`.',
+    example:
+      "A Polish science lesson expands one ronnametre into metres. The [University of Silesia](https://przystaneknauka.us.edu.pl/artykul/ronnametry-i-quettagramy) gives the full integer and its Polish name, `kwadryliard`. The [Polish converter](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/src/pl-PL.js#L323-L339) accepts numeric strings, and the [published cardinal range](https://github.com/forzagreen/n2words/blob/b60dd54d63f3be9d0ff165d2dff1ff534af602d8/LANGUAGES.md#L161) reaches 10³³ − 1. Two ronnametres already give `dwa kwadryliardy` with the correct stem.",
+    cause:
+      "The ninth group of three zeros selects a row with three Polish forms. The singular entry alone omits the d after kwa. The patch restores that letter and leaves both plural forms unchanged.",
+    action: "oneRonnametre()",
+    observation: "result",
+    actual: "kwaryliard",
+    expected: "kwadryliard",
+    invariant: "polishMetreCount",
+    property:
+      "The two actions pass exact metre counts for one and two ronnametres to `toCardinal`. The invariant checks each complete Polish phrase.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneRonnametre>\n/\\ tested = TRUE\n/\\ result = "kwaryliard"\n/\\ expected = "kwadryliard"',
+    states: 3,
+    model:
+      'import { toCardinal } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneRonnametre = () => {\n  tested = true;\n  result = toCardinal("1000000000000000000000000000");\n  expected = "kwadryliard";\n};\n\nexport const twoRonnametres = () => {\n  tested = true;\n  result = toCardinal("2000000000000000000000000000");\n  expected = "dwa kwadryliardy";\n};\n\nexport const polishMetreCount = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/pl-PL.js b/src/pl-PL.js\nindex da49c43..34d609b 100644\n--- a/src/pl-PL.js\n+++ b/src/pl-PL.js\n@@ -44,7 +44,7 @@ const PLURAL_FORMS = {\n   6: ['trylion', 'tryliony', 'trylionów'],\n   7: ['tryliard', 'tryliardy', 'tryliardów'],\n   8: ['kwadrylion', 'kwadryliony', 'kwadrylionów'],\n-  9: ['kwaryliard', 'kwadryliardy', 'kwadryliardów'],\n+  9: ['kwadryliard', 'kwadryliardy', 'kwadryliardów'],\n   10: ['kwintylion', 'kwintyliony', 'kwintylionów'],\n }\n \n",
+  },
+  {
+    name: "natural",
+    bundle: "browser",
+    version: "8.2.6",
+    slug: "natural-noun-bookshelves",
+    file: "lib/natural/inflectors/noun_inflector.js",
+    line: 74,
+    project: "Natural",
+    title: "The noun inflector added an s to bookshelf",
+    summary:
+      '`new NounInflector().pluralize("bookshelf")` returned `"bookshelfs"` instead of `"bookshelves"`.',
+    example:
+      'A furniture inventory needs "two bookshelves". Natural\'s [tests for nouns ending in f](https://github.com/NaturalNode/natural/blob/e5bb63d6af741209e71691ae8702e91664d61c29/spec/noun_inflector_spec.ts#L318-L343) require shelf and shelves in both directions. [Issue 500](https://github.com/NaturalNode/natural/issues/500) and [the resulting change](https://github.com/NaturalNode/natural/pull/593) cover the simple noun. The same ending applies to [bookshelf in Cambridge Dictionary](https://dictionary.cambridge.org/dictionary/english/bookshelf). Natural already turns bookshelves back into bookshelf.',
+    cause:
+      "The irregular table looks up the whole word. It finds shelf but misses bookshelf, so the default rule adds s. The patch changes a final shelf to shelves while retaining the prefix. Nouns like roof still take s.",
+    action: "compound()",
+    observation: "result",
+    actual: "bookshelfs",
+    expected: "bookshelves",
+    invariant: "correctNoun",
+    property:
+      "`compound` and `simple` pluralize bookshelf and shelf. `correctNoun` requires bookshelves and shelves respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <compound>\n/\\ tested = TRUE\n/\\ result = "bookshelfs"\n/\\ expected = "bookshelves"',
+    states: 4,
+    model:
+      'import NounInflector from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const compound = () => {\n  tested = true;\n  result = new NounInflector().pluralize("bookshelf");\n  expected = "bookshelves";\n};\n\nexport const simple = () => {\n  tested = true;\n  result = new NounInflector().pluralize("shelf");\n  expected = "shelves";\n};\n\nexport const correctNoun = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/natural/inflectors/noun_inflector.js b/lib/natural/inflectors/noun_inflector.js\nindex e6706b1..3a43260 100644\n--- a/lib/natural/inflectors/noun_inflector.js\n+++ b/lib/natural/inflectors/noun_inflector.js\n@@ -63,6 +63,7 @@ class NounInflector extends SingularPluralInflector {\n     this.pluralForms.regularForms.push([/([aeiou]y)$/i, '$1s'])\n     this.pluralForms.regularForms.push([/y$/i, 'ies'])\n     this.pluralForms.regularForms.push([/ife$/i, 'ives'])\n+    this.pluralForms.regularForms.push([/shelf$/i, 'shelves'])\n     this.pluralForms.regularForms.push([/(antenn|formul|nebul|vertebr|vit)a$/i, '$1ae'])\n     this.pluralForms.regularForms.push([/(octop|vir|radi|nucle|fung|cact|stimul|alumn|calcul|hippopotam|macrofung|phoet|syllab|troph)us$/i, '$1i'])\n     this.pluralForms.regularForms.push([/(buffal|tomat|tornad)o$/i, '$1oes'])\n",
+  },
+  {
+    name: "@stdlib/stats-base-dists-geometric-logpmf",
+    dependencies: [
+      "@stdlib/math-base-special-ln@0.2.5",
+      "@stdlib/constants-float64-ninf@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/utils-constant-function@0.2.3",
+      "@stdlib/math-base-assert-is-nonnegative-integer@0.2.2",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.3.1",
+    slug: "stdlib-geometric-certain-first-success",
+    file: "lib/main.js",
+    line: 73,
+    project: "@stdlib/stats-base-dists-geometric-logpmf",
+    title: "The geometric log probability was NaN for a certain first success",
+    summary:
+      "`logpmf(0, 1)` returned `NaN`. With success guaranteed, zero failures has probability 1 and log probability 0.",
+    example:
+      "A reliability model can include a step that always succeeds. The [distribution definition](https://github.com/stdlib-js/stats-base-dists-geometric-logpmf/blob/738caca6652982938769379f50da23ce4563db9e/README.md#L40-L55) counts failures before the first success, and the [logarithm API](https://github.com/stdlib-js/stats-base-dists-geometric-logpmf/blob/738caca6652982938769379f50da23ce4563db9e/README.md#L89-L101) includes a success probability of 1. That step contributes zero to the total log likelihood. A NaN makes the whole total unusable. [Pull request 16890](https://github.com/stdlib-js/stdlib/pull/16890) reports the same case.",
+    cause:
+      "The code multiplies the number of failures by the log of the failure probability. Zero times negative infinity produces NaN. Both JavaScript paths now return the log of the success probability directly for zero failures.",
+    action: "firstSuccess()",
+    observation: "result",
+    actual: "NaN",
+    expected: "0",
+    invariant: "matchesCertainty",
+    property:
+      "`firstSuccess` checks zero failures and `oneFailure` checks an impossible failure before success. `matchesCertainty` requires log probabilities 0 and negative infinity, respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <firstSuccess>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import logpmf from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const firstSuccess = () => {\n  tested = true;\n  result = String(logpmf(0, 1));\n  expected = "0";\n};\n\nexport const oneFailure = () => {\n  tested = true;\n  result = String(logpmf(1, 1));\n  expected = "-Infinity";\n};\n\nexport const matchesCertainty = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/factory.js b/lib/factory.js\nindex c9590c5..bf9fc4f 100644\n--- a/lib/factory.js\n+++ b/lib/factory.js\n@@ -70,6 +70,9 @@ function factory( p ) {\n \t\t\treturn NaN;\n \t\t}\n \t\tif ( isNonNegativeInteger( x ) ) {\n+\t\t\tif ( x === 0.0 ) {\n+\t\t\t\treturn ln( p );\n+\t\t\t}\n \t\t\tq = 1.0 - p;\n \t\t\treturn ln( p ) + (x * ln( q ));\n \t\t}\ndiff --git a/lib/main.js b/lib/main.js\nindex 6388c7c..93dc266 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -69,6 +69,9 @@ function logpmf( x, p ) {\n \t\treturn NaN;\n \t}\n \tif ( isNonNegativeInteger( x ) ) {\n+\t\tif ( x === 0.0 ) {\n+\t\t\treturn ln( p );\n+\t\t}\n \t\tq = 1.0 - p;\n \t\treturn ln( p ) + (x * ln( q ));\n \t}\n",
+  },
+  {
+    name: "@stdlib/stats-base-dists-hypergeometric-cdf",
+    dependencies: [
+      "@stdlib/array-float64@0.2.3",
+      "@stdlib/math-base-special-max@0.3.1",
+      "@stdlib/math-base-special-min@0.2.4",
+      "@stdlib/constants-float64-pinf@0.2.3",
+      "@stdlib/math-base-assert-is-nan@0.2.3",
+      "@stdlib/math-base-special-trunc@0.2.3",
+      "@stdlib/utils-constant-function@0.2.3",
+      "@stdlib/stats-base-dists-hypergeometric-pmf@0.3.1",
+      "@stdlib/math-base-assert-is-nonnegative-integer@0.2.2",
+      "@stdlib/utils-define-nonenumerable-read-only-property@0.2.3",
+    ],
+    bundle: "browser",
+    entry: "lib/index.js",
+    version: "0.2.1",
+    slug: "stdlib-hypergeometric-negative-cutoff",
+    file: "lib/main.js",
+    line: 119,
+    project: "@stdlib/stats-base-dists-hypergeometric-cdf",
+    title: "A negative cutoff included zero successes in a hypergeometric probability",
+    summary:
+      "`cdf(-0.5, 2, 1, 1)` returned `0.5`. The number of successes cannot be negative, so the probability is `0`.",
+    example:
+      "Draw one of two tickets, one of which wins. At zero wins the cumulative probability is one half. At a cutoff of −0.5 it must be zero. The [formula](https://github.com/stdlib-js/stats-base-dists-hypergeometric-cdf/blob/8abe30b39da9d829318e6b1862042c0fb9dfd392/README.md#L40-L47) sums up to the floor of the cutoff, and the [support test](https://github.com/stdlib-js/stats-base-dists-hypergeometric-cdf/blob/8abe30b39da9d829318e6b1862042c0fb9dfd392/test/test.cdf.js#L72-L83) requires zero below the minimum. [Issue 16972](https://github.com/stdlib-js/stdlib/issues/16972) and [pull request 16973](https://github.com/stdlib-js/stdlib/pull/16973) describe this error.",
+    cause:
+      "The direct and factory functions truncate the cutoff toward zero before comparing it with the smallest possible count. This makes −0.5 indistinguishable from zero. The patch performs the lower support comparison before truncation in both JavaScript paths.",
+    action: "belowZero()",
+    observation: "result",
+    actual: "0.5",
+    expected: "0",
+    invariant: "probabilityMatchesDraw",
+    property:
+      "`belowZero` and `atZero` use the same draw. `probabilityMatchesDraw` requires zero below the support and one half at its first point.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <belowZero>\n/\\ tested = TRUE\n/\\ result = "0.5"\n/\\ expected = "0"',
+    states: 4,
+    model:
+      'import cdf from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const belowZero = () => {\n  tested = true;\n  result = String(cdf(-0.5, 2, 1, 1));\n  expected = "0";\n};\n\nexport const atZero = () => {\n  tested = true;\n  result = String(cdf(0, 2, 1, 1));\n  expected = "0.5";\n};\n\nexport const probabilityMatchesDraw = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/lib/factory.js b/lib/factory.js\nindex 5a04737..7630823 100644\n--- a/lib/factory.js\n+++ b/lib/factory.js\n@@ -88,10 +88,10 @@ function factory( N, K, n ) {\n \t\tif ( isnan( x ) ) {\n \t\t\treturn NaN;\n \t\t}\n-\t\tx = trunc( x );\n \t\tif ( x < max( 0, n + K - N ) ) {\n \t\t\treturn 0.0;\n \t\t}\n+\t\tx = trunc( x );\n \t\tif ( x >= min( n, K ) ) {\n \t\t\treturn 1.0;\n \t\t}\ndiff --git a/lib/main.js b/lib/main.js\nindex 40d85d9..e51b253 100644\n--- a/lib/main.js\n+++ b/lib/main.js\n@@ -116,10 +116,10 @@ function cdf( x, N, K, n ) {\n \t) {\n \t\treturn NaN;\n \t}\n-\tx = trunc( x );\n \tif ( x < max( 0, n+K-N ) ) {\n \t\treturn 0.0;\n \t}\n+\tx = trunc( x );\n \tif ( x >= min( n, K ) ) {\n \t\treturn 1.0;\n \t}\n",
+  },
+  {
+    name: "svg-path-commander",
+    bundle: "browser",
+    entry: "src/util/getSegmentOfPoint.ts",
+    version: "2.4.4",
+    slug: "svg-path-commander-disconnected-endpoint-segment",
+    file: "src/util/getPropertiesAtPoint.ts",
+    line: 71,
+    project: "svg-path-commander",
+    title: "An endpoint selected a segment on a disconnected stroke",
+    summary:
+      'getSegmentOfPoint("M0 0L10 0M30 0L40 0", {x: 10, y: 0}).index returned 3. Only segment 1 contains (10, 0).',
+    example:
+      "Clicking the right end of a stroke should select that stroke. Here the first line ends at x = 10 and the second starts at x = 30. The [public utility](https://github.com/thednp/svg-path-commander/blob/6444507b44d3227f0849200d3fc4854cea40ef40/src/util/getSegmentOfPoint.ts#L5-L17) promises the segment containing the point. The [frame tests](https://github.com/thednp/svg-path-commander/blob/6444507b44d3227f0849200d3fc4854cea40ef40/test/static.test.ts#L548-L575) also require the segment point to follow the closest point. The lookup finds (10, 0) but returns the line from (30, 0) to (40, 0). [Issue 7](https://github.com/thednp/svg-path-commander/issues/7) introduced point selection and [issue 61](https://github.com/thednp/svg-path-commander/issues/61) concerns a related length boundary.",
+    cause:
+      "A moveto adds no length. The point lookup samples the end of the earlier stroke, but the segment search picks the last segment starting at that length. The patch checks tied starts for a moveto and selects the segment before the move. It keeps the following segment at ordinary joins.",
+    action: "disconnected()",
+    observation: "result",
+    actual: "3",
+    expected: "1",
+    invariant: "containsEndpoint",
+    property:
+      "disconnected and singleStroke query the same endpoint with and without a second stroke. containsEndpoint requires segment index 1 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <disconnected>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { getSegmentOfPoint } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const disconnected = () => {\n  tested = true;\n  result = String(getSegmentOfPoint("M0 0L10 0M30 0L40 0", { x: 10, y: 0 }).index);\n  expected = "1";\n};\n\nexport const singleStroke = () => {\n  tested = true;\n  result = String(getSegmentOfPoint("M0 0L10 0", { x: 10, y: 0 }).index);\n  expected = "1";\n};\n\nexport const containsEndpoint = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/util/getPropertiesAtPoint.ts b/src/util/getPropertiesAtPoint.ts\nindex 6e49ed8..9adf016 100755\n--- a/src/util/getPropertiesAtPoint.ts\n+++ b/src/util/getPropertiesAtPoint.ts\n@@ -74,7 +74,16 @@ const findSegmentIndex = (measures: SegmentMeasure[], distance: number): number\n       high = mid - 1;\n     }\n   }\n-  return low;\n+  // At a moveto the same length refers to two different points. The\n+  // sampled point belongs to the preceding sub-path. Keep the following\n+  // segment at an ordinary join, where both segments share the point.\n+  let index = low;\n+  let beforeMove = low;\n+  while (index > 0 && measures[index].lengthAtSegment === distance) {\n+    if (measures[index].geometry[0] === "M") beforeMove = index - 1;\n+    index -= 1;\n+  }\n+  return beforeMove;\n };\n \n /**\n',
+  },
+  {
+    name: "svg-path-properties",
+    bundle: "browser",
+    entry: "src/main.ts",
+    version: "2.2.1",
+    slug: "svg-path-properties-consecutive-smooth-quadratics",
+    file: "src/svg-path-properties.ts",
+    line: 240,
+    project: "svg-path-properties",
+    title: "Consecutive smooth quadratics lengthened a straight path",
+    summary:
+      'new svgPathProperties("M10 10T20 10T40 10").getTotalLength() returned 34.043162487968154 for a 30-unit horizontal line.',
+    example:
+      "A drawing tool measuring a straight stroke from (10, 10) to (40, 10) should get 30 units. The [length tests](https://github.com/rveciana/svg-path-properties/blob/9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8/test/length.test.ts#L82-L97) cover chained smooth quadratics and an initial T. The [segment tests](https://github.com/rveciana/svg-path-properties/blob/9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8/test/get-details.test.ts#L121-L140) check fallback and reflection. Under the [SVG quadratic rules](https://www.w3.org/TR/SVG2/paths.html#PathDataQuadraticBezierCommands), the first control is (10, 10) and its reflection across (20, 10) is (30, 10). The second segment instead uses (20, 0), bending the stroke. [PR 55](https://github.com/rveciana/svg-path-properties/pull/55) addressed a separate relative endpoint update.",
+    cause:
+      "After a nonquadratic command, T and t create a line but still reflect the old control point into prevPoint. The patch remembers the current point as the implicit control on that branch and reflects only when the previous segment is quadratic.",
+    action: "shorthand()",
+    observation: "result",
+    actual: "34",
+    expected: "30",
+    invariant: "straightLength",
+    property:
+      "With shorthand and explicit controls, both paths cover the same 30 units. shorthand and explicitCurves measure each path and straightLength compares the rounded length to 30.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <shorthand>\n/\\ tested = TRUE\n/\\ result = "34"\n/\\ expected = "30"',
+    states: 3,
+    model:
+      'import { svgPathProperties } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const shorthand = () => {\n  tested = true;\n  result = String(Math.round(new svgPathProperties("M10 10T20 10T40 10").getTotalLength()));\n  expected = "30";\n};\n\nexport const explicitCurves = () => {\n  tested = true;\n  result = String(Math.round(new svgPathProperties("M10 10Q10 10 20 10Q30 10 40 10").getTotalLength()));\n  expected = "30";\n};\n\nexport const straightLength = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/svg-path-properties.ts b/src/svg-path-properties.ts\nindex 6da7f4e..192bb95 100644\n--- a/src/svg-path-properties.ts\n+++ b/src/svg-path-properties.ts\n@@ -231,13 +231,14 @@ export default class SVGPathProperties implements Properties {\n           )\n           this.functions.push(curve)\n           this.length += curve.getTotalLength()\n+          prevPoint = [2 * cur[0] - prevPoint[0], 2 * cur[1] - prevPoint[1]]\n         } else {\n+          prevPoint = cur\n           const linearCurve = new LinearPosition(cur[0], parsed[i][1], cur[1], parsed[i][2], 'L')\n           this.functions.push(linearCurve)\n           this.length += linearCurve.getTotalLength()\n         }\n \n-        prevPoint = [2 * cur[0] - prevPoint[0], 2 * cur[1] - prevPoint[1]]\n         cur = [parsed[i][1], parsed[i][2]]\n       } else if (parsed[i][0] === 't') {\n         if (i > 0 && ['Q', 'q', 'T', 't'].indexOf(parsed[i - 1][0]) > -1) {\n@@ -253,7 +254,9 @@ export default class SVGPathProperties implements Properties {\n           )\n           this.length += curve.getTotalLength()\n           this.functions.push(curve)\n+          prevPoint = [2 * cur[0] - prevPoint[0], 2 * cur[1] - prevPoint[1]]\n         } else {\n+          prevPoint = cur\n           const linearCurve = new LinearPosition(\n             cur[0],\n             cur[0] + parsed[i][1],\n@@ -265,7 +268,6 @@ export default class SVGPathProperties implements Properties {\n           this.functions.push(linearCurve)\n         }\n \n-        prevPoint = [2 * cur[0] - prevPoint[0], 2 * cur[1] - prevPoint[1]]\n         cur = [parsed[i][1] + cur[0], parsed[i][2] + cur[1]]\n       } else if (parsed[i][0] === 'A') {\n         const arcCurve = new Arc(\n",
+  },
+  {
+    name: "svg-path-properties",
+    bundle: "browser",
+    entry: "src/main.ts",
+    version: "2.2.1",
+    slug: "svg-path-properties-diagonal-semicircle-length",
+    file: "src/arc.ts",
+    line: 321,
+    project: "svg-path-properties",
+    title: "A diagonal semicircle returned NaN for its length",
+    summary:
+      'new svgPathProperties("M0 0A13 13 0 0 1 10 24").getTotalLength() returned NaN. The semicircle measures approximately 40.84 units.',
+    example:
+      "To measure a curved icon outline, take a radius of 13 and endpoints (0, 0) and (10, 24). The chord length is 26, exactly the diameter. Rotating a semicircle leaves its length at 13π. The [arc tests](https://github.com/rveciana/svg-path-properties/blob/9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8/test/length.test.ts#L100-L110) use the same semicircle formula for a horizontal diameter and the [API](https://github.com/rveciana/svg-path-properties/blob/9b49eb1e0dd2284e47d84cc2fba5a4a4045c62c8/README.md#L31-L33) promises total path length. [Issue 66](https://github.com/rveciana/svg-path-properties/issues/66) describes a separate elliptical position problem and [issue 257](https://github.com/rveciana/svg-path-properties/issues/257) concerns zero radii.",
+    cause:
+      "The normalized dot product of the opposite radius vectors rounds to -1.0000000000000002. Taking its inverse cosine gives NaN and the length calculation inherits it. The patch confines the cosine to its mathematical range using the existing clamp function.",
+    action: "diagonal()",
+    observation: "result",
+    actual: "NaN",
+    expected: "41",
+    invariant: "sameLength",
+    property:
+      "diagonal and horizontal measure radius-13 semicircles with different diameter orientations. sameLength requires each length to round to 41 units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ orientation = ""\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <diagonal>\n/\\ orientation = "diagonal"\n/\\ result = "NaN"\n/\\ expected = "41"',
+    states: 3,
+    model:
+      'import { svgPathProperties } from "./module.js";\n\nlet orientation = "";\nlet result = "";\nlet expected = "";\n\nexport const diagonal = () => {\n  orientation = "diagonal";\n  result = String(Math.round(new svgPathProperties("M0 0A13 13 0 0 1 10 24").getTotalLength()));\n  expected = "41";\n};\n\nexport const horizontal = () => {\n  orientation = "horizontal";\n  result = String(Math.round(new svgPathProperties("M0 0A13 13 0 0 1 26 0").getTotalLength()));\n  expected = "41";\n};\n\nexport const sameLength = () => !orientation || result === expected;\n',
+    patch:
+      "diff --git a/src/arc.ts b/src/arc.ts\nindex 309ca65..bd1c636 100644\n--- a/src/arc.ts\n+++ b/src/arc.ts\n@@ -318,7 +318,7 @@ const angleBetween = (v0: Point, v1: Point) => {\n   const p = v0.x * v1.x + v0.y * v1.y\n   const n = Math.hypot(v0.x, v0.y) * Math.hypot(v1.x, v1.y)\n   const sign = v0.x * v1.y - v0.y * v1.x < 0 ? -1 : 1\n-  const angle = sign * Math.acos(p / n)\n+  const angle = sign * Math.acos(clamp(p / n, -1, 1))\n \n   return angle\n }\n",
+  },
+  {
+    name: "@thi.ng/geom-sdf",
+    dependencies: [
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-poly-utils@3.1.35",
+      "@thi.ng/geom-resample@3.0.98",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/geom-sdf/src/shapes.ts",
+    version: "1.1.8",
+    slug: "thi-ng-circle-negative-offset",
+    file: "packages/geom-sdf/src/ops.ts",
+    line: 48,
+    project: "@thi.ng/geom-sdf",
+    title: "A negative offset left the circle boundary unchanged",
+    summary:
+      "`circle2([0, 0], 3, { offset: -1 })([2, 0])` returned `-1` instead of `0`. Passing `() => -1` as the offset returned `0`.",
+    example:
+      "To draw a circle one unit inside a radius-three outline, apply an offset of −1. The [offset option](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/src/api.ts#L42-L52) subtracts its value from the distance, whether provided as a number or a function. At the point `[2, 0]`, the original distance is −1. Subtracting −1 gives zero, which the [circle tests](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-sdf/test/shapes.test.ts#L5-L11) use for points on the outline.",
+    cause:
+      "The modifier builder applied offsets only for positive numbers or callbacks. The patch applies every nonzero numeric offset as well as callbacks, preserving the default zero case and the order of the other modifiers.",
+    action: "numericInset()",
+    observation: "result",
+    actual: "-1",
+    expected: "0",
+    invariant: "onInsetCircle",
+    property:
+      "`numericInset` uses a negative number and `callbackInset` supplies the same value through a function. `onInsetCircle` requires the distance at the new boundary to be zero.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <numericInset>\n/\\ tested = TRUE\n/\\ result = "-1"\n/\\ expected = "0"',
+    states: 2,
+    model:
+      'import { circle2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const numericInset = () => {\n  const circle = circle2([0, 0], 3, { offset: -1 });\n  tested = true;\n  result = String(circle([2, 0]));\n  expected = "0";\n};\n\nexport const callbackInset = () => {\n  const circle = circle2([0, 0], 3, { offset: () => -1 });\n  tested = true;\n  result = String(circle([2, 0]));\n  expected = "0";\n};\n\nexport const onInsetCircle = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-sdf/src/ops.ts b/packages/geom-sdf/src/ops.ts\nindex 5a97cec..11a9d66 100644\n--- a/packages/geom-sdf/src/ops.ts\n+++ b/packages/geom-sdf/src/ops.ts\n@@ -45,7 +45,7 @@ export const withSDFModifiers = (fn: SDFn, mods: Partial<SDFModifiers>) => {\n \t\tmax: $max,\n \t} = { ...DEFAULT_MODS, ...mods };\n \tif ($abs) fn = abs(fn);\n-\tif (isFunction($offset) || $offset > 0) fn = offset(fn, $offset);\n+\tif ($offset) fn = offset(fn, $offset);\n \tif ($flip) fn = flip(fn);\n \tif ($min >= -Infinity) {\n \t\tif ($max < Infinity) return clamp(fn, $min, $max);\n",
+  },
+  {
+    name: "@thi.ng/dual-algebra",
+    bundle: "browser",
+    version: "1.0.49",
+    slug: "thi-ng-dual-algebra-dot-extra-derivative",
+    file: "packages/dual-algebra/src/vector.ts",
+    line: 55,
+    project: "@thi.ng/dual-algebra",
+    title: "A dual vector dot product added a nonexistent derivative",
+    summary:
+      "`dot([[2, 1], [3, 0]], [[3, 0], [1, 0]])` returned `[9, 3, NaN]` instead of `[9, 3]` for a function of one variable.",
+    example:
+      "The [dual dot product](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/src/vector.ts#L48-L55) of (x, 3) and (3, 1) gives 3x + 3. At x = 2 the value is 9 and the only derivative is 3. The [documented representation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/README.md#L44-L63) stores the value followed by one entry per variable. A graphing tool reading the returned array would find an extra derivative with no corresponding variable.",
+    cause:
+      "The initial sum passes the full length of a dual number to [dual](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/src/ops.ts#L4-L15), which takes the number of variables and reserves a separate entry for the value. The extra slot is added to a missing component and becomes NaN. The patch subtracts the value slot before allocating the sum.",
+    action: "oneVariable()",
+    observation: "result",
+    actual: "3",
+    expected: "2",
+    invariant: "oneSlotPerVariable",
+    property:
+      "`oneVariable` computes a dot product for 3x + 3 and `twoVariables` computes one for 3x + y. `oneSlotPerVariable` requires the result to contain the value and exactly one derivative per variable.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <oneVariable>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "2"',
+    states: 3,
+    model:
+      'import { dot } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const oneVariable = () => {\n  tested = true;\n  result = String(dot([[2, 1], [3, 0]], [[3, 0], [1, 0]]).length);\n  expected = "2";\n};\n\nexport const twoVariables = () => {\n  tested = true;\n  result = String(dot([[2, 1, 0], [3, 0, 1]], [[3, 0, 0], [1, 0, 0]]).length);\n  expected = "3";\n};\n\nexport const oneSlotPerVariable = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dual-algebra/src/vector.ts b/packages/dual-algebra/src/vector.ts\nindex 112ff4f..6fb481c 100644\n--- a/packages/dual-algebra/src/vector.ts\n+++ b/packages/dual-algebra/src/vector.ts\n@@ -52,4 +52,4 @@ export const vdiv = __defVecOp2(div);\n  * @param b -\n  */\n export const dot: FnU2<Dual[], Dual> = (a, b) =>\n-\ta.reduce((acc, a, i) => add(acc, mul(a, b[i])), dual(0, a[0].length));\n+\ta.reduce((acc, a, i) => add(acc, mul(a, b[i])), dual(0, a[0].length - 1));\n",
+  },
+  {
+    name: "@thi.ng/dual-algebra",
+    bundle: "browser",
+    version: "1.0.49",
+    slug: "thi-ng-dual-algebra-log-partial-derivative",
+    file: "packages/dual-algebra/src/ops.ts",
+    line: 149,
+    project: "@thi.ng/dual-algebra",
+    title: "Adding a second variable made the slope of log at 1 infinite",
+    summary:
+      "`log([1, 1, 0])` returned `[0, Infinity, NaN]` instead of `[0, 1, 0]`. The one-variable call `log([1, 1])` returned the correct slope of 1.",
+    example:
+      "For f(x, y) = ln(x), changing y leaves the value unchanged. At x = 1 the partial derivatives are 1 and 0. The [dual number format](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/README.md#L44-L60) stores the value followed by one derivative per variable. The [operations list](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/dual-algebra/README.md#L84-L101) explicitly includes `log` among functions computing multivariate first derivatives.",
+    cause:
+      "The multivariate path divides each incoming derivative by the logarithm of x. At x = 1 that denominator is zero. The patch divides by x itself, matching the chain rule and the existing single-variable path.",
+    action: "twoVariables()",
+    observation: "result",
+    actual: "Infinity",
+    expected: "1",
+    invariant: "unitSlope",
+    property:
+      "`twoVariables` and `oneVariable` compute the first derivative component of the logarithm at 1 with and without an unrelated variable. `unitSlope` requires the same slope of 1 in both cases.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twoVariables>\n/\\ tested = TRUE\n/\\ result = "Infinity"\n/\\ expected = "1"',
+    states: 2,
+    model:
+      'import { log } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twoVariables = () => {\n  tested = true;\n  result = String(log([1, 1, 0])[1]);\n  expected = "1";\n};\n\nexport const oneVariable = () => {\n  tested = true;\n  result = String(log([1, 1])[1]);\n  expected = "1";\n};\n\nexport const unitSlope = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/dual-algebra/src/ops.ts b/packages/dual-algebra/src/ops.ts\nindex c1f09c9..7a91c18 100644\n--- a/packages/dual-algebra/src/ops.ts\n+++ b/packages/dual-algebra/src/ops.ts\n@@ -146,10 +146,9 @@ export const log = defOp<Op1>(\n \t([ar, ad]) => [Math.log(ar), ad / ar],\n \t(a) => {\n \t\tconst ar = Math.log(a[0]);\n-\t\tconst iar = 1 / ar;\n \t\tconst out = [ar];\n \t\tfor (let i = a.length; i-- > 1; ) {\n-\t\t\tout[i] = iar * a[i];\n+\t\t\tout[i] = a[i] / a[0];\n \t\t}\n \t\treturn out;\n \t}\n",
+  },
+  {
+    name: "@thi.ng/geom-accel",
+    dependencies: [
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/geom-isec@4.0.98",
+      "@thi.ng/heaps@2.1.138",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/transducers@9.7.2",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    version: "4.2.4",
+    slug: "thi-ng-quadtree-set-zero-size",
+    file: "packages/geom-accel/src/nd-quadtree-set.ts",
+    line: 64,
+    project: "@thi.ng/geom-accel",
+    title: "A populated quadtree set reported zero points",
+    summary:
+      "After `const tree = NdQuadtreeSet.fromMinMax([0, 0], [10, 10])` and `tree.add([2, 3])`, `tree.size` was `0` even though iteration returned `[[2,3]]`.",
+    example:
+      "A drawing tool indexes one marker inside a ten-unit square. The [shared ES6 Set-like API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/README.md#L29-L44) exposes [size and iteration](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/src/api.ts#L22-L34) on spatial sets. The [set size test](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/test/kdtree.test.ts#L60-L70) counts the indexed points in the k-d tree implementation. With the [quadtree implementation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/src/nd-quadtree-set.ts#L10-L33), the marker is present but the same count says the drawing is empty.",
+    cause:
+      "The set forwards changes to an internal map but reads a separate counter initialized to zero. The patch reads the size maintained by the map, so additions, removals and clearing share the same count.",
+    action: "addMarker()",
+    observation: "result",
+    actual: "0",
+    expected: "1",
+    invariant: "sizeMatchesMarkers",
+    property:
+      "`addMarker` inserts a point and `removeMarker` also removes it. `sizeMatchesMarkers` compares the reported size with the number of points produced by iteration.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <addMarker>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "1"',
+    states: 3,
+    model:
+      'import { NdQuadtreeSet } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const addMarker = () => {\n  const tree = NdQuadtreeSet.fromMinMax([0, 0], [10, 10]);\n  tree.add([2, 3]);\n  tested = true;\n  result = String(tree.size);\n  expected = String([...tree].length);\n};\n\nexport const removeMarker = () => {\n  const tree = NdQuadtreeSet.fromMinMax([0, 0], [10, 10]);\n  tree.add([2, 3]);\n  tree.remove([2, 3]);\n  tested = true;\n  result = String(tree.size);\n  expected = String([...tree].length);\n};\n\nexport const sizeMatchesMarkers = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-accel/src/nd-quadtree-set.ts b/packages/geom-accel/src/nd-quadtree-set.ts\nindex 9d54e4c..ea74ee4 100644\n--- a/packages/geom-accel/src/nd-quadtree-set.ts\n+++ b/packages/geom-accel/src/nd-quadtree-set.ts\n@@ -61,7 +61,7 @@ export class NdQuadtreeSet<K extends ReadonlyVec>\n \t}\n \n \tget size() {\n-\t\treturn this._size;\n+\t\treturn this.tree.size;\n \t}\n \n \tcopy(): NdQuadtreeSet<K> {\n",
+  },
+  {
+    name: "@thi.ng/geom-tessellate",
+    dependencies: ["@thi.ng/geom-accel@4.2.4", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "3.0.109",
+    slug: "thi-ng-seeded-mesh-point-id",
+    file: "packages/geom-tessellate/src/tessellation.ts",
+    line: 60,
+    project: "@thi.ng/geom-tessellate",
+    title: "A new mesh vertex pointed back to the first corner",
+    summary:
+      "With a triangle in the constructor, `mesh.pointsForIDs([mesh.addPoint([2, 2])])` returned `[[0,0]]` instead of `[[2,2]]`.",
+    example:
+      "To extend a triangle into a square, start with `new MeshTessellation(2, [[0,0],[2,0],[0,2]], [[0,1,2]])`. The [addPoint contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-tessellate/src/api.ts#L39-L49) says that the returned ID indexes the added point or a matching vertex. The [lookup contract](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-tessellate/src/api.ts#L70-L78) maps that ID back to its coordinates. The fourth corner gets ID 3, but looking up 3 gives the first corner again. Adding the same three initial vertices through `addPoints` works.",
+    cause:
+      "The constructor stores the supplied point array and then appends those vertices to it again while populating the tree. The next ID comes from the smaller tree size. The patch indexes the original vertices in place, skips inserting a vertex if the tree already has a match within tolerance, and assigns each new ID from the point array length. This preserves existing face indices even when the supplied array has repeated vertices.",
+    action: "seededTriangle()",
+    observation: "result",
+    actual: "[[0,0]]",
+    expected: "[[2,2]]",
+    invariant: "cornerMatches",
+    property:
+      "Both actions add the fourth corner and resolve its ID. `seededTriangle` supplies the triangle to the constructor and `builtTriangle` adds it in a separate step. `cornerMatches` requires the lookup to return the new corner.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <seededTriangle>\n/\\ tested = TRUE\n/\\ result = "[[0,0]]"\n/\\ expected = "[[2,2]]"',
+    states: 2,
+    model:
+      'import { MeshTessellation } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const seededTriangle = () => {\n  const mesh = new MeshTessellation(2, [[0, 0], [2, 0], [0, 2]], [[0, 1, 2]]);\n  tested = true;\n  result = JSON.stringify(mesh.pointsForIDs([mesh.addPoint([2, 2])]));\n  expected = "[[2,2]]";\n};\n\nexport const builtTriangle = () => {\n  const mesh = new MeshTessellation(2);\n  mesh.addPoints([[0, 0], [2, 0], [0, 2]]);\n  mesh.addFaces([[0, 1, 2]]);\n  tested = true;\n  result = JSON.stringify(mesh.pointsForIDs([mesh.addPoint([2, 2])]));\n  expected = "[[2,2]]";\n};\n\nexport const cornerMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-tessellate/src/tessellation.ts b/packages/geom-tessellate/src/tessellation.ts\nindex 49edb01..357877b 100644\n--- a/packages/geom-tessellate/src/tessellation.ts\n+++ b/packages/geom-tessellate/src/tessellation.ts\n@@ -57,7 +57,9 @@ export class MeshTessellation extends ATessellation {\n \t\t\tundefined,\n \t\t\tdim === 2 ? distSq2 : distSq3\n \t\t);\n-\t\tthis.addPoints(points);\n+\t\tfor (let i = 0; i < points.length; i++) {\n+\t\t\tif (!this.tree.has(points[i], eps)) this.tree.set(points[i], i, eps);\n+\t\t}\n \t}\n \n \tempty() {\n@@ -68,7 +70,7 @@ export class MeshTessellation extends ATessellation {\n \t\tconst tree = this.tree;\n \t\tlet id = tree.get(p, this.eps);\n \t\tif (id !== undefined) return id;\n-\t\tid = tree.size;\n+\t\tid = this.points.length;\n \t\ttree.set(p, id, this.eps);\n \t\tthis.points.push(p);\n \t\treturn id;\n",
+  },
+  {
+    name: "@thi.ng/geom-accel",
+    dependencies: ["@thi.ng/transducers@9.7.2", "@thi.ng/vectors@8.7.3"],
+    bundle: "browser",
+    version: "4.2.4",
+    slug: "thi-ng-spatial-hash-skipped-exact-match",
+    file: "packages/geom-accel/src/spatial-hash.ts",
+    line: 355,
+    project: "@thi.ng/geom-accel",
+    title: "The spatial hash picked a neighboring point over an exact match",
+    summary:
+      "After `grid.add([1, 2], 7)` and `grid.add([2, 2], 8)`, `grid.closestValue([2, 2])` returned `7` instead of `8`.",
+    example:
+      "A drawing tool snaps the cursor to the nearest stored marker. The [spatial hash API](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/src/spatial-hash.ts#L13-L27) offers `closestValue` for a key and optional radius. Its [2D implementation](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/geom-accel/src/spatial-hash.ts#L337-L364) selects the smallest [squared Euclidean distance](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/vectors/src/distsqs.ts#L4-L11). Marker 8 lies exactly under the cursor and marker 7 is one unit away. Even with only those two choices the cursor snaps to 7.",
+    cause:
+      "Each candidate must match the cell currently being scanned. The distance calculation compares the stored coordinates to that very cell, giving zero for every candidate. The first occupied cell therefore wins. The patch measures from the query point in the 2D, 3D and generic implementations.",
+    action: "rightMarker()",
+    observation: "result",
+    actual: "7",
+    expected: "8",
+    invariant: "exactMarkerWins",
+    property:
+      "`rightMarker` and `leftMarker` query the same two markers from their respective locations. `exactMarkerWins` requires the returned ID to identify the marker at the cursor.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rightMarker>\n/\\ tested = TRUE\n/\\ result = "7"\n/\\ expected = "8"',
+    states: 3,
+    model:
+      'import { SpatialHash2 } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rightMarker = () => {\n  const grid = new SpatialHash2({ capacity: 4, buckets: 8 });\n  grid.add([1, 2], 7);\n  grid.add([2, 2], 8);\n  tested = true;\n  result = String(grid.closestValue([2, 2]));\n  expected = "8";\n};\n\nexport const leftMarker = () => {\n  const grid = new SpatialHash2({ capacity: 4, buckets: 8 });\n  grid.add([1, 2], 7);\n  grid.add([2, 2], 8);\n  tested = true;\n  result = String(grid.closestValue([1, 2]));\n  expected = "7";\n};\n\nexport const exactMarkerWins = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/geom-accel/src/spatial-hash.ts b/packages/geom-accel/src/spatial-hash.ts\nindex cf03f80..d8aa5ad 100644\n--- a/packages/geom-accel/src/spatial-hash.ts\n+++ b/packages/geom-accel/src/spatial-hash.ts\n@@ -196,7 +196,7 @@ export class SpatialHashNd implements ISpatialHash {\n \t\t\t\tk = i * dim;\n \t\t\t\twhile (j-- > 0 && q[j] === keys[k + j]);\n \t\t\t\tif (j < 0) {\n-\t\t\t\t\tconst d = distSqS(q, keys, dim, 0, k);\n+\t\t\t\t\tconst d = distSqS(p, keys, dim, 0, k);\n \t\t\t\t\tif (d < minD) {\n \t\t\t\t\t\tminD = d;\n \t\t\t\t\t\tclosest = values[i];\n@@ -352,7 +352,7 @@ export class SpatialHash2 extends SpatialHashNd {\n \t\t\t\t) {\n \t\t\t\t\tj = i << 1;\n \t\t\t\t\tif (x === keys[j] && y === keys[j + 1]) {\n-\t\t\t\t\t\tconst d = distSqS2(q, keys, 0, j);\n+\t\t\t\t\t\tconst d = distSqS2(p, keys, 0, j);\n \t\t\t\t\t\tif (d < minD) {\n \t\t\t\t\t\t\tminD = d;\n \t\t\t\t\t\t\tclosest = values[i];\n@@ -470,7 +470,7 @@ export class SpatialHash3 extends SpatialHashNd {\n \t\t\t\t\t\t\ty === keys[j + 1] &&\n \t\t\t\t\t\t\tz === keys[j + 2]\n \t\t\t\t\t\t) {\n-\t\t\t\t\t\t\tconst d = distSqS3(q, keys, 0, j);\n+\t\t\t\t\t\t\tconst d = distSqS3(p, keys, 0, j);\n \t\t\t\t\t\t\tif (d < minD) {\n \t\t\t\t\t\t\t\tminD = d;\n \t\t\t\t\t\t\t\tclosest = values[i];\n",
+  },
+  {
+    name: "@tonaljs/pitch-note",
+    dependencies: ["@tonaljs/pitch@5.0.5"],
+    bundle: "browser",
+    entry: "packages/pitch-note/index.ts",
+    version: "6.2.2",
+    slug: "tonal-double-sharp-counted-once",
+    file: "packages/pitch-note/index.ts",
+    line: 110,
+    project: "Tonal",
+    title: "Tonal counted a double sharp written as x as one semitone",
+    summary:
+      '`accToAlt("x")` returned `1`. The same double sharp in `note("Ax").alt` returned `2`.',
+    example:
+      "A notation editor stores the letter A and its accidental separately. Tonal's [pitch tests](https://github.com/tonaljs/tonal/blob/bac60f8b0d250c1f3478b5cac58981438daabbb6/packages/pitch-note/test.ts#L5-L8) read the accidental in `Ax` as `##`, and the [accidental conversion API](https://github.com/tonaljs/tonal/blob/bac60f8b0d250c1f3478b5cac58981438daabbb6/packages/pitch-note/index.ts#L101-L110) gives that spelling two semitones. Calling the converter on the original `x` raises A only to A sharp. [Issue #554](https://github.com/tonaljs/tonal/issues/554) describes the same notation in scale names.",
+    cause:
+      "The converter counted every character in a sharp accidental as one semitone. The full note parser expands each x to two sharps before conversion. The patch counts each x as two in the standalone converter as well.",
+    action: "doubleSharpSign()",
+    observation: "result",
+    actual: "1",
+    expected: "2",
+    invariant: "raisesTwoSemitones",
+    property:
+      "`doubleSharpSign` and `twoSharps` pass the two spellings to accToAlt. `raisesTwoSemitones` requires a two-semitone alteration for both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <doubleSharpSign>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "2"',
+    states: 2,
+    model:
+      'import { accToAlt } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const doubleSharpSign = () => {\n  tested = true;\n  result = String(accToAlt("x"));\n  expected = "2";\n};\n\nexport const twoSharps = () => {\n  tested = true;\n  result = String(accToAlt("##"));\n  expected = "2";\n};\n\nexport const raisesTwoSemitones = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/packages/pitch-note/index.ts b/packages/pitch-note/index.ts\nindex c308384..2c82ec7 100644\n--- a/packages/pitch-note/index.ts\n+++ b/packages/pitch-note/index.ts\n@@ -106,8 +106,11 @@ export const altToAcc = (alt: number): string =>\n  * accToAlt("bb") // => -2\n  * accToAlt("") // => 0\n  */\n-export const accToAlt = (acc: string): number =>\n-  typeof acc !== "string" ? 0 : acc[0] === "b" ? -acc.length : acc.length;\n+export const accToAlt = (acc: string): number => {\n+  if (typeof acc !== "string") return 0;\n+  const sign = acc[0];\n+  return sign === "b" ? -acc.length : sign === "x" ? 2 * acc.length : acc.length;\n+};\n \n /**\n  * Get the Note object of a note literal (a note name, a pitch object or an\n',
+  },
+  {
+    name: "@visactor/vscale",
+    dependencies: ["@visactor/vutils@1.0.29"],
+    bundle: "browser",
+    version: "1.0.29",
+    slug: "visactor-quantize-fixed-maximum",
+    file: "packages/vscale/src/quantize-scale.ts",
+    line: 135,
+    project: "@visactor/vscale",
+    title: "Rounding a quantized scale's minimum cut its maximum to the bin boundary",
+    summary:
+      "`new QuantizeScale().domain([12, 87]).niceMin(5).domain()` returned `[0, 49.5]` instead of `[0, 87]`.",
+    example:
+      "A two-color legend covers 12 to 87 units. The [one-sided rounding methods](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/src/quantize-scale.ts#L129-L158) promise to restore the fixed endpoint. Rounding just the minimum should keep the legend at 87 on the upper end. Instead it stops at the old color break of 49.5. The [linear scale examples](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/__tests__/linear.test.ts#L387-L397) show the same domain and tick count with each end held fixed.",
+    cause:
+      "The quantized scale stores internal thresholds in `_domain`. Each method takes the boundary to preserve from that array. The patch uses the actual upper and lower endpoints `x1` and `x0` respectively.",
+    action: "roundMinimum()",
+    observation: "result",
+    actual: "0,49.5",
+    expected: "0,87",
+    invariant: "domainMatchesRounding",
+    property:
+      "`roundMinimum` and `roundBoth` use the same five-tick request. `domainMatchesRounding` checks both ends, allowing the upper limit to reach 100 only when rounding both.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundMinimum>\n/\\ tested = TRUE\n/\\ result = "0,49.5"\n/\\ expected = "0,87"',
+    states: 3,
+    model:
+      'import { QuantizeScale } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundMinimum = () => {\n  tested = true;\n  result = String(new QuantizeScale().domain([12, 87]).niceMin(5).domain());\n  expected = "0,87";\n};\n\nexport const roundBoth = () => {\n  tested = true;\n  result = String(new QuantizeScale().domain([12, 87]).nice(5).domain());\n  expected = "0,100";\n};\n\nexport const domainMatchesRounding = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vscale/src/quantize-scale.ts b/packages/vscale/src/quantize-scale.ts\nindex 813f120..d5c8117 100644\n--- a/packages/vscale/src/quantize-scale.ts\n+++ b/packages/vscale/src/quantize-scale.ts\n@@ -132,7 +132,7 @@ export class QuantizeScale implements IBaseScale {\n    * @param count\n    */\n   niceMin(count: number = 10): this {\n-    const maxD = this._domain[this._domain.length - 1];\n+    const maxD = this.x1;\n     const niceDomain = niceLinear(this.domain(), count);\n \n     if (niceDomain) {\n@@ -150,7 +150,7 @@ export class QuantizeScale implements IBaseScale {\n    * @returns\n    */\n   niceMax(count: number = 10): this {\n-    const minD = this._domain[0];\n+    const minD = this.x0;\n     const niceDomain = niceLinear(this.domain(), count);\n \n     if (niceDomain) {\n",
+  },
+  {
+    name: "@vueform/vueform",
+    bundle: "browser",
+    entry: "locales/ar/index.mjs",
+    version: "1.13.13",
+    slug: "vueform-arabic-time-both-periods",
+    file: "locales/ar/index.mjs",
+    line: 178,
+    project: "Vueform",
+    title: "Vueform's Arabic 12-hour format showed both AM and PM for every hour",
+    summary:
+      'Reading `ar.vueform.dateFormats.time12` from `@vueform/vueform/locales/ar` returned `"hh:mm ص/م"`. With Moment\'s Arabic locale, both 09:00 and 21:00 formatted as `٠٩:٠٠ ص/م`.',
+    example:
+      "A customer booking a 9 p.m. appointment sees the same time as someone booking 9 a.m. The [DateElement documentation](https://vueform.com/reference/date-element#displayformat) defines the visible format, and the [default format test](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/tests/features/dateFormat.js#L179-L195) selects `time12` when the time is shown without the date, seconds or a 24-hour clock. [Arabic day periods](https://github.com/unicode-org/cldr/blob/release-48/common/main/ar.xml#L1944-L1948) use ص for AM and م for PM. The [Arabic language contribution](https://github.com/vueform/vueform/pull/336) added the locale. Its own [picker labels](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/locales/ar/index.mjs#L161-L164) distinguish those periods.",
+    cause:
+      "The [datepicker wrapper](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/src/components/wrappers/DatepickerWrapper.js#L180-L187) passes the format to Moment. Four 12-hour masks contained literal Arabic text for both periods. The patch uses the [same a token as Vueform's 12-hour data formats](https://github.com/vueform/vueform/blob/8d11010348df177bd05c5f55b67813e4e50f7151/src/composables/elements/useDateFormat.js#L69-L79), so Moment chooses the appropriate marker in its active language.",
+    action: "twelveHour()",
+    observation: "result",
+    actual: "hh:mm [1589]/[1605]",
+    expected: "hh:mm a",
+    invariant: "clockFormatMatchesMode",
+    property:
+      "The twelveHour and withSeconds actions read the public Arabic locale's 12-hour time and date-time masks. The twentyFourHour control reads the 24-hour mask. The clockFormatMatchesMode invariant checks the corresponding format strings, including a day-period token for the 12-hour modes. The trace shows non-ASCII characters as decimal UTF-16 values in brackets.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <twelveHour>\n/\\ tested = TRUE\n/\\ result = "hh:mm [1589]/[1605]"\n/\\ expected = "hh:mm a"',
+    states: 4,
+    model:
+      'import ar from "./module.js";\n\nconst visible = (text) => {\n  let output = "";\n  for (let i = 0; i < text.length; i++) {\n    const code = text.charCodeAt(i);\n    output += code < 128 ? text[i] : "[" + code + "]";\n  }\n  return output;\n};\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const twelveHour = () => {\n  tested = true;\n  result = visible(ar.vueform.dateFormats.time12);\n  expected = visible("hh:mm a");\n};\n\nexport const withSeconds = () => {\n  tested = true;\n  result = visible(ar.vueform.dateFormats.datetimeSeconds12);\n  expected = visible("YYYY-MM-DD hh:mm:ss a");\n};\n\nexport const twentyFourHour = () => {\n  tested = true;\n  result = visible(ar.vueform.dateFormats.time24);\n  expected = visible("HH:mm");\n};\n\nexport const clockFormatMatchesMode = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/locales/ar/index.mjs b/locales/ar/index.mjs\nindex fdbb10d..ddf39d4 100644\n--- a/locales/ar/index.mjs\n+++ b/locales/ar/index.mjs\n@@ -169,13 +169,13 @@ export default {\n     },\n     "dateFormats": {\n       "datetimeSeconds24": "YYYY-MM-DD HH:mm:ss",\n-      "datetimeSeconds12": "YYYY-MM-DD hh:mm:ss ص/م",\n+      "datetimeSeconds12": "YYYY-MM-DD hh:mm:ss a",\n       "datetime24": "YYYY-MM-DD HH:mm",\n-      "datetime12": "YYYY-MM-DD hh:mm ص/م",\n+      "datetime12": "YYYY-MM-DD hh:mm a",\n       "timeSeconds24": "HH:mm:ss",\n-      "timeSeconds12": "hh:mm:ss ص/م",\n+      "timeSeconds12": "hh:mm:ss a",\n       "time24": "HH:mm",\n-      "time12": "hh:mm ص/م",\n+      "time12": "hh:mm a",\n       "date": "YYYY-MM-DD"\n     },\n     "multiselect": {\n',
+  },
+];
+
+const STUDIES_55: NpmStudy[] = [
+  {
+    name: "@arco-design/web-vue",
+    bundle: "browser",
+    version: "2.59.0",
+    slug: "arco-design-vue-korean-march-procession",
+    file: "packages/web-vue/components/locale/lang/ko-kr.ts",
+    line: 17,
+    project: "Arco Design Vue",
+    title: "Arco Design Vue translated March as a procession in Korean",
+    summary:
+      'The Korean locale\'s `ko.calendar.month.long.March` and `ko.datePicker.month.short.March` both returned `"행진"`. The third month is `"삼월"`.',
+    example:
+      "A student looking for the start of the spring term would find a procession between February and April. The [globalization guide](https://github.com/arco-design/arco-design-vue/blob/d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3/packages/arco-vue-docs/docs/i18n.en-US.md#L12-L49) lists Korean as supported. The [calendar locale interface](https://github.com/arco-design/arco-design-vue/blob/d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3/packages/web-vue/components/locale/interface.ts#L11-L39) defines both widths of each month, and the [year view](https://github.com/arco-design/arco-design-vue/blob/d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3/packages/web-vue/components/calendar/year.tsx#L125-L137) uses these keys as month headings. The National Institute of Korean Language defines [행진](https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=85800) as a march or procession and [삼월](https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=61884) as the third month of the year.",
+    cause:
+      'Both Korean entries use the movement sense of the English word "march". The [date picker shares the calendar\'s month table](https://github.com/arco-design/arco-design-vue/blob/d9f1b3747988f1d510c31380e6b2bc1a5f6bdca3/packages/web-vue/components/locale/lang/ko-kr.ts#L105-L109). The patch changes the two March entries to 삼월, preserving the Hangul style of the other months.',
+    action: "marchHeading()",
+    observation: "result",
+    actual: "54665,51652",
+    expected: "49340,50900",
+    invariant: "monthNameMatches",
+    property:
+      "`marchHeading` reads the long calendar label, `marchPicker` reads the short date picker label and `aprilHeading` checks the next month as a control. `monthNameMatches` requires each public locale lookup to give the corresponding Korean month name. The model stores each label as comma-separated UTF-16 code units.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <marchHeading>\n/\\ tested = TRUE\n/\\ result = "54665,51652"\n/\\ expected = "49340,50900"',
+    states: 3,
+    model:
+      'import ko from "./module.js";\n\nconst units = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const marchHeading = () => {\n  tested = true;\n  result = units(ko.calendar.month.long.March);\n  expected = units("삼월");\n};\n\nexport const marchPicker = () => {\n  tested = true;\n  result = units(ko.datePicker.month.short.March);\n  expected = units("삼월");\n};\n\nexport const aprilHeading = () => {\n  tested = true;\n  result = units(ko.calendar.month.long.April);\n  expected = units("사월");\n};\n\nexport const monthNameMatches = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/web-vue/components/locale/lang/ko-kr.ts b/packages/web-vue/components/locale/lang/ko-kr.ts\nindex 9b980f9..a5e5090 100644\n--- a/packages/web-vue/components/locale/lang/ko-kr.ts\n+++ b/packages/web-vue/components/locale/lang/ko-kr.ts\n@@ -14,7 +14,7 @@ const calendarLang: ArcoCalendarLang = {\n     long: {\n       January: '일월',\n       February: '이월',\n-      March: '행진',\n+      March: '삼월',\n       April: '사월',\n       May: '오월',\n       June: '유월',\n@@ -28,7 +28,7 @@ const calendarLang: ArcoCalendarLang = {\n     short: {\n       January: '일월',\n       February: '이월',\n-      March: '행진',\n+      March: '삼월',\n       April: '사월',\n       May: '오월',\n       June: '유월',\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-coincident-location-distance",
+    file: "src/globe.js",
+    line: 126,
+    project: "astronomia",
+    title: "The distance between observations at the same site was NaN",
+    summary:
+      "`Earth76.distance(new Coord(0.5, 1), new Coord(0.5, 1))` returned `NaN` instead of `0` kilometers.",
+    example:
+      "An observer recording a route can take two readings at the same site. The [surface distance method](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/globe.js#L105-L118) takes geographic coordinates and returns kilometers. Adding a stationary segment should leave the total unchanged. Instead the whole sum becomes `NaN`. The [library example](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/globe.test.js#L60-L75) uses the same Earth model for two different sites.",
+    cause:
+      "When latitude and longitude are unchanged, the squared sine term and the angular distance both vanish. Their ratio becomes 0 divided by 0, and the correction also divides by the squared sine term. The patch returns zero when that term is exactly zero, without imposing a minimum distance on nearby sites.",
+    action: "sameSite()",
+    observation: "result",
+    actual: "NaN",
+    expected: "0",
+    invariant: "surfaceDistance",
+    property:
+      "`sameSite` measures two separate coordinate objects for one site. `quarterEquator` measures a quarter of the equator using the [Earth76 radius](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/globe.js#L134-L135). `surfaceDistance` requires zero for the first and 10019 kilometers after rounding for the second.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sameSite>\n/\\ tested = TRUE\n/\\ result = "NaN"\n/\\ expected = "0"',
+    states: 3,
+    model:
+      'import { Coord, Earth76 } from "./package/src/globe.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sameSite = () => {\n  tested = true;\n  result = String(Earth76.distance(new Coord(0.5, 1), new Coord(0.5, 1)));\n  expected = "0";\n};\n\nexport const quarterEquator = () => {\n  tested = true;\n  result = String(Math.round(Earth76.distance(new Coord(0, 0), new Coord(0, Math.PI / 2))));\n  expected = "10019";\n};\n\nexport const surfaceDistance = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/globe.js b/src/globe.js\nindex b4fe7a3..1ec4981 100644\n--- a/src/globe.js\n+++ b/src/globe.js\n@@ -121,6 +121,7 @@ export class Ellipsoid {\n     const [s2g, c2g] = sincos2((c1.lat - c2.lat) / 2)\n     const [s2λ, c2λ] = sincos2((c1.lon - c2.lon) / 2)\n     const s = s2g * c2λ + c2f * s2λ\n+    if (s === 0) return 0\n     const c = c2g * c2λ + s2f * s2λ\n     const ω = Math.atan(Math.sqrt(s / c))\n     const r = Math.sqrt(s * c) / ω\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-decimal-degree-carry",
+    file: "src/sexagesimal.js",
+    line: 103,
+    project: "astronomia",
+    title: "Rounding a decimal angle left the degree count one short",
+    summary:
+      "`new Angle(false, 9, 59, 59).toDegString(2)` returned `9°1`. The rounded angle is 10.00°, so the whole degree count should be 10.",
+    example:
+      "A sky chart prints declinations to hundredths of a degree. At 9°59′59″, the distance to 10° is only 1/3600 of a degree. The [decimal degree formatter](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/sexagesimal.js#L95-L105) should print the same whole degree count as it does for exactly 10°. The [formatter tests](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/sexagesimal.test.js#L19-L40) show that the digits before the degree sign are the whole degrees. [PR 47](https://github.com/commenthol/astronomia/pull/47) fixed a related carry in minutes and seconds, leaving decimal degree formatting unchanged.",
+    cause:
+      "The formatter splits off the whole degrees before rounding. A fractional part that rounds to one gets printed after the degree sign. The patch adds that one to the whole degrees and clears the fraction, preserving the existing sign and zero formatting.",
+    action: "roundUp()",
+    observation: "result",
+    actual: "9",
+    expected: "10",
+    invariant: "tenDegrees",
+    property:
+      "`roundUp` and `wholeDegrees` read the digits before the degree sign in the formatted results for 9°59′59″ and 10°00′00″. `tenDegrees` requires both whole degree counts to be 10 without prescribing trailing zero formatting.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundUp>\n/\\ tested = TRUE\n/\\ result = "9"\n/\\ expected = "10"',
+    states: 2,
+    model:
+      'import { Angle } from "./package/src/sexagesimal.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundUp = () => {\n  tested = true;\n  result = new Angle(false, 9, 59, 59).toDegString(2).split("°")[0];\n  expected = "10";\n};\n\nexport const wholeDegrees = () => {\n  tested = true;\n  result = new Angle(false, 10, 0, 0).toDegString(2).split("°")[0];\n  expected = "10";\n};\n\nexport const tenDegrees = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/sexagesimal.js b/src/sexagesimal.js\nindex ee3e20d..5a46bdd 100644\n--- a/src/sexagesimal.js\n+++ b/src/sexagesimal.js\n@@ -100,7 +100,12 @@ export class Angle {\n   toDegString(precision) {\n     const degrees = this.deg()\n     let [i, s] = modf(Math.abs(degrees))\n-    s = round(s, precision).toString().replace(/^0\\./, '.')\n+    s = round(s, precision)\n+    if (s === 1) {\n+      i++\n+      s = 0\n+    }\n+    s = s.toString().replace(/^0\\./, '.')\n     const str = (degrees < 0 ? '-' : '') + (i + '°') + s\n     return str\n   }\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-linear-last-interval",
+    file: "src/interpolation.js",
+    line: 554,
+    project: "astronomia",
+    title: "Linear interpolation used the first interval's slope at the end of a table",
+    summary:
+      "`linear(2451547, 2451545, 2451547, [10, 12, 18])` returned `14` at the final Julian date, where the table gives `18`.",
+    example:
+      "Suppose a table lists angular offsets of 10, 12 and 18 arcminutes at consecutive Julian dates. [Linear interpolation](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/interpolation.js#L533-L541) should give 15 halfway between the last two observations and 18 at the last observation. The function gives 13 and 14. The [five-entry upstream example](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/test/interpolation.test.js#L210-L225) has the same slope in every interval, which hides the difference.",
+    cause:
+      "The function selects the correct pair of entries and starts from the left one. It then calculates the change from the first two entries of the entire table. The patch takes both terms of the difference from the selected pair.",
+    action: "lastSample()",
+    observation: "result",
+    actual: "14",
+    expected: "18",
+    invariant: "matchesTable",
+    property:
+      "`lastSample` asks for the value at the final Julian date. `firstInterval` asks for the midpoint of the first day. `matchesTable` requires 18 and 11 respectively.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <lastSample>\n/\\ tested = TRUE\n/\\ result = "14"\n/\\ expected = "18"',
+    states: 3,
+    model:
+      'import { linear } from "./package/src/interpolation.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const lastSample = () => {\n  tested = true;\n  result = String(linear(2451547, 2451545, 2451547, [10, 12, 18]));\n  expected = "18";\n};\n\nexport const firstInterval = () => {\n  tested = true;\n  result = String(linear(2451545.5, 2451545, 2451547, [10, 12, 18]));\n  expected = "11";\n};\n\nexport const matchesTable = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/interpolation.js b/src/interpolation.js\nindex c208735..359345c 100644\n--- a/src/interpolation.js\n+++ b/src/interpolation.js\n@@ -551,7 +551,7 @@ export function linear(x, x1, xN, y) {\n   }\n   const y2 = y.slice(nearestX, nearestX + 2)\n   const x01 = x1 + nearestX * interval\n-  return y2[0] + ((y[1] - y[0]) * (x - x01)) / interval\n+  return y2[0] + ((y2[1] - y2[0]) * (x - x01)) / interval\n }\n \n export default {\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-lunar-semidiameter-parallax",
+    file: "src/semidiameter.js",
+    line: 112,
+    project: "astronomia",
+    title: "Both lunar angular radius calculations threw a TypeError",
+    summary:
+      "`moonTopocentric2(0.00257, 0)` threw `TypeError: parallax.Horizontal is not a function`. At zero altitude, the formula gives `0.004520362552422959` radians.",
+    example:
+      "An observing chart needs the apparent radius of the Moon as it reaches the horizon. The [altitude method](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/semidiameter.js#L98-L112) takes the lunar distance in AU and altitude in radians. At zero altitude its sine correction vanishes, leaving the [standard angular radius divided by distance](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/semidiameter.js#L29-L42). Both this call and the [method using observer coordinates](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/semidiameter.js#L67-L95) throw before returning an angle.",
+    cause:
+      "Both methods call `parallax.Horizontal`. The parallax module exports `horizontal` with a lowercase h. The patch corrects both calls and leaves the two formulas intact.",
+    action: "atHorizon()",
+    observation: "result",
+    actual: "TypeError",
+    expected: "0.004520362552422959",
+    invariant: "horizonRadius",
+    property:
+      "`atHorizon` records the angular radius at zero altitude or the exception name. `standardRadius` uses the public distance scaling method. `horizonRadius` requires both results to equal the same radius in radians.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <atHorizon>\n/\\ tested = TRUE\n/\\ result = "TypeError"\n/\\ expected = "0.004520362552422959"',
+    states: 2,
+    model:
+      'import { Moon, semidiameter, moonTopocentric2 } from "./package/src/semidiameter.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const atHorizon = () => {\n  tested = true;\n  try {\n    result = String(moonTopocentric2(0.00257, 0));\n  } catch (error) {\n    result = error.name;\n  }\n  expected = "0.004520362552422959";\n};\n\nexport const standardRadius = () => {\n  tested = true;\n  result = String(semidiameter(Moon, 0.00257));\n  expected = "0.004520362552422959";\n};\n\nexport const horizonRadius = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/semidiameter.js b/src/semidiameter.js\nindex b8cd49b..419c6b5 100644\n--- a/src/semidiameter.js\n+++ b/src/semidiameter.js\n@@ -84,7 +84,7 @@ export function saturnApparentPolar(Δ, B) {\n export function moonTopocentric(Δ, δ, H, ρsφʹ, ρcφʹ) {\n   // (Δ, δ, H, ρsφʹ, ρcφʹ float64)  float64\n   const k = 0.272481\n-  const sπ = Math.sin(parallax.Horizontal(Δ))\n+  const sπ = Math.sin(parallax.horizontal(Δ))\n   // q computed by (40.6, 40.7) p. 280, ch 40.0\n   const [sδ, cδ] = base.sincos(δ)\n   const [sH, cH] = base.sincos(H)\n@@ -109,7 +109,7 @@ export function moonTopocentric(Δ, δ, H, ρsφʹ, ρcφʹ) {\n  */\n export function moonTopocentric2(Δ, h) {\n   // (Δ, h float64)  float64\n-  return (Moon / Δ) * (1 + Math.sin(h) * Math.sin(parallax.Horizontal(Δ)))\n+  return (Moon / Δ) * (1 + Math.sin(h) * Math.sin(parallax.horizontal(Δ)))\n }\n \n /**\n",
+  },
+  {
+    name: "astronomia",
+    version: "4.3.1",
+    slug: "astronomia-separation-across-zero",
+    file: "src/angle.js",
+    line: 43,
+    project: "astronomia",
+    title: "Nearby stars across zero right ascension appeared almost a full turn apart",
+    summary:
+      "`sep(new Coord(359.95 * Math.PI / 180, 0), new Coord(0.05 * Math.PI / 180, 0))` returned `6.281439977927591` radians, or 21,594 arcminutes rounded. The separation is 6 arcminutes.",
+    example:
+      "Two stars on the celestial equator lie 0.05° on either side of zero right ascension. A search for pairs within 10 arcminutes would miss them. The [angular separation API](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/angle.js#L25-L35) takes [coordinates in radians](https://github.com/commenthol/astronomia/blob/22f3dc03d42d69a085a145dcf6521570e80a4165/src/angle.js#L10-L19). On the equator the shorter arc is exactly 0.1°. The documented instability near 180° separation does not apply to this pair.",
+    cause:
+      "The cosine test correctly selects the small separation formula. That formula subtracts the two right ascensions as linear positions, making a 0.1° gap look like 359.9°. The patch removes the nearest whole number of turns from the difference before applying the existing formula.",
+    action: "acrossZero()",
+    observation: "result",
+    actual: "21594",
+    expected: "6",
+    invariant: "sixArcminutes",
+    property:
+      "`acrossZero` measures the pair at 359.95° and 0.05°. `awayFromZero` measures a pair at 9.95° and 10.05°. `sixArcminutes` requires each separation to round to 6 arcminutes.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <acrossZero>\n/\\ tested = TRUE\n/\\ result = "21594"\n/\\ expected = "6"',
+    states: 2,
+    model:
+      'import { sep } from "./package/src/angle.js";\nimport { Coord } from "./package/src/base.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const acrossZero = () => {\n  tested = true;\n  result = String(Math.round(sep(new Coord(359.95 * Math.PI / 180, 0), new Coord(0.05 * Math.PI / 180, 0)) * 10800 / Math.PI));\n  expected = "6";\n};\n\nexport const awayFromZero = () => {\n  tested = true;\n  result = String(Math.round(sep(new Coord(9.95 * Math.PI / 180, 0), new Coord(10.05 * Math.PI / 180, 0)) * 10800 / Math.PI));\n  expected = "6";\n};\n\nexport const sixArcminutes = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/angle.js b/src/angle.js\nindex 5845a89..399c80a 100644\n--- a/src/angle.js\n+++ b/src/angle.js\n@@ -39,8 +39,10 @@ export function sep(c1, c2) {\n   if (cd < base.CosSmallAngle) {\n     return acos(cd)\n   } else {\n+    const diff = c2.ra - c1.ra\n+    const dra = diff - 2 * Math.PI * Math.round(diff / (2 * Math.PI))\n     const cosd = cos((c2.dec + c1.dec) / 2) // average dec of two bodies\n-    return hypot((c2.ra - c1.ra) * cosd, c2.dec - c1.dec) // (17.2) p. 109\n+    return hypot(dra * cosd, c2.dec - c1.dec) // (17.2) p. 109\n   }\n }\n \n",
+  },
+  {
+    name: "handsontable",
+    bundle: "browser",
+    version: "19.0.0",
+    slug: "handsontable-brazilian-less-than-or-equal",
+    file: "handsontable/src/i18n/languages/pt-BR.ts",
+    line: 83,
+    project: "Handsontable",
+    title: "The Brazilian Portuguese filter labeled less than or equal as greater than or equal",
+    summary:
+      "The default export from `handsontable/i18n/languages/pt-BR` returned `Maior ou igual a` for `Filters:conditions.lessThanOrEqualTo`. That is the label for `>=`. The label for `<=` is `Menor ou igual a`.",
+    example:
+      "To find products with at most four units left, a store selects `lte` with a limit of 4. The [filter menu contract](https://github.com/handsontable/handsontable/blob/6941cffd7848ac6d33d5e9583421e7cc49932e3c/docs/content/guides/columns/column-filter/column-filter.md#L662-L669) distinguishes this from `gte`. The [numeric tests](https://github.com/handsontable/handsontable/blob/6941cffd7848ac6d33d5e9583421e7cc49932e3c/handsontable/src/plugins/filters/__tests__/condition/lessThanOrEqual.unit.ts#L5-L24) include 3 and 4 and exclude 43. The [Brazilian Portuguese comparison table](https://support.microsoft.com/pt-br/excel/calculation-operators-and-precedence-in-excel) gives opposite meanings to the two labels. The [original translation discussion](https://github.com/handsontable/handsontable/issues/4736) covered the language as a whole.",
+    cause:
+      "The [lte registration](https://github.com/handsontable/handsontable/blob/6941cffd7848ac6d33d5e9583421e7cc49932e3c/handsontable/src/plugins/filters/condition/lessThanOrEqual.ts#L23-L37) uses the correct comparison and dictionary key. The Brazilian Portuguese dictionary repeats the greater-than-or-equal translation for that key. The patch changes only its first word from `Maior` to `Menor`.",
+    action: "upperLimit()",
+    observation: "result",
+    actual: "Maior ou igual a",
+    expected: "Menor ou igual a",
+    invariant: "matchesComparison",
+    property:
+      "`upperLimit` reads the label for at most and `lowerLimit` reads the label for at least from the exported dictionary. `matchesComparison` requires each to match its Portuguese comparison.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <upperLimit>\n/\\ tested = TRUE\n/\\ result = "Maior ou igual a"\n/\\ expected = "Menor ou igual a"',
+    states: 3,
+    model:
+      'import ptBR from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const upperLimit = () => {\n  tested = true;\n  result = ptBR["Filters:conditions.lessThanOrEqualTo"];\n  expected = "Menor ou igual a";\n};\n\nexport const lowerLimit = () => {\n  tested = true;\n  result = ptBR["Filters:conditions.greaterThanOrEqualTo"];\n  expected = "Maior ou igual a";\n};\n\nexport const matchesComparison = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/handsontable/src/i18n/languages/pt-BR.ts b/handsontable/src/i18n/languages/pt-BR.ts\nindex 8b4dfdc..97258e8 100644\n--- a/handsontable/src/i18n/languages/pt-BR.ts\n+++ b/handsontable/src/i18n/languages/pt-BR.ts\n@@ -80,7 +80,7 @@ const dictionary = {\n   [C.FILTERS_CONDITIONS_GREATER_THAN]: 'Maior que',\n   [C.FILTERS_CONDITIONS_GREATER_THAN_OR_EQUAL]: 'Maior ou igual a',\n   [C.FILTERS_CONDITIONS_LESS_THAN]: 'Menor que',\n-  [C.FILTERS_CONDITIONS_LESS_THAN_OR_EQUAL]: 'Maior ou igual a',\n+  [C.FILTERS_CONDITIONS_LESS_THAN_OR_EQUAL]: 'Menor ou igual a',\n   [C.FILTERS_CONDITIONS_BETWEEN]: 'Está entre',\n   [C.FILTERS_CONDITIONS_NOT_BETWEEN]: 'Não está entre',\n   [C.FILTERS_CONDITIONS_AFTER]: 'Depois',\n",
+  },
+  {
+    name: "igniteui-i18n-resources",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "igniteui-french-next-year-month",
+    file: "projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts",
+    line: 10,
+    project: "Ignite UI i18n",
+    title: "The French calendar called the next year a month",
+    summary:
+      "`CalendarResourceStringsFR.calendar_next_year` returned `Mois suivant`. The label for the next year should read `Année suivante`.",
+    example:
+      "For a booking in June 2026, moving a year reaches June 2027. Moving a month reaches July 2026. The [translated resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/README.md#L1-L46) should distinguish those choices, as the [English calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L3-L12) does. The [Académie française](https://dictionnaire-academie.fr/article/A9A1821) defines a calendar year as twelve months. Both French keys say next month. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested a translation for the next-year label. [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) brought the calendar translations into the shared package.",
+    cause:
+      "The French next-year entry duplicates the next-month entry. The patch changes just the year label to `Année suivante`, matching `Année précédente` for the previous year.",
+    action: "nextYear()",
+    observation: "result",
+    actual: "Mois suivant",
+    expected: "Année suivante",
+    invariant: "navigationUsesRequestedUnit",
+    property:
+      "The two actions read the public French calendar labels and store the requested unit as `year` or `month`. `navigationUsesRequestedUnit` checks the complete French label against the expected unit.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextYear>\n/\\ tested = TRUE\n/\\ result = "Mois suivant"\n/\\ expected = "year"',
+    states: 3,
+    model:
+      'import { CalendarResourceStringsFR } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nextYear = () => {\n  tested = true;\n  result = CalendarResourceStringsFR.calendar_next_year;\n  expected = "year";\n};\n\nexport const nextMonth = () => {\n  tested = true;\n  result = CalendarResourceStringsFR.calendar_next_month;\n  expected = "month";\n};\n\nexport const navigationUsesRequestedUnit = () => !tested || result === (expected === "year" ? "Année suivante" : "Mois suivant");\n',
+    patch:
+      "diff --git a/projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts b/projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts\nindex 264c2bb..6359cba 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/FR/calendar-resources.ts\n@@ -7,7 +7,7 @@ export const CalendarResourceStringsFR: ICalendarResourceStrings = {\n   calendar_previous_month: 'Mois précédent',\n   calendar_next_month: 'Mois suivant',\n   calendar_previous_year: 'Année précédente',\n-  calendar_next_year: 'Mois suivant',\n+  calendar_next_year: 'Année suivante',\n   calendar_previous_years: '{0} années précédentes',\n   calendar_next_years: '{0} années suivantes',\n   calendar_select_date: 'Sélectionner une date',\n",
+  },
+  {
+    name: "igniteui-i18n-resources",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "igniteui-italian-next-years-direction",
+    file: "projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts",
+    line: 12,
+    project: "Ignite UI i18n",
+    title: "The Italian calendar labeled the next group of years as previous",
+    summary:
+      "`CalendarResourceStringsIT.calendar_next_years` returned `Precedenti {0} anni`. The label for the following years should read `Successivi {0} anni`.",
+    example:
+      "When choosing a group of ten years, readers need to know whether the next group comes before or after the current one. The [translated resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/README.md#L1-L46) provide both labels. The [English calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L3-L12) assigns the same count placeholder to opposite directions. Both Italian templates say previous. [Treccani](https://www.treccani.it/vocabolario/successivo_%28Sinonimi-e-Contrari%29/) lists `precedente` and `successivo` as opposites in time. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested translations for these keys. [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) brought the calendar translations into the shared package.",
+    cause:
+      "The Italian next-years template uses the backward direction from the previous-years key. The patch replaces `Precedenti` with `Successivi` for the forward action and preserves the count placeholder.",
+    action: "nextYears()",
+    observation: "result",
+    actual: "Precedenti {0} anni",
+    expected: "Successivi {0} anni",
+    invariant: "yearGroupMatchesDirection",
+    property:
+      "The two actions read the public Italian calendar templates for the next and previous groups of years. `yearGroupMatchesDirection` checks both the direction word and the place reserved for the count.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nextYears>\n/\\ tested = TRUE\n/\\ result = "Precedenti {0} anni"\n/\\ expected = "Successivi {0} anni"',
+    states: 3,
+    model:
+      'import { CalendarResourceStringsIT } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nextYears = () => {\n  tested = true;\n  result = CalendarResourceStringsIT.calendar_next_years;\n  expected = "Successivi {0} anni";\n};\n\nexport const previousYears = () => {\n  tested = true;\n  result = CalendarResourceStringsIT.calendar_previous_years;\n  expected = "Precedenti {0} anni";\n};\n\nexport const yearGroupMatchesDirection = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts b/projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts\nindex fdceefd..679e601 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/IT/calendar-resources.ts\n@@ -9,7 +9,7 @@ export const CalendarResourceStringsIT: ICalendarResourceStrings = {\n   calendar_previous_year: \"L'anno precedente\",\n   calendar_next_year: \"L'anno prossimo\",\n   calendar_previous_years: 'Precedenti {0} anni',\n-  calendar_next_years: 'Precedenti {0} anni',\n+  calendar_next_years: 'Successivi {0} anni',\n   calendar_select_date: 'Selezionare la data',\n   calendar_select_month: 'Selezionare il mese',\n   calendar_select_year: \"Selezionare l'anno\",\n",
+  },
+  {
+    name: "igniteui-i18n-resources",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "igniteui-romanian-pivot-minimum-maximum",
+    file: "projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts",
+    line: 167,
+    project: "Ignite UI i18n",
+    title: "Romanian pivot labels reversed minimum and maximum",
+    summary:
+      "`GridResourceStringsRO.grid_pivot_aggregate_min` returned `Maxim` and `GridResourceStringsRO.grid_pivot_aggregate_max` returned `Minim`. The correct labels are `Minim` and `Maxim`, respectively.",
+    example:
+      "For order sizes of 3 and 18, a report should label 3 as the minimum and 18 as the maximum. The [English pivot keys](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/grid-resources.ts#L160-L165) identify those operations. The [Romanian resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts#L167-L168) put the label for the largest value on the smallest and vice versa. The Romanian dictionary entries for [minim](https://dexonline.ro/definitie/minim) and [maxim](https://dexonline.ro/definitie/maxim) confirm which is which.",
+    cause:
+      "The two Romanian entries for pivot extrema have their strings swapped. The patch exchanges those two values and leaves the calculations and other labels alone.",
+    action: "minimum()",
+    observation: "result",
+    actual: "Maxim",
+    expected: "Minim",
+    invariant: "labelMatchesExtremum",
+    property:
+      "`minimum` and `maximum` read the two public Romanian pivot labels. `labelMatchesExtremum` requires each one to name the operation requested.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <minimum>\n/\\ tested = TRUE\n/\\ result = "Maxim"\n/\\ expected = "Minim"',
+    states: 3,
+    model:
+      'import { GridResourceStringsRO } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const minimum = () => {\n  tested = true;\n  result = GridResourceStringsRO.grid_pivot_aggregate_min;\n  expected = "Minim";\n};\n\nexport const maximum = () => {\n  tested = true;\n  result = GridResourceStringsRO.grid_pivot_aggregate_max;\n  expected = "Maxim";\n};\n\nexport const labelMatchesExtremum = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts b/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\nindex 69a985a..1faa764 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/RO/grid-resources.ts\n@@ -164,8 +164,8 @@ export const GridResourceStringsRO: IGridResourceStrings = extendResources(\n     grid_actions_jumpDown_label: 'Sari jos',\n     grid_pivot_date_dimension_total: 'Toate Perioadele',\n     grid_pivot_aggregate_count: 'Numără',\n-    grid_pivot_aggregate_min: 'Maxim',\n-    grid_pivot_aggregate_max: 'Minim',\n+    grid_pivot_aggregate_min: 'Minim',\n+    grid_pivot_aggregate_max: 'Maxim',\n     grid_pivot_aggregate_sum: 'Sumă',\n     grid_pivot_aggregate_avg: 'Toate Perioadele',\n     grid_pivot_aggregate_date_latest: 'Ultima dată',\n",
+  },
+  {
+    name: "igniteui-i18n-resources",
+    bundle: "browser",
+    version: "2.0.0",
+    slug: "igniteui-romanian-range-start-end",
+    file: "projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts",
+    line: 18,
+    project: "Ignite UI i18n",
+    title: "The Romanian calendar labeled both ends of a range as the end",
+    summary:
+      "`CalendarResourceStringsRO.calendar_range_label_start` returned `Sfârșit` (end). The start label should be `Început`.",
+    example:
+      "For a stay from May 3 to May 8, the short label on May 3 should identify the start. The [calendar contract](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-core/src/i18n/EN/calendar-resources.ts#L16-L20) provides separate start and end labels. The [Romanian resources](https://github.com/IgniteUI/igniteui-i18n/blob/7d12ca47e8b5797f7e38dd5519f4190d7b5b757d/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts#L16-L19) use the same word for both. The Romanian dictionary distinguishes [început](https://dexonline.ro/definitie/%C3%AEnceput), the starting point, from [sfârșit](https://dexonline.ro/definitie/sf%C3%A2r%C8%99it), the end. [Angular issue 16525](https://github.com/IgniteUI/igniteui-angular/issues/16525) requested translations of the range labels and [PR 15](https://github.com/IgniteUI/igniteui-i18n/pull/15) added the shared calendar resources.",
+    cause:
+      "The Romanian short label for the start duplicates the end label, even though the longer description correctly reads `Începutul intervalului`. The patch changes only the short start label to `Început`.",
+    action: "rangeStart()",
+    observation: "result",
+    actual: "83.102.226.114.537.105.116",
+    expected: "206.110.99.101.112.117.116",
+    invariant: "labelMatchesEndpoint",
+    property:
+      "`rangeStart` and `rangeEnd` read the public Romanian labels for both endpoints. The model records each complete string as decimal UTF-16 code units separated by dots to preserve the accents in an ASCII trace. `labelMatchesEndpoint` compares those units with the expected word.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rangeStart>\n/\\ tested = TRUE\n/\\ result = "83.102.226.114.537.105.116"\n/\\ expected = "206.110.99.101.112.117.116"',
+    states: 3,
+    model:
+      'import { CalendarResourceStringsRO } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nfunction units(text: string) {\n  let value = "";\n  for (let i = 0; i < text.length; ++i) {\n    value += (i === 0 ? "" : ".") + String(text.charCodeAt(i));\n  }\n  return value;\n}\n\nexport const rangeStart = () => {\n  tested = true;\n  result = units(CalendarResourceStringsRO.calendar_range_label_start);\n  expected = units("Început");\n};\n\nexport const rangeEnd = () => {\n  tested = true;\n  result = units(CalendarResourceStringsRO.calendar_range_label_end);\n  expected = units("Sfârșit");\n};\n\nexport const labelMatchesEndpoint = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts b/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts\nindex 359ebae..8f811f2 100644\n--- a/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts\n+++ b/projects/igniteui-i18n-resources/src/i18n/RO/calendar-resources.ts\n@@ -15,7 +15,7 @@ export const CalendarResourceStringsRO: ICalendarResourceStrings = {\n   calendar_select_year: 'Selectați Anul',\n   calendar_range_start: 'Începutul intervalului',\n   calendar_range_end: 'Sfârșitul intervalului',\n-  calendar_range_label_start: 'Sfârșit',\n+  calendar_range_label_start: 'Început',\n   calendar_range_label_end: 'Sfârșit',\n   calendar_range_placeholder: 'Selectați intervalul',\n   calendar_selected_month_is: 'Luna selectată este ',\n",
+  },
+  {
+    name: "lunar-typescript",
+    bundle: "browser",
+    version: "1.8.8",
+    slug: "lunar-typescript-national-day-separated-workday",
+    file: "src/lib/HolidayUtil.ts",
+    line: 90,
+    project: "lunar-typescript",
+    title: "The National Day schedule dropped a September makeup workday",
+    summary:
+      "`HolidayUtil.getHolidaysByTarget('2026-10-01').length` returned `8`. The nine scheduled dates include a makeup workday on September 20.",
+    example:
+      "A staffing calendar needs both makeup workdays. The [State Council schedule](https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html) assigns September 20 and October 10 to the October 1–7 break. The [package test](https://github.com/6tail/lunar-typescript/blob/8eb4c1b660cbf1c1b16013a01cc8cacd922996c8/src/test/HolidayTest.ts#L64-L71) expects a target lookup to include associated days even across a year boundary. Here `HolidayUtil.getHoliday('2026-09-20')?.getTarget()` gives `'2026-10-01'`, yet the reverse lookup starts on October 1.",
+    cause:
+      "The reverse lookup walks backward from the last matching record until the target changes. The Mid-Autumn Festival separates September 20 from the October records, so the walk stops early. The patch checks the target field of every 18-character record in storage order and uses the existing forward decoder.",
+    action: "nationalDay()",
+    observation: "result",
+    actual: "8",
+    expected: "9",
+    invariant: "completeSchedule",
+    property:
+      "nationalDay counts dates attached to October 1, 2026. newYear counts the three dates attached to January 1, 2024 in the upstream test. completeSchedule requires each count to match its schedule.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <nationalDay>\n/\\ tested = TRUE\n/\\ result = "8"\n/\\ expected = "9"',
+    states: 3,
+    model:
+      'import { HolidayUtil } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const nationalDay = () => {\n  tested = true;\n  result = String(HolidayUtil.getHolidaysByTarget(\'2026-10-01\').length);\n  expected = "9";\n};\n\nexport const newYear = () => {\n  tested = true;\n  result = String(HolidayUtil.getHolidaysByTarget(\'2024-01-01\').length);\n  expected = "3";\n};\n\nexport const completeSchedule = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/lib/HolidayUtil.ts b/src/lib/HolidayUtil.ts\nindex 244cae9..f9e1e06 100644\n--- a/src/lib/HolidayUtil.ts\n+++ b/src/lib/HolidayUtil.ts\n@@ -29,26 +29,6 @@ export class HolidayUtil {\n         return right;\n     }\n \n-    private static _findBackward(key: string): string | null {\n-        const start = HolidayUtil._DATA_IN_USE.lastIndexOf(key);\n-        if (start < 0) {\n-            return null;\n-        }\n-        const keySize = key.length;\n-        let left = HolidayUtil._DATA_IN_USE.substring(0, start + keySize);\n-        let size = left.length;\n-        const n = size % HolidayUtil._SIZE;\n-        if (n > 0) {\n-            left = left.substring(0, size - n);\n-        }\n-        size = left.length;\n-        while ((size - keySize !== left.lastIndexOf(key)) && size >= HolidayUtil._SIZE) {\n-            left = left.substring(0, size - HolidayUtil._SIZE);\n-            size = left.length;\n-        }\n-        return left;\n-    }\n-\n     private static _buildHolidayForward(s: string): Holiday {\n         const day = s.substring(0, 8);\n         const name = HolidayUtil._NAMES_IN_USE[s.charCodeAt(8) - HolidayUtil._ZERO];\n@@ -57,15 +37,6 @@ export class HolidayUtil {\n         return new Holiday(day, name, work, target);\n     }\n \n-    private static _buildHolidayBackward(s: string): Holiday {\n-        const size = s.length;\n-        const day = s.substring(size - 18, size - 10);\n-        const name = HolidayUtil._NAMES_IN_USE[s.charCodeAt(size - 10) - HolidayUtil._ZERO];\n-        const work = s.charCodeAt(size - 9) === HolidayUtil._ZERO;\n-        const target = s.substring(size - 8);\n-        return new Holiday(day, name, work, target);\n-    }\n-\n     private static _findHolidaysForward(key: string): Holiday[] {\n         const l: Holiday[] = [];\n         let s = HolidayUtil._findForward(key);\n@@ -79,20 +50,16 @@ export class HolidayUtil {\n         return l;\n     }\n \n-    private static _findHolidaysBackward(key: string): Holiday[] {\n+    private static _findByTarget(key: string): Holiday[] {\n         const l: Holiday[] = [];\n-        let s = HolidayUtil._findBackward(key);\n-        if (null == s) {\n-            return l;\n-        }\n-        let size = s.length;\n-        const keySize = key.length;\n-        while (size - keySize === s.lastIndexOf(key)) {\n-            l.push(HolidayUtil._buildHolidayBackward(s));\n-            s = s.substring(0, size - HolidayUtil._SIZE);\n-            size = s.length;\n+        const data = HolidayUtil._DATA_IN_USE;\n+        const size = HolidayUtil._SIZE;\n+        const target = size - 8;\n+        for (let i = target; i < data.length; i += size) {\n+            if (data.startsWith(key, i)) {\n+                l.push(HolidayUtil._buildHolidayForward(data.substring(i - target, i + 8)));\n+            }\n         }\n-        l.reverse();\n         return l;\n     }\n \n@@ -110,9 +77,9 @@ export class HolidayUtil {\n \n     static getHolidaysByTarget(yearOrYmd: number|string, month: number = 0): Holiday[] {\n         if (month == 0) {\n-            return HolidayUtil._findHolidaysBackward((yearOrYmd + '').replace(/-/g, ''));\n+            return HolidayUtil._findByTarget((yearOrYmd + '').replace(/-/g, ''));\n         }\n-        return HolidayUtil._findHolidaysBackward(yearOrYmd + HolidayUtil._padding(month));\n+        return HolidayUtil._findByTarget(yearOrYmd + HolidayUtil._padding(month));\n     }\n \n     private static _fixNames(names: string[]) {\n",
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-danish-duration-seconds",
+    file: "src/da.json",
+    line: 5177,
+    project: "Syncfusion EJ2 Locale",
+    title: "The Danish duration template lost the number of seconds",
+    summary: '`da.aiassistview["unit.seconds"]` returned `"{værdi} s"` instead of `"{value} s"`.',
+    example:
+      'The [unit format contract](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/format.ts#L91-L100) names the numeric argument `value`. For [a duration of 4,160 ms](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/format.ts#L192-L211), the [message formatter](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/interactivechat/src/ai-assistview/core/i18n.ts#L137-L144) leaves the unknown `{værdi}` in place. The expected text is "4,16 s" with the [Danish symbol for seconds](https://www.retsinformation.dk/api/pdf/222733#page=5). For the [da locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L13), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the text that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.',
+    cause:
+      "The Danish translation changes the argument name inside the braces. The patch restores `{value}` while preserving the space and unit symbol.",
+    action: "seconds()",
+    observation: "result",
+    actual: "123,118,230,114,100,105,125,32,115",
+    expected: "123,118,97,108,117,101,125,32,115",
+    invariant: "durationCarriesValue",
+    property:
+      "`seconds` and `milliseconds` read the public Danish templates. `durationCarriesValue` requires each to keep the named numeric argument followed by its unit. The model saves the full strings as comma-separated UTF-16 code units so that the trace is readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <seconds>\n/\\ tested = TRUE\n/\\ result = "123,118,230,114,100,105,125,32,115"\n/\\ expected = "123,118,97,108,117,101,125,32,115"',
+    states: 3,
+    model:
+      'import { da } from "./module.js";\n\nconst units = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const seconds = () => {\n  tested = true;\n  result = units(da.aiassistview["unit.seconds"]);\n  expected = units("{value} s");\n};\n\nexport const milliseconds = () => {\n  tested = true;\n  result = units(da.aiassistview["unit.milliseconds"]);\n  expected = units("{value} ms");\n};\n\nexport const durationCarriesValue = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/da.json b/src/da.json\nindex 883dd4c..5b75cce 100644\n--- a/src/da.json\n+++ b/src/da.json\n@@ -5174,7 +5174,7 @@\n       "unit.thousands": "{værdi}k",\n       "unit.millions": "{value}M",\n       "unit.milliseconds": "{value} ms",\n-      "unit.seconds": "{værdi} s",\n+      "unit.seconds": "{value} s",\n       "unit.cost": "{valuta}{værdi}",\n       "context.conversationTokens": "Samtale tokens",\n       "context.conversationCost": "Samtale omkostninger",\n',
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-french-comment-minutes",
+    file: "src/fr.json",
+    line: 6255,
+    project: "Syncfusion EJ2 Locale",
+    title: "The French comment timestamp labeled minutes as months",
+    summary:
+      '`fr["richtexteditor-ui"].commentMinutesAgo` returned `"il y a {0} mois"` instead of `"il y a {0} min"`.',
+    example:
+      'The [comment timestamp formatter](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/richtexteditorui/src/extensions/comments/ui/comment-card.ts#L81-L91) fills this template with elapsed minutes. With 5 it says "il y a 5 mois," five months ago. The Académie française defines [mois](https://www.dictionnaire-academie.fr/article/A9M2508) as a calendar month and gives [min](https://dictionnaire-academie.fr/article/A9M2283-A) as the symbol for a minute. For the [fr locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L21), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the text that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.',
+    cause:
+      'The French minutes template specifies months. Replacing "mois" with "min" preserves the numeric placeholder and nonbreaking space and works for both one and several minutes.',
+    action: "minutesAgo()",
+    observation: "result",
+    actual: "105,108,32,121,32,97,32,123,48,125,160,109,111,105,115",
+    expected: "105,108,32,121,32,97,32,123,48,125,160,109,105,110",
+    invariant: "timeUnitMatches",
+    property:
+      "`minutesAgo` and `hoursAgo` read the two French templates from the public JSON export. `timeUnitMatches` requires the minute symbol in the first and the existing hours label in the second. The model saves the full strings as comma-separated UTF-16 code units so that the trace is readable in ASCII.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <minutesAgo>\n/\\ tested = TRUE\n/\\ result = "105,108,32,121,32,97,32,123,48,125,160,109,111,105,115"\n/\\ expected = "105,108,32,121,32,97,32,123,48,125,160,109,105,110"',
+    states: 3,
+    model:
+      'import { fr } from "./module.js";\n\nconst units = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const minutesAgo = () => {\n  tested = true;\n  result = units(fr["richtexteditor-ui"].commentMinutesAgo);\n  expected = units("il y a {0} min");\n};\n\nexport const hoursAgo = () => {\n  tested = true;\n  result = units(fr["richtexteditor-ui"].commentHoursAgo);\n  expected = units("il y a {0} heures");\n};\n\nexport const timeUnitMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/fr.json b/src/fr.json\nindex 2abba4d..f188608 100644\n--- a/src/fr.json\n+++ b/src/fr.json\n@@ -6252,7 +6252,7 @@\n       "commentNoComments": "Pas de commentaires",\n       "commentLoadError": "Les commentaires n\'ont pas pu être chargés.",\n       "commentJustNow": "Juste maintenant",\n-      "commentMinutesAgo": "il y a {0} mois",\n+      "commentMinutesAgo": "il y a {0} min",\n       "commentHoursAgo": "il y a {0} heures",\n       "commentDaysAgo": "il y a {0} jours",\n       "commentResolvedLabel": "Résolu",\n',
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-korean-monthly-frequency",
+    file: "src/ko.json",
+    line: 1704,
+    project: "Syncfusion EJ2 Locale",
+    title: "The Korean monthly repeat option named a publication",
+    summary: '`ko.recurrenceeditor.monthly` returned `"월간 간행물"` instead of `"매월"`.',
+    example:
+      "A team meeting repeats once a month. Syncfusion lists [monthly among the recurrence frequencies](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/schedule/src/recurrence-editor/recurrence-editor.ts#L143-L149) and [looks up each frequency by name](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/schedule/src/recurrence-editor/recurrence-editor.ts#L763-L772). The National Institute of Korean Language defines [간행물](https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=15127) as a publication and [매월](https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=55711) as every month, with a recurring meeting as an example. For the [ko locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L30), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the text that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.",
+    cause:
+      'The Korean entry translates "monthly" as the noun "monthly publication." The patch gives the repeat interval as "매월" alongside "매년" for yearly.',
+    action: "monthlyRepeat()",
+    observation: "result",
+    actual: "50900,44036,32,44036,54665,47932",
+    expected: "47588,50900",
+    invariant: "frequencyMatches",
+    property:
+      '`monthlyRepeat` and `yearlyRepeat` read the public Korean frequency labels. `frequencyMatches` checks them against "매월" and "매년" respectively. The model saves the full strings as comma-separated UTF-16 code units so that the trace is readable in ASCII.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <monthlyRepeat>\n/\\ tested = TRUE\n/\\ result = "50900,44036,32,44036,54665,47932"\n/\\ expected = "47588,50900"',
+    states: 3,
+    model:
+      'import { ko } from "./module.js";\n\nconst units = (label: string) => label.split("").map(c => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const monthlyRepeat = () => {\n  tested = true;\n  result = units(ko.recurrenceeditor.monthly);\n  expected = units("매월");\n};\n\nexport const yearlyRepeat = () => {\n  tested = true;\n  result = units(ko.recurrenceeditor.yearly);\n  expected = units("매년");\n};\n\nexport const frequencyMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/ko.json b/src/ko.json\nindex 6f4d3de..f50761c 100644\n--- a/src/ko.json\n+++ b/src/ko.json\n@@ -1701,7 +1701,7 @@\n       "none": "없음",\n       "daily": "매일",\n       "weekly": "주간",\n-      "monthly": "월간 간행물",\n+      "monthly": "매월",\n       "month": "달",\n       "yearly": "매년",\n       "never": "안함",\n',
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-norwegian-second-weekday",
+    file: "src/nb.json",
+    line: 1368,
+    project: "Syncfusion EJ2 Locale",
+    title: "The Norwegian recurrence editor labeled the second position with a unit of time",
+    summary: '`nb.recurrenceeditor.second` returned `"Sekund"` instead of `"Andre"`.',
+    example:
+      "For a meeting on the second Tuesday of every month, the [recurrence editor](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/schedule/src/recurrence-editor/recurrence-editor.ts#L773-L788) requests `second` for position 2. Bokmålsordboka gives [andre](https://ordbokene.no/eng/bm/107465) for the ordinal. [Sekund](https://ordbokene.no/nob/bm/sekund) can mean one sixtieth of a minute. For the [nb locale](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L32), the [documented JSON import](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70) supplies the text that [L10n.getConstant](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/base/src/l10n.ts#L57-L78) returns.",
+    cause:
+      'The Bokmål table uses the time sense of the English word "second" in a list of ordinals. The patch changes only that position to "Andre" and leaves the spreadsheet time unit "sekund" intact.',
+    action: "secondWeekday()",
+    observation: "result",
+    actual: "Sekund",
+    expected: "Andre",
+    invariant: "weekdayPositionMatches",
+    property:
+      '`secondWeekday` and `thirdWeekday` read the two position labels from the public JSON export. `weekdayPositionMatches` requires "Andre" and "Tredje" respectively.',
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <secondWeekday>\n/\\ tested = TRUE\n/\\ result = "Sekund"\n/\\ expected = "Andre"',
+    states: 3,
+    model:
+      'import { nb } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const secondWeekday = () => {\n  tested = true;\n  result = nb.recurrenceeditor.second;\n  expected = "Andre";\n};\n\nexport const thirdWeekday = () => {\n  tested = true;\n  result = nb.recurrenceeditor.third;\n  expected = "Tredje";\n};\n\nexport const weekdayPositionMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/nb.json b/src/nb.json\nindex c29c388..b17f811 100644\n--- a/src/nb.json\n+++ b/src/nb.json\n@@ -1365,7 +1365,7 @@\n       "until": "Før",\n       "count": "Telle",\n       "first": "Først",\n-      "second": "Sekund",\n+      "second": "Andre",\n       "third": "Tredje",\n       "fourth": "Fjerde",\n       "last": "Siste",\n',
+  },
+  {
+    name: "@visactor/vscale",
+    dependencies: ["@visactor/vutils@1.0.29"],
+    bundle: "browser",
+    version: "1.0.29",
+    slug: "visactor-identity-clone-lost-scale",
+    file: "packages/vscale/src/identity-scale.ts",
+    line: 32,
+    project: "@visactor/vscale",
+    title: "Cloning an identity scale returned a plain object without a scale method",
+    summary:
+      "`typeof new IdentityScale().domain(['A', 'B', 'C']).clone().scale` returned `\"undefined\"`. The copy must expose a `\"function\"`.",
+    example:
+      "A chart copies a scale to reuse its category labels. [IdentityScale.clone](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/src/identity-scale.ts#L30-L33) promises an [IBaseScale](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/src/interface.ts#L63-L70), which requires a callable `scale` method. With a [domain of three categories](https://github.com/VisActor/VUtil/blob/2b8e37539d5f1a1ceecca1517afb3f3bc132f7c6/packages/vscale/__tests__/identity-scale.test.ts#L12-L22) and no label overrides, the copy is an empty object. It cannot map even the first category.",
+    cause:
+      "The clone chained calls to `domain` and `specified`. For an unset field the corresponding method acts as a getter. With no overrides, `specified` returned an empty map in place of the scale. The patch sets only configured fields and returns the new instance directly.",
+    action: "plainLabels()",
+    observation: "result",
+    actual: "undefined",
+    expected: "function",
+    invariant: "hasScaleMethod",
+    property:
+      "`plainLabels` clones a scale with three categories. `customLabel` also assigns a display name to one category. `hasScaleMethod` checks the type of the resulting scale method in each case.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <plainLabels>\n/\\ tested = TRUE\n/\\ result = "undefined"\n/\\ expected = "function"',
+    states: 2,
+    model:
+      'import { IdentityScale } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const plainLabels = () => {\n  tested = true;\n  const scale = new IdentityScale().domain(["A", "B", "C"]);\n  result = typeof scale.clone().scale;\n  expected = "function";\n};\n\nexport const customLabel = () => {\n  tested = true;\n  const scale = new IdentityScale().domain(["A", "B", "C"]).specified({ A: "Alpha" });\n  result = typeof scale.clone().scale;\n  expected = "function";\n};\n\nexport const hasScaleMethod = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vscale/src/identity-scale.ts b/packages/vscale/src/identity-scale.ts\nindex d205889..65067e8 100644\n--- a/packages/vscale/src/identity-scale.ts\n+++ b/packages/vscale/src/identity-scale.ts\n@@ -29,7 +29,14 @@ export class IdentityScale implements IBaseScale {\n \n   // TODO checkPoint\n   clone(): IBaseScale {\n-    return new IdentityScale().unknown(this._unknown).domain(this._domain).specified(this._specified);\n+    const copy = new IdentityScale().unknown(this._unknown);\n+    if (this._domain) {\n+      copy.domain(this._domain);\n+    }\n+    if (this._specified) {\n+      copy.specified(this._specified);\n+    }\n+    return copy;\n   }\n \n   scale(d: any): any {\n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -265561,6 +269268,10 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_49,
   ...STUDIES_50,
   ...STUDIES_51,
+  ...STUDIES_52,
+  ...STUDIES_53,
+  ...STUDIES_54,
+  ...STUDIES_55,
   {
     name: "iconv-lite",
     version: "0.7.3",
@@ -273233,7 +276944,7 @@ console.log(JSON.stringify({ accepted }));`,
     summary:
       "`isISO6346` accepted `J123456`, which is only an equipment category followed by six digits. The alternative for non-freight containers was not anchored to the start of the string.",
     example:
-      "The pattern was `^[A-Z]{3}(U[0-9]{7})|([J,Z][0-9]{6,7})$`. The anchor belongs to the first alternative only. So any string whose last seven or eight characters begin with `J` or `Z` and end in digits passed, with or without a three-letter owner code. `12AJ123456` and even `J123456` were accepted.",
+      "The pattern was `^[A-Z]{3}(U[0-9]{7})|([J,Z][0-9]{6,7})$`. Only the first alternative requires a three-letter owner code at the start. Any string ending in `J` or `Z` followed by six or seven digits passes the regular expression. The validator also checks the checksum for strings of exactly 11 characters. Both `12AJ123456` and `J123456` are shorter and passed without that check.",
     cause:
       "The regular expression grouped the two equipment categories without repeating the start anchor, so the second alternative could match a suffix. The fix anchors the whole expression and requires the three-letter owner code for both categories.",
     action: "checkOwnerCode()",
@@ -293301,13 +297012,13 @@ index 7ae7355..41b419c 100644
     file: "lib/ini.js",
     line: 227,
     project: "ini",
-    title: "A written value loses its backslashes and can be cut short at a semicolon",
+    title: "Writing and reading a network share path drops a leading backslash",
     summary:
-      "`stringify` doubles semicolons and hashes so `parse` can undo them but leaves a backslash alone. `parse` treats a backslash as an escape and consumes the character after it. A share path `\\\\server\\share\\data` comes back as `\\server\\share\\data`, and `C:\\logs\\;archive` comes back as `C:\\logs\\`, cut short at the semicolon. Config written and read back through the same library silently holds a different value. For npm itself that means a saved setting is not the one that loads. No CVE covers 7.0.0.",
+      "On 7.0.0, writing `\\\\server\\share\\data` with `ini.stringify` and reading it with `ini.parse` returns `\\server\\share\\data`.",
     example:
-      "The record writes and re-reads a share path, a path containing a backslash before a semicolon, a plain value and a value with a bare semicolon. On 7.0.0 the two backslash values come back different, one of them truncated. With the record's patch both round trip exactly, and the two ordinary values stay correct.",
+      "`RoundtripValue` passes the network share path with two leading backslashes. The parsed value has only one. In `RoundtripSemicolonPath`, JavaScript reads `\\;` in the string literal as a semicolon. The actual value is `C:\\logs;archive`. That value and `a;b` both round trip.",
     cause:
-      "The writer escapes the two characters that end a value scan but not the escape character itself, which is not symmetric with the reader. In the reader a doubled backslash collapses, `\\;` becomes a plain semicolon that ends the scan, and the rest is dropped. The patch doubles a backslash that precedes a backslash, semicolon or hash. That restores the round trip and leaves values without those pairs byte-identical.",
+      "For unquoted values, `stringify` prefixes semicolons and hashes with a backslash. It leaves existing backslashes alone. When `parse` reads two consecutive backslashes, it keeps only one. The patch doubles each backslash that precedes another backslash, a semicolon or a hash.",
     action: "RoundtripValue()",
     observation: "parsed",
     actual: "\\server\\share\\data",
@@ -298362,9 +302073,9 @@ index e07f3978..9120b94a 100644
     summary:
       "The sort function calls the array sort with no comparator, so numbers are ordered by text. `[10, 9, 100]` comes back as `[10, 100, 9]` and `[2, 10]` as `[10, 2]`. A query that reads the first element of a sorted array as the smallest item selects the wrong element. That contradicts the specification and the sort by expression in the same release. No CVE covers 0.16.0.",
     example:
-      "The record sorts three number arrays, a text array, an empty array and a sort by expression. On 0.16.0 the numeric sorts come back in text order. With the record's patch they come back ascending. The text, empty and sort by cases keep their answers.",
+      'The model calls `sort(@)` on `[10, 9, 100]` and `["b", "a"]`. Version 0.16.0 returns `[10, 100, 9]` for the numbers. The patch puts them in numeric order, `[9, 10, 100]`. Both versions return `["a", "b"]` for the strings.',
     cause:
-      "The default array sort converts each element to text and compares the text, so a two digit number sorts before a one digit number. The patch passes a numeric comparator when the first element is a number, which the function signature already guarantees. It keeps the default for text.",
+      "The default array sort compares elements as text, so `10` sorts before `9`. The function accepts arrays of numbers or arrays of strings. The patch passes a numeric comparator when the first element is a number. It keeps the default for strings and empty arrays.",
     action: "SortValues()",
     observation: "sorted",
     actual: "[10,100,9]",
@@ -299119,9 +302830,9 @@ index 1118c377f..be96e3fef 100644
     project: "escodegen",
     title: "The namespace name is dropped from an export star declaration",
     summary:
-      "The generator prints an export all declaration without looking at the exported name. `export * as ns from` is emitted as `export * from` and the namespace binding disappears. Every named export of the target module is re-exported instead. No error is raised, so a tool that instruments or rewrites modules silently changes the public api. An import of the namespace then fails to link in a native module loader, or is undefined after a bundler's interop.",
+      "The generator emits `export * as ns from './x.js';` as `export * from './x.js';` without reporting an error. The result re-exports the target module's named exports and drops the namespace binding. If the target module has no named export `ns`, a native import of `ns` from the generated module fails to link.",
     example:
-      "The record generates one module with a namespace export and three control modules, then checks the emitted text. On 2.1.0 the namespace name is missing. With the record's patch it is emitted. The star re-export, the renamed export and a string escape keep their output. With `format.compact` the patched output is `export*as ns from'x';`. Upstream PR https://github.com/estools/escodegen/pull/420 is open for the same fault.",
+      "The model generates code for a namespace export and a plain star re-export. Version 2.1.0 emits `export * from './x.js';` for both. The patch restores `as ns` for the namespace export and leaves the plain star re-export unchanged. [Upstream pull request 420](https://github.com/estools/escodegen/pull/420) addresses the same omission.",
     cause:
       "The declaration is built from a fixed list of pieces written before module namespace exports existed. The exported name is never read. The patch adds `as` and the name with the generator's `join` helper, which keeps a space between two ES5 identifier characters even in compact mode. A name that starts or ends with a newer identifier character, such as `℘` or `𝒳`, is still joined without a space in compact mode, as the generator already does for `import * as`.",
     action: "GenerateExportStarNamespace()",
@@ -303555,11 +307266,11 @@ index 57df5a6..c870837 100644
     project: "bmp-js",
     title: "A bitmap with a long header is decoded from the wrong bytes",
     summary:
-      "The decoder reads the declared header size and the pixel data offset, then ignores both. It reads the palette and the scanlines right after byte 54. A two pixel 24 bit bitmap with a 124 byte header is decoded from the middle of its header. `decode` returns the data bytes [0,0,0,0,0,0,0,0] instead of [0,255,0,0,0,0,0,255] and reports no error.",
+      "The decoder reads the declared header size and pixel data offset, then ignores both for a 24-bit bitmap. It starts reading pixels at byte offset 54. With a 124-byte bitmap header, the pixels start at offset 138. For the two pixels in this example, `decode` returns [0,0,0,0,0,0,0,0] instead of [0,255,0,0,0,0,0,255] and reports no error.",
     example:
-      "The record decodes a two pixel image written once with a 40 byte header and once with a 124 byte header. It then decodes the same image with the colours reversed and a paletted file. On 0.1.0 the long header file decodes to all zeroes. With the record's patch it returns its pixels. The other three keep theirs. Upstream issue https://github.com/shaozilee/bmp-js/issues/39 is open and reports a wrong decode of a file whose pixel data starts at byte 138.",
+      "The model decodes the same blue and red pixels with a 40-byte bitmap header and a 124-byte bitmap header. Version 0.1.0 returns the correct pixels for the short header and all zeroes for the long header. With the patch, both files decode to the same blue and red pixels. [Upstream issue 39](https://github.com/shaozilee/bmp-js/issues/39) reports an incorrect decode when pixel data starts at byte offset 138.",
     cause:
-      "The palette read and the pixel read begin at byte 54 instead of at the declared header size and pixel offset. The patch moves the palette read forward to the end of the declared header and the pixel read forward to the declared offset, never backwards. For bit field files it moves to the offset only after the decoder has read the colour masks, so the masks still come from byte 54.",
+      "After reading the 14-byte file header and 40 bytes of the bitmap header, the decoder continues at offset 54. For the 24-bit example, that leaves it inside the longer header. The patch advances to the declared pixel offset before reading pixels. For paletted files it first advances to the end of the declared header to read the palette. For bit field files it reads the colour masks at offset 54 before advancing to the pixel offset. It never moves backwards.",
     action: "decodeBitmap()",
     observation: "pixels",
     actual: "0,0,0,0,0,0,0,0",
@@ -303882,20 +307593,20 @@ index ddfb2d3..af8a89c 100644
     file: "src/charset.ts",
     line: 139,
     project: "libmime",
-    title: "latin7 through latin10 are decoded with the wrong single byte character set",
+    title: "`normalizeCharset` maps `latin9` to `windows-1254`",
     summary:
-      "The charset normaliser rewrites a latin label into an iso-8859 label with the same number. The labels latin7 to latin10 then name the Greek, Hebrew, Turkish and Latin-6 tables instead of Latin-7 to Latin-10. Every body, subject, filename and encoded word that declares one of the four labels is decoded with a different table. A euro sign arrives as a currency sign and no error is raised anywhere. No CVE covers 5.6.5.",
+      "`normalizeCharset('latin9')` returns `windows-1254`, while `normalizeCharset('iso-8859-15')` returns `ISO-8859-15`. The library already maps `l9` and `csisolatin9` to `ISO-8859-15`.",
     example:
-      "The record decodes a euro sign from an encoded word and from a body declared as latin9. It then decodes the same byte from an iso-8859-15 word, an iso-8859-15 body and a latin5 word. On 5.6.5 the two latin9 forms return a currency sign. With the record's patch they return a euro sign. The three controls keep their characters.",
+      "In Latin-9, byte `0xA4` represents the euro sign `€`. Decoding it with `windows-1254` gives the currency sign `¤`. The model compares charset names without decoding bytes.",
     cause:
-      "The alias table has no entry for the four upper latin labels. Each falls through to the generic rewrite and takes its number as an iso-8859 part number. The patch maps latin7 to latin10 onto iso-8859-13 to iso-8859-16 before that rewrite.",
+      "The alias table lacks entries for `latin7` through `latin10`. The generic rewrite uses each label's number as the ISO part number. For example, `latin9` becomes `iso-8859-9`, which the table maps to `windows-1254`. The patch maps `latin7` through `latin10` to `iso-8859-13` through `iso-8859-16` before that rewrite.",
     action: "ParseLatin9()",
     observation: "charset",
     actual: "windows-1254",
     expected: "ISO-8859-15",
     invariant: "decodesLatin9",
     property:
-      "The first action asks normalizeCharset, which picks the table for every decode, for the charset behind the labels latin9 and iso-8859-15. The second asks for latin1 and iso-8859-1. The invariant requires each pair of labels to name the same charset.",
+      "`ParseLatin9` calls `normalizeCharset` on `latin9` and `iso-8859-15`. `ParseLatin1` does the same for `latin1` and `iso-8859-1`. `decodesLatin9` requires both names in each pair to normalize to the same string.",
     trace:
       'State 1: <Initial predicate>\n/\\ charset = ""\n/\\ expected = ""\n\nState 2: <ParseLatin9>\n/\\ charset = "windows-1254"\n/\\ expected = "ISO-8859-15"',
     states: 4,
@@ -307031,18 +310742,18 @@ index 6b706a7..b1b14d8 100644
     slug: "fraction-repeating-zero",
     title: "A fraction with a long nonrepeating prefix prints as zero",
     summary:
-      "One routine finds where the repeating part of a decimal starts. It searches at most three hundred steps and answers zero when the search runs out. The printer reads that zero as a real offset. A nonzero fraction whose nonrepeating prefix is longer than that prints as zero, and parsing the text back yields zero. So the value is silently replaced by a different one. No CVE covers 5.3.4.",
+      "`toString()` prints `1 / (3 × 2^300)` as `0.(0)`, which parses as zero. The decimal has 300 nonrepeating digits after the decimal point. The search checks offsets 0 through 299, so it misses the start of the repeating part.",
     example:
-      "The record prints a fraction with a three hundred digit nonrepeating prefix and parses the text back. It then checks five ordinary fractions and a value at the boundary. On 5.3.4 the text is zero and does not round trip. With the record's patch it does, and the six controls keep their text.",
+      "The record prints `1 / (3 × 2^300)` and compares the parsed result with the original fraction. On 5.3.4 the values differ. With the patch they match. For `1 / (3 × 2^299)`, the record checks only that the text ends in `(6)`.",
     cause:
-      "The offset is the larger of the counts of the factors two and five in the reduced denominator. But the code solves for it with a bounded modular search and returns zero when the bound is reached. The patch counts the two factors directly.",
+      "`cycleStart` returns zero when the search runs out. `toString` treats zero as the start of the cycle, so it repeats the first decimal digit. The patch counts factors of 2 and 5 in the reduced denominator and uses the larger count as the offset.",
     action: "ToFraction()",
     observation: "leaked",
     actual: true,
     expected: false,
     invariant: "roundTripsRepeating",
     property:
-      "The record prints seven fractions and parses one back. `roundTripsRepeating` requires the long prefix to survive. The six ordinary texts must keep their value.",
+      "`ToFraction` reads the recorded results. `roundTripsRepeating` requires the parsed fraction to equal the original. It also requires exact output for five ordinary fractions and the `(6)` suffix for the fraction with 299 nonrepeating digits.",
     trace: String.raw`State 1: <Initial predicate>
 /\ tested = FALSE
 /\ leaked = TRUE

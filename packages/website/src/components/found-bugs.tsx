@@ -1,6 +1,6 @@
 import { IconDownload, IconStar } from "@pierre/icons";
 import { cn } from "cn";
-import { featuredBugs, npmBugCount } from "virtual:site-data";
+import { featuredBugs, npmBugCount, npmHighlights } from "virtual:site-data";
 import { ContentBlocks } from "@/components/content";
 import { BugsLink } from "@/components/project-links";
 import { type BugListing, getDiffSummary } from "@/lib/site-data";
@@ -123,11 +123,8 @@ export const BugCards = (props: BugCardsProps) => (
   </ul>
 );
 
-const blogBugs = featuredBugs.slice(0, 5);
-const TOP_BUG_SLUGS = ["t3code", "micromark-list-quadratic", "typescript"];
-export const topBugs = TOP_BUG_SLUGS.flatMap((slug) =>
-  featuredBugs.filter((bug) => bug.slug === slug),
-);
+const blogBugs = [...featuredBugs, ...npmHighlights].slice(0, 5);
+export const topBugs = blogBugs.slice(0, 3);
 
 export const FoundBugs = () => (
   <>

@@ -1,6 +1,6 @@
 # normalizePath dropped a parent segment in the TypeScript 7 JS API package
 
-`normalizePath("a/../../b")` returned `"b"` instead of `"../b"`. `normalizePath` is the internal path helper of the TypeScript 7 JS API package (`packages/typescript/src/api/path.ts`). The Go compiler's `tspath` is correct, and no caller in the package passes an unrooted path.
+`normalizePath("a/../../b")` returned `"b"` instead of `"../b"`. `normalizePath` is the internal path helper of the TypeScript 7 JS API package (`packages/typescript/src/api/path.ts`). The package's `./fs` export passes relative file names to this helper. For example, `createFileSystem([["a/../b.ts", "content"]])` stored the key `a/b.ts` instead of `b.ts`. The Go compiler's `tspath` handled the path correctly.
 
 ## The bug
 

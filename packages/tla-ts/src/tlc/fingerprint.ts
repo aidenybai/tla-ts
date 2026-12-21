@@ -1,5 +1,5 @@
+import type { CanonicalPage } from "../values";
 import {
-  CanonicalPage,
   convertAndCacheSet,
   createUnfingerprintableError,
   EDGE_STARTS,
@@ -176,6 +176,7 @@ let activePolynomialIndex = -1;
 const zeroPowerTables: (Int32Array | undefined)[] = [];
 
 const MIN_CACHED_BYTES = 80;
+const MIN_CACHED_RECORD_BYTES = 24;
 const MAX_CACHED_VALUES = 1 << 20;
 const PAGE_HASH_SIZE = 4096;
 const PAGE_HASH_MASK = PAGE_HASH_SIZE - 1;
@@ -270,39 +271,65 @@ const storeCachedExtension = (
   target.fpCache = allocCacheSlot(byteLen, subHigh, subLow, isModelDependent);
 };
 
+const interleaveZeroTable = (split: Int32Array): Int32Array => {
+  const interleaved = new Int32Array(4096);
+  for (let pos = 0; pos < 8; pos++) {
+    const srcLo = pos << 8;
+    const srcHi = 2048 | srcLo;
+    const dstBase = pos << 9;
+    for (let byte = 0; byte < 256; byte++) {
+      const dst = dstBase | (byte << 1);
+      interleaved[dst] = split[srcLo | byte];
+      interleaved[dst | 1] = split[srcHi | byte];
+    }
+  }
+  return interleaved;
+};
+
 const squareZeroTable = (source: Int32Array): Int32Array => {
   const next = new Int32Array(4096);
   for (let pos = 0; pos < 8; pos++) {
-    const base = pos << 8;
-    const hiBase = 2048 | base;
+    const base = pos << 9;
     for (let bit = 1; bit < 256; bit <<= 1) {
-      const m = source[base | bit];
-      const g = source[hiBase | bit];
-      next[base | bit] =
-        source[m & 255] ^
-        source[256 | ((m >>> 8) & 255)] ^
-        source[512 | ((m >>> 16) & 255)] ^
-        source[768 | (m >>> 24)] ^
-        source[1024 | (g & 255)] ^
-        source[1280 | ((g >>> 8) & 255)] ^
-        source[1536 | ((g >>> 16) & 255)] ^
-        source[1792 | (g >>> 24)];
-      next[hiBase | bit] =
-        source[2048 | (m & 255)] ^
-        source[2304 | ((m >>> 8) & 255)] ^
-        source[2560 | ((m >>> 16) & 255)] ^
-        source[2816 | (m >>> 24)] ^
-        source[3072 | (g & 255)] ^
-        source[3328 | ((g >>> 8) & 255)] ^
-        source[3584 | ((g >>> 16) & 255)] ^
-        source[3840 | (g >>> 24)];
+      const idx = base | (bit << 1);
+      const m = source[idx];
+      const g = source[idx | 1];
+      const i0 = (m & 255) << 1;
+      const i1 = 512 | (((m >>> 8) & 255) << 1);
+      const i2 = 1024 | (((m >>> 16) & 255) << 1);
+      const i3 = 1536 | ((m >>> 24) << 1);
+      const i4 = 2048 | ((g & 255) << 1);
+      const i5 = 2560 | (((g >>> 8) & 255) << 1);
+      const i6 = 3072 | (((g >>> 16) & 255) << 1);
+      const i7 = 3584 | ((g >>> 24) << 1);
+      next[idx] =
+        source[i0] ^
+        source[i1] ^
+        source[i2] ^
+        source[i3] ^
+        source[i4] ^
+        source[i5] ^
+        source[i6] ^
+        source[i7];
+      next[idx | 1] =
+        source[i0 | 1] ^
+        source[i1 | 1] ^
+        source[i2 | 1] ^
+        source[i3 | 1] ^
+        source[i4 | 1] ^
+        source[i5 | 1] ^
+        source[i6 | 1] ^
+        source[i7 | 1];
     }
     for (let byte = 3; byte < 256; byte++) {
       const lowBit = byte & -byte;
       const rest = byte ^ lowBit;
       if (rest === 0) continue;
-      next[base | byte] = next[base | rest] ^ next[base | lowBit];
-      next[hiBase | byte] = next[hiBase | rest] ^ next[hiBase | lowBit];
+      const dst = base | (byte << 1);
+      const rIdx = base | (rest << 1);
+      const lIdx = base | (lowBit << 1);
+      next[dst] = next[rIdx] ^ next[lIdx];
+      next[dst | 1] = next[rIdx | 1] ^ next[lIdx | 1];
     }
   }
   return next;
@@ -311,7 +338,10 @@ const squareZeroTable = (source: Int32Array): Int32Array => {
 const getZeroPowerTable = (power: number): Int32Array => {
   let table = zeroPowerTables[power];
   if (table !== undefined) return table;
-  table = power === 4 ? getZeroRunTable(16) : squareZeroTable(getZeroPowerTable(power - 1));
+  table =
+    power === 4
+      ? interleaveZeroTable(getZeroRunTable(16))
+      : squareZeroTable(getZeroPowerTable(power - 1));
   zeroPowerTables[power] = table;
   return table;
 };
@@ -321,44 +351,67 @@ const shiftHighLowByBytes = (length: number) => {
   let l = low;
   if (h === 0 && l === 0) return;
   let remaining = length & 15;
-  for (; remaining >= 4; remaining -= 4) {
-    const first = l & 0xff;
-    const second = (l >>> 8) & 0xff;
-    const third = (l >>> 16) & 0xff;
-    const fourth = l >>> 24;
-    l = h ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
-    h = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
-  }
-  for (; remaining > 0; remaining--) {
-    const index = l & 0xff;
-    l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[index];
-    h = (h >>> 8) ^ SLICE_HIGH_0[index];
+  if (remaining !== 0) {
+    for (; remaining >= 4; remaining -= 4) {
+      const first = l & 0xff;
+      const second = (l >>> 8) & 0xff;
+      const third = (l >>> 16) & 0xff;
+      const fourth = l >>> 24;
+      l = h ^ SLICE_LOW_3[first] ^ SLICE_LOW_2[second] ^ SLICE_LOW_1[third] ^ SLICE_LOW_0[fourth];
+      h = SLICE_HIGH_3[first] ^ SLICE_HIGH_2[second] ^ SLICE_HIGH_1[third] ^ SLICE_HIGH_0[fourth];
+    }
+    if (remaining === 1) {
+      const b0 = l & 0xff;
+      l = ((l >>> 8) | (h << 24)) ^ SLICE_LOW_0[b0];
+      h = (h >>> 8) ^ SLICE_HIGH_0[b0];
+    } else if (remaining === 2) {
+      const b0 = l & 0xff;
+      const b1 = (l >>> 8) & 0xff;
+      l = ((l >>> 16) | (h << 16)) ^ SLICE_LOW_1[b0] ^ SLICE_LOW_0[b1];
+      h = (h >>> 16) ^ SLICE_HIGH_1[b0] ^ SLICE_HIGH_0[b1];
+    } else if (remaining === 3) {
+      const b0 = l & 0xff;
+      const b1 = (l >>> 8) & 0xff;
+      const b2 = (l >>> 16) & 0xff;
+      l = ((l >>> 24) | (h << 8)) ^ SLICE_LOW_2[b0] ^ SLICE_LOW_1[b1] ^ SLICE_LOW_0[b2];
+      h = (h >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
+    }
   }
   let blocks = length >>> 4;
-  for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
-    if ((blocks & 1) !== 0) {
-      let table = zeroPowerTables[power];
-      if (table === undefined) table = getZeroPowerTable(power);
-      const m = l;
-      const g = h;
-      l =
-        table[m & 255] ^
-        table[256 | ((m >>> 8) & 255)] ^
-        table[512 | ((m >>> 16) & 255)] ^
-        table[768 | (m >>> 24)] ^
-        table[1024 | (g & 255)] ^
-        table[1280 | ((g >>> 8) & 255)] ^
-        table[1536 | ((g >>> 16) & 255)] ^
-        table[1792 | (g >>> 24)];
-      h =
-        table[2048 | (m & 255)] ^
-        table[2304 | ((m >>> 8) & 255)] ^
-        table[2560 | ((m >>> 16) & 255)] ^
-        table[2816 | (m >>> 24)] ^
-        table[3072 | (g & 255)] ^
-        table[3328 | ((g >>> 8) & 255)] ^
-        table[3584 | ((g >>> 16) & 255)] ^
-        table[3840 | (g >>> 24)];
+  if (blocks !== 0) {
+    for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
+      if ((blocks & 1) !== 0) {
+        let table = zeroPowerTables[power];
+        if (table === undefined) table = getZeroPowerTable(power);
+        const m = l;
+        const g = h;
+        const i0 = (m & 255) << 1;
+        const i1 = 512 | (((m >>> 8) & 255) << 1);
+        const i2 = 1024 | (((m >>> 16) & 255) << 1);
+        const i3 = 1536 | ((m >>> 24) << 1);
+        const i4 = 2048 | ((g & 255) << 1);
+        const i5 = 2560 | (((g >>> 8) & 255) << 1);
+        const i6 = 3072 | (((g >>> 16) & 255) << 1);
+        const i7 = 3584 | ((g >>> 24) << 1);
+        l =
+          table[i0] ^
+          table[i1] ^
+          table[i2] ^
+          table[i3] ^
+          table[i4] ^
+          table[i5] ^
+          table[i6] ^
+          table[i7];
+        h =
+          table[i0 | 1] ^
+          table[i1 | 1] ^
+          table[i2 | 1] ^
+          table[i3 | 1] ^
+          table[i4 | 1] ^
+          table[i5 | 1] ^
+          table[i6 | 1] ^
+          table[i7 | 1];
+      }
     }
   }
   high = h;
@@ -1561,10 +1614,25 @@ const extendValue = (value: Value): number => {
                             SLICE_HIGH_1[b2] ^
                             SLICE_HIGH_0[b3];
                         }
-                        for (; rem > 0; rem--) {
-                          const idx = dl & 0xff;
-                          dl = ((dl >>> 8) | (dh << 24)) ^ SLICE_LOW_0[idx];
-                          dh = (dh >>> 8) ^ SLICE_HIGH_0[idx];
+                        if (rem === 1) {
+                          const b0 = dl & 0xff;
+                          dl = ((dl >>> 8) | (dh << 24)) ^ SLICE_LOW_0[b0];
+                          dh = (dh >>> 8) ^ SLICE_HIGH_0[b0];
+                        } else if (rem === 2) {
+                          const b0 = dl & 0xff;
+                          const b1 = (dl >>> 8) & 0xff;
+                          dl = ((dl >>> 16) | (dh << 16)) ^ SLICE_LOW_1[b0] ^ SLICE_LOW_0[b1];
+                          dh = (dh >>> 16) ^ SLICE_HIGH_1[b0] ^ SLICE_HIGH_0[b1];
+                        } else if (rem === 3) {
+                          const b0 = dl & 0xff;
+                          const b1 = (dl >>> 8) & 0xff;
+                          const b2 = (dl >>> 16) & 0xff;
+                          dl =
+                            ((dl >>> 24) | (dh << 8)) ^
+                            SLICE_LOW_2[b0] ^
+                            SLICE_LOW_1[b1] ^
+                            SLICE_LOW_0[b2];
+                          dh = (dh >>> 24) ^ SLICE_HIGH_2[b0] ^ SLICE_HIGH_1[b1] ^ SLICE_HIGH_0[b2];
                         }
                         let blocks = dist >>> 4;
                         for (let power = 4; blocks !== 0; blocks >>>= 1, power++) {
@@ -1573,24 +1641,32 @@ const extendValue = (value: Value): number => {
                             if (table === undefined) table = getZeroPowerTable(power);
                             const m = dl;
                             const g = dh;
+                            const i0 = (m & 255) << 1;
+                            const i1 = 512 | (((m >>> 8) & 255) << 1);
+                            const i2 = 1024 | (((m >>> 16) & 255) << 1);
+                            const i3 = 1536 | ((m >>> 24) << 1);
+                            const i4 = 2048 | ((g & 255) << 1);
+                            const i5 = 2560 | (((g >>> 8) & 255) << 1);
+                            const i6 = 3072 | (((g >>> 16) & 255) << 1);
+                            const i7 = 3584 | ((g >>> 24) << 1);
                             dl =
-                              table[m & 255] ^
-                              table[256 | ((m >>> 8) & 255)] ^
-                              table[512 | ((m >>> 16) & 255)] ^
-                              table[768 | (m >>> 24)] ^
-                              table[1024 | (g & 255)] ^
-                              table[1280 | ((g >>> 8) & 255)] ^
-                              table[1536 | ((g >>> 16) & 255)] ^
-                              table[1792 | (g >>> 24)];
+                              table[i0] ^
+                              table[i1] ^
+                              table[i2] ^
+                              table[i3] ^
+                              table[i4] ^
+                              table[i5] ^
+                              table[i6] ^
+                              table[i7];
                             dh =
-                              table[2048 | (m & 255)] ^
-                              table[2304 | ((m >>> 8) & 255)] ^
-                              table[2560 | ((m >>> 16) & 255)] ^
-                              table[2816 | (m >>> 24)] ^
-                              table[3072 | (g & 255)] ^
-                              table[3328 | ((g >>> 8) & 255)] ^
-                              table[3584 | ((g >>> 16) & 255)] ^
-                              table[3840 | (g >>> 24)];
+                              table[i0 | 1] ^
+                              table[i1 | 1] ^
+                              table[i2 | 1] ^
+                              table[i3 | 1] ^
+                              table[i4 | 1] ^
+                              table[i5 | 1] ^
+                              table[i6 | 1] ^
+                              table[i7 | 1];
                           }
                         }
                       }
@@ -1750,7 +1826,10 @@ const extendValue = (value: Value): number => {
       const subLow = low;
       const subHasModel = hasModelValue;
       hasModelValue = outerHasModel || subHasModel;
-      if (byteLen >= MIN_CACHED_BYTES) {
+      if (
+        byteLen >=
+        (functionValue.functionClass === "record" ? MIN_CACHED_RECORD_BYTES : MIN_CACHED_BYTES)
+      ) {
         storeCachedExtension(functionValue, byteLen, subHigh, subLow, subHasModel);
       }
       high = outerHigh;

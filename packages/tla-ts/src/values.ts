@@ -794,6 +794,24 @@ const compareFunctions = (
     ) {
       return 0;
     }
+    if (
+      isEquality &&
+      leftPage.hash !== 0 &&
+      rightPage.hash !== 0 &&
+      leftPage.hash !== UNFINGERPRINTABLE_HASH &&
+      rightPage.hash !== UNFINGERPRINTABLE_HASH &&
+      leftPage.hash !== rightPage.hash
+    ) {
+      return 1;
+    }
+    if (
+      isEquality &&
+      leftPage.fingerprint !== 0 &&
+      rightPage.fingerprint !== 0 &&
+      leftPage.fingerprint !== rightPage.fingerprint
+    ) {
+      return 1;
+    }
     const isSameRealm =
       leftPage.edges[0] === rightPage.edges[0] && leftPage.edges[1] === rightPage.edges[1];
     for (let slot = 0; slot < length; slot++) {
@@ -812,14 +830,32 @@ const compareFunctions = (
         }
         continue;
       }
+      const leftWrittenSlot = isWrittenSlot(leftPage, slot);
+      const rightWrittenSlot = isWrittenSlot(rightPage, slot);
       if (
         isSameRealm &&
         leftPage.sources[slot] === rightPage.sources[slot] &&
-        !isWrittenSlot(leftPage, slot) &&
-        !isWrittenSlot(rightPage, slot) &&
+        !leftWrittenSlot &&
+        !rightWrittenSlot &&
         areSameEdges(leftPage.edges, rightPage.edges, slot)
       ) {
         continue;
+      }
+      if (isEquality && !leftWrittenSlot && !rightWrittenSlot) {
+        const lh = leftPage.hashes[slot];
+        const rh = rightPage.hashes[slot];
+        if (
+          lh !== 0 &&
+          rh !== 0 &&
+          lh !== UNFINGERPRINTABLE_HASH &&
+          rh !== UNFINGERPRINTABLE_HASH &&
+          lh !== rh
+        ) {
+          return 1;
+        }
+        const lf = leftPage.fingerprints[slot];
+        const rf = rightPage.fingerprints[slot];
+        if (lf !== 0 && rf !== 0 && lf !== rf) return 1;
       }
       const leftValue = leftRec ?? makePageRecord(leftPage, slot);
       const rightValue = rightRec ?? makePageRecord(rightPage, slot);
@@ -4104,6 +4140,7 @@ export const isEnumerable = (value: Value): boolean => {
     case "SequenceSet":
       return false;
     case "Subset":
+      return isEnumerable(value.base) || hasEmptyFunctionBase(value);
     case "FilteredSet":
       return isEnumerable(value.base);
     case "FunctionSet":
@@ -8423,15 +8460,14 @@ export const getValueHash = (value: Value): number => {
       : UNFINGERPRINTABLE_HASH;
   }
   if (value.kind === "Interval") return getIntervalHash(value);
-  if (!isEnumerable(value) && !hasEmptyFunctionBase(value)) return UNFINGERPRINTABLE_HASH;
+  if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
   return getValueHash(convertAndCacheSet(value));
 };
 
 // TLC's SubsetValue#elementsNormalized enumerates SUBSET f of an empty function without converting f to a set.
-const hasEmptyFunctionBase = (value: Value) => {
-  if (typeof value !== "object" || value.kind !== "Subset" || typeof value.base !== "object")
-    return false;
+const hasEmptyFunctionBase = (value: SubsetValue) => {
   const base = value.base;
+  if (typeof base !== "object") return false;
   if (base.kind === "Function") return base.domain.length === 0;
   return base.kind === "LazyFunction" && getEmptiness(base.domain) === true;
 };

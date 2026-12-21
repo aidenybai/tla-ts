@@ -169,9 +169,9 @@ IsUnhandled(r) == r.c.target # Empty /\ r.c.target.kind = "rejection"
 \* Whether a step threw a fault: an engine's error of a kind that marks a bug, as reading a property
 \* of undefined or calling a value that isn't a function does, which the function's documentation,
 \* of the names in documented, doesn't say it throws, or any error where documented holds never, or
-\* left a promise rejected with no handler.
+\* left a promise rejected with no handler, or a job or task that threw.
 IsFault(r, documented) ==
-  "never" \in documented \/ IsUnhandled(r) \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
+  "never" \in documented \/ (r.c.target # Empty /\ r.c.target.kind \in {"rejection", "uncaught"}) \/ (IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented)
 \* Whether a step threw an error that React or React DOM made, as they do where a component loops on
 \* its updates or changes its hooks, which the top frame of the error's stack shows.
 IsReactError(r) ==
@@ -2132,7 +2132,14 @@ const planModel = (
   const useHeapSymmetry = canUseHeapSymmetry && symmetric.length > 0;
   const native =
     lowered === undefined || useTlcSymmetry ? undefined : getNativeFunctions(file, lowered);
-  const getReturns = (name: string) => today.returns.get(name)?.term ?? ANY_TERM;
+  const getReturns = (name: string) => {
+    const term = today.returns.get(name)?.term ?? ANY_TERM;
+    return definitions.has(term)
+      ? printExpression(
+          copyDefinitions({ kind: "Identifier", name: term, location: module.location }),
+        )
+      : term;
+  };
   const getDocumented = (name: string) =>
     `{${(exported.get(name)?.documented ?? []).map((error) => JSON.stringify(error)).join(", ")}}`;
   const hasRest = (name: string) =>

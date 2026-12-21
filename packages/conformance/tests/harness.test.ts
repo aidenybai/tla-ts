@@ -1,16 +1,20 @@
-import { afterAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
+  createExpressionWorkers,
   createProgress,
   getHost,
+  HOSTS,
   MissingHostFileError,
   runTest,
   UnknownHostError,
 } from "../scripts/hosts";
 import {
+  GENERATED_DIRECTORY,
   getContexts,
   getCorrection,
   getRecording,
@@ -220,6 +224,65 @@ describe("runTest on a module that lists files", () => {
     const script = 'require("fs").writeFileSync("out.txt", process.cwd() + "/sample.tla")';
     const result = await runTest({ tlc: ["node", "-e", script, "--"] }, test, getContexts(test)[0]);
     expect(result.files).toEqual({ "out.txt": "sample.tla", "missing.txt": null });
+  });
+});
+
+describe("runTest on generated expressions", () => {
+  const directory = mkdtempSync(join(import.meta.dirname, "expressions-"));
+  beforeAll(() => {
+    execFileSync("bun", [
+      "build",
+      join(import.meta.dirname, "../scripts/expression-worker.ts"),
+      "--target=node",
+      "--packages=external",
+      "--outdir",
+      directory,
+    ]);
+  });
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  const checkRecordings = async (paths: string[]) => {
+    const host = HOSTS.get("tla-ts");
+    if (!host) throw new UnknownHostError("tla-ts");
+    const workers = createExpressionWorkers(join(directory, "expression-worker.js"));
+    try {
+      for (const path of paths) {
+        const test = parseTest(path, readFileSync(path, "utf8"));
+        if (!test) throw new Error("expected a test");
+        for (const context of getContexts(test)) {
+          expect(await runTest(host, test, context, { expressionWorkers: workers })).toEqual({
+            transcript: "",
+            ...getRecording(test, context.name),
+          });
+        }
+      }
+    } finally {
+      await workers.close();
+    }
+  };
+
+  it("keeps each exit and transcript separate across errors and successes", async () => {
+    await checkRecordings(
+      [
+        "arithmetic/div/div_int_maximum__bag.tla",
+        "equality/model_value/equals_model_value__model_value.tla",
+        "precedence/approx/prec_approx__approx.tla",
+        "random/000/random_00006.tla",
+        "levels/level_always__action.tla",
+        "state_space/case/branch/space_case__branch__action_constraint.tla",
+        "liveness/branch_and_sink/strong/live_branch_and_sink__strong__always_eventually_action.tla",
+        "config_values/assignment/definition/cfg_assignment__definition__add.tla",
+      ].map((file) => join(GENERATED_DIRECTORY, file)),
+    );
+  });
+
+  it("keeps the output of a generated expression separate from all five contexts", async () => {
+    const comparisons = join(SUITE_DIRECTORY, "tlc/expressions/arithmetic/compare");
+    await checkRecordings([
+      join(comparisons, "geq_integers_message_names_geq.tla"),
+      join(comparisons, "limits_compare.tla"),
+      join(GENERATED_DIRECTORY, "equality/model_value/equals_model_value__false.tla"),
+    ]);
   });
 });
 

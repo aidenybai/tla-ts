@@ -819,11 +819,14 @@ export const createDefinitionReferenceScanner = (environment: Environment) => {
   };
 };
 
-const WIDE_CHARACTER = /[\u0100-\uffff]/;
-
 const DESERIALIZERS = new Set(["JsonDeserialize", "ndJsonDeserialize"]);
 
-export const isWideString = (text: string) => WIDE_CHARACTER.test(text);
+export const isWideString = (text: string) => {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 255) return true;
+  }
+  return false;
+};
 
 export const isDeserializer = (name: string) => DESERIALIZERS.has(name);
 
@@ -1130,16 +1133,32 @@ interface SccOrder {
   componentCount: number;
 }
 
+let sccScratchIndex = new Int32Array(0);
+let sccScratchLowLink = new Int32Array(0);
+let sccScratchStack = new Int32Array(0);
+let sccScratchFrameNodes = new Int32Array(0);
+let sccScratchFramePositions = new Int32Array(0);
+
 const computeSccOrder = (edges: EdgeLists): SccOrder => {
   const count = edges.starts.length - 1;
   const starts = edges.starts;
   const targets = edges.targets;
-  const index = new Int32Array(count).fill(-1);
-  const lowLink = new Int32Array(count);
+  if (count > sccScratchIndex.length) {
+    let cap = Math.max(4096, sccScratchIndex.length);
+    while (cap < count) cap *= 2;
+    sccScratchIndex = new Int32Array(cap);
+    sccScratchLowLink = new Int32Array(cap);
+    sccScratchStack = new Int32Array(cap);
+    sccScratchFrameNodes = new Int32Array(cap);
+    sccScratchFramePositions = new Int32Array(cap);
+  }
+  const index = sccScratchIndex;
+  index.fill(-1, 0, count);
+  const lowLink = sccScratchLowLink;
   const component = new Int32Array(count).fill(-1);
-  const stack = new Int32Array(count);
-  const frameNodes = new Int32Array(count);
-  const framePositions = new Int32Array(count);
+  const stack = sccScratchStack;
+  const frameNodes = sccScratchFrameNodes;
+  const framePositions = sccScratchFramePositions;
   const nodes = new Int32Array(count);
   const componentStarts = new Int32Array(count + 1);
   let stackTop = 0;
@@ -1683,7 +1702,7 @@ interface FactsPrefixSnapshot {
   finalState?: FactsPrefixFinalState;
 }
 
-const MAX_FACTS_PREFIX_CACHE = 8;
+const MAX_FACTS_PREFIX_CACHE = 16;
 const factsPrefixCache = new Map<string, FactsPrefixSnapshot>();
 
 interface PackStaticMeta {
@@ -3225,11 +3244,16 @@ export const createDefinitionFacts = (
               nonActionReplaced++;
             }
           }
+          let nonSpecialConstants = 0;
+          const prefixHasCodeArgs = directLazyStored.code.textIds?.has("CodeArgs") === true;
+          for (const k of environment.constants.keys()) {
+            if (k !== "CodeArgs" || prefixHasCodeArgs) nonSpecialConstants++;
+          }
           let substKey = "";
           if (environment.substitutions.size > 0) {
             for (const [sk, sv] of environment.substitutions) substKey += `${sk}=${sv},`;
           }
-          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${nonActionBuiltins}\0${environment.constants.size}\0${substKey}\0${nonActionReplaced}`;
+          return `${prefixKey}\0${words}\0${prefixTreeCount}\0${environment.variables.join(",")}\0${nonActionBuiltins}\0${nonSpecialConstants}\0${substKey}\0${nonActionReplaced}`;
         })()
       : undefined;
     let activeFactsSnap: FactsPrefixSnapshot | undefined;
@@ -3388,10 +3412,6 @@ export const createDefinitionFacts = (
           if (tid >= 0 && tid < definitions.length) recIdToTree[tid] = t;
         }
       }
-    }
-    if (!fastFixedPointActive && packFastFpActive && definitions.length > 10000) {
-      packFastFpActive = false;
-      ensureResolvedPacks();
     }
     const directLazyTable =
       directLazyStored !== undefined ? getStoredTextTable(directLazyStored) : undefined;

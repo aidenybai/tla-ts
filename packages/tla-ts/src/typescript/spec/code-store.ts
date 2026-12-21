@@ -193,7 +193,7 @@ export class CodeStore {
   readonly isPreinterned: boolean;
   private deferredPrefix: CodeStorePrefixSnapshot | undefined;
 
-  constructor(shouldPreintern = true, initialCapacity = 1 << 16) {
+  constructor(shouldPreintern = true, initialCapacity = 4096) {
     this.kinds = new Uint8Array(initialCapacity);
     this.placements = new Uint16Array(initialCapacity);
     this.names = new Int32Array(initialCapacity);
@@ -429,9 +429,17 @@ export class CodeStore {
 
   restorePrefix(snapshot: CodeStorePrefixSnapshot) {
     this.deferredPrefix = undefined;
-    if (snapshot.size > this.kinds.length) this.growNodes(snapshot.size - 1);
-    if (snapshot.operandSize > this.operands.length) {
-      this.operands = grow(this.operands, snapshot.operandSize, createInts);
+    const nodeCap = snapshot.size + 65536;
+    const opCap = snapshot.operandSize + 131072;
+    if (nodeCap > this.kinds.length) {
+      this.kinds = new Uint8Array(nodeCap);
+      this.placements = new Uint16Array(nodeCap);
+      this.names = new Int32Array(nodeCap);
+      this.firsts = new Int32Array(nodeCap);
+      this.counts = new Int32Array(nodeCap);
+    }
+    if (opCap > this.operands.length) {
+      this.operands = new Int32Array(opCap);
     }
     this.kinds.set(snapshot.kinds, 0);
     this.placements.set(snapshot.placements, 0);
@@ -450,9 +458,17 @@ export class CodeStore {
   }
 
   restorePrefixDeferred(snapshot: CodeStorePrefixSnapshot, defNodes: readonly number[]) {
-    if (snapshot.size > this.kinds.length) this.growNodes(snapshot.size - 1);
-    if (snapshot.operandSize > this.operands.length) {
-      this.operands = grow(this.operands, snapshot.operandSize, createInts);
+    const nodeCap = snapshot.size + 65536;
+    const opCap = snapshot.operandSize + 131072;
+    if (nodeCap > this.kinds.length) {
+      this.kinds = new Uint8Array(nodeCap);
+      this.placements = new Uint16Array(nodeCap);
+      this.names = new Int32Array(nodeCap);
+      this.firsts = new Int32Array(nodeCap);
+      this.counts = new Int32Array(nodeCap);
+    }
+    if (opCap > this.operands.length) {
+      this.operands = new Int32Array(opCap);
     }
     const snapNames = snapshot.names;
     const snapCounts = snapshot.counts;

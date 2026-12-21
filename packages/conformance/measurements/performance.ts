@@ -5345,7 +5345,7 @@ export const run = (n: number) => {
     slug: "remeda-ordered-selection",
     file: "packages/remeda/src/nthBy.ts",
     line: 116,
-    title: "Remeda partitions an ordered list once per position above the median",
+    title: "Remeda partitions `2n + 1` increasing scores `n + 1` times to find the median",
     summary:
       "Remeda's `nthBy` always picks the last element as the pivot. For increasing keys that pivot is the maximum. Each partition removes one element and leaves the remaining list in the same order.",
     workload: "Select the middle of `2n + 1` increasing scores. Count comparisons.",
@@ -5389,7 +5389,7 @@ export const run = (n: number) => {
       [3528, 96],
       [6240, 128],
     ],
-    fix: "Recognize strictly increasing keys before copying and partitioning. Stop the scan on the first tie or inversion. Leave the original selection algorithm in charge of those cases. Descending keys and sorted keys with ties stay quadratic after this patch (8,002,000 and 3,004,000 comparisons at n = 2000). This assumes a pure ordering rule.",
+    fix: "Check for strictly increasing keys before copying and partitioning. Stop at the first tie or inversion and use the original selection algorithm. This assumes a pure ordering rule.\n\nFor `n = 2000`, selecting the median of `2n + 1` descending scores still takes 8,002,001 comparisons. Sorted scores `floor(i/2)` for `i` from 0 through `2n` take 3,004,001 comparisons. Both totals include the failed ordering check on the first pair.",
     patch: `diff --git a/packages/remeda/src/nthBy.ts b/packages/remeda/src/nthBy.ts
 --- a/packages/remeda/src/nthBy.ts
 +++ b/packages/remeda/src/nthBy.ts
@@ -13122,11 +13122,11 @@ export const run = (n: number) => {
     slug: "ramda-clone-identity",
     file: "source/internal/_clone.js",
     line: 104,
-    title: "Any collection of identical record shapes makes cloning quadratic",
+    title: "Ramda makes `n(n + 1)/2` identity comparisons to clone this chain",
     summary:
-      "Ramda searches a list of previous objects to find a clone by identity. Its hash groups records by the types of their values, so every node with one object link lands in the same bucket.",
+      "Ramda groups records by the types of their values in enumeration order. Every record in this chain has one `next` property pointing to an object, so they all share a bucket. Each lookup scans that bucket for a matching object identity.",
     workload:
-      "Make a chain of `n` records whose last link points back to itself. Count explicit identity comparisons in the lookup loops, including the visit that closes the cycle. Any collection of same-shaped records triggers the scan: 40,000 `{id, name}` rows take 11 s. Recursion depth caps the chain form at a few thousand links.",
+      "Make a chain of `n` distinct records whose last link points back to itself. Count explicit identity comparisons in the lookup loops, including the visit that closes the cycle.",
     calculation:
       "Looking up new records scans zero through `n − 1` earlier entries. Resolving the last link checks `n` more. A native identity map removes these JavaScript scans. Its internal operations are outside the count.",
     unit: "explicit identity comparisons",

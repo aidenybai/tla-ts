@@ -49,6 +49,11 @@ describe("npm CI plans", () => {
     );
   };
 
+  const expectFullConformance = (plan: Map<string, string>) => {
+    expect(plan.get("conformance-shards")).toBe("[0,1,2,3,4]");
+    expect(plan.get("conformance-filters")).toBe("");
+  };
+
   it.each([
     "packages/conformance/npm-repositories.json",
     "packages/conformance/npm-notes.json",
@@ -96,6 +101,33 @@ describe("npm CI plans", () => {
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
 
+  it("runs a changed JS.tla test alongside a study without running the corpus", () => {
+    const plan = getPlan([
+      "packages/conformance/npm-studies.ts",
+      "packages/tla-ts/tests/unit/js-tla-native-bindings.test.ts",
+    ]);
+    expect(plan.get("test-jobs")).toContain("tests/unit/website-properties.test.ts");
+    expect(plan.get("test-jobs")).toContain("tests/unit/js-tla-native-bindings.test.ts");
+    expect(plan.get("test-jobs")).not.toContain("tests/unit/typescript-js-tla-corpus.test.ts");
+  });
+
+  it("runs the npm proofs and website tests once for changes to measured studies", () => {
+    const plan = getPlan([
+      "packages/conformance/measurements/correctness.ts",
+      "packages/conformance/measurements/performance.ts",
+    ]);
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts",
+      },
+    ]);
+    expect(plan.get("conformance-shards")).toBe("[]");
+    expect(plan.get("tlc-shards")).toBe("[]");
+    expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
   it("keeps all tests and checker conformance when a study accompanies an engine change", () => {
     const plan = getPlan([
       "packages/conformance/npm-studies.ts",
@@ -104,7 +136,7 @@ describe("npm CI plans", () => {
     expect(plan.get("test-jobs")).toBe(
       getPlan(["packages/tla-ts/src/typescript/spec/frame.ts"]).get("test-jobs"),
     );
-    expect(plan.get("conformance-shards")).toBe("[0,1,2,3,4,5,6,7,8,9,10,11]");
+    expectFullConformance(plan);
     expect(plan.get("tlc-shards")).toBe("[]");
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
@@ -114,7 +146,7 @@ describe("npm CI plans", () => {
       "packages/conformance/npm-notes.json",
       "packages/tla-ts/src/typescript/spec/frame.ts",
     ]);
-    expect(plan.get("conformance-shards")).toBe("[0,1,2,3,4,5,6,7,8,9,10,11]");
+    expectFullConformance(plan);
     expect(plan.get("tlc-shards")).toBe("[]");
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
@@ -123,7 +155,7 @@ describe("npm CI plans", () => {
     "keeps every reference shard when %s changes alongside npm setup",
     (path) => {
       const plan = getPlan(["packages/conformance/scripts/fetch-npm.ts", path]);
-      expect(plan.get("conformance-shards")).toBe("[0,1,2,3,4,5,6,7,8,9,10,11]");
+      expectFullConformance(plan);
       expect(plan.get("tlc-shards")).toBe("[0,1,2,3,4,5,6,7]");
       expect(plan.get("tlapm-shards")).toBe("[0,1]");
     },
