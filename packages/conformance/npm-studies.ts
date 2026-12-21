@@ -238175,10 +238175,10 @@ const STUDIES_12: NpmStudy[] = [
     property:
       "`checkSeparator` formats `1234.5678` bytes with four decimal places and a comma separator. `checkWholeNumber` formats `1234567` bytes with the same separator. `separatorSkipsDecimals` requires `1,234.5678B` for the first value and `1,234,567B` for the second.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkSeparator>\n/\\ tested = TRUE\n/\\ text = "1,234.5,678B"',
+      'State 1: <Initial predicate>\n/\\ expected = ""\n/\\ text = ""\n\nState 2: <checkSeparator>\n/\\ expected = "1,234.5678B"\n/\\ text = "1,234.5,678B"',
     states: 3,
     model:
-      'import bytes from "./package/index.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkSeparator = () => {\n  tested = true;\n  text = bytes.format(1234.5678, { unit: "B", decimalPlaces: 4, thousandsSeparator: "," });\n};\n\nexport const checkWholeNumber = () => {\n  tested = true;\n  text = bytes.format(1234567, { unit: "B", thousandsSeparator: "," });\n};\n\nexport const separatorSkipsDecimals = () =>\n  !tested || text === "1,234.5678B" || text === "1,234,567B";',
+      'import bytes from "./package/index.js";\n\nlet expected = "";\nlet text = "";\n\nexport const checkSeparator = () => {\n  expected = "1,234.5678B";\n  text = bytes.format(1234.5678, { unit: "B", decimalPlaces: 4, thousandsSeparator: "," });\n};\n\nexport const checkWholeNumber = () => {\n  expected = "1,234,567B";\n  text = bytes.format(1234567, { unit: "B", thousandsSeparator: "," });\n};\n\nexport const separatorSkipsDecimals = () => text === expected;\n',
     patch:
       "diff --git a/index.js b/index.js\nindex e278b74..35a65ab 100644\n--- a/index.js\n+++ b/index.js\n@@ -243,7 +243,9 @@ function format(value, options) {\n   }\n \n   if (thousandsSeparator) {\n-    str = str.replace(formatThousandsRegExp, thousandsSeparator);\n+    str = str.split('.').map(function (part, index) {\n+      return index === 0 ? part.replace(formatThousandsRegExp, thousandsSeparator) : part;\n+    }).join('.');\n   }\n \n   return str + unitSeparator + unit;\n",
   },
@@ -238510,10 +238510,10 @@ const STUDIES_12: NpmStudy[] = [
     property:
       "`checkLeadingDigit` and `checkLeadingLetter` call `cssesc` with both options enabled on `1` and `a`, respectively. `escapesDigitOnce` requires `\\31` for `1` and `\\61` for `a`. The letter already passes.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkLeadingDigit>\n/\\ tested = TRUE\n/\\ text = "\\\\31 31 "',
+      'State 1: <Initial predicate>\n/\\ expected = ""\n/\\ text = ""\n\nState 2: <checkLeadingDigit>\n/\\ expected = "\\\\31"\n/\\ text = "\\\\31 31 "',
     states: 3,
     model:
-      'import cssesc from "./package/cssesc.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkLeadingDigit = () => {\n  tested = true;\n  text = cssesc("1", { isIdentifier: true, escapeEverything: true });\n};\n\nexport const checkLeadingLetter = () => {\n  tested = true;\n  text = cssesc("a", { isIdentifier: true, escapeEverything: true });\n};\n\nexport const escapesDigitOnce = () => !tested || text === "\\\\31" || text === "\\\\61";',
+      'import cssesc from "./package/cssesc.js";\n\nlet expected = "";\nlet text = "";\n\nexport const checkLeadingDigit = () => {\n  expected = "\\\\31";\n  text = cssesc("1", { isIdentifier: true, escapeEverything: true });\n};\n\nexport const checkLeadingLetter = () => {\n  expected = "\\\\61";\n  text = cssesc("a", { isIdentifier: true, escapeEverything: true });\n};\n\nexport const escapesDigitOnce = () => text === expected;\n',
     patch:
       "diff --git a/cssesc.js b/cssesc.js\nindex 1c0928e..edf0acd 100644\n--- a/cssesc.js\n+++ b/cssesc.js\n@@ -74,7 +74,7 @@ var cssesc = function cssesc(string, options) {\n \tif (isIdentifier) {\n \t\tif (/^-[-\\d]/.test(output)) {\n \t\t\toutput = '\\\\-' + output.slice(1);\n-\t\t} else if (/\\d/.test(firstChar)) {\n+\t\t} else if (/^\\d/.test(output)) {\n \t\t\toutput = '\\\\3' + firstChar + ' ' + output.slice(1);\n \t\t}\n \t}\ndiff --git a/src/cssesc.js b/src/cssesc.js\nindex adeac60..e12dc69 100644\n--- a/src/cssesc.js\n+++ b/src/cssesc.js\n@@ -85,7 +85,7 @@ const cssesc = (string, options) => {\n \tif (isIdentifier) {\n \t\tif (/^-[-\\d]/.test(output)) {\n \t\t\toutput = '\\\\-' + output.slice(1);\n-\t\t} else if (/\\d/.test(firstChar)) {\n+\t\t} else if (/^\\d/.test(output)) {\n \t\t\toutput = '\\\\3' + firstChar + ' ' + output.slice(1);\n \t\t}\n \t}\n",
   },
@@ -238633,10 +238633,10 @@ const STUDIES_12: NpmStudy[] = [
     property:
       '`checkNegativeHex` and `checkPositiveHex` call `jsesc` with `numbers: "hexadecimal"` on `-10` and `10`. `keepsSignBeforePrefix` requires `-0xA` for the first call and `0xA` for the second.',
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkNegativeHex>\n/\\ tested = TRUE\n/\\ text = "0x-A"',
+      'State 1: <Initial predicate>\n/\\ expected = ""\n/\\ text = ""\n\nState 2: <checkNegativeHex>\n/\\ expected = "-0xA"\n/\\ text = "0x-A"',
     states: 3,
     model:
-      'import buffer from "./node_modules/buffer/index.js";\nimport jsesc from "./package/jsesc.js";\n\nObject.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, writable: true, configurable: true });\n\nlet tested = false;\nlet text = "";\n\nexport const checkNegativeHex = () => {\n  tested = true;\n  text = jsesc(-10, { numbers: "hexadecimal" });\n};\n\nexport const checkPositiveHex = () => {\n  tested = true;\n  text = jsesc(10, { numbers: "hexadecimal" });\n};\n\nexport const keepsSignBeforePrefix = () => !tested || text === "-0xA" || text === "0xA";',
+      'import buffer from "./node_modules/buffer/index.js";\nimport jsesc from "./package/jsesc.js";\n\nObject.defineProperty(globalThis, "Buffer", { value: buffer.Buffer, writable: true, configurable: true });\n\nlet expected = "";\nlet text = "";\n\nexport const checkNegativeHex = () => {\n  expected = "-0xA";\n  text = jsesc(-10, { numbers: "hexadecimal" });\n};\n\nexport const checkPositiveHex = () => {\n  expected = "0xA";\n  text = jsesc(10, { numbers: "hexadecimal" });\n};\n\nexport const keepsSignBeforePrefix = () => text === expected;\n',
     patch:
       "diff --git a/jsesc.js b/jsesc.js\nindex 3456ede..ccb1e23 100644\n--- a/jsesc.js\n+++ b/jsesc.js\n@@ -213,16 +213,20 @@ const jsesc = (argument, options) => {\n       let result;\n \t\t\tif (useDecNumbers) {\n \t\t\t\tresult = String(argument);\n-\t\t\t} else if (useHexNumbers) {\n-\t\t\t\tlet hexadecimal = argument.toString(16);\n-\t\t\t\tif (!lowercaseHex) {\n-\t\t\t\t\thexadecimal = hexadecimal.toUpperCase();\n+\t\t\t} else {\n+\t\t\t\tconst sign = argument < 0 ? '-' : '';\n+\t\t\t\tconst magnitude = argument < 0 ? -argument : argument;\n+\t\t\t\tif (useHexNumbers) {\n+\t\t\t\t\tlet hexadecimal = magnitude.toString(16);\n+\t\t\t\t\tif (!lowercaseHex) {\n+\t\t\t\t\t\thexadecimal = hexadecimal.toUpperCase();\n+\t\t\t\t\t}\n+\t\t\t\t\tresult = sign + '0x' + hexadecimal;\n+\t\t\t\t} else if (useBinNumbers) {\n+\t\t\t\t\tresult = sign + '0b' + magnitude.toString(2);\n+\t\t\t\t} else if (useOctNumbers) {\n+\t\t\t\t\tresult = sign + '0o' + magnitude.toString(8);\n \t\t\t\t}\n-\t\t\t\tresult = '0x' + hexadecimal;\n-\t\t\t} else if (useBinNumbers) {\n-\t\t\t\tresult = '0b' + argument.toString(2);\n-\t\t\t} else if (useOctNumbers) {\n-\t\t\t\tresult = '0o' + argument.toString(8);\n \t\t\t}\n \n       if (isBigInt(argument)) {\ndiff --git a/src/jsesc.js b/src/jsesc.js\nindex 290d568..345cddd 100644\n--- a/src/jsesc.js\n+++ b/src/jsesc.js\n@@ -213,16 +213,20 @@ const jsesc = (argument, options) => {\n       let result;\n \t\t\tif (useDecNumbers) {\n \t\t\t\tresult = String(argument);\n-\t\t\t} else if (useHexNumbers) {\n-\t\t\t\tlet hexadecimal = argument.toString(16);\n-\t\t\t\tif (!lowercaseHex) {\n-\t\t\t\t\thexadecimal = hexadecimal.toUpperCase();\n+\t\t\t} else {\n+\t\t\t\tconst sign = argument < 0 ? '-' : '';\n+\t\t\t\tconst magnitude = argument < 0 ? -argument : argument;\n+\t\t\t\tif (useHexNumbers) {\n+\t\t\t\t\tlet hexadecimal = magnitude.toString(16);\n+\t\t\t\t\tif (!lowercaseHex) {\n+\t\t\t\t\t\thexadecimal = hexadecimal.toUpperCase();\n+\t\t\t\t\t}\n+\t\t\t\t\tresult = sign + '0x' + hexadecimal;\n+\t\t\t\t} else if (useBinNumbers) {\n+\t\t\t\t\tresult = sign + '0b' + magnitude.toString(2);\n+\t\t\t\t} else if (useOctNumbers) {\n+\t\t\t\t\tresult = sign + '0o' + magnitude.toString(8);\n \t\t\t\t}\n-\t\t\t\tresult = '0x' + hexadecimal;\n-\t\t\t} else if (useBinNumbers) {\n-\t\t\t\tresult = '0b' + argument.toString(2);\n-\t\t\t} else if (useOctNumbers) {\n-\t\t\t\tresult = '0o' + argument.toString(8);\n \t\t\t}\n \n       if (isBigInt(argument)) {\n",
   },
@@ -239045,10 +239045,10 @@ const STUDIES_12: NpmStudy[] = [
     property:
       "`checkShortFloat` formats 100000 with `voca.sprintf` and `%g`. `checkFraction` formats 1.5 the same way. `stripsOnlyFractionZeros` requires `100000` and `1.5`, respectively.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkShortFloat>\n/\\ tested = TRUE\n/\\ text = "1"',
+      'State 1: <Initial predicate>\n/\\ expected = ""\n/\\ text = ""\n\nState 2: <checkShortFloat>\n/\\ expected = "100000"\n/\\ text = "1"',
     states: 3,
     model:
-      'import voca from "./package/dist/voca.js";\n\nlet tested = false;\nlet text = "";\n\nexport const checkShortFloat = () => {\n  tested = true;\n  text = voca.sprintf("%g", 100000);\n};\n\nexport const checkFraction = () => {\n  tested = true;\n  text = voca.sprintf("%g", 1.5);\n};\n\nexport const stripsOnlyFractionZeros = () => !tested || text === "100000" || text === "1.5";',
+      'import voca from "./package/dist/voca.js";\n\nlet expected = "";\nlet text = "";\n\nexport const checkShortFloat = () => {\n  expected = "100000";\n  text = voca.sprintf("%g", 100000);\n};\n\nexport const checkFraction = () => {\n  expected = "1.5";\n  text = voca.sprintf("%g", 1.5);\n};\n\nexport const stripsOnlyFractionZeros = () => text === expected;\n',
     patch:
       "diff --git a/dist/voca.js b/dist/voca.js\nindex 4857365..cc5852a 100644\n--- a/dist/voca.js\n+++ b/dist/voca.js\n@@ -422,7 +422,7 @@\n    * @ignore\n    */\n \n-  var REGEXP_TRAILING_ZEROS = /\\.?0+$/g;\n+  var REGEXP_TRAILING_ZEROS = /\\.0+(?=e|$)|(\\.\\d*[1-9])0+(?=e|$)/;\n   /**\n    * Regular expression to match a list of tags.\n    *\n@@ -1737,7 +1737,7 @@\n     }\n \n     var nonZeroPrecision = precision === 0 ? 1 : precision;\n-    var formattedReplacement = replacementNumber.toPrecision(nonZeroPrecision).replace(REGEXP_TRAILING_ZEROS, '');\n+    var formattedReplacement = replacementNumber.toPrecision(nonZeroPrecision).replace(REGEXP_TRAILING_ZEROS, '$1');\n \n     if (conversion.typeSpecifier === TYPE_FLOAT_SHORT_UPPERCASE) {\n       formattedReplacement = formattedReplacement.toUpperCase();\ndiff --git a/src/helper/format/type_format/float.js b/src/helper/format/type_format/float.js\nindex 76d7d84..2a70eb2 100644\n--- a/src/helper/format/type_format/float.js\n+++ b/src/helper/format/type_format/float.js\n@@ -59,7 +59,7 @@ function formatFloatAsShort(replacementNumber, precision, conversion) {\n     return '0';\n   }\n   const nonZeroPrecision = precision === 0 ? 1 : precision;\n-  let formattedReplacement = replacementNumber.toPrecision(nonZeroPrecision).replace(REGEXP_TRAILING_ZEROS, '');\n+  let formattedReplacement = replacementNumber.toPrecision(nonZeroPrecision).replace(REGEXP_TRAILING_ZEROS, '$1');\n   if (conversion.typeSpecifier === TYPE_FLOAT_SHORT_UPPERCASE) {\n     formattedReplacement = formattedReplacement.toUpperCase();\n   }\ndiff --git a/src/helper/reg_exp/const.js b/src/helper/reg_exp/const.js\nindex c2ae129..c374017 100644\n--- a/src/helper/reg_exp/const.js\n+++ b/src/helper/reg_exp/const.js\n@@ -188,7 +188,7 @@ export const REGEXP_CONVERSION_SPECIFICATION = /(%{1,2})(?:(\\d+)\\$)?(\\+)?([ 0]|'\n  * @type {RegExp}\n  * @ignore\n  */\n-export const REGEXP_TRAILING_ZEROS = /\\.?0+$/g;\n+export const REGEXP_TRAILING_ZEROS = /\\.0+(?=e|$)|(\\.\\d*[1-9])0+(?=e|$)/;\n \n /**\n  * Regular expression to match flags from a regular expression.\n",
   },
@@ -241255,7 +241255,7 @@ const STUDIES_13: NpmStudy[] = [
     summary:
       "`decimalToSexagesimal(51.516666666666666)` returned `51° 30' 60.0\"`. The value is 51 degrees 31 minutes, so the result should be `51° 31' 00.0\"`.",
     example:
-      "The first README example uses `51° 31' N`, which `sexagesimalToDecimal(\"51° 31' N\")` converts to `51.516666666666666`. Of 5,400 whole-minute coordinates from 0° through 89° 59', 1,764 converted back with 60 seconds. The [package test](https://github.com/manuelbieh/geolib/blob/d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d/src/decimalToSexagesimal.test.js#L8-L10) expects `00.0` seconds for a whole minute. [Issue #330](https://github.com/manuelbieh/geolib/issues/330) reports the same problem.",
+      "The first README example uses `51° 31' N`, which `sexagesimalToDecimal(\"51° 31' N\")` converts to `51.516666666666666`. Of 5,400 whole-minute coordinates from 0° through 89° 59', 1,764 converted back with 60 seconds. The [package test](https://github.com/manuelbieh/geolib/blob/d77a2e7db347bf5c86b0746cd8f8d4b85f1e775d/src/decimalToSexagesimal.test.js#L33-L34) expects `00.0` seconds for a whole minute. [Issue #330](https://github.com/manuelbieh/geolib/issues/330) reports the same problem.",
     cause:
       "The function rounds minutes down before rounding seconds to four decimal places. A value of `59.99999` seconds rounds to `60` without increasing the minutes. The patch carries 60 seconds into the minutes and 60 minutes into the degrees.",
     action: "checkWholeMinute()",
@@ -244653,10 +244653,10 @@ const STUDIES_17: NpmStudy[] = [
     property:
       "`checkAstralClass` renders a selector with one class named U+1F600 and stores the output or the error text. `checkLatinClass` does the same for a class named U+00E9. `classNamesRender` requires `.\\1f600` and `.\\e9`, respectively.",
     trace:
-      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ text = ""\n\nState 2: <checkAstralClass>\n/\\ tested = TRUE\n/\\ text = "Error: UCS-2(decode): illegal sequence"',
+      'State 1: <Initial predicate>\n/\\ expected = ""\n/\\ text = ""\n\nState 2: <checkAstralClass>\n/\\ expected = ".\\\\1f600"\n/\\ text = "Error: UCS-2(decode): illegal sequence"',
     states: 3,
     model:
-      'import { ast, render } from "./module.js";\n\nlet tested = false;\nlet text = "";\n\nconst renderClass = (name: string) => {\n  try {\n    return render(ast.selector({ rules: [ast.rule({ items: [ast.className({ name })] })] }));\n  } catch (error) {\n    return String(error);\n  }\n};\n\nexport const checkAstralClass = () => {\n  tested = true;\n  text = renderClass(String.fromCodePoint(0x1f600));\n};\n\nexport const checkLatinClass = () => {\n  tested = true;\n  text = renderClass(String.fromCodePoint(0xe9));\n};\n\nexport const classNamesRender = () => !tested || text === ".\\\\1f600" || text === ".\\\\e9";',
+      'import { ast, render } from "./module.js";\n\nlet expected = "";\nlet text = "";\n\nconst renderClass = (name: string) => {\n  try {\n    return render(ast.selector({ rules: [ast.rule({ items: [ast.className({ name })] })] }));\n  } catch (error) {\n    return String(error);\n  }\n};\n\nexport const checkAstralClass = () => {\n  expected = ".\\\\1f600";\n  text = renderClass(String.fromCodePoint(0x1f600));\n};\n\nexport const checkLatinClass = () => {\n  expected = ".\\\\e9";\n  text = renderClass(String.fromCodePoint(0xe9));\n};\n\nexport const classNamesRender = () => text === expected;\n',
     patch:
       "diff --git a/src/utils.ts b/src/utils.ts\nindex 3ef7d2b..9df692d 100644\n--- a/src/utils.ts\n+++ b/src/utils.ts\n@@ -105,7 +105,7 @@ export function escapeIdentifier(s: string) {\n             } else {\n                 let charCode = chr.charCodeAt(0);\n                 if ((charCode & 0xf800) === 0xd800) {\n-                    const extraCharCode = s.charCodeAt(i++);\n+                    const extraCharCode = s.charCodeAt(++i);\n                     if ((charCode & 0xfc00) !== 0xd800 || (extraCharCode & 0xfc00) !== 0xdc00) {\n                         throw Error('UCS-2(decode): illegal sequence');\n                     }\n",
   },
@@ -246653,7 +246653,7 @@ const STUDIES_19: NpmStudy[] = [
     summary:
       "`booleanTouches(multiLineString([[[0, 0], [1, 1]], [[5, 5], [6, 6]]]), multiPoint([[5, 5], [9, 9]]))` returned `false`. The point `[5, 5]` is the start of the second line, so the expected result is `true`. Swapping the arguments gives `true`. With three points and two lines, as in `multiPoint([[9, 9], [8, 8], [5, 5]])`, the call throws a `TypeError`.",
     example:
-      "A rail map checks whether stations touch the ends of tracks. Turf compares the first station only with the first track, the second only with the second, and so on. If stations outnumber tracks, it throws `Cannot read properties of undefined (reading '0')` unless an earlier station lies inside the track at the same index. The [definition of touching](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-touches/index.ts#L7-L8) depends on the points shared by both geometries. The [reverse argument order](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-touches/index.ts#L98-L121) checks every station against every track. [PR #3189](https://github.com/Turfjs/turf/pull/3189) rewrites the function and describes indexing errors in several branches.",
+      "A rail map checks whether stations touch the ends of tracks. Turf compares the first station only with the first track, the second only with the second, and so on. When stations outnumber tracks, the call can throw. The three-station example throws `Cannot read properties of undefined (reading '0')`. The [definition of touching](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-touches/index.ts#L7-L8) depends on the points shared by both geometries. The [reverse argument order](https://github.com/Turfjs/turf/blob/7ece33fb2e3f124b6572c2bba747e32da3d7be3e/packages/turf-boolean-touches/index.ts#L98-L121) checks every station against every track. [PR #3189](https://github.com/Turfjs/turf/pull/3189) rewrites the function and describes indexing errors in several branches.",
     cause:
       "The `MultiLineString` and `MultiPoint` branch uses `i` for lines and `ii` for points. Both tests read `geom1.coordinates[ii]`, so a point index beyond the last line returns `undefined`. The patch uses `geom1.coordinates[i]` in both tests.",
     action: "stopAtStartOfSecondTrack()",
@@ -246949,12 +246949,12 @@ const STUDIES_20: NpmStudy[] = [
     expected: -1,
     invariant: "zeroStepIsRejected",
     property:
-      "`checkZeroStep` converts `*/0 * * * *` and records the number of minutes selected, or `-1` if conversion throws. `checkTenStep` converts `*/10 * * * *`. `zeroStepIsRejected` allows the error marker `-1` or a count of `6`.",
+      "`checkZeroStep` converts `*/0 * * * *` and records the number of minutes selected, or `-1` if conversion throws. `checkTenStep` converts `*/10 * * * *`. `zeroStepIsRejected` requires `-1` for a zero step and six minutes for a ten-minute step.",
     trace:
-      "State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ minutes = 0\n\nState 2: <checkZeroStep>\n/\\ tested = TRUE\n/\\ minutes = 60",
+      "State 1: <Initial predicate>\n/\\ expected = 0\n/\\ minutes = 0\n\nState 2: <checkZeroStep>\n/\\ expected = -1\n/\\ minutes = 60",
     states: 3,
     model:
-      'import { stringToArray } from "./module.js";\n\nlet tested = false;\nlet minutes = 0;\n\nconst countMinutes = (cron: string) => {\n  try {\n    return stringToArray(cron)[0].length;\n  } catch {\n    return -1;\n  }\n};\n\nexport const checkZeroStep = () => {\n  tested = true;\n  minutes = countMinutes("*/0 * * * *");\n};\n\nexport const checkTenStep = () => {\n  tested = true;\n  minutes = countMinutes("*/10 * * * *");\n};\n\nexport const zeroStepIsRejected = () => !tested || minutes === -1 || minutes === 6;\n',
+      'import { stringToArray } from "./module.js";\n\nlet expected = 0;\nlet minutes = 0;\n\nconst countMinutes = (cron: string) => {\n  try {\n    return stringToArray(cron)[0].length;\n  } catch {\n    return -1;\n  }\n};\n\nexport const checkZeroStep = () => {\n  expected = -1;\n  minutes = countMinutes("*/0 * * * *");\n};\n\nexport const checkTenStep = () => {\n  expected = 6;\n  minutes = countMinutes("*/10 * * * *");\n};\n\nexport const zeroStepIsRejected = () => minutes === expected;\n',
     patch:
       'diff --git a/src/part.ts b/src/part.ts\nindex 5584873..1dbd920 100644\n--- a/src/part.ts\n+++ b/src/part.ts\n@@ -245,7 +245,7 @@ const parseRange = (\n const parseStep = (step: string, unit: Unit, options: ParseOptions) => {\n   if (step !== undefined) {\n     const parsedStep = parseNumber(unit, step, options);\n-    if (parsedStep === undefined) {\n+    if (parsedStep === undefined || parsedStep < 1) {\n       throw getError(`Invalid interval step value "${step}"`, unit);\n     }\n     return parsedStep;\n',
   },
@@ -252470,7 +252470,7 @@ const STUDIES_27: NpmStudy[] = [
     example:
       "[Bangladesh's teachers' portal](https://www.teachers.gov.bd/blog/details/632252) gives `২১শে ফেব্রুয়ারি` and lists day suffixes from the Bangla Academy dictionary. [Day.js passes the day number to the locale's ordinal function](https://github.com/iamkun/dayjs/blob/4549b8d03307891143e8a50d39fcdab1f16f77cf/src/plugin/advancedFormat/index.js#L17-L26) for `Do`. With the default Latin digits, the same suffix belongs in `21শে`.",
     cause:
-      "For days after 20, the locale used the last digit to choose the suffix, so 21 took the ending for 1. The patch keeps the four endings for days 1 through 4. It uses `ই` for days 5 through 18 and `শে` for days 19 through 31. Week ordinals stay unchanged.",
+      "For days after 20, the locale used the last digit to choose the suffix, so 21 took the ending for 1. The patch keeps the suffixes for days 1 and 2 and corrects them for days 3 and 4. It uses `ই` for days 5 through 18 and `শে` for days 19 through 31. Week ordinals stay unchanged.",
     action: "languageDay()",
     observation: "result",
     actual: "50 49 2482 2494",
@@ -253601,7 +253601,7 @@ const STUDIES_28: NpmStudy[] = [
     project: "Naive UI",
     title: "The Vietnamese locale left the date format empty for Time",
     summary:
-      '`viVN.Time.dateFormat` returned `""`. Calling `format(0, viVN.Time.dateFormat, { locale: dateViVN.locale })` in `date-fns` threw a `TypeError` instead of returning `01-01-1970`.',
+      '`viVN.Time.dateFormat` returned `""`. With the time zone set to UTC, calling `format(0, viVN.Time.dateFormat, { locale: dateViVN.locale })` in `date-fns` threw a `TypeError` instead of returning `01-01-1970`.',
     example:
       "The [Time demo](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time/demos/enUS/type.demo.vue#L7-L14) asks for the date at timestamp zero. With the [Vietnamese locale pair](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/demo/pages/docs/i18n/enUS/index.md#L124), [Time takes the pattern from the locale](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/time/src/Time.ts#L72-L86). The [Vietnamese CLDR data](https://github.com/unicode-org/cldr/blob/release-48/common/main/vi.xml#L3165) uses day, month, year order, and the package already uses `dd-MM-yyyy` in its [datetime and DatePicker patterns](https://github.com/tusen-ai/naive-ui/blob/42a52e6436b38bed456fee19eb0b89cdcd00fcc2/src/locales/common/viVN.ts#L21-L32). [PR 3458](https://github.com/tusen-ai/naive-ui/pull/3458) corrected the `DatePicker` pattern.",
     cause:
@@ -254582,7 +254582,7 @@ const STUDIES_30: NpmStudy[] = [
     summary:
       "Reading `es_ES.Calendar.lang.previousMonth` from `ng-zorro-antd/i18n` returned `Mes anterior (AvPág)`, naming Page Down. The expected Page Up hint is `Mes anterior (RePág)`.",
     example:
-      "A calendar using the [Spanish locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L90-L94) tells you to press `AvPág` to go from May to April. Both the [English Calendar labels](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/en_US.ts#L98-L103) and the [Spanish DatePicker labels](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/es_ES.ts#L50-L54) specify Page Up for the previous month and Page Down for the next. [Microsoft's Spanish key table](https://learn.microsoft.com/es-es/dotnet/api/system.consolekey?view=net-10.0) identifies Page Up as `Re Pág` and Page Down as `Av Pág`.",
+      "The [Spanish locale](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/docs/i18n.en-US.md#L90-L94) names `AvPág` in the Calendar hint for the previous month. Both the [English Calendar labels](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/en_US.ts#L98-L103) and the [Spanish DatePicker labels](https://github.com/NG-ZORRO/ng-zorro-antd/blob/d3093bfa34cada0c6429d62d73654aa66fe1f130/components/i18n/languages/es_ES.ts#L50-L54) specify Page Up for the previous month and Page Down for the next. [Microsoft's Spanish key table](https://learn.microsoft.com/es-es/dotnet/api/system.consolekey?view=net-10.0) identifies Page Up as `Re Pág` and Page Down as `Av Pág`.",
     cause:
       "The Spanish Calendar labels pair each month direction with the opposite key. The patch swaps the key names in parentheses and leaves the DatePicker labels intact.",
     action: "previousMonth()",
@@ -267251,7 +267251,7 @@ const STUDIES_53: NpmStudy[] = [
     project: "MUI X",
     title: "The Hungarian date field used a workday label for a seven-day selector",
     summary:
-      'The Hungarian picker returned `Hétköznap` ("weekday" in the Monday-to-Friday sense) for `localeText.weekDay`, even when the field showed Saturday or Sunday.',
+      "The Hungarian picker used `Hétköznap` for `localeText.weekDay` even when the field showed Sunday. The term excludes Sunday.",
     example:
       "The [date field tests](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/DateField/tests/editingKeyboard.DateField.test.tsx#L377-L393) set the day-of-week section to Sunday and Saturday. Its [accessible label](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/packages/x-date-pickers/src/internals/hooks/useField/useFieldSectionContentProps.ts#L176-L185) comes from the [locale export](https://github.com/mui/mui-x/blob/23b2e3b1994c11c4d9f6ba64ccba27e53b11fa58/docs/data/date-pickers/localization/localization.md#L76-L88). In Hungarian, [hétköznap](https://en.wiktionary.org/wiki/h%C3%A9tk%C3%B6znap#Hungarian) excludes Sunday. [Unicode's Hungarian date fields](https://www.unicode.org/cldr/charts/48/summary/hu.html#468e254c57c628ca) use `hét napja` for a day of the week.",
     cause:
@@ -267483,7 +267483,7 @@ const STUDIES_53: NpmStudy[] = [
     example:
       'A talking thermometer announces a reading below zero. The [number conversion examples](https://github.com/stdlib-js/string-num2words/blob/c957f120117f7534c6bb87e3f70e5ba7ddad15f6/README.md#L73-L104) give `"zero point five three"` for `0.53` in English. The [English number formatter](https://github.com/stdlib-js/string-num2words/blob/c957f120117f7534c6bb87e3f70e5ba7ddad15f6/lib/int2words_en.js#L60-L81) marks negative readings with `"minus "`. Changing `0.53` to `-0.53` replaced the zero with `undefined` and lost the sign.',
     cause:
-      'The formatter split `"-0.53"` at the decimal point. The integer part `"-0"` compares equal to zero, but the digit table has no `"-0"` key. The patch keeps the minus prefix and looks up `"0"` in both English and German.',
+      'The formatter split `"-0.53"` at the decimal point. The string `"-0"` failed the strict check for numeric zero and the comparison with values below zero. The digit table had no `"-0"` key. The patch preserves the minus sign and looks up `"0"` in both English and German.',
     action: "belowZero()",
     observation: "result",
     actual: "undefined point five three",
@@ -270356,6 +270356,232 @@ const STUDIES_56: NpmStudy[] = [
   },
 ];
 
+const STUDIES_57: NpmStudy[] = [
+  {
+    name: "calcforge",
+    bundle: "browser",
+    entry: "src/engine/workbook.ts",
+    version: "0.6.0",
+    slug: "calcforge-weeknum-ignored-iso-week-year",
+    file: "src/functions/datetime.ts",
+    line: 300,
+    project: "calcforge",
+    title: "WEEKNUM assigned New Year's Day to the wrong ISO week",
+    summary:
+      "`WEEKNUM(DATE(2021,1,1),21)` returned `1`. Friday, January 1, 2021 belonged to ISO week `53` of 2020.",
+    example:
+      "A weekly sales report would group that Friday with the wrong week. The [function catalog](https://github.com/Reim-developer/calcforge/blob/ada35930e32bc7c2db51a9ab1776357551a386ec/docs/functions.md#L190-L194) lists both week numbering systems. [Excel's WEEKNUM reference](https://support.microsoft.com/en-au/excel/functions/weeknum-function) assigns return type 21 to system 2. Its weeks start on Monday and week 1 contains the first Thursday of the year. In 2021 that Thursday was January 7, so week 1 began on January 4.",
+    cause:
+      "The calculation always started week 1 on January 1 and only changed the weekday offset for type 2. For type 21 the patch finds the Thursday of the requested week in UTC, then counts weeks from January 1 of that Thursday's year.",
+    action: "isoWeek()",
+    observation: "result",
+    actual: "1",
+    expected: "53",
+    invariant: "weekMatchesSystem",
+    property:
+      "`isoWeek` and `calendarWeek` evaluate January 1, 2021 with types 21 and 2. `weekMatchesSystem` requires 53 for ISO weeks and 1 for Monday weeks that include January 1 in week 1.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <isoWeek>\n/\\ tested = TRUE\n/\\ result = "1"\n/\\ expected = "53"',
+    states: 3,
+    model:
+      'import { Workbook } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const isoWeek = () => {\n  const sheet = new Workbook().sheet("Sheet1");\n  sheet.setFormula("A1", "WEEKNUM(DATE(2021,1,1),21)");\n  tested = true;\n  result = String(sheet.getNumber("A1"));\n  expected = "53";\n};\n\nexport const calendarWeek = () => {\n  const sheet = new Workbook().sheet("Sheet1");\n  sheet.setFormula("A1", "WEEKNUM(DATE(2021,1,1),2)");\n  tested = true;\n  result = String(sheet.getNumber("A1"));\n  expected = "1";\n};\n\nexport const weekMatchesSystem = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/functions/datetime.ts b/src/functions/datetime.ts\nindex 5a56fac..6898a43 100644\n--- a/src/functions/datetime.ts\n+++ b/src/functions/datetime.ts\n@@ -293,6 +293,14 @@ export const datetimeFunctions: FunctionDef[] = [\n       const ymd = serialToYmd(s);\n       if (!ymd) return NUM_ERR;\n       const t = type === 0 ? 1 : Math.trunc(type);\n+      if (t === 21) {\n+        // The Thursday of an ISO week determines its week year.\n+        const thursday = new Date(Date.UTC(ymd.year, ymd.month - 1, ymd.day));\n+        const mondayIndex = (thursday.getUTCDay() + 6) % 7;\n+        thursday.setUTCDate(thursday.getUTCDate() + 3 - mondayIndex);\n+        const start = Date.UTC(thursday.getUTCFullYear(), 0, 1);\n+        return num(Math.floor((thursday.getTime() - start) / (7 * 86400000)) + 1);\n+      }\n       const jan1 = ymdToSerial(ymd.year, 1, 1);\n       const jan1Wd = serialWeekday(jan1);\n       // Type 1: week containing Jan 1, weeks start Sunday.\n",
+  },
+  {
+    name: "colorjs.io",
+    bundle: "browser",
+    entry: "src/index.js",
+    version: "0.7.1",
+    slug: "colorjs-rounded-white-gained-red-hue",
+    file: "src/getAll.js",
+    line: 44,
+    project: "Color.js",
+    title: "Rounding white's HSL coordinates replaced a missing hue with zero",
+    summary:
+      '`new Color("white").getAll({ space: "hsl", precision: 3 })` returned `[0, 0, 100]` instead of `[null, 0, 100]`.',
+    example:
+      "A palette editor rounds HSL coordinates for a color picker. The [HSL tests](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/test/conversions.js#L139-L152) give white a missing hue. The [precision option](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/src/getAll.js#L7-L27) rounds coordinates, and the [component tests](https://github.com/color-js/color.js/blob/1251997f0dda2f95c41724e4981c071f1defb180/test/interpolation.js#L5-L10) distinguish a missing component from zero. With rounding enabled the picker receives 0°, the hue of red, where it should show no hue.",
+    cause:
+      "`getAll` sent every coordinate to `toPrecision`. Multiplying a missing coordinate by the rounding factor coerced `null` to zero. The patch leaves missing components alone and rounds only numbers.",
+    action: "roundedWhite()",
+    observation: "result",
+    actual: "0",
+    expected: "null",
+    invariant: "whiteHasNoHue",
+    property:
+      "`roundedWhite` requests three significant digits and `unroundedWhite` omits precision. Both read the hue after conversion to HSL. `whiteHasNoHue` requires that coordinate to be `null`.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <roundedWhite>\n/\\ tested = TRUE\n/\\ result = "0"\n/\\ expected = "null"',
+    states: 2,
+    model:
+      'import Color from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const roundedWhite = () => {\n  tested = true;\n  result = String(new Color("white").getAll({ space: "hsl", precision: 3 })[0]);\n  expected = "null";\n};\n\nexport const unroundedWhite = () => {\n  tested = true;\n  result = String(new Color("white").getAll("hsl")[0]);\n  expected = "null";\n};\n\nexport const whiteHasNoHue = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/getAll.js b/src/getAll.js\nindex 9424e74..335392f 100644\n--- a/src/getAll.js\n+++ b/src/getAll.js\n@@ -41,5 +41,5 @@ export default function getAll (color, options) {\n \t\tcoords = space.from(color);\n \t}\n \n-\treturn precision === undefined ? coords : coords.map(coord => toPrecision(coord, precision));\n+\treturn precision === undefined ? coords : coords.map(coord => coord === null ? null : toPrecision(coord, precision));\n }\n",
+  },
+  {
+    name: "@hebcal/hdate",
+    bundle: "browser",
+    version: "0.23.3",
+    slug: "hebcal-hdate-adar-leap-day-roundtrip",
+    file: "src/greg.ts",
+    line: 193,
+    project: "@hebcal/hdate",
+    title: "A Gregorian round trip moved 7 Adar II 3760 to the following day",
+    summary:
+      "`greg2abs(abs2greg(-306))` returned `-305`. The conversion mapped February 29 of year 0000 and March 1 to the same date.",
+    example:
+      "A historical calendar converting [Hebrew dates to Gregorian dates](https://github.com/hebcal/hdate-js/blob/1de4171f1c5e71530e3725f7fb75a91faad7f836/src/hdate.ts#L314-L333) gets March 1 for both 7 and 8 Adar II 3760. The [conversion contract](https://github.com/hebcal/hdate-js/blob/1de4171f1c5e71530e3725f7fb75a91faad7f836/src/greg.ts#L149-L175) applies Gregorian rules even before 1582. The [year-zero tests](https://github.com/hebcal/hdate-js/blob/1de4171f1c5e71530e3725f7fb75a91faad7f836/test/greg.spec.ts#L50-L70) place December 31 at day 0. In a leap year, 306 days earlier is February 29. [Issue 8](https://github.com/hebcal/hdate-js/issues/8) shows the same JavaScript date construction while proposing a switch to the Julian calendar.",
+    cause:
+      "The [JavaScript year adjustment](https://tc39.es/ecma262/multipage/numbers-and-dates.html#sec-makefullyear) makes the `Date` constructor with separate year, month and day arguments interpret year 0 as 1900. February 29 then rolls over to March 1 because 1900 was a common year. Restoring only the year leaves March 1 in place. The patch restores the calculated month and day together with the year.",
+    action: "leapDay()",
+    observation: "result",
+    actual: "-305",
+    expected: "-306",
+    invariant: "sameDay",
+    property:
+      "`leapDay` and `marchFirst` convert consecutive Rata Die day numbers to Gregorian dates and back. `sameDay` requires each conversion to recover its starting day number.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <leapDay>\n/\\ tested = TRUE\n/\\ result = "-305"\n/\\ expected = "-306"',
+    states: 3,
+    model:
+      'import { abs2greg, greg2abs } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const leapDay = () => {\n  tested = true;\n  result = String(greg2abs(abs2greg(-306)));\n  expected = "-306";\n};\n\nexport const marchFirst = () => {\n  tested = true;\n  result = String(greg2abs(abs2greg(-305)));\n  expected = "-305";\n};\n\nexport const sameDay = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/greg.ts b/src/greg.ts\nindex 1e97a6d..08c71b4 100644\n--- a/src/greg.ts\n+++ b/src/greg.ts\n@@ -190,7 +190,7 @@ export function abs2greg(abs: number): Date {\n   const day = abs - toFixed(year, month, 1) + 1;\n   const dt = new Date(year, month - 1, day);\n   if (year < 100 && year >= 0) {\n-    dt.setFullYear(year);\n+    dt.setFullYear(year, month - 1, day);\n   }\n   return dt;\n }\n",
+  },
+  {
+    name: "opensheetmusicdisplay",
+    bundle: "browser",
+    version: "3.0.0",
+    slug: "osmd-major-key-list-omitted-c-sharp",
+    file: "src/MusicalScore/VoiceData/Instructions/KeyInstruction.ts",
+    line: 36,
+    project: "OpenSheetMusicDisplay",
+    title: "OpenSheetMusicDisplay omitted C-sharp major from its key signatures",
+    summary:
+      "`KeyInstruction.getAllPossibleMajorKeyInstructions().map(k => k.Key)` returned `[-7,-6,-5,-4,-3,-2,-1,0,1,2,3,4,5,6]`. The seven sharps of C-sharp major require an entry for `7`.",
+    example:
+      "A chord exercise uses the [list of major key signatures](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay/blob/84f896a17d2613094b4d1ff6a082d1ab39ebe9e3/src/MusicalScore/VoiceData/Instructions/KeyInstruction.ts#L34-L41) to decide which notes take sharps. In C-sharp major the leading tone is B-sharp. A direct call to `new KeyInstruction(undefined, 7).willAlterateNote(11)` confirms that B takes a sharp. The list contains no entry for this key, even though the [major tonic table](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay/blob/84f896a17d2613094b4d1ff6a082d1ab39ebe9e3/src/Plugins/Transpose/IntervalTransposeCalculator.ts#L50-L53) names every signature from C-flat through C-sharp.",
+    cause:
+      "The loop starts at −7 and stops before +7. The patch includes the upper endpoint, so the existing constructor appends the key with seven sharps.",
+    action: "sevenSharps()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "signatureIncludesLastAlteration",
+    property:
+      "`sevenSharps` looks for a signature of +7 that alters B (11). The control `sevenFlats` looks for −7 altering F (5). Each is the final alteration in its signature. `signatureIncludesLastAlteration` requires both searches to succeed.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <sevenSharps>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 2,
+    model:
+      'import { KeyInstruction } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const sevenSharps = () => {\n  tested = true;\n  result = String(KeyInstruction.getAllPossibleMajorKeyInstructions().some(k => k.Key === 7 && k.willAlterateNote(11)));\n  expected = "true";\n};\n\nexport const sevenFlats = () => {\n  tested = true;\n  result = String(KeyInstruction.getAllPossibleMajorKeyInstructions().some(k => k.Key === -7 && k.willAlterateNote(5)));\n  expected = "true";\n};\n\nexport const signatureIncludesLastAlteration = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/src/MusicalScore/VoiceData/Instructions/KeyInstruction.ts b/src/MusicalScore/VoiceData/Instructions/KeyInstruction.ts\nindex 371d2a0..1d0b4a5 100644\n--- a/src/MusicalScore/VoiceData/Instructions/KeyInstruction.ts\n+++ b/src/MusicalScore/VoiceData/Instructions/KeyInstruction.ts\n@@ -33,7 +33,7 @@ export class KeyInstruction extends AbstractNotationInstruction {\n \n     public static getAllPossibleMajorKeyInstructions(): KeyInstruction[] {\n         const keyInstructionList: KeyInstruction[] = [];\n-        for (let keyType: number = -7; keyType < 7; keyType++) {\n+        for (let keyType: number = -7; keyType <= 7; keyType++) {\n             const currentKeyInstruction: KeyInstruction = new KeyInstruction(undefined, keyType, KeyEnum.major);\n             keyInstructionList.push(currentKeyInstruction);\n         }\n",
+  },
+  {
+    name: "@syncfusion/ej2-locale",
+    bundle: "browser",
+    version: "36.1.28",
+    slug: "syncfusion-ej2-hebrew-insert-column-right",
+    file: "src/he.json",
+    line: 3763,
+    project: "Syncfusion EJ2 Locale",
+    title: "Both Hebrew column insertion labels said left",
+    summary:
+      '`he.documenteditorcontainer["Insert columns to the right"]` returned `הכנס עמודות משמאל` (insert columns on the left). The right-hand label should read `הכנס עמודות מימין`.',
+    example:
+      "In the table editor, the Hebrew labels for inserting columns on opposite sides of a cell both said left. Syncfusion [supports Hebrew](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L21-L24) and [documents direct JSON imports](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/README.md#L61-L70). The [English entries](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/src/en-US.json#L3792-L3793) and the [table pane's two button lookups](https://github.com/syncfusion/ej2-javascript-ui-controls/blob/2091cd09b847daa447ed1ed264bef78a0d472838/controls/documenteditor/src/document-editor-container/properties-pane/table-properties-pane.ts#L542-L543) distinguish left from right. [Microsoft's Hebrew table instructions](https://support.microsoft.com/he-il/word/add-a-cell-row-or-column-to-a-table-in-word) use `משמאל` for the left and `מימין` for the right.",
+    cause:
+      "The [Hebrew entries](https://github.com/syncfusion/ej2-locale/blob/5d7a02727874b38597d385398880dea827877f94/src/he.json#L3762-L3763) both end with `משמאל`. The patch changes only the final word of the right insertion label to `מימין`.",
+    action: "insertRight()",
+    observation: "result",
+    actual: "1492,1499,1504,1505,32,1506,1502,1493,1491,1493,1514,32,1502,1513,1502,1488,1500",
+    expected: "1492,1499,1504,1505,32,1506,1502,1493,1491,1493,1514,32,1502,1497,1502,1497,1503",
+    invariant: "columnDirectionMatches",
+    property:
+      "`insertRight` and `insertLeft` read the two labels from the exported Hebrew locale. `columnDirectionMatches` requires each label to name the requested side. The model records all UTF-16 code units of each label so the trace preserves its Hebrew text.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <insertRight>\n/\\ tested = TRUE\n/\\ result = "1492,1499,1504,1505,32,1506,1502,1493,1491,1493,1514,32,1502,1513,1502,1488,1500"\n/\\ expected = "1492,1499,1504,1505,32,1506,1502,1493,1491,1493,1514,32,1502,1497,1502,1497,1503"',
+    states: 3,
+    model:
+      'import { he } from "./module.js";\n\nconst units = (text: string) => text.split("").map((c) => c.charCodeAt(0)).join(",");\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const insertRight = () => {\n  tested = true;\n  result = units(he.documenteditorcontainer["Insert columns to the right"]);\n  expected = units("הכנס עמודות מימין");\n};\n\nexport const insertLeft = () => {\n  tested = true;\n  result = units(he.documenteditorcontainer["Insert columns to the left"]);\n  expected = units("הכנס עמודות משמאל");\n};\n\nexport const columnDirectionMatches = () => !tested || result === expected;\n',
+    patch:
+      'diff --git a/src/he.json b/src/he.json\nindex 1caacbf..b9ec6bb 100644\n--- a/src/he.json\n+++ b/src/he.json\n@@ -3760,7 +3760,7 @@\n       "Merge cells": "מיזוג תאים",\n       "Insert Or Delete": "הכנס / מחק",\n       "Insert columns to the left": "הכנס עמודות משמאל",\n-      "Insert columns to the right": "הכנס עמודות משמאל",\n+      "Insert columns to the right": "הכנס עמודות מימין",\n       "Insert rows above": "הכנס שורות למעלה",\n       "Insert rows below": "הכנס שורות למטה",\n       "Delete rows": "מחק שורות",\n',
+  },
+  {
+    name: "@thi.ng/tensors",
+    dependencies: [
+      "@thi.ng/api@8.12.29",
+      "@thi.ng/arrays@2.14.28",
+      "@thi.ng/checks@3.11.3",
+      "@thi.ng/equiv@2.1.118",
+      "@thi.ng/errors@2.6.19",
+      "@thi.ng/math@5.15.18",
+      "@thi.ng/random@4.1.56",
+      "@thi.ng/strings@3.12.12",
+      "@thi.ng/vectors@8.7.3",
+    ],
+    bundle: "browser",
+    entry: "packages/tensors/src/index.ts",
+    version: "0.12.3",
+    slug: "thi-ng-tensors-swap-returned-undefined",
+    file: "packages/tensors/src/swap.ts",
+    line: 40,
+    project: "@thi.ng/tensors",
+    title: "Swapping two vectors returned undefined",
+    summary:
+      "With `a = tensor([1, 2])` and `b = tensor([3, 4])`, `swap(a, b)` returned `undefined`. It should return `a`, now holding `[3, 4]`.",
+    example:
+      "A chart can swap two data series and pass the first updated series on to the renderer. The [swap contract and return type](https://github.com/thi-ng/umbrella/blob/19f02a7d1d41978b96603df9291d5404564608e8/packages/tensors/src/swap.ts#L16-L40) promise the first tensor. Both series change correctly, but the renderer receives no tensor.",
+    cause:
+      "The helper exchanges each pair of values and returns a void accumulator. A type cast lets that value pass as a tensor. The patch runs the helper and then returns the original first argument.",
+    action: "swapSeries()",
+    observation: "result",
+    actual: "false",
+    expected: "true",
+    invariant: "swapContract",
+    property:
+      "`swapSeries` checks whether the return value is the first input. `inspectSeries` checks that the first vector received both new values. `swapContract` requires each result to match its expectation.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <swapSeries>\n/\\ tested = TRUE\n/\\ result = "false"\n/\\ expected = "true"',
+    states: 3,
+    model:
+      'import { tensor, swap } from "./module.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const swapSeries = () => {\n  const a = tensor([1, 2]);\n  const b = tensor([3, 4]);\n  tested = true;\n  result = String(swap(a, b) === a);\n  expected = "true";\n};\n\nexport const inspectSeries = () => {\n  const a = tensor([1, 2]);\n  swap(a, tensor([3, 4]));\n  tested = true;\n  result = a.data.join(",");\n  expected = "3,4";\n};\n\nexport const swapContract = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/tensors/src/swap.ts b/packages/tensors/src/swap.ts\nindex dc5dfea..6976b06 100644\n--- a/packages/tensors/src/swap.ts\n+++ b/packages/tensors/src/swap.ts\n@@ -36,5 +36,7 @@ const $swap = defOpRTT<any, void>(\n  * @param a\n  * @param b\n  */\n-export const swap = <A, TA extends ITensor<A>>(a: TA, b: TA): TA =>\n-\t<any>$swap(a, b);\n+export const swap = <A, TA extends ITensor<A>>(a: TA, b: TA): TA => {\n+\t$swap(a, b);\n+\treturn a;\n+};\n",
+  },
+  {
+    name: "vega-scenegraph",
+    version: "5.3.2",
+    slug: "vega-scenegraph-rotated-arc-center",
+    file: "packages/vega-scenegraph/src/bound/boundContext.js",
+    line: 72,
+    project: "Vega",
+    title: "Vega left an arc's center in place when rotating its bounds",
+    summary:
+      "After `boundContext(b, 90).arc(12, 0, 3, 0, 2 * Math.PI)` on a new `Bounds` object, `b.y2` was `3`. Rotating the center to (0, 12) puts the bottom of the circle at `15`.",
+    example:
+      "A dial has a circular marker three pixels in radius, twelve pixels to the right of its pivot. After a clockwise quarter turn the marker spans y = 9 through 15. Vega measured −3 through 3, missing the whole marker. The [rotated arc tests](https://github.com/vega/vega/blob/b9fb458657e25dce6891c6968a0c62275dd69c59/packages/vega-scenegraph/test/bound-context-test.js#L70-L89) verify that the bounding context rotates arc geometry. The [earlier rotation fix](https://github.com/vega/vega/pull/2802) addressed [pie layout](https://github.com/vega/vega/issues/2780) with arcs centered on the pivot.",
+    cause:
+      "The bounding context adds the rotation to the start and end angles but still measures each point from the original center. The patch applies the same rotation matrix used for lines to the center before computing the endpoint and extrema.",
+    action: "rotateMarker()",
+    observation: "result",
+    actual: "3",
+    expected: "15",
+    invariant: "markerBottom",
+    property:
+      "`rotateMarker` rotates the context by 90 degrees. `placeMarker` puts the center directly at (0, 12). `markerBottom` requires both circles to reach y = 15.",
+    trace:
+      'State 1: <Initial predicate>\n/\\ tested = FALSE\n/\\ result = ""\n/\\ expected = ""\n\nState 2: <rotateMarker>\n/\\ tested = TRUE\n/\\ result = "3"\n/\\ expected = "15"',
+    states: 3,
+    model:
+      'import Bounds from "./package/packages/vega-scenegraph/src/Bounds.js";\nimport boundContext from "./package/packages/vega-scenegraph/src/bound/boundContext.js";\n\nlet tested = false;\nlet result = "";\nlet expected = "";\n\nexport const rotateMarker = () => {\n  const b = new Bounds();\n  boundContext(b, 90).arc(12, 0, 3, 0, 2 * Math.PI);\n  tested = true;\n  result = String(b.y2);\n  expected = "15";\n};\n\nexport const placeMarker = () => {\n  const b = new Bounds();\n  boundContext(b, 0).arc(0, 12, 3, 0, 2 * Math.PI);\n  tested = true;\n  result = String(b.y2);\n  expected = "15";\n};\n\nexport const markerBottom = () => !tested || result === expected;\n',
+    patch:
+      "diff --git a/packages/vega-scenegraph/src/bound/boundContext.js b/packages/vega-scenegraph/src/bound/boundContext.js\nindex 1db3c19..f8b383b 100644\n--- a/packages/vega-scenegraph/src/bound/boundContext.js\n+++ b/packages/vega-scenegraph/src/bound/boundContext.js\n@@ -69,6 +69,11 @@ const context = {\n   },\n \n   arc(cx, cy, r, sa, ea, ccw) {\n+    if (rot) {\n+      const x = px(cx, cy);\n+      cy = py(cx, cy);\n+      cx = x;\n+    }\n     sa += rot;\n     ea += rot;\n \n",
+  },
+];
+
 export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_1,
   ...STUDIES_2,
@@ -270413,6 +270639,7 @@ export const NPM_STUDIES: NpmStudy[] = [
   ...STUDIES_54,
   ...STUDIES_55,
   ...STUDIES_56,
+  ...STUDIES_57,
   {
     name: "iconv-lite",
     version: "0.7.3",
@@ -281011,7 +281238,7 @@ console.log(JSON.stringify({ matches }));
     project: "date-fns",
     title: "Traditional Chinese quarter labels referred to fifteen minutes",
     summary:
-      "For the first quarter of the year, `format` with `QQQQ` in `zh-TW` printed `第一刻鐘` instead of `第一季度`. In Chinese, `一刻鐘` means fifteen minutes.",
+      "In `zh-TW`, `format` with `QQQQ` printed `第一刻鐘` for the first quarter of the year. In Chinese, `一刻鐘` means fifteen minutes. The patch follows `zh-CN` and `zh-HK` and uses `第一季度` for the calendar quarter.",
     example:
       "The full labels were `第一刻鐘`, `第二刻鐘`, `第三刻鐘` and `第四刻鐘`. The abbreviations ended in `刻` instead of `季`. Both `zh-CN` and `zh-HK` use `第一季` for the abbreviated name and `第一季度` for the full name. [Issue #2889](https://github.com/date-fns/date-fns/issues/2889) reports the same error, and [PR #2890](https://github.com/date-fns/date-fns/pull/2890) and [PR #3057](https://github.com/date-fns/date-fns/pull/3057) propose those names for `zh-TW`.",
     cause:

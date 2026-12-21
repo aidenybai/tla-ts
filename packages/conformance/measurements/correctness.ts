@@ -296,7 +296,7 @@ export const run = (n: number) => {
     line: 675,
     title: "Curvature became NaN when a planar curve gained a z coordinate",
     summary:
-      "The spatial curvature formula needs all three components of each derivative. The helper omitted the flag for three dimensions when evaluating the derivatives, so the cross product used undefined `z` components.",
+      "The spatial curvature formula uses the cross product of two derivatives. For this quadratic curve, the helper dropped the first derivative’s `z` component. The constant second derivative kept all three components.",
     workload:
       "Use a quadratic curve with control points `(0, 0)`, `(1, 2)` and `(2, 0)` in the plane. Set the `z` coordinate of each point to `n`. Measure curvature at the midpoint and record `-1` if the result is nonfinite.",
     calculation:
