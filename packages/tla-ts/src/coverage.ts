@@ -1695,8 +1695,12 @@ const getSetEnumerator = (coverage: ChargeTable, set: Value): ChargedEnumerator 
 };
 
 const chargeSetEnumeration = (coverage: ChargeTable, set: CostedSetValue) => {
-  if (set.kind === "SetOperation" && drainChargedSet(coverage, set, true) !== undefined)
+  if (
+    (set.kind === "SetOperation" || set.kind === "Union") &&
+    drainChargedSet(coverage, set, true) !== undefined
+  ) {
     return true;
+  }
   const productSize = isCartesianProduct(set) ? getStreamedSize(set) : undefined;
   const enumerator =
     productSize === undefined
