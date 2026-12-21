@@ -84,7 +84,6 @@ export interface Constants {
   moduleEnvironment: EnvironmentLayout;
   symbols: NSym[];
   keys: Map<string, Value>;
-  smallNumbers: (Value | undefined)[];
 }
 
 export const ENGINE_VALUE_NAMES = [
@@ -231,8 +230,6 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     moduleEnvironment: createEnvironmentLayout(["kind", "outer", "module"]),
     symbols: [],
     keys: new Map(),
-    // eslint-disable-next-line unicorn/no-new-array
-    smallNumbers: new Array<Value | undefined>(258),
   } satisfies Constants;
 };
 
