@@ -5,6 +5,7 @@ import { Code, type ModelView } from "./code";
 import { Diff } from "./diff";
 import { Section } from "./section";
 import { cn } from "cn";
+import { getInlineParts } from "@/lib/inline-parts";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
@@ -16,30 +17,17 @@ interface TextProps {
   text: string;
 }
 
-const LINK = /\[([^\]]+)\]\(([^)]+)\)/;
-
 const Text = (props: TextProps) =>
-  props.text
-    .split("`")
-    .map((part, index) => ({ part, isCode: index % 2 === 1, offset: index }))
-    .map((piece) =>
-      piece.isCode ? (
-        <InlineCode key={piece.offset}>{piece.part}</InlineCode>
-      ) : (
-        piece.part
-          .split(LINK)
-          .map((part, index) => ({ part, order: index }))
-          .map((linked, _index, parts) =>
-            linked.order % 3 === 1 ? (
-              <Link key={`${piece.offset} ${linked.order}`} href={parts[linked.order + 1].part}>
-                {linked.part}
-              </Link>
-            ) : linked.order % 3 === 2 ? null : (
-              linked.part.replaceAll("'", "’").replaceAll(/(?<!\S)-(?=\d)/g, "−")
-            ),
-          )
-      ),
-    );
+  getInlineParts(props.text).map((part) => {
+    if (part.href !== undefined)
+      return (
+        <Link key={part.offset} href={part.href}>
+          <Text text={part.text} />
+        </Link>
+      );
+    if (part.code) return <InlineCode key={part.offset}>{part.text}</InlineCode>;
+    return part.text.replaceAll("'", "’").replaceAll(/(?<!\S)-(?=\d)/g, "−");
+  });
 
 const BugModel = (props: BugModelBlock) => {
   const [view, setView] = useState<ModelView>("typescript");
