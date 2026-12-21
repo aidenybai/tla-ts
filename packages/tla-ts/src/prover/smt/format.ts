@@ -26,7 +26,11 @@ const SPELLED: Record<string, string> = {
 };
 
 export const formatName = (name: string) =>
-  `smt__${name.replace(/[\\+\-*/%^&@#$()|.:?!<>= ]/g, (character) => SPELLED[character]).replaceAll("_", "__")}`;
+  `smt__${name
+    .replace(/[\\+\-*/%^&@#$()|.:?!<>= ]/g, (character) => SPELLED[character])
+    // Deviation from tlapm: it keeps characters such as ' that no SMT-LIB symbol holds, so Z3 rejects the script.
+    .replace(/[^\w~]/gu, (character) => `u${(character.codePointAt(0) ?? 0).toString(16)}_`)
+    .replaceAll("_", "__")}`;
 
 const TLA_PREFIX = formatName("TLA__");
 

@@ -54,6 +54,16 @@ describe("prove follows tlapm's default method", () => {
     });
   });
 
+  it("proves a claim about a string that holds characters no SMT-LIB symbol holds", async () => {
+    const result = await prove({
+      source: String.raw`---- MODULE Apostrophe ----
+EXTENDS TLAPS
+THEOREM "can't, [x]" # "cant" BY SMT
+====`,
+    });
+    expect(result.obligations[0].status).toBe("proved");
+  });
+
   it("fails the Zenon attempt on a numeral too large to write as successors", async () => {
     const result = await prove({
       source: [
