@@ -8339,6 +8339,46 @@ describe("evaluation errors match TLC", () => {
         "Line 5, column 74 to line 5, column 81 in M",
       ],
     ],
+    [
+      "x' = UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 44 to line 5, column 81 in M",
+        "Line 5, column 58 to line 5, column 80 in M",
+        "Line 5, column 69 to line 5, column 80 in M",
+        "Line 5, column 69 to line 5, column 76 in M",
+      ],
+    ],
+    [
+      "x' = UNION {{{9}} \\cup {r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{8}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 55 to line 5, column 92 in M",
+        "Line 5, column 69 to line 5, column 91 in M",
+        "Line 5, column 80 to line 5, column 91 in M",
+        "Line 5, column 80 to line 5, column 87 in M",
+      ],
+    ],
+    [
+      "x' = (UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}) \\cup {{8}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 45 to line 5, column 82 in M",
+        "Line 5, column 59 to line 5, column 81 in M",
+        "Line 5, column 70 to line 5, column 81 in M",
+        "Line 5, column 70 to line 5, column 77 in M",
+      ],
+    ],
+    [
+      "x' = UNION {UNION {{r \\in SUBSET {1, 2} : PrintT(r) /\\ (r # {2} \\/ 1 \\div 0 = 1)}, {{9}}}, {{8}}}",
+      ["{}", "{1}", "{2}"],
+      [
+        "Line 5, column 51 to line 5, column 88 in M",
+        "Line 5, column 65 to line 5, column 87 in M",
+        "Line 5, column 76 to line 5, column 87 in M",
+        "Line 5, column 76 to line 5, column 83 in M",
+      ],
+    ],
   ])(
     "evaluates a filter that fails inside a set operation once per conversion under coverage, as TLC does: %s",
     async (next, printed, callStack) => {
