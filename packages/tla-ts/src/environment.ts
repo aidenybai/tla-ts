@@ -311,6 +311,31 @@ export class LayeredDefinitions implements Map<string, Definition> {
     return layer;
   }
 
+  setDirect(key: string, value: Definition): void {
+    this.own.set(key, value);
+    this.lookup.set(key, value);
+  }
+
+  hasLayerWithSuffix(suffix: string): boolean {
+    const layers = this.layers;
+    for (let i = 0; i < layers.length; i++) {
+      if (layers[i].suffix === suffix) return true;
+    }
+    return false;
+  }
+
+  setBatchDirect(keys: readonly string[], defs: readonly Definition[], isDef: Uint8Array): void {
+    const own = this.own;
+    const lookup = this.lookup;
+    for (let i = 0; i < defs.length; i++) {
+      if (isDef[i] === 0) continue;
+      const k = keys[i];
+      const d = defs[i];
+      own.set(k, d);
+      lookup.set(k, d);
+    }
+  }
+
   get size(): number {
     let total = this.own.size;
     for (let i = 0; i < this.layers.length; i++) {
@@ -786,6 +811,31 @@ interface LazyDefinitionLayer {
   readonly zeroArityPositions: readonly number[];
   readonly getSymbol: (definition: Definition, key: string) => ModuleSymbol;
 }
+
+const precomputedModuleDefsCache = new WeakMap<
+  readonly Definition[],
+  {
+    readonly suffix: string;
+    readonly keys: readonly string[];
+    readonly symbols: readonly (DefinitionSymbol | undefined)[];
+    readonly isDef: Uint8Array;
+    readonly isLocal: Uint8Array;
+  }
+>();
+
+const simpleModuleMetaCache = new WeakMap<
+  readonly Definition[],
+  {
+    readonly isAllSimpleOperator: boolean;
+    readonly zeroArityDefinitions: readonly Definition[];
+    readonly zeroArityPositions: readonly number[];
+  }
+>();
+
+const packDefSlotsCache = new WeakMap<
+  object,
+  WeakMap<readonly Definition[], { readonly slots: Int32Array; readonly isAllNarrow: boolean }>
+>();
 
 const isEmptySymbols = (symbols: Symbols): boolean =>
   symbols instanceof LayeredSymbols ? symbols.isEmpty() : symbols.size === 0;
@@ -3508,27 +3558,41 @@ export const createEnvironment = (
       const slots = acceptedFacts.definitionSlots;
       const isWide = acceptedFacts.isWide;
       const moduleDefinitions = module.definitions;
-      let isAllNarrow = scope.id === parsed.name && moduleDefinitions.length > 512;
-      if (isAllNarrow) {
+      let byModule = packDefSlotsCache.get(acceptedFacts);
+      let cachedPackSlots = byModule?.get(moduleDefinitions);
+      if (cachedPackSlots === undefined) {
+        const slotArr = new Int32Array(moduleDefinitions.length);
+        let allNarrow = true;
         for (let index = 0; index < isWide.length; index++) {
           if (isWide[index] !== 0) {
-            isAllNarrow = false;
+            allNarrow = false;
             break;
           }
         }
+        for (let index = 0; index < moduleDefinitions.length; index++) {
+          slotArr[index] = slots.get(moduleDefinitions[index].name) ?? -1;
+        }
+        cachedPackSlots = { slots: slotArr, isAllNarrow: allNarrow };
+        if (byModule === undefined) {
+          byModule = new WeakMap();
+          packDefSlotsCache.set(acceptedFacts, byModule);
+        }
+        byModule.set(moduleDefinitions, cachedPackSlots);
       }
+      const slotArr = cachedPackSlots.slots;
+      const isAllNarrow =
+        cachedPackSlots.isAllNarrow && scope.id === parsed.name && moduleDefinitions.length > 512;
       if (isAllNarrow) {
         narrowModules.add(parsed.name);
         for (let index = 0; index < moduleDefinitions.length; index++) {
-          const definition = moduleDefinitions[index];
-          const slot = slots.get(definition.name);
-          if (slot !== undefined) preparedFactEntries.set(definition, packBits | slot);
+          const slot = slotArr[index];
+          if (slot !== -1) preparedFactEntries.set(moduleDefinitions[index], packBits | slot);
         }
       } else {
         for (let index = 0; index < moduleDefinitions.length; index++) {
-          const definition = moduleDefinitions[index];
-          const slot = slots.get(definition.name);
-          if (slot !== undefined) {
+          const slot = slotArr[index];
+          if (slot !== -1) {
+            const definition = moduleDefinitions[index];
             preparedFactEntries.set(definition, packBits | slot);
             if (isWide[slot] === 0) narrowDefinitionSet.add(definition);
           }
@@ -3573,8 +3637,8 @@ export const createEnvironment = (
         resolved.boundRecursive.length === 0 &&
         resolved.boundTheorems.length === 0;
       let isAllSimpleOperator = isUsingLazySymbols;
-      let lazyZeroArityDefinitions: Definition[] | undefined = [];
-      const lazyZeroArityPositions: number[] = [];
+      let lazyZeroArityDefinitions: readonly Definition[] | undefined = [];
+      let lazyZeroArityPositions: readonly number[] = [];
       const isUsingLevelTable = acceptedLevels !== undefined && moduleDefinitions.length > 512;
       if (isUsingLevelTable) {
         preparedLevelTables.set(keySuffix, {
@@ -3594,24 +3658,41 @@ export const createEnvironment = (
           if (isAllSimpleOperator) {
             lazyZeroArityDefinitions = undefined;
             const isZeroArityAt = lazyMeta.isZeroArityAt;
+            const zeroPos: number[] = [];
             for (let position = 0; position < moduleDefinitions.length; position++) {
               if (isZeroArityAt(position)) {
-                lazyZeroArityPositions.push(position);
+                zeroPos.push(position);
               }
             }
+            lazyZeroArityPositions = zeroPos;
           }
         } else {
-          for (let position = 0; position < moduleDefinitions.length; position++) {
-            const definition = moduleDefinitions[position];
-            if (definition.kind !== "Operator" || definition.isLocal) {
-              isAllSimpleOperator = false;
-              break;
+          let meta = simpleModuleMetaCache.get(moduleDefinitions);
+          if (meta === undefined) {
+            let allSimple = true;
+            const zDefs: Definition[] = [];
+            const zPos: number[] = [];
+            for (let position = 0; position < moduleDefinitions.length; position++) {
+              const definition = moduleDefinitions[position];
+              if (definition.kind !== "Operator" || definition.isLocal) {
+                allSimple = false;
+                break;
+              }
+              if (definition.params.length === 0) {
+                zDefs.push(definition);
+                zPos.push(position);
+              }
             }
-            if (definition.params.length === 0) {
-              lazyZeroArityDefinitions.push(definition);
-              lazyZeroArityPositions.push(position);
-            }
+            meta = {
+              isAllSimpleOperator: allSimple,
+              zeroArityDefinitions: allSimple ? zDefs : [],
+              zeroArityPositions: allSimple ? zPos : [],
+            };
+            simpleModuleMetaCache.set(moduleDefinitions, meta);
           }
+          isAllSimpleOperator = meta.isAllSimpleOperator;
+          lazyZeroArityDefinitions = meta.zeroArityDefinitions;
+          lazyZeroArityPositions = meta.zeroArityPositions;
         }
         if (isAllSimpleOperator) {
           const table = getDefinitionNameTable(moduleDefinitions);
@@ -3625,15 +3706,77 @@ export const createEnvironment = (
             }
           }
         } else {
-          if (lazyZeroArityDefinitions !== undefined) lazyZeroArityDefinitions.length = 0;
-          lazyZeroArityPositions.length = 0;
+          lazyZeroArityDefinitions = undefined;
+          lazyZeroArityPositions = [];
           for (let position = 0; position < moduleDefinitions.length; position++) {
             const definition = moduleDefinitions[position];
             if (!isDefining(definition)) continue;
             definitions.set(`${definition.name}${keySuffix}`, definition);
           }
         }
+      } else if (
+        !isUsingLazySymbols &&
+        !hasParameterized &&
+        !setLazyLevels &&
+        !checkUnresolved &&
+        firstRecursive.size === 0 &&
+        !hasParsedTheorems &&
+        scope.id === parsed.name &&
+        moduleDefinitions.length > 64
+      ) {
+        let pre = precomputedModuleDefsCache.get(moduleDefinitions);
+        if (pre === undefined || pre.suffix !== keySuffix) {
+          const len = moduleDefinitions.length;
+          // eslint-disable-next-line unicorn/no-new-array
+          const keys = new Array<string>(len);
+          // eslint-disable-next-line unicorn/no-new-array
+          const symbols = new Array<DefinitionSymbol | undefined>(len);
+          const isDef = new Uint8Array(len);
+          const isLocal = new Uint8Array(len);
+          for (let position = 0; position < len; position++) {
+            const definition = moduleDefinitions[position];
+            if (!isDefining(definition)) continue;
+            isDef[position] = 1;
+            if (definition.isLocal) isLocal[position] = 1;
+            const key = `${definition.name}${keySuffix}`;
+            keys[position] = key;
+            symbols[position] = new DefinitionSymbol(
+              key,
+              getArity(definition),
+              getParamArities(definition),
+              "Definition",
+              getFunctionArity(definition),
+              definition.location,
+            );
+          }
+          pre = { suffix: keySuffix, keys, symbols, isDef, isLocal };
+          precomputedModuleDefsCache.set(moduleDefinitions, pre);
+        }
+        const preKeys = pre.keys;
+        const preSymbols = pre.symbols;
+        const preIsDef = pre.isDef;
+        const preIsLocal = pre.isLocal;
+        if (!definitions.hasLayerWithSuffix(keySuffix)) {
+          definitions.setBatchDirect(preKeys, moduleDefinitions, preIsDef);
+        } else {
+          for (let position = 0; position < moduleDefinitions.length; position++) {
+            if (preIsDef[position] === 0) continue;
+            definitions.set(preKeys[position], moduleDefinitions[position]);
+          }
+        }
+        for (let position = 0; position < moduleDefinitions.length; position++) {
+          if (preIsDef[position] === 0) continue;
+          const defName = moduleDefinitions[position].name;
+          const symbol = preSymbols[position]!;
+          visible.set(defName, symbol);
+          if (preIsLocal[position] === 0) exported.set(defName, symbol);
+        }
       } else {
+        const mutZeroDefs: Definition[] = [];
+        const mutZeroPos: number[] = [];
+        lazyZeroArityDefinitions = mutZeroDefs;
+        lazyZeroArityPositions = mutZeroPos;
+        const canSetDirect = !definitions.hasLayerWithSuffix(keySuffix);
         for (let position = 0; position < moduleDefinitions.length; position++) {
           const definition = moduleDefinitions[position];
           if (!isDefining(definition)) {
@@ -3642,7 +3785,8 @@ export const createEnvironment = (
           }
           const defName = definition.name;
           const key = `${defName}${keySuffix}`;
-          definitions.set(key, definition);
+          if (canSetDirect) definitions.setDirect(key, definition);
+          else definitions.set(key, definition);
           if (setLazyLevels) {
             lazyPreparedLevels.set(key, [acceptedLevels, position]);
           }
@@ -3663,8 +3807,8 @@ export const createEnvironment = (
             if (definition.isLocal || definition.kind !== "Operator") {
               isAllSimpleOperator = false;
             } else if (definition.params.length === 0) {
-              lazyZeroArityDefinitions.push(definition);
-              lazyZeroArityPositions.push(position);
+              mutZeroDefs.push(definition);
+              mutZeroPos.push(position);
             }
           }
           if (!isUsingLazySymbols) {
