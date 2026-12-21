@@ -2801,7 +2801,12 @@ export const frameModel = (
   ): (Domain | Infinite)[] => {
     if (isBuiltInType(type, dateSymbol) && isSampling) return getUniform(getDateDomain(type, mask));
     if (abortSignalSymbol !== undefined && isBuiltInType(type, abortSignalSymbol) && isSampling) {
-      return getUniform(getAbortSignalDomain(type, abortSignalSymbol, mask));
+      for (const frame of domainFrames) {
+        if (constructing.length === 0 || frame.constructingDepth > 0) frame.isOuter = true;
+      }
+      if (constructing.length === 0) {
+        return getUniform(getAbortSignalDomain(type, abortSignalSymbol, mask));
+      }
     }
     const isConstructing = hasMethods(type) && isSampling;
     const constructed = isConstructing ? getConstructedDomain(type, mask) : NOT_CONSTRUCTED;
