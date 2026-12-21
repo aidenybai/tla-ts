@@ -8,6 +8,7 @@ import {
   type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
+import { getKindString } from "./builtins";
 import type { PlainRecord } from "./plain-module";
 import { getKeyName } from "./resolve";
 import type {
@@ -1330,7 +1331,13 @@ const ignorePossible = () => {};
 const trackPossible = (items: NamedExpression[], runtime: CheckerRuntime, context: Context) => {
   for (const item of items) {
     const count = runtime.possibleCounts.get(item.name) ?? 0;
-    const isWitnessed = holds(item.expression, context, `_POSSIBLE ${item.name}`);
+    const isWitnessed = evaluate(item.expression, context);
+    // TLC's _Track tests each _POSSIBLE as the condition of an IF in the _Possible module.
+    if (typeof isWitnessed !== "boolean") {
+      throw new TlaEvaluationError(
+        `A non-boolean expression (${getKindString(isWitnessed)}) was used as the condition of an IF.\nline 12, col 9 to line 17, col 31 of module _Possible`,
+      );
+    }
     runtime.possibleCounts.set(item.name, isWitnessed ? count + 1 : count);
   }
 };
