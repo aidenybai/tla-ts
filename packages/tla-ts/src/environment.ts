@@ -2941,10 +2941,34 @@ export const createEnvironment = (
     const reports = [extendsReport];
     let exported: Symbols = new Map();
     const mergeExtended = (symbols: Symbols) => {
+      const checkExtendedConflict = (name: string, current: ModuleSymbol, symbol: ModuleSymbol) => {
+        if (current === symbol || !current.range || !symbol.range) return;
+        const currentRange = current.sourceRange ?? current.range;
+        const symbolRange = symbol.sourceRange ?? symbol.range;
+        if (
+          isSameRange(currentRange, symbolRange) ||
+          formatRange(currentRange) === formatRange(symbolRange)
+        ) {
+          return;
+        }
+        const location = formatRange(symbol.range);
+        const existing = formatRange(current.range);
+        if (getNodeClass(current.kind) === getNodeClass(symbol.kind)) {
+          extendsReport.warnings.push({
+            location,
+            message: `Warning: the ${getNodeWord(current.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
+          });
+          return;
+        }
+        extendsReport.errors.push({
+          location,
+          message: `The ${getNodeWord(symbol.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
+        });
+      };
       if (isEmptySymbols(exported)) {
         if (scope.symbols.size === 0 && hasSymbolsAbove(symbols, 4096)) {
           exported = new LayeredSymbols(symbols);
-          visible = new LayeredSymbols(exported, undefined, coreOperatorMap);
+          visible = new LayeredSymbols(symbols, undefined, coreOperatorMap);
           return;
         }
         if (scope.symbols.size === 0 && hasSymbolsAbove(symbols, 64)) {
@@ -2964,39 +2988,18 @@ export const createEnvironment = (
       if (
         scope.symbols.size === 0 &&
         !(exported instanceof LayeredSymbols) &&
-        hasSymbolsAbove(symbols, Math.max(4096, exported.size * 4))
+        hasSymbolsAbove(symbols, Math.max(4096, exported.size * 2))
       ) {
         const priorExported = exported;
         const nextExported = new LayeredSymbols(symbols);
-        const nextVisible = new LayeredSymbols(nextExported, undefined, coreOperatorMap);
+        const nextVisible = new LayeredSymbols(symbols, undefined, coreOperatorMap);
         for (const [name, current] of priorExported) {
           const symbol = symbols.get(name);
-          nextExported.set(name, current);
-          nextVisible.set(name, current);
-          if (symbol === undefined || current === symbol || !current.range || !symbol.range) {
-            continue;
+          if (symbol !== current) {
+            nextExported.set(name, current);
+            nextVisible.set(name, current);
+            if (symbol !== undefined) checkExtendedConflict(name, current, symbol);
           }
-          const currentRange = current.sourceRange ?? current.range;
-          const symbolRange = symbol.sourceRange ?? symbol.range;
-          if (
-            isSameRange(currentRange, symbolRange) ||
-            formatRange(currentRange) === formatRange(symbolRange)
-          ) {
-            continue;
-          }
-          const location = formatRange(symbol.range);
-          const existing = formatRange(current.range);
-          if (getNodeClass(current.kind) === getNodeClass(symbol.kind)) {
-            extendsReport.warnings.push({
-              location,
-              message: `Warning: the ${getNodeWord(current.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
-            });
-            continue;
-          }
-          extendsReport.errors.push({
-            location,
-            message: `The ${getNodeWord(symbol.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
-          });
         }
         exported = nextExported;
         visible = nextVisible;
@@ -3009,30 +3012,7 @@ export const createEnvironment = (
           exported.set(name, symbol);
           continue;
         }
-        if (current === symbol || !current.range || !symbol.range) {
-          continue;
-        }
-        const currentRange = current.sourceRange ?? current.range;
-        const symbolRange = symbol.sourceRange ?? symbol.range;
-        if (
-          isSameRange(currentRange, symbolRange) ||
-          formatRange(currentRange) === formatRange(symbolRange)
-        ) {
-          continue;
-        }
-        const location = formatRange(symbol.range);
-        const existing = formatRange(current.range);
-        if (getNodeClass(current.kind) === getNodeClass(symbol.kind)) {
-          extendsReport.warnings.push({
-            location,
-            message: `Warning: the ${getNodeWord(current.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
-          });
-          continue;
-        }
-        extendsReport.errors.push({
-          location,
-          message: `The ${getNodeWord(symbol.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
-        });
+        checkExtendedConflict(name, current, symbol);
       }
     };
     const modules = new Map<string, LinkedModule>();

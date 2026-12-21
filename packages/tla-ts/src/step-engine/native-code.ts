@@ -180,6 +180,7 @@ const getResultCompletion = (result: Slot, comp: Slot) =>
 class SymConst {
   readonly kind: "globalDef" | "tuple" | "record";
   readonly key: string;
+  readonly shortName: string | undefined;
   readonly delta: number;
   readonly items?: readonly (SymConst | Value)[];
   readonly fields?: readonly (readonly [string, SymConst | Value])[];
@@ -192,6 +193,8 @@ class SymConst {
   ) {
     this.kind = kind;
     this.key = key;
+    this.shortName =
+      kind === "globalDef" && key.endsWith("@ProgramCode") ? key.slice(0, -12) : undefined;
     this.delta = delta;
     this.items = items;
     this.fields = fields;
@@ -4696,12 +4699,15 @@ interface StoredCompilerState {
   readonly resolvedKeys: (string | undefined)[];
   readonly portsByKey: Map<string, Port>;
   readonly defIndexByTextId: Int32Array;
+  readonly defIndexByName: Map<string, number> | undefined;
+  readonly hasProgramCodeReplacements: boolean;
   readonly opKind: Uint8Array;
   readonly portsById: Map<number, Port>;
   readonly defsById: Map<number, Definition & { kind: "Operator" }>;
   readonly seqById: Map<number, string>;
   readonly fieldsById: Map<number, Field>;
   readonly globalsById: Map<number, Value>;
+  readonly globalsByShortName: Map<string, Value>;
   readonly unitsById: Map<number, Value>;
   readonly contentKeys: Map<number, string | null>;
   readonly pureConstHashes: Map<number, readonly [number, number, number, boolean] | null>;
@@ -4743,7 +4749,10 @@ interface StoredCompilerState {
   nextEpoch: number;
 }
 
-const cachedDefIndexByStored = new WeakMap<LazyStoredCode, Int32Array>();
+const cachedDefIndexByStored = new WeakMap<
+  LazyStoredCode,
+  { readonly byTextId: Int32Array; readonly byName: Map<string, number> | undefined }
+>();
 const cachedTextHashesByCode = new WeakMap<
   StoredCodeView,
   { readonly h1: Int32Array; readonly h2: Int32Array; readonly flags: Uint8Array }
@@ -4765,18 +4774,29 @@ const getStoredCompiler = (
   }
   const initialUndo = 256;
   const portsByKey = getPortsByKey(natives);
-  let baseDefIndex = cachedDefIndexByStored.get(stored);
-  if (baseDefIndex === undefined) {
-    baseDefIndex = new Int32Array(textCount);
-    baseDefIndex.fill(-1);
+  let cachedDef = cachedDefIndexByStored.get(stored);
+  if (cachedDef === undefined) {
+    const byTextId = new Int32Array(textCount);
+    byTextId.fill(-1);
     const defNodes = stored.definitionNodes;
     const codeNames = stored.code.names;
+    const needNameMap =
+      stored.treeNameIndex === undefined &&
+      !(stored.code.textIds !== undefined && stored.code.textIds.size === textCount);
+    const byName = needNameMap ? new Map<string, number>() : undefined;
+    const codeTexts = stored.code.texts;
     for (let i = 0; i < defNodes.length; i++) {
       const textId = codeNames[defNodes[i]];
-      if (baseDefIndex[textId] === -1) baseDefIndex[textId] = i;
+      if (byTextId[textId] === -1) {
+        byTextId[textId] = i;
+        if (byName !== undefined) byName.set(codeTexts[textId], i);
+      }
     }
-    cachedDefIndexByStored.set(stored, baseDefIndex);
+    cachedDef = { byTextId, byName };
+    cachedDefIndexByStored.set(stored, cachedDef);
   }
+  const baseDefIndex = cachedDef.byTextId;
+  const defIndexByName = cachedDef.byName;
   const environment = natives.program.context.environment;
   const excludedOwn: string[] = [];
   const addProgramSuffix = (key: string) => {
@@ -4788,10 +4808,16 @@ const getStoredCompiler = (
   let defIndexByTextId = baseDefIndex;
   if (excludedOwn.length > 0) {
     const textIds = stored.code.textIds;
-    if (textIds !== undefined) {
+    const hasCompleteTextIds = textIds !== undefined && textIds.size === textCount;
+    if (stored.treeNameIndex !== undefined || hasCompleteTextIds) {
       let cloned: Int32Array | undefined;
       for (let i = 0; i < excludedOwn.length; i++) {
-        const tid = textIds.get(excludedOwn[i]);
+        const name = excludedOwn[i];
+        let tid = textIds?.get(name);
+        if (tid === undefined && stored.treeNameIndex !== undefined) {
+          const tree = findStoredTreeByName(stored, name);
+          if (tree >= 0) tid = stored.code.names[stored.definitionNodes[tree]];
+        }
         if (tid !== undefined && tid < baseDefIndex.length && baseDefIndex[tid] !== -1) {
           cloned ??= baseDefIndex.slice();
           cloned[tid] = -1;
@@ -4817,6 +4843,13 @@ const getStoredCompiler = (
     };
     cachedTextHashesByCode.set(stored.code, textHashEntry);
   }
+  let hasProgramCodeReplacements = false;
+  for (const rKey of natives.program.context.environment.replacedDefinitions.keys()) {
+    if (rKey.endsWith("@ProgramCode")) {
+      hasProgramCodeReplacements = true;
+      break;
+    }
+  }
   const state: StoredCompilerState = {
     natives,
     stored,
@@ -4825,12 +4858,15 @@ const getStoredCompiler = (
     resolvedKeys,
     portsByKey,
     defIndexByTextId,
+    defIndexByName,
+    hasProgramCodeReplacements,
     opKind: new Uint8Array(textCount),
     portsById: new Map(),
     defsById: new Map(),
     seqById: new Map(),
     fieldsById: new Map(),
     globalsById: new Map(),
+    globalsByShortName: new Map(),
     unitsById: new Map(),
     contentKeys: new Map(),
     pureConstHashes: new Map(),
@@ -5003,8 +5039,12 @@ const evalStoredPureConst = (
       const subIdx = id < sc.defIndexByTextId.length ? sc.defIndexByTextId[id] : -1;
       if (subIdx >= 0) {
         if (code.counts[sc.stored.definitionNodes[subIdx]] !== 1) return undefined;
-        const replaced = sc.natives.program.context.environment.replacedDefinitions;
-        if (replaced.size > 0 && replaced.has(resolveStoredKey(sc, id))) return undefined;
+        if (
+          sc.hasProgramCodeReplacements &&
+          sc.natives.program.context.environment.replacedDefinitions.has(resolveStoredKey(sc, id))
+        ) {
+          return undefined;
+        }
         const val = evalStoredPureConst(sc, sc.stored.bodyNodes[subIdx], depth + 1);
         if (val !== undefined) {
           sc.globalsById.set(id, val);
@@ -5012,11 +5052,28 @@ const evalStoredPureConst = (
         }
         return undefined;
       }
+      if (sc.accepted.imported.get(name)?.key === `${name}@ESRuntime`) {
+        const subs = sc.natives.program.context.environment.substitutions;
+        if (subs.size === 0 || !subs.has(`${name}@ESRuntime`)) {
+          const constants = registers.constants;
+          let fastC: Value | undefined;
+          if (name === "Empty") fastC = constants.empty;
+          else if (name === "Absent") fastC = constants.absent;
+          else if (name === "Undefined") fastC = constants.undefinedValue;
+          else if (name === "Null") fastC = constants.nullValue;
+          else if (name === "True") fastC = constants.trueValue;
+          else if (name === "False") fastC = constants.falseValue;
+          if (fastC !== undefined) {
+            sc.globalsById.set(id, fastC);
+            return fastC;
+          }
+        }
+      }
       return getStoredGlobal(sc, id);
     }
     case CODE_KINDS.Tuple: {
       const count = code.counts[node];
-      if (count === 0) return createTuple([]);
+      if (count === 0) return registers.constants.emptyTuple;
       const first = code.firsts[node];
       const operands = code.operands;
       // eslint-disable-next-line unicorn/no-new-array
@@ -5027,6 +5084,20 @@ const evalStoredPureConst = (
         items[i] = v;
       }
       return createTuple(items);
+    }
+    case CODE_KINDS.SetEnumeration: {
+      const count = code.counts[node];
+      if (count === 0) return EMPTY_SET;
+      const first = code.firsts[node];
+      const operands = code.operands;
+      // eslint-disable-next-line unicorn/no-new-array
+      const items = new Array<Value>(count);
+      for (let i = 0; i < count; i++) {
+        const v = evalStoredPureConst(sc, operands[first + i], depth + 1);
+        if (v === undefined) return undefined;
+        items[i] = v;
+      }
+      return createEnumeratedSet(items);
     }
     case CODE_KINDS.Record: {
       const count = code.counts[node];
@@ -5049,7 +5120,35 @@ const evalStoredPureConst = (
       const id = code.names[node];
       const name = code.texts[id];
       const count = code.counts[node];
-      if (count === 2 && (name === "+" || name === "-")) {
+      if (count === 1) {
+        if (name === "-") {
+          if (getTlaDefinition(sc.natives.program, "-") !== undefined) return undefined;
+          const arg = evalStoredPureConst(sc, code.operands[code.firsts[node]], depth + 1);
+          if (typeof arg !== "number") return undefined;
+          const res = -arg;
+          return (res | 0) === res ? res : undefined;
+        }
+        if (
+          (name === "Str" || name === "SV" || name === "N") &&
+          sc.accepted.imported.get(name)?.key === `${name}@ESRuntime`
+        ) {
+          const env = sc.natives.program.context.environment;
+          const full = `${name}@ESRuntime`;
+          if (
+            (env.substitutions.size === 0 || !env.substitutions.has(full)) &&
+            (env.replacedDefinitions.size === 0 || !env.replacedDefinitions.has(full))
+          ) {
+            const argNode = code.operands[code.firsts[node]];
+            if (name === "Str") {
+              const u = evalStoredPureConst(sc, argNode, depth + 1);
+              if (u !== undefined) return registers.constants.makeTyped(["string", u]);
+            } else if (code.kinds[argNode] === CODE_KINDS.String) {
+              const u = getStoredUnits(sc, code.names[argNode]);
+              return name === "N" ? u : registers.constants.makeTyped(["string", u]);
+            }
+          }
+        }
+      } else if (count === 2 && (name === "+" || name === "-")) {
         if (getTlaDefinition(sc.natives.program, name) !== undefined) return undefined;
         const first = code.firsts[node];
         const left = evalStoredPureConst(sc, code.operands[first], depth + 1);
@@ -5074,8 +5173,7 @@ const getStoredGlobal = (sc: StoredCompilerState, textId: number): Value => {
   if (defIdx >= 0) {
     if (
       sc.code.counts[sc.stored.definitionNodes[defIdx]] === 1 &&
-      (env.replacedDefinitions.size === 0 ||
-        !env.replacedDefinitions.has(resolveStoredKey(sc, textId)))
+      (!sc.hasProgramCodeReplacements || !env.replacedDefinitions.has(resolveStoredKey(sc, textId)))
     ) {
       const fastVal = evalStoredPureConst(sc, sc.stored.bodyNodes[defIdx], 0);
       if (fastVal !== undefined) {
@@ -9692,6 +9790,7 @@ interface MemCachedFragment {
     readonly shortName?: string;
     readonly contentKey: string;
   }[];
+  next?: MemCachedFragment;
 }
 
 const getMemoizedHelperContentKey = (
@@ -9821,7 +9920,9 @@ const encodeMemRefs = (
   refOverrides?: ReadonlyMap<number, MemRefSlot>,
 ): MemRefSlot[] | undefined => {
   const portKeyByRun = getPortKeyByRun(natives);
-  const out: MemRefSlot[] = Array.from({ length: refs.length });
+  const len = refs.length;
+  // eslint-disable-next-line unicorn/no-new-array
+  const out = new Array<MemRefSlot>(len);
   for (let i = 0; i < refs.length; i++) {
     const override = refOverrides?.get(i);
     if (override !== undefined) {
@@ -9868,11 +9969,24 @@ const evalSymConst = (expr: SymConst, natives: NativePorts): Value | undefined =
   if (expr.kind === "globalDef") {
     let val: Value | undefined;
     const sc = natives.storedCompiler;
-    if (sc !== undefined && sc.code.textIds !== undefined && expr.key.endsWith("@ProgramCode")) {
-      const shortName = expr.key.slice(0, -12);
-      const textId = sc.code.textIds.get(shortName);
-      if (textId !== undefined) {
-        val = getStoredGlobal(sc, textId);
+    const shortName = expr.shortName;
+    if (sc !== undefined && shortName !== undefined) {
+      val = sc.globalsByShortName.get(shortName);
+      if (val === undefined) {
+        let textId = sc.code.textIds?.get(shortName);
+        if (textId === undefined) {
+          let tree = -1;
+          if (sc.stored.treeNameIndex !== undefined) {
+            tree = findStoredTreeByName(sc.stored, shortName);
+          } else if (sc.defIndexByName !== undefined) {
+            tree = sc.defIndexByName.get(shortName) ?? -1;
+          }
+          if (tree >= 0) textId = sc.code.names[sc.stored.definitionNodes[tree]];
+        }
+        if (textId !== undefined) {
+          val = getStoredGlobal(sc, textId);
+          sc.globalsByShortName.set(shortName, val);
+        }
       }
     }
     if (val === undefined) {
@@ -9919,7 +10033,9 @@ const hydrateMemFragment = (
   entry: MemCachedFragment,
   natives: NativePorts,
 ): Fragment | undefined => {
-  const refs: unknown[] = Array.from({ length: entry.refs.length });
+  const len = entry.refs.length;
+  // eslint-disable-next-line unicorn/no-new-array
+  const refs = new Array<unknown>(len);
   for (let i = 0; i < entry.refs.length; i++) {
     const slot = entry.refs[i];
     switch (slot.kind) {
@@ -10087,67 +10203,100 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         contentSc = sc;
         contentCacheKey = computeStoredContentKey(sc, key, definition, lazy.tree, isLoop, rep);
         if (contentCacheKey !== undefined) {
-          const cachedContent = storedContentFragCache.get(contentCacheKey);
-          if (cachedContent !== undefined) {
-            let depsMatch = true;
-            const inlinedDeps = cachedContent.inlinedDeps;
-            if (inlinedDeps !== undefined) {
-              const textIds = sc.code.textIds;
-              const defIndexByTextId = sc.defIndexByTextId;
-              const storedDefs = sc.stored.definitions;
-              const replaced = natives.program.context.environment.replacedDefinitions;
-              for (let di = 0; di < inlinedDeps.length; di++) {
-                const dep = inlinedDeps[di];
-                const shortName = dep.shortName;
-                if (
-                  shortName !== undefined &&
-                  textIds !== undefined &&
-                  (replaced.size === 0 || !replaced.has(dep.key))
-                ) {
-                  const tid = textIds.get(shortName);
-                  const defIdx =
-                    tid !== undefined && tid < defIndexByTextId.length ? defIndexByTextId[tid] : -1;
+          const cachedHead = storedContentFragCache.get(contentCacheKey);
+          if (cachedHead !== undefined) {
+            const textIds = sc.code.textIds;
+            const defIndexByTextId = sc.defIndexByTextId;
+            const storedDefs = sc.stored.definitions;
+            const storedDefNodes = sc.stored.definitionNodes;
+            const codeNames = sc.code.names;
+            const hasTreeIndex = sc.stored.treeNameIndex !== undefined;
+            const defByName = sc.defIndexByName;
+            const replaced = natives.program.context.environment.replacedDefinitions;
+            for (
+              let cachedContent: MemCachedFragment | undefined = cachedHead;
+              cachedContent !== undefined;
+              cachedContent = cachedContent.next
+            ) {
+              let depsMatch = true;
+              const inlinedDeps = cachedContent.inlinedDeps;
+              if (inlinedDeps !== undefined) {
+                for (let di = 0; di < inlinedDeps.length; di++) {
+                  const dep = inlinedDeps[di];
+                  const shortName = dep.shortName;
                   if (
-                    defIdx < 0 ||
-                    getMemoizedHelperContentKey(sc, dep.key, storedDefs[defIdx], defIdx) !==
+                    shortName !== undefined &&
+                    (hasTreeIndex || defByName !== undefined || textIds !== undefined) &&
+                    (!sc.hasProgramCodeReplacements || !replaced.has(dep.key))
+                  ) {
+                    let defIdx = -1;
+                    if (hasTreeIndex) {
+                      const found = findStoredTreeByName(sc.stored, shortName);
+                      if (
+                        found >= 0 &&
+                        defIndexByTextId[codeNames[storedDefNodes[found]]] === found
+                      ) {
+                        defIdx = found;
+                      }
+                    } else if (defByName !== undefined) {
+                      const found = defByName.get(shortName);
+                      if (
+                        found !== undefined &&
+                        defIndexByTextId[codeNames[storedDefNodes[found]]] === found
+                      ) {
+                        defIdx = found;
+                      }
+                    } else if (textIds !== undefined) {
+                      const tid = textIds.get(shortName);
+                      if (tid !== undefined && tid < defIndexByTextId.length) {
+                        defIdx = defIndexByTextId[tid];
+                      }
+                    }
+                    if (
+                      defIdx < 0 ||
+                      getMemoizedHelperContentKey(sc, dep.key, storedDefs[defIdx], defIdx) !==
+                        dep.contentKey
+                    ) {
+                      depsMatch = false;
+                      break;
+                    }
+                    continue;
+                  }
+                  const depDef = getTlaDefinition(natives.program, dep.key);
+                  if (depDef?.kind !== "Operator") {
+                    depsMatch = false;
+                    break;
+                  }
+                  const depLazy = getLazyStoredBody(depDef);
+                  if (
+                    depLazy === undefined ||
+                    depLazy.stored !== sc.stored ||
+                    getMemoizedHelperContentKey(sc, dep.key, depDef, depLazy.tree) !==
                       dep.contentKey
                   ) {
                     depsMatch = false;
                     break;
                   }
-                  continue;
-                }
-                const depDef = getTlaDefinition(natives.program, dep.key);
-                if (depDef?.kind !== "Operator") {
-                  depsMatch = false;
-                  break;
-                }
-                const depLazy = getLazyStoredBody(depDef);
-                if (
-                  depLazy === undefined ||
-                  depLazy.stored !== sc.stored ||
-                  getMemoizedHelperContentKey(sc, dep.key, depDef, depLazy.tree) !== dep.contentKey
-                ) {
-                  depsMatch = false;
-                  break;
                 }
               }
-            }
-            if (depsMatch) {
-              const hydrated = hydrateMemFragment(cachedContent, natives);
-              if (hydrated !== undefined) {
-                storedContentFragCache.delete(contentCacheKey);
-                storedContentFragCache.set(contentCacheKey, cachedContent);
-                placeholder.rep = hydrated.rep;
-                placeholder.slotCount = hydrated.slotCount;
-                placeholder.arity = hydrated.arity;
-                placeholder.isCrossing = hydrated.isCrossing;
-                placeholder.isLoop = hydrated.isLoop;
-                placeholder.refs = hydrated.refs;
-                placeholder.run = hydrated.run;
-                natives.fragments.set(key, placeholder);
-                if (memPrefixMap !== undefined) memPrefixMap.set(key, cachedContent);
-                return placeholder;
+              if (depsMatch) {
+                const hydrated = hydrateMemFragment(cachedContent, natives);
+                if (hydrated !== undefined) {
+                  if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE - 1024) {
+                    storedContentFragCache.delete(contentCacheKey);
+                    storedContentFragCache.set(contentCacheKey, cachedHead);
+                  }
+                  placeholder.rep = hydrated.rep;
+                  placeholder.slotCount = hydrated.slotCount;
+                  placeholder.arity = hydrated.arity;
+                  placeholder.isCrossing = hydrated.isCrossing;
+                  placeholder.isLoop = hydrated.isLoop;
+                  placeholder.refs = hydrated.refs;
+                  placeholder.run = hydrated.run;
+                  natives.fragments.set(key, placeholder);
+                  if (memPrefixMap !== undefined) memPrefixMap.set(key, cachedContent);
+                  return placeholder;
+                }
               }
             }
           }
@@ -10319,11 +10468,24 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       };
       if (memPrefixMap !== undefined) memPrefixMap.set(key, memEntry);
       if (canSaveContent && contentCacheKey !== undefined) {
-        if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE) {
-          const oldest = storedContentFragCache.keys().next().value;
-          if (oldest !== undefined) storedContentFragCache.delete(oldest);
+        const prevHead = storedContentFragCache.get(contentCacheKey);
+        if (prevHead !== undefined) {
+          memEntry.next = prevHead;
+          let count = 1;
+          let tail = prevHead;
+          while (tail.next !== undefined && count < 3) {
+            tail = tail.next;
+            count++;
+          }
+          if (tail.next !== undefined) tail.next = undefined;
+          storedContentFragCache.set(contentCacheKey, memEntry);
+        } else {
+          if (storedContentFragCache.size >= MAX_STORED_CONTENT_FRAG_CACHE) {
+            const oldest = storedContentFragCache.keys().next().value;
+            if (oldest !== undefined) storedContentFragCache.delete(oldest);
+          }
+          storedContentFragCache.set(contentCacheKey, memEntry);
         }
-        storedContentFragCache.set(contentCacheKey, memEntry);
       }
     }
   }

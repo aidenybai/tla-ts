@@ -822,12 +822,10 @@ export const createDefinitionReferenceScanner = (environment: Environment) => {
 
 const DESERIALIZERS = new Set(["JsonDeserialize", "ndJsonDeserialize"]);
 
-export const isWideString = (text: string) => {
-  for (let i = 0; i < text.length; i++) {
-    if (text.charCodeAt(i) > 255) return true;
-  }
-  return false;
-};
+// eslint-disable-next-line no-control-regex
+const WIDE_CHAR_RE = /[^\u0000-\u00ff]/;
+
+export const isWideString = (text: string) => WIDE_CHAR_RE.test(text);
 
 export const isDeserializer = (name: string) => DESERIALIZERS.has(name);
 

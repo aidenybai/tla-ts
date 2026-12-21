@@ -1281,6 +1281,8 @@ export class NativeHeap {
   private hasPrevState = false;
   private intrinsicRealm: Value | undefined;
   private intrinsicIds: Map<string, number> | undefined;
+  private arrayProtoId = -1;
+  private objectProtoId = -1;
   private readonly immutablePropsCache = new WeakMap<FunctionValue, Map<NKey, NDesc | null>>();
   private readonly immutableCompletePropsCache = new WeakMap<FunctionValue, NamedBucket>();
   private readonly immutableBindingsCache = new WeakMap<
@@ -1746,7 +1748,7 @@ export class NativeHeap {
     return false;
   }
 
-  getIntrinsic(name: string): NObj {
+  private syncIntrinsics() {
     const realm = this.getField(FIELDS.realm);
     if (realm !== this.intrinsicRealm) {
       this.intrinsicRealm = realm;
@@ -1758,10 +1760,28 @@ export class NativeHeap {
           if (typeof key === "string" && typeof value === "number") map.set(key, value);
         }
         this.intrinsicIds = map;
+        this.arrayProtoId = map.get("ArrayPrototype") ?? -1;
+        this.objectProtoId = map.get("ObjectPrototype") ?? -1;
       } else {
         this.intrinsicIds = undefined;
+        this.arrayProtoId = -1;
+        this.objectProtoId = -1;
       }
     }
+  }
+
+  getArrayPrototypeId(): number {
+    if (this.getField(FIELDS.realm) !== this.intrinsicRealm) this.syncIntrinsics();
+    return this.arrayProtoId;
+  }
+
+  getObjectPrototypeId(): number {
+    if (this.getField(FIELDS.realm) !== this.intrinsicRealm) this.syncIntrinsics();
+    return this.objectProtoId;
+  }
+
+  getIntrinsic(name: string): NObj {
+    if (this.getField(FIELDS.realm) !== this.intrinsicRealm) this.syncIntrinsics();
     const id = this.intrinsicIds?.get(name);
     if (id === undefined) throw new TlaStepEngineFallback(`an unknown intrinsic ${name}`);
     return this.getRef(id);
@@ -2694,7 +2714,7 @@ export class NativeHeap {
         }
         this.bindingReads[id] = reads;
       }
-      if (len <= 6 || (len <= 32 && reads.size >= 4)) {
+      if (len <= 6 || (len <= 32 && reads.size >= 4) || (len <= 256 && reads.size >= 12)) {
         const range = source.range;
         const decoded = new Map<string, NBinding>();
         let ok = true;
