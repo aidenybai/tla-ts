@@ -1780,7 +1780,10 @@ const convertCharged = (
     if (node !== undefined) coverage.secondary[node] += converted.elements.length;
     return converted;
   }
-  if (computeOnFailure(chargeSetEnumeration, chargeFailedConversion, coverage, set)) {
+  if (
+    (set.kind === "SetOperation" && drainChargedSet(coverage, set, true) !== undefined) ||
+    computeOnFailure(chargeSetEnumeration, chargeFailedConversion, coverage, set)
+  ) {
     return convert(set, isSortedRead);
   }
   isChargedUnenumerable(coverage, set);
