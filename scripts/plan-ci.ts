@@ -53,7 +53,8 @@ const CORPUS_GROUPS = [
   [CORPUS, "tests/unit/js-tla-native.test.ts", "tests/unit/typescript-js-tla-modules.test.ts"],
   [CORPUS, "tests/unit/js-tla-native-bindings.test.ts", "tests/unit/js-tla-native-errors.test.ts"],
 ];
-const SOURCE_ONLY_TESTS = [...STUDY_TESTS, ...CORPUS_GROUPS.flat()];
+const CORPUS_TESTS = [...new Set(CORPUS_GROUPS.flat())];
+const SOURCE_ONLY_TESTS = [...STUDY_TESTS, ...CORPUS_TESTS];
 const TEST_GROUPS: TestGroup[] = [
   {
     task: "test cli",
@@ -86,13 +87,8 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react-trees.test.ts",
     ],
   },
-  ...CORPUS_GROUPS.map((files, index) => ({
-    task: `test corpus ${index + 1}/${CORPUS_GROUPS.length}`,
-    environment: `JS_TLA_WORKERS=4 CORPUS_SHARD=${index}/${CORPUS_GROUPS.length} `,
-    files,
-  })),
 ];
-const GROUPED_TESTS = TEST_GROUPS.flatMap((group) => group.files);
+const GROUPED_TESTS = [...TEST_GROUPS.flatMap((group) => group.files), ...CORPUS_TESTS];
 
 interface Effects {
   isTesting: boolean;
@@ -213,16 +209,25 @@ const getVitestCommand = (environment: string, args: string[]) => {
 };
 
 const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] => {
+  const corpusGroups = files === undefined ? [CORPUS_TESTS] : CORPUS_GROUPS;
+  const groups = [
+    ...TEST_GROUPS,
+    ...corpusGroups.map((group, index) => ({
+      task: `test corpus ${index + 1}/${corpusGroups.length}`,
+      environment: `JS_TLA_WORKERS=4 CORPUS_SHARD=${index}/${corpusGroups.length} `,
+      files: group,
+    })),
+  ];
   if (files === undefined)
     return [
       ...[1, 2].map((shard) => ({
         task: `test ${shard}/2`,
         command: `${getVitestCommand("", [
           `--shard=${shard}/2`,
-          ...[...new Set(GROUPED_TESTS)].map((file) => `--exclude ${file}`),
+          ...GROUPED_TESTS.map((file) => `--exclude ${file}`),
         ])}${shard === 1 ? ` && ${CONFORMANCE_TEST_COMMAND}` : ""}`,
       })),
-      ...TEST_GROUPS.map((group) => ({
+      ...groups.map((group) => ({
         task: group.task,
         command: getVitestCommand(group.environment, group.files),
       })),
@@ -238,7 +243,7 @@ const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] =>
   );
   return [
     ...(commands.length > 0 ? [{ task: "test", command: commands.join(" && ") }] : []),
-    ...TEST_GROUPS.flatMap((group) => {
+    ...groups.flatMap((group) => {
       const groupFiles = group.files.filter((file) => files.includes(file));
       return groupFiles.length > 0
         ? [{ task: group.task, command: getVitestCommand(group.environment, groupFiles) }]
