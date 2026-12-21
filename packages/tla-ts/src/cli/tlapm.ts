@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { fileSystem } from "../file-system";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { availableParallelism } from "node:os";
-import { TlaProofError, TlaProverError } from "../errors";
+import { TlaProofError, TlaProverError, TlaTypeScriptError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import type { LineRange } from "../obligations/generate";
 import {
@@ -245,17 +245,28 @@ interface ModuleSource {
   source: string;
 }
 
+const getInterpretedMessage = (path: string, steps: readonly { reason: string }[]) =>
+  steps.map((step) => `${path}: ${step.reason}`).join("\n");
+
 const compilePrograms = async (files: readonly string[]) => {
   const programs = new Map<string, ModuleSource>();
   const paths = files.filter((file) => isProgramPath(file) && fileSystem.existsSync(file));
   if (paths.length === 0) return programs;
-  const proof = await import("../typescript/proof");
+  const { compile, getCompiledSpec } = await import("../compile");
+  const { getSpecProof } = await import("../typescript/spec/proof");
   for (const path of paths) {
-    const spec = proof.compileProofSpec({
-      source: fileSystem.readFileSync(path, "utf8"),
-      fileName: path,
-    });
-    programs.set(path, { file: `${spec.name}.tla`, path, source: spec.source });
+    const compiled = getCompiledSpec(
+      await compile({ source: fileSystem.readFileSync(path, "utf8"), fileName: path }),
+    );
+    if (compiled === undefined) throw new TlaTypeScriptError(`tla-ts can't prove ${path}`);
+    const proof = await getSpecProof(compiled.spec, compiled.program);
+    if (proof.interpreted.length > 0) {
+      throw new TlaTypeScriptError(getInterpretedMessage(path, proof.interpreted));
+    }
+    programs.set(path, { file: `${proof.name}.tla`, path, source: proof.source });
+    for (const [module, source] of proof.modules) {
+      programs.set(module, { file: `${module}.tla`, path: undefined, source });
+    }
   }
   return programs;
 };
@@ -636,7 +647,8 @@ export const runTlapm = async (args: string[]) => {
     if (option.name === "--line") return start === 0 ? WHOLE_MODULE : { start, end: start };
     return range;
   }, WHOLE_MODULE);
-  const readModule = createModuleReader(files, parsed, await compilePrograms(files));
+  const programs = await compilePrograms(files);
+  const readModule = createModuleReader(files, parsed, programs);
   const inputPaths = new Map<string, string>();
   const sourceFiles = new Set<string>();
   const errorSettings: ObligationWarning[] = [];
@@ -664,6 +676,7 @@ export const runTlapm = async (args: string[]) => {
       {
         lines,
         printing,
+        isRecursionOpaque: programs.size > 0,
         onWarning: (warning) => {
           if (warning.channel === "error") errorSettings.push(warning);
           else printWarning(warning, isToolbox);

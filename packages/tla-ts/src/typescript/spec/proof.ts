@@ -2,9 +2,11 @@ import ts from "@typescript/typescript6";
 import type { Expression, OperatorDefinition } from "../../ast";
 import { getJsTlaRuntime, type CompiledSource, type CompileOptions } from "../../compile";
 import { TlaTypeScriptError } from "../../errors";
+import { getPresent } from "../../get-present";
 import { parse } from "../../parser";
 import { formatValue } from "../../values";
 import { isTypeReference } from "../context";
+import { getFreshName } from "../names";
 import { createProgram, getProgramLibrary } from "../program";
 import { getProgramSystem } from "../system";
 import { HELPER_USES, PROOF_HELPERS, VALUE_LEMMAS } from "./proof-lemmas";
@@ -26,6 +28,7 @@ export interface InterpretedStep {
 }
 
 export interface SpecProof {
+  name: string;
   source: string;
   modules: ReadonlyMap<string, string>;
   /** The steps whose proofs the module omits because they run only through JS.tla's interpreter. */
@@ -42,8 +45,6 @@ interface Action {
   parameters: Parameter[];
 }
 
-const DEFINITIONS_MODULE = "ProgramDefinitions";
-const PROOF_MODULE = "ProgramProof";
 const SLICED_MODULES = [
   "ESBigNat",
   "ESNumber",
@@ -70,6 +71,12 @@ const STEP_DEFINITIONS = [
 const INITIAL_DEFINITIONS = ["JsInt", "True", "False"];
 
 const LOCATION = { line: 0, column: 0 };
+
+const getModuleName = (fileName: string) =>
+  getFreshName(
+    getPresent(fileName.split(/[\\/]/).at(-1)).replace(/\.(?:tla\.)?[cm]?[jt]sx?$/, ""),
+    0,
+  );
 
 const getIdentifier = (name: string): Expression => ({
   kind: "Identifier",
@@ -398,6 +405,8 @@ export const getSpecProof = async (
   program: CompileOptions,
 ): Promise<SpecProof> => {
   const runtime = await getJsTlaRuntime();
+  const proofModule = getModuleName(program.fileName ?? "spec.ts");
+  const definitionsModule = `${proofModule}_definitions`;
   const prepared = new Map(spec.preparedModules.map((module) => [module.name, module.text ?? ""]));
   prepared.set("ESRuntime", runtime.getView([...runtime.names], []).text);
   const modules: SliceModule[] = SLICED_MODULES.flatMap((name) => {
@@ -588,7 +597,7 @@ export const getSpecProof = async (
     };
   });
   const definitions = [
-    `---- MODULE ${DEFINITIONS_MODULE} ----`,
+    `---- MODULE ${definitionsModule} ----`,
     "EXTENDS Integers, Sequences, FiniteSets, TLC",
     ...(slice.constants.length === 0 ? [] : [`CONSTANTS ${slice.constants.join(", ")}`]),
     ...(slice.variables.length === 0 ? [] : [`VARIABLES ${slice.variables.join(", ")}`]),
@@ -649,8 +658,8 @@ export const getSpecProof = async (
       : `\\/ \\E ${quantified.join(", ")} : ${entry.call} /\\ ${entry.guard}`;
   });
   const source = [
-    `---- MODULE ${PROOF_MODULE} ----`,
-    `EXTENDS ${DEFINITIONS_MODULE}, TLAPS`,
+    `---- MODULE ${proofModule} ----`,
+    `EXTENDS ${definitionsModule}, TLAPS`,
     PROOF_HELPERS,
     `TypeOK == ${joinConjuncts(typing)}`,
     `Inv == ${joinConjuncts([...(typing.length === 0 ? [] : ["TypeOK"]), ...invariants])}`,
@@ -706,5 +715,10 @@ export const getSpecProof = async (
       reason: `${name} runs only through JS.tla's interpreter, whose steps tla-ts doesn't prove yet`,
     };
   });
-  return { source, modules: new Map([[DEFINITIONS_MODULE, definitions]]), interpreted };
+  return {
+    name: proofModule,
+    source,
+    modules: new Map([[definitionsModule, definitions]]),
+    interpreted,
+  };
 };
